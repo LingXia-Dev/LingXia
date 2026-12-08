@@ -1,5 +1,5 @@
 import { useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
-import { Chart, ChartLegend, ChartReadout, type ChartColor, type ChartField, type ChartLegendPosition, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartLegend, ChartReadout, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartLegendPosition, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, numericLabels, timeTickFormat, timeValueFormat, type CartesianKind } from '../internal/Cartesian';
 import { colorOf, keysOf, numberIn, numberOf, roleOf, scaleFormat, textOf, type ChartNaming } from '../internal/data';
 import { box } from '../internal/geometry';
@@ -12,19 +12,19 @@ export type ScatterChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNa
   /** One row per point. A row without a number on both axes is left out. */
   rows: readonly Row[];
   /** The field read across: "height". */
-  x: ChartField<Row>;
+  x: ChartNumberField<Row>;
   /** The field read up: "weight". */
-  y: ChartField<Row>;
+  y: ChartNumberField<Row>;
   /** What the x axis measures, under it: "Height (cm)". */
   xLabel?: string;
   /** What the y axis measures, over it: "Weight (kg)". */
   yLabel?: string;
   /** The field that puts each point in a group, drawn in its own colour, up to eight; the legend names each and shows or hides it. */
-  groupField?: ChartField<Row>;
+  groupField?: ChartCategoryField<Row>;
   /** The field that sizes each point by area, as a bubble. */
-  sizeField?: ChartField<Row>;
+  sizeField?: ChartNumberField<Row>;
   /** The field that names a point in its reading and readout, and identifies it in `value`. By default its place in `rows`. */
-  keyField?: ChartField<Row>;
+  keyField?: ChartCategoryField<Row>;
   description?: string;
   /** Turns an x number into words. By default the number as the page's language writes it, compact on the scale from ten thousand. */
   formatX?: (value: number) => string;

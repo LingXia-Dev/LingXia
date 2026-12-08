@@ -328,6 +328,7 @@ fn walk(
             return Err(place("VIEW_FIELD: duplicate".into(), None));
         }
         admission::record(tag, parent_tag, &key, &fields).map_err(|error| place(error, None))?;
+        admission::link(&records, parent, tag, &fields).map_err(|error| place(error, None))?;
         page.rows(records.len(), parent, &key, &fields)
             .map_err(|error| place(error, None))?;
         offsets.insert(start as i64, records.len());
@@ -496,6 +497,7 @@ fn reuse(
         }
     }
     admission::record(root.tag, parent_tag, &root.key, &root.fields).map_err(at_root)?;
+    admission::link(records, Some(parent), root.tag, &root.fields).map_err(at_root)?;
     let base = records.len();
     page.rows(base, Some(parent), &root.key, &root.fields)
         .map_err(at_root)?;

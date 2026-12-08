@@ -146,8 +146,6 @@ function loweredRegex(node, file) {
     const edits = [];
     for (const [index, piece] of pieces.entries()) {
       if (lowered[index] === piece.text) continue;
-      // An edit never spans a line break, so the source map shifts columns only.
-      if (/[\r\n\u2028\u2029]/.test(file.text.slice(piece.at, piece.end))) return null;
       edits.push({ at: piece.at, remove: piece.end - piece.at, text: piece.write(lowered[index]) });
     }
     return { edits, nested: true };
@@ -158,8 +156,7 @@ function loweredRegex(node, file) {
 /**
  * Splices `CHECKPOINT` at the top of every loop body, the entry of every function body, the first
  * line of every `catch` and `finally` block and every class static block, and lowers Unicode
- * property escapes in literal patterns. No edit spans a line break, so `remap` keeps a source map
- * by shifting generated columns only.
+ * property escapes in literal patterns; `remap` carries a source map of `code` over to the result.
  */
 export function insertCheckpoints(code) {
   const file = parse(code);
@@ -215,7 +212,7 @@ export function insertCheckpoints(code) {
   let out = '', last = 0;
   for (const { at, text, remove } of ordered) { out += code.slice(last, at) + text; last = at + remove; }
   out += code.slice(last);
-  return { code: out, count, remap: (mappings, prefixLines = 0) => remap(mappings, code, ordered, prefixLines) };
+  return { code: out, count, remap: (mappings, prefixLines = 0) => remap(mappings, code, out, ordered, prefixLines) };
 }
 
 const isCheckpoint = node => ts.isIfStatement(node) && !node.elseStatement
@@ -257,34 +254,44 @@ function encodeValue(value) {
   return out;
 }
 
-// No edit holds or removes a line break, so only generated columns on an edit's line move.
-function remap(mappings, code, ordered, prefixLines) {
-  const byLine = new Map();
-  let line = 0, lineStart = 0, cursor = 0;
-  for (const { at, text, remove } of ordered) {
-    for (; cursor < at; cursor++) if (code.charCodeAt(cursor) === 10) { line++; lineStart = cursor + 1; }
-    if (!byLine.has(line)) byLine.set(line, []);
-    byLine.get(line).push({ column: at - lineStart, length: text.length, remove });
-  }
-  const lines = mappings.split(';').map((text, index) => {
-    const shifts = byLine.get(index);
-    if (!shifts || !text) return text;
-    let previous = 0, previousOut = 0, column = 0;
-    return text.split(',').map(segment => {
-      if (!segment) return segment;
+const lineStarts = text => {
+  const starts = [0];
+  for (let at = 0; at < text.length; at++) if (text.charCodeAt(at) === 10) starts.push(at + 1);
+  return starts;
+};
+
+// A lowered pattern piece may span lines and change how many it takes, so each mapped position goes
+// through the edits as an offset; positions stay in order, so one pass over both lists does.
+function remap(mappings, code, out, ordered, prefixLines) {
+  const from = lineStarts(code), to = lineStarts(out), lines = [];
+  let edit = 0, delta = 0, line = 0;
+  // The fields after the column are relative across the whole map.
+  const fields = [0, 0, 0, 0], written = [0, 0, 0, 0];
+  mappings.split(';').forEach((text, generated) => {
+    let column = 0;
+    for (const segment of text.split(',')) {
+      if (!segment) continue;
       const values = decodeSegment(segment);
-      column = previous + values[0];
-      previous = column;
+      column += values[0];
+      for (let i = 1; i < values.length; i++) fields[i - 1] += values[i];
+      const offset = (from[generated] ?? code.length) + column;
+      for (; edit < ordered.length && ordered[edit].at + ordered[edit].remove <= offset; edit++) delta += ordered[edit].text.length - ordered[edit].remove;
       // A position an insert precedes moves past it; one a replacement covers stays at its start.
-      let moved = column;
-      for (const shift of shifts) {
-        if (shift.remove && shift.column <= column && column < shift.column + shift.remove) moved -= column - shift.column;
-        else if (shift.column <= column) moved += shift.length - shift.remove;
-      }
-      const out = encodeValue(moved - previousOut) + values.slice(1).map(encodeValue).join('');
-      previousOut = moved;
-      return out;
-    }).join(',');
+      const next = ordered[edit];
+      const moved = next && next.remove && next.at <= offset ? next.at + delta : offset + delta;
+      while (line + 1 < to.length && to[line + 1] <= moved) line++;
+      (lines[line] ??= []).push([moved - to[line], ...fields.slice(0, values.length - 1)]);
+    }
   });
-  return ';'.repeat(prefixLines) + lines.join(';');
+  const encoded = [];
+  for (let at = 0; at < lines.length; at++) {
+    let previous = 0;
+    encoded.push((lines[at] ?? []).map(([column, ...rest]) => {
+      let text = encodeValue(column - previous);
+      previous = column;
+      rest.forEach((value, i) => { text += encodeValue(value - written[i]); written[i] = value; });
+      return text;
+    }).join(','));
+  }
+  return ';'.repeat(prefixLines) + encoded.join(';');
 }

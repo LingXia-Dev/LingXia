@@ -2,6 +2,7 @@ import {
   applyOps,
   checkDocument,
   createDocument,
+  documentTitle,
   documentToMarkdown,
   emptyRegistry,
   findBlockById,
@@ -1677,7 +1678,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
 
     return {
       revision,
-      title: doc.title ?? '',
+      title: documentTitle(doc),
       view: wrappedView,
       focusIds: focusIds(),
       reviews: reviewLog.filter(r => r.revision > sinceRev),

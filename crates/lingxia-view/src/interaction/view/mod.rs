@@ -1,6 +1,7 @@
 //! Input policy for one presented View: pointer gestures, keyboard focus,
 //! accessibility actions and presentation side effects. Adapters translate OS
 //! events into these calls and execute the returned effects.
+use crate::interaction::composite::Composite;
 use crate::interaction::frame::{self, PresentedFrame};
 use crate::interaction::reach::{ReachTracker, Reached};
 use crate::interaction::scroll::ScrollModel;
@@ -911,7 +912,10 @@ impl ViewInteraction {
                     if request > seen {
                         self.focus_requests
                             .insert(snapshot.identity.to_string(), request);
-                        let eligible = frame::focusable(snapshot) || snapshot.tab_index == Some(-1);
+                        // A composite (a tab list, a radio group) passes the focus to its stop below.
+                        let eligible = frame::focusable(snapshot)
+                            || snapshot.tab_index == Some(-1)
+                            || Composite::of(snapshot).is_some();
                         if !eligible {
                             #[cfg(feature = "dev")]
                             log::warn!(
@@ -953,6 +957,18 @@ impl ViewInteraction {
                 self.focus_requests
                     .retain(|id, _| alive.contains(id.as_str()));
             }
+            let requested_focus = requested_focus.and_then(|node| {
+                let snapshot = &next.nodes[node];
+                if frame::focusable(snapshot) || Composite::of(snapshot).is_none() {
+                    return Some(node);
+                }
+                crate::interaction::keyboard::first_inside(
+                    &next,
+                    node,
+                    self.revealable(&next),
+                    self.remembered(&next),
+                )
+            });
             if let Some(node) = requested_focus {
                 let snapshot = &next.nodes[node];
                 if snapshot.input.is_none() {

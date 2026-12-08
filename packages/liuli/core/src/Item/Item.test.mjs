@@ -188,13 +188,13 @@ test('a flush list has no border, corners or fill of its own; a list otherwise h
   assert.deepEqual(edge(screen.getByTestId('flush')), [undefined, undefined, undefined]);
 });
 
-test('Links: a row with to is one block link, named by its label and read with its description', async () => {
+test('Links: a row with to is one link button, named by its label and read with its description', async () => {
   const screen = await renderExample('Item/Item', 'Links');
   const row = screen.getByTestId('link-text-input');
-  assert.equal(row.tag, 'link-box');
+  assert.deepEqual([row.tag, row.props.link], ['button', 1]);
   assert.equal(row.props.ariaLabel, 'TextInput');
   assert.equal(typeof row.props.onClick, 'number');
-  assert.equal(screen.getByTestId('link-date-input').tag, 'link-box');
+  assert.deepEqual([screen.getByTestId('link-date-input').tag, screen.getByTestId('link-date-input').props.link], ['button', 1]);
 });
 
 test('endAction with to: the action is a link of its own; the row keeps its own press', async () => {
@@ -206,7 +206,7 @@ test('endAction with to: the action is a link of its own; the row keeps its own 
     }
   `);
   const action = screen.getByTestId('details');
-  assert.equal(action.tag, 'link-box');
+  assert.deepEqual([action.tag, action.props.link], ['button', 1]);
   assert.equal(action.props.ariaLabel, "Lena's tablet details");
   assert.equal(screen.getByTestId('row').tag, 'button');
 });

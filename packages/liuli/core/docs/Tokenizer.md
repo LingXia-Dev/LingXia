@@ -115,6 +115,7 @@ export function Empty() {
 | `bind` | `Local<readonly string[]>` |  | A View-local cell holding the entries; use it or `value` with `onChange`. |
 | `value` | `readonly string[]` |  | The entries, in the order they were typed. |
 | `onChange` | `((value: readonly string[]) => void)` |  | Runs with the entries after one is added or removed. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the text box: to focus it from code, as a Popover's `initialFocus`. |
 | `placeholder` | `string` |  | Shown in the editor while nothing is typed and nothing is entered. |
 | `validate` | `((text: string) => string \| undefined)` |  | Checks an entry before it becomes a token: return the reason it is refused, shown as the field's error, and the text stays in the editor to be corrected: `text => text.includes('@') ? undefined : 'Not an email address'`. |
 | `suggestions` | `readonly string[]` |  | Entries offered under the editor while typing, narrowed to those holding the text; the arrow keys move through them and Return takes one. Text that is none of them is offered as a new entry. |

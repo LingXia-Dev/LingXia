@@ -880,7 +880,7 @@ export function BulkActions() {
   const shown = useLocal<readonly (typeof bills)[number][]>(bills);
   const picked = useLocal<string[]>([]);
   const said = useLocal('');
-  const discard = (keys: string[]) => { shown.set(shown.value.filter(bill => !keys.includes(bill.id))); picked.set([]); };
+  const discard = (keys: readonly string[]) => { shown.set(shown.value.filter(bill => !keys.includes(bill.id))); picked.set([]); };
   return (
     <view className="self-stretch gap-2">
       <Table
@@ -953,13 +953,16 @@ export function Resizable() {
 | `onChange` | `((key: string) => void)` |  | Makes each row one button; runs with its key. |
 | `onLoadMore` | `((event: LoadMoreEvent) => Promise<unknown>)` |  | Loads the next rows; a row at the end says it is loading, or that it failed with a retry. A rejection, or a resolved `{ ok: false, error }` as `useAction`'s `run` gives, is a failure; `E_ABORT` is not. |
 | `hasMore` | `boolean` | `false` | There are rows still to load, as Pagination's. |
+| `maxHeight` | `number` |  | Caps the rows' height in points, so the end can be reached by scrolling: the rows scroll under a heading that stays. Caps the rows' height in points: the rows scroll under a heading that stays. |
+| `rowDetail` | `((row: Row) => Child)` |  | A row's details, drawn under it while it is expanded; a disclosure at the row's start shows and hides them. A row given `null` has none. |
+| `rowChildren` | `((row: Row) => TableRowChildren<Row>)` |  | A row's own rows: a row given any value but `undefined` is a branch with a disclosure at its start, its rows under it while expanded, set in a level; `[]` is a branch with none. `'loading'` stands for rows on their way and an `{ error, onRetry }` for rows that failed: open, a line under the row says so. Sorting orders each level. Not with `onReorder`. |
+| `onRowChildrenNeeded` | `((row: Row) => void)` |  | Runs once each time an open row's loading line appears, to fetch its rows. |
 | `label` (required) | `string` |  | The table's accessible name: "Invoices". |
 | `columns` (required) | `readonly TableColumn<Row>[]` |  |  |
 | `rows` (required) | `readonly Row[]` |  |  |
 | `keyField` (required) | `TableField<Row>` |  | The field that identifies a row across updates: in `value`, `onChange`, `checkedRows` and `openRows`. Its values must differ between rows. |
 | `layout` | `TableLayout` | `'auto'` |  |
 | `density` | `Density` |  | `compact` is for long tables read with a mouse: rows 36 px tall. By default the screen's density. |
-| `maxHeight` | `number` |  | Caps the rows' height in points: the rows scroll under a heading that stays. |
 | `emptyLabel` | `string` |  | Shown in place of the rows when there are none: "No invoices yet". |
 | `emptyHint` | `string` |  | A second, quieter line under `emptyLabel`: what to do next. |
 | `error` | `string` |  | Why the rows could not be shown; drawn in their place with an error mark, and announced. |
@@ -971,25 +974,23 @@ export function Resizable() {
 | `onSortChange` | `((sort: NoInfer<TableSort<Row>> \| null) => void)` |  | Runs when a heading asks for another order: ascending, descending, then `null`, as given. |
 | `isPresorted` | `boolean` | `false` | `rows` arrive already in `sort`'s order (a server sorted them): the headings show the order and the table keeps the rows as given. |
 | `checkedRows` | `readonly string[]` | `[]` | The rows checked, by key. |
-| `onCheckedRowsChange` | `((keys: string[]) => void)` |  | Puts a checkbox at each row's start and one for all shown rows above them; runs with the keys checked: keys of rows not shown (another page) kept first, then the shown rows' in order. A row can still open its record with `onChange` or `bind`. |
+| `onCheckedRowsChange` | `((keys: readonly string[]) => void)` |  | Puts a checkbox at each row's start and one for all shown rows above them; runs with the keys checked: keys of rows not shown (another page) kept first, then the shown rows' in order. A row can still open its record with `onChange` or `bind`. |
 | `rowMenu` | `((row: Row) => readonly MenuEntry[])` |  | A row's actions, from a button at each row's end; a long press or secondary click on the row opens the same menu. A row given no entries has none. |
 | `onReorder` | `((event: ReorderEvent) => void)` |  | Makes the rows reorderable by a grip at each row's end: a long press or a drag moves a row, and arrows on the grip move it a place. `from` and `to` are places in `rows`; apply the move and pass the rows in the new order. Only while nothing sorts the rows; with `maxHeight` a dragged row scrolls the rows on. |
 | `reorderLabel` | `((index: number) => string)` |  | Names each row's grip for assistive input. Defaults to "Reorder item 2" in the page's language. |
-| `rowDetail` | `((row: Row) => Child)` |  | A row's details, drawn under it while it is expanded; a disclosure at the row's start shows and hides them. A row given `null` has none. Not with `rowChildren`. |
-| `rowChildren` | `((row: Row) => TableRowChildren<Row>)` |  | A row's own rows: a row given any value but `undefined` is a branch with a disclosure at its start, its rows under it while expanded, set in a level; `[]` is a branch with none. `'loading'` stands for rows on their way and an `{ error, onRetry }` for rows that failed: open, a line under the row says so. Sorting orders each level. Not with `rowDetail` or `onReorder`. |
-| `onRowChildrenNeeded` | `((row: Row) => void)` |  | With `rowChildren`: runs once each time an open row's loading line appears, to fetch its rows. |
 | `openRows` | `readonly string[]` |  | The rows open, by key: their details or their own rows show. Leave it out to let the disclosures own it. |
 | `defaultOpenRows` | `readonly string[]` | `[]` | The rows open at first, when `openRows` is not given. |
-| `onOpenRowsChange` | `((keys: string[]) => void)` |  | Runs with the keys open, in the rows' order, when a disclosure is pressed. |
+| `onOpenRowsChange` | `((keys: readonly string[]) => void)` |  | Runs with the keys open, in the rows' order, when a disclosure is pressed. |
 | `groupBy` | `((row: Row) => string)` |  | Puts the rows under group headings: the group a row is in, by its name. Groups keep the order of their first row in `rows`; a sort orders the rows inside each. Not with `onReorder`. |
 | `hiddenColumns` | `readonly NoInfer<TableField<Row>>[]` |  | The fields of the columns not shown. Leave it out to let the Columns menu own it, starting with every column shown. |
-| `onHiddenColumnsChange` | `((fields: NoInfer<TableField<Row>>[]) => void)` |  | Runs with the hidden fields, in the columns' order, when the Columns menu shows or hides one. |
+| `onHiddenColumnsChange` | `((fields: readonly NoInfer<TableField<Row>>[]) => void)` |  | Runs with the hidden fields, in the columns' order, when the Columns menu shows or hides one. |
 | `bulkActions` | `readonly TableBulkAction[]` |  | With `onCheckedRowsChange`: what to do with the checked rows, in a bar over the headings that says how many there are, while any are. |
 | `onColumnWidthChange` | `((change: { field: string; width: number; }) => void)` |  | Runs with a resizable column's width in points when a drag or an arrow key on its edge ends: to keep it for the next visit. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the table; a row is `<id>-<key>`. |
 
 - `bind` | `value` + `onChange`: props from one side only.
+- `rowDetail` | `rowChildren` + `onRowChildrenNeeded`: props from one side only.
 
 ## TableColumn props
 
@@ -1015,7 +1016,7 @@ export function Resizable() {
 | `label` (required) | `string` |  | The button's words and name: "Archive". |
 | `icon` | `IconRef` |  |  |
 | `variant` | `"default" \| "destructive"` | `'default'` | `destructive` for an action that loses data. |
-| `onClick` (required) | `(keys: string[]) => void` |  | Runs with the keys checked, in the rows' order. |
+| `onClick` (required) | `(keys: readonly string[]) => void` |  | Runs with the keys checked, in the rows' order. |
 | `isDisabled` | `boolean` | `false` |  |
 
 ## Anatomy

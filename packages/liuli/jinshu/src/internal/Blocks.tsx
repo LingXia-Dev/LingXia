@@ -1,4 +1,4 @@
-import { cx, useBox, useLocal, useVideo, useView, type Child, type TimeStamped, type Video } from '@lingxia/view';
+import { cx, useElement, useLocal, useVideo, useView, type Child, type TimeStamped, type Video } from '@lingxia/view';
 import { Badge } from '@liulidesign/core/Badge';
 import { Button } from '@liulidesign/core/Button';
 import { CopyButton } from '@liulidesign/core/CopyButton';
@@ -272,21 +272,21 @@ function JinshuCodeBlockView({ block, ctx }: { block: CodeBlock; ctx: BlockRende
 /** A table's frame, shared by the reader and the editor: wider than the frame, the grid scrolls sideways and fades at each edge it runs under. */
 export function TableFrame({ table, id, testId, children }: { table: TableBlock; id?: string; testId?: string; children: Child }) {
   const blockId = table.id;
-  const frame = useBox();
-  const grid = useBox();
+  const frame = useElement();
+  const grid = useElement();
   const edges = useLocal({ start: true, end: false });
-  const room = frame.value?.width;
-  const need = grid.value?.width;
+  const room = frame.box?.width;
+  const need = grid.box?.width;
   const overflows = room !== undefined && need !== undefined && need > room + 0.5;
   const under = !edges.value.start && !edges.value.end ? 'both' : !edges.value.start ? 'start' : !edges.value.end ? 'end' : undefined;
   return (
-    <view id={id} data-testid={testId} box={frame} className={r.table.frame}>
+    <view id={id} data-testid={testId} ref={frame} className={r.table.frame}>
       <scroll
         data-testid={testId && `${testId}-scroll`}
         className={cx(r.table.scroll, overflows && under && r.table.more[under])}
         onScrollEdge={({ edge, at }) => edges.set({ ...edges.value, [edge]: at })}
       >
-        <view box={grid} className={r.table.grid} style={{ minWidth: tableMinWidth(table) }}>
+        <view ref={grid} className={r.table.grid} style={{ minWidth: tableMinWidth(table) }}>
           {children}
         </view>
       </scroll>
@@ -504,7 +504,7 @@ function JinshuVideoBlockView({ block, ctx }: { block: VideoBlock; ctx: BlockRen
   const label = block.caption ? plainText(block.caption) : jinshuText('@jinshu.view.video.label');
   return (
     <view id={blockDomId(block.id, ctx)} data-testid={blockTestId(block.id, ctx)} className={r.video.base}>
-      <VideoPlayer ref={player} label={label} src={resolved} poster={poster} {...tracking.handlers}
+      <VideoPlayer player={player} label={label} src={resolved} poster={poster} {...tracking.handlers}
         seekMode={seekMode} maxRate={policy?.maxRate} subtitles={subtitles}
         className={r.video.frame} data-testid={ctx.testScope && `${ctx.testScope}-video-${block.id}`} />
       {block.chapters && block.chapters.length > 0 && (
@@ -547,7 +547,7 @@ function JinshuAudioBlockView({ block, ctx }: { block: AudioBlock; ctx: BlockRen
 
   return (
     <view id={blockDomId(block.id, ctx)} data-testid={blockTestId(block.id, ctx)} className={r.audio.card}>
-      <video ref={player} src={resolved} aria-label={title} className={r.audio.player} {...tracking.handlers} />
+      <video player={player} src={resolved} aria-label={title} className={r.audio.player} {...tracking.handlers} />
       <view className={r.audio.row}>
         <button
           aria-label={playing ? jinshuText('@jinshu.view.audio.pause', { title }) : jinshuText('@jinshu.view.audio.play', { title })}

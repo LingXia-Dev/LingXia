@@ -1,4 +1,4 @@
-import { cx, keyCaps, reveal, useId, useKeyCommand, useLocal, useRef, useView, type Child, type KeyCommandName } from '@lingxia/view';
+import { cx, keyCaps, reveal, useId, useKeyCommand, useLocal, useRef, useView, type Child, type KeyCommandName, type JSX } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import type { IconDefinition, IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';
@@ -167,7 +167,7 @@ export function CommandPalette({
           placeholder={placeholder}
           autoFocus={!isInline}
           enterKeyHint="go"
-          onInput={text => { query.set(text); active.set(-1); report(text); }}
+          onChange={text => { query.set(text); active.set(-1); report(text); }}
           // Closed from outside, the query went with the closed site, unheard: focus on the next opening says so.
           onFocus={() => report(query.value)}
           keys={keys}
@@ -231,7 +231,7 @@ export function CommandPalette({
     {shortcuts}
     <dialog
       open={isOpen}
-      onClose={close}
+      onOpenChange={close}
       closedBy="any"
       aria-label={label}
       data-testid={testId} {...dataOf(attributes)}

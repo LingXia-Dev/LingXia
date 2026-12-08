@@ -36,7 +36,7 @@ fn select_all_takes_every_text_of_the_page_or_of_the_dialog_it_is_in() {
            h('text',{{'data-testid':'a',style:{{{LINE}}}}},'alpha'),\
            h('view',{{}},h('text',{{'data-testid':'b',style:{{{LINE}}}}},'beta'),h('text',{{}},'plain')),\
            h('text',{{'data-testid':'c',style:{{{LINE}}}}},'gamma'),\
-           h('dialog',{{open:true,onClose(){{}},'aria-label':'Over'}},\
+           h('dialog',{{open:true,onOpenChange(){{}},'aria-label':'Over'}},\
              h('text',{{'data-testid':'d',style:{{{LINE}}}}},'delta'),\
              h('text',{{'data-testid':'e',style:{{{LINE}}}}},'epsilon')))}}"
     )))

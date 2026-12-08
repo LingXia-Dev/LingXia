@@ -412,11 +412,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
                         && !s.contains('\0')
                         && !(matches!(
                             tag,
-                            tag::BUTTON
-                                | tag::LINK_BOX
-                                | tag::CHECKBOX
-                                | tag::SWITCH
-                                | tag::WEBVIEW
+                            tag::BUTTON | tag::CHECKBOX | tag::SWITCH | tag::WEBVIEW
                         ) && s.trim().is_empty())
                 }),
                 "VIEW_PROP: invalid accessibility label",
@@ -661,7 +657,7 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
             },
         ),
         field::DRAG => ensure(drag(value), "VIEW_PROP: invalid drag"),
-        // 1 takes close requests (Escape, back); 2 is a manual popover, which does not.
+        // 1 takes close requests (Escape, back); 2 takes none: a manual popover that did not opt in.
         field::TOP_LAYER => ensure(
             matches!(value.as_u64(), Some(1 | 2)),
             "VIEW_FIELD: invalid top layer",

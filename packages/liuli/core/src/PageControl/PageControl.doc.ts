@@ -32,7 +32,7 @@ export const doc: ComponentDoc = {
       { what: 'current dot over media', pair: ['on-media', 'media'], minimum: '3:1' },
     ],
     notes: [
-      'Each dot is a tab named by `pageLabel` and reports whether it is the selected one.',
+      'Each dot is a tab named by `itemLabel` and reports whether it is the selected one.',
       'The current dot is told apart by its width, not only its colour; the other dots are faint on purpose.',
       'A dot is 14 by 26 px to the finger; a press that misses goes to the nearest dot within reach.',
     ],
@@ -40,7 +40,7 @@ export const doc: ComponentDoc = {
   guidance: {
     do: [
       'Keep it to a handful of pages; past ten, say "3 of 24" in words.',
-      'Write `pageLabel` so it says where the dot leads: "Photo 2 of 5".',
+      'Write `itemLabel` so it says where the dot leads: "Photo 2 of 5".',
     ],
     dont: [
       'Use dots to move through pages of results; that is Pagination.',
@@ -55,7 +55,7 @@ export const doc: ComponentDoc = {
   limits: [
     'Many pages are not folded into a window of dots; the row grows with `count`.',
   ],
-  playground: { props: { label: 'Welcome steps', pageCount: 4, value: 0 }, fixture: true },
+  playground: { props: { label: 'Welcome steps', count: 4, value: 0 }, fixture: true },
   related: ['Carousel', 'Pagination', 'Tabs'],
   gallery: {
     specimen: 'Specimen',

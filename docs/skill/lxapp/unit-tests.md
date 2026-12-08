@@ -54,13 +54,16 @@ handler directly: gesture arbitration is native.
 - Theme steps (`p-4`, `text-sm`) reach the wire as `[slot, times, plus]`;
   `points(props)`, or `render(page, view, { points: true })` for every node,
   resolves them to numbers under the built-in pack.
-- A page using `t` needs `render(page, view, { messages: '.lingxia/i18n/build' })`
-  after `lingxia build`; without it `t` throws `VIEW_I18N`.
+- Compiled pages are cached in `.lingxia/cache/view-test`, rebuilt when a file they read
+  changes; `LINGXIA_VIEW_TEST_CACHE=off` builds every time.
+- A page using `t` reads the project's `.lingxia/i18n/build`; run `lingxia gen` first
+  (a project with `i18n/` and no build fails `render`).
 - `render(page, { now })` pins the clock `useNow` and event `timeStamp`s read; only
   `screen.advance(ms)` moves it, running each `useTimer`/`useEvery` at its own
   time.
-- `render(page, { channels: { feed(channel, params) { … } } })` serves a page's
-  `useChannel`; `await screen.settle()` after a step lets the frames run.
+- `render(page, { actions: { load: async params => … }, channels: { feed(channel, params) { … } } })`
+  serves the page's actions (`async function*` streams) and `useChannel`; `await screen.settle()`
+  after a step lets the answers and frames run.
 - `screen.lastRender()` gives `{ nodes, components }`: wire nodes sent and
   component functions called, reused subtrees not counted; bound it to pin a
   list's cost.

@@ -327,7 +327,7 @@ impl Backend for RasterBackend<'_> {
             ..
         } = layer
         else {
-            return Err("UI_COMPOSITE: expected backdrop".into());
+            return Err("VIEW_COMPOSITE: expected backdrop".into());
         };
         let Some((filtered, region, kept)) = self.filtered(target, *clip, *blur, saturation)?
         else {

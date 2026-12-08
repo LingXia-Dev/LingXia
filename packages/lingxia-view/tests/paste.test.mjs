@@ -61,3 +61,9 @@ test('a pasted picture reaches onPaste as files; a plain paste carries none', ()
   screen.paste(screen.getByTestId('doc'), { text: 'x', files: ['a.png'], plain: true });
   assert.equal(seen().files, 0);
 }));
+
+test('an onPaste that returns a boolean fails: it returns nothing and takes the paste with preventDefault', () => withPage(`import { useLocal } from '@lingxia/view';
+export function render() { const v = useLocal(''); return <input data-testid="f" aria-label="x" bind={v} onPaste={() => true as never} />; }`, async file => {
+  const screen = await render(file);
+  assert.throws(() => screen.paste(screen.getByTestId('f'), { text: 'x' }), /VIEW_HANDLER: onPaste of <input data-testid="f"> returned true; it returns nothing: call event\.preventDefault\(\) to take the paste/);
+}));

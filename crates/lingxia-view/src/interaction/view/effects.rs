@@ -125,8 +125,9 @@ pub enum Dispatch {
         /// The chosen option's value, to find it again in a View rendered since.
         value: String,
     },
-    /// Escape: the View dismisses its innermost overlay.
-    Escape,
+    /// A close request: the View asks its innermost overlay to close. `reason` is the
+    /// `CloseRequestEvent.reason` the page hears: `escape`, `back` or `dismiss`.
+    Escape { reason: &'static str },
     /// A bound snapping scroll came to rest on snap point `index`.
     SnapChange {
         commit: CommitTicket,
@@ -272,6 +273,9 @@ pub struct PointerReport {
     pub pointer_id: u8,
     pub x: f32,
     pub y: f32,
+    /// The point on the page, as the web's `clientX`/`clientY`: the page itself never scrolls.
+    pub page_x: f32,
+    pub page_y: f32,
     pub width: f32,
     pub height: f32,
     pub pointer: &'static str,
@@ -304,6 +308,8 @@ pub struct PointerReport {
 pub struct Sample {
     pub x: f32,
     pub y: f32,
+    pub page_x: f32,
+    pub page_y: f32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pressure: Option<f32>,
     pub time_stamp: u64,
@@ -315,6 +321,8 @@ impl PointerReport {
             vec![Sample {
                 x: self.x,
                 y: self.y,
+                page_x: self.page_x,
+                page_y: self.page_y,
                 pressure: self.pressure,
                 time_stamp: self.time_stamp,
             }]

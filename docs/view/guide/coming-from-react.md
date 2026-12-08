@@ -57,7 +57,7 @@ no React and no DOM. This page lists what changes.
 | `div` | `<view>` (`flex-row`, `grid` as in Tailwind) |
 | `p`, `h1`–`h6`, `span` with text | `<text>` (headings add `role="heading" aria-level`) |
 | inline `span`, `strong`, `em`, `code` | `<span>` inside `<text>` |
-| `a` | `<link to>` / `<link onClick>` inside `<text>` or as a block link outside `<text>` |
+| `a` | `<link to>` / `<link onClick>` inside `<text>`; a block that navigates is `<button to>` |
 | `img` | `<image>` |
 | `svg`, icon components | `<vector paths>` |
 | `ul`/`ol`/`li` | `<view role="list">` / `role="listitem"` |
@@ -110,16 +110,16 @@ A render that throws keeps the previous frame on screen ([Diagnostics](diagnosti
 - `key` must be a string.
 - `{count && <x/>}` renders `0` when `count` is `0`, as in React.
 - Children are passed through as given; there is no `React.Children`, only `childrenToArray`,
-  `elementType` and `cloneElement` (props only; replacing a handler needs `override`).
+  `elementType`, `elementKey` and `cloneElement` (props only; replacing a handler needs `override`).
 - React component libraries do not work: they render DOM. Plain TypeScript libraries do, if they
   avoid DOM, timers and `Intl`.
 
 ## Events
 
-- Only controls have handlers: `onClick` on `<button>` and `<link>`, `onChange`/`onInput` on
+- Only controls have handlers: `onClick` on `<button>` and `<link>`, `onChange` on
   controls. There are no `onClick` handlers on containers; wrap the content in a `<button>`.
-- Handlers receive values (`onInput(text)`, `onChange(checked)`), not event objects. There is no bubbling,
-  `preventDefault` or `stopPropagation`.
+- A handler takes the bare value if and only if the element has a prop it writes back: `onChange(text)` beside `value`, `onOpenChange(open)` beside `open`, `onSnapChange(index)` beside `snapIndex`. Every other handler takes an event object. There is no bubbling or
+  `stopPropagation`; `preventDefault()` exists only on `onPaste` and `onCloseRequest`.
 - Pointer Events map to `onPointer` (`pointerId` as on the web; `multiPointer` to hear every finger; `getCoalescedEvents()` is `samples`); `wheel` with `ctrlKey` and Safari's `gesturechange` are one `onPinch`; a plain `wheel` listener is `onWheel`; `touch-action` is `pointerAxis` plus the props themselves. Swipe and long-press libraries map to Liuli's `useGesture` (`pointerHold` underneath), pinch-zoom libraries to `usePanZoom`. No scroll-offset events; use `onContextMenu` for long-press/secondary menus, editor `keys`, `onFocus`/`onBlur` (editors, buttons, links, selects; `relatedTarget` is `relatedId`), and `onScrollEdge`/`onVisibleChange`, anchors and state.
 
 ## Styling
@@ -157,7 +157,7 @@ The View has no `window`, `document`, `localStorage`, `fetch`, `XMLHttpRequest`,
 | `window.innerWidth`, media queries | `env.viewport`, `sm:`/`md:`/… |
 | `navigator.language`, `Intl` | `env.language`; format in Logic |
 | `getBoundingClientRect()` in a handler | `useElement()`'s `box` |
-| an element's size in render (`ResizeObserver`) | `useBox()` and `box={box}`, or `onLayout` |
+| an element's size in render (`ResizeObserver`) | `useElement()` with `ref`, read `.box`; or `onLayout` |
 | `element.scrollIntoView()` | `handle.reveal()` or `reveal(id)` for a child of a `<scroll>`; a `<List>` `anchor` for a row |
 | `user-select: text` by default | text is not selectable until `select-text` |
 | a selection across elements | selection stays within one `<text>` |

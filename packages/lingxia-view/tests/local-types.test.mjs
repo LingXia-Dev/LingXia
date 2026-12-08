@@ -10,7 +10,8 @@ import schema from '../../../contracts/view/schema.json' with { type: 'json' };
 const entry = fileURLToPath(new URL('../src/index.js', import.meta.url));
 const options = {
   strict: true, types: [], target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.NodeNext,
-  moduleResolution: ts.ModuleResolutionKind.NodeNext, jsx: ts.JsxEmit.Preserve,
+  moduleResolution: ts.ModuleResolutionKind.NodeNext, jsx: ts.JsxEmit.ReactJSX, jsxImportSource: '@lingxia/view',
+  paths: { '@lingxia/view/jsx-runtime': [fileURLToPath(new URL('../src/jsx-runtime.d.ts', import.meta.url))] },
 };
 
 // Compiles `source` as a page module; returns its diagnostics and, when `emit`, its declaration file.
@@ -52,7 +53,7 @@ test('only a string cell has focus()', () => {
 test('every element with a binding takes a cell of its type from useLocal', () => {
   const initial = { string: "''", boolean: 'false', number: '0' };
   const extra = {
-    radio: ' options={[]}', select: ' options={[]}', slider: ' aria-label="x"', dialog: ' aria-label="x" drag="y" dragSnapPoints={[0, 100]}',
+    radio: ' options={[]}', select: ' options={[]}', slider: ' aria-label="x"', dialog: ' open aria-label="x" drag="y" dragSnapPoints={[0, 100]}',
     view: ' drag="y" dragSnapPoints={[0, 100]}', button: ' drag="y" dragSnapPoints={[0, 100]}',
     popover: ' id="p" aria-label="x" drag="y" dragSnapPoints={[0, 100]}',
   };

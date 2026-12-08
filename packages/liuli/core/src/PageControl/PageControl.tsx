@@ -25,9 +25,9 @@ export type PageControlProps = PageControlBinding & {
   /** Names the dots for assistive tech: "Photos". */
   label: string;
   /** How many pages there are. Past ten or so, show a count in words. */
-  pageCount: number;
-  /** Each dot's accessible name, written by the app: `page => \`Photo ${page + 1}\``. Defaults to "Page 2" in the page's language. */
-  pageLabel?: (page: number) => string;
+  count: number;
+  /** Each dot's accessible name, written by the app, from index 0: `(index, count) => \`Photo ${index + 1} of ${count}\``. Defaults to "2 of 5" in the page's language. */
+  itemLabel?: (index: number, count: number) => string;
   /** @default 'accent' */
   tone?: PageControlTone;
   className?: string;
@@ -37,18 +37,18 @@ export type PageControlProps = PageControlBinding & {
 
 /** Dots that show which page of a few is in view, and go to one when pressed. */
 export function PageControl(props: PageControlProps) {
-  const { label, pageCount, pageLabel = (page: number) => liuliText('@liuli.page', { page: page + 1 }), tone = 'accent', className, 'data-testid': testId } = props;
+  const { label, count, itemLabel = (index: number, count: number) => liuliText('@liuli.itemOf', { page: index + 1, count }), tone = 'accent', className, 'data-testid': testId } = props;
   const raw = props.bind ? props.bind.value : props.value;
   // A bound scroll reports fractions while it moves; the dot follows the nearest page.
-  const at = Math.min(Math.max(0, Math.round(raw)), Math.max(0, pageCount - 1));
+  const at = Math.min(Math.max(0, Math.round(raw)), Math.max(0, count - 1));
   const go = (page: number) => (props.bind ? props.bind.set(page) : props.onChange(page));
   return (
     <view role="tablist" aria-label={label} data-testid={testId} {...dataOf(props)} className={cx(r.root.base, className)}>
-      {Array.from({ length: pageCount }, (_, page) => (
+      {Array.from({ length: count }, (_, page) => (
         <button
           key={`page-${page}`}
           role="tab"
-          aria-label={pageLabel(page)}
+          aria-label={itemLabel(page, count)}
           aria-selected={page === at}
           onClick={() => go(page)}
           data-testid={testId && `${testId}-${page}`}

@@ -1,7 +1,7 @@
-import { cx, useBox, useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
+import { cx, useElement, useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { warnOnce } from '@liulidesign/core/internal/warn';
-import { Chart, ChartReadout, type ChartColor, type ChartField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartReadout, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, numberIn, numberOf, roleOf, textOf, type ChartNaming } from '../internal/data';
 import { summarize as summarizeFacts } from '../summary';
 import { sankeyChartRecipe as r } from './SankeyChart.recipe';
@@ -10,9 +10,9 @@ import { sankeyChartRecipe as r } from './SankeyChart.recipe';
 export type SankeyChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming & {
   /** One row per flow: where it comes from, where it goes, and how much. */
   rows: readonly Row[];
-  sourceField: ChartField<Row>;
-  targetField: ChartField<Row>;
-  valueField: ChartField<Row>;
+  sourceField: ChartCategoryField<Row>;
+  targetField: ChartCategoryField<Row>;
+  valueField: ChartNumberField<Row>;
   description?: string;
   /** Turns an amount into words: a currency, say. By default the number as the page's language writes it. */
   formatValue?: (value: number) => string;
@@ -154,20 +154,20 @@ export function SankeyChart<Row extends ChartRecord<Row>>({
   const { language } = useView().env;
   const formatValue = givenFormat ?? numberIn(language);
   const words = (stage: Stage) => `${stage.name} ${formatValue(stage.value)}`;
-  const plot = useBox();
-  const endName = useBox();
+  const plot = useElement();
+  const endName = useElement();
   const data = rows as readonly ChartRow[];
   const stages = layout(data, sourceField, targetField, valueField, givenColor);
   const flows = stages.flatMap(stage => stage.out);
   const columns = Math.max(0, ...stages.map(stage => stage.column)) + 1;
-  const [wide, tall] = [plot.value?.width ?? 0, plot.value?.height ?? 0];
+  const [wide, tall] = [plot.box?.width ?? 0, plot.box?.height ?? 0];
   const bar = barWide[size];
   if (tall > 0) place(stages, tall, stageGap[size]);
   const isNamed = size !== 'xs';
   // Every name sits after its bar; the last column's names in a gutter at the end, as wide as the longest of them on one line.
   const ends = columns > 1 ? stages.filter(stage => stage.column === columns - 1) : [];
   const longestEnd = ends.reduce<Stage | undefined>((best, stage) => (!best || words(stage).length > words(best).length ? stage : best), undefined);
-  const gutter = isNamed && longestEnd ? Math.min(wide * 0.4, Math.ceil(endName.value?.width ?? 0) + labelGap) : 0;
+  const gutter = isNamed && longestEnd ? Math.min(wide * 0.4, Math.ceil(endName.box?.width ?? 0) + labelGap) : 0;
   const span = wide - gutter;
   const xOf = (stage: Stage) => (columns > 1 ? (stage.column / (columns - 1)) * (span - bar) : (span - bar) / 2);
   const chosen = stages.find(stage => stage.name === selected);
@@ -248,7 +248,7 @@ export function SankeyChart<Row extends ChartRecord<Row>>({
         />
       )}
     >
-      <view box={plot} className={cx(r.plot.base, r.plot.size[size])}>
+      <view ref={plot} className={cx(r.plot.base, r.plot.size[size])}>
         {paths.length > 0 && <vector aria-hidden paths={paths} viewBox={[0, 0, wide, tall]} className={r.drawing.base} />}
         {isNamed && tall > 0 && stages.filter(stage => stage.y1 - stage.y0 + stageGap[size] >= namedFrom).map(stage => {
           const isRow = stage.y1 - stage.y0 + stageGap[size] < stackedFrom;
@@ -260,7 +260,7 @@ export function SankeyChart<Row extends ChartRecord<Row>>({
           );
         })}
         {isNamed && longestEnd && (
-          <view box={endName} aria-hidden className={cx(r.name.base, r.name.row, r.name.ghost)}>
+          <view ref={endName} aria-hidden className={cx(r.name.base, r.name.row, r.name.ghost)}>
             <text className={r.nameText.base}>{longestEnd.name}</text>
             <text className={r.nameValue.base}>{formatValue(longestEnd.value)}</text>
           </view>

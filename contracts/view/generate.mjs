@@ -636,6 +636,17 @@ pub(crate) const SOURCE_BYTES: usize = ${schema.limits.sourceBytes};
 `;
 }
 
+/** Per element, the wire field an authored prop arrives as where the names differ, for `@lingxia/view/testing`. */
+function testingFields(schema) {
+  const byTag = {};
+  for (const entry of schema.fields) {
+    if (entry.key === entry.wire || !Array.isArray(entry.tags)) continue;
+    for (const tag of entry.tags) (byTag[tag] ??= {})[entry.wire] = entry.key;
+  }
+  const sorted = Object.fromEntries(Object.keys(byTag).sort().map(tag => [tag, Object.fromEntries(Object.entries(byTag[tag]).sort())]));
+  return `${header}export const fieldFor = ${JSON.stringify(sorted)};\n`;
+}
+
 function wire(schema) {
   const options = schema.fields.filter(field => schema.options[field.kind]).map(field => [field.key, schema.options[field.kind]]);
   return `${header}export const viewAbi = ${schema.viewAbi};
@@ -661,14 +672,14 @@ function validateAuthor(schema) {
       if (!schema.tags.includes(form.wire) || form.wire.startsWith('reserved-')) throw Error(`schema.json: element ${name} uses unknown tag ${form.wire}`);
       elementStyle(schema, form);
     }
-    // Every handler takes one event; a binding's change handler (the controlled form of `bind`) takes the value,
-    // and a canvas's `onFrame` draws rather than handles.
+    // A callback takes the bare value if and only if the element has a prop it writes back (value, open,
+    // snapIndex); every other handler takes one event, and a canvas's `onFrame` draws rather than handles.
     for (const [prop, { type }] of Object.entries({ ...element.props, ...element.component?.props }))
       if (/^on[A-Z]/.test(prop) && !valueHandlers.has(prop) && !/^\(event: [^,]+\) =>/.test(type))
         throw Error(`schema.json: ${name} ${prop} must take one event: (event: X) => ...`);
   }
 }
-const valueHandlers = new Set(['onSnapChange', 'onToggle', 'onFrame']);
+const valueHandlers = new Set(['onSnapChange', 'onOpenChange', 'onFrame']);
 
 const propName = prop => /^[A-Za-z_$][\w$]*$/.test(prop) ? prop : JSON.stringify(prop);
 // TypeScript reads a JSDoc comment only when it starts a line.
@@ -772,13 +783,10 @@ function authoring(source, api) {
     const accepted = [...new Set([element, element.block].filter(Boolean).flatMap(form => form.style))].filter(group => styleGroups.get(group).length);
     lines.push(`export type ${type}Style = ${accepted.length ? accepted.map(groupName).join(' & ') : '{}'};`);
     const children = { any: 'Child', content: 'Child', text: 'TextChild', runs: 'RunChild', none: 'never' }[element.block?.children ?? element.children];
-    // A run with no block form takes only its run props, so `<span id>` fails in tsc; a `<link>`
-    // may be a block link, which takes them all, so its run props are checked at build.
-    const runOnly = table.run[name] && !element.block ? common.filter(prop => !table.run[name].includes(prop) && prop !== 'style' && prop !== 'children') : [];
-    // A role the rules keep off this element fails in tsc, not at render. tsc can't tell a block
-    // `<link>` from an inline one, so it takes the block form's roles and the build refuses them inline.
-    const blockRoles = element.block ? rolesOn(schema, table, `${name}-box`) : [];
-    const allowed = schema.options.role.filter(role => rolesOn(schema, table, name).includes(role) || blockRoles.includes(role)), narrowed = allowed.length < schema.options.role.length && !runOnly.includes('role');
+    // A run takes only its run props, so `<span id>` and `<link className>` fail in tsc.
+    const runOnly = table.run[name] ? common.filter(prop => !table.run[name].includes(prop) && prop !== 'style' && prop !== 'children') : [];
+    // A role the rules keep off this element fails in tsc, not at render.
+    const allowed = schema.options.role.filter(role => rolesOn(schema, table, name).includes(role)), narrowed = allowed.length < schema.options.role.length && !runOnly.includes('role');
     if (narrowed) lines.push(`/** The roles a \`<${name}>\` takes; reference/elements.md says where the others go. */`,
       `export type ${type}Role = ${allowed.length ? allowed.map(entry => JSON.stringify(entry)).join(' | ') : 'never'};`);
     const role = narrowed ? `role?: ${type}Role; ` : '';
@@ -789,31 +797,36 @@ function authoring(source, api) {
     const groups = Object.values(table.exclusive).filter(entry => entry.on.includes(name));
     const traitProps = new Set([...traits.flatMap(entry => [entry.key, ...entry.props]), ...groups.flatMap(entry => [...entry.props, ...Object.values(entry.with ?? {}).flat()])]);
     const flat = Object.entries(element.props).filter(([prop]) => !traitProps.has(prop)).map(([prop, entry]) => member(prop, entry));
-    const unions = [...traits.map(entry => traitUnion(element, entry)), ...groups.map(entry => exclusiveUnion(element, entry))].join(' & ');
+    // A prop whose own rules here refuse others (`<button to>`): with it they are `never`, and so are the roles it refuses.
+    const keyed = Object.entries(schema.rules?.prop ?? {}).filter(([prop, list]) => element.props[prop] && list.some(rule => rule.on?.includes(name) && rule.without))
+      .map(([prop, list]) => {
+        const own = list.filter(rule => rule.on?.includes(name));
+        const refusedProps = [...new Set(own.flatMap(rule => rule.without ?? []))];
+        const refusedRoles = own.flatMap(rule => rule.not?.role ?? []);
+        const roles = allowed.filter(entry => !refusedRoles.includes(entry));
+        return `({ ${propName(prop)}?: undefined } | { ${member(prop, { ...element.props[prop], required: true })} role?: ${roles.length ? roles.map(entry => JSON.stringify(entry)).join(' | ') : 'never'}; `
+          + `${refusedProps.map(other => refused(other, element.props[other])).join(' ')} })`;
+      });
+    const unions = [...traits.map(entry => traitUnion(element, entry)), ...groups.map(entry => exclusiveUnion(element, entry)), ...keyed].join(' & ');
     const base = `Omit<Props, ${omitted.map(prop => JSON.stringify(prop)).join(' | ')}> & { ${role}style?: ${type}Style; ${element.childrenDoc ? `\n  /** ${element.childrenDoc} */\n  ` : ''}children?: ${children};${flat.join('')}\n}${unions ? ` & ${unions}` : ''}`;
     const binding = element.binding;
+    // The open forms: a dialog takes `open` or `bind`; a popover may take neither.
+    const open = element.open === 'required' ? ' & OpenProps' : element.open === 'optional' ? ' & (OpenProps | { bind?: never; open?: boolean })' : '';
     if (binding) {
-      const payload = binding.type;
-      // `end` hears a change once it is finished; `pair` is the two-value form of the control.
-      const { end, pair } = binding;
-      const ended = end ? `; ${end}?: (value: ${payload}) => void` : '';
-      const single = pair ? `; ${pair.values}?: never; ${pair.labels}?: never` : '';
-      const both = `readonly [${binding.type}, ${binding.type}]`;
-      lines.push(`export type ${type}Props = ${base} & (`
-        + `{ bind: Local<${binding.type}>; value?: never; defaultValue?: never; ${binding.event}?: (value: ${payload}) => void${ended}${single} } | `
-        + `{ bind?: never; value?: ${binding.type}; defaultValue?: never; ${binding.event}?: (value: ${payload}) => void${ended}${single} } | `
-        + `{ bind?: never; value?: never; defaultValue: ${binding.type}; ${binding.event}?: (value: ${payload}) => void${ended}${single} }`
-        + (pair ? ` | { bind?: never; value?: never; defaultValue?: never; ${pair.values}: ${both}; ${pair.labels}: readonly [string, string]; `
-          + `${binding.event}?: (values: ${both}) => void${end ? `; ${end}?: (values: ${both}) => void` : ''} }`
-          + ` | { bind: Local<${both}>; value?: never; defaultValue?: never; ${pair.values}?: never; ${pair.labels}: readonly [string, string]; `
-          + `${binding.event}?: (values: ${both}) => void${end ? `; ${end}?: (values: ${both}) => void` : ''} }` : '') + ');');
-    } else lines.push(`export type ${type}Props = ${base};`);
+      // The binding forms are api.d.ts's `BindingProps` and `RangeBindingProps`, which name these props.
+      if (binding.event !== 'onChange' || (binding.end && binding.end !== 'onChangeEnd') || (binding.pair && (binding.pair.values !== 'values' || binding.pair.labels !== 'thumbLabels')))
+        throw Error(`schema.json: ${name}'s binding must be onChange (onChangeEnd, values, thumbLabels) as BindingProps names them`);
+      const single = `BindingProps<${binding.type}>`;
+      lines.push(`export type ${type}Props = ${base}${open} & ${binding.pair
+        ? `((${single} & { values?: never; thumbLabels?: never${binding.end ? `; onChangeEnd?: (value: ${binding.type}) => void` : ''} }) | RangeBindingProps)`
+        : binding.end ? `${single} & { onChangeEnd?: (value: ${binding.type}) => void }` : single};`);
+    } else lines.push(`export type ${type}Props = ${base}${open};`);
     // A component's props over the element's, generic in its item type.
     if (element.component) lines.push(`export interface Data${element.component.name}Props<T> extends Omit<${type}Props, ${element.component.replaces.map(prop => JSON.stringify(prop)).join(' | ')}> {`,
       ...Object.entries(element.component.props).map(([prop, entry]) => member(prop, entry).slice(1)), '}');
   }
   // An element behind a component (`<List>`) is not written as JSX.
-  const intrinsics = Object.entries(schema.elements).filter(([, element]) => !element.component).map(([name]) => `      ${JSON.stringify(name)}: ${pascal(name)}Props;`).join('\n');
+  const intrinsics = Object.entries(schema.elements).filter(([, element]) => !element.component).map(([name]) => `    ${JSON.stringify(name)}: ${pascal(name)}Props;`).join('\n');
   return `${header}${api.replace(/^\/\/.*\n/gm, '')}
 /** A transport failure any call can reject with, as the WebView bridge's \`BRIDGE_ERROR\` defines it. */
 export type BridgeErrorCode = ${bridgeErrorCodes().map(code => JSON.stringify(code)).join(' | ')};
@@ -859,19 +872,18 @@ ${groupTypes}
 
 ${lines.join('\n')}
 
-declare global {
-  namespace JSX {
-    type ElementType = keyof IntrinsicElements | ((props: any) => ComponentResult);
-    interface Element { readonly __ui: unique symbol }
-    interface IntrinsicAttributes {
-      key?: string | number;
-      /** This subtree reads the same in every language, so it needs no catalogue key; build-time only. */
-      translate?: "no";
-    }
-    interface ElementChildrenAttribute { children: {} }
-    interface IntrinsicElements {
+/** The JSX types \`@lingxia/view/jsx-runtime\` names for \`jsxImportSource: "@lingxia/view"\`. */
+export namespace JSX {
+  type ElementType = keyof IntrinsicElements | ((props: any) => ComponentResult);
+  interface Element { readonly __ui: unique symbol }
+  interface IntrinsicAttributes {
+    key?: string | number;
+    /** This subtree reads the same in every language, so it needs no catalogue key; build-time only. */
+    translate?: "no";
+  }
+  interface ElementChildrenAttribute { children: {} }
+  interface IntrinsicElements {
 ${intrinsics}
-    }
   }
 }
 `;
@@ -898,6 +910,7 @@ function contract(schema, common) {
     style: elementStyle(schema, element),
     props: Object.fromEntries(Object.entries(element.props).map(([prop, entry]) => [prop, Boolean(entry.required)])),
     ...(element.binding ? { binding: element.binding } : {}),
+    ...(element.open ? { open: element.open } : {}),
     ...(element.component ? { component: element.component.name } : {}),
   }]));
   // A block form is an element kind of its own, never written as JSX: `<link>` outside `<text>`.
@@ -1364,15 +1377,16 @@ export declare const defaultPalette: { readonly [look in ${looks.map(look => JSO
 /** Why the palette outputs were left out of the last generation, if they were. */
 export let stalePalette;
 
-/** Map of repository-relative path to generated content. */
-/** `authoring` from the line holding `from` through the statement ending at or after the line holding `through`. */
-function slice(authoring, from, through) {
-  const start = authoring.lastIndexOf('\n', authoring.indexOf(from)) + 1;
-  const last = authoring.indexOf(through, start);
-  if (authoring.indexOf(from) < 0 || last < 0) throw new Error(`authoring.d.ts lost ${from} … ${through}`);
-  const end = authoring.indexOf(';\n', last);
-  const close = authoring.indexOf('}\n', last);
-  return authoring.slice(start, Math.min(...[end, close].filter(i => i >= 0)) + 2);
+/** The declarations of `authoring` from the one named `first` through the one named `last`, with their doc comments. */
+function declarations(authoring, first, last) {
+  const file = ts.createSourceFile('authoring.d.ts', authoring, ts.ScriptTarget.Latest, true);
+  const index = name => {
+    const found = file.statements.findIndex(statement => statement.name?.text === name);
+    if (found < 0) throw new Error(`authoring.d.ts lost ${name}`);
+    return found;
+  };
+  const from = file.statements[index(first)], through = file.statements[index(last)];
+  return `${authoring.slice(from.getFullStart(), through.end).replace(/^\s*\n/, '')}\n`;
 }
 
 /**
@@ -1382,7 +1396,7 @@ function slice(authoring, from, through) {
 function webview(schema, authoring) {
   const roles = schema.roles.filter(role => !role.internal).map(role => role.name);
   const types = `${header}// The View's canvas and colour types, so a draw function typed against either runs in both.
-${slice(authoring, '/** A theme colour role;', 'export type Color =')}${slice(authoring, '/** The current transform as `getTransform`', 'export interface CanvasFrame')}`;
+${declarations(authoring, 'ColorRole', 'Color')}${declarations(authoring, 'CanvasMatrix', 'CanvasFrame')}`;
   const tables = `${header}export const roles: ReadonlySet<string> = new Set(${JSON.stringify(roles)});
 /** CSS system colours, lower-cased, to the role each paints as. */
 export const systemColors: Readonly<Record<string, string>> = ${JSON.stringify(systemColors)};
@@ -1400,6 +1414,7 @@ ${roles.map(role => `  --color-${role.replace(/^text-/, '')}: var(--lx-${role});
   };
 }
 
+/** Map of repository-relative path to generated content. */
 export async function generate(schema) {
   validate(schema);
   validateAuthor(schema);
@@ -1410,6 +1425,7 @@ export async function generate(schema) {
     'packages/lingxia-view/schemas/theme.schema.json': themeSchema(schema),
     'crates/lingxia-lxapp/src/page/view_limits.rs': lxappLimits(schema),
     'packages/lingxia-view/src/generated/wire.js': wire(schema),
+    'packages/lingxia-view/src/generated/testing.js': testingFields(schema),
     'packages/lingxia-view/src/generated/contract.js': contract(schema, commonProps(api)),
     'packages/lingxia-view/src/generated/authoring.d.ts': authoring(schema, api),
     'lingxia-sdk/android/lingxia/src/main/java/com/lingxia/view/generated/GpuSemantics.java': androidSemantics(schema),

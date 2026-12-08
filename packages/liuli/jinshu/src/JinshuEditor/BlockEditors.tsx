@@ -1,4 +1,4 @@
-import { cx, useLocal, useRef, useView } from '@lingxia/view';
+import { cx, useLocal, useRef, useView, type JSX } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Icon } from '@liulidesign/core/Icon';
 import { Tooltip } from '@liulidesign/core/Tooltip';
@@ -401,7 +401,7 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
                   rows={1}
                   maxRows={8}
                   placeholder={jinshuText('@jinshu.editor.block.itemPlaceholder')}
-                  onInput={v => {
+                  onChange={v => {
                     // `- [ ] ` typed key by key is a bullet at `- `; the box that follows makes it a task list.
                     const box = list === block && block.style === 'bullet' && rows.length === 1 ? /^\[( |x|X)\] (.*)$/.exec(v) : null;
                     if (box) {
@@ -634,7 +634,7 @@ export function CalloutBlockEditor({ block, cb }: { readonly block: CalloutBlock
             aria-label={jinshuText('@jinshu.editor.block.calloutTitle')}
             value={titleDraft.value}
             placeholder={jinshuText('@jinshu.calloutTone', { tone: block.tone })}
-            onInput={v => { titleDraft.set(v); cb.onTyping?.(); }}
+            onChange={v => { titleDraft.set(v); cb.onTyping?.(); }}
             className={cx(b.callout.titleInput, r.callout.title[block.tone])}
           >
             {fieldRuns(titleDraft.value, cb, block.title)}
@@ -661,7 +661,7 @@ export function CalloutBlockEditor({ block, cb }: { readonly block: CalloutBlock
         rows={2}
         maxRows={18}
         placeholder={jinshuText('@jinshu.editor.block.calloutBodyPlaceholder')}
-        onInput={v => { bodyDraft.set(v); cb.onTyping?.(); }}
+        onChange={v => { bodyDraft.set(v); cb.onTyping?.(); }}
         keys={{ Escape: () => { commit(); return true; } }}
         className={cx(b.callout.body, r.paragraph.base)}
       />
@@ -725,7 +725,7 @@ export function QuoteBlockEditor({ block, cb }: { readonly block: QuoteBlock; re
         rows={1}
         maxRows={18}
         placeholder={jinshuText('@jinshu.editor.block.quoteBodyPlaceholder')}
-        onInput={v => { draft.set(v); cb.onTyping?.(); }}
+        onChange={v => { draft.set(v); cb.onTyping?.(); }}
         onBlur={commit}
         keys={{
           Escape: () => { commit(); return true; },
@@ -781,7 +781,7 @@ export function DetailsBlockEditor({ block, cb }: { readonly block: DetailsBlock
           aria-label={jinshuText('@jinshu.editor.block.detailsSummary')}
           value={summaryDraft.value}
           placeholder={jinshuText('@jinshu.editor.block.detailsSummaryPlaceholder')}
-          onInput={v => { summaryDraft.set(v); cb.onTyping?.(); }}
+          onChange={v => { summaryDraft.set(v); cb.onTyping?.(); }}
           onFocus={() => cb.onFocusBlock(block.id)}
           onBlur={() => { commit(); cb.onBlurBlock(); }}
           className={b.details.summary}
@@ -803,7 +803,7 @@ export function DetailsBlockEditor({ block, cb }: { readonly block: DetailsBlock
             rows={2}
             maxRows={18}
             placeholder={jinshuText('@jinshu.editor.block.detailsBodyPlaceholder')}
-            onInput={v => { bodyDraft.set(v); cb.onTyping?.(); }}
+            onChange={v => { bodyDraft.set(v); cb.onTyping?.(); }}
             onFocus={() => cb.onFocusBlock(block.id)}
             onBlur={() => { commit(); cb.onBlurBlock(); }}
             className={cx(b.details.bodyInput, r.paragraph.base)}
@@ -885,7 +885,7 @@ export function CodeBlockEditor({ block, cb }: { readonly block: CodeBlock; read
                 aria-label={jinshuText('@jinshu.editor.block.codeFilename')}
                 value={fileDraft.value}
                 placeholder={jinshuText('@jinshu.editor.block.codeFilenamePlaceholder')}
-                onInput={v => { fileDraft.set(v); cb.onTyping?.(); }}
+                onChange={v => { fileDraft.set(v); cb.onTyping?.(); }}
                 className={b.code.filename}
               />
               <text aria-hidden className={r.code.lang}>·</text>
@@ -895,7 +895,7 @@ export function CodeBlockEditor({ block, cb }: { readonly block: CodeBlock; read
             aria-label={jinshuText('@jinshu.editor.block.codeLanguage')}
             value={langDraft.value}
             placeholder={jinshuText('@jinshu.editor.block.codeLanguagePlaceholder')}
-            onInput={v => { langDraft.set(v); cb.onTyping?.(); }}
+            onChange={v => { langDraft.set(v); cb.onTyping?.(); }}
             className={b.code.language}
           />
         </view>
@@ -910,7 +910,7 @@ export function CodeBlockEditor({ block, cb }: { readonly block: CodeBlock; read
             autoFocus
             rows={3}
             maxRows={24}
-            onInput={v => { codeDraft.set(v); cb.onTyping?.(); }}
+            onChange={v => { codeDraft.set(v); cb.onTyping?.(); }}
             keys={{ Escape: () => { commit(); return true; } }}
             className={b.code.input}
           />
@@ -1177,7 +1177,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
             autoFocus
             rows={1}
             maxRows={6}
-            onInput={v => { cellDraft.set(v); cb.onTyping?.(); }}
+            onChange={v => { cellDraft.set(v); cb.onTyping?.(); }}
             onSelectionChange={sel => { cellCaret.current = { id: `${row}:${col}`, start: sel.start, end: sel.end, line: sel.line, lineCount: sel.lineCount }; }}
             onBlur={() => {
               commitCell(row, col, cellDraft.value);
@@ -1418,7 +1418,7 @@ export function ColumnsBlockEditor({
               autoFocus
               rows={1}
               maxRows={18}
-              onInput={() => cb.onTyping?.()}
+              onChange={() => cb.onTyping?.()}
               onSelectionChange={sel => columnCarets.set(childDraft, { id: child.id, start: sel.start, end: sel.end })}
               onBlur={() => {
                 if (activeChildId.value !== child.id) return;
@@ -1592,7 +1592,7 @@ export function MathBlockEditor({ block, cb, preview }: { readonly block: MathBl
           autoFocus
           rows={1}
           maxRows={6}
-          onInput={v => { draft.set(v); cb.onTyping?.(); }}
+          onChange={v => { draft.set(v); cb.onTyping?.(); }}
           onBlur={save}
           keys={{ Escape: () => { commit(); return true; } }}
           className={m.field}
@@ -1670,9 +1670,9 @@ export function ImageBlockInspector({ block, cb }: { readonly block: ImageBlock;
           ))}
         </view>
       )}
-      <input aria-label={jinshuText('@jinshu.editor.block.imageAlt')} value={altDraft.value} placeholder={jinshuText('@jinshu.editor.block.imageAlt')} onInput={v => altDraft.set(v)} onBlur={commit} className={b.inspector.field} />
+      <input aria-label={jinshuText('@jinshu.editor.block.imageAlt')} value={altDraft.value} placeholder={jinshuText('@jinshu.editor.block.imageAlt')} onChange={v => altDraft.set(v)} onBlur={commit} className={b.inspector.field} />
       {holds(cb, 'image', 'caption') && (
-        <input aria-label={jinshuText('@jinshu.editor.block.imageCaption')} value={capDraft.value} placeholder={jinshuText('@jinshu.editor.block.imageCaptionPlaceholder')} onInput={v => capDraft.set(v)} onBlur={commit} className={b.inspector.field}>
+        <input aria-label={jinshuText('@jinshu.editor.block.imageCaption')} value={capDraft.value} placeholder={jinshuText('@jinshu.editor.block.imageCaptionPlaceholder')} onChange={v => capDraft.set(v)} onBlur={commit} className={b.inspector.field}>
           {fieldRuns(capDraft.value, cb, block.caption)}
         </input>
       )}
@@ -1707,7 +1707,7 @@ export function MediaBlockInspector({ block, cb }: { readonly block: VideoBlock 
         aria-label={jinshuText('@jinshu.editor.block.mediaName', { type: block.type })}
         value={primaryDraft.value}
         placeholder={jinshuText('@jinshu.editor.block.mediaName', { type: block.type })}
-        onInput={v => primaryDraft.set(v)}
+        onChange={v => primaryDraft.set(v)}
         onBlur={commit}
         className={b.inspector.field}
       >
@@ -1715,7 +1715,7 @@ export function MediaBlockInspector({ block, cb }: { readonly block: VideoBlock 
       </input>
       {block.type === 'file' && (
         <>
-          <input aria-label={jinshuText('@jinshu.editor.block.fileDescription')} value={secondaryDraft.value} placeholder={jinshuText('@jinshu.editor.block.fileDescriptionPlaceholder')} onInput={v => secondaryDraft.set(v)} onBlur={commit} className={b.inspector.field} />
+          <input aria-label={jinshuText('@jinshu.editor.block.fileDescription')} value={secondaryDraft.value} placeholder={jinshuText('@jinshu.editor.block.fileDescriptionPlaceholder')} onChange={v => secondaryDraft.set(v)} onBlur={commit} className={b.inspector.field} />
           <view className={b.inspector.choices}>
             <text className={b.inspector.label}>{jinshuText('@jinshu.editor.block.fileDisplayLabel')}</text>
             {(['attachment', 'inline'] as const).map(d => (

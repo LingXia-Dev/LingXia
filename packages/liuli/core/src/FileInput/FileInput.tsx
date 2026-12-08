@@ -25,6 +25,8 @@ export interface FileInputFile {
 }
 
 export type FileInputProps = FieldOwnProps & {
+  /** A `useElement()` handle on the button that picks a file: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** The chosen files, in order. The app owns the list. */
   files: readonly FileInputFile[];
   /** Opens the app\'s own picker, in Logic. Liuli cannot read files. */
@@ -56,7 +58,8 @@ export function FileInput(props: FileInputProps) {
   // decline or confirm first.
   const removers = useRef(new Map<string, ElementHandle>()).current;
   for (const id of removers.keys()) if (!files.some(file => file.id === id)) removers.delete(id);
-  const pick = useElement();
+  const ownPick = useElement();
+  const pick = props.ref ?? ownPick;
   const latest = useRef(files);
   latest.current = files;
   const pending = useRef<{ id: string; target: ElementHandle } | null>(null);

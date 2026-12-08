@@ -1,4 +1,4 @@
-import { cx, reveal, useBox, useId, useLocal, type Child, type Local } from '@lingxia/view';
+import { cx, reveal, useElement, useId, useLocal, type Child, type Local } from '@lingxia/view';
 import type { IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';
 import { tabsRecipe as r } from './Tabs.recipe';
@@ -72,13 +72,13 @@ export function Tabs({ label, items, bind, value: own, onChange: ownChange, tabW
   const chosen = items[index];
   if (index < 0 && items.length > 0) warnOnce(`Tabs "${label}": value "${value}" matches no tab, so none is chosen`);
   // Each tab is measured: a tab never narrower than its label leaves equal shares once one is long.
-  const frame = useBox();
+  const frame = useElement();
   const boxes = useBoxes();
   const widths = items.map((_, at) => boxes.of(at).value?.width);
   const isMeasured = widths.every(each => each !== undefined);
   const total = widths.reduce<number>((sum, each) => sum + (each ?? 0), 0);
   const isEven = isMeasured && widths.every(each => Math.abs((each ?? 0) - (widths[0] ?? 0)) <= 0.5);
-  const room = frame.value?.width;
+  const room = frame.box?.width;
   // A row wider than its frame fades at each edge it runs under, so a cut label reads as more tabs.
   const edges = useLocal<{ start: boolean; end: boolean }>({ start: true, end: false });
   const under = !edges.value.start && !edges.value.end ? 'both' : !edges.value.start ? 'start' : !edges.value.end ? 'end' : undefined;
@@ -91,7 +91,7 @@ export function Tabs({ label, items, bind, value: own, onChange: ownChange, tabW
       : undefined;
   return (
     <view className={cx(r.root.base, className)}>
-      <view box={frame} className={r.frame.base}>
+      <view ref={frame} className={r.frame.base}>
         <scroll className={cx(r.scroller.base, overflows && under && r.scroller.more[under])} onScrollEdge={({ edge, at }) => edges.set({ ...edges.value, [edge]: at })}>
           <view role="tablist" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.list.base, r.list.underline)}>
             {/* One box a tab wide, moved along the row. It moves in a left-to-right box that

@@ -28,7 +28,7 @@ const photos = [
 /** Photos of one place: the dots lie over the pictures. */
 export function Photos() {
   return (
-    <Carousel label="Photos of the house" dots="over" pageLabel={(page, count) => `Photo ${page + 1} of ${count}`} data-testid="photos">
+    <Carousel label="Photos of the house" dots="over" itemLabel={(page, count) => `Photo ${page + 1} of ${count}`} data-testid="photos">
       {photos.map(([n, alt]) => (
         <view key={alt} className="relative w-full aspect-4/3">
           <image src={photo(n)} alt={alt} className="absolute inset-0 size-full object-cover" />
@@ -58,7 +58,7 @@ export function Welcome() {
   const isLast = Math.round(page.value) === steps.length - 1;
   return (
     <view className="gap-3">
-      <Carousel label="Welcome" value={page.value} onChange={next => page.set(next)} pageLabel={(at, count) => `Step ${at + 1} of ${count}`} data-testid="welcome">
+      <Carousel label="Welcome" value={page.value} onChange={next => page.set(next)} itemLabel={(at, count) => `Step ${at + 1} of ${count}`} data-testid="welcome">
         {steps.map(([title, body]) => (
           <view key={title} className="gap-1 bg-surface-sunken p-5 min-h-28">
             <text className="text-callout font-semibold text-text">{title}</text>
@@ -95,7 +95,7 @@ export function Looping() {
       hasLoop
       previousLabel="Previous photo"
       nextLabel="Next photo"
-      pageLabel={(page, count) => `Photo ${page + 1} of ${count}`}
+      itemLabel={(page, count) => `Photo ${page + 1} of ${count}`}
       data-testid="looping"
     >
       {photos.map(([n, alt]) => (
@@ -132,7 +132,7 @@ export function Rail() {
       hasButtons
       previousLabel="Previous albums"
       nextLabel="More albums"
-      pageLabel={(page, count) => `Album ${page + 1} of ${count}`}
+      itemLabel={(page, count) => `Album ${page + 1} of ${count}`}
       data-testid="rail"
     >
       {albums.map(([n, title, count]) => (
@@ -157,8 +157,8 @@ export function Rail() {
 | `value` | `number` |  | The page in view, from 0, held by the caller: in Logic state, or to open at a deep link. |
 | `onChange` | `((page: number) => void)` |  | Runs with the page a swipe, a dot or a button moves to. |
 | `label` (required) | `string` |  | Names the pages for assistive tech: "Photos of the house". |
-| `children` (required) | `Child` |  | The pages, one child each; every page is as wide as the carousel, or `itemWidth`. |
-| `pageLabel` | `((page: number, count: number) => string)` |  | Each dot's accessible name, written by the app: `(page, count) => \`Photo ${page + 1} of ${count}\``. Defaults to "2 of 5" in the page's language. |
+| `children` (required) | `Child` |  | The pages, one child each; every page is as wide as the carousel, or `itemWidth`. Key the children of a list that changes, so each page keeps its own state. |
+| `itemLabel` | `((index: number, count: number) => string)` |  | Each dot's accessible name, written by the app, from index 0: `(index, count) => \`Photo ${index + 1} of ${count}\``. Defaults to "2 of 5" in the page's language. |
 | `dots` | `CarouselDots` | `'below'` | `over` lays the dots on the bottom edge of the pages, for pictures; `none` leaves paging to the swipe and the buttons. |
 | `itemWidth` | `number` |  | Each item's width in points: a rail of cards, several in view, that stops on each. Without it a page fills the carousel. |
 | `hasButtons` | `boolean` | `false` | Round buttons over the side edges that move a page; with a pointer, where a swipe is not to hand. |
@@ -198,7 +198,7 @@ export function Rail() {
 - Enter or Space on a dot: Goes to its page.
 - Press target: .
 - The pages are a list, so a screen reader says "2 of 4" on the page it lands on; assistive scrolling steps one page.
-- The dots are tabs named by `pageLabel`. They are the way to page without a swipe.
+- The dots are tabs named by `itemLabel`. They are the way to page without a swipe.
 - The buttons are named by `previousLabel` and `nextLabel`; a button with nowhere to go is removed, not dimmed.
 - It never moves by itself.
 

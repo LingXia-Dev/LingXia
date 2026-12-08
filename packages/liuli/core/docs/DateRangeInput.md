@@ -127,6 +127,7 @@ export function Empty() {
 | `bind` | `Local<CalendarRange>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
 | `value` | `CalendarRange` |  | The chosen span; both ends `null` shows the placeholder. |
 | `onChange` | `((range: CalendarRange) => void)` |  | Runs with each press in the calendar: the first day alone, then the finished span. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the button that opens the calendar: to focus it from code, as a Popover's `initialFocus`. |
 | `format` | `((date: string) => string)` |  | Turns a day into the text the field shows. By default the short month and day in the page's language, "Nov 18", with the year when it is not this one. |
 | `today` | `string` |  | The day marked as today. By default the page's day, in its time zone. |
 | `placeholder` | `string` |  | Shown while no day is chosen. |
@@ -138,7 +139,7 @@ export function Empty() {
 | `minRangeSpan` | `number` |  | The fewest days a span may cover, both ends counted: a two-night stay is 3. |
 | `maxRangeSpan` | `number` |  | The most days a span may cover, both ends counted. |
 | `firstWeekday` | `Weekday` | `the user's first weekday` | The calendar's first day of the week, as Calendar's `firstWeekday`: 1 is Monday to 7 is Sunday. |
-| `hasCloseButton` | `boolean` | `true` | Shows a close button in the calendar's sheet; without it the sheet closes by a tap outside, a drag or Back. |
+| `hasCloseButton` | `boolean` | `false` | Shows a close button in the calendar's sheet; without it the sheet closes by a tap outside, a drag or Back. |
 | `presets` | `readonly DateRangePreset[]` | `[]` | Spans offered by name over the calendar; one pressed fills the field and closes it. The one the field holds shows pressed. |
 | `closeLabel` | `string` |  | Names the close button. Defaults to "Close" in the page's language. |
 | `className` | `string` |  |  |

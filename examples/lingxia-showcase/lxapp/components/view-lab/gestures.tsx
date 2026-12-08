@@ -1,5 +1,5 @@
 // Gestures & pointer demos of the View catalogue: each is the body of one demo.
-import { Fragment, useBox, useLocal, useView, type PointerInputEvent } from '@lingxia/view';
+import { Fragment, useElement, useLocal, useView, type PointerInputEvent } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
@@ -11,15 +11,15 @@ import { labels, readouts } from './text';
 // one of its reader actions.
 export function ScrubDemo() {
   const count = 12;
-  const box = useBox();
+  const plot = useElement();
   const at = useLocal(3);
   const last = useLocal('none');
-  const width = box.value?.width ?? 0;
-  const size = box.value ? `${box.value.width}x${box.value.height}` : null;
+  const width = plot.box?.width ?? 0;
+  const size = plot.box ? `${plot.box.width}x${plot.box.height}` : null;
   const t = useSay();
   return (
     <>
-      <view box={box} data-testid="lab-scrub-plot" pointerAxis="x" aria-label={t(labels.month)} aria-valuenow={at.value} aria-valuemin={0} aria-valuemax={count - 1}
+      <view ref={plot} data-testid="lab-scrub-plot" pointerAxis="x" aria-label={t(labels.month)} aria-valuenow={at.value} aria-valuemin={0} aria-valuemax={count - 1}
         aria-valuetext={`Month ${at.value + 1}`} aria-actions="lab-scrub-start"
         onPointer={event => {
           if (event.phase !== 'leave' && event.phase !== 'cancel' && event.width > 0)
@@ -98,7 +98,7 @@ export function DetentsDemo() {
         <Button variant="primary" data-testid="lab-detents-open" onClick={() => open.set(true)} label={t(labels.openSheet)} />
         <Readout testId="lab-detents-state" state={`open=${open.value} at=${detent.value} closed=${closed.value}`}>{t(readouts.sheet(open.value, detent.value, closed.value))}</Readout>
       </view>
-      <dialog open={open.value} onClose={() => { closed.set(closed.value + 1); open.set(false); }} closedBy="any" aria-label={t(labels.places)}
+      <dialog open={open.value} onOpenChange={() => { closed.set(closed.value + 1); open.set(false); }} closedBy="any" aria-label={t(labels.places)}
         drag="y" dragSnapPoints={[0, '45%', '100%']} snapBind={detent} data-testid="lab-detents-sheet"
         style={{ paddingBottom: 16 + safeBottom }}
         className="mt-auto mb-0 w-full h-[85dvh] p-4 gap-3 rounded-t-3xl bg-surface-raised transition-transform duration-300 ease-spring starting:translate-y-full exit:translate-y-full">

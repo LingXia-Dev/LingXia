@@ -407,7 +407,7 @@ impl Projection<'_> {
             return None;
         }
         // Links act like buttons: focusable, named by their text, clicked to activate.
-        let button = matches!(node.tag, "button" | "link" | "link-box");
+        let button = matches!(node.tag, "button" | "link");
         let check = node.checked.is_some();
         let input = node.input.as_ref();
         let select = node.select.as_ref();
@@ -437,10 +437,8 @@ impl Projection<'_> {
             } else {
                 Role::CheckBox
             }
-        // A block link in a menu is a navigation row: a menu item that follows its `to`.
-        } else if node.tag == "link"
-            || (node.tag == "link-box" && node.role.as_deref() != Some("menuitem"))
-        {
+        // A link button in a menu is a navigation row: a menu item that follows its `to`.
+        } else if node.link && node.role.as_deref() != Some("menuitem") {
             Role::Link
         } else if let Some(role) = node.role.as_deref().filter(|role| {
             !button

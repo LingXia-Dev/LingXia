@@ -4,7 +4,7 @@ import { DOUBLE_TAP_WAIT, PAN_START, SWIPE_AXIS_RATIO, SWIPE_DISTANCE, SWIPE_FAR
 /** Where and what: points in the element's content box, as on `PointerInputEvent`. */
 export interface GesturePoint {
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
-  readonly pointer: 'touch' | 'mouse' | 'pen';
+  readonly pointer: 'touch' | 'mouse' | 'pen' | 'keyboard';
   readonly timeStamp: number;
 }
 

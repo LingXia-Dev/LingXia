@@ -89,13 +89,13 @@ export function ActionSheet({
   // On a phone it follows a drag, and a drag off screen cancels it.
   return form === 'sheet'
     ? (
-      <dialog open={isOpen} onClose={close} closedBy="any" aria-label={label} aria-describedby={describedBy}
+      <dialog open={isOpen} onOpenChange={close} closedBy="any" aria-label={label} aria-describedby={describedBy}
         drag="y" dragSnapPoints={sheetPoints} snapBind={detent} data-testid={testId} {...dataOf(attributes)} className={className}>
         {content}
       </dialog>
     )
     : (
-      <dialog open={isOpen} onClose={close} closedBy="any" aria-label={label} aria-describedby={describedBy}
+      <dialog open={isOpen} onOpenChange={close} closedBy="any" aria-label={label} aria-describedby={describedBy}
         data-testid={testId} {...dataOf(attributes)} className={className}>
         {content}
       </dialog>

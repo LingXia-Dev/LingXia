@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { render, textOf } from '@lingxia/view/testing';
@@ -38,7 +38,7 @@ test('a compiled page renders, takes presses and re-renders with its local state
   assert.ok(Array.isArray(screen.wire()));
 }));
 
-test('a page using t renders the catalogue text when given the compiled messages', async () => {
+test('a page using t renders the catalogue text: the project\'s compiled messages by default, or the ones given', async () => {
   const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-messages-'));
   try {
     await writeFile(join(root, 'lxapp.json'), '{}');
@@ -53,11 +53,14 @@ export function render() { return <text data-testid="title">{t('cart.title')}</t
 export const languages = { 'en-US': { 'cart.title': () => 'Your cart' } };
 export const formatter = () => ({ j: parts => parts.join('') });
 `);
-    for (const messages of ['.lingxia/i18n/build', '.lingxia/i18n/build/c0ffee/index.js']) {
+    for (const messages of [undefined, '.lingxia/i18n/build', '.lingxia/i18n/build/c0ffee/index.js']) {
       const screen = await render(join(root, 'page.tsx'), {}, { messages });
       assert.equal(textOf(screen.getByTestId('title')), 'Your cart', messages);
     }
-    await assert.rejects(render(join(root, 'page.tsx')), /VIEW_I18N/);
+    await assert.rejects(render(join(root, 'page.tsx'), {}, { messages: null }), /VIEW_I18N/);
+    await rm(join(root, '.lingxia'), { recursive: true });
+    await mkdir(join(root, 'i18n'));
+    await assert.rejects(render(join(root, 'page.tsx')), /has i18n\/ but no compiled catalogue; run lingxia gen first/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -73,7 +76,7 @@ export function render() {
   return <view>
     <text data-testid="state">{feed.status === 'connected' ? 'open' : 'closed'}: {lines.value.join(',')}</text>
     <button data-testid="say" onClick={() => feed.send('hi')}>Say</button>
-    <link data-testid="away" to={{ page: 'other' }}><text>Away</text></link>
+    <button data-testid="away" to={{ page: 'other' }}><text>Away</text></button>
   </view>;
 }
 `);
@@ -100,6 +103,41 @@ export function render() {
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('actions are served through the page bridge: useRequest loads, useAction runs, a stream yields', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-actions-'));
+  try {
+    await writeFile(join(root, 'lxapp.json'), '{}');
+    await writeFile(join(root, 'page.tsx'), `import { useAction, useRequest, useView } from '@lingxia/view';
+export function render() {
+  const { actions } = useView();
+  const load = useRequest(actions.load, { params: { id: 7 } });
+  const save = useAction(actions.save);
+  const ticks = useRequest(actions.ticks);
+  return <view>
+    <text data-testid="load">{load.status === 'done' ? String(load.value.name) : load.status}</text>
+    <text data-testid="save">{save.status === 'failed' ? save.error.code : save.status}</text>
+    <text data-testid="ticks">{ticks.status}:{String(ticks.value ?? '')}:{String(ticks.status === 'done' ? ticks.result : '')}</text>
+    <button data-testid="go" onClick={() => save.run({ text: 'x' })}>Save</button>
+  </view>;
+}
+`);
+    const saved = [];
+    const screen = await render(join(root, 'page.tsx'), { actions: {
+      load: async ({ id }) => ({ name: `item ${id}` }),
+      save: params => { saved.push(params); throw Object.assign(Error('full'), { code: 'E_STORAGE_FULL' }); },
+      async *ticks() { yield 1; yield 2; return 'end'; },
+    } });
+    await screen.settle();
+    assert.equal(textOf(screen.getByTestId('load')), 'item 7');
+    assert.equal(textOf(screen.getByTestId('ticks')), 'done:2:end');
+    screen.press(screen.getByTestId('go'));
+    await screen.settle();
+    assert.deepEqual(saved, [{ text: 'x' }], 'called as the request is taken, with a copy of the params');
+    assert.equal(textOf(screen.getByTestId('save')), 'E_STORAGE_FULL');
+    assert.throws(() => screen.rerender({ actions: {} }), /served from the first render/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('a page\'s copy lands on screen.clipboard, and its promise settles as on a device', async () => {
   const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-copy-'));
   try {
@@ -117,6 +155,23 @@ export function render() {
     assert.deepEqual(screen.clipboard, ['ana@example.com']);
     assert.equal(textOf(screen.getByTestId('state')), 'Copied');
     assert.deepEqual(screen.takeRequests(), [], 'the copy is answered, not left unanswered');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('a compiled page is kept on disk and built again once a file it read changes', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-cache-'));
+  try {
+    await writeFile(join(root, 'lxapp.json'), '{}');
+    await writeFile(join(root, 'label.ts'), `export const label = 'one';`);
+    await writeFile(join(root, 'page.tsx'), `import { label } from './label';\nexport function render() { return <text data-testid="t">{label}</text>; }\n`);
+    assert.equal(textOf((await render(join(root, 'page.tsx'))).getByTestId('t')), 'one');
+    const records = await readdir(join(root, '.lingxia/cache/view-test'));
+    assert.equal(records.length, 1);
+    const kept = JSON.parse(await readFile(join(root, '.lingxia/cache/view-test', records[0]), 'utf8'));
+    assert.ok(Object.keys(kept.inputs).includes('label.ts'), 'an imported file is an input');
+    assert.equal(textOf((await render(join(root, 'page.tsx'))).getByTestId('t')), 'one');
+    await writeFile(join(root, 'label.ts'), `export const label = 'two';`);
+    assert.equal(textOf((await render(join(root, 'page.tsx'))).getByTestId('t')), 'two');
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -150,7 +205,7 @@ export function render() {
     <select data-testid="size" value={size.value} onChange={(next: string) => size.set(next)} aria-label="Size"
       options={[{ value: 's', label: 'Small' }, { value: 'l', label: 'Large' }]} />
     <slider data-testid="seats" bind={seats} min={1} max={10} aria-label="Seats" />
-    <input data-testid="name" aria-label="Name" onInput={(text: string) => note('input ' + text)} onSubmit={({ value }) => note('submit ' + value)} />
+    <input data-testid="name" aria-label="Name" onChange={(text: string) => note('input ' + text)} onSubmit={({ value }) => note('submit ' + value)} />
     <scroll data-testid="feed" className="snap-x" snapBind={page} onScrollEdge={event => { if (event.at) note(event.edge); }}>
       <view className="snap-start w-10 h-10" /><view className="snap-start w-10 h-10" />
     </scroll>
@@ -158,7 +213,7 @@ export function render() {
     <view data-testid="card" drag="x" dragSnapPoints={[0, 120]} snapBind={at} aria-label="Card" />
     <video data-testid="clip" src="https://example.com/a.mp4" onPlay={() => note('play')} />
     <text data-testid="state">{[on.value, size.value, seats.value, page.value, at.value].join(' ')}</text>
-    <dialog open={open.value} onClose={() => open.set(false)} closedBy="any" aria-label="Hello"><text>Hi</text></dialog>
+    <dialog bind={open} closedBy="any" aria-label="Hello"><text>Hi</text></dialog>
   </page>;
 }
 `;

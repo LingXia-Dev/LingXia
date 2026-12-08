@@ -18,7 +18,7 @@ export function Welcome() {
         <text className="text-callout font-semibold text-text">{title}</text>
         <text className="text-footnote text-muted">{body}</text>
       </view>
-      <PageControl label="Welcome steps" pageCount={steps.length} bind={page} pageLabel={at => `Step ${at + 1} of ${steps.length}`} data-testid="welcome" />
+      <PageControl label="Welcome steps" count={steps.length} bind={page} itemLabel={(at, count) => `Step ${at + 1} of ${count}`} data-testid="welcome" />
     </view>
   );
 }
@@ -31,17 +31,17 @@ export function OnMedia() {
   return (
     <view className="relative h-40 justify-end overflow-hidden rounded-container bg-media pb-1">
       <image src={photo(page.value + 1)} alt="" className="absolute inset-0 size-full object-cover" />
-      <PageControl label="Photos" pageCount={5} bind={page} tone="on-media" pageLabel={at => `Photo ${at + 1} of 5`} data-testid="photos" />
+      <PageControl label="Photos" count={5} bind={page} tone="on-media" itemLabel={(at, count) => `Photo ${at + 1} of ${count}`} data-testid="photos" />
     </view>
   );
 }
 
 /** The home tile. */
 export function Specimen() {
-  return <PageControl label="Pages" pageCount={4} value={1} onChange={unused} />;
+  return <PageControl label="Pages" count={4} value={1} onChange={unused} />;
 }
 
 /** The playground's props that are not plain values. */
 export function playground() {
-  return { pageLabel: (at: number) => `Step ${at + 1} of 4` } satisfies Partial<PageControlProps>;
+  return { itemLabel: (at: number, count: number) => `Step ${at + 1} of ${count}` } satisfies Partial<PageControlProps>;
 }

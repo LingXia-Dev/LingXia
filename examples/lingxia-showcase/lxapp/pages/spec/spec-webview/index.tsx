@@ -77,7 +77,7 @@ export function render() {
           <view className="gap-3 p-3">
             <view className="relative h-48 rounded-2xl overflow-hidden border border-line">
               <webview
-                ref={web}
+                webView={web}
                 data-testid="spec-webview-frame"
                 src={src.value}
                 aria-label="Embedded demo document"
@@ -119,9 +119,8 @@ export function render() {
             <text data-testid="wv-state-err">{`blocked=${blockedUrl.value}|err=${lastErr.value}`}</text>
 
             <dialog
-              open={sheetOpen.value}
+              bind={sheetOpen}
               closedBy="any"
-              onClose={() => sheetOpen.set(false)}
               aria-label="Expanded embedded sheet"
               data-testid="wv-sheet"
               className="mt-auto mb-0 mx-0 w-full h-[70%] rounded-t-2xl bg-surface overflow-hidden"
@@ -131,7 +130,7 @@ export function render() {
                 <Button variant="primary" data-testid="wv-sheet-close" size="sm" onClick={() => sheetOpen.set(false)} label="Close sheet" />
               </view>
               <webview
-                ref={web}
+                webView={web}
                 data-testid="spec-webview-sheet-frame"
                 aria-label="Embedded demo document"
                 className="w-full grow"
@@ -139,8 +138,7 @@ export function render() {
             </dialog>
 
             <dialog
-              open={dialogOpen.value}
-              onClose={() => dialogOpen.set(false)}
+              bind={dialogOpen}
               aria-label="Modal over WebView"
               data-testid="wv-modal"
               className="p-4 rounded-2xl bg-surface gap-3 w-64"

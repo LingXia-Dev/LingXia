@@ -118,36 +118,46 @@ function captures(fn, file, moduleNames) {
   return names;
 }
 
-// Where a closure made during render is handed on: a JSX attribute's value (or a branch of it) and a
-// `const` a render function declares.
-function handedOn(fn) {
+// The name a function is declared or bound to.
+const declaredName = fn => (ts.isFunctionDeclaration(fn) || ts.isFunctionExpression(fn)) && fn.name ? fn.name.text
+  : ts.isVariableDeclaration(fn.parent) && fn.parent.initializer === fn && ts.isIdentifier(fn.parent.name) ? fn.parent.name.text : '';
+const isHook = fn => /^use[A-Z0-9]/.test(declaredName(fn));
+const isHookOrComponent = fn => isHook(fn) || /^[A-Z]/.test(declaredName(fn));
+const enclosing = node => { for (let at = node.parent; at && !ts.isSourceFile(at); at = at.parent) if (functionLike(at)) return at; };
+
+// Where a closure made during render is handed on: a JSX attribute's value (or a branch of it, or a
+// literal there), a JSX child, a `const` a render function declares, and what a hook returns; never a
+// call's argument (`items.map(x => …)`), which runs and is not kept. A script module (`hooksOnly`)
+// has only the closures a hook or a component makes itself.
+function handedOn(fn, hooksOnly) {
   let node = fn, parent = fn.parent;
   while (ts.isParenthesizedExpression(parent) || ts.isConditionalExpression(parent) && parent.condition !== node ||
     ts.isBinaryExpression(parent) && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken,
       ts.SyntaxKind.QuestionQuestionToken].includes(parent.operatorToken.kind) || ts.isAsExpression(parent) ||
     ts.isSatisfiesExpression(parent) || ts.isPropertyAssignment(parent) && parent.initializer === node ||
-    ts.isObjectLiteralExpression(parent)) {
+    ts.isObjectLiteralExpression(parent) || ts.isArrayLiteralExpression(parent)) {
     node = parent; parent = parent.parent;
   }
-  if (ts.isJsxExpression(parent) && ts.isJsxAttribute(parent.parent)) return true;
+  const maker = enclosing(fn);
+  if (!maker || hooksOnly && !isHookOrComponent(maker)) return false;
+  if (ts.isJsxExpression(parent) && (ts.isJsxAttribute(parent.parent) || ts.isJsxElement(parent.parent) || ts.isJsxFragment(parent.parent))) return true;
   if (ts.isVariableDeclaration(parent) && parent.initializer === node && ts.isIdentifier(parent.name) &&
-      ts.isVariableDeclarationList(parent.parent) && parent.parent.flags & ts.NodeFlags.Const) {
-    for (let owner = parent.parent.parent; owner && !ts.isSourceFile(owner); owner = owner.parent) if (functionLike(owner)) return true;
-  }
-  return false;
+      ts.isVariableDeclarationList(parent.parent) && parent.parent.flags & ts.NodeFlags.Const) return true;
+  const returner = ts.isReturnStatement(parent) ? enclosing(parent) : ts.isArrowFunction(parent) && parent.body === node ? parent : undefined;
+  return returner === maker && isHook(maker);
 }
 
 /**
  * Wraps each closure a render hands on in `__lxFn(site, fn, captures)`: while its captures are
  * the same values, a render gets back the function an earlier render made, so props holding it
- * compare equal and the subtree built from them can stand.
+ * compare equal and the subtree built from them can stand. `hooksOnly` is for a module without JSX.
  */
-export function stabilizeClosures(source, filename, label, log) {
+export function stabilizeClosures(source, filename, label, log, hooksOnly = false) {
   if (!/=>|function/.test(source)) return source;
   const file = parseSource(filename, source);
   const moduleNames = ownDeclarations(file), edits = [];
   const visit = node => {
-    if ((ts.isArrowFunction(node) || ts.isFunctionExpression(node)) && handedOn(node)) {
+    if ((ts.isArrowFunction(node) || ts.isFunctionExpression(node)) && handedOn(node, hooksOnly)) {
       const names = captures(node, file, moduleNames);
       if (names) edits.push([node.getStart(file), node.end, `${label}:${node.getStart(file)}`, names]);
     }

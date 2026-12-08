@@ -54,9 +54,9 @@ export function Hiring() {
 | `title` | `string` |  | The heading above the plot, and the chart's accessible name unless `label` says more. |
 | `label` | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Defaults to `title`. |
 | `rows` (required) | `readonly Row[]` |  | One row per stage, in order: visits, sign-ups, purchases. |
-| `x` (required) | `ChartField<Row>` |  | The field that names each stage. |
-| `y` (required) | `ChartField<Row>` |  | The field of each stage's count. |
-| `keyField` | `ChartField<Row>` |  | The key field for `value`. By default `x`. |
+| `x` (required) | `ChartCategoryField<Row>` |  | The field that names each stage. |
+| `y` (required) | `ChartNumberField<Row>` |  | The field of each stage's count. |
+| `keyField` | `ChartCategoryField<Row>` |  | The key field for `value`. By default `x`. |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns a count into words. By default the number as the page's language writes it. |
 | `summarize` | `ChartSummarize` |  |  |

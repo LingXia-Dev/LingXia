@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { h, prepare, commit, dispatch, useBox, reset } from '../src/internal.js';
+import { h, prepare, commit, dispatch, useElement, reset } from '../src/internal.js';
 import { hasLocalUpdates } from '../src/runtime/hooks.js';
 import { render as renderPage, textOf } from '@lingxia/view/testing';
 import { decode } from './support/wire.mjs';
@@ -12,12 +12,12 @@ const render = view => { const out = decode(prepare(view, { env: {} })); commit(
 const byId = (nodes, id) => nodes.find(node => node.testId === id);
 const size = (width, height) => JSON.stringify({ width, height });
 
-test('useBox is null until the element is laid out, then holds its size and re-renders on a change', () => {
+test('a handle\'s box is null until its element is laid out; read in render it re-renders on a change', () => {
   reset();
   const view = () => {
-    const box = useBox();
-    return h('page', {}, h('view', { box, 'data-testid': 'chart' }),
-      h('text', { 'data-testid': 'out' }, box.value ? `${box.value.width}x${box.value.height}` : 'none'));
+    const el = useElement();
+    return h('page', {}, h('view', { ref: el, 'data-testid': 'chart' }),
+      h('text', { 'data-testid': 'out' }, el.box ? `${el.box.width}x${el.box.height}` : 'none'));
   };
   let nodes = render(view);
   assert.equal(byId(nodes, 'out').text, 'none');
@@ -34,9 +34,9 @@ test('useBox is null until the element is laid out, then holds its size and re-r
 test('a box says whether its text is cut: false when the report leaves it out, and a flip alone re-renders', () => {
   reset();
   const view = () => {
-    const box = useBox();
-    return h('page', {}, h('text', { box, 'data-testid': 'label' }, 'A label'),
-      h('text', { 'data-testid': 'out' }, box.value ? String(box.value.truncated) : 'none'));
+    const el = useElement();
+    return h('page', {}, h('text', { ref: el, 'data-testid': 'label' }, 'A label'),
+      h('text', { 'data-testid': 'out' }, el.box ? String(el.box.truncated) : 'none'));
   };
   let nodes = render(view);
   dispatch(byId(nodes, 'label').props.onLayout, size(80, 20));
@@ -50,10 +50,10 @@ test('a box says whether its text is cut: false when the report leaves it out, a
 test('a box also holds its content\'s min- and max-content widths, and a change in them alone re-renders', () => {
   reset();
   const view = () => {
-    const box = useBox();
-    const fits = box.value && box.value.maxContentWidth <= box.value.width;
-    return h('page', {}, h('view', { box, 'data-testid': 'title' }),
-      h('text', { 'data-testid': 'out' }, box.value ? `${box.value.minContentWidth}-${box.value.maxContentWidth} ${fits ? 'one line' : 'wraps'}` : 'none'));
+    const el = useElement();
+    const fits = el.box && el.box.maxContentWidth <= el.box.width;
+    return h('page', {}, h('view', { ref: el, 'data-testid': 'title' }),
+      h('text', { 'data-testid': 'out' }, el.box ? `${el.box.minContentWidth}-${el.box.maxContentWidth} ${fits ? 'one line' : 'wraps'}` : 'none'));
   };
   const measured = (width, min, max) => JSON.stringify({ width, height: 20, minContentWidth: min, maxContentWidth: max });
   let nodes = render(view);
@@ -72,13 +72,13 @@ test('onLayout is the primitive: each of its elements takes it, with or without 
   const seen = [];
   const on = tag => box => seen.push([tag, box.width, box.height]);
   const view = () => {
-    const box = useBox();
+    const el = useElement();
     return h('page', {},
-      h('view', { onLayout: on('view'), box, 'data-testid': 'view' }),
+      h('view', { onLayout: on('view'), ref: el, 'data-testid': 'view' }),
       h('text', { onLayout: on('text'), 'data-testid': 'text' }, 'T'),
       h('scroll', { onLayout: on('scroll'), 'data-testid': 'scroll' }),
       h('vector', { onLayout: on('vector'), 'data-testid': 'vector', paths: [{ d: 'M0 0L1 1' }] }),
-      h('text', { 'data-testid': 'out' }, String(box.value?.width)));
+      h('text', { 'data-testid': 'out' }, String(el.box?.width)));
   };
   let nodes = render(view);
   for (const tag of ['view', 'text', 'scroll', 'vector']) dispatch(byId(nodes, tag).props.onLayout, size(10, 20));
@@ -87,18 +87,40 @@ test('onLayout is the primitive: each of its elements takes it, with or without 
   assert.equal(byId(nodes, 'out').props.onLayout, undefined, 'an element without the prop sends nothing');
 });
 
-test('onLayout and box refuse other elements and values', () => {
+test('a box read only in a handler is the latest size and renders nothing', () => {
   reset();
-  assert.throws(() => prepare(() => h('page', {}, h('image', { src: 'a.png', onLayout() {} })), { env: {} }), /VIEW_PROP/);
-  assert.throws(() => prepare(() => h('page', {}, h('view', { onLayout: 1 })), { env: {} }), /VIEW_PROP: onLayout takes a function/);
-  assert.throws(() => prepare(() => h('page', {}, h('view', { box: { value: null } })), { env: {} }), /VIEW_PROP: box takes the handle useBox/);
-  assert.throws(() => prepare(() => { useBox('plot'); return h('page', {}); }, { env: {} }), /VIEW_PROP: useBox takes no arguments/);
+  let read;
+  const view = () => {
+    const el = useElement();
+    return h('page', {}, h('input', { ref: el, 'aria-label': 'Name', value: '', 'data-testid': 'field' }),
+      h('button', { 'data-testid': 'measure', onClick: () => { read = el.box; } }, 'Measure'));
+  };
+  let nodes = render(view);
+  dispatch(byId(nodes, 'field').props.onLayout, size(240, 44));
+  assert.equal(hasLocalUpdates(), false, 'nobody read it in render');
+  dispatch(byId(render(view), 'measure').props.onClick);
+  assert.deepEqual({ width: read.width, height: read.height }, { width: 240, height: 44 });
 });
 
-const page = `import { useBox } from '@lingxia/view';
+test('onLayout is on every element with a box, and refuses the rest and other values', () => {
+  reset();
+  const seen = [];
+  const view = () => h('page', {},
+    h('image', { src: 'a.png', alt: '', onLayout: box => seen.push(['image', box.width]), 'data-testid': 'image' }),
+    h('switch', { 'aria-label': 'On', onLayout: box => seen.push(['switch', box.width]), 'data-testid': 'switch' }),
+    h('video', { src: 'a.mp4', onLayout: box => seen.push(['video', box.width]), 'data-testid': 'video' }));
+  const nodes = render(view);
+  for (const id of ['image', 'switch', 'video']) dispatch(byId(nodes, id).props.onLayout, size(30, 20));
+  assert.deepEqual(seen, [['image', 30], ['switch', 30], ['video', 30]]);
+  assert.throws(() => prepare(() => h('page', { onLayout() {} }), { env: {} }), /VIEW_PROP: onLayout is not a property of <page>/);
+  assert.throws(() => prepare(() => h('page', {}, h('view', { onLayout: 1 })), { env: {} }), /VIEW_PROP: onLayout takes a function/);
+  assert.throws(() => prepare(() => h('page', {}, h('view', { box: {} })), { env: {} }), /VIEW_PROP: box is not a property of <view>/);
+});
+
+const page = `import { useElement } from '@lingxia/view';
 export function render() {
-  const box = useBox();
-  return <view><view box={box} data-testid="plot" className="h-40" /><text data-testid="out">{box.value ? box.value.width : 'none'}</text></view>;
+  const plot = useElement();
+  return <view><view ref={plot} data-testid="plot" className="h-40" /><text data-testid="out">{plot.box ? plot.box.width : 'none'}</text></view>;
 }
 `;
 
@@ -114,10 +136,10 @@ test('screen.layout delivers a box to a compiled page and re-renders it', async 
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
-const contentPage = `import { useBox } from '@lingxia/view';
+const contentPage = `import { useElement } from '@lingxia/view';
 export function render() {
-  const box = useBox();
-  return <view><view box={box} data-testid="row" /><text data-testid="out">{box.value ? box.value.minContentWidth + '-' + box.value.maxContentWidth : 'none'}</text></view>;
+  const row = useElement();
+  return <view><view ref={row} data-testid="row" /><text data-testid="out">{row.box ? row.box.minContentWidth + '-' + row.box.maxContentWidth : 'none'}</text></view>;
 }
 `;
 

@@ -1,6 +1,6 @@
 import type { ConfiguredPageName } from '@lingxia/logic';
 import { cardRecipe } from '@liulidesign/core/Card/recipe';
-import { createContext, cx, t, useBox, useContext, useLocal, useView, type Child, type MessageKey } from '@lingxia/view';
+import { createContext, cx, t, useElement, useContext, useLocal, useView, type Child, type MessageKey } from '@lingxia/view';
 
 // The gallery's one page skeleton: every page takes its rhythm from these, never its own classes.
 
@@ -75,26 +75,26 @@ export function Stage({ caption, bare = false, children }: { caption?: string; b
  * hold their widest line (a label, placeholder, value or message) beside another holds one to a row.
  */
 export function StageGrid({ children, stack = false }: { children: Child; stack?: boolean }) {
-  const grid = useBox();
-  const em = useBox();
+  const grid = useElement();
+  const em = useElement();
   // The grid's width and the body type's size: a change of either lays the grid two-up again and measures.
   // The stages remount on a change, so each report carries the key it was measured under; the text size
   // reaches script only through the probe's box, after the stages' own layout.
-  const key = `${grid.value?.width ?? 0}:${em.value?.width ?? 0}`;
+  const key = `${grid.box?.width ?? 0}:${em.box?.width ?? 0}`;
   const oneUpAt = useLocal<string | null>(null);
   const isOneUp = oneUpAt.value === key;
-  const report = (isOver: boolean) => { if (isOver && !isOneUp && grid.value && em.value) oneUpAt.set(key); };
+  const report = (isOver: boolean) => { if (isOver && !isOneUp && grid.box && em.box) oneUpAt.set(key); };
   // A stacked grid is one to a row below the desk width: nothing to measure, each stage takes the row.
   const { env } = useView();
   const isOneColumn = isOneUp || (stack && env.viewport.width < 768);
   return (
     <view>
       <view aria-hidden className="h-0 overflow-hidden">
-        <text box={em} translate="no" className="self-start text-body">M</text>
+        <text ref={em} translate="no" className="self-start text-body">M</text>
       </view>
       {/* One to a row, the stages do not measure, so a specimen wraps to its stage instead of running past the screen. */}
       <StageFit.Provider value={isOneColumn ? null : report}>
-        <view key={key} box={grid} className={isOneColumn ? 'grid grid-cols-1 gap-y-6' : 'grid grid-cols-2 items-start gap-x-3 gap-y-6'}>{children}</view>
+        <view key={key} ref={grid} className={isOneColumn ? 'grid grid-cols-1 gap-y-6' : 'grid grid-cols-2 items-start gap-x-3 gap-y-6'}>{children}</view>
       </StageFit.Provider>
     </view>
   );
@@ -177,7 +177,7 @@ export function Tile({ name, tagline, isWide = false, page, onSelect, testId, ch
         <text className="text-footnote text-muted">{tagline}</text>
       </view>
       {onSelect === undefined
-        ? <link to={{ page }} aria-label={name} data-testid={testId} className={press} />
+        ? <button to={{ page }} aria-label={name} data-testid={testId} className={press} />
         : <button aria-label={name} onClick={() => onSelect(page)} data-testid={testId} className={press} />}
     </view>
   );

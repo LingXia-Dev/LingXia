@@ -25,7 +25,7 @@ fn a_popover_opened_from_state_sits_under_the_element_it_names_and_goes_with_it(
     // A field box holding an editor, 30 pt down and 10 pt in; the list opens from state.
     let host = platform.host(
         &worker,
-        &source("function render(){const q=useLocal(''),open=useLocal(false),shown=useLocal(true),picked=useLocal('-');return h('page',{},h('view',{style:{height:30}}),shown.value&&h('view',{key:'field',id:'field','data-testid':'field',style:{marginLeft:10,width:70,height:24}},h('input',{bind:q,'aria-label':'Search','data-testid':'q'})),h('button',{'data-testid':'show',onClick(){open.set(true)}},'Show'),h('popover',{id:'list',mode:'manual',anchor:'field',open:open.value,onToggle(next){open.set(next)},'data-testid':'list',style:{width:60,height:40}},h('button',{'data-testid':'option',onClick(){picked.set('one')}},'One'),h('button',{'data-testid':'gone',onClick(){shown.set(false)}},'Remove')),h('text',{'data-testid':'picked'},picked.value))}"),
+        &source("function render(){const q=useLocal(''),open=useLocal(false),shown=useLocal(true),picked=useLocal('-');return h('page',{},h('view',{style:{height:30}}),shown.value&&h('view',{key:'field',id:'field','data-testid':'field',style:{marginLeft:10,width:70,height:24}},h('input',{bind:q,'aria-label':'Search','data-testid':'q'})),h('button',{'data-testid':'show',onClick(){open.set(true)}},'Show'),h('popover',{id:'list',mode:'manual',anchor:'field',open:open.value,onOpenChange(next){open.set(next)},'data-testid':'list',style:{width:60,height:40}},h('button',{'data-testid':'option',onClick(){picked.set('one')}},'One'),h('button',{'data-testid':'gone',onClick(){shown.set(false)}},'Remove')),h('text',{'data-testid':'picked'},picked.value))}"),
         false,
     );
     host.set_visible(true);
@@ -168,7 +168,7 @@ fn a_popover_opened_on_the_first_frame_at_an_element_not_on_the_page_closes_and_
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
-        &source("function render(){const open=useLocal(true),seen=useLocal('-');return h('page',{},h('popover',{id:'tip',mode:'manual',anchor:'nowhere',open:open.value,onToggle(next){open.set(next);seen.set(String(next))},'data-testid':'tip',style:{width:60,height:40}},h('text',{},'Tip')),h('text',{'data-testid':'seen'},seen.value))}"),
+        &source("function render(){const open=useLocal(true),seen=useLocal('-');return h('page',{},h('popover',{id:'tip',mode:'manual',anchor:'nowhere',open:open.value,onOpenChange(next){open.set(next);seen.set(String(next))},'data-testid':'tip',style:{width:60,height:40}},h('text',{},'Tip')),h('text',{'data-testid':'seen'},seen.value))}"),
         false,
     );
     host.set_visible(true);

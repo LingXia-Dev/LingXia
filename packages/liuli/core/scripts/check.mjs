@@ -321,6 +321,8 @@ function checkProps(node, report) {
     const name = member.name.getText().replace(/^['"]|['"]$/g, '');
     if (replacedProps.has(name)) report(member, 'props', `${name} is the primitive's name; Liuli uses is*/on*Change forms`);
     if (/^(left|right)[A-Z]/.test(name)) report(member, 'props', `${name}: use start/end`);
+    // `ref` is the View's element handle; a player or a session goes by its own name (`player`, `webView`).
+    if (name === 'ref' && member.type?.getText() !== 'ElementHandle') report(member, 'props', 'ref is an ElementHandle from useElement(); name another handle for what it is');
     // `value` is the one changing value's name whatever its type, a checked item's or a toggle's too.
     if (member.type?.kind === ts.SyntaxKind.BooleanKeyword && name !== 'value' && !/^(is|has)[A-Z]/.test(name))
       report(member, 'props', `${name}: a boolean prop is named is* or has*`);

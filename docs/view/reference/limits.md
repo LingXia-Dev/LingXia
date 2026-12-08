@@ -39,7 +39,7 @@ Page-wide bounds the runtime and the native decoder both enforce. Exceeding one 
 | `canvasPixelBytes` | 16777216 (16 MiB) | Pixel bytes one `<canvas>` drawing puts with `putImageData` (4 a pixel), and the most one `ImageData` holds. |
 | `dataAttributeBytes` | 65536 (64 KiB) | `data-*` props of a page, as UTF-8 JSON; automation reads them, nothing draws them. |
 | `blurLayers` | 8 | Elements a frame draws with `blur-*`; past it further ones draw sharp. |
-| `topLayer` | 16 | Dialogs and popovers open at once; a further one stays closed (`VIEW_BUDGET`) and fires no `onClose` or `onToggle`. |
+| `topLayer` | 16 | Dialogs and popovers open at once; a further one stays closed (`VIEW_BUDGET`) and fires no `onOpenChange`. |
 | `dragSnapPoints` | 8 | Snap points one `drag` element declares in `dragSnapPoints`. |
 | `webMessageBytes` | 65536 (64 KiB) | One `window.lingxia.postMessage` payload of a `<webview>` page, as UTF-8 JSON; past it the call throws in the web page. |
 | `webMessageQueue` | 64 | Queued (`{ queue: true }`) messages of one `<webview>` waiting for `onMessage`; past it the oldest is dropped and `onError` reports `WEBVIEW_MESSAGE_DROPPED` once. |

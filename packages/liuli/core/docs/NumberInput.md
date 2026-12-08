@@ -28,6 +28,7 @@ export function Guests() {
       bind={guests}
       min={1}
       max={12}
+      decimals={0}
       decrementLabel="Fewer guests"
       incrementLabel="More guests"
       data-testid="guests"
@@ -66,6 +67,7 @@ export function Price() {
       bind={price}
       min={0}
       step={0.01}
+      decimals={2}
       prefix="$"
       placeholder="0.00"
       hasSteppers={false}
@@ -114,9 +116,11 @@ export function Sizes() {
 | `bind` | `Local<number \| null>` |  | A View-local cell the control reads and writes; `null` while the field is empty. Use it or `value` with `onChange`. |
 | `value` | `number \| null` |  | The number, or `null` while the field is empty. |
 | `onChange` | `((value: number \| null) => void)` |  | Runs with the new number, or `null` when the field is emptied. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the number field: to focus it from code, as a Popover's `initialFocus`. |
 | `min` | `number` |  | The lowest number the steppers reach and the field keeps. |
 | `max` | `number` |  | The highest number the steppers reach and the field keeps. |
-| `step` | `number` | `1` | How much a stepper adds or takes away; its decimals are the number's. |
+| `step` | `number` | `1` | How much a stepper adds or takes away. A typed number keeps its own decimals unless `decimals` says otherwise. |
+| `decimals` | `number` |  | The places after the point the number keeps: a typed number is rounded to them as the field is left. `0` keeps whole numbers. By default any number is kept as typed. |
 | `decrementLabel` | `string` |  | The minus stepper's accessible name: "Fewer guests". Defaults to "Decrease" in the page's language. |
 | `incrementLabel` | `string` |  | The plus stepper's accessible name: "More guests". Defaults to "Increase" in the page's language. |
 | `hasSteppers` | `boolean` | `true` | Leaves the steppers out, for a number people type and never nudge. |

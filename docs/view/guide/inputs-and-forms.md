@@ -73,7 +73,7 @@ or pass `value` and the change callback, and store the value yourself:
 
 | Element | Value | Callback |
 | --- | --- | --- |
-| `<input>`, `<textarea>` | `string` | `onInput(text)` |
+| `<input>`, `<textarea>` | `string` | `onChange(text)` |
 | `<checkbox>`, `<switch>` | `boolean` | `onChange(checked)` |
 | `<select>` | `string` (an option's `value`) | `onChange(value)` |
 | `<slider>` | `number` | `onChange(value)` |
@@ -85,7 +85,7 @@ nothing chosen. `checked:` and `has-checked:` styles follow its state either way
 `<scroll>` snapping and `drag` take `snapBind` (a `number` cell) or `snapIndex` with `onSnapChange(index)`. `bind` with `value` or `defaultValue` is refused. A `bind` cell must be mounted in the current render and
 hold the control's type (`VIEW_INPUT`, `VIEW_CHECK`, `VIEW_SLIDER`).
 
-`onInput` receives every value change, as DOM `input` events do, including while an input method
+`onChange` receives every value change, as DOM `input` events do, including while an input method
 is composing (pinyin, kana, a swipe-typed word, or any word on keyboards that compose as you type):
 the value holds the composed text and the composition stays open for the input method. Leaving the
 editor finishes the composition, so the last composed text is the value.
@@ -158,7 +158,7 @@ is disabled or removed. `userSelect` (`select-*`) is refused on editors: they al
 ## Numbers, dates and times
 
 With `type="number"`, `min`, `max` and `step` clamp and snap the text when the editor blurs or
-submits, and the corrected text is reported through `onInput`. The value stays a string; parse it yourself.
+submits, and the corrected text is reported through `onChange`. The value stays a string; parse it yourself.
 
 With `type="date"` or `type="time"`, tapping the input opens the View's own picker instead of a
 keyboard, drawn in the theme's roles and the same on every platform: a popover under the field with a
@@ -170,7 +170,7 @@ columns (and AM/PM when `env.hourCycle` is `h12`) that snap as they scroll; `ste
 minutes offered (under 60, a seconds column too), and typed digits fill `HH:MM`. Month and day names follow `env.language`.
 From a handler, `cell.showPicker()` on the bound cell opens the same picker, say from a calendar button;
 it does nothing while the field is disabled or read-only, and warns in development on any other editor.
-Choosing runs `onInput` then `onSubmit`, as typing and Return would. The value is ISO: `YYYY-MM-DD`, or
+Choosing runs `onChange` then `onSubmit`, as typing and Return would. The value is ISO: `YYYY-MM-DD`, or
 `HH:MM` / `HH:MM:SS`. `min` and `max` take the same form; automation can `fill` the field directly.
 
 ```tsx

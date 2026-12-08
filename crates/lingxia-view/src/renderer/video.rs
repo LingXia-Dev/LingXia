@@ -4300,7 +4300,7 @@ mod view_tests {
     #[test]
     fn auto_reads_the_box_in_device_pixels_under_its_transform() {
         let module = crate::session::tests::source(
-            "function render(){const a=useVideo(),b=useVideo();return h('view',{},h('video',{ref:a,src:'a.mp4',style:{width:160,height:90}}),h('view',{style:{scale:1.5}},h('video',{ref:b,src:'b.mp4',style:{width:160,height:90}})))}",
+            "function render(){const a=useVideo(),b=useVideo();return h('view',{},h('video',{player:a,src:'a.mp4',style:{width:160,height:90}}),h('view',{style:{scale:1.5}},h('video',{player:b,src:'b.mp4',style:{width:160,height:90}})))}",
         );
         let mut page = ViewSession::new(&module).unwrap();
         let display = page.layout(400, 600, 2.0).unwrap();

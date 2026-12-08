@@ -83,7 +83,7 @@ fn control_ancestor(frame: &super::PresentedFrame, node: usize) -> Option<usize>
         .filter(|(_, candidate)| {
             matches!(
                 candidate.tag,
-                "button" | "checkbox" | "switch" | "radio" | "link" | "link-box" | "select"
+                "button" | "checkbox" | "switch" | "radio" | "link" | "select"
             ) && target.starts_with(&format!("{}/", candidate.identity))
         })
         .max_by_key(|(_, candidate)| candidate.identity.len())
@@ -605,7 +605,7 @@ impl ViewInteraction {
                     return Ok(vec![Effect::Dispatch]);
                 }
                 if key == super::Key::Escape
-                    && let Some(effects) = self.close_request()
+                    && let Some(effects) = self.close_request("escape")
                 {
                     return Ok(effects);
                 }

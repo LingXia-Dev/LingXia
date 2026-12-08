@@ -600,12 +600,7 @@ impl Renderer {
                 self.text_time += started.elapsed();
                 let label_y = if matches!(
                     record.tag,
-                    tag::BUTTON
-                        | tag::LINK_BOX
-                        | tag::INPUT
-                        | tag::CHECKBOX
-                        | tag::SWITCH
-                        | tag::SELECT
+                    tag::BUTTON | tag::INPUT | tag::CHECKBOX | tag::SWITCH | tag::SELECT
                 ) {
                     ((output.size.height - top - bottom - text.height()) / 2.0).max(0.0)
                 } else {
@@ -627,7 +622,7 @@ impl Renderer {
             &mut measure,
         )
         .map_err(|e| e.to_string())?;
-        // A box a page reads (`onLayout`, `useBox`) also reports its content's intrinsic widths.
+        // A box a page reads (`onLayout`, a handle's `box`) also reports its content's intrinsic widths.
         let probed: Vec<usize> = (0..records.len())
             .filter(|&index| {
                 records[index]

@@ -150,7 +150,8 @@ export function render() {
 ## Taking a child as the trigger
 
 `elementType(child)` says what a child is: its tag name, its component (compare by identity), or
-`undefined` for text and empty values. `cloneElement(child, props)` returns the child with `props`
+`undefined` for text and empty values; `elementKey(child)` reads the `key` it was written with, so a
+wrapper around each child keeps that child's identity (`key={elementKey(child) ?? index}`). `cloneElement(child, props)` returns the child with `props`
 merged over its own, in the child's place, so its local state carries over. `className` is joined;
 `key` and `children` cannot change. Adding a handler the child already has throws `VIEW_PROP` unless
 it is named in `{ override: [...] }`; the child's own handler is not readable, so wrap the child

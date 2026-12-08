@@ -1,8 +1,11 @@
+import type { ElementHandle } from '@lingxia/view';
 import type { FieldOwnProps } from '../Field/Field';
 import { PickerField, type PickerBinding } from '../internal/PickerField';
 import { timeInputRecipe } from './TimeInput.recipe';
 
 export type TimeInputProps = FieldOwnProps & PickerBinding & {
+  /** A `useElement()` handle on the time field: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** Shown while empty, such as "Choose a time"; never a substitute for `label`. */
   placeholder?: string;
   /** The earliest time offered, `HH:MM`. */

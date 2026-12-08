@@ -7,7 +7,7 @@ import { roleOf, type ChartColor, type ChartNaming } from '../internal/data';
 import { circle } from '../internal/geometry';
 import { chartRecipe as r } from './Chart.recipe';
 
-export type { ChartAutoMark, ChartColor, ChartNaming, ChartDatum, ChartFacts, ChartField, ChartPointFact, ChartRecord, ChartReference, ChartRow, ChartSeries, ChartSeriesFacts, ChartSpan, ChartSummarize } from '../internal/data';
+export type { ChartAutoMark, ChartColor, ChartNaming, ChartDatum, ChartFacts, ChartCategoryField, ChartNumberField, ChartPointFact, ChartRecord, ChartReference, ChartRow, ChartSeries, ChartSeriesFacts, ChartSpan, ChartSummarize } from '../internal/data';
 
 export type ChartSize = 'xs' | 'sm' | 'md' | 'lg';
 /** `fit` is for a plot of your own that has its own height, such as a single bar. */

@@ -1,4 +1,4 @@
-import { createContext, useContext } from '@lingxia/view';
+import { createContext, useContext, type JSX } from '@lingxia/view';
 
 /** How closely a screen is packed: `compact` for a desk with a pointer and much to show, `comfortable` everywhere else. */
 export type Density = 'comfortable' | 'compact';

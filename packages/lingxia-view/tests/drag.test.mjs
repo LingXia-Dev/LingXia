@@ -68,7 +68,7 @@ test('drag props are checked where they are written', () => {
 test('a dialog that settles hidden closes; closedBy="none" keeps it; its backdrop fades with it', () => {
   reset();
   let closes = 0;
-  const sheet = closedBy => () => h('page', {}, h('dialog', { open: true, onClose: () => closes++, closedBy, drag: 'y',
+  const sheet = closedBy => () => h('page', {}, h('dialog', { open: true, onOpenChange: () => closes++, closedBy, drag: 'y',
     dragSnapPoints: [0, '100%'], 'aria-label': 'Filters', 'data-testid': 'sheet' }));
   const nodes = render(sheet('any'));
   assert.equal(byId(nodes, 'sheet-backdrop').props.dragScrim, 1);

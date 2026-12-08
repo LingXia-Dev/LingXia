@@ -1,4 +1,4 @@
-import { cx, useElement, type DisabledDays, type FocusChangeEvent, type Local } from '@lingxia/view';
+import { cx, useElement, type DisabledDays, type ElementHandle, type FocusChangeEvent, type Local } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps, type FieldSize, type FieldStatusType } from '../Field/Field';
 import type { IconRef } from '../Icon/Icon';
@@ -30,6 +30,7 @@ interface PickerRecipe {
 }
 
 export type PickerFieldProps = FieldOwnProps & PickerBinding & {
+  ref?: ElementHandle;
   type: 'date' | 'time';
   icon: IconRef;
   recipe: PickerRecipe;
@@ -63,7 +64,8 @@ export function PickerField(props: PickerFieldProps) {
   const value = props.bind ? props.bind.value : props.value;
   const set = (next: string | null) => (props.bind ? props.bind.set(next) : props.onChange(next));
   const size = useControlSize(ownSize);
-  const field = useElement();
+  const own = useElement();
+  const field = props.ref ?? own;
   const inputClass = cx(r.input.base, r.input.size[size]);
   return (
     <Field
@@ -104,7 +106,7 @@ export function PickerField(props: PickerFieldProps) {
         return (
           <view className={cx(r.box.base, r.box.size[size], status && r.box.status[status.type], isDisabled && r.box.disabled, controlClassName)}>
             <Glyph name={icon} side={pickerMark} className={r.icon.base} />
-            <input value={value ?? ''} onInput={next => set(next === '' ? null : next)} {...shared} />
+            <input value={value ?? ''} onChange={next => set(next === '' ? null : next)} {...shared} />
             {clearsGroup ? clearsGroup.isShown && (
               <ClearButton label={clearsGroup.label} clearLabel={clearLabel} onClear={clearsGroup.onClear} field={field} testId={clearsGroup.testId} className={r.clear.base} iconClassName={r.clear.icon} />
             ) : hasClear && value !== null && !isDisabled && (

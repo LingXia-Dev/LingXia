@@ -606,8 +606,8 @@ impl<A: PlatformAdapter> Inner<A> {
                         session.drag_event(commit, handle, &identity, &payload)
                     }),
                 ),
-                Dispatch::Escape => {
-                    self.activate(page, false, Box::new(|session| session.escape()))
+                Dispatch::Escape { reason } => {
+                    self.activate(page, false, Box::new(move |session| session.escape(reason)))
                 }
                 Dispatch::KeyCommand { key } => self.activate(
                     page,

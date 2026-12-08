@@ -1,4 +1,4 @@
-import { cx, List, useLocal, useRequest, useAction, useChannel, useConfirmLeave, useElement, useCanvas, useView, type Channel, type ChannelEndpoint, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type Local } from '../../src/index.js';
+import { cx, List, useLocal, useRequest, useAction, useChannel, useConfirmLeave, useElement, useCanvas, useView, type Channel, type ChannelEndpoint, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type Local, type JSX, type BindingProps, type RangeBindingProps, type OpenProps } from '../../src/index.js';
 
 // A role is typed per element, so a component forwarding to a <view> takes ViewProps.
 function Card(props: ViewProps) { return <view {...props}/>; }
@@ -45,8 +45,8 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
   const input = <input bind={draft} value="conflict"/>;
   // @ts-expect-error textarea preserves the binding union
   const textarea = <textarea bind={draft} value="conflict"/>;
-  // Beside bind, onInput hears each change, typed as the cell's value.
-  const heard = <textarea bind={draft} onInput={value => void value.length}/>;
+  // Beside bind, onChange hears each change, typed as the cell's value.
+  const heard = <textarea bind={draft} onChange={value => void value.length}/>;
   // @ts-expect-error Omit must not erase the search binding union
   const search = <input type="search" bind={draft} value="conflict"/>;
   // @ts-expect-error style properties are checked per element
@@ -87,25 +87,43 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
   // @ts-expect-error roles are a closed set.
   const banner = <view role="banner"/>;
   const composite = [<button role="tab" onClick={() => {}}>A</button>, <view role="tablist"/>, <input role="combobox" aria-label="City"/>,
-    <dialog role="alertdialog" aria-label="Delete"/>, <text role="img" aria-label="4 of 5">★★★★☆</text>];
+    <dialog open role="alertdialog" aria-label="Delete"/>, <text role="img" aria-label="4 of 5">★★★★☆</text>];
   // @ts-expect-error role="tab" belongs on a <button>.
   const tabOnView = <view role="tab"/>;
   // @ts-expect-error role="tablist" belongs on a <view>.
   const tablistOnButton = <button role="tablist" onClick={() => {}}>x</button>;
   // @ts-expect-error role="spinbutton" belongs on an <input>.
   const spinOnText = <text role="spinbutton">1</text>;
-  const menuLink = <link role="menuitem" to={{ page: 'settings' }}><text>Settings</text></link>;
-  // @ts-expect-error a block <link> takes only role="menuitem".
-  const tabLink = <link role="tab" to={{ page: 'settings' }}><text>Settings</text></link>;
+  const menuLink = <button role="menuitem" to={{ page: 'settings' }}><text>Settings</text></button>;
+  // @ts-expect-error a <button to> takes only role="menuitem".
+  const tabLink = <button role="tab" to={{ page: 'settings' }}><text>Settings</text></button>;
+  // @ts-expect-error a <button to> follows its link and has no action of its own.
+  const clickLink = <button to={{ page: 'settings' }} onClick={() => {}}>Settings</button>;
   const run = <text>A <span className="font-bold" data-testid="b">b</span></text>;
   // @ts-expect-error a <span> is a run of its <text>; the id goes on the <text>.
   const runId = <text><span id="x">b</span></text>;
   // @ts-expect-error a run carries no role of its own.
   const runRole = <text><span role="heading">b</span></text>;
-  const menu = <popover id="m" open onToggle={(open: boolean) => {}} anchor="b" onCloseRequest={() => false}/>;
+  const menu = <popover id="m" open onOpenChange={(open: boolean) => {}} anchor="b" onCloseRequest={event => { if (event.reason === 'outside') event.preventDefault(); }}/>;
+  // A popover with neither open nor bind is its invokers'; onOpenChange still follows it.
+  const invoked = <popover id="i" onOpenChange={(open: boolean) => {}}/>;
+  // A component forwards the binding forms whole.
+  const Field = (props: BindingProps<string> & { label: string }) => <input aria-label={props.label} {...props}/>;
+  const Sheet = (props: OpenProps & { label: string }) => <dialog aria-label={props.label} {...props}/>;
+  const forwarded = [<Field label="Name" bind={draft}/>, <Sheet label="Sheet" open/>, ((range: RangeBindingProps) => <slider aria-label="Range" {...range}/>)];
+  const boundMenu = <popover id="b" bind={checked}/>;
+  const boundSheet = <dialog bind={checked} aria-label="Sheet" onCloseRequest={event => void event.defaultPrevented}/>;
+  // @ts-expect-error a dialog takes open or bind: nothing else opens it.
+  const unopened = <dialog aria-label="Sheet"/>;
+  // @ts-expect-error open and bind are two ways to say the same thing.
+  const twice = <dialog open bind={checked} aria-label="Sheet"/>;
+  // @ts-expect-error bind on an overlay takes a boolean local.
+  const wrongBind = <popover id="w" bind={draft}/>;
+  // @ts-expect-error a close reason is one the engine sends.
+  const badReason = <popover id="r" onCloseRequest={event => event.reason === 'tap'}/>;
   const note = <popover id="n" mode="manual" open closeAfter={3000}/>;
-  // @ts-expect-error open and onToggle belong on <popover>, not <view>.
-  const unpopped = <view open onToggle={(open: boolean) => {}}/>;
+  // @ts-expect-error open and onOpenChange belong on overlays, not <view>.
+  const unpopped = <view open onOpenChange={(open: boolean) => {}}/>;
   const sheet2 = <view drag="y" dragSnapPoints={[0, '50%']} aria-label="Sheet" aria-actions="close" onDragEnd={({ index }) => {}}/>;
   const swipeCard = <view aria-label="Card" aria-actions="next" onPointer={() => {}}/>;
   // @ts-expect-error dragSnapPoints needs drag.
@@ -127,7 +145,7 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
   // @ts-expect-error a heading's aria-level is 1..6.
   const deepHeading = <text role="heading" aria-level={7}>Go</text>;
   // @ts-expect-error a <dialog> keeps its own role.
-  const dialogRole = <dialog role="group" aria-label="x"/>;
+  const dialogRole = <dialog open role="group" aria-label="x"/>;
   // @ts-expect-error aria states are booleans.
   const state = <button aria-pressed="yes">Go</button>;
   // @ts-expect-error unknown style keys are refused.
@@ -139,7 +157,7 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
     <input bind={draft}/><textarea bind={draft}/><input type="search" bind={draft}/>
     <checkbox bind={checked}/><switch bind={checked}/>
     <slider bind={volume} aria-label="Volume"/>
-    <input value={draft.value} onInput={draft.set}/>
+    <input value={draft.value} onChange={draft.set}/>
   </Card>;
 }
 
@@ -309,6 +327,12 @@ export function counter({ data, actions }: View<CounterPage>) {
   data.count = 2;
   return <text>{String(count)}</text>;
 }
+
+// data-* props are typed, so a component's props object can carry one and its value is checked.
+const marked: ViewProps = { 'data-state': 'open', 'data-index': 2, 'data-active': true };
+const markedView = <view {...marked} data-side="start"/>;
+// @ts-expect-error a data-* value is text, a number or a flag
+const objectData: ViewProps = { 'data-meta': { a: 1 } };
 
 // Actions as a page's Logic declares them, as `./$types` hands them over.
 type LogicActions = {

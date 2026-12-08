@@ -1,5 +1,5 @@
-import { cx, useBox, useLocal, useView, type Color, type Local } from '@lingxia/view';
-import { Chart, type ChartColor, type ChartField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { cx, useElement, useLocal, useView, type Color, type Local } from '@lingxia/view';
+import { Chart, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, keysOf, numberFormat, numberIn, numberOf, roleOf, seriesFacts, textOf, type ChartNaming } from '../internal/data';
 import { summarize as summarizeFacts } from '../summary';
 import { treemapChartRecipe as r } from './TreemapChart.recipe';
@@ -9,13 +9,13 @@ export type TreemapChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNa
   /** One row per part: a folder's size, a product's sales. */
   rows: readonly Row[];
   /** The field that names each part. */
-  x: ChartField<Row>;
+  x: ChartCategoryField<Row>;
   /** The field of each part's amount. */
-  y: ChartField<Row>;
+  y: ChartNumberField<Row>;
   /** The field that puts parts in groups: each group a region of its own colour, named in its corner. */
-  groupField?: ChartField<Row>;
+  groupField?: ChartCategoryField<Row>;
   /** The key field for `value`. By default `x`. */
-  keyField?: ChartField<Row>;
+  keyField?: ChartCategoryField<Row>;
   description?: string;
   /** Turns an amount into words: "2.4 GB". By default the number as the page's language writes it. */
   formatValue?: (value: number) => string;
@@ -103,12 +103,12 @@ export function TreemapChart<Row extends ChartRecord<Row>>({
   const { language } = useView().env;
   const formatValue = givenFormat ?? numberIn(language);
   const percent = numberFormat(language, { isPercent: true, maximumFractionDigits: 0 });
-  const plot = useBox();
+  const plot = useElement();
   const data = (rows as readonly ChartRow[]).filter(row => numberOf(row, y) > 0);
   const keys = keysOf(data, keyField ?? x);
   const total = data.reduce((sum, row) => sum + numberOf(row, y), 0);
   const groups = groupField ? [...new Set(data.map(row => textOf(row, groupField)))] : [];
-  const [wide, tall] = [plot.value?.width ?? 0, plot.value?.height ?? 0];
+  const [wide, tall] = [plot.box?.width ?? 0, plot.box?.height ?? 0];
 
   // The groups first, then each group's parts inside it below its name; without groups, the parts alone.
   const tiles = new Map<number, Rect>();
@@ -177,7 +177,7 @@ export function TreemapChart<Row extends ChartRecord<Row>>({
       className={className}
       data-testid={testId}
     >
-      <view box={plot} role={onSelect ? undefined : 'list'} aria-label={onSelect ? undefined : label} className={r.plot.base}>
+      <view ref={plot} role={onSelect ? undefined : 'list'} aria-label={onSelect ? undefined : label} className={r.plot.base}>
         {[...regions].map(([group, rect]) => (
           <view key={`group-${group}`} aria-hidden className={r.group.base} style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}>
             {rect.h > groupHead * 2 && rect.w >= namedFrom.w && <text className={r.groupName.base}>{group}</text>}

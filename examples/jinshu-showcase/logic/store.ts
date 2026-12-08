@@ -1,5 +1,6 @@
 import { lx } from '@lingxia/logic';
 import {
+  documentTitle,
   documentToMarkdown,
   extractOutline,
   markdownToDocument,
@@ -171,7 +172,8 @@ export const agentTools = createJinshuTools({
 });
 
 function titleOf(key: string): string {
-  return sources.peek(key)?.getState().doc.title ?? catalogueDoc(key).title ?? key;
+  const peeked = sources.peek(key)?.getState().doc;
+  return (peeked && documentTitle(peeked)) || documentTitle(catalogueDoc(key)) || key;
 }
 
 export function getSavedDoc(key: string): JinshuDocument {
@@ -260,7 +262,7 @@ export function libraryRows(): DocRow[] {
     const seen = seenRevision[key] ?? 0;
     return {
       key,
-      title: doc.title ?? key,
+      title: documentTitle(doc) || key,
       kind: CATALOGUE[key].kind,
       format: formatOf(key),
       autoSave: formatOf(key) === 'markdown',

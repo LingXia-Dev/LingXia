@@ -48,7 +48,7 @@ export function Tooltip({ children, content, placement = 'top', isOpen, onOpenCh
         id={id} mode="hint" openDelay={openDelay} closeDelay={closeDelay}
         role="tooltip"
         open={isOpen}
-        onToggle={next => { open.set(next); onOpenChange?.(next); }}
+        onOpenChange={next => { open.set(next); onOpenChange?.(next); }}
         data-testid={testId && `${testId}-panel`}
         style={{ positionArea: areas[placement] }}
         className={cx(r.bubble.base, r.bubble.offset[placement])}

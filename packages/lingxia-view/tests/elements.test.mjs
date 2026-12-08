@@ -2,7 +2,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { h, listTag, describe, prepare, commit, discard, dispatch, useLocal, useView, createView, readsHostContext, useVideo, hasLocalUpdates, reset } from '../src/internal.js';
 import { decode, rendered, byTestId } from './support/wire.mjs';
-import { field, ignorableFields } from '../src/generated/wire.js';
+import { viewAbi, field, ignorableFields } from '../src/generated/wire.js';
 
 // Uncompiled locals are keyed by call order, so each probe starts from an empty page.
 const throwsOn = (render, pattern) => { reset(); assert.throws(() => describe(render, {}), pattern); };
@@ -98,7 +98,7 @@ test('useVideo names the player, re-renders only for read fields and rejects com
   const render = () => {
     const hero = useVideo();
     renders++;
-    return h('view', {}, h('video', { ref: hero, src: 'a.mp4', onPlay: () => {} }), h('text', {}, hero.paused ? 'paused' : 'playing'));
+    return h('view', {}, h('video', { player: hero, src: 'a.mp4', onPlay: () => {} }), h('text', {}, hero.paused ? 'paused' : 'playing'));
   };
   const [, video, label] = decode(describe(render, {}));
   assert.match(video.props.videoPlayer, /^name:lx-/);
@@ -115,7 +115,7 @@ test('useVideo names the player, re-renders only for read fields and rejects com
   assert.equal(hasLocalUpdates(), false);
   assert.equal(renders, before);
   let hero;
-  describe(() => { hero = useVideo(); return h('video', { ref: hero }); }, {});
+  describe(() => { hero = useVideo(); return h('video', { player: hero }); }, {});
   assert.equal(hero.currentTime, 2);
   await assert.rejects(hero.play(), error => error.code === 'VIDEO_NO_PLAYER');
   assert.equal(hero.quality, 'auto');
@@ -124,7 +124,7 @@ test('useVideo names the player, re-renders only for read fields and rejects com
   assert.throws(() => hero.setQuality(''), /VIEW_VIDEO/);
   assert.throws(() => hero.setVolume(3), /VIEW_VIDEO/);
   throwsOn(() => { useVideo('hero'); return h('text'); }, /VIEW_VIDEO: useVideo takes no arguments/);
-  throwsOn(() => h('video', { ref: {} }), /VIEW_VIDEO/);
+  throwsOn(() => h('video', { player: {} }), /VIEW_VIDEO: player on <video>/);
 });
 
 test('objectPosition lowers CSS keywords and percentages to box fractions on images only', () => {
@@ -188,7 +188,7 @@ test('vectors encode bounded path data, fit and dash patterns, and decorate comp
 test('property admission stays local to each element and rejects prototype names', () => {
   for (const [tag, property] of [
     ['text', 'onClick'], ['button', 'onInput'], ['view', 'disabled'], ['view', 'row'], ['scroll', 'count'],
-    ['image', 'columns'], ['view', 'src'], ['input', 'onClick'], ['textarea', 'onChange'], ['input', 'options'],
+    ['image', 'columns'], ['view', 'src'], ['input', 'onClick'], ['textarea', 'onInput'], ['input', 'options'],
     ['checkbox', 'min'], ['switch', 'placeholder'], ['slider', 'type'], ['view', 'lines'], ['scroll', 'onReachStart'], ['select', 'endInset'],
     ['text', 'lines'], ['view', 'columns'], ['image', 'fit'], ['button', 'enabled'],
   ]) {
@@ -445,22 +445,18 @@ test('text flattens nested spans and links into styled runs under one paragraph'
   assert.equal(rendered(() => h('text', {}, Array.from({ length: 1024 }, (_, i) => h('span', { key: String(i) }, 'x')))).children.length, 1024);
 });
 
-test('a link outside text is a block link: a pressable box of any content', () => {
-  let opened = 0;
-  const card = rendered(() => h('view', {}, h('link', { onClick: () => opened++, style: { padding: 12, gap: 4 }, 'aria-label': 'Open' },
+test('a <link> is a run of <text>; a block that navigates is a <button to>', () => {
+  throwsOn(() => h('view', {}, h('link', { onClick() {} }, h('text', {}, 'x'))), /VIEW_PROP: a <link> is a run inside <text>; a block that navigates is <button to>/);
+  const card = rendered(() => h('view', {}, h('button', { to: { page: 'post' }, style: { padding: 12, gap: 4 }, 'aria-label': 'Open' },
     h('text', {}, 'Title'), h('button', { onClick() {} }, 'Like')))).children[0];
-  assert.equal(card.tag, 'link-box');
+  assert.equal(card.tag, 'button');
+  assert.equal(card.props.link, 1);
   assert.deepEqual(card.children.map(child => child.tag), ['text', 'button']);
   assert.equal(typeof card.props.onClick, 'number');
-  assert.equal(card.props.ariaLabel, 'Open');
-  throwsOn(() => h('view', {}, h('link', { onClick() {} }, h('view', {}, h('link', { onClick() {} }, h('text', {}, 'x'))))),
-    /VIEW_LINK: a block link cannot sit inside another block link/);
-  // A run link inside a block link's text is its own action.
-  assert.equal(rendered(() => h('link', { onClick() {} }, h('text', {}, 'See ', h('link', { onClick() {} }, 'terms')))).tag, 'link-box');
-  throwsOn(() => h('view', {}, h('link', {}, h('text', {}, 'x'))), /VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press/);
+  // A run link inside a link button's text is its own action.
+  assert.equal(rendered(() => h('button', { to: { page: 'a' } }, h('text', {}, 'See ', h('link', { onClick() {} }, 'terms')))).tag, 'button');
   throwsOn(() => h('text', {}, h('link', {}, 'x')), /VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press/);
   throwsOn(() => h('text', {}, h('link', { onClick() {}, style: { padding: 4 } }, 'x')), /VIEW_STYLE: padding is not supported on <link>/);
-  throwsOn(() => h('link', { onClick() {} }, h('scroll', {})), /VIEW_BUTTON: a scroll or list cannot sit inside a pressable control/);
 });
 
 test('accessibility roles, heading levels, hidden subtrees and live regions are bounded props', () => {
@@ -525,7 +521,7 @@ test('a host older than an accessibility-only field gets the page without it, wi
   // A host just below the first ignorable field; the banner decides separately whether it may run.
   const below = Math.min(...ignorableFields.map(key => field[key])) - 1;
   const warnings = [], current = globalThis.__lingxiaViewHost;
-  globalThis.__lingxiaViewHost = { viewAbi: 4, maxField: below, features: [] };
+  globalThis.__lingxiaViewHost = { viewAbi, maxField: below, features: [] };
   globalThis.__lingxiaWarn = message => warnings.push(message);
   try {
     const zip = () => h('input', { 'aria-label': 'ZIP', 'aria-invalid': true, 'aria-required': true, 'aria-describedby': 'hint' });
@@ -577,7 +573,7 @@ test('a grid row takes aria-level as its depth; a row outside a grid does not', 
 
 test('aria-current marks the current item of a set on a button, link, text or view', () => {
   assert.equal(rendered(() => h('button', { 'aria-current': 'page', onClick() {} }, 'Home')).props.ariaCurrent, 'page');
-  assert.equal(rendered(() => h('link', { 'aria-current': true, to: { page: 'b' } }, h('text', {}, 'B'))).props.ariaCurrent, 'true');
+  assert.equal(rendered(() => h('button', { 'aria-current': true, to: { page: 'b' } }, h('text', {}, 'B'))).props.ariaCurrent, 'true');
   assert.equal(rendered(() => h('button', { 'aria-current': false, onClick() {} }, 'Other')).props.ariaCurrent, undefined);
   assert.equal(rendered(() => h('text', { 'aria-current': 'location' }, 'Invoices')).props.ariaCurrent, 'location');
   assert.equal(rendered(() => h('view', { 'aria-current': 'date' }, h('text', {}, '5'))).props.ariaCurrent, 'date');
@@ -602,7 +598,7 @@ test('aria-disabled keeps the Tab stop, focus events and hint, and drops every p
   const save = byTestId(button, 'save').props;
   assert.deepEqual([save.ariaDisabled, save.enabled, save.onClick, save.onContextMenu, save.interestFor], [1, undefined, undefined, undefined, 'why']);
   assert.ok(save.onFocus > 0 && save.onBlur > 0, 'it still hears focus');
-  const link = rendered(() => h('link', { 'aria-disabled': true, to: { page: 'b' } }, h('text', {}, 'Next'))).props;
+  const link = rendered(() => h('button', { 'aria-disabled': true, to: { page: 'b' } }, h('text', {}, 'Next'))).props;
   assert.deepEqual([link.ariaDisabled, link.onClick], [1, undefined]);
   const inline = rendered(() => h('text', {}, 'See ', h('link', { 'aria-disabled': true, onClick() {} }, 'terms')));
   assert.deepEqual([inline.children[1].props.ariaDisabled, inline.children[1].props.onClick], [1, undefined]);
@@ -761,7 +757,7 @@ test('vector paints take the colour grammar: short hex widens before native sees
 
 test('a <text> over the text limit is refused where it is written, with the limit and what to do instead', () => {
   const long = 'é'.repeat(40000);
-  throwsOn(() => h('text', {}, long), /UI_TEXT: <text> holds more than 64 KiB of text; split it across several <text> elements, or show a long transcript as a <List> of rows/);
-  throwsOn(() => h('text', {}, h('span', {}, 'a'.repeat(40000)), h('span', {}, 'b'.repeat(30000))), /UI_TEXT: <text> holds more than 64 KiB/);
+  throwsOn(() => h('text', {}, long), /VIEW_TEXT: <text> holds more than 64 KiB of text; split it across several <text> elements, or show a long transcript as a <List> of rows/);
+  throwsOn(() => h('text', {}, h('span', {}, 'a'.repeat(40000)), h('span', {}, 'b'.repeat(30000))), /VIEW_TEXT: <text> holds more than 64 KiB/);
   assert.equal(rendered(() => h('text', {}, 'a'.repeat(60000))).tag, 'text');
 });

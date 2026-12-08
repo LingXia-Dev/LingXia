@@ -313,7 +313,7 @@ test('RowMenu: with a mouse each row still ends in a tighter button for its acti
   const screen = await renderExample('Table/Table', 'RowMenu', { env: { pointer: 'fine' } });
   assert.equal(screen.queryAll(node => node.props.ariaLabel?.startsWith?.('Actions for')).length, 4, 'a keyboard and a screen reader reach each menu');
   assert.equal(slotWidth(screen.getByTestId('row-menu-INV-1042-more')), 36, 'its room is tighter with a mouse');
-  screen.fire(screen.getByTestId('row-menu-INV-1043-menu'), 'onContextMenu', JSON.stringify({ x: 120, y: 200, pointer: 'mouse' }));
+  screen.fire(screen.getByTestId('row-menu-INV-1043-menu'), 'onContextMenu', JSON.stringify({ pageX: 120, pageY: 200, pointer: 'mouse' }));
   await new Promise(resolve => setImmediate(resolve));
   const download = screen.queryAll(node => node.props.role === 'menuitem' && node.props.ariaLabel === 'Download PDF')[0];
   screen.press(download);
@@ -368,24 +368,30 @@ const atEnd = async (screen, at = true) => {
   screen.fire(listOf(screen), 'onScrollEdge', JSON.stringify({ edge: 'end', at, reason }));
   await settle(screen);
 };
-// A loader the test holds: `loads` collects each call's signal and how to settle it.
+// A loader the test holds: `loads` collects how to settle each call; the page counts the loads it aborted.
 const loader = (hasMore = 'true') => `
   import { useLocal } from '@lingxia/view';
   import { Table } from '@liulidesign/core/Table';
   export function render({ actions }) {
-    const count = useLocal(5), shown = useLocal(true);
+    const count = useLocal(5), shown = useLocal(true), aborted = useLocal(0);
     const rows = Array.from({ length: count.value }, (_, i) => ({ id: 'r' + i, n: i }));
-    const load = ({ signal }) => new Promise((resolve, reject) => {
-      actions.track({ signal, add: n => { count.set(count.value + n); resolve(); }, fail: error => reject(error) });
-    });
+    const load = ({ signal }) => {
+      signal.addEventListener('abort', () => aborted.set(n => n + 1));
+      return actions.load({}, { signal }).then(n => count.set(latest => latest + n));
+    };
     return <page>
       <button data-testid="hide" onClick={() => shown.set(false)}>Hide</button>
+      <text data-testid="aborted">{String(aborted.value)}</text>
       {shown.value && <Table label="Rows" columns={[{ field: 'id', header: 'Id', isSortable: true }, { field: 'n', header: 'N', align: 'end' }]} rows={rows} maxHeight={600}
         hasMore={${hasMore}} onLoadMore={load} data-testid="t" />}
     </page>;
   }`;
-// The page runs in its own context: each load reaches the test's list through an action.
-const start = async (hasMore) => { globalThis.loads = []; return renderPage(loader(hasMore), { actions: { track: load => { loads.push(load); } } }); };
+// The page runs in its own context: each load reaches the test's list through an action it answers.
+const start = async (hasMore) => {
+  globalThis.loads = [];
+  return renderPage(loader(hasMore), { actions: { load: () => new Promise((resolve, reject) => { loads.push({ add: resolve, fail: reject }); }) } });
+};
+const abortedOf = screen => Number(textOf(screen.getByTestId('aborted')));
 
 test('LoadMore: reaching the end loads the next rows, until there are none', async () => {
   const screen = await renderExample('Table/Table', 'LoadMore');
@@ -466,7 +472,7 @@ test('a new order aborts the load in flight, ignores its result and asks again',
   await atEnd(screen);
   assert.equal(loads.length, 1, 'one request at a time');
   screen.press(screen.getByTestId('t-sort-id'));
-  assert.equal(loads[0].signal.aborted, true);
+  assert.equal(abortedOf(screen), 1);
   assert.equal(screen.getByTestId('t').props.ariaBusy, undefined, 'the request in flight is dropped');
   loads[0].fail(Object.assign(Error('aborted'), { name: 'LxError', code: 'E_ABORT' }));
   await settle(screen);
@@ -479,7 +485,7 @@ test('a loader that cancels itself is not a failure: no failure row, and the end
   await atEnd(screen);
   loads[0].fail(Object.assign(Error('canceled'), { name: 'LxError', code: 'E_ABORT' }));
   await settle(screen);
-  assert.equal(loads[0].signal.aborted, false);
+  assert.equal(abortedOf(screen), 0);
   assert.equal(screen.getByTestId('t').props.ariaBusy, undefined);
   await atEnd(screen);
   assert.equal(loads.length, 2, 'idle again, not failed');
@@ -489,7 +495,8 @@ test('leaving the page aborts the load in flight, and its late result is ignored
   const screen = await start();
   await atEnd(screen);
   screen.press(screen.getByTestId('hide'));
-  assert.equal(loads[0].signal.aborted, true);
+  await settle(screen);
+  assert.equal(abortedOf(screen), 1, 'unmounting aborts it');
   loads[0].add(5);
   await settle(screen);
   assert.throws(() => screen.getByTestId('t'));
@@ -522,10 +529,17 @@ test('onLoadMore={() => more.run()}: a failed run, resolved and not rejected, is
   assert.equal(await fail(), 0, 'read as a failure, it waits for its retry: an idle table would ask again');
 });
 
-test('onLoadMore without maxHeight is refused, pointing at Pagination', async () => {
-  await assert.rejects(renderPage(`
-    import { Table } from '@liulidesign/core/Table';
-    export function render() { return <page><Table label="Rows" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} hasMore onLoadMore={() => Promise.resolve()} /></page>; }`), /needs maxHeight.*Pagination/);
+test('onLoadMore without maxHeight fails to type-check; untyped, a warning points at Pagination once', async () => {
+  const warned = [], warn = console.warn;
+  console.warn = message => warned.push(String(message));
+  try {
+    await renderPage(`
+      import { Table } from '@liulidesign/core/Table';
+      export function render() { return <page><Table label="Rows" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} hasMore onLoadMore={() => Promise.resolve()} /></page>; }`);
+    assert.equal(warned.filter(line => /needs maxHeight.*Pagination/.test(line)).length, 1);
+  } finally {
+    console.warn = warn;
+  }
 });
 
 test('rowMenu: a closed row menu costs its row a few components; opening one rebuilds only that row and the panel', async () => {
@@ -842,10 +856,18 @@ test('rowChildren loading: a closed row asks nothing; open, a loading line asks 
   assert.equal(rowOf('t-a').props.ariaBusy, undefined);
 });
 
-test('rowDetail and rowChildren together are refused', async () => {
-  await assert.rejects(renderPage(`
-    import { Table } from '@liulidesign/core/Table';
-    export function render() { return <page><Table label="T" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} rowDetail={() => null} rowChildren={() => []} /></page>; }`), /rowDetail and rowChildren/);
+test('rowDetail and rowChildren together fail to type-check; untyped, rowChildren wins and a warning says so once', async () => {
+  const warned = [], warn = console.warn;
+  console.warn = message => warned.push(String(message));
+  try {
+    const screen = await renderPage(`
+      import { Table } from '@liulidesign/core/Table';
+      export function render() { return <page><Table label="T" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} rowDetail={() => <text>detail</text>} rowChildren={() => []} /></page>; }`);
+    assert.equal(screen.queryAll(node => node.text === 'detail').length, 0);
+    assert.equal(warned.filter(line => /rowDetail and rowChildren/.test(line)).length, 1);
+  } finally {
+    console.warn = warn;
+  }
 });
 
 test('Grouped: a heading row per group, read with its count, in the order the groups first come; a sort orders inside each', async () => {

@@ -203,6 +203,7 @@ export function Inline() {
 | `bind` | `Local<readonly V[]>` |  | A View-local cell holding the chosen values; use it or `value` with `onChange`. |
 | `value` | `readonly V[]` |  | The chosen options' values. |
 | `onChange` | `((value: readonly V[]) => void)` |  | Runs with the chosen values, in the options' order. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the first checkbox: to focus it from code, as a Popover's `initialFocus`. |
 | `items` (required) | `readonly CheckboxListOption<V>[]` |  | The choices, in order. Their values are `V`: the union `bind` holds, or that `onChange` names, else any string. |
 | `hasSelectAll` | `boolean` | `false` | A first box that chooses or clears every option; it shows a dash while some are chosen. |
 | `selectAllLabel` | `string` |  | Names the box for all: "All folders". Defaults to "Select all" in the page's language. |

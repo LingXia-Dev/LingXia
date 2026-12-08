@@ -468,9 +468,9 @@ export function WithLinesShared() {
 | `title` | `string` |  | The heading above the plot, and the chart's accessible name unless `label` says more. |
 | `label` | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Defaults to `title`. |
 | `rows` (required) | `readonly Row[]` |  | The rows, one per category, in the order drawn. |
-| `x` (required) | `ChartField<Row>` |  | The field that names each category: "month". |
-| `y` (required) | `readonly ChartSeries<Row>[] \| ChartField<Row>` |  | The field that holds the number, or several series to draw side by side in each category. |
-| `keyField` | `ChartField<Row>` |  | The field that identifies a row across updates and in `value`. By default `x`. |
+| `x` (required) | `ChartCategoryField<Row>` |  | The field that names each category: "month". |
+| `y` (required) | `readonly ChartSeries<Row>[] \| ChartNumberField<Row>` |  | The field that holds the number, or several series to draw side by side in each category. |
+| `keyField` | `ChartCategoryField<Row>` |  | The field that identifies a row across updates and in `value`. By default `x`. |
 | `color` | `ChartColor` | `1` | The colour of a single `y` field; a series list gives each series its own. |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns a number into the text shown and read: units, separators, the locale. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). |
@@ -502,7 +502,7 @@ export function WithLinesShared() {
 | `retryLabel` | `string` |  | The words on the retry button. Defaults to "Try again" in the page's language. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the chart; a bar's button is `<id>-<key>`. With `lines`, the plot is `<id>-plot` and a category's reading `<id>-category-<key>`. |
-| `lines` | `ChartField<Row> \| readonly ChartSeries<Row>[]` |  | Lines over the bars: a field, or up to two series. The bars then take up to three series, standing and side by side. |
+| `lines` | `ChartNumberField<Row> \| readonly ChartSeries<Row>[]` |  | Lines over the bars: a field, or up to two series. The bars then take up to three series, standing and side by side. |
 | `linesScale` | `"own" \| "shared"` | `'own'` | Whether the lines read against their own scale at the end, or the bars' one, as a target does. |
 | `barsLabel` | `string` |  | With `lines`, what the bars measure, over their scale at the start: "Orders". |
 | `linesLabel` | `string` |  | With `lines`, what the lines measure, over their scale at the end: "Conversion". |
@@ -592,7 +592,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | --- | --- | --- |
 | Ticks between zero and the top of the scale. | nothing from the View | Each value over its bar up to eight bars, the top of the scale beyond; category labels are fitted. |
 | A tooltip by the bar. | nothing from the View | The value is over the bar, or in the readout above the plot, where a finger does not cover it. |
-| Fitted labels and scrubbing on a host built before `useBox` and `onPointer`. | a newer host | All category labels up to seven bars, the first and last beyond; a press on a bar. |
+| Fitted labels and scrubbing on a host built before `useElement().box` and `onPointer`. | a newer host | All category labels up to seven bars, the first and last beyond; a press on a bar. |
 | Series told apart without colour. | pattern fills | Position within the group, the legend's order, and each bar's spoken name. |
 
 ## Limits

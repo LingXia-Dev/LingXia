@@ -1,6 +1,6 @@
 import { build } from 'esbuild';
 import ts from 'typescript';
-import { collectClassAnalysis, elementKind, enclosingTags, stringLiterals } from './class-usage.mjs';
+import { collectClassAnalysis, elementKind, stringLiterals } from './class-usage.mjs';
 import { admissionProblems } from './admission.mjs';
 import { perfWarnings } from './perf.mjs';
 import { eraseTranslate, hardcodedTextWarnings } from './text.mjs';
@@ -15,7 +15,7 @@ import { sourceChecker, moduleChecker, parseSource, scriptModule, scriptLoader }
 import { moduleManifest, wrapScript, PREFIX_LINES } from './compatibility.mjs';
 import { insertCheckpoints, reservedNames } from './checkpoints.mjs';
 import { fieldFloor } from './field-floor.mjs';
-import { resolveChunkPolicy, discoverSharedPackages, buildSharedChunk, packageProxySource } from './chunks.mjs';
+import { resolveChunkPolicy, discoverSharedPackages, buildSharedChunk, packageProxySource, viewImport, viewModule } from './chunks.mjs';
 import { compileUtilities, tailwindWarm, appColorTheme, appColorClashes } from './tailwind.mjs';
 import { gradientTextProblems } from './gradient-text.mjs';
 import { nearestSupported } from './suggest.mjs';
@@ -73,7 +73,7 @@ async function readRecord(path) {
 }
 const common = new Set(commonProps);
 const editors = new Set(['input', 'textarea']);
-const controls = new Set(['button', 'checkbox', 'switch', 'link', 'link-box', 'slider']);
+const controls = new Set(['button', 'checkbox', 'switch', 'link', 'slider']);
 const focusables = new Set([...editors, ...controls, 'select', 'slider']);
 // Elements that take input of their own; they may sit inside a pressable control.
 const interactiveTags = new Set(['button', 'link', 'checkbox', 'switch', 'input', 'textarea', 'select', 'slider', 'webview']);
@@ -82,8 +82,15 @@ export function acceptsProp(tag, key) {
   const element = elements[tag];
   // data-* props carry nothing but what `data-*` variants match.
   return common.has(key) || has(element.props, key) || /^data-[a-z][a-z0-9-]*$/.test(key) ||
-    Boolean(element.binding && (key === 'bind' || key === 'value' || key === 'defaultValue' || [element.binding.event, element.binding.end, element.binding.pair?.values, element.binding.pair?.labels].includes(key)));
+    Boolean(element.binding && (key === 'bind' || key === 'value' || key === 'defaultValue' || [element.binding.event, element.binding.end, element.binding.pair?.values, element.binding.pair?.labels].includes(key)))
+    || Boolean(element.open && key === 'bind');
 }
+
+// Every prop name `tag` takes, for a misspelling's hint.
+const acceptedProps = tag => {
+  const { props, binding, open } = elements[tag];
+  return [...common, ...Object.keys(props), ...(binding ? ['bind', 'value', 'defaultValue', binding.event, binding.end, binding.pair?.values, binding.pair?.labels] : []), ...(open ? ['bind'] : [])].filter(Boolean);
+};
 
 export function styleProblem(tag, name) {
   if (!has(styleTable, name) || styleTable[name].internal) return `VIEW_STYLE: unknown style property ${name}`;
@@ -234,21 +241,17 @@ export function audit(source, filename, { appColors } = {}) {
       if (tag === 'link') {
         const named = name => node.attributes.properties.some(prop => ts.isJsxSpreadAttribute(prop) || prop.name.getText(file) === name);
         if (!named('to') && !named('onClick') && !named('popoverTarget') && !named('interestFor')) report(node, 'VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press');
-        const around = enclosingTags(node);
-        const text = around.findIndex(name => name === 'text');
-        if (elementKind(node) === 'link-box' && around.slice(0, text < 0 ? undefined : text).includes('link'))
-          report(node, 'VIEW_LINK: a block link cannot sit inside another block link');
       }
       if (!intrinsic) report(node, `VIEW_TAG: unsupported tag <${tag}>${tag === 'list' ? '; use <List> from @lingxia/view' : tagHint(tag)}`);
       else for (const prop of node.attributes.properties) {
         if (ts.isJsxSpreadAttribute(prop)) {
           for (const symbol of checker.getTypeAtLocation(prop.expression).getProperties())
-            if (!acceptsProp(tag, symbol.getName())) report(prop, `VIEW_PROP: ${symbol.getName()} is not a property of <${tag}> (spread)${propHint(symbol.getName())}`);
+            if (!acceptsProp(tag, symbol.getName())) report(prop, `VIEW_PROP: ${symbol.getName()} is not a property of <${tag}> (spread)${propHint(symbol.getName(), acceptedProps(tag))}`);
           continue;
         }
         const key = prop.name.getText(file);
         if (!acceptsProp(tag, key))
-          report(prop, `VIEW_PROP: ${key} is not a property of <${tag}>${propHint(key)}`);
+          report(prop, `VIEW_PROP: ${key} is not a property of <${tag}>${propHint(key, acceptedProps(tag))}`);
         // The build erases it, so only the literal it can see is meaningful.
         if (key === 'translate' && !(prop.initializer && ts.isStringLiteral(prop.initializer) && prop.initializer.text === 'no'))
           report(prop, 'VIEW_PROP: translate is written translate="no"; the build reads it and the page never receives it');
@@ -356,15 +359,30 @@ const unwrapped = node => {
   while (ts.isParenthesizedExpression(node.parent) || ts.isAsExpression(node.parent) || ts.isSatisfiesExpression(node.parent) || ts.isNonNullExpression(node.parent)) node = node.parent;
   return node;
 };
+// A destructured result is named by what it takes, so `{ pending, run }` does not move with the calls before it.
+const patternName = name => {
+  if (ts.isIdentifier(name)) return name.text;
+  const object = ts.isObjectBindingPattern(name);
+  if (!object && !ts.isArrayBindingPattern(name)) return undefined;
+  const parts = [];
+  for (const element of name.elements) {
+    if (ts.isOmittedExpression(element)) { parts.push(''); continue; }
+    const property = object && !element.dotDotDotToken && element.propertyName;
+    const key = property ? (ts.isIdentifier(property) ? property.text : undefined) : patternName(element.name);
+    if (key === undefined) return undefined;
+    parts.push(element.dotDotDotToken ? `...${key}` : key);
+  }
+  return object ? `{${parts.sort().join(',')}}` : `[${parts.join(',')}]`;
+};
 const assignedName = call => {
   const outer = unwrapped(call);
-  return ts.isVariableDeclaration(outer.parent) && outer.parent.initializer === outer && ts.isIdentifier(outer.parent.name) ? outer.parent.name.text : undefined;
+  return ts.isVariableDeclaration(outer.parent) && outer.parent.initializer === outer ? patternName(outer.parent.name) : undefined;
 };
 
 /**
- * Keys each hook call by its site: the variable it is assigned to when that is unique in its
- * function, else `#<ordinal>` there. The call runs inside `__lxIn(key)`/`__lxOut(…)`, so the keys of
- * a custom hook's own calls nest under its call site's.
+ * Keys each hook call by its site: what it is assigned to (a variable, or a destructuring pattern's
+ * names) when that is unique in its function, else `#<ordinal>` there. The call runs inside
+ * `__lxIn(key)`/`__lxOut(…)`, so the keys of a custom hook's own calls nest under its call site's.
  */
 export function stampHooks(source, filename, log) {
   if (!/\buse[A-Z0-9]/.test(source)) return source;
@@ -410,31 +428,55 @@ function inLoop(call) {
   return false;
 }
 
+const capitalized = name => /^[A-Z]/.test(name);
+const isFunctionValue = node => node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
+
 /**
- * Stamps each top-level component (a capitalized function declaration, or a const bound to a
- * function) and each module-level context with `__lxid`, `<module path without extension>#<name>`:
- * local state and context lookup are keyed by it, so minified and dev builds of one source agree.
+ * Stamps each top-level component and each module-level context with `__lxid`,
+ * `<module path without extension>#<name>`: local state and context lookup are keyed by it, so
+ * minified and dev builds of one source agree. A component is a capitalized function declaration,
+ * a const bound to a function or to what a factory returns (`withTheme(Card)`), or a capitalized
+ * member set on one at top level (`Tabs.Panel = …`, `const Tabs = { Panel: … }`).
  */
 export function identify(source, filename, label) {
   const file = parseSource(filename, source);
   const module = label.replace(scriptModule, '');
-  const names = [], volatile = [], moduleNames = ownDeclarations(file);
+  const names = [], made = [], volatile = [], moduleNames = ownDeclarations(file);
+  const member = (path, value) => {
+    if (isFunctionValue(value) || (value && ts.isMethodDeclaration(value))) names.push(path);
+  };
   for (const statement of file.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name && /^[A-Z]/.test(statement.name.text) && statement.body) {
+    if (ts.isFunctionDeclaration(statement) && statement.name && capitalized(statement.name.text) && statement.body) {
       names.push(statement.name.text);
       if (volatileComponent(statement, moduleNames)) volatile.push(statement.name.text);
     }
     if (ts.isVariableStatement(statement) && (statement.declarationList.flags & ts.NodeFlags.Const))
-      for (const declaration of statement.declarationList.declarations)
-        if (ts.isIdentifier(declaration.name) && /^[A-Z]/.test(declaration.name.text) && declaration.initializer &&
-            (ts.isArrowFunction(declaration.initializer) || ts.isFunctionExpression(declaration.initializer))) {
-          names.push(declaration.name.text);
-          if (volatileComponent(declaration.initializer, moduleNames)) volatile.push(declaration.name.text);
-        } else if (declaration.initializer && contextCall(declaration.initializer) && moduleContext(declaration)) names.push(declaration.name.text);
+      for (const declaration of statement.declarationList.declarations) {
+        if (!ts.isIdentifier(declaration.name) || !declaration.initializer) continue;
+        const name = declaration.name.text, value = declaration.initializer;
+        if (capitalized(name) && isFunctionValue(value)) {
+          names.push(name);
+          if (volatileComponent(value, moduleNames)) volatile.push(name);
+        } else if (contextCall(value) && moduleContext(declaration)) names.push(name);
+        else if (capitalized(name) && ts.isCallExpression(value)) made.push(name);
+        else if (capitalized(name) && ts.isObjectLiteralExpression(value))
+          for (const property of value.properties)
+            if (property.name && ts.isIdentifier(property.name) && capitalized(property.name.text))
+              member(`${name}.${property.name.text}`, ts.isPropertyAssignment(property) ? property.initializer : property);
+      }
+    if (ts.isExpressionStatement(statement) && ts.isBinaryExpression(statement.expression) &&
+        statement.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      const { left, right } = statement.expression;
+      if (ts.isPropertyAccessExpression(left) && ts.isIdentifier(left.expression) && capitalized(left.name.text))
+        member(`${left.expression.text}.${left.name.text}`, right);
+    }
   }
-  if (!names.length) return source;
-  // A component that reads the clock, randomness or a module `let` re-runs on every render.
-  return `${source}\n${names.map(name => `${name}.__lxid = ${JSON.stringify(`${module}#${name}`)};`).join('\n')}\n` +
+  if (!names.length && !made.length) return source;
+  const id = name => JSON.stringify(`${module}#${name}`);
+  // A factory may hand back a value that is not a function, is frozen, or already has its own id.
+  return `${source}\n${names.map(name => `${name}.__lxid = ${id(name)};`).join('\n')}\n` +
+    made.map(name => `if (typeof ${name} === 'function' && Object.isExtensible(${name}) && !Object.prototype.hasOwnProperty.call(${name}, '__lxid')) ${name}.__lxid = ${id(name)};\n`).join('') +
+    // A component that reads the clock, randomness or a module `let` re-runs on every render.
     volatile.map(name => `${name}.__lxVolatile = true;\n`).join('');
 }
 
@@ -586,7 +628,7 @@ function analyse(path, contents, label, id, loader, dev, appColors) {
   const stamped = stampHooks(eraseTranslate(contents, path), path, stages);
   // Source positions serve only error text, so release pages go without them.
   const sited = dev ? annotate(stamped, path, id, stages) : stamped;
-  const transformed = loader.endsWith('x') ? stabilizeClosures(sited, path, id, stages) : stamped;
+  const transformed = stabilizeClosures(sited, path, id, stages, !loader.endsWith('x'));
   const annotated = identify(transformed, path, id);
   const analysed = {
     contents, file, names, problems: audit(contents, path, { appColors }),
@@ -682,8 +724,9 @@ export function literalAliasHints(packageSheets, appSheets, labelOf = path => pa
  * Views export `render`. Output is `<base>.js` beside a copy of the page config,
  * when the page has one; a page config naming a renderer is refused.
  * Returns the `VIEW_PERF`, `VIEW_STYLE_STATIC`, `VIEW_INERT` and entering/leaving `VIEW_TRANSFORM` warnings (also printed; they never stop the build), whether Tailwind ran
- * warm, how many files were analysed afresh, and `untracedClasses`: each place a className cannot be
- * followed to literals (`{ location, expression, reason }`).
+ * warm, how many files were analysed afresh, `inputs` (each page's files outside node_modules, relative
+ * to `root`), and `untracedClasses`: each place a className cannot be followed to literals
+ * (`{ location, expression, reason }`).
  */
 /**
  * Required: `messages`, the compiled i18n `index.js` to bundle
@@ -786,11 +829,11 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
         logLevel: 'silent',
         tsconfigRaw: tsconfig,
         // Dev builds keep a source map so runtime errors name the author's line.
-        ...(dev ? { sourcemap: 'external', absWorkingDir: root, outfile: join(root, 'page.js'), metafile: true } : {}),
-        alias: chunk ? {} : { '@lingxia/view': publicEntry },
+        metafile: true,
+        ...(dev ? { sourcemap: 'external', absWorkingDir: root, outfile: join(root, 'page.js') } : {}),
         plugins: [{ name: 'lingxia-view-language', setup(builder) {
+          builder.onResolve({ filter: viewImport }, ({ path }) => chunk ? { path: chunk.specifier, external: true } : { path: viewModule(publicEntry, path) });
           if (chunk) {
-            builder.onResolve({ filter: /^@lingxia\/view$/ }, () => ({ path: chunk.specifier, external: true }));
             if (chunk.sharedByPath.size) {
               builder.onResolve({ filter: /.*/ }, async args => {
                 if (args.pluginData?.skipShared || args.path.startsWith('lx:view/') || args.namespace === 'lx-pkg') return;
@@ -877,9 +920,9 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       const location = packageRelative(root, place.location);
       untracedClasses.set(`${location}\0${place.reason}`, { ...place, location });
     }
-    // A className followed to literals in full adds its classes, though no single string spells them
-    // (a template over known parts, a cx map passed by name); one with any untraced part adds none.
-    for (const { value, complete } of usages) if (complete) for (const name of value.split(/\s+/)) if (name) candidates.add(name);
+    // A className followed to literals adds the classes it traced, though no single string spells them
+    // (a template over known parts, a cx map passed by name); an untraced part is left to run time.
+    for (const { value } of usages) for (const name of value.split(/\s+/)) if (name) candidates.add(name);
     // `font-sans` lowers the theme's `--font-sans`; a non-default one is the page's family.
     const classes = await compileUtilities(new Set([...candidates, 'font-sans']), theme);
     const sans = classes.find(rule => rule.name === 'font-sans');
@@ -889,18 +932,11 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     for (const rule of classes) rulesByName.set(rule.name, [...(rulesByName.get(rule.name) ?? []), rule]);
     const unknown = [...new Set(usages.flatMap(({ value }) => value.split(/\s+/)).filter(name => name && !rulesByName.has(name)))];
     const suggestions = await nearestSupported(unknown, theme);
-    // A name the checks reach but the collection missed is a valid utility the table lacks, not a typo.
-    const uncollected = new Map(unknown.length ? (await compileUtilities(new Set(unknown), theme)).map(rule => [rule.name, rule]) : []);
     for (const { value, location, tag, focusable, disabled } of usages) {
       const names = value.split(/\s+/).filter(Boolean);
       const grid = names.includes('grid');
       for (const name of names) {
-        const late = rulesByName.has(name) ? undefined : uncollected.get(name);
-        if (late && !late.error) {
-          problems.push(`${location}: VIEW_CLASS_UNKNOWN: ${name} is a utility, but the build found it in no string of this page's sources, so it was not compiled; write '${name}' as one whole word in a string literal`);
-          continue;
-        }
-        const found = rulesByName.get(name) ?? [late];
+        const found = rulesByName.get(name) ?? [undefined];
         for (const problem of new Set(found.flatMap(rule => classProblems(rule, name, tag, suggestions, grid, focusable)))) problems.push(`${location}: ${problem}`);
         const tint = !disabled && found.map(rule => rule && !rule.error && !disabledEdge(rule, name) && edgeRole({ ...rule.style, ...rule.shadow })).find(Boolean);
         const fill = tint && found.some(rule => rule?.shadow?.insetRingColor) && pressedFill(names, rulesByName);
@@ -990,11 +1026,13 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     // Dev builds record each page's inputs so `lingxia dev` can rebuild only the pages an edit touches:
     // the lxapp's files, a linked package's sources and token file (`../kit/src/x.tsx`), and a linked
     // View runtime's. Installed packages, the View included, do not change under a session.
-    if (bundled.metafile) {
+    {
       const tokenFiles = [...tokenPackages.values()].filter(owner => typeof owner.tokens === 'string').map(owner => relative(root, resolve(owner.dir, owner.tokens)));
       const themeFiles = [...new Set([...themes.keys(), ...themeInputs])].map(path => relative(root, path));
-      inputs[page] = [...new Set([...Object.keys(bundled.metafile.inputs), ...themeFiles, ...tokenFiles, ...(appColors.list.length ? ['theme.json'] : [])])]
-        .filter(path => path !== '<stdin>' && !path.split(/[\\/]/).includes('node_modules'))
+      // esbuild names inputs from its working directory: the root in dev, else the process's.
+      const bundledFiles = Object.keys(bundled.metafile.inputs).filter(path => path !== '<stdin>').map(path => relative(root, resolve(dev ? root : process.cwd(), path)));
+      inputs[page] = [...new Set([...bundledFiles, ...themeFiles, ...tokenFiles, ...(appColors.list.length ? ['theme.json'] : [])])]
+        .filter(path => !path.split(/[\\/]/).includes('node_modules'))
         .map(path => path.split('\\').join('/'));
     }
     if (config) await writeAtomic(join(output, `${base}.json`), await readFile(configPath));
@@ -1013,7 +1051,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     console.warn(`${lines.count} theme warning${lines.count === 1 ? '' : 's'}\n${lines.text}`);
   }
   if (failures.length) throw Error(failures.join('\n'));
-  if (Object.keys(inputs).length) {
+  if (dev && Object.keys(inputs).length) {
     const path = recordPath;
     // A page deleted since its last build leaves the record; an edit it shared would plan it again.
     const previous = Object.fromEntries(Object.entries(await readRecord(path))
@@ -1021,5 +1059,5 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     await mkdir(dirname(path), { recursive: true });
     await writeAtomic(path, JSON.stringify({ ...previous, ...inputs }, null, 1) + '\n');
   }
-  return { warnings, warm, analysed: analysisMisses, pages, untracedClasses: [...untracedClasses.values()] };
+  return { warnings, warm, analysed: analysisMisses, pages, inputs, untracedClasses: [...untracedClasses.values()] };
 }

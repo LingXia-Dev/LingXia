@@ -93,8 +93,9 @@ Reading progress, in-page links and agent edits all point at ids, so this table 
 A Markdown file is another encoding of the same model, read on load and written on save. It holds a
 strict profile: CommonMark with GFM tables, task lists, strikethrough and autolinks, `$math$` and `$$`
 blocks, and the alert syntax `> [!NOTE]` for callouts. Jinshu adds no syntax of its own, so any
-Markdown tool reads the file the same way. The document title is a leading plain `# Title` line, front
-matter is kept verbatim in `meta.frontMatter`, and raw HTML stays as literal text with a warning. The
+Markdown tool reads the file the same way. A Markdown file has no title: a leading `# Title` is a
+heading block, marks kept, and `documentTitle(doc)` names the document from it; an import into JSON may
+promote it with `title: 'leadingHeading'`. Front matter is kept verbatim in `meta.frontMatter`, and raw HTML stays as literal text with a warning. The
 generated reference lists what the profile holds and what each block loses.
 
 The file has no ids. Reading derives each id from the block's content, and, given the previous

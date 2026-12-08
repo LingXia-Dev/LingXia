@@ -1,5 +1,5 @@
 // Layout demos of the View catalogue: each is the body of one demo.
-import { useBox, useLocal } from '@lingxia/view';
+import { useElement, useLocal } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Readout, useSay } from './demo';
 import { labels, readouts } from './text';
@@ -60,16 +60,16 @@ export function SizesDemo() {
 
 // The box is read in render: the page runs again when its size changes, with the new numbers.
 export function MeasureDemo() {
-  const box = useBox();
+  const target = useElement();
   const wide = useLocal(true);
   const t = useSay();
-  const size = box.value ? `${Math.round(box.value.width)} × ${Math.round(box.value.height)}` : null;
+  const size = target.box ? `${Math.round(target.box.width)} × ${Math.round(target.box.height)}` : null;
   return (
     <>
-      <view box={box} data-testid="lab-box-target" className={`h-16 rounded-lg bg-accent-soft border border-accent ${wide.value ? 'w-full' : 'w-1/2'}`} />
+      <view ref={target} data-testid="lab-box-target" className={`h-16 rounded-lg bg-accent-soft border border-accent ${wide.value ? 'w-full' : 'w-1/2'}`} />
       <view className="flex-row items-center gap-3">
         <Button data-testid="lab-box-toggle" size="sm" variant="secondary" onClick={() => wide.set(!wide.value)} label={t(wide.value ? labels.narrower : labels.wider)} />
-        <Readout testId="lab-box-state" state={`box=${box.value ? `${Math.round(box.value.width)}x${Math.round(box.value.height)}` : 'none'}`}>{t(readouts.box(size))}</Readout>
+        <Readout testId="lab-box-state" state={`box=${target.box ? `${Math.round(target.box.width)}x${Math.round(target.box.height)}` : 'none'}`}>{t(readouts.box(size))}</Readout>
       </view>
     </>
   );

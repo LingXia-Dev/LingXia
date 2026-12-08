@@ -1,4 +1,4 @@
-import { cx, haptic, useBox, type Local } from '@lingxia/view';
+import { cx, haptic, useElement, type Local, type ElementHandle } from '@lingxia/view';
 import type { IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';
 import { segmentedControlRecipe as r } from './SegmentedControl.recipe';
@@ -46,6 +46,8 @@ export type SegmentedControlBinding<V extends string = string> =
     };
 
 export type SegmentedControlProps<V extends string = string> = SegmentedControlBinding<V> & {
+  /** A `useElement()` handle on the control; focusing it focuses the chosen segment: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** Names the group for assistive tech: "Units", "Sort". */
   label: string;
   /** Two to five choices, in order; they stack when the row cannot hold them. */
@@ -81,11 +83,12 @@ export function SegmentedControl<V extends string = string>(props: SegmentedCont
   };
   const share = 100 / Math.max(1, items.length);
   // Labels keep their width in both layouts, so they decide; segments place the thumb in a row.
-  const root = useBox();
+  const own = useElement();
+  const root = props.ref ?? own;
   const labelBoxes = useBoxes(), segmentBoxes = useBoxes();
   const labels = items.map((_, at) => labelBoxes.of(at).value?.width);
   const extents = items.map((_, at) => segmentBoxes.of(at).value?.width);
-  const room = root.value?.width;
+  const room = root.box?.width;
   const isStacked = room !== undefined && labels.every(each => each !== undefined)
     && labels.reduce<number>((sum, each) => sum + (each ?? 0) + segmentPadding[size], 0) > room + 0.5;
   const isUneven = !isStacked && extents.every(each => each !== undefined) && extents.some(each => Math.abs((each ?? 0) - (extents[0] ?? 0)) > 0.5);
@@ -96,7 +99,7 @@ export function SegmentedControl<V extends string = string>(props: SegmentedCont
       : { width: `${share}%` as const, translate: [`${index * 100}%`, 0] as const };
   const flow = isStacked ? 'stacked' : 'row';
   return (
-    <view box={root} role="radiogroup" aria-label={label} data-testid={testId} {...dataOf(props)} className={cx(r.root.base, r.root[flow], r.root.layout[layout], className)}>
+    <view ref={root} role="radiogroup" aria-label={label} data-testid={testId} {...dataOf(props)} className={cx(r.root.base, r.root[flow], r.root.layout[layout], className)}>
       {/* One box a segment wide, moved by its own width per segment, in a left-to-right box that
           right-to-left mirrors; stacked, one segment tall. */}
       {index >= 0 && (

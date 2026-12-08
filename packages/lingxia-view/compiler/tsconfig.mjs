@@ -26,7 +26,7 @@ export function viewTsconfig(root) {
   return { compilerOptions };
 }
 
-/** The audit's type checker sees each page's generated `./$types` beside it, as the lxapp's tsconfig `rootDirs` does. */
+/** The audit's type checker reads pages as the lxapp's View tsconfig does: JSX from `@lingxia/view/jsx-runtime`, each page's `./$types` beside it. */
 export function checkerOptions(root) {
-  return { rootDirs: [root, join(root, '.lingxia', 'types')] };
+  return { jsx: ts.JsxEmit.ReactJSX, jsxImportSource: '@lingxia/view', rootDirs: [root, join(root, '.lingxia', 'types')] };
 }

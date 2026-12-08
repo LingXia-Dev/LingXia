@@ -1,4 +1,4 @@
-import { copy, cx, useId, useLocal } from '@lingxia/view';
+import { copy, cx, useId, useLocal, type ElementHandle } from '@lingxia/view';
 import { Button, type ButtonSize, type ButtonVariant } from '../Button/Button';
 import { IconButton } from '../IconButton/IconButton';
 import { liuliText } from '../i18n/text';
@@ -7,6 +7,8 @@ import { copyButtonRecipe as r } from './CopyButton.recipe';
 import { dataOf } from '../internal/data';
 
 export interface CopyButtonProps {
+  /** A `useElement()` handle on the button: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** What a press puts on the clipboard. A function runs at the press, for text that costs something to build. */
   text: string | (() => string);
   /** Words on the button: "Copy link". Without them it is an icon button named "Copy" in the page's language. */
@@ -29,7 +31,7 @@ const shownFor = 1500;
  * A button that puts text on the system clipboard, where other apps can paste it. A tick and a
  * "Copied" bubble say it worked; "Could not copy" says it did not. The page's Logic does the write.
  */
-export function CopyButton({ text, label, size = 'sm', variant, onCopy, className, 'data-testid': testId, ...attributes }: CopyButtonProps) {
+export function CopyButton({ ref, text, label, size = 'sm', variant, onCopy, className, 'data-testid': testId, ...attributes }: CopyButtonProps) {
   const id = useId();
   const outcome = useLocal<'copied' | 'failed' | null>(null);
   const isOpen = useLocal(false);
@@ -52,14 +54,14 @@ export function CopyButton({ text, label, size = 'sm', variant, onCopy, classNam
     <>
       <view id={`${id}-anchor`} className={cx(r.root.base, className)}>
         {label === undefined
-          ? <IconButton label={name} icon={icon} size={size} variant={variant ?? 'ghost'} onClick={press} data-testid={testId} {...dataOf(attributes)} />
-          : <Button label={name} startIcon={icon} size={size} variant={variant ?? 'secondary'} width="content" onClick={press} data-testid={testId} {...dataOf(attributes)} />}
+          ? <IconButton ref={ref} label={name} icon={icon} size={size} variant={variant ?? 'ghost'} onClick={press} data-testid={testId} {...dataOf(attributes)} />
+          : <Button ref={ref} label={name} startIcon={icon} size={size} variant={variant ?? 'secondary'} width="content" onClick={press} data-testid={testId} {...dataOf(attributes)} />}
       </view>
       <popover
         id={id} mode="manual"
         open={isOpen.value}
         closeAfter={shownFor}
-        onToggle={open => { if (!open) isOpen.set(false); }}
+        onOpenChange={open => { if (!open) isOpen.set(false); }}
         anchor={`${id}-anchor`}
         role="status"
         style={{ positionArea: 'top' }}

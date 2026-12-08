@@ -1,6 +1,6 @@
 {
   "compilerOptions": {
-    "paths": { "@lingxia/view": ["../../../packages/lingxia-view/src/index.d.ts"] }
+    "paths": { "@lingxia/view": ["../../../packages/lingxia-view/src/index.d.ts"], "@lingxia/view/jsx-runtime": ["../../../packages/lingxia-view/src/jsx-runtime.d.ts"] }
   },
   "files": [],
   "references": [

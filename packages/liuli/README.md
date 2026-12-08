@@ -12,7 +12,7 @@ Status: preview. Contracts still change, directly, with every call site in the s
 | Package | What it holds |
 | --- | --- |
 | [`core`](core) · `@liulidesign/core` | Actions, fields, selection, overlays, navigation, lists and tables, feedback, media, conversation |
-| [`charts`](charts) · `@liulidesign/charts` | Stat, Sparkline, line, bar and pie charts, with a spoken summary for each |
+| [`charts`](charts) · `@liulidesign/charts` | Stat, Sparkline and fourteen charts (line, bar, pie, scatter, heatmap, radar, Sankey, treemap, funnel, gauge, boxplot, candlestick, waterfall, overview), each with a spoken summary |
 | [`jinshu`](jinshu) · `@liulidesign/jinshu` | Jinshu (锦书), a block document that people and agents edit together |
 | [`gallery`](gallery) | The lxapp with a page per component; its `zz-tests` are the device specs |
 | [`themes`](themes) | Theme packs beyond the default, such as `warm` |

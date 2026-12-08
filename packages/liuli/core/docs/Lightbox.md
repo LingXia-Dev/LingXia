@@ -99,7 +99,7 @@ export function Single() {
   return (
     <view className="items-start">
       <Thumbnail src={photo(5)} alt="Dunes at noon" size="lg" ratio="landscape" onClick={() => open.set(true)} data-testid="one-open" />
-      <Lightbox isOpen={open.value} onOpenChange={next => open.set(next)} label="Dunes at noon" items={[{ src: photo(5), alt: 'Dunes at noon' }]} pageLabel={() => ''} data-testid="one" />
+      <Lightbox isOpen={open.value} onOpenChange={next => open.set(next)} label="Dunes at noon" items={[{ src: photo(5), alt: 'Dunes at noon' }]} itemLabel={() => ''} data-testid="one" />
     </view>
   );
 }
@@ -118,7 +118,7 @@ export function Single() {
 | `items` (required) | `readonly LightboxItem[]` |  | Pictures and videos, one at a time. |
 | `isAutoPlay` | `boolean` | `false` | A video plays as it comes into view. Every video pauses when it leaves the view or the lightbox closes. |
 | `closeLabel` | `string` |  | The close button's name: "Close". Defaults to "Close" in the page's language. |
-| `pageLabel` | `((page: number, count: number) => string)` |  | Where the viewer is, written by the app: `(page, count) => \`${page + 1} of ${count}\``. Shown at the top, and each dot's name. Defaults to "2 of 5" in the page's language. |
+| `itemLabel` | `((index: number, count: number) => string)` |  | Where the viewer is, written by the app, from index 0: `(index, count) => \`${index + 1} of ${count}\``. Shown at the top, and each dot's name. Defaults to "2 of 5" in the page's language. |
 | `hasZoom` | `boolean` | `false` | On a picture, pinch, a double tap or the bar's button enlarges it, up to four times, and a drag moves it around. Swiping between pictures waits until it is shown whole again. |
 | `zoomInLabel` | `string` |  | The zoom button's name while the picture is whole: "Zoom in". Defaults to "Zoom in" in the page's language. |
 | `zoomOutLabel` | `string` |  | The zoom button's name while it is enlarged: "Zoom out". Defaults to "Zoom out" in the page's language. |

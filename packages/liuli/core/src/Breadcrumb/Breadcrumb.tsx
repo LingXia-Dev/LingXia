@@ -1,4 +1,4 @@
-import { cx, useBox, type LinkTarget } from '@lingxia/view';
+import { cx, useElement, type LinkTarget } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import type { IconRef } from '../Icon/Icon';
 import { Menu, type MenuEntry } from '../Menu/Menu';
@@ -41,10 +41,10 @@ export interface BreadcrumbProps {
 /** Where a page sits: the levels above it, each a way back up. */
 export function Breadcrumb({ label, items, maxItems = 4, moreLabel = liuliText('@liuli.breadcrumb.more'), className, 'data-testid': testId, ...attributes }: BreadcrumbProps) {
   // The whole trail on one line, measured from an unread copy, against the room it has.
-  const room = useBox();
-  const whole = useBox();
+  const room = useElement();
+  const whole = useElement();
   const isMeasured = items.length > 3 && items.length <= maxItems;
-  const isTooWide = isMeasured && room.value !== null && whole.value !== null && whole.value.maxContentWidth > room.value.width + 0.5;
+  const isTooWide = isMeasured && room.box !== null && whole.box !== null && whole.box.maxContentWidth > room.box.width + 0.5;
   // Folded, the first level and the last two stay; the rest go into the menu, in order.
   const isFolded = items.length > 3 && (items.length > maxItems || isTooWide);
   const folded = isFolded ? items.slice(1, -2) : [];
@@ -53,16 +53,16 @@ export function Breadcrumb({ label, items, maxItems = 4, moreLabel = liuliText('
     const id = testId && `${testId}-${item.id}`;
     const icon = item.icon !== undefined && <Glyph name={item.icon} className={r.icon.base} />;
     const name = <text className={cx(r.label.base, r.label.link)}>{item.label}</text>;
-    if (!isCurrent && item.to !== undefined) return <link to={item.to} data-testid={id} className={r.link.base}>{icon}{name}</link>;
+    if (!isCurrent && item.to !== undefined) return <button to={item.to} data-testid={id} className={r.link.base}>{icon}{name}</button>;
     if (!isCurrent && item.onClick !== undefined) return <button onClick={item.onClick} data-testid={id} className={r.link.base}>{icon}{name}</button>;
     const text = <text data-testid={id} aria-current={isCurrent ? 'location' : undefined} className={cx(r.label.base, isCurrent ? r.label.current : r.label.plain, !icon && r.label.inset)}>{item.label}</text>;
     return icon ? <view className={r.still.base}>{icon}{text}</view> : text;
   };
   const separator = <Glyph name="chevron-end" className={r.separator.base} />;
   return (
-    <view role="list" aria-label={label} box={room} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
+    <view role="list" aria-label={label} ref={room} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
       {isMeasured && (
-        <view aria-hidden box={whole} data-testid={testId && `${testId}-whole`} className={r.measure.base}>
+        <view aria-hidden ref={whole} data-testid={testId && `${testId}-whole`} className={r.measure.base}>
           {items.map((item, index) => (
             <view key={item.id} className={r.item.base}>
               {index > 0 && separator}

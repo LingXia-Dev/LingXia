@@ -235,7 +235,7 @@ function panel(props: DialogProps, isAlert: boolean) {
   return (
     <dialog
       open={isOpen}
-      onClose={close}
+      onOpenChange={close}
       closedBy={closedBy[dismissOn]}
       role={isAlert ? 'alertdialog' : undefined}
       aria-label={label}
@@ -250,7 +250,7 @@ function panel(props: DialogProps, isAlert: boolean) {
   );
 }
 
-export interface AlertDialogProps {
+export type AlertDialogProps = AlertDialogAnswers & {
   /** Whether it is shown. */
   isOpen: boolean;
   /** Called with `false` on cancel, Escape or back, and after `confirmAction` succeeds. */
@@ -261,18 +261,29 @@ export interface AlertDialogProps {
   description?: string;
   /** Names the action by its outcome ("Delete"). */
   confirmLabel: string;
-  /** Runs the action. The dialog stays open with the button loading until it settles; it closes on success and shows `failedMessage` on failure. */
-  confirmAction: () => Promise<unknown>;
   /** Draws the action in the danger colour, for something that cannot be undone. @default false */
   isDestructive?: boolean;
   /** Names the cancel button. Defaults to "Cancel" in the page's language. */
   cancelLabel?: string;
-  /** Offers Cancel beside the action. Without it the alert is acknowledged with its one button; Escape and back still close it. @default true */
-  hasCancel?: boolean;
   /** Shown in the dialog when `confirmAction` fails; the person can try again or cancel. Defaults to "That didn't work. Try again." in the page's language. */
   failedMessage?: string;
   'data-testid'?: string;
-}
+};
+
+/** One button that acknowledges, with an action to run or none; or the common case, Cancel and an action. */
+export type AlertDialogAnswers =
+  | {
+      /** Without Cancel the alert is acknowledged with its one button; Escape and back still close it. */
+      hasCancel: false;
+      /** Runs as the button is pressed, as with Cancel; without it the button only closes the alert. */
+      confirmAction?: () => Promise<unknown>;
+    }
+  | {
+      /** Offers Cancel beside the action. @default true */
+      hasCancel?: true;
+      /** Runs the action. The dialog stays open with the button loading until it settles; it closes on success and shows `failedMessage` on failure. */
+      confirmAction: () => Promise<unknown>;
+    };
 
 // Answers that say yes without saying to what.
 const vague = new Set(['ok', 'okay', 'yes', 'confirm', 'sure', '确定', '确认', '好', '好的', '是', '是的', 'はい']);
@@ -312,7 +323,7 @@ export function AlertDialog({
     pending.set(true);
     failed.set(false);
     try {
-      await confirmAction();
+      await confirmAction?.();
       pending.set(false);
       onOpenChange(false);
     } catch (error) {

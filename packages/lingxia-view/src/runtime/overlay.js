@@ -11,9 +11,9 @@ export function overlayTimer(token) {
   return wake() === true;
 }
 
-/** Escape: the innermost layer goes, as its cancel would. True when one did. */
-export function escapeOverlay() {
-  return closeTopmost();
+/** A close request (`reason`: escape, back or dismiss): the innermost layer goes, as its cancel would. True when one did. */
+export function escapeOverlay(reason) {
+  return closeTopmost(typeof reason === 'string' ? reason : 'escape');
 }
 
 /** Run `fire` after `ms` on the host's clock; true from it repaints the page. */

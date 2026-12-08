@@ -37,12 +37,12 @@ test('handlesDrags reaches the wire only when set, and takes a boolean', () => {
 
 test('runtime validates <webview> and useWebView props and refuses children or pressable ancestors', () => {
   reset();
-  assert.throws(() => describe(() => h('webview', { 'aria-label': 'Map' }), {}), /VIEW_WEBVIEW: a <webview> needs src, or a useWebView\(\) ref/);
+  assert.throws(() => describe(() => h('webview', { 'aria-label': 'Map' }), {}), /VIEW_WEBVIEW: a <webview> needs src, or a useWebView\(\) handle/);
   assert.throws(() => describe(() => h('webview', { src: '', 'aria-label': 'Map' }), {}), /VIEW_WEBVIEW: invalid source/);
   assert.throws(() => describe(() => h('webview', { src: 'a\0b', 'aria-label': 'Map' }), {}), /VIEW_WEBVIEW: invalid source/);
   assert.throws(() => describe(() => h('webview', { src: 'https://example.com' }), {}), /VIEW_WEBVIEW: aria-label is required/);
   assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': '   ' }), {}), /VIEW_WEBVIEW: aria-label is required/);
-  assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map', ref: {} }), {}), /VIEW_WEBVIEW: ref on <webview> takes the handle useWebView/);
+  assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map', webView: {} }), {}), /VIEW_WEBVIEW: webView on <webview> takes the handle useWebView/);
   assert.throws(() => describe(() => { useWebView('map'); return h('page', {}); }, {}), /VIEW_WEBVIEW: useWebView takes no arguments/);
   assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map', onMessage: 42 }), {}), /VIEW_WEBVIEW: onMessage takes a function/);
   assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map' }, 'child'), {}), /VIEW_CHILD: <webview> takes no children/);
@@ -65,7 +65,7 @@ test('<webview> fans out load, message, blocked and error events and updates use
       h('text', { 'data-testid': 'title' }, handle.title || '-'),
       h('webview', {
         'data-testid': 'doc',
-        ref: handle,
+        webView: handle,
         src: 'docs/terms.html#s2',
         'aria-label': 'Terms of service',
         onLoad: e => seen.push(['load', withoutTime(e)]),
@@ -117,7 +117,7 @@ test('useWebView shares one webSession across an inline card and a 70% <dialog> 
       h('view', { 'data-testid': 'card' },
         h('webview', {
           'data-testid': 'inline-map',
-          ref: map,
+          webView: map,
           src: 'https://maps.example.com/pick',
           'aria-label': 'Location picker',
         }),
@@ -126,14 +126,14 @@ test('useWebView shares one webSession across an inline card and a 70% <dialog> 
       h('dialog', {
         open: open.value,
         closedBy: 'any',
-        onClose: () => open.set(false),
+        onOpenChange: () => open.set(false),
         'aria-label': 'Pick address',
         'data-testid': 'sheet',
         style: { width: '100%', height: '70%', marginTop: 'auto', marginBottom: 0 },
       },
         h('webview', {
           'data-testid': 'sheet-map',
-          ref: map,
+          webView: map,
           'aria-label': 'Location picker',
         }),
       ),

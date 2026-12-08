@@ -52,7 +52,7 @@ once, each with its source position, and writes no module for a page that has an
 
 ```text
 pages/profile/index.tsx: 5 authoring problems
-pages/profile/index.tsx:4:7: VIEW_TAG: unsupported tag <div>
+pages/profile/index.tsx:4:7: VIEW_TAG: unsupported tag <div>; use <view>
 pages/profile/index.tsx:5:39: VIEW_PROP: onClick is not a property of <text>
 pages/profile/index.tsx:4:22: VIEW_CLASS_UNKNOWN: flex-center is not a Tailwind utility
 pages/profile/index.tsx:5:23: VIEW_CLASS_ELEMENT: gap-2 does not apply to <text>; layout classes go on the element that holds it

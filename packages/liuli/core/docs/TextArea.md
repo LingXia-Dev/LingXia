@@ -155,6 +155,7 @@ export function CheckedOnLeave() {
 | `bind` | `LocalText<string>` |  | A text cell (`useLocal('')`) the control reads and writes; its `focus()` focuses the field. Use it or `value` with `onChange`. |
 | `value` | `string` |  | The app's value; pass `onChange` with it. |
 | `onChange` | `((value: string) => void)` |  | Runs with the new value; the app passes it back as `value`. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the text area: to focus it from code, as a Popover's `initialFocus`. |
 | `placeholder` | `string` |  | A hint shown while empty; never a substitute for `label`. |
 | `rows` | `number` | `3` | Lines shown while empty or short. |
 | `maxRows` | `number` | `8` | Lines it grows to as the text gets longer; then it scrolls. Never below `rows`. |

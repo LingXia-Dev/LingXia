@@ -19,7 +19,7 @@ export function render() {
       <button data-testid="spec-timers-toast-open" onClick={() => toast.set(true)} className="rounded-lg bg-surface-sunken px-4 py-2">
         <text>Show toast</text>
       </button>
-      <popover id="spec-timers-toast" mode="manual" open={toast.value} onToggle={open => toast.set(open)} closeAfter={2000}
+      <popover id="spec-timers-toast" mode="manual" bind={toast} closeAfter={2000}
         data-testid="spec-timers-toast" className="rounded-lg bg-surface-overlay px-4 py-3 shadow-lg">
         <text>Saved</text>
       </popover>

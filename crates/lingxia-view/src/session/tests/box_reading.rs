@@ -1,4 +1,4 @@
-//! `onLayout` and `useBox`: an element's content box reaches the page one frame after the layout
+//! `onLayout` and a handle's `box`: an element's content box reaches the page one frame after the layout
 //! that changed it.
 use super::*;
 
@@ -34,7 +34,7 @@ fn a_box_reads_its_content_size_in_render_and_follows_each_change() {
     let host = page(
         &platform,
         &worker,
-        "function render(){const box=useBox(),wide=useLocal(false),n=useLocal(0),log=useLocal('');const b=box.value;return h('page',{},h('view',{box,onLayout(s){log.set(log.value+s.width+'x'+s.height+';')},style:{width:wide.value?200:120,height:50,padding:10,borderWidth:1,borderColor:'#000000'}}),h('button',{'data-testid':'widen',onClick(){wide.set(true)}},'W'),h('button',{'data-testid':'again',onClick(){n.set(n.value+1)}},'A'),h('text',{'data-testid':'box-'+(b?b.width+'x'+b.height:'none')},'b'),h('text',{'data-testid':'log-'+log.value},'l'),h('text',{'data-testid':'n-'+n.value},'n'))}",
+        "function render(){const box=useElement(),wide=useLocal(false),n=useLocal(0),log=useLocal('');const b=box.box;return h('page',{},h('view',{ref:box,onLayout(s){log.set(log.value+s.width+'x'+s.height+';')},style:{width:wide.value?200:120,height:50,padding:10,borderWidth:1,borderColor:'#000000'}}),h('button',{'data-testid':'widen',onClick(){wide.set(true)}},'W'),h('button',{'data-testid':'again',onClick(){n.set(n.value+1)}},'A'),h('text',{'data-testid':'box-'+(b?b.width+'x'+b.height:'none')},'b'),h('text',{'data-testid':'log-'+log.value},'l'),h('text',{'data-testid':'n-'+n.value},'n'))}",
     );
     assert_eq!(
         count(&host, "box-98x28"),
@@ -60,7 +60,7 @@ fn a_box_costs_one_more_frame_and_then_settles() {
     let platform = Platform::new(&[&worker]);
     let host = platform.host(
         &worker,
-        &source("function render(){const box=useBox();const b=box.value;return h('page',{},h('view',{box,style:{width:33,height:20}}),h('text',{'data-testid':'box-'+(b?b.width+'x'+b.height:'none')},'b'))}"),
+        &source("function render(){const box=useElement();const b=box.box;return h('page',{},h('view',{ref:box,style:{width:33,height:20}}),h('text',{'data-testid':'box-'+(b?b.width+'x'+b.height:'none')},'b'))}"),
         false,
     );
     host.set_visible(true);
@@ -138,7 +138,7 @@ fn a_box_delivers_its_content_widths_to_the_page() {
     let host = page(
         &platform,
         &worker,
-        "function render(){const box=useBox();const b=box.value;return h('page',{},h('view',{box,style:{width:300}},h('text',{style:{fontSize:16}},'Hello wonderful world')),h('text',{'data-testid':'fits-'+(b?String(b.minContentWidth>0&&b.maxContentWidth>b.minContentWidth&&b.maxContentWidth<b.width):'none')},'f'))}",
+        "function render(){const box=useElement();const b=box.box;return h('page',{},h('view',{ref:box,style:{width:300}},h('text',{style:{fontSize:16}},'Hello wonderful world')),h('text',{'data-testid':'fits-'+(b?String(b.minContentWidth>0&&b.maxContentWidth>b.minContentWidth&&b.maxContentWidth<b.width):'none')},'f'))}",
     );
     assert_eq!(count(&host, "fits-true"), 1);
 }
@@ -152,7 +152,7 @@ fn a_box_says_whether_its_text_is_cut() {
     let host = page(
         &platform,
         &worker,
-        "function render(){const a=useBox(),b=useBox(),c=useBox(),wide=useLocal(false);const cut=x=>x.value?String(x.value.truncated):'none';return h('page',{},h('text',{box:a,style:{width:wide.value?2000:120,fontSize:16,lineClamp:2}},'A long paragraph that cannot fit two lines of this narrow box, so it is clamped'),h('text',{box:b,style:{width:80,fontSize:16,whiteSpace:'nowrap',textOverflow:'ellipsis'}},'A label longer than its box'),h('text',{box:c,style:{width:200,fontSize:16,lineClamp:2}},'Short'),h('button',{'data-testid':'widen',onClick:()=>wide.set(true)},'Widen'),h('text',{'data-testid':'cut-'+cut(a)+'-'+cut(b)+'-'+cut(c)},'r'))}",
+        "function render(){const a=useElement(),b=useElement(),c=useElement(),wide=useLocal(false);const cut=x=>x.box?String(x.box.truncated):'none';return h('page',{},h('text',{ref:a,style:{width:wide.value?2000:120,fontSize:16,lineClamp:2}},'A long paragraph that cannot fit two lines of this narrow box, so it is clamped'),h('text',{ref:b,style:{width:80,fontSize:16,whiteSpace:'nowrap',textOverflow:'ellipsis'}},'A label longer than its box'),h('text',{ref:c,style:{width:200,fontSize:16,lineClamp:2}},'Short'),h('button',{'data-testid':'widen',onClick:()=>wide.set(true)},'Widen'),h('text',{'data-testid':'cut-'+cut(a)+'-'+cut(b)+'-'+cut(c)},'r'))}",
     );
     assert_eq!(count(&host, "cut-true-true-false"), 1);
     click(&platform, &host, "widen");
@@ -172,7 +172,7 @@ fn a_box_reports_a_cut_that_flips_alone_and_not_an_empty_last_line() {
     let host = page(
         &platform,
         &worker,
-        "function render(){const a=useBox(),b=useBox(),open=useLocal(false);const cut=x=>x.value?String(x.value.truncated):'none';return h('page',{},h('text',{box:a,style:{width:120,height:60,fontSize:16,lineClamp:open.value?20:2}},'A long paragraph that cannot fit two lines of this narrow box, so it is clamped'),h('text',{box:b,style:{width:200,fontSize:16,lineClamp:1,whiteSpace:'pre-line'}},'Hello\\n'),h('button',{'data-testid':'open',onClick:()=>open.set(true)},'Open'),h('text',{'data-testid':'cut-'+cut(a)+'-'+cut(b)},'r'))}",
+        "function render(){const a=useElement(),b=useElement(),open=useLocal(false);const cut=x=>x.box?String(x.box.truncated):'none';return h('page',{},h('text',{ref:a,style:{width:120,height:60,fontSize:16,lineClamp:open.value?20:2}},'A long paragraph that cannot fit two lines of this narrow box, so it is clamped'),h('text',{ref:b,style:{width:200,fontSize:16,lineClamp:1,whiteSpace:'pre-line'}},'Hello\\n'),h('button',{'data-testid':'open',onClick:()=>open.set(true)},'Open'),h('text',{'data-testid':'cut-'+cut(a)+'-'+cut(b)},'r'))}",
     );
     assert_eq!(count(&host, "cut-true-false"), 1);
     click(&platform, &host, "open");
@@ -188,7 +188,7 @@ fn a_box_reports_a_cut_that_flips_alone_and_not_an_empty_last_line() {
 fn a_hot_swap_measures_every_box_again() {
     let worker = ViewWorker::spawn("test-box-swap").unwrap();
     let platform = Platform::new(&[&worker]);
-    let render = "function render(){const box=useBox(),log=useLocal('');const b=box.value;return h('page',{},h('view',{box,onLayout(s){log.set(log.value+s.width+';')},style:{width:40,height:20}}),h('text',{'data-testid':'box-'+(b?b.width:'none')},'b'),h('text',{'data-testid':'log-'+log.value},'l'))}";
+    let render = "function render(){const box=useElement(),log=useLocal('');const b=box.box;return h('page',{},h('view',{ref:box,onLayout(s){log.set(log.value+s.width+';')},style:{width:40,height:20}}),h('text',{'data-testid':'box-'+(b?b.width:'none')},'b'),h('text',{'data-testid':'log-'+log.value},'l'))}";
     let module = source(&(String::from(render) + "\nenableHotSwap();"));
     let host = platform.host(&worker, &module, false);
     host.set_visible(true);

@@ -157,7 +157,7 @@ export function FocusDemo() {
       <popover id="lab-interest-hint" mode="hint" role="tooltip" data-testid="lab-interest-hint" className="max-w-56 px-3 py-2 rounded-lg border border-line bg-surface-raised">
         <text className="text-xs text-text">{t(labels.focusHint)}</text>
       </popover>
-      <dialog open={open.value} onClose={() => close('escape')} data-testid="lab-focus-dialog" aria-label={t(labels.confirmPayment)} className="w-72 gap-3 p-4 rounded-xl border border-line bg-surface">
+      <dialog open={open.value} onOpenChange={() => close('escape')} data-testid="lab-focus-dialog" aria-label={t(labels.confirmPayment)} className="w-72 gap-3 p-4 rounded-xl border border-line bg-surface">
         <text role="heading" aria-level={3} className="text-sm font-semibold">{t(labels.confirmPayment)}</text>
         <view className="flex-row gap-2">
           <Button variant="primary" data-testid="lab-focus-confirm" onClick={() => close('confirm')} label={t(labels.confirm)} />

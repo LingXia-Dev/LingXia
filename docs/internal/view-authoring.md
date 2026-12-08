@@ -30,15 +30,20 @@ The `@lingxia/view` package:
 | Runtime | render state, JSX arena, hooks, the action bridge, element resolution, wire encoding |
 | Style | class cascade and author-style lowering |
 | `@lingxia/view` | the public entry |
+| `@lingxia/view/jsx-runtime`, `jsx-dev-runtime` | the automatic JSX runtime and the `JSX` types |
 | `@lingxia/view/internal` | the host protocol for the native session and tests; pages never import it |
 
-The compiler injects only the JSX factory into a page.
+The compiler injects only the JSX factory into a page and emits classic `h` calls, whatever
+tsconfig a file sits under. Authors type-check with `jsxImportSource: "@lingxia/view"`, whose
+`jsx-runtime` carries the `JSX` namespace (never a global). A package shipped already compiled
+may import `@lingxia/view/jsx-runtime`; the compiler resolves it, like `@lingxia/view`, to its own
+copy or the shared chunk, so every node comes from one arena.
 
 ## Elements and props
 
 Each entry in the schema's `elements` table lists its children kind (`any`,
 `content`, `runs`, `none`), its props, an optional binding (`bind`, or `value`
-plus `onInput`/`onChange`) and the style groups it renders. Beside `bind`, the
+plus `onChange`, the `BindingProps` forms; the overlays' `open`/`bind` are `OpenProps`) and the style groups it renders. Beside `bind`, the
 event handler hears each change after the cell has taken it, and may rewrite the
 cell; an editor needs `bind` for its cell's `focus`, `setSelection` and
 `replaceRange` to reach it. `view` is a
@@ -162,8 +167,8 @@ cannot state.
   it is remembered like a one-node result, and a `Provider` around it scopes every child. Where nothing
   places a fragment (the page root, a `<List>` row) it comes back unresolved and is refused.
 - Hook keys are compiler-stamped call sites: each keyed hook call runs inside
-  `__lxIn(key)`/`__lxOut(…)`, `key` being its assigned variable when unique in
-  the function, else `#<ordinal>`. Keys compose, so a custom hook's calls nest
+  `__lxIn(key)`/`__lxOut(…)`, `key` being its assigned variable, or a destructuring
+  pattern's names (`{pending,run}`, sorted), when unique in the function, else `#<ordinal>`. Keys compose, so a custom hook's calls nest
   under its own site. Keyless hooks (`useContext`, `useView`, `useEnv`,
   `useNow`) are not stamped. Call order is never read for compiled code;
   uncompiled code (the runtime's own tests) falls back to call order in the

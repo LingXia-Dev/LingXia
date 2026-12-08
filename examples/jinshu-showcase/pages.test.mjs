@@ -50,17 +50,8 @@ const noopActions = {
   openPage: async () => {},
 };
 
-const mockChannels = {
-  async open() {
-    return {
-      id: 'ch_test',
-      send() {},
-      close() {},
-      on() { return this; },
-      [Symbol.asyncIterator]: async function* () {},
-    };
-  },
-};
+// Logic's side of the document channel: it opens and stays quiet.
+const mockChannels = { syncDoc() {} };
 
 for (const page of pages) {
   for (const [form, input] of Object.entries(forms)) {

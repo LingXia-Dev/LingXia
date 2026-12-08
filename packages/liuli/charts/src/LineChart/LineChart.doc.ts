@@ -94,9 +94,9 @@ export const doc: ComponentDoc = {
   ],
   gaps: [
     { missing: 'A tooltip beside the chosen point.', needs: 'nothing from the View', today: 'A rule and dots on the chosen row, and its values in the readout line above the plot, where a finger does not cover them.' },
-    { missing: 'Fitted labels and scrubbing on a host built before `useBox` and `onPointer`.', needs: 'a newer host', today: 'The first and last category; `value` set by the app.' },
+    { missing: 'Fitted labels and scrubbing on a host built before `useElement().box` and `onPointer`.', needs: 'a newer host', today: 'The first and last category; `value` set by the app.' },
     { missing: 'A window to zoom and pan a long series.', needs: 'pointer coordinates on an element (`onPointer`)', today: 'Pass the rows of the period to show.' },
-    { missing: 'Marker shapes per series.', needs: 'a laid-out box\'s size, readable in render (`useBox`)', today: 'Dashes; a shape drawn in a stretched drawing would be distorted.' },
+    { missing: 'Marker shapes per series.', needs: 'a laid-out box\'s size, readable in render (`useElement().box`)', today: 'Dashes; a shape drawn in a stretched drawing would be distorted.' },
   ],
   limits: ['A trend is not drawn on a log scale or a stack.'],
   related: ['Chart', 'BarChart', 'Sparkline'],

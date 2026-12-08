@@ -13,7 +13,7 @@ fn toast_page(
     around: &str,
 ) -> ViewHost<Fake> {
     let page = source(&format!(
-        "function render(){{const shown=useLocal(true);const ms=useLocal(1000);const log=useLocal('');const keep=useLocal(false);const modal=useLocal(false);return h('page',{{}},h('button',{{'data-testid':'again',onClick:()=>shown.set(true)}},'Again'),h('button',{{'data-testid':'longer',onClick:()=>ms.set(2000)}},'Longer'),h('button',{{'data-testid':'pin',onClick:()=>keep.set(true)}},'Pin'),h('button',{{'data-testid':'cover',onClick:()=>modal.set(true)}},'Cover'),h('text',{{'data-testid':'log'}},log.value||'-'),{around}h('dialog',{{open:modal.value,onClose(){{modal.set(false)}},'aria-label':'Over'}},h('text',{{}},'Modal')),h('popover',{{id:'toast',mode:'manual',open:shown.value,closeAfter:ms.value,onToggle:o=>{{log.set(log.value+(o?'T':'F'));if(!keep.value)shown.set(o)}},'data-testid':'toast',style:{{width:120,height:40}}{extra}}},h('button',{{'data-testid':'undo',onClick:()=>{{}}}},'Undo')))}}"
+        "function render(){{const shown=useLocal(true);const ms=useLocal(1000);const log=useLocal('');const keep=useLocal(false);const modal=useLocal(false);return h('page',{{}},h('button',{{'data-testid':'again',onClick:()=>shown.set(true)}},'Again'),h('button',{{'data-testid':'longer',onClick:()=>ms.set(2000)}},'Longer'),h('button',{{'data-testid':'pin',onClick:()=>keep.set(true)}},'Pin'),h('button',{{'data-testid':'cover',onClick:()=>modal.set(true)}},'Cover'),h('text',{{'data-testid':'log'}},log.value||'-'),{around}h('dialog',{{open:modal.value,onOpenChange(){{modal.set(false)}},'aria-label':'Over'}},h('text',{{}},'Modal')),h('popover',{{id:'toast',mode:'manual',open:shown.value,closeAfter:ms.value,onOpenChange:o=>{{log.set(log.value+(o?'T':'F'));if(!keep.value)shown.set(o)}},'data-testid':'toast',style:{{width:120,height:40}}{extra}}},h('button',{{'data-testid':'undo',onClick:()=>{{}}}},'Undo')))}}"
     ));
     let host = platform.host(worker, &page, false);
     host.set_visible(true);
@@ -203,7 +203,7 @@ fn two_toasts_hidden_mid_count_close_apart_when_shown_again() {
     let worker = ViewWorker::spawn("test-autoclose-pair").unwrap();
     let platform = Platform::new(&[&worker]);
     let page = source(
-        "function render(){const one=useLocal(true);const two=useLocal(false);const toast=(id,open)=>h('popover',{id,mode:'manual',open:open.value,onToggle:o=>open.set(o),closeAfter:1000,'data-testid':id,style:{width:120,height:40}},h('text',{},id));return h('page',{},h('button',{'data-testid':'two',onClick:()=>two.set(true)},'Two'),toast('first',one),toast('later',two))}",
+        "function render(){const one=useLocal(true);const two=useLocal(false);const toast=(id,open)=>h('popover',{id,mode:'manual',open:open.value,onOpenChange:o=>open.set(o),closeAfter:1000,'data-testid':id,style:{width:120,height:40}},h('text',{},id));return h('page',{},h('button',{'data-testid':'two',onClick:()=>two.set(true)},'Two'),toast('first',one),toast('later',two))}",
     );
     let host = platform.host(&worker, &page, false);
     host.set_visible(true);

@@ -173,10 +173,10 @@ const textOf = contents => typeof contents === 'string' ? contents
   : Array.isArray(contents) ? contents.map(part => typeof part === 'string' || typeof part === 'number' ? part : '').join('') : '';
 
 export function packageText(words, key, args) {
-  if (!render.active) throw Error('VIEW_SCOPE: packageText outside render');
-  noteEnv('language');
-  noteEnv('timeZone');
-  const { language, timeZone } = envOf(render.view) ?? {};
+  const view = render.active ? render.view : page.committed?.view;
+  if (!view) throw Error(`VIEW_SCOPE: packageText('${key}') before the page's first frame; call it in render or an event handler`);
+  if (render.active) { noteEnv('language'); noteEnv('timeZone'); }
+  const { language, timeZone } = envOf(view) ?? {};
   const own = lxappText(key, language, args, timeZone);
   if (own !== undefined) return own;
   const tag = narrowTag(language, Object.keys(words.languages), words.source);

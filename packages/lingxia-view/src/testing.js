@@ -1,16 +1,24 @@
 // Renders a compiled page in Node through the globals the native session calls, so a test runs the
 // runtime copy a device runs. No layout or semantics: roles and names come from the native projection.
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 import { viewAbi, tags, field, state as stateIds, maxField } from './generated/wire.js';
 import { scales, scaleDefaults, scaledFields, limits } from './generated/contract.js';
+import { fieldFor } from './generated/testing.js';
 
 const tagNames = Object.fromEntries(Object.entries(tags).map(([name, id]) => [id, name]));
 const fieldNames = Object.fromEntries(Object.entries(field).map(([name, id]) => [id, name]));
 const stateNames = Object.fromEntries(Object.entries(stateIds).map(([name, id]) => [id, name]));
+// The wire field an element's authored prop (`onChange` on a <checkbox>) arrives as.
+const wired = (node, prop) => fieldFor[node.tag]?.[prop] ?? prop;
+// Fields the runtime sets for the host, not an authored prop; checked here so a renamed one fails at load.
+for (const name of ['onSelect', 'onVideoEvent', 'onWebEvent', 'onDragEvent', 'onDropOver', 'onReorder', 'onSelectionChange', 'onLayout', 'checked', 'repeat'])
+  if (!Object.hasOwn(field, name)) throw Error(`@lingxia/view/testing: the wire has no ${name}`);
 
 // A `[slot, times, plus]` step reference, as theme-scaled lengths, durations and easings reach the wire.
 const isStep = value => Array.isArray(value) && value.length === 3 && Number.isInteger(value[0]) && scales[value[0]] !== undefined
@@ -99,18 +107,63 @@ export const textOf = node => (node.text ?? '') + node.children.map(textOf).join
  * Builds `page` with the View compiler and renders it. `root` is the project the page belongs to,
  * by default the nearest directory above it with a package.json or lxapp.json. `messages` is what
  * the page's `t` reads (relative to `root`): a compiled `index.js`, or a build's `.lingxia/i18n/build`,
- * whose `current` names its copy. Without it `t` has no catalogue.
+ * whose `current` names its copy. By default the project's `.lingxia/i18n/build`, when `lingxia gen`
+ * wrote one; `null` renders with no catalogue.
  */
-export async function render(page, view = {}, { root, points: resolved = false, messages = null } = {}) {
-  const { buildPages } = await import('../compiler/index.mjs');
+export async function render(page, view = {}, { root, points: resolved = false, messages } = {}) {
   const file = resolve(page);
   root = resolve(root ?? projectOf(file));
+  messages = messages === undefined ? projectMessages(root) : messages;
   const entry = relative(root, file);
+  const index = compiledIndex(root, messages);
+  return screen(installHost(await built(root, entry, index)), view, resolved);
+}
+
+// Each `node --test` file runs in its own process, so compiled pages are kept on disk, keyed by
+// the View package's own sources, the page and its catalogue, and checked against every input the
+// build read. `LINGXIA_VIEW_TEST_CACHE=off` builds every time.
+let packageDigest;
+function viewPackageDigest() {
+  if (packageDigest) return packageDigest;
+  const hash = createHash('sha256').update(String(viewAbi));
+  const walk = dir => {
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (/\.(m?js|css|json)$/.test(entry.name)) hash.update(path).update(readFileSync(path));
+    }
+  };
+  for (const part of ['compiler', 'src']) walk(fileURLToPath(new URL(`../${part}`, import.meta.url)));
+  return packageDigest = hash.digest('hex');
+}
+
+const digestOf = path => { try { return createHash('sha256').update(readFileSync(path)).digest('hex'); } catch { return null; } };
+
+async function built(root, entry, messages) {
+  const { buildPages } = await import('../compiler/index.mjs');
+  const cached = process.env.LINGXIA_VIEW_TEST_CACHE !== 'off';
+  const key = createHash('sha256').update(JSON.stringify([viewPackageDigest(), entry, messages && relative(root, messages)])).digest('hex').slice(0, 32);
+  const dir = join(root, '.lingxia/cache/view-test'), record = join(dir, `${key}.json`);
+  if (cached && existsSync(record)) {
+    const { inputs, module } = JSON.parse(await readFile(record, 'utf8'));
+    if (Object.entries(inputs).every(([path, digest]) => digestOf(resolve(root, path)) === digest)) return module;
+  }
   const out = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-'));
   try {
     // One self-contained module: the test host evaluates it without a chunk loader.
-    await buildPages(root, [entry], out, {}, { chunks: false, messages: compiledIndex(root, messages), inputsRecord: join(out, 'gpu-inputs.json') });
-    return screen(installHost(await readFile(join(out, entry.replace(/\.[jt]sx?$/, '.js')), 'utf8')), view, resolved);
+    const result = await buildPages(root, [entry], out, {}, { chunks: false, messages, inputsRecord: join(out, 'gpu-inputs.json') });
+    const module = await readFile(join(out, entry.replace(/\.[jt]sx?$/, '.js')), 'utf8');
+    if (cached) {
+      // An installed package is outside the inputs; its version moves with package.json.
+      const files = [...Object.values(result.inputs ?? {}).flat(), 'package.json'];
+      const inputs = Object.fromEntries(files.map(path => [path, digestOf(resolve(root, path))]));
+      // Another test process may write the same record: each writes its own file, then renames.
+      await mkdir(dir, { recursive: true });
+      const temp = `${record}.${process.pid}`;
+      await writeFile(temp, JSON.stringify({ inputs, module }));
+      await rename(temp, record);
+    }
+    return module;
   } finally { await rm(out, { recursive: true, force: true }); }
 }
 
@@ -119,6 +172,14 @@ function compiledIndex(root, messages) {
   const path = resolve(root, messages);
   if (!statSync(path).isDirectory()) return path;
   return join(path, readFileSync(join(path, 'current'), 'utf8').trim(), 'index.js');
+}
+
+// The catalogue `lingxia gen` compiles from the project's `i18n/`; never compiled here.
+function projectMessages(root) {
+  const build = join(root, '.lingxia/i18n/build');
+  if (existsSync(join(build, 'current'))) return build;
+  if (existsSync(join(root, 'i18n'))) throw Error(`render: ${root} has i18n/ but no compiled catalogue; run lingxia gen first, or pass { messages: null }`);
+  return null;
 }
 
 function projectOf(file) {
@@ -170,8 +231,8 @@ function screen(host, view, resolved) {
   // The page's shown time, which timers count on; it moves only by `advance`.
   let shownTime = 0;
   const clipboard = [];
-  const bridge = served ? serveChannels(host, served, clipboard) : serveCopies(host, clipboard);
-  if (served) current = { ...current, actions: { ...current.actions, ...bridge.actions }, channels: bridge.channels };
+  const bridge = serveBridge(host, rest.actions, served, clipboard);
+  current = { ...current, actions: bridge.actions, channels: bridge.channels };
   // With `points`, every node's props read in points, as the built-in pack resolves them.
   const read = () => {
     host.__lingxiaSetNow?.(clock);
@@ -186,6 +247,8 @@ function screen(host, view, resolved) {
   };
   let nodes = read();
   const refresh = () => { nodes = read(); bridge.pump(); };
+  // A handler the page wrote wrongly fails the test, as it fails a dev build.
+  const handlerFailed = () => { const failure = host.__lingxiaTakeHandlerFailure(); if (failure) throw Error(failure); };
   bridge.pump();
   const single = (matches, what, onScreen) => {
     if (matches.length === 1) return matches[0];
@@ -199,7 +262,8 @@ function screen(host, view, resolved) {
     return steps.reduce((at, index) => at?.children[index], nodes[0]);
   };
   const editorTags = new Set(['input', 'textarea']);
-  const fire = (node, prop, value, relatedId) => {
+  const fire = (node, authored, value, relatedId) => {
+    const prop = wired(node, authored);
     const handle = node.props[prop];
     if (handle === undefined || handle === 0) throw Error(`${label(node)} has no ${prop}`);
     if (!dispatch(host, handle, value, clock, relatedId)) throw Error(`${label(node)} refused ${prop}(${value === undefined ? '' : JSON.stringify(value)})`);
@@ -231,15 +295,16 @@ function screen(host, view, resolved) {
       refresh();
     },
     type: (node, text) => fire(node, 'onInput', text),
-    /** A paste: `onPaste` hears it first; unless it called `preventDefault()`, the plain text goes in as `onInput`, as the host inserts it. */
+    /** A paste: `onPaste` hears it first; unless it called `preventDefault()`, the plain text goes in as `onChange`, as the host inserts it. */
     paste(node, { text, html, files = [], plain = false, selection } = {}) {
       if (typeof text !== 'string') throw Error('paste takes { text, html?, files?, plain?, selection? }');
-      const value = node.props.inputValue ?? '';
+      const value = node.props[wired(node, 'value')] ?? '';
       const [start, end] = selection ? [selection.start, selection.end] : [value.length, value.length];
       let prevented = false;
       if (node.props.onPaste) {
         const outcome = dispatch(host, node.props.onPaste, JSON.stringify({ text, ...(html !== undefined && !plain ? { html } : {}), files: plain ? [] : testFiles(files), selection: [start, end], plain, omitted: [] }), clock);
         if (!outcome) throw Error(`${label(node)} refused onPaste`);
+        handlerFailed();
         prevented = outcome === 'prevented';
         bridge?.pump();
         refresh();
@@ -247,25 +312,25 @@ function screen(host, view, resolved) {
       if (!prevented) {
         const inserted = node.tag === 'textarea' ? text.replace(/\r\n?/g, '\n') : text.replace(/\r\n|[\r\n]/g, ' ');
         const target = again(node) ?? node;
-        if (target.props.onInput) fire(target, 'onInput', value.slice(0, start) + inserted + value.slice(end));
+        if (target.props[wired(target, 'onInput')]) fire(target, 'onInput', value.slice(0, start) + inserted + value.slice(end));
       }
       return { prevented };
     },
-    submit: (node, text = node.props.inputValue ?? '') => fire(node, 'onSubmit', text),
+    submit: (node, text = node.props[wired(node, 'value')] ?? '') => fire(node, 'onSubmit', text),
     toggle(node, checked) {
       const was = node.props.checked === 1;
       if (checked !== undefined && was === checked) throw Error(`${label(node)} is already ${checked ? 'checked' : 'unchecked'}`);
-      fire(node, 'onCheckedChange');
+      fire(node, 'onChange');
       const now = again(node);
       if (checked !== undefined && (now?.props.checked === 1) !== checked)
         throw Error(`${label(node)} stayed ${was ? 'checked' : 'unchecked'}: its onChange did not update value`);
     },
-    slide: (node, value) => fire(node, 'onSliderChange', value),
+    slide: (node, value) => fire(node, 'onChange', value),
     select: (node, value) => fire(node, 'onSelect', value),
     visible: (node, items) => json(node, 'onVisibleChange', { items, timeStamp: clock }),
     scrollEdge: (node, edge, at = true, reason = 'scroll') => json(node, 'onScrollEdge', { edge, at, reason }),
     image: (node, outcome, code = 'IMAGE_NETWORK') =>
-      outcome === 'error' ? json(node, 'onImageError', { code, message: `${code} in a test` }) : fire(node, 'onImageLoad'),
+      outcome === 'error' ? json(node, 'onError', { code, message: `${code} in a test` }) : fire(node, 'onLoad'),
     snap: (node, index) => fire(node, 'onSnapChange', String(index)),
     key: (node, key) => fire(node, 'onKeyDown', key),
     selectText: (node, start, end = start, lines) => json(node, 'onSelectionChange', { start, end, caret: null, rects: [], ...(lines ? { line: lines.line, lineCount: lines.lineCount } : {}) }),
@@ -273,14 +338,15 @@ function screen(host, view, resolved) {
     focus: (node, { visible, relatedId } = {}) => fire(node, 'onFocus', editorTags.has(node.tag) || visible === true, relatedId),
     blur: (node, { visible, relatedId } = {}) => fire(node, 'onBlur', editorTags.has(node.tag) || visible === true, relatedId),
     layout: (node, { width, height, minContentWidth, maxContentWidth, truncated = false }) => json(node, 'onLayout', { width, height, minContentWidth, maxContentWidth, truncated }),
-    pointer: (node, { phase, x, y, width, height, pointerId = 0, pointer = 'touch', pressure, taps, velocityX, velocityY, shift, alt, meta, ctrl, samples, timeStamp = clock }) =>
-      json(node, 'onPointer', { phase, pointerId, x, y, width, height, pointer, pressure, taps, velocityX, velocityY, shift, alt, meta, ctrl, samples, timeStamp }),
+    // Node lays nothing out, so the page point defaults to the element's own.
+    pointer: (node, { phase, x, y, pageX = x, pageY = y, width, height, pointerId = 0, pointer = 'touch', pressure, taps, velocityX, velocityY, shift, alt, meta, ctrl, samples, timeStamp = clock }) =>
+      json(node, 'onPointer', { phase, pointerId, x, y, pageX, pageY, width, height, pointer, pressure, taps, velocityX, velocityY, shift, alt, meta, ctrl, samples, timeStamp }),
     pinch: (node, { phase = 'move', x, y, width, height, scale = 1, dx = 0, dy = 0, pointer = 'touch', velocityX, velocityY, timeStamp = clock }) =>
       json(node, 'onPinch', { phase, x, y, width, height, scale, dx, dy, pointer, velocityX, velocityY, timeStamp }),
     wheel: (node, { phase = 'move', x, y, width, height, dx = 0, dy = 0, momentum = false, shift, alt, meta, ctrl, timeStamp = clock }) =>
       json(node, 'onWheel', { phase, x, y, width, height, dx, dy, momentum, shift, alt, meta, ctrl, timeStamp }),
     // The host sends a step on the pointer handler, as a keyboard pointer with no position.
-    adjust: (node, direction) => json(node, 'onPointer', { phase: direction, x: 0, y: 0, width: 0, height: 0, pointer: 'keyboard' }),
+    adjust: (node, direction) => json(node, 'onPointer', { phase: direction, x: 0, y: 0, pageX: 0, pageY: 0, width: 0, height: 0, pointer: 'keyboard' }),
     drag: (node, event) => json(node, 'onDragEvent', event),
     reorder: (node, from, to) => json(node, 'onReorder', { from, to }),
     /** Files dragged from the desktop onto an `onDrop` view: `onDropOver` hears the drag come and go, then `onDrop` takes them. */
@@ -296,7 +362,8 @@ function screen(host, view, resolved) {
     video: (node, status, events = []) => json(node, 'onVideoEvent', { status, events }),
     webview: (node, events = []) => json(node, 'onWebEvent', { events }),
     /** The Back or Escape a device sends: closes the topmost overlay; false when none was open. */
-    escape() { const closed = host.__lingxiaEscape(); refresh(); return closed; },
+    /** A close request, as Escape (or `back`, `dismiss`) sends it. */
+    escape(reason = 'escape') { const closed = host.__lingxiaEscape(reason); handlerFailed(); refresh(); return closed; },
     command(keys) { const ran = host.__lingxiaKeyCommand(keys); bridge?.pump(); refresh(); return ran; },
     /**
      * Moves the clock on by `ms`. Timers that come due on the way run at their own time, in
@@ -323,7 +390,7 @@ function screen(host, view, resolved) {
     },
     get now() { return clock; },
     rerender(next = {}) {
-      if (next.channels) throw Error('rerender: channels are served from the first render');
+      if (next.channels || next.actions) throw Error('rerender: actions and channels are served from the first render');
       const { now: moved, ...view } = next;
       if (typeof moved === 'number') clock = moved;
       next = view;
@@ -357,54 +424,71 @@ function answersCopy(message, clipboard, receive) {
   return true;
 }
 
-// A page rendered without channels: its copies are answered, the rest kept for `takeRequests`.
-function serveCopies(host, clipboard) {
-  const receive = frame => {
-    host.__lingxiaFrame = JSON.stringify(frame);
-    try { runInContext('__lingxiaReceiveActionResponse(JSON.parse(__lingxiaFrame))', host); } finally { delete host.__lingxiaFrame; }
-  };
-  const unanswered = [];
-  let handled = 0;
-  return {
-    count: () => handled,
-    take: () => unanswered.splice(0),
-    pump() {
-      for (let messages; (messages = host.__lingxiaTakeViewEvents()).length;) for (const message of messages) {
-        handled++;
-        if (!answersCopy(message, clipboard, receive)) unanswered.push(JSON.parse(JSON.stringify(message)));
-      }
-    },
-  };
-}
+const isStream = fn => fn?.[Symbol.toStringTag] === 'AsyncGeneratorFunction';
+const wireError = error => ({ code: typeof error?.code === 'string' ? error.code : 'E_INTERNAL', message: String(error?.message ?? error),
+  ...(error?.data !== undefined ? { data: JSON.parse(JSON.stringify(error.data)) } : {}), ...(typeof error?.reason === 'string' ? { reason: error.reason } : {}) });
 
-// Plays Logic's side of the page's channels: each name opens through the page's own bridge, as on a device.
-function serveChannels(host, served, clipboard) {
-  const names = Object.keys(served);
-  for (const name of names) if (typeof served[name] !== 'function') throw Error(`render: channels.${name} must be a function (channel, params) => void`);
-  host.__lingxiaConfigureActions({ __names: names, __modes: Object.fromEntries(names.map(name => [name, 'call'])) });
+// Plays Logic's side of the page bridge, as on a device: each action and channel is in the page's
+// action catalog, so `useRequest`, `useAction` and `useChannel` take them. A unary action is called
+// as its request is taken (a plain return value answers at once); an `async function*` streams its
+// yields and answers with its return value. Copies land on the clipboard; the rest wait for `takeRequests`.
+function serveBridge(host, actions = {}, channels = {}, clipboard) {
+  for (const [kind, table] of [['actions', actions], ['channels', channels]])
+    for (const name of Object.keys(table)) if (typeof table[name] !== 'function') throw Error(`render: ${kind}.${name} must be a function`);
+  const both = Object.keys(actions).filter(name => Object.hasOwn(channels, name));
+  if (both.length) throw Error(`render: ${both.join(', ')} is both an action and a channel`);
+  const names = [...Object.keys(actions), ...Object.keys(channels)];
+  host.__lingxiaConfigureActions({ __names: names, __modes: Object.fromEntries(names.map(name => [name, isStream(actions[name]) ? 'stream' : 'call'])) });
   const made = runInContext('__lingxiaCreateView({}, {})', host);
   // Frames are parsed inside the page's realm, as the bridge hands them over.
   const receive = frame => {
     host.__lingxiaFrame = JSON.stringify(frame);
     try { runInContext('__lingxiaReceiveActionResponse(JSON.parse(__lingxiaFrame))', host); } finally { delete host.__lingxiaFrame; }
   };
-  const open = new Map(), unanswered = [];
+  const copy = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  const open = new Map(), running = new Map(), unanswered = [];
   let handled = 0;
+  const answer = (id, settled) => { if (running.delete(id)) receive({ v: 2, kind: 'res', id, ...settled }); };
+  const call = message => {
+    let result;
+    try { result = actions[message.method](copy(message.params)); } catch (error) { return receive({ v: 2, kind: 'res', id: message.id, ok: false, error: wireError(error) }); }
+    if (typeof result?.then !== 'function') return receive({ v: 2, kind: 'res', id: message.id, ok: true, result: copy(result) });
+    running.set(message.id, {});
+    result.then(value => answer(message.id, { ok: true, result: copy(value) }), error => answer(message.id, { ok: false, error: wireError(error) }));
+  };
+  const stream = async message => {
+    const items = actions[message.method](copy(message.params));
+    running.set(message.id, items);
+    try {
+      for (let seq = 0; ; seq++) {
+        const next = await items.next();
+        if (!running.has(message.id)) return;
+        if (next.done) return answer(message.id, { ok: true, result: copy(next.value) });
+        receive({ v: 2, kind: 'event', id: message.id, seq, payload: copy(next.value) });
+      }
+    } catch (error) { answer(message.id, { ok: false, error: wireError(error) }); }
+  };
   return {
-    actions: Object.fromEntries(names.map(name => [name, made.actions[name]])),
+    actions: made.actions,
     channels: made.channels,
-    count: () => handled,
+    // Work still in flight counts, so `settle` waits for a pending action or stream to answer.
+    count: () => handled + running.size,
     take: () => unanswered.splice(0),
     pump() {
       for (let messages; (messages = host.__lingxiaTakeViewEvents()).length;) for (const message of messages) {
         handled++;
-        const copy = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
-        if (message.kind === 'ch.open') {
+        if (message.kind === 'req' && Object.hasOwn(actions, message.method)) {
+          if (isStream(actions[message.method])) stream(message); else call(message);
+        } else if (message.kind === 'cancel' && running.has(message.id)) {
+          const items = running.get(message.id);
+          running.delete(message.id);
+          items.return?.(undefined);
+        } else if (message.kind === 'ch.open') {
           const listeners = { data: new Set(), close: new Set() };
           let seq = 0;
           open.set(message.id, listeners);
           receive({ v: 2, kind: 'ch.ack', id: message.id, ok: true });
-          served[message.topic]({
+          channels[message.topic]({
             send(payload) { if (open.has(message.id)) receive({ v: 2, kind: 'ch.data', id: message.id, seq: seq++, payload: copy(payload) }); },
             close(error) {
               if (!open.delete(message.id)) return;

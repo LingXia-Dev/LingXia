@@ -132,6 +132,7 @@ export function Sizes() {
 | `icon` | `IconRef` |  | An icon by name from the set, or a definition, before the label. |
 | `pressedIcon` | `IconRef` |  | The icon while on, where the icon itself shows the state: `volume` and `mute`. The fill and edge still show it too. |
 | `isLabelHidden` | `boolean` | `false` | Shows the icon alone, in a square, for a toolbar; the label still names it. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the button: to focus it from code, as a Popover's `initialFocus`. |
 | `label` (required) | `string` |  | The text and the accessible name; it stays the same on and off ("Unread", not "Show unread"/"Hide unread"). |
 | `size` | `ToggleButtonSize` | `'md'` | In a ButtonGroup the group's size, unless set here. |
 | `variant` | `"ghost" \| "secondary"` | `'secondary'` | `ghost` for a toolbar beside icon buttons: no edge, the fill alone shows it on. In a ghost ButtonGroup, ghost unless set here. |

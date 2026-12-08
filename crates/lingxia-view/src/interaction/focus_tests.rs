@@ -751,3 +751,22 @@ fn a_held_key_repeats_only_a_repeat_buttons_press() {
         "a repeat button presses on each repeat"
     );
 }
+
+#[test]
+fn a_focus_request_on_a_radio_group_lands_on_its_checked_radio() {
+    let nodes = |request: Option<u64>| {
+        let mut group = composite("r", "radiogroup", 0.0);
+        group.focus_request = request;
+        let mut nodes = vec![group];
+        for i in 0..3 {
+            let mut radio = item("r", i, "radio", 0.0);
+            radio.states[6] = Some(i == 1);
+            nodes.push(radio);
+        }
+        nodes
+    };
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, nodes(None), 1);
+    present(&mut interaction, nodes(Some(1)), 2);
+    assert_eq!(interaction.keyboard_focus(), Some(2));
+}

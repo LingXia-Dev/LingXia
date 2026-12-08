@@ -5,7 +5,7 @@ import { escapeOverlay } from '../src/runtime/overlay.js';
 import { interest, ownedPopovers, closeOrphans } from '../src/runtime/toplayer.js';
 import { page } from '../src/runtime/state.js';
 import { hasLocalUpdates } from '../src/runtime/hooks.js';
-import { takeActionErrors } from '../src/runtime/actions.js';
+import { takeActionErrors, takeHandlerFailure } from '../src/runtime/actions.js';
 import { compileUtilities } from '../compiler/tailwind.mjs';
 import { configureClasses } from '../src/style/classes.js';
 import { decode } from './support/wire.mjs';
@@ -18,7 +18,7 @@ test('an open dialog is a top-layer box with a backdrop, a modal role and auto m
   reset();
   let close = 0;
   const view = () => h('page', {}, h('view', { style: { flexDirection: 'row' } },
-    h('dialog', { open: true, onClose: () => close++, closedBy: 'any', 'aria-label': 'Delete?', 'data-testid': 'd', style: { marginTop: 'auto' } }, h('text', {}, 'Sure?'))));
+    h('dialog', { open: true, onOpenChange: () => close++, closedBy: 'any', 'aria-label': 'Delete?', 'data-testid': 'd', style: { marginTop: 'auto' } }, h('text', {}, 'Sure?'))));
   const nodes = render(view, { keyboard: { height: 300 } });
   const panel = byId(nodes, 'd'), backdrop = byId(nodes, 'd-backdrop');
   const layer = nodes.find(node => node.children.includes(panel));
@@ -74,7 +74,7 @@ test('a closed dialog renders nothing; closedBy="none" ignores Escape and the ba
   reset();
   let close = 0;
   const shown = { value: false };
-  const view = () => h('page', {}, h('dialog', { open: shown.value, onClose: () => close++, closedBy: 'none', 'aria-label': 'Busy', 'data-testid': 'd' }));
+  const view = () => h('page', {}, h('dialog', { open: shown.value, onOpenChange: () => close++, closedBy: 'none', 'aria-label': 'Busy', 'data-testid': 'd' }));
   assert.equal(byId(render(view), 'd'), undefined);
   shown.value = true;
   const nodes = render(view);
@@ -84,12 +84,58 @@ test('a closed dialog renders nothing; closedBy="none" ignores Escape and the ba
   assert.throws(() => render(() => h('page', {}, h('dialog', { open: true }))), /VIEW_A11Y/);
 });
 
+test('a bound dialog closes itself on a close request; onCloseRequest hears the reason and may keep it', () => {
+  reset();
+  const heard = [];
+  let keep = false;
+  const view = () => {
+    const open = useLocal(true);
+    return h('page', {}, h('dialog', { bind: open, closedBy: 'any', 'aria-label': 'Filters', 'data-testid': 'd',
+      onOpenChange: next => heard.push(next), onCloseRequest: event => { heard.push(event.reason); if (keep) event.preventDefault(); } }, h('text', {}, 'x')));
+  };
+  keep = true;
+  dispatch(byId(render(view), 'd-backdrop').props.onClick);
+  assert.ok(byId(render(view), 'd'), 'kept open');
+  keep = false;
+  assert.equal(escapeOverlay('back'), true);
+  assert.equal(byId(render(view), 'd'), undefined, 'the bound local took false');
+  assert.deepEqual(heard, ['backdrop', 'back', false]);
+  assert.throws(() => render(() => h('page', {}, h('dialog', { 'aria-label': 'x' }))), /VIEW_PROP: a <dialog> takes open or bind/);
+  assert.throws(() => render(() => h('page', {}, h('dialog', { open: true, bind: useLocal(true), 'aria-label': 'x' }))), /VIEW_PROP: bind on a <dialog> takes a mounted boolean useLocal cell, without open/);
+  assert.throws(() => render(() => h('page', {}, h('dialog', { open: true, onClose() {}, 'aria-label': 'x' }))), /onClose is not a property of <dialog>/);
+  assert.throws(() => render(() => h('page', {}, h('dialog', { open: true, closedBy: 'none', onCloseRequest() {}, 'aria-label': 'x' }))), /closedBy="none"> takes no close request/);
+});
+
+test('onOpenChange follows a popover whether it is bound, controlled or left to its invokers', () => {
+  reset();
+  const heard = [];
+  let controlled = false;
+  const view = () => {
+    const bound = useLocal(false);
+    return h('page', {},
+      h('button', { popoverTarget: 'b', 'data-testid': 'open-b' }, 'B'),
+      h('button', { popoverTarget: 'c', 'data-testid': 'open-c' }, 'C'),
+      h('button', { popoverTarget: 'u', 'data-testid': 'open-u' }, 'U'),
+      h('popover', { id: 'b', mode: 'manual', bind: bound, onOpenChange: next => heard.push(`b ${next}`), 'data-testid': 'b' }, h('text', {}, 'b')),
+      h('popover', { id: 'c', mode: 'manual', open: controlled, onOpenChange: next => { heard.push(`c ${next}`); controlled = next; }, 'data-testid': 'c' }, h('text', {}, 'c')),
+      h('popover', { id: 'u', mode: 'manual', onOpenChange: next => heard.push(`u ${next}`), 'data-testid': 'u' }, h('text', {}, 'u')));
+  };
+  for (const id of ['b', 'c', 'u']) {
+    dispatch(byId(render(view), `open-${id}`).props.onClick);
+    assert.ok(byId(render(view), id), `${id} opened`);
+    dispatch(byId(render(view), `open-${id}`).props.onClick);
+    assert.equal(byId(render(view), id), undefined, `${id} closed`);
+  }
+  assert.deepEqual(heard, ['b true', 'b false', 'c true', 'c false', 'u true', 'u false']);
+  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'p', open: true, onToggle() {} }, h('text', {}, 'p')))), /onToggle is not a property of <popover>/);
+});
+
 test('popoverTarget toggles an uncontrolled popover anchored to its invoker; light dismiss closes it', () => {
   reset();
   let toggled = [];
   const view = () => h('page', {},
     h('button', { popoverTarget: 'menu', 'data-testid': 'more', 'aria-label': 'More' }),
-    h('popover', { id: 'menu', mode: 'auto', role: 'menu', onToggle: open => toggled.push(open), 'data-testid': 'menu' },
+    h('popover', { id: 'menu', mode: 'auto', role: 'menu', onOpenChange: open => toggled.push(open), 'data-testid': 'menu' },
       h('button', { role: 'menuitem', 'data-testid': 'rename', onClick: () => toggled.push('rename') }, 'Rename')));
   let nodes = render(view);
   assert.equal(byId(nodes, 'menu'), undefined);
@@ -171,7 +217,7 @@ test('a popover its invoker opened is owned; closing it as an orphan tells the p
   const toggled = [], shown = { value: true };
   const view = () => h('page', {},
     shown.value && h('button', { popoverTarget: 'menu', 'data-testid': 'more' }, 'More'),
-    h('popover', { id: 'menu', mode: 'manual', onToggle: open => toggled.push(open), 'data-testid': 'menu' }, h('text', {}, 'Menu')),
+    h('popover', { id: 'menu', mode: 'manual', onOpenChange: open => toggled.push(open), 'data-testid': 'menu' }, h('text', {}, 'Menu')),
     h('popover', { id: 'note', mode: 'manual', open: true, 'data-testid': 'note' }, h('text', {}, 'Note')));
   let nodes = render(view);
   assert.deepEqual(ownedPopovers(), [], 'one opened from code has no owner');
@@ -271,8 +317,8 @@ test('a controlled popover follows open; opening one auto popover closes the oth
     return h('page', {},
       h('button', { popoverTarget: 'a', 'data-testid': 'open-a' }, 'A'),
       h('button', { popoverTarget: 'b', 'data-testid': 'open-b' }, 'B'),
-      h('popover', { id: 'a', mode: 'auto', open: a.value, onToggle: next => { calls.push(['a', next]); a.set(next); }, 'data-testid': 'a' }),
-      h('popover', { id: 'b', mode: 'manual', open: b.value, onToggle: next => { calls.push(['b', next]); b.set(next); }, 'data-testid': 'b' }));
+      h('popover', { id: 'a', mode: 'auto', open: a.value, onOpenChange: next => { calls.push(['a', next]); a.set(next); }, 'data-testid': 'a' }),
+      h('popover', { id: 'b', mode: 'manual', open: b.value, onOpenChange: next => { calls.push(['b', next]); b.set(next); }, 'data-testid': 'b' }));
   };
   let nodes = render(view);
   dispatch(byId(nodes, 'open-a').props.onClick);
@@ -340,11 +386,11 @@ test('a menu item that opens a submenu keeps its menu; a choice in the submenu c
   // The submenu sits beside its menu in the tree, as a kit portals it.
   const view = () => h('page', {},
     h('button', { popoverTarget: 'menu', 'data-testid': 'more' }, 'More'),
-    h('popover', { id: 'menu', mode: 'auto', role: 'menu', 'aria-label': 'Actions', onToggle: open => log.push(`menu=${open}`), 'data-testid': 'menu' },
+    h('popover', { id: 'menu', mode: 'auto', role: 'menu', 'aria-label': 'Actions', onOpenChange: open => log.push(`menu=${open}`), 'data-testid': 'menu' },
       h('button', { role: 'menuitem', 'data-testid': 'rename' }, 'Rename'),
       h('button', { role: 'menuitem', popoverTarget: 'move', 'data-testid': 'move-to' }, 'Move to'),
       h('button', { role: 'menuitem', popoverTarget: 'share', 'data-testid': 'share-with' }, 'Share with')),
-    h('popover', { id: 'move', mode: 'auto', role: 'menu', 'aria-label': 'Move to', onToggle: open => log.push(`move=${open}`), 'data-testid': 'move' },
+    h('popover', { id: 'move', mode: 'auto', role: 'menu', 'aria-label': 'Move to', onOpenChange: open => log.push(`move=${open}`), 'data-testid': 'move' },
       h('button', { role: 'menuitem', 'data-testid': 'inbox', onClick: () => log.push('inbox') }, 'Inbox'),
       h('button', { role: 'menuitem', popoverTarget: 'deeper', 'data-testid': 'archive' }, 'Archive')),
     h('popover', { id: 'deeper', mode: 'auto', role: 'menu', 'aria-label': 'Archive', 'data-testid': 'deeper' },
@@ -399,7 +445,7 @@ test('a menu item with keepOpen runs its click and leaves its menu open', () => 
   const calls = [];
   const view = () => h('page', {},
     h('button', { popoverTarget: 'menu', 'data-testid': 'more' }, 'More'),
-    h('popover', { id: 'menu', mode: 'auto', role: 'menu', 'aria-label': 'View', onToggle: open => calls.push(open), 'data-testid': 'menu' },
+    h('popover', { id: 'menu', mode: 'auto', role: 'menu', 'aria-label': 'View', onOpenChange: open => calls.push(open), 'data-testid': 'menu' },
       h('button', { role: 'menuitem', keepOpen: true, 'data-testid': 'zoom', onClick: () => calls.push('zoom') }, 'Zoom in'),
       h('button', { role: 'menuitem', keepOpen: false, 'data-testid': 'reset', onClick: () => calls.push('reset') }, 'Reset')));
   dispatch(byId(render(view), 'more').props.onClick);
@@ -415,29 +461,57 @@ test('a menu item with keepOpen runs its click and leaves its menu open', () => 
   assert.throws(() => render(() => h('page', {}, h('popover', { id: 'm', mode: 'auto', open: true }, h('button', { role: 'menuitem', keepOpen: 1 }, 'X')))), /VIEW_PROP: keepOpen/);
 });
 
-test('onCloseRequest hears Escape before a popover closes and can refuse it; a press outside still closes', () => {
+test('onCloseRequest hears each close request with its reason and keeps the popover open with preventDefault', () => {
   reset();
   const calls = [];
-  let allow = false;
+  let keep = true, late;
   const view = () => h('page', {},
     h('button', { popoverTarget: 'form', 'data-testid': 'edit' }, 'Edit'),
-    h('popover', { id: 'form', mode: 'auto', onToggle: open => calls.push(open), onCloseRequest: () => { calls.push('request'); return allow; }, 'data-testid': 'form' }, h('text', {}, 'Draft')));
+    h('popover', { id: 'form', mode: 'auto', onOpenChange: open => calls.push(open), onCloseRequest: event => { calls.push(event.reason); late = event; if (keep) event.preventDefault(); }, 'data-testid': 'form' }, h('text', {}, 'Draft')));
   dispatch(byId(render(view), 'edit').props.onClick);
   render(view);
-  assert.equal(escapeOverlay(), true, 'a refused request is still taken');
-  assert.ok(byId(render(view), 'form'), 'returning false keeps it open');
+  assert.equal(escapeOverlay('back'), true, 'a refused request is still taken');
+  assert.ok(byId(render(view), 'form'), 'preventDefault keeps it open');
   dispatch(byId(render(view), 'form-backdrop').props.onClick);
-  assert.equal(byId(render(view), 'form'), undefined, 'a press outside does not ask');
-  assert.deepEqual(calls, [true, 'request', false]);
-  dispatch(byId(render(view), 'edit').props.onClick);
-  render(view);
-  allow = undefined;
+  assert.ok(byId(render(view), 'form'), 'a press outside asks too, and is refused the same way');
+  assert.equal(late.defaultPrevented, true);
+  keep = false;
+  const warnings = [];
+  globalThis.__lingxiaWarn = message => warnings.push(message);
+  late.preventDefault();
+  delete globalThis.__lingxiaWarn;
+  assert.match(warnings[0], /VIEW_HANDLER: preventDefault\(\) in onCloseRequest came after it returned/);
   assert.equal(escapeOverlay(), true);
-  assert.equal(byId(render(view), 'form'), undefined, 'anything but false lets it close');
-  assert.deepEqual(calls.slice(3), [true, 'request', false]);
-  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'p', mode: 'manual', onCloseRequest: () => false }))), /VIEW_PROP: onCloseRequest/);
+  assert.equal(byId(render(view), 'form'), undefined, 'not prevented, it closes');
+  assert.deepEqual(calls, [true, 'back', 'outside', 'escape', false]);
+  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'p', mode: 'manual', onCloseRequest: () => {} }))), /VIEW_PROP: onCloseRequest/);
   assert.throws(() => render(() => h('page', {}, h('popover', { id: 'p', mode: 'auto', onCloseRequest: true }))), /VIEW_PROP: onCloseRequest/);
-  assert.throws(() => render(() => h('page', {}, h('view', { onCloseRequest: () => false }))), /onCloseRequest is not a property of <view>/);
+  assert.throws(() => render(() => h('page', {}, h('view', { onCloseRequest: () => {} }))), /onCloseRequest is not a property of <view>/);
+});
+
+test('an onCloseRequest that returns a boolean fails the handler: it returns nothing', () => {
+  reset();
+  const view = () => h('page', {},
+    h('popover', { id: 'p', mode: 'auto', open: true, onCloseRequest: () => false, 'data-testid': 'p' }, h('text', {}, 'X')));
+  render(view);
+  escapeOverlay();
+  assert.match(takeHandlerFailure(), /VIEW_HANDLER: onCloseRequest returned false; it returns nothing: call event\.preventDefault\(\) to keep it open/);
+});
+
+test('a manual popover takes close requests only with closedBy="closerequest", and says so on its layer', () => {
+  reset();
+  const heard = [];
+  const view = () => h('page', {},
+    h('popover', { id: 'm', mode: 'manual', open: true, 'data-testid': 'm' }, h('text', {}, 'm')),
+    h('popover', { id: 'c', mode: 'manual', open: true, closedBy: 'closerequest', onCloseRequest: event => heard.push(event.reason), onOpenChange: next => heard.push(next), 'data-testid': 'c' }, h('text', {}, 'c')));
+  const nodes = render(view);
+  const layer = id => nodes.find(node => node.children.includes(byId(nodes, id))).props.topLayer;
+  assert.equal(layer('m'), 2, 'the core sends it no close request');
+  assert.equal(layer('c'), 1);
+  assert.equal(escapeOverlay(), true);
+  assert.deepEqual(heard, ['escape', false]);
+  assert.throws(() => render(() => h('page', {}, h('popover', { id: 't', mode: 'manual', closedBy: 'closerequest', closeAfter: 3000 }))), /a toast \(closeAfter\) never takes Escape or back/);
+  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'a', mode: 'auto', closedBy: 'none' }))), /closedBy on a popover is "closerequest" or "none", on mode="manual"/);
 });
 
 test('interestFor shows a hint on the core\'s word; a hint closes other hints, an auto popover closes hints', () => {
@@ -519,7 +593,7 @@ test('closeAfter rides a manual popover\'s layer and its expiry closes it as a l
   const view = () => {
     const shown = useLocal(true);
     return h('page', {}, h('popover', { id: 'toast', mode: 'manual', open: shown.value, closeAfter: 4000,
-      onToggle: next => { calls.push(next); shown.set(next); }, 'data-testid': 'toast' }, h('text', {}, 'Saved')));
+      onOpenChange: next => { calls.push(next); shown.set(next); }, 'data-testid': 'toast' }, h('text', {}, 'Saved')));
   };
   let nodes = render(view);
   const layer = nodes.find(node => node.children.includes(byId(nodes, 'toast')));
@@ -677,7 +751,7 @@ test('a popover opened on the first frame at an anchor not on the page closes, a
   const view = () => {
     const open = useLocal(true);
     shown = open.value;
-    return h('page', {}, h('popover', { id: 'tip', mode: 'manual', anchor: 'nowhere', open: open.value, onToggle: next => open.set(next) }, h('text', {}, 'Tip')));
+    return h('page', {}, h('popover', { id: 'tip', mode: 'manual', anchor: 'nowhere', open: open.value, onOpenChange: next => open.set(next) }, h('text', {}, 'Tip')));
   };
   prepare(view, { env: {} });
   assert.deepEqual(ownedPopovers(), ['tip']);
@@ -730,7 +804,7 @@ test('spotlight dims the page from a backdrop with a hole around the popover\'s 
 test('a popover drags between its snap points; settled off screen, an auto one asks to close and a manual one stays', () => {
   reset();
   const seen = [];
-  const sheet = mode => () => h('page', {}, h('popover', { id: 's', mode, open: true, onToggle: open => seen.push(open), drag: 'y', dragSnapPoints: [0, '50%', '100%'],
+  const sheet = mode => () => h('page', {}, h('popover', { id: 's', mode, open: true, onOpenChange: open => seen.push(open), drag: 'y', dragSnapPoints: [0, '50%', '100%'],
     onSnapChange: index => seen.push(index), snapIndex: 0, 'aria-label': 'Places', 'data-testid': 's' }));
   const hidden = JSON.stringify({ phase: 'settle', index: 2, velocity: 0, hidden: true });
   const manual = render(sheet('manual'));

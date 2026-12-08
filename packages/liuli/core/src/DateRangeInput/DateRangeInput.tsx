@@ -1,4 +1,4 @@
-import { cx, useElement, useId, useLocal, useRef, useView, type DisabledDays, type Local } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, useRef, useView, type DisabledDays, type Local, type ElementHandle } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Calendar, type CalendarDate, type CalendarRange, type CalendarWeekday } from '../Calendar/Calendar';
 import { shiftMonth, toDate } from '../Calendar/dates';
@@ -34,6 +34,8 @@ export interface DateRangePreset {
 }
 
 export type DateRangeInputProps = FieldOwnProps & DateRangeInputBinding & {
+  /** A `useElement()` handle on the button that opens the calendar: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** Turns a day into the text the field shows. By default the short month and day in the page's language, "Nov 18", with the year when it is not this one. */
   format?: (date: CalendarDate) => string;
   /** The day marked as today. By default the page's day, in its time zone. */
@@ -54,7 +56,7 @@ export type DateRangeInputProps = FieldOwnProps & DateRangeInputBinding & {
   maxRangeSpan?: number;
   /** The calendar's first day of the week, as Calendar's `firstWeekday`: 1 is Monday to 7 is Sunday. @default the user's first weekday */
   firstWeekday?: CalendarWeekday;
-  /** Shows a close button in the calendar's sheet; without it the sheet closes by a tap outside, a drag or Back. @default true */
+  /** Shows a close button in the calendar's sheet; without it the sheet closes by a tap outside, a drag or Back. @default false */
   hasCloseButton?: boolean;
   /** Spans offered by name over the calendar; one pressed fills the field and closes it. The one the field holds shows pressed. @default [] */
   presets?: readonly DateRangePreset[];
@@ -76,7 +78,7 @@ function shortDay(date: CalendarDate, today: CalendarDate, language: string): st
 export function DateRangeInput(props: DateRangeInputProps) {
   const {
     label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
-    format: givenFormat, today: givenToday, placeholder, hasClear = false, clearLabel, min, max, disabledDays, minRangeSpan, maxRangeSpan, firstWeekday, hasCloseButton = true, closeLabel = liuliText('@liuli.close'), presets = [], className, 'data-testid': testId,
+    format: givenFormat, today: givenToday, placeholder, hasClear = false, clearLabel, min, max, disabledDays, minRangeSpan, maxRangeSpan, firstWeekday, hasCloseButton = false, closeLabel = liuliText('@liuli.close'), presets = [], className, 'data-testid': testId,
   } = props;
   const range = props.bind ? props.bind.value : props.value;
   const onRangeChange = (next: CalendarRange) => props.bind ? props.bind.set(next) : props.onChange(next);
@@ -176,7 +178,8 @@ export function DateRangeInput(props: DateRangeInputProps) {
     </>
   );
   const dock = useClearDock(16);
-  const field = useElement();
+  const own = useElement();
+  const field = props.ref ?? own;
   const trigger = (control: FieldControl, clearable: boolean) => (
     <button
       popoverTarget={isSheet ? undefined : panelId}
@@ -224,7 +227,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
           {isSheet ? (
             <dialog
               open={open.value}
-              onClose={() => open.set(false)}
+              onOpenChange={() => open.set(false)}
               closedBy="any"
               aria-label={label}
               data-testid={testId && `${testId}-panel`}
@@ -243,7 +246,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
             </dialog>
           ) : (
             // A dialog popover takes focus on opening, so the calendar is reached from the keyboard.
-            <popover id={panelId} role="dialog" aria-label={label} open={open.value} onToggle={open.set} data-testid={testId && `${testId}-panel`} className={cx(r.popover.base, isPair ? r.popover.pair : r.popover.single)}>
+            <popover id={panelId} role="dialog" aria-label={label} open={open.value} onOpenChange={open.set} data-testid={testId && `${testId}-panel`} className={cx(r.popover.base, isPair ? r.popover.pair : r.popover.single)}>
               {calendar}
             </popover>
           )}

@@ -12,6 +12,7 @@ export function Guests() {
       bind={guests}
       min={1}
       max={12}
+      decimals={0}
       decrementLabel="Fewer guests"
       incrementLabel="More guests"
       data-testid="guests"
@@ -36,6 +37,7 @@ export function Price() {
       bind={price}
       min={0}
       step={0.01}
+      decimals={2}
       prefix="$"
       placeholder="0.00"
       hasSteppers={false}
@@ -58,6 +60,7 @@ export function Budget() {
       bind={amount}
       min={0}
       step={0.01}
+      decimals={2}
       prefix="$"
       format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
       hasSteppers={false}

@@ -188,8 +188,8 @@ In render the members throw `VIEW_RENDER`. A call after the element left the pag
 builds log it). A handle attaches to one element (`VIEW_REF` on a second) of its kind: a `useCanvas()`
 handle (which also has `focus`, `reveal` and `box`) goes only on a `<canvas>`, and a `<canvas>` takes
 only that; the wrong one is a type error, and refused at run time with `VIEW_REF` (`VIEW_CANVAS` on a
-`<canvas>`). When the size should re-render the page, use `useBox()` with
-`box={box}` ([Layout](layout.md#reading-a-laid-out-size)).
+`<canvas>`). When the size should re-render the page, read a `useElement()` handle's `box` in
+render ([Layout](layout.md#reading-a-laid-out-size)).
 
 ## `useTimer()` and `useEvery`
 
@@ -222,7 +222,7 @@ export function render() {
       <button onClick={() => copied.after(1500)} className="rounded-lg bg-surface-sunken px-4 py-2 text-text">
         {copied.running ? 'Copied' : 'Copy link'}
       </button>
-      <input bind={draft} aria-label="Search" onInput={() => settle.after(300, () => query.set(draft.value))} className="px-3 py-2 rounded-lg border" />
+      <input bind={draft} aria-label="Search" onChange={() => settle.after(300, () => query.set(draft.value))} className="px-3 py-2 rounded-lg border" />
       <text>Results for {query.value} · slide {slide.value + 1}</text>
     </page>
   );
@@ -397,7 +397,7 @@ export function render() {
     <page className="p-4 gap-3">
       <textarea bind={draft} aria-label="Draft" />
       <button onClick={() => saved.set(draft.value)} className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent-solid">Save</button>
-      <dialog open={guard.leaving !== null} onClose={() => guard.answer(false)} aria-label="Discard changes?" className="gap-2 p-4 rounded-xl bg-surface-overlay">
+      <dialog open={guard.leaving !== null} onOpenChange={() => guard.answer(false)} aria-label="Discard changes?" className="gap-2 p-4 rounded-xl bg-surface-overlay">
         <text>Discard your changes?</text>
         <view className="flex-row gap-2">
           <button onClick={() => guard.answer(false)} className="rounded-lg bg-surface-sunken px-4 py-2 text-text">Keep editing</button>

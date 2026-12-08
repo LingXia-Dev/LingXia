@@ -1,4 +1,4 @@
-import { cx, reveal, useId, useLocal, type Child, type Local } from '@lingxia/view';
+import { cx, reveal, useId, useLocal, useRef, type Child, type Local } from '@lingxia/view';
 import type { IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';
 import { navListRecipe as r } from './NavList.recipe';
@@ -45,7 +45,11 @@ export type NavListProps = NavListBinding & {
   label: string;
   /** The rows, in sections. */
   sections: readonly NavListSection[];
-  /** Sections open at first, by id; leave it out to open every section. After that each remembers its own state. */
+  /** The ids of the open sections, to hold them outside; pass `onOpenSectionsChange` with it. */
+  openSections?: readonly string[];
+  /** Runs with the open sections' ids after a heading is pressed; a section opened for the current row is among them. */
+  onOpenSectionsChange?: (ids: readonly string[]) => void;
+  /** Sections open at first, by id, when `openSections` is not given. @default every section */
   defaultOpenSections?: readonly string[];
   /**
    * A rail: each row is its icon alone, named by its label, which shows beside it on hover and keyboard
@@ -67,16 +71,30 @@ export type NavListProps = NavListBinding & {
  * End go to the ends; a section heading opens and closes its rows, and the current row sits on an
  * accent wash.
  */
-export function NavList({ label, sections, bind, value: own, onChange: ownChange, defaultOpenSections, isRail = false, header, footer, className, 'data-testid': testId, ...attributes }: NavListProps) {
+export function NavList({ label, sections, bind, value: own, onChange: ownChange, openSections, onOpenSectionsChange, defaultOpenSections, isRail = false, header, footer, className, 'data-testid': testId, ...attributes }: NavListProps) {
   const value = bind ? bind.value : own;
   const onChange = (next: string) => bind ? bind.set(next) : ownChange?.(next);
   const closed = useLocal<readonly string[]>(defaultOpenSections === undefined ? [] : sections.filter(section => !defaultOpenSections.includes(section.id)).map(section => section.id));
   const baseId = useId();
   const rowId = (row: string) => `${baseId}-${row}`;
+  const isHeldOpen = (section: NavListSection) => openSections ? openSections.includes(section.id) : !closed.value.includes(section.id);
+  // A current row that moves into a closed section opens it, so the row is never hidden; the person can close it again.
+  const seen = useRef({ value, opened: new Set<string>() });
+  if (value !== seen.current.value) {
+    seen.current.value = value;
+    const holder = sections.find(section => section.title !== undefined && section.items.some(item => item.value === value));
+    if (holder && !isHeldOpen(holder)) seen.current.opened.add(holder.id);
+  }
   // A rail has no headings to open a section with, so every section shows.
-  const isOpenSection = (section: NavListSection) => isRail || section.title === undefined || !closed.value.includes(section.id);
+  const isOpenSection = (section: NavListSection) => isRail || section.title === undefined || seen.current.opened.has(section.id) || isHeldOpen(section);
   const isShown = value !== null && sections.some(section => isOpenSection(section) && section.items.some(item => item.value === value));
-  const toggle = (id: string) => closed.set(closed.value.includes(id) ? closed.value.filter(each => each !== id) : [...closed.value, id]);
+  const toggle = (id: string) => {
+    const titled = sections.filter(section => section.title !== undefined);
+    const next = titled.filter(section => (section.id === id) !== isOpenSection(section)).map(section => section.id);
+    seen.current.opened = new Set();
+    if (!openSections) closed.set(titled.filter(section => !next.includes(section.id)).map(section => section.id));
+    onOpenSectionsChange?.(next);
+  };
   const hasSlots = header !== undefined || footer !== undefined;
   const tree = (
     <view role="tree" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, isRail && r.root.rail, !hasSlots && className)}>

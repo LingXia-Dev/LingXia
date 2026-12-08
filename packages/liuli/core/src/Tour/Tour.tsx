@@ -89,7 +89,10 @@ export function Tour({ steps, bind, value: own, onChange: ownChange, onFinish, n
       anchor={current?.target ?? steps[0]?.target}
       spotlight={hasSpotlight ? spotlightPadding : undefined}
       open={current !== undefined}
-      onToggle={isOpen => { if (!isOpen) passOver(); }}
+      onOpenChange={isOpen => { if (!isOpen) passOver(); }}
+      // Escape, back or a screen reader's dismiss ends the tour, as Skip does.
+      closedBy="closerequest"
+      onCloseRequest={event => { event.preventDefault(); go(null); }}
       // A dialog popover moves keyboard focus into the callout as it opens, so its buttons are reachable.
       role="dialog"
       aria-label={current === undefined ? undefined : `${current.targetLabel}: ${current.title}`}

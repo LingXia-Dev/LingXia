@@ -1,4 +1,4 @@
-import { childrenToArray, cx, useBox, useLocal, type Child, type Local } from '@lingxia/view';
+import { childrenToArray, cx, elementKey, useElement, useLocal, type Child, type Local } from '@lingxia/view';
 import { IconButton } from '../IconButton/IconButton';
 import { liuliText } from '../i18n/text';
 import { PageControl } from '../PageControl/PageControl';
@@ -26,10 +26,10 @@ export type CarouselBinding =
 export type CarouselProps = CarouselBinding & {
   /** Names the pages for assistive tech: "Photos of the house". */
   label: string;
-  /** The pages, one child each; every page is as wide as the carousel, or `itemWidth`. */
+  /** The pages, one child each; every page is as wide as the carousel, or `itemWidth`. Key the children of a list that changes, so each page keeps its own state. */
   children: Child;
-  /** Each dot's accessible name, written by the app: `(page, count) => \`Photo ${page + 1} of ${count}\``. Defaults to "2 of 5" in the page's language. */
-  pageLabel?: (page: number, count: number) => string;
+  /** Each dot's accessible name, written by the app, from index 0: `(index, count) => \`Photo ${index + 1} of ${count}\``. Defaults to "2 of 5" in the page's language. */
+  itemLabel?: (index: number, count: number) => string;
   /** `over` lays the dots on the bottom edge of the pages, for pictures; `none` leaves paging to the swipe and the buttons. @default 'below' */
   dots?: CarouselDots;
   /** Each item's width in points: a rail of cards, several in view, that stops on each. Without it a page fills the carousel. */
@@ -52,7 +52,7 @@ const railGap = 12;
 
 /** A few pages to swipe through, one at a time, with dots that follow; or a rail of cards. */
 export function Carousel({
-  label, children, bind, value, onChange, pageLabel = (page: number, count: number) => liuliText('@liuli.itemOf', { page: page + 1, count }), dots = 'below', itemWidth, hasButtons = false, hasLoop = false, previousLabel = liuliText('@liuli.previousItem'), nextLabel = liuliText('@liuli.nextItem'), className, 'data-testid': testId, ...attributes
+  label, children, bind, value, onChange, itemLabel = (index: number, count: number) => liuliText('@liuli.itemOf', { page: index + 1, count }), dots = 'below', itemWidth, hasButtons = false, hasLoop = false, previousLabel = liuliText('@liuli.previousItem'), nextLabel = liuliText('@liuli.nextItem'), className, 'data-testid': testId, ...attributes
 }: CarouselProps) {
   const local = useLocal(0);
   const cell = bind ?? local;
@@ -60,10 +60,10 @@ export function Carousel({
   const follow = onChange !== undefined ? { snapIndex: value ?? 0, onSnapChange: onChange } : { snapBind: cell };
   const dotsFollow = onChange !== undefined ? { value: value ?? 0, onChange } : { bind: cell };
   const pages = childrenToArray(children);
-  const box = useBox();
+  const box = useElement();
   const isRail = itemWidth !== undefined;
   // On a rail the last stops share one end; the furthest a page can go is the one that brings the end into view.
-  const room = box.value?.width;
+  const room = box.box?.width;
   const last = isRail && room !== undefined
     ? Math.min(pages.length - 1, Math.max(0, Math.ceil((pages.length * (itemWidth + railGap) - railGap - room) / (itemWidth + railGap))))
     : pages.length - 1;
@@ -92,10 +92,10 @@ export function Carousel({
   return (
     <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
       <view className={r.frame.base}>
-        <scroll box={box} {...follow} className={r.scroll.base}>
+        <scroll ref={box} {...follow} className={r.scroll.base}>
           <view role="list" aria-label={label} className={cx(r.track.base, isRail && r.track.rail)}>
             {pages.map((content, index) => (
-              <view key={`page-${index}`} role="listitem" style={isRail ? { width: itemWidth } : undefined} className={cx(r.page.base, !isRail && r.page.full)}>
+              <view key={elementKey(content) ?? `page-${index}`} role="listitem" style={isRail ? { width: itemWidth } : undefined} className={cx(r.page.base, !isRail && r.page.full)}>
                 {content}
               </view>
             ))}
@@ -107,9 +107,9 @@ export function Carousel({
       {dots !== 'none' && last > 0 && (
         <PageControl
           label={label}
-          pageCount={last + 1}
+          count={last + 1}
           {...dotsFollow}
-          pageLabel={index => pageLabel(index, last + 1)}
+          itemLabel={itemLabel}
           tone={dots === 'over' ? 'on-media' : 'accent'}
           className={dots === 'over' ? r.dots.over : undefined}
           data-testid={testId && `${testId}-dots`}

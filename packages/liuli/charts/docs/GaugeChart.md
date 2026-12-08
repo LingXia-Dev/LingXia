@@ -73,11 +73,11 @@ export function Bullets() {
 | `title` | `string` |  | The heading above the plot, and the chart's accessible name unless `label` says more. |
 | `label` | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Defaults to `title`. |
 | `rows` (required) | `readonly Row[]` |  | One row per measure. A gauge draws the first; rings up to four. |
-| `x` (required) | `ChartField<Row>` |  | The field that names each measure. |
-| `y` (required) | `ChartField<Row>` |  | The field of each measure's value. |
-| `maxField` | `ChartField<Row>` |  | The field of each measure's own top of scale; without it, `max`. |
+| `x` (required) | `ChartCategoryField<Row>` |  | The field that names each measure. |
+| `y` (required) | `ChartNumberField<Row>` |  | The field of each measure's value. |
+| `maxField` | `ChartNumberField<Row>` |  | The field of each measure's own top of scale; without it, `max`. |
 | `max` | `number` | `100` | The top of every scale without its own. |
-| `targetField` | `ChartField<Row>` |  | The field of each measure's target, drawn as a tick. |
+| `targetField` | `ChartNumberField<Row>` |  | The field of each measure's target, drawn as a tick. |
 | `ranges` | `readonly number[]` | `[]` | Levels that split the scale into ranges, shaded from faint to firm under the value: "poor", "fair", "good". |
 | `variant` | `GaugeChartVariant` | `'gauge'` |  |
 | `description` | `string` |  |  |

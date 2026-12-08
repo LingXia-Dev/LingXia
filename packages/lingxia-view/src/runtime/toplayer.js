@@ -9,6 +9,7 @@ import { limits } from '../generated/contract.js';
 import { report } from './actions.js';
 import { foldInsets, clearOfFold } from './fold.js';
 import { dropSlice } from './encode.js';
+import { cancelable, refuseBoolean } from './cancelable.js';
 
 /** Marks the panel a <dialog> or popover expands to, so resolution does not expand it again. */
 export const panelMark = Symbol('top-layer panel');
@@ -207,18 +208,35 @@ export function expand(tag, props, children, identity, parent) {
 function common(props, parent, what) {
   if (parent.inControl) throw Error(`VIEW_BUTTON: a ${what} cannot sit inside a pressable control`);
   if (props.open !== undefined && typeof props.open !== 'boolean') throw Error('VIEW_PROP: open must be boolean');
+  if (props.onOpenChange !== undefined && typeof props.onOpenChange !== 'function') throw Error('VIEW_PROP: onOpenChange takes a function');
+  if (props.onCloseRequest !== undefined && typeof props.onCloseRequest !== 'function') throw Error('VIEW_PROP: onCloseRequest takes a function');
+  if (props.bind === undefined) return undefined;
+  const cell = cellOf(props.bind);
+  if (!cell || render.candidate.locals.get(cell.key) !== cell.cell || typeof props.bind.value !== 'boolean' || props.open !== undefined)
+    throw Error(`VIEW_PROP: bind on a ${what} takes a mounted boolean useLocal cell, without open`);
+  return props.bind;
 }
 
 function dialog(props, children, identity, parent) {
-  common(props, parent, '<dialog>');
-  const { open, onClose, closedBy = 'closerequest', ...rest } = props;
-  if (onClose !== undefined && typeof onClose !== 'function') throw Error('VIEW_PROP: onClose');
+  const binding = common(props, parent, '<dialog>');
+  const { open, bind, onOpenChange, onCloseRequest, closedBy = 'closerequest', ...rest } = props;
+  if (open === undefined && binding === undefined) throw Error('VIEW_PROP: a <dialog> takes open or bind; nothing else opens it');
   if (!closers.has(closedBy)) throw Error('VIEW_PROP: closedBy must be "any", "closerequest" or "none"');
+  if (closedBy === 'none' && onCloseRequest !== undefined) throw Error('VIEW_PROP: a <dialog closedBy="none"> takes no close request, so it has no onCloseRequest');
   const opening = !opened.has(identity);
-  if (!open || !admitted(identity)) return null;
+  if (!(binding ? binding.value : open) || !admitted(identity)) return null;
   const bound = rest.drag !== undefined && rest.snapBind !== undefined ? cellOf(rest.snapBind) : undefined;
   if (opening && bound && typeof bound.cell.value === 'number') resting.set(identity, { ...bound, index: bound.cell.value });
-  const close = () => onClose?.(Object.freeze({ timeStamp: Date.now() }));
+  const close = reason => {
+    if (keptOpen(onCloseRequest, reason)) {
+      // A sheet kept open after a drag off screen goes back to where it opened.
+      const kept = reason === 'drag' && resting.get(identity);
+      if (kept && rest.snapBind) rest.snapBind.set(kept.index);
+      return;
+    }
+    binding?.set(false);
+    onOpenChange?.(false);
+  };
   collected().entries.push({ identity, kind: 'dialog', sequence: opened.get(identity), close: closedBy === 'none' ? null : close });
   // Placement and docking read the bars, insets and viewport.
   noteViewportRead();
@@ -229,7 +247,7 @@ function dialog(props, children, identity, parent) {
   const docking = dock(rest, env, rtlOf(parent, env), true);
   return {
     node: layerWith(docking.layer, identity, env,
-      h('button', { key: 'backdrop', 'aria-hidden': true, 'data-testid': testId && `${testId}-backdrop`, onClick: closedBy === 'any' ? close : () => {},
+      h('button', { key: 'backdrop', 'aria-hidden': true, 'data-testid': testId && `${testId}-backdrop`, onClick: closedBy === 'any' ? () => close('backdrop') : () => {},
         ...(rest.drag !== undefined ? { [scrimMark]: true } : {}), [presenceStyle]: backdrop.presence,
         style: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...backdrop.style } }),
       h('dialog', { ...rest, key: 'panel', [panelMark]: true, [backdropOwner]: true, [popoverScope]: parent.popovers ?? [], ...(closedBy === 'none' ? {} : { [dragClose]: close }), style: { ...placement(rest, env), ...rest.style, ...docking.panel } }, ...children)),
@@ -238,15 +256,19 @@ function dialog(props, children, identity, parent) {
 }
 
 function popover(props, children, identity, parent) {
-  common(props, parent, '<popover>');
-  const { mode = 'auto', id, open, onToggle, onCloseRequest, closeAfter, openDelay, closeDelay, autoFocus, anchor: anchorProp, spotlight, ...rest } = props;
+  const binding = common(props, parent, '<popover>');
+  const { mode = 'auto', id, open, bind, onOpenChange, onCloseRequest, closedBy, closeAfter, openDelay, closeDelay, autoFocus, anchor: anchorProp, spotlight, ...rest } = props;
   const kind = mode === 'auto' || mode === 'manual' || mode === 'hint' ? mode : null;
   if (!kind) throw Error('VIEW_PROP: popover mode is "auto", "manual" or "hint"');
-  if (kind === 'manual' && onCloseRequest !== undefined)
-    throw Error('VIEW_PROP: onCloseRequest belongs on a popover that is not manual; nothing but your code closes a manual one');
+  // A manual popover takes close requests only when it opts in; a toast never does.
+  if (closedBy !== undefined && (kind !== 'manual' || (closedBy !== 'closerequest' && closedBy !== 'none')))
+    throw Error('VIEW_PROP: closedBy on a popover is "closerequest" or "none", on mode="manual"; an auto popover always takes close requests');
+  if (closedBy === 'closerequest' && closeAfter !== undefined)
+    throw Error('VIEW_PROP: a toast (closeAfter) never takes Escape or back; drop closedBy="closerequest"');
+  const requests = kind !== 'manual' || closedBy === 'closerequest';
+  if (!requests && onCloseRequest !== undefined)
+    throw Error('VIEW_PROP: onCloseRequest belongs on a popover that takes close requests; a manual one opts in with closedBy="closerequest"');
   if (typeof id !== 'string' || !id.length || id.length > 256) throw Error('VIEW_ID: a popover needs an id of 1..256 characters');
-  if (onToggle !== undefined && typeof onToggle !== 'function') throw Error('VIEW_PROP: onToggle');
-  if (onCloseRequest !== undefined && typeof onCloseRequest !== 'function') throw Error('VIEW_PROP: onCloseRequest takes a function');
   if (anchorProp !== undefined && (typeof anchorProp !== 'string' || !anchorProp.length || anchorProp.length > 256 || /\s/.test(anchorProp)))
     throw Error('VIEW_ID: anchor names an element id');
   // `editor:caret` or `editor:selection`: the core places it against that part of the editor, each frame.
@@ -266,13 +288,13 @@ function popover(props, children, identity, parent) {
   if (rest.drag !== undefined && kind === 'hint') throw Error('VIEW_PROP: a hint closes as the pointer leaves; drag belongs on a popover of mode "auto" or "manual"');
   const top = collected();
   if (top.popovers.has(id)) throw Error(`VIEW_ID: two popovers have the id "${id}"`);
-  const controlled = open !== undefined;
-  const shown = controlled ? open : uncontrolled.has(id);
+  const controlled = open !== undefined || binding !== undefined;
+  const shown = binding ? binding.value : controlled ? open : uncontrolled.has(id);
   const scope = parent.popovers ?? [];
   // A closed hint has no node, so its triggers carry its delays to the core.
   const delay = openDelay !== undefined || closeDelay !== undefined
     ? { ...(openDelay !== undefined ? { open: openDelay } : {}), ...(closeDelay !== undefined ? { close: closeDelay } : {}) } : undefined;
-  const entry = { kind, controlled, onToggle, open: false, ancestors: scope, anchorId, ...(delay ? { delay } : {}), ...(rest.role === 'menu' ? { menu: true } : {}) };
+  const entry = { kind, controlled, binding, onOpenChange, open: false, ancestors: scope, anchorId, ...(delay ? { delay } : {}), ...(rest.role === 'menu' ? { menu: true } : {}) };
   top.popovers.set(id, entry);
   if (!shown || !admitted(identity)) { anchors.delete(id); submenus.delete(id); return null; }
   entry.open = true;
@@ -281,7 +303,7 @@ function popover(props, children, identity, parent) {
   if (!anchors.has(id)) anchors.set(id, invoker?.id === id ? invoker.identity : null);
   const anchor = anchorId ?? anchors.get(id);
   if (spotlight !== undefined && !anchor) throw Error('VIEW_PROP: spotlight cuts its hole around the popover\'s anchor; give it anchor="<id>" or open it from a popoverTarget');
-  const closeRequest = kind === 'manual' ? null : () => { if (onCloseRequest?.(Object.freeze({ timeStamp: Date.now() })) !== false) toggle(id, false); };
+  const closeRequest = !requests ? null : reason => { if (!keptOpen(onCloseRequest, reason)) toggle(id, false); };
   top.entries.push({ identity, kind, sequence: opened.get(identity), close: closeRequest });
   noteViewportRead();
   noteEnv('*');
@@ -297,7 +319,7 @@ function popover(props, children, identity, parent) {
   const style = anchor ? { ...rest.style, position: 'absolute', top: 0, left: 0 } : { ...placement(rest, env), ...rest.style, ...docking.panel };
   const testId = props['data-testid'];
   const node = layerWith(docking.layer, identity, env,
-    caught && h('button', { key: 'backdrop', 'aria-hidden': true, 'data-testid': testId && `${testId}-backdrop`, onClick: lit ? () => toggle(id, false) : () => {},
+    caught && h('button', { key: 'backdrop', 'aria-hidden': true, 'data-testid': testId && `${testId}-backdrop`, onClick: lit ? () => closeRequest('outside') : () => {},
       ...(backdrop ? { [presenceStyle]: backdrop.presence } : {}),
       ...(spotlight !== undefined ? { [spotlightMark]: spotlight } : {}),
       ...(rest.drag !== undefined ? { [scrimMark]: true } : {}),
@@ -307,7 +329,7 @@ function popover(props, children, identity, parent) {
     node,
     finish: result => {
       // A manual popover is in the top layer but takes no close request; a hint takes Escape.
-      result.wire.push(['topLayer', kind === 'manual' ? 2 : 1]);
+      result.wire.push(['topLayer', requests ? 1 : 2]);
       // The core closes a hint on a press elsewhere; it has no backdrop to take that press.
       if (kind === 'hint') result.wire.push(['hint', 1]);
       // The host counts it down.
@@ -320,6 +342,16 @@ function popover(props, children, identity, parent) {
 }
 
 const anchorName = id => `--lx-popover-${id}`;
+
+/** Asks `onCloseRequest` about a close request; true when it called `preventDefault()`. */
+function keptOpen(onCloseRequest, reason) {
+  if (!onCloseRequest) return false;
+  const request = cancelable({ reason, timeStamp: Date.now() }, 'onCloseRequest');
+  const result = onCloseRequest(request.event);
+  request.state.open = false;
+  refuseBoolean(result, 'onCloseRequest', 'keep it open');
+  return request.state.prevented;
+}
 
 /** Open or close popover `id` as its invoker or a light dismiss asks; outside render. */
 export function toggle(id, next, from) {
@@ -342,10 +374,16 @@ export function toggle(id, next, from) {
     for (const [child, parent] of [...submenus]) if (parent === id) toggle(child, false);
     submenus.delete(id);
   }
-  entry.open = next;
-  if (!entry.controlled) { if (next) uncontrolled.add(id); else uncontrolled.delete(id); page.invalidated = true; }
-  entry.onToggle?.(next);
+  settle(id, entry, next);
   return true;
+}
+
+// Popover `id` opened or closed on its own: its local or its own state takes it, then `onOpenChange` hears it.
+function settle(id, entry, next) {
+  entry.open = next;
+  if (entry.binding) entry.binding.set(next);
+  else if (!entry.controlled) { if (next) uncontrolled.add(id); else uncontrolled.delete(id); page.invalidated = true; }
+  entry.onOpenChange?.(next);
 }
 
 // Menu `id` and the menus it was opened from, innermost first.
@@ -366,7 +404,7 @@ export function closeAfterExpired(id) {
 export function closePassing() {
   const top = page.committed?.topLayer;
   let changed = false;
-  // Innermost first, so a nested popover's onToggle runs before its parent's.
+  // Innermost first, so a nested popover's onOpenChange runs before its parent's.
   for (const [id, state] of [...(top?.popovers ?? [])].reverse())
     if (state.open && state.kind !== 'manual') changed = toggle(id, false) || changed;
   return changed;
@@ -384,10 +422,8 @@ export function closeOrphans(ids) {
   for (const id of Array.isArray(ids) ? ids : []) {
     const entry = top?.popovers.get(id);
     if (!entry?.open) continue;
-    entry.open = false;
     submenus.delete(id);
-    if (!entry.controlled) { uncontrolled.delete(id); page.invalidated = true; }
-    entry.onToggle?.(false);
+    settle(id, entry, false);
   }
 }
 
@@ -518,11 +554,11 @@ function wireInvokers(top, tree) {
 }
 
 /** Escape, Android back and the screen reader's dismiss close the topmost closable overlay. */
-export function closeTopmost() {
-  // Manual popovers take no close request; a dialog that refuses one shields those below it.
-  const entries = (page.committed?.topLayer?.entries ?? []).filter(entry => entry.kind !== 'manual');
+export function closeTopmost(reason = 'escape') {
+  // A manual popover that did not opt in takes no close request; a dialog that refuses one shields those below it.
+  const entries = (page.committed?.topLayer?.entries ?? []).filter(entry => entry.kind !== 'manual' || entry.close);
   const top = [...entries].sort((a, b) => b.sequence - a.sequence)[0];
   if (!top?.close) return false;
-  top.close();
+  top.close(reason);
   return true;
 }

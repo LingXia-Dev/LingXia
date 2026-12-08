@@ -77,11 +77,11 @@ test('hint: the label shows on hover and focus by default; hasTooltip={false} tu
   `);
   assert.ok(screen.getByTestId('undo').props.interestFor);
   assert.equal(screen.getByTestId('redo').props.interestFor, undefined);
-  assert.deepEqual([screen.getByTestId('settings').tag, Boolean(screen.getByTestId('settings').props.interestFor)], ['link-box', true], 'a link has its hint too');
+  assert.deepEqual([screen.getByTestId('settings').tag, screen.getByTestId('settings').props.link, Boolean(screen.getByTestId('settings').props.interestFor)], ['button', 1, true], 'a link has its hint too');
   // The open Tooltip's wiring reaches the button: no hint of its own sits between them.
   assert.ok(screen.getByTestId('share').props.ariaDescribedBy);
   assert.equal(screen.queryAll(node => node.props.hint === 1).length, 1);
-  assert.equal(screen.queryAll(node => node.tag === 'button').length, 3, 'no wrapper buttons');
+  assert.equal(screen.queryAll(node => node.tag === 'button' && !node.props.link).length, 3, 'no wrapper buttons');
 });
 
 test('hint: as a Menu trigger, the one button carries the menu\'s id and test id, opens it, and shows its hint', async () => {

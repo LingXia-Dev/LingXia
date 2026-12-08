@@ -190,14 +190,15 @@ fn composed_buttons_validate_names_and_descendants_on_the_wire() {
 }
 
 #[test]
-fn a_block_link_holds_controls_but_never_another_block_link() {
-    let card = |inner: u64| {
+fn a_link_button_holds_controls_but_never_another_link_button() {
+    let card = |inner_link: u64| {
         json!([
-            16, -1, "", "card", "", 1, 8, 1, inner, 0, "", "inner", "Like", 1, 8, 2
+            3, -1, "", "card", "", 2, 293, 1, 8, 1, 3, 0, "", "inner", "Like", 2, 293, inner_link,
+            8, 2
         ])
     };
-    assert_eq!(decode_strict(card(3).as_array().unwrap()).unwrap().len(), 2);
-    let nested = card(16);
+    assert_eq!(decode_strict(card(0).as_array().unwrap()).unwrap().len(), 2);
+    let nested = card(1);
     let error = decode_strict(nested.as_array().unwrap()).unwrap_err();
     assert!(error.contains("VIEW_LINK"), "{error}");
 }

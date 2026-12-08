@@ -215,6 +215,7 @@ export function Delivery() {
 | `step` | `number` | `60` | With `hasTime`, seconds between the times offered: 900 offers every quarter hour. |
 | `dateLabel` | `string` |  | With `hasTime`, the date part's accessible name: "Start date". Defaults to "Date" in the page's language. |
 | `timeLabel` | `string` |  | With `hasTime`, the time part's accessible name: "Start time". Defaults to "Time" in the page's language. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the date field (with `hasTime`, its date part): to focus it from code, as a Popover's `initialFocus`. |
 | `min` | `string` |  | The earliest day offered, `YYYY-MM-DD`, greyed before it in the picker; with `hasTime`, `YYYY-MM-DDTHH:mm`, whose time holds on that day. |
 | `disabledDays` | `DisabledDays` |  | Days the picker greys and will not choose: `weekdays` 1 = Monday … 7 = Sunday, and `dates` as `YYYY-MM-DD`; with `hasTime`, on the day part. |
 | `max` | `string` |  | The latest day offered, `YYYY-MM-DD`; with `hasTime`, `YYYY-MM-DDTHH:mm`. |

@@ -1,15 +1,4 @@
-import {
-  SizeClassScope,
-  createContext,
-  cx,
-  useBackHandler,
-  useBox,
-  useContext,
-  useLocal,
-  useView,
-  type Child,
-  type Local,
-} from '@lingxia/view';
+import { SizeClassScope, createContext, cx, useBackHandler, useElement, useContext, useLocal, useView, type Child, type Local } from '@lingxia/view';
 import { Button } from '../Button/Button';
 import { usePaneResize } from '../internal/paneResize';
 import { IconButton } from '../IconButton/IconButton';
@@ -230,14 +219,14 @@ export function ListDetail(props: ListDetailProps) {
   const { hinge, width: pageWidth } = contentHinge(env);
   const verticalHinge = !isCompact && !isCollapsed && hinge?.orientation === 'vertical' ? hinge : null;
   const hingeGapWidth = verticalHinge ? Math.max(0, verticalHinge.width) : 0;
-  const root = useBox();
+  const root = useElement();
   const line = (state: 'rest' | 'hover' | 'held') => cx(r.handleLine.base, r.handleLine.state[state]);
   const resize = usePaneResize({
     isEnabled: isResizable && !isCompact && !isCollapsed && !verticalHinge,
     width: paneWidth,
     min: minPaneWidth,
     max: maxPaneWidth,
-    total: root.value?.width,
+    total: root.box?.width,
     side: 'start',
     label: listLabel,
     classes: { handle: r.handle.base, line: { rest: line('rest'), hover: line('hover'), held: line('held') } },
@@ -253,7 +242,7 @@ export function ListDetail(props: ListDetailProps) {
     <ListDetailContext.Provider
       value={{ isCompact, selected, clearSelection, canGoBack, wentBack: wentBack.value, listLabel, paneWidth: resolvedListWidth, handle: resize.handle, hingeGapWidth, contentWidth, isCollapsible, isCollapsed, toggleList: () => listCollapsed.set(!listCollapsed.value), testId }}
     >
-      <view box={root} data-testid={testId} {...dataOf(rest)} className={cx(r.root.base, isCompact ? r.root.compact : r.root.regular, className)}>
+      <view ref={root} data-testid={testId} {...dataOf(rest)} className={cx(r.root.base, isCompact ? r.root.compact : r.root.regular, className)}>
         {children}
       </view>
     </ListDetailContext.Provider>

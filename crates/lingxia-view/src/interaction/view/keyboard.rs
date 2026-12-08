@@ -388,12 +388,12 @@ impl ViewInteraction {
     }
 
     /// A close request reaches the View while the frame shows a box that takes one.
-    pub fn close_request(&mut self) -> Option<Vec<Effect>> {
+    pub fn close_request(&mut self, reason: &'static str) -> Option<Vec<Effect>> {
         let frame = self.frame.as_ref()?;
         if !frame.nodes.iter().any(|node| node.close_request) {
             return None;
         }
-        self.dispatches.push(super::Dispatch::Escape);
+        self.dispatches.push(super::Dispatch::Escape { reason });
         Some(vec![Effect::Dispatch])
     }
 
@@ -516,7 +516,7 @@ impl ViewInteraction {
             return (true, effects);
         }
         if key == Key::Escape
-            && let Some(effects) = self.close_request()
+            && let Some(effects) = self.close_request("escape")
         {
             return (true, effects);
         }
@@ -621,7 +621,9 @@ impl ViewInteraction {
                     .keyboard_origin()
                     .and_then(|index| frame.node(index))
                     .is_some_and(|node| {
-                        matches!(node.tag, "link" | "link-box") || node.input.is_some()
+                        // A link's role, not its `to`: a menu item that navigates still presses.
+                        (node.link && node.role.as_deref() != Some("menuitem"))
+                            || node.input.is_some()
                     }) =>
             {
                 return (false, Vec::new());
@@ -671,7 +673,8 @@ impl ViewInteraction {
             // platform may use it too.
             let open =
                 !self.dialogs.is_empty() || frame.nodes.iter().any(|node| node.close_request);
-            self.dispatches.push(super::Dispatch::Escape);
+            self.dispatches
+                .push(super::Dispatch::Escape { reason: "escape" });
             return (open, vec![Effect::Dispatch]);
         }
         // A tap focuses an editor without moving keyboard focus; keys start from it, or Tab
@@ -766,7 +769,8 @@ impl ViewInteraction {
                 return (true, self.activate(index, None, false));
             }
             if !forward && self.in_submenu(&frame, index) {
-                self.dispatches.push(super::Dispatch::Escape);
+                self.dispatches
+                    .push(super::Dispatch::Escape { reason: "escape" });
                 return (true, vec![Effect::Dispatch]);
             }
         }

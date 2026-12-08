@@ -1,5 +1,5 @@
 import { cx, useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
-import { Chart, ChartLegend, ChartReadout, type ChartField, type ChartLegendPosition, type ChartRecord, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartLegend, ChartReadout, type ChartCategoryField, type ChartNumberField, type ChartLegendPosition, type ChartRecord, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, keysOf, numberOf, numberIn, roleOf, seriesFacts, seriesOf, textOf, type ChartNaming } from '../internal/data';
 import { box, niceTicks } from '../internal/geometry';
 import { remember } from '../internal/memo';
@@ -11,11 +11,11 @@ export type RadarChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNami
   /** The rows, one per spoke, laid clockwise from the top: three to twelve read well. */
   rows: readonly Row[];
   /** The field that names each spoke: "skill". Keep the names short; they sit round the web. */
-  x: ChartField<Row>;
+  x: ChartCategoryField<Row>;
   /** The field that holds each spoke's number, or up to four series drawn as shapes over each other. */
-  y: ChartField<Row> | readonly ChartSeries<Row>[];
+  y: ChartNumberField<Row> | readonly ChartSeries<Row>[];
   /** The field that identifies a row in `value`. By default `x`. */
-  keyField?: ChartField<Row>;
+  keyField?: ChartCategoryField<Row>;
   description?: string;
   /** Turns a number into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). */
   formatValue?: (value: number) => string;

@@ -163,7 +163,9 @@ export function Rail() {
 | `onChange` | `((value: string) => void)` |  | Runs with the value of a row chosen by a tap, a click or Enter. |
 | `label` (required) | `string` |  | Names the list for assistive tech: "Mailboxes", "Components". |
 | `sections` (required) | `readonly NavListSection[]` |  | The rows, in sections. |
-| `defaultOpenSections` | `readonly string[]` |  | Sections open at first, by id; leave it out to open every section. After that each remembers its own state. |
+| `openSections` | `readonly string[]` |  | The ids of the open sections, to hold them outside; pass `onOpenSectionsChange` with it. |
+| `onOpenSectionsChange` | `((ids: readonly string[]) => void)` |  | Runs with the open sections' ids after a heading is pressed; a section opened for the current row is among them. |
+| `defaultOpenSections` | `readonly string[]` | `every section` | Sections open at first, by id, when `openSections` is not given. |
 | `isRail` | `boolean` | `false` | A rail: each row is its icon alone, named by its label, which shows beside it on hover and keyboard focus; a count sits on the icon and section headings become hairlines, every section open. |
 | `header` | `Child` |  | Above the rows, staying put while they scroll: a workspace switcher, a search. |
 | `footer` | `Child` |  | Under the rows, staying put while they scroll: the signed-in person, settings. |

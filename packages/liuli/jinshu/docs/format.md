@@ -297,10 +297,9 @@ line.
 
 | Document | Markdown |
 | --- | --- |
-| `title` | A leading `# Title` line, when it is plain text |
 | `meta` | Only `meta.frontMatter`: the file's leading `---` block, kept verbatim |
 
-Not in Markdown: `id`, `lang`.
+Not in Markdown: `id`, `title`, `lang`.
 
 ## Markup
 

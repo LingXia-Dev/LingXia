@@ -132,6 +132,7 @@ export function Grouped() {
 | `bind` | `Local<V \| null>` |  | A View-local cell the select reads and writes; use it or `value` with `onChange`. |
 | `value` | `V \| null` |  | The chosen option's value; `null` shows the placeholder. |
 | `onChange` | `((value: V \| null) => void)` |  | Runs with the chosen option's value, or `null` when cleared. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the select: to focus it from code, as a Popover's `initialFocus`. |
 | `items` (required) | `readonly SelectOption<V>[]` |  | The choices, in order; the platform shows them as a list or a menu. Their values are `V`: the union `bind` holds, or that `onChange` names, else any string. |
 | `placeholder` | `string` |  | Shown in the box while nothing is chosen. |
 | `hasClear` | `boolean` | `false` | Show a clear button before the chevron when a choice is selected. |

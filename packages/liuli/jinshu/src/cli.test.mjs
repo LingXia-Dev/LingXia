@@ -97,7 +97,9 @@ describe('jinshu outline', () => {
 
   it('--json', async () => {
     const res = await jinshu(['outline', corpus('valid/cjk.md'), '--json']);
-    assert.deepEqual(JSON.parse(res.out).headings.map(h => [h.level, h.label]), [[1, '第一章']]);
+    const out = JSON.parse(res.out);
+    assert.equal(out.title, '锦书', 'a Markdown file is named by its leading heading');
+    assert.deepEqual(out.headings.map(h => [h.level, h.label]), [[1, '锦书'], [1, '第一章']]);
   });
 });
 
@@ -132,7 +134,7 @@ describe('jinshu diff', () => {
     const a = readFileSync(corpus('valid/prose.md'), 'utf8');
     const res = await jinshu(['diff', corpus('valid/prose.md'), tmp('b.md', a.replace('Back to the top', 'Back to start'))]);
     assert.equal(res.code, 1);
-    assert.match(res.out, /0 added, 0 removed, 1 modified, 0 moved, 4 unchanged/);
+    assert.match(res.out, /0 added, 0 removed, 1 modified, 0 moved, 5 unchanged/, 'the leading heading is a block too');
   });
 });
 
@@ -229,5 +231,22 @@ describe('jinshu bin', () => {
     const res = spawned(['apply', corpus('valid/prose.json'), '-'], JSON.stringify([{ op: 'edit', id: 'p-def', find: 'describes', replace: 'tells' }]));
     assert.equal(res.code, 0, res.err);
     assert.equal(JSON.parse(res.out).blocks[1].runs[0].text, 'A limit tells where ');
+  });
+});
+
+describe('jinshu convert', () => {
+  it('keeps a leading heading a heading, unless --title leading-heading promotes it into JSON', async () => {
+    const md = tmp('titled.md', '# Field notes\n\nBody.\n');
+    const plain = await jinshu(['convert', md, '-o', '-']);
+    assert.equal(plain.code, 0);
+    const kept = JSON.parse(plain.out);
+    assert.deepEqual([kept.title, kept.blocks[0].type], [undefined, 'heading']);
+    const promoted = await jinshu(['convert', md, '-o', '-', '--title', 'leading-heading']);
+    assert.equal(promoted.code, 0);
+    const doc = JSON.parse(promoted.out);
+    assert.deepEqual([doc.title, doc.blocks.map(b => b.type)], ['Field notes', ['paragraph']]);
+    const outline = await jinshu(['outline', md]);
+    assert.match(outline.out, /^Field notes\n/, 'outline names the file by its heading');
+    assert.equal((await jinshu(['convert', md, '-o', tmp('again.md'), '--title', 'leading-heading'])).code, 2);
   });
 });

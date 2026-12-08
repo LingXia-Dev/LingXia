@@ -19,6 +19,8 @@ export declare function Fragment(props: { key?: string | number; children?: Chil
 export declare function childrenToArray(children: Child): readonly Exclude<Child, readonly Child[] | boolean | null | undefined>[];
 /** What `child` is: an intrinsic tag name, the component it renders, `Fragment`, or undefined for text, null, booleans and arrays. Compare a component by identity: `elementType(c) === Button`. */
 export declare function elementType(child: Child): string | Component<any> | undefined;
+/** The `key` written on `child`, as a string; undefined for an element without one, text, null, booleans and arrays. Lets a wrapper keep each child's identity: `key={elementKey(child) ?? index}`. */
+export declare function elementKey(child: Child): string | undefined;
 /** A copy of `element` with `props` merged over its own, in the original's place: its key, children and local state stay. `className` is joined, not replaced. A handler (`on*`) the element already has is replaced only when named in `override`; otherwise it throws `VIEW_PROP`. Anything but one element (text, null, an array) throws `VIEW_PROP`. */
 export declare function cloneElement<P = Record<string, unknown>>(
   element: Child,
@@ -28,7 +30,9 @@ export declare function cloneElement<P = Record<string, unknown>>(
 
 /** Props every element accepts; `style` is narrowed per element. */
 /** `dir` sets the inline direction of a subtree; otherwise it follows `env.direction`. Editors also take `"auto"` (first strong character). */
-export interface Props {
+/** `data-*` props, which `data-[state=open]:` class variants read; `false` and nullish leave one out. Lower-case names only. */
+export type DataAttributes = { [key: `data-${Lowercase<string>}`]: string | number | boolean | null | undefined };
+export interface Props extends DataAttributes {
   style?: Style; className?: string; key?: string | number; "data-testid"?: string; dir?: "ltr" | "rtl" | "auto"; children?: Child;
   /** The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so
    * `lingxia check` asks for no catalogue key. Build-time only: the page never receives it. */
@@ -54,7 +58,10 @@ export interface Props {
   "aria-describedby"?: string;
   /** `-1` makes a non-interactive element programmatically focusable without entering the Tab order. */
   tabIndex?: -1;
-  /** A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element. */
+  /**
+   * A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element. One
+   * handle per element; a component forwards its caller's with `ref={props.ref ?? own}`.
+   */
   ref?: ElementHandle;
 }
 export type LeafProps = Omit<Props, "children"> & { children?: never };
@@ -163,9 +170,12 @@ declare const handleKind: unique symbol;
  * nothing (dev builds log it).
  */
 export interface ElementMembers {
-  /** The element's content box as last laid out, or `null` before; reading it never renders. Reported on the elements `onLayout` takes. */
+  /**
+   * The element's content box as last laid out, or `null` before. Read in render it subscribes: the
+   * reader re-renders when the box changes, a frame behind. Read in a handler it is the latest, with no render.
+   */
   readonly box: BoxSize | null;
-  /** Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element. An element the same handler's render brings on, such as an opening panel's control, takes it as it arrives. */
+  /** Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element; a tab list, radio group, toolbar, list box or tree passes it to its current item. An element the same handler's render brings on, such as an opening panel's control, takes it as it arrives. */
   focus(): void;
   /** Scrolls the element into view inside its `<scroll>`s once the render the handler causes is on screen. */
   reveal(options?: { block?: 'nearest' | 'start' }): void;
@@ -184,6 +194,28 @@ export interface Local<T> {
   set(update: (latest: ReadonlyData<T>) => ReadonlyData<LocalData<T>>): void;
 }
 /** A text cell (`useLocal('')`): a `Local` an editor can bind, so it can focus that editor. */
+/**
+ * How a control holds its value: `bind` a local it writes; `value` with `onChange` to control it;
+ * or `defaultValue` to start it and let it keep its own. `onChange` takes the bare value, because the
+ * control writes that value back.
+ */
+export type BindingProps<T> =
+  | { bind: Local<T>; value?: never; defaultValue?: never; onChange?: (value: T) => void }
+  | { bind?: never; value?: T; defaultValue?: never; onChange?: (value: T) => void }
+  | { bind?: never; value?: never; defaultValue: T; onChange?: (value: T) => void };
+/** A two-thumb `<slider>`: `values` (or `bind` a pair) with a label per thumb. */
+export type RangeBindingProps =
+  | { bind?: never; value?: never; defaultValue?: never; values: readonly [number, number]; thumbLabels: readonly [string, string];
+      onChange?: (values: readonly [number, number]) => void; onChangeEnd?: (values: readonly [number, number]) => void }
+  | { bind: Local<readonly [number, number]>; value?: never; defaultValue?: never; values?: never; thumbLabels: readonly [string, string];
+      onChange?: (values: readonly [number, number]) => void; onChangeEnd?: (values: readonly [number, number]) => void };
+/**
+ * Whether an overlay shows: `bind` a boolean local it writes, or `open` with `onOpenChange` to follow
+ * it. A `<dialog>` takes one of the two; a `<popover>` with neither is opened and closed by its invokers.
+ */
+export type OpenProps =
+  | { bind: Local<boolean>; open?: never }
+  | { bind?: never; open: boolean };
 export interface LocalText<T extends string = string> extends Local<T> {
   /** Focus the editor this cell is bound to (`bind`), on the next frame. */
   focus(): void;
@@ -246,7 +278,7 @@ export interface PackageWords {
 /**
  * A component library's word `key` (`@liuli.dialog.close`) in the page's language: the lxapp's own
  * catalogue entry for the key when it has one, else the package's, else the package's source
- * language. During render only.
+ * language. In render or an event handler.
  */
 export declare function packageText(words: PackageWords, key: string, args?: Readonly<Record<string, unknown>>): string;
 /**
@@ -497,9 +529,9 @@ declare global {
 
 /** A request for an element's menu: a long press, a secondary click, or the Menu key. */
 export interface ContextMenuEvent extends TimeStamped {
-  /** The point in page coordinates; the element's centre from the keyboard. */
-  readonly x: number;
-  readonly y: number;
+  /** The point on the page, as the web's `clientX`/`clientY`; the element's centre from the keyboard. */
+  readonly pageX: number;
+  readonly pageY: number;
   readonly pointer: "touch" | "mouse" | "keyboard";
 }
 
@@ -512,15 +544,22 @@ export interface ContextMenuEvent extends TimeStamped {
  * An element hears one pointer at a time; with `multiPointer` it hears every finger on it.
  */
 export interface PointerInputEvent extends TimeStamped {
-  readonly phase: "down" | "move" | "up" | "hold" | "cancel" | "hover" | "leave";
+  /** `increment`/`decrement`: a keyboard or screen-reader step on the element, `pointer` `keyboard`. */
+  readonly phase: "down" | "move" | "up" | "hold" | "cancel" | "hover" | "leave" | "increment" | "decrement";
   /**
    * Which pointer, from its `down` to its `up` or `cancel`: 0 to 9, the lowest number free on the
    * page when it went down. 0 for `hover` and `leave`.
    */
   readonly pointerId: number;
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
-  /** A hovering pen reports `pen`; the mouse reports only while a button is down, or on hover. */
-  readonly pointer: "touch" | "mouse" | "pen";
+  /**
+   * The point on the page, as the web's `clientX`/`clientY` (the page never scrolls; only a `<scroll>`
+   * does). It stays put while the element moves under the pointer, so drag a resize handle by it. 0 on
+   * a keyboard step.
+   */
+  readonly pageX: number; readonly pageY: number;
+  /** A hovering pen reports `pen`; the mouse reports only while a button is down, or on hover. `keyboard` on a step. */
+  readonly pointer: "touch" | "mouse" | "pen" | "keyboard";
   /** Pen only: its pressure in `[0, 1]`. */
   readonly pressure?: number;
   /**
@@ -544,7 +583,7 @@ export interface PointerInputEvent extends TimeStamped {
 }
 /** One position of a coalesced `move`. */
 export interface PointerSample extends TimeStamped {
-  readonly x: number; readonly y: number;
+  readonly x: number; readonly y: number; readonly pageX: number; readonly pageY: number;
   readonly pressure?: number;
 }
 /**
@@ -662,7 +701,24 @@ export interface ScrollEdgeEvent extends TimeStamped { readonly edge: "start" | 
  * or files it could not copy). macOS pastes pictures and files, iOS pictures; elsewhere `files` is
  * empty for now. A picture that comes with text is pasted as the text.
  */
-export interface PasteEvent extends TimeStamped {
+/**
+ * An event whose default the handler may prevent. Call `preventDefault()` while the handler runs,
+ * before any `await`: a later call is too late (dev builds warn). The handler returns nothing.
+ */
+export interface CancelableEvent extends TimeStamped {
+  readonly defaultPrevented: boolean;
+  preventDefault(): void;
+}
+/**
+ * A request to close a dialog or popover; `preventDefault()` keeps it open. `reason`: `escape`
+ * (Escape, or Left out of a submenu), `back` (Android back), `dismiss` (a screen reader's dismiss),
+ * `backdrop` (a dialog's backdrop tapped, with `closedBy="any"`), `outside` (a tap outside an auto
+ * popover), `drag` (a sheet dragged off screen).
+ */
+export interface CloseRequestEvent extends CancelableEvent {
+  readonly reason: "escape" | "back" | "dismiss" | "backdrop" | "outside" | "drag";
+}
+export interface PasteEvent extends CancelableEvent {
   readonly text: string;
   readonly html?: string;
   readonly files: readonly PastedFile[];
@@ -671,9 +727,6 @@ export interface PasteEvent extends TimeStamped {
   readonly selection: { readonly start: number; readonly end: number };
   /** "Paste as plain text" or "Paste and Match Style": no `html`. */
   readonly plain: boolean;
-  readonly defaultPrevented: boolean;
-  /** Called synchronously: nothing is inserted, the handler inserts its own result. */
-  preventDefault(): void;
 }
 /** A pasted or dropped file: an `lx://temp/…` copy (read it with `lx.fs`, upload it by path; copy it into userdata to keep it), its MIME type (`application/octet-stream` when unknown), its original name, and its size in bytes. */
 export interface PastedFile { readonly path: string; readonly type: string; readonly name?: string; readonly size: number }
@@ -685,10 +738,6 @@ export interface DropOverEvent extends TimeStamped { readonly over: boolean }
 export interface VisibleItem { readonly id: string; readonly index?: number; readonly ratio: number; readonly top: number }
 /** The children on screen in order; `current` is the last that reached the top, else the first. */
 export interface VisibleChangeEvent extends TimeStamped { readonly items: readonly VisibleItem[]; readonly current?: string }
-/** The content box of the element that takes this handle as `box`; `null` until its first layout, then one render behind a change. */
-export interface Box { readonly value: BoxSize | null }
-/** Re-renders when the box changes; read a box from a handler with `useElement().box` instead. */
-export declare function useBox(): Box;
 /** The wall clock in epoch ms, floored to the `second` or `minute`. The page re-renders when it steps, only while shown; a test's pinned `now` holds it. */
 export declare function useNow(granularity: "second" | "minute"): number;
 /**

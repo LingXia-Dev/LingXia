@@ -37,6 +37,32 @@ fn violations(render: &str) -> Vec<(Rule, String)> {
         .collect()
 }
 
+#[test]
+fn a_tablist_with_no_selected_tab_is_advice_not_a_violation() {
+    let frame = frame(
+        "h('view',{role:'tablist','aria-label':'Views','data-testid':'tabs'},h('button',{role:'tab','aria-selected':false,onClick(){}},'Day'),h('button',{role:'tab','aria-selected':false,onClick(){}},'Week'))",
+    );
+    let mut ids = SemanticIds::default();
+    ids.update(frame.nodes.iter().map(|n| n.identity.as_ref()));
+    let projection = Projection {
+        frame: &frame,
+        ids: &ids,
+        keyboard_focus: None,
+        inert: false,
+        drags: None,
+        obscured: [0.0; 4],
+        touch_target: 0.0,
+    };
+    assert!(contract::check(&projection).is_empty());
+    let advice = contract::review(&projection);
+    assert!(
+        advice
+            .iter()
+            .any(|v| v.advisory && v.rule == Rule::Chosen && v.test_id == "tabs"),
+        "{advice:?}"
+    );
+}
+
 fn has(found: &[(Rule, String)], rule: Rule, test_id: &str) -> bool {
     found.iter().any(|(r, id)| *r == rule && id == test_id)
 }
@@ -73,7 +99,10 @@ fn missing_states_and_choices_are_reported() {
         "h('view',{},h('view',{role:'tablist','data-testid':'none'},h('button',{'data-testid':'bare',role:'tab',onClick(){}},'Day'),h('button',{role:'tab','aria-selected':false,onClick(){}},'Week')),h('view',{role:'tablist','data-testid':'two'},h('button',{role:'tab','aria-selected':true,onClick(){}},'Month'),h('button',{role:'tab','aria-selected':true,onClick(){}},'Year')),h('view',{role:'radiogroup','aria-label':'Plan','data-testid':'radios'},h('button',{role:'radio','aria-checked':true,onClick(){}},'Free'),h('button',{role:'radio','aria-checked':true,onClick(){}},'Pro')))",
     );
     assert!(has(&found, Rule::State, "bare"), "{found:?}");
-    assert!(has(&found, Rule::Chosen, "none"), "{found:?}");
+    assert!(
+        !has(&found, Rule::Chosen, "none"),
+        "none selected is advice: {found:?}"
+    );
     assert!(has(&found, Rule::Chosen, "two"), "{found:?}");
     assert!(has(&found, Rule::Chosen, "radios"), "{found:?}");
 }

@@ -1,4 +1,5 @@
-<doc title="Post">
+<doc>
 <meta>{"frontMatter":"layout: post\ntags: [a, b]"}</meta>
+<h1 id="h-12qktd3">Post</h1>
 <p id="p-1pu9l3y">Body with &lt;span&gt;raw html&lt;/span&gt;.</p>
 </doc>

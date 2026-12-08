@@ -133,7 +133,7 @@ export function Band() {
       rows={forecast}
       x="day"
       y={[{ field: 'mean', label: 'Mean' }]}
-      band={{ low: 'low', high: 'high', label: 'Range' }}
+      band={{ lowField: 'low', highField: 'high', label: 'Range' }}
       curve="smooth"
       label="Temperature this week, mean and daily range"
       title="Temperature"
@@ -150,14 +150,14 @@ const checkups = [
   { date: '9 Mar', day: 67, kg: 72.6 }, { date: '20 May', day: 139, kg: 71.4 }, { date: '1 Sep', day: 243, kg: 70.2 },
 ];
 
-/** Readings taken on uneven days: `xValue` places each by its day, so a long gap between visits shows as one. */
+/** Readings taken on uneven days: `xValueField` places each by its day, so a long gap between visits shows as one. */
 export function Spaced() {
   const visit = useLocal<string | null>(null);
   return (
     <LineChart
       rows={checkups}
       x="date"
-      xValue="day"
+      xValueField="day"
       y="kg"
       label="Weight at each check-up this year"
       title="Weight"

@@ -178,9 +178,9 @@ Text follows the system font size. Prefer `min-h-*` over fixed heights for boxes
 
 ## Reading a laid-out size
 
-`const box = useBox()` and `<view box={box}>` give render the element's content size (inside
-its padding and border, in points): `box.value` is `null` until the first layout, then
-`{ width, height }`, one render behind each change. `onLayout={({ width, height }) => …}` is the same
-report as a callback. Both work on `view`, `text`, `vector` and `scroll`; in a Node test,
-`screen.layout(node, { width, height })` delivers a size. A handler that only needs the size once
-reads `box` of a `useElement()` handle instead, which never renders.
+`const el = useElement()` and `<view ref={el}>` give the element's content size (inside its padding
+and border, in points) as `el.box`: `null` until the first layout, then `{ width, height }`. Read in
+render it subscribes, so the component re-renders one frame behind each change; read in a handler it
+is the latest size and renders nothing. `onLayout={({ width, height }) => …}` is the same report as a
+callback. Both work on every element with a box; in a Node test, `screen.layout(node, { width, height })`
+delivers a size.

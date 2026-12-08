@@ -130,7 +130,7 @@ test('replaceRange inside the onInput beside bind is still one undo step; a set(
   let cell, rewrite = false;
   const view = () => {
     cell = useLocal('f');
-    return h('page', {}, h('textarea', { bind: cell, 'aria-label': 'Body', 'data-testid': 'b', onInput: value => {
+    return h('page', {}, h('textarea', { bind: cell, 'aria-label': 'Body', 'data-testid': 'b', onChange: value => {
       if (rewrite) cell.set(value.toUpperCase());
       if (value.endsWith('(')) cell.replaceRange(value.length, value.length, ')');
     } }));

@@ -7,6 +7,7 @@ import {
   checkDocument,
   diffDocuments,
   documentToMarkdown,
+  documentTitle,
   extractOutline,
   markdownToDocument,
   normalizeDocument,
@@ -24,6 +25,9 @@ const USAGE = `Usage: jinshu <command> [options]
       -o, --out <file>           Write the result there (format by its extension)
       -w, --write                Write the result back to <file>
                                  (default: print it in <file>'s format)
+  convert <file> -o <out>        Write <file> in <out>'s format (- prints JSON)
+      --title leading-heading    From Markdown: a leading # heading becomes the
+                                 title, as plain text (a Markdown file has none)
 
 Options:
   --json                         Machine-readable output
@@ -58,13 +62,14 @@ function readText(path, stdin) {
 }
 
 /** Reads a document; `problems` are what reading and checking found. `previous` keeps Markdown ids stable. */
-function readDocument(path, format, io, previous, profile) {
+function readDocument(path, format, io, previous, profile, title) {
   const text = readText(path, io.stdin);
   const checkOptions = profile === 'markdown' ? { format: 'markdown' } : undefined;
   if (format === 'markdown') {
-    const read = markdownToDocument(text, previous ? { previous } : undefined);
+    const read = markdownToDocument(text, { ...(previous ? { previous } : {}), ...(title ? { title } : {}) });
     const problems = [...read.problems];
-    for (const p of checkDocument(read.doc, undefined, { format: 'markdown' })) {
+    // A title promoted on the way out of Markdown is not a Markdown problem.
+    for (const p of checkDocument(read.doc, undefined, title ? undefined : { format: 'markdown' })) {
       if (!problems.some(q => q.message === p.message && q.id === p.id)) problems.push(p);
     }
     return { doc: read.doc, problems, source: read.source };
@@ -108,7 +113,7 @@ function printProblems(io, file, problems) {
 }
 
 function parseArgs(argv) {
-  const opts = { json: false, write: false, out: undefined, format: undefined, profile: undefined, help: false };
+  const opts = { json: false, write: false, out: undefined, format: undefined, profile: undefined, title: undefined, help: false };
   const positional = [];
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -123,6 +128,10 @@ function parseArgs(argv) {
     else if (arg === '--profile') {
       opts.profile = value();
       if (opts.profile !== 'markdown') throw new UsageError(`Unknown profile "${opts.profile}"; the only one is markdown.`);
+    }
+    else if (arg === '--title') {
+      opts.title = value();
+      if (opts.title !== 'leading-heading') throw new UsageError(`Unknown --title "${opts.title}"; the only one is leading-heading.`);
     }
     else if (arg === '-h' || arg === '--help') opts.help = true;
     else if (arg.startsWith('-') && arg !== '-') throw new UsageError(`Unknown option ${arg}.`);
@@ -154,9 +163,10 @@ function outline([file], opts, io) {
     return 1;
   }
   const items = extractOutline(doc);
-  if (opts.json) io.out(JSON.stringify({ title: doc.title, headings: items }, null, 2));
+  const title = documentTitle(doc);
+  if (opts.json) io.out(JSON.stringify({ title: title || undefined, headings: items }, null, 2));
   else {
-    if (doc.title) io.out(doc.title);
+    if (title) io.out(title);
     for (const h of items) io.out(`${'  '.repeat(h.level - 1)}- ${h.label}  #${h.id}`);
   }
   return 0;
@@ -280,7 +290,31 @@ function apply([file, opsPath], opts, io) {
   return 0;
 }
 
-const COMMANDS = { check: [check, 1], outline: [outline, 1], diff: [diff, 2], apply: [apply, 2] };
+function convert([file], opts, io) {
+  if (!opts.out) throw new UsageError('convert needs -o <out>.');
+  const format = formatOf(file, opts.format);
+  const outFormat = opts.out === '-' ? 'json' : formatOf(opts.out);
+  if (opts.title && (format !== 'markdown' || outFormat === 'markdown')) throw new UsageError('--title leading-heading reads Markdown into JSON or markup.');
+  const read = readDocument(file, format, io, undefined, opts.profile, opts.title && 'leadingHeading');
+  if (!read.doc || hasErrors(read.problems)) {
+    printProblems(io, file, read.problems);
+    return 1;
+  }
+  const written = serialize(read.doc, outFormat);
+  const problems = [...read.problems, ...written.problems];
+  printProblems(io, file, problems);
+  if (opts.out === '-') io.write(written.text);
+  else {
+    try {
+      writeFileSync(opts.out, written.text);
+    } catch (err) {
+      throw new UsageError(`Cannot write "${opts.out}": ${err.code ?? err.message}`);
+    }
+  }
+  return hasErrors(problems) ? 1 : 0;
+}
+
+const COMMANDS = { check: [check, 1], outline: [outline, 1], diff: [diff, 2], apply: [apply, 2], convert: [convert, 1] };
 
 const defaultIo = {
   out: line => process.stdout.write(`${line}\n`),

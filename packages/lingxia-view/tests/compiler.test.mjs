@@ -8,12 +8,13 @@ import { audit, buildPages, identify, literalAliasHints } from '../compiler/inde
 import { build } from './support/build.mjs';
 import { viewScript } from '../compiler/compatibility.mjs';
 import { stabilizeClosures } from '../compiler/stable-closures.mjs';
+import { classElementProblem } from '../src/style/hints.js';
 import { runInNewContext } from 'node:vm';
-import { maxField, field } from '../src/generated/wire.js';
+import { viewAbi, maxField, field } from '../src/generated/wire.js';
 import { tree, decode, points } from './support/wire.mjs';
 import { loadScripts } from './support/script.mjs';
 
-globalThis.__lingxiaViewHost = { viewAbi: 4, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
+globalThis.__lingxiaViewHost = { viewAbi, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 const clean = source => assert.deepEqual(audit(source, 'page.tsx'), []);
 const flags = (source, pattern) => assert.match(audit(source, 'page.tsx').join('\n'), pattern);
 
@@ -35,8 +36,8 @@ test('compiled entry refuses old native and missing capabilities before author c
   const source = viewScript('0.25.1', { minField: 200 }, 'globalThis.didRender = true;');
   const run = context => runInNewContext(source, context)(() => {}, { exports: {} }, {}, new Uint32Array(1), Atomics.load);
   const features = ['candidate-transactions', 'bounded-jobs', 'script-modules'];
-  for (const host of [undefined, { viewAbi: 4, maxField, features: [] }, { viewAbi: 4, features }, { viewAbi: 4, maxField: 199, features },
-    { viewAbi: 4, maxField, features: ['candidate-transactions', 'bounded-jobs'] },
+  for (const host of [undefined, { viewAbi, maxField, features: [] }, { viewAbi, features }, { viewAbi, maxField: 199, features },
+    { viewAbi, maxField, features: ['candidate-transactions', 'bounded-jobs'] },
     // A host of the previous ABI refuses these bundles: the wire ids moved.
     { viewAbi: 3, maxField, features }]) {
     const context = { __lingxiaViewHost: host };
@@ -97,7 +98,7 @@ test('a field the host lacks fails the render that first writes it, naming the p
 test('audit collects every problem with its source position', () => {
   const problems = audit('const a = <div/>;\nconst b = <text onClick={x} style={{alignItems:"center", widthPercent:1}}/>;\ndocument.title;', 'page.tsx');
   assert.deepEqual(problems, [
-    'page.tsx:1:11: VIEW_TAG: unsupported tag <div>',
+    'page.tsx:1:11: VIEW_TAG: unsupported tag <div>; use <view>',
     'page.tsx:2:17: VIEW_PROP: onClick is not a property of <text>',
     'page.tsx:2:37: VIEW_STYLE: alignItems is not supported on <text>',
     'page.tsx:2:58: VIEW_STYLE: unknown style property widthPercent',
@@ -123,6 +124,19 @@ test('component member expressions are not intrinsic tags; fragments and DOM glo
   clean('function Rows(){return <><text>a</text><text>b</text></>} export function render(){return <page><Rows/><>{[1].map(n => <text key={String(n)}>x</text>)}</></page>}');
 });
 
+test('HTML tags, other frameworks\' prop names and a row scroll get the View way to write them', () => {
+  flags('export function render(){return <div><p>x</p></div>}', /VIEW_TAG: unsupported tag <div>; use <view>/);
+  flags('export function render(){return <view><h2>x</h2></view>}', /VIEW_TAG: unsupported tag <h2>; use <text role="heading" headingLevel=\{2\}>/);
+  flags('export function render(){return <view><img/></view>}', /VIEW_TAG: unsupported tag <img>; use <image>/);
+  flags('export function render(){return <button onclick={() => {}}>Go</button>}', /VIEW_PROP: onclick is not a property of <button>; write onClick/);
+  flags('export function render(){return <button onPress={() => {}}>Go</button>}', /VIEW_PROP: onPress is not a property of <button>; write onClick/);
+  flags('export function render(){return <view class="p-4" />}', /VIEW_PROP: class is not a property of <view>; write className/);
+  flags('export function render(){return <view ariaLabel="Card" />}', /VIEW_PROP: ariaLabel is not a property of <view>; write aria-label/);
+  flags('export function render(){return <input bind={d} aria-label="x" maxlength={3} />}', /VIEW_PROP: maxlength is not a property of <input>; write maxLength/);
+  assert.equal(classElementProblem('flex-row', 'flexDirection', 'scroll'),
+    'VIEW_CLASS_ELEMENT: flex-row does not apply to <scroll>; a <scroll> lays its children in a column: scroll sideways with overflow-x-auto and put a <view className="flex-row"> inside');
+});
+
 test('spread and explicit props obey one element contract', () => {
   for (const source of ['const view = <text {...{typo:true}}>Hello</text>;', 'const props = {typo:true}; const view = <text {...props}/>;',
     'const view = <input type="search" {...{secure:true}}/>;']) flags(source, /VIEW_PROP/);
@@ -130,11 +144,11 @@ test('spread and explicit props obey one element contract', () => {
   flags('const view = <list count={keys.length} itemKeys={keys} row={renderRow}/>;', /VIEW_TAG: unsupported tag <list>; use <List> from @lingxia\/view/);
   flags('const view = <scroll itemKeys={keys}/>;', /VIEW_PROP: itemKeys is not a property of <scroll>/);
   clean('const x = <input bind={draft} aria-label="Note" placeholder="Write" type="text" inputMode="numeric" autoFocus onSubmit={save} disabled/>;');
-  clean('const x = <textarea aria-label="Note" value="" onInput={change} disabled={false}/>;');
+  clean('const x = <textarea aria-label="Note" value="" onChange={change} disabled={false}/>;');
   flags('const x = <textarea enabled={false}/>;', /VIEW_PROP: enabled/);
   clean('const x = <checkbox value={true}><view className="flex-row"><text>Task</text></view></checkbox>;');
   clean('const x = <switch aria-label="Task" bind={on}/>;');
-  for (const prop of ['secure', 'keyboard="text"', 'onChange={find}']) flags(`const x=<input type="search" ${prop}/>;`, /VIEW_PROP/);
+  for (const prop of ['secure', 'keyboard="text"', 'onInput={find}']) flags(`const x=<input type="search" ${prop}/>;`, /VIEW_PROP/);
   for (const name of ['onClick', 'onInput', 'onSubmit']) flags(`const x=<slider aria-label="Range" ${name}={update}/>;`, /VIEW_PROP/);
   flags('const x=<radio-option/>;', /VIEW_TAG/);
   flags('const x=<radio/>;', /VIEW_TAG/);
@@ -184,7 +198,7 @@ test('a prop its role or element cannot carry fails the build with what it needs
   clean('const a = <text role={level ? "heading" : undefined} aria-level={level}>Title</text>;');
   clean('const a = <view role={role} aria-level={2}/>;');
   clean('const a = <button role="menuitemcheckbox" aria-checked="mixed" keepOpen onClick={f}>All</button>;');
-  clean('const a = <popover id="p" mode="auto" open onToggle={f} onCloseRequest={g} role="dialog" aria-modal aria-label="Sheet"/>;');
+  clean('const a = <popover id="p" mode="auto" open onOpenChange={f} onCloseRequest={g} role="dialog" aria-modal aria-label="Sheet"/>;');
   clean('const a = <dialog aria-label="Done" aria-modal open/>;');
   clean('const a = <view role="grid" aria-label="Days" onPage={f}/>;');
   clean('const a = <popover id="p" mode={kind} onCloseRequest={g}/>;');
@@ -242,9 +256,9 @@ test('snapBind and snapIndex on one element fail the build; either alone passes'
 
 test('a <video> names one source, or a player that has one', () => {
   clean('const a = <video src="a.mp4"/>;');
-  clean('const a = <video ref={hero}/>;');
+  clean('const a = <video player={hero}/>;');
   clean('const a = <video {...rest}/>;');
-  assert.deepEqual(audit('const a = <video/>;', 'page.tsx'), ['page.tsx:1:12: VIEW_PROP: a <video> needs a source: add src (one file) or sources (a choice of quality), or ref={useVideo()} to show a player another <video> gives a source']);
+  assert.deepEqual(audit('const a = <video/>;', 'page.tsx'), ['page.tsx:1:12: VIEW_PROP: a <video> needs a source: add src (one file) or sources (a choice of quality), or player={useVideo()} to show a player another <video> gives a source']);
   assert.deepEqual(audit('const a = <video src="a.mp4" sources={list}/>;', 'page.tsx').map(problem => problem.split(': ').slice(1).join(': ')), [
     'VIEW_PROP: src and sources both name the video; give src for one file, or sources for a choice of quality',
     'VIEW_PROP: sources and src both name the video; give src for one file, or sources for a choice of quality',
@@ -261,7 +275,7 @@ test('a <span> outside <text> fails the build with the fix', () => {
 
 test('a run takes only its run props: an id or aria state on a <span> or an inline <link> fails the build', () => {
   clean('const a = <text dir="rtl">A <span className="font-bold" data-testid="b" key="b">b</span> <link to="/t" aria-describedby="h">c</link></text>;');
-  clean('const a = <view><link to="/t" id="card" aria-describedby="h" aria-busy><text>Card</text></link></view>;');
+  clean('const a = <view><button to={{ page: "t" }} id="card" aria-describedby="h" aria-busy><text>Card</text></button></view>;');
   assert.deepEqual(audit('const a = <text><span id="x">b</span></text>;', 'page.tsx'), ['page.tsx:1:23: VIEW_PROP: <span> is a run of its <text>; put id on the <text>']);
   assert.deepEqual(audit('const a = <text><link to="/t" aria-hidden>b</link></text>;', 'page.tsx'), ['page.tsx:1:31: VIEW_PROP: <link> is a run of its <text>; put aria-hidden on the <text>']);
 });
@@ -282,19 +296,19 @@ test('a unitless lineHeight past the multiplier cap fails the build with both fi
     ['page.tsx:1:44: VIEW_STYLE_VALUE: padding takes a number from 0 to 16384; got 20000']);
 });
 
-test('a link is a block link outside text, a run inside it, and needs to or onClick in both forms', async () => {
-  clean('const a = <view><link to="/p" className="p-4 gap-2 active:bg-accent focus-visible:ring-2"><text>A</text><button onClick={f}>B</button></link></view>;');
+test('a link is a run inside text and needs to or onClick; a block that navigates is <button to>', async () => {
+  clean('const a = <view><button to={{ page: "p" }} className="p-4 gap-2 active:bg-accent focus-visible:ring-2"><text>A</text><button onClick={f}>B</button></button></view>;');
+  flags('const a = <view><link to="/p"><text>A</text></link></view>;', /VIEW_PROP: a <link> is a run inside <text>; a block that navigates is <button to>/);
   clean('const a = <text>See <link to="/t" className="underline">terms</link></text>;');
   clean('const a = <text>{items.map(item => <link key={item} onClick={f}>{item}</link>)}</text>;');
-  flags('const a = <view><link className="p-4"><text>A</text></link></view>;', /VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press/);
   flags('const a = <text><link>x</link></text>;', /VIEW_LINK: a <link> needs to, onClick, popoverTarget or interestFor, disabled or not; disabled only stops the press/);
-  flags('const a = <link to="/a"><view><link to="/b"><text>B</text></link></view></link>;', /VIEW_LINK: a block link cannot sit inside another block link/);
-  clean('const a = <link to="/a"><text>Read <link to="/b">more</link></text></link>;');
+  flags('const a = <button to={{ page: "a" }} onClick={f}>A</button>;', /VIEW_PROP: a <button to> follows its link and does nothing else/);
+  clean('const a = <button to={{ page: "a" }}><text>Read <link to="/b">more</link></text></button>;');
   flags('const a = <text><link to="/t" style={{padding: 4}}>x</link></text>;', /VIEW_STYLE: padding is not supported on <link>/);
   await project({ 'page.tsx': `export function render() {
   return <view>
     <text><link to="/t" className="p-4">x</link></text>
-    <link to="/c" className="p-4 rounded-lg active:bg-accent"><text>card</text></link>
+    <button to={{ page: 'c' }} className="p-4 rounded-lg active:bg-accent"><text>card</text></button>
   </view>;
 }` }, async (root, build) => {
     const error = await build().catch(error => error);
@@ -990,7 +1004,7 @@ export function render() {
   return <view>
     <text style={{ fontSize: 18, color: 'text-muted' }}>fixed</text>
     <text style={{ fontSize: wide ? 22 : 18, color: 'accent' }}>computed</text>
-    <popover style={{ positionArea: 'bottom' }} id="tip"><text>tip</text></popover>
+    <popover style={{ positionArea: 'bottom', positionTry: 'top' }} id="tip"><text>tip</text></popover>
     <view style={{ width: \`\${env.viewport.width / 2}px\` }} />
   </view>;
 }`,
@@ -1108,7 +1122,7 @@ export function render() {
   });
 });
 
-test('VIEW_INERT warns on a control with no handler, bind or disabled; invokers, menu items, spreads, aria-disabled and readOnly stay quiet', async () => {
+test('VIEW_INERT warns on a control with no handler, bind or disabled; invokers, links, menu items, spreads, aria-disabled and readOnly stay quiet', async () => {
   await project({
     'page.tsx': `import { useLocal } from '@lingxia/view';
 export function render() {
@@ -1120,6 +1134,7 @@ export function render() {
     <switch aria-label="Wifi" bind={on} />
     <button disabled>Off</button>
     <button popoverTarget="tip">Open</button>
+    <button to={{ page: "home" }}>Home</button>
     <button {...more}>Spread</button>
     <button aria-disabled>Explained</button>
     <checkbox aria-label="Synced" value={true} readOnly />
@@ -1132,7 +1147,7 @@ export function render() {
     const { warnings } = await build();
     await load(root);
     const inert = warnings.filter(line => line.includes('VIEW_INERT'));
-    assert.deepEqual(inert.map(line => line.replace(/: VIEW_INERT: .*/, '')), ['page.tsx:6:5', 'page.tsx:7:5', 'page.tsx:15:5']);
+    assert.deepEqual(inert.map(line => line.replace(/: VIEW_INERT: .*/, '')), ['page.tsx:6:5', 'page.tsx:7:5', 'page.tsx:16:5']);
     assert.match(inert[0], /this <select> does nothing: add onChange or bind, or mark it disabled$/);
     assert.match(inert[1], /this <button> does nothing: add onClick, or mark it disabled or aria-disabled/);
     assert.match(inert[2], /this <checkbox> does nothing: add onChange or bind, or mark it disabled or readOnly/);
@@ -1150,6 +1165,29 @@ test('top-level components get a compile-time id from their module path and decl
   assert.match(out, /Card\.__lxid = "pages\/a\/index#Card";/);
   assert.match(out, /Row\.__lxid = "pages\/a\/index#Row";/);
   assert.doesNotMatch(out, /helper\.__lxid|Late\.__lxid/);
+});
+
+test('a component a factory returns, or one set on another as a member, gets a compile-time id too', () => {
+  const source = `const Base = () => null;
+export const Themed = withTheme(Base);
+export const Rows = Array.from([1]);
+const Tabs = () => null;
+Tabs.Panel = () => null;
+Tabs.List = Base;
+export const Menu = { Item: () => null, Group() { return null; }, label: () => null };`;
+  const out = identify(source, 'pages/a/index.tsx', 'pages/a/index.tsx');
+  assert.match(out, /Tabs\.Panel\.__lxid = "pages\/a\/index#Tabs\.Panel";/);
+  assert.match(out, /Menu\.Item\.__lxid = "pages\/a\/index#Menu\.Item";/);
+  assert.match(out, /Menu\.Group\.__lxid = "pages\/a\/index#Menu\.Group";/);
+  assert.doesNotMatch(out, /Tabs\.List\.__lxid|Menu\.label\.__lxid/, 'a member holding a named component keeps its id; a lowercase one is no component');
+  // What a factory returns is stamped only when it is a function of its own.
+  const Base = () => null, Frozen = Object.freeze(() => null), stamped = () => null;
+  Base.__lxid = 'pages/a/index#Base';
+  const run = (made) => new Function('withTheme', 'Array', `'use strict';\n${out.replace(/export /g, '')}\nreturn { Themed, Rows };`)(() => made, { from: () => [1] });
+  assert.equal(run(stamped).Themed.__lxid, 'pages/a/index#Themed');
+  assert.equal(run(Base).Themed.__lxid, 'pages/a/index#Base', 'one with an id keeps it');
+  assert.equal(run(Frozen).Themed.__lxid, undefined, 'a frozen one is left alone, without throwing in strict code');
+  assert.equal(run(stamped).Rows.__lxid, undefined, 'a value that is no function is left alone');
 });
 
 test('a context gets a compile-time id only as a module-level const', () => {
@@ -1191,6 +1229,32 @@ export function render({ data }) {
   assert.match(out, /renderItem=\{function \(i\)/, 'this: identity cannot stand for it');
   assert.match(out, /const self = \(\) => self\(\)/, 'a capture not yet initialised');
   assert.match(out, /data\.ok \? \(\) => count : run/, 'a reassigned capture');
+});
+
+test('closures handed on as a JSX child, inside a literal prop or out of a hook are kept too; call arguments never are', () => {
+  const tsx = `export function useMenu(n: number) {
+  const step = (by: number) => n + by;
+  [1, 2].map(i => () => i);
+  return { open: () => n, items: [() => step(1)] };
+}
+export const useFlag = (on: boolean) => ({ flip: () => !on });
+export function Page({ data }) {
+  return <Field items={[{ press: () => data.a }]}>{ctrl => <text>{ctrl}</text>}</Field>;
+}`;
+  const wrapped = out => [...out.matchAll(/__lxFn\("[^"]+", \((.*?)\), \[([^\]]*)\]\)/g)].map(m => m[1].slice(0, 14));
+  assert.deepEqual(wrapped(stabilizeClosures(tsx, 'pages/a/index.tsx', 'pages/a/index.tsx')),
+    ['(by: number) =', '() => n', '() => step(1)', '() => !on', '() => data.a', 'ctrl => <text>']);
+  const ts = `export function useMenu(n: number) {
+  const step = (by: number) => n + by;
+  const rows = [1, 2].map(i => { const pick = () => i; return pick; });
+  return { open: () => n, rows };
+}
+export function sortRows(rows: number[]) {
+  const by = (a: number, b: number) => a - b;
+  return { order: () => rows.sort(by) };
+}`;
+  assert.deepEqual(wrapped(stabilizeClosures(ts, 'kit/menu.ts', 'kit/menu.ts', undefined, true)), ['(by: number) =', '() => n'],
+    'a script module keeps only what a hook makes itself');
 });
 
 test('classes in a map checked with `satisfies Record<…>` are traced like any other map', async () => {

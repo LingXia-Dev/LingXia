@@ -1,4 +1,4 @@
-import { cx, reveal, useBox, useElement, useId, useLocal, type Local } from '@lingxia/view';
+import { cx, reveal, useElement, useId, useLocal, type Local, type ElementHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -25,6 +25,8 @@ export type TokenizerBinding =
     };
 
 export type TokenizerProps = FieldOwnProps & TokenizerBinding & {
+  /** A `useElement()` handle on the text box: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** Shown in the editor while nothing is typed and nothing is entered. */
   placeholder?: string;
   /**
@@ -69,8 +71,9 @@ export function Tokenizer(props: TokenizerProps) {
   } = props;
   const id = useId();
   const [boxId, listId, panelId] = [`${id}-box`, `${id}-list`, `${id}-panel`];
-  const box = useBox();
-  const editor = useElement();
+  const box = useElement();
+  const ownEditor = useElement();
+  const editor = props.ref ?? ownEditor;
   const open = useLocal(false);
   const active = useLocal(-1);
   const size = useControlSize(ownSize);
@@ -149,7 +152,7 @@ export function Tokenizer(props: TokenizerProps) {
         <>
         <view
           id={boxId}
-          box={box}
+          ref={box}
           role="group"
           aria-label={control['aria-label']}
           data-testid={testId && `${testId}-box`}
@@ -178,7 +181,7 @@ export function Tokenizer(props: TokenizerProps) {
             aria-required={control['aria-required']}
             value={draft.value}
             placeholder={entries.length === 0 ? placeholder : undefined}
-            onInput={text => {
+            onChange={text => {
               if (refused.value !== null) refused.set(null);
               if (separator.test(text)) commit(text, false);
               else draft.set(text);
@@ -204,10 +207,10 @@ export function Tokenizer(props: TokenizerProps) {
             mode="manual"
             anchor={boxId}
             open={isShowing}
-            onToggle={value => { if (!value) close(); }}
+            onOpenChange={value => { if (!value) close(); }}
             data-testid={testId && `${testId}-panel`}
             className={r.popover.base}
-            style={box.value ? { width: box.value.width + boxEdges } : undefined}
+            style={box.box ? { width: box.box.width + boxEdges } : undefined}
           >
             <LayerContext.Provider value="overlay">
               <scroll className={r.list.base}>

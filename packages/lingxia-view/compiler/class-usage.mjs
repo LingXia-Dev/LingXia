@@ -783,12 +783,9 @@ export function enclosingTags(element) {
   return tags;
 }
 
-/** The element kind a tag lowers to: a `<link>` not known to sit in `<text>` is a block link. */
+/** The element kind a tag lowers to. */
 export function elementKind(element) {
-  const tag = element.tagName.getText();
-  if (tag !== 'link') return tag;
-  const [parent] = enclosingTags(element);
-  return parent === 'text' || parent === 'span' || parent === 'link' ? 'link' : 'link-box';
+  return element.tagName.getText();
 }
 
 function location(node) {

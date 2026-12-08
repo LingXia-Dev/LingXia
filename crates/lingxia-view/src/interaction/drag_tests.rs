@@ -601,7 +601,10 @@ fn an_open_dialog_can_be_dismissed_as_escape_would() {
     );
     let (handled, _) = interaction.accessibility(id, AccessibilityAction::Dismiss, page);
     assert!(handled);
-    assert_eq!(interaction.take_dispatch(), [Dispatch::Escape]);
+    assert_eq!(
+        interaction.take_dispatch(),
+        [Dispatch::Escape { reason: "dismiss" }]
+    );
 }
 
 /// A 100-wide pager of three pages that stops at every one and reports where it rests.

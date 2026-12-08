@@ -1,6 +1,6 @@
 import { useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
-import { Chart, ChartReadout, type ChartField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartReadout, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, type CartesianAxis, type CartesianLabel } from '../internal/Cartesian';
 import { keysOf, numberIn, numberOf, risingRoles, scaleFormat, seriesFacts, textOf, type ChartRisingTone, type ChartNaming } from '../internal/data';
 import { box } from '../internal/geometry';
@@ -15,15 +15,15 @@ export type CandlestickChartProps<Row extends ChartRecord<Row> = ChartRow> = Cha
   /** One row per period, oldest first. */
   rows: readonly Row[];
   /** The field that names each period, along the bottom: a date. */
-  x: ChartField<Row>;
-  openField: ChartField<Row>;
-  highField: ChartField<Row>;
-  lowField: ChartField<Row>;
-  closeField: ChartField<Row>;
+  x: ChartCategoryField<Row>;
+  openField: ChartNumberField<Row>;
+  highField: ChartNumberField<Row>;
+  lowField: ChartNumberField<Row>;
+  closeField: ChartNumberField<Row>;
   /** The field of each period's volume, drawn as bars along the bottom on their own scale. */
-  volumeField?: ChartField<Row>;
+  volumeField?: ChartNumberField<Row>;
   /** The key field for `value`. By default `x`. */
-  keyField?: ChartField<Row>;
+  keyField?: ChartCategoryField<Row>;
   description?: string;
   /** Turns a price into words: a currency, say. By default the number as the page's language writes it. */
   formatValue?: (value: number) => string;

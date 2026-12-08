@@ -452,6 +452,16 @@ export function findBlockById(doc: JinshuDocument, id: string): JinshuBlock | un
 }
 
 /** Extracts heading outline items in document order. */
+/**
+ * What to call a document: its title, else the plain text of a leading level-1 heading, as a Markdown
+ * file names itself; '' when it has neither.
+ */
+export function documentTitle(doc: JinshuDocument): string {
+  if (doc.title) return doc.title;
+  const head = doc.blocks[0];
+  return head?.type === 'heading' && head.level === 1 ? plainText(head.runs).replace(/\s+/g, ' ').trim() : '';
+}
+
 export function extractOutline(doc: JinshuDocument): OutlineItem[] {
   return listBlocks(doc, 'heading').map(h => ({
     id: h.id,

@@ -35,7 +35,7 @@ export function FullScreenWithActions() {
   const open = useLocal(false);
   return (
     <WebView
-      ref={web}
+      webView={web}
       src={`${map}#picker`}
       label="Pick a meeting point"
       expand="full"

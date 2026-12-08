@@ -18,7 +18,7 @@ export type VideoPlayerProps = VideoPlayerOwnProps & VideoSourceProps & VideoEve
 
 interface VideoPlayerOwnProps {
   /** The `useVideo` player it shows; the page and Logic drive the same one. */
-  ref: Video;
+  player: Video;
   /** What the video shows, its accessible name. */
   label: string;
   /** The play button. Defaults to "Play" in the page's language. */
@@ -89,7 +89,7 @@ interface VideoPlayerOwnProps {
  * player, so Logic can drive it too.
  */
 export function VideoPlayer({
-  ref: player, label, poster, variant = 'overlay', isAutoPlay = false, isLooping = false, isMuted = false, seekMode = 'any', maxRate,
+  player, label, poster, variant = 'overlay', isAutoPlay = false, isLooping = false, isMuted = false, seekMode = 'any', maxRate,
   subtitles, activeSubtitleId, id, className, 'data-testid': testId, ...rest
 }: VideoPlayerProps) {
   const [labels, attributes] = videoLabels(rest);
@@ -109,7 +109,7 @@ export function VideoPlayer({
     <Controls video={player} labels={labels} variant={place} seekMode={seekMode} maxRate={maxRate} isFull={isFull} testId={id} />;
   const video = (
     <video
-      ref={player}
+      player={player}
       {...attributes}
       id={id}
       poster={poster}
@@ -127,13 +127,13 @@ export function VideoPlayer({
     <dialog
       open
       closedBy="closerequest"
-      onClose={() => { void player.exitFullscreen(); }}
+      onOpenChange={() => { void player.exitFullscreen(); }}
       aria-label={labels.fullscreen}
       data-testid={controlsId && `${controlsId}-fullscreen-view`}
       className={c.fullscreen.panel}
     >
       <view className={c.fullscreen.stage}>
-        <video ref={player} poster={poster} aria-label={label} className={c.fullscreen.video} />
+        <video player={player} poster={poster} aria-label={label} className={c.fullscreen.video} />
         {captions(r.captions.overlay, testId && `${testId}-full-captions`)}
         {controls('overlay', true, controlsId && `${controlsId}-full`)}
       </view>

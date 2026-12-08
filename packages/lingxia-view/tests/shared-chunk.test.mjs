@@ -259,10 +259,10 @@ const RUN_CHUNKED = `
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import vm from 'node:vm';
-import { maxField } from ${JSON.stringify(new URL('../src/generated/wire.js', import.meta.url).href)};
+import { viewAbi, maxField } from ${JSON.stringify(new URL('../src/generated/wire.js', import.meta.url).href)};
 const [dist, page, language] = process.argv.slice(1);
 const context = vm.createContext({
-  __lingxiaViewHost: { viewAbi: 4, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules', 'view-chunks'] },
+  __lingxiaViewHost: { viewAbi, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules', 'view-chunks'] },
   console, setTimeout, clearTimeout, queueMicrotask,
 });
 const source = readFileSync(join(dist, page), 'utf8');

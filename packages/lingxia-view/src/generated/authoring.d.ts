@@ -18,6 +18,8 @@ export declare function Fragment(props: { key?: string | number; children?: Chil
 export declare function childrenToArray(children: Child): readonly Exclude<Child, readonly Child[] | boolean | null | undefined>[];
 /** What `child` is: an intrinsic tag name, the component it renders, `Fragment`, or undefined for text, null, booleans and arrays. Compare a component by identity: `elementType(c) === Button`. */
 export declare function elementType(child: Child): string | Component<any> | undefined;
+/** The `key` written on `child`, as a string; undefined for an element without one, text, null, booleans and arrays. Lets a wrapper keep each child's identity: `key={elementKey(child) ?? index}`. */
+export declare function elementKey(child: Child): string | undefined;
 /** A copy of `element` with `props` merged over its own, in the original's place: its key, children and local state stay. `className` is joined, not replaced. A handler (`on*`) the element already has is replaced only when named in `override`; otherwise it throws `VIEW_PROP`. Anything but one element (text, null, an array) throws `VIEW_PROP`. */
 export declare function cloneElement<P = Record<string, unknown>>(
   element: Child,
@@ -27,7 +29,9 @@ export declare function cloneElement<P = Record<string, unknown>>(
 
 /** Props every element accepts; `style` is narrowed per element. */
 /** `dir` sets the inline direction of a subtree; otherwise it follows `env.direction`. Editors also take `"auto"` (first strong character). */
-export interface Props {
+/** `data-*` props, which `data-[state=open]:` class variants read; `false` and nullish leave one out. Lower-case names only. */
+export type DataAttributes = { [key: `data-${Lowercase<string>}`]: string | number | boolean | null | undefined };
+export interface Props extends DataAttributes {
   style?: Style; className?: string; key?: string | number; "data-testid"?: string; dir?: "ltr" | "rtl" | "auto"; children?: Child;
   /** The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so
    * `lingxia check` asks for no catalogue key. Build-time only: the page never receives it. */
@@ -53,7 +57,10 @@ export interface Props {
   "aria-describedby"?: string;
   /** `-1` makes a non-interactive element programmatically focusable without entering the Tab order. */
   tabIndex?: -1;
-  /** A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element. */
+  /**
+   * A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element. One
+   * handle per element; a component forwards its caller's with `ref={props.ref ?? own}`.
+   */
   ref?: ElementHandle;
 }
 export type LeafProps = Omit<Props, "children"> & { children?: never };
@@ -160,9 +167,12 @@ declare const handleKind: unique symbol;
  * nothing (dev builds log it).
  */
 export interface ElementMembers {
-  /** The element's content box as last laid out, or `null` before; reading it never renders. Reported on the elements `onLayout` takes. */
+  /**
+   * The element's content box as last laid out, or `null` before. Read in render it subscribes: the
+   * reader re-renders when the box changes, a frame behind. Read in a handler it is the latest, with no render.
+   */
   readonly box: BoxSize | null;
-  /** Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element. An element the same handler's render brings on, such as an opening panel's control, takes it as it arrives. */
+  /** Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element; a tab list, radio group, toolbar, list box or tree passes it to its current item. An element the same handler's render brings on, such as an opening panel's control, takes it as it arrives. */
   focus(): void;
   /** Scrolls the element into view inside its `<scroll>`s once the render the handler causes is on screen. */
   reveal(options?: { block?: 'nearest' | 'start' }): void;
@@ -181,6 +191,28 @@ export interface Local<T> {
   set(update: (latest: ReadonlyData<T>) => ReadonlyData<LocalData<T>>): void;
 }
 /** A text cell (`useLocal('')`): a `Local` an editor can bind, so it can focus that editor. */
+/**
+ * How a control holds its value: `bind` a local it writes; `value` with `onChange` to control it;
+ * or `defaultValue` to start it and let it keep its own. `onChange` takes the bare value, because the
+ * control writes that value back.
+ */
+export type BindingProps<T> =
+  | { bind: Local<T>; value?: never; defaultValue?: never; onChange?: (value: T) => void }
+  | { bind?: never; value?: T; defaultValue?: never; onChange?: (value: T) => void }
+  | { bind?: never; value?: never; defaultValue: T; onChange?: (value: T) => void };
+/** A two-thumb `<slider>`: `values` (or `bind` a pair) with a label per thumb. */
+export type RangeBindingProps =
+  | { bind?: never; value?: never; defaultValue?: never; values: readonly [number, number]; thumbLabels: readonly [string, string];
+      onChange?: (values: readonly [number, number]) => void; onChangeEnd?: (values: readonly [number, number]) => void }
+  | { bind: Local<readonly [number, number]>; value?: never; defaultValue?: never; values?: never; thumbLabels: readonly [string, string];
+      onChange?: (values: readonly [number, number]) => void; onChangeEnd?: (values: readonly [number, number]) => void };
+/**
+ * Whether an overlay shows: `bind` a boolean local it writes, or `open` with `onOpenChange` to follow
+ * it. A `<dialog>` takes one of the two; a `<popover>` with neither is opened and closed by its invokers.
+ */
+export type OpenProps =
+  | { bind: Local<boolean>; open?: never }
+  | { bind?: never; open: boolean };
 export interface LocalText<T extends string = string> extends Local<T> {
   /** Focus the editor this cell is bound to (`bind`), on the next frame. */
   focus(): void;
@@ -243,7 +275,7 @@ export interface PackageWords {
 /**
  * A component library's word `key` (`@liuli.dialog.close`) in the page's language: the lxapp's own
  * catalogue entry for the key when it has one, else the package's, else the package's source
- * language. During render only.
+ * language. In render or an event handler.
  */
 export declare function packageText(words: PackageWords, key: string, args?: Readonly<Record<string, unknown>>): string;
 /**
@@ -494,9 +526,9 @@ declare global {
 
 /** A request for an element's menu: a long press, a secondary click, or the Menu key. */
 export interface ContextMenuEvent extends TimeStamped {
-  /** The point in page coordinates; the element's centre from the keyboard. */
-  readonly x: number;
-  readonly y: number;
+  /** The point on the page, as the web's `clientX`/`clientY`; the element's centre from the keyboard. */
+  readonly pageX: number;
+  readonly pageY: number;
   readonly pointer: "touch" | "mouse" | "keyboard";
 }
 
@@ -509,15 +541,22 @@ export interface ContextMenuEvent extends TimeStamped {
  * An element hears one pointer at a time; with `multiPointer` it hears every finger on it.
  */
 export interface PointerInputEvent extends TimeStamped {
-  readonly phase: "down" | "move" | "up" | "hold" | "cancel" | "hover" | "leave";
+  /** `increment`/`decrement`: a keyboard or screen-reader step on the element, `pointer` `keyboard`. */
+  readonly phase: "down" | "move" | "up" | "hold" | "cancel" | "hover" | "leave" | "increment" | "decrement";
   /**
    * Which pointer, from its `down` to its `up` or `cancel`: 0 to 9, the lowest number free on the
    * page when it went down. 0 for `hover` and `leave`.
    */
   readonly pointerId: number;
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
-  /** A hovering pen reports `pen`; the mouse reports only while a button is down, or on hover. */
-  readonly pointer: "touch" | "mouse" | "pen";
+  /**
+   * The point on the page, as the web's `clientX`/`clientY` (the page never scrolls; only a `<scroll>`
+   * does). It stays put while the element moves under the pointer, so drag a resize handle by it. 0 on
+   * a keyboard step.
+   */
+  readonly pageX: number; readonly pageY: number;
+  /** A hovering pen reports `pen`; the mouse reports only while a button is down, or on hover. `keyboard` on a step. */
+  readonly pointer: "touch" | "mouse" | "pen" | "keyboard";
   /** Pen only: its pressure in `[0, 1]`. */
   readonly pressure?: number;
   /**
@@ -541,7 +580,7 @@ export interface PointerInputEvent extends TimeStamped {
 }
 /** One position of a coalesced `move`. */
 export interface PointerSample extends TimeStamped {
-  readonly x: number; readonly y: number;
+  readonly x: number; readonly y: number; readonly pageX: number; readonly pageY: number;
   readonly pressure?: number;
 }
 /**
@@ -659,7 +698,24 @@ export interface ScrollEdgeEvent extends TimeStamped { readonly edge: "start" | 
  * or files it could not copy). macOS pastes pictures and files, iOS pictures; elsewhere `files` is
  * empty for now. A picture that comes with text is pasted as the text.
  */
-export interface PasteEvent extends TimeStamped {
+/**
+ * An event whose default the handler may prevent. Call `preventDefault()` while the handler runs,
+ * before any `await`: a later call is too late (dev builds warn). The handler returns nothing.
+ */
+export interface CancelableEvent extends TimeStamped {
+  readonly defaultPrevented: boolean;
+  preventDefault(): void;
+}
+/**
+ * A request to close a dialog or popover; `preventDefault()` keeps it open. `reason`: `escape`
+ * (Escape, or Left out of a submenu), `back` (Android back), `dismiss` (a screen reader's dismiss),
+ * `backdrop` (a dialog's backdrop tapped, with `closedBy="any"`), `outside` (a tap outside an auto
+ * popover), `drag` (a sheet dragged off screen).
+ */
+export interface CloseRequestEvent extends CancelableEvent {
+  readonly reason: "escape" | "back" | "dismiss" | "backdrop" | "outside" | "drag";
+}
+export interface PasteEvent extends CancelableEvent {
   readonly text: string;
   readonly html?: string;
   readonly files: readonly PastedFile[];
@@ -668,9 +724,6 @@ export interface PasteEvent extends TimeStamped {
   readonly selection: { readonly start: number; readonly end: number };
   /** "Paste as plain text" or "Paste and Match Style": no `html`. */
   readonly plain: boolean;
-  readonly defaultPrevented: boolean;
-  /** Called synchronously: nothing is inserted, the handler inserts its own result. */
-  preventDefault(): void;
 }
 /** A pasted or dropped file: an `lx://temp/…` copy (read it with `lx.fs`, upload it by path; copy it into userdata to keep it), its MIME type (`application/octet-stream` when unknown), its original name, and its size in bytes. */
 export interface PastedFile { readonly path: string; readonly type: string; readonly name?: string; readonly size: number }
@@ -682,10 +735,6 @@ export interface DropOverEvent extends TimeStamped { readonly over: boolean }
 export interface VisibleItem { readonly id: string; readonly index?: number; readonly ratio: number; readonly top: number }
 /** The children on screen in order; `current` is the last that reached the top, else the first. */
 export interface VisibleChangeEvent extends TimeStamped { readonly items: readonly VisibleItem[]; readonly current?: string }
-/** The content box of the element that takes this handle as `box`; `null` until its first layout, then one render behind a change. */
-export interface Box { readonly value: BoxSize | null }
-/** Re-renders when the box changes; read a box from a handler with `useElement().box` instead. */
-export declare function useBox(): Box;
 /** The wall clock in epoch ms, floored to the `second` or `minute`. The page re-renders when it steps, only while shown; a test's pinned `now` holds it. */
 export declare function useNow(granularity: "second" | "minute"): number;
 /**
@@ -1240,6 +1289,10 @@ export interface Style {
   marginInlineStart?: number | "auto";
   /** Space outside the end border: right in left-to-right text, left in right-to-left. */
   marginInlineEnd?: number | "auto";
+  /** Space outside the start and end borders, following the text direction. */
+  marginInline?: number | "auto";
+  /** Space outside the top and bottom borders. */
+  marginBlock?: number | "auto";
   /** `relative` offsets it from its place; `absolute` places it in its parent; `fixed` in the screen; `sticky` holds it inside the nearest scroll on each axis, and leaves it in place along an axis nothing scrolls. */
   position?: "relative" | "absolute" | "fixed" | "sticky";
   /** Offset of every edge from the containing box, for a positioned element. */
@@ -1256,6 +1309,10 @@ export interface Style {
   insetInlineStart?: number | `${number}%` | "anchor(center)";
   /** Offset of the end edge, following the text direction. */
   insetInlineEnd?: number | `${number}%` | "anchor(center)";
+  /** Offset of the start and end edges, following the text direction. */
+  insetInline?: number | `${number}%`;
+  /** Offset of the top and bottom edges. */
+  insetBlock?: number | `${number}%`;
   /** Paint order among siblings; higher paints over lower. */
   zIndex?: number;
   /** Where an anchored popover sits against its anchor; it flips when that side lacks room. */
@@ -1364,6 +1421,10 @@ export interface Style {
   paddingInlineStart?: number;
   /** Space inside the end border, following the text direction. */
   paddingInlineEnd?: number;
+  /** Space inside the start and end borders, following the text direction. */
+  paddingInline?: number;
+  /** Space inside the top and bottom borders. */
+  paddingBlock?: number;
   /** `flex` (the default) or `grid` lays out children; `none` removes it from layout; `contents` (on `<view>` only) lays its children out as its parent's, drawing no box of its own: it keeps its role and name, and its hit and focus area is its children's union. It takes only text styles, which its children inherit; `first:`/`last:`/`odd:` still count its siblings. */
   display?: "flex" | "grid" | "none" | "block" | "inline-flex" | "inline-block" | "contents";
   /** `none` keeps presses to its own box instead of widening it to the platform touch target. */
@@ -1496,6 +1557,10 @@ export namespace StyleGroup {
     marginInlineStart?: number | "auto";
     /** Space outside the end border: right in left-to-right text, left in right-to-left. */
     marginInlineEnd?: number | "auto";
+    /** Space outside the start and end borders, following the text direction. */
+    marginInline?: number | "auto";
+    /** Space outside the top and bottom borders. */
+    marginBlock?: number | "auto";
     /** `relative` offsets it from its place; `absolute` places it in its parent; `fixed` in the screen; `sticky` holds it inside the nearest scroll on each axis, and leaves it in place along an axis nothing scrolls. */
     position?: "relative" | "absolute" | "fixed" | "sticky";
     /** Offset of every edge from the containing box, for a positioned element. */
@@ -1512,6 +1577,10 @@ export namespace StyleGroup {
     insetInlineStart?: number | `${number}%` | "anchor(center)";
     /** Offset of the end edge, following the text direction. */
     insetInlineEnd?: number | `${number}%` | "anchor(center)";
+    /** Offset of the start and end edges, following the text direction. */
+    insetInline?: number | `${number}%`;
+    /** Offset of the top and bottom edges. */
+    insetBlock?: number | `${number}%`;
     /** Paint order among siblings; higher paints over lower. */
     zIndex?: number;
     /** Where an anchored popover sits against its anchor; it flips when that side lacks room. */
@@ -1629,6 +1698,10 @@ export namespace StyleGroup {
     paddingInlineStart?: number;
     /** Space inside the end border, following the text direction. */
     paddingInlineEnd?: number;
+    /** Space inside the start and end borders, following the text direction. */
+    paddingInline?: number;
+    /** Space inside the top and bottom borders. */
+    paddingBlock?: number;
   }
   /** Whether a flex container wraps. */
   export interface Flex {
@@ -1822,7 +1895,6 @@ export type ViewProps = Omit<Props, "style" | "children" | "role"> & { role?: Vi
   /** Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. */ onPinch?: (event: PinchEvent) => void;
   /** Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page. */ onWheel?: (event: WheelInputEvent) => void;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
-  /** A `useBox` handle this element fills with its laid-out size. */ box?: Box;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Ids of buttons (space-separated) a screen reader offers as this element's actions: a swipe row's, or an onPointer surface's. */ "aria-actions"?: string;
   /** Called when a mouse, stylus or trackpad pointer enters it. */ onPointerEnter?: (event: TimeStamped) => void;
@@ -1865,19 +1937,19 @@ export type PopoverStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex
 export type PopoverRole = "dialog" | "alert" | "status" | "grid" | "listbox" | "menu" | "group" | "tooltip";
 export type PopoverProps = Omit<Props, "style" | "children" | "role"> & { role?: PopoverRole; style?: PopoverStyle; children?: Child;
   /** Popover dismissal mode: `auto` (default) light-dismisses, `manual` closes only when told, `hint` for a hover hint. */ mode?: "auto" | "manual" | "hint";
-  /** Whether the popover is shown; with `onToggle` to follow its own closing. */ open?: boolean;
-  /** Called with the new state when the popover opens or closes. */ onToggle?: (open: boolean) => void;
+  /** Whether it is shown, with `onOpenChange` to follow it; or `bind` a boolean local. With neither, its invokers (`popoverTarget`, `interestFor`) open and close it. */ open?: boolean;
+  /** Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfter`, or its anchor leaving. Not called when you set `open` or the bound local yourself. */ onOpenChange?: (open: boolean) => void;
   /** On a `<popover mode="manual">`: close it this many milliseconds (1..60000) after it opens, as a toast. It counts only while the page shows and is not `still`, and stops while a press, a resting pointer, or keyboard or screen-reader focus is on or inside it; it is never shorter than the system's reading-time setting where the platform has one (Android, Windows). */ closeAfter?: number;
   /** On a `<popover mode="hint">`: milliseconds (0..10000) interest must rest before the hint opens; 500 unless set. */ openDelay?: number;
   /** On a `<popover mode="hint">`: milliseconds (0..10000) after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`. */ closeDelay?: number;
   /** `false` on a `role="dialog"` popover: opening it leaves keyboard focus where it is, for a panel that follows typing or a pointer. Tab reaches the panel after the page's own controls, and closing it returns focus to its invoker only when focus was inside it. Otherwise a popover with role `dialog` or `menu` moves focus to its first control as it opens, and any other takes none. Refused on a modal popover, a menu and a hint. */ autoFocus?: boolean;
   /** The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. While that element is not on the page the popover closes, and `onToggle` hears it. */ anchor?: string;
   /** Dims the page behind the popover except a hole this many points (0..64) around its anchor, with corners that follow the anchor's own. The hole follows the anchor as layout moves and scrolls it (not through a transform), and presses inside it reach the page; presses on the dimmed rest do not. `backdrop:` classes style the dimming. */ spotlight?: number;
-  /** Called when Escape, back or a screen reader asks the popover to close; return `false` to keep it open. */ onCloseRequest?: (event: TimeStamped) => boolean | void;
+  /** Called when Escape, back, a screen reader, a tap outside or a backdrop, or a sheet dragged off asks it to close, before it does; `event.reason` says which, and `event.preventDefault()` keeps it open. */ onCloseRequest?: (event: CloseRequestEvent) => void;
+  /** On a `mode="manual"` popover: `closerequest` lets Escape, back and a screen reader's dismiss close it, through `onCloseRequest`; `none` (default) leaves it to your code. A toast (`closeAfter`) never takes them. */ closedBy?: "closerequest" | "none";
   /** On a popover with `role="dialog"`: modal like a `<dialog>`. Tab stays inside, the rest of the page leaves accessibility, and the page shows over the host's bars; without it the popover dialog is non-modal. */ "aria-modal"?: boolean;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
-  /** A `useBox` handle this element fills with its laid-out size. */ box?: Box;
   /** Called for a long press or a secondary click, with where it happened. */ onContextMenu?: (event: ContextMenuEvent) => void;
   /** Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. */ onPointer?: (event: PointerInputEvent) => void;
   /** The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. */ pointerAxis?: "x" | "y" | "both" | "none";
@@ -1909,7 +1981,7 @@ export type PopoverProps = Omit<Props, "style" | "children" | "role"> & { role?:
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; } | { 
   /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
   /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; });
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; }) & (OpenProps | { bind?: never; open?: boolean });
 export type PageStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
 /** The roles a `<page>` takes; reference/elements.md says where the others go. */
 export type PageRole = never;
@@ -1924,7 +1996,6 @@ export type TextProps = Omit<Props, "style" | "children" | "role"> & { role?: Te
   /** A heading's level, 1..6; a `treeitem`'s or a grid `row`'s depth, 1..32. Left and Right walk levels on a `treeitem` only. */ "aria-level"?: 1 | 2 | 3 | 4 | 5 | 6;
   /** Called for a long press or a secondary click, with where it happened. */ onContextMenu?: (event: ContextMenuEvent) => void;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
-  /** A `useBox` handle this element fills with its laid-out size. */ box?: Box;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** With `role="columnheader"` or `"rowheader"`: the order its column or row is sorted in; leave it out while unsorted. */ "aria-sort"?: "ascending" | "descending";
   /** The current item of a set: `"page"` in navigation, `"step"` in a progress of steps, `"location"` where you are in a path (a breadcrumb's last level), `"date"` today in a calendar, `true` otherwise; `false` or absent for the rest. */ "aria-current"?: "page" | "step" | "location" | "date" | boolean;
@@ -1934,6 +2005,7 @@ export type ButtonStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex 
 /** The roles a `<button>` takes; reference/elements.md says where the others go. */
 export type ButtonRole = "gridcell" | "columnheader" | "rowheader" | "option" | "menuitem" | "tab" | "radio" | "treeitem" | "menuitemcheckbox" | "menuitemradio" | "combobox";
 export type ButtonProps = Omit<Props, "style" | "children" | "role"> & { role?: ButtonRole; style?: ButtonStyle; children?: Child;
+  /** Makes it a link: a press follows `to`, as `lx.nav.go` does, and assistive tech reads it as a link (a menu item with `role="menuitem"`). It takes no action or gesture of its own: no `onClick`, `popoverTarget`, `repeat`, `drag` or `onPointer`. */ to?: LinkTarget;
   /** A heading's level, 1..6; a `treeitem`'s or a grid `row`'s depth, 1..32. Left and Right walk levels on a `treeitem` only. */ "aria-level"?: number;
   /** On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. */ "aria-controls"?: string;
   /** With `role="combobox"`: what is chosen, spoken after the name. */ "aria-valuetext"?: string;
@@ -1941,7 +2013,6 @@ export type ButtonProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** On `role="radio"` only: shows its state and takes focus, but a press does not choose it. */ readOnly?: boolean;
   /** Called for a long press or a secondary click, with where it happened. */ onContextMenu?: (event: ContextMenuEvent) => void;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
-  /** A `useBox` handle this element fills with its laid-out size. */ box?: Box;
   /** Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. */ onPointer?: (event: PointerInputEvent) => void;
   /** The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. */ pointerAxis?: "x" | "y" | "both" | "none";
   /** With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. */ multiPointer?: boolean;
@@ -1986,14 +2057,29 @@ export type ButtonProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; } | { 
   /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
   /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; });
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; }) & ({ to?: undefined } | { 
+  /** Makes it a link: a press follows `to`, as `lx.nav.go` does, and assistive tech reads it as a link (a menu item with `role="menuitem"`). It takes no action or gesture of its own: no `onClick`, `popoverTarget`, `repeat`, `drag` or `onPointer`. */ to: LinkTarget; role?: "menuitem"; 
+  /** Called when it is pressed: a tap, a click, Enter or Space, or a screen reader's activation. `event.timeStamp` is when the press arrived, in epoch ms. */ onClick?: never; 
+  /** The id of a popover a press opens or closes. */ popoverTarget?: never; 
+  /** Held, it presses again and again, as a held key repeats: once the press is held for the system's long-press time, then every 100 ms until it lifts or slides off, and that release presses nothing more. A held Enter or Space repeats at the keyboard's own rate. For a stepper's minus and plus. */ repeat?: never; 
+  /** A press leaves the focused editor editing: its caret, selection and keyboard stay, as a format bar above the keyboard needs. */ keepFocus?: never; 
+  /** On a menu item: run `onClick` and leave the menu open. */ keepOpen?: never; 
+  /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: never; 
+  /** Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. */ onPointer?: never; 
+  /** Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop. */ onAdjust?: never; 
+  /** Ids of buttons (space-separated) a screen reader offers as this element's actions: a swipe row's, or an onPointer surface's. */ "aria-actions"?: never; 
+  /** Checked state of a `radio`, `menuitemcheckbox` or `menuitemradio` item; `"mixed"` on a `menuitemcheckbox` that is partly checked. */ "aria-checked"?: never; 
+  /** On `role="radio"` only: shows its state and takes focus, but a press does not choose it. */ readOnly?: never; 
+  /** On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. */ "aria-controls"?: never; 
+  /** With `role="combobox"`: what is chosen, spoken after the name. */ "aria-valuetext"?: never; 
+  /** A heading's level, 1..6; a `treeitem`'s or a grid `row`'s depth, 1..32. Left and Right walk levels on a `treeitem` only. */ "aria-level"?: never; 
+  /** With `role="columnheader"` or `"rowheader"`: the order its column or row is sorted in; leave it out while unsorted. */ "aria-sort"?: never; });
 export type ScrollStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Scroll & StyleGroup.Overscroll;
 /** The roles a `<scroll>` takes; reference/elements.md says where the others go. */
 export type ScrollRole = "list" | "grid" | "listbox" | "menu" | "group" | "tree";
 export type ScrollProps = Omit<Props, "style" | "children" | "role"> & { role?: ScrollRole; style?: ScrollStyle; children?: Child;
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
-  /** A `useBox` handle this element fills with its laid-out size. */ box?: Box;
   /** Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: "layout"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there. */ onScrollEdge?: (event: ScrollEdgeEvent) => void | Promise<unknown>;
   /** Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. */ onVisibleChange?: (event: VisibleChangeEvent) => void;
   /** Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `from` and the place `to` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built. */ onReorder?: (event: ReorderEvent) => void;
@@ -2023,6 +2109,7 @@ export type ListProps = Omit<Props, "style" | "children" | "role"> & { role?: Li
   /** Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `from` and the place `to` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built. */ onReorder?: (event: ReorderEvent) => void;
 };
 export interface DataListProps<T> extends Omit<ListProps, "count" | "row" | "height" | "itemKeys"> {
+  /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
   /** The items, one row each; only rows near the screen are rendered. */ items: readonly T[];
   /** A stable, short key for an item, so state and position follow it when items move. */ getKey: (item: T, index: number) => string;
   /** Renders the row for an item. */ renderItem: (item: T, index: number) => JSX.Element;
@@ -2032,6 +2119,7 @@ export type ImageStyle = StyleGroup.Box & StyleGroup.Media & StyleGroup.ImagePla
 /** The roles a `<image>` takes; reference/elements.md says where the others go. */
 export type ImageRole = never;
 export type ImageProps = Omit<Props, "style" | "children" | "role"> & { role?: ImageRole; style?: ImageStyle; children?: never;
+  /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
   /** The picture: a package path, an `lx://` file, or a URL on an allowed host; PNG, JPEG, WebP, GIF or SVG. Unsized on an axis, the image takes the picture's size there, one picture pixel per point (size a 2× asset yourself); sized on one axis, the other keeps the picture's shape. An axis held by both insets is sized by them, so `absolute inset-0` fills its box. With one axis sized and `aspect-*` set, the box is final before the picture loads. Until then an unsized image is its placeholder's size, or empty; a failed one is empty. Unlike CSS, a column does not stretch it across: it keeps its picture's width unless it is `self-stretch`. */ src: string;
   /** A picture shown until `src` has loaded, and if it fails. An unsized image takes its size only until `src` settles: a failed one is then empty, so size the image to keep the placeholder showing. */ placeholder?: string;
@@ -2046,6 +2134,7 @@ export type InputRole = "combobox" | "spinbutton";
 export type InputProps = Omit<Props, "style" | "children" | "role"> & { role?: InputRole; style?: InputStyle; 
   /** As `<textarea>`'s; only on `type` text, search, email and tel (a mask or a display form replaces the text runs would describe). A line break draws as one space; its offsets still count it. */
   children?: RunChild;
+  /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
   /** The value of a `progressbar`, a `spinbutton` or an `onAdjust` element, between `aria-valuemin` and `aria-valuemax`; leave it out while a progressbar's amount is unknown. On an `onAdjust` element it is the value arrows and a screen reader step. */ "aria-valuenow"?: number;
   /** The lowest value; 0 unless set. */ "aria-valuemin"?: number;
   /** The highest value; 100 unless set. */ "aria-valuemax"?: number;
@@ -2075,13 +2164,14 @@ export type InputProps = Omit<Props, "style" | "children" | "role"> & { role?: I
   /** The highest value: a number for `type="number"`, a date or time string for a picker. */ max?: number | string;
   /** The interval a number snaps to. */ step?: number;
   /** On `type="date"`: days the picker greys and will not choose, by `Weekday` (1 = Monday … 7 = Sunday) or by date, besides those outside `min` and `max`. Text typed or set by the page is not checked. */ disabledDays?: DisabledDays;
-} & ({ bind: Local<string>; value?: never; defaultValue?: never; onInput?: (value: string) => void } | { bind?: never; value?: string; defaultValue?: never; onInput?: (value: string) => void } | { bind?: never; value?: never; defaultValue: string; onInput?: (value: string) => void });
+} & BindingProps<string>;
 export type TextareaStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text & StyleGroup.Editor;
 /** The roles a `<textarea>` takes; reference/elements.md says where the others go. */
 export type TextareaRole = never;
 export type TextareaProps = Omit<Props, "style" | "children" | "role"> & { role?: TextareaRole; style?: TextareaStyle; 
   /** Styled runs over the value: strings and `<span>`s whose text, in order, is exactly `value`. They change how the value is drawn, never what it is: events, offsets and undo stay in `value`. Needs `value` or `bind`; derive them in render from the same value, since runs from an older value throw `VIEW_PROP`. No `<link>`: a tap in an editor places the caret. A `<span shorthand>` run hides away from the caret. */
   children?: RunChild;
+  /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
   /** The id of the option the editor's keys point at while focus stays in the text; a screen reader hears that option as it changes. */ "aria-activedescendant"?: string;
   /** On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. */ "aria-controls"?: string;
   /** Keys the editor handles before typing: a map from key name to a handler. The handler takes the key unless it returns `false`, which lets the key through to the editor; returning `true` or nothing takes it. */ keys?: EditorKeys;
@@ -2103,29 +2193,32 @@ export type TextareaProps = Omit<Props, "style" | "children" | "role"> & { role?
   /** The label of the keyboard's action key. */ enterKeyHint?: "enter" | "done" | "go" | "next" | "previous" | "search" | "send";
   /** Which letters the keyboard capitalises on its own. */ autoCapitalize?: "none" | "sentences" | "words" | "characters" | "off" | "on";
   /** Whether misspellings are marked and corrected. */ spellCheck?: boolean;
-} & ({ bind: Local<string>; value?: never; defaultValue?: never; onInput?: (value: string) => void } | { bind?: never; value?: string; defaultValue?: never; onInput?: (value: string) => void } | { bind?: never; value?: never; defaultValue: string; onInput?: (value: string) => void });
+} & BindingProps<string>;
 export type CheckboxStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Gap & StyleGroup.Text;
 /** The roles a `<checkbox>` takes; reference/elements.md says where the others go. */
 export type CheckboxRole = never;
 export type CheckboxProps = Omit<Props, "style" | "children" | "role"> & { role?: CheckboxRole; style?: CheckboxStyle; children?: Child;
+  /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
   /** Shows a mixed state, as for a parent of partly checked items; a press clears it. */ indeterminate?: boolean;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. */ disabled?: boolean;
   /** Shows its state and takes focus, but a press does not change it. */ readOnly?: boolean;
-} & ({ bind: Local<boolean>; value?: never; defaultValue?: never; onChange?: (value: boolean) => void } | { bind?: never; value?: boolean; defaultValue?: never; onChange?: (value: boolean) => void } | { bind?: never; value?: never; defaultValue: boolean; onChange?: (value: boolean) => void });
+} & BindingProps<boolean>;
 export type SwitchStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text;
 /** The roles a `<switch>` takes; reference/elements.md says where the others go. */
 export type SwitchRole = never;
 export type SwitchProps = Omit<Props, "style" | "children" | "role"> & { role?: SwitchRole; style?: SwitchStyle; children?: Child;
+  /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. */ disabled?: boolean;
   /** Shows its state and takes focus, but a press does not change it. */ readOnly?: boolean;
   /** `start` puts the track before its label; by default it comes after. The whole row stays one target either way. `start` and `end` follow the reading direction: in a right-to-left layout the start is the right edge. */ trackPlacement?: "start" | "end";
-} & ({ bind: Local<boolean>; value?: never; defaultValue?: never; onChange?: (value: boolean) => void } | { bind?: never; value?: boolean; defaultValue?: never; onChange?: (value: boolean) => void } | { bind?: never; value?: never; defaultValue: boolean; onChange?: (value: boolean) => void });
+} & BindingProps<boolean>;
 export type SliderStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Accent;
 /** The roles a `<slider>` takes; reference/elements.md says where the others go. */
 export type SliderRole = never;
 export type SliderProps = Omit<Props, "style" | "children" | "role"> & { role?: SliderRole; style?: SliderStyle; children?: never;
+  /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
   /** The lowest value it accepts. */ min?: number;
   /** The highest value it accepts. */ max?: number;
   /** The interval values snap to. */ step?: number;
@@ -2135,14 +2228,16 @@ export type SliderProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. */ disabled?: boolean;
   /** Called with `true` when a finger or pointer takes the thumb and `false` when it lets go. */ onPressChange?: (event: PressChangeEvent) => void;
   /** `vertical`: the track runs up the box, `min` at the bottom, and a vertical drag moves the thumb while a sideways one scrolls the page. Its parts are drawn as the horizontal slider turned a quarter: a line part's height is its thickness, and the thumb's width and x-scale run along the track. Unsized, it is 48 wide and at least 120 tall. With `values`, the lower (bottom) thumb comes first in focus and reading order. */ orientation?: "horizontal" | "vertical";
-} & ({ bind: Local<number>; value?: never; defaultValue?: never; onChange?: (value: number) => void; onChangeEnd?: (value: number) => void; values?: never; thumbLabels?: never } | { bind?: never; value?: number; defaultValue?: never; onChange?: (value: number) => void; onChangeEnd?: (value: number) => void; values?: never; thumbLabels?: never } | { bind?: never; value?: never; defaultValue: number; onChange?: (value: number) => void; onChangeEnd?: (value: number) => void; values?: never; thumbLabels?: never } | { bind?: never; value?: never; defaultValue?: never; values: readonly [number, number]; thumbLabels: readonly [string, string]; onChange?: (values: readonly [number, number]) => void; onChangeEnd?: (values: readonly [number, number]) => void } | { bind: Local<readonly [number, number]>; value?: never; defaultValue?: never; values?: never; thumbLabels: readonly [string, string]; onChange?: (values: readonly [number, number]) => void; onChangeEnd?: (values: readonly [number, number]) => void });
+} & ((BindingProps<number> & { values?: never; thumbLabels?: never; onChangeEnd?: (value: number) => void }) | RangeBindingProps);
 export type DialogStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
 /** The roles a `<dialog>` takes; reference/elements.md says where the others go. */
 export type DialogRole = "alertdialog";
 export type DialogProps = Omit<Props, "style" | "children" | "role"> & { role?: DialogRole; style?: DialogStyle; children?: Child;
+  /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
   /** Always true for a `<dialog>`; `false` is refused. */ "aria-modal"?: boolean;
-  /** Whether the dialog is shown; with `onClose` to follow a close request. */ open?: boolean;
-  /** Called for a request to close: Escape, back, a backdrop tap or a sheet dragged off; it closes when you set `open` to false. */ onClose?: (event: TimeStamped) => void;
+  /** Whether the dialog is shown, with `onOpenChange` to follow a close request; or `bind` a boolean local. It needs one of the two. */ open?: boolean;
+  /** Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfter`, or its anchor leaving. Not called when you set `open` or the bound local yourself. */ onOpenChange?: (open: boolean) => void;
+  /** Called when Escape, back, a screen reader, a tap outside or a backdrop, or a sheet dragged off asks it to close, before it does; `event.reason` says which, and `event.preventDefault()` keeps it open. */ onCloseRequest?: (event: CloseRequestEvent) => void;
   /** The close requests it takes: `closerequest` (default) Escape and back, `any` also a backdrop tap, `none` none. */ closedBy?: "any" | "closerequest" | "none";
   /** The accessible name, spoken in place of its text. */ "aria-label": string;
 } & ({ 
@@ -2168,7 +2263,7 @@ export type DialogProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; } | { 
   /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
   /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
-  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; });
+  /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; }) & OpenProps;
 export type VectorStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Accent & StyleGroup.Media;
 /** The roles a `<vector>` takes; reference/elements.md says where the others go. */
 export type VectorRole = never;
@@ -2181,7 +2276,6 @@ export type VectorProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. */ onPinch?: (event: PinchEvent) => void;
   /** Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page. */ onWheel?: (event: WheelInputEvent) => void;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
-  /** A `useBox` handle this element fills with its laid-out size. */ box?: Box;
   /** The shapes to draw: SVG path data with a fill and a stroke each. */ paths: ReadonlyArray<VectorPath>;
   /** Up to 8 named gradients the paths use as `fill: 'url(#id)'`. */ gradients?: Readonly<Record<string, VectorGradient>>;
   /** The drawing's coordinate box, `[x, y, width, height]`, scaled to fit the element. */ viewBox?: readonly [number, number, number, number];
@@ -2191,15 +2285,13 @@ export type SpanStyle = StyleGroup.Run;
 export type SpanProps = Omit<Props, "style" | "children" | "id" | "role" | "aria-live" | "aria-pressed" | "aria-selected" | "aria-expanded" | "aria-busy" | "aria-invalid" | "aria-required" | "aria-describedby" | "tabIndex" | "ref"> & { style?: SpanStyle; children?: RunChild;
   /** Inside an editor's runs only: drawn while the selection touches its group (the `<span>` that directly holds it, or the run itself at top level), edges included, and hidden otherwise; a blurred editor hides it. A group inside another reveals with it: the caret in the inner group touches both. In `<span><span shorthand>**</span>bold<span shorthand>**</span></span>` both ends show together. Style the shorthand span itself: wrapping it in another `<span>` makes that wrapper its group. Text beside the caret shifts as a group shows, so a box measured with `onLayout` can change on a caret move. */ shorthand?: boolean;
 };
-export type LinkStyle = StyleGroup.Run & StyleGroup.Box & StyleGroup.Padding & StyleGroup.Flex & StyleGroup.Align & StyleGroup.Direction & StyleGroup.Gap & StyleGroup.Text & StyleGroup.Grid;
-/** The roles a `<link>` takes; reference/elements.md says where the others go. */
-export type LinkRole = "menuitem";
-export type LinkProps = Omit<Props, "style" | "children" | "role"> & { role?: LinkRole; style?: LinkStyle; children?: Child;
+export type LinkStyle = StyleGroup.Run;
+export type LinkProps = Omit<Props, "style" | "children" | "id" | "role" | "aria-hidden" | "aria-live" | "aria-pressed" | "aria-selected" | "aria-expanded" | "aria-busy" | "aria-invalid" | "aria-required" | "tabIndex" | "ref"> & { style?: LinkStyle; children?: RunChild;
   /** Called for a long press or a secondary click, with where it happened. */ onContextMenu?: (event: ContextMenuEvent) => void;
-  /** Called when it is pressed: a tap, a click, Enter or Space, or a screen reader's activation. `event.timeStamp` is when the press arrived, in epoch ms. */ onClick?: (event: PressEvent) => void;
+  /** An action run inside text, pressed as a button is. A `<link>` takes `to`, `onClick` or `popoverTarget`; it is only ever a run, and a block that navigates is `<button to>`. */ onClick?: (event: PressEvent) => void;
   /** Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. */ onFocus?: (event: FocusChangeEvent) => void;
   /** Called when focus leaves it; `focusVisible` is how it showed while it was there. */ onBlur?: (event: FocusChangeEvent) => void;
-  /** The page a press navigates to, with its params. */ to?: LinkTarget;
+  /** The page a press navigates to, with its params. On a `<link>`, a run inside `<text>`; a block that navigates is `<button to>`. */ to?: LinkTarget;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. */ disabled?: boolean;
   /** The id of a popover a press opens or closes. */ popoverTarget?: string;
@@ -2211,19 +2303,21 @@ export type SelectStyle = StyleGroup.Box & StyleGroup.Padding & StyleGroup.Text 
 /** The roles a `<select>` takes; reference/elements.md says where the others go. */
 export type SelectRole = never;
 export type SelectProps = Omit<Props, "style" | "children" | "role"> & { role?: SelectRole; style?: SelectStyle; children?: never;
+  /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
   /** The choices, each a value and a label. */ options: readonly ChoiceOption[];
   /** Shown while the value is empty. */ placeholder?: string;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. */ disabled?: boolean;
   /** Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. */ onFocus?: (event: FocusChangeEvent) => void;
   /** Called when focus leaves it; `focusVisible` is how it showed while it was there. */ onBlur?: (event: FocusChangeEvent) => void;
-} & ({ bind: Local<string>; value?: never; defaultValue?: never; onChange?: (value: string) => void } | { bind?: never; value?: string; defaultValue?: never; onChange?: (value: string) => void } | { bind?: never; value?: never; defaultValue: string; onChange?: (value: string) => void });
+} & BindingProps<string>;
 export type VideoStyle = StyleGroup.Box & StyleGroup.Media & StyleGroup.ImagePlacement;
 /** The roles a `<video>` takes; reference/elements.md says where the others go. */
 export type VideoRole = never;
-export type VideoProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: VideoRole; style?: VideoStyle; children?: never;
+export type VideoProps = Omit<Props, "style" | "children" | "role"> & { role?: VideoRole; style?: VideoStyle; children?: never;
+  /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
-  /** The handle this element attaches: `useElement()` on any element, for `focus`, `reveal` and `box`; `useCanvas()` on a `<canvas>`; `useVideo()` on a `<video>`, to drive its player or show it again; `useWebView()` on a `<webview>`, to share one live page. */ ref?: Video;
+  /** The `useVideo()` player it shows, to drive it from code or show it again elsewhere; `ref` stays the element's own handle. */ player?: Video;
   /** An image shown until the first frame. */ poster?: string;
   /** Start playing once it can. */ autoPlay?: boolean;
   /** Pause or play; applies on mount and when it changes. */ paused?: boolean;
@@ -2252,14 +2346,15 @@ export type VideoProps = Omit<Props, "style" | "children" | "role" | "ref"> & { 
   /** The same video at several qualities; not with `src`. */ sources?: never; } | { 
   /** The video to play; not with `sources`. */ src?: never; 
   /** The same video at several qualities; not with `src`. */ sources?: never; 
-  /** The handle this element attaches: `useElement()` on any element, for `focus`, `reveal` and `box`; `useCanvas()` on a `<canvas>`; `useVideo()` on a `<video>`, to drive its player or show it again; `useWebView()` on a `<webview>`, to share one live page. */ ref: Video; });
+  /** The `useVideo()` player it shows, to drive it from code or show it again elsewhere; `ref` stays the element's own handle. */ player: Video; });
 export type WebviewStyle = StyleGroup.Box;
 /** The roles a `<webview>` takes; reference/elements.md says where the others go. */
 export type WebviewRole = never;
-export type WebviewProps = Omit<Props, "style" | "children" | "role" | "ref"> & { role?: WebviewRole; style?: WebviewStyle; children?: never;
+export type WebviewProps = Omit<Props, "style" | "children" | "role"> & { role?: WebviewRole; style?: WebviewStyle; children?: never;
+  /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
   /** The page to load. */ src?: string;
-  /** The handle this element attaches: `useElement()` on any element, for `focus`, `reveal` and `box`; `useCanvas()` on a `<canvas>`; `useVideo()` on a `<video>`, to drive its player or show it again; `useWebView()` on a `<webview>`, to share one live page. */ ref?: WebView;
+  /** The `useWebView()` page it shows, so another `<webview>` can take the same live page; `ref` stays the element's own handle. */ webView?: WebView;
   /** The accessible name, spoken in place of its text. */ "aria-label": string;
   /** The web page handles its own drags (a map, a canvas); a drag starting on it never passes to the page. */ handlesDrags?: boolean;
   /** Called when it enters or leaves full screen. */ onFullscreenChange?: (event: { readonly fullscreen: boolean } & TimeStamped) => void;
@@ -2280,45 +2375,43 @@ export type CanvasProps = Omit<Props, "style" | "children" | "role" | "ref"> & {
   /** Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. */ onPinch?: (event: PinchEvent) => void;
   /** Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page. */ onWheel?: (event: WheelInputEvent) => void;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
-  /** A `useBox` handle this element fills with its laid-out size. */ box?: Box;
   /** Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. */ paint?: (ctx: CanvasContext, size: CanvasSize) => void;
   /** Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. */ onFrame?: (ctx: CanvasContext, frame: CanvasFrame) => void;
   /** The most frames a second `onFrame` runs at; default the display's rate. */ frameRate?: number;
-  /** The handle this element attaches: `useElement()` on any element, for `focus`, `reveal` and `box`; `useCanvas()` on a `<canvas>`; `useVideo()` on a `<video>`, to drive its player or show it again; `useWebView()` on a `<webview>`, to share one live page. */ ref?: Canvas;
+  /** The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. */ ref?: Canvas;
   /** The accessible name, spoken in place of its text. */ "aria-label": string;
 };
 
-declare global {
-  namespace JSX {
-    type ElementType = keyof IntrinsicElements | ((props: any) => ComponentResult);
-    interface Element { readonly __ui: unique symbol }
-    interface IntrinsicAttributes {
-      key?: string | number;
-      /** This subtree reads the same in every language, so it needs no catalogue key; build-time only. */
-      translate?: "no";
-    }
-    interface ElementChildrenAttribute { children: {} }
-    interface IntrinsicElements {
-      "view": ViewProps;
-      "popover": PopoverProps;
-      "page": PageProps;
-      "text": TextProps;
-      "button": ButtonProps;
-      "scroll": ScrollProps;
-      "image": ImageProps;
-      "input": InputProps;
-      "textarea": TextareaProps;
-      "checkbox": CheckboxProps;
-      "switch": SwitchProps;
-      "slider": SliderProps;
-      "dialog": DialogProps;
-      "vector": VectorProps;
-      "span": SpanProps;
-      "link": LinkProps;
-      "select": SelectProps;
-      "video": VideoProps;
-      "webview": WebviewProps;
-      "canvas": CanvasProps;
-    }
+/** The JSX types `@lingxia/view/jsx-runtime` names for `jsxImportSource: "@lingxia/view"`. */
+export namespace JSX {
+  type ElementType = keyof IntrinsicElements | ((props: any) => ComponentResult);
+  interface Element { readonly __ui: unique symbol }
+  interface IntrinsicAttributes {
+    key?: string | number;
+    /** This subtree reads the same in every language, so it needs no catalogue key; build-time only. */
+    translate?: "no";
+  }
+  interface ElementChildrenAttribute { children: {} }
+  interface IntrinsicElements {
+    "view": ViewProps;
+    "popover": PopoverProps;
+    "page": PageProps;
+    "text": TextProps;
+    "button": ButtonProps;
+    "scroll": ScrollProps;
+    "image": ImageProps;
+    "input": InputProps;
+    "textarea": TextareaProps;
+    "checkbox": CheckboxProps;
+    "switch": SwitchProps;
+    "slider": SliderProps;
+    "dialog": DialogProps;
+    "vector": VectorProps;
+    "span": SpanProps;
+    "link": LinkProps;
+    "select": SelectProps;
+    "video": VideoProps;
+    "webview": WebviewProps;
+    "canvas": CanvasProps;
   }
 }

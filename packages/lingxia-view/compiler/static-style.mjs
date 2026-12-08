@@ -1,7 +1,7 @@
 import ts from 'typescript';
 
 // Keys that no utility sets: they stay in `style` even with fixed values.
-const styleOnly = new Set(['positionArea', 'animation', 'transition', 'maskImage']);
+const styleOnly = new Set(['positionArea', 'positionTry', 'animation', 'transition', 'maskImage']);
 
 const at = node => {
   const file = node.getSourceFile();

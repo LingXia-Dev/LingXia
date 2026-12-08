@@ -1,6 +1,6 @@
-import { cx, useBox, useLocal, useView, type Local } from '@lingxia/view';
+import { cx, useElement, useLocal, useView, type Local } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
-import { Chart, type ChartColor, type ChartField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { keysOf, numberFormat, numberIn, numberOf, roleOf, textOf, type ChartNaming } from '../internal/data';
 import { summarize as summarizeFacts } from '../summary';
 import { funnelChartRecipe as r } from './FunnelChart.recipe';
@@ -10,11 +10,11 @@ export type FunnelChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNam
   /** One row per stage, in order: visits, sign-ups, purchases. */
   rows: readonly Row[];
   /** The field that names each stage. */
-  x: ChartField<Row>;
+  x: ChartCategoryField<Row>;
   /** The field of each stage's count. */
-  y: ChartField<Row>;
+  y: ChartNumberField<Row>;
   /** The key field for `value`. By default `x`. */
-  keyField?: ChartField<Row>;
+  keyField?: ChartCategoryField<Row>;
   description?: string;
   /** Turns a count into words. By default the number as the page's language writes it. */
   formatValue?: (value: number) => string;
@@ -75,8 +75,8 @@ export function FunnelChart<Row extends ChartRecord<Row>>({
   const [head, tail] = [known[0], known[known.length - 1]];
   const isCompact = size === 'xs';
   // A drawing keeps its viewBox's shape, so the necks are drawn in points across the measured width.
-  const list = useBox();
-  const wide = list.value?.width ?? 0;
+  const list = useElement();
+  const wide = list.box?.width ?? 0;
 
   const stages = data.map((row, index) => {
     const share = widest > 0 ? counts[index] / widest : 0;
@@ -144,7 +144,7 @@ export function FunnelChart<Row extends ChartRecord<Row>>({
       className={className}
       data-testid={testId}
     >
-      <view box={list} role={onSelect ? undefined : 'list'} aria-label={onSelect ? undefined : label} className={r.stages.base}>{stages}</view>
+      <view ref={list} role={onSelect ? undefined : 'list'} aria-label={onSelect ? undefined : label} className={r.stages.base}>{stages}</view>
     </Chart>
   );
 }

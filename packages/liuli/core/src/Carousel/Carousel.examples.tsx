@@ -13,7 +13,7 @@ const photos = [
 /** Photos of one place: the dots lie over the pictures. */
 export function Photos() {
   return (
-    <Carousel label="Photos of the house" dots="over" pageLabel={(page, count) => `Photo ${page + 1} of ${count}`} data-testid="photos">
+    <Carousel label="Photos of the house" dots="over" itemLabel={(page, count) => `Photo ${page + 1} of ${count}`} data-testid="photos">
       {photos.map(([n, alt]) => (
         <view key={alt} className="relative w-full aspect-4/3">
           <image src={photo(n)} alt={alt} className="absolute inset-0 size-full object-cover" />
@@ -35,7 +35,7 @@ export function Welcome() {
   const isLast = Math.round(page.value) === steps.length - 1;
   return (
     <view className="gap-3">
-      <Carousel label="Welcome" value={page.value} onChange={next => page.set(next)} pageLabel={(at, count) => `Step ${at + 1} of ${count}`} data-testid="welcome">
+      <Carousel label="Welcome" value={page.value} onChange={next => page.set(next)} itemLabel={(at, count) => `Step ${at + 1} of ${count}`} data-testid="welcome">
         {steps.map(([title, body]) => (
           <view key={title} className="gap-1 bg-surface-sunken p-5 min-h-28">
             <text className="text-callout font-semibold text-text">{title}</text>
@@ -58,7 +58,7 @@ export function Looping() {
       hasLoop
       previousLabel="Previous photo"
       nextLabel="Next photo"
-      pageLabel={(page, count) => `Photo ${page + 1} of ${count}`}
+      itemLabel={(page, count) => `Photo ${page + 1} of ${count}`}
       data-testid="looping"
     >
       {photos.map(([n, alt]) => (
@@ -88,7 +88,7 @@ export function Rail() {
       hasButtons
       previousLabel="Previous albums"
       nextLabel="More albums"
-      pageLabel={(page, count) => `Album ${page + 1} of ${count}`}
+      itemLabel={(page, count) => `Album ${page + 1} of ${count}`}
       data-testid="rail"
     >
       {albums.map(([n, title, count]) => (
@@ -108,7 +108,7 @@ export function Rail() {
 export function Specimen() {
   return (
     <view className="w-32">
-      <Carousel label="Sample" pageLabel={page => `Page ${page + 1}`}>
+      <Carousel label="Sample" itemLabel={page => `Page ${page + 1}`}>
         <view className="h-12 bg-accent-soft" />
         <view className="h-12 bg-surface-sunken" />
         <view className="h-12 bg-accent-soft" />
@@ -120,7 +120,7 @@ export function Specimen() {
 /** The playground's props that are not plain values. */
 export function playground() {
   return {
-    pageLabel: (page: number, count: number) => `Photo ${page + 1} of ${count}`,
+    itemLabel: (page: number, count: number) => `Photo ${page + 1} of ${count}`,
     children: photos.map(([n, alt]) => (
       <view key={alt} className="relative w-full aspect-4/3">
         <image src={photo(n)} alt={alt} className="absolute inset-0 size-full object-cover" />

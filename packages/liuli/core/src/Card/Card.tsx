@@ -80,7 +80,7 @@ export function ClickableCard({
   const descriptionId = `${useId()}-description`;
   const classes = cx(r.root.base, r.root.variant[variant], r.root.padding[padding], r.root.pressable, isChosen && r.root.selected, inGroup && group.isMultiple && r.root.checkRoom, className);
   if (to !== undefined) {
-    return <link to={to} aria-label={label} aria-describedby={description !== undefined ? descriptionId : undefined} disabled={isDisabled} data-testid={testId} {...dataOf(attributes)} className={classes}>{children}{description !== undefined && <text id={descriptionId} aria-hidden className={r.description.base}>{description}</text>}</link>;
+    return <button to={to} aria-label={label} aria-describedby={description !== undefined ? descriptionId : undefined} disabled={isDisabled} data-testid={testId} {...dataOf(attributes)} className={classes}>{children}{description !== undefined && <text id={descriptionId} aria-hidden className={r.description.base}>{description}</text>}</button>;
   }
   return (
     <button

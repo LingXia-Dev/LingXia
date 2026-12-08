@@ -56,11 +56,11 @@ export function Calendar() {
 | --- | --- | --- | --- |
 | `title` | `string` |  | The heading above the plot, and the chart's accessible name unless `label` says more. |
 | `label` | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Defaults to `title`. |
-| `x` | `ChartField<Row>` |  | The field that names each column: an hour, a week. Columns run in the order their names first appear. |
-| `y` | `ChartField<Row>` |  | The field that names each row of cells: a weekday, a team. Rows run in the order their names first appear. |
-| `dateField` | `ChartField<Row>` |  | Lays the cells out as a calendar of days: the field holds a day as `YYYY-MM-DD`; each column is a week starting on the user's first weekday, each row a weekday, from the first day given to the last. |
+| `x` | `ChartCategoryField<Row>` |  | The field that names each column: an hour, a week. Columns run in the order their names first appear. |
+| `y` | `ChartCategoryField<Row>` |  | The field that names each row of cells: a weekday, a team. Rows run in the order their names first appear. |
+| `dateField` | `ChartCategoryField<Row>` |  | Lays the cells out as a calendar of days: the field holds a day as `YYYY-MM-DD`; each column is a week starting on the user's first weekday, each row a weekday, from the first day given to the last. |
 | `rows` (required) | `readonly Row[]` |  | One row per cell; a cell without a row, or without a number, is drawn empty. |
-| `valueField` (required) | `ChartField<Row>` |  | The field that holds each cell's number. |
+| `valueField` (required) | `ChartNumberField<Row>` |  | The field that holds each cell's number. |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns a number into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). |
 | `summarize` | `ChartSummarize` |  | Writes the summary a screen reader hears from the chart's facts. By default, sentences in the page's language (`@liulidesign/charts/summary`). |

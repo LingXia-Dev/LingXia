@@ -69,16 +69,18 @@ describe('corpus: valid documents', () => {
         it('JSON ↔ Markdown', () => {
           const md = read(mdPath);
           const written = documentToMarkdown(doc);
-          assert.deepEqual(written.problems, []);
+          // A title goes out as the leading heading, with a warning, and comes back only when asked for.
+          const title = doc.title !== undefined ? { title: 'leadingHeading' } : {};
+          assert.deepEqual(written.problems.map(p => [p.severity, p.subject?.field]), doc.title !== undefined ? [['warning', 'title']] : []);
           assert.equal(written.text, md);
           // With the previous version every id survives; without it, only ids differ.
-          const again = markdownToDocument(md, { previous: doc });
+          const again = markdownToDocument(md, { previous: doc, ...title });
           assert.deepEqual(again.problems, []);
           assert.deepEqual(again.doc, doc);
-          const fresh = markdownToDocument(md);
+          const fresh = markdownToDocument(md, title);
           assert.deepEqual(stripIds(fresh.doc), stripIds(doc));
           assert.equal(documentToMarkdown(fresh.doc).text, md);
-          assert.deepEqual(markdownToDocument(md).doc, fresh.doc, 'derived ids are deterministic');
+          assert.deepEqual(markdownToDocument(md, title).doc, fresh.doc, 'derived ids are deterministic');
         });
       } else {
         it('is refused by the Markdown profile', () => {

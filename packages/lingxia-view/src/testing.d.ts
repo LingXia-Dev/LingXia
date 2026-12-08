@@ -25,14 +25,16 @@ export interface ServedChannel {
 }
 
 /**
- * `env` defaults to `defaultEnv()`; the fields given replace its own. `channels` plays Logic's side of
- * the page's channels: each name becomes a page action a `useChannel` opens through the page's own
- * bridge, and its handler is called once per open with Logic's end and the params.
+ * `env` defaults to `defaultEnv()`; the fields given replace its own. `actions` and `channels` play
+ * Logic's side of the page bridge: each name is in the page's action catalog, so `useRequest`,
+ * `useAction` and `useChannel` take it. An action is called with a copy of its params as the page
+ * sends it; its value (or promise) answers, and an `async function*` streams its yields. A channel
+ * handler is called once per open with Logic's end and the params.
  */
 /** A file a test pastes or drops: its name (typed by its extension), or the copy's fields; `path` defaults to a fresh `lx://temp/…`, `size` to 1024. */
 export type TestFile = string | { name?: string; type?: string; size?: number; path?: string };
 export interface ViewInput {
-  data?: Record<string, unknown>; env?: Record<string, unknown>; actions?: Record<string, unknown>;
+  data?: Record<string, unknown>; env?: Record<string, unknown>; actions?: Record<string, (params: any) => unknown>;
   channels?: Record<string, (channel: ServedChannel, params: unknown) => void>;
   /** The clock `useNow` and event `timeStamp`s read, epoch ms; it moves only by `advance`. Defaults to when `render` ran. */
   now?: number;
@@ -50,7 +52,7 @@ export interface Screen {
   /** The innermost node whose text, descendants' included, equals `text`. */
   getByText(text: string): WireNode;
   queryAll(test: (node: WireNode) => boolean): WireNode[];
-  /** Delivers `value` to the node's handler field (`onClick`, `onSelect`, …), then re-renders. */
+  /** Delivers `value` to the node's handler, named as authored (`onChange` on a `<checkbox>`) or as its wire field, then re-renders. */
   fire(node: WireNode, field: string, value?: unknown): void;
   /** `onClick`; `at.text` is the `<text>` and offset the finger landed on, as a pointer press reports. */
   press(node: WireNode, at?: { text?: { id: string; offset: number } }): void;
@@ -58,7 +60,7 @@ export interface Screen {
   haptic(): boolean;
   /** A `<button repeat>` held for `ms` past the long-press time: a press now, one every 100 ms after, then the release. */
   hold(node: WireNode, ms: number): void;
-  /** `onInput`. */
+  /** An editor's `onChange`. */
   type(node: WireNode, text: string): void;
   /** `onSubmit`, by default with the editor's current value. */
   submit(node: WireNode, text?: string): void;
@@ -83,21 +85,21 @@ export interface Screen {
   key(node: WireNode, key: string): void;
   /** The person moves the caret to `start`, or selects `start..end`, in an editor: its `onSelectionChange`, with the caret's laid-out `line` of `lineCount` when given. */
   selectText(node: WireNode, start: number, end?: number, lines?: { line: number; lineCount: number }): void;
-  /** A paste into an editor: `onPaste` hears it first, then, unless it called `preventDefault()`, the plain text goes in at `selection` (default: the end) as `onInput`. */
+  /** A paste into an editor: `onPaste` hears it first, then, unless it called `preventDefault()`, the plain text goes in at `selection` (default: the end) as `onChange`. */
   paste(node: WireNode, clipboard: { text: string; html?: string; files?: readonly TestFile[]; plain?: boolean; selection?: { start: number; end: number } }): { prevented: boolean };
   /** `onFocus` on an editor, button, link or select. An editor's `focusVisible` is always true; a control's is `visible` (a key moved it), false by default; `relatedId` is where focus came from. */
   focus(node: WireNode, options?: { visible?: boolean; relatedId?: string }): void;
   /** `onBlur`, with `focusVisible` as `focus` reports it; `relatedId` is where focus went. */
   blur(node: WireNode, options?: { visible?: boolean; relatedId?: string }): void;
   /** An `onPointer` event at a point of the node's content box; `pointerId` defaults to 0, `pointer` to `touch`, `timeStamp` to the test clock. The engine's arbitration is not run. */
-  pointer(node: WireNode, event: { phase: "down" | "move" | "up" | "cancel" | "hover" | "leave"; x: number; y: number; width: number; height: number; pointerId?: number; pointer?: "touch" | "mouse" | "pen"; pressure?: number; taps?: number; velocityX?: number; velocityY?: number; shift?: boolean; alt?: boolean; meta?: boolean; ctrl?: boolean; samples?: { x: number; y: number; pressure?: number; timeStamp: number }[]; timeStamp?: number }): void;
+  pointer(node: WireNode, event: { phase: "down" | "move" | "up" | "cancel" | "hover" | "leave"; x: number; y: number; /** Default `x` and `y`: Node lays nothing out. */ pageX?: number; pageY?: number; width: number; height: number; pointerId?: number; pointer?: "touch" | "mouse" | "pen"; pressure?: number; taps?: number; velocityX?: number; velocityY?: number; shift?: boolean; alt?: boolean; meta?: boolean; ctrl?: boolean; samples?: { x: number; y: number; pageX: number; pageY: number; pressure?: number; timeStamp: number }[]; timeStamp?: number }): void;
   /** An `onPinch` event centred at a point of the node's content box; `phase` defaults to `move`, `scale` to 1, `pointer` to `touch`. */
   pinch(node: WireNode, event: { phase?: "start" | "move" | "end" | "cancel"; x: number; y: number; width: number; height: number; scale?: number; dx?: number; dy?: number; pointer?: "touch" | "trackpad" | "mouse" | "keyboard"; velocityX?: number; velocityY?: number; timeStamp?: number }): void;
   /** An `onWheel` event at a point of the node's content box, `dx`/`dy` in points; `phase` defaults to `move`. */
   wheel(node: WireNode, event: { phase?: "start" | "move" | "end"; x: number; y: number; width: number; height: number; dx?: number; dy?: number; momentum?: boolean; shift?: boolean; alt?: boolean; meta?: boolean; ctrl?: boolean; timeStamp?: number }): void;
   /** One `onAdjust` step, as an arrow key or a screen reader's adjust sends it. */
   adjust(node: WireNode, direction: "increment" | "decrement"): void;
-  /** Lays the node out at this content size, with its content's min- and max-content widths and whether a text is cut, when given: its `onLayout` and `useBox` handle take it. */
+  /** Lays the node out at this content size, with its content's min- and max-content widths and whether a text is cut, when given: its `onLayout` and a `useElement()` handle's `box` take it. */
   layout(node: WireNode, box: { width: number; height: number; minContentWidth?: number; maxContentWidth?: number; truncated?: boolean }): void;
   /** A `drag` element's gesture: `start`, `end` (`index`, `velocity`) or `settle` (`index`, `hidden`). */
   drag(node: WireNode, event: { phase: "start" | "end" | "settle"; index?: number; velocity?: number; hidden?: boolean }): void;
@@ -112,7 +114,7 @@ export interface Screen {
   /** `<webview>` events (`{ type: "load", url, title }`, `{ type: "message", json, origin }`, …). */
   webview(node: WireNode, events?: ReadonlyArray<{ type: string; [detail: string]: unknown }>): void;
   /** The Back or Escape a device sends: closes the topmost overlay; false when none was open. */
-  escape(): boolean;
+  escape(reason?: "escape" | "back" | "dismiss"): boolean;
   /** Runs the page's `useKeyCommand` for `"Mod+K"` or `"Alt+ArrowUp"`, as if no editor were focused; false when none bound and enabled takes it. */
   command(keys: `Mod+${string}` | `Alt+${string}`): boolean;
   /**
@@ -142,7 +144,8 @@ export function defaultEnv(overrides?: Record<string, unknown>): Record<string, 
 /**
  * Builds a GPU page with the View compiler and renders it in Node. With `points`, every node's props
  * read in points under the built-in pack (see `points`), across re-renders. `messages` is what `t`
- * reads: a compiled i18n `index.js`, or `.lingxia/i18n/build` after `lingxia build`.
+ * reads: a compiled i18n `index.js`, or a `.lingxia/i18n/build`; by default the project's, once
+ * `lingxia gen` wrote it (a project with `i18n/` and none throws); `null` for none.
  */
 export function render(page: string, view?: ViewInput, options?: { root?: string; points?: boolean; messages?: string | null }): Promise<Screen>;
 export function installHost(source: string): Host;

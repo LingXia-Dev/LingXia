@@ -140,7 +140,7 @@ fn bare_duration_and_ease_classes_time_the_release_without_a_transition() {
 #[test]
 fn a_dragged_dialog_knows_which_points_hide_it_and_its_scrim_follows_how_much_shows() {
     let module = super::source(
-        "function render(){return h('page',{},h('dialog',{open:true,onClose(){},closedBy:'any','aria-label':'Sheet','data-testid':'sheet',drag:'y',dragSnapPoints:[0,'50%','100%'],style:{marginTop:'auto',marginBottom:0,height:100}},h('text',{},'Hi')))}",
+        "function render(){return h('page',{},h('dialog',{open:true,onOpenChange(){},closedBy:'any','aria-label':'Sheet','data-testid':'sheet',drag:'y',dragSnapPoints:[0,'50%','100%'],style:{marginTop:'auto',marginBottom:0,height:100}},h('text',{},'Hi')))}",
     );
     let mut session = ViewSession::new(&module).unwrap();
     let display = session.layout(100, 200, 1.0).unwrap();

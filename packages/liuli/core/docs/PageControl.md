@@ -34,7 +34,7 @@ export function Welcome() {
         <text className="text-callout font-semibold text-text">{title}</text>
         <text className="text-footnote text-muted">{body}</text>
       </view>
-      <PageControl label="Welcome steps" pageCount={steps.length} bind={page} pageLabel={at => `Step ${at + 1} of ${steps.length}`} data-testid="welcome" />
+      <PageControl label="Welcome steps" count={steps.length} bind={page} itemLabel={(at, count) => `Step ${at + 1} of ${count}`} data-testid="welcome" />
     </view>
   );
 }
@@ -54,7 +54,7 @@ export function OnMedia() {
   return (
     <view className="relative h-40 justify-end overflow-hidden rounded-container bg-media pb-1">
       <image src={photo(page.value + 1)} alt="" className="absolute inset-0 size-full object-cover" />
-      <PageControl label="Photos" pageCount={5} bind={page} tone="on-media" pageLabel={at => `Photo ${at + 1} of 5`} data-testid="photos" />
+      <PageControl label="Photos" count={5} bind={page} tone="on-media" itemLabel={(at, count) => `Photo ${at + 1} of ${count}`} data-testid="photos" />
     </view>
   );
 }
@@ -68,8 +68,8 @@ export function OnMedia() {
 | `value` | `number` |  | The current page, from 0. |
 | `onChange` | `((page: number) => void)` |  | Runs with the page of the dot that was pressed. |
 | `label` (required) | `string` |  | Names the dots for assistive tech: "Photos". |
-| `pageCount` (required) | `number` |  | How many pages there are. Past ten or so, show a count in words. |
-| `pageLabel` | `((page: number) => string)` |  | Each dot's accessible name, written by the app: `page => \`Photo ${page + 1}\``. Defaults to "Page 2" in the page's language. |
+| `count` (required) | `number` |  | How many pages there are. Past ten or so, show a count in words. |
+| `itemLabel` | `((index: number, count: number) => string)` |  | Each dot's accessible name, written by the app, from index 0: `(index, count) => \`Photo ${index + 1} of ${count}\``. Defaults to "2 of 5" in the page's language. |
 | `tone` | `PageControlTone` | `'accent'` |  |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the row; each dot gets `<testid>-<page>`. |
@@ -100,7 +100,7 @@ export function OnMedia() {
 - Tab: Moves to a dot.
 - Enter or Space: Goes to its page.
 - Press target: .
-- Each dot is a tab named by `pageLabel` and reports whether it is the selected one.
+- Each dot is a tab named by `itemLabel` and reports whether it is the selected one.
 - The current dot is told apart by its width, not only its colour; the other dots are faint on purpose.
 - A dot is 14 by 26 px to the finger; a press that misses goes to the nearest dot within reach.
 
@@ -114,7 +114,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 ## Guidance
 
 - Do: Keep it to a handful of pages; past ten, say "3 of 24" in words.
-- Do: Write `pageLabel` so it says where the dot leads: "Photo 2 of 5".
+- Do: Write `itemLabel` so it says where the dot leads: "Photo 2 of 5".
 - Don't: Use dots to move through pages of results; that is Pagination.
 - Don't: Use it as the only way to page; the content itself swipes.
 

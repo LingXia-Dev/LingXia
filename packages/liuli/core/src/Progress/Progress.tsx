@@ -1,4 +1,4 @@
-import { cx, useBox, useId, useView, type Child, type VectorPath } from '@lingxia/view';
+import { cx, useElement, useId, useView, type Child, type VectorPath } from '@lingxia/view';
 import { amount } from '../internal/amount';
 import { SpinnerMark } from '../internal/spinner';
 import { progressRecipe as r } from './Progress.recipe';
@@ -113,10 +113,10 @@ function Bar({
 }: ProgressProps & { shape?: 'bar' }) {
   const marksId = useId();
   const { now, max } = amount(value, ownMax, progress);
-  const track = useBox();
+  const track = useElement();
   const direction = useView().env.direction === 'rtl' ? 'rtl' : 'ltr';
   // Nothing until the track is measured, so no other pattern shows first.
-  const width = now === undefined ? track.value?.width ?? 0 : 0;
+  const width = now === undefined ? track.box?.width ?? 0 : 0;
   const { count, dash } = dashesFor(width, size as ProgressBarSize);
   const shownMarks = now === undefined ? [] : (marks ?? []).filter(mark => mark.value >= 0 && mark.value <= max);
   const hasMarkLabels = shownMarks.some(mark => mark.label !== undefined);
@@ -148,7 +148,7 @@ function Bar({
         aria-valuetext={now === undefined ? undefined : valueLabel}
         aria-describedby={hasMarkLabels ? marksId : undefined}
         data-testid={testId} {...dataOf(attributes)}
-        box={track}
+        ref={track}
         className={cx(r.track.base, r.track.size[size as ProgressBarSize])}
       >
         {now === undefined ? (
@@ -200,11 +200,11 @@ function arc(part: number): string {
 function Ring({ label, value, max: ownMax = 100, progress, valueLabel, size = 'md', tone = 'accent', className, 'data-testid': testId, shape: _, ...attributes }: ProgressProps & { shape: 'ring' }) {
   const { now, max } = amount(value, ownMax, progress);
   const ringSize = size as ProgressRingSize;
-  const words = useBox();
+  const words = useElement();
   const hasWords = ringSize !== 'sm' && now !== undefined && valueLabel !== undefined;
   // The words stay in the middle while their box fits inside the stroke; at large text they move beside the ring.
   const hole = (side[ringSize] * (2 * radius - weight[ringSize])) / 24;
-  const inside = words.value === null || Math.hypot(words.value.width, words.value.height) <= hole;
+  const inside = words.box === null || Math.hypot(words.box.width, words.box.height) <= hole;
   const text = hasWords && <text aria-hidden className={cx(r.ringValue.base, r.ringValue.size[ringSize])}>{valueLabel}</text>;
   return (
     <view
@@ -227,7 +227,7 @@ function Ring({ label, value, max: ownMax = 100, progress, valueLabel, size = 'm
             {now > 0 && <vector aria-hidden paths={stroke(arc(now / max), weight[ringSize])} viewBox={box} className={cx(r.ring.fill, r.ring.tone[tone])} />}
           </>
         )}
-        {hasWords && <text aria-hidden box={words} className={cx(r.ringValue.base, r.ringValue.size[ringSize], r.ringValue.ghost)}>{valueLabel}</text>}
+        {hasWords && <text aria-hidden ref={words} className={cx(r.ringValue.base, r.ringValue.size[ringSize], r.ringValue.ghost)}>{valueLabel}</text>}
         {inside && text}
       </view>
       {!inside && text}

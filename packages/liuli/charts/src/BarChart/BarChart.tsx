@@ -1,5 +1,5 @@
-import { cx, useBox, useLocal, useView, type AdjustEvent, type PointerInputEvent, type VectorPath, type Local, type ColorRole } from '@lingxia/view';
-import { Chart, ChartLegend, ChartReadout, type ChartLegendPosition, type ChartField, type ChartRecord, type ChartReference, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { cx, useElement, useLocal, useView, type AdjustEvent, type PointerInputEvent, type VectorPath, type Local, type ColorRole } from '@lingxia/view';
+import { Chart, ChartLegend, ChartReadout, type ChartLegendPosition, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartReference, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, errorOf, keysOf, withError, numberOf, numberIn, referenceEnds, scaleFormat, referenceTop, roleOf, seriesFacts, seriesOf, textOf, type ChartColor, type ChartNaming } from '../internal/data';
 import { leftPressed, pressed, pressedIndex, pressedKey, scrubbing } from '../internal/gesture';
 import { box, indexAt, knockOuts, niceTicks, roundUp } from '../internal/geometry';
@@ -26,11 +26,11 @@ export type BarChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming
   /** The rows, one per category, in the order drawn. */
   rows: readonly Row[];
   /** The field that names each category: "month". */
-  x: ChartField<Row>;
+  x: ChartCategoryField<Row>;
   /** The field that holds the number, or several series to draw side by side in each category. */
-  y: ChartField<Row> | readonly ChartSeries<Row>[];
+  y: ChartNumberField<Row> | readonly ChartSeries<Row>[];
   /** The field that identifies a row across updates and in `value`. By default `x`. */
-  keyField?: ChartField<Row>;
+  keyField?: ChartCategoryField<Row>;
   /** The colour of a single `y` field; a series list gives each series its own. @default 1 */
   color?: ChartColor;
   description?: string;
@@ -124,7 +124,7 @@ export type BarChartLines<Row extends ChartRecord<Row> = ChartRow> =
     }
   | {
       /** Lines over the bars: a field, or up to two series. The bars then take up to three series, standing and side by side. */
-      lines: ChartField<Row> | readonly ChartSeries<Row>[];
+      lines: ChartNumberField<Row> | readonly ChartSeries<Row>[];
       /** Whether the lines read against their own scale at the end, or the bars' one, as a target does. @default 'own' */
       linesScale?: 'own' | 'shared';
       /** With `lines`, what the bars measure, over their scale at the start: "Orders". */
@@ -376,20 +376,20 @@ export function BarChart<Row extends ChartRecord<Row>>({
   // Error bars stand on standing bars side by side; a pile or a lying bar has none.
   const hasErrors = !isStacked && orientation === 'vertical' && shown.some(series => series.lowField && series.highField);
   const errors = hasErrors ? shown.flatMap(series => data.flatMap(row => errorOf(row, series) ?? [])) : [];
-  const plot = useBox();
-  const widest = useBox();
+  const plot = useElement();
+  const widest = useElement();
   const figureBoxes = useBoxes();
   // The smallest plot holds nothing but the marks.
   const isNone = valueLabels === 'none' || (valueLabels === 'auto' && size === 'xs');
   // Figures stand over the bars of one series only; a group has its readout instead.
   const isFigured = !isNone && !hasErrors && shown.length === 1 && (valueLabels === 'always' || data.length <= maxValued);
   const longest = isFigured ? data.map(row => numberOf(row, shown[0].field)).filter(Number.isFinite).map(formatValue).reduce((a, b) => (b.length > a.length ? b : a), '') : '';
-  const [plotWidth, figureWidth] = [plot.value?.width ?? 0, widest.value?.width ?? 0];
+  const [plotWidth, figureWidth] = [plot.box?.width ?? 0, widest.box?.width ?? 0];
   // Figures that would touch, as at large text, give way to the scale at the ends unless asked for.
   const isCrowded = valueLabels === 'auto' && plotWidth > 0 && figureWidth + figureGap > plotWidth / Math.max(1, data.length);
   const scale = isNone ? 'none' : isFigured && !isCrowded ? 'each' : 'ends';
   // The figures' line is as tall as a figure, so a large one still sits on its bar.
-  const lane = Math.max(figureLine, Math.ceil(widest.value?.height ?? 0));
+  const lane = Math.max(figureLine, Math.ceil(widest.box?.height ?? 0));
   // Places, spans and a trend stand on the bars' middles; a lying bar or a pile has none.
   const isAcross = orientation === 'vertical';
   const middleAt = (index: number) => (index + 0.5) / Math.max(1, data.length);
@@ -413,10 +413,10 @@ export function BarChart<Row extends ChartRecord<Row>>({
   const density = data.length * (isStacked ? 1 : Math.max(1, shown.length)) >= denseFrom || size === 'xs' ? 'dense' : 'regular';
   // Colours are role names, so the outlines outlive a theme change; they are rebuilt only for new data, encoding or choice.
   // Until the plot is first laid out the bars stand at zero; a chart that comes back does not grow them again.
-  const grown = laidOutOnce(data, `bar:${label}`, plot.value !== null);
+  const grown = laidOutOnce(data, `bar:${label}`, plot.box !== null);
   const corner = radius[density];
   // The marks' height, which the plot units span: the plot less the corner kept at each free end.
-  const pointsTall = Math.max(0, Math.round((plot.value?.height ?? 0) - corner - (isSigned ? corner : 0)));
+  const pointsTall = Math.max(0, Math.round((plot.box?.height ?? 0) - corner - (isSigned ? corner : 0)));
   const tones = toneOf && shown.length === 1 ? data.map((row, index) => { const tone = toneOf(row as Row, index); return tone === undefined ? undefined : toneRole(tone); }) : undefined;
   const paths = remember(data, 'bars', JSON.stringify([shown.map(series => [series.field, series.color, hasErrors && series.lowField, hasErrors && series.highField]), high, depth, chosen, density, grown, isStacked && pointsTall, tones]),
     () => barPaths(data, hasErrors ? shown : shown.map(({ lowField: _, highField: __, ...series }) => series), high, depth, chosen, corner, grown, isStacked ? { pointsTall } : undefined, tones));
@@ -487,7 +487,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
   const clear = scale === 'each' ? lane : 0;
   const markBox = { top: clear + corner, bottom: isSigned ? clear + corner : 0 };
   // A drawing paints only inside its own box, so it reaches a corner past each free end, its viewBox with it.
-  const marksTall = (plot.value?.height ?? 0) - markBox.top - markBox.bottom;
+  const marksTall = (plot.box?.height ?? 0) - markBox.top - markBox.bottom;
   const reachUnits = marksTall > 0 ? (corner * box) / marksTall : 0;
   const [reachUp, reachDown] = [reachUnits, isSigned ? reachUnits : 0];
   const drawing = (list: VectorPath[], isDimmed: boolean) => list.length > 0 && (
@@ -500,7 +500,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
   );
   const span = high + depth > 0 ? high + depth : 1;
   const fall = (value: number) => (high - value) / span;
-  const plotSize = plot.value;
+  const plotSize = plot.box;
   const down = (value: number) => markBox.top + fall(value) * ((plotSize?.height ?? 0) - markBox.top - markBox.bottom);
   // The figures over the bars are taken; a reference label goes round them.
   const figures = scale === 'each' && shown.length === 1 && plotSize ? data.flatMap((each, index) => {
@@ -580,7 +580,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
     const grid = scaled?.ticks.filter(value => value !== 0 || rawDepth === 0) ?? [];
     const marks = references.flatMap(referenceEnds);
     // The bars are drawn in points across the measured line; before that they wait at zero width.
-    const wide = plot.value?.width ?? 0;
+    const wide = plot.box?.width ?? 0;
     const figureOf = (row: ChartRow) => {
       if (isNone || shown.length === 0) return undefined;
       if (shown.length === 1) return Number.isFinite(numberOf(row, shown[0].field)) ? formatValue(numberOf(row, shown[0].field)) : undefined;
@@ -628,7 +628,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
     return (
       <Chart {...frame} size={isLoading || error !== undefined || !values.length ? size : 'fit'} legend={legend}>
         {/* The frame keeps drawn data left to right; lying bars are lines of text, so they follow the page. */}
-        <view box={plot} dir={env.direction} role={isPressable ? undefined : 'list'} aria-label={isPressable ? undefined : label} className={r.lying.lines}>{lines}</view>
+        <view ref={plot} dir={env.direction} role={isPressable ? undefined : 'list'} aria-label={isPressable ? undefined : label} className={r.lying.lines}>{lines}</view>
         {scaled && (
           <view aria-hidden dir={env.direction} className={r.lying.scale}>
             {/* Each label centred on its line; one at an edge of the plot starts or ends there. */}
@@ -671,8 +671,8 @@ export function BarChart<Row extends ChartRecord<Row>>({
       ) : row(labels === 'ends' && data.length < 2 ? 'all' : labels, r.labels.row)}
     >
       {scale === 'ends' && <text aria-hidden className={r.scale.base}>{formatScale(high)}</text>}
-      <view box={plot} className={cx(r.plot.base, scale === 'ends' && r.plot.ruled, scale === 'ends' && isSigned && r.plot.floored)}>
-        {isFigured && <text aria-hidden box={widest} className={cx(r.value.base, r.value.ghost)}>{longest}</text>}
+      <view ref={plot} className={cx(r.plot.base, scale === 'ends' && r.plot.ruled, scale === 'ends' && isSigned && r.plot.floored)}>
+        {isFigured && <text aria-hidden ref={widest} className={cx(r.value.base, r.value.ghost)}>{longest}</text>}
         {/* Under everything the reference lines, then the marks: one drawing, a second, fainter one for bars that stepped back, and the zero line, moved on the bars' timing. */}
         <view aria-hidden className={r.marks.base} style={markBox}>
           {referenceLines.length > 0 && <vector paths={referenceLines} viewBox={[0, 0, box, box]} className={cx(r.drawing.base, r.motion.base)} />}

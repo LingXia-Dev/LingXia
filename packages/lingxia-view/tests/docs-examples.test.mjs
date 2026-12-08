@@ -10,12 +10,12 @@ import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { build } from './support/build.mjs';
-import { maxField } from '../src/generated/wire.js';
+import { viewAbi, maxField } from '../src/generated/wire.js';
 import { loadScripts } from './support/script.mjs';
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 const docs = join(packageRoot, '../../docs/view');
-globalThis.__lingxiaViewHost = { viewAbi: 4, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
+globalThis.__lingxiaViewHost = { viewAbi, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 
 const env = {
   appearance: 'light', viewport: { width: 390, height: 844 }, insets: { top: 47, right: 0, bottom: 34, left: 0 },
@@ -134,8 +134,8 @@ test('guide examples type-check against the authoring API', async () => {
     }
     const options = {
       target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
-      jsx: ts.JsxEmit.Preserve, strict: true, noEmit: true, types: [], lib: ['lib.es2020.d.ts'],
-      paths: { '@lingxia/view': [join(packageRoot, 'src/index.d.ts')], '@lingxia/logic/page': [join(packageRoot, '../lingxia-logic/src/page.ts')], '@lingxia/logic': [join(packageRoot, '../lingxia-logic/index.d.ts')] },
+      jsx: ts.JsxEmit.ReactJSX, jsxImportSource: '@lingxia/view', strict: true, noEmit: true, types: [], lib: ['lib.es2020.d.ts'],
+      paths: { '@lingxia/view': [join(packageRoot, 'src/index.d.ts')], '@lingxia/view/jsx-runtime': [join(packageRoot, 'src/jsx-runtime.d.ts')], '@lingxia/logic/page': [join(packageRoot, '../lingxia-logic/src/page.ts')], '@lingxia/logic': [join(packageRoot, '../lingxia-logic/index.d.ts')] },
     };
     const program = ts.createProgram([...files.map(([file]) => file), join(packageRoot, 'src/index.d.ts')], options);
     const names = new Map(files);

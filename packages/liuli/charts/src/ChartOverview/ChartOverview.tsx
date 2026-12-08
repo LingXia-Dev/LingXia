@@ -1,7 +1,7 @@
 import { cx } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { Slider } from '@liulidesign/core/Slider';
-import type { ChartField, ChartRecord, ChartRow } from '../Chart/Chart';
+import type { ChartCategoryField, ChartNumberField, ChartRecord, ChartRow } from '../Chart/Chart';
 import { numberOf, textOf } from '../internal/data';
 import { Sparkline } from '../Sparkline/Sparkline';
 import { chartOverviewRecipe as r } from './ChartOverview.recipe';
@@ -11,9 +11,9 @@ export interface ChartOverviewProps<Row extends ChartRecord<Row> = ChartRow> {
   /** Every row, of which the chart beside it shows a window. */
   rows: readonly Row[];
   /** The field that names each row; the window's ends are read by it. */
-  x: ChartField<Row>;
+  x: ChartCategoryField<Row>;
   /** The field drawn small. */
-  y: ChartField<Row>;
+  y: ChartNumberField<Row>;
   /** Names the range for assistive tech: "Days shown". */
   label: string;
   /** The first and last row the chart shows, by index. */

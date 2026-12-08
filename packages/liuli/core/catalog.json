@@ -3749,13 +3749,13 @@
           "name": "children",
           "type": "Child",
           "required": true,
-          "description": "The pages, one child each; every page is as wide as the carousel, or `itemWidth`."
+          "description": "The pages, one child each; every page is as wide as the carousel, or `itemWidth`. Key the children of a list that changes, so each page keeps its own state."
         },
         {
-          "name": "pageLabel",
-          "type": "((page: number, count: number) => string)",
+          "name": "itemLabel",
+          "type": "((index: number, count: number) => string)",
           "required": false,
-          "description": "Each dot's accessible name, written by the app: `(page, count) => \\`Photo ${page + 1} of ${count}\\``. Defaults to \"2 of 5\" in the page's language."
+          "description": "Each dot's accessible name, written by the app, from index 0: `(index, count) => \\`Photo ${index + 1} of ${count}\\``. Defaults to \"2 of 5\" in the page's language."
         },
         {
           "name": "dots",
@@ -3858,7 +3858,7 @@
         "contrast": [],
         "notes": [
           "The pages are a list, so a screen reader says \"2 of 4\" on the page it lands on; assistive scrolling steps one page.",
-          "The dots are tabs named by `pageLabel`. They are the way to page without a swipe.",
+          "The dots are tabs named by `itemLabel`. They are the way to page without a swipe.",
           "The buttons are named by `previousLabel` and `nextLabel`; a button with nowhere to go is removed, not dimmed.",
           "It never moves by itself."
         ]
@@ -3867,22 +3867,22 @@
         {
           "name": "Photos",
           "title": "Photos, with the dots over them",
-          "source": "import { Carousel } from '@liulidesign/core/Carousel';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst photos = [\n  [1, 'The bay at sunrise'],\n  [2, 'Fields behind the house'],\n  [3, 'Dusk over the ridge'],\n  [4, 'Morning fog in the valley'],\n] as const;\n\n/** Photos of one place: the dots lie over the pictures. */\nexport function Photos() {\n  return (\n    <Carousel label=\"Photos of the house\" dots=\"over\" pageLabel={(page, count) => `Photo ${page + 1} of ${count}`} data-testid=\"photos\">\n      {photos.map(([n, alt]) => (\n        <view key={alt} className=\"relative w-full aspect-4/3\">\n          <image src={photo(n)} alt={alt} className=\"absolute inset-0 size-full object-cover\" />\n        </view>\n      ))}\n    </Carousel>\n  );\n}"
+          "source": "import { Carousel } from '@liulidesign/core/Carousel';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst photos = [\n  [1, 'The bay at sunrise'],\n  [2, 'Fields behind the house'],\n  [3, 'Dusk over the ridge'],\n  [4, 'Morning fog in the valley'],\n] as const;\n\n/** Photos of one place: the dots lie over the pictures. */\nexport function Photos() {\n  return (\n    <Carousel label=\"Photos of the house\" dots=\"over\" itemLabel={(page, count) => `Photo ${page + 1} of ${count}`} data-testid=\"photos\">\n      {photos.map(([n, alt]) => (\n        <view key={alt} className=\"relative w-full aspect-4/3\">\n          <image src={photo(n)} alt={alt} className=\"absolute inset-0 size-full object-cover\" />\n        </view>\n      ))}\n    </Carousel>\n  );\n}"
         },
         {
           "name": "Welcome",
           "title": "Pages held by the caller, moved by a button too",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { Carousel } from '@liulidesign/core/Carousel';\n\nconst steps = [\n  ['Write anywhere', 'Notes open in a tap and save as you type.'],\n  ['Find it again', 'Search reads every note, list and photo.'],\n  ['Share what you choose', 'Each note is private until you invite someone.'],\n] as const;\n\n/** Pages of content, with the page held by the caller (`value`, `onChange`) so a button can move it. */\nexport function Welcome() {\n  const page = useLocal(0);\n  const isLast = Math.round(page.value) === steps.length - 1;\n  return (\n    <view className=\"gap-3\">\n      <Carousel label=\"Welcome\" value={page.value} onChange={next => page.set(next)} pageLabel={(at, count) => `Step ${at + 1} of ${count}`} data-testid=\"welcome\">\n        {steps.map(([title, body]) => (\n          <view key={title} className=\"gap-1 bg-surface-sunken p-5 min-h-28\">\n            <text className=\"text-callout font-semibold text-text\">{title}</text>\n            <text className=\"text-footnote text-muted\">{body}</text>\n          </view>\n        ))}\n      </Carousel>\n      <Button label={isLast ? 'Get started' : 'Next'} variant=\"primary\" width=\"fill\" onClick={() => { if (!isLast) page.set(Math.round(page.value) + 1); }} data-testid=\"next\" />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { Carousel } from '@liulidesign/core/Carousel';\n\nconst steps = [\n  ['Write anywhere', 'Notes open in a tap and save as you type.'],\n  ['Find it again', 'Search reads every note, list and photo.'],\n  ['Share what you choose', 'Each note is private until you invite someone.'],\n] as const;\n\n/** Pages of content, with the page held by the caller (`value`, `onChange`) so a button can move it. */\nexport function Welcome() {\n  const page = useLocal(0);\n  const isLast = Math.round(page.value) === steps.length - 1;\n  return (\n    <view className=\"gap-3\">\n      <Carousel label=\"Welcome\" value={page.value} onChange={next => page.set(next)} itemLabel={(at, count) => `Step ${at + 1} of ${count}`} data-testid=\"welcome\">\n        {steps.map(([title, body]) => (\n          <view key={title} className=\"gap-1 bg-surface-sunken p-5 min-h-28\">\n            <text className=\"text-callout font-semibold text-text\">{title}</text>\n            <text className=\"text-footnote text-muted\">{body}</text>\n          </view>\n        ))}\n      </Carousel>\n      <Button label={isLast ? 'Get started' : 'Next'} variant=\"primary\" width=\"fill\" onClick={() => { if (!isLast) page.set(Math.round(page.value) + 1); }} data-testid=\"next\" />\n    </view>\n  );\n}"
         },
         {
           "name": "Looping",
           "title": "Buttons over the edges, going round",
-          "source": "import { Carousel } from '@liulidesign/core/Carousel';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst photos = [\n  [1, 'The bay at sunrise'],\n  [2, 'Fields behind the house'],\n  [3, 'Dusk over the ridge'],\n  [4, 'Morning fog in the valley'],\n] as const;\n\n/** With a pointer: round buttons over the edges, and past the last photo comes the first. */\nexport function Looping() {\n  return (\n    <Carousel\n      label=\"Photos of the house\"\n      dots=\"over\"\n      hasButtons\n      hasLoop\n      previousLabel=\"Previous photo\"\n      nextLabel=\"Next photo\"\n      pageLabel={(page, count) => `Photo ${page + 1} of ${count}`}\n      data-testid=\"looping\"\n    >\n      {photos.map(([n, alt]) => (\n        <view key={alt} className=\"relative w-full aspect-4/3\">\n          <image src={photo(n)} alt={alt} className=\"absolute inset-0 size-full object-cover\" />\n        </view>\n      ))}\n    </Carousel>\n  );\n}"
+          "source": "import { Carousel } from '@liulidesign/core/Carousel';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst photos = [\n  [1, 'The bay at sunrise'],\n  [2, 'Fields behind the house'],\n  [3, 'Dusk over the ridge'],\n  [4, 'Morning fog in the valley'],\n] as const;\n\n/** With a pointer: round buttons over the edges, and past the last photo comes the first. */\nexport function Looping() {\n  return (\n    <Carousel\n      label=\"Photos of the house\"\n      dots=\"over\"\n      hasButtons\n      hasLoop\n      previousLabel=\"Previous photo\"\n      nextLabel=\"Next photo\"\n      itemLabel={(page, count) => `Photo ${page + 1} of ${count}`}\n      data-testid=\"looping\"\n    >\n      {photos.map(([n, alt]) => (\n        <view key={alt} className=\"relative w-full aspect-4/3\">\n          <image src={photo(n)} alt={alt} className=\"absolute inset-0 size-full object-cover\" />\n        </view>\n      ))}\n    </Carousel>\n  );\n}"
         },
         {
           "name": "Rail",
           "title": "A rail of cards",
-          "source": "import { Carousel } from '@liulidesign/core/Carousel';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst albums = [\n  [1, 'Coast, November', '48 photos'],\n  [4, 'The valley', '112 photos'],\n  [2, 'Fields', '23 photos'],\n  [3, 'The ridge at dusk', '61 photos'],\n  [1, 'Harbour walk', '17 photos'],\n] as const;\n\n/** A rail of cards, several in view, that stops on each; the buttons move one card. */\nexport function Rail() {\n  return (\n    <Carousel\n      label=\"Albums\"\n      itemWidth={160}\n      dots=\"none\"\n      hasButtons\n      previousLabel=\"Previous albums\"\n      nextLabel=\"More albums\"\n      pageLabel={(page, count) => `Album ${page + 1} of ${count}`}\n      data-testid=\"rail\"\n    >\n      {albums.map(([n, title, count]) => (\n        <view key={title} className=\"gap-2\">\n          <image src={photo(n)} alt=\"\" className=\"w-full aspect-square rounded-control object-cover\" />\n          <view className=\"gap-0.5\">\n            <text className=\"text-footnote font-medium text-text truncate\">{title}</text>\n            <text className=\"text-caption text-muted\">{count}</text>\n          </view>\n        </view>\n      ))}\n    </Carousel>\n  );\n}"
+          "source": "import { Carousel } from '@liulidesign/core/Carousel';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst albums = [\n  [1, 'Coast, November', '48 photos'],\n  [4, 'The valley', '112 photos'],\n  [2, 'Fields', '23 photos'],\n  [3, 'The ridge at dusk', '61 photos'],\n  [1, 'Harbour walk', '17 photos'],\n] as const;\n\n/** A rail of cards, several in view, that stops on each; the buttons move one card. */\nexport function Rail() {\n  return (\n    <Carousel\n      label=\"Albums\"\n      itemWidth={160}\n      dots=\"none\"\n      hasButtons\n      previousLabel=\"Previous albums\"\n      nextLabel=\"More albums\"\n      itemLabel={(page, count) => `Album ${page + 1} of ${count}`}\n      data-testid=\"rail\"\n    >\n      {albums.map(([n, title, count]) => (\n        <view key={title} className=\"gap-2\">\n          <image src={photo(n)} alt=\"\" className=\"w-full aspect-square rounded-control object-cover\" />\n          <view className=\"gap-0.5\">\n            <text className=\"text-footnote font-medium text-text truncate\">{title}</text>\n            <text className=\"text-caption text-muted\">{count}</text>\n          </view>\n        </view>\n      ))}\n    </Carousel>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -4058,6 +4058,12 @@
           "type": "((value: boolean) => void)",
           "required": false,
           "description": "Runs with the new value; the app passes it back as `value`."
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the checkbox: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "changeAction",
@@ -4444,6 +4450,12 @@
           "type": "((value: readonly V[]) => void)",
           "required": false,
           "description": "Runs with the chosen values, in the options' order."
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the first checkbox: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "items",
@@ -5503,6 +5515,12 @@
           "type": "((value: string | null) => void)",
           "required": false,
           "description": "Runs with the chosen option's value, or `null` when cleared."
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the field: its text box, or on a phone the button that opens the sheet: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "items",
@@ -6612,6 +6630,12 @@
           "description": "The stop button's name: \"Stop\". Defaults to \"Stop\" in the page's language."
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the text box: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "label",
           "type": "string",
           "required": true,
@@ -6988,6 +7012,12 @@
       ],
       "props": [
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the button: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "text",
           "type": "string | (() => string)",
           "required": true,
@@ -7310,6 +7340,12 @@
           "type": "string",
           "required": false,
           "description": "With `hasTime`, the time part's accessible name: \"Start time\". Defaults to \"Time\" in the page's language."
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the date field (with `hasTime`, its date part): to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "min",
@@ -7759,6 +7795,12 @@
           "description": "Runs with each press in the calendar: the first day alone, then the finished span."
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the button that opens the calendar: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "format",
           "type": "((date: string) => string)",
           "required": false,
@@ -7840,7 +7882,7 @@
           "type": "boolean",
           "required": false,
           "description": "Shows a close button in the calendar's sheet; without it the sheet closes by a tap outside, a drag or Back.",
-          "default": "true"
+          "default": "false"
         },
         {
           "name": "presets",
@@ -8512,6 +8554,19 @@
       "otherProps": {
         "AlertDialog": [
           {
+            "name": "hasCancel",
+            "type": "boolean",
+            "required": false,
+            "description": "Without Cancel the alert is acknowledged with its one button; Escape and back still close it. Offers Cancel beside the action.",
+            "default": "true"
+          },
+          {
+            "name": "confirmAction",
+            "type": "(() => Promise<unknown>) | (() => Promise<unknown>)",
+            "required": false,
+            "description": "Runs as the button is pressed, as with Cancel; without it the button only closes the alert. Runs the action. The dialog stays open with the button loading until it settles; it closes on success and shows `failedMessage` on failure."
+          },
+          {
             "name": "isOpen",
             "type": "boolean",
             "required": true,
@@ -8542,12 +8597,6 @@
             "description": "Names the action by its outcome (\"Delete\")."
           },
           {
-            "name": "confirmAction",
-            "type": "() => Promise<unknown>",
-            "required": true,
-            "description": "Runs the action. The dialog stays open with the button loading until it settles; it closes on success and shows `failedMessage` on failure."
-          },
-          {
             "name": "isDestructive",
             "type": "boolean",
             "required": false,
@@ -8559,13 +8608,6 @@
             "type": "string",
             "required": false,
             "description": "Names the cancel button. Defaults to \"Cancel\" in the page's language."
-          },
-          {
-            "name": "hasCancel",
-            "type": "boolean",
-            "required": false,
-            "description": "Offers Cancel beside the action. Without it the alert is acknowledged with its one button; Escape and back still close it.",
-            "default": "true"
           },
           {
             "name": "failedMessage",
@@ -9657,6 +9699,12 @@
             "lg"
           ],
           "default": "'md'"
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the button that picks a file: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "files",
@@ -11970,7 +12018,7 @@
       "status": "preview",
       "since": "2026-11-27",
       "summary": "Back to the newest message",
-      "description": "`useFollowLatest(count)` keeps a growing List, such as a conversation or a log, on its newest row as rows arrive while the reader is there, and holds it still while they read further up. JumpToLatest shows only while they are up: a round button at the end corner over the bottom of the conversation that goes back to the newest message, with the count of messages that arrived meanwhile on its corner. Pass the hook's `anchor` and `onScrollEdge` to the List, and put the button after the List in the box that holds both.",
+      "description": "`useFollowLatest(items, getKey)` keeps a growing List, such as a conversation or a log, on its newest row as rows arrive while the reader is there, and holds it still while they read further up. JumpToLatest shows only while they are up: a round button at the end corner over the bottom of the conversation that goes back to the newest message, with the count of messages that arrived meanwhile on its corner. Pass the hook's `anchor` and `onScrollEdge` to the List, and put the button after the List in the box that holds both.",
       "keywords": [
         "scroll to bottom",
         "jump to latest",
@@ -12090,7 +12138,7 @@
         {
           "name": "Follow",
           "title": "A conversation that follows new messages, with the button while reading up",
-          "source": "import { List, useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { MessageBubble } from '@liulidesign/core/MessageBubble';\nimport { JumpToLatest, useFollowLatest } from '@liulidesign/core/JumpToLatest';\n\nconst opening = Array.from({ length: 24 }, (_, index) => ({ id: `m${index + 1}`, mine: index % 3 === 2, text: index % 3 === 2 ? `Noted, item ${index + 1}.` : `Packing list item ${index + 1}: ${['tent', 'stove', 'rain jackets', 'torch'][index % 4]}` }));\n\n/** A conversation longer than its box: scroll up and the button appears; messages that arrive meanwhile are counted on it. */\nexport function Follow() {\n  const messages = useLocal(opening);\n  const list = messages.value;\n  const scroll = useFollowLatest(list.length);\n  const arrive = () => messages.set([...list, { id: `m${list.length + 1}`, mine: false, text: `New message ${list.length + 1}` }]);\n  return (\n    <view className=\"gap-3\">\n      <view className=\"h-80 overflow-hidden rounded-container border border-line bg-canvas\">\n        <List\n          aria-label=\"Messages\"\n          items={list}\n          getKey={message => message.id}\n          anchor={scroll.anchor}\n          onScrollEdge={scroll.onScrollEdge}\n          renderItem={message => <MessageBubble side={message.mine ? 'end' : 'start'} text={message.text} className=\"pb-1\" data-testid={`message-${message.id}`} />}\n          className=\"grow basis-0 min-h-0 px-3 pt-3\"\n          data-testid=\"messages\"\n        />\n        <JumpToLatest scroll={scroll} data-testid=\"latest\" />\n      </view>\n      <Button label=\"A message arrives\" size=\"sm\" onClick={arrive} className=\"self-start\" data-testid=\"arrive\" />\n    </view>\n  );\n}"
+          "source": "import { List, useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { MessageBubble } from '@liulidesign/core/MessageBubble';\nimport { JumpToLatest, useFollowLatest } from '@liulidesign/core/JumpToLatest';\n\nconst opening = Array.from({ length: 24 }, (_, index) => ({ id: `m${index + 1}`, mine: index % 3 === 2, text: index % 3 === 2 ? `Noted, item ${index + 1}.` : `Packing list item ${index + 1}: ${['tent', 'stove', 'rain jackets', 'torch'][index % 4]}` }));\n\n/** A conversation longer than its box: scroll up and the button appears; messages that arrive meanwhile are counted on it. */\nexport function Follow() {\n  const messages = useLocal(opening);\n  const list = messages.value;\n  const scroll = useFollowLatest(list, message => message.id);\n  const arrive = () => messages.set([...list, { id: `m${list.length + 1}`, mine: false, text: `New message ${list.length + 1}` }]);\n  return (\n    <view className=\"gap-3\">\n      <view className=\"h-80 overflow-hidden rounded-container border border-line bg-canvas\">\n        <List\n          aria-label=\"Messages\"\n          items={list}\n          getKey={message => message.id}\n          anchor={scroll.anchor}\n          onScrollEdge={scroll.onScrollEdge}\n          renderItem={message => <MessageBubble side={message.mine ? 'end' : 'start'} text={message.text} className=\"pb-1\" data-testid={`message-${message.id}`} />}\n          className=\"grow basis-0 min-h-0 px-3 pt-3\"\n          data-testid=\"messages\"\n        />\n        <JumpToLatest scroll={scroll} data-testid=\"latest\" />\n      </view>\n      <Button label=\"A message arrives\" size=\"sm\" onClick={arrive} className=\"self-start\" data-testid=\"arrive\" />\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -12361,10 +12409,10 @@
           "description": "The close button's name: \"Close\". Defaults to \"Close\" in the page's language."
         },
         {
-          "name": "pageLabel",
-          "type": "((page: number, count: number) => string)",
+          "name": "itemLabel",
+          "type": "((index: number, count: number) => string)",
           "required": false,
-          "description": "Where the viewer is, written by the app: `(page, count) => \\`${page + 1} of ${count}\\``. Shown at the top, and each dot's name. Defaults to \"2 of 5\" in the page's language."
+          "description": "Where the viewer is, written by the app, from index 0: `(index, count) => \\`${index + 1} of ${count}\\``. Shown at the top, and each dot's name. Defaults to \"2 of 5\" in the page's language."
         },
         {
           "name": "hasZoom",
@@ -12477,7 +12525,7 @@
         {
           "name": "Single",
           "title": "One picture",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Thumbnail } from '@liulidesign/core/Thumbnail';\nimport { Lightbox } from '@liulidesign/core/Lightbox';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\n\n/** One picture: no count and no dots. */\nexport function Single() {\n  const open = useLocal(false);\n  return (\n    <view className=\"items-start\">\n      <Thumbnail src={photo(5)} alt=\"Dunes at noon\" size=\"lg\" ratio=\"landscape\" onClick={() => open.set(true)} data-testid=\"one-open\" />\n      <Lightbox isOpen={open.value} onOpenChange={next => open.set(next)} label=\"Dunes at noon\" items={[{ src: photo(5), alt: 'Dunes at noon' }]} pageLabel={() => ''} data-testid=\"one\" />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Thumbnail } from '@liulidesign/core/Thumbnail';\nimport { Lightbox } from '@liulidesign/core/Lightbox';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\n\n/** One picture: no count and no dots. */\nexport function Single() {\n  const open = useLocal(false);\n  return (\n    <view className=\"items-start\">\n      <Thumbnail src={photo(5)} alt=\"Dunes at noon\" size=\"lg\" ratio=\"landscape\" onClick={() => open.set(true)} data-testid=\"one-open\" />\n      <Lightbox isOpen={open.value} onOpenChange={next => open.set(next)} label=\"Dunes at noon\" items={[{ src: photo(5), alt: 'Dunes at noon' }]} itemLabel={() => ''} data-testid=\"one\" />\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -12540,7 +12588,7 @@
       "status": "preview",
       "since": "2026-11-15",
       "summary": "A link among the words of a sentence",
-      "description": "Link is a run of text that goes somewhere: it sits inside a `<text>`, takes the size and weight of the words around it, and is told apart by the accent colour and an underline. It goes where `to` says, a page of the app or a web address (`{ url }`), or calls `onClick`. A web address is marked with an arrow after the words and read as opening a website. A link that stands alone, outside a sentence, is a Button with `variant=\"link\"`.",
+      "description": "Link is a run of text that goes somewhere: it sits inside a `<text>`, takes the size and weight of the words around it, and is told apart by the accent colour and an underline. It goes where `to` says, a page of the app or a web address (`{ url }`), or calls `onClick`. A web address is marked with an arrow after the words and read as opening a website. A link that stands alone, outside a sentence, is a Button with `variant=\"link\"`. Link takes no `ref`: it is a run of its `<text>`; a link the app focuses is a Button with `variant=\"link\"`.",
       "keywords": [
         "link",
         "anchor",
@@ -13080,6 +13128,12 @@
             "lg"
           ],
           "default": "'md'"
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the add button; a row's own control takes the row's: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "rowKeys",
@@ -15628,6 +15682,12 @@
           "description": "Runs with the chosen values, in the options' order."
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the button that opens the options: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "items",
           "type": "readonly MultiSelectOption[]",
           "required": true,
@@ -15914,10 +15974,23 @@
           "description": "The rows, in sections."
         },
         {
+          "name": "openSections",
+          "type": "readonly string[]",
+          "required": false,
+          "description": "The ids of the open sections, to hold them outside; pass `onOpenSectionsChange` with it."
+        },
+        {
+          "name": "onOpenSectionsChange",
+          "type": "((ids: readonly string[]) => void)",
+          "required": false,
+          "description": "Runs with the open sections' ids after a heading is pressed; a section opened for the current row is among them."
+        },
+        {
           "name": "defaultOpenSections",
           "type": "readonly string[]",
           "required": false,
-          "description": "Sections open at first, by id; leave it out to open every section. After that each remembers its own state."
+          "description": "Sections open at first, by id, when `openSections` is not given.",
+          "default": "every section"
         },
         {
           "name": "isRail",
@@ -16274,6 +16347,12 @@
           "description": "Runs with the new number, or `null` when the field is emptied."
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the number field: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "min",
           "type": "number",
           "required": false,
@@ -16289,8 +16368,14 @@
           "name": "step",
           "type": "number",
           "required": false,
-          "description": "How much a stepper adds or takes away; its decimals are the number's.",
+          "description": "How much a stepper adds or takes away. A typed number keeps its own decimals unless `decimals` says otherwise.",
           "default": "1"
+        },
+        {
+          "name": "decimals",
+          "type": "number",
+          "required": false,
+          "description": "The places after the point the number keeps: a typed number is rounded to them as the field is left. `0` keeps whole numbers. By default any number is kept as typed."
         },
         {
           "name": "decrementLabel",
@@ -16477,7 +16562,7 @@
         {
           "name": "Guests",
           "title": "A count with steppers",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { NumberInput } from '@liulidesign/core/NumberInput';\n\n/** A count people nudge more often than they type. */\nexport function Guests() {\n  const guests = useLocal<number | null>(2);\n  return (\n    <NumberInput\n      label=\"Guests\"\n      description=\"Up to 12 at one table.\"\n      bind={guests}\n      min={1}\n      max={12}\n      decrementLabel=\"Fewer guests\"\n      incrementLabel=\"More guests\"\n      data-testid=\"guests\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { NumberInput } from '@liulidesign/core/NumberInput';\n\n/** A count people nudge more often than they type. */\nexport function Guests() {\n  const guests = useLocal<number | null>(2);\n  return (\n    <NumberInput\n      label=\"Guests\"\n      description=\"Up to 12 at one table.\"\n      bind={guests}\n      min={1}\n      max={12}\n      decimals={0}\n      decrementLabel=\"Fewer guests\"\n      incrementLabel=\"More guests\"\n      data-testid=\"guests\"\n    />\n  );\n}"
         },
         {
           "name": "Weight",
@@ -16487,7 +16572,7 @@
         {
           "name": "Price",
           "title": "A typed number, without steppers",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { NumberInput } from '@liulidesign/core/NumberInput';\n\n/** A number people type: a price, with its currency, and no steppers. */\nexport function Price() {\n  const price = useLocal<number | null>(null);\n  return (\n    <NumberInput\n      label=\"Price\"\n      bind={price}\n      min={0}\n      step={0.01}\n      prefix=\"$\"\n      placeholder=\"0.00\"\n      hasSteppers={false}\n      optionalLabel=\"optional\"\n      decrementLabel=\"Lower\"\n      incrementLabel=\"Higher\"\n      data-testid=\"price\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { NumberInput } from '@liulidesign/core/NumberInput';\n\n/** A number people type: a price, with its currency, and no steppers. */\nexport function Price() {\n  const price = useLocal<number | null>(null);\n  return (\n    <NumberInput\n      label=\"Price\"\n      bind={price}\n      min={0}\n      step={0.01}\n      decimals={2}\n      prefix=\"$\"\n      placeholder=\"0.00\"\n      hasSteppers={false}\n      optionalLabel=\"optional\"\n      decrementLabel=\"Lower\"\n      incrementLabel=\"Higher\"\n      data-testid=\"price\"\n    />\n  );\n}"
         },
         {
           "name": "Sizes",
@@ -17023,16 +17108,16 @@
           "description": "Names the dots for assistive tech: \"Photos\"."
         },
         {
-          "name": "pageCount",
+          "name": "count",
           "type": "number",
           "required": true,
           "description": "How many pages there are. Past ten or so, show a count in words."
         },
         {
-          "name": "pageLabel",
-          "type": "((page: number) => string)",
+          "name": "itemLabel",
+          "type": "((index: number, count: number) => string)",
           "required": false,
-          "description": "Each dot's accessible name, written by the app: `page => \\`Photo ${page + 1}\\``. Defaults to \"Page 2\" in the page's language."
+          "description": "Each dot's accessible name, written by the app, from index 0: `(index, count) => \\`Photo ${index + 1} of ${count}\\``. Defaults to \"2 of 5\" in the page's language."
         },
         {
           "name": "tone",
@@ -17115,7 +17200,7 @@
           }
         ],
         "notes": [
-          "Each dot is a tab named by `pageLabel` and reports whether it is the selected one.",
+          "Each dot is a tab named by `itemLabel` and reports whether it is the selected one.",
           "The current dot is told apart by its width, not only its colour; the other dots are faint on purpose.",
           "A dot is 14 by 26 px to the finger; a press that misses goes to the nearest dot within reach."
         ]
@@ -17124,12 +17209,12 @@
         {
           "name": "Welcome",
           "title": "Under what it pages",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { PageControl } from '@liulidesign/core/PageControl';\n\nconst steps = [\n  ['Write anywhere', 'Notes open in a tap and save as you type.'],\n  ['Find it again', 'Search reads every note, list and photo.'],\n  ['Share what you choose', 'Each note is private until you invite someone.'],\n] as const;\n\n/** Under what it pages: the dots follow the page, and pressing one goes there. */\nexport function Welcome() {\n  const page = useLocal(0);\n  const [title, body] = steps[page.value];\n  return (\n    <view className=\"gap-3\">\n      <view className=\"gap-1 rounded-container bg-surface-sunken p-5\">\n        <text className=\"text-callout font-semibold text-text\">{title}</text>\n        <text className=\"text-footnote text-muted\">{body}</text>\n      </view>\n      <PageControl label=\"Welcome steps\" pageCount={steps.length} bind={page} pageLabel={at => `Step ${at + 1} of ${steps.length}`} data-testid=\"welcome\" />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { PageControl } from '@liulidesign/core/PageControl';\n\nconst steps = [\n  ['Write anywhere', 'Notes open in a tap and save as you type.'],\n  ['Find it again', 'Search reads every note, list and photo.'],\n  ['Share what you choose', 'Each note is private until you invite someone.'],\n] as const;\n\n/** Under what it pages: the dots follow the page, and pressing one goes there. */\nexport function Welcome() {\n  const page = useLocal(0);\n  const [title, body] = steps[page.value];\n  return (\n    <view className=\"gap-3\">\n      <view className=\"gap-1 rounded-container bg-surface-sunken p-5\">\n        <text className=\"text-callout font-semibold text-text\">{title}</text>\n        <text className=\"text-footnote text-muted\">{body}</text>\n      </view>\n      <PageControl label=\"Welcome steps\" count={steps.length} bind={page} itemLabel={(at, count) => `Step ${at + 1} of ${count}`} data-testid=\"welcome\" />\n    </view>\n  );\n}"
         },
         {
           "name": "OnMedia",
           "title": "Over a picture",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { PageControl } from '@liulidesign/core/PageControl';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\n\n/** Over a picture, in the colour that reads on media. */\nexport function OnMedia() {\n  const page = useLocal(1);\n  return (\n    <view className=\"relative h-40 justify-end overflow-hidden rounded-container bg-media pb-1\">\n      <image src={photo(page.value + 1)} alt=\"\" className=\"absolute inset-0 size-full object-cover\" />\n      <PageControl label=\"Photos\" pageCount={5} bind={page} tone=\"on-media\" pageLabel={at => `Photo ${at + 1} of 5`} data-testid=\"photos\" />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { PageControl } from '@liulidesign/core/PageControl';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\n\n/** Over a picture, in the colour that reads on media. */\nexport function OnMedia() {\n  const page = useLocal(1);\n  return (\n    <view className=\"relative h-40 justify-end overflow-hidden rounded-container bg-media pb-1\">\n      <image src={photo(page.value + 1)} alt=\"\" className=\"absolute inset-0 size-full object-cover\" />\n      <PageControl label=\"Photos\" count={5} bind={page} tone=\"on-media\" itemLabel={(at, count) => `Photo ${at + 1} of ${count}`} data-testid=\"photos\" />\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -17139,7 +17224,7 @@
       "playground": {
         "props": {
           "label": "Welcome steps",
-          "pageCount": 4,
+          "count": 4,
           "value": 0
         },
         "fixture": true
@@ -18702,6 +18787,12 @@
           "description": "Runs with the option chosen by a tap or by arrowing onto it."
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the group; focusing it focuses the chosen option, else the first: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "items",
           "type": "readonly RadioOption<V>[]",
           "required": true,
@@ -19417,6 +19508,12 @@
           "description": "Runs with each change of the text."
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "label",
           "type": "string",
           "required": true,
@@ -20074,6 +20171,12 @@
           "description": "Runs with the segment chosen by a tap or by arrowing onto it, typed as the items' values."
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the control; focusing it focuses the chosen segment: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "label",
           "type": "string",
           "required": true,
@@ -20431,6 +20534,12 @@
           "type": "((value: V | null) => void)",
           "required": false,
           "description": "Runs with the chosen option's value, or `null` when cleared."
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the select: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "items",
@@ -22663,6 +22772,30 @@
           "default": "false"
         },
         {
+          "name": "maxHeight",
+          "type": "number",
+          "required": false,
+          "description": "Caps the rows' height in points, so the end can be reached by scrolling: the rows scroll under a heading that stays. Caps the rows' height in points: the rows scroll under a heading that stays."
+        },
+        {
+          "name": "rowDetail",
+          "type": "((row: Row) => Child)",
+          "required": false,
+          "description": "A row's details, drawn under it while it is expanded; a disclosure at the row's start shows and hides them. A row given `null` has none."
+        },
+        {
+          "name": "rowChildren",
+          "type": "((row: Row) => TableRowChildren<Row>)",
+          "required": false,
+          "description": "A row's own rows: a row given any value but `undefined` is a branch with a disclosure at its start, its rows under it while expanded, set in a level; `[]` is a branch with none. `'loading'` stands for rows on their way and an `{ error, onRetry }` for rows that failed: open, a line under the row says so. Sorting orders each level. Not with `onReorder`."
+        },
+        {
+          "name": "onRowChildrenNeeded",
+          "type": "((row: Row) => void)",
+          "required": false,
+          "description": "Runs once each time an open row's loading line appears, to fetch its rows."
+        },
+        {
           "name": "label",
           "type": "string",
           "required": true,
@@ -22708,12 +22841,6 @@
             "compact",
             "comfortable"
           ]
-        },
-        {
-          "name": "maxHeight",
-          "type": "number",
-          "required": false,
-          "description": "Caps the rows' height in points: the rows scroll under a heading that stays."
         },
         {
           "name": "emptyLabel",
@@ -22787,7 +22914,7 @@
         },
         {
           "name": "onCheckedRowsChange",
-          "type": "((keys: string[]) => void)",
+          "type": "((keys: readonly string[]) => void)",
           "required": false,
           "description": "Puts a checkbox at each row's start and one for all shown rows above them; runs with the keys checked: keys of rows not shown (another page) kept first, then the shown rows' in order. A row can still open its record with `onChange` or `bind`."
         },
@@ -22810,24 +22937,6 @@
           "description": "Names each row's grip for assistive input. Defaults to \"Reorder item 2\" in the page's language."
         },
         {
-          "name": "rowDetail",
-          "type": "((row: Row) => Child)",
-          "required": false,
-          "description": "A row's details, drawn under it while it is expanded; a disclosure at the row's start shows and hides them. A row given `null` has none. Not with `rowChildren`."
-        },
-        {
-          "name": "rowChildren",
-          "type": "((row: Row) => TableRowChildren<Row>)",
-          "required": false,
-          "description": "A row's own rows: a row given any value but `undefined` is a branch with a disclosure at its start, its rows under it while expanded, set in a level; `[]` is a branch with none. `'loading'` stands for rows on their way and an `{ error, onRetry }` for rows that failed: open, a line under the row says so. Sorting orders each level. Not with `rowDetail` or `onReorder`."
-        },
-        {
-          "name": "onRowChildrenNeeded",
-          "type": "((row: Row) => void)",
-          "required": false,
-          "description": "With `rowChildren`: runs once each time an open row's loading line appears, to fetch its rows."
-        },
-        {
           "name": "openRows",
           "type": "readonly string[]",
           "required": false,
@@ -22842,7 +22951,7 @@
         },
         {
           "name": "onOpenRowsChange",
-          "type": "((keys: string[]) => void)",
+          "type": "((keys: readonly string[]) => void)",
           "required": false,
           "description": "Runs with the keys open, in the rows' order, when a disclosure is pressed."
         },
@@ -22860,7 +22969,7 @@
         },
         {
           "name": "onHiddenColumnsChange",
-          "type": "((fields: NoInfer<TableField<Row>>[]) => void)",
+          "type": "((fields: readonly NoInfer<TableField<Row>>[]) => void)",
           "required": false,
           "description": "Runs with the hidden fields, in the columns' order, when the Columns menu shows or hides one."
         },
@@ -22999,7 +23108,7 @@
           },
           {
             "name": "onClick",
-            "type": "(keys: string[]) => void",
+            "type": "(keys: readonly string[]) => void",
             "required": true,
             "description": "Runs with the keys checked, in the rows' order."
           },
@@ -23020,6 +23129,15 @@
           [
             "value",
             "onChange"
+          ]
+        ],
+        [
+          [
+            "rowDetail"
+          ],
+          [
+            "rowChildren",
+            "onRowChildrenNeeded"
           ]
         ]
       ],
@@ -23266,7 +23384,7 @@
         {
           "name": "BulkActions",
           "title": "Actions on the checked rows",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Table, type TableColumn } from '@liulidesign/core/Table';\n\nconst invoices = [\n  { id: 'INV-1042', customer: 'Northwind', due: '3 Nov', amount: 1280, status: 'Paid' },\n  { id: 'INV-1043', customer: 'Blue Harbor', due: '9 Nov', amount: 420.5, status: 'Due' },\n  { id: 'INV-1044', customer: 'Kestrel & Co', due: '12 Nov', amount: 96, status: 'Overdue' },\n  { id: 'INV-1045', customer: 'Lumen Studio', due: '20 Nov', amount: 3150, status: 'Due' },\n];\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst bills = [\n  { id: 'INV-1042', customer: 'Northwind', dueOn: '2026-11-03', amount: 1280 },\n  { id: 'INV-1043', customer: 'Blue Harbor', dueOn: '2026-11-09', amount: 420.5 },\n  { id: 'INV-1044', customer: 'Kestrel & Co', dueOn: '2026-10-28', amount: 96 },\n  { id: 'INV-1045', customer: 'Lumen Studio', dueOn: '2026-11-20', amount: 3150 },\n  { id: 'INV-1046', customer: 'Atlas Freight', dueOn: '2026-11-14', amount: null },\n];\nconst sortableColumns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr', isSortable: true },\n  { field: 'dueOn', header: 'Due', format: day, isSortable: true },\n  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), isSortable: true },\n];\n\n/** Check rows, then act on them all: a bar over the headings counts them and holds the actions. */\nexport function BulkActions() {\n  const shown = useLocal<readonly (typeof bills)[number][]>(bills);\n  const picked = useLocal<string[]>([]);\n  const said = useLocal('');\n  const discard = (keys: string[]) => { shown.set(shown.value.filter(bill => !keys.includes(bill.id))); picked.set([]); };\n  return (\n    <view className=\"self-stretch gap-2\">\n      <Table\n        label=\"Invoices\"\n        columns={[sortableColumns[0], sortableColumns[2]]}\n        rows={shown.value}\n        keyField=\"id\"\n        checkedRows={picked.value}\n        onCheckedRowsChange={picked.set}\n        bulkActions={[\n          { label: 'Send reminders', icon: 'mail', onClick: keys => said.set(`Reminded ${keys.length}`) },\n          { label: 'Delete', icon: 'delete', variant: 'destructive', onClick: discard },\n        ]}\n        emptyLabel=\"No invoices\"\n        data-testid=\"bulk\"\n      />\n      {said.value !== '' && <text className=\"text-footnote text-muted\">{said.value}</text>}\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Table, type TableColumn } from '@liulidesign/core/Table';\n\nconst invoices = [\n  { id: 'INV-1042', customer: 'Northwind', due: '3 Nov', amount: 1280, status: 'Paid' },\n  { id: 'INV-1043', customer: 'Blue Harbor', due: '9 Nov', amount: 420.5, status: 'Due' },\n  { id: 'INV-1044', customer: 'Kestrel & Co', due: '12 Nov', amount: 96, status: 'Overdue' },\n  { id: 'INV-1045', customer: 'Lumen Studio', due: '20 Nov', amount: 3150, status: 'Due' },\n];\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst bills = [\n  { id: 'INV-1042', customer: 'Northwind', dueOn: '2026-11-03', amount: 1280 },\n  { id: 'INV-1043', customer: 'Blue Harbor', dueOn: '2026-11-09', amount: 420.5 },\n  { id: 'INV-1044', customer: 'Kestrel & Co', dueOn: '2026-10-28', amount: 96 },\n  { id: 'INV-1045', customer: 'Lumen Studio', dueOn: '2026-11-20', amount: 3150 },\n  { id: 'INV-1046', customer: 'Atlas Freight', dueOn: '2026-11-14', amount: null },\n];\nconst sortableColumns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr', isSortable: true },\n  { field: 'dueOn', header: 'Due', format: day, isSortable: true },\n  { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), isSortable: true },\n];\n\n/** Check rows, then act on them all: a bar over the headings counts them and holds the actions. */\nexport function BulkActions() {\n  const shown = useLocal<readonly (typeof bills)[number][]>(bills);\n  const picked = useLocal<string[]>([]);\n  const said = useLocal('');\n  const discard = (keys: readonly string[]) => { shown.set(shown.value.filter(bill => !keys.includes(bill.id))); picked.set([]); };\n  return (\n    <view className=\"self-stretch gap-2\">\n      <Table\n        label=\"Invoices\"\n        columns={[sortableColumns[0], sortableColumns[2]]}\n        rows={shown.value}\n        keyField=\"id\"\n        checkedRows={picked.value}\n        onCheckedRowsChange={picked.set}\n        bulkActions={[\n          { label: 'Send reminders', icon: 'mail', onClick: keys => said.set(`Reminded ${keys.length}`) },\n          { label: 'Delete', icon: 'delete', variant: 'destructive', onClick: discard },\n        ]}\n        emptyLabel=\"No invoices\"\n        data-testid=\"bulk\"\n      />\n      {said.value !== '' && <text className=\"text-footnote text-muted\">{said.value}</text>}\n    </view>\n  );\n}"
         },
         {
           "name": "Resizable",
@@ -23640,7 +23758,7 @@
           "today": "It slides to the chosen tab and takes that tab's width at once."
         },
         {
-          "missing": "Fitted tabs on a host built before `useBox`.",
+          "missing": "Fitted tabs on a host built before `useElement().box`.",
           "needs": "a newer host",
           "today": "The tabs are drawn and work; the indicator is not shown, and the chosen tab is told by its darker label."
         }
@@ -23826,6 +23944,12 @@
           "type": "((value: string) => void)",
           "required": false,
           "description": "Runs with the new value; the app passes it back as `value`."
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the text area: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "placeholder",
@@ -24320,6 +24444,12 @@
           "type": "((value: string) => void)",
           "required": false,
           "description": "Runs with the new value; the app passes it back as `value`."
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "hasClear",
@@ -25147,6 +25277,12 @@
           "type": "((value: string | null) => void)",
           "required": false,
           "description": "Runs with the value picked, or `null` when emptied; the app passes it back as `value`."
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the time field: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "placeholder",
@@ -26077,6 +26213,12 @@
           "default": "false"
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the button: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "label",
           "type": "string",
           "required": true,
@@ -26901,6 +27043,12 @@
           "description": "Runs with the entries after one is added or removed."
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the text box: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "placeholder",
           "type": "string",
           "required": false,
@@ -27633,6 +27781,10 @@
           {
             "keys": "Enter or Space",
             "effect": "Presses the button"
+          },
+          {
+            "keys": "Escape",
+            "effect": "Ends the tour, as Skip does"
           }
         ],
         "target": {
@@ -28266,7 +28418,7 @@
       ],
       "props": [
         {
-          "name": "ref",
+          "name": "player",
           "type": "Video",
           "required": true,
           "description": "The `useVideo` player it shows; the page and Logic drive the same one."
@@ -28681,17 +28833,17 @@
         {
           "name": "Standard",
           "title": "Controls over the picture",
-          "source": "import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from '@liulidesign/core/VideoPlayer';\n\nconst sources = [360, 720, 1080].map(height => ({\n  src: `https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/${height}/Big_Buck_Bunny_${height}_10s_1MB.mp4`,\n  label: `${height}p`,\n}));\nconst poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg';\n\n/** The picture with its controls over it; the qualities fill the settings menu. */\nexport function Standard() {\n  const player = useVideo();\n  return <VideoPlayer ref={player} label=\"Big Buck Bunny\" sources={sources} poster={poster} data-testid=\"standard\" />;\n}"
+          "source": "import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from '@liulidesign/core/VideoPlayer';\n\nconst sources = [360, 720, 1080].map(height => ({\n  src: `https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/${height}/Big_Buck_Bunny_${height}_10s_1MB.mp4`,\n  label: `${height}p`,\n}));\nconst poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg';\n\n/** The picture with its controls over it; the qualities fill the settings menu. */\nexport function Standard() {\n  const player = useVideo();\n  return <VideoPlayer player={player} label=\"Big Buck Bunny\" sources={sources} poster={poster} data-testid=\"standard\" />;\n}"
         },
         {
           "name": "UnderThePicture",
           "title": "Controls under the picture",
-          "source": "import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from '@liulidesign/core/VideoPlayer';\n\nconst sources = [360, 720, 1080].map(height => ({\n  src: `https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/${height}/Big_Buck_Bunny_${height}_10s_1MB.mp4`,\n  label: `${height}p`,\n}));\nconst poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg';\n\n/** The controls in a row under the picture. */\nexport function UnderThePicture() {\n  const player = useVideo();\n  return <VideoPlayer ref={player} label=\"Big Buck Bunny\" src={sources[0].src} poster={poster} variant=\"bar\" data-testid=\"under\" />;\n}"
+          "source": "import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from '@liulidesign/core/VideoPlayer';\n\nconst sources = [360, 720, 1080].map(height => ({\n  src: `https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/${height}/Big_Buck_Bunny_${height}_10s_1MB.mp4`,\n  label: `${height}p`,\n}));\nconst poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg';\n\n/** The controls in a row under the picture. */\nexport function UnderThePicture() {\n  const player = useVideo();\n  return <VideoPlayer player={player} label=\"Big Buck Bunny\" src={sources[0].src} poster={poster} variant=\"bar\" data-testid=\"under\" />;\n}"
         },
         {
           "name": "Captions",
           "title": "With captions",
-          "source": "import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from '@liulidesign/core/VideoPlayer';\n\nconst sources = [360, 720, 1080].map(height => ({\n  src: `https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/${height}/Big_Buck_Bunny_${height}_10s_1MB.mp4`,\n  label: `${height}p`,\n}));\nconst poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg';\nconst captions = [{ id: 'en', label: 'English', cues: [{ start: 0, end: 4, text: 'A big rabbit wakes up.' }, { start: 4, end: 10, text: 'Three rodents watch him.' }] }];\n\n/** Captions over the picture, kept above the bar, here and full screen. */\nexport function Captions() {\n  const player = useVideo();\n  return <VideoPlayer ref={player} label=\"Big Buck Bunny\" src={sources[0].src} poster={poster} subtitles={captions} data-testid=\"captioned\" />;\n}"
+          "source": "import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from '@liulidesign/core/VideoPlayer';\n\nconst sources = [360, 720, 1080].map(height => ({\n  src: `https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/${height}/Big_Buck_Bunny_${height}_10s_1MB.mp4`,\n  label: `${height}p`,\n}));\nconst poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg';\nconst captions = [{ id: 'en', label: 'English', cues: [{ start: 0, end: 4, text: 'A big rabbit wakes up.' }, { start: 4, end: 10, text: 'Three rodents watch him.' }] }];\n\n/** Captions over the picture, kept above the bar, here and full screen. */\nexport function Captions() {\n  const player = useVideo();\n  return <VideoPlayer player={player} label=\"Big Buck Bunny\" src={sources[0].src} poster={poster} subtitles={captions} data-testid=\"captioned\" />;\n}"
         }
       ],
       "gaps": [
@@ -28824,10 +28976,10 @@
           "name": "src",
           "type": "string",
           "required": false,
-          "description": "Address or packaged path of the document. Optional when another `<webview>` already gave the same `ref` a source."
+          "description": "Address or packaged path of the document. Optional when another `<webview>` already gave the same `webView` a source."
         },
         {
-          "name": "ref",
+          "name": "webView",
           "type": "WebView",
           "required": false,
           "description": "Shared `useWebView` handle; when omitted, `WebView` creates its own so expanding still keeps one live document."
@@ -28932,7 +29084,7 @@
         {
           "name": "FullScreenWithActions",
           "title": "Full-screen expansion with a footer action",
-          "source": "import { useLocal, useWebView } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { WebView } from '@liulidesign/core/WebView';\n\nconst map = 'public/web/map.html';\n\n/** Controlled full-screen expansion with a native confirmation footer below the web document. */\nexport function FullScreenWithActions() {\n  const web = useWebView();\n  const open = useLocal(false);\n  return (\n    <WebView\n      ref={web}\n      src={`${map}#picker`}\n      label=\"Pick a meeting point\"\n      expand=\"full\"\n      expandLabel=\"Expand the map\"\n      closeLabel=\"Close the map\"\n      isOpen={open.value}\n      onOpenChange={next => open.set(next)}\n      actions={<Button label=\"Confirm location\" variant=\"primary\" onClick={() => open.set(false)} data-testid=\"confirm\" />}\n      data-testid=\"full-web\"\n    />\n  );\n}"
+          "source": "import { useLocal, useWebView } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { WebView } from '@liulidesign/core/WebView';\n\nconst map = 'public/web/map.html';\n\n/** Controlled full-screen expansion with a native confirmation footer below the web document. */\nexport function FullScreenWithActions() {\n  const web = useWebView();\n  const open = useLocal(false);\n  return (\n    <WebView\n      webView={web}\n      src={`${map}#picker`}\n      label=\"Pick a meeting point\"\n      expand=\"full\"\n      expandLabel=\"Expand the map\"\n      closeLabel=\"Close the map\"\n      isOpen={open.value}\n      onOpenChange={next => open.set(next)}\n      actions={<Button label=\"Confirm location\" variant=\"primary\" onClick={() => open.set(false)} data-testid=\"confirm\" />}\n      data-testid=\"full-web\"\n    />\n  );\n}"
         }
       ],
       "gaps": [],

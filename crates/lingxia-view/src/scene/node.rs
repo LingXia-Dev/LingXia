@@ -132,6 +132,9 @@ pub struct NodeSnapshot {
     /// A `keepFocus` button: its press leaves the focused editor editing.
     #[serde(skip)]
     pub keeps_focus: bool,
+    /// A `<button to>`: it follows a link, whatever role it shows.
+    #[serde(skip)]
+    pub link: bool,
     /// A `List` row's index, which `onVisibleChange` reports it by.
     #[serde(skip)]
     pub list_row: Option<u32>,

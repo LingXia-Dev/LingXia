@@ -8,24 +8,30 @@ export type ChartDatum = string | number | null | undefined;
 export type ChartRow = Readonly<Record<string, ChartDatum>>;
 /** An app's own record type, interfaces included; only the fields a chart names must hold datums. */
 export type ChartRecord<Row> = { readonly [K in keyof Row]: unknown };
-/** A field of `Row` that holds a datum, by name, so a misspelt column, or one holding a date or a list, fails to compile. */
-export type ChartField<Row> = [Row] extends [never]
+/** A field of `Row` that names a category, a label or a key: text or a number, by name, so a misspelt column, or one holding a date or a list, fails to compile. */
+export type ChartCategoryField<Row> = [Row] extends [never]
   // No rows to read, as `rows={[]}` while loading: any name will do.
   ? string
   : { [K in keyof Row]-?: Row[K] extends ChartDatum ? K : never }[keyof Row] & string;
+/** A field of `Row` that holds a number to plot, by name, so a column of text fails to compile. */
+export type ChartNumberField<Row> = [Row] extends [never]
+  ? string
+  // Rows typed as plain records (`ChartRow`) name their fields only at run time.
+  : string extends keyof Row ? string
+  : { [K in keyof Row]-?: Row[K] extends number | null | undefined ? K : never }[keyof Row] & string;
 /** A series colour: the theme's `chart-1` to `chart-8`. */
 export type ChartColor = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
 
 export interface ChartSeries<Row = ChartRow> {
   /** The row field that holds this series' number. */
-  field: ChartField<Row>;
+  field: ChartNumberField<Row>;
   /** Its name in the legend and in readings: "Online". */
   label: string;
   /** Its colour; by default series take the eight in order. */
   color?: ChartColor;
   /** With `highField`, the low end of an error bar round each value: a measurement's uncertainty, an estimate's interval. */
-  lowField?: ChartField<Row>;
-  highField?: ChartField<Row>;
+  lowField?: ChartNumberField<Row>;
+  highField?: ChartNumberField<Row>;
 }
 
 /** A row's error bar on a series, when the series names one and both ends are numbers. */

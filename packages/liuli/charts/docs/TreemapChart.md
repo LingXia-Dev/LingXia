@@ -65,10 +65,10 @@ export function Sales() {
 | `title` | `string` |  | The heading above the plot, and the chart's accessible name unless `label` says more. |
 | `label` | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Defaults to `title`. |
 | `rows` (required) | `readonly Row[]` |  | One row per part: a folder's size, a product's sales. |
-| `x` (required) | `ChartField<Row>` |  | The field that names each part. |
-| `y` (required) | `ChartField<Row>` |  | The field of each part's amount. |
-| `groupField` | `ChartField<Row>` |  | The field that puts parts in groups: each group a region of its own colour, named in its corner. |
-| `keyField` | `ChartField<Row>` |  | The key field for `value`. By default `x`. |
+| `x` (required) | `ChartCategoryField<Row>` |  | The field that names each part. |
+| `y` (required) | `ChartNumberField<Row>` |  | The field of each part's amount. |
+| `groupField` | `ChartCategoryField<Row>` |  | The field that puts parts in groups: each group a region of its own colour, named in its corner. |
+| `keyField` | `ChartCategoryField<Row>` |  | The key field for `value`. By default `x`. |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns an amount into words: "2.4 GB". By default the number as the page's language writes it. |
 | `summarize` | `ChartSummarize` |  |  |

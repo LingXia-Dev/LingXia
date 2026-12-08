@@ -247,7 +247,7 @@ test('EveryRow: a link row, a submenu, a named group, dividers and a destructive
   assert.equal(top.props.ariaLabel, 'Note actions');
   const labels = screen.queryAll(node => node.props.role === 'menuitem').map(node => node.props.ariaLabel);
   assert.deepEqual(labels.slice(0, 7), ['Rename', 'Duplicate', 'Note settings', 'Move to', 'Copy link', 'Invite someone', 'Delete']);
-  assert.equal(screen.getByTestId('data-settings').tag, 'link-box', 'a row with to is a link');
+  assert.deepEqual([screen.getByTestId('data-settings').tag, screen.getByTestId('data-settings').props.link], ['button', 1], 'a row with to is a link');
   const group = screen.queryAll(node => node.props.role === 'group' && node.props.ariaLabel === 'Share');
   assert.equal(group.length, 1, 'the group is named by its label');
   const invite = screen.queryAll(node => node.props.role === 'menuitem' && node.props.ariaLabel === 'Invite someone')[0];
@@ -310,7 +310,7 @@ test('Shortcuts: a row keeps its label as its name; the shortcut sits after the 
   assert.match(textOf(end), /⌘\s*Z/);
 });
 
-test('to: a row with to is a menu item that is a block link, named by its label', async () => {
+test('to: a row with to is a menu item that is a link button, named by its label', async () => {
   const screen = await renderPage(`
     import { Button } from '@liulidesign/core/Button';
     import { Menu } from '@liulidesign/core/Menu';
@@ -320,7 +320,7 @@ test('to: a row with to is a menu item that is a block link, named by its label'
   `);
   screen.press(screen.getByTestId('b'));
   const item = screen.getByTestId('data');
-  assert.deepEqual([item.tag, item.props.role, item.props.ariaLabel], ['link-box', 'menuitem', 'Profile']);
+  assert.deepEqual([item.tag, item.props.link, item.props.role, item.props.ariaLabel], ['button', 1, 'menuitem', 'Profile']);
 });
 
 test('to: a data row with both onClick and to is refused', async () => {
@@ -482,7 +482,7 @@ test('Context: nothing is open until a row is asked for its menu; the row listen
 });
 
 const ask = async (screen, id, pointer) => {
-  screen.fire(screen.getByTestId(id), 'onContextMenu', JSON.stringify({ x: 120, y: 200, pointer }));
+  screen.fire(screen.getByTestId(id), 'onContextMenu', JSON.stringify({ pageX: 120, pageY: 200, pointer }));
   await new Promise(resolve => setImmediate(resolve));
 };
 const status = screen => screen.queryAll(node => node.props.role === 'status').map(node => node.text ?? node.children.map(child => child.text).join('')).join('');
@@ -520,7 +520,7 @@ test('ContextSubmenu: the rows open on the ask, a link row among them, and run t
   await ask(screen, 'photo-dunes', 'mouse');
   const labels = screen.queryAll(node => node.props.role === 'menuitem').map(node => node.props.ariaLabel);
   assert.deepEqual(labels.slice(0, 4), ['Add to album', 'Share', 'Album settings', 'Delete']);
-  assert.equal(screen.getByTestId('album-settings').tag, 'link-box', 'a row with to goes to its page');
+  assert.deepEqual([screen.getByTestId('album-settings').tag, screen.getByTestId('album-settings').props.link], ['button', 1], 'a row with to goes to its page');
   screen.press(screen.getByTestId('photo-delete'));
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(status(screen), 'Deleted Dunes at noon');
@@ -604,7 +604,7 @@ test('a malformed row is refused while its menu is closed', async () => {
 
 test('Context: at a point the menu opens toward the inline end, mirrored in right-to-left, and keeps its measured width on the page', async () => {
   const at = async (screen, x) => {
-    screen.fire(screen.getByTestId('note-coast'), 'onContextMenu', JSON.stringify({ x, y: 200, pointer: 'mouse' }));
+    screen.fire(screen.getByTestId('note-coast'), 'onContextMenu', JSON.stringify({ pageX: x, pageY: 200, pointer: 'mouse' }));
     await new Promise(resolve => setImmediate(resolve));
     return screen.getByTestId('note-coast-panel');
   };

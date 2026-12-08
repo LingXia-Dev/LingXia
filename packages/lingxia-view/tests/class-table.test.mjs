@@ -4,10 +4,10 @@ import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from './support/build.mjs';
-import { maxField } from '../src/generated/wire.js';
+import { viewAbi, maxField } from '../src/generated/wire.js';
 import { loadScripts } from './support/script.mjs';
 
-globalThis.__lingxiaViewHost = { viewAbi: 4, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
+globalThis.__lingxiaViewHost = { viewAbi, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 
 // Builds `files`, renders the page with `data.on` set, and returns the page's class names.
 async function built(files) {
@@ -55,10 +55,9 @@ test('class table holds the classes of a template over known values', async () =
   for (const name of ['p-4', 'text-accent', 'text-muted']) assert.ok(table.includes(name), name);
 });
 
-test('class table adds nothing from a className with a part known only at run time', async () => {
-  const page = cxPage(`import { cx } from '@lingxia/view';`, 'const n = 4;', '`p-${n} ${view.data.more}`');
-  const error = await built({ 'page.tsx': page }).catch(error => error);
-  assert.match(String(error?.message ?? ''), /VIEW_CLASS_UNKNOWN: p-4 is a utility, but the build found it in no string/);
+test('class table holds the traced classes of a className with a part known only at run time', async () => {
+  const page = cxPage(`import { cx } from '@lingxia/view';`, 'const n = 4;', 'cx(`p-${n}`, view.data.more)');
+  assert.ok((await built({ 'page.tsx': page })).includes('p-4'));
 });
 
 test('class table holds the keys of a cx map built elsewhere and passed by name', async () => {
@@ -91,16 +90,14 @@ test('class table ignores a JSON file the page does not import', async () => {
   assert.ok(!table.includes('italic'));
 });
 
-test('VIEW_CLASS_UNKNOWN says a valid utility was not collected instead of offering it back', async () => {
-  // The declaration file names the class, but the className also holds the page's data, so it is not
-  // followed in full and adds nothing to the table; the module that runs builds the name, so no string spells it.
-  const error = await built({
+test('class table holds a class only a declaration names, beside a part known only at run time', async () => {
+  // The module that runs builds the name, so no string spells it; the declaration file traces it.
+  const table = await built({
     'page.tsx': `import { cx } from '@lingxia/view'; import { k } from './h';\nexport function render(view){ return <text className={cx(k, view.data.more)}>x</text> }`,
     'h.js': `export const k = ['ital', 'ic'].join('');`,
     'h.d.ts': `export declare const k = 'italic';`,
-  }).catch(error => error);
-  assert.match(error.message, /VIEW_CLASS_UNKNOWN: italic is a utility, but the build found it in no string of this page's sources, so it was not compiled; write 'italic' as one whole word in a string literal/);
-  assert.doesNotMatch(error.message, /nearest supported: italic/);
+  });
+  assert.ok(table.includes('italic'));
 });
 
 // Builds `files` and returns the build's VIEW_CLASS warnings.

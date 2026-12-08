@@ -1,4 +1,4 @@
-import { useBox, useView, type PointerInputEvent, type VectorPath } from '@lingxia/view';
+import { useElement, useView, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { Chart, ChartLegend, ChartReadout, type ChartLegendPosition, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, type CartesianLabel } from './Cartesian';
 import { colorOf, keysOf, numberIn, numberOf, referenceEnds, referenceTop, roleOf, scaleFormat, seriesFacts, seriesOf, textOf } from './data';
@@ -58,7 +58,7 @@ export function BarsAndLines({
 }: BarsAndLinesProps) {
   const r = barChartRecipe.withLines;
   const { language } = useView().env;
-  const plot = useBox();
+  const plot = useElement();
   const keys = keysOf(data, keyField ?? x);
   const barSeries = seriesOf(y).slice(0, maxBars).map((series, index) => ({ ...series, color: colorOf(index, series.color) }));
   const lineSeries = seriesOf(lines).slice(0, maxLines).map((series, index) => ({ ...series, color: colorOf(barSeries.length + index, series.color) }));
@@ -103,7 +103,7 @@ export function BarsAndLines({
     const [top, bottom] = [height(barAxis.share(Math.max(0, amount))), height(barAxis.share(Math.min(0, amount)))];
     return { key: `chosen-${series.field}`, d: `M${left} ${bottom}V${top}H${round(left + barWidth * 0.84)}V${bottom}Z`, fill: roleOf(series.color) };
   }) : [];
-  const refs = useReferences(references, formatBars, value => (1 - barAxis.share(value)) * (plot.value?.height ?? 0), plot.value);
+  const refs = useReferences(references, formatBars, value => (1 - barAxis.share(value)) * (plot.box?.height ?? 0), plot.box);
   const zones = references.flatMap((each, index) => (referenceEnds(each).length > 1 ? [zonePath(index, height(barAxis.share(each.value)), height(barAxis.share(each.to!)), 0, box)] : []));
   const referenceLines = references.flatMap((each, index) => referenceEnds(each).map((end, at) => referencePath(at ? index + references.length : index, height(barAxis.share(end)), 0, box)));
   const linePaths: VectorPath[] = shownLines.flatMap(series => {
@@ -177,7 +177,7 @@ export function BarsAndLines({
       axis={size !== 'xs' ? <CartesianXAxis y={start} end={end} labels={labels} /> : undefined}
     >
       <CartesianPlot y={start} end={end} hasScales={size !== 'xs'}>
-        <view box={plot} aria-hidden className={r.target.base} />
+        <view ref={plot} aria-hidden className={r.target.base} />
         {zones.length > 0 && <vector aria-hidden paths={zones} viewBox={[0, 0, box, box]} className={r.drawing.base} />}
         {barPaths.length > 0 && <vector aria-hidden paths={[...barPaths, ...chosenBars]} viewBox={[0, 0, box, box]} className={r.drawing.base} />}
         {referenceLines.length > 0 && <vector aria-hidden paths={referenceLines} viewBox={[0, 0, box, box]} className={r.drawing.base} />}

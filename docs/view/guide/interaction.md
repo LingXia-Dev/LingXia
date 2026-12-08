@@ -59,9 +59,11 @@ delete button. A press goes to the innermost control under the finger, and only 
 pressed; the row activates when the press lands on its other content. Assistive technology sees the row
 and each inner control as separate nodes, and the row's name leaves the inner controls' text out.
 
-A `<link>` outside `<text>` is a block link, composed the same way: a card that navigates with `to`,
-holding a button that does its own thing. It shows pressed, hover and the focus ring on the whole card,
-is announced as a link, and Enter opens it (Space does not, as on the web).
+A `<button to={…}>` is a link, composed the same way: a card that navigates, holding a button that
+does its own thing. It shows pressed, hover and the focus ring on the whole card, is announced as a
+link, and Enter opens it (Space does not, as on the web; with `role="menuitem"` it is a menu's
+navigation row, and Space presses it as any menu item). It takes no `onClick`, `popoverTarget`, gesture
+or other role; `aria-current`, `interestFor` and `disabled` stay. A `<link>` is only a run inside `<text>`.
 
 ```tsx
 import { useLocal } from '@lingxia/view';
@@ -115,6 +117,9 @@ that went away cancels the press.
 element, for scrubbing a chart or placing a tooltip. `event.x` and `event.y` are points from the top-left of the
 element's content box (inside its padding and border), not clamped to it and not mirrored in a
 right-to-left layout; `event.width` and `event.height` are that box, so `x / width` is a fraction.
+`event.pageX` and `event.pageY` are the point on the page, as the web's `clientX`/`clientY` (the page
+never scrolls; only a `<scroll>` does). Drag a handle that moves the element itself, such as a column
+resizer, by `pageX`: the content-box `x` shifts with every frame the element moves.
 
 | `phase` | When |
 | --- | --- |
@@ -358,8 +363,8 @@ export function render() {
 
 `onContextMenu={(event) => …}` on a `<view>`, `<button>`, `<link>` or `<text>` is called when the
 user asks for that element's menu: a finger held for half a second without moving, a secondary
-mouse click, or `locator.performAction('contextmenu')` in a spec. `event` is `{ x, y, pointer }`,
-the point in page coordinates and `"touch"`, `"mouse"` or `"keyboard"`. The innermost element with
+mouse click, or `locator.performAction('contextmenu')` in a spec. `event` is `{ pageX, pageY, pointer }`,
+the point on the page and `"touch"`, `"mouse"` or `"keyboard"`. The innermost element with
 a handler is asked, once per gesture. After a long press the same finger neither clicks, scrolls
 nor drags, and an `onPointer` element under it hears `cancel`. The engine draws nothing: open your own menu at the point.
 
@@ -372,7 +377,7 @@ See [Overlays](overlays.md): where they draw against the host bars, closing, she
 A tap goes to the topmost control under the finger, in paint order (`z-*` and `order` included).
 Non-interactive boxes do not block it: a decoration drawn over a button lets taps through to the button.
 A point outside an ancestor's `overflow-hidden` clip hits nothing in that subtree. Transformed controls
-hit-test their transformed shape; a `<link>` in text responds only on its own line pieces, a block link on its whole box. `opacity-0` content is
+hit-test their transformed shape; a `<link>` in text responds only on its own line pieces, a `<button to>` on its whole box. `opacity-0` content is
 still hit; use `hidden` to remove a control.
 
 A tap on a control that changed between frames still reaches it when only its handler changed; if its

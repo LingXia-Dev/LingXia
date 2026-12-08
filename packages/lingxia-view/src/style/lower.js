@@ -13,10 +13,11 @@ import { utf8Bytes, has } from '../runtime/data.js';
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const percent = value => typeof value === 'string' && /^(?:\d+(?:\.\d+)?|\.\d+)%$/.test(value) ? Number(value.slice(0, -1)) : undefined;
 const shorthand = name => Array.isArray(table[name]?.wire);
-// Physical shorthands also reset the flow-relative longhands of the same box edge.
+// Physical shorthands also reset the flow-relative longhands of the same box edge, and inline ones the physical sides.
 const logical = {
   margin: ['marginInlineStart', 'marginInlineEnd'], padding: ['paddingInlineStart', 'paddingInlineEnd'],
-  inset: ['insetInlineStart', 'insetInlineEnd'], borderWidth: ['borderInlineStartWidth', 'borderInlineEndWidth'],
+  inset: ['insetInlineStart', 'insetInlineEnd'], marginInline: ['marginLeft', 'marginRight'],
+  paddingInline: ['paddingLeft', 'paddingRight'], insetInline: ['left', 'right'], borderWidth: ['borderInlineStartWidth', 'borderInlineEndWidth'],
   borderRadius: ['borderStartStartRadius', 'borderStartEndRadius', 'borderEndStartRadius', 'borderEndEndRadius'],
 };
 const longhands = Object.fromEntries(Object.entries(table).filter(([name]) => shorthand(name)).map(([name, entry]) =>

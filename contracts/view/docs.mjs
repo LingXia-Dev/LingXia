@@ -80,11 +80,14 @@ export function elementFacts(schema, name) {
   const binding = [];
   if (element.binding) {
     const { type, event } = element.binding;
-    binding.push(`Binding: \`bind={local}\` with a \`useLocal<${type}>\` cell, or \`value\` plus \`${event}(value: ${type})\`, not \`value\` with \`bind\`. Beside \`bind\`, \`${event}\` hears each change after the cell took it and may rewrite the cell.${event === 'onInput' ? ' `onInput` runs on every value change, a composition included.' : ''}`);
+    binding.push(`Binding: \`bind={local}\` with a \`useLocal<${type}>\` cell, or \`value\` plus \`${event}(value: ${type})\`, not \`value\` with \`bind\`. Beside \`bind\`, \`${event}\` hears each change after the cell took it and may rewrite the cell.${element.wire === 'input' || element.wire === 'textarea' ? ' `onChange` runs on every value change, a composition included, as the web\'s `input` event.' : ''}`);
     const { end, pair } = element.binding;
     if (end) binding.push(`\`${end}(value)\` runs once a change is finished: when the press that made it lifts, or at once for a key or assistive step.`);
     if (pair) binding.push(`Two values: \`${pair.values}={[lower, upper]}\` with \`${pair.labels}={[name, name]}\` makes a control with two thumbs that cannot cross; \`${event}\`${end ? ` and \`${end}\`` : ''} then take \`[lower, upper]\`.`);
   }
+  if (element.open) binding.push(element.open === 'required'
+    ? 'Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; it needs one of the two.'
+    : 'Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; with neither, its invokers open and close it and `onOpenChange` still follows.');
   return { facts, binding, note: propNotes[name] };
 }
 
@@ -408,7 +411,7 @@ const limitNotes = {
   layoutMotions: 'Elements moving to a new layout position under `transition-layout` at once; past it further moves land at once.',
   blurLayers: 'Elements a frame draws with `blur-*`; past it further ones draw sharp.',
   dragSnapPoints: 'Snap points one `drag` element declares in `dragSnapPoints`.',
-  topLayer: 'Dialogs and popovers open at once; a further one stays closed (`VIEW_BUDGET`) and fires no `onClose` or `onToggle`.',
+  topLayer: 'Dialogs and popovers open at once; a further one stays closed (`VIEW_BUDGET`) and fires no `onOpenChange`.',
   dataAttributeBytes: '`data-*` props of a page, as UTF-8 JSON; automation reads them, nothing draws them.',
   webMessageBytes: 'One `window.lingxia.postMessage` payload of a `<webview>` page, as UTF-8 JSON; past it the call throws in the web page.',
   lineHeightMultiplier: 'Largest unitless `lineHeight`, a multiple of the font size; a larger number is almost always meant as points, so it fails (build and render) and names `"<n>px"` or a `leading-*` class.',
@@ -475,14 +478,14 @@ function semantics(schema) {
   const { roles, liveRegions, actions } = schema.semantics;
   const authored = schema.options.role, admits = rules(schema);
   // Where a role goes, from schema.json `rules`; a failing combination stops the build (`VIEW_PROP`).
-  const where = role => (admits.role[role] ?? []).map(rule => [rule.tags.map(tag => code(`<${tag === 'link-box' ? 'link' : tag}>`)).join(' or '),
+  const where = role => (admits.role[role] ?? []).map(rule => [rule.tags.map(tag => code(`<${tag}>`)).join(' or '),
     ...(rule.with ?? []).map(prop => `with ${code(prop)}`)].join(' ')).join('; ') || 'any non-control element';
   const projected = role => role === 'img' ? 'image' : roles.includes(role) ? role : roles.find(name => name.replace(/-/g, '') === role);
   return [header, '# Semantics', '',
     'The accessibility tree the platform adapter exposes. Elements get their role from what they are;',
     'the `role` prop sets one of the authored roles on any non-control element.', '',
     '## Authored roles', '', table(['`role`', 'Goes on', 'Exposed as'], authored.map(role => [code(role), where(role), code(projected(role))])), '',
-    ...Object.entries(admits.elementRole).filter(([, rule]) => rule.roles.length).map(([tag, rule]) => `A ${tag === 'link-box' ? `block ${code('<link>')}` : code(`<${shown(schema, tag)}>`)} takes only ${list(rule.roles)} (\`VIEW_PROP\`).`), '',
+    ...Object.entries(admits.elementRole).filter(([, rule]) => rule.roles.length).map(([tag, rule]) => `A ${code(`<${shown(schema, tag)}>`)} takes only ${list(rule.roles)} (\`VIEW_PROP\`).`), '',
     `${Object.entries(admits.elementRole).filter(([, rule]) => !rule.roles.length).map(([tag]) => code(`<${shown(schema, tag)}>`)).join(', ')} keep their own role and take no \`role\` (\`VIEW_PROP\`).`, '',
     '## Props with conditions', '',
     'A literal combination that breaks one of these fails the build; a computed one fails at render (`VIEW_PROP`).', '',
@@ -499,6 +502,7 @@ const untestable = {
   VIEW_SURFACE: 'needs a device without a compatible GPU or surface format',
   VIEW_WORKER: 'needs the OS to refuse a thread',
   VIEW_FONT: "needs the platform's system font files",
+  VIEW_RASTER: 'needs a raster thread to panic',
 };
 
 // Native modules keep their tests in a trailing `#[cfg(test)] mod … {`; only shipped code raises
@@ -573,7 +577,8 @@ export async function errors(schema) {
     const raw = await readFile(path, 'utf8');
     const text = shipped(path, raw);
     const codes = where === 'native'
-      ? [...text.matchAll(/["'`](VIEW_[A-Z][A-Z0-9_]*[A-Z0-9])(?=[:"'`])/g)].map(m => m[1])
+      // Comments quote names in backticks (`VIEW_DATA` is a global's name, not a code), so only code is read.
+      ? [...text.replace(/^\s*\/\/.*$/gm, '').matchAll(/["'`](VIEW_[A-Z][A-Z0-9_]*[A-Z0-9])(?=[:"'`])/g)].map(m => m[1])
       : [...raisedCodesInJs(raw)];
     for (const key of codes) {
       const entry = found.get(key) ?? { where: new Set() };

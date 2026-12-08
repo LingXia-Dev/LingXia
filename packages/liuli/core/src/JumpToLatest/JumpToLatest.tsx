@@ -20,27 +20,32 @@ export interface FollowLatest {
 /**
  * Keeps a List on its newest row, such as a conversation's last message or a log's last line, as rows
  * arrive while the reader is there, and holds still while they read further up, counting what arrives
- * meanwhile. `count` is the List's length.
+ * meanwhile. `items` are the List's rows and `getKey` names each, so rows dropped from the start or a
+ * conversation swapped out keep the count right.
  */
-export function useFollowLatest(count: number): FollowLatest {
+export function useFollowLatest<T>(items: readonly T[], getKey: (item: T) => string): FollowLatest {
+  const count = items.length;
   const atEnd = useLocal(true);
-  const seen = useLocal(count);
+  const newestKey = count === 0 ? null : getKey(items[count - 1]);
+  // The newest row the reader has seen, by key.
+  const seen = useLocal<string | null>(newestKey);
   // Each jump is a new seq, so the List moves even when the anchor's index is unchanged.
   const jumps = useLocal(0);
   const isAtEnd = atEnd.value;
-  // Rows can shrink below what was seen (a conversation swapped or cleared): the anchor never passes the end.
-  const held = Math.min(count, isAtEnd ? count : seen.value);
+  const seenAt = isAtEnd || seen.value === null ? -1 : items.findIndex(item => getKey(item) === seen.value);
+  // A seen row that is gone (the rows were swapped or cleared) leaves nothing to hold: follow the end.
+  const held = seenAt < 0 ? count - 1 : seenAt;
   return {
     // At the end every new message moves the anchor, so the List follows; further up it stays put, index and all.
-    anchor: count === 0 ? undefined : { index: Math.max(0, held - 1), align: 'end', seq: jumps.value },
+    anchor: count === 0 ? undefined : { index: Math.max(0, held), align: 'end', seq: jumps.value },
     onScrollEdge: event => {
       if (event.edge !== 'end') return;
       atEnd.set(event.at);
-      seen.set(count);
+      seen.set(newestKey);
     },
     isAtEnd,
-    unseen: isAtEnd ? 0 : Math.max(0, count - Math.min(count, seen.value)),
-    jumpToLatest: () => { seen.set(count); jumps.set(jumps.value + 1); },
+    unseen: isAtEnd ? 0 : count - 1 - held,
+    jumpToLatest: () => { seen.set(newestKey); jumps.set(jumps.value + 1); },
   };
 }
 

@@ -73,7 +73,7 @@ export const doc: ComponentDoc = {
   ],
   gaps: [
     { missing: 'Choosing a slice by pressing it.', needs: 'pointer coordinates on an element (`onPointer`)', today: 'The legend rows are the buttons.' },
-    { missing: 'Labels on or beside slices.', needs: 'a laid-out box\'s size, readable in render (`useBox`)', today: 'The legend names every part.' },
+    { missing: 'Labels on or beside slices.', needs: 'a laid-out box\'s size, readable in render (`useElement().box`)', today: 'The legend names every part.' },
   ],
   related: ['Chart', 'BarChart'],
   gallery: {

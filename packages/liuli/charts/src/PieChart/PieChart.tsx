@@ -1,5 +1,5 @@
-import { cx, useBox, useLocal, useView, type Color, type ColorRole, type PointerInputEvent, type VectorPath, type Local } from '@lingxia/view';
-import { Chart, ChartLegend, type ChartColor, type ChartField, type ChartLegendPosition, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { cx, useElement, useLocal, useView, type Color, type ColorRole, type PointerInputEvent, type VectorPath, type Local } from '@lingxia/view';
+import { Chart, ChartLegend, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartLegendPosition, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { colorOf, keysOf, numberOf, numberIn, roleOf, seriesFacts, textOf, type ChartNaming } from '../internal/data';
 import { box, circle, sector } from '../internal/geometry';
@@ -14,11 +14,11 @@ export type PieChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming
   /** The rows, one per part, in the order drawn clockwise from the top. Parts without a positive number are left out. */
   rows: readonly Row[];
   /** The field that names each part: "category". */
-  x: ChartField<Row>;
+  x: ChartCategoryField<Row>;
   /** The field that holds each part's amount. */
-  y: ChartField<Row>;
+  y: ChartNumberField<Row>;
   /** The field that identifies a row across updates and in `value`. By default `x`. */
-  keyField?: ChartField<Row>;
+  keyField?: ChartCategoryField<Row>;
   description?: string;
   /** Turns an amount into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). */
   formatValue?: (value: number) => string;
@@ -126,7 +126,7 @@ export function PieChart<Row extends ChartRecord<Row>>({
   const facts = seriesFacts(parts.map(part => ({ name: part.name, amount: part.amount })), 'name', { field: 'amount', label: '' }, formatValue, true);
   const totalLabel = ownTotalLabel !== undefined ? ownTotalLabel : variant === 'donut' ? liuliText('@liuli.chart.total') : null;
   const centre = chosen ? [chosen.name, formatValue(chosen.amount)] : totalLabel !== null ? [totalLabel, formatValue(total)] : undefined;
-  const ring = useBox();
+  const ring = useElement();
   // A tap on a slice chooses it, as its legend entry does; the legend stays the way in for a keyboard and a screen reader.
   const partAt = (event: PointerInputEvent) => {
     const side = Math.min(event.width, event.height);
@@ -149,13 +149,13 @@ export function PieChart<Row extends ChartRecord<Row>>({
     },
     'data-testid': testId === undefined ? undefined : `${testId}-ring`,
   } : {};
-  const centreBox = useBox();
-  const figure = useBox();
+  const centreBox = useElement();
+  const figure = useElement();
   // Words whose corners would cross the ring, as at large text, go under it instead.
-  const [across, high, wide] = [ring.value?.width ?? 0, centreBox.value?.height ?? 0, figure.value?.width ?? 0];
+  const [across, high, wide] = [ring.box?.width ?? 0, centreBox.box?.height ?? 0, figure.box?.width ?? 0];
   const isUnder = variant === 'donut' && across > 0 && wide > 0 && Math.hypot(wide, high) > (across * 2 * hole) / box;
   const words = centre && (
-    <view box={centreBox} role="status" className={cx(r.centre.base, isUnder ? r.centre.under : cx(r.centre.variant[variant], r.centre.size[size]))}>
+    <view ref={centreBox} role="status" className={cx(r.centre.base, isUnder ? r.centre.under : cx(r.centre.variant[variant], r.centre.size[size]))}>
       <text className={r.centreLabel.base}>{centre[0]}</text>
       <text className={r.centreValue.base}>{centre[1]}</text>
     </view>
@@ -193,8 +193,8 @@ export function PieChart<Row extends ChartRecord<Row>>({
       )}
     >
       <view className={r.plot.base}>
-        {paths.length > 0 && <vector box={ring} aria-hidden {...ringPointer} paths={paths} viewBox={[0, 0, box, box]} className={cx(r.drawing.base, r.drawing.size[size])} />}
-        {centre && variant === 'donut' && size !== 'xs' && <text aria-hidden box={figure} className={cx(r.centreValue.base, r.centreValue.ghost)}>{centre[1]}</text>}
+        {paths.length > 0 && <vector ref={ring} aria-hidden {...ringPointer} paths={paths} viewBox={[0, 0, box, box]} className={cx(r.drawing.base, r.drawing.size[size])} />}
+        {centre && variant === 'donut' && size !== 'xs' && <text aria-hidden ref={figure} className={cx(r.centreValue.base, r.centreValue.ghost)}>{centre[1]}</text>}
         {!isUnder && words}
       </view>
       {isUnder && words}

@@ -1,4 +1,4 @@
-import { cx, useBox, useId, useLocal, type Child, type DropEvent, type LocalText, type PasteEvent } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, type Child, type DropEvent, type LocalText, type PasteEvent, type ElementHandle } from '@lingxia/view';
 import { attachOf, type AttachEvent } from '../internal/attach';
 
 export type { AttachEvent };
@@ -64,6 +64,8 @@ export interface ComposerDictation {
 }
 
 export type ComposerProps = ComposerBinding & ComposerStop & {
+  /** A `useElement()` handle on the text box: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** The field\'s accessible name: "Message", "Reply to Kai". Not drawn. */
   label: string;
   /** A hint shown while the draft is empty. */
@@ -158,10 +160,10 @@ export function Composer(props: ComposerProps) {
     onDropOver: (event: { over: boolean }) => over.set(event.over),
     onDrop: (event: DropEvent) => { over.set(false); onAttach(attachOf(event, 'drop')); },
   } : {};
-  const surface = useBox();
-  const start = useBox();
-  const end = useBox();
-  const line = useBox();
+  const surface = useElement();
+  const start = useElement();
+  const end = useElement();
+  const line = useElement();
   const id = useId();
   const [editorId, panelId, listId] = [`${id}-editor`, `${id}-panel`, `${id}-suggestions`];
   const caret = useLocal<number | null>(null);
@@ -192,12 +194,13 @@ export function Composer(props: ComposerProps) {
   // width and the buttons go under it. The test is the draft's own width against the composer's,
   // neither of which the choice changes, so typing at the boundary cannot flip it back and forth.
   const hasEnd = endContent !== undefined || dictation !== undefined;
-  const room = surface.value === null ? null
-    : surface.value.width - (hasEnd ? end.value?.width ?? sendWidth * 2 : sendWidth) - gap - textInset - (startContent !== undefined ? (start.value?.width ?? sendWidth) + gap : 0);
+  const room = surface.box === null ? null
+    : surface.box.width - (hasEnd ? end.box?.width ?? sendWidth * 2 : sendWidth) - gap - textInset - (startContent !== undefined ? (start.box?.width ?? sendWidth) + gap : 0);
   const hasAttachments = attachments !== undefined || pasted.value.length > 0;
   const isStacked = hasAttachments || draft.includes('\n') || draft.length > longest
-    || (room !== null && line.value !== null ? line.value.width > room : draft.length > 28);
+    || (room !== null && line.box !== null ? line.box.width > room : draft.length > 28);
   const editor = {
+    ref: props.ref,
     id: editorId,
     rows: 1,
     maxRows: 5,
@@ -234,7 +237,7 @@ export function Composer(props: ComposerProps) {
   );
   return (
     <view className={cx(r.root.base, className)}>
-      <view box={surface} {...drops} className={cx(r.surface.base, isDisabled && r.surface.disabled, over.value && onAttach !== undefined && !isDisabled && r.surface.over)}>
+      <view ref={surface} {...drops} className={cx(r.surface.base, isDisabled && r.surface.disabled, over.value && onAttach !== undefined && !isDisabled && r.surface.over)}>
         {hasAttachments && (
           <view className={r.attachments.base}>
             {pasted.value.map((block, index) => (
@@ -250,12 +253,12 @@ export function Composer(props: ComposerProps) {
             {attachments}
           </view>
         )}
-        {startContent !== undefined && <view box={start} className={cx(r.start.base, isStacked && r.start.stacked)}>{startContent}</view>}
+        {startContent !== undefined && <view ref={start} className={cx(r.start.base, isStacked && r.start.stacked)}>{startContent}</view>}
         <view className={cx(r.field.base, isStacked ? r.field.stacked : startContent !== undefined ? r.field.row : r.field.rowAlone)}>
-          {props.bind ? <textarea {...editor} bind={props.bind} /> : <textarea {...editor} value={props.value} onInput={props.onChange} />}
+          {props.bind ? <textarea {...editor} bind={props.bind} /> : <textarea {...editor} value={props.value} onChange={props.onChange} />}
         </view>
         {!hasEnd ? sendButton(cx(r.send.base, r.send.alone, isStacked && r.send.stacked)) : (
-          <view box={end} className={cx(r.end.base, isStacked && r.end.stacked)}>
+          <view ref={end} className={cx(r.end.base, isStacked && r.end.stacked)}>
             {endContent}
             {dictation && (
               <IconButton
@@ -273,7 +276,7 @@ export function Composer(props: ComposerProps) {
         )}
         {/* The draft's first line as it would be set on one line, measured and never seen. */}
         <view aria-hidden className={r.measure.base}>
-          <text box={line} className={r.measure.line}>{draft.split('\n', 1)[0].slice(0, longest)}</text>
+          <text ref={line} className={r.measure.line}>{draft.split('\n', 1)[0].slice(0, longest)}</text>
         </view>
       </view>
       {isDisabled && disabledMessage !== undefined && <text className={r.reason.base}>{disabledMessage}</text>}
@@ -288,7 +291,7 @@ export function Composer(props: ComposerProps) {
       </Dialog>
       {triggers !== undefined && (
         // A manual popover at the caret takes no focus, so the text keeps the keys while the list is open.
-        <popover id={panelId} mode="manual" anchor={`${editorId}:caret`} open={isSuggesting} onToggle={open => { if (!open && found !== null) dismissed.set(found.start); }} data-testid={testId && `${testId}-panel`} className={r.suggestions.base}>
+        <popover id={panelId} mode="manual" anchor={`${editorId}:caret`} open={isSuggesting} onOpenChange={open => { if (!open && found !== null) dismissed.set(found.start); }} data-testid={testId && `${testId}-panel`} className={r.suggestions.base}>
           <LayerContext.Provider value="overlay">
             <view id={listId} role="listbox" aria-label={found?.trigger.label} className={r.suggestionList.base}>
               {suggestions.map((suggestion, index) => (

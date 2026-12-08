@@ -629,8 +629,9 @@ impl ViewInteraction {
             commit: frame.commit,
             handle,
             identity: node.identity.to_string(),
-            payload: serde_json::json!({ "x": point[0], "y": point[1], "pointer": pointer })
-                .to_string(),
+            payload:
+                serde_json::json!({ "pageX": point[0], "pageY": point[1], "pointer": pointer })
+                    .to_string(),
         });
         true
     }

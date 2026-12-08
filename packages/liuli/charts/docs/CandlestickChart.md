@@ -79,13 +79,13 @@ export function RedUp() {
 | `title` | `string` |  | The heading above the plot, and the chart's accessible name unless `label` says more. |
 | `label` | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Defaults to `title`. |
 | `rows` (required) | `readonly Row[]` |  | One row per period, oldest first. |
-| `x` (required) | `ChartField<Row>` |  | The field that names each period, along the bottom: a date. |
-| `openField` (required) | `ChartField<Row>` |  |  |
-| `highField` (required) | `ChartField<Row>` |  |  |
-| `lowField` (required) | `ChartField<Row>` |  |  |
-| `closeField` (required) | `ChartField<Row>` |  |  |
-| `volumeField` | `ChartField<Row>` |  | The field of each period's volume, drawn as bars along the bottom on their own scale. |
-| `keyField` | `ChartField<Row>` |  | The key field for `value`. By default `x`. |
+| `x` (required) | `ChartCategoryField<Row>` |  | The field that names each period, along the bottom: a date. |
+| `openField` (required) | `ChartNumberField<Row>` |  |  |
+| `highField` (required) | `ChartNumberField<Row>` |  |  |
+| `lowField` (required) | `ChartNumberField<Row>` |  |  |
+| `closeField` (required) | `ChartNumberField<Row>` |  |  |
+| `volumeField` | `ChartNumberField<Row>` |  | The field of each period's volume, drawn as bars along the bottom on their own scale. |
+| `keyField` | `ChartCategoryField<Row>` |  | The key field for `value`. By default `x`. |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns a price into words: a currency, say. By default the number as the page's language writes it. |
 | `formatVolume` | `((value: number) => string)` |  | Turns a volume into words. By default the number, compact. |

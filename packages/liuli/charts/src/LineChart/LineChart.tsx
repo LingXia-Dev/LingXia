@@ -1,5 +1,5 @@
-import { cx, useBox, useLocal, useView, type Child, type AdjustEvent, type PointerInputEvent, type VectorPath, type Local } from '@lingxia/view';
-import { Chart, ChartLegend, ChartReadout, type ChartLegendPosition, type ChartField, type ChartRecord, type ChartReference, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { cx, useElement, useLocal, useView, type Child, type AdjustEvent, type PointerInputEvent, type VectorPath, type Local } from '@lingxia/view';
+import { Chart, ChartLegend, ChartReadout, type ChartLegendPosition, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartReference, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, errorOf, keysOf, withError, numberOf, numberIn, referenceEnds, scaleFormat, referenceTop, roleOf, seriesFacts, seriesOf, textOf, type ChartColor, type ChartNaming } from '../internal/data';
 import { pressed, pressedIndex, pressedKey, scrubbing } from '../internal/gesture';
 import { between, box, closed, domain, dot, indexAt, nearestAt, niceTicks, reach, runs, scaleY, thin, traced, type ChartCurve, type Point } from '../internal/geometry';
@@ -18,11 +18,11 @@ export type LineChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNamin
   /** The rows, one per point in time, oldest first. */
   rows: readonly Row[];
   /** The field that names each point: "month". */
-  x: ChartField<Row>;
+  x: ChartCategoryField<Row>;
   /** The field that holds the number, or up to five series drawn as separate lines. A row without a number is a gap. */
-  y: ChartField<Row> | readonly ChartSeries<Row>[];
+  y: ChartNumberField<Row> | readonly ChartSeries<Row>[];
   /** The field that identifies a row across updates and in `value`. By default `x`. */
-  keyField?: ChartField<Row>;
+  keyField?: ChartCategoryField<Row>;
   /** The colour of a single `y` field; a series list gives each series its own. @default 1 */
   color?: ChartColor;
   description?: string;
@@ -63,7 +63,7 @@ export type LineChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNamin
    * A numeric field, a time in milliseconds or a measure, that places each row along the plot by
    * its value rather than one step apart, so uneven gaps show. Rows go in its order. `x` still names them.
    */
-  xValue?: ChartField<Row>;
+  xValueField?: ChartNumberField<Row>;
   /** Shown when there is more than one series. @default 'bottom' */
   legendPosition?: ChartLegendPosition;
   /** The legend's accessible name; by default the chart's `label`. */
@@ -147,8 +147,8 @@ export interface LineChartBrush {
 }
 
 export interface LineChartBand<Row = ChartRow> {
-  low: ChartField<Row>;
-  high: ChartField<Row>;
+  lowField: ChartNumberField<Row>;
+  highField: ChartNumberField<Row>;
   /** What the range is: "Range", "Forecast". */
   label: string;
   /** Its colour; by default the first series'. */
@@ -157,7 +157,7 @@ export interface LineChartBand<Row = ChartRow> {
 
 /** A number over time, as a line that fits its data, or as an area measured from zero. */
 export function LineChart<Row extends ChartRecord<Row>>({
-  rows, x, y, keyField, label: ownLabel, title, description, formatValue: format, formatScale: givenScale, summarize, curve = 'straight', hasArea = false, band, xValue, layout = 'overlaid',
+  rows, x, y, keyField, label: ownLabel, title, description, formatValue: format, formatScale: givenScale, summarize, curve = 'straight', hasArea = false, band, xValueField, layout = 'overlaid',
   hasScale, yScale = 'linear', hasEndLabel = false, hasEndDot = hasEndLabel, xLabels, legendPosition = 'bottom', legendLabel, value, onChange, defaultValue, bind, hiddenSeries: givenHidden, onHiddenSeriesChange: onHiddenChange, defaultHiddenSeries,
   references: given = [], color, domainMin, domainMax, brush, onBrushChange, size = 'md', isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: LineChartProps<Row>) {
@@ -182,10 +182,10 @@ export function LineChart<Row extends ChartRecord<Row>>({
   const references = resolveReferences(given, data, shown);
   const facts = shown.flatMap(series => seriesFacts(data, x, series, formatValue) ?? []);
   const isStacked = layout === 'stacked' && shown.length > 1;
-  // Each row's place across the plot by its `xValue`; placed rows are drawn as they are, not thinned.
+  // Each row's place across the plot by its `xValueField`; placed rows are drawn as they are, not thinned.
   const places = (() => {
-    if (!xValue || data.length < 2) return undefined;
-    const at = data.map(row => numberOf(row, xValue));
+    if (!xValueField || data.length < 2) return undefined;
+    const at = data.map(row => numberOf(row, xValueField));
     const [first, last] = [at[0], at[at.length - 1]];
     if (!at.every(Number.isFinite) || !(last > first)) return undefined;
     return at.map(value => (value - first) / (last - first));
@@ -208,7 +208,7 @@ export function LineChart<Row extends ChartRecord<Row>>({
   const isArea = hasArea || isStacked;
   // A band is drawn only where both its ends are known.
   const bandColumns = band ? (() => {
-    const [low, high] = [band.low, band.high].map(field => data.map(row => numberOf(row, field)));
+    const [low, high] = [band.lowField, band.highField].map(field => data.map(row => numberOf(row, field)));
     const known = (index: number) => Number.isFinite(low[index]) && Number.isFinite(high[index]);
     return [low, high].map(column => column.map((value, index) => (known(index) ? place(value) : NaN)));
   })() : [];
@@ -243,7 +243,7 @@ export function LineChart<Row extends ChartRecord<Row>>({
   const picked = chosen >= 0 ? data[chosen] : undefined;
 
   // The lines depend on the data and the encoding, never on the theme or the chosen row, so a scrub redraws only the marker.
-  const paths = remember(data, 'lines', JSON.stringify([shown.map(series => [series.field, series.color, series.dash]), range, isLog, curve, isArea, isStacked, hasEndDot, xValue, band && [band.low, band.high, band.color ?? all[0]?.color]]), () => {
+  const paths = remember(data, 'lines', JSON.stringify([shown.map(series => [series.field, series.color, series.dash]), range, isLog, curve, isArea, isStacked, hasEndDot, xValueField, band && [band.lowField, band.highField, band.color ?? all[0]?.color]]), () => {
     const paths: VectorPath[] = [];
     const trace = (points: readonly Point[]) => traced(points, curve);
     const round = { fill: 'none', strokeLinecap: 'round', strokeLinejoin: 'round', vectorEffect: 'non-scaling-stroke' } as const;
@@ -291,13 +291,13 @@ export function LineChart<Row extends ChartRecord<Row>>({
 
   // A drawing is cut at its viewBox, so the viewBox reaches half a marker past the data on each
   // side that has one: a dot on the first, last, highest or lowest value is whole.
-  const plot = useBox();
-  const frame = reach(plot.value?.width ?? 300, plot.value?.height ?? heights[size], edge, isArea ? 0 : edge);
+  const plot = useElement();
+  const frame = reach(plot.box?.width ?? 300, plot.box?.height ?? heights[size], edge, isArea ? 0 : edge);
   const foot = isArea ? 0 : edge;
-  const height = (value: number) => edge + (scaleY(value, range) / box) * ((plot.value?.height ?? 0) - edge - foot);
+  const height = (value: number) => edge + (scaleY(value, range) / box) * ((plot.box?.height ?? 0) - edge - foot);
   // What a reference label keeps clear of: each line's last point, and the box of every segment it draws,
   // so a label never sits on the line it names, as a highest or lowest mark's would.
-  const laid = plot.value;
+  const laid = plot.box;
   const across = (index: number) => (data.length > 1 ? edge + (places ? places[index] : index / (data.length - 1)) * (laid!.width - edge * 2) : laid!.width / 2);
   const taken = laid ? drawnColumns.flatMap(column => {
     const last = column.reduce((found, value, index) => (Number.isFinite(value) ? index : found), -1);
@@ -352,7 +352,7 @@ export function LineChart<Row extends ChartRecord<Row>>({
 
   // A line draws in along its length; a fill cannot follow it, so fills, and the dots that end the
   // lines, wait in their own layers and fade in as the line arrives.
-  const drawn = laidOutOnce(data, `line:${label}`, plot.value !== null);
+  const drawn = laidOutOnce(data, `line:${label}`, plot.box !== null);
   const under = paths.filter(path => path.key?.endsWith('-area'));
   const lines = paths.filter(path => path.key?.endsWith('-line'));
   const over = [...errorBars, ...paths.filter(path => path.key?.endsWith('-alone') || path.key?.endsWith('-end'))];
@@ -366,8 +366,8 @@ export function LineChart<Row extends ChartRecord<Row>>({
     ...shown
       .filter(series => Number.isFinite(numberOf(row, series.field)))
       .map(series => withError(series.label ? `${series.label} ${formatValue(numberOf(row, series.field))}` : formatValue(numberOf(row, series.field)), row, series, formatValue)),
-    ...(band && Number.isFinite(numberOf(row, band.low)) && Number.isFinite(numberOf(row, band.high))
-      ? [`${band.label} ${formatValue(numberOf(row, band.low))}–${formatValue(numberOf(row, band.high))}`] : []),
+    ...(band && Number.isFinite(numberOf(row, band.lowField)) && Number.isFinite(numberOf(row, band.highField))
+      ? [`${band.label} ${formatValue(numberOf(row, band.lowField))}–${formatValue(numberOf(row, band.highField))}`] : []),
   ].join(', ');
 
   const named = (row: ChartRow) => (reading(row) === '' ? textOf(row, x) : `${textOf(row, x)}: ${reading(row)}`);
@@ -475,7 +475,7 @@ export function LineChart<Row extends ChartRecord<Row>>({
             {rungs(tick => <text className={cx(r.scaleLabel.base, r.scaleLabel.level)}>{tick.text}</text>)}
           </view>
         )}
-        <view box={plot} className={r.plot.base}>
+        <view ref={plot} className={r.plot.base}>
           {scale
             // A hairline on each tick; the one the values stand on is firmer.
             ? <view aria-hidden className={cx(r.grid.base, r.inset.base, !isArea && r.inset.open)}>{rungs(tick => <view className={tick.value === range[0] ? r.rule.foot : r.rule.line} />)}</view>

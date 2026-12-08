@@ -1,4 +1,4 @@
-import { createContext, cx, useContext, useId, useLocal, type Child, type Color, type ElementHandle, type LinkTarget, type PressEvent } from '@lingxia/view';
+import { createContext, cx, useContext, useId, useLocal, type Child, type Color, type ElementHandle, type LinkTarget, type PressEvent, type JSX } from '@lingxia/view';
 import type { Press } from '../internal/press';
 import type { IconRef } from '../Icon/Icon';
 import { Glyph, glyphGrowth, useTextGrowth } from '../internal/Glyph';
@@ -188,10 +188,10 @@ export function Button({
     // A hint may ride on a link; opening a panel is an action of its own.
     if (onClick !== undefined || clickAction !== undefined || trigger?.popoverTarget !== undefined) throw Error(`Button "${label}": give to or an action, not both`);
     return withHint(
-      <link to={to} id={id} {...identityOf(testId, attributes, trigger)} interestFor={interestFor} aria-label={label} aria-describedby={hasReason ? reasonId : trigger?.describedBy}
+      <button to={to} id={id} {...identityOf(testId, attributes, trigger)} interestFor={interestFor} aria-label={label} aria-describedby={hasReason ? reasonId : trigger?.describedBy}
         disabled={isDisabled && !hasReason} aria-disabled={hasReason || undefined} style={squareStyle} className={classes}>
         {content}
-      </link>,
+      </button>,
     );
   }
   return withHint(

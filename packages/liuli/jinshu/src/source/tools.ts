@@ -1,4 +1,4 @@
-import { exportAiSchema, newBlockId, walkBlocks } from '../schema/index.ts';
+import { documentTitle, exportAiSchema, newBlockId, walkBlocks } from '../schema/index.ts';
 import type { JinshuDocument } from '../schema/types.ts';
 import type { FilePolicy, JinshuOp, JinshuRegistry, Origin, Problem } from '../schema/types.ts';
 import { logicText } from '../i18n/logicText.ts';
@@ -78,7 +78,7 @@ export function createJinshuTools(options: JinshuToolsOptions): AgentTool[] {
   };
   const notFound = (args: Args) => error('NOT_FOUND', `No document "${String(args.doc ?? '')}". Call jinshu_list to find one.`);
   const titleOf = (source: JinshuSource | null, language: string) =>
-    source?.getState().doc.title || logicText(language, '@jinshu.agent.untitled');
+    (source && documentTitle(source.getState().doc)) || logicText(language, '@jinshu.agent.untitled');
   const pageOf = (source: JinshuSource, at?: string) => {
     const top = at ? topLevelOf(source.getState().doc, at) : undefined;
     return documents.pageOf?.(source.key, top);

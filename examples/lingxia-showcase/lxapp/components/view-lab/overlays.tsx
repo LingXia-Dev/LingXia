@@ -17,7 +17,7 @@ export function BesideDemo() {
       </view>
       <view id="lab-beside-wide"><Button data-testid="lab-beside-wide" size="sm" variant="secondary" onClick={toggle('wide')} label={t(labels.sideWide)} /></view>
       <popover id="lab-beside-note" mode="manual" anchor={`lab-beside-${which.value === 'none' ? 'start' : which.value}`} open={which.value !== 'none'}
-        onToggle={next => { if (!next) which.set('none'); }} style={{ positionArea: 'inline-end span-block-end' }}
+        onOpenChange={next => { if (!next) which.set('none'); }} style={{ positionArea: 'inline-end span-block-end' }}
         role="tooltip" data-testid="lab-beside-note" className="w-32 rounded-lg border border-line-strong bg-surface p-2">
         <text className="text-xs">{t(labels.sideNote)}</text>
       </popover>
@@ -52,7 +52,7 @@ export function GapDemo() {
         <view id="lab-gap-corner" data-testid="lab-gap-corner" className="self-start size-8 rounded-full border border-line-strong"/>
       </view>
       <popover id="lab-gap-note" mode="manual" anchor={edge.value ? 'lab-gap-corner' : 'lab-gap-target'} open={side.value !== 'none'} role="tooltip" data-testid="lab-gap-note"
-        onToggle={next => { if (!next) side.set('none'); }} style={{ positionArea: below ? 'bottom' : 'top' }}
+        onOpenChange={next => { if (!next) side.set('none'); }} style={{ positionArea: below ? 'bottom' : 'top' }}
         className={`w-48 rounded-lg bg-text p-3 ${below ? 'mt-3' : 'mb-3'} ${nudged.value ? (below ? 'translate-y-2' : '-translate-y-2') : ''}`}>
         <text className="text-xs text-surface">{t(labels.gapNote)}</text>
         {/* One caret per edge, on the target's centre line; each shows only on the side the callout ended on. */}
@@ -77,7 +77,7 @@ export function MenuDemo() {
         className="flex-row items-center px-3 py-3 rounded-xl bg-surface-sunken">
         <text className="text-sm">{t(labels.menuRow)}</text>
       </view>
-      <popover id="lab-menu-list" mode="auto" anchor="lab-menu-row" open={open.value} onToggle={next => open.set(next)}
+      <popover id="lab-menu-list" mode="auto" anchor="lab-menu-row" bind={open}
         role="menu" aria-label={t(labels.rowMenu)} data-testid="lab-menu-list" className="w-40 rounded-lg border border-line-strong bg-surface p-1">
         <button role="menuitem" data-testid="lab-menu-copy" onClick={pick('copy')} className="px-3 py-2 rounded-md text-sm text-start active:bg-surface-sunken">{t(labels.menuCopy)}</button>
         <button role="menuitem" data-testid="lab-menu-rename" onClick={pick('rename')} className="px-3 py-2 rounded-md text-sm text-start active:bg-surface-sunken">{t(labels.menuRename)}</button>
@@ -98,7 +98,7 @@ export function StayDemo() {
     <>
       <button popoverTarget="lab-stay-menu" data-testid="lab-stay-open"
         className="self-start px-3 py-2 rounded-lg border border-line text-sm active:bg-surface-sunken">{t(labels.stayOpen)}</button>
-      <popover id="lab-stay-menu" mode="auto" role="menu" aria-label={t(labels.stayOpen)} data-testid="lab-stay-menu" onToggle={next => open.set(next)}
+      <popover id="lab-stay-menu" mode="auto" role="menu" aria-label={t(labels.stayOpen)} data-testid="lab-stay-menu" onOpenChange={next => open.set(next)}
         className="w-40 rounded-lg border border-line-strong bg-surface p-1">
         <button role="menuitem" keepOpen data-testid="lab-stay-in" onClick={() => zoom.set(Math.min(200, zoom.value + 10))} className={item}>{t(labels.stayIn)}</button>
         <button role="menuitem" keepOpen data-testid="lab-stay-out" onClick={() => zoom.set(Math.max(50, zoom.value - 10))} className={item}>{t(labels.stayOut)}</button>
@@ -119,8 +119,8 @@ export function RefuseDemo() {
     <>
       <button popoverTarget="lab-refuse-note" data-testid="lab-refuse-open"
         className="self-start px-3 py-2 rounded-lg border border-line text-sm active:bg-surface-sunken">{t(labels.refuseOpen)}</button>
-      <popover id="lab-refuse-note" mode="auto" role="group" aria-label={t(labels.refuseTitle)} data-testid="lab-refuse-note" onToggle={next => open.set(next)}
-        onCloseRequest={() => { asked.set(asked.value + 1); return !keep.value; }}
+      <popover id="lab-refuse-note" mode="auto" role="group" aria-label={t(labels.refuseTitle)} data-testid="lab-refuse-note" onOpenChange={next => open.set(next)}
+        onCloseRequest={event => { asked.set(asked.value + 1); if (keep.value) event.preventDefault(); }}
         className="w-56 gap-2 rounded-lg border border-line-strong bg-surface p-3">
         <text className="text-sm font-semibold">{t(labels.refuseTitle)}</text>
         <switch data-testid="lab-refuse-keep" bind={keep} className="text-sm">{t(labels.refuseKeep)}</switch>
@@ -168,7 +168,7 @@ export function DialogDemo() {
     <>
       <view className="flex-row"><Button variant="primary" data-testid="lab-overlay-confirm" size="sm" onClick={() => open.set(true)} label={t(labels.dialog)} /></view>
       <Readout testId="lab-dialog-last" state={`last=${last.value}`}>{t(readouts.last(last.value))}</Readout>
-      <dialog open={open.value} onClose={() => open.set(false)} aria-label={t(labels.deleteNote)} data-testid="lab-dialog"
+      <dialog bind={open} aria-label={t(labels.deleteNote)} data-testid="lab-dialog"
         className="w-72 p-4 gap-3 rounded-2xl bg-surface-raised transition duration-200 starting:opacity-0 starting:scale-95 exit:opacity-0 exit:scale-95">
         <text role="heading" aria-level={3} className="text-base font-semibold">{t(labels.deleteNote)}</text>
         <text className="text-sm text-muted">{t(labels.deleteHelp)}</text>
@@ -191,7 +191,7 @@ export function SheetDemo() {
     <>
       <view className="flex-row"><Button data-testid="lab-overlay-sheet" size="sm" variant="secondary" onClick={() => open.set(true)} label={t(labels.sheet)} /></view>
       <Readout testId="lab-sheet-last" state={`last=${last.value}`}>{t(readouts.last(last.value))}</Readout>
-      <dialog open={open.value} onClose={() => open.set(false)} closedBy="any" aria-label={t(labels.filters)} data-testid="lab-sheet"
+      <dialog bind={open} closedBy="any" aria-label={t(labels.filters)} data-testid="lab-sheet"
         style={{ paddingBottom: 16 + safeBottom }}
         className="mt-auto mb-0 w-full p-4 gap-3 rounded-t-3xl bg-surface-raised transition-transform duration-300 ease-out starting:translate-y-full exit:translate-y-full">
         <view className="self-center w-10 h-1 rounded-full bg-line-strong" />

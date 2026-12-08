@@ -19,7 +19,7 @@ function setup(draw) {
     hero = useVideo();
     read = hero.fullscreen;
     return h('view', {},
-      h('video', { ref: hero, src: 'a.mp4', poster: 'a.jpg', onFullscreenChange: ({ fullscreen }) => changes.push(fullscreen) }),
+      h('video', { player: hero, src: 'a.mp4', poster: 'a.jpg', onFullscreenChange: ({ fullscreen }) => changes.push(fullscreen) }),
       h('button', { 'data-testid': 'enter', onClick: () => hero.requestFullscreen() }),
       draw && read && draw(hero));
   };
@@ -67,8 +67,8 @@ test('the window turns to the full screen picture: tall turns portrait, wide lan
 });
 
 test('a page that draws its own full screen dialog with the player gets no second one', () => {
-  const draw = hero => h('dialog', { open: true, closedBy: 'closerequest', onClose: () => hero.exitFullscreen(), 'data-testid': 'mine', 'aria-label': 'Hero' },
-    h('video', { ref: hero }),
+  const draw = hero => h('dialog', { open: true, closedBy: 'closerequest', onOpenChange: () => hero.exitFullscreen(), 'data-testid': 'mine', 'aria-label': 'Hero' },
+    h('video', { player: hero }),
     h('button', { 'data-testid': 'leave', onClick: () => hero.exitFullscreen() }));
   const { nodes, read, changes, done } = setup(draw);
   dispatch(by(nodes(), 'enter').props.onClick);
@@ -86,7 +86,7 @@ test('a page that draws its own full screen dialog with the player gets no secon
 });
 
 test('a dialog that shows another player does not stand in for this one', () => {
-  const draw = () => h('dialog', { open: true, 'data-testid': 'other', 'aria-label': 'Side' }, h('video', { ref: useVideo(), src: 'b.mp4' }));
+  const draw = () => h('dialog', { open: true, 'data-testid': 'other', 'aria-label': 'Side' }, h('video', { player: useVideo(), src: 'b.mp4' }));
   const { nodes, done } = setup(draw);
   dispatch(by(nodes(), 'enter').props.onClick);
   const list = nodes();
@@ -102,10 +102,10 @@ test('a list row that draws the full screen dialog gets no second one', () => {
   const Row = () => {
     const clip = useVideo();
     return h('view', {},
-      h('video', { ref: clip, src: 'a.mp4' }),
+      h('video', { player: clip, src: 'a.mp4' }),
       h('button', { 'data-testid': 'enter', onClick: () => clip.requestFullscreen() }),
-      clip.fullscreen && h('dialog', { open: true, closedBy: 'closerequest', onClose: () => clip.exitFullscreen(), 'aria-label': 'Clip', 'data-testid': 'row-full' },
-        h('video', { ref: clip })));
+      clip.fullscreen && h('dialog', { open: true, closedBy: 'closerequest', onOpenChange: () => clip.exitFullscreen(), 'aria-label': 'Clip', 'data-testid': 'row-full' },
+        h('video', { player: clip })));
   };
   const page = () => h(List, { items: [{ id: 'a' }], getKey: item => item.id, renderItem: () => h(Row, {}) });
   const nodes = () => decode(describe(page, {}));

@@ -119,7 +119,7 @@ function EntryRow({ item, runs, children }: { item: Entry; runs: Runs; children:
   return typeof go === 'function' ? (
     <button data-testid={item.id} onClick={() => go(runs)} className={rowClass}>{children}</button>
   ) : (
-    <link data-testid={item.id} to={go} className={rowClass}>{children}</link>
+    <button data-testid={item.id} to={go} className={rowClass}>{children}</button>
   );
 }
 
@@ -178,7 +178,7 @@ export function render({ data, actions }: View) {
               </Card>
             ))}
           <Card padding="none">
-            <link
+            <button
               data-testid="api-location"
               to={{ page: 'location' }}
               className="px-4 py-4 rounded-2xl bg-transparent text-text text-left active:bg-surface-sunken"
@@ -187,7 +187,7 @@ export function render({ data, actions }: View) {
                 <text className="text-base">{t('api.location')}</text>
                 <Icon name="location" />
               </view>
-            </link>
+            </button>
           </Card>
         </view>
       </scroll>

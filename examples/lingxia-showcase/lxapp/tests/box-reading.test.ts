@@ -1,7 +1,7 @@
 import { expect, test } from '@lingxia/test';
 import { openDemo } from './open-demo';
 
-// `useBox`: an element's laid-out size, read in render.
+// `useElement().box`: an element's laid-out size, read in render.
 test('a box reads the size its element was laid out at', { covers: ['view:layout'], start: openDemo('pointer') }, async (t) => {
   const view = t.app.view;
   const state = view.testId('lab-scrub-state');

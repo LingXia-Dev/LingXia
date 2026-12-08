@@ -1,4 +1,4 @@
-import { cx, useId, useLocal, useView, type Local } from '@lingxia/view';
+import { cx, useId, useLocal, useView, type Local, type ElementHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -24,12 +24,16 @@ export type NumberInputBinding =
     };
 
 export type NumberInputProps = FieldOwnProps & NumberInputBinding & {
+  /** A `useElement()` handle on the number field: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** The lowest number the steppers reach and the field keeps. */
   min?: number;
   /** The highest number the steppers reach and the field keeps. */
   max?: number;
-  /** How much a stepper adds or takes away; its decimals are the number's. @default 1 */
+  /** How much a stepper adds or takes away. A typed number keeps its own decimals unless `decimals` says otherwise. @default 1 */
   step?: number;
+  /** The places after the point the number keeps: a typed number is rounded to them as the field is left. `0` keeps whole numbers. By default any number is kept as typed. */
+  decimals?: number;
   /** The minus stepper's accessible name: "Fewer guests". Defaults to "Decrease" in the page's language. */
   decrementLabel?: string;
   /** The plus stepper's accessible name: "More guests". Defaults to "Increase" in the page's language. */
@@ -75,7 +79,7 @@ const decimalsOf = (value: number) => {
 export function NumberInput(props: NumberInputProps) {
   const {
     label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
-    min, max, step = 1, decrementLabel = liuliText('@liuli.decrease'), incrementLabel = liuliText('@liuli.increase'), hasSteppers = true, prefix, suffix, placeholder, format, onFocus, onBlur, className, 'data-testid': testId,
+    min, max, step = 1, decimals, decrementLabel = liuliText('@liuli.decrease'), incrementLabel = liuliText('@liuli.increase'), hasSteppers = true, prefix, suffix, placeholder, format, onFocus, onBlur, className, 'data-testid': testId,
   } = props;
   const { env } = useView();
   const isEditing = useLocal(false);
@@ -92,11 +96,15 @@ export function NumberInput(props: NumberInputProps) {
   const id = useId();
   const [prefixId, suffixId] = [`${id}-prefix`, `${id}-suffix`];
   const clamp = (value: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, value));
+  // Rounded through the exponent, so 2400.555 to two places is 2400.56 as written, not as stored in binary.
+  const places = decimals === undefined ? undefined : Math.min(20, Math.max(0, Math.floor(decimals)));
+  const round = (value: number) => places === undefined || !Number.isFinite(value) ? value : Number(`${Math.round(Number(`${value}e${places}`))}e-${places}`);
   const input = (text: string) => {
     const parsed = parse(text);
-    // Once left, the text is the engine's: a value snapped to the step. It changes the number, not what is shown.
+    // Once left, a value set without focus (an autofill, a test) settles at once: rounded, not shown as typed.
     if (hasLeft.value) {
-      if (parsed !== undefined && parsed !== current) set(parsed);
+      const settled = typeof parsed === 'number' ? round(parsed) : parsed;
+      if (settled !== undefined && settled !== current) set(settled);
       return;
     }
     typed.set(text);
@@ -106,17 +114,17 @@ export function NumberInput(props: NumberInputProps) {
   const nudge = (steps: number) => {
     // From an empty field the first press lands on the minimum, or on zero.
     // Rounded to the decimals in play, so a tenth added three times is 0.3 and a typed 4.5 keeps its half.
-    const next = current === null ? clamp(min ?? 0) : clamp(Number((current + steps * step).toFixed(Math.max(decimalsOf(step), decimalsOf(current)))));
+    const next = current === null ? clamp(min ?? 0) : clamp(round(Number((current + steps * step).toFixed(Math.max(decimalsOf(step), decimalsOf(current))))));
     typed.set('');
     if (next !== current) set(next);
   };
   const jump = (value: number) => { typed.set(''); if (value !== current) set(value); };
-  // Leaving the field settles it: a typed number outside the range moves to its nearest end, and the text becomes the value's own.
+  // Leaving the field settles it: a typed number is rounded to `decimals`, one outside the range moves to its nearest end, and the text becomes the value's own.
   const settle = () => {
     typed.set('');
     isEditing.set(false);
     hasLeft.set(true);
-    if (current !== null && clamp(current) !== current) set(clamp(current));
+    if (current !== null && clamp(round(current)) !== current) set(clamp(round(current)));
     onBlur?.();
   };
   // Up and Down step as the buttons do, Page Up and Page Down by ten steps; Home and End go to an end the range has.
@@ -145,9 +153,10 @@ export function NumberInput(props: NumberInputProps) {
         <view className={cx(t.box.base, t.box.size[size], status && t.box.status[status.type], isDisabled && t.box.disabled, hasSteppers && r.box.base)}>
           {prefix !== undefined && <text id={prefixId} className={cx(t.adornment.base, t.input.size[size])}>{prefix}</text>}
           <input
+            ref={props.ref}
             dir="ltr"
             value={shown}
-            onInput={input}
+            onChange={input}
             onFocus={() => { isEditing.set(true); hasLeft.set(false); onFocus?.(); }}
             onBlur={settle}
             keys={isDisabled ? undefined : keys}
@@ -159,7 +168,6 @@ export function NumberInput(props: NumberInputProps) {
             type="number"
             min={min}
             max={max}
-            step={step}
             aria-label={control['aria-label']}
             // With a number in it the field's value is read with its unit; empty, the unit is part of the description.
             aria-describedby={describedBy(spoken === undefined && prefix !== undefined && prefixId, spoken === undefined && suffix !== undefined && suffixId, control['aria-describedby'])}

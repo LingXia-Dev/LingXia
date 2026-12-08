@@ -8,6 +8,7 @@ one that exports a default component is a WebView page. All pages of an lxapp mu
 build stops. Add `@lingxia/view` as a dependency.
 There is no DOM. The host owns navbar and tabbar. Build controls, rows, fields and sheets from
 Liuli (`@liulidesign/core`) before composing primitives: `lingxia ui search <what the user sees>`, then `lingxia ui info <Part>`.
+To focus a Liuli control from code, pass it `ref={useElement()}` and call `focus()`; it works on a controlled field too.
 A whole page of a common shape starts from `lingxia ui scaffold <pattern> <page>` (`lingxia ui patterns` lists them); edit what it writes rather than rebuilding it by hand.
 
 ```tsx
@@ -40,7 +41,7 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
 ## Types and build
 
 - `./$types` types `data` and `actions` from the page's Logic (`index.ts`); a page without Logic gets empty ones. `lingxia dev`, `build`, `check` and the scaffold's `npm install` (its `prepare` runs `lingxia gen types`) write it under `.lingxia/types`.
-- The one `tsconfig.json` references the projects the CLI writes into `.lingxia/`; your own `compilerOptions` there reach every project (`jsx`, `lib`, `types` stay the CLI's). Type-check with `lingxia check` or `tsc -b`; `tsc -p` alone cannot build the Logic types the View reads.
+- The one `tsconfig.json` references the projects the CLI writes into `.lingxia/`; your own `compilerOptions` there reach every project (`jsx`, `jsxImportSource`, `lib`, `types` stay the CLI's). JSX types come from `@lingxia/view/jsx-runtime`, not a global: name one as `import type { JSX } from '@lingxia/view'`. Type-check with `lingxia check` or `tsc -b`; `tsc -p` alone cannot build the Logic types the View reads.
 
   ```json
   {
@@ -72,8 +73,8 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
 - View timers (`useTimer`, `useEvery`, `AbortSignal.timeout`) count shown time only; polling belongs in Logic.
 - Call Logic through `useAction(actions.x).run`, which never rejects and resolves `{ ok, value | error }`; a bare `await actions.x()` rejects and a handler that throws or rejects fails the page under `lingxia dev` and tests (a shipped app logs `VIEW_HANDLER`). A sync throw discards that turn's writes. `useRequest` loads after commit and again when `params` change. Resources are unions on `status`: narrow on `'done'`/`'failed'` before reading `value`/`error`.
 - Element handles (`useElement`, `useCanvas`, `useWebView`, `LocalText`) and `haptic()`, `reveal(id)`, `copy(text)` act from handlers, never in render (`VIEW_RENDER`). `haptic()` after an `await` plays nothing; a haptic for a result comes from Logic's `lx.device.haptics()`.
-- Every `on*` handler gets one event object with `timeStamp` (stamp observations with it, not `Date.now()`); only a binding's change handler (`onChange`, `onSnapChange`, `onToggle`) gets the new value itself.
-- An editor takes `bind={cell}` or `value` + `onInput` (checkbox, switch, select, slider: `value` + `onChange`), never both. Unbound, a control keeps its own state and still calls `onChange`.
+- Every `on*` handler gets one event object with `timeStamp` (stamp observations with it, not `Date.now()`). A callback takes the bare value if and only if the element has a prop it writes back (`value`, `open`, `snapIndex`): `onChange`, `onOpenChange`, `onSnapChange`.
+- A control takes `bind={cell}` or `value` + `onChange(value)`, never both. Unbound, it keeps its own state and still calls `onChange`. Components forward the forms whole as `BindingProps<T>` (`RangeBindingProps` for a two-thumb slider).
 - A format command edits through `replaceRange` on the `LocalText` (one undo step); `set()` while focused starts a new undo history.
 - Keyed lists keep the row the reader sees in place when items are inserted above. `onScrollEdge` returns the load's Promise; the edge is asked again once it settles.
 
@@ -88,7 +89,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 
 ## Text, links and accessibility
 
-- Rich text is `<text>` with `<span>` and `<link>` runs; runs take text paint only. Outside `<text>`, `<link>` is a block link (a card); block links do not nest and every `<link>` needs `to`, `onClick`, `popoverTarget` or `interestFor` (`VIEW_LINK`). `<link to={{ page: 'detail', params }}>` navigates without an action, type-checked against the page registry.
+- Rich text is `<text>` with `<span>` and `<link>` runs; runs take text paint only. A `<link>` exists only inside `<text>` and needs `to`, `onClick`, `popoverTarget` or `interestFor` (`VIEW_LINK`). A block that navigates (a card, a menu's navigation row) is `<button to>`: no `onClick` or gestures beside it, role only `menuitem`, and link buttons do not nest. `to={{ page: 'detail', params }}` navigates without an action, type-checked against the page registry.
 - `select-text` makes text selectable; a selection carries across `select-text` texts in tree order.
 - The build fails with `VIEW_A11Y` when an editor, slider, select, dialog, `<canvas>` or `<webview>` lacks `aria-label`, a control has neither text nor label, or an `<image>` lacks `alt` (`""` for decoration). A placeholder is not a name. Under `lingxia dev` the running page logs what the build cannot see: `lxdev logs --grep VIEW_A11Y`.
 - Use ARIA roles for structure (`heading` + `aria-level`, `list`, `menu`, `radiogroup` of `<button role="radio">`, `grid`, `status`/`alert` to announce) and `aria-pressed`/`-selected`/`-expanded`/`-busy` for state. A layout element with a role groups its content for screen readers; plain wrappers collapse. `role="img" aria-label` on a drawn picture speaks only the label.
@@ -96,12 +97,14 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 
 ## Dialogs, popovers and overlays
 
-- `<dialog open onClose aria-label>` is modal over the page and keeps focus inside; `mt-auto mb-0 w-full` makes a sheet, and a panel docked to an edge runs to the screen edge, padding itself by that inset.
+- `<dialog bind={local} aria-label>` (or `open` + `onOpenChange`; forward them as `OpenProps`) is modal over the page and keeps focus inside; `mt-auto mb-0 w-full` makes a sheet, and a panel docked to an edge runs to the screen edge, padding itself by that inset.
+- A `mode="manual"` popover ignores Escape and back unless it has `closedBy="closerequest"`; a toast (`closeAfter`) never takes them.
+- `onCloseRequest(event)` on a dialog or popover: call `event.preventDefault()` before any `await` to keep it open; `event.reason` says what asked. It returns nothing; `onPaste` takes the paste the same way.
 - `<popover id>` + `<button popoverTarget>` is a light-dismiss popover anchored to its invoker; `anchor="<id>"` anchors one opened from state, `anchor="<editor-id>:caret"` follows an editor's caret. `role="menu"` + `<button role="menuitem">` closes on click. It flips sides when it does not fit; `side-top:` etc. style by the side it took. `<popover mode="manual" closeAfter={ms}>` is a toast. `useId()` makes ids unique per row.
 - Leaving the page inside the app closes light-dismiss popovers, menus and pickers; dialogs and `manual` popovers stay.
 - `inert` takes a subtree out of input and accessibility (a panel behind a sheet); `pointer-events-none` only passes taps through.
 - In-page overlays are `<dialog>`/popovers; `lx.nav.open({ page }, { placement: 'float' })` is for a surface that stays across pages and sits above the page and its dialogs.
-- `<webview>` embeds a web document; one `useWebView()` handle passed as `ref` to each `<webview>` showing it keeps one live document. A host app needs `capabilities.webview` in `lingxia.yaml`.
+- `<webview>` embeds a web document; one `useWebView()` handle passed as `webView` to each `<webview>` showing it keeps one live document (a `useVideo()` player goes in `<video player>`); `ref` stays the element's own `useElement()` handle. A host app needs `capabilities.webview` in `lingxia.yaml`.
 
 ## Images, vectors and video
 

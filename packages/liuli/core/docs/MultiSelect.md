@@ -139,6 +139,7 @@ export function Team() {
 | `bind` | `Local<readonly string[]>` |  | A View-local cell holding the chosen values; use it or `value` with `onChange`. |
 | `value` | `readonly string[]` |  | The chosen options' values. |
 | `onChange` | `((value: readonly string[]) => void)` |  | Runs with the chosen values, in the options' order. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the button that opens the options: to focus it from code, as a Popover's `initialFocus`. |
 | `items` (required) | `readonly MultiSelectOption[]` |  | The choices, in order. |
 | `placeholder` | `string` |  | Shown in the box while nothing is chosen. |
 | `addLabel` | `string` |  | The name of the button that opens the list: "Add a label". Defaults to "Add" in the page's language. |

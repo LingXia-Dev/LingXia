@@ -152,7 +152,7 @@ export function Popover({
           aria-modal={isModal || undefined}
           autoFocus={hasAutoFocus || isModal ? undefined : false}
           open={isOpen}
-          onToggle={next => { if (next && (hasAutoFocus || isModal)) initialFocus?.focus(); onOpenChange?.(next); }}
+          onOpenChange={next => { if (next && (hasAutoFocus || isModal)) initialFocus?.focus(); onOpenChange?.(next); }}
           anchor={anchor}
           data-testid={testId && `${testId}-panel`}
           // With no trigger the panel is all there is to mark.

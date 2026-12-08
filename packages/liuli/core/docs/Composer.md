@@ -204,6 +204,7 @@ export function Triggers() {
 | `onChange` | `((value: string) => void)` |  |  |
 | `onStop` | `(() => void)` |  | While sending, the send button becomes a stop button that runs this, as when a reply is being written. |
 | `stopLabel` | `string` |  | The stop button's name: "Stop". Defaults to "Stop" in the page's language. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the text box: to focus it from code, as a Popover's `initialFocus`. |
 | `label` (required) | `string` |  | The field\'s accessible name: "Message", "Reply to Kai". Not drawn. |
 | `placeholder` | `string` |  | A hint shown while the draft is empty. |
 | `onSubmit` (required) | `(message: { text: string; pasted: readonly string[]; }) => void` |  | Runs with the draft, trimmed, and the long pastes held beside it, from the send button or the keyboard\'s send key. The app sends them and empties the draft; the pastes clear themselves. |

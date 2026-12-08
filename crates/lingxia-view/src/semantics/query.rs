@@ -275,8 +275,9 @@ fn aria(role: Role) -> Option<&'static str> {
 fn virtual_element(node: &NodeSnapshot, semantic: Option<&SemanticNode>) -> Virtual {
     let role = semantic.map(|s| s.role);
     let (tag, kind) = match node.tag {
+        "button" if node.link => ("a", None),
         "button" => ("button", None),
-        "link" | "link-box" => ("a", None),
+        "link" => ("a", None),
         "input" => (
             "input",
             Some(match node.input.as_ref() {
@@ -311,7 +312,7 @@ fn virtual_element(node: &NodeSnapshot, semantic: Option<&SemanticNode>) -> Virt
         tag,
         role: role.and_then(aria),
         kind,
-        link: matches!(node.tag, "link" | "link-box"),
+        link: node.link,
     }
 }
 
@@ -474,7 +475,7 @@ fn text_content(nodes: &[NodeSnapshot], index: usize) -> String {
 
 /// Controls whose snapshot text is their accessible name rather than their content.
 fn named_by_label(node: &NodeSnapshot) -> bool {
-    matches!(node.tag, "button" | "link-box" | "checkbox" | "switch")
+    matches!(node.tag, "button" | "checkbox" | "switch")
 }
 
 /// The authored ARIA states, in `NodeSnapshot::states` order.

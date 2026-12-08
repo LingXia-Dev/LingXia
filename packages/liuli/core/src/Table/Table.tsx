@@ -1,4 +1,4 @@
-import { cx, errorText, isLxError, List, useBox, useContext, useLocal, useAbortSignal, useRef, useView, type AdjustEvent, type Child, type Local, type LxError, type PointerInputEvent, type ReorderEvent, type TimeStamped } from '@lingxia/view';
+import { cx, errorText, isLxError, List, useElement, useContext, useLocal, useAbortSignal, useRef, useView, type AdjustEvent, type Child, type Local, type LxError, type PointerInputEvent, type ReorderEvent, type TimeStamped } from '@lingxia/view';
 import { Button } from '../Button/Button';
 import { Checkbox } from '../Checkbox/Checkbox';
 import { checkboxRecipe } from '../Checkbox/Checkbox.recipe';
@@ -88,7 +88,7 @@ export interface TableBulkAction {
   /** `destructive` for an action that loses data. @default 'default' */
   variant?: 'default' | 'destructive';
   /** Runs with the keys checked, in the rows' order. */
-  onClick: (keys: string[]) => void;
+  onClick: (keys: readonly string[]) => void;
   /** @default false */
   isDisabled?: boolean;
 }
@@ -121,10 +121,40 @@ export type TableLoadMore =
       onLoadMore: (event: LoadMoreEvent) => Promise<unknown>;
       /** There are rows still to load, as Pagination's. @default false */
       hasMore: boolean;
+      /** Caps the rows' height in points, so the end can be reached by scrolling: the rows scroll under a heading that stays. */
+      maxHeight: number;
     }
-  | { onLoadMore?: never; hasMore?: never };
+  | {
+      onLoadMore?: never; hasMore?: never;
+      /** Caps the rows' height in points: the rows scroll under a heading that stays. */
+      maxHeight?: number;
+    };
 
-export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & {
+/** How a row expands: its details under it, or its own rows, never both. */
+export type TableExpansion<Row> =
+  | {
+      /**
+       * A row's details, drawn under it while it is expanded; a disclosure at the row's start shows and hides them.
+       * A row given `null` has none.
+       */
+      rowDetail?: (row: Row) => Child | null;
+      rowChildren?: never;
+      onRowChildrenNeeded?: never;
+    }
+  | {
+      rowDetail?: never;
+      /**
+       * A row's own rows: a row given any value but `undefined` is a branch with a disclosure at its start, its rows under it
+       * while expanded, set in a level; `[]` is a branch with none. `'loading'` stands for rows on their way and an
+       * `{ error, onRetry }` for rows that failed: open, a line under the row says so. Sorting orders each level. Not with
+       * `onReorder`.
+       */
+      rowChildren: (row: Row) => TableRowChildren<Row>;
+      /** Runs once each time an open row's loading line appears, to fetch its rows. */
+      onRowChildrenNeeded?: (row: Row) => void;
+    };
+
+export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & TableExpansion<Row> & {
   /** The table's accessible name: "Invoices". */
   label: string;
   columns: readonly TableColumn<Row>[];
@@ -135,8 +165,6 @@ export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & {
   layout?: TableLayout;
   /** `compact` is for long tables read with a mouse: rows 36 px tall. By default the screen's density. */
   density?: Density;
-  /** Caps the rows' height in points: the rows scroll under a heading that stays. */
-  maxHeight?: number;
   /** Shown in place of the rows when there are none: "No invoices yet". */
   emptyLabel?: string;
   /** A second, quieter line under `emptyLabel`: what to do next. */
@@ -166,7 +194,7 @@ export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & {
    * Puts a checkbox at each row's start and one for all shown rows above them; runs with the keys checked: keys
    * of rows not shown (another page) kept first, then the shown rows' in order. A row can still open its record with `onChange` or `bind`.
    */
-  onCheckedRowsChange?: (keys: string[]) => void;
+  onCheckedRowsChange?: (keys: readonly string[]) => void;
   /**
    * A row's actions, from a button at each row's end; a long press or secondary click on the row opens the same menu.
    * A row given no entries has none.
@@ -180,26 +208,12 @@ export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & {
   onReorder?: (event: ReorderEvent) => void;
   /** Names each row's grip for assistive input. Defaults to "Reorder item 2" in the page's language. */
   reorderLabel?: (index: number) => string;
-  /**
-   * A row's details, drawn under it while it is expanded; a disclosure at the row's start shows and hides them.
-   * A row given `null` has none. Not with `rowChildren`.
-   */
-  rowDetail?: (row: Row) => Child | null;
-  /**
-   * A row's own rows: a row given any value but `undefined` is a branch with a disclosure at its start, its rows under it
-   * while expanded, set in a level; `[]` is a branch with none. `'loading'` stands for rows on their way and an
-   * `{ error, onRetry }` for rows that failed: open, a line under the row says so. Sorting orders each level. Not with
-   * `rowDetail` or `onReorder`.
-   */
-  rowChildren?: (row: Row) => TableRowChildren<Row>;
-  /** With `rowChildren`: runs once each time an open row's loading line appears, to fetch its rows. */
-  onRowChildrenNeeded?: (row: Row) => void;
   /** The rows open, by key: their details or their own rows show. Leave it out to let the disclosures own it. */
   openRows?: readonly string[];
   /** The rows open at first, when `openRows` is not given. @default [] */
   defaultOpenRows?: readonly string[];
   /** Runs with the keys open, in the rows' order, when a disclosure is pressed. */
-  onOpenRowsChange?: (keys: string[]) => void;
+  onOpenRowsChange?: (keys: readonly string[]) => void;
   /**
    * Puts the rows under group headings: the group a row is in, by its name. Groups keep the order of their first
    * row in `rows`; a sort orders the rows inside each. Not with `onReorder`.
@@ -208,7 +222,7 @@ export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & {
   /** The fields of the columns not shown. Leave it out to let the Columns menu own it, starting with every column shown. */
   hiddenColumns?: readonly NoInfer<TableField<Row>>[];
   /** Runs with the hidden fields, in the columns' order, when the Columns menu shows or hides one. */
-  onHiddenColumnsChange?: (fields: NoInfer<TableField<Row>>[]) => void;
+  onHiddenColumnsChange?: (fields: readonly NoInfer<TableField<Row>>[]) => void;
   /** With `onCheckedRowsChange`: what to do with the checked rows, in a bar over the headings that says how many there are, while any are. */
   bulkActions?: readonly TableBulkAction[];
   /** Runs with a resizable column's width in points when a drag or an arrow key on its edge ends: to keep it for the next visit. */
@@ -306,8 +320,9 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   label, columns: allColumns, rows, keyField, layout = 'auto', density: ownDensity, maxHeight, bind, onChange: ownChange, value: own, emptyLabel, emptyHint, error, onRetry, retryLabel = liuliText('@liuli.tryAgain'), isLoading = false, sort: ownSort, defaultSort = null, onSortChange, isPresorted = false, checkedRows = [], onCheckedRowsChange, rowMenu, onReorder: ownReorder, reorderLabel = (index: number) => liuliText('@liuli.reorderItem', { number: index + 1 }), onLoadMore, hasMore = false,
   rowDetail, rowChildren, onRowChildrenNeeded, openRows, defaultOpenRows = [], onOpenRowsChange, groupBy, hiddenColumns, onHiddenColumnsChange, bulkActions, onColumnWidthChange, className, 'data-testid': testId, ...attributes
 } = props as unknown as TableProps;
-  if (onLoadMore && maxHeight === undefined) throw Error(`Table "${label}": onLoadMore needs maxHeight; without it, page with Pagination`);
-  if (rowDetail && rowChildren) throw Error(`Table "${label}": rowDetail and rowChildren both expand a row; give one`);
+  // The types refuse both; an untyped caller is told once, and the table carries on.
+  if (onLoadMore && maxHeight === undefined) warnOnce(`Table "${label}": onLoadMore needs maxHeight; without it the end is never reached, so page with Pagination`);
+  if (rowDetail && rowChildren) warnOnce(`Table "${label}": rowDetail and rowChildren both expand a row; rowChildren wins`);
   const selectedKey = bind ? bind.value : own;
   const localSort = useLocal<TableSort | null>(defaultSort);
   const sort = ownSort !== undefined ? ownSort : localSort.value;
@@ -367,11 +382,11 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const layer = useContext(LayerContext);
   // At accessibility text sizes a record's figure goes under its name, so a name never breaks inside a word.
   const isLarge = useLargeText();
-  const box = useBox();
-  const measured = useBox();
+  const box = useElement();
+  const measured = useElement();
   // The lead cell as drawn: its checkbox grows with the text and its target with a finger.
-  const selectCell = useBox();
-  const char = measured.value ? measured.value.width / sample.length : 8;
+  const selectCell = useElement();
+  const char = measured.box ? measured.box.width / sample.length : 8;
   // A number column's longest value or heading, set in the cells' type and measured.
   const figureBoxes = useBoxes();
   // A resizable column's heading as drawn: where a drag of a share starts from.
@@ -384,7 +399,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const leadWidth = hasLead ? (isMulti ? selectWidth : 0) + (hasDisclosure ? disclosureWidth + (isMulti ? 4 : gap) : 0) : 0;
   // Until the table is measured, a phone is taken to be 328 points wide inside its page's margins.
   const isStacked = layout === 'stacked'
-    || (layout === 'auto' && isCramped(columns, (box.value?.width ?? (env.sizeClass === 'compact' ? 328 : 720)) - leadWidth - (hasMoreButton ? moreWidth[pointer] : 0) - gripWidth, char, longest, widest));
+    || (layout === 'auto' && isCramped(columns, (box.box?.width ?? (env.sizeClass === 'compact' ? 328 : 720)) - leadWidth - (hasMoreButton ? moreWidth[pointer] : 0) - gripWidth, char, longest, widest));
   // Stacked, the first field heads the record, the last number sits at the end of its line, the rest follow.
   const lead = columns[0];
   const figure = [...columns].reverse().find(column => column !== lead && column.align === 'end');
@@ -392,7 +407,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   // Every row is a grid of the same tracks, none sized by its content, so the columns line up.
   // Scrolling, an `fr` column shares what is left over its floor, and the table is as wide as the floors.
   const isScroll = layout === 'scroll';
-  const boxWidth = box.value?.width ?? (env.sizeClass === 'compact' ? 328 : 720);
+  const boxWidth = box.box?.width ?? (env.sizeClass === 'compact' ? 328 : 720);
   const floorOf = (column: TableColumn, at: number) => {
     if (typeof column.width === 'number') return column.width;
     if (column.minWidth !== undefined) return Math.ceil(column.minWidth);
@@ -403,7 +418,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const tracks = { gridTemplateColumns: columns.map((column, at) => (isScroll && typeof column.width !== 'number' ? `minmax(${floorOf(column, at)}px,${column.width ?? '1fr'})` : track(column))).join(' ') };
   // Inside the root's hairline border; the row's checkbox grows with the text, about two characters wide.
   // A box is its content's; the cell's own start inset is outside it.
-  const selectDrawn = selectCell.value ? selectCell.value.width + inset : undefined;
+  const selectDrawn = selectCell.box ? selectCell.box.width + inset : undefined;
   const leadGuess = inset + (isMulti ? 2 * char : 0) + (hasDisclosure ? disclosureWidth : 0) + (isMulti && hasDisclosure ? 4 : 0);
   const scrollWidth = Math.max(boxWidth - 2, columns.reduce((sum, column, at) => sum + floorOf(column, at), 0) + gap * (columns.length - 1) + inset * 2
     + (hasLead ? (selectDrawn ?? leadGuess) + gap - inset : 0) + (hasMoreButton ? moreWidth[pointer] : 0) + gripWidth);
@@ -476,7 +491,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   };
   const leadSpacer = hasDisclosure && <view className={r.disclosure.slot} />;
   const selectAll = hasLead && (
-    <view box={selectCell} className={cx(r.select.base, selectHeld)}>
+    <view ref={selectCell} className={cx(r.select.base, selectHeld)}>
       {leadSpacer}
       {isMulti && <Checkbox label={liuliText('@liuli.table.selectAll')} isLabelHidden size="sm" value={allKeys.length > 0 && shownChecked === allKeys.length}
         isIndeterminate={shownChecked > 0} isDisabled={isLoading || allKeys.length === 0} onChange={isOn => onCheckedRowsChange?.(isOn ? [...checkedElsewhere, ...allKeys] : checkedElsewhere)} data-testid={testId && `${testId}-select-all`} />}
@@ -677,7 +692,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
     }
     const { row, key, depth, isBranch, isBusy } = each;
     const isExpanded = expanded.has(key);
-    const detail = rowDetail?.(row) ?? null;
+    const detail = isTree ? null : rowDetail?.(row) ?? null;
     return (
       <TableRowView key={key} row={row} rowKey={key} columns={columns} look={look} isSelected={selectedKey === key} isChecked={isMulti && checked.has(key)}
         items={rowMenu ? steadyEntries(key, rowMenu(row)) : []} hasMoreButton={hasMoreButton} gripLabel={onReorder && reorderLabel(index)} handlers={rowHandlers}
@@ -777,7 +792,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   );
 
   return (
-    <view box={box} role="grid" aria-label={label} aria-busy={isLoading || more.value === 'loading' || undefined} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.layer[layer], className)}>
+    <view ref={box} role="grid" aria-label={label} aria-busy={isLoading || more.value === 'loading' || undefined} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.layer[layer], className)}>
       {/* Stacked, every field is beside its own heading or needs none. */}
       {isScroll
         ? <>{toolbar}<scroll className={r.scroll.base}><view style={{ width: scrollWidth }} className={r.scroll.content}>{hasSummary ? <view className={edge}>{header}{summaries}</view> : header}{content}</view></scroll></>
@@ -802,7 +817,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
         </view>
       )}
       <view aria-hidden className={r.measure.base}>
-        <text box={measured} className={r.measure.sample}>{sample}</text>
+        <text ref={measured} className={r.measure.sample}>{sample}</text>
         {columns.map(column => isFigure(column) && <text key={column.field} onLayout={figureBoxes.of(column.field).report} className={r.measure.sample}>{longestText(column)}</text>)}
       </view>
     </view>
@@ -829,14 +844,14 @@ function ColumnEdge({ header, width, min, max, onResize, testId }: {
     const { phase } = event;
     if (phase === 'hover') return isOver.value ? undefined : isOver.set(true);
     if (phase === 'leave') return isOver.set(false);
-    if (phase === 'down') return grab.set({ x: event.x, width });
+    if (phase === 'down') return grab.set({ x: event.pageX, width });
     const from = grab.value;
     if (!from) return;
-    if (phase === 'move') return onResize(fitted(from.width + outward * (event.x - from.x)), false);
+    if (phase === 'move') return onResize(fitted(from.width + outward * (event.pageX - from.x)), false);
     grab.set(null);
     // A cancelled drag puts the column back; a release keeps it where the pointer let go.
     if (phase === 'cancel') return onResize(from.width, false);
-    if (phase === 'up') onResize(fitted(from.width + outward * (event.x - from.x)), true);
+    if (phase === 'up') onResize(fitted(from.width + outward * (event.pageX - from.x)), true);
   };
   const onAdjust = ({ direction }: AdjustEvent) => onResize(fitted(width + (direction === 'increment' ? resizeStep : -resizeStep)), true);
   return (

@@ -1,4 +1,4 @@
-import { cx, reveal, useBox, useElement, useId, useLocal, useRef, useView, type Child, type Local } from '@lingxia/view';
+import { cx, reveal, useElement, useId, useLocal, useRef, useView, type Child, type Local, type ElementHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps, type FieldSize } from '../Field/Field';
@@ -40,6 +40,8 @@ export type ComboboxBinding =
     };
 
 export type ComboboxProps = FieldOwnProps & ComboboxBinding & {
+  /** A `useElement()` handle on the field: its text box, or on a phone the button that opens the sheet: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** The choices. By default the list shows those whose label contains what was typed, whatever its case. */
   items: readonly ComboboxOption[];
   /** Shown in the box while nothing is chosen. */
@@ -196,6 +198,7 @@ function ComboboxPanel({
 const boxEdges = 26;
 
 interface TypeaheadProps {
+  field?: ElementHandle;
   control: { 'aria-label': string; 'aria-describedby'?: string; 'aria-invalid'?: boolean; 'aria-required'?: boolean; disabled?: boolean };
   label: string;
   items: readonly ComboboxOption[];
@@ -222,12 +225,13 @@ interface TypeaheadProps {
  * under it while focus stays in the text; the arrow keys move through the list and Return chooses.
  */
 function ComboboxTypeahead({
-  control, label, items, current, size, statusType, isDisabled, placeholder, noMatchesLabel, moreLabel, onQueryChange, isLoading, testId, data, hasClear, clearLabel, onChange, onBlur,
+  control, label, items, current, size, statusType, isDisabled, placeholder, noMatchesLabel, moreLabel, onQueryChange, isLoading, testId, data, hasClear, clearLabel, onChange, onBlur, field: given,
 }: TypeaheadProps) {
   const id = useId();
   const [boxId, listId, panelId] = [`${id}-box`, `${id}-list`, `${id}-panel`];
-  const box = useBox();
-  const field = useElement();
+  const box = useElement();
+  const own = useElement();
+  const field = given ?? own;
   const open = useLocal(false);
   // What was typed since the list opened; `null` while the box still shows the choice, when the list shows every option.
   const query = useLocal<string | null>(null);
@@ -266,7 +270,7 @@ function ComboboxTypeahead({
   };
   return (
     <>
-      <view id={boxId} box={box} className={cx(r.trigger.base, r.trigger.size[size], r.trigger.editable, statusType && r.trigger.status[statusType], isDisabled && r.trigger.disabled)}>
+      <view id={boxId} ref={box} className={cx(r.trigger.base, r.trigger.size[size], r.trigger.editable, statusType && r.trigger.status[statusType], isDisabled && r.trigger.disabled)}>
         <input
           role="combobox"
           aria-autocomplete="list"
@@ -279,7 +283,7 @@ function ComboboxTypeahead({
           aria-required={control['aria-required']}
           value={query.value ?? chosen?.label ?? ''}
           placeholder={placeholder}
-          onInput={text => { query.set(text); open.set(true); active.set(-1); onQueryChange?.(text); }}
+          onChange={text => { query.set(text); open.set(true); active.set(-1); onQueryChange?.(text); }}
           onFocus={() => open.set(true)}
           // Leaving with the text emptied clears the choice; anything else typed and not chosen is dropped.
           onBlur={() => { if (query.value !== null && query.value.trim() === '' && current !== null) onChange(null); close(); onBlur?.(); }}
@@ -299,10 +303,10 @@ function ComboboxTypeahead({
         id={panelId} mode="manual"
         anchor={boxId}
         open={isShowing}
-        onToggle={value => { if (!value) close(); }}
+        onOpenChange={value => { if (!value) close(); }}
         data-testid={testId && `${testId}-panel`}
         className={r.popover.typeahead}
-        style={box.value ? { width: box.value.width + boxEdges } : undefined}
+        style={box.box ? { width: box.box.width + boxEdges } : undefined}
       >
         <LayerContext.Provider value="overlay">
           <scroll className={r.list.popover}>
@@ -347,7 +351,8 @@ export function Combobox(props: ComboboxProps) {
   };
   // The sheet's trigger is a button, so the clear button lies over it, in the lane its value keeps free.
   const dock = useClearDock(20);
-  const field = useElement();
+  const own = useElement();
+  const field = props.ref ?? own;
   const withClear = (trigger: Child) => !hasClear ? trigger : (
     <view className={r.clear.wrap}>
       {trigger}
@@ -375,6 +380,7 @@ export function Combobox(props: ComboboxProps) {
     >
       {control => (!isSheet ? (
         <ComboboxTypeahead
+          field={props.ref}
           control={control}
           data={dataOf(props)}
           label={label}
@@ -417,7 +423,7 @@ export function Combobox(props: ComboboxProps) {
           )}
           <dialog
             open={open.value}
-            onClose={leave}
+            onOpenChange={leave}
             closedBy="any"
             aria-label={label}
             data-testid={testId && `${testId}-panel`}

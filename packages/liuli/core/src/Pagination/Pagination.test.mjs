@@ -129,3 +129,16 @@ test('Jump: the box can be emptied while typing, and falls back to the current p
   screen.blur(box());
   assert.equal(box().props.inputValue, '37');
 });
+
+test('a page below 1 warns once that pages count from 1, and shows the first', async () => {
+  const warned = [], warn = console.warn;
+  console.warn = message => warned.push(String(message));
+  try {
+    await renderPage(`
+      import { Pagination } from '@liulidesign/core/Pagination';
+      export function render() { return <page><Pagination label="Results" value={0} onChange={() => {}} pageCount={3} variant="pages" /></page>; }`);
+    assert.equal(warned.filter(line => /count from 1, and it was given 0/.test(line)).length, 1);
+  } finally {
+    console.warn = warn;
+  }
+});

@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from './support/build.mjs';
-import { maxField } from '../src/generated/wire.js';
+import { viewAbi, maxField } from '../src/generated/wire.js';
 import { decode } from './support/wire.mjs';
 import { loadScripts } from './support/script.mjs';
 
-globalThis.__lingxiaViewHost = { viewAbi: 4, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
+globalThis.__lingxiaViewHost = { viewAbi, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 
 // A workspace package linked into the lxapp's node_modules (esbuild reads tsconfigs of linked
 // packages, not of installed ones), with its own tsconfig asking for the automatic JSX runtime,
@@ -58,6 +58,19 @@ test("a dependency's TSX compiles with the View's JSX whatever its own tsconfig 
     const source = await load(root);
     assert.doesNotMatch(source, /jsx-runtime/);
     assert.ok(records().some(record => record.text === 'From the app'));
+  });
+});
+
+test('a package shipped already compiled for the automatic JSX runtime renders with the page\'s own nodes', async () => {
+  await project({
+    '../kit/package.json': JSON.stringify({ name: 'view-kit', type: 'module', exports: { './badge': './dist/badge.js' } }),
+    '../kit/dist/badge.js': "import { jsx, jsxs, Fragment } from '@lingxia/view/jsx-runtime';\nexport const Badge = ({ label, children }) => jsxs('view', { children: [jsx('text', { children: label }, 'l'), jsx(Fragment, { children })] });\n",
+    'page.tsx': "import { Badge } from 'view-kit/badge';\nexport function render() { return <view><Badge label=\"New\"><text>Inside</text></Badge></view>; }\n",
+  }, async (root, build) => {
+    await build({ chunks: false });
+    await load(root);
+    const texts = records().map(record => record.text).filter(Boolean);
+    assert.deepEqual(texts, ['New', 'Inside']);
   });
 });
 

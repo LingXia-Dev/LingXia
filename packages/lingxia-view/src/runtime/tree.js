@@ -1,4 +1,5 @@
 import { resetPresses, refreshPresses } from './press.js';
+import { cancelable, refuseBoolean } from './cancelable.js';
 import { render, page, outsideRender } from './state.js';
 import { h, resetArena, clearArena } from './nodes.js';
 import { resolveNode, listTag, resetStyleWarnings } from './elements.js';
@@ -279,18 +280,13 @@ const accepts = (kind, value) => kind === 'number' ? typeof value === 'number' &
 const focusEvent = (focusVisible, timeStamp, relatedId) => Object.freeze({ focusVisible: focusVisible === true, timeStamp: typeof timeStamp === 'number' ? timeStamp : Date.now(),
   ...(typeof relatedId === 'string' ? { relatedId } : {}) });
 
-// A paste: `preventDefault()` counts only while the handler runs, as in the DOM.
 function pasteEvent(payload, timeStamp) {
   const { text, html, selection, plain, files = [], omitted = [] } = JSON.parse(payload);
-  const state = { prevented: false, open: true };
-  const event = Object.freeze({
+  return cancelable({
     text, ...(typeof html === 'string' ? { html } : {}), files: hostFiles(files), omitted: Object.freeze([...omitted]),
     selection: Object.freeze({ start: selection[0], end: selection[1] }), plain: plain === true,
     timeStamp: typeof timeStamp === 'number' ? timeStamp : Date.now(),
-    get defaultPrevented() { return state.prevented; },
-    preventDefault() { if (state.open) state.prevented = true; },
-  });
-  return { event, state };
+  }, 'onPaste');
 }
 
 const where = ({ site }) => site
@@ -309,7 +305,7 @@ export function dispatch(handle, value, timeStamp, detail) {
     const result = entry.kind === 'void' || entry.kind === 'press' ? entry.callback(pressEvent(timeStamp, detail))
       : entry.kind === 'focus' ? entry.callback(focusEvent(value, timeStamp, detail))
       : paste ? entry.callback(paste.event) : entry.callback(value, typeof timeStamp === 'number' ? timeStamp : Date.now());
-    if (paste) paste.state.open = false;
+    if (paste) { paste.state.open = false; refuseBoolean(result, where(entry), 'take the paste'); }
     hapticTurn(false);
     if (result && typeof result.then === 'function') Promise.resolve(result).catch(thrown => {
       if (!hasActionEpoch(epoch)) return;

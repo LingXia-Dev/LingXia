@@ -304,7 +304,7 @@ export function requestNavigation(to) {
 /** `copy(text)` from a handler: Logic puts the text on the system clipboard; settles when it has. */
 export function requestCopy(text) {
   outsideRender('copy');
-  if (typeof text !== 'string') throw Error('UI_PROP: copy takes a string');
+  if (typeof text !== 'string') throw Error('VIEW_PROP: copy takes a string');
   admit('actions');
   const id = `ui-action:${nextRequest++}`;
   const promise = new Promise((resolve, reject) => pendingActions.set(id, { resolve: () => resolve(), reject }));

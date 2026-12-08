@@ -1,4 +1,4 @@
-import { childrenToArray, createContext, cx, useContext, useEnv, useId, useLocal, useView, type Child } from '@lingxia/view';
+import { childrenToArray, createContext, cx, elementKey, useContext, useEnv, useId, useLocal, useView, type Child } from '@lingxia/view';
 import type { Hue } from '../hue';
 import { avatarRecipe as r } from './Avatar.recipe';
 import { dataOf } from '../internal/data';
@@ -130,7 +130,7 @@ export function AvatarGroup({ label, children, max, overflowLabel, onOverflowCli
     <InGroup.Provider value={{ size, surface, shape }}>
       <view role="group" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.group.base, className)}>
         {shown.map((child, index) => (
-          <view key={String(index)} className={cx(index > 0 && r.overlap.size[size], r.slot[surface], r.root.shape[shape][size])}>{child}</view>
+          <view key={elementKey(child) ?? String(index)} className={cx(index > 0 && r.overlap.size[size], r.slot[surface], r.root.shape[shape][size])}>{child}</view>
         ))}
         {rest > 0 && (
           <view className={cx(r.overlap.size[size], r.slot[surface], r.root.shape[shape][size])}>

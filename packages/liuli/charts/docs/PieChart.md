@@ -133,9 +133,9 @@ export function Months() {
 | `title` | `string` |  | The heading above the plot, and the chart's accessible name unless `label` says more. |
 | `label` | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Defaults to `title`. |
 | `rows` (required) | `readonly Row[]` |  | The rows, one per part, in the order drawn clockwise from the top. Parts without a positive number are left out. |
-| `x` (required) | `ChartField<Row>` |  | The field that names each part: "category". |
-| `y` (required) | `ChartField<Row>` |  | The field that holds each part's amount. |
-| `keyField` | `ChartField<Row>` |  | The field that identifies a row across updates and in `value`. By default `x`. |
+| `x` (required) | `ChartCategoryField<Row>` |  | The field that names each part: "category". |
+| `y` (required) | `ChartNumberField<Row>` |  | The field that holds each part's amount. |
+| `keyField` | `ChartCategoryField<Row>` |  | The field that identifies a row across updates and in `value`. By default `x`. |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns an amount into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). |
 | `formatShare` | `((share: number) => string)` |  | Turns a part of the whole, 0 to 1, into text for the legend: "32%". Without it the legend shows amounts only. |
@@ -223,6 +223,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
 | Choosing a slice by pressing it. | pointer coordinates on an element (`onPointer`) | The legend rows are the buttons. |
-| Labels on or beside slices. | a laid-out box's size, readable in render (`useBox`) | The legend names every part. |
+| Labels on or beside slices. | a laid-out box's size, readable in render (`useElement().box`) | The legend names every part. |
 
 Related: Chart, BarChart.

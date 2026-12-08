@@ -77,9 +77,10 @@ function markdownForm(doc) {
     }
   };
   const d = normalizeDocument(doc);
-  const title = d.title?.trim();
+  // Markdown has no title: it is written as a leading heading and read back as one.
+  const title = d.title?.replace(/\s+/g, ' ').trim();
   const { title: _t, ...rest } = d;
-  return normalizeDocument({ ...rest, ...(title ? { title } : {}), blocks: blocks(d.blocks, true) });
+  return normalizeDocument({ ...rest, blocks: blocks([...(title ? [heading(1, title, 'h-title')] : []), ...d.blocks], true) });
 }
 
 /** doc → text → doc keeps the document as Markdown can say it, ids included, and the text is stable. */
@@ -185,7 +186,9 @@ describe('Markdown blocks, both directions', () => {
         '[r]: https://r.example "Ref"',
       ]),
     );
-    assert.equal(doc.title, 'Title');
+    assert.equal(doc.title, undefined);
+    assert.deepEqual([doc.blocks[0].type, doc.blocks[0].level, doc.blocks[0].runs], ['heading', 1, [{ text: 'Title' }]]);
+    doc.blocks.shift();
     assert.equal(doc.blocks[0].type, 'heading');
     assert.equal(doc.blocks[0].level, 2);
     assert.equal(doc.blocks[1].blocks[1].type, 'quote');
@@ -298,9 +301,9 @@ describe('Markdown escaping is minimal and exact', () => {
 
   it('reads CRLF line endings', () => {
     const { doc } = read('# T\r\n\r\nline one\\\r\nline two\r\n\r\n- a\r\n- b\r\n');
-    assert.equal(doc.title, 'T');
-    assert.deepEqual(doc.blocks[0].runs, [{ text: 'line one' }, { break: true }, { text: 'line two' }]);
-    assert.equal(doc.blocks[1].items.length, 2);
+    assert.deepEqual(doc.blocks[0].runs, [{ text: 'T' }]);
+    assert.deepEqual(doc.blocks[1].runs, [{ text: 'line one' }, { break: true }, { text: 'line two' }]);
+    assert.equal(doc.blocks[2].items.length, 2);
   });
 
   it('joins soft-wrapped lines with a space, and Chinese lines without one', () => {
@@ -379,7 +382,6 @@ describe('Markdown round trip holds for any document in the profile', () => {
 
 describe('Markdown ids', () => {
   const base = createDocument({
-    title: 'T',
     blocks: [paragraph('first', 'p-a'), paragraph('second', 'p-b'), list('bullet', [listItem('x', { id: 'li-x' }), listItem('y', { id: 'li-y' })], { id: 'l-1' }), paragraph('third', 'p-c')],
   });
   const text = write(base);
@@ -404,13 +406,37 @@ describe('Markdown ids', () => {
     assert.equal(doc.blocks[2].runs[0].text, 'second, edited elsewhere');
   });
 
-  it('reads a leading # line as the title, or as a heading when the previous document had one there', () => {
+  it('reads a leading # line as a heading, marks kept, whatever the previous document had', () => {
     const withHeading = normalizeDocument(createDocument({ blocks: [heading(1, 'Intro', 'h-1'), paragraph('x', 'p-1')] }));
     const out = write(withHeading);
     assert.equal(out, md(['# Intro', '', 'x']));
-    assert.equal(read(out).doc.title, 'Intro');
+    assert.equal(read(out).doc.title, undefined);
     assert.deepEqual(read(out, withHeading).doc, withHeading);
-    assert.equal(read('# **Bold** title\n').doc.title, undefined, 'a formatted heading stays a heading');
+    const titled = normalizeDocument(createDocument({ title: 'Intro', blocks: [paragraph('x', 'p-1')] }));
+    assert.deepEqual(read(out, titled).doc.blocks.map(b => b.type), ['heading', 'paragraph'], 'reading depends on the bytes alone');
+    assert.deepEqual(read('# *Some* title\n').doc.blocks[0].runs, [{ text: 'Some', italic: true }, { text: ' title' }]);
+  });
+
+  it('promotes a leading heading to the title only when asked, as plain text, saying when marks are dropped', () => {
+    const plain = markdownToDocument('# Intro\n\nx\n', { title: 'leadingHeading' });
+    assert.deepEqual([plain.doc.title, plain.doc.blocks.map(b => b.type), plain.problems], ['Intro', ['paragraph'], []]);
+    const marked = markdownToDocument('# *Some* title\n\nx\n', { title: 'leadingHeading' });
+    assert.equal(marked.doc.title, 'Some title');
+    assert.deepEqual(marked.problems.map(p => [p.severity, p.subject?.rule]), [['warning', 'titleMarks']]);
+    assert.equal(markdownToDocument('## Two\n', { title: 'leadingHeading' }).doc.title, undefined, 'only a level-1 heading');
+  });
+
+  it('round-trips exactly: Markdown → doc → Markdown, and a document in the Markdown profile → Markdown → doc', () => {
+    const text = md(['# *Plan* for `Q3`', '', 'Intro.', '', '## Goals', '', '- one', '- two']);
+    assert.equal(write(read(text).doc), text);
+    const doc = normalizeDocument(createDocument({ blocks: [heading(1, [run('Plan', { italic: true }), run(' for '), run('Q3', { code: true })], 'h-1'), paragraph('Intro.', 'p-1')] }));
+    assert.deepEqual(read(write(doc), doc).doc, doc);
+  });
+
+  it('writes a title as the leading heading, and says Markdown cannot hold it', () => {
+    const { text, problems } = documentToMarkdown(createDocument({ title: 'Notes', blocks: [paragraph('x', 'p')] }));
+    assert.equal(text, md(['# Notes', '', 'x']));
+    assert.deepEqual(problems.map(p => [p.code, p.subject?.field]), [['FORMAT', 'title']]);
   });
 
   it('keeps front matter verbatim', () => {

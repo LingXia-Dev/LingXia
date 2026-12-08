@@ -16,6 +16,8 @@ export interface ListInputColumn {
 }
 
 export type ListInputProps = FieldOwnProps & {
+  /** A `useElement()` handle on the add button; a row's own control takes the row's: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** One stable key per row, in order: an id, never the row's place. The app owns the rows. */
   rowKeys: readonly string[];
   /**
@@ -60,7 +62,8 @@ export function ListInput(props: ListInputProps) {
   // once the row is gone, as the field's next layout shows, since the app may decline or confirm first.
   const removers = useRef(new Map<string, ElementHandle>()).current;
   for (const key of removers.keys()) if (!rowKeys.includes(key)) removers.delete(key);
-  const add = useElement();
+  const ownAdd = useElement();
+  const add = props.ref ?? ownAdd;
   const latest = useRef(rowKeys);
   latest.current = rowKeys;
   const pending = useRef<{ key: string; target: ElementHandle } | null>(null);

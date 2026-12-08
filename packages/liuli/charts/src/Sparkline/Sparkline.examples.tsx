@@ -1,3 +1,4 @@
+import type { JSX } from '@lingxia/view';
 import { Sparkline } from './Sparkline';
 
 const week = [12, 14, 13, 17, 16, 21, 24];

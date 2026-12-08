@@ -40,12 +40,12 @@ test('an empty conversation gives the List no anchor, and rows that shrink under
     import { useLocal } from '@lingxia/view';
     import { useFollowLatest } from '@liulidesign/core/JumpToLatest';
     function Page() {
-      const rows = useLocal(0);
-      const scroll = useFollowLatest(rows.value);
+      const rows = useLocal([]);
+      const scroll = useFollowLatest(rows.value, row => row);
       return <view>
-        <button data-testid="fill" onClick={() => rows.set(5)}>Fill</button>
+        <button data-testid="fill" onClick={() => rows.set(['a', 'b', 'c', 'd', 'e'])}>Fill</button>
         <button data-testid="up" onClick={() => scroll.onScrollEdge({ edge: 'end', at: false })}>Up</button>
-        <button data-testid="swap" onClick={() => rows.set(2)}>Swap</button>
+        <button data-testid="swap" onClick={() => rows.set(['x', 'y'])}>Swap</button>
         <text data-testid="anchor">{JSON.stringify(scroll.anchor ?? null)}</text>
       </view>;
     }

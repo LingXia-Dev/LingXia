@@ -19,7 +19,7 @@ pub enum Rule {
     Owner,
     /// A role whose required state is missing.
     State,
-    /// A tab list without exactly one selected tab, or a radio group with several checked.
+    /// A tab list or a radio group with several chosen.
     Chosen,
     /// Two sibling controls with the same role and name: neither can be told apart.
     Distinct,
@@ -36,6 +36,9 @@ pub struct Violation {
     /// The element's stable path, for nodes without a test id.
     pub identity: String,
     pub message: String,
+    /// Logged in dev, never a failure: the page may mean it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub advisory: bool,
 }
 
 impl Rule {
@@ -56,7 +59,7 @@ impl Rule {
 /// so one log search finds both. Bounded: a page that keeps minting identities stops logging.
 #[cfg(feature = "dev")]
 pub(crate) fn warn(projection: &Projection, logged: &mut HashSet<(Rule, String, String)>) {
-    for violation in check(projection) {
+    for violation in review(projection) {
         if logged.len() >= 512 {
             return;
         }
@@ -68,8 +71,9 @@ pub(crate) fn warn(projection: &Projection, logged: &mut HashSet<(Rule, String, 
         if logged.insert((violation.rule, violation.identity, violation.name)) {
             log::warn!(
                 target: "lingxia_view",
-                "VIEW_A11Y {}: {} at {at}",
+                "VIEW_A11Y {}{}: {} at {at}",
                 violation.rule.as_str(),
+                if violation.advisory { " (advice)" } else { "" },
                 violation.message
             );
         }
@@ -78,6 +82,13 @@ pub(crate) fn warn(projection: &Projection, logged: &mut HashSet<(Rule, String, 
 
 /// Every contract violation on the page.
 pub fn check(projection: &Projection) -> Vec<Violation> {
+    let mut found = review(projection);
+    found.retain(|violation| !violation.advisory);
+    found
+}
+
+/// The violations and the advice a dev build logs.
+pub(crate) fn review(projection: &Projection) -> Vec<Violation> {
     let frame = projection.frame;
     let composites = Composites::new(frame);
     let nodes: Vec<SemanticNode> = projection
@@ -138,6 +149,7 @@ fn violation(
         test_id: node.test_id.clone(),
         identity: frame.nodes[node.index].identity.to_string(),
         message,
+        advisory: false,
     }
 }
 
@@ -328,13 +340,24 @@ fn items(
                 .iter()
                 .filter(|tab| tab.selected == Some(true))
                 .count();
-            if selected != 1 {
+            // None selected is a tab bar whose value matches no tab, which a page may mean.
+            if selected > 1 {
                 found.push(violation(
                     frame,
                     container,
                     Rule::Chosen,
-                    format!("a tablist needs exactly one selected tab; it has {selected}"),
+                    format!("a tablist selects at most one tab; it selects {selected}"),
                 ));
+            } else if selected == 0 {
+                found.push(Violation {
+                    advisory: true,
+                    ..violation(
+                        frame,
+                        container,
+                        Rule::Chosen,
+                        "a tablist selects none of its tabs".into(),
+                    )
+                });
             }
         }
         Composite::RadioGroup => {
