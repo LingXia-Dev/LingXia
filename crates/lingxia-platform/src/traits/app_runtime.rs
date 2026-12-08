@@ -397,6 +397,7 @@ pub trait AppRuntime:
     + Location
     + UIUpdate
     + UpdateService
+    + super::update::StoreUpdate
     + Wifi
     + 'static
 {

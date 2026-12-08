@@ -196,6 +196,22 @@ impl SurfacePresenter for Platform {
     }
 }
 
+impl crate::traits::update::StoreUpdate for Platform {
+    async fn open_store_listing(
+        &self,
+        _update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<(), Error> {
+        not_supported("open_store_listing")
+    }
+
+    async fn present_store_prompt(
+        &self,
+        _update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<crate::traits::update::StorePrompt, Error> {
+        not_supported("present_store_prompt")
+    }
+}
+
 impl UpdateService for Platform {
     fn self_update_supported(&self) -> bool {
         false
@@ -203,14 +219,6 @@ impl UpdateService for Platform {
 
     fn installed_from_store(&self) -> bool {
         false
-    }
-
-    fn open_update_store(&self, _update_info_json: &str) -> Result<bool, Error> {
-        not_supported("open_update_store")
-    }
-
-    fn present_store_update(&self, _update_info_json: &str) -> Result<bool, Error> {
-        not_supported("present_store_update")
     }
 
     fn install_update(&self, _package_path: &Path, _info_json: &str) -> Result<(), Error> {

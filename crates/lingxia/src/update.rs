@@ -24,7 +24,8 @@ pub mod host_app {
     use lingxia_platform::traits::app_runtime::AppRuntime;
     use lingxia_platform::traits::network::Network;
     use lingxia_service::update::{
-        AppUpdateEvent, AppUpdateStage, HostAppUpdateService, UpdateError, UpdatePackageInfo,
+        AppUpdateEvent, AppUpdateStage, HostAppUpdateService, StorePrompt, StoreUpdateInfo,
+        UpdateError, UpdatePackageInfo,
     };
     use std::ops::ControlFlow;
     use std::path::Path;
@@ -314,9 +315,12 @@ pub mod host_app {
                 });
             }
             let package_id = runtime_package_id();
-            let info =
-                lingxia_service::update::store_update_info_json(&update, package_id.as_deref());
-            let shown = present_store_update(&service, &info);
+            let info = lingxia_service::update::store_update_info(&update, package_id.as_deref());
+            let shown = match service.present_store_update(&info).await {
+                Some(StorePrompt::Shown) => true,
+                Some(StorePrompt::UseRuntimeDialog) => runtime_store_dialog(&service, &info),
+                None => false,
+            };
             if shown {
                 record_store_prompt(&update.version, now);
             }
@@ -467,15 +471,15 @@ pub mod host_app {
         }
     }
 
-    #[cfg(not(all(target_env = "ohos", feature = "standard")))]
-    fn present_store_update(service: &HostAppUpdateService, info: &str) -> bool {
-        service.present_store_update(info)
+    #[cfg(not(feature = "standard"))]
+    fn runtime_store_dialog(_service: &HostAppUpdateService, _info: &StoreUpdateInfo) -> bool {
+        false
     }
 
-    /// Harmony has no store sheet of its own: the window feedback layer asks, and confirming
-    /// opens the AppGallery listing.
-    #[cfg(all(target_env = "ohos", feature = "standard"))]
-    fn present_store_update(service: &HostAppUpdateService, info: &str) -> bool {
+    /// For a platform with no store prompt of its own: the window feedback layer asks, and
+    /// confirming opens the listing.
+    #[cfg(feature = "standard")]
+    fn runtime_store_dialog(service: &HostAppUpdateService, info: &StoreUpdateInfo) -> bool {
         use lingxia_platform::i18n::text;
         use lxapp::feedback::{FeedbackAnswer, FeedbackDialog};
         let Some(layer) = lxapp::feedback::feedback_layer() else {
@@ -497,10 +501,10 @@ pub mod host_app {
             }
         };
         let service = service.clone();
-        let info = info.to_string();
+        let info = info.clone();
         std::mem::drop(lingxia::task::spawn(async move {
             if matches!(answer.await, Ok(FeedbackAnswer::Confirmed))
-                && !service.open_update_store(&info)
+                && !service.open_update_store(&info).await
             {
                 log::warn!("[lingxia] the store listing did not open");
             }
@@ -509,22 +513,16 @@ pub mod host_app {
     }
 
     /// The update's release notes, or a generic line when it has none.
-    #[cfg(all(target_env = "ohos", feature = "standard"))]
-    fn store_update_message(info: &str) -> String {
-        let notes = serde_json::from_str::<serde_json::Value>(info)
-            .ok()
-            .and_then(|value| {
-                let notes: Vec<String> = value
-                    .get("releaseNotes")?
-                    .as_array()?
-                    .iter()
-                    .filter_map(|note| note.as_str())
-                    .map(str::trim)
-                    .filter(|note| !note.is_empty())
-                    .map(str::to_string)
-                    .collect();
-                (!notes.is_empty()).then(|| notes.join("\n"))
-            });
+    #[cfg(feature = "standard")]
+    fn store_update_message(info: &StoreUpdateInfo) -> String {
+        let notes = info.release_notes.as_ref().and_then(|notes| {
+            let notes: Vec<&str> = notes
+                .iter()
+                .map(|note| note.trim())
+                .filter(|note| !note.is_empty())
+                .collect();
+            (!notes.is_empty()).then(|| notes.join("\n"))
+        });
         notes.unwrap_or_else(|| {
             lingxia_platform::i18n::text(
                 "update.store_message",

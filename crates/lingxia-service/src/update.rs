@@ -5,7 +5,8 @@
 use crate::package_download::{self, partial_download_len};
 use lingxia_platform::Platform;
 use lingxia_platform::traits::app_runtime::AppRuntime;
-use lingxia_platform::traits::update::UpdateService;
+pub use lingxia_platform::traits::update::{StorePrompt, StoreUpdateInfo};
+use lingxia_platform::traits::update::{StoreUpdate, UpdateService};
 use lingxia_provider::BoxFuture;
 use lingxia_update::AppUpdateHost;
 use std::fs;
@@ -97,23 +98,23 @@ impl HostAppUpdateService {
 
     /// Open the platform store page so the user can update through the store.
     /// Returns `true` if a store page was opened.
-    pub fn open_update_store(&self, info_json: &str) -> bool {
-        match self.runtime.open_update_store(info_json) {
-            Ok(opened) => opened,
+    pub async fn open_update_store(&self, update: &StoreUpdateInfo) -> bool {
+        match self.runtime.open_store_listing(update).await {
+            Ok(()) => true,
             Err(error) => {
-                log::debug!("[lingxia] open_update_store unavailable: {error}");
+                log::debug!("[lingxia] store listing not opened: {error}");
                 false
             }
         }
     }
 
-    /// Prompt the user to open the store. Returns `true` when a UI was shown.
-    pub fn present_store_update(&self, info_json: &str) -> bool {
-        match self.runtime.present_store_update(info_json) {
-            Ok(shown) => shown,
+    /// Prompt the user to open the store. `None` when no prompt was shown.
+    pub async fn present_store_update(&self, update: &StoreUpdateInfo) -> Option<StorePrompt> {
+        match self.runtime.present_store_prompt(update).await {
+            Ok(prompt) => Some(prompt),
             Err(error) => {
-                log::debug!("[lingxia] present_store_update unavailable: {error}");
-                false
+                log::debug!("[lingxia] store prompt not shown: {error}");
+                None
             }
         }
     }
@@ -208,25 +209,22 @@ fn validate_host_update_package(
     Ok(())
 }
 
-/// Prompt metadata for a store-channel update. `openStore` tells the ready
-/// card to open the marketplace instead of installing a downloaded package.
-pub fn store_update_info_json(update: &UpdatePackageInfo, package_id: Option<&str>) -> String {
-    serde_json::json!({
-        "version": update.version,
-        "size": update.size,
-        "releaseNotes": update.release_notes,
-        "openStore": true,
-        "storeUrl": lingxia_host_config::update::store_update_url(package_id),
-    })
-    .to_string()
+/// The store-channel offer for `update`.
+pub fn store_update_info(update: &UpdatePackageInfo, package_id: Option<&str>) -> StoreUpdateInfo {
+    StoreUpdateInfo {
+        version: update.version.clone(),
+        size: update.size,
+        release_notes: update.release_notes.clone(),
+        store_url: lingxia_host_config::update::store_update_url(package_id),
+    }
 }
 
 fn apply_open_store(runner: HostAppUpdateService, update: UpdatePackageInfo) -> AppUpdateApply {
     let (apply, sender) = AppUpdateApply::channel();
     let _ = rong_rt::RongExecutor::global().spawn(async move {
         let package_id = runner.runtime.get_app_identifier().ok();
-        let info = store_update_info_json(&update, package_id.as_deref());
-        if runner.open_update_store(&info) {
+        let info = store_update_info(&update, package_id.as_deref());
+        if runner.open_update_store(&info).await {
             lingxia_update::send_app_update_event(
                 &sender,
                 AppUpdateEvent::StoreOpened {

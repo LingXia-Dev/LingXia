@@ -39,6 +39,23 @@ pub struct Platform {
     resource_manager: Option<*mut NativeResourceManager>,
 }
 
+impl crate::traits::update::StoreUpdate for Platform {
+    async fn open_store_listing(
+        &self,
+        update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<(), Error> {
+        open_harmony_store(self, update)
+    }
+
+    // AppGallery has no in-app prompt to raise.
+    async fn present_store_prompt(
+        &self,
+        _update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<crate::traits::update::StorePrompt, Error> {
+        Ok(crate::traits::update::StorePrompt::UseRuntimeDialog)
+    }
+}
+
 impl crate::traits::update::UpdateService for Platform {
     // AppGallery delivers updates.
     fn self_update_supported(&self) -> bool {
@@ -50,17 +67,6 @@ impl crate::traits::update::UpdateService for Platform {
         false
     }
 
-    fn open_update_store(&self, info_json: &str) -> Result<bool, Error> {
-        open_harmony_store(self, info_json)
-    }
-
-    // The runtime's own dialog asks instead.
-    fn present_store_update(&self, _info_json: &str) -> Result<bool, Error> {
-        Err(Error::not_supported(
-            "native store update prompt on HarmonyOS".to_string(),
-        ))
-    }
-
     fn install_update(&self, _package_path: &Path, _info_json: &str) -> Result<(), Error> {
         Err(Error::not_supported(
             "installing a host update on HarmonyOS".to_string(),
@@ -68,9 +74,12 @@ impl crate::traits::update::UpdateService for Platform {
     }
 }
 
-fn open_harmony_store(platform: &Platform, info_json: &str) -> Result<bool, Error> {
-    let Some(url) = harmony_store_open_url(platform, info_json) else {
-        return Ok(false);
+fn open_harmony_store(
+    platform: &Platform,
+    update: &crate::traits::update::StoreUpdateInfo,
+) -> Result<(), Error> {
+    let Some(url) = harmony_store_open_url(platform, update) else {
+        return Err(Error::internal("the store listing has no URL"));
     };
     platform.open_url(crate::traits::app_runtime::OpenUrlRequest {
         owner_appid: String::new(),
@@ -79,13 +88,16 @@ fn open_harmony_store(platform: &Platform, info_json: &str) -> Result<bool, Erro
         target: crate::traits::app_runtime::OpenUrlTarget::External,
         want_tab_id: false,
     })?;
-    Ok(true)
+    Ok(())
 }
 
 /// `open_url` is fire-and-forget, so only one URL can be tried: the caller's
 /// `storeUrl` already carries the bundle-name `appmarket://` scheme.
-fn harmony_store_open_url(platform: &Platform, info_json: &str) -> Option<String> {
-    crate::traits::update::store_url_in_update_info(info_json).or_else(|| {
+fn harmony_store_open_url(
+    platform: &Platform,
+    update: &crate::traits::update::StoreUpdateInfo,
+) -> Option<String> {
+    update.listing_url().or_else(|| {
         let bundle = platform.get_app_identifier().ok()?;
         let bundle = bundle.trim();
         (!bundle.is_empty()).then(|| format!("appmarket://details?id={bundle}"))

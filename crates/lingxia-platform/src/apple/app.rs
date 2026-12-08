@@ -50,6 +50,35 @@ fn apple_store_receipt_present() -> bool {
             .is_file()
 }
 
+impl crate::traits::update::StoreUpdate for Platform {
+    async fn open_store_listing(
+        &self,
+        update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<(), Error> {
+        if open_apple_store_listing(&update.to_native_json()) {
+            Ok(())
+        } else {
+            Err(Error::internal("the store listing did not open"))
+        }
+    }
+
+    async fn present_store_prompt(
+        &self,
+        update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<crate::traits::update::StorePrompt, Error> {
+        let info_json = update.to_native_json();
+        // Only arm the click handler when a prompt is actually on screen;
+        // a stale slot would hijack a later direct-install restart click.
+        set_pending_store_update(Some(&info_json));
+        if ffi::notify_app_update_ready(&info_json) {
+            Ok(crate::traits::update::StorePrompt::Shown)
+        } else {
+            set_pending_store_update(None);
+            Err(Error::internal("the store update prompt was not shown"))
+        }
+    }
+}
+
 impl crate::traits::update::UpdateService for Platform {
     fn self_update_supported(&self) -> bool {
         // macOS can swap its own bundle when the channel is direct; iOS must
@@ -59,21 +88,6 @@ impl crate::traits::update::UpdateService for Platform {
 
     fn installed_from_store(&self) -> bool {
         apple_store_receipt_present()
-    }
-
-    fn open_update_store(&self, info_json: &str) -> Result<bool, Error> {
-        Ok(open_apple_store_listing(info_json))
-    }
-
-    fn present_store_update(&self, info_json: &str) -> Result<bool, Error> {
-        // Only arm the click handler when a prompt is actually on screen;
-        // a stale slot would hijack a later direct-install restart click.
-        set_pending_store_update(Some(info_json));
-        let shown = ffi::notify_app_update_ready(info_json);
-        if !shown {
-            set_pending_store_update(None);
-        }
-        Ok(shown)
     }
 
     fn install_update(&self, package_path: &Path, info_json: &str) -> Result<(), Error> {

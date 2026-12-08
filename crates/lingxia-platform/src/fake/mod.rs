@@ -525,6 +525,23 @@ impl SurfacePresenter for FakePlatform {
     }
 }
 
+impl crate::traits::update::StoreUpdate for FakePlatform {
+    async fn open_store_listing(
+        &self,
+        _update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<(), Error> {
+        self.other("open_store_listing")
+    }
+
+    async fn present_store_prompt(
+        &self,
+        _update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<crate::traits::update::StorePrompt, Error> {
+        self.other("present_store_prompt")?;
+        Ok(crate::traits::update::StorePrompt::Shown)
+    }
+}
+
 impl UpdateService for FakePlatform {
     fn self_update_supported(&self) -> bool {
         false
@@ -532,16 +549,6 @@ impl UpdateService for FakePlatform {
 
     fn installed_from_store(&self) -> bool {
         false
-    }
-
-    fn open_update_store(&self, _update_info_json: &str) -> Result<bool, Error> {
-        self.other("open_update_store")?;
-        Ok(true)
-    }
-
-    fn present_store_update(&self, _update_info_json: &str) -> Result<bool, Error> {
-        self.other("present_store_update")?;
-        Ok(true)
     }
 
     fn install_update(&self, _package_path: &Path, _info_json: &str) -> Result<(), Error> {

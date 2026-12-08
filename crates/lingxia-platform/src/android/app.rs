@@ -84,6 +84,30 @@ fn android_update_manager_bool(open_store: bool, info_json: &str) -> Result<bool
     .map_err(|e| Error::internal(format!("Failed to call UpdateManager: {e}")))
 }
 
+impl crate::traits::update::StoreUpdate for Platform {
+    async fn open_store_listing(
+        &self,
+        update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<(), Error> {
+        if android_update_manager_bool(true, &update.to_native_json())? {
+            Ok(())
+        } else {
+            Err(Error::internal("the store listing did not open"))
+        }
+    }
+
+    async fn present_store_prompt(
+        &self,
+        update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<crate::traits::update::StorePrompt, Error> {
+        if android_update_manager_bool(false, &update.to_native_json())? {
+            Ok(crate::traits::update::StorePrompt::Shown)
+        } else {
+            Err(Error::internal("the store update prompt was not shown"))
+        }
+    }
+}
+
 impl crate::traits::update::UpdateService for Platform {
     fn self_update_supported(&self) -> bool {
         // Android can install via PackageInstaller when the channel is direct.
@@ -92,14 +116,6 @@ impl crate::traits::update::UpdateService for Platform {
 
     fn installed_from_store(&self) -> bool {
         android_installed_from_store()
-    }
-
-    fn open_update_store(&self, info_json: &str) -> Result<bool, Error> {
-        android_update_manager_bool(true, info_json)
-    }
-
-    fn present_store_update(&self, info_json: &str) -> Result<bool, Error> {
-        android_update_manager_bool(false, info_json)
     }
 
     fn install_update(&self, apk_path: &Path, info_json: &str) -> Result<(), Error> {

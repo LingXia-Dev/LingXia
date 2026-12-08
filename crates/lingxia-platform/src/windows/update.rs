@@ -22,7 +22,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use super::Platform;
 use super::app::request_windows_app_exit;
 use crate::traits::app_runtime::AppRuntime;
-use crate::traits::update::UpdateService;
+use crate::traits::update::{StorePrompt, StoreUpdate, StoreUpdateInfo, UpdateService};
 use lingxia_error::Error;
 
 /// `CREATE_NO_WINDOW` — run a child as a hidden background console process
@@ -47,17 +47,23 @@ impl UpdateService for Platform {
         windows_installed_from_store()
     }
 
-    fn open_update_store(&self, info_json: &str) -> Result<bool, Error> {
-        Ok(open_windows_store_listing(info_json))
-    }
-
-    fn present_store_update(&self, info_json: &str) -> Result<bool, Error> {
-        present_windows_store_update(self, info_json);
-        Ok(true)
-    }
-
     fn install_update(&self, package_path: &Path, info_json: &str) -> Result<(), Error> {
         install_update_on_windows(self, package_path, info_json)
+    }
+}
+
+impl StoreUpdate for Platform {
+    async fn open_store_listing(&self, update: &StoreUpdateInfo) -> Result<(), Error> {
+        if open_windows_store_listing(&update.to_native_json()) {
+            Ok(())
+        } else {
+            Err(Error::internal("the store listing did not open"))
+        }
+    }
+
+    async fn present_store_prompt(&self, update: &StoreUpdateInfo) -> Result<StorePrompt, Error> {
+        present_windows_store_update(self, &update.to_native_json());
+        Ok(StorePrompt::Shown)
     }
 }
 

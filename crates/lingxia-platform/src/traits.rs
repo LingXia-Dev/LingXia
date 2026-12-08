@@ -56,7 +56,7 @@ pub mod prelude {
     pub use super::secure_store::SecureStore;
     pub use super::share::Share;
     pub use super::ui::{Appearance, LaunchFace, SurfacePresenter, UIUpdate};
-    pub use super::update::UpdateService;
+    pub use super::update::{StoreUpdate, UpdateService};
     pub use super::video_player::{VideoPlayerHandle, VideoPlayerManager};
     pub use super::wifi::Wifi;
 }
