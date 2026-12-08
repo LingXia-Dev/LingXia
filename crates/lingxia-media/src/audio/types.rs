@@ -1,40 +1,9 @@
 use serde::{Deserialize, Serialize};
+
+pub use lingxia_platform::traits::audio::{
+    Focus, InterruptionPhase, InterruptionReason, RouteOutput, RouteReason,
+};
 use std::fmt;
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum Focus {
-    #[default]
-    Exclusive,
-    Duck,
-    Mix,
-}
-
-impl Focus {
-    fn rank(self) -> u8 {
-        match self {
-            Focus::Mix => 0,
-            Focus::Duck => 1,
-            Focus::Exclusive => 2,
-        }
-    }
-
-    pub fn stronger(self, other: Focus) -> Focus {
-        if other.rank() > self.rank() {
-            other
-        } else {
-            self
-        }
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Focus::Exclusive => "exclusive",
-            Focus::Duck => "duck",
-            Focus::Mix => "mix",
-        }
-    }
-}
 
 /// What a player asks for; the route says where audio actually goes.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,115 +72,16 @@ impl PlayerStatus {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum RouteOutput {
-    #[default]
-    Speaker,
-    Earpiece,
-    Headphones,
-    Bluetooth,
-    Usb,
-    Hdmi,
-    Airplay,
-    Other,
-}
-
-impl RouteOutput {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            RouteOutput::Speaker => "speaker",
-            RouteOutput::Earpiece => "earpiece",
-            RouteOutput::Headphones => "headphones",
-            RouteOutput::Bluetooth => "bluetooth",
-            RouteOutput::Usb => "usb",
-            RouteOutput::Hdmi => "hdmi",
-            RouteOutput::Airplay => "airplay",
-            RouteOutput::Other => "other",
-        }
-    }
-
-    /// Speaker and earpiece are the built-in route; requested output only
-    /// applies there.
-    pub fn is_built_in(self) -> bool {
-        matches!(self, RouteOutput::Speaker | RouteOutput::Earpiece)
-    }
-}
-
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Route {
     pub output: RouteOutput,
     pub name: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RouteReason {
-    #[serde(alias = "deviceAdded")]
-    DeviceAdded,
-    #[serde(alias = "deviceRemoved")]
-    DeviceRemoved,
-    Override,
-    Proximity,
-    #[default]
-    Other,
-}
-
-impl RouteReason {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            RouteReason::DeviceAdded => "device_added",
-            RouteReason::DeviceRemoved => "device_removed",
-            RouteReason::Override => "override",
-            RouteReason::Proximity => "proximity",
-            RouteReason::Other => "other",
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RouteChange {
     pub route: Route,
     pub reason: RouteReason,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum InterruptionPhase {
-    Began,
-    Ended,
-}
-
-impl InterruptionPhase {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            InterruptionPhase::Began => "began",
-            InterruptionPhase::Ended => "ended",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum InterruptionReason {
-    #[default]
-    System,
-    Call,
-    OtherApp,
-    FocusTaken,
-    AppHidden,
-}
-
-impl InterruptionReason {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            InterruptionReason::System => "system",
-            InterruptionReason::Call => "call",
-            InterruptionReason::OtherApp => "otherApp",
-            InterruptionReason::FocusTaken => "focusTaken",
-            InterruptionReason::AppHidden => "appHidden",
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

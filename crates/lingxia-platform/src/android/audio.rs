@@ -1,5 +1,5 @@
 use super::{CachedClass, Platform, get_cached_class, with_env};
-use crate::traits::audio::{AudioBackend, AudioDeviceCapabilities};
+use crate::traits::audio::{AudioDeviceCapabilities, NativeAudio};
 use jni::objects::{JClass, JValue};
 use jni::{Env, jni_sig, jni_str};
 use lingxia_error::Error;
@@ -22,7 +22,7 @@ fn with_audio<T>(
     })
 }
 
-impl AudioBackend for Platform {
+impl NativeAudio for Platform {
     fn audio_capabilities(&self) -> AudioDeviceCapabilities {
         let bits = with_audio(|env, class| {
             env.call_static_method(class, jni_str!("capabilities"), jni_sig!("()I"), &[])?

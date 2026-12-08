@@ -12,7 +12,6 @@ default = ["playback", "audio"]
 playback = ["dep:lingxia-platform", "dep:serde_json", "dep:log"]
 audio = [
     "dep:lingxia-platform",
-    "dep:lingxia-messaging",
     "dep:serde",
     "dep:serde_json",
     "dep:log",
@@ -27,6 +26,5 @@ lingxia-error = { workspace = true }
 lingxia-platform = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 log = { workspace = true, optional = true }
-lingxia-messaging = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true, features = ["sync"] }

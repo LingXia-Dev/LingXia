@@ -16,7 +16,7 @@ use crate::traits::app_runtime::{
     LocalNotificationShow, LocalNotificationStatus, LxAppOpenMode, LxAppRegionMoves,
     OpenUrlRequest, OpenUrlResult, OpenUrlTarget, ShowLxApp,
 };
-use crate::traits::audio::{AudioBackend, AudioDeviceCapabilities};
+use crate::traits::audio::{AudioDeviceCapabilities, NativeAudio};
 use crate::traits::capabilities::{
     BadgeCapabilities, Capabilities, DesktopCapabilities, HandheldCapabilities, HostCapabilities,
     Os, PermissionKinds, PickerCapabilities,
@@ -588,7 +588,7 @@ impl NativeWifi for FakePlatform {
     }
 }
 
-impl AudioBackend for FakePlatform {
+impl NativeAudio for FakePlatform {
     fn audio_capabilities(&self) -> AudioDeviceCapabilities {
         AudioDeviceCapabilities {
             earpiece: false,

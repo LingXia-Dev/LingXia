@@ -36,6 +36,11 @@ impl<T> Subscription<T> {
     pub fn try_next(&mut self) -> Option<T> {
         self.rx.try_recv().ok()
     }
+
+    /// Wait for the next value on a thread that is not running async code.
+    pub fn blocking_next(&mut self) -> Option<T> {
+        self.rx.blocking_recv()
+    }
 }
 
 impl<T: Send + 'static> Subscription<T> {

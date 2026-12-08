@@ -4628,7 +4628,6 @@ name = "lingxia-media"
 version = "0.32.0"
 dependencies = [
  "lingxia-error",
- "lingxia-messaging",
  "lingxia-platform",
  "log",
  "serde",

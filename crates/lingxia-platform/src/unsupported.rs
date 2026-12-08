@@ -10,7 +10,7 @@ use crate::traits::app_runtime::{
     LocalNotificationShow, LocalNotificationStatus, LxAppRegionMoves, OpenUrlRequest,
     OpenUrlResult, ShowLxApp,
 };
-use crate::traits::audio::{AudioBackend, AudioDeviceCapabilities};
+use crate::traits::audio::{AudioDeviceCapabilities, NativeAudio};
 use crate::traits::clipboard::{
     Clipboard, ClipboardContents, ClipboardKind, ClipboardRead, ClipboardWrite,
 };
@@ -256,7 +256,7 @@ impl NativeWifi for Platform {
     }
 }
 
-impl AudioBackend for Platform {
+impl NativeAudio for Platform {
     fn audio_capabilities(&self) -> AudioDeviceCapabilities {
         AudioDeviceCapabilities {
             earpiece: false,

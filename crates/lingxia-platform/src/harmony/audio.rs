@@ -1,5 +1,5 @@
 use super::app::Platform;
-use crate::traits::audio::{AudioBackend, AudioDeviceCapabilities};
+use crate::traits::audio::{AudioDeviceCapabilities, NativeAudio};
 use crate::traits::video_player::VideoPlayerCommand;
 use lingxia_error::Error;
 
@@ -8,7 +8,7 @@ fn call(name: &str, args: &[&str]) -> Result<(), Error> {
         .map_err(|e| Error::internal(format!("{name} failed: {e}")))
 }
 
-impl AudioBackend for Platform {
+impl NativeAudio for Platform {
     fn audio_capabilities(&self) -> AudioDeviceCapabilities {
         // Phones have a receiver and a proximity sensor; tablets and 2-in-1s do not.
         let phone = super::device::device_type().is_some_and(|kind| kind == "phone");
