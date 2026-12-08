@@ -70,9 +70,5 @@ is in effect. The CPU path draws the same frames.
 
 Native pages render on Android, iOS, macOS, HarmonyOS and Windows.
 
-Known gaps, each a defect to fix rather than a rule to write against:
-
-- HarmonyOS does not yet deliver `Shift+Enter` to an editor's `keys`, nor the arrow chords and
-  `Mod+Enter` to `useKeyCommand`.
-- A paste carries files only on macOS (pictures and files) and iOS (pictures); elsewhere
-  `PasteEvent.files` is empty.
+Known gap, a defect to fix rather than a rule to write against: a paste carries files on Android,
+macOS (pictures and files) and iOS (pictures); on Windows and HarmonyOS `PasteEvent.files` is empty.
