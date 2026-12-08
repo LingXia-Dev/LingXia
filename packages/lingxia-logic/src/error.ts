@@ -148,6 +148,8 @@ function standaloneLxError(): LxErrorConstructor {
     }
   }
   Object.defineProperty(LxError.prototype, 'name', { value: 'LxError', writable: true, configurable: true });
+  // Registered as the runtime registers its own, so the page runtime `mount` runs raises this class.
+  Object.defineProperty(globalThis, Symbol.for('lingxia.LxError'), { value: LxError });
   return LxError as unknown as LxErrorConstructor;
 }
 

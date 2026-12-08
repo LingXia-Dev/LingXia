@@ -645,3 +645,21 @@ test("disposing a mounted page unmounts it", async () => {
   assert.equal(trace.includes("unload aborted=true"), true);
   await mounted.unmount();
 });
+
+test("a page used before setup returns throws an LxError, as in the runtime", async () => {
+  let thrown: unknown;
+  const page = definePage({
+    data: {},
+    setup(page) {
+      try {
+        void page.flush();
+      } catch (error) {
+        thrown = error;
+      }
+      return {};
+    },
+  });
+  const mounted = await mount(page, { lx: createLxMock() });
+  await mounted.unmount();
+  assert.equal(thrown instanceof LxError && thrown.code === "E_INVALID_STATE", true);
+});
