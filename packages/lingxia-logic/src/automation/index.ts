@@ -4676,43 +4676,61 @@ export interface DesktopPointer {
   /**
    * Move the pointer.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_INVALID_ARG} `at` is not `[x, y]`, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
    */
   move(options: DesktopPointerAtOptions): Promise<DesktopAck>;
   /**
    * Press a button.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_INVALID_ARG} `at` is not `[x, y]`, or an unknown `button`, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
    */
   down(options: DesktopPointerButtonOptions): Promise<DesktopAck>;
   /**
    * Release a button.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_INVALID_ARG} `at` is not `[x, y]`, or an unknown `button`, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
    */
   up(options: DesktopPointerButtonOptions): Promise<DesktopAck>;
   /**
    * Click at a point.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_INVALID_ARG} `at` is not `[x, y]`, an unknown `button`, or `clickCount` outside 1–32, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
    */
   click(options: DesktopPointerClickOptions): Promise<DesktopAck>;
   /**
    * Drag from one point to another.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_INVALID_ARG} `from` or `to` is not `[x, y]`, or an unknown `button`, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
    */
   drag(options: DesktopPointerDragOptions): Promise<DesktopAck>;
   /**
    * Scroll the wheel at a point.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_INVALID_ARG} `at` is not `[x, y]`, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
    */
   scroll(options: DesktopPointerScrollOptions): Promise<DesktopAck>;
 }
@@ -4744,29 +4762,41 @@ export interface DesktopKey {
   /**
    * Type literal text into the focused control.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_INVALID_ARG} A malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
    */
   type(options: DesktopKeyTypeOptions): Promise<DesktopAck>;
   /**
    * A bare key name is `{ key }`.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_INVALID_ARG} An unknown key or modifier, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
    */
   press(options: DesktopKeyPressOptions | string): Promise<DesktopAck>;
   /**
    * Press a key and keep it down.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_INVALID_ARG} An unknown key, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
    */
   down(options: DesktopKeyNameOptions): Promise<DesktopAck>;
   /**
    * Release a key.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_INVALID_ARG} An unknown key, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} The `window` is gone: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or Windows was given a `window` or `pid`: it has no background input.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
    */
   up(options: DesktopKeyNameOptions): Promise<DesktopAck>;
 }
@@ -4802,97 +4832,128 @@ export interface DesktopWindowDriver {
   /**
    * Read a window's state.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   status(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
   /**
    * Give a window focus.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The OS refused to bring the window forward.
    */
   focus(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
   /**
    * Bring a window's app forward and focus the window.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The OS refused to bring the window forward.
    */
   activate(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
   /**
    * Raise a window above the others.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    */
   raise(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
   /**
    * Minimize a window.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be minimized.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    */
   minimize(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
   /**
    * Maximize a window.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be resized.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    */
   maximize(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
   /**
    * Restore a minimized or maximized window.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be minimized.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    */
   restore(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
   /**
    * Close a window. Destructive.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window has no close button.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The OS refused to close it.
    */
   close(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
   /**
    * Move a window.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id, or `to` is not `[x, y]`; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be moved.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    */
   moveTo(options: DesktopWindowMoveOptions): Promise<DesktopWindowInfo>;
   /**
    * Move a window to another display.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window or display matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be moved.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    */
   moveToDisplay(options: DesktopWindowMoveDisplayOptions): Promise<DesktopWindowInfo>;
   /**
    * Resize a window.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id, or a width or height that is not positive; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the window cannot be resized.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    */
   resize(options: DesktopWindowResizeOptions): Promise<DesktopWindowInfo>;
   /**
    * Keep a window above others, or stop.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_INVALID_ARG} Neither or both of `window` and `match`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No window matched; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this; macOS cannot.
    */
   setAlwaysOnTop(options: DesktopWindowAlwaysOnTopOptions): Promise<DesktopWindowInfo>;
 }
@@ -4909,24 +4970,29 @@ export interface DesktopClipboard {
    * Read the clipboard.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_IO} The clipboard stayed busy.
    */
   get(): Promise<DesktopClipboardContent>;
   /**
    * Put text on the clipboard.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_IO} The clipboard refused the write.
    */
   set(options: DesktopClipboardSetOptions): Promise<DesktopAck>;
   /**
    * Empty the clipboard.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_IO} The clipboard stayed busy.
    */
   clear(): Promise<DesktopAck>;
   /**
    * Paste into the focused control (Ctrl/Cmd+V).
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted posting input events.
+   * @throws {E_IO} The OS refused the input event.
    */
   paste(): Promise<DesktopAck>;
 }
@@ -4969,87 +5035,111 @@ export interface DesktopAx {
   /**
    * A window's accessibility tree.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} A malformed `window` id.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`; one that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
-   * @throws {E_NOT_FOUND} No such window.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    */
   tree(options: DesktopAxTreeOptions): Promise<DesktopAxNode>;
   /**
    * Nodes the query matches.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} A malformed `window` id; `match` resolved to more than one: `reason` `'ambiguousTarget'` without `all` or `index`.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`, no node matched, or `index` is past the last; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
-   * @throws {E_NOT_FOUND} No such window.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    */
   query(options: DesktopAxQueryOptions): Promise<readonly DesktopAxNode[]>;
   /**
    * Atomically match exactly one node and invoke it.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_INVALID_ARG} A malformed `window` id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    */
   invoke(options: DesktopAxSel): Promise<DesktopAck>;
   /**
    * Focus the one matching node.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_INVALID_ARG} A malformed `window` id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    */
   focus(options: DesktopAxSel): Promise<DesktopAck>;
   /**
    * Set the one matching node's value.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_INVALID_ARG} A malformed `window` id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    */
   setValue(options: DesktopAxSetValueOptions): Promise<DesktopAck>;
   /**
    * Select the one matching node.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_INVALID_ARG} A malformed `window` id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    */
   select(options: DesktopAxSel): Promise<DesktopAck>;
   /**
    * Expand the one matching node.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_INVALID_ARG} A malformed `window` id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    */
   expand(options: DesktopAxSel): Promise<DesktopAck>;
   /**
    * Collapse the one matching node.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_INVALID_ARG} A malformed `window` id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    */
   collapse(options: DesktopAxSel): Promise<DesktopAck>;
   /**
    * Scroll the one matching node into view.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_INVALID_ARG} A malformed `window` id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`, or no node matched; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this, or the node does not take this action.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    */
   scrollIntoView(options: DesktopAxSel): Promise<DesktopAck>;
   /**
    * The accessible element at a screen point.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} `at` is not `[x, y]`, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} No node at the point, or the point is outside `window`; a window that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    */
   hitTest(options: DesktopAtOptions & {
     /** Only within this window. */
@@ -5102,21 +5192,32 @@ export interface DesktopWait {
   /**
    * Wait for a window to show or hide.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} An unknown `state`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    * @throws {E_TIMEOUT} The condition did not hold within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
    */
   window(options: DesktopWaitWindowOptions): Promise<DesktopWindowInfo>;
   /**
    * Wait for an accessibility node state.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} An unknown `state`, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} No accessibility window for `window`; one that closed: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} Windows could not start UI Automation: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Accessibility.
+   * @throws {E_IO} The accessibility call failed.
    * @throws {E_TIMEOUT} The condition did not hold within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
    */
   ax(options: DesktopWaitAxOptions): Promise<DesktopAck>;
   /**
    * Wait for a pixel to take a colour.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} `at` is not `[x, y]`, or `color` is not `rrggbb`.
+   * @throws {E_NOT_FOUND} The point is off every display.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Screen Recording.
+   * @throws {E_IO} The screen could not be read.
    * @throws {E_TIMEOUT} The condition did not hold within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
    */
   pixel(options: DesktopWaitPixelOptions): Promise<DesktopPixel>;
@@ -5166,15 +5267,19 @@ export interface DesktopApp {
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
    * @throws {E_IO} The app did not start.
-   * @throws {E_TIMEOUT} The condition did not hold within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
+   * @throws {E_TIMEOUT} `waitWindow` did not appear within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
    */
   launch(options: DesktopAppLaunchOptions): Promise<DesktopLaunchResult>;
   /**
    * Quit an app. Destructive.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} Not exactly one of `match`, `pid` and `window`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_NOT_FOUND} No app, process or window matched, or Windows may not open the process; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_NOT_FOUND} No window or node matched.
-   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
+   * @throws {E_PERMISSION_DENIED} macOS may not signal the process.
+   * @throws {E_IO} The OS refused to end it.
    */
   quit(options: DesktopAppQuitOptions): Promise<DesktopAck>;
 }
@@ -5199,13 +5304,16 @@ export interface DesktopProcess {
    * Running processes.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_IO} The OS could not list processes.
    */
   list(options?: DesktopProcessListOptions): Promise<readonly DesktopProcessInfo[]>;
   /**
    * Terminate a process. Destructive.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_NOT_FOUND} No such process.
+   * @throws {E_NOT_FOUND} No such process, or Windows may not open it.
+   * @throws {E_PERMISSION_DENIED} macOS may not signal the process.
+   * @throws {E_IO} The OS refused to end it.
    */
   kill(options: DesktopProcessKillOptions): Promise<DesktopAck>;
 }
@@ -5227,7 +5335,6 @@ export interface DesktopDriver {
   /**
    * OS-permission grants; `{ request: true }` triggers the OS prompts.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
    */
   permissions(options?: {
     /** Ask the OS to prompt for what is missing. */
@@ -5237,34 +5344,43 @@ export interface DesktopDriver {
    * Every display.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_INVALID_STATE} macOS could not list its displays: `reason` `'desktopUnavailable'`.
    */
   displays(): Promise<readonly DesktopDisplay[]>;
   /**
    * Top-level windows, front to back.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    */
   windows(options?: DesktopWindowsOptions): Promise<readonly DesktopWindowInfo[]>;
   /**
    * Capture the whole screen, a display, a window, or a region.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} More than one of `display`, `window` and `region`, a `region` that is not a positive `[x, y, w, h]`, or a malformed `window` id.
+   * @throws {E_NOT_FOUND} No such display, or the window went away; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_INVALID_STATE} macOS has no display to capture: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
-   * @throws {E_INVALID_ARG} Options that contradict or are out of range.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Screen Recording.
+   * @throws {E_IO} The capture failed.
    */
   screenshot(options?: DesktopScreenshotOptions): Promise<DesktopCapture>;
   /**
    * Read one pixel's color.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} `at` is not `[x, y]`.
+   * @throws {E_NOT_FOUND} The point is off every display.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_PERMISSION_DENIED} macOS has not granted Screen Recording.
+   * @throws {E_IO} The screen could not be read.
    */
   pixel(options: DesktopAtOptions): Promise<DesktopPixel>;
   /**
    * One-shot window info + screenshot + ax tree.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_INVALID_ARG} A malformed `window` id.
+   * @throws {E_NOT_FOUND} No such window; one that closed: `reason` `'staleTarget'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_NOT_FOUND} No such window.
    */
   snapshot(options: DesktopSnapshotOptions): Promise<DesktopSnapshot>;
   /** Window management. */
