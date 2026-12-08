@@ -1,10 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { h, prepare, commit, dispatch, reset } from '../src/internal.js';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { render as renderPage } from '@lingxia/view/testing';
 import { decode } from './support/wire.mjs';
 
 const render = view => { const out = decode(prepare(view, { env: {} })); commit(); return out; };
 const byId = (nodes, id) => nodes.find(node => node.testId === id);
+const key = (name, start = 0, end = start) => JSON.stringify({ key: name, selection: [start, end] });
 
 test('keys sends its keys as the capture set and calls the handler of the key delivered', () => {
   reset();
@@ -15,9 +20,9 @@ test('keys sends its keys as the capture set and calls the handler of the key de
     h('input', { value: '', 'aria-label': 'Plain', 'data-testid': 'plain' })));
   const q = byId(nodes, 'q');
   assert.equal(q.props.keyMap, 'ArrowDown Enter Home');
-  dispatch(q.props.onKeyDown, 'Enter');
-  dispatch(q.props.onKeyDown, 'ArrowDown');
-  dispatch(q.props.onKeyDown, 'ArrowUp');
+  dispatch(q.props.onKeyDown, key('Enter'));
+  dispatch(q.props.onKeyDown, key('ArrowDown'));
+  dispatch(q.props.onKeyDown, key('ArrowUp'));
   assert.deepEqual(seen, ['enter', 'down'], 'a key the map does not list calls nothing');
   assert.equal(byId(nodes, 'plain').props.keyMap, undefined);
   assert.equal(byId(nodes, 'plain').props.onKeyDown, undefined);
@@ -33,15 +38,72 @@ test('keys takes only the supported keys mapped to functions; a disabled editor 
   assert.throws(page({ keys: {} }), /VIEW_INPUT: keys maps/);
   assert.throws(page({ keys() {} }), /VIEW_INPUT: keys maps/);
   const extended = byId(render(() => h('page', {}, h('input', { value: '', 'aria-label': 'A', 'data-testid': 'ext',
-    keys: { Backspace() { return false; }, Tab() {}, 'Shift+Tab'() {}, 'Mod+B'() {} } }))), 'ext');
+    keys: { Backspace() {}, Tab() {}, 'Shift+Tab'() {}, 'Mod+B'() {} } }))), 'ext');
   assert.equal(extended.props.keyMap, 'Backspace Tab Shift+Tab Mod+B');
   const chords = byId(render(() => h('page', {}, h('textarea', { value: '', 'aria-label': 'A', 'data-testid': 'chords',
     keys: { 'Mod+Shift+ArrowUp'() {}, 'Mod+Shift+ArrowDown'() {}, 'Alt+ArrowUp'() {}, 'Alt+ArrowDown'() {}, 'Mod+Shift+V'() {}, 'Mod+Shift+C'() {} } }))), 'chords');
   assert.equal(chords.props.keyMap, 'Mod+Shift+ArrowUp Mod+Shift+ArrowDown Alt+ArrowUp Alt+ArrowDown Mod+Shift+V Mod+Shift+C');
   // A chat composer: Enter sends, Shift+Enter breaks the line, Mod+Enter and a page's Mod+S bind as useKeyCommand's.
   const composer = byId(render(() => h('page', {}, h('textarea', { value: '', 'aria-label': 'A', 'data-testid': 'composer',
-    keys: { Enter() {}, 'Shift+Enter'() { return false; }, 'Mod+Enter'() {}, 'Mod+Shift+Enter'() {}, 'Mod+S'() {}, 'Mod+Shift+1'() {} } }))), 'composer');
+    keys: { Enter() {}, 'Shift+Enter'() {}, 'Mod+Enter'() {}, 'Mod+Shift+Enter'() {}, 'Mod+S'() {}, 'Mod+Shift+1'() {} } }))), 'composer');
   assert.equal(composer.props.keyMap, 'Enter Shift+Enter Mod+Enter Mod+Shift+Enter Mod+S Mod+Shift+1');
   const off = byId(render(() => h('page', {}, h('input', { value: '', disabled: true, 'aria-label': 'A', 'data-testid': 'a', keys: { Enter() {} } }))), 'a');
   assert.equal(off.props.keyMap, undefined);
 });
+
+test('a handler hears the key and its selection; the editor handles it unless the handler prevents it', () => {
+  reset();
+  const seen = [];
+  const nodes = render(() => h('page', {}, h('textarea', { value: 'abc', 'aria-label': 'A', 'data-testid': 'a',
+    keys: { Enter(event) { seen.push([event.key, event.selection.start, event.selection.end, event.timeStamp > 0]); event.preventDefault(); }, Backspace() {} } })));
+  const a = byId(nodes, 'a');
+  assert.equal(dispatch(a.props.onKeyDown, key('Enter', 1, 2)), 'prevented');
+  assert.deepEqual(seen, [['Enter', 1, 2, true]]);
+  assert.equal(dispatch(a.props.onKeyDown, key('Backspace')), true, 'not prevented: the editor deletes');
+});
+
+async function withPage(source, run) {
+  const root = await mkdtemp(join(tmpdir(), 'lingxia-view-keys-'));
+  try {
+    await writeFile(join(root, 'lxapp.json'), '{}');
+    await writeFile(join(root, 'page.tsx'), source);
+    await run(await renderPage(join(root, 'page.tsx')));
+  } finally { await rm(root, { recursive: true, force: true }); }
+}
+
+const textOf = node => node.children[0]?.text ?? node.text;
+const composer = `import { useLocal } from '@lingxia/view';
+export function render() {
+  const body = useLocal('hi'), line = useLocal('go'), sent = useLocal(''), take = useLocal(true);
+  const send = (what: string) => sent.set(sent.value + what + ';');
+  return <view>
+    <textarea data-testid="body" bind={body} aria-label="Body" keys={{
+      Enter: event => { if (take.value) { event.preventDefault(); send(body.value); } },
+      Backspace: event => { if (take.value) event.preventDefault(); },
+    }} />
+    <input data-testid="line" bind={line} aria-label="Line" onSubmit={() => send('submit')} keys={{ Enter: () => send('enter') }} />
+    <button data-testid="pass" onClick={() => take.set(false)}>Pass</button>
+    <text data-testid="sent">{sent.value}</text>
+  </view>;
+}
+`;
+
+test('Enter and Backspace both ways: prevented the editor does nothing; not prevented it breaks the line, submits or deletes', () => withPage(composer, screen => {
+  const body = () => screen.getByTestId('body');
+  assert.deepEqual(screen.key(body(), 'Enter'), { prevented: true });
+  assert.deepEqual(screen.key(body(), 'Backspace', { selection: { start: 2, end: 2 } }), { prevented: true });
+  assert.equal(body().props.inputValue, 'hi', 'prevented: no line break, nothing deleted');
+  assert.equal(textOf(screen.getByTestId('sent')), 'hi;');
+  screen.press(screen.getByTestId('pass'));
+  assert.deepEqual(screen.key(body(), 'Enter', { selection: { start: 1, end: 1 } }), { prevented: false });
+  assert.equal(body().props.inputValue, 'h\ni', 'not prevented: the line breaks at the caret');
+  screen.key(body(), 'Backspace', { selection: { start: 2, end: 2 } });
+  assert.equal(body().props.inputValue, 'hi', 'not prevented: the character before the caret goes');
+  assert.deepEqual(screen.key(screen.getByTestId('line'), 'Enter'), { prevented: false });
+  assert.equal(textOf(screen.getByTestId('sent')), 'hi;enter;submit;', 'a single-line editor submits after the handler');
+}));
+
+test('a keys handler that returns a boolean fails: it returns nothing and keeps the key with preventDefault', () => withPage(`import { useLocal } from '@lingxia/view';
+export function render() { const v = useLocal(''); return <input data-testid="f" aria-label="x" bind={v} keys={{ Enter: () => true as never }} />; }`, screen => {
+  assert.throws(() => screen.key(screen.getByTestId('f'), 'Enter'), /VIEW_HANDLER: keys of <input data-testid="f"> returned true; it returns nothing: call event\.preventDefault\(\) to keep the key from the editor/);
+}));

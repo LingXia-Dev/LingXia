@@ -161,7 +161,7 @@ export function TextInput(props: TextInputProps) {
               onSubmit={onSubmit && (({ value }) => onSubmit(value))}
               onFocus={onFocus}
               onBlur={onBlur}
-              keys={onCancel && { Escape: onCancel }}
+              keys={onCancel && { Escape: event => { event.preventDefault(); onCancel(); } }}
               className={inputClass}
             />
           ) : (
@@ -189,7 +189,7 @@ export function TextInput(props: TextInputProps) {
               onSubmit={onSubmit && (({ value }) => onSubmit(value))}
               onFocus={onFocus}
               onBlur={onBlur}
-              keys={onCancel && { Escape: onCancel }}
+              keys={onCancel && { Escape: event => { event.preventDefault(); onCancel(); } }}
               className={inputClass}
             />
           )}

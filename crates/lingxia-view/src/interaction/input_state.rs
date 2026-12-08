@@ -781,6 +781,10 @@ impl Inputs {
             moved_to: None,
         }
     }
+    /// Editor `id`'s selection as UTF-16 offsets, start first.
+    pub(crate) fn selection(&self, id: &str) -> Option<[u32; 2]> {
+        Some(ordered(self.entries.get(id)?.editor.snapshot().selection))
+    }
     /// What a paste into editor `id` needs: its `onPaste` handle, whether it keeps line
     /// breaks, whether it is secure, and the UTF-16 range the paste replaces.
     pub(crate) fn paste_target(&self, id: &str) -> Option<(Option<u64>, bool, bool, [u32; 2])> {

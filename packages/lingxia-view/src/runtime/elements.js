@@ -1052,7 +1052,8 @@ function resolveElement(tag, original, children, identity, depth, parent) {
           throw Error(`VIEW_INPUT: keys maps ${[...editingKeys].join(', ')}, Mod+Shift+<A-Z> or a useKeyCommand chord to functions`);
         if (!disabled) {
           wire('keyMap', keys.join(' '));
-          on('onKeyDown', key => (Object.hasOwn(map, key) ? map[key]() !== false : false), 'key');
+          // Named `keys` in failures: the page wrote no onKeyDown.
+          result.handlers.push(['onKeyDown', handle(), callbackOf(event => { if (Object.hasOwn(map, event.key)) return map[event.key](event); }, 'key', false, undefined, ['keys', tag, props.testId])]);
         }
       }
       if (props.onSelectionChange !== undefined) {

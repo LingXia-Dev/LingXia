@@ -43,7 +43,7 @@ fn the_option_an_editors_keys_point_at_is_spoken_as_it_changes() {
     let host = shown(
         &platform,
         &worker,
-        "function render(){const at=useLocal(-1);const names=['Apple','Banana','Cherry'];return h('page',{},h('input',{'data-testid':'q',value:'',role:'combobox','aria-expanded':true,'aria-controls':'list','aria-autocomplete':'list','aria-label':'Fruit','aria-activedescendant':at.value<0?undefined:'opt-'+at.value,keys:{ArrowDown(){at.set(Math.min(2,at.value+1))},ArrowUp(){at.set(Math.max(0,at.value-1))}}}),h('view',{id:'list',role:'listbox','aria-label':'Fruits'},...names.map((name,i)=>h('button',{key:name,id:'opt-'+i,role:'option','aria-selected':i===at.value,onClick(){}},name))))}",
+        "function render(){const at=useLocal(-1);const names=['Apple','Banana','Cherry'];return h('page',{},h('input',{'data-testid':'q',value:'',role:'combobox','aria-expanded':true,'aria-controls':'list','aria-autocomplete':'list','aria-label':'Fruit','aria-activedescendant':at.value<0?undefined:'opt-'+at.value,keys:{ArrowDown(e){e.preventDefault();at.set(Math.min(2,at.value+1))},ArrowUp(e){e.preventDefault();at.set(Math.max(0,at.value-1))}}}),h('view',{id:'list',role:'listbox','aria-label':'Fruits'},...names.map((name,i)=>h('button',{key:name,id:'opt-'+i,role:'option','aria-selected':i===at.value,onClick(){}},name))))}",
     );
     assert!(announced(&host).is_empty(), "nothing is active yet");
     for key in ["ArrowDown", "ArrowDown", "ArrowUp"] {
@@ -64,7 +64,7 @@ fn a_spinbutton_editor_reports_its_value_and_steps_through_its_key_map() {
     let host = shown(
         &platform,
         &worker,
-        "function render(){const n=useLocal(5);return h('page',{},h('input',{'data-testid':'w',type:'number',inputMode:'decimal',value:String(n.value),role:'spinbutton','aria-label':'Weight','aria-valuenow':n.value,'aria-valuemin':0,'aria-valuemax':10,'aria-valuetext':n.value+' kg',keys:{ArrowUp(){n.set(Math.min(10,n.value+1))},ArrowDown(){n.set(Math.max(0,n.value-1))}}}),h('text',{'data-testid':'n'},String(n.value)))}",
+        "function render(){const n=useLocal(5);return h('page',{},h('input',{'data-testid':'w',type:'number',inputMode:'decimal',value:String(n.value),role:'spinbutton','aria-label':'Weight','aria-valuenow':n.value,'aria-valuemin':0,'aria-valuemax':10,'aria-valuetext':n.value+' kg',keys:{ArrowUp(e){e.preventDefault();n.set(Math.min(10,n.value+1))},ArrowDown(e){e.preventDefault();n.set(Math.max(0,n.value-1))}}}),h('text',{'data-testid':'n'},String(n.value)))}",
     );
     let text = |host: &ViewHost<Fake>| {
         host.automation_request(&serde_json::json!({"op": "query", "css": "[data-testid=\"n\"]"}))

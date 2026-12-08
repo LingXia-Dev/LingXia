@@ -332,7 +332,30 @@ function screen(host, view, resolved) {
     image: (node, outcome, code = 'IMAGE_NETWORK') =>
       outcome === 'error' ? json(node, 'onError', { code, message: `${code} in a test` }) : fire(node, 'onLoad'),
     snap: (node, index) => fire(node, 'onSnapChange', String(index)),
-    key: (node, key) => fire(node, 'onKeyDown', key),
+    /** A key the editor's `keys` lists: unless its handler prevents it, Backspace deletes, Enter submits or breaks the line and Shift+Enter breaks it, as the host does. */
+    key(node, key, { selection } = {}) {
+      const value = node.props[wired(node, 'value')] ?? '';
+      const [start, end] = selection ? [selection.start, selection.end] : [value.length, value.length];
+      const handle = node.props[wired(node, 'onKeyDown')];
+      if (handle === undefined || handle === 0) throw Error(`${label(node)} has no keys`);
+      const outcome = dispatch(host, handle, JSON.stringify({ key, selection: [start, end] }), clock);
+      if (!outcome) throw Error(`${label(node)} refused key ${JSON.stringify(key)}`);
+      handlerFailed();
+      bridge?.pump();
+      refresh();
+      const prevented = outcome === 'prevented';
+      if (prevented) return { prevented };
+      const target = again(node) ?? node;
+      const edit = text => { if (target.props[wired(target, 'onInput')]) fire(target, 'onInput', text); };
+      const multiline = target.tag === 'textarea';
+      if (key === 'Backspace') {
+        // A caret deletes the whole character before it, as the editor does.
+        const from = start < end ? start : Math.max(0, start - (start > 1 && /[\uDC00-\uDFFF]/.test(value[start - 1]) ? 2 : 1));
+        if (from < end) edit(value.slice(0, from) + value.slice(end));
+      } else if ((key === 'Enter' && multiline && target.props.submitOnEnter !== 1) || (key === 'Shift+Enter' && multiline)) edit(`${value.slice(0, start)}\n${value.slice(end)}`);
+      else if ((key === 'Enter' || key === 'Shift+Enter') && target.props[wired(target, 'onSubmit')]) fire(target, 'onSubmit', value);
+      return { prevented };
+    },
     selectText: (node, start, end = start, lines) => json(node, 'onSelectionChange', { start, end, caret: null, rects: [], ...(lines ? { line: lines.line, lineCount: lines.lineCount } : {}) }),
     // An editor's focus always shows; a control's shows when a key moved it.
     focus: (node, { visible, relatedId } = {}) => fire(node, 'onFocus', editorTags.has(node.tag) || visible === true, relatedId),

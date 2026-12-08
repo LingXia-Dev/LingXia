@@ -75,8 +75,8 @@ export interface Screen {
   image(node: WireNode, outcome: "load" | "error", code?: "IMAGE_SOURCE" | "IMAGE_NOT_FOUND" | "IMAGE_NETWORK" | "IMAGE_TOO_LARGE" | "IMAGE_FORMAT" | "IMAGE_DECODE"): void;
   /** A snapping `<scroll>` coming to rest on snap point `index`. */
   snap(node: WireNode, index: number): void;
-  /** A key the editor's `keys` map lists, as the host delivers it. */
-  key(node: WireNode, key: string): void;
+  /** A key the editor's `keys` lists, at `selection` (default: the end); unless its handler calls `preventDefault()`, Backspace deletes, Enter submits or breaks the line and Shift+Enter breaks it, as `onChange` and `onSubmit`. */
+  key(node: WireNode, key: string, at?: { selection?: { start: number; end: number } }): { prevented: boolean };
   /** The person moves the caret to `start`, or selects `start..end`, in an editor: its `onSelectionChange`, with the caret's laid-out `line` of `lineCount` when given. */
   selectText(node: WireNode, start: number, end?: number, lines?: { line: number; lineCount: number }): void;
   /** A paste into an editor: `onPaste` hears it first, then, unless it called `preventDefault()`, the plain text goes in at `selection` (default: the end) as `onChange`. */

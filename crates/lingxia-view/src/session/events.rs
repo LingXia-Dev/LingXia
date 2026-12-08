@@ -521,8 +521,8 @@ impl ViewSession {
         Ok(ran)
     }
 
-    /// A key the editor `identity` lists in `keys`, through its current callback.
-    /// When the handler returns `false`, the key passes through to default editor handling.
+    /// A key the editor `identity` lists in `keys`, through its current callback, with the
+    /// selection it arrived at. Unless the handler prevents it, the editor then edits with it.
     pub fn editor_key(
         &mut self,
         generation: lifecycle::CommitTicket,
@@ -535,53 +535,78 @@ impl ViewSession {
             .as_ref()
             .and_then(|retained| retained.nodes.iter().find(|node| node.identity == identity))
             .map(|node| node.key_map.as_ref().map(|(handle, _)| *handle));
-        let taken = match current {
-            Some(Some(handle)) => self.text_event(self.generation, handle, key)?,
-            Some(None) => return Ok(false),
-            None => self.text_event(generation, handle, key)?,
+        let handle = match current {
+            Some(Some(handle)) => handle,
+            None if self.presented_commit(generation) && handle != 0 => handle,
+            _ => return Ok(false),
         };
-        if taken || self.inputs.focused() != Some(identity) {
-            return Ok(taken);
+        let [start, end] = self.inputs.selection(identity).unwrap_or([0, 0]);
+        let payload = serde_json::json!({ "key": key, "selection": [start, end] }).to_string();
+        let encoded = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
+        let time = self.event_time();
+        self.send_loudness()?;
+        let outcome: i32 = self.execute(|| {
+            self.context
+                .eval(Source::from_bytes(
+                    format!(
+                        "(r => r === 'prevented' ? 2 : r ? 1 : 0)(__lingxiaDispatch({handle},{encoded},{time}))"
+                    )
+                    .as_bytes(),
+                ))
+                .map_err(|e| crate::engine::js_error(&self.context, e))
+        })?;
+        self.take_handler_failure()?;
+        if outcome != 1 || self.inputs.focused() != Some(identity) {
+            return Ok(outcome != 0);
         }
-        // Handler returned `false`: let default editing handle Backspace / Enter.
         let reply = self.inputs.reply(identity, false);
         let token = reply.token;
+        let (multiline, submit_on_enter) = self
+            .retained
+            .as_ref()
+            .and_then(|r| r.nodes.iter().find(|n| n.identity == identity))
+            .map_or((false, false), |n| {
+                (
+                    n.tag == "textarea",
+                    n.input.as_ref().is_some_and(|input| input.submit_on_enter),
+                )
+            });
+        use crate::text::input::Edit;
+        let line_break = [Edit::Replace {
+            text: "\n".into(),
+            cursor: 1,
+            composing: false,
+        }];
         match key {
-            "Backspace" => {
-                let edit = if reply.state.selection[0] != reply.state.selection[1] {
-                    crate::text::input::Edit::Replace {
+            "Backspace" if reply.state.selection[0] != reply.state.selection[1] => self
+                .edit_input(
+                    token,
+                    identity,
+                    &[Edit::Replace {
                         text: String::new(),
                         cursor: 1,
                         composing: false,
-                    }
-                } else {
-                    crate::text::input::Edit::DeleteSurrounding {
-                        before: 1,
-                        after: 0,
-                        unit: crate::text::input::OffsetUnit::CodePoint,
-                    }
-                };
-                Ok(self.edit_input(token, identity, &[edit], false)?.is_some())
+                    }],
+                    false,
+                )?,
+            "Backspace" => self.edit_input(
+                token,
+                identity,
+                &[Edit::DeleteSurrounding {
+                    before: 1,
+                    after: 0,
+                    unit: crate::text::input::OffsetUnit::CodePoint,
+                }],
+                false,
+            )?,
+            "Enter" if multiline && !submit_on_enter => {
+                self.edit_input(token, identity, &line_break, false)?
             }
-            "Enter" => {
-                let multiline = self
-                    .retained
-                    .as_ref()
-                    .and_then(|r| r.nodes.iter().find(|n| n.identity == identity))
-                    .is_some_and(|n| n.tag == "textarea");
-                if multiline {
-                    let edits = [crate::text::input::Edit::Replace {
-                        text: "\n".into(),
-                        cursor: 1,
-                        composing: false,
-                    }];
-                    Ok(self.edit_input(token, identity, &edits, false)?.is_some())
-                } else {
-                    Ok(self.edit_input(token, identity, &[], true)?.is_some())
-                }
-            }
-            _ => Ok(false),
-        }
+            "Shift+Enter" if multiline => self.edit_input(token, identity, &line_break, false)?,
+            "Enter" | "Shift+Enter" => self.edit_input(token, identity, &[], true)?,
+            _ => None,
+        };
+        Ok(true)
     }
 
     /// A grid's `onPageTurn` for `identity`, through its current callback.

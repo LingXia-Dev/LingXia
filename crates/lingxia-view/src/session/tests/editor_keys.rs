@@ -2,7 +2,7 @@
 use super::*;
 use crate::interaction::view::Key;
 
-const PAGE: &str = "function render(){const q=useLocal(''),open=useLocal(true),log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');return h('page',{},h('input',{'data-testid':'q',bind:q,'aria-label':'Search',onSubmit:say('submit'),keys:{ArrowDown:say('down'),Enter:say('enter'),PageDown:say('page')}}),h('input',{'data-testid':'plain',value:'','aria-label':'Plain'}),h('popover',{id:'list',mode:'auto',open:open.value,onOpenChange(next){open.set(next)},'data-testid':'list'},h('text',{},'List')),h('text',{'data-testid':'log'},log.value||'-'))}";
+const PAGE: &str = "function render(){const q=useLocal(''),open=useLocal(true),log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');const take=s=>e=>{e.preventDefault();say(s)()};return h('page',{},h('input',{'data-testid':'q',bind:q,'aria-label':'Search',onSubmit:say('submit'),keys:{ArrowDown:take('down'),Enter:take('enter'),PageDown:take('page')}}),h('input',{'data-testid':'plain',value:'','aria-label':'Plain'}),h('popover',{id:'list',mode:'auto',open:open.value,onOpenChange(next){open.set(next)},'data-testid':'list'},h('text',{},'List')),h('text',{'data-testid':'log'},log.value||'-'))}";
 
 struct Bench {
     platform: Platform,
@@ -174,7 +174,7 @@ fn a_listed_key_pressed_straight_after_typing_reaches_the_page() {
 }
 
 /// A typeahead as pages write it: a controlled value, a list that follows the text.
-const TYPEAHEAD: &str = "function render(){const q=useLocal(''),open=useLocal(false),active=useLocal(0),log=useLocal('');const all=['Apple','Banana'];const matches=all.filter(n=>n.toLowerCase().startsWith(q.value.toLowerCase()));const shown=open.value&&matches.length>0;return h('page',{},h('view',{id:'field'},h('input',{'data-testid':'q',value:q.value,'aria-label':'Fruit',role:'combobox','aria-expanded':shown,'aria-activedescendant':shown?'opt-'+active.value:undefined,onChange(text){q.set(text);open.set(true);active.set(0)},onFocus(){open.set(true)},onBlur(){open.set(false)},keys:{ArrowDown(){active.set(active.value+1)},Enter(){log.set(log.value+'took '+matches[active.value]+' ');open.set(false)}}})),h('popover',{id:'list',mode:'manual',anchor:'field',open:shown,'data-testid':'list'},matches.map((n,i)=>h('button',{key:n,id:'opt-'+i,role:'option',onClick(){}},n))),h('text',{'data-testid':'log'},log.value||'-'))}";
+const TYPEAHEAD: &str = "function render(){const q=useLocal(''),open=useLocal(false),active=useLocal(0),log=useLocal('');const all=['Apple','Banana'];const matches=all.filter(n=>n.toLowerCase().startsWith(q.value.toLowerCase()));const shown=open.value&&matches.length>0;return h('page',{},h('view',{id:'field'},h('input',{'data-testid':'q',value:q.value,'aria-label':'Fruit',role:'combobox','aria-expanded':shown,'aria-activedescendant':shown?'opt-'+active.value:undefined,onChange(text){q.set(text);open.set(true);active.set(0)},onFocus(){open.set(true)},onBlur(){open.set(false)},keys:{ArrowDown(e){e.preventDefault();active.set(active.value+1)},Enter(e){e.preventDefault();log.set(log.value+'took '+matches[active.value]+' ');open.set(false)}}})),h('popover',{id:'list',mode:'manual',anchor:'field',open:shown,'data-testid':'list'},matches.map((n,i)=>h('button',{key:n,id:'opt-'+i,role:'option',onClick(){}},n))),h('text',{'data-testid':'log'},log.value||'-'))}";
 
 #[test]
 fn a_typeahead_takes_enter_once_the_typed_text_is_on_screen() {
@@ -192,7 +192,7 @@ fn a_typeahead_takes_enter_once_the_typed_text_is_on_screen() {
 }
 
 /// An editor listing the keys 9.1 adds, beside page key commands.
-const COMMANDS: &str = "function render(){const log=useLocal(''),covered=useLocal(false);const say=s=>()=>log.set(log.value+s+' ');useKeyCommand('Mod+K',say('page-k'));useKeyCommand('Mod+B',say('page-b'));useKeyCommand('Mod+Shift+P',say('page-p'));return h('page',{},h('input',{'data-testid':'q',value:'','aria-label':'Tags',keys:{Backspace:say('back'),Tab:say('tab'),'Shift+Tab':say('backtab'),'Mod+B':say('bold'),'Mod+/':say('slash')}}),h('input',{'data-testid':'plain',value:'x','aria-label':'Plain'}),h('text',{'data-testid':'log'},log.value||'-'))}";
+const COMMANDS: &str = "function render(){const log=useLocal(''),covered=useLocal(false);const say=s=>()=>log.set(log.value+s+' ');const take=s=>e=>{e.preventDefault();say(s)()};useKeyCommand('Mod+K',say('page-k'));useKeyCommand('Mod+B',say('page-b'));useKeyCommand('Mod+Shift+P',say('page-p'));return h('page',{},h('input',{'data-testid':'q',value:'','aria-label':'Tags',keys:{Backspace:take('back'),Tab:take('tab'),'Shift+Tab':take('backtab'),'Mod+B':take('bold'),'Mod+/':take('slash')}}),h('input',{'data-testid':'plain',value:'x','aria-label':'Plain'}),h('text',{'data-testid':'log'},log.value||'-'))}";
 
 #[test]
 fn platform_codes_carry_backspace_tab_and_mod_chords_to_an_editors_keys() {
@@ -264,7 +264,7 @@ fn automation_presses_a_page_key_command() {
 fn backspace_reaches_the_page_only_at_the_start_and_a_held_chord_runs_once() {
     let bench = Bench::with(
         "test-editor-keys-backspace-start",
-        "function render(){const q=useLocal(''),log=useLocal('');useKeyCommand('Mod+K',()=>log.set(log.value+'k '));return h('page',{},h('input',{'data-testid':'q',bind:q,'aria-label':'Tags',keys:{Backspace(){log.set(log.value+'back ')}}}),h('text',{'data-testid':'log'},log.value||'-'))}",
+        "function render(){const q=useLocal(''),log=useLocal('');useKeyCommand('Mod+K',()=>log.set(log.value+'k '));return h('page',{},h('input',{'data-testid':'q',bind:q,'aria-label':'Tags',keys:{Backspace(e){e.preventDefault();log.set(log.value+'back ')}}}),h('text',{'data-testid':'log'},log.value||'-'))}",
     );
     let page_key = |repeat: bool| {
         let taken = bench.host.key(Key::Mod('K'), false, repeat);
@@ -290,7 +290,7 @@ fn backspace_reaches_the_page_only_at_the_start_and_a_held_chord_runs_once() {
 }
 
 /// An editor listing arrow and `Mod+Shift` chords, beside page commands for the same kinds.
-const CHORDS: &str = "function render(){const log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');useKeyCommand('Mod+Shift+ArrowDown',say('page-down'));useKeyCommand('Alt+ArrowUp',say('page-alt'));useKeyCommand('Mod+Shift+V',say('page-plain'));useKeyCommand('Mod+Shift+C',say('page-copy'));return h('page',{},h('textarea',{'data-testid':'q',value:'','aria-label':'Body',keys:{'Mod+Shift+ArrowUp':say('up'),'Alt+ArrowDown':say('alt-down'),'Mod+Shift+V':say('plain'),'Mod+Shift+Z':say('redo')}}),h('text',{'data-testid':'log'},log.value||'-'))}";
+const CHORDS: &str = "function render(){const log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');const take=s=>e=>{e.preventDefault();say(s)()};useKeyCommand('Mod+Shift+ArrowDown',say('page-down'));useKeyCommand('Alt+ArrowUp',say('page-alt'));useKeyCommand('Mod+Shift+V',say('page-plain'));useKeyCommand('Mod+Shift+C',say('page-copy'));return h('page',{},h('textarea',{'data-testid':'q',value:'','aria-label':'Body',keys:{'Mod+Shift+ArrowUp':take('up'),'Alt+ArrowDown':take('alt-down'),'Mod+Shift+V':take('plain'),'Mod+Shift+Z':take('redo')}}),h('text',{'data-testid':'log'},log.value||'-'))}";
 
 #[test]
 fn arrow_and_mod_shift_chords_reach_an_editors_keys_then_the_page_commands() {
@@ -372,8 +372,8 @@ fn automation_presses_arrow_and_mod_shift_chords_into_an_editor_and_the_page() {
     assert_eq!(bench.text("log"), "up page-copy alt-down page-down ");
 }
 
-/// A chat composer: Enter sends, Shift+Enter is the editor's, and its `keys` list a page chord.
-const COMPOSER: &str = "function render(){const log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');useKeyCommand('Mod+Enter',say('page-send'));useKeyCommand('Mod+Shift+Enter',say('page-all'));return h('page',{},h('textarea',{'data-testid':'q',value:'','aria-label':'Message',keys:{Enter:say('send'),'Shift+Enter':say('break'),'Mod+S':say('save')}}),h('text',{'data-testid':'log'},log.value||'-'))}";
+/// A chat composer: Enter sends, Shift+Enter breaks the line after the page hears it, and its `keys` list a page chord.
+const COMPOSER: &str = "function render(){const log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');const take=s=>e=>{e.preventDefault();say(s)()};useKeyCommand('Mod+Enter',say('page-send'));useKeyCommand('Mod+Shift+Enter',say('page-all'));return h('page',{},h('textarea',{'data-testid':'q',value:'','aria-label':'Message',keys:{Enter:take('send'),'Shift+Enter':say('break'),'Mod+S':take('save')}}),h('text',{'data-testid':'log'},log.value||'-'))}";
 
 #[test]
 fn enter_chords_and_any_command_chord_reach_an_editors_keys_then_the_page() {
@@ -444,5 +444,41 @@ fn an_editors_repeat_flag_runs_quick_presses_and_swallows_a_held_chord() {
         bench.text("log"),
         "page-down page-down ",
         "two presses run twice even within 150 ms; the repeats run nothing"
+    );
+}
+
+/// Two textareas and a field whose `keys` hear Backspace and Enter: `take` prevents them, the others do not.
+const DEFAULTS: &str = "function render(){const a=useLocal(''),b=useLocal(''),c=useLocal(''),log=useLocal('');const say=s=>log.set(log.value+s+' ');const keys=take=>({Backspace(e){say('back@'+e.selection.start+'-'+e.selection.end);if(take)e.preventDefault()},Enter(e){say('enter');if(take)e.preventDefault()}});return h('page',{},h('textarea',{'data-testid':'take',bind:a,'aria-label':'Take',keys:keys(true)}),h('textarea',{'data-testid':'pass',bind:b,'aria-label':'Pass',keys:keys(false)}),h('input',{'data-testid':'line',bind:c,'aria-label':'Line',onSubmit(){say('submit')},keys:keys(false)}),h('text',{'data-testid':'log'},log.value||'-'),h('text',{'data-testid':'values'},JSON.stringify([a.value,b.value,c.value])))}";
+
+#[test]
+fn backspace_and_enter_edit_after_the_page_hears_them_unless_it_prevents_them() {
+    let bench = Bench::with("test-editor-keys-defaults", DEFAULTS);
+    let press = |key: &str| {
+        bench
+            .host
+            .automation_request(
+                &serde_json::json!({"op":"act","css":"","action":{"kind":"press","key":key}}),
+            )
+            .unwrap();
+        bench.settle();
+    };
+    for id in ["take", "pass", "line"] {
+        let (identity, token) = bench.focus(id);
+        bench.ask(
+            serde_json::json!({"op":"edit","identity":identity,"token":token,"submit":false,
+            "edits":[{"op":"replace","text":"ab","cursor":1,"composing":false}]}),
+        );
+        bench.settle();
+        press("Backspace");
+        press("Enter");
+    }
+    assert_eq!(
+        bench.text("values"),
+        r#"["ab","a\n","a"]"#,
+        "prevented: untouched; not prevented: deleted, then a line break or a submit"
+    );
+    assert_eq!(
+        bench.text("log"),
+        "back@2-2 enter back@2-2 enter back@2-2 enter submit "
     );
 }

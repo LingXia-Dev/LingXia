@@ -423,12 +423,13 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
                     cb.onBlurBlock();
                   }}
                   keys={{
-                    Enter: () => {
+                    Enter: event => {
                       // An empty item comes out a level: a nested one to its parent's list, a top one ends the list there.
                       if (itemDraft.value.trim() === '' && !item.blocks?.length) {
                         if (row.up) outdent(row);
                         else leaveList(row, '', 0);
-                        return true;
+                        event.preventDefault();
+                        return;
                       }
                       const newId = newBlockId('li');
                       const next = editList(withText(item.id, itemDraft.value), list.id, l => {
@@ -438,13 +439,16 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
                       });
                       reshape(next, null);
                       openItem(newId, '');
-                      return true;
+                      event.preventDefault();
                     },
                     // Only at the start of the item, with nothing selected.
-                    Backspace: () => {
-                      if (itemDraft.value.trim() === '' || idx === 0) return liftOut(row);
+                    Backspace: event => {
+                      if (itemDraft.value.trim() === '' || idx === 0) {
+                        if (liftOut(row)) event.preventDefault();
+                        return;
+                      }
                       const prev = list.items[idx - 1];
-                      if (prev.blocks?.length) return false;
+                      if (prev.blocks?.length) return;
                       const typed = withText(item.id, itemDraft.value);
                       let joined: ListItem | undefined;
                       const next = editList(typed, list.id, l => {
@@ -456,37 +460,37 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
                       const text = inlinesToShorthand(joined!.runs, cb.format);
                       const at = joinOffset(inlinesToShorthand(prev.runs, cb.format), text);
                       openItem(prev.id, text, { start: at, end: at });
-                      return true;
+                      event.preventDefault();
                     },
-                    Tab: () => {
+                    Tab: event => {
                       // The first item of a list has no item above to go under; the key stays here either way.
-                      if (idx === 0) return true;
+                      if (idx === 0) { event.preventDefault(); return; }
                       const at = caretIn(item.id);
                       reshape(indentItem(withText(item.id, itemDraft.value), list.id, idx), '@jinshu.note.listIndent');
                       openItem(item.id, itemDraft.value, at);
-                      return true;
+                      event.preventDefault();
                     },
-                    'Shift+Tab': () => {
+                    'Shift+Tab': event => {
                       if (row.up) outdent(row);
-                      return true;
+                      event.preventDefault();
                     },
-                    ArrowUp: () => {
-                      if (rowIdx === 0 || !leavesField(caret.current?.id === item.id ? caret.current : null, true)) return false;
+                    ArrowUp: event => {
+                      if (rowIdx === 0 || !leavesField(caret.current?.id === item.id ? caret.current : null, true)) return;
                       commitItem(item.id, itemDraft.value);
                       focusRow(rows[rowIdx - 1]);
-                      return true;
+                      event.preventDefault();
                     },
-                    ArrowDown: () => {
-                      if (rowIdx >= rows.length - 1 || !leavesField(caret.current?.id === item.id ? caret.current : null, false)) return false;
+                    ArrowDown: event => {
+                      if (rowIdx >= rows.length - 1 || !leavesField(caret.current?.id === item.id ? caret.current : null, false)) return;
                       commitItem(item.id, itemDraft.value);
                       focusRow(rows[rowIdx + 1]);
-                      return true;
+                      event.preventDefault();
                     },
-                    Escape: () => {
+                    Escape: event => {
                       commitItem(item.id, itemDraft.value);
                       activeItemId.set(null);
                       cb.onBlurBlock();
-                      return true;
+                      event.preventDefault();
                     },
                   }}
                   className={cx(b.list.input, r.paragraph.base)}
@@ -662,7 +666,7 @@ export function CalloutBlockEditor({ block, cb }: { readonly block: CalloutBlock
         maxRows={18}
         placeholder={jinshuText('@jinshu.editor.block.calloutBodyPlaceholder')}
         onChange={v => { bodyDraft.set(v); cb.onTyping?.(); }}
-        keys={{ Escape: () => { commit(); return true; } }}
+        keys={{ Escape: event => { event.preventDefault(); commit(); } }}
         className={cx(b.callout.body, r.paragraph.base)}
       />
       <view className={b.callout.footer}>
@@ -728,9 +732,9 @@ export function QuoteBlockEditor({ block, cb }: { readonly block: QuoteBlock; re
         onChange={v => { draft.set(v); cb.onTyping?.(); }}
         onBlur={commit}
         keys={{
-          Escape: () => { commit(); return true; },
+          Escape: event => { event.preventDefault(); commit(); },
           // At the start of the quote, it turns back into text: a paragraph for each it held, the caret in the first.
-          Backspace: () => {
+          Backspace: event => {
             // The first keeps the quote's id, as a replace gives it.
             const blocks = rebuildContainerBody(block.blocks, draft.value, cb.format).map((child, i) => (i === 0 ? { ...child, id: block.id } : child));
             editing.set(false);
@@ -738,7 +742,7 @@ export function QuoteBlockEditor({ block, cb }: { readonly block: QuoteBlock; re
             const first = blocks[0];
             if (first?.type === 'paragraph') cb.onEditParagraph?.(first.id, inlinesToShorthand(first.runs, cb.format), 0);
             else cb.onBlurBlock();
-            return true;
+            event.preventDefault();
           },
         }}
         className={cx(b.quote.body, r.paragraph.base, b.quote.bodyText)}
@@ -911,7 +915,7 @@ export function CodeBlockEditor({ block, cb }: { readonly block: CodeBlock; read
             rows={3}
             maxRows={24}
             onChange={v => { codeDraft.set(v); cb.onTyping?.(); }}
-            keys={{ Escape: () => { commit(); return true; } }}
+            keys={{ Escape: event => { event.preventDefault(); commit(); } }}
             className={b.code.input}
           />
         </view>
@@ -1184,7 +1188,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
               if (activePos.value?.row === row && activePos.value?.col === col) activePos.set(null);
             }}
             keys={{
-              Enter: () => {
+              Enter: event => {
                 commitCell(row, col, cellDraft.value);
                 if (row + 1 < nRows) focusCell(row + 1, col);
                 else {
@@ -1193,32 +1197,32 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
                   activePos.set({ row: nRows, col });
                   cellDraft.set('');
                 }
-                return true;
+                event.preventDefault();
               },
-              ArrowUp: () => {
-                if (row === firstRow || !leavesField(cellLine(row, col), true)) return false;
+              ArrowUp: event => {
+                if (row === firstRow || !leavesField(cellLine(row, col), true)) return;
                 commitCell(row, col, cellDraft.value);
                 focusCell(row - 1, col);
-                return true;
+                event.preventDefault();
               },
-              ArrowDown: () => {
-                if (row + 1 >= nRows || !leavesField(cellLine(row, col), false)) return false;
+              ArrowDown: event => {
+                if (row + 1 >= nRows || !leavesField(cellLine(row, col), false)) return;
                 commitCell(row, col, cellDraft.value);
                 focusCell(row + 1, col);
-                return true;
+                event.preventDefault();
               },
-              Tab: () => {
+              Tab: event => {
                 stepCell(row, col, 1);
-                return true;
+                event.preventDefault();
               },
-              'Shift+Tab': () => {
+              'Shift+Tab': event => {
                 stepCell(row, col, -1);
-                return true;
+                event.preventDefault();
               },
-              Escape: () => {
+              Escape: event => {
                 commitCell(row, col, cellDraft.value);
                 activePos.set(null);
-                return true;
+                event.preventDefault();
               },
             }}
             className={isHeader ? b.table.input.header : b.table.input.text}
@@ -1425,13 +1429,13 @@ export function ColumnsBlockEditor({
                 closeChild();
               }}
               keys={{
-                Enter: () => {
+                Enter: event => {
                   splitChild(child);
-                  return true;
+                  event.preventDefault();
                 },
-                Escape: () => {
+                Escape: event => {
                   closeChild();
-                  return true;
+                  event.preventDefault();
                 },
               }}
               className={child.type === 'heading' ? cx(b.columns.input, r.heading.base, r.heading.level[child.level]) : cx(b.columns.input, r.paragraph.base)}
@@ -1594,7 +1598,7 @@ export function MathBlockEditor({ block, cb, preview }: { readonly block: MathBl
           maxRows={6}
           onChange={v => { draft.set(v); cb.onTyping?.(); }}
           onBlur={save}
-          keys={{ Escape: () => { commit(); return true; } }}
+          keys={{ Escape: event => { event.preventDefault(); commit(); } }}
           className={m.field}
         />
         <view className={m.footer}>

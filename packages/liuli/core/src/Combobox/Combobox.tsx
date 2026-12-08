@@ -1,4 +1,4 @@
-import { cx, reveal, useElement, useEnv, useId, useLocal, useRef, type Child, type Local, type ElementHandle } from '@lingxia/view';
+import { cx, reveal, useElement, useEnv, useId, useLocal, useRef, type Child, type Local, type ElementHandle, type EditorKeys } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps, type FieldSize } from '../Field/Field';
@@ -252,20 +252,21 @@ function ComboboxTypeahead({
   const first = () => step(-1, 1);
   const last = () => step(shown.length, -1);
   const isShowing = open.value && !disabled;
-  const keys = {
-    ArrowDown: () => {
+  const keys: EditorKeys = {
+    ArrowDown: event => {
+      event.preventDefault();
       if (isShowing) return show(step(active.value, 1));
       const at = shown.findIndex(option => option.value === current && !option.disabled);
       show(at >= 0 ? at : first());
     },
-    ArrowUp: () => show(isShowing && active.value >= 0 ? step(active.value, -1) : last()),
+    ArrowUp: event => { event.preventDefault(); show(isShowing && active.value >= 0 ? step(active.value, -1) : last()); },
     // Listed only while the list is open: closed, they belong to the text.
     ...(isShowing ? {
-      Home: () => show(first()),
-      End: () => show(last()),
+      Home: event => { event.preventDefault(); show(first()); },
+      End: event => { event.preventDefault(); show(last()); },
       // Return takes the active option, or the first match of what was typed.
-      Enter: () => { const pick = shown[active.value] ?? (query.value !== null ? shown[first()] : undefined); if (pick && !pick.disabled) choose(pick.value); },
-      Escape: close,
+      Enter: event => { event.preventDefault(); const pick = shown[active.value] ?? (query.value !== null ? shown[first()] : undefined); if (pick && !pick.disabled) choose(pick.value); },
+      Escape: event => { event.preventDefault(); close(); },
     } : {}),
   };
   return (

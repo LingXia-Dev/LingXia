@@ -1727,7 +1727,7 @@ test('keys: Backspace at the start turns a heading back into text, then joins th
   assert.equal(source.getState().history.length, 2, 'the join is one step');
   assert.equal(field().props.inputValue, 'Hello world');
   assert.deepEqual(selected(field()), [6, 6], 'the caret sits at the join');
-  assert.throws(() => screen.key(field(), 'Backspace'), /refused/, 'the first block has nothing above to join');
+  assert.deepEqual(screen.key(field(), 'Backspace', { selection: { start: 0, end: 0 } }), { prevented: false }, 'the first block has nothing above to join');
 });
 
 test('keys: Mod+Shift+ArrowUp and ArrowDown move the block being edited, the typing and each move one step, the caret kept', async () => {
@@ -1792,9 +1792,9 @@ test('keys: ArrowUp and ArrowDown leave a paragraph only from its first or last 
   await settle();
   const field = () => byLabel(screen, 'Edit paragraph');
   screen.selectText(field(), 20, 20, { line: 1, lineCount: 3 });
-  // Refused: the key goes on to the field, which moves the caret a line.
-  assert.throws(() => screen.key(field(), 'ArrowUp'), /refused/);
-  assert.throws(() => screen.key(field(), 'ArrowDown'), /refused/);
+  // Not prevented: the key goes on to the field, which moves the caret a line.
+  assert.deepEqual(screen.key(field(), 'ArrowUp'), { prevented: false });
+  assert.deepEqual(screen.key(field(), 'ArrowDown'), { prevented: false });
   await settle();
   assert.equal(field().props.inputValue, 'A long paragraph that wraps over three lines', 'a middle line keeps the caret in the block');
   screen.selectText(field(), 40, 40, { line: 2, lineCount: 3 });

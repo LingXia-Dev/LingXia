@@ -1,4 +1,4 @@
-import { cx, keyCaps, reveal, useEnv, useId, useKeyCommand, useLocal, useRef, type Child, type KeyCommandName, type JSX } from '@lingxia/view';
+import { cx, keyCaps, reveal, useEnv, useId, useKeyCommand, useLocal, useRef, type Child, type KeyCommandName, type JSX, type EditorKeys } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import type { IconDefinition, IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';
@@ -137,12 +137,12 @@ export function CommandPalette({
   const move = (index: number) => { if (index < 0) return; active.set(index); reveal(rowId(index)); };
   // The row moved to, while it can still be chosen; else the first that can be.
   const at = active.value >= 0 && active.value < flat.length && !flat[active.value].disabled ? active.value : step(-1, 1);
-  const keys = {
-    ArrowDown: () => move(step(at, 1)),
-    ArrowUp: () => move(step(at, -1)),
-    Home: () => move(step(-1, 1)),
-    End: () => move(step(flat.length, -1)),
-    Enter: () => choose(flat[at]),
+  const keys: EditorKeys = {
+    ArrowDown: event => { event.preventDefault(); move(step(at, 1)); },
+    ArrowUp: event => { event.preventDefault(); move(step(at, -1)); },
+    Home: event => { event.preventDefault(); move(step(-1, 1)); },
+    End: event => { event.preventDefault(); move(step(flat.length, -1)); },
+    Enter: event => { event.preventDefault(); choose(flat[at]); },
   };
   let index = -1;
   const typed = query.value.trim() !== '';

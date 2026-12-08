@@ -103,7 +103,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 
 - `<dialog bind={local} aria-label>` (or `open` + `onOpenChange`; forward them as `OpenProps`) is modal over the page and keeps focus inside; `mt-auto mb-0 w-full` makes a sheet, and a panel docked to an edge runs to the screen edge, padding itself by that inset.
 - A `mode="manual"` popover ignores Escape and back unless it has `closedBy="closerequest"`; a toast (`closeAfter`) never takes them.
-- `onCloseRequest(event)` on a dialog or popover: call `event.preventDefault()` before any `await` to keep it open; `event.reason` says what asked. It returns nothing; `onPaste` takes the paste the same way.
+- `onCloseRequest(event)` on a dialog or popover: call `event.preventDefault()` before any `await` to keep it open; `event.reason` says what asked. It returns nothing; `onPaste` takes the paste the same way, and an editor's `keys` handler keeps its key from the editor (a chat input's Enter that sends must, or it also breaks the line).
 - `<popover id>` + `<button popoverTarget>` is a light-dismiss popover anchored to its invoker; `anchor="<id>"` anchors one opened from state, `anchor="<editor-id>:caret"` follows an editor's caret. `role="menu"` + `<button role="menuitem">` closes on click. It flips sides when it does not fit; `side-top:` etc. style by the side it took. `<popover mode="manual" closeAfter={ms}>` is a toast. `useId()` makes ids unique per row.
 - Leaving the page inside the app closes light-dismiss popovers, menus and pickers; dialogs and `manual` popovers stay.
 - `inert` takes a subtree out of input and accessibility (a panel behind a sheet); `pointer-events-none` only passes taps through.

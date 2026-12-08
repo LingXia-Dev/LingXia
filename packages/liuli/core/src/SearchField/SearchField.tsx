@@ -338,15 +338,15 @@ function Filtered(props: FilteredProps) {
             onChange={next => { active.set(-1); dismissed.set(false); setQuery(next); }}
             onSubmit={() => onSubmit?.(query)}
             keys={{
-              ArrowDown: () => { if (offered.length === 0) return false; active.set((at + 1) % offered.length); return true; },
-              ArrowUp: () => { if (offered.length === 0) return false; active.set(at <= 0 ? offered.length - 1 : at - 1); return true; },
-              Enter: () => { if (at < 0) return false; choose(offered[at]); return true; },
-              Escape: () => { if (offered.length === 0) return false; dismissed.set(true); return true; },
+              ArrowDown: event => { if (offered.length === 0) return; event.preventDefault(); active.set((at + 1) % offered.length); },
+              ArrowUp: event => { if (offered.length === 0) return; event.preventDefault(); active.set(at <= 0 ? offered.length - 1 : at - 1); },
+              Enter: event => { if (at < 0) return; event.preventDefault(); choose(offered[at]); },
+              Escape: event => { if (offered.length === 0) return; event.preventDefault(); dismissed.set(true); },
               // With nothing typed, Backspace takes the last filter back.
-              Backspace: () => {
-                if (query !== '' || filters.length === 0) return false;
+              Backspace: event => {
+                if (query !== '' || filters.length === 0) return;
+                event.preventDefault();
                 set(filters.slice(0, -1));
-                return true;
               },
             }}
             data-testid={testId} {...dataOf(props)}

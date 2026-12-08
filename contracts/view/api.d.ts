@@ -737,12 +737,13 @@ export interface PointerEnterEvent extends TimeStamped {}
 /** That pointer left the element's box. */
 export interface PointerLeaveEvent extends TimeStamped {}
 /**
- * An editor's `keys`: the keys it hands to the page while it keeps the caret. Only the keys listed go
- * to the page. Returning `false` lets the key through to the editor; returning `true` or nothing
- * takes it, unlike a DOM handler, where `false` cancels. A held key repeats; an input method that is composing keeps
+ * An editor's `keys`: the keys it hands to the page first while it keeps the caret. Only the keys listed
+ * go to the page. As in the DOM, the editor then handles the key unless the handler calls
+ * `event.preventDefault()`: Backspace deletes, Enter submits or breaks the line, Shift+Enter breaks it;
+ * a listed caret key, Tab, Escape or chord does nothing more. A held key repeats; an input method that is composing keeps
  * every key. `Escape` left out closes the topmost overlay. `Mod` is Cmd on Apple and Ctrl elsewhere,
  * `Alt` is Option on Apple. A listed `Mod+Shift+` letter is the page's even where the platform edits
- * with it (⇧⌘Z redoes on Apple). A listed `Enter` takes a hardware Return instead of `onSubmit`;
+ * with it (⇧⌘Z redoes on Apple). A listed `Enter` hears a hardware Return before `onSubmit`;
  * the on-screen keyboard's action key still calls `onSubmit`.
  */
 export type EditorKeyName = EditingKeyName | KeyCommandName;
@@ -759,8 +760,14 @@ export type KeyLetter =
   | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "Z";
 /** The arrow chords an editor's `keys` and `useKeyCommand` take: `Mod+Shift+` or `Alt+` with Up or Down. */
 export type ArrowChord = "Mod+Shift+ArrowUp" | "Mod+Shift+ArrowDown" | "Alt+ArrowUp" | "Alt+ArrowDown";
-/** An editor's `keys`: a handler per key it takes from the editor. */
-export type EditorKeys = Partial<Record<EditorKeyName, () => boolean | void>>;
+/** A key an editor's `keys` lists, before the editor handles it. */
+export interface EditorKeyEvent extends CancelableEvent {
+  readonly key: EditorKeyName;
+  /** The selection when the key arrived, UTF-16 offsets. */
+  readonly selection: { readonly start: number; readonly end: number };
+}
+/** An editor's `keys`: a handler per key it hears before the editor. */
+export type EditorKeys = Partial<Record<EditorKeyName, (event: EditorKeyEvent) => void>>;
 /**
  * An element's laid-out content box, inside its padding and border, in px, and the widths
  * its content would take at its narrowest (`minContentWidth`: every line broken, as CSS

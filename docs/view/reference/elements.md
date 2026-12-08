@@ -244,7 +244,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `aria-activedescendant` | `string` |  | The id of the option the editor's keys point at while focus stays in the text; a screen reader hears that option as it changes. |
 | `aria-controls` | `string` |  | On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. |
 | `aria-autocomplete` | `"list" \| "none"` |  | With `role="combobox"`: `"list"` when typing filters the list it opens. |
-| `keys` | `EditorKeys` |  | Keys the editor handles before typing: a map from key name to a handler. The handler takes the key unless it returns `false`, which lets the key through to the editor; returning `true` or nothing takes it. |
+| `keys` | `EditorKeys` |  | Keys the page hears before the editor: a map from key name to a handler. The editor then handles the key as usual unless the handler calls `event.preventDefault()`. |
 | `readOnly` | `boolean` |  | The text can be selected and copied but not changed. |
 | `onFocus` | `(event: FocusChangeEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
 | `onBlur` | `(event: FocusChangeEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |
@@ -278,7 +278,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `aria-activedescendant` | `string` |  | The id of the option the editor's keys point at while focus stays in the text; a screen reader hears that option as it changes. |
 | `aria-controls` | `string` |  | On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. |
-| `keys` | `EditorKeys` |  | Keys the editor handles before typing: a map from key name to a handler. The handler takes the key unless it returns `false`, which lets the key through to the editor; returning `true` or nothing takes it. |
+| `keys` | `EditorKeys` |  | Keys the page hears before the editor: a map from key name to a handler. The editor then handles the key as usual unless the handler calls `event.preventDefault()`. |
 | `readOnly` | `boolean` |  | The text can be selected and copied but not changed. |
 | `onFocus` | `(event: FocusChangeEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
 | `onBlur` | `(event: FocusChangeEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |

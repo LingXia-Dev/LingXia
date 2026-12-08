@@ -289,6 +289,15 @@ function pasteEvent(payload, timeStamp) {
   }, 'onPaste');
 }
 
+// A key an editor's `keys` lists, with the selection it arrived at.
+function keyEvent(payload, timeStamp) {
+  const { key, selection } = JSON.parse(payload);
+  return cancelable({
+    key, selection: Object.freeze({ start: selection[0], end: selection[1] }),
+    timeStamp: typeof timeStamp === 'number' ? timeStamp : Date.now(),
+  }, `keys.${key}`);
+}
+
 const where = ({ site }) => site
   ? `${site[0]} of <${site[1]}${typeof site[2] === 'string' ? ` data-testid="${site[2]}"` : ''}>` : 'A handler';
 const messageOf = error => error instanceof Error ? `${error.name === 'Error' ? '' : `${error.name}: `}${error.message}` : String(error);
@@ -301,12 +310,12 @@ export function dispatch(handle, value, timeStamp, detail) {
   try {
     const epoch = actionEpochNow();
     hapticTurn(true);
-    const paste = entry.kind === 'paste' ? pasteEvent(value, timeStamp) : null;
+    const cancel = entry.kind === 'paste' ? pasteEvent(value, timeStamp) : entry.kind === 'key' ? keyEvent(value, timeStamp) : null;
     const result = entry.kind === 'press' ? entry.callback(pressEvent(timeStamp, detail))
       : entry.kind === 'void' ? entry.callback(timeEvent(timeStamp))
       : entry.kind === 'focus' ? entry.callback(focusEvent(value, timeStamp, detail))
-      : paste ? entry.callback(paste.event) : entry.callback(value, typeof timeStamp === 'number' ? timeStamp : Date.now());
-    if (paste) { paste.state.open = false; refuseBoolean(result, where(entry), 'take the paste'); }
+      : cancel ? entry.callback(cancel.event) : entry.callback(value, typeof timeStamp === 'number' ? timeStamp : Date.now());
+    if (cancel) { cancel.state.open = false; refuseBoolean(result, where(entry), entry.kind === 'key' ? 'keep the key from the editor' : 'take the paste'); }
     hapticTurn(false);
     if (result && typeof result.then === 'function') Promise.resolve(result).catch(thrown => {
       if (!hasActionEpoch(epoch)) return;
@@ -314,9 +323,8 @@ export function dispatch(handle, value, timeStamp, detail) {
       const message = `VIEW_HANDLER: ${where(entry)} rejected: ${messageOf(sited(thrown))}`;
       if (entry.isolated) report(message); else failHandler(message);
     });
-    // The host inserts the pasted text itself unless the handler took the paste.
-    // An editor key handler returning `false` lets the key pass through to default editing.
-    return paste?.state.prevented ? 'prevented' : entry.kind === 'key' ? result !== false : true;
+    // The host inserts the pasted text, or edits with the key, unless the handler prevented it.
+    return cancel?.state.prevented ? 'prevented' : true;
   } catch (thrown) {
     const error = sited(thrown);
     reportHandlerFailure(entry.site, error);

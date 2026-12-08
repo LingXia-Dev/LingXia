@@ -1,4 +1,4 @@
-import { cx, useEnv, useId, useLocal, type Local, type ElementHandle } from '@lingxia/view';
+import { cx, useEnv, useId, useLocal, type Local, type ElementHandle, type EditorKeys, type EditorKeyEvent } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -128,10 +128,12 @@ export function NumberInput(props: NumberInputProps) {
     onBlur?.();
   };
   // Up and Down step as the buttons do, Page Up and Page Down by ten steps; Home and End go to an end the range has.
-  const keys = {
-    ArrowUp: () => nudge(1), ArrowDown: () => nudge(-1), PageUp: () => nudge(pageSteps), PageDown: () => nudge(-pageSteps),
-    ...(min !== undefined ? { Home: () => jump(min) } : {}),
-    ...(max !== undefined ? { End: () => jump(max) } : {}),
+  const taking = (run: () => void) => (event: EditorKeyEvent) => { event.preventDefault(); run(); };
+  const keys: EditorKeys = {
+    ArrowUp: taking(() => nudge(1)), ArrowDown: taking(() => nudge(-1)),
+    PageUp: taking(() => nudge(pageSteps)), PageDown: taking(() => nudge(-pageSteps)),
+    ...(min !== undefined ? { Home: taking(() => jump(min)) } : {}),
+    ...(max !== undefined ? { End: taking(() => jump(max)) } : {}),
   };
   const spoken = current === null ? undefined : [prefix, formatted ?? String(current), suffix].filter(part => part !== undefined).join(' ');
   return (

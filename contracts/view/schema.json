@@ -871,7 +871,7 @@
     "onAdjust": "Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop.",
     "keepFocus": "A press leaves the focused editor editing: its caret, selection and keyboard stay, as a format bar above the keyboard needs.",
     "repeat": "Held, it presses again and again, as a held key repeats: once the press is held for the system's long-press time, then every 100 ms until it lifts or slides off, and that release presses nothing more. A held Enter or Space repeats at the keyboard's own rate. For a stepper's minus and plus.",
-    "keys": "Keys the editor handles before typing: a map from key name to a handler. The handler takes the key unless it returns `false`, which lets the key through to the editor; returning `true` or nothing takes it.",
+    "keys": "Keys the page hears before the editor: a map from key name to a handler. The editor then handles the key as usual unless the handler calls `event.preventDefault()`.",
     "bufferedValue": "A second range drawn behind the value, such as buffered media."
   },
   "elements": {

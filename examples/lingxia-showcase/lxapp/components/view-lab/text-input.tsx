@@ -123,10 +123,10 @@ export function TypeaheadDemo() {
           onBlur={() => { open.set(false); last.set('blur'); }}
           onSubmit={() => last.set('submit')}
           keys={{
-            ArrowDown: () => active.set(Math.min(matches.length - 1, active.value + 1)),
-            ArrowUp: () => active.set(Math.max(0, active.value - 1)),
-            Enter: () => { if (matches[active.value]) take(matches[active.value]); },
-            Escape: () => { open.set(false); last.set('escape'); },
+            ArrowDown: event => { event.preventDefault(); active.set(Math.min(matches.length - 1, active.value + 1)); },
+            ArrowUp: event => { event.preventDefault(); active.set(Math.max(0, active.value - 1)); },
+            Enter: event => { if (!matches[active.value]) return; event.preventDefault(); take(matches[active.value]); },
+            Escape: event => { event.preventDefault(); open.set(false); last.set('escape'); },
           }} />
       </view>
       <popover id="lab-type-list" mode="manual" anchor="lab-type-field" open={shown} onOpenChange={next => open.set(next)}

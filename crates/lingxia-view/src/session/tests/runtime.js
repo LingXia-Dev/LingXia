@@ -10829,7 +10829,9 @@
             throw Error(`VIEW_INPUT: keys maps ${[...editingKeys].join(", ")}, Mod+Shift+<A-Z> or a useKeyCommand chord to functions`);
           if (!disabled) {
             wire("keyMap", keys2.join(" "));
-            on("onKeyDown", (key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.hasOwn(map, key) ? map[key]() !== false : false}, "key");
+            result.handlers.push(["onKeyDown", handle(), callbackOf((event) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+              if (Object.hasOwn(map, event.key)) return map[event.key](event);
+            }, "key", false, void 0, ["keys", tag, props.testId])]);
           }
         }
         if (props.onSelectionChange !== void 0) {
@@ -12373,6 +12375,14 @@
       timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now()
     }, "onPaste");
   }
+  function keyEvent(payload2, timeStamp) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const { key, selection } = JSON.parse(payload2);
+    return cancelable({
+      key,
+      selection: Object.freeze({ start: selection[0], end: selection[1] }),
+      timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now()
+    }, `keys.${key}`);
+  }
   var where = ({ site }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return site ? `${site[0]} of <${site[1]}${typeof site[2] === "string" ? ` data-testid="${site[2]}"` : ""}>` : "A handler"};
   var messageOf4 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
   function dispatch2(handle2, value, timeStamp, detail) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -12383,11 +12393,11 @@
     try {
       const epoch2 = actionEpochNow();
       hapticTurn(true);
-      const paste = entry.kind === "paste" ? pasteEvent(value, timeStamp) : null;
-      const result = entry.kind === "press" ? entry.callback(pressEvent(timeStamp, detail)) : entry.kind === "void" ? entry.callback(timeEvent(timeStamp)) : entry.kind === "focus" ? entry.callback(focusEvent(value, timeStamp, detail)) : paste ? entry.callback(paste.event) : entry.callback(value, typeof timeStamp === "number" ? timeStamp : Date.now());
-      if (paste) {
-        paste.state.open = false;
-        refuseBoolean(result, where(entry), "take the paste");
+      const cancel = entry.kind === "paste" ? pasteEvent(value, timeStamp) : entry.kind === "key" ? keyEvent(value, timeStamp) : null;
+      const result = entry.kind === "press" ? entry.callback(pressEvent(timeStamp, detail)) : entry.kind === "void" ? entry.callback(timeEvent(timeStamp)) : entry.kind === "focus" ? entry.callback(focusEvent(value, timeStamp, detail)) : cancel ? entry.callback(cancel.event) : entry.callback(value, typeof timeStamp === "number" ? timeStamp : Date.now());
+      if (cancel) {
+        cancel.state.open = false;
+        refuseBoolean(result, where(entry), entry.kind === "key" ? "keep the key from the editor" : "take the paste");
       }
       hapticTurn(false);
       if (result && typeof result.then === "function") Promise.resolve(result).catch((thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -12397,7 +12407,7 @@
         if (entry.isolated) report(message);
         else failHandler(message);
       });
-      return paste?.state.prevented ? "prevented" : entry.kind === "key" ? result !== false : true;
+      return cancel?.state.prevented ? "prevented" : true;
     } catch (thrown2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const error = sited(thrown2);
       reportHandlerFailure(entry.site, error);

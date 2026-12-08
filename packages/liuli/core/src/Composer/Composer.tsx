@@ -1,4 +1,4 @@
-import { cx, useElement, useId, useLocal, type Child, type DropEvent, type LocalText, type PasteEvent, type ElementHandle } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, type Child, type DropEvent, type LocalText, type PasteEvent, type ElementHandle, type EditorKeys } from '@lingxia/view';
 import { attachOf, type AttachEvent } from '../attach';
 
 export type { AttachEvent };
@@ -193,11 +193,11 @@ export function Composer(props: ComposerProps) {
     active.set(0);
     found.trigger.onSelect?.(suggestion);
   };
-  const keys = isSuggesting ? {
-    ArrowDown: () => active.set((at + 1) % suggestions.length),
-    ArrowUp: () => active.set((at - 1 + suggestions.length) % suggestions.length),
-    Enter: () => choose(suggestions[at]),
-    Escape: () => dismissed.set(found.start),
+  const keys: EditorKeys | undefined = isSuggesting ? {
+    ArrowDown: event => { event.preventDefault(); active.set((at + 1) % suggestions.length); },
+    ArrowUp: event => { event.preventDefault(); active.set((at - 1 + suggestions.length) % suggestions.length); },
+    Enter: event => { event.preventDefault(); choose(suggestions[at]); },
+    Escape: event => { event.preventDefault(); dismissed.set(found.start); },
   } : undefined;
   // One row while the draft fits on one line beside the buttons; past that the text takes the full
   // width and the buttons go under it. The test is the draft's own width against the composer's,
