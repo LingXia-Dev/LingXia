@@ -104,7 +104,8 @@ export default definePage({
 | `page.` | Description |
 | --- | --- |
 | `data` | Current state, deep-readonly. |
-| `update(d => { d.count += 1; })` | The one way to change data. `page.data` changes at once; the View gets the changes once per turn. The recipe is synchronous and returns nothing: `await` first, then update. Throws inside another `update`; ignored after unload. |
+| `update(d => { d.count += 1; })` | Edit data through a draft. `page.data` changes at once; the View gets the changes once per turn. The recipe is synchronous and returns nothing: `await` first, then update. Throws inside another `update`; ignored after unload. |
+| `set({ saving: false })` | Replace whole keys; same timing and rules as `update`. |
 | `await flush()` | Resolves once every update so far reached the View; rejects if the page unloads first or a write was discarded. |
 | `params`, `name` | This instance's params, its page name. |
 | `visible` | `Live<boolean>` of `onShow`/`onHide`; already `true` in `setup` for a page that opens showing. |

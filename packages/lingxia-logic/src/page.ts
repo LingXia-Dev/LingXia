@@ -142,12 +142,12 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
   /** The current data, with the followed keys. Readonly: change it with `update`. */
   readonly data: DeepReadonly<WithFollowed<Data, Follow>>;
   /**
-   * The one way to change data: `page.update(d => { d.n += 1; })`. `page.data`
+   * Edit data through a draft: `page.update(d => { d.n += 1; })`. `page.data`
    * changes at once; the View gets the changes once per turn. Throws inside
    * another `update`; ignored after the page unloads.
    */
   update<R>(recipe: UpdateRecipe<Data, R>): void;
-  /** Assign these keys, as `update` would: `page.set({ loading: false })`. Same rules as `update`. */
+  /** Replace whole keys: `page.set({ loading: false })`. Same timing and rules as `update`. */
   set(patch: SetPatch<Data>): void;
   /**
    * Resolves when the View has everything updated so far. Rejects on unload.
