@@ -150,7 +150,7 @@ test('read, revise, reset, and preview terminal settings inside the bundled sett
       schemes: { count: schemes.length, first: source.name, background: source.scheme.background ?? null },
       imported: { name: imported.name, source: imported.source, listed },
       preview: 'shown, cleared, closed',
-      conpty: { type: typeof t.conpty, supported: lx.supports('host.terminal.conpty') },
+      conpty: { type: typeof t.conpty, supported: lx.supports('control.terminal.conpty') },
     };
   }, stateKey, PROBE_SCHEME);
 

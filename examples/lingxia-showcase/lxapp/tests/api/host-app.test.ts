@@ -73,7 +73,7 @@ test('set and clear the host app badge without leaving one behind', {
 }, async (t) => {
   const { app } = bindFixture(t, 'HOSTAPP-BADGE-001');
   // Android has no badge surface; HOSTAPP-BADGE-003 covers the refusal.
-  if (!await app.logic.eval(({ lx }) => !!lx.supports('host.badge'))) return;
+  if (!await app.logic.eval(({ lx }) => !!lx.supports('control.badge'))) return;
   t.defer(async () => {
     await app.logic.eval(async ({ lx }) => {
       try { await lx.control.badge.clear(); } catch {} return true;
@@ -554,8 +554,8 @@ test('report autostart state and accept an idempotent write', {
   // The member is always present; a host without login items refuses the call.
   const probe = await app.logic.eval(async ({ lx }) => ({
     desktop: lx.host.info.os === 'macos' || lx.host.info.os === 'windows',
-    supported: lx.supports('host.autostart'),
-    refusal: lx.supports('host.autostart') ? null
+    supported: lx.supports('control.autostart'),
+    refusal: lx.supports('control.autostart') ? null
       : await lx.control.autostart.isEnabled().then(() => 'resolved', (error: { code?: string }) => error?.code ?? String(error)),
   }));
   expect(probe.supported).toBe(probe.desktop);
@@ -638,7 +638,7 @@ test('show, label, and retract the host tray item', {
   });
 
   const result = await app.logic.eval(async ({ lx }) => {
-    if (!lx.supports('host.tray')) {
+    if (!lx.supports('control.tray')) {
       try {
         lx.control.tray.update({ visible: true });
         return { supported: false, refusal: 'resolved' };

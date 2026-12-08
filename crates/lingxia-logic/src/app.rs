@@ -141,7 +141,7 @@ fn reachable(available: BadgeCapabilities, surface: BadgeSurface) -> JSResult<()
     }
     Err(rong::HostError::new(
         rong::error::E_NOT_SUPPORTED,
-        "this platform has no badge surface of that kind; check lx.supports('host.badge') first",
+        "this platform has no badge surface of that kind; check lx.supports('control.badge') first",
     )
     .into())
 }
@@ -322,7 +322,7 @@ rong::js_api! {
 }
 
 fn unsupported_autostart(ctx: &JSContext, control: &JSObject) -> JSResult<()> {
-    crate::capability::unsupported_namespace(ctx, control, "lx.control.autostart", "host.autostart")?;
+    crate::capability::unsupported_namespace(ctx, control, "lx.control.autostart", "control.autostart")?;
     Ok(())
 }
 

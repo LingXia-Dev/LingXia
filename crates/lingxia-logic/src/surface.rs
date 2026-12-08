@@ -1096,7 +1096,7 @@ pub(crate) fn resolve_placement(
     Err(surface_error(
         SurfaceErrorCode::UnsupportedPlacement,
         format!(
-            "this host build cannot realize {}; check lx.supports('surface.window') first",
+            "this host build cannot realize {}; check lx.supports('nav.window') first",
             requested.join(" or ")
         ),
     ))
@@ -1846,7 +1846,7 @@ fn page_surface_options(ctx: &JSContext, spec: &JSObject) -> JSResult<JSValue> {
             {
                 return Err(surface_error(
                     SurfaceErrorCode::UnsupportedPlacement,
-                    "placement: 'window' opens a separate desktop window, which this host build cannot do; check lx.supports('surface.window') first",
+                    "placement: 'window' opens a separate desktop window, which this host build cannot do; check lx.supports('nav.window') first",
                 ));
             }
             #[cfg(not(any(target_os = "ios", target_os = "android", target_env = "ohos")))]
@@ -1854,7 +1854,7 @@ fn page_surface_options(ctx: &JSContext, spec: &JSObject) -> JSResult<JSValue> {
                 if !app_window_placement_available(&ctx)? {
                     return Err(surface_error(
                         SurfaceErrorCode::UnsupportedPlacement,
-                        "placement: 'window' opens a separate desktop window, which this host build cannot do; check lx.supports('surface.window') first",
+                        "placement: 'window' opens a separate desktop window, which this host build cannot do; check lx.supports('nav.window') first",
                     ));
                 }
                 build_window_options(&ctx, &path_value, size.as_ref())?

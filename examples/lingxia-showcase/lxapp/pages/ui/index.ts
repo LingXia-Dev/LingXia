@@ -131,7 +131,7 @@ export default definePage({
         if (cfg.verb === 'aside') return lx.nav.go({ url: ASIDE_URLS[asideTab++ % ASIDE_URLS.length] }, { placement: 'aside', edge: cfg.edge, size });
         await releaseDemoSurface();
         if (cfg.verb === 'window') {
-          const chrome = cfg.chrome === 'full' && lx.supports('surface.window.fullChrome') ? 'full' : 'system';
+          const chrome = cfg.chrome === 'full' && lx.supports('nav.window.fullChrome') ? 'full' : 'system';
           const window = lx.nav.open({ page: 'surface' }, { placement: 'window', chrome, key: DEMO_PAGE_SURFACE_KEY, size });
           await window.opened;
           return window;
@@ -227,7 +227,7 @@ export default definePage({
         },
         async openSurfaceDemo(cfg: DemoSurfaceConfig) {
           // A window is a property of the host build, so ask before trying.
-          if (cfg.verb === 'window' && !lx.supports('surface.window')) {
+          if (cfg.verb === 'window' && !lx.supports('nav.window')) {
             setSurface({ status: { kind: 'notSupported' }, active: false, visible: false });
             lx.ui.toast(lx.app.t('ui.notSupported'));
             return;

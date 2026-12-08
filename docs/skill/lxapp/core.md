@@ -101,7 +101,8 @@ No lxapp keeps its own copy or offers its own picker.
 
 ## Features and permission
 
-- `lx.supports(key)` answers whether this host has a feature; `true` is not
+- `lx.supports(key)` answers whether this host has a feature; a key starts
+  with the namespace it guards (`control.tray`, `nav.window`). `true` is not
   permission, which surfaces at the call. Capability members are always
   present: without the feature they reject `E_NOT_SUPPORTED`.
 - `E_NOT_SUPPORTED` means this device cannot do it; input it cannot use is

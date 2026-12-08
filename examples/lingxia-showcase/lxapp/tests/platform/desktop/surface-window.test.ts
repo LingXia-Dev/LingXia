@@ -207,7 +207,7 @@ test('open a page window with system chrome and with full chrome', {
   const { app, namespace, defer } = bindFixture(t, 'DESKTOP-SURFACE-WINDOW-001');
   const platform = await desktopPlatform(t);
   const desktop = t.automation.desktop;
-  const fullOffered = await app.logic.eval(({ lx }) => !!lx.supports('surface.window.fullChrome'));
+  const fullOffered = await app.logic.eval(({ lx }) => !!lx.supports('nav.window.fullChrome'));
   expect(fullOffered).toBeTruthy();
 
   const chromes: Array<'system' | 'full'> = ['system', 'full'];

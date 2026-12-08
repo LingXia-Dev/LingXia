@@ -25,12 +25,12 @@ fn tray_namespace(ctx: &JSContext) -> JSResult<JSObject> {
 
 /// Off the desktop a well-formed call fails here, after its arguments were checked.
 fn require_tray(ctx: &JSContext) -> JSResult<()> {
-    if crate::capability::exposes(ctx, "host.tray") {
+    if crate::capability::exposes(ctx, "control.tray") {
         return Ok(());
     }
     Err(rong::HostError::new(
         rong::error::E_NOT_SUPPORTED,
-        "this host has no tray item; check lx.supports('host.tray') first",
+        "this host has no tray item; check lx.supports('control.tray') first",
     )
     .into())
 }
@@ -47,7 +47,7 @@ struct JSTrayPatch {
 /// Change the tray item: its icon (a bundled resource), the text beside it
 /// (the tooltip on Windows; `null` or `''` clears it), and whether it shows.
 ///
-/// @supports host.tray
+/// @supports control.tray
 /// @throws {E_NOT_SUPPORTED} Off the desktop.
 fn update(ctx: JSContext, patch: JSTrayPatch) -> JSResult<()> {
     let lxapp = authorization::require(&ctx, LogicRoute::TrayUpdate)?.lxapp();
@@ -76,7 +76,7 @@ fn update(ctx: JSContext, patch: JSTrayPatch) -> JSResult<()> {
 /// Run `callback` on a left-click of the tray icon. While any handler is
 /// registered, the tray's declared action does not run. Returns an unsubscribe function.
 ///
-/// @supports host.tray
+/// @supports control.tray
 /// @throws {E_NOT_SUPPORTED} Off the desktop.
 fn on_click(ctx: JSContext, handler: JSFunc, options: Optional<JSValue>) -> JSResult<JSFunc> {
     let lxapp = authorization::require(&ctx, LogicRoute::TrayOnClick)?.lxapp();
@@ -115,7 +115,7 @@ fn on_click(ctx: JSContext, handler: JSFunc, options: Optional<JSValue>) -> JSRe
 
 /// Replace the tray's dropdown menu. A picked item runs its `onSelect`.
 ///
-/// @supports host.tray
+/// @supports control.tray
 /// @throws {E_INVALID_ARG} An item without a non-empty `label`, or a field of the wrong type.
 /// @throws {E_NOT_SUPPORTED} Off the desktop.
 fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {

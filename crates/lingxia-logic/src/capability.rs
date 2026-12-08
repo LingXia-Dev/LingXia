@@ -144,7 +144,13 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
         }
         match predicate {
             Predicate::Always => true,
-            Predicate::Terminal => focused,
+            // Whether the host has a terminal, not whether this is its settings runtime:
+            // the Control app opens it.
+            Predicate::Terminal => {
+                cfg!(feature = "terminal")
+                    && lingxia_host_config::capability::build::terminal()
+                    && lingxia_host_config::terminal_enabled()
+            }
             Predicate::WindowsOs => caps.os == Os::Windows,
             Predicate::Autostart => {
                 lingxia_host_config::autostart_enabled() && desktop.is_some_and(|d| d.autostart)
@@ -281,7 +287,7 @@ pub(crate) fn unsupported_namespace(
 ///
 /// @example
 /// ```ts
-/// if (lx.supports('host.tray')) lx.control.tray.update({ visible: true });
+/// if (lx.supports('control.tray')) lx.control.tray.update({ visible: true });
 /// ```
 fn supports(ctx: JSContext, feature: String) -> JSResult<bool> {
     Ok(exposes(&ctx, &feature))
@@ -397,12 +403,12 @@ mod tests {
     fn registry_is_valid_and_dependencies_are_derived() {
         let entries = registry().as_ref().unwrap();
         let supported = resolve(entries, |predicate| predicate != Predicate::Window).unwrap();
-        assert!(!supported.contains("surface.window.fullChrome"));
+        assert!(!supported.contains("nav.window.fullChrome"));
         assert!(supported.contains("host.notification"));
         let without_browser =
             resolve(entries, |predicate| predicate != Predicate::Browser).unwrap();
-        assert!(!without_browser.contains("app.browser"));
-        assert!(!without_browser.contains("surface.tab"));
+        assert!(!without_browser.contains("host.browser"));
+        assert!(!without_browser.contains("nav.tab"));
     }
 
     #[test]
@@ -417,14 +423,14 @@ mod tests {
     }
 
     #[test]
-    fn focused_context_only_exposes_terminal() {
+    fn the_terminal_predicate_alone_answers_control_terminal() {
         let snapshot = resolve(registry().as_ref().unwrap(), |predicate| {
             predicate == Predicate::Terminal
         })
         .unwrap();
         assert_eq!(
             snapshot.into_iter().collect::<Vec<_>>(),
-            vec!["host.terminal"]
+            vec!["control.terminal"]
         );
     }
 
@@ -438,14 +444,14 @@ mod tests {
         for baseline in ["app.cache", "surface.main", "surface.float"] {
             assert!(!all.contains(baseline));
         }
-        assert!(all.contains("surface.window"));
-        assert!(all.contains("surface.window.fullChrome"));
+        assert!(all.contains("nav.window"));
+        assert!(all.contains("nav.window.fullChrome"));
 
         let without_window = resolve(registry().as_ref().unwrap(), |predicate| {
             predicate != Predicate::Window
         })
         .unwrap();
-        assert!(!without_window.contains("surface.window"));
-        assert!(!without_window.contains("surface.window.fullChrome"));
+        assert!(!without_window.contains("nav.window"));
+        assert!(!without_window.contains("nav.window.fullChrome"));
     }
 }

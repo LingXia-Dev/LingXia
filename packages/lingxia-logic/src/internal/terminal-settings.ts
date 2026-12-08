@@ -270,7 +270,7 @@ export type ConptyStatus = {
 export type ConptyApi = {
   /**
    * Whether the runtime is installed and selected.
-   * @supports host.terminal.conpty
+   * @supports control.terminal.conpty
    * @platform Windows: the only platform that has it.
    * @throws {E_NOT_SUPPORTED} Off Windows.
    * @throws {E_PERMISSION_DENIED} Outside the host's own control surface.
@@ -278,7 +278,7 @@ export type ConptyApi = {
   status(): Promise<ConptyStatus>;
   /**
    * Verify and install the fixed Microsoft ConPTY package from lxapp temp storage.
-   * @supports host.terminal.conpty
+   * @supports control.terminal.conpty
    * @platform Windows: the only platform that has it.
    * @throws {E_NOT_SUPPORTED} Off Windows.
    * @throws {E_PERMISSION_DENIED} Outside the host's own control surface, or `path` is not this lxapp's temp file.
@@ -290,7 +290,7 @@ export type ConptyApi = {
   }): Promise<ConptyStatus>;
   /**
    * Select the installed runtime for new terminal sessions.
-   * @supports host.terminal.conpty
+   * @supports control.terminal.conpty
    * @platform Windows: the only platform that has it.
    * @throws {E_NOT_SUPPORTED} Off Windows.
    * @throws {E_PERMISSION_DENIED} Outside the host's own control surface.

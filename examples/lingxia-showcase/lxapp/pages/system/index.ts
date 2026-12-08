@@ -53,7 +53,7 @@ export default definePage({
       },
       // lx.control.autostart is always present; off macOS/Windows or without the capability its calls fail.
       async refreshAutostart() {
-        const supported = lx.supports('host.autostart');
+        const supported = lx.supports('control.autostart');
         // Drop the old value first: after a failed re-read, a toggle would invert against a stale state.
         page.set({ autostartSupported: supported, autostartEnabled: null });
         if (supported) page.set({ autostartEnabled: await lx.control.autostart.isEnabled() });

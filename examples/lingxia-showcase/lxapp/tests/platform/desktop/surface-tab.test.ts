@@ -63,7 +63,7 @@ test('open a browser tab from Logic and control it through TabSurface', {
   if (!['macos', 'windows'].includes(platform)) {
     throw new Error(`browser tab surfaces require macOS or Windows; got ${platform || 'unknown'}`);
   }
-  const browserOffered = await app.logic.eval(({ lx }) => !!lx.supports('surface.tab'));
+  const browserOffered = await app.logic.eval(({ lx }) => !!lx.supports('nav.tab'));
   expect(browserOffered).toBeTruthy();
 
   const browser = t.automation.browser;

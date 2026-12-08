@@ -107,7 +107,7 @@ lx.nav.surface('player')                                          // a live keye
 ```
 
 - `lx.nav.open({ page }, { placement })` opens one of **this** lxapp's pages as a `float` or a desktop `window`; an array lists fallbacks in order. A page cannot become an aside — declare an lxapp surface for your own side panel.
-- `chrome: 'full'` runs a window's page to the window edge; check `lx.supports('surface.window.fullChrome')` first.
+- `chrome: 'full'` runs a window's page to the window edge; check `lx.supports('nav.window.fullChrome')` first.
 - Declared surfaces are the Control app's: `lx.control.workspace.openDeclared('assistant')`, `lx.control.workspace.get({ declared, key? })`, `collapse`, `restore` and `move`. `lx.control.terminal.open({ key, placement })` opens or reuses a named terminal.
 
 ## Build-time rules worth remembering

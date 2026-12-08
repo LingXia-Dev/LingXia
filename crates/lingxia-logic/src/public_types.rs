@@ -473,7 +473,7 @@ rong::js_api! {
         /// `E_NOT_SUPPORTED`; ask first:
         ///
         /// ```ts
-        /// if (lx.supports('host.autostart')) {
+        /// if (lx.supports('control.autostart')) {
         ///   // render the "Launch at startup" toggle
         /// }
         /// ```
@@ -495,7 +495,7 @@ rong::js_api! {
      * @platform macOS: login items.
      * @platform Windows: the `Run` registry key.
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
-     * @supports host.autostart
+     * @supports control.autostart
      * @throws {E_NOT_SUPPORTED} The host cannot register a startup item.
      */
     isEnabled(): Promise<boolean>;
@@ -504,14 +504,14 @@ rong::js_api! {
      * Idempotent. Call it only from the person's own action.
      * @platform macOS: the system may tell the user a login item was added.
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
-     * @supports host.autostart
+     * @supports control.autostart
      * @throws {E_NOT_SUPPORTED} The host cannot register a startup item.
      */
     enable(): Promise<void>;
     /**
      * Unregister the app as a startup item for the current user. Idempotent.
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
-     * @supports host.autostart
+     * @supports control.autostart
      * @throws {E_NOT_SUPPORTED} The host cannot register a startup item.
      */
     disable(): Promise<void>;
@@ -553,7 +553,7 @@ rong::js_api! {
         type TerminalApi = r###"{
     /**
      * Open the host terminal surface (`placement` defaults to the declaration's).
-     * @supports host.terminal
+     * @supports control.terminal
      * @throws {E_NOT_FOUND} The host does not declare a terminal surface.
      */
     open(options?: OpenDeclaredOptions): Promise<DeclaredSurface>;
@@ -1219,7 +1219,7 @@ rong::js_api! {
      * How this update is applied. `store` opens the platform marketplace;
      * `direct` downloads and self-installs, the only case where
      * self-update is supported.
-     * @supports host.selfUpdate
+     * @supports control.update
      */
     via: 'direct' | 'store';
     /**
@@ -2284,7 +2284,7 @@ true
     /**
      * Show `value` on the badge, such as an unread count; a count of `0` clears it. Above 99,
      * Windows paints `99+`; the other platforms draw the count as their system does for any app.
-     * @supports host.badge
+     * @supports control.badge
      * @platform macOS: the dock and the menu-bar item; not painted while the tray item is hidden or notifications are denied.
      * @platform Windows: the taskbar and the notification-area item.
      * @platform iOS: the home-screen icon, numbers only; needs notification permission.
@@ -2296,7 +2296,7 @@ true
     set(value: string | number, options?: BadgeOptions): Promise<BadgeResult>;
     /**
      * Remove the badge.
-     * @supports host.badge
+     * @supports control.badge
      * @throws {E_NOT_SUPPORTED} The platform has no badge surface of the requested kind, such as on Android.
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
      */

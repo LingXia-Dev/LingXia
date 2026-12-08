@@ -110,14 +110,14 @@ export default definePage({
       async onLoad() {
         // A single-page app opened on its own; the bar has nothing to go home to.
         void page.navigationBar.update({ homeButton: 'hidden' });
-        if (!lx.supports('host.terminal')) {
+        if (!lx.supports('control.terminal')) {
           page.update((d) => { d.status = 'unavailable'; });
           return;
         }
         const api = terminal();
         api.settings.onChange(show, { signal: page.signal });
         try {
-          const onWindows = lx.supports('host.terminal.conpty');
+          const onWindows = lx.supports('control.terminal.conpty');
           const [snapshot, schemes, fonts, inlineImages] = await Promise.all([
             api.settings.get(),
             api.colorSchemes.list(),

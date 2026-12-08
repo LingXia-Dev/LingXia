@@ -21,7 +21,7 @@ export default definePage({
       const surface: PageSurface = placement === 'window'
         ? lx.nav.open({ page: 'surface', params }, {
             placement: 'window',
-            chrome: lx.supports('surface.window.fullChrome') ? 'full' : 'system',
+            chrome: lx.supports('nav.window.fullChrome') ? 'full' : 'system',
             key,
             size: { width: 480, height: 640 },
           })
@@ -34,7 +34,7 @@ export default definePage({
     };
     return {
       onLoad() {
-        page.set({ canWindow: lx.supports('surface.window'), canTab: lx.supports('surface.tab') });
+        page.set({ canWindow: lx.supports('nav.window'), canTab: lx.supports('nav.tab') });
       },
       actions: {
         openWindow: () => openPage(WINDOW_KEY, 'window'),

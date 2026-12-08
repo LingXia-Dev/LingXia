@@ -23,9 +23,9 @@ fn checked(name: &str) -> JSResult<&str> {
 
 fn feature_key(name: &str) -> &'static str {
     match name {
-        "location" => "permission.location",
-        "camera" => "permission.camera",
-        "photos" => "permission.photos",
+        "location" => "device.permission.location",
+        "camera" => "device.permission.camera",
+        "photos" => "device.permission.photos",
         _ => "host.notification",
     }
 }
@@ -101,9 +101,9 @@ mod guest_prompt {
 /// ```ts
 /// if (await lx.device.permission.get('notifications') === 'prompt') showEnableButton();
 /// ```
-/// @supports permission.location
-/// @supports permission.camera
-/// @supports permission.photos
+/// @supports device.permission.location
+/// @supports device.permission.camera
+/// @supports device.permission.photos
 /// @supports host.notification
 /// @throws {E_INVALID_ARG} A name outside `PermissionName`.
 /// @throws {E_NOT_SUPPORTED} A permission the current host does not expose.
@@ -125,9 +125,9 @@ async fn permission(ctx: JSContext, name: String) -> JSResult<String> {
 /// unanswered resolves `'prompt'`.
 ///
 /// @permission notifications
-/// @supports permission.location
-/// @supports permission.camera
-/// @supports permission.photos
+/// @supports device.permission.location
+/// @supports device.permission.camera
+/// @supports device.permission.photos
 /// @supports host.notification
 /// @throws {E_INVALID_ARG} A name outside `PermissionName`.
 /// @throws {E_PERMISSION_DENIED} A guest lxapp asks while it is not on screen, or a second time this launch.

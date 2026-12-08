@@ -124,7 +124,7 @@ at least 15m).
 - `direct` downloads the LingXia feed and self-installs. `store` never
   self-installs: `lx.control.update.check()` reports the version, the built-in
   prompt (at most once per 3 days per version) or the result's `apply()` opens
-  the store listing, and `lx.supports('host.selfUpdate')` is false.
+  the store listing, and `lx.supports('control.update')` is false.
 - Store updates need no keys and reuse the existing `ios.store` / `macos.store`
   / `harmony.store` / `windows.store` identity. Publish the feed entry only
   after the listing is live.

@@ -17,7 +17,7 @@ const idRows = (): readonly Row[] => [
 
 argumentContracts({
   'control.badge.set': {
-    feature: 'host.badge',
+    feature: 'control.badge',
     refuseOnly: true,
     rows: [
       ['no value', [], 'E_INVALID_ARG'],
@@ -30,7 +30,7 @@ argumentContracts({
     ],
   },
   'control.badge.clear': {
-    feature: 'host.badge',
+    feature: 'control.badge',
     refuseOnly: true,
     rows: [
       ['options not object', ['x'], 'E_INVALID_ARG'],
@@ -85,7 +85,7 @@ argumentContracts({
     ],
   },
   'control.tray.update': {
-    feature: 'host.tray',
+    feature: 'control.tray',
     refuseOnly: true,
     rows: [
       ['no patch', [], 'E_INVALID_ARG'],
@@ -98,9 +98,9 @@ argumentContracts({
       }],
     ],
   },
-  'control.tray.onClick': { feature: 'host.tray', rows: subscriptionRows() },
+  'control.tray.onClick': { feature: 'control.tray', rows: subscriptionRows() },
   'control.tray.menu.replace': {
-    feature: 'host.tray',
+    feature: 'control.tray',
     refuseOnly: true,
     rows: [
       ['no items', [], 'E_INVALID_ARG'],

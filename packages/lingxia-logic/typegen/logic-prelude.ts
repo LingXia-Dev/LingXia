@@ -384,7 +384,7 @@ declare global {
      * ```ts
      * const player = lx.nav.open({ page: 'player' }, { placement: ['window', 'float'], key: 'player' });
      * ```
-     * @supports surface.window
+     * @supports nav.window
      * @throws {E_NOT_SUPPORTED} `placement: 'window'` where the host has no windows; `reason` is `'placementUnsupported'`. Pass `['window', 'float']` to fall back.
      * @throws {E_INVALID_ARG} An option the placement does not take, or `replace` / `reuse`.
      * @throws {E_NOT_FOUND} A page the app does not declare.
@@ -461,14 +461,14 @@ declare global {
   interface ControlApi {
     /**
      * Launch the product when the user signs in.
-     * @supports host.autostart
+     * @supports control.autostart
      * @throws {E_NOT_SUPPORTED} The host cannot register a startup item.
      */
     readonly autostart: AutostartApi;
 
     /**
      * A mark on the product's own system chrome, such as an unread count.
-     * @supports host.badge
+     * @supports control.badge
      */
     readonly badge: BadgeApi;
 
@@ -498,7 +498,7 @@ declare global {
 
     /**
      * The menu-bar (macOS) or system-tray (Windows) item `lingxia.yaml` declares.
-     * @supports host.tray
+     * @supports control.tray
      * @throws {E_NOT_SUPPORTED} Off the desktop.
      */
     readonly tray: TrayApi;

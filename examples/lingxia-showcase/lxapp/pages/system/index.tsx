@@ -9,7 +9,7 @@ import type { View } from './$types';
 const titles: Record<string, string> = {
   appBaseInfo: 'app.getBaseInfo',
   systemSetting: 'getSystemSetting',
-  autostart: 'host.autostart',
+  autostart: 'control.autostart',
   notification: 'host.notification',
   banner: 'host.banner',
   cache: 'app.cache',

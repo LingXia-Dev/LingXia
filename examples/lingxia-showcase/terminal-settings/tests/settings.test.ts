@@ -97,7 +97,7 @@ function fakeTerminal(options: { appearance?: 'light' | 'dark'; conflicts?: numb
     },
   };
   const lx = createLxMock({
-    supports: (feature: string) => feature === 'host.terminal',
+    supports: (feature: string) => feature === 'control.terminal',
     control: { terminal } as never,
   });
   return { lx, calls, snapshot: () => snapshot };

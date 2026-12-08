@@ -106,7 +106,7 @@ export function render({ data, env }: View) {
 
 `lx.nav.open({ page }, { placement: 'window', chrome: 'full' })` runs the page to
 the window edge; the system keeps window controls and the runtime keeps a drag
-strip. Check `lx.supports('surface.window.fullChrome')` first; the default is
+strip. Check `lx.supports('nav.window.fullChrome')` first; the default is
 `'system'`. A WebView page pads its header by the strip's height:
 
 ```css

@@ -107,7 +107,7 @@ lx.nav.surface('player')                                          // 带 key 的
 ```
 
 - `lx.nav.open({ page }, { placement })` 把**本** lxapp 的一个页面以 `float` 或桌面 `window` 打开；传数组表示按顺序回退。页面不能成为 aside——自己的侧边面板要声明为一个 lxapp 界面区域。
-- `chrome: 'full'` 让窗口中的页面铺到窗口边缘；先用 `lx.supports('surface.window.fullChrome')` 检查。
+- `chrome: 'full'` 让窗口中的页面铺到窗口边缘；先用 `lx.supports('nav.window.fullChrome')` 检查。
 - 声明的界面区域归 Control app 管理：`lx.control.workspace.openDeclared('assistant')`、`lx.control.workspace.get({ declared, key? })`，以及 `collapse`、`restore`、`move`。`lx.control.terminal.open({ key, placement })` 打开或复用一个具名终端。
 
 ## 值得记住的构建规则

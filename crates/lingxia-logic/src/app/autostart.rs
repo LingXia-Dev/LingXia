@@ -6,7 +6,7 @@ use rong::{HostError, JSContext, JSFunc, JSObject, JSResult};
 /// `lx.control.autostart` — launch-at-startup control, when the host declared the
 /// `autostart` capability; otherwise every call fails `E_NOT_SUPPORTED`.
 pub(super) fn init(ctx: &JSContext, app: &JSObject) -> JSResult<()> {
-    if !crate::capability::exposes(ctx, "host.autostart") {
+    if !crate::capability::exposes(ctx, "control.autostart") {
         return super::unsupported_autostart(ctx, app);
     }
     let autostart = JSObject::new(ctx);

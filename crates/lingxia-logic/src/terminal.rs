@@ -758,7 +758,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
         ctx,
         &terminal,
         "lx.control.terminal.conpty",
-        "host.terminal.conpty",
+        "control.terminal.conpty",
     )?;
     #[cfg(target_os = "windows")]
     {

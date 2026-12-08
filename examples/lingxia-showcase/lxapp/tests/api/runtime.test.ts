@@ -87,7 +87,7 @@ test("answer capability questions and refuse what the host lacks", { id: "LOGIC-
       os: lx.host.info.os,
       role: lx.app.info.role,
       supported: {
-        autostart: lx.supports('host.autostart'),
+        autostart: lx.supports('control.autostart'),
         notification: lx.supports('host.notification'),
         banner: lx.supports('host.banner'),
       },
@@ -101,7 +101,7 @@ test("answer capability questions and refuse what the host lacks", { id: "LOGIC-
         'app.cache', 'surface.main', 'surface.float']
         .every(key => supports(key) === false),
       typeErrors: [{}, null, 42, undefined, { capability: 'terminal' }].every(rejects),
-      dependency: !lx.supports('surface.window.fullChrome') || lx.supports('surface.window'),
+      dependency: !lx.supports('nav.window.fullChrome') || lx.supports('nav.window'),
     };
   });
 
@@ -121,11 +121,11 @@ test("answer capability questions and refuse what the host lacks", { id: "LOGIC-
 
 // What each OS answers for the platform-backed features. A change here is a product change.
 const PLATFORM_FEATURES = {
-  macos: { 'host.banner': true, 'host.badge': true, 'device.haptics': false, 'permission.location': true, 'permission.camera': true, 'permission.photos': true, 'pick.directory': true, 'pick.camera': true, 'media.saveToLibrary': false, 'host.tray': true },
-  windows: { 'host.banner': true, 'host.badge': true, 'device.haptics': false, 'permission.location': true, 'permission.camera': false, 'permission.photos': false, 'pick.directory': true, 'pick.camera': false, 'media.saveToLibrary': false },
-  ios: { 'host.banner': false, 'host.badge': true, 'device.haptics': true, 'permission.location': true, 'permission.camera': true, 'permission.photos': true, 'pick.directory': true, 'pick.camera': true, 'media.saveToLibrary': true, 'host.tray': false },
-  android: { 'host.banner': false, 'host.badge': false, 'device.haptics': true, 'permission.location': true, 'permission.camera': true, 'permission.photos': true, 'pick.directory': false, 'pick.camera': true, 'media.saveToLibrary': true, 'host.tray': false },
-  harmony: { 'host.banner': false, 'host.badge': true, 'device.haptics': true, 'permission.location': true, 'permission.camera': true, 'permission.photos': true, 'pick.directory': false, 'pick.camera': true, 'media.saveToLibrary': true, 'host.tray': false },
+  macos: { 'host.banner': true, 'control.badge': true, 'device.haptics': false, 'device.permission.location': true, 'device.permission.camera': true, 'device.permission.photos': true, 'pick.directory': true, 'pick.camera': true, 'media.saveToLibrary': false, 'control.tray': true },
+  windows: { 'host.banner': true, 'control.badge': true, 'device.haptics': false, 'device.permission.location': true, 'device.permission.camera': false, 'device.permission.photos': false, 'pick.directory': true, 'pick.camera': false, 'media.saveToLibrary': false },
+  ios: { 'host.banner': false, 'control.badge': true, 'device.haptics': true, 'device.permission.location': true, 'device.permission.camera': true, 'device.permission.photos': true, 'pick.directory': true, 'pick.camera': true, 'media.saveToLibrary': true, 'control.tray': false },
+  android: { 'host.banner': false, 'control.badge': false, 'device.haptics': true, 'device.permission.location': true, 'device.permission.camera': true, 'device.permission.photos': true, 'pick.directory': false, 'pick.camera': true, 'media.saveToLibrary': true, 'control.tray': false },
+  harmony: { 'host.banner': false, 'control.badge': true, 'device.haptics': true, 'device.permission.location': true, 'device.permission.camera': true, 'device.permission.photos': true, 'pick.directory': false, 'pick.camera': true, 'media.saveToLibrary': true, 'control.tray': false },
 } as const;
 
 test("answer platform features per OS and refuse the absent ones", { id: "LOGIC-009", covers: ['lx.supports'], app: SHOWCASE_APP_ID }, async (t) => {
@@ -138,9 +138,9 @@ test("answer platform features per OS and refuse the absent ones", { id: "LOGIC-
     return {
       os: lx.host.info.os,
       supported: Object.fromEntries(keys.map(key => [key, supports(key)])),
-      tray: supports('host.tray'),
+      tray: supports('control.tray'),
       trayUpdate: await outcome(async () => lx.control.tray.update({})),
-      badge: supports('host.badge'),
+      badge: supports('control.badge'),
       badgeClear: await outcome(() => lx.control.badge.clear()),
     };
   }, [...new Set(Object.values(PLATFORM_FEATURES).flatMap(Object.keys))]);

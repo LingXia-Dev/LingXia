@@ -3,8 +3,8 @@ import type { AutostartApi, BannerApi, Lx, LxFeature, NotificationApi, PageEnvCo
 declare const lx: Lx;
 declare const feature: LxFeature;
 const known: boolean = lx.supports(feature);
-const window: boolean = lx.supports('surface.window');
-const fullChrome: boolean = lx.supports('surface.window.fullChrome');
+const window: boolean = lx.supports('nav.window');
+const fullChrome: boolean = lx.supports('nav.window.fullChrome');
 const notifications: boolean = lx.supports('host.notification');
 const control: boolean = lx.app.info.role === 'control';
 const docked = (env: PageEnvContext): boolean => env.canDock;
@@ -23,13 +23,13 @@ lx.supports('surface.main');
 // @ts-expect-error float is a baseline placement
 lx.supports('surface.float');
 // @ts-expect-error option key/value paths are not contracts
-lx.supports('surface.window.chrome.full');
+lx.supports('nav.window.chrome.full');
 // @ts-expect-error no implicit coercion
 lx.supports(42);
 
 // A capability namespace is present on every host, guarded or not; without the
 // capability its calls reject `E_NOT_SUPPORTED`, so no `?.` is needed.
-if (lx.supports('host.autostart')) {
+if (lx.supports('control.autostart')) {
   const guarded: AutostartApi = lx.control.autostart;
   void guarded.enable();
 }
