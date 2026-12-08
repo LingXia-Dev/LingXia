@@ -152,6 +152,7 @@ const UI_API = ['actionSheet', 'alert', 'confirm', 'toast'] as const;
 const PICK_API = ['capture', 'code', 'directory', 'file', 'files', 'media'] as const;
 const DEVICE_API = [
   'haptics',
+  'hourCycle',
   'info',
   'location',
   'onKeyDown',
@@ -540,7 +541,7 @@ export const LX_RUNTIME_SURFACES = [
     layer: 'logic',
     expression: 'lx.device',
     members: DEVICE_API,
-    properties: ['info', 'orientation', 'permission', 'timeZone'],
+    properties: ['hourCycle', 'info', 'orientation', 'permission', 'timeZone'],
   },
   {
     name: 'lx.device.permission',
@@ -558,6 +559,12 @@ export const LX_RUNTIME_SURFACES = [
     name: 'lx.device.timeZone',
     layer: 'logic',
     expression: 'lx.device.timeZone',
+    members: LIVE_API,
+  },
+  {
+    name: 'lx.device.hourCycle',
+    layer: 'logic',
+    expression: 'lx.device.hourCycle',
     members: LIVE_API,
   },
   {
@@ -1008,6 +1015,7 @@ export type LxApiManifestGate = [
   AssertTrue<Exact<HostAppApi['serviceEnv'], typeof HOST_SERVICE_ENV_API>>,
   AssertTrue<Exact<DeviceApi['permission'], typeof PERMISSION_API>>,
   AssertTrue<Exact<DeviceApi['timeZone'], typeof LIVE_API>>,
+  AssertTrue<Exact<DeviceApi['hourCycle'], typeof LIVE_API>>,
   AssertTrue<Exact<TrayApi, typeof TRAY_API>>,
   AssertTrue<Exact<TrayMenuApi, typeof TRAY_MENU_API>>,
   AssertTrue<Exact<HostUpdateApi, typeof HOST_UPDATE_API>>,
@@ -1091,6 +1099,7 @@ type RuntimeSurfaceTypes = {
   'lx.device': DeviceApi;
   'lx.device.orientation': OrientationApi;
   'lx.device.timeZone': DeviceApi['timeZone'];
+  'lx.device.hourCycle': DeviceApi['hourCycle'];
   'lx.network': NetworkApi;
   'lx.network.status': NetworkApi['status'];
   'lx.network.wifi': WifiApi;

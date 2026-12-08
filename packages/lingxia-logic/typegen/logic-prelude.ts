@@ -585,6 +585,9 @@ declare global {
 
     /** The device's IANA time zone (e.g. `'Asia/Shanghai'`), the zone `Intl` defaults to: read it and follow it. */
     readonly timeZone: Live<string>;
+
+    /** The user's clock, 12- or 24-hour: `format` and View pages follow it. */
+    readonly hourCycle: Live<'h12' | 'h23'>;
   }
 
   /** `lx.clipboard`: the system clipboard: text, images, and what it holds. */

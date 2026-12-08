@@ -72,7 +72,8 @@ rong::js_api! {
         namespace DeviceApi = crate::namespace::device(ctx)?;
         const info: "Readonly<DeviceInfo>" = device_info(ctx.clone())?;
         const orientation: "OrientationApi" = crate::namespace::orientation(ctx)?;
-        const timeZone: "Live<string>" = super::timezone::namespace(ctx)?;
+        const timeZone: "Live<string>" = super::region::time_zone_namespace(ctx)?;
+        const hourCycle: "Live<'h12' | 'h23'>" = super::region::hour_cycle_namespace(ctx)?;
         fn screen(ts_return = "ScreenInfo") = screen_info;
     }
 }
