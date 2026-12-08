@@ -33,6 +33,8 @@ pub struct ViewBuildReport {
     pub prepare_duration: Duration,
     pub bundle_duration: Duration,
     pub finalize_duration: Duration,
+    /// Each WebView page (`pages/x/index.tsx`) and the source files its View bundles.
+    pub page_inputs: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 #[derive(Clone)]
@@ -101,10 +103,15 @@ pub fn build(
             prepare_duration: Duration::ZERO,
             bundle_duration: Duration::ZERO,
             finalize_duration: Duration::ZERO,
+            page_inputs: Default::default(),
         }
     } else {
         vite_pipeline::build(&web, options, progress, install_duration_hint)?
     };
+    if let Some(gpu_record) = &options.inputs_record {
+        let record = crate::lxapp::record_beside(gpu_record, "webview");
+        fs::write(&record, serde_json::to_string(&report.page_inputs)?)?;
+    }
     let started = std::time::Instant::now();
     gpu::build(project, options, gpu_dev_build(options))?;
     report.bundle_duration += started.elapsed();

@@ -44,6 +44,7 @@ pub fn build(
     }
 
     let Some(logic_entry) = &project.logic_entry else {
+        write_logic_record(options, &[])?;
         return Ok(LogicBuildReport {
             status: LogicBuildStatus::Disabled,
         });
@@ -63,6 +64,7 @@ pub fn build(
     let (page_logic_entries, view_only_pages) = discover_page_logic_entries(project)?;
 
     if entry_logic.is_none() && page_logic_entries.is_empty() {
+        write_logic_record(options, &[])?;
         return Ok(LogicBuildReport {
             status: LogicBuildStatus::Skipped,
         });
@@ -108,6 +110,8 @@ pub fn build(
     for page_path in view_only_pages {
         bundler.add_view_only_page(&page_path)?;
     }
+    let modules: Vec<PathBuf> = bundler.module_vars.keys().cloned().collect();
+    write_logic_record(options, &modules)?;
 
     let bundle = bundler.render_bundle(options.release)?;
     let output_path = project.output_dir.join(logic_entry);
@@ -122,6 +126,22 @@ pub fn build(
     Ok(LogicBuildReport {
         status: LogicBuildStatus::Built { output_path },
     })
+}
+
+/// Dev sessions: the files the Logic bundle compiled, so a save to one of them never takes the
+/// View-only reload path.
+fn write_logic_record(options: &BuildOptions, modules: &[PathBuf]) -> Result<()> {
+    let Some(gpu_record) = &options.inputs_record else {
+        return Ok(());
+    };
+    let mut modules: Vec<String> = modules
+        .iter()
+        .map(|module| module.to_string_lossy().into_owned())
+        .collect();
+    modules.sort();
+    let record = crate::lxapp::record_beside(gpu_record, "logic");
+    fs::write(&record, serde_json::to_string(&modules)?)
+        .with_context(|| format!("Failed to write {}", record.display()))
 }
 
 #[derive(Debug, Clone)]
