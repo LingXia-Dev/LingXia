@@ -400,6 +400,59 @@
   var hostFiles = (files) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze(files.map(({ path, type, name: name2, size }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze({ path, type, ...typeof name2 === "string" ? { name: name2 } : {}, size })}))};
   var has = (object, key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.prototype.hasOwnProperty.call(object, key)};
 
+  // ../node_modules/@lingxia/logic/dist/error.js
+  var LX_ERROR_CODES = [
+    "E_ABORT",
+    "E_ALREADY_EXISTS",
+    "E_INTERNAL",
+    "E_INVALID_ARG",
+    "E_INVALID_DATA",
+    "E_INVALID_STATE",
+    "E_IO",
+    "E_NETWORK",
+    "E_NOT_FOUND",
+    "E_NOT_SUPPORTED",
+    "E_PERMISSION_DENIED",
+    "E_QUOTA",
+    "E_TIMEOUT"
+  ];
+  var LxError = globalThis[Symbol.for("lingxia.LxError")] ?? standaloneLxError();
+  var FRAMEWORK_CODES = new Set(LX_ERROR_CODES);
+  function throwableCode(code) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    return FRAMEWORK_CODES.has(code) || typeof code === "string" && /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/.test(code) && !/^(E|BRIDGE|VIEW)_/.test(code);
+  }
+  function standaloneLxError() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    class LxError2 extends Error {
+      // The host builds its errors as `new LxError(message)` and sets the fields after, so the
+      // options are optional at run time though the type requires them.
+      constructor(message, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        super(message);
+        if (!options3)
+          return;
+        if (!throwableCode(options3.code)) {
+          const got = typeof options3.code === "string" ? options3.code : typeof options3.code;
+          const refusal2 = new LxError2(`'${got}' is not an error code: use an E_ code LingXia defines, or the app's own in upper snake case without E_, BRIDGE_ or VIEW_`);
+          Object.assign(refusal2, {
+            code: "E_INVALID_ARG",
+            data: { argument: 2, path: "code", expected: "an LxErrorCode or an AppErrorCode", got }
+          });
+          throw refusal2;
+        }
+        const self = this;
+        self.code = options3.code;
+        if (options3.reason !== void 0)
+          self.reason = options3.reason;
+        if (options3.data !== void 0)
+          self.data = options3.data;
+        if ("cause" in options3)
+          self.cause = options3.cause;
+      }
+    }
+    Object.defineProperty(LxError2.prototype, "name", { value: "LxError", writable: true, configurable: true });
+    Object.defineProperty(globalThis, Symbol.for("lingxia.LxError"), { value: LxError2 });
+    return LxError2;
+  }
+
   // src/runtime/errors.js
   function located(error, frame) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const base = error instanceof Error ? error : Error(String(error));
@@ -413,16 +466,22 @@
     base.message = [base.uiMessage, ...base.uiFrames.map((line) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `  at ${line}`})].join("\n");
     return base;
   }
+  var errorName = (code) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return code === "E_ABORT" ? "AbortError" : code === "E_TIMEOUT" ? "TimeoutError" : "LxError"};
   function bridgeError(code, message, data, reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const error = new Error(message ?? code);
-    error.name = "LxError";
+    error.name = errorName(code);
     error.code = code;
     if (reason !== void 0) error.reason = reason;
     if (data !== void 0) error.data = data;
     return error;
   }
+  var GRAMMAR = /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/;
+  var FRAMEWORK = new Set(LX_ERROR_CODES);
+  var codeShaped = (code) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof code === "string" && GRAMMAR.test(code)};
+  var throwableCode2 = (code) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return FRAMEWORK.has(code) || codeShaped(code) && !/^(E|BRIDGE|VIEW)_/.test(code)};
   function resourceError(error, onInternal) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof error?.code === "string" && !error.code.startsWith("VIEW_")) return Object.freeze({
+      name: errorName(error.code),
       code: error.code,
       message: String(error.message ?? error.code),
       ...typeof error.reason === "string" ? { reason: error.reason } : {},
@@ -434,7 +493,7 @@
       [code, message] = match ? [match[1], match[2]] : ["VIEW_ERROR", message];
     }
     onInternal?.(`${code}: ${message}`);
-    return Object.freeze({ code: "E_INTERNAL", message, data: Object.freeze({ code, message }) });
+    return Object.freeze({ name: "LxError", code: "E_INTERNAL", message, data: Object.freeze({ code, message }) });
   }
   var sourceMap = null;
   var decoded = null;
@@ -500,10 +559,12 @@
   }
 
   // src/runtime/stream.js
+  var taps = /* @__PURE__ */ new WeakMap();
+  var onStreamData = (stream, fn) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return taps.get(stream)(fn)};
   function createStream(id, cancel, report2, error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let done = false, failure2, finalValue, iterator = false, bytes = 0;
     const queue2 = [], reads = [];
-    const listeners = { data: /* @__PURE__ */ new Set(), end: /* @__PURE__ */ new Set(), error: /* @__PURE__ */ new Set() };
+    const listeners = /* @__PURE__ */ new Set();
     let resolve, reject;
     const result = new Promise((yes, no) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       resolve = yes;
@@ -511,15 +572,6 @@
     });
     result.catch(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
     });
-    const emit = (kind, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      for (const fn of [...listeners[kind]]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        try {
-          fn(value);
-        } catch (cause) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          report2(cause);
-        }
-      }
-    };
     const finish3 = (ok, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (done) return;
       done = true;
@@ -536,23 +588,11 @@
         if (ok) read2.resolve({ done: true, value });
         else read2.reject(value);
       }
-      emit(ok ? "end" : "error", value);
-      for (const bucket of Object.values(listeners)) {if(__lx_load(__lx_abort,0))throw __lx_abort;bucket.clear();}
+      listeners.clear();
     };
     const handle2 = Object.freeze({
       id,
       result,
-      on(kind, fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!Object.prototype.hasOwnProperty.call(listeners, kind) || typeof fn !== "function")
-          throw Error("VIEW_STREAM: invalid listener");
-        if (!done) {
-          if (listeners[kind].size >= 256) throw Error("VIEW_LIMIT: too many stream listeners");
-          listeners[kind].add(fn);
-        }
-        return () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          listeners[kind].delete(fn);
-        };
-      },
       cancel() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!done) cancel();
       },
@@ -579,6 +619,12 @@
         };
       }
     });
+    taps.set(handle2, (fn) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!done) listeners.add(fn);
+      return () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        listeners.delete(fn);
+      };
+    });
     return {
       handle: handle2,
       resolve: (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish3(true, value)},
@@ -595,16 +641,24 @@
           queue2.push({ value, bytes: size });
           bytes += size;
         }
-        emit("data", value);
+        for (const fn of [...listeners]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          try {
+            fn(value);
+          } catch (cause) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+            report2(cause);
+          }
+        }
       }
     };
   }
 
   // src/runtime/channel.js
   function createChannel(id, send, close, report2, error) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    let closed = false, failure2, iterator = false, bytes = 0;
-    const queue2 = [], reads = [];
-    const listeners = { data: /* @__PURE__ */ new Set(), close: /* @__PURE__ */ new Set(), error: /* @__PURE__ */ new Set() };
+    let closed = false, failure2, iterator = false, bytes = 0, settle4;
+    const queue2 = [], reads = [], listeners = /* @__PURE__ */ new Set(), offs = /* @__PURE__ */ new Set();
+    const ended = new Promise((resolve) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      settle4 = resolve;
+    });
     const invoke = (fn, ...values) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       try {
         fn(...values);
@@ -612,25 +666,48 @@
         report2(cause);
       }
     };
-    const finish3 = (cause, failed, discard2 = false) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const finish3 = (event, failed, discard2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (closed) return;
       closed = true;
-      failure2 = cause;
-      if (cause || discard2) {
+      failure2 = failed;
+      if (discard2) {
         queue2.length = 0;
         bytes = 0;
       }
       for (const read2 of reads.splice(0)) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (cause) read2.reject(cause);
+        if (failed) read2.reject(failed);
         else read2.resolve({ done: true, value: void 0 });
       }
-      if (cause) for (const fn of [...listeners.error]) {if(__lx_load(__lx_abort,0))throw __lx_abort;invoke(fn, cause);}
-      const event = Object.freeze(failed === void 0 ? {} : { error: failed });
-      for (const fn of [...listeners.close]) {if(__lx_load(__lx_abort,0))throw __lx_abort;invoke(fn, event);}
-      for (const bucket of Object.values(listeners)) {if(__lx_load(__lx_abort,0))throw __lx_abort;bucket.clear();}
+      for (const off of [...offs]) {if(__lx_load(__lx_abort,0))throw __lx_abort;off();}
+      settle4(Object.freeze(event === void 0 ? {} : { error: event }));
+    };
+    const subscribe = (fn, options3) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (typeof fn !== "function") throw Error("VIEW_CHANNEL: invalid listener");
+      const signal = options3?.signal;
+      if (closed || signal?.aborted) return () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      };
+      if (listeners.size >= 256) throw Error("VIEW_LIMIT: too many channel listeners");
+      const off = () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        listeners.delete(fn);
+        offs.delete(off);
+        signal?.removeEventListener("abort", off);
+      };
+      listeners.add(fn);
+      offs.add(off);
+      signal?.addEventListener("abort", off, { once: true });
+      if (!iterator && queue2.length) {
+        const buffered = queue2.splice(0);
+        bytes = 0;
+        for (const item of buffered) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+          if (closed) break;
+          invoke(fn, item.value);
+        }
+      }
+      return off;
     };
     const handle2 = Object.freeze({
       id,
+      closed: ended,
       send(payload2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (closed) throw error("BRIDGE_STREAM_CLOSED", "Channel is closed");
         send(payload2);
@@ -638,24 +715,8 @@
       close(failed) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!closed) close(failed);
       },
-      on(kind, fn) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!Object.prototype.hasOwnProperty.call(listeners, kind) || typeof fn !== "function")
-          throw Error("VIEW_CHANNEL: invalid listener");
-        if (!closed) {
-          if (listeners[kind].size >= 256) throw Error("VIEW_LIMIT: too many channel listeners");
-          listeners[kind].add(fn);
-          if (kind === "data" && !iterator && queue2.length) {
-            const buffered = queue2.splice(0);
-            bytes = 0;
-            for (const item of buffered) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-              if (closed) break;
-              invoke(fn, item.value);
-            }
-          }
-        }
-        return () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          listeners[kind].delete(fn);
-        };
+      onData(fn, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return subscribe(fn, options3);
       },
       [Symbol.asyncIterator]() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (iterator) throw Error("VIEW_CHANNEL: only one iterator is allowed");
@@ -680,12 +741,16 @@
     });
     return {
       handle: handle2,
-      finish: (failed, discard2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish3(void 0, failed, discard2)},
-      reject: (cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish3(cause, cause)},
+      /** This end closed it: the iterator ends, and `closed` carries `failed`. */
+      closedHere: (failed) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish3(failed, void 0, true)},
+      /** Logic closed it; a failure rejects the iterator after the messages already received. */
+      finish: (failed) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish3(failed, failed, false)},
+      /** The transport failed: what is queued is dropped. */
+      reject: (cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return finish3(cause, cause, true)},
       push(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (closed) return;
         if (reads.length) reads.shift().resolve({ done: false, value });
-        else if (iterator || !listeners.data.size) {
+        else if (iterator || !listeners.size) {
           const size = JSON.stringify(value).length * 2;
           if (queue2.length >= 256 || bytes + size > 1048576) {
             const limit = error("E_QUOTA", "The page read the channel too slowly: 256 messages or 1 MiB were waiting", void 0, "messageBacklogFull");
@@ -695,7 +760,7 @@
           queue2.push({ value, bytes: size });
           bytes += size;
         }
-        for (const fn of [...listeners.data]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        for (const fn of [...listeners]) {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (closed) break;
           invoke(fn, value);
         }
@@ -4583,12 +4648,12 @@
         }, (failed, cause) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           outsideRender("channel close");
           if (!activeChannels.has(id)) return;
-          const wire = failed === void 0 ? void 0 : closeError(failed);
+          const wire = !cause ? failed === void 0 ? void 0 : closeError(failed) : throwableCode2(cause.code) ? { code: cause.code, message: cause.message, ...cause.reason === void 0 ? {} : { reason: cause.reason } } : { code: "E_INTERNAL", message: cause.message, data: { code: cause.code, message: cause.message } };
           if (requests.length >= 512) throw Error("VIEW_LIMIT: too many pending cancellations");
           requests.push(wire === void 0 ? { kind: "ch.close", id } : { kind: "ch.close", id, error: wire });
           activeChannels.delete(id);
           if (cause) channel.reject(cause);
-          else channel.finish(failed, true);
+          else channel.closedHere(wire && Object.freeze(bridgeError(wire.code, wire.message, wire.data, wire.reason)));
         }, reportLive, bridgeError);
         const promise = new Promise((resolve, reject) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return activeChannels.set(id, { channel, resolve, reject, open: false, sequence: -1 })});
         promise.catch(() => {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -4691,14 +4756,21 @@
     const { code, message, reason, data } = failed ?? {};
     if (typeof code !== "string" || code.length > 256 || message !== void 0 && (typeof message !== "string" || message.length > 2048) || reason !== void 0 && (typeof reason !== "string" || reason.length > 256))
       throw Error("VIEW_CHANNEL: close takes { code: string, message?: string, reason?: string, data? }");
+    if (loud && !throwableCode2(code))
+      throw Error(`VIEW_CHANNEL: '${code}' is not an error code: use an E_ code LingXia defines, or the app's own in upper snake case without E_, BRIDGE_ or VIEW_`);
     return { code, message: message ?? code, ...reason === void 0 ? {} : { reason }, ...data === void 0 ? {} : { data: bounded(data, "channel", "close") } };
   }
-  var failure = ({ error }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return bridgeError(
-    typeof error?.code === "string" ? error.code : "E_INTERNAL",
-    typeof error?.message === "string" ? error.message : void 0,
-    error?.data === void 0 ? void 0 : immutable(error.data),
-    typeof error?.reason === "string" ? error.reason : void 0
-  )};
+  var failure = ({ error }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const code = error?.code, message = typeof error?.message === "string" ? error.message : void 0;
+    if (typeof code !== "string") return bridgeError("E_INTERNAL", message);
+    if (!codeShaped(code)) return bridgeError("E_INTERNAL", message, Object.freeze({ code, ...message === void 0 ? {} : { message } }));
+    return bridgeError(
+      code,
+      message,
+      error?.data === void 0 ? void 0 : immutable(error.data),
+      typeof error?.reason === "string" ? error.reason : void 0
+    );
+  };
   function receiveActionResponse(frame) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     outsideRender("response");
     if (frame?.v === 2 && ["ch.ack", "ch.data", "ch.close"].includes(frame.kind)) return receiveChannelFrame(frame);
@@ -4930,9 +5002,7 @@
     return cell.unmount.signal;
   }
   function abortReason(message) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    const reason = bridgeError("E_ABORT", message);
-    reason.name = "AbortError";
-    return reason;
+    return bridgeError("E_ABORT", message);
   }
   function unmountSignal() {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const controller = new globalThis.AbortController();
@@ -4986,7 +5056,7 @@
       }
       try {
         const opened2 = stream = definition.action(...params);
-        opened2.on("data", (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        onStreamData(opened2, (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (mounted && current3 === ticket) update({ status: "streaming", stale: false, value: settle2(value) });
         });
         const result = await opened2.result;
@@ -5046,7 +5116,7 @@
       update({ status: "pending", value: null, result: null, error: null });
       try {
         const opened2 = stream = definition.action(params, { signal });
-        opened2.on("data", (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        onStreamData(opened2, (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (!mounted || current3 !== ticket) return;
           if (definition.onData) {
             if (snapshot.status !== "streaming") update({ status: "streaming" });
@@ -5156,15 +5226,12 @@
         }
         channel = opened2;
         update({ status: "connected" });
-        opened2.on("data", (value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        opened2.onData((value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (!mounted || current3 !== ticket) return;
           if (definition.onData) definition.onData(value);
           else update({ value: value ?? null });
         });
-        opened2.on("error", (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (mounted && current3 === ticket) update({ status: "failed", error: resourceError(error, report2) });
-        });
-        opened2.on("close", ({ error }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        opened2.closed.then(({ error }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
           if (mounted && current3 === ticket) {
             channel = void 0;
             if (error) update({ status: "failed", error: resourceError(error, report2) });
@@ -5184,7 +5251,7 @@
       connect,
       close,
       send(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!mounted || !channel) throw Error("VIEW_CHANNEL: resource is disconnected");
+        if (!mounted || !channel) throw bridgeError("BRIDGE_STREAM_CLOSED", "Channel is closed");
         channel.send(value);
       },
       commit(next) {if(__lx_load(__lx_abort,0))throw __lx_abort;
@@ -11298,25 +11365,6 @@
     pending2 = [];
     waiting2 = /* @__PURE__ */ new Map();
   }
-
-  // ../node_modules/@lingxia/logic/dist/error.js
-  var LxError = globalThis[Symbol.for("lingxia.LxError")] ?? class LxError2 extends Error {
-    // The host builds its errors as `new LxError(message)` and sets the fields after, so the
-    // options are optional at run time though the type requires them.
-    constructor(message, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      super(message);
-      if (!options3)
-        return;
-      const self = this;
-      self.code = options3.code;
-      if (options3.reason !== void 0)
-        self.reason = options3.reason;
-      if (options3.data !== void 0)
-        self.data = options3.data;
-      if ("cause" in options3)
-        self.cause = options3.cause;
-    }
-  };
 
   // ../node_modules/@lingxia/logic/dist/time.js
   var DAY_MS = 864e5;
