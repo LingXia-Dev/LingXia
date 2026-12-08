@@ -60,6 +60,8 @@ class MacNavigationToolbar: NSView {
         self.followsSharedState = followsSharedState
         super.init(frame: frameRect)
         setupViews()
+        applyLocalizedLabels()
+        subscribeToDisplayLanguage()
         if followsSharedState {
             subscribeToState()
         }
@@ -95,7 +97,6 @@ class MacNavigationToolbar: NSView {
         backButton.contentTintColor = LxAppHostTheme.foreground.withAlphaComponent(0.8)
         backButton.target = self
         backButton.action = #selector(backClicked)
-        backButton.setAccessibilityLabel(L10n.string("lx_common_back"))
         backButton.isHidden = true
         contentContainer.addSubview(backButton)
 
@@ -108,7 +109,6 @@ class MacNavigationToolbar: NSView {
         homeButton.contentTintColor = LxAppHostTheme.foreground.withAlphaComponent(0.8)
         homeButton.target = self
         homeButton.action = #selector(homeClicked)
-        homeButton.setAccessibilityLabel(L10n.string("lx_navbar_home"))
         homeButton.isHidden = true
         contentContainer.addSubview(homeButton)
 
@@ -120,8 +120,6 @@ class MacNavigationToolbar: NSView {
         refreshButton.contentTintColor = LxAppHostTheme.foreground.withAlphaComponent(0.8)
         refreshButton.target = self
         refreshButton.action = #selector(refreshClicked)
-        refreshButton.toolTip = L10n.string("lx_menu_refresh")
-        refreshButton.setAccessibilityLabel(L10n.string("lx_menu_refresh"))
         refreshButton.isHidden = true
         contentContainer.addSubview(refreshButton)
 
@@ -192,6 +190,23 @@ class MacNavigationToolbar: NSView {
             separator.bottomAnchor.constraint(equalTo: bottomAnchor),
             separator.heightAnchor.constraint(equalToConstant: 1),
         ])
+    }
+
+    /// The bar outlives a display-language change, so its labels are re-read on one.
+    private func subscribeToDisplayLanguage() {
+        NotificationCenter.default.publisher(for: Lingxia.displayLanguageDidChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.applyLocalizedLabels()
+            }
+            .store(in: &cancellables)
+    }
+
+    private func applyLocalizedLabels() {
+        backButton.setAccessibilityLabel(L10n.string("lx_common_back"))
+        homeButton.setAccessibilityLabel(L10n.string("lx_navbar_home"))
+        refreshButton.toolTip = L10n.string("lx_menu_refresh")
+        refreshButton.setAccessibilityLabel(L10n.string("lx_menu_refresh"))
     }
 
     private func subscribeToState() {
