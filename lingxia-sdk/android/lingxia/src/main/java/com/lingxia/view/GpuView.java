@@ -572,7 +572,10 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         revealWaiters.clear();
         for (Runnable waiter : waiters) waiter.run();
     }
-    /** The presenter showing this page, for a window screenshot; 0 while the page is not on screen. */
+    /**
+     * Names this page's newest frame for a window screenshot: its GPU presenter, or negative for
+     * a page drawn on the CPU; 0 while the page is not on screen.
+     */
     public long screenshotPresenter() {
         return destroyed || !active || !isShown() ? 0 : nativePresenter(host);
     }

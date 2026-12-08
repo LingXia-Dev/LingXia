@@ -237,6 +237,11 @@ pub(super) fn info(message: &str) {
 }
 
 impl AndroidAdapter {
+    /// Names this page's CPU frames to a window screenshot.
+    pub(super) fn scratch_id(&self) -> u64 {
+        self.scratch.id()
+    }
+
     pub(super) fn new(platform: Global<JObject<'static>>, owner: i64) -> Self {
         Self {
             platform,

@@ -72,6 +72,8 @@ impl Scratch {
 /// One page's [`Scratch`], kept between frames; out of the lock while a frame draws.
 #[derive(Default)]
 pub struct PageScratch {
+    /// Names the page to [`PageScratch::frame`]; never 0.
+    id: u64,
     scratch: std::sync::Mutex<Scratch>,
     /// Bumped by each release, so a frame drawing meanwhile does not put its scratch back.
     epoch: std::sync::atomic::AtomicU64,
@@ -86,7 +88,11 @@ static PAGE_SCRATCHES: std::sync::Mutex<Vec<std::sync::Weak<PageScratch>>> =
 impl PageScratch {
     /// A page's scratch, released with the others by [`PageScratch::release_all`].
     pub fn registered() -> Arc<Self> {
-        let scratch = Arc::new(Self::default());
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let scratch = Arc::new(Self {
+            id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            ..Self::default()
+        });
         let mut all = PAGE_SCRATCHES.lock().unwrap_or_else(|p| p.into_inner());
         all.retain(|weak| weak.strong_count() > 0);
         all.push(Arc::downgrade(&scratch));
@@ -161,6 +167,35 @@ impl PageScratch {
         };
     }
 
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
+    /// The frame page `id` last drew, for a window screenshot, which leaves the page's surface
+    /// out: width, height and straight-alpha RGBA rows. `None` while a frame draws, or once
+    /// the page let go of its pixels.
+    pub fn frame(id: u64) -> Option<(u32, u32, Vec<u8>)> {
+        let page = PAGE_SCRATCHES
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .filter_map(std::sync::Weak::upgrade)
+            .find(|page| page.id == id)?;
+        let kept = page.scratch.lock().unwrap_or_else(|p| p.into_inner());
+        kept.previous.as_ref()?;
+        let pixels = kept.pixmap.as_ref()?;
+        let mut rgba = pixels.data_as_u8_slice().to_vec();
+        for pixel in rgba.chunks_exact_mut(4) {
+            let alpha = u16::from(pixel[3]);
+            if alpha != 0 && alpha != 255 {
+                for channel in &mut pixel[..3] {
+                    *channel = ((u16::from(*channel) * 255 + alpha / 2) / alpha).min(255) as u8;
+                }
+            }
+        }
+        Some((u32::from(pixels.width()), u32::from(pixels.height()), rgba))
+    }
+
     /// Memory pressure: every live page drops what its CPU frames reuse.
     pub fn release_all() {
         let all: Vec<_> = PAGE_SCRATCHES
@@ -202,5 +237,38 @@ mod tests {
             assert!(std::time::Instant::now() < deadline, "no pixels prepared");
             std::thread::yield_now();
         }
+    }
+
+    #[test]
+    fn a_screenshot_reads_the_frame_a_page_last_drew_with_its_alpha_undone() {
+        let page = PageScratch::registered();
+        assert!(PageScratch::frame(page.id()).is_none(), "nothing drawn yet");
+        let module = crate::session::tests::source("function render(){return h('view',{})}");
+        let display = crate::ViewSession::new(&module)
+            .unwrap()
+            .layout(2, 1, 1.0)
+            .unwrap();
+        let (epoch, mut scratch) = page.take();
+        let frame = display.rasterize_with(&mut scratch).unwrap();
+        assert!(
+            PageScratch::frame(page.id()).is_none(),
+            "a frame drawing has the scratch"
+        );
+        let mut pixels = frame.pixels;
+        // Half-transparent red, premultiplied, beside clear.
+        pixels
+            .data_as_u8_slice_mut()
+            .copy_from_slice(&[128, 0, 0, 128, 0, 0, 0, 0]);
+        scratch.recycle(pixels);
+        page.put(epoch, scratch);
+        assert_eq!(
+            PageScratch::frame(page.id()),
+            Some((2, 1, vec![255, 0, 0, 128, 0, 0, 0, 0]))
+        );
+        page.release();
+        assert!(
+            PageScratch::frame(page.id()).is_none(),
+            "a hidden page let go of its pixels"
+        );
     }
 }

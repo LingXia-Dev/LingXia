@@ -81,6 +81,10 @@ fn run<'a, T: Default>(
 /// The newest frame presenter `id` showed, for a window screenshot: the window capture leaves
 /// SurfaceViews out. Read on the render thread; the caller encodes.
 pub fn frame(id: i64) -> Option<(u32, u32, Vec<u8>)> {
+    // A page drawn on the CPU is named by its negated scratch id: see `presenter`.
+    if id < 0 {
+        return lingxia_view::renderer::cpu::PageScratch::frame(id.unsigned_abs());
+    }
     #[cfg(all(feature = "gpu", target_os = "android"))]
     {
         let id = u64::try_from(id).ok().filter(|id| *id != 0)?;
@@ -92,7 +96,6 @@ pub fn frame(id: i64) -> Option<(u32, u32, Vec<u8>)> {
     // Without a GPU surface no presenter shows a frame.
     #[cfg(not(all(feature = "gpu", target_os = "android")))]
     {
-        let _ = id;
         None
     }
 }
@@ -704,10 +707,14 @@ extern "system" fn connection<'a>(mut env: EnvUnowned<'a>, _: JClass<'a>, handle
 /// The presenter showing this page, `0` before it has one: names the surface in a screenshot.
 extern "system" fn presenter<'a>(mut env: EnvUnowned<'a>, _: JClass<'a>, handle: jlong) -> jlong {
     run(&mut env, |_| {
-        Ok(host(handle)?
-            .adapter()
-            .gpu
-            .load(std::sync::atomic::Ordering::Acquire) as jlong)
+        let adapter = host(handle)?.adapter();
+        let gpu = adapter.gpu.load(std::sync::atomic::Ordering::Acquire);
+        // With no GPU presenter the page draws on the CPU; negated, its id never meets one.
+        Ok(if gpu != 0 {
+            gpu as jlong
+        } else {
+            -(adapter.scratch_id() as jlong)
+        })
     })
 }
 
