@@ -313,7 +313,7 @@ fn build_change_obj(ctx: &JSContext, index: u32, metas: &[SourceMeta]) -> JSResu
     Ok(obj)
 }
 
-/// `{ path, type }` — the item as the caller passed it.
+/// `{ path, kind }` — the item as the caller passed it.
 fn build_source_obj(ctx: &JSContext, index: u32, metas: &[SourceMeta]) -> JSResult<JSObject> {
     let source = JSObject::new(ctx);
     if let Some(meta) = metas.get(index as usize) {
@@ -322,7 +322,7 @@ fn build_source_obj(ctx: &JSContext, index: u32, metas: &[SourceMeta]) -> JSResu
             MediaKind::Video => "video",
             MediaKind::Image | MediaKind::Unknown => "image",
         };
-        source.set("type", kind)?;
+        source.set("kind", kind)?;
     }
     Ok(source)
 }
@@ -460,7 +460,7 @@ fn parse_raw_source_object(
 ) -> JSResult<RawPreviewMediaSource> {
     Ok(RawPreviewMediaSource {
         path: read_optional_string_field(obj, "path", context)?,
-        kind: read_optional_string_field(obj, "type", context)?,
+        kind: read_optional_string_field(obj, "kind", context)?,
         rotate: read_optional_u16_field(obj, "rotation", context)?,
         object_fit: read_optional_string_field(obj, "objectFit", context)?,
         duration_ms: read_optional_number_field(obj, "durationMs", context)?,
@@ -653,7 +653,7 @@ fn parse_media_kind(value: Option<String>, path: &str) -> JSResult<MediaKind> {
         "video" => Ok(MediaKind::Video),
         "image" => Ok(MediaKind::Image),
         _ => Err(js_invalid_parameter_error(format!(
-            "media.preview invalid type: {}",
+            "media.preview invalid kind: {}",
             raw
         ))),
     }

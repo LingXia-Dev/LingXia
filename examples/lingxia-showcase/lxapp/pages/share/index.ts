@@ -24,7 +24,7 @@ export default definePage({
           return share({ title: lx.app.t('share.title'), page: { query: { from: 'share-demo' } } });
         },
         async chooseImage() {
-          const result = await lx.pick.media({ limit: 1, types: ['image'] });
+          const result = await lx.pick.media({ limit: 1, kinds: ['image'] });
           page.set(result.status === 'canceled' ? { status: 'noImage' } : { status: 'image', selectedImagePath: result.files[0].path });
         },
         async shareSelectedImage() {

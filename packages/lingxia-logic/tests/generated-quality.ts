@@ -11,7 +11,7 @@ import type {
   DownloadsDownloadOptions,
   DownloadsDownloadResult,
   ClipboardTextResult,
-  ClipboardType,
+  ClipboardKind,
   FileSystemApi,
   ControlApi,
   HostOs,
@@ -95,7 +95,7 @@ const jsonResult: Promise<unknown> = managedFile.json();
 const screenshotResult: Promise<ScreenshotResult> = control.screenshot();
 const clipboardWrite: Promise<void> = lx.clipboard.writeText("copied");
 const clipboardText: Promise<ClipboardTextResult> = lx.clipboard.readText();
-const clipboardTypes: Promise<readonly ClipboardType[]> = lx.clipboard.types();
+const clipboardKinds: Promise<readonly ClipboardKind[]> = lx.clipboard.kinds();
 // Control-only is a run-time refusal, not an absent member (rule 2).
 const cacheSize: Promise<number> = lx.control.cache.size();
 const buildEnv: 'dev' | 'prod' = lx.host.info.buildEnv;
@@ -144,7 +144,7 @@ export type GeneratedQualityGate = [
   typeof screenshotResult,
   typeof clipboardWrite,
   typeof clipboardText,
-  typeof clipboardTypes,
+  typeof clipboardKinds,
   typeof cacheSize,
   typeof hostOs,
   typeof deviceOs,

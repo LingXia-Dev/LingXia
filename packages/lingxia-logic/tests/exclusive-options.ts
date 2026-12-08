@@ -133,7 +133,7 @@ async function pickFileShapes(): Promise<void> {
   // Library or camera in one call; the camera route takes `capture`'s camera options.
   await lx.pick.media({ sources: ["library", "camera"], camera: { facing: "front", maxDurationMs: 30_000 } });
   const camera: CameraOptions = { facing: "back" };
-  await lx.pick.capture({ ...camera, type: "video" });
+  await lx.pick.capture({ ...camera, kind: "video" });
   // @ts-expect-error a source is the library or the camera
   await lx.pick.media({ sources: ["album"] });
   // @ts-expect-error the old name is gone
@@ -141,7 +141,7 @@ async function pickFileShapes(): Promise<void> {
   // @ts-expect-error `facing` is the camera's, not the call's
   await lx.pick.media({ facing: "front" });
   // @ts-expect-error capture records one kind
-  await lx.pick.capture({ type: "both" });
+  await lx.pick.capture({ kind: "both" });
 }
 
 // Every task is its result plus one stream of `TransferProgress` that returns the result.

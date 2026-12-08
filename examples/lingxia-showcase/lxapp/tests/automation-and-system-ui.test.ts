@@ -66,7 +66,7 @@ test('system.answer() and system.requests() cover external system dialogs withou
   // 3. pick.media cancel
   await t.app.system.answer('pick.media', { cancel: true });
   const mediaCancel = await t.app.logic.eval(({ lx }) =>
-    lx.pick.media({ limit: 2, types: ['image'] }),
+    lx.pick.media({ limit: 2, kinds: ['image'] }),
   );
   expect(mediaCancel).toEqual({ status: 'canceled' });
 
@@ -75,7 +75,7 @@ test('system.answer() and system.requests() cover external system dialogs withou
   if (hasCamera) {
     await t.app.system.answer('pick.capture', { cancel: true });
     const captureCancel = await t.app.logic.eval(({ lx }) =>
-      lx.pick.capture({ type: 'image' }),
+      lx.pick.capture({ kind: 'image' }),
     );
     expect(captureCancel).toEqual({ status: 'canceled' });
   }

@@ -350,7 +350,7 @@ function VideoTools({ actions }: { actions: Actions }) {
           ]}
         >
           <Path value={result.path} testId="media-videoCompressResult-path" />
-          <Button variant="primary" data-testid="media-previewCompressedVideo" onClick={() => preview.run({ sources: [{ path: result.path, type: 'video' }], advance: 'wait' })} label={t('media.previewCompressedVideo')} />
+          <Button variant="primary" data-testid="media-previewCompressedVideo" onClick={() => preview.run({ sources: [{ path: result.path, kind: 'video' }], advance: 'wait' })} label={t('media.previewCompressedVideo')} />
         </Facts>
       )}
       <Banner error={preview.error} fallback={t('media.previewFailed')} />
@@ -360,7 +360,7 @@ function VideoTools({ actions }: { actions: Actions }) {
 
 type Source = 'album' | 'camera' | 'either';
 const SOURCES: Record<Source, ('library' | 'camera')[]> = { album: ['library'], camera: ['camera'], either: ['library', 'camera'] };
-type Picked = { path: string; type: 'image' | 'video'; width?: number; height?: number };
+type Picked = { path: string; kind: 'image' | 'video'; width?: number; height?: number };
 
 function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
   const source = useLocal<Source>('album');
@@ -390,7 +390,7 @@ function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
   const add = async () => {
     items.set([]);
     const camera = video ? { facing: facing.value, maxDurationMs: duration.value * 1000 } : undefined;
-    const picked = await pick.run({ type: video ? 'video' : 'image', sources: SOURCES[source.value], limit, camera });
+    const picked = await pick.run({ kind: video ? 'video' : 'image', sources: SOURCES[source.value], limit, camera });
     if (picked.ok && picked.value) items.set(picked.value);
   };
   const show = () => {
@@ -398,10 +398,10 @@ function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
     preview.run({
       sources: items.value.map(item => ({
         path: item.path,
-        type: item.type,
+        kind: item.kind,
         rotation: rotation.value ?? undefined,
         objectFit: fit.value ?? 'contain',
-        durationMs: item.type === 'image' ? durationMs : undefined,
+        durationMs: item.kind === 'image' ? durationMs : undefined,
       })),
       advance: advance.value,
       showIndexIndicator: hideIndex.value ? false : undefined,

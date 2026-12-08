@@ -146,11 +146,11 @@ test('reject malformed clipboard arguments without touching the OS clipboard', {
 
   await assertRejections(t, app, [
     { label: 'write not object', api: 'clipboard.write', args: ['text'], code: 'E_INVALID_ARG' },
-    { label: 'write unknown type', api: 'clipboard.write', args: [{ type: 'html', text: 'x' }], code: 'E_INVALID_ARG' },
-    { label: 'write text missing', api: 'clipboard.write', args: [{ type: 'text' }], code: 'E_INVALID_ARG' },
-    { label: 'write image empty path', api: 'clipboard.write', args: [{ type: 'image', path: '' }], code: 'E_INVALID_ARG' },
-    { label: 'write image absolute', api: 'clipboard.write', args: [{ type: 'image', path: '/tmp/a.png' }], code: 'E_INVALID_ARG' },
-    { label: 'read unknown type', api: 'clipboard.read', args: [{ type: 'html' }], code: 'E_INVALID_ARG' },
+    { label: 'write unknown type', api: 'clipboard.write', args: [{ kind: 'html', text: 'x' }], code: 'E_INVALID_ARG' },
+    { label: 'write text missing', api: 'clipboard.write', args: [{ kind: 'text' }], code: 'E_INVALID_ARG' },
+    { label: 'write image empty path', api: 'clipboard.write', args: [{ kind: 'image', path: '' }], code: 'E_INVALID_ARG' },
+    { label: 'write image absolute', api: 'clipboard.write', args: [{ kind: 'image', path: '/tmp/a.png' }], code: 'E_INVALID_ARG' },
+    { label: 'read unknown type', api: 'clipboard.read', args: [{ kind: 'html' }], code: 'E_INVALID_ARG' },
     { label: 'read not object', api: 'clipboard.read', args: ['text'], code: 'E_INVALID_ARG' },
     {
       label: 'writeText oversized',

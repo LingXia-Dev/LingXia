@@ -70,7 +70,7 @@ async function presentHttpsPreview(
 
   const started = await app.logic.eval({ timeout: 20_000 }, ({ lx }, key, url, type) => {
     const controller = new AbortController();
-    const handle = lx.media.preview({ path: url, type }, { signal: controller.signal });
+    const handle = lx.media.preview({ path: url, kind: type }, { signal: controller.signal });
     const state: HttpsPreviewSession = { handle, controller, presented: false, completed: null, completedError: null };
     (globalThis as unknown as Sessions)[key] = state;
     handle.opened.then(() => { state.presented = true; }, () => {});

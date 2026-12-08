@@ -124,7 +124,7 @@ const response = await task.result; // { status, ok, headers, text, json() }
 from `name`'s extension, so branch on `type`, never on `path`.
 
 ```ts
-const r = await lx.pick.media({ types: ['image', 'video'] })
+const r = await lx.pick.media({ kinds: ['image', 'video'] })
 if (r.status === 'canceled') return
 const videos = r.files.filter(f => f.type.startsWith('video/'))
 ```

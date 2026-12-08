@@ -86,6 +86,6 @@ test('a second preview closes the first', async () => {
   await assert.rejects(first, { code: 'E_ABORT' });
   assert.equal(f.previews[1].sources.length, 2);
   assert.equal(f.previews[1].options.showIndexIndicator, false);
-  f.previews[1].result.resolve({ reason: 'user', index: 1, source: { path: 'lx://temp/b.jpg', type: 'image' } });
+  f.previews[1].result.resolve({ reason: 'user', index: 1, source: { path: 'lx://temp/b.jpg', kind: 'image' } });
   assert.equal((await second).index, 1);
 });

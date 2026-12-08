@@ -793,12 +793,15 @@ rong::js_api! {
      * video, since one camera session records one kind.
      * @default ['image', 'video']
      */
-    types?: readonly ('image' | 'video')[];
+    kinds?: readonly MediaKind[];
     /** How the camera records when the person takes the camera route; unused for the library. */
     camera?: CameraOptions;
     /** Aborting it takes the source sheet down and rejects the call; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
 }"###;
+
+        /// An image or a video.
+        type MediaKind = r###"'image' | 'video'"###;
 
         /// Where `lx.pick.media` may get media: the photo library or the camera.
         type PickMediaSource = r###"'library' | 'camera'"###;
@@ -817,18 +820,18 @@ rong::js_api! {
         /// Options for `lx.pick.capture`: what the camera records.
         type CaptureOptions = r###"CameraOptions & {
     /** A photo or a video. */
-    type: 'image' | 'video';
+    kind: MediaKind;
     /** Aborting it rejects the call at once; a system picker stays until the person closes it, and what it returns is dropped. When its page unloads, it closes as if the person dismissed it. */
     signal?: AbortSignal;
 }"###;
 
         /// Representations the runtime can round-trip. Closed union.
-        type ClipboardType = r###"'text' | 'image'"###;
+        type ClipboardKind = r###"'text' | 'image'"###;
 
         /// Options for `lx.clipboard.read`.
         type ClipboardReadOptions = r###"{
     /** Omit to receive every representation the host can surface. */
-    type?: ClipboardType;
+    kind?: ClipboardKind;
 }"###;
 
         /// Result of `lx.clipboard.readText`. Branch on `status`.
@@ -841,8 +844,8 @@ rong::js_api! {
     text?: string;
 } | CanceledResult"###;
 
-        /// Result of `lx.clipboard.read`. Omit `type` to receive every
-        /// representation this host can surface. A requested type that is
+        /// Result of `lx.clipboard.read`. Omit `kind` to receive every
+        /// representation this host can surface. A requested kind that is
         /// absent leaves `items` empty, not an error.
         type ClipboardReadResult = r###"{
     /** The clipboard was read. */
@@ -855,12 +858,12 @@ rong::js_api! {
         /// takes one, so an item read can be written back.
         type ClipboardItem = r###"{
     /** Plain text, at most 1 MiB to write. */
-    type: 'text';
+    kind: 'text';
     /** The text. */
     text: string;
 } | {
     /** An image. */
-    type: 'image';
+    kind: 'image';
     /**
      * Read: a temporary `lx://temp` PNG, session-scoped and auto-cleaned; move or copy it with
      * `lx.fs` to keep it. Write: a PNG or JPEG at a managed `lx://` path or one `lx.pick`
@@ -1543,8 +1546,8 @@ rong::js_api! {
         type PreviewMediaShownSource = r###"{
     /** The path exactly as passed in the request. */
     path: string;
-    /** Resolved media kind (after extension inference when `type` was omitted). */
-    type: 'image' | 'video';
+    /** The media's kind: as passed, or guessed from the path when `kind` was omitted. */
+    kind: MediaKind;
 }"###;
 
         /// One image or video in a media preview.
@@ -1560,7 +1563,7 @@ rong::js_api! {
     */
     path: string;
     /** Image or video; guessed from the path when absent. */
-    type?: 'image' | 'video';
+    kind?: MediaKind;
     /**
      * Clockwise rotation in degrees.
      * @default the rotation the media's metadata records

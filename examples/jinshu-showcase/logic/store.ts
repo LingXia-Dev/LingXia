@@ -92,7 +92,7 @@ const media: JinshuMediaAdapter = {
     });
     if (choice.status !== 'ok') return null;
     if (choice.id === 'library') return ASSET_LIBRARY[kind];
-    const picked = kind === 'image' || kind === 'video' ? await lx.pick.media({ types: [kind], limit: 1 }) : await lx.pick.file();
+    const picked = kind === 'image' || kind === 'video' ? await lx.pick.media({ kinds: [kind], limit: 1 }) : await lx.pick.file();
     if (picked.status !== 'ok') return null;
     return { file: 'files' in picked ? picked.files[0] : picked.file };
   },

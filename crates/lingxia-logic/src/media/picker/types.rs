@@ -7,7 +7,7 @@ pub(super) struct JSPickMediaOptions {
     pub(super) sources: Option<Vec<String>>,
     #[js_name = "limit"]
     pub(super) count: Option<u32>,
-    pub(super) types: Option<Vec<String>>,
+    pub(super) kinds: Option<Vec<String>>,
     pub(super) camera: Option<JSObject>,
     pub(super) signal: Option<JSObject>,
 }
@@ -15,7 +15,6 @@ pub(super) struct JSPickMediaOptions {
 #[derive(FromJSObject, Clone)]
 #[ts_skip]
 pub(super) struct JSCaptureOptions {
-    #[js_name = "type"]
     pub(super) kind: String,
     pub(super) facing: Option<String>,
     #[js_name = "maxDurationMs"]

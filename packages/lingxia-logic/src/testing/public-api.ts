@@ -173,7 +173,7 @@ const PERMISSION_API = ['get', 'request'] as const;
 const SIDEBAR_ACTIONS_API = ['remove', 'replace', 'update'] as const;
 const TRAY_API = ['menu', 'onClick', 'update'] as const;
 const TRAY_MENU_API = ['replace'] as const;
-const CLIPBOARD_API = ['clear', 'read', 'readText', 'types', 'write', 'writeText'] as const;
+const CLIPBOARD_API = ['clear', 'kinds', 'read', 'readText', 'write', 'writeText'] as const;
 const FILE_SYSTEM_API = [
   'copy',
   'exists',

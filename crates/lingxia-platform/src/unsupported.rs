@@ -484,7 +484,7 @@ impl Clipboard for Platform {
         &self,
     ) -> impl Future<Output = Result<crate::traits::UserChoice<Vec<ClipboardKind>>, Error>> + Send
     {
-        async { not_supported("clipboard.types") }
+        async { not_supported("clipboard.kinds") }
     }
 }
 

@@ -14,7 +14,7 @@ pub(super) fn parse_pick_mode(values: Option<Vec<String>>) -> JSResult<PickMedia
             "video" => has_video = true,
             other => {
                 return Err(js_invalid_parameter_error(format!(
-                    "pick.media invalid types entry \"{}\"",
+                    "pick.media invalid kinds entry \"{}\"",
                     other
                 )));
             }
@@ -40,7 +40,7 @@ pub(super) fn parse_capture_kind(value: &str) -> JSResult<PickMediaMode> {
         "image" => Ok(PickMediaMode::Images),
         "video" => Ok(PickMediaMode::Videos),
         other => Err(js_invalid_parameter_error(format!(
-            "pick.capture invalid type \"{other}\" (expected image or video)"
+            "pick.capture invalid kind \"{other}\" (expected image or video)"
         ))),
     }
 }

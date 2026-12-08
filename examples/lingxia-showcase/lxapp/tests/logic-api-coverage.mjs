@@ -64,7 +64,7 @@ export default {
     { "api": "lx.clipboard.write", "mode": "automated", "owner": "LOGIC-CLIPBOARD-001" },
     { "api": "lx.clipboard.read", "mode": "automated", "owner": "LOGIC-CLIPBOARD-001" },
     { "api": "lx.clipboard.clear", "mode": "automated", "owner": "LOGIC-CLIPBOARD-001" },
-    { "api": "lx.clipboard.types", "mode": "automated", "owner": "LOGIC-CLIPBOARD-001" },
+    { "api": "lx.clipboard.kinds", "mode": "automated", "owner": "LOGIC-CLIPBOARD-001" },
     { "api": "lx.control.autostart.isEnabled", "mode": "automated", "owner": "HOSTAPP-AUTOSTART-001", "targets": ["windows", "macos"] },
     { "api": "lx.control.autostart.enable", "mode": "automated", "owner": "HOSTAPP-AUTOSTART-001", "targets": ["windows", "macos"] },
     { "api": "lx.control.autostart.disable", "mode": "automated", "owner": "HOSTAPP-AUTOSTART-001", "targets": ["windows", "macos"] },

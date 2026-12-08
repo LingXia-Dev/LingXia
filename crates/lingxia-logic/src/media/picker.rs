@@ -42,7 +42,7 @@ rong::js_api! {
 /// dismisses the sheet, picker or camera, otherwise `{ status: 'ok', files }`.
 ///
 /// @supports pick.camera
-/// @throws {E_INVALID_ARG} A `sources` or `types` entry outside its union, an empty `sources`,
+/// @throws {E_INVALID_ARG} A `sources` or `kinds` entry outside its union, an empty `sources`,
 /// or a `limit` of 0.
 /// @throws {E_NOT_SUPPORTED} Only the camera on a host without `pick.camera`; with the library,
 /// such a host opens the library without asking.
@@ -58,7 +58,7 @@ async fn pick_media(ctx: JSContext, options: Optional<JSPickMediaOptions>) -> JS
         ));
     }
     let sources = parse_sources(opts.sources)?;
-    let mode = parse_pick_mode(opts.types)?;
+    let mode = parse_pick_mode(opts.kinds)?;
     let camera = CameraSettings::from_media_option(opts.camera)?;
     let routes = media_routes(&sources, mode, camera_available(&ctx))?;
     let signal = opts.signal.clone();
@@ -166,7 +166,7 @@ fn route_label(route: Route, split: bool) -> I18nKey {
 /// with `sources: ['library', 'camera']`.
 ///
 /// @supports pick.camera
-/// @throws {E_INVALID_ARG} A `type` other than `'image'` or `'video'`.
+/// @throws {E_INVALID_ARG} A `kind` other than `'image'` or `'video'`.
 /// @throws {E_NOT_SUPPORTED} The host cannot capture, such as on Windows.
 /// @throws {E_ABORT} `signal` aborted.
 /// @throws {E_TIMEOUT} `signal` came from `AbortSignal.timeout` and its time ran out.
