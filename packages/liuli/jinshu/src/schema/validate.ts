@@ -122,7 +122,7 @@ export function checkFieldValue(value: unknown, spec: FieldSpec, options?: Check
 
 type Recurse = (spec: FieldSpec, value: unknown) => unknown;
 
-/** Copies known fields in table order (canonicalised, defaults omitted), then any unknown keys untouched. */
+/** Copies known fields in table order (canonicalised, defaults omitted), then any unknown keys untouched for validation to report. */
 function normalizeRecord(raw: Rec, fields: readonly FieldSpec[], recurse: Recurse): Rec {
   const out: Rec = {};
   for (const f of fields) {
@@ -380,8 +380,8 @@ function assignAtomIds(blocks: JinshuBlock[], reused: Set<number>, registry: Jin
 }
 
 /**
- * Produces the canonical form of a `JinshuDocument`. Never throws; keeps unknown keys at every
- * level and never rewrites `version` (a missing one becomes the current version).
+ * Produces the canonical form of a `JinshuDocument`. Never throws; leaves unknown keys and `version` for
+ * validation to report (a missing version becomes the current one).
  */
 export function normalizeDocument(doc: JinshuDocument, registry: JinshuRegistry = emptyRegistry): JinshuDocument {
   if (!isRecord(doc)) return doc;
@@ -527,77 +527,6 @@ export function validateLink(href: string, options?: CheckOptions): string | nul
 }
 
 // ============================================================================
-// Versions
-// ============================================================================
-
-/**
- * Reasons this document cannot be edited by this code: a newer document `version`, or an extension block
- * or inline atom newer than its registered spec. Rendering is unaffected.
- */
-// Per top-level block and registry: documents are never changed in place.
-const readOnlyTops = new WeakMap<object, { readonly registry: JinshuRegistry; readonly problems: readonly Problem[] }>();
-
-export function readOnlyReasons(doc: JinshuDocument, registry: JinshuRegistry = emptyRegistry): Problem[] {
-  const out: Problem[] = [];
-  if (!isRecord(doc)) return out;
-  if (typeof doc.version === 'number' && doc.version > JINSHU_DOC_VERSION) {
-    out.push({
-      code: 'VERSION',
-      severity: 'error',
-      message: `Document version ${doc.version} is newer than supported ${JINSHU_DOC_VERSION}; it is read-only here.`,
-    });
-  }
-  if (!Array.isArray(doc.blocks)) return out;
-  for (const block of doc.blocks as unknown[]) {
-    const cached = isRecord(block) ? readOnlyTops.get(block) : undefined;
-    if (cached && cached.registry === registry) {
-      out.push(...cached.problems);
-      continue;
-    }
-    const problems = blockReadOnlyReasons(block, registry);
-    if (isRecord(block)) readOnlyTops.set(block, { registry, problems });
-    out.push(...problems);
-  }
-  return out;
-}
-
-function blockReadOnlyReasons(block: unknown, registry: JinshuRegistry): Problem[] {
-  const out: Problem[] = [];
-  const versionOf = (r: Rec) => (typeof r.version === 'number' ? r.version : 1);
-  {
-    visitBlocks([block], {
-      block: b => {
-        const spec = typeof b.type === 'string' ? registry.blocks.get(b.type) : undefined;
-        if (spec && versionOf(b) > spec.version) {
-          out.push({
-            code: 'VERSION',
-            severity: 'error',
-            id: typeof b.id === 'string' ? b.id : undefined,
-            message: `${String(b.type)} version ${versionOf(b)} is newer than the registered ${spec.version}; the document is read-only here.`,
-          });
-        }
-      },
-      inlines: list => {
-        for (const item of list) {
-          if (inlineKind(item) !== 'atom') continue;
-          const atom = item as Rec;
-          const spec = typeof atom.inline === 'string' ? registry.inlines.get(atom.inline) : undefined;
-          if (spec && versionOf(atom) > spec.version) {
-            out.push({
-              code: 'VERSION',
-              severity: 'error',
-              id: typeof atom.id === 'string' ? atom.id : undefined,
-              message: `${String(atom.inline)} version ${versionOf(atom)} is newer than the registered ${spec.version}; the document is read-only here.`,
-            });
-          }
-        }
-      },
-    });
-  }
-  return out;
-}
-
-// ============================================================================
 // Validation
 // ============================================================================
 
@@ -659,7 +588,7 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
     return [{ code: 'INVALID', severity: 'error', message: 'Document must be an object.' }];
   }
   if (typeof doc.version === 'number' && doc.version > JINSHU_DOC_VERSION) {
-    warn(`Document version ${doc.version} is newer than supported ${JINSHU_DOC_VERSION}; it renders read-only and unknown fields are preserved.`, undefined, 'VERSION');
+    error(`Document version ${doc.version} is newer than this package reads (${JINSHU_DOC_VERSION}).`, undefined, 'VERSION');
   }
   if (!Array.isArray(doc.blocks) || doc.blocks.length === 0) {
     error('Document must contain at least 1 block (empty document = one empty paragraph).');
@@ -675,7 +604,7 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
     sink?.push({ id });
   }
 
-  /** Type/enum/URL/required checks from the field table, plus warnings for unknown keys. */
+  /** Type/enum/URL/required checks from the field table; a key the table does not list is an error. */
   function checkFields(raw: Rec, fields: readonly FieldSpec[], label: string, ownerId: string | undefined): void {
     const known = fieldNames(fields);
     for (const f of fields) {
@@ -694,7 +623,7 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
     }
     for (const key of Object.keys(raw)) {
       if (!known.has(key) && !FORBIDDEN_KEYS.has(key)) {
-        warn(`Unknown optional field "${key}" on ${label} (preserved for forward compatibility).`, ownerId);
+        error(`Unknown field "${key}" on ${label}; its fields are ${[...known].join(', ')}.`, ownerId, 'UNKNOWN_FIELD');
       }
     }
   }
@@ -734,7 +663,7 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
           for (const err of validateJsonSchema(raw.attributes, spec.attributesSchema)) error(`Inline ${raw.inline}: ${err}`, blockId);
         }
         if (spec && typeof raw.version === 'number' && raw.version > spec.version) {
-          warn(`Inline ${raw.inline} version ${raw.version} is newer than the registered ${spec.version}; read-only here.`, blockId, 'VERSION');
+          error(`Inline ${raw.inline} version ${raw.version} is newer than the registered ${spec.version}.`, blockId, 'VERSION');
         }
         charCount += 1;
       } else {
@@ -953,7 +882,7 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
       }
       const version = typeof raw.version === 'number' ? raw.version : 1;
       if (version > spec.version) {
-        warn(`${ext.type} version ${version} is newer than the registered ${spec.version}; read-only here.`, id, 'VERSION');
+        error(`${ext.type} version ${version} is newer than the registered ${spec.version}.`, id, 'VERSION');
       }
       if (spec.content === 'none' && (hasRuns || hasBlocks)) {
         error(`${ext.type} has content "none" and must not carry runs or blocks.`, id);

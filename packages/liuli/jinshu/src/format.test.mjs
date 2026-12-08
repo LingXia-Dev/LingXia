@@ -200,13 +200,15 @@ describe('Markup is lossless', () => {
   });
 });
 
-describe('Forward compatibility', () => {
-  it('preserves unknown keys at every level and never rewrites version', () => {
+describe('Unknown keys and versions', () => {
+  const unknownKeys = problems => errors(problems).filter(p => p.code === 'UNKNOWN_FIELD').map(p => p.message.match(/"([^"]+)"/)[1]).sort();
+
+  it('a key the format does not list is an error at every level, and normalizing does not hide it', () => {
     const raw = {
       version: 1,
       futureRoot: 'r',
       blocks: [
-        { id: 'p', type: 'paragraph', runs: [{ text: 'a', futureMark: 1 }], futureBlock: true },
+        { id: 'p', type: 'paragraph', runs: [{ text: 'a', futureMark: 1 }, { inline: 'x-demo-term', id: 'at', attributes: { key: 'k' }, fallback: 'k', futureAtom: 1 }], futureBlock: true },
         { id: 'l', type: 'list', style: 'bullet', items: [{ id: 'li', runs: [], futureItem: 2 }] },
         { id: 'c', type: 'columns', columns: [{ id: 'c1', blocks: [paragraph('x', 'cx1')], w: 1 }, { id: 'c2', blocks: [paragraph('y', 'cx2')] }] },
         { id: 't', type: 'table', rows: [{ id: 'r', cells: [[]], futureRow: 3 }] },
@@ -214,37 +216,49 @@ describe('Forward compatibility', () => {
         { id: 'v', type: 'video', src: 'a.mp4', chapters: [{ atMs: 1, title: 't', futureChapter: 5 }] },
       ],
     };
-    const n = normalizeDocument(raw);
-    assert.equal(n.futureRoot, 'r');
-    assert.equal(n.blocks[0].futureBlock, true);
-    assert.equal(n.blocks[0].runs[0].futureMark, 1);
-    assert.equal(n.blocks[1].items[0].futureItem, 2);
-    assert.equal(n.blocks[2].columns[0].w, 1);
-    assert.equal(n.blocks[3].rows[0].futureRow, 3);
-    assert.equal(n.blocks[4].futureExt, 4);
-    assert.equal(n.blocks[5].chapters[0].futureChapter, 5);
-    assert.equal(normalizeDocument({ ...raw, version: 3 }).version, 3);
+    const expected = ['futureAtom', 'futureBlock', 'futureChapter', 'futureExt', 'futureItem', 'futureMark', 'futureRoot', 'futureRow', 'w'];
+    assert.deepEqual(unknownKeys(checkDocument(raw, registry)), expected);
+    assert.deepEqual(unknownKeys(checkDocument(normalizeDocument(raw, registry), registry)), expected);
+    const message = errors(checkDocument(raw, registry)).find(p => p.message.includes('"futureBlock"')).message;
+    assert.match(message, /runs/, 'the message names the fields the block does have');
   });
 
-  it('a newer document or extension block is read-only: applyOps rejects with VERSION, checkDocument only warns', () => {
-    const newer = normalizeDocument({ version: 2, blocks: [paragraph('x', 'p')] });
-    const res = applyOps(newer, [{ op: 'delete', id: 'p' }]);
-    assert.equal(res.doc, newer);
-    assert.equal(res.problems[0].code, 'VERSION');
-    assert.deepEqual(errors(checkDocument(newer)), []);
+  it('an edit that writes an unknown key is refused', () => {
+    const doc = createDocument({ blocks: [paragraph('x', 'p')] });
+    const res = applyOps(doc, [{ op: 'replace', id: 'p', blocks: [{ ...paragraph('y', 'p'), color: 'red' }] }]);
+    assert.equal(res.doc, doc);
+    assert.deepEqual(unknownKeys(res.problems), ['color']);
+  });
 
-    const extNewer = createDocument({ blocks: [customBlock('x-demo-quiz', { question: 'q' }, '', { id: 'x', version: 3 }), paragraph('p', 'p')] });
-    const res2 = applyOps(extNewer, [{ op: 'delete', id: 'p' }], registry);
-    assert.equal(res2.problems[0].code, 'VERSION');
-    assert.ok(checkDocument(extNewer, registry).some(p => p.code === 'VERSION' && p.severity === 'warning'));
+  it('a newer document is an error: checkDocument reports VERSION and applyOps refuses every edit', () => {
+    const newer = normalizeDocument({ version: 2, blocks: [paragraph('x', 'p')] });
+    assert.equal(newer.version, 2, 'normalizing does not hide the version');
+    assert.deepEqual(errors(checkDocument(newer)).map(p => p.code), ['VERSION']);
+    const res = applyOps(newer, [{ op: 'edit', id: 'p', find: 'x', replace: 'y' }]);
+    assert.equal(res.doc, newer);
+    assert.ok(errors(res.problems).some(p => p.code === 'VERSION'));
+  });
+
+  it('a custom block or inline atom newer than its registered spec is an error', () => {
+    const doc = createDocument({
+      blocks: [
+        customBlock('x-demo-quiz', { question: 'q' }, '', { id: 'x', version: 3 }),
+        { ...paragraph('', 'p'), runs: [inlineAtom('x-demo-term', { key: 'k' }, 'k', { id: 'at', version: 2 })] },
+      ],
+    });
+    const found = errors(checkDocument(doc, registry)).filter(p => p.code === 'VERSION');
+    assert.deepEqual(found.map(p => p.id).sort(), ['p', 'x']);
+    const edit = applyOps(doc, [{ op: 'update', id: 'x', attributes: { question: 'r' } }], registry);
+    assert.ok(errors(edit.problems).some(p => p.code === 'VERSION' && p.id === 'x'), 'an edit to the newer block is refused');
+    assert.ok(checkDocument(createDocument({ blocks: [customBlock('x-demo-quiz', { question: 'q' }, '', { id: 'x', version: 2 })] }), registry).every(p => p.code !== 'VERSION'));
   });
 
   it('has no legacy spellings: old shapes are simply invalid, and an invalid stored draft is discarded', async () => {
     const old = { version: 1, blocks: [{ id: 't', type: 'table', header: [[{ text: 'A' }]], rows: [[[{ text: '1' }]]] }, { id: 'x', type: 'x-a-b', v: 2, attributes: {}, fallback: 'f' }] };
     const problems = checkDocument(normalizeDocument(old));
     assert.ok(errors(problems).some(p => p.message.includes('row')), 'old table rows are invalid');
-    assert.ok(problems.some(p => p.message.includes('"header"')), 'old header key is unknown');
-    assert.equal(normalizeDocument(old).blocks[1].v, 2, 'v is an unknown key, not version');
+    assert.ok(errors(problems).some(p => p.code === 'UNKNOWN_FIELD' && p.message.includes('"header"')), 'old header key is unknown');
+    assert.ok(errors(problems).some(p => p.code === 'UNKNOWN_FIELD' && p.message.includes('"v"')), 'v is an unknown key, not version');
     const map = new Map([['jinshu:draft:k', { doc: old }]]);
     const storage = { get: async k => map.get(k), set: async (k, v) => map.set(k, v), remove: async k => map.delete(k) };
     const source = createJinshuSource({ key: 'k', storage, defaultDoc: createDocument({ blocks: [paragraph('x', 'p')] }) });

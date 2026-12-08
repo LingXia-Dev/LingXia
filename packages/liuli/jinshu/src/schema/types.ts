@@ -6,11 +6,11 @@
 /** How a document is stored: Jinshu JSON, or a Markdown file holding the subset Markdown can say. */
 export type JinshuFormat = 'json' | 'markdown';
 
-/** Current document format version; documents with a higher `version` are read-only. */
+/** Current document format version; a document with a higher `version` is an error. */
 export const JINSHU_DOC_VERSION = 1;
 
 export interface JinshuDocument {
-  /** Format version; never rewritten by normalize. A newer one makes the document read-only. */
+  /** Format version; never rewritten by normalize. A newer one is an error. */
   readonly version: number;
   readonly id?: string;
   readonly title?: string;
@@ -441,9 +441,9 @@ export type ProblemCode =
   | 'INVALID'
   | 'REJECTED'
   | 'LIMIT'
-  /** An op names a field the target's type does not have, or a structural field `update` cannot set. */
+  /** A document, block, inline or op names a field its type does not have, or `update` names a structural field. */
   | 'UNKNOWN_FIELD'
-  /** The document or an extension block is newer than this code; it renders but cannot be edited. */
+  /** The document, or a custom block or inline atom, has a `version` newer than this code reads. */
   | 'VERSION'
   /** The person stopped this agent's edits; it reads the document again before editing. */
   | 'STOPPED'

@@ -25,7 +25,7 @@ import {
   toBlockMarkup,
 } from './markup.ts';
 import { emptyRegistry, validateJsonSchema } from './registry.ts';
-import { checkDocument, checkFieldValue, isRecord, normalizeDocument, normalizeInlines, readOnlyReasons } from './validate.ts';
+import { checkDocument, checkFieldValue, isRecord, normalizeDocument, normalizeInlines } from './validate.ts';
 import { untouchedTops } from './sidecar.ts';
 import type {
   AnyJinshuOp,
@@ -680,7 +680,7 @@ function rejected(doc: JinshuDocument, problems: Problem[]): ApplyOpsResult {
 /**
  * Atomically applies a batch of `JinshuOp | JinshuTextOp` to a document.
  * If any operation fails or post-validation finds errors, returns the original `doc` unchanged with `problems`.
- * Never throws; a document newer than this code (problem `VERSION`) is read-only.
+ * Never throws.
  */
 export function applyOps(
   doc: JinshuDocument,
@@ -691,8 +691,6 @@ export function applyOps(
   const problems: Problem[] = [];
   let opIndex = -1;
   try {
-    const readOnly = readOnlyReasons(doc, registry);
-    if (readOnly.length > 0) return rejected(doc, readOnly);
     if (!Array.isArray(ops)) {
       return rejected(doc, [{ code: 'INVALID', severity: 'error', message: 'ops must be an array.' }]);
     }
@@ -1139,16 +1137,6 @@ function applyOneInner(
         }
         usedIds.add(b.id);
         return b;
-      }).map(b => {
-        // Markup has no spelling for unknown (newer) fields; keep those of the block it rewrites.
-        const old = oldById.get(b.id);
-        if (!old || old.type !== b.type) return b;
-        const fields = blockFields(old.type);
-        if (!fields) return b;
-        const known = new Set(fields.map(f => f.name));
-        const extra: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(old)) if (!known.has(k)) extra[k] = v;
-        return { ...extra, ...b } as JinshuBlock;
       });
       const mut = working as unknown as { title?: string; lang?: string; id?: string; meta?: Readonly<Record<string, unknown>>; blocks: JinshuBlock[] };
       if (parsed.title !== undefined) mut.title = parsed.title;

@@ -66,7 +66,7 @@ const quizBlock = defineBlock({
 const registry = createRegistry({ blocks: [quizBlock] });
 
 describe('Jinshu Schema & Validation', () => {
-  it('normalizes inline runs, heading marks, CRLF, and preserves unknown v1 fields', () => {
+  it('normalizes inline runs, heading marks and CRLF, and reports an unknown field', () => {
     const rawDoc = {
       version: 1,
       title: 'Norm Test',
@@ -101,15 +101,13 @@ describe('Jinshu Schema & Validation', () => {
 
     const norm = normalizeDocument(rawDoc, registry);
     assert.deepEqual(norm.blocks[0].runs, [{ text: 'Hello World' }]);
-    assert.equal((norm.blocks[0]).futureCrop.x, 10);
     assert.deepEqual(norm.blocks[1].runs, [{ text: 'foobar', code: true }]);
     assert.equal(norm.blocks[2].code, 'const a = 1;\nconst b = 2;\n');
 
     const problems = checkDocument(norm, registry);
     const errors = problems.filter(p => p.severity === 'error');
-    const warnings = problems.filter(p => p.severity === 'warning');
-    assert.equal(errors.length, 0);
-    assert.ok(warnings.some(w => w.message.includes('futureCrop')));
+    assert.deepEqual(errors.map(p => [p.code, p.id]), [['UNKNOWN_FIELD', 'b_h1']]);
+    assert.match(errors[0].message, /"futureCrop"/);
   });
 
   it('rejects duplicate ids, forbidden schemes, and path traversal', () => {

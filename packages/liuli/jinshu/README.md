@@ -100,8 +100,7 @@ list of flat runs whose marks are keys (`{ text, bold: true, link }`), never a n
   a reading position points at content that moves without breaking.
 - Agents see the document as Jinshu Markup, an XML subset that reads like the document itself, ids
   included, and converts to and from the JSON without loss.
-- Unknown keys are kept, and a document from a newer format version opens read-only instead of being
-  rewritten.
+- A key the format does not list is an error, and so is a document from a newer format version.
 - `loadDocument` reads a stored document: it normalizes it and gives a bad or repeated id a new one, the
   same on every load. There is no migration step: custom blocks and atoms carry no upgrade hook.
 
