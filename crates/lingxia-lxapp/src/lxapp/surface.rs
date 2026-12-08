@@ -1,8 +1,7 @@
 use super::*;
 use crate::LxAppDelegate;
 use lingxia_platform::Platform;
-use lingxia_platform::traits::app_runtime::LxAppRegionMoves;
-use lingxia_platform::traits::prelude::*;
+use lingxia_platform::traits::app_runtime::{LxAppRegionMoves, Region};
 use lingxia_platform::traits::ui::{
     ManagedSurfaceProvider, ManagedSurfaceProviderDestroyRequest, ManagedSurfaceProviderRequest,
     SurfaceContent, SurfaceContentKind, SurfaceKind, SurfacePosition,
@@ -2762,19 +2761,14 @@ impl LxApp {
         let edge = edge.unwrap_or("").trim();
         match moves {
             LxAppRegionMoves::Shell => {
-                if self.platform.move_lxapp_region(
-                    &self.appid,
-                    region == LxAppOpenRegion::Main,
-                    edge,
-                ) {
-                    Ok(())
+                let to = if region == LxAppOpenRegion::Main {
+                    Region::Main
                 } else {
-                    Err(lingxia_error::Error::internal(format!(
-                        "the shell could not move lxapp '{}' to {}",
-                        self.appid,
-                        region.as_str()
-                    )))
-                }
+                    Region::Aside {
+                        edge: (!edge.is_empty()).then(|| edge.to_string()),
+                    }
+                };
+                self.platform.move_app_region(&self.appid, to)
             }
             _ => match region {
                 LxAppOpenRegion::Main => self.promote_aside_to_main_guarded(),

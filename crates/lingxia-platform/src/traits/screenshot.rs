@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 /// platform-specific (macOS NSWindow.windowNumber, Windows HWND, etc.) and
 /// is the value to pass back to [`NativeScreenshot::take_app_screenshot`] to
 /// target that specific window.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WindowInfo {
     /// Opaque platform-specific identifier (stringified for portability).
     pub id: String,

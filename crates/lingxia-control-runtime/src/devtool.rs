@@ -509,12 +509,17 @@ pub(crate) async fn focus_app_window(
     use lingxia_platform::traits::prelude::*;
     let platform =
         lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
-    platform
+    use lingxia_platform::traits::host::{RaiseMode, Raised};
+    match platform
         .require_desktop("raising an app window")
         .map_err(|err| err.to_string())?
-        .bring_app_window_to_front(window_id, true)
+        .raise_window(window_id, RaiseMode::FrontAndFocus)
         .await
-        .map_err(|err| err.to_string())
+        .map_err(|err| err.to_string())?
+    {
+        Raised::Front(window) => Ok(window),
+        other => Err(format!("unexpected raise answer: {other:?}")),
+    }
 }
 
 /// Enumerate the host app's top-level windows. Mobile platforms return a

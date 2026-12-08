@@ -487,8 +487,14 @@ impl NativeHost for Platform {
     fn request_lxapp_main_activation(&self, _appid: &str) {}
 
     // Not called: region moves here are never `Shell`.
-    fn move_lxapp_region(&self, _appid: &str, _to_main: bool, _edge: &str) -> bool {
-        false
+    fn move_app_region(
+        &self,
+        _appid: &str,
+        _to: crate::traits::app_runtime::Region,
+    ) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "moving an lxapp between regions in the shell".to_string(),
+        ))
     }
 
     // No cross-vendor launcher badge: launchers count notifications.

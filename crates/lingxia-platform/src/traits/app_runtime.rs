@@ -58,7 +58,7 @@ pub enum LxAppRegionMoves {
     Unsupported,
     /// The skin follows the layout plan, so the caller moves the surface graph.
     FromPlan,
-    /// The shell runs its own move through `Presenter::move_lxapp_region`.
+    /// The shell runs its own move through `Presenter::move_app_region`.
     Shell,
 }
 
@@ -178,6 +178,16 @@ impl DesktopBannerOutcome {
             Self::Replaced { .. } => Some("replaced"),
         }
     }
+}
+
+/// Where a live lxapp is moved to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Region {
+    Main,
+    /// `edge` names the side; `None` lets the shell choose.
+    Aside {
+        edge: Option<String>,
+    },
 }
 
 /// A banner already queued or on screen, waiting for its outcome.
@@ -402,8 +412,8 @@ pub trait NativeHost: Send + Sync + 'static {
 
     /// Re-host a live lxapp between main (`to_main`) and the side panel at
     /// `edge`. Called only when [`Self::lxapp_region_moves`] is `Shell`;
-    /// returns whether it moved.
-    fn move_lxapp_region(&self, appid: &str, to_main: bool, edge: &str) -> bool;
+    /// fails when the shell refused.
+    fn move_app_region(&self, appid: &str, to: Region) -> Result<(), Error>;
 
     /// Hide the UI container for the given LxApp (does not destroy its runtime state).
     fn hide_lxapp(&self, appid: String, session_id: u64) -> Result<(), Error>;

@@ -1119,8 +1119,14 @@ impl NativeHost for FakePlatform {
     }
 
     // Not called: region moves are `FromPlan`.
-    fn move_lxapp_region(&self, _appid: &str, _to_main: bool, _edge: &str) -> bool {
-        false
+    fn move_app_region(
+        &self,
+        _appid: &str,
+        _to: crate::traits::app_runtime::Region,
+    ) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "moving an lxapp between regions in the shell".to_string(),
+        ))
     }
 
     fn set_app_badge(&self, _text: &str) -> Result<bool, Error> {
@@ -1215,17 +1221,22 @@ impl Permissions for FakePlatform {
 }
 
 impl crate::traits::host::DesktopChrome for FakePlatform {
+    fn set_tray(&self, patch: &crate::traits::host::TrayPatch) -> Result<(), Error> {
+        if let Some(icon) = &patch.icon {
+            self.set_tray_icon(icon)?;
+        }
+        if let Some(title) = &patch.title {
+            self.set_tray_title(title)?;
+        }
+        if let Some(visible) = patch.visible {
+            self.set_tray_visible(visible)?;
+        }
+        Ok(())
+    }
+
     fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
         self.gated("set_tray_badge", self.caps.badge.tray)?;
         Ok(true)
-    }
-
-    fn set_tray_icon(&self, _icon: &str) -> Result<(), Error> {
-        self.gated("set_tray_icon", self.desktop_has(|d| d.tray))
-    }
-
-    fn set_tray_title(&self, _text: &str) -> Result<(), Error> {
-        self.gated("set_tray_title", self.desktop_has(|d| d.tray))
     }
 
     fn set_tray_menu(
@@ -1233,10 +1244,6 @@ impl crate::traits::host::DesktopChrome for FakePlatform {
         _items: &[crate::traits::app_runtime::TrayMenuItem],
     ) -> Result<(), Error> {
         self.gated("set_tray_menu", self.desktop_has(|d| d.tray))
-    }
-
-    fn set_tray_visible(&self, _visible: bool) -> Result<(), Error> {
-        self.gated("set_tray_visible", self.desktop_has(|d| d.tray))
     }
 
     fn set_tray_click_intercept(&self, _intercept: bool) -> Result<(), Error> {
@@ -1310,6 +1317,20 @@ impl crate::traits::screenshot::NativeWindowRaise for FakePlatform {
     async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
         self.other("raise_app_window_if_hidden")?;
         Ok(None)
+    }
+}
+
+impl FakePlatform {
+    fn set_tray_icon(&self, _icon: &str) -> Result<(), Error> {
+        self.gated("set_tray_icon", self.desktop_has(|d| d.tray))
+    }
+
+    fn set_tray_title(&self, _text: &str) -> Result<(), Error> {
+        self.gated("set_tray_title", self.desktop_has(|d| d.tray))
+    }
+
+    fn set_tray_visible(&self, _visible: bool) -> Result<(), Error> {
+        self.gated("set_tray_visible", self.desktop_has(|d| d.tray))
     }
 }
 

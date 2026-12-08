@@ -207,8 +207,14 @@ impl NativeHost for Platform {
     }
 
     // Not called: region moves here are `FromPlan` or `Unsupported`, never `Shell`.
-    fn move_lxapp_region(&self, _appid: &str, _to_main: bool, _edge: &str) -> bool {
-        false
+    fn move_app_region(
+        &self,
+        _appid: &str,
+        _to: crate::traits::app_runtime::Region,
+    ) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "moving an lxapp between regions in the shell".to_string(),
+        ))
     }
 
     fn set_app_badge(&self, text: &str) -> Result<bool, Error> {
@@ -1390,18 +1396,23 @@ impl Permissions for Platform {
 
 #[cfg(target_os = "macos")]
 impl crate::traits::host::DesktopChrome for Platform {
+    fn set_tray(&self, patch: &crate::traits::host::TrayPatch) -> Result<(), Error> {
+        if let Some(icon) = &patch.icon {
+            self.set_tray_icon(icon)?;
+        }
+        if let Some(title) = &patch.title {
+            self.set_tray_title(title)?;
+        }
+        if let Some(visible) = patch.visible {
+            self.set_tray_visible(visible)?;
+        }
+        Ok(())
+    }
+
     fn set_tray_badge(&self, text: &str) -> Result<bool, Error> {
         // False is "no visible status item", not a failure: a declared tray
         // stays hidden until `lx.host.tray.update({ visible: true })`.
         Ok(ffi::set_tray_badge(text))
-    }
-
-    fn set_tray_icon(&self, icon: &str) -> Result<(), Error> {
-        if ffi::set_tray_icon(icon) {
-            Ok(())
-        } else {
-            Err(Error::not_found(format!("tray icon not found: {icon}")))
-        }
     }
 
     fn set_shell_sidebar_actions(
@@ -1427,14 +1438,6 @@ impl crate::traits::host::DesktopChrome for Platform {
         // No shell (headless) is not an error: there is nothing to show it on.
         let _ = ffi::set_control_session_indicator(active);
         Ok(())
-    }
-
-    fn set_tray_title(&self, text: &str) -> Result<(), Error> {
-        if ffi::set_tray_title(text) {
-            Ok(())
-        } else {
-            Err(Error::internal("Failed to set tray title".to_string()))
-        }
     }
 
     fn autostart_is_enabled(&self) -> Result<bool, Error> {
@@ -1485,14 +1488,6 @@ impl crate::traits::host::DesktopChrome for Platform {
         }
     }
 
-    fn set_tray_visible(&self, visible: bool) -> Result<(), Error> {
-        if ffi::set_tray_visible(visible) {
-            Ok(())
-        } else {
-            Err(Error::internal("Failed to set tray visibility".to_string()))
-        }
-    }
-
     fn set_tray_click_intercept(&self, intercept: bool) -> Result<(), Error> {
         if ffi::set_tray_click_intercept(intercept) {
             Ok(())
@@ -1517,6 +1512,33 @@ impl crate::traits::host::SelfInstall for Platform {
             Err(Error::not_supported(
                 "install_update is only supported on macOS".to_string(),
             ))
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Platform {
+    fn set_tray_icon(&self, icon: &str) -> Result<(), Error> {
+        if ffi::set_tray_icon(icon) {
+            Ok(())
+        } else {
+            Err(Error::not_found(format!("tray icon not found: {icon}")))
+        }
+    }
+
+    fn set_tray_title(&self, text: &str) -> Result<(), Error> {
+        if ffi::set_tray_title(text) {
+            Ok(())
+        } else {
+            Err(Error::internal("Failed to set tray title".to_string()))
+        }
+    }
+
+    fn set_tray_visible(&self, visible: bool) -> Result<(), Error> {
+        if ffi::set_tray_visible(visible) {
+            Ok(())
+        } else {
+            Err(Error::internal("Failed to set tray visibility".to_string()))
         }
     }
 }

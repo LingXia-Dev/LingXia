@@ -15,8 +15,8 @@ use lingxia_surface::LayoutPresentationPlan;
 
 use super::app_runtime::{
     AnimationType, DesktopBannerPending, DesktopBannerShow, DesktopBannerSource,
-    LocalNotificationShow, LocalNotificationStatus, LxAppRegionMoves, NativeHost, ShowLxApp,
-    TrayMenuItem,
+    LocalNotificationShow, LocalNotificationStatus, LxAppRegionMoves, NativeHost, Region,
+    ShowLxApp, TrayMenuItem,
 };
 use super::device::{NativeDevice, NativeHardware};
 use super::gesture::{
@@ -184,7 +184,7 @@ pub trait Presenter: Send + Sync + 'static {
     ) -> Result<(), Error>;
     fn request_lxapp_main_activation(&self, appid: &str);
     fn lxapp_region_moves(&self) -> LxAppRegionMoves;
-    fn move_lxapp_region(&self, appid: &str, to_main: bool, edge: &str) -> bool;
+    fn move_app_region(&self, appid: &str, to: Region) -> Result<(), Error>;
     fn present_layout(&self, window_id: &str, plan: &LayoutPresentationPlan) -> Result<(), Error>;
     fn present_surface(&self, request: SurfaceRequest) -> Result<(), Error>;
     fn close_surface(&self, app_id: &str, id: &str, reason: &str) -> Result<(), Error>;
@@ -223,8 +223,8 @@ impl<P: NativeHost + NativeSurfaces + NativeLaunchFace> Presenter for P {
     fn lxapp_region_moves(&self) -> LxAppRegionMoves {
         NativeHost::lxapp_region_moves(self)
     }
-    fn move_lxapp_region(&self, appid: &str, to_main: bool, edge: &str) -> bool {
-        NativeHost::move_lxapp_region(self, appid, to_main, edge)
+    fn move_app_region(&self, appid: &str, to: Region) -> Result<(), Error> {
+        NativeHost::move_app_region(self, appid, to)
     }
     fn present_layout(&self, window_id: &str, plan: &LayoutPresentationPlan) -> Result<(), Error> {
         NativeSurfaces::present_layout(self, window_id, plan)
@@ -552,12 +552,9 @@ pub trait DesktopChrome: Send + Sync + 'static {
     /// Set the tray (menu-bar / system-tray) badge. `Ok(false)` means a tray
     /// exists but has no visible status item to paint on.
     fn set_tray_badge(&self, text: &str) -> Result<bool, Error>;
-    /// Set the tray icon (a resource path).
-    fn set_tray_icon(&self, icon: &str) -> Result<(), Error>;
-    /// Text beside the icon on macOS; the tooltip on Windows.
-    fn set_tray_title(&self, text: &str) -> Result<(), Error>;
-    /// Show or hide the tray status item itself.
-    fn set_tray_visible(&self, visible: bool) -> Result<(), Error>;
+    /// Apply the fields that are set, in order icon, title, visible; the
+    /// first that fails stops the rest.
+    fn set_tray(&self, patch: &TrayPatch) -> Result<(), Error>;
     /// Replace the tray dropdown menu. Item clicks reach JS by index.
     fn set_tray_menu(&self, items: &[TrayMenuItem]) -> Result<(), Error>;
     /// When intercepting, a left click on the tray item reaches only JS.
@@ -590,6 +587,16 @@ pub trait DesktopChrome: Send + Sync + 'static {
     fn dismiss_banner(&self, id: &str) -> Result<(), Error>;
 }
 
+/// A change to the tray item; unset fields stay as they are.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TrayPatch {
+    /// A bundled resource path.
+    pub icon: Option<String>,
+    /// Text beside the icon on macOS, the tooltip on Windows; empty clears it.
+    pub title: Option<String>,
+    pub visible: Option<bool>,
+}
+
 /// Synthetic input and window raising, for tools that drive a desktop app.
 pub trait DesktopAutomation: Send + Sync + 'static {
     fn perform_app_mouse(
@@ -600,15 +607,33 @@ pub trait DesktopAutomation: Send + Sync + 'static {
         &self,
         request: AppKeyboardRequest,
     ) -> impl Future<Output = Result<AppKeyboardResult, Error>> + Send;
-    fn bring_app_window_to_front(
+    /// Bring one of the app's own windows (default: the main one) forward.
+    /// The app acts on its own windows, so no accessibility permission is involved.
+    fn raise_window(
         &self,
         window_id: Option<&str>,
-        focus: bool,
-    ) -> impl Future<Output = Result<WindowInfo, Error>> + Send;
-    /// Show the app window if it was hidden; `Some(why)` names how it was hidden.
-    fn raise_app_window_if_hidden(
-        &self,
-    ) -> impl Future<Output = Result<Option<&'static str>, Error>> + Send;
+        mode: RaiseMode,
+    ) -> impl Future<Output = Result<Raised, Error>> + Send;
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RaiseMode {
+    /// Only a minimized or unseen page window, without activating the app.
+    IfHidden,
+    /// In front of other apps' windows; keyboard focus stays where it was.
+    Front,
+    /// In front, with the app activated and the window key.
+    FrontAndFocus,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Raised {
+    /// `IfHidden` found the window already visible.
+    AlreadyVisible,
+    /// `IfHidden` raised it; `was` says how it was hidden.
+    FromHidden { was: &'static str },
+    /// `Front`/`FrontAndFocus`: the window as it is afterwards.
+    Front(WindowInfo),
 }
 
 impl<P: NativeMouse + NativeKeyboard + NativeWindowRaise + Send + Sync + 'static> DesktopAutomation
@@ -626,17 +651,25 @@ impl<P: NativeMouse + NativeKeyboard + NativeWindowRaise + Send + Sync + 'static
     ) -> impl Future<Output = Result<AppKeyboardResult, Error>> + Send {
         NativeKeyboard::perform_app_keyboard(self, request)
     }
-    fn bring_app_window_to_front(
+    async fn raise_window(
         &self,
         window_id: Option<&str>,
-        focus: bool,
-    ) -> impl Future<Output = Result<WindowInfo, Error>> + Send {
-        NativeWindowRaise::bring_app_window_to_front(self, window_id, focus)
-    }
-    fn raise_app_window_if_hidden(
-        &self,
-    ) -> impl Future<Output = Result<Option<&'static str>, Error>> + Send {
-        NativeWindowRaise::raise_app_window_if_hidden(self)
+        mode: RaiseMode,
+    ) -> Result<Raised, Error> {
+        match mode {
+            RaiseMode::IfHidden => Ok(
+                match NativeWindowRaise::raise_app_window_if_hidden(self).await? {
+                    Some(was) => Raised::FromHidden { was },
+                    None => Raised::AlreadyVisible,
+                },
+            ),
+            RaiseMode::Front | RaiseMode::FrontAndFocus => {
+                let focus = mode == RaiseMode::FrontAndFocus;
+                NativeWindowRaise::bring_app_window_to_front(self, window_id, focus)
+                    .await
+                    .map(Raised::Front)
+            }
+        }
     }
 }
 
@@ -657,13 +690,7 @@ impl DesktopChrome for Absent {
     fn set_tray_badge(&self, _: &str) -> Result<bool, Error> {
         match *self {}
     }
-    fn set_tray_icon(&self, _: &str) -> Result<(), Error> {
-        match *self {}
-    }
-    fn set_tray_title(&self, _: &str) -> Result<(), Error> {
-        match *self {}
-    }
-    fn set_tray_visible(&self, _: bool) -> Result<(), Error> {
+    fn set_tray(&self, _: &TrayPatch) -> Result<(), Error> {
         match *self {}
     }
     fn set_tray_menu(&self, _: &[TrayMenuItem]) -> Result<(), Error> {
@@ -712,14 +739,7 @@ impl DesktopAutomation for Absent {
     ) -> Result<AppKeyboardResult, Error> {
         match *self {}
     }
-    async fn bring_app_window_to_front(
-        &self,
-        _: Option<&str>,
-        _: bool,
-    ) -> Result<WindowInfo, Error> {
-        match *self {}
-    }
-    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
+    async fn raise_window(&self, _: Option<&str>, _: RaiseMode) -> Result<Raised, Error> {
         match *self {}
     }
 }

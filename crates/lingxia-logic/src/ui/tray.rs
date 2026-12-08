@@ -59,16 +59,17 @@ fn update(ctx: JSContext, patch: JSTrayPatch) -> JSResult<()> {
         })?),
     };
     require_tray(&ctx)?;
-    let desktop = lxapp.platform.require_desktop("tray").map_err(js_error)?;
-    if let Some(icon) = patch.icon {
-        desktop.set_tray_icon(&icon).map_err(js_error)?;
-    }
-    if let Some(title) = title {
-        desktop.set_tray_title(&title).map_err(js_error)?;
-    }
-    if let Some(visible) = patch.visible {
-        desktop.set_tray_visible(visible).map_err(js_error)?;
-    }
+    lxapp
+        .platform
+        .require_desktop("tray")
+        .and_then(|desktop| {
+            desktop.set_tray(&lingxia_platform::traits::host::TrayPatch {
+                icon: patch.icon,
+                title,
+                visible: patch.visible,
+            })
+        })
+        .map_err(js_error)?;
     Ok(())
 }
 

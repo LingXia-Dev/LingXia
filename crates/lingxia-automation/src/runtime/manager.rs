@@ -334,6 +334,7 @@ fn executor_main(runtime: Weak<RuntimeInner>, receiver: mpsc::Receiver<RunReques
 /// ordered in front of other apps' windows, never activated or made key, and
 /// the run says why.
 async fn raise_app_window() {
+    use lingxia_platform::traits::host::{RaiseMode, Raised};
     use lingxia_platform::traits::prelude::*;
     if !webview_lxapp_open() {
         return;
@@ -344,13 +345,13 @@ async fn raise_app_window() {
     let Some(desktop) = platform.desktop() else {
         return;
     };
-    match desktop.raise_app_window_if_hidden().await {
-        Ok(Some(reason)) => {
+    match desktop.raise_window(None, RaiseMode::IfHidden).await {
+        Ok(Raised::FromHidden { was: reason }) => {
             info!("automation run: raised the app window for its WebView pages ({reason})")
         }
-        Ok(None) => {}
+        Ok(_) => {}
         Err(err) if err.is(lingxia_error::code::NOT_SUPPORTED) => {
-            match desktop.bring_app_window_to_front(None, false).await {
+            match desktop.raise_window(None, RaiseMode::Front).await {
                 Ok(_) => {}
                 Err(err) if err.is(lingxia_error::code::NOT_SUPPORTED) => {}
                 Err(err) => warn!("could not raise the app window for the run: {err}"),

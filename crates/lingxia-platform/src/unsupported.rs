@@ -648,8 +648,14 @@ impl NativeHost for Platform {
         LxAppRegionMoves::Unsupported
     }
 
-    fn move_lxapp_region(&self, _appid: &str, _to_main: bool, _edge: &str) -> bool {
-        false
+    fn move_app_region(
+        &self,
+        _appid: &str,
+        _to: crate::traits::app_runtime::Region,
+    ) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "moving an lxapp between regions in the shell".to_string(),
+        ))
     }
 
     fn set_app_badge(&self, _text: &str) -> Result<bool, Error> {

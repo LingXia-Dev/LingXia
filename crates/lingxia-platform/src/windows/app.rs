@@ -604,12 +604,28 @@ impl NativeHost for Platform {
         }
     }
 
-    fn move_lxapp_region(&self, appid: &str, to_main: bool, edge: &str) -> bool {
+    fn move_app_region(
+        &self,
+        appid: &str,
+        to: crate::traits::app_runtime::Region,
+    ) -> Result<(), Error> {
         let handler = WINDOWS_LXAPP_REGION_MOVE_HANDLER
             .lock()
             .ok()
             .and_then(|slot| slot.clone());
-        handler.is_some_and(|handler| handler(appid, to_main, edge))
+        let (to_main, edge) = match &to {
+            crate::traits::app_runtime::Region::Main => (true, ""),
+            crate::traits::app_runtime::Region::Aside { edge } => {
+                (false, edge.as_deref().unwrap_or(""))
+            }
+        };
+        if handler.is_some_and(|handler| handler(appid, to_main, edge)) {
+            Ok(())
+        } else {
+            Err(Error::internal(format!(
+                "the shell could not move lxapp '{appid}' to {to:?}"
+            )))
+        }
     }
 
     fn hide_lxapp(&self, appid: String, session_id: u64) -> Result<(), Error> {
@@ -1087,6 +1103,19 @@ fn windows_location_permission(prompt: bool) -> Result<String, Error> {
 }
 
 impl crate::traits::host::DesktopChrome for Platform {
+    fn set_tray(&self, patch: &crate::traits::host::TrayPatch) -> Result<(), Error> {
+        if let Some(icon) = &patch.icon {
+            self.set_tray_icon(icon)?;
+        }
+        if let Some(title) = &patch.title {
+            self.set_tray_title(title)?;
+        }
+        if let Some(visible) = patch.visible {
+            self.set_tray_visible(visible)?;
+        }
+        Ok(())
+    }
+
     fn autostart_is_enabled(&self) -> Result<bool, Error> {
         let exe = launch_executable()
             .map_err(|err| Error::internal(format!("cannot resolve app executable: {err}")))?;
@@ -1126,19 +1155,6 @@ impl crate::traits::host::DesktopChrome for Platform {
 
     fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
         Err(Error::not_supported("tray badge on Windows".to_string()))
-    }
-
-    // Icon, title and visibility need a native path in the host SDK's tray.
-    fn set_tray_icon(&self, icon: &str) -> Result<(), Error> {
-        change_windows_tray(WindowsTrayChange::Icon(icon.to_string()))
-    }
-
-    fn set_tray_title(&self, text: &str) -> Result<(), Error> {
-        change_windows_tray(WindowsTrayChange::Tooltip(text.to_string()))
-    }
-
-    fn set_tray_visible(&self, visible: bool) -> Result<(), Error> {
-        change_windows_tray(WindowsTrayChange::Visible(visible))
     }
 
     fn set_tray_menu(
@@ -1190,6 +1206,21 @@ impl crate::traits::host::DesktopChrome for Platform {
             super::control_session_indicator::hide();
         }
         Ok(())
+    }
+}
+
+impl Platform {
+    // Icon, title and visibility need a native path in the host SDK's tray.
+    fn set_tray_icon(&self, icon: &str) -> Result<(), Error> {
+        change_windows_tray(WindowsTrayChange::Icon(icon.to_string()))
+    }
+
+    fn set_tray_title(&self, text: &str) -> Result<(), Error> {
+        change_windows_tray(WindowsTrayChange::Tooltip(text.to_string()))
+    }
+
+    fn set_tray_visible(&self, visible: bool) -> Result<(), Error> {
+        change_windows_tray(WindowsTrayChange::Visible(visible))
     }
 }
 
