@@ -11,11 +11,15 @@ const byId = (nodes, id) => nodes.find(node => node.testId === id);
 // A page source as the compiler keys it, run against the runtime.
 const compile = (source, names) => new Function('h', '__lxIn', '__lxOut', 'useLocal', 'useRef', 'useId', `${stampHooks(source, 'page.tsx')}\nreturn { ${names} };`)(h, hookIn, hookOut, useLocal, useRef, useId);
 
-test('the compiler keys a hook by its unique variable, else by its ordinal in the function', () => {
+test('the compiler keys a hook by its unique variable or pattern, else by its ordinal in the function', () => {
   const out = stampHooks('function A(){ const open = useLocal(false); const [x] = useThing(); const id = useId(); useBackHandler(f); useContext(C); return useNow("second"); }\n'
-    + 'function B(){ const a = useLocal(1); if (x) { const a = useLocal(2); } }', 'page.tsx');
+    + 'function B(){ const a = useLocal(1); if (x) { const a = useLocal(2); } }\n'
+    + 'function C(){ const { run, pending: busy, ...rest } = useAction(save); const [, { y }] = usePair(); const { [k]: v } = useThing(); }', 'page.tsx');
   assert.match(out, /const open = \(__lxIn\("open"\), __lxOut\(useLocal\(false\)\)\)/);
-  assert.match(out, /const \[x\] = \(__lxIn\("#1"\), __lxOut\(useThing\(\)\)\)/);
+  assert.match(out, /const \[x\] = \(__lxIn\("\[x\]"\), __lxOut\(useThing\(\)\)\)/);
+  assert.match(out, /\(__lxIn\("\{\.\.\.rest,pending,run\}"\), __lxOut\(useAction\(save\)\)\)/, 'by the keys it takes, in any order');
+  assert.match(out, /\(__lxIn\("\[,\{y\}\]"\), __lxOut\(usePair\(\)\)\)/);
+  assert.match(out, /\(__lxIn\("#2"\), __lxOut\(useThing\(\)\)\)/, 'a computed key has no name');
   assert.match(out, /\(__lxIn\("id"\), __lxOut\(useId\(\)\)\)/);
   assert.match(out, /\(__lxIn\("#3"\), __lxOut\(useBackHandler\(f\)\)\)/);
   assert.match(out, /useContext\(C\); return useNow/, 'hooks that hold nothing per site take no key');

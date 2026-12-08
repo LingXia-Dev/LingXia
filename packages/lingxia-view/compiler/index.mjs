@@ -356,15 +356,30 @@ const unwrapped = node => {
   while (ts.isParenthesizedExpression(node.parent) || ts.isAsExpression(node.parent) || ts.isSatisfiesExpression(node.parent) || ts.isNonNullExpression(node.parent)) node = node.parent;
   return node;
 };
+// A destructured result is named by what it takes, so `{ pending, run }` does not move with the calls before it.
+const patternName = name => {
+  if (ts.isIdentifier(name)) return name.text;
+  const object = ts.isObjectBindingPattern(name);
+  if (!object && !ts.isArrayBindingPattern(name)) return undefined;
+  const parts = [];
+  for (const element of name.elements) {
+    if (ts.isOmittedExpression(element)) { parts.push(''); continue; }
+    const property = object && !element.dotDotDotToken && element.propertyName;
+    const key = property ? (ts.isIdentifier(property) ? property.text : undefined) : patternName(element.name);
+    if (key === undefined) return undefined;
+    parts.push(element.dotDotDotToken ? `...${key}` : key);
+  }
+  return object ? `{${parts.sort().join(',')}}` : `[${parts.join(',')}]`;
+};
 const assignedName = call => {
   const outer = unwrapped(call);
-  return ts.isVariableDeclaration(outer.parent) && outer.parent.initializer === outer && ts.isIdentifier(outer.parent.name) ? outer.parent.name.text : undefined;
+  return ts.isVariableDeclaration(outer.parent) && outer.parent.initializer === outer ? patternName(outer.parent.name) : undefined;
 };
 
 /**
- * Keys each hook call by its site: the variable it is assigned to when that is unique in its
- * function, else `#<ordinal>` there. The call runs inside `__lxIn(key)`/`__lxOut(…)`, so the keys of
- * a custom hook's own calls nest under its call site's.
+ * Keys each hook call by its site: what it is assigned to (a variable, or a destructuring pattern's
+ * names) when that is unique in its function, else `#<ordinal>` there. The call runs inside
+ * `__lxIn(key)`/`__lxOut(…)`, so the keys of a custom hook's own calls nest under its call site's.
  */
 export function stampHooks(source, filename, log) {
   if (!/\buse[A-Z0-9]/.test(source)) return source;

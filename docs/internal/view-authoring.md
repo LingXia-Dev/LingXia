@@ -162,8 +162,8 @@ cannot state.
   it is remembered like a one-node result, and a `Provider` around it scopes every child. Where nothing
   places a fragment (the page root, a `<List>` row) it comes back unresolved and is refused.
 - Hook keys are compiler-stamped call sites: each keyed hook call runs inside
-  `__lxIn(key)`/`__lxOut(…)`, `key` being its assigned variable when unique in
-  the function, else `#<ordinal>`. Keys compose, so a custom hook's calls nest
+  `__lxIn(key)`/`__lxOut(…)`, `key` being its assigned variable, or a destructuring
+  pattern's names (`{pending,run}`, sorted), when unique in the function, else `#<ordinal>`. Keys compose, so a custom hook's calls nest
   under its own site. Keyless hooks (`useContext`, `useView`, `useEnv`,
   `useNow`) are not stamped. Call order is never read for compiled code;
   uncompiled code (the runtime's own tests) falls back to call order in the
