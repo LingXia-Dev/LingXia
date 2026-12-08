@@ -12527,7 +12527,7 @@
         {
           "name": "FromGrid",
           "title": "Opened from a grid of thumbnails",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Thumbnail } from '@liulidesign/core/Thumbnail';\nimport { Lightbox } from '@liulidesign/core/Lightbox';\n\nconst photos = [\n  { src: photo(1), alt: 'The bay at sunrise', caption: 'The bay at sunrise, from the terrace' },\n  { src: photo(2), alt: 'Fields behind the house', caption: 'Fields behind the house' },\n  { src: photo(3), alt: 'Dusk over the ridge', caption: 'Dusk over the ridge' },\n  { src: photo(4), alt: 'Morning fog in the valley' },\n] as const;\n\n/** A grid of thumbnails: pressing one opens the pictures at that one; the page holds which is in view, and the bar can enlarge it. */\nexport function FromGrid() {\n  const open = useLocal(false);\n  const page = useLocal(0);\n  return (\n    <view className=\"gap-2\">\n      <view className=\"grid grid-cols-4 gap-2\">\n        {photos.map((each, index) => (\n          <Thumbnail key={each.alt} src={each.src} alt={each.alt} size=\"fill\" onClick={() => { page.set(index); open.set(true); }} data-testid={`open-${index}`} />\n        ))}\n      </view>\n      <Lightbox\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"Photos of the house\"\n        items={photos}\n        value={page.value}\n        onChange={next => page.set(next)}\n        hasZoom\n        data-testid=\"viewer\"\n      />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Thumbnail } from '@liulidesign/core/Thumbnail';\nimport { Lightbox } from '@liulidesign/core/Lightbox';\n\nconst photos = [\n  { src: photo(1), alt: 'The bay at sunrise', caption: 'The bay at sunrise, from the terrace' },\n  { src: photo(2), alt: 'Fields behind the house', caption: 'Fields behind the house' },\n  { src: photo(3), alt: 'Dusk over the ridge', caption: 'Dusk over the ridge' },\n  { src: photo(4), alt: 'Morning fog in the valley' },\n] as const;\n\n/** A grid of thumbnails: pressing one opens the pictures at that one; the page holds which is in view, and the bar can enlarge it. */\nexport function FromGrid() {\n  const open = useLocal(false);\n  const page = useLocal(0);\n  return (\n    <view className=\"gap-2\">\n      <view className=\"grid grid-cols-4 gap-2\">\n        {photos.map((each, index) => (\n          <Thumbnail key={each.alt} src={each.src} alt={each.alt} size=\"full\" onClick={() => { page.set(index); open.set(true); }} data-testid={`open-${index}`} />\n        ))}\n      </view>\n      <Lightbox\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"Photos of the house\"\n        items={photos}\n        value={page.value}\n        onChange={next => page.set(next)}\n        hasZoom\n        data-testid=\"viewer\"\n      />\n    </view>\n  );\n}"
         },
         {
           "name": "WithVideo",
@@ -24980,12 +24980,12 @@
           "name": "size",
           "type": "ThumbnailSize",
           "required": false,
-          "description": "48, 72 or 96 px wide; `fill` takes the width it is given, as in a grid.",
+          "description": "48, 72 or 96 px wide; `full` takes the width it is given, as in a grid.",
           "values": [
+            "full",
             "sm",
             "md",
-            "lg",
-            "fill"
+            "lg"
           ],
           "default": "'md'"
         },
@@ -25093,7 +25093,7 @@
         {
           "name": "Grid",
           "title": "A grid of photos",
-          "source": "import { Said } from '../example';\nimport { Thumbnail } from '@liulidesign/core/Thumbnail';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst photos = [\n  [1, 'The bay at sunrise'],\n  [2, 'Fields behind the house'],\n  [3, 'Dusk over the ridge'],\n  [4, 'Morning fog in the valley'],\n  [5, 'Dunes at noon'],\n  [1, 'The bay, a minute later'],\n] as const;\n\n/** A grid of photos, each as wide as its column. */\nexport function Grid() {\n  return (\n    <Said>\n      {say => (\n        <view className=\"grid grid-cols-3 gap-2\">\n          {photos.map(([n, alt], index) => <Thumbnail key={alt} src={photo(n)} alt={alt} size=\"fill\" onClick={() => say(`Opened ${alt}`)} data-testid={`grid-${index}`} />)}\n        </view>\n      )}\n    </Said>\n  );\n}"
+          "source": "import { Said } from '../example';\nimport { Thumbnail } from '@liulidesign/core/Thumbnail';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst photos = [\n  [1, 'The bay at sunrise'],\n  [2, 'Fields behind the house'],\n  [3, 'Dusk over the ridge'],\n  [4, 'Morning fog in the valley'],\n  [5, 'Dunes at noon'],\n  [1, 'The bay, a minute later'],\n] as const;\n\n/** A grid of photos, each as wide as its column. */\nexport function Grid() {\n  return (\n    <Said>\n      {say => (\n        <view className=\"grid grid-cols-3 gap-2\">\n          {photos.map(([n, alt], index) => <Thumbnail key={alt} src={photo(n)} alt={alt} size=\"full\" onClick={() => say(`Opened ${alt}`)} data-testid={`grid-${index}`} />)}\n        </view>\n      )}\n    </Said>\n  );\n}"
         },
         {
           "name": "InRows",

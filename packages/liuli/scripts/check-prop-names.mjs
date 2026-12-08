@@ -86,10 +86,10 @@ export const physical = new Map([
 // Values outside the shared size/tone/width words, each a different axis the prop also has to say.
 export const vocabularyExceptions = new Map([
   ['IconProps.size', '`inline` follows the surrounding text line'],
-  ['ThumbnailProps.size', '`fill` stretches to the box, the width word'],
   ['ChartProps.size', '`content` hugs a plot that has its own height, the width word'],
   ['SkeletonProps.textSize', 'a text style from the type scale (body, title), not the size scale'],
   ['ListDetailProps.contentWidth', 'a reading measure (prose, wide), not stretch or hug'],
+  ['JinshuViewProps.contentWidth', 'a reading measure (prose), as ListDetail\'s contentWidth'],
   ['SparklineProps.tone', '`series` takes the chart series color, as in a chart'],
   ['SpinnerProps.tone', '`muted` and `on-media` say what surface it sits on, beside the status tones'],
   ['PageControlProps.tone', '`on-media` says it sits on a photo or video'],

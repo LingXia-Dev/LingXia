@@ -13,11 +13,11 @@ export const thumbnailRecipe = {
   /** Holds the picture and its remove button side by side, the button over the top corner. */
   frame: {
     base: 'relative shrink-0',
-    size: { sm: 'w-12', md: 'w-18', lg: 'w-24', fill: 'self-stretch' } satisfies Record<ThumbnailSize, string>,
+    size: { sm: 'w-12', md: 'w-18', lg: 'w-24', full: 'self-stretch' } satisfies Record<ThumbnailSize, string>,
   },
   root: {
     base: 'relative shrink-0 overflow-hidden rounded-control bg-text/6',
-    size: { sm: 'w-12', md: 'w-18', lg: 'w-24', fill: 'self-stretch' } satisfies Record<ThumbnailSize, string>,
+    size: { sm: 'w-12', md: 'w-18', lg: 'w-24', full: 'self-stretch' } satisfies Record<ThumbnailSize, string>,
     ratio: { square: 'aspect-square', landscape: 'aspect-4/3', wide: 'aspect-video' } satisfies Record<ThumbnailRatio, string>,
     pressable: 'transition-opacity duration-fast ease-standard active:opacity-80 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
     selected: 'ring-2 ring-accent ring-offset-2',

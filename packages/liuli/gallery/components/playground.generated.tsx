@@ -5449,7 +5449,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "sm",
           "md",
           "lg",
-          "fill"
+          "full"
         ]
       },
       {

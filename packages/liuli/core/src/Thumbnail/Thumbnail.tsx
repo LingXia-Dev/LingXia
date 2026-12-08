@@ -5,14 +5,14 @@ import { Glyph } from '../internal/Glyph';
 import { thumbnailRecipe as r } from './Thumbnail.recipe';
 import { dataOf } from '../internal/data';
 
-export type ThumbnailSize = 'sm' | 'md' | 'lg' | 'fill';
+export type ThumbnailSize = 'sm' | 'md' | 'lg' | 'full';
 export type ThumbnailRatio = 'square' | 'landscape' | 'wide';
 
 export interface ThumbnailProps {
   src: string;
   /** What the picture shows. With `onClick` it is the button's name. */
   alt: string;
-  /** 48, 72 or 96 px wide; `fill` takes the width it is given, as in a grid. @default 'md' */
+  /** 48, 72 or 96 px wide; `full` takes the width it is given, as in a grid. @default 'md' */
   size?: ThumbnailSize;
   /** 1:1, 4:3 or 16:9; the picture is cropped to fill it. @default 'square' */
   ratio?: ThumbnailRatio;

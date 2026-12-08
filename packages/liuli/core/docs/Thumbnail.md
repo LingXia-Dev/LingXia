@@ -34,7 +34,7 @@ export function Grid() {
     <Said>
       {say => (
         <view className="grid grid-cols-3 gap-2">
-          {photos.map(([n, alt], index) => <Thumbnail key={alt} src={photo(n)} alt={alt} size="fill" onClick={() => say(`Opened ${alt}`)} data-testid={`grid-${index}`} />)}
+          {photos.map(([n, alt], index) => <Thumbnail key={alt} src={photo(n)} alt={alt} size="full" onClick={() => say(`Opened ${alt}`)} data-testid={`grid-${index}`} />)}
         </view>
       )}
     </Said>
@@ -169,7 +169,7 @@ export function Attachments() {
 | --- | --- | --- | --- |
 | `src` (required) | `string` |  |  |
 | `alt` (required) | `string` |  | What the picture shows. With `onClick` it is the button's name. |
-| `size` | `ThumbnailSize` | `'md'` | 48, 72 or 96 px wide; `fill` takes the width it is given, as in a grid. |
+| `size` | `ThumbnailSize` | `'md'` | 48, 72 or 96 px wide; `full` takes the width it is given, as in a grid. |
 | `ratio` | `ThumbnailRatio` | `'square'` | 1:1, 4:3 or 16:9; the picture is cropped to fill it. |
 | `onClick` | `(() => void)` |  | Makes it a button: opens the picture, usually in a Lightbox. |
 | `selected` | `boolean` | `false` | Marks it as the one in view among several. |
@@ -214,7 +214,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 ## Guidance
 
 - Do: Write `alt` for what the picture shows, not "photo" or its file name.
-- Do: Use `fill` in a grid so the columns set the width.
+- Do: Use `full` in a grid so the columns set the width.
 - Don't: Use a thumbnail for a person; that is an Avatar.
 - Don't: Go below the small size for one that opens; it is the smallest a finger finds.
 

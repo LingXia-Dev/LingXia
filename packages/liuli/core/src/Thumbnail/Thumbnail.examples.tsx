@@ -19,7 +19,7 @@ export function Grid() {
     <Said>
       {say => (
         <view className="grid grid-cols-3 gap-2">
-          {photos.map(([n, alt], index) => <Thumbnail key={alt} src={photo(n)} alt={alt} size="fill" onClick={() => say(`Opened ${alt}`)} data-testid={`grid-${index}`} />)}
+          {photos.map(([n, alt], index) => <Thumbnail key={alt} src={photo(n)} alt={alt} size="full" onClick={() => say(`Opened ${alt}`)} data-testid={`grid-${index}`} />)}
         </view>
       )}
     </Said>

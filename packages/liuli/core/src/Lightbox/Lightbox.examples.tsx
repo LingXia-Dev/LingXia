@@ -18,7 +18,7 @@ export function FromGrid() {
     <view className="gap-2">
       <view className="grid grid-cols-4 gap-2">
         {photos.map((each, index) => (
-          <Thumbnail key={each.alt} src={each.src} alt={each.alt} size="fill" onClick={() => { page.set(index); open.set(true); }} data-testid={`open-${index}`} />
+          <Thumbnail key={each.alt} src={each.src} alt={each.alt} size="full" onClick={() => { page.set(index); open.set(true); }} data-testid={`open-${index}`} />
         ))}
       </view>
       <Lightbox
