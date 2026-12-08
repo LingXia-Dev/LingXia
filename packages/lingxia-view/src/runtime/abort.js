@@ -196,9 +196,7 @@ export function useAbortSignal() {
 
 /** The reason every cancel the View makes carries: one `isLxError(e, 'E_ABORT')` check covers them all. */
 export function abortReason(message) {
-  const reason = bridgeError('E_ABORT', message);
-  reason.name = 'AbortError';
-  return reason;
+  return bridgeError('E_ABORT', message);
 }
 
 function unmountSignal() {

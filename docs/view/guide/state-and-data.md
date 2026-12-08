@@ -249,7 +249,7 @@ handler starts, or combine it with your own controller's: `AbortSignal.any([unmo
 
 `useRequest`, `useAction` and `useChannel` return a resource whose `status` says where it is. Narrowing
 on it narrows the rest: under `status === 'done'` the `value` is not `null` (on a stream, `result`); under `'failed'`,
-`error` is an `LxError` (`{ code, message }`, with `reason` and `data` when Logic gave them): the
+`error` is an `LxError` (`{ name, code, message }`, with `reason` and `data` when Logic gave them): the
 `code` and `data` a Logic handler's `throw new LxError(message, { code, data })` gave; any other throw,
 and a failure in the View itself, is `E_INTERNAL`.
 `pending` is the shortcut for "in flight".

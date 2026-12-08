@@ -109,9 +109,10 @@ that is not JSON, or `focus` on an unmounted cell), `VIEW_RENDER` (state changed
 
 ## Resource errors are values
 
-Failed requests, streams, channels and leave guards never throw into render. They set `error` to
-`{ code, message }` on the resource, as in the first example. Codes from Logic (your own, or the
-platform's) pass through unchanged.
+Failed requests, streams, channels and leave guards never throw into render. They set `error` to an
+`LxError` (`{ name, code, message }`, with `reason` and `data` when Logic gave them) on the resource, as
+in the first example; show it with `errorText(error)`. Codes from Logic (your own, or the framework's)
+pass through unchanged.
 
 ## Host errors
 

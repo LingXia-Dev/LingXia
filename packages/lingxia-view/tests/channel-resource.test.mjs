@@ -53,7 +53,7 @@ test('rejected automatic open reports state, manual reconnect works and close st
   const render = () => { session = useChannel(useView().actions.ticker, { params: undefined, onData() {} }); return h('text'); };
   describe(render, view); const [open] = requests();
   ack(open.id, { ok: false, error: { code: 'FAILED', message: 'offline' } }); await flush();
-  assert.deepEqual(session.error, { code: 'FAILED', message: 'offline' }); assert.notEqual(session.status, 'connecting');
+  assert.deepEqual(session.error, { name: 'LxError', code: 'FAILED', message: 'offline' }); assert.notEqual(session.status, 'connecting');
   const connected = session.connect(); const [retry] = requests(); ack(retry.id); await connected;
   assert.equal(session.status, 'connected'); assert.equal(session.error, null);
   session.close(); assert.equal(requests().length, 1);

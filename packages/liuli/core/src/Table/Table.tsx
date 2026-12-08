@@ -716,7 +716,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
       if (isLxError(error, 'E_ABORT')) { more.set('idle'); return; }
       reportFailure('Table', label, error);
       // A cell holds JSON: a thrown LxError is kept as its code and message.
-      failure.set(isLxError(error) ? { code: error.code, message: error.message } : null);
+      failure.set(isLxError(error) ? { name: error.name, code: error.code, message: error.message } : null);
       more.set('failed');
     };
     const result = runAction(loadMoreAction, { signal, timeStamp });

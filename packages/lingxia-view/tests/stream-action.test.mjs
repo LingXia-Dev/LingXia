@@ -75,7 +75,7 @@ test('callback failure stops its producer and catalog replacement invalidates ow
   const view = setup(); let stream;
   const render = view => { stream = useAction(view.actions.ticks, { onData() { throw Error('bad payload'); } }); return h('text'); };
   describe(render, view); stream.run(); const [request] = frames(); event(request.id, 0, 1);
-  await flush(); assert.equal(stream.status, 'failed'); assert.deepEqual(stream.error, { code: 'E_INTERNAL', message: 'bad payload', data: { code: 'VIEW_ERROR', message: 'bad payload' } });
+  await flush(); assert.equal(stream.status, 'failed'); assert.deepEqual(stream.error, { name: 'LxError', code: 'E_INTERNAL', message: 'bad payload', data: { code: 'VIEW_ERROR', message: 'bad payload' } });
   assert.equal(frames()[0].kind, 'cancel');
   stream.run(); frames();
   configureActions({ __names: ['ticks'], __modes: { ticks: 'stream' } });

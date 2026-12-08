@@ -60,7 +60,7 @@ test('replacement ignores out-of-order success and failure; discarded params do 
   assert.equal(request.value, 3);
   const reload = request.reload(); const [retry] = frames();
   receiveActionResponse({ v: 2, kind: 'res', id: retry.id, ok: false, error: { code: 'FAILED', message: 'offline' } }); await reload;
-  assert.deepEqual(request.error, { code: 'FAILED', message: 'offline' }); assert.equal(request.value, 3); assert.equal(request.stale, true); assert.equal(request.pending, false);
+  assert.deepEqual(request.error, { name: 'LxError', code: 'FAILED', message: 'offline' }); assert.equal(request.value, 3); assert.equal(request.stale, true); assert.equal(request.pending, false);
 });
 
 test('removal and reset invalidate late results and retained reload handles', async () => {

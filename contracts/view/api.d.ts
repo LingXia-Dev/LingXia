@@ -101,6 +101,8 @@ type ReadonlyObject<T> = T extends string | number | boolean | bigint | symbol ?
  * page, narrow a caught value with `isLxError`, never `instanceof`.
  */
 export interface LxError<C extends string = string, D = unknown> {
+  /** `'AbortError'` for `E_ABORT` and `'TimeoutError'` for `E_TIMEOUT`, as other code recognises them; else `'LxError'`. */
+  readonly name: "LxError" | "AbortError" | "TimeoutError";
   readonly code: C; readonly message: string;
   readonly reason?: string; readonly data?: D;
 }
@@ -127,7 +129,7 @@ export interface Stream<T = unknown, R = unknown> extends AsyncIterable<Readonly
 export interface Channel<T = unknown, S = unknown> extends AsyncIterable<ReadonlyData<T>> {
   readonly id: string; send(payload: S): void;
   /** Ends the channel; pass `error` when it ends in failure. */
-  close(error?: LxError): void;
+  close(error?: Omit<LxError, "name">): void;
   on(event: "data", listener: (value: ReadonlyData<T>) => void): () => void;
   /** `error` is set when the channel ended in failure. */
   on(event: "close", listener: (event: { readonly error?: LxError }) => void): () => void;
@@ -138,7 +140,7 @@ export interface Channels { open<T = unknown, S = unknown>(topic: string, params
 /** The Logic side of a channel: sends `T` to the View and receives `S`. */
 export interface ChannelEndpoint<T = unknown, S = unknown> {
   send(payload: T): void;
-  close(error?: LxError): void;
+  close(error?: Omit<LxError, "name">): void;
   on(event: "data", listener: (payload: S) => void): () => void;
   on(event: "close", listener: (event: { readonly error?: LxError }) => void): () => void;
 }

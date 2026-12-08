@@ -21,7 +21,7 @@ test('actions preserve LegacyV2 payloads and settle responses exactly once', asy
   await assert.rejects(closed,{code:'E_CONFLICT',reason:'orderClosed'});
   const { resourceError } = await import('../src/runtime/errors.js');
   const shown=resourceError(await closed.catch(error=>error));
-  assert.deepEqual(shown,{code:'E_CONFLICT',message:'order closed',reason:'orderClosed'});
+  assert.deepEqual(shown,{name:'LxError',code:'E_CONFLICT',message:'order closed',reason:'orderClosed'});
 });
 test('reset cancels pending work and stale closures cannot target the replacement',async()=>{
   configureActions(catalog);const old=createView({},{}).actions;
