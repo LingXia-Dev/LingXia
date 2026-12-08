@@ -20,6 +20,8 @@ use std::time::Duration;
 pub mod gpu;
 #[path = "automation_page_events.rs"]
 pub mod page_events;
+#[path = "automation_snapshot.rs"]
+pub mod snapshot;
 
 /// The window feedback layer over `app`'s window (its toast and dialogs), automated as a GPU
 /// page is. Not a page: no page name reaches it.
@@ -992,6 +994,20 @@ pub async fn page_tree(app: &Arc<LxApp>, page_name: Option<&str>) -> Result<Valu
         return page.tree().await;
     }
     page_eval(app, page_name, DOM_TREE_SCRIPT).await
+}
+
+/// The page's outline in the browser snapshot's grammar, from `root` (a selector, or a ref
+/// as `aria-ref=eN`) when given. Refs name nodes of this page instance only.
+pub async fn page_snapshot(
+    app: &Arc<LxApp>,
+    page_name: Option<&str>,
+    root: Option<(&str, Option<usize>)>,
+    options: &snapshot::SnapshotOptions,
+) -> Result<Value, String> {
+    if let Some((instance, page)) = gpu::instance_backend(app, page_name)? {
+        return snapshot::gpu_snapshot(page.as_ref(), &instance, root, options).await;
+    }
+    Err("E_UNSUPPORTED: a WebView page has no snapshot".into())
 }
 
 /// A GPU page's presentation counters: `{ renderer, page, commit, firstPresentAt,

@@ -4,7 +4,7 @@
 pub const VIEW_ABI: u32 = 6;
 
 /// The exact View contract: a bundle loads only on a host built from the same schema.
-pub const VIEW_CONTRACT: &str = "653fe8a03210e6b8";
+pub const VIEW_CONTRACT: &str = "5856031d96609544";
 
 /// Wire tag ids.
 pub mod tag {

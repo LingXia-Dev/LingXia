@@ -545,7 +545,8 @@ fn print_action(data: Option<Value>, json: bool) -> Result<()> {
     Ok(())
 }
 
-fn print_snapshot_text(snapshot: &Value) {
+/// A snapshot as text: its diff, then its lines (`browser snapshot` and `lxdev page snapshot`).
+pub fn print_snapshot_text(snapshot: &Value) {
     if snapshot.get("navigated").and_then(Value::as_bool) == Some(true) {
         println!(
             "# navigated to {}",

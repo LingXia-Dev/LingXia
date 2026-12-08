@@ -529,6 +529,7 @@ export interface GpuFrameAutomationAction {
 export interface GpuFrameAutomationElement {
   exists: boolean;
   renderer: string;
+  ref?: string | null;
   index: number;
   count: number;
   tag?: string | null;
@@ -794,6 +795,7 @@ export interface GpuFrameAutomationTree {
 export interface GpuFrameAutomationTreeNode {
   role: string;
   name: string;
+  ref: string;
   testId?: string | null;
   bounds: number[];
   disabled?: boolean | null;

@@ -828,6 +828,8 @@ public final class GpuFrame {
         public boolean exists() { return json.optBoolean("exists"); }
         /** `renderer`: string */
         public String renderer() { return json.isNull("renderer") ? null : json.optString("renderer", null); }
+        /** `ref`: string? */
+        public String ref() { return json.isNull("ref") ? null : json.optString("ref", null); }
         /** `index`: usize */
         public long index() { return json.optLong("index"); }
         /** `count`: usize */
@@ -1292,6 +1294,8 @@ public final class GpuFrame {
         public String role() { return json.isNull("role") ? null : json.optString("role", null); }
         /** `name`: string */
         public String name() { return json.isNull("name") ? null : json.optString("name", null); }
+        /** `ref`: string */
+        public String ref() { return json.isNull("ref") ? null : json.optString("ref", null); }
         /** `testId`: string? */
         public String testId() { return json.isNull("testId") ? null : json.optString("testId", null); }
         /** `bounds`: f32[4] */

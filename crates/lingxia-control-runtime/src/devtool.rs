@@ -647,15 +647,6 @@ pub(crate) async fn lxapp_dev_page_screenshot_with_info(
     Ok((info, bytes))
 }
 
-/// The target page's accessibility tree (role, name, test id, state, bounds).
-pub(crate) async fn lxapp_dev_page_tree(
-    appid: Option<&str>,
-    page_name: Option<&str>,
-) -> Result<serde_json::Value, String> {
-    let app = auto::resolve_lxapp(appid.unwrap_or("current"))?;
-    auto::page_tree(&app, page_name).await
-}
-
 /// A GPU page's presentation counters (`ui.frame`, `ui.reveal`).
 pub(crate) async fn lxapp_dev_page_frame(
     appid: Option<&str>,

@@ -41,6 +41,7 @@
           "viewportWidth": 100.0,
           "width": 100.0
         },
+        "ref": "e3",
         "renderer": "gpu",
         "resolvedStyle": {
           "backgroundColor": null,
@@ -59,6 +60,7 @@
           3,
           3
         ],
+        "sticky": null,
         "tag": "input",
         "targetRect": {
           "height": 48.0,
@@ -141,6 +143,7 @@
               "viewportWidth": 100.0,
               "width": 100.0
             },
+            "ref": "e3",
             "renderer": "gpu",
             "resolvedStyle": {
               "backgroundColor": null,
@@ -159,6 +162,7 @@
               3,
               3
             ],
+            "sticky": null,
             "tag": "input",
             "targetRect": {
               "height": 48.0,
@@ -212,6 +216,7 @@
               "viewportWidth": 100.0,
               "width": 109.0
             },
+            "ref": "e4",
             "renderer": "gpu",
             "resolvedStyle": {
               "backgroundColor": null,
@@ -227,6 +232,7 @@
             "role": "textbox",
             "selected": null,
             "selection": null,
+            "sticky": null,
             "tag": "input",
             "targetRect": {
               "height": 48.0,
@@ -283,6 +289,7 @@
               "viewportWidth": 100.0,
               "width": 120.0
             },
+            "ref": "e7",
             "renderer": "gpu",
             "resolvedStyle": {
               "backgroundColor": null,
@@ -298,6 +305,7 @@
             "role": "slider",
             "selected": null,
             "selection": null,
+            "sticky": null,
             "tag": "input",
             "targetRect": {
               "height": 48.0,
@@ -345,6 +353,7 @@
               "viewportWidth": 100.0,
               "width": 100.0
             },
+            "ref": "e8",
             "renderer": "gpu",
             "resolvedStyle": {
               "backgroundColor": null,
@@ -360,6 +369,7 @@
             "role": "checkbox",
             "selected": null,
             "selection": null,
+            "sticky": null,
             "tag": "input",
             "targetRect": {
               "height": 48.0,
@@ -408,6 +418,7 @@
               "viewportWidth": 100.0,
               "width": 64.0
             },
+            "ref": "e17",
             "renderer": "gpu",
             "resolvedStyle": {
               "backgroundColor": null,
@@ -423,6 +434,7 @@
             "role": "checkbox",
             "selected": null,
             "selection": null,
+            "sticky": null,
             "tag": "input",
             "targetRect": {
               "height": 48.0,
@@ -466,6 +478,7 @@
                 ],
                 "level": 1,
                 "name": "Frame contract",
+                "ref": "e2",
                 "role": "heading",
                 "testId": "title"
               },
@@ -479,6 +492,7 @@
                 "focused": true,
                 "inputmode": "email",
                 "name": "Name",
+                "ref": "e3",
                 "role": "textbox",
                 "testId": "name",
                 "value": "Ada"
@@ -491,6 +505,7 @@
                   48.0
                 ],
                 "name": "Day",
+                "ref": "e4",
                 "role": "textbox",
                 "testId": "day",
                 "value": ""
@@ -503,6 +518,7 @@
                   52.0
                 ],
                 "name": "Note",
+                "ref": "e5",
                 "role": "textbox",
                 "testId": "note",
                 "value": "line"
@@ -515,11 +531,13 @@
                   38.0
                 ],
                 "name": "Plan",
+                "ref": "e6",
                 "role": "combobox",
                 "testId": "plan"
               }
             ],
             "name": "",
+            "ref": "e1",
             "role": "scroll-view",
             "scroll": [
               0.0,
@@ -591,6 +609,7 @@
           },
           "jank": 0,
           "late": 0,
+          "overruns": 0,
           "queueMs": {
             "max": 0,
             "p50": 0,
@@ -605,7 +624,6 @@
             "p99": 0
           },
           "reveals": 1,
-          "overruns": 0,
           "samples": 0,
           "windowMs": 0
         },
@@ -616,8 +634,10 @@
         "profile": "debug",
         "renderer": "gpu",
         "reveal": {
+          "blanks": 0,
           "covers": 0,
           "deadlines": 0,
+          "lastBlankMs": null,
           "lastCoverMs": null,
           "lastReveal": null,
           "snapshotShown": false,
@@ -648,7 +668,16 @@
         },
         "stalled": false,
         "transition": null,
-        "video": null,
+        "video": {
+          "opens": {
+            "backedOff": 0,
+            "folded": 0,
+            "inFlight": 0,
+            "started": 0
+          },
+          "players": [],
+          "qualitySwitches": []
+        },
         "wakeups": 0,
         "workerQueueUs": {
           "last": 0,
@@ -718,6 +747,7 @@
           },
           "jank": 0,
           "late": 0,
+          "overruns": 0,
           "queueMs": {
             "max": 0,
             "p50": 0,
@@ -732,7 +762,6 @@
             "p99": 0
           },
           "reveals": 1,
-          "overruns": 0,
           "samples": 0,
           "windowMs": 0
         },
@@ -743,8 +772,10 @@
         "profile": "debug",
         "renderer": "gpu",
         "reveal": {
+          "blanks": 0,
           "covers": 0,
           "deadlines": 0,
+          "lastBlankMs": null,
           "lastCoverMs": null,
           "lastReveal": null,
           "snapshotShown": false,
@@ -775,7 +806,16 @@
         },
         "stalled": false,
         "transition": null,
-        "video": null,
+        "video": {
+          "opens": {
+            "backedOff": 0,
+            "folded": 0,
+            "inFlight": 0,
+            "started": 0
+          },
+          "players": [],
+          "qualitySwitches": []
+        },
         "wakeups": 0,
         "workerQueueUs": {
           "last": 0,
@@ -1652,9 +1692,9 @@
         "layers": 5,
         "nodes": 19,
         "outlineGlyphs": 0,
-        "paints": 21,
+        "paints": 20,
         "shadows": 0,
-        "vectorElements": 3
+        "vectorElements": 0
       },
       "droppedActivations": 0,
       "generation": 1,
@@ -1662,7 +1702,7 @@
       "layoutPasses": 1,
       "layoutUs": 0,
       "nodes": 19,
-      "paints": 21,
+      "paints": 20,
       "textUs": 0,
       "totalUs": 0,
       "viewDecodeUs": 0,
@@ -1957,7 +1997,7 @@
           100.0,
           38.0
         ],
-        "identity": "/i:0:5/i:4:23",
+        "identity": "/i:0:5/i:4:13",
         "onClick": null,
         "order": 5,
         "radius": 12.0,
@@ -2058,7 +2098,7 @@
           10.0,
           10.0
         ],
-        "identity": "/i:0:5/i:7:19",
+        "identity": "/i:0:5/i:7:18",
         "onClick": null,
         "order": 8,
         "radius": 0.0,
@@ -2134,7 +2174,7 @@
             14.0
           ]
         ],
-        "identity": "/i:0:5/i:9:2/i:0:21",
+        "identity": "/i:0:5/i:9:2/i:0:16",
         "onClick": null,
         "order": 11,
         "radius": 0.0,
@@ -2164,7 +2204,7 @@
             14.0
           ]
         ],
-        "identity": "/i:0:5/i:9:2/i:1:22",
+        "identity": "/i:0:5/i:9:2/i:1:14",
         "onClick": 5,
         "order": 12,
         "radius": 0.0,
