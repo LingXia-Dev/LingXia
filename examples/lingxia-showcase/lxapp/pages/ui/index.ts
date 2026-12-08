@@ -1,5 +1,6 @@
 import {
   definePage,
+  type,
   lx,
   type ActionSheetResult,
   type NavigationBarPatch,
@@ -61,6 +62,7 @@ const MAX_EVENTS = 8;
 let moduleCounter = 0;
 
 export default definePage({
+  params: type<{ type?: string }>(),
   data: {
     currentType: 'navigation' as Demo,
     navTitle: null as NavTitle | null,

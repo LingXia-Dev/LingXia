@@ -1,5 +1,6 @@
 import {
   definePage,
+  type,
   lx,
   type AppCacheClearResult,
   type HostInfo,
@@ -20,6 +21,7 @@ const TARGETS: Record<NotificationTarget, HostTarget> = {
 };
 
 export default definePage({
+  params: type<{ type?: string }>(),
   data: {
     currentType: 'appBaseInfo' as Section,
     desktop: lx.host.info.formFactor === 'desktop',

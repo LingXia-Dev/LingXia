@@ -1,8 +1,9 @@
-import { definePage, lx, type DeviceInfo, type DeviceOrientation, type NetworkInfo, type ScreenInfo } from '@lingxia/logic';
+import { definePage, lx, type, type DeviceInfo, type DeviceOrientation, type NetworkInfo, type ScreenInfo } from '@lingxia/logic';
 
 const SECTION_ALIASES: Record<string, string> = { phone: 'dial', network: 'networkType' };
 
 export default definePage({
+  params: type<{ type?: string }>(),
   data: {
     currentType: 'device',
     deviceInfo: null as DeviceInfo | null,
