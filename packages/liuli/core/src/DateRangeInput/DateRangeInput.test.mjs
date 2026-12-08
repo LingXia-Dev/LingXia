@@ -35,7 +35,8 @@ test('Stay, on touch: a sheet titled by the label; the first day starts a span a
   assert.equal(panel(screen, 'stay').length, 0);
   assert.equal(textOf(field()), 'Nov 20 – Nov 27');
   screen.press(field());
-  screen.press(screen.getByTestId('stay-close'));
+  assert.throws(() => screen.getByTestId('stay-close'), undefined, 'no close button unless asked: Escape, a tap outside or Back close it');
+  screen.escape();
   assert.equal(panel(screen, 'stay').length, 0);
   assert.equal(textOf(field()), 'Nov 20 – Nov 27', 'closing keeps the span');
 });

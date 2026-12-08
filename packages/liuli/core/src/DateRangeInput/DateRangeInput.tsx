@@ -56,7 +56,7 @@ export type DateRangeInputProps = FieldOwnProps & DateRangeInputBinding & {
   maxRangeSpan?: number;
   /** The calendar's first day of the week, as Calendar's `firstWeekday`: 1 is Monday to 7 is Sunday. @default the user's first weekday */
   firstWeekday?: CalendarWeekday;
-  /** Shows a close button in the calendar's sheet; without it the sheet closes by a tap outside, a drag or Back. @default true */
+  /** Shows a close button in the calendar's sheet; without it the sheet closes by a tap outside, a drag or Back. @default false */
   hasCloseButton?: boolean;
   /** Spans offered by name over the calendar; one pressed fills the field and closes it. The one the field holds shows pressed. @default [] */
   presets?: readonly DateRangePreset[];
@@ -78,7 +78,7 @@ function shortDay(date: CalendarDate, today: CalendarDate, language: string): st
 export function DateRangeInput(props: DateRangeInputProps) {
   const {
     label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
-    format: givenFormat, today: givenToday, placeholder, hasClear = false, clearLabel, min, max, disabledDays, minRangeSpan, maxRangeSpan, firstWeekday, hasCloseButton = true, closeLabel = liuliText('@liuli.close'), presets = [], className, 'data-testid': testId,
+    format: givenFormat, today: givenToday, placeholder, hasClear = false, clearLabel, min, max, disabledDays, minRangeSpan, maxRangeSpan, firstWeekday, hasCloseButton = false, closeLabel = liuliText('@liuli.close'), presets = [], className, 'data-testid': testId,
   } = props;
   const range = props.bind ? props.bind.value : props.value;
   const onRangeChange = (next: CalendarRange) => props.bind ? props.bind.set(next) : props.onChange(next);

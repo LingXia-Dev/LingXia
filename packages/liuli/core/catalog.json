@@ -7882,7 +7882,7 @@
           "type": "boolean",
           "required": false,
           "description": "Shows a close button in the calendar's sheet; without it the sheet closes by a tap outside, a drag or Back.",
-          "default": "true"
+          "default": "false"
         },
         {
           "name": "presets",

@@ -139,7 +139,7 @@ export function Empty() {
 | `minRangeSpan` | `number` |  | The fewest days a span may cover, both ends counted: a two-night stay is 3. |
 | `maxRangeSpan` | `number` |  | The most days a span may cover, both ends counted. |
 | `firstWeekday` | `Weekday` | `the user's first weekday` | The calendar's first day of the week, as Calendar's `firstWeekday`: 1 is Monday to 7 is Sunday. |
-| `hasCloseButton` | `boolean` | `true` | Shows a close button in the calendar's sheet; without it the sheet closes by a tap outside, a drag or Back. |
+| `hasCloseButton` | `boolean` | `false` | Shows a close button in the calendar's sheet; without it the sheet closes by a tap outside, a drag or Back. |
 | `presets` | `readonly DateRangePreset[]` | `[]` | Spans offered by name over the calendar; one pressed fills the field and closes it. The one the field holds shows pressed. |
 | `closeLabel` | `string` |  | Names the close button. Defaults to "Close" in the page's language. |
 | `className` | `string` |  |  |
