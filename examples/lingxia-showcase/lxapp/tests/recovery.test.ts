@@ -19,7 +19,7 @@ async function panel(t: Fixture) {
   });
 }
 
-const labelOf = (elements: { label: string }[], choices: string[]) => {
+const labelOf = (elements: readonly { label: string }[], choices: string[]) => {
   const found = elements.find((e) => choices.includes(e.label));
   if (!found) throw new Error(`no ${choices.join(' / ')} on the recovery panel: ${elements.map((e) => e.label).join(', ')}`);
   return found.label;

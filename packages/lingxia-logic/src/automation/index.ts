@@ -324,7 +324,7 @@ export interface TerminalWorkspaceSnapshot {
     selectionBackground: string;
     selectionForeground: string;
   };
-  tabs: TerminalTabSnapshot[];
+  tabs: readonly TerminalTabSnapshot[];
 }
 
 export interface TerminalSplitOptions extends TerminalSurfaceRef {
@@ -381,15 +381,15 @@ export type SetAutomationShellPinOptions = AutomationShellPin & {
  */
 export interface ShellDriver {
   /** Ordered shortcuts exactly as projected into the host sidebar. */
-  pins(): Promise<AutomationShellPin[]>;
+  pins(): Promise<readonly AutomationShellPin[]>;
   /** Submit every current Pin exactly once, in the desired mixed order. */
-  reorderPins(items: AutomationShellPin[]): Promise<AutomationShellPin[]>;
+  reorderPins(items: readonly AutomationShellPin[]): Promise<readonly AutomationShellPin[]>;
   /**
    * Idempotently persist or remove one shortcut. New Pins append to the
    * existing order; adding beyond the host limit rejects without mutation.
    * Returns the resulting complete order.
    */
-  setPin(options: SetAutomationShellPinOptions): Promise<AutomationShellPin[]>;
+  setPin(options: SetAutomationShellPinOptions): Promise<readonly AutomationShellPin[]>;
 }
 
 // ============================ page tier ============================
@@ -499,7 +499,7 @@ export interface PageTreeNode {
   name: string;
   testId?: string;
   /** Left, top, width, height in page logical pixels. */
-  bounds: [number, number, number, number];
+  bounds: readonly [number, number, number, number];
   disabled?: true;
   focused?: true;
   offscreen?: true;
@@ -513,20 +513,20 @@ export interface PageTreeNode {
   /** The text `aria-describedby` names. */
   description?: string;
   /** Test ids of the mounted nodes `aria-controls` names. */
-  controls?: string[];
+  controls?: readonly string[];
   autocomplete?: 'list';
   /** The keyboard an editor asks for, as `getAttribute('inputmode')` reads it; plain text has none. */
   inputmode?: 'numeric' | 'decimal' | 'tel' | 'email' | 'search';
   value?: string | number;
   /** Scroll offset and its maximum along the region's axis. */
-  scroll?: [number, number];
-  children?: PageTreeNode[];
+  scroll?: readonly [number, number];
+  children?: readonly PageTreeNode[];
 }
 
 /** `page.tree()`: roots in reading order. */
 export interface PageTree {
   renderer?: 'gpu';
-  nodes: PageTreeNode[];
+  nodes: readonly PageTreeNode[];
 }
 
 /** `page.uiFrame()`: a GPU page's presentation counters. */
@@ -766,7 +766,7 @@ export interface PageElement {
   /** On a GPU page: the box a finger reaches when nothing else lies under it. A control smaller than the platform's touch target is grown to it around its centre; the drawn box otherwise, and for a mouse. */
   targetRect?: { left: number; top: number; width: number; height: number };
   /** On a GPU page: a focused editor's selection as `[start, end]` offsets into its value, equal at a caret; null or absent otherwise. */
-  selection?: [number, number] | null;
+  selection?: readonly [number, number] | null;
 }
 
 /** Returned when no element matches (single-element mode). */
@@ -785,7 +785,7 @@ export type PageQueryResult = PageElement | PageElementMiss;
 /** Returned by `query` when `all: true`. */
 export interface PageQueryAll {
   total: number;
-  items: PageElement[];
+  items: readonly PageElement[];
 }
 
 export interface Screenshot {
@@ -804,7 +804,7 @@ export interface PageTestEnvironment {
   /** The pinned clock, epoch ms; `null`: the wall clock (or, with `still`, stopped where it was). */
   now: number | null;
   /** The platform's text-size curve, `[authored, rendered]` rows; `null` at the default size. */
-  textScale: Array<[number, number]> | null;
+  textScale: ReadonlyArray<readonly [number, number]> | null;
   /** The page's `env.language`. */
   language: string | null;
 }
@@ -1018,7 +1018,7 @@ export interface LogicNavDriver {
   current(): Promise<PageInfo>;
   /** Status of a configured page by name; omit `page` for the current page. */
   info(options?: PageRef): Promise<PageInfo>;
-  stack(): Promise<PageInfo[]>;
+  stack(): Promise<readonly PageInfo[]>;
 }
 
 /**
@@ -1054,7 +1054,7 @@ export interface LxAppPageConfig {
 export interface LxAppEvalTrace<T = unknown> {
   __lxEval: 1;
   value: T;
-  calls: string[];
+  calls: readonly string[];
 }
 
 /** Logic-runtime eval options available to app Logic. */
@@ -1114,7 +1114,7 @@ export interface SurfaceSwitcherSnapshot {
   revision: number;
   rootSurfaceId?: string;
   activeSurfaceId?: string;
-  items: SurfaceSwitcherItem[];
+  items: readonly SurfaceSwitcherItem[];
 }
 
 export interface SurfaceLayoutAside {
@@ -1128,7 +1128,7 @@ export interface SurfaceLayoutAsideSlot {
   kind: 'panel' | 'native';
   edge?: SurfaceLayoutEdge;
   /** Stable tab order within this slot. */
-  children: string[];
+  children: readonly string[];
   activeChild?: string;
   visible: boolean;
   overlay: boolean;
@@ -1179,12 +1179,12 @@ export interface SurfaceLayoutSnapshot {
   bottomOwner: 'app';
   switcherForm: SurfaceLayoutSwitcherForm;
   splitForm: SurfaceLayoutSplitForm;
-  mains: string[];
+  mains: readonly string[];
   activeMainId?: string;
   mainSwitcher: SurfaceSwitcherSnapshot;
-  asides: SurfaceLayoutAside[];
-  asideSlots: SurfaceLayoutAsideSlot[];
-  floats: SurfaceLayoutFloat[];
+  asides: readonly SurfaceLayoutAside[];
+  asideSlots: readonly SurfaceLayoutAsideSlot[];
+  floats: readonly SurfaceLayoutFloat[];
   tree?: SurfaceLayoutTree;
   /** Owner identity of every surface above, keyed by surface id. */
   identities: Record<string, SurfaceLayoutIdentity>;
@@ -1295,7 +1295,7 @@ export type NetworkSseItem =
  * before it opens.
  */
 export type NetworkRouteSse = {
-  sse: NetworkSseItem[];
+  sse: readonly NetworkSseItem[];
   headers?: Record<string, string>;
   delayMs?: number;
 } & NetworkRouteForbid<
@@ -1315,7 +1315,7 @@ export type NetworkRouteAnswer =
  * answer, and the last answer repeats. Answers take text or `json` bodies,
  * not bytes. Combine with a pattern's `times` to stop matching.
  */
-export type NetworkRouteSequence = { sequence: NetworkRouteAnswer[] } &
+export type NetworkRouteSequence = { sequence: readonly NetworkRouteAnswer[] } &
   NetworkRouteForbid<NetworkRouteFulfillKey | 'abort' | 'continue' | 'patchJson' | 'hang' | 'sse'>;
 
 /**
@@ -1377,7 +1377,7 @@ export type ScenarioFunctionRule = ScenarioRuleCommon & {
   match?: { args: ScenarioMatchValue };
 } & (
   | (ScenarioFunctionAnswer & { sequence?: never })
-  | { sequence: ScenarioFunctionAnswer[]; result?: never; error?: never; fault?: never; delayMs?: never }
+  | { sequence: readonly ScenarioFunctionAnswer[]; result?: never; error?: never; fault?: never; delayMs?: never }
 );
 
 /** How a `native` rule answers one call: its result (after a stream route's events), or its error. */
@@ -1395,7 +1395,7 @@ export type ScenarioNativeRule = ScenarioRuleCommon & {
   match?: { input: ScenarioMatchValue };
 } & (
   | (ScenarioNativeAnswer & { sequence?: never })
-  | { sequence: ScenarioNativeAnswer[]; result?: never; error?: never; events?: never; delayMs?: never }
+  | { sequence: readonly ScenarioNativeAnswer[]; result?: never; error?: never; events?: never; delayMs?: never }
 );
 
 export type ScenarioRule = ScenarioHttpRule | ScenarioNativeRule | ScenarioFunctionRule;
@@ -1409,8 +1409,8 @@ export type ScenarioDefinition = {
   $schema?: string;
   name?: string;
   description?: string;
-  rules?: ScenarioRule[];
-  variants?: Record<string, { description?: string; rules: ScenarioRule[] }>;
+  rules?: readonly ScenarioRule[];
+  variants?: Record<string, { description?: string; rules: readonly ScenarioRule[] }>;
 };
 
 /**
@@ -1476,7 +1476,7 @@ export type ScenarioCallFilter = { http: string } | { native: string } | { funct
  * below it may have missed calls.
  */
 export interface CallWindow<T> {
-  calls: T[];
+  calls: readonly T[];
   droppedThrough: number;
 }
 
@@ -1515,7 +1515,7 @@ export interface Scenario {
   readonly name: string | null;
   readonly variant: string | null;
   /** Its rules with their hit counts, read when accessed. */
-  readonly rules: ScenarioRuleInfo[];
+  readonly rules: readonly ScenarioRuleInfo[];
   /** Calls that reached the scenario since it was installed, oldest first. */
   calls(filter?: ScenarioCallFilter): Promise<ScenarioCall[]>;
   /**
@@ -1683,12 +1683,12 @@ export interface ProfileRestoreOptions {
    * keeps its current value, one added since the checkpoint stays, and one
    * deleted since stays deleted. Files (`lx://userdata`, …) always roll back.
    */
-  keep?: string[];
+  keep?: readonly string[];
 }
 
 export interface ProfileRestoreResult {
   /** Kept keys that currently exist and were carried into the restored data. */
-  kept: string[];
+  kept: readonly string[];
 }
 
 // ============================ test clock ============================
@@ -1812,7 +1812,7 @@ export type ActionSheetAnswer = { index: number } | { cancel: true };
 /** An `lx.ui.actionSheet` while watched: drawn, or answered like dialogs. */
 export interface ActionSheetRecord {
   /** Item labels, in order. */
-  items: string[];
+  items: readonly string[];
   answer: ActionSheetAnswer | null;
   drawn?: true;
 }
@@ -1856,7 +1856,7 @@ export interface LogicLxAppDriver {
   /** Complete runtime snapshot of the selected lxapp. */
   info(): Promise<LxAppRuntimeInfo>;
   /** Configured pages of the selected lxapp. */
-  pages(): Promise<LxAppPageConfig[]>;
+  pages(): Promise<readonly LxAppPageConfig[]>;
   /** Authoritative host surface render plan, for end-to-end assertions. */
   surfaceLayout(): Promise<SurfaceLayoutSnapshot>;
   /** Collapse or restore a shell aside slot (`"panel"` or `"native"`). */
@@ -1950,15 +1950,15 @@ export interface LxAppRuntimeInfo {
   currentPage: string | null;
   initialRoute: string;
   pagesCount: number;
-  pageEntries: LxAppPageEntry[];
-  pageStack: string[];
+  pageEntries: readonly LxAppPageEntry[];
+  pageStack: readonly string[];
   tabBar: LxAppRuntimeTabBarInfo | null;
   navigationBar: LxAppRuntimeNavigationBarInfo | null;
   lxappDir: string;
   dataDir: string;
   cacheDir: string;
   /** Supported features keyed by Logic context id. */
-  logicFeatures: Record<string, string[]>;
+  logicFeatures: Record<string, readonly string[]>;
 }
 
 /** Runtime NavigationBar state exposed for deterministic host-level assertions. */
@@ -1974,7 +1974,7 @@ export interface LxAppRuntimeTabBarInfo {
   visibility: 'auto' | 'visible' | 'hidden';
   effectiveVisible: boolean;
   selectedIndex: number;
-  items: Array<{
+  items: ReadonlyArray<{
     index: number;
     label: string | null;
     icon: string | null;
@@ -2019,7 +2019,7 @@ export interface ApplinkResult {
  * itself. Use `lx.control.exit()` to self-exit.
  */
 export interface LxAppManager {
-  list(): Promise<LxAppRuntimeInfo[]>;
+  list(): Promise<readonly LxAppRuntimeInfo[]>;
   current(): Promise<LxAppSummary>;
   open(options: LxAppOpenOptions): Promise<LxAppOpenResult>;
   /**
@@ -2032,7 +2032,7 @@ export interface LxAppManager {
   restart(options?: LxAppRef): Promise<void>;
   uninstall(options?: LxAppRef): Promise<void>;
   /** Enumerate the host app's top-level windows (`lxdev host windows`). */
-  windows(): Promise<AppWindowInfo[]>;
+  windows(): Promise<readonly AppWindowInfo[]>;
   /** PNG of a host app window (`lxdev host screenshot`); defaults to the
    *  session's focused/main window. */
   screenshot(options?: WindowRef): Promise<Screenshot>;
@@ -2055,7 +2055,7 @@ export interface DeviceEntry {
   /** True for the currently selected device. */
   current: boolean;
   /** A folding device's postures, each with its own screen size; absent on a flat one. */
-  postures?: { id: string; label: string; width: number; height: number }[];
+  postures?: readonly { id: string; label: string; width: number; height: number }[];
 }
 
 /** The active device selection. */
@@ -2105,7 +2105,7 @@ export interface DeviceSetOptions {
  * runner that registered a device controller; otherwise every call rejects.
  */
 export interface DeviceDriver {
-  list(): Promise<DeviceEntry[]>;
+  list(): Promise<readonly DeviceEntry[]>;
   get(): Promise<DeviceState>;
   set(options: DeviceSetOptions): Promise<DeviceState>;
 }
@@ -2211,9 +2211,9 @@ export interface BrowserSnapshotNode {
   offscreen?: boolean;
   frame?: string;
   states?: Record<string, boolean | 'mixed'>;
-  options?: Array<{ label: string; value?: string; selected?: boolean; disabled?: boolean }>;
+  options?: ReadonlyArray<{ label: string; value?: string; selected?: boolean; disabled?: boolean }>;
   optionsTruncated?: boolean;
-  children?: BrowserSnapshotNode[];
+  children?: readonly BrowserSnapshotNode[];
 }
 
 export interface BrowserSnapshot {
@@ -2221,7 +2221,7 @@ export interface BrowserSnapshot {
   title: string;
   /** The outline (`format: 'text' | 'both'`), one `- role "name" [ref=e3]` line per node. */
   text?: string;
-  nodes?: BrowserSnapshotNode[];
+  nodes?: readonly BrowserSnapshotNode[];
   truncated: boolean;
   nodeCount: number;
   refCount: number;
@@ -2229,7 +2229,7 @@ export interface BrowserSnapshot {
   generation: string;
   viewport: { width: number; height: number; scrollX: number; scrollY: number; devicePixelRatio: number };
   /** With `sinceLast`: `null` when there was no previous snapshot (`diffReason` says why). */
-  diff?: { unchanged: boolean; added: string[]; removed: string[]; text: string } | null;
+  diff?: { unchanged: boolean; added: readonly string[]; removed: readonly string[]; text: string } | null;
   diffReason?: string;
 }
 
@@ -2250,12 +2250,12 @@ export interface BrowserActionResult {
   /** The field's value after `fill`/`type` (omitted for passwords). */
   value?: string;
   /** `selectOption`: the options now selected. */
-  selected?: Array<{ label: string; value: string; index: number }>;
+  selected?: ReadonlyArray<{ label: string; value: string; index: number }>;
   /** `check`/`uncheck`: the state after, and whether the action changed it. */
   checked?: boolean;
   changed?: boolean;
   /** `setInputFiles`: what the input now holds. */
-  files?: Array<{ name: string; size: number; type: string }>;
+  files?: ReadonlyArray<{ name: string; size: number; type: string }>;
   /** `drag`: the drop target's ref. */
   to?: string;
   /** `scrollTo`: the element's rect after scrolling. */
@@ -2295,11 +2295,11 @@ export interface BrowserConsoleEntry {
 export interface BrowserConsoleListOptions extends BrowserTabRef {
   /** Only entries after this `seq`. */
   since?: number;
-  levels?: string[];
+  levels?: readonly string[];
 }
 
 export interface BrowserConsoleList {
-  entries: BrowserConsoleEntry[];
+  entries: readonly BrowserConsoleEntry[];
   /** Entries pushed out of the per-tab ring before they were read. */
   dropped: number;
   nextSeq: number;
@@ -2323,7 +2323,7 @@ export type BrowserScreenshotOptions = BrowserTabRef & BrowserOptionalTarget & {
 export interface BrowserScreenshot extends Screenshot {
   scope: 'viewport' | 'full_page' | 'element';
   /** `annotate`: the boxes drawn. */
-  marks?: Array<{ ref: string; role: string; name?: string; box: BrowserRect }>;
+  marks?: ReadonlyArray<{ ref: string; role: string; name?: string; box: BrowserRect }>;
   marksTruncated?: boolean;
   viewport?: { width: number; height: number; devicePixelRatio: number };
   /** `fullPage`: the page size. */
@@ -2461,7 +2461,7 @@ export interface BrowserCookie {
 }
 
 export interface BrowserCookies {
-  list(options?: CookieListOptions): Promise<BrowserCookie[]>;
+  list(options?: CookieListOptions): Promise<readonly BrowserCookie[]>;
   set(options: CookieSetOptions): Promise<void>;
   delete(options: CookieDeleteOptions): Promise<void>;
   clear(options?: BrowserTabRef): Promise<void>;
@@ -2480,7 +2480,7 @@ export interface BrowserCookies {
  */
 export interface BrowserDriver {
   open(options: BrowserOpenOptions): Promise<BrowserOpenResult>;
-  tabs(): Promise<BrowserTab[]>;
+  tabs(): Promise<readonly BrowserTab[]>;
   current(): Promise<BrowserTab | null>;
   activate(options?: BrowserTabRef): Promise<BrowserTab>;
   close(options?: BrowserTabRef): Promise<void>;
@@ -2641,7 +2641,7 @@ export interface ChromeElement {
   scope: string;
   selected: boolean;
   /** `[x, y, width, height]` in window points. */
-  bounds: [number, number, number, number];
+  bounds: readonly [number, number, number, number];
 }
 
 /**
@@ -2656,12 +2656,12 @@ export interface PageGesture {
   /** Turn the host window wider or taller than it is, as a desktop user resizes it. */
   orientWindow(options: { orientation: 'landscape' | 'portrait' }): Promise<{ width: number; height: number }>;
   /** Pressable host chrome, optionally in one `scope`. */
-  chrome(options?: { scope?: string }): Promise<ChromeElement[]>;
+  chrome(options?: { scope?: string }): Promise<readonly ChromeElement[]>;
   perform(options: GestureOptions): Promise<GestureResult>;
   /** The devices this host can imitate; empty where it cannot inject. */
-  inputs(): GestureInput[];
+  inputs(): readonly GestureInput[];
   /** Host automation beyond page gestures; empty where there is none. */
-  capabilities(): HostCapability[];
+  capabilities(): readonly HostCapability[];
   /** The on-screen part of the page (or `window`), in its own points. */
   viewport(options?: { page?: string; window?: string | true }): Promise<{ left: number; top: number; width: number; height: number }>;
   /** `E_NOT_SUPPORTED` when the page has no pull-to-refresh indicator. */
@@ -2683,7 +2683,7 @@ export interface KeyTypeOptions extends WindowRef {
 export interface KeyPressOptions extends WindowRef {
   /** Key name: `return`, `tab`, `escape`, `delete`, `space`, arrows. */
   key: string;
-  modifiers?: KeyModifier[];
+  modifiers?: readonly KeyModifier[];
 }
 
 /**
@@ -2791,7 +2791,7 @@ export interface DesktopCapture extends Screenshot {
 }
 
 export interface DesktopClipboardContent {
-  availableFormats: string[];
+  availableFormats: readonly string[];
   text: string | null;
 }
 
@@ -2804,7 +2804,7 @@ export interface DesktopAxNode {
   enabled: boolean;
   focused: boolean;
   rect: DesktopRect;
-  children?: DesktopAxNode[];
+  children?: readonly DesktopAxNode[];
 }
 
 export interface DesktopProcessInfo {
@@ -2858,7 +2858,7 @@ export interface DesktopScreenshotOptions {
   /** Window by id (occlusion-independent capture). */
   window?: string;
   /** Region as `[x, y, w, h]` in desktop coordinates. */
-  region?: [number, number, number, number];
+  region?: readonly [number, number, number, number];
 }
 
 export interface DesktopAtOptions {
@@ -2917,7 +2917,7 @@ export interface DesktopKeyPressOptions extends DesktopInputTarget {
   /** Case-insensitive named key (`Enter`, `ArrowDown`, `Down`, etc.) or one
    * printable character. */
   key: string;
-  modifiers?: KeyModifier[];
+  modifiers?: readonly KeyModifier[];
 }
 
 export interface DesktopKeyNameOptions extends DesktopInputTarget {
@@ -3015,7 +3015,7 @@ export interface DesktopAxSetValueOptions extends DesktopAxSel {
  *  to physical input silently. */
 export interface DesktopAx {
   tree(options: DesktopAxTreeOptions): Promise<DesktopAxNode>;
-  query(options: DesktopAxQueryOptions): Promise<DesktopAxNode[]>;
+  query(options: DesktopAxQueryOptions): Promise<readonly DesktopAxNode[]>;
   /** Atomically match exactly one node and invoke it. */
   invoke(options: DesktopAxSel): Promise<DesktopAck>;
   focus(options: DesktopAxSel): Promise<DesktopAck>;
@@ -3060,7 +3060,7 @@ export interface DesktopWait {
 export interface DesktopAppLaunchOptions {
   /** Path or PATH-resolved command. */
   app: string;
-  args?: string[];
+  args?: readonly string[];
   /** Wait for a window matching this query before resolving. */
   waitWindow?: string;
   timeoutMs?: number;
@@ -3095,7 +3095,7 @@ export interface DesktopProcessKillOptions {
 
 /** Process inspection/control. */
 export interface DesktopProcess {
-  list(options?: DesktopProcessListOptions): Promise<DesktopProcessInfo[]>;
+  list(options?: DesktopProcessListOptions): Promise<readonly DesktopProcessInfo[]>;
   /** Terminate a process. Destructive. */
   kill(options: DesktopProcessKillOptions): Promise<DesktopAck>;
 }
@@ -3114,8 +3114,8 @@ export interface DesktopDriver {
   doctor(): Promise<DesktopDoctor>;
   /** OS-permission grants; `{ request: true }` triggers the OS prompts. */
   permissions(options?: { request?: boolean }): Promise<DesktopPermissions>;
-  displays(): Promise<DesktopDisplay[]>;
-  windows(options?: DesktopWindowsOptions): Promise<DesktopWindowInfo[]>;
+  displays(): Promise<readonly DesktopDisplay[]>;
+  windows(options?: DesktopWindowsOptions): Promise<readonly DesktopWindowInfo[]>;
   /** Capture the screen (default), a display, a window, or a region. */
   screenshot(options?: DesktopScreenshotOptions): Promise<DesktopCapture>;
   /** Read one pixel's color. */

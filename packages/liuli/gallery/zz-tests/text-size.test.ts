@@ -17,10 +17,10 @@ const known = new Set<string>([]);
 
 const pages = entries.map(entry => entry.page);
 
-type Leaf = { name: string; words: boolean; box: [number, number, number, number]; scrolled: boolean };
+type Leaf = { name: string; words: boolean; box: readonly [number, number, number, number]; scrolled: boolean };
 
 /** Named leaves, each marked when it sits inside a scrolling region, which may run past the screen. */
-function leaves(nodes: PageTreeNode[], scrolled = false): Leaf[] {
+function leaves(nodes: readonly PageTreeNode[], scrolled = false): Leaf[] {
   return nodes.flatMap(node => {
     const inside = scrolled || node.scroll !== undefined;
     if (node.children?.length) return leaves(node.children, inside);

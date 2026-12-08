@@ -119,8 +119,8 @@ async function waitForSurfacePage(
 }
 
 function newSurfaceWindow(
-  before: DesktopWindowInfo[],
-  after: DesktopWindowInfo[],
+  before: readonly DesktopWindowInfo[],
+  after: readonly DesktopWindowInfo[],
 ): DesktopWindowInfo | undefined {
   const known = new Set(before.map((window) => window.id));
   const requestedSizeDistance = (window: DesktopWindowInfo): number => (

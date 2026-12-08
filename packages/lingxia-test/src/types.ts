@@ -805,7 +805,7 @@ export type ChromeTarget = string | { label: string; scope?: string };
  * accessibility tree and pressed with a real tap at its bounds.
  */
 export interface TestChrome {
-  elements(options?: { scope?: string }): Promise<ChromeElement[]>;
+  elements(options?: { scope?: string }): Promise<readonly ChromeElement[]>;
   /** Waits (5 s) for exactly one element with the label, then taps it. */
   tap(target: ChromeTarget, options?: { timeout?: number }): Promise<GestureTrace>;
   /**
@@ -991,7 +991,7 @@ export interface TestNav {
   current(): Promise<PageInfo>;
   /** Status of a configured page by name; omit `page` for the current page. */
   info(options?: PageRef): Promise<PageInfo>;
-  stack(): Promise<PageInfo[]>;
+  stack(): Promise<readonly PageInfo[]>;
 }
 
 /**
@@ -1102,7 +1102,7 @@ export interface TestScenario {
   readonly name: string | null;
   readonly variant: string | null;
   /** Its rules with their hit counts, read when accessed. */
-  readonly rules: ScenarioRuleInfo[];
+  readonly rules: readonly ScenarioRuleInfo[];
   /**
    * Calls that reached the scenario since it was installed, oldest first:
    * all of them, or those of one rule target (`{ http: 'GET **\/x' }`,

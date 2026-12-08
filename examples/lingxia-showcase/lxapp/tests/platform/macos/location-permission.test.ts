@@ -7,13 +7,13 @@ import type {
 } from '@lingxia/logic/automation';
 import { runtimePlatform } from '@lingxia/test/showcase/helpers/platform.js';
 
-function locationPrompt(windows: DesktopWindowInfo[]): DesktopWindowInfo | undefined {
+function locationPrompt(windows: readonly DesktopWindowInfo[]): DesktopWindowInfo | undefined {
   return windows.find((window) => (
     window.visible && window.process.toLocaleLowerCase() === 'corelocationagent'
   ));
 }
 
-function allowButton(nodes: DesktopAxNode[]): DesktopAxNode | undefined {
+function allowButton(nodes: readonly DesktopAxNode[]): DesktopAxNode | undefined {
   return nodes.find((node) => {
     const name = node.name.trim().toLocaleLowerCase();
     return name.startsWith('allow')

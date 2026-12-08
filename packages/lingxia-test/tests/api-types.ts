@@ -291,7 +291,7 @@ test('typed Logic access', async t => {
   const [modal] = await t.app.dialogs.modals();
   const confirmed: boolean | undefined = modal?.answer?.confirm;
   const [sheet] = await t.app.dialogs.actionSheets();
-  const items: string[] | undefined = sheet?.items;
+  const items: readonly string[] | undefined = sheet?.items;
   // @ts-expect-error A modal answer is { confirm }.
   await t.app.dialogs.answerNextModal(true);
   // @ts-expect-error An action sheet answer is { index } or { cancel: true }.

@@ -383,7 +383,7 @@ export class Gestures {
     });
   }
 
-  chromeElements(scope?: string): Promise<ChromeElement[]> {
+  chromeElements(scope?: string): Promise<readonly ChromeElement[]> {
     return this.scope.act("chrome.elements", scope ?? "", () => this.scope.driver().chrome(scope ? { scope } : {}));
   }
 
@@ -444,7 +444,7 @@ export class Gestures {
 }
 
 /** Gesture devices of this host; empty when it has none (or no automation). */
-export function hostInputs(gesture: () => PageGesture | undefined): GestureInput[] {
+export function hostInputs(gesture: () => PageGesture | undefined): readonly GestureInput[] {
   try {
     return gesture()?.inputs() ?? [];
   } catch {

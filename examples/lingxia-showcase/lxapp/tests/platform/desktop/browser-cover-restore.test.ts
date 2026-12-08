@@ -19,7 +19,7 @@ interface SidebarActionCounts {
   footer: number;
 }
 
-function desktopShowcaseHost(windows: DesktopWindowInfo[]): DesktopWindowInfo | undefined {
+function desktopShowcaseHost(windows: readonly DesktopWindowInfo[]): DesktopWindowInfo | undefined {
   return windows
     .filter((window) => {
       const title = window.title.toLocaleLowerCase();
@@ -44,7 +44,7 @@ function windowContains(outer: DesktopWindowInfo, inner: DesktopWindowInfo): boo
 
 function windowsSidebarUsesRail(
   host: DesktopWindowInfo,
-  windows: DesktopWindowInfo[],
+  windows: readonly DesktopWindowInfo[],
 ): boolean {
   const main = windows
     .filter((window) => (

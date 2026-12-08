@@ -18,7 +18,7 @@ type Refused = { code: string; reason: string | null; message: string };
 const pick = (opened: Opened, ...keys: (keyof Opened)[]) =>
   Object.fromEntries(keys.map((key) => [key, opened[key]]));
 
-const isOpen = (list: LxAppRuntimeInfo[], appid: string): boolean =>
+const isOpen = (list: readonly LxAppRuntimeInfo[], appid: string): boolean =>
   list.some((row) => row.appId === appid && row.status === 'opened');
 
 async function supportsSheets(t: Fixture): Promise<boolean> {

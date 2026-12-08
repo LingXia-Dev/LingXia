@@ -9,7 +9,7 @@ const CHAT_APP_ID = 'lingxia-showcase-web';
 const platform = globalThis.__LINGXIA_AUTOMATION_HOST__?.control?.platform?.toLowerCase();
 test.configure({ skip: platform === 'windows' || platform === 'macos' ? undefined : 'macOS and Windows only' });
 
-const isOpen = (list: LxAppRuntimeInfo[], appid: string): boolean => (
+const isOpen = (list: readonly LxAppRuntimeInfo[], appid: string): boolean => (
   list.some((row) => row.appId === appid && row.status === 'opened')
 );
 

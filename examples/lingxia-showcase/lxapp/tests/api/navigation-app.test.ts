@@ -7,7 +7,7 @@ import { bindFixture, eventually } from '@lingxia/test/showcase/helpers/poll.js'
 
 const CHAT_APP_ID = 'lingxia-showcase-web';
 
-const isOpen = (list: LxAppRuntimeInfo[], appid: string): boolean => (
+const isOpen = (list: readonly LxAppRuntimeInfo[], appid: string): boolean => (
   list.some((row) => row.appId === appid && row.status === 'opened')
 );
 
@@ -32,7 +32,7 @@ test('hop to the bundled chat lxapp and back', {
 }, async (t) => {
   const { app, namespace, defer } = bindFixture(t, 'NAV-APP-001');
   const manager = t.automation.lxapps;
-  const rows = (): Promise<LxAppRuntimeInfo[]> => manager.list();
+  const rows = (): Promise<readonly LxAppRuntimeInfo[]> => manager.list();
   const lifecycle = () => app.logic.eval(({ appInstance }) => {
     const instance = appInstance() as unknown as { state: typeof appState } | null;
     if (!instance) throw new Error('App instance missing');

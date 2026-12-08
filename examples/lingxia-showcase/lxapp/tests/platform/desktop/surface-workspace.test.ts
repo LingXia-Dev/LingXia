@@ -135,7 +135,7 @@ function windowContains(outer: DesktopWindowInfo, inner: DesktopWindowInfo): boo
     && inner.bounds.y + inner.bounds.h <= outer.bounds.y + outer.bounds.h + tolerance;
 }
 
-function windowsHost(windows: DesktopWindowInfo[]): DesktopWindowInfo | undefined {
+function windowsHost(windows: readonly DesktopWindowInfo[]): DesktopWindowInfo | undefined {
   return windows
     .filter((window) => (
       window.visible
@@ -149,7 +149,7 @@ function windowsHost(windows: DesktopWindowInfo[]): DesktopWindowInfo | undefine
 
 function desktopShowcaseHost(
   platform: string,
-  windows: DesktopWindowInfo[],
+  windows: readonly DesktopWindowInfo[],
 ): DesktopWindowInfo | undefined {
   if (platform === 'windows') return windowsHost(windows);
   return windows
@@ -407,8 +407,8 @@ async function ensureFullSidebar(
 
 function visibleHostWebViews(
   host: DesktopWindowInfo,
-  windows: DesktopWindowInfo[],
-): DesktopWindowInfo[] {
+  windows: readonly DesktopWindowInfo[],
+): readonly DesktopWindowInfo[] {
   return windows.filter((window) => (
     window.visible
     && window.process.toLocaleLowerCase() === 'msedgewebview2'
@@ -420,8 +420,8 @@ function visibleHostWebViews(
 
 function visibleWorkspaceHosts(
   host: DesktopWindowInfo,
-  windows: DesktopWindowInfo[],
-): DesktopWindowInfo[] {
+  windows: readonly DesktopWindowInfo[],
+): readonly DesktopWindowInfo[] {
   return windows.filter((window) => (
     window.visible
     && window.pid === host.pid
@@ -432,7 +432,7 @@ function visibleWorkspaceHosts(
 
 function expectSingleWorkspaceHost(
   host: DesktopWindowInfo,
-  windows: DesktopWindowInfo[],
+  windows: readonly DesktopWindowInfo[],
 ): void {
   expect(visibleWorkspaceHosts(host, windows).map((window) => window.id)).toEqual([host.id]);
 }
@@ -441,7 +441,7 @@ async function expectExactMainPresentation(
   host: DesktopWindowInfo,
   baseline: DesktopWindowInfo,
   active: DesktopWindowInfo,
-  readWindows: () => Promise<DesktopWindowInfo[]>,
+  readWindows: () => Promise<readonly DesktopWindowInfo[]>,
 ): Promise<void> {
   // Page navigation and browser address chrome may move the inner WebView's
   // top in either direction. It still has to share the root's left, right, and
@@ -486,7 +486,7 @@ function expectOverlayCoversMain(
   host: DesktopWindowInfo,
   baseline: DesktopWindowInfo,
   overlay: DesktopWindowInfo,
-  windows: DesktopWindowInfo[],
+  windows: readonly DesktopWindowInfo[],
 ): void {
   const hostWebViews = visibleHostWebViews(host, windows);
   const visibleOverlay = hostWebViews.find((window) => window.id === overlay.id);
@@ -817,7 +817,7 @@ function regionCenter(region: [number, number, number, number]): [number, number
 /// popup rather than requiring the frame origin to hug the pointer.
 function hostPopupMenu(
   host: DesktopWindowInfo,
-  windows: DesktopWindowInfo[],
+  windows: readonly DesktopWindowInfo[],
   visibleIdsBefore: Set<string>,
 ): DesktopWindowInfo | undefined {
   return windows.find((window) => (
@@ -933,12 +933,12 @@ async function waitForValue<T>(
 }
 
 async function waitForDesktopWindow(
-  read: () => Promise<DesktopWindowInfo[]>,
-  select: (windows: DesktopWindowInfo[]) => DesktopWindowInfo | undefined,
+  read: () => Promise<readonly DesktopWindowInfo[]>,
+  select: (windows: readonly DesktopWindowInfo[]) => DesktopWindowInfo | undefined,
   label: string,
   timeoutMs = 30_000,
 ): Promise<DesktopWindowInfo> {
-  let observed: DesktopWindowInfo[] = [];
+  let observed: readonly DesktopWindowInfo[] = [];
   try {
     return await waitForValue(async () => {
       observed = await read();
@@ -3849,7 +3849,7 @@ async function visibleBrowserAsideFrame(
   edge: BrowserAsideEdge,
 ): Promise<{ x: number; y: number; w: number; h: number } | undefined> {
   if (platform === 'windows') {
-    const views = (await desktop.windows().catch(() => [] as DesktopWindowInfo[]))
+    const views = (await desktop.windows().catch(() => [] as readonly DesktopWindowInfo[]))
       .filter((window) => (
         window.visible
         && window.process.toLocaleLowerCase() === 'msedgewebview2'

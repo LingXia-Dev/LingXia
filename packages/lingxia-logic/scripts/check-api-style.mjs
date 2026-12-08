@@ -73,7 +73,8 @@ function withoutReadonly(type) {
 }
 // A conditional type (`[T] extends [JsonData<T>] ? …`) is a type-level guard, and `DeepReadonly` makes
 // its argument readonly whatever it spells: neither is an array a caller hands over.
-const isMutableArray = type => !/ extends |^DeepReadonly</.test(type) && /\[\]|(?<!Readonly)Array<|^\[|[|(] *\[/.test(withoutReadonly(type));
+// `Uint8Array<…>` is a typed array, not an `Array<…>`.
+const isMutableArray = type => !/ extends |^DeepReadonly</.test(type) && /\[\]|(?<![\w$])Array<|^\[|[|(] *\[/.test(withoutReadonly(type));
 const isBareUrl = type => type === "string" || type === "string | undefined";
 const PLATFORM = "(?:iOS|Android|HarmonyOS|macOS|Windows)";
 const platformTag = new RegExp(`^${PLATFORM}(?:, ${PLATFORM})*(?: [^:]+)?: \\S`);
@@ -165,8 +166,9 @@ const argumentShapeExceptions = new Set([
 // The one call that resolves a handle, because the host says which kind it is.
 const handleReturnExceptions = new Set(["lx.control.workspace.openDeclared"]);
 const settlesAsync = returns => /^Promise<|^\w*Task\b/.test(returns);
-// A request's or response's `body` keeps its Web name on a type that projects one.
-const fetchTwin = fields => fields.some(field => field.name === "method" || field.name === "status");
+// A request's or response's `body` keeps its Web name on a type that projects one; beside
+// `json` it is a mocked response's payload.
+const fetchTwin = fields => fields.some(field => ["method", "status", "json"].includes(field.name));
 // Fields that repeat a View contract record field for field, so the two read alike.
 const viewTwinFields = new Set([
   // The View's `FrameStats.inputToPresent`, which `measureFrames` resolves on the page.

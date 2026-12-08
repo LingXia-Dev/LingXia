@@ -531,7 +531,7 @@ function unfenceGlobalAutomation(): void {
 interface Requirements { args: string[]; openapi: boolean; input: string[]; capabilities: HostCapabilityKey[]; pointer: TestRequirements["pointer"] }
 
 /** What this host's gestures can imitate. */
-function gestureInputs(): string[] {
+function gestureInputs(): readonly string[] {
   try {
     return pinApp().page.gesture.inputs();
   } catch {
@@ -540,7 +540,7 @@ function gestureInputs(): string[] {
 }
 
 /** Host automation beyond page gestures (`chrome`, `refreshIndicator`, `hostInput`). */
-function hostCapabilities(): string[] {
+function hostCapabilities(): readonly string[] {
   try {
     return pinApp().page.gesture.capabilities();
   } catch {
@@ -894,8 +894,8 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
   const repeated: Planned[] = selected.flatMap((item) =>
     Array.from({ length: repeatEach }, (_, index) => ({ item, repeat: index + 1 })));
   const plan = shuffleSeed === undefined ? repeated : shuffleWithSeed(repeated, shuffleSeed);
-  let inputs: string[] | undefined;
-  let capabilities: string[] | undefined;
+  let inputs: readonly string[] | undefined;
+  let capabilities: readonly string[] | undefined;
   let pointer: string | undefined;
   const budget = runBudget(control, plan.length);
   const fullName = (item: RegisteredSpec, repeat: number) =>
