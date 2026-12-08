@@ -366,9 +366,8 @@ mod tests {
     }
 
     #[test]
-    fn a_language_map_is_no_longer_manifest_text() {
+    fn malformed_manifest_text_is_rejected() {
         let reject = |json: &str| assert!(serde_json::from_str::<LocalizedText>(json).is_err());
-        reject(r#"{"default":"Profiles","zh-CN":"节点"}"#);
         reject(r#"{"message":"Not a key"}"#);
         reject("3");
     }

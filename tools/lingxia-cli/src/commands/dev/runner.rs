@@ -1459,19 +1459,9 @@ impl RunnerSlot {
         }
     }
 
-    /// Refuses while another live `lingxia dev` owns this slot's Runner; never ends it. A live
-    /// Runner with no owner record was launched by a CLI that writes none, so it counts as owned.
+    /// Refuses while another live `lingxia dev` owns this slot's Runner; never ends it.
     fn refuse_if_owned(&self) -> Result<()> {
         let Some(owner) = read_owner(&self.owner_file) else {
-            if let Some(pid) = read_runner_pid(&self.pid_file).filter(|pid| pid_alive(*pid)) {
-                return Err(anyhow!(
-                    "A Runner (pid {pid}) started by an older lingxia CLI is running this project.\n\
-                     Stop it from its session (`lingxia dev stop`, or quit the Runner), or start this \
-                     session beside it: `LINGXIA_RUNNER_INSTANCE=<name> lingxia dev …`. If no such \
-                     Runner is running, delete {}.",
-                    self.pid_file.display()
-                ));
-            }
             return Ok(());
         };
         if owner.pid == std::process::id() || !owner_alive(&owner) {
@@ -1875,33 +1865,6 @@ mod tests {
         assert!(!slot.pid_file.exists() && !super::runner_start_file(&slot.pid_file).exists());
         let _ = stranger.kill();
         let _ = stranger.wait();
-    }
-
-    /// An older CLI writes no owner record; its live Runner is owned, not a leftover.
-    #[cfg(unix)]
-    #[test]
-    fn a_runner_without_an_owner_record_is_refused_not_ended() {
-        let project = tempdir().unwrap();
-        let slot = RunnerSlot::new(project.path(), None);
-        fs::create_dir_all(slot.pid_file.parent().unwrap()).unwrap();
-        let mut runner = std::process::Command::new("sleep")
-            .arg("30")
-            .spawn()
-            .unwrap();
-        fs::write(&slot.pid_file, runner.id().to_string()).unwrap();
-        let err = slot.claim().unwrap_err().to_string();
-        assert!(err.contains(&format!("pid {}", runner.id())), "{err}");
-        assert!(err.contains("older lingxia CLI"), "{err}");
-        assert!(
-            runner.try_wait().unwrap().is_none(),
-            "the older session's Runner was ended"
-        );
-        assert!(slot.pid_file.exists());
-        let _ = runner.kill();
-        let _ = runner.wait();
-
-        // Once it has exited the stale pid file is no obstacle.
-        slot.claim().unwrap();
     }
 
     #[test]

@@ -24,11 +24,9 @@
   globalThis.__LX_PLUGIN_SCOPES__ = scopes;
   globalThis.__LX_PLUGIN_MOCKS__ = mocks;
 
-  // Creates the per-plugin `registerPlugin(api)` bound to `pluginId` (and tolerates legacy
-  // 2-argument `registerPlugin(_name, api)` by taking the second argument when two are passed).
+  // The per-plugin `registerPlugin(api)`, bound to `pluginId`.
   globalThis.__LX_MAKE_PLUGIN_REGISTER__ = function (pluginId) {
-    return function registerPlugin(first, second) {
-      const api = arguments.length >= 2 && typeof first === "string" ? second : first;
+    return function registerPlugin(api) {
       if (api === null || (typeof api !== "object" && typeof api !== "function")) {
         throw new TypeError("registerPlugin: expected an exported API object");
       }

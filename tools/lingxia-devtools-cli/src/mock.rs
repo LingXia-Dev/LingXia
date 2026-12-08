@@ -1564,7 +1564,7 @@ mod tests {
         assert!(err.contains("line 2"), "{err}");
         std::fs::write(&file, r#"{ "http": { "routes": [] } }"#).unwrap();
         let err = read_file(&file).unwrap_err().to_string();
-        assert!(err.contains("'http' is the old scenario format"), "{err}");
+        assert!(err.contains("unknown scenario field 'http'"), "{err}");
     }
 
     const WIFI: &str = r#"{

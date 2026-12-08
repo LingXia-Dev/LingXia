@@ -2133,22 +2133,10 @@ fn load_view(start: &Path) -> View {
         return embedded;
     };
     let file = package.join("api.json");
-    let installed = || {
-        std::fs::read_to_string(package.join("package.json"))
-            .ok()
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-            .and_then(|p| p["version"].as_str().map(str::to_string))
-            .unwrap_or_else(|| "unknown".to_string())
-    };
-    let Ok(text) = std::fs::read_to_string(&file) else {
-        eprintln!(
-            "note: the project's @lingxia/view {} has no api.json; showing this CLI's {}",
-            installed(),
-            embedded.api.version
-        );
-        return embedded;
-    };
-    match View::parse(&text, Some(file.clone())) {
+    let parsed = std::fs::read_to_string(&file)
+        .map_err(anyhow::Error::from)
+        .and_then(|text| View::parse(&text, Some(file.clone())));
+    match parsed {
         Ok(project) => {
             if project.api.version != embedded.api.version {
                 eprintln!(
@@ -2370,20 +2358,6 @@ mod tests {
     }
 
     #[test]
-    fn an_older_catalogue_without_globals_still_reads() {
-        let mut value: Value = serde_json::from_str(EMBEDDED).unwrap();
-        value.as_object_mut().unwrap().remove("globals");
-        value.as_object_mut().unwrap().remove("absent");
-        let catalogues = Catalogues {
-            logic: Catalogue::parse(&value.to_string(), None).unwrap(),
-            view: View::embedded(),
-            parts: Vec::new(),
-        };
-        assert!(catalogues.logic.globals.is_empty());
-        assert!(found_in(&catalogues, "lx.nav.go").contains("go("));
-    }
-
-    #[test]
     fn no_query_lists_the_namespaces() {
         let text = found("");
         assert!(text.contains("lx.network "), "{text}");
@@ -2528,7 +2502,7 @@ mod tests {
     }
 
     #[test]
-    fn an_older_view_install_without_a_catalogue_shows_this_clis_copy() {
+    fn an_unreadable_view_catalogue_shows_this_clis_copy() {
         let dir = tempfile::tempdir().unwrap();
         let package = dir.path().join("node_modules/@lingxia/view");
         std::fs::create_dir_all(&package).unwrap();

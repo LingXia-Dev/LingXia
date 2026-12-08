@@ -210,7 +210,7 @@ function fakeScenarios(app) {
     return { generation: state.resets, function: state.companion ?? null };
   };
   app.mock.use = async (definition, variant) => {
-    if (definition.routes) throw new Error("scenario: 'routes' is the old scenario format");
+    if (definition.routes) throw new Error("scenario: unknown scenario field 'routes'");
     const own = variant ? definition.variants?.[variant]?.rules : [];
     if (variant && !own) throw new Error(`scenario: no variant '${variant}'`);
     const rules = [...own, ...(definition.rules ?? [])].map((rule, i) => ({
@@ -376,7 +376,7 @@ test("t.scenario.use rejections reach the spec as they are", async () => {
   fakeScenarios(world.app);
   installFakeHost(world);
   let message;
-  lxTest("old format", async (t) => {
+  lxTest("unknown field", async (t) => {
     try {
       await t.scenario.use({ routes: [] });
     } catch (error) {
@@ -384,7 +384,7 @@ test("t.scenario.use rejections reach the spec as they are", async () => {
     }
   });
   await run();
-  assert.match(message ?? "", /'routes' is the old scenario format/);
+  assert.match(message ?? "", /unknown scenario field 'routes'/);
 });
 
 test("a failed spec reports its scenario, per-rule hits and who answered each call", async () => {

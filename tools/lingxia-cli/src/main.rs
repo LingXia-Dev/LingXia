@@ -1797,13 +1797,6 @@ mod cli_tests {
     }
 
     #[test]
-    fn dev_runner_environment_flags_are_removed() {
-        assert!(Cli::try_parse_from(["lingxia", "dev", "--runner"]).is_err());
-        assert!(Cli::try_parse_from(["lingxia", "dev", "--runner", "desktop-1440"]).is_err());
-        assert!(Cli::try_parse_from(["lingxia", "dev", "--display-language", "zh-CN"]).is_err());
-    }
-
-    #[test]
     fn dev_background_bootstrap_remains_available() {
         let cli = Cli::try_parse_from(["lingxia", "dev", "--background"]).unwrap();
         let Commands::Dev { dev_options } = cli.command else {
@@ -1842,33 +1835,7 @@ mod cli_tests {
     }
 
     #[test]
-    fn account_runner_command_is_removed() {
-        assert!(Cli::try_parse_from(["lingxia", "account", "runner"]).is_err());
-        assert!(
-            Cli::try_parse_from([
-                "lingxia",
-                "account",
-                "runner",
-                "set",
-                "com.example.app",
-                "--dev",
-                "http://127.0.0.1:8787",
-            ])
-            .is_err()
-        );
-        assert!(Cli::try_parse_from(["lingxia", "runner"]).is_err());
-    }
-
-    #[test]
     fn one_lifecycle_dev_starts_and_stops_and_nothing_else_does() {
-        // Removed without replacement: `lxdev` works on the running app.
-        for argv in [
-            vec!["lingxia", "test"],
-            vec!["lingxia", "test", "--preset", "ci"],
-            vec!["lingxia", "dev", "status", "--json"],
-        ] {
-            assert!(Cli::try_parse_from(&argv).is_err(), "{argv:?}");
-        }
         // `status` is no action: it reads as a TARGET directory like any other.
         let cli = Cli::try_parse_from(["lingxia", "dev", "status"]).unwrap();
         let Commands::Dev { dev_options } = cli.command else {
@@ -1955,11 +1922,6 @@ mod cli_tests {
     }
 
     #[test]
-    fn dev_lan_remote_control_is_removed() {
-        assert!(Cli::try_parse_from(["lingxia", "dev", "--lan"]).is_err());
-    }
-
-    #[test]
     fn dev_listen_parses_platform_and_port() {
         let cli = Cli::try_parse_from([
             "lingxia",
@@ -1975,7 +1937,6 @@ mod cli_tests {
         let Commands::Dev { dev_options } = cli.command else {
             panic!("expected dev command");
         };
-        assert!(Cli::try_parse_from(["lingxia", "dev", "--framework", "react"]).is_err());
         assert!(matches!(
             dev_options.action,
             Some(DevAction::Listen {

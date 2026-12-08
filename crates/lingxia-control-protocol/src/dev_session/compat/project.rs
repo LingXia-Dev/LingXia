@@ -189,15 +189,6 @@ pub fn host_sdk_pins(root: &Path) -> Vec<SdkPin> {
                 });
             }
         }
-        let windows = format!("{rel} (lingxia-windows-sdk)");
-        if !pins.iter().any(|pin| pin.source == windows)
-            && let Some(spec) = windows_sdk_tag(&content)
-        {
-            pins.push(SdkPin {
-                source: windows,
-                spec,
-            });
-        }
     }
     if let Some(spec) = gradle_sdk_fallback(root) {
         pins.push(SdkPin {
@@ -334,29 +325,6 @@ pub fn cargo_dependency_req(content: &str, crate_name: &str) -> Option<String> {
     None
 }
 
-/// The version in a `lingxia-windows-sdk` git pin's
-/// `tag = "lingxia-crates-v<version>"`.
-pub fn windows_sdk_tag(content: &str) -> Option<String> {
-    let mut in_dependencies = false;
-    for line in content.lines() {
-        if let Some(table) = cargo_table_name(line) {
-            in_dependencies = is_cargo_dependency_table(table);
-            continue;
-        }
-        if !in_dependencies || !line.trim_start().starts_with("lingxia-windows-sdk") {
-            continue;
-        }
-        for marker in ["tag = \"lingxia-crates-v", "tag=\"lingxia-crates-v"] {
-            if let Some(index) = line.find(marker) {
-                let rest = &line[index + marker.len()..];
-                let end = rest.find('"')?;
-                return Some(rest[..end].to_string());
-            }
-        }
-    }
-    None
-}
-
 /// The scaffolded `?: "<version>"` fallback on the `lingxia.sdkVersion`
 /// gradle property.
 pub fn gradle_sdk_fallback(root: &Path) -> Option<String> {
@@ -466,10 +434,7 @@ mod tests {
     }
 
     #[test]
-    fn a_windows_git_pin_reads_its_tag() {
-        let content = "[dependencies]\nlingxia-windows-sdk = { git = \"https://x\", tag = \"lingxia-crates-v0.25.1\" }\n";
-        assert_eq!(cargo_dependency_req(content, "lingxia-windows-sdk"), None);
-        assert_eq!(windows_sdk_tag(content).as_deref(), Some("0.25.1"));
+    fn a_crate_table_reads_its_version() {
         let table = "[target.'cfg(windows)'.dependencies.lingxia]\nversion = \"0.25.0\"\n";
         assert_eq!(
             cargo_dependency_req(table, "lingxia").as_deref(),

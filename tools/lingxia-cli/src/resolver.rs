@@ -27,16 +27,6 @@ const ENV_KEY_PATH: &str = "LINGXIA_APPLE_KEY_PATH";
 const ENV_KEY_ID: &str = "LINGXIA_APPLE_KEY_ID";
 const ENV_ISSUER_ID: &str = "LINGXIA_APPLE_ISSUER_ID";
 const ENV_TEAM_ID: &str = "LINGXIA_APPLE_TEAM_ID";
-/// Retired spellings that are no longer read; hitting them must explain the
-/// canonical name instead of silently ignoring the value.
-const LEGACY_ENV: &[(&str, &str)] = &[
-    ("LINGXIA_ASC_KEY_PATH", ENV_KEY_PATH),
-    ("LINGXIA_ASC_KEY_ID", ENV_KEY_ID),
-    ("LINGXIA_ASC_ISSUER_ID", ENV_ISSUER_ID),
-    ("LINGXIA_APPLE_NOTARY_KEY", ENV_KEY_PATH),
-    ("LINGXIA_APPLE_NOTARY_KEY_ID", ENV_KEY_ID),
-    ("LINGXIA_APPLE_NOTARY_ISSUER_ID", ENV_ISSUER_ID),
-];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum AppleChannel {
@@ -147,26 +137,14 @@ fn env_nonempty(key: &str) -> Option<String> {
     std::env::var(key).ok().filter(|v| !v.trim().is_empty())
 }
 
-/// The canonical ASC env group, complete or absent. A partial group — or a
-/// retired spelling — is a hard error, never mixed with disk credentials.
+/// The ASC env group, complete or absent. A partial group is a hard error,
+/// never mixed with disk credentials.
 fn asc_from_env(constraint: Option<&str>) -> Result<Option<AuthCredentials>> {
     let key_path = env_nonempty(ENV_KEY_PATH);
     let key_id = env_nonempty(ENV_KEY_ID);
     let issuer_id = env_nonempty(ENV_ISSUER_ID);
 
     if key_path.is_none() && key_id.is_none() && issuer_id.is_none() {
-        let stale: Vec<String> = LEGACY_ENV
-            .iter()
-            .filter(|(old, _)| env_nonempty(old).is_some())
-            .map(|(old, new)| format!("  {old} -> {new}"))
-            .collect();
-        if !stale.is_empty() {
-            bail!(
-                "{}: these environment variables are no longer read; rename them:\n{}",
-                codes::CREDENTIAL_ENV_INCOMPLETE,
-                stale.join("\n")
-            );
-        }
         return Ok(None);
     }
 
@@ -394,7 +372,6 @@ pub fn resolve_apple_auth(
     }
 
     let wallet = Wallet::open()?;
-    wallet.notice_legacy_files();
     let bindings = BindingStore::open()?;
     let team = resolve_team(&ResolveInput {
         wallet: &wallet,
@@ -439,7 +416,6 @@ pub fn try_resolve_apple_asc(channel: Option<AppleChannel>) -> Result<Option<Asc
         Some(auth) => Some(auth),
         None => {
             let wallet = Wallet::open()?;
-            wallet.notice_legacy_files();
             let has_any = wallet
                 .apple_teams()?
                 .iter()
@@ -497,7 +473,6 @@ pub fn resolve_apple_upload(channel: Option<AppleChannel>) -> Result<AppleUpload
     }
 
     let wallet = Wallet::open()?;
-    wallet.notice_legacy_files();
     let bindings = BindingStore::open()?;
     let team = resolve_team(&ResolveInput {
         wallet: &wallet,
@@ -530,7 +505,6 @@ pub fn try_resolve_apple_developer_id(
     let project = detect_project()?;
     let constraint = team_constraint(project.as_ref(), channel);
     let wallet = Wallet::open()?;
-    wallet.notice_legacy_files();
     let has_any = wallet
         .apple_teams()?
         .iter()
@@ -867,7 +841,6 @@ pub fn resolve_harmony_agc(allow_login: bool) -> Result<ResolvedHarmonyAgc> {
     }
 
     let wallet = Wallet::open()?;
-    wallet.notice_legacy_files();
     let project = detect_project()?;
     let bindings = BindingStore::open()?;
     let binding_key = project.as_ref().map(|p| (p.root.as_path(), "harmony"));

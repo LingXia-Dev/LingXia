@@ -192,8 +192,8 @@ unsupported formats print a note. The CLI never submits for review or invites
 testers. Processing completion is not review approval.
 
 `--platform` takes `ios`, `macos`, `harmony`, `windows`, and the Android stores `googleplay`,
-`xiaomi`, `oppo`, `honor` (records in `android.googlePlayStore` / `xiaomiStore` / `oppoStore` /
-`honorStore`, credentials from the matching `lingxia account login`).
+`xiaomi`, `oppo`, `honor` (records in `android.googlePlayStore` / `oppoStore` / `honorStore`;
+Xiaomi needs none; credentials from the matching `lingxia account login`).
 
 ### Microsoft Store
 

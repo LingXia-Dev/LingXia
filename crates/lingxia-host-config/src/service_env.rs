@@ -247,9 +247,8 @@ pub fn can_toggle_service_env() -> bool {
 
 /// In-app App Link hosts for the service env this process booted with.
 ///
-/// `hostsByEnv` wins when the package has it. Older packages only stored the
-/// build-env list in `appLinks.hosts`. An omitted per-env key means that env
-/// has no hosts. The signed associated-domain list stays `appLinks.hosts`.
+/// Read from `hostsByEnv`; an omitted per-env key means that env has no
+/// hosts. The signed associated-domain list stays `appLinks.hosts`.
 pub fn service_app_link_hosts() -> Vec<String> {
     crate::app_config()
         .map(|config| app_link_hosts_for(config, service_env()))
@@ -260,13 +259,11 @@ pub fn app_link_hosts_for(config: &AppConfig, service_env: AppEnv) -> Vec<String
     let Some(links) = config.app_links.as_ref() else {
         return Vec::new();
     };
-    if let Some(hosts) = links.hosts_by_env.get(service_env) {
-        return nonempty_hosts(hosts);
-    }
-    if links.hosts_by_env.is_empty() {
-        return nonempty_hosts(&links.hosts);
-    }
-    Vec::new()
+    links
+        .hosts_by_env
+        .get(service_env)
+        .map(nonempty_hosts)
+        .unwrap_or_default()
 }
 
 fn nonempty_hosts(hosts: &[String]) -> Vec<String> {
@@ -291,7 +288,7 @@ pub fn resolve(config: &AppConfig, persisted: Option<AppEnv>) -> ServiceEnvSnaps
         build_lingxia_server.as_deref(),
     );
     // Only a prod build may leave its build server. A dev package stays on
-    // the dev server even if an older override file is still on disk.
+    // the dev server even if a prod build left an override file on disk.
     let override_env = (build_env == AppEnv::Prod && available.contains(&build_env))
         .then(|| persisted.filter(|env| available.contains(env) && *env != build_env))
         .flatten();
@@ -891,15 +888,6 @@ mod tests {
             },
         });
         assert!(app_link_hosts_for(&cfg, AppEnv::Dev).is_empty());
-
-        cfg.app_links = Some(crate::AppLinksConfig {
-            hosts: vec!["only.example.com".into()],
-            hosts_by_env: Default::default(),
-        });
-        assert_eq!(
-            app_link_hosts_for(&cfg, AppEnv::Dev),
-            vec!["only.example.com".to_string()]
-        );
     }
 
     #[test]

@@ -1394,8 +1394,7 @@ pub struct HostAppConfig {
     pub project_name: String,
 
     /// Directory name of the native Rust library crate, relative to the project
-    /// root. `lingxia new` writes `native`. Optional for backward compatibility:
-    /// when omitted, the legacy `<projectName>-lib` directory is assumed.
+    /// root. Defaults to `native`.
     #[serde(default)]
     #[serde(rename = "rustLibDir")]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1600,9 +1599,6 @@ pub struct AndroidConfig {
     /// Google Play Console identity for `lingxia store --platform googleplay`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub google_play_store: Option<GooglePlayConfig>,
-    /// Xiaomi GetApps identity for `lingxia store --platform xiaomi`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub xiaomi_store: Option<XiaomiStoreConfig>,
     /// OPPO open-platform identity for `lingxia store --platform oppo`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub oppo_store: Option<OppoStoreConfig>,
@@ -1643,13 +1639,6 @@ pub struct GooglePlayConfig {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_track: Option<String>,
 }
-
-/// Xiaomi GetApps has no store-specific project settings; the package name
-/// comes from `android.packageId`. The empty block stays accepted so retired
-/// fields inside it fail loudly instead of being ignored.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct XiaomiStoreConfig {}
 
 /// OPPO software-store settings. Lives in `lingxia.yaml` under
 /// `android.oppoStore`; the package name comes from `android.packageId`.
@@ -1935,28 +1924,16 @@ pub struct MsStoreConfig {
 }
 
 impl LingXiaConfig {
-    /// Get the project name from config
-    pub fn get_project_name(&self) -> Option<&str> {
-        self.app.as_ref().map(|app| app.project_name.as_str())
-    }
-
-    /// Get the Rust library directory name.
-    ///
-    /// Prefers the explicit `app.rustLibDir` (written as `native` by
-    /// `lingxia new`). Falls back to the legacy `<projectName>-lib` convention
-    /// for projects scaffolded before the field existed, so existing projects
-    /// keep building unchanged.
+    /// The native Rust library directory: `app.rustLibDir`, else `native`.
     pub fn get_rust_lib_name(&self) -> Option<String> {
-        let configured = self
-            .app
-            .as_ref()
-            .and_then(|app| app.rust_lib_dir.as_deref())
+        let app = self.app.as_ref()?;
+        let dir = app
+            .rust_lib_dir
+            .as_deref()
             .map(str::trim)
-            .filter(|dir| !dir.is_empty());
-        match configured {
-            Some(dir) => Some(dir.to_string()),
-            None => self.get_project_name().map(|name| format!("{}-lib", name)),
-        }
+            .filter(|dir| !dir.is_empty())
+            .unwrap_or("native");
+        Some(dir.to_string())
     }
 
     /// Package / bundle id for `platform`: `app.packageId`, unless that
@@ -2292,7 +2269,6 @@ impl LingXiaConfig {
                 ndk_version: None, // Auto-detect
                 api_level: None,   // Derive from minSdk/targetSdk
                 google_play_store: None,
-                xiaomi_store: None,
                 oppo_store: None,
                 honor_store: None,
                 gpu: None,
@@ -3287,7 +3263,6 @@ mod tests {
             ndk_version: None,
             api_level: None,
             google_play_store: None,
-            xiaomi_store: None,
             oppo_store: None,
             honor_store: None,
             gpu: None,
@@ -3302,7 +3277,6 @@ mod tests {
             ndk_version: None,
             api_level: Some(33),
             google_play_store: None,
-            xiaomi_store: None,
             oppo_store: None,
             honor_store: None,
             gpu: None,
@@ -3869,31 +3843,6 @@ route: /wrong
     }
 
     #[test]
-    fn rejects_legacy_app_environments_config() {
-        let yaml = r#"
-app:
-  projectName: my-app
-  packageId: com.example.myapp
-  productName: My App
-  productVersion: 0.0.1
-  platforms:
-    - android
-  homeAppId: my-app
-  environments:
-    developer:
-      lingxiaServer: http://localhost:8080
-android:
-  packageId: com.example.myapp
-"#;
-
-        let err = yaml::from_str::<LingXiaConfig>(yaml).unwrap_err();
-        assert!(
-            err.to_string().contains("environments"),
-            "unexpected error: {err}"
-        );
-    }
-
-    #[test]
     fn desktop_runtime_is_baseline_on_desktop_only() {
         let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
 
@@ -4401,47 +4350,6 @@ ui:
     }
 
     #[test]
-    fn rejects_removed_storage_section() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [macos]
-  homeAppId: demo-home
-storage:
-  cacheMaxSizeMB: 2048
-"#;
-
-        let err = yaml::from_str::<LingXiaConfig>(yaml)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("unknown field `storage`"));
-    }
-
-    #[test]
-    fn rejects_removed_terminal_edge_capability() {
-        let yaml = r#"
-app:
-  projectName: demo
-  packageId: com.example.demo
-  productName: Demo
-  productVersion: 0.1.0
-  platforms: [macos]
-  homeAppId: demo-home
-capabilities:
-  terminal: true
-  terminalEdge: bottom
-"#;
-
-        let err = yaml::from_str::<LingXiaConfig>(yaml)
-            .unwrap_err()
-            .to_string();
-        assert!(err.contains("terminalEdge"));
-    }
-
-    #[test]
     fn rejects_unknown_app_platform_token() {
         let yaml = r#"
 app:
@@ -4889,39 +4797,6 @@ surfaces:
         }));
 
         config.validate().unwrap();
-    }
-
-    #[test]
-    fn macos_ui_rejects_removed_surface_actions() {
-        for action_kind in ["closeSurface", "focusSurface"] {
-            let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
-            config.app.as_mut().unwrap().platforms = vec!["macos".to_string()];
-            config.generated_ui = Some(serde_json::json!({
-                "launch": {
-                    "initialSurface": "main"
-                },
-                "surfaces": [{
-                    "id": "main",
-                    "role": "main",
-                    "content": {
-                        "kind": "lxapp",
-                        "appId": "main"
-                    }
-                }],
-                "activators": [{
-                    "id": "titlebarAction",
-                    "kind": "titlebarItem",
-                    "hostSurface": "main",
-                    "action": {
-                        "kind": action_kind,
-                        "surface": "main"
-                    }
-                }]
-            }));
-
-            let err = config.validate().unwrap_err().to_string();
-            assert!(err.contains("unknown action.kind"), "{action_kind}: {err}");
-        }
     }
 
     #[test]

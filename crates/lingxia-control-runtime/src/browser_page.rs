@@ -124,7 +124,7 @@ struct ActionArgs {
     #[serde(default)]
     click_count: Option<u32>,
     // type / fill
-    #[serde(default, alias = "value")]
+    #[serde(default)]
     text: Option<String>,
     #[serde(default)]
     clear: bool,

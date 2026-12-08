@@ -212,9 +212,10 @@ are printed by `doctor` and are not a gate.
 Every Runner install writes `runner-build.json` beside the app:
 `{version, commit, protocol}` from the local Runner install script, or
 `{version, release: true, protocol}` when the CLI unpacks a release asset.
-The CLI runs a Runner of its own version whose protocol is in range. A stamp without `protocol` is read as the
-constant committed at its commit or `lingxia-cli-v<version>` tag (`git show`
-of the object, not the working tree). Out of range, a release CLI
+The CLI runs a Runner of its own version whose protocol is in range. A checkout
+CLI unpacking a release asset records no `protocol`; it is read as the constant
+committed at the `lingxia-cli-v<version>` tag (`git show` of the object, not
+the working tree). Out of range, a release CLI
 re-downloads and a checkout CLI must rebuild
 (via the local Runner install script).
 A checkout CLI running a Runner not built from its commit prints a one-line

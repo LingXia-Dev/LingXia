@@ -106,7 +106,6 @@ impl Default for DownloadBehavior {
 #[serde(rename_all = "snake_case")]
 pub enum DownloadOwnerKind {
     #[default]
-    #[serde(alias = "unknown")]
     Browser,
     LxApp,
 }

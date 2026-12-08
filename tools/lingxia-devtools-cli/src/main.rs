@@ -473,11 +473,6 @@ mod tests {
         assert_eq!(options.session.as_deref(), Some("ios"));
         // A session to probe means nothing to the list.
         assert!(Cli::try_parse_from(["lxdev", "status", "ios"]).is_err());
-        // Renamed without an alias.
-        for old in ["sessions", "doctor", "device"] {
-            assert!(Cli::try_parse_from(["lxdev", old]).is_err(), "{old}");
-        }
-        assert!(Cli::try_parse_from(["lxdev", "app", "doctor"]).is_err());
         assert!(Cli::try_parse_from(["lxdev", "simulate", "get", "--json"]).is_ok());
     }
 
@@ -532,15 +527,13 @@ mod tests {
     }
 
     #[test]
-    fn logs_accepts_dynamic_origin_and_rejects_removed_source_flags() {
+    fn logs_accepts_dynamic_origin() {
         let cli = Cli::try_parse_from(["lxdev", "logs", "service.api", "--follow"]).unwrap();
         let Commands::Logs(options) = cli.command else {
             panic!("expected logs command");
         };
         assert_eq!(options.origin.as_deref(), Some("service.api"));
         assert!(options.follow);
-        assert!(Cli::try_parse_from(["lxdev", "logs", "--source", "native"]).is_err());
-        assert!(Cli::try_parse_from(["lxdev", "logs", "--wide"]).is_err());
     }
 
     #[test]
@@ -576,8 +569,6 @@ mod tests {
             Cli::try_parse_from(["lxdev", "browser", "ua", "show", "--json", "--pretty",]).is_err()
         );
         assert!(Cli::try_parse_from(["lxdev", "browser", "ua", "reset", "--reload"]).is_ok());
-        // One name: the `user-agent` alias is gone.
-        assert!(Cli::try_parse_from(["lxdev", "browser", "user-agent", "show"]).is_err());
         assert!(Cli::try_parse_from(["lxdev", "browser", "ua", "show", "--tab", "docs"]).is_err());
         assert!(
             Cli::try_parse_from(["lxdev", "browser", "ua", "configure", "TestAgent/1.0"]).is_err()

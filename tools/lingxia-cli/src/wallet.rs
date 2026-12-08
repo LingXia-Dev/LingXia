@@ -23,7 +23,6 @@ const APP_PASSWORD_FILE: &str = "app-password.json";
 const TEAM_INFO_FILE: &str = "team.json";
 const AGC_FILE: &str = "agc.json";
 const STORE_SLOT_FILE: &str = "creds.json";
-const LEGACY_NOTICE_MARKER: &str = ".legacy-noticed";
 
 /// On-disk store slot: the provider credentials plus the display identity
 /// (the directory name may be a hash when the identity is not path-safe).
@@ -154,7 +153,6 @@ pub struct AppleCapabilities {
 
 pub struct Wallet {
     root: PathBuf,
-    state_root: PathBuf,
 }
 
 impl Wallet {
@@ -163,10 +161,8 @@ impl Wallet {
     }
 
     pub fn at(state_root: impl Into<PathBuf>) -> Self {
-        let state_root = state_root.into();
         Self {
-            root: state_root.join("credentials"),
-            state_root,
+            root: state_root.into().join("credentials"),
         }
     }
 
@@ -648,39 +644,6 @@ impl Wallet {
         }
         entries.sort();
         Ok(entries)
-    }
-
-    /// One-time notice for pre-wallet credential files, which are no longer
-    /// read. Prints at most once per state root.
-    pub fn notice_legacy_files(&self) {
-        let legacy = [
-            self.state_root.join("apple").join("credentials.json"),
-            self.state_root.join("apple").join("developer-id.json"),
-            self.state_root.join("harmony").join("agc_credentials.json"),
-            self.state_root.join("store").join("credentials.toml"),
-        ];
-        let present: Vec<&Path> = legacy
-            .iter()
-            .map(PathBuf::as_path)
-            .filter(|p| p.is_file())
-            .collect();
-        if present.is_empty() {
-            return;
-        }
-        let marker = self.root.join(LEGACY_NOTICE_MARKER);
-        if marker.exists() {
-            return;
-        }
-        eprintln!(
-            "The pre-wallet credential format is no longer read; you'll be asked to log in again."
-        );
-        eprintln!("Old files can be deleted:");
-        for path in present {
-            eprintln!("  {}", path.display());
-        }
-        if fs::create_dir_all(&self.root).is_ok() {
-            let _ = fs::write(&marker, b"");
-        }
     }
 }
 

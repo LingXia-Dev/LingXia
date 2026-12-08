@@ -522,7 +522,6 @@ pub struct AppLinksConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hosts: Vec<String>,
     /// Every configured env, so the next launch can follow the service env.
-    /// Absent on packages built before the map existed; those keep [`Self::hosts`].
     #[serde(
         default,
         rename = "hostsByEnv",

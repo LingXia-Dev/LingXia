@@ -132,9 +132,7 @@ pub mod methods {
             pub const CANCEL: &str = "session.test.cancel";
             /// Which run, if any, holds the session's automation slot.
             pub const ACTIVE: &str = "session.test.active";
-            /// What this host's test runtime supports beyond the base run
-            /// protocol. A host that predates it answers "unknown handler",
-            /// which a client must read as "no optional capability".
+            /// The limits of this host's isolated-profile runs.
             pub const CAPABILITIES: &str = "session.test.capabilities";
         }
 

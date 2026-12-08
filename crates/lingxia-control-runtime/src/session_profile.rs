@@ -27,10 +27,10 @@ const STATE_EXT: &str = "lxstate";
 
 pub(crate) fn capabilities() -> TestCapabilities {
     TestCapabilities {
-        profile: Some(ProfileCapability {
+        profile: ProfileCapability {
             max_state_bytes: data_profile::MAX_PROFILE_BYTES,
             chunk_bytes: PROFILE_CHUNK_BYTES as u64,
-        }),
+        },
     }
 }
 

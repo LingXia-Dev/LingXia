@@ -288,7 +288,7 @@ impl super::HostHandler for ReLaunch {
 #[derive(Deserialize)]
 struct SetLeaveGuardOptions {
     enabled: bool,
-    /// A back handler is mounted; absent from an older runtime.
+    /// A back handler is mounted.
     #[serde(default)]
     back: bool,
 }

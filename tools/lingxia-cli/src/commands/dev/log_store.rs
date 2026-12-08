@@ -236,7 +236,6 @@ pub fn register_session_with_content(
     ws_url: &str,
     content: lingxia_control_protocol::dev_session::broker::SessionContent,
 ) -> Result<Registration> {
-    let name = SESSION_NAME.get().cloned().flatten();
     let info = SessionInfo {
         session_id: session.session_id.clone(),
         project_root: canonical_project_root(context_root),
@@ -253,63 +252,29 @@ pub fn register_session_with_content(
             .output
             .as_ref()
             .map(|output| output.display().to_string()),
-        name: name.clone(),
+        name: SESSION_NAME.get().cloned().flatten(),
         build: Some(env!("LINGXIA_BUILD_VERSION").to_string()),
         extra: launch_extra(),
     };
-    ensure_current_broker(name.is_some())?;
-    let registration =
-        lingxia_control_protocol::dev_session::broker::register_session(info, spawn_broker);
-    if let Some(name) = &name {
-        verify_registered_name(&session.session_id, name)?;
-    }
-    Ok(registration)
-}
-
-/// `--name` is how scripts address the session: a broker that dropped it
-/// must stop the session here, not leave `lxdev --session NAME` to fail.
-fn verify_registered_name(session_id: &str, name: &str) -> Result<()> {
-    use lingxia_control_protocol::dev_session::broker;
-    let deadline = std::time::Instant::now() + Duration::from_secs(5);
-    loop {
-        let sessions = broker::list_sessions().unwrap_or_default();
-        if let Some(registered) = sessions.iter().find(|s| s.session_id == session_id) {
-            return check_registered_name(registered, name);
-        }
-        if std::time::Instant::now() >= deadline {
-            eprintln!(
-                "⚠ Could not confirm that the dev broker registered this session as {name:?}."
-            );
-            return Ok(());
-        }
-        std::thread::sleep(Duration::from_millis(100));
-    }
-}
-
-fn check_registered_name(registered: &SessionInfo, name: &str) -> Result<()> {
-    if registered.name.as_deref() == Some(name) {
-        return Ok(());
-    }
-    Err(anyhow!(
-        "the dev broker registered this session without its name {name:?} (it is an older \
-         build that does not know `--name`). Stop the `lingxia dev-broker` process and \
-         start the session again."
-    ))
+    ensure_current_broker();
+    Ok(lingxia_control_protocol::dev_session::broker::register_session(info, spawn_broker))
 }
 
 /// The per-user broker outlives the `lingxia` that spawned it, so it can be
 /// a stale build of this executable (rebuilt or upgraded in place since), or
-/// one too old to report its build, which drops record fields such as
-/// `--name`. Replace those: asked to exit when idle, else terminated; its live
-/// sessions re-register with the new broker by themselves. A broker another
-/// install runs is kept (see [`replaceable`]). When it cannot be replaced,
-/// `required` (a `--name` depends on it) makes that an error.
-pub fn ensure_current_broker(required: bool) -> Result<()> {
+/// one that does not answer `info`. Replace those: asked to exit when idle,
+/// else terminated; its live sessions re-register with the new broker by
+/// themselves. A broker another install runs is kept (see [`replaceable`]).
+pub fn ensure_current_broker() {
     use lingxia_control_protocol::dev_session::broker;
     let current = broker::BrokerBuild::current(env!("CARGO_PKG_VERSION"));
     let Some(stale) = stale_broker(broker::probe_broker(), &current) else {
-        return Ok(());
+        return;
     };
+    let pid = stale
+        .pid
+        .map(|pid| format!(" (pid {pid})"))
+        .unwrap_or_default();
     match replace_broker(&stale, &current) {
         Ok(()) => {
             let moved = match stale.sessions {
@@ -318,34 +283,16 @@ pub fn ensure_current_broker(required: bool) -> Result<()> {
                 }
                 _ => String::new(),
             };
-            let pid = stale
-                .pid
-                .map(|pid| format!(" (pid {pid})"))
-                .unwrap_or_default();
             eprintln!(
                 "ℹ Replaced the dev broker{pid}: it was {}{moved}.",
                 stale.why
             );
-            Ok(())
         }
-        Err(err) => {
-            let pid = stale
-                .pid
-                .map(|pid| format!(" (pid {pid})"))
-                .unwrap_or_default();
-            let message = format!(
-                "The dev broker{pid} is {} and could not be replaced ({err:#}). Stop that \
-                 `lingxia dev-broker` process; the next `lingxia dev` starts a current one.",
-                stale.why
-            );
-            if required {
-                return Err(anyhow!(
-                    "{message}\n`--name` needs a current broker: an older one drops the name."
-                ));
-            }
-            eprintln!("⚠ {message}");
-            Ok(())
-        }
+        Err(err) => eprintln!(
+            "⚠ The dev broker{pid} is {} and could not be replaced ({err:#}). Stop that \
+             `lingxia dev-broker` process; the next `lingxia dev` starts a current one.",
+            stale.why
+        ),
     }
 }
 
@@ -354,7 +301,7 @@ pub fn ensure_current_broker(required: bool) -> Result<()> {
 struct StaleBroker {
     why: String,
     pid: Option<u32>,
-    /// `None` for a broker too old to report them.
+    /// `None` when it did not answer `info`.
     sessions: Option<usize>,
 }
 
@@ -365,8 +312,8 @@ fn stale_broker(
     use lingxia_control_protocol::dev_session::broker::BrokerProbe;
     match probe {
         BrokerProbe::Absent => None,
-        BrokerProbe::Legacy { pid } => Some(StaleBroker {
-            why: "an older build without version reporting".to_string(),
+        BrokerProbe::Unanswered { pid } => Some(StaleBroker {
+            why: "not answering `info`".to_string(),
             pid,
             sessions: None,
         }),
@@ -1045,8 +992,7 @@ mod tests {
         };
         assert!(stale_broker(BrokerProbe::Absent, &current).is_none());
         assert!(stale_broker(running(current.clone(), 3), &current).is_none());
-        // Upgraded in place since it started, with sessions of its own: it
-        // used to be left running (and dropped the new session's --name).
+        // Upgraded in place since it started, with sessions of its own.
         let upgraded = BrokerBuild {
             modified_ms: 1,
             ..current.clone()
@@ -1056,9 +1002,9 @@ mod tests {
         assert_eq!(broker_restart_plan(&busy), BrokerRestart::Terminate(77));
         let idle = stale_broker(running(upgraded, 0), &current).unwrap();
         assert_eq!(broker_restart_plan(&idle), BrokerRestart::AskToExit);
-        let legacy = stale_broker(BrokerProbe::Legacy { pid: Some(88) }, &current).unwrap();
-        assert_eq!(broker_restart_plan(&legacy), BrokerRestart::Terminate(88));
-        let unknown = stale_broker(BrokerProbe::Legacy { pid: None }, &current).unwrap();
+        let silent = stale_broker(BrokerProbe::Unanswered { pid: Some(88) }, &current).unwrap();
+        assert_eq!(broker_restart_plan(&silent), BrokerRestart::Terminate(88));
+        let unknown = stale_broker(BrokerProbe::Unanswered { pid: None }, &current).unwrap();
         assert_eq!(broker_restart_plan(&unknown), BrokerRestart::Unidentified);
     }
 
@@ -1099,20 +1045,6 @@ mod tests {
         };
         let stale = stale_broker(running(older_here), &checkout).unwrap();
         assert!(stale.why.contains("0.27.0"), "{}", stale.why);
-    }
-
-    #[test]
-    fn a_session_registered_without_its_name_is_an_error() {
-        let session = |name: Option<&str>| -> SessionInfo {
-            serde_json::from_value(serde_json::json!({
-                "session_id": "abc123", "project_root": "/p", "target": "runner", "pid": 1,
-                "ws_url": "ws://127.0.0.1:1", "log_file": "", "name": name
-            }))
-            .unwrap()
-        };
-        assert!(check_registered_name(&session(Some("ui")), "ui").is_ok());
-        let err = check_registered_name(&session(None), "ui").unwrap_err();
-        assert!(err.to_string().contains("without its name \"ui\""), "{err}");
     }
 
     #[test]

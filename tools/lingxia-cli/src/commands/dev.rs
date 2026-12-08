@@ -538,11 +538,6 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
         refuse_taken_name(name, &project_root)?;
     }
     log_store::set_session_name(options.name.clone());
-    if options.name.is_some() && env::var_os(BACKGROUND_CHILD_ENV).is_none() {
-        // Before minutes of build: a broker too old to keep the name and
-        // impossible to replace fails the session now.
-        log_store::ensure_current_broker(true)?;
-    }
 
     if background_start {
         return spawn_background_dev(&project_root, background_target, options.json);

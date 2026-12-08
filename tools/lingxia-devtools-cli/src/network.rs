@@ -124,7 +124,7 @@ pub fn execute(info: &SessionInfo, options: NetworkOptions) -> Result<()> {
             let CaptureOutputs {
                 json: json_file,
                 har,
-            } = CaptureOutputs::from_args(files, None)?;
+            } = CaptureOutputs::from_args(files)?;
             // Make sure the files can be written before the capture is taken
             // from the host: stopping it is not undoable.
             let json_sink = json_file
@@ -213,16 +213,12 @@ struct CaptureOutputs {
 }
 
 impl CaptureOutputs {
-    fn from_args(files: Vec<PathBuf>, har_flag: Option<PathBuf>) -> Result<Self> {
+    fn from_args(files: Vec<PathBuf>) -> Result<Self> {
         let mut out = Self {
             json: None,
             har: None,
         };
-        let tagged = files
-            .into_iter()
-            .map(|path| (is_har(&path), path))
-            .chain(har_flag.map(|path| (true, path)));
-        for (har, path) in tagged {
+        for (har, path) in files.into_iter().map(|path| (is_har(&path), path)) {
             let (slot, kind) = if har {
                 (&mut out.har, "HAR")
             } else {
@@ -1027,11 +1023,10 @@ mod tests {
         fn p(path: &str) -> PathBuf {
             PathBuf::from(path)
         }
-        let outputs = |files: &[&str], flag: Option<&str>| {
-            CaptureOutputs::from_args(files.iter().map(|f| p(f)).collect(), flag.map(p))
-        };
+        let outputs =
+            |files: &[&str]| CaptureOutputs::from_args(files.iter().map(|f| p(f)).collect());
         assert_eq!(
-            outputs(&["r.HAR", "r.json"], None).unwrap(),
+            outputs(&["r.HAR", "r.json"]).unwrap(),
             CaptureOutputs {
                 json: Some(p("r.json")),
                 har: Some(p("r.HAR")),
@@ -1039,23 +1034,14 @@ mod tests {
         );
         // Anything that is not `.har` is the request JSON.
         assert_eq!(
-            outputs(&["requests"], None).unwrap(),
+            outputs(&["requests"]).unwrap(),
             CaptureOutputs {
                 json: Some(p("requests")),
                 har: None,
             }
         );
-        // The deprecated flag is HAR whatever its extension.
-        assert_eq!(
-            outputs(&["r.json"], Some("r.txt")).unwrap(),
-            CaptureOutputs {
-                json: Some(p("r.json")),
-                har: Some(p("r.txt")),
-            }
-        );
-        assert!(outputs(&["a.json", "b.json"], None).is_err());
-        assert!(outputs(&["a.har", "b.har"], None).is_err());
-        assert!(outputs(&["a.har"], Some("b.har")).is_err());
+        assert!(outputs(&["a.json", "b.json"]).is_err());
+        assert!(outputs(&["a.har", "b.har"]).is_err());
     }
 
     #[test]

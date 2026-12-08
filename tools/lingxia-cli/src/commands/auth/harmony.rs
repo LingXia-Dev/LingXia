@@ -60,7 +60,6 @@ fn login_api_mode(options: &HarmonyLoginOptions) -> Result<String> {
     let (client_id, client_secret) = prompt_agc_api_credentials(options)?;
 
     let wallet = Wallet::open()?;
-    wallet.notice_legacy_files();
     if let Some(existing) = wallet.load_harmony_agc(&client_id)?
         && existing.client_secret != client_secret
     {

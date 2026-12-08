@@ -7033,11 +7033,6 @@ mod manifest_reload_tests {
         }
         assert_eq!(config.orientation, Some(crate::PageOrientation::Auto));
         assert_eq!(app.app_session_class(), crate::AppSessionClass::StandardApp);
-        std::fs::write(&page_config, r#"{"renderer":"webview"}"#).unwrap();
-        assert!(
-            PageConfig::from_json(&app, "pages/home/index.js").is_err(),
-            "a page config no longer names a renderer"
-        );
     }
 
     #[test]
