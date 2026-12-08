@@ -377,6 +377,39 @@ impl From<i32> for AnimationType {
     }
 }
 
+/// One row of the tray dropdown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TrayMenuItem {
+    Separator,
+    Item {
+        label: String,
+        enabled: bool,
+        checked: bool,
+    },
+}
+
+impl TrayMenuItem {
+    /// The JSON array the native trays take.
+    pub fn native_json(items: &[Self]) -> String {
+        let items: Vec<serde_json::Value> = items
+            .iter()
+            .map(|item| match item {
+                Self::Separator => serde_json::json!({ "separator": true }),
+                Self::Item {
+                    label,
+                    enabled,
+                    checked,
+                } => serde_json::json!({
+                    "label": label,
+                    "enabled": enabled,
+                    "checked": checked,
+                }),
+            })
+            .collect();
+        serde_json::to_string(&items).unwrap_or_else(|_| "[]".to_string())
+    }
+}
+
 pub trait AppRuntime:
     Send
     + Sync
@@ -522,10 +555,9 @@ pub trait AppRuntime:
     /// Dismiss a visible or queued banner. Unknown ids are fine.
     fn banner_dismiss(&self, id: &str) -> Result<(), Error>;
 
-    /// Replace the tray dropdown menu. `items_json` is a JSON array of
-    /// `{ label?, separator?, enabled?, checked? }`. Item clicks are delivered
-    /// back to JS by index.
-    fn set_tray_menu(&self, items_json: &str) -> Result<(), Error>;
+    /// Replace the tray dropdown menu. Item clicks are delivered back to JS by
+    /// index.
+    fn set_tray_menu(&self, items: &[TrayMenuItem]) -> Result<(), Error>;
 
     /// Show or hide the tray status item itself.
     fn set_tray_visible(&self, visible: bool) -> Result<(), Error>;
@@ -578,7 +610,7 @@ mod envelope_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::OpenUrlTarget;
+    use super::{OpenUrlTarget, TrayMenuItem};
 
     #[test]
     fn parse_supports_new_browser_tab() {
@@ -593,6 +625,26 @@ mod tests {
         assert_eq!(
             OpenUrlTarget::parse(Some("foobar")),
             OpenUrlTarget::External
+        );
+    }
+
+    #[test]
+    fn tray_menu_items_keep_their_native_json() {
+        let json = TrayMenuItem::native_json(&[
+            TrayMenuItem::Item {
+                label: "Open".into(),
+                enabled: false,
+                checked: true,
+            },
+            TrayMenuItem::Separator,
+        ]);
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(
+            value,
+            serde_json::json!([
+                { "label": "Open", "enabled": false, "checked": true },
+                { "separator": true },
+            ])
         );
     }
 }

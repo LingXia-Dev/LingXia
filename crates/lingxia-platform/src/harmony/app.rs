@@ -617,7 +617,10 @@ impl AppRuntime for Platform {
         Err(Error::not_supported("tray on HarmonyOS".to_string()))
     }
 
-    fn set_tray_menu(&self, _items_json: &str) -> Result<(), Error> {
+    fn set_tray_menu(
+        &self,
+        _items: &[crate::traits::app_runtime::TrayMenuItem],
+    ) -> Result<(), Error> {
         Err(Error::not_supported("tray on HarmonyOS".to_string()))
     }
 

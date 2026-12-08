@@ -1,9 +1,8 @@
 use crate::authorization::{self, LogicRoute};
 use crate::i18n::{js_error, js_invalid_parameter_error};
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::app_runtime::{AppRuntime, TrayMenuItem};
 use lxapp::{app_handler_unsub, register_app_handler, unregister_app_handler};
 use rong::{FromJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, function::Optional};
-use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex};
@@ -117,7 +116,7 @@ fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
     let appid = lxapp.appid.clone();
 
     // Validate the whole menu first: a refused item leaves the current menu in place.
-    let mut specs: Vec<Value> = Vec::with_capacity(items.len());
+    let mut specs: Vec<TrayMenuItem> = Vec::with_capacity(items.len());
     let mut handlers: Vec<(usize, JSFunc)> = Vec::new();
     for (i, item) in items.iter().enumerate() {
         let field =
@@ -127,7 +126,7 @@ fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
             .map_err(|error| field("separator", error))?
             .unwrap_or(false)
         {
-            specs.push(json!({ "separator": true }));
+            specs.push(TrayMenuItem::Separator);
             continue;
         }
         let label = item
@@ -139,7 +138,6 @@ fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
                     "lx.host.tray.menu.replace item {i} needs a non-empty label"
                 ))
             })?;
-        // Natives take `enabled`.
         let disabled = item
             .get_opt::<_, bool>("disabled")
             .map_err(|error| field("disabled", error))?;
@@ -152,11 +150,11 @@ fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
         {
             handlers.push((i, on_select));
         }
-        specs.push(json!({
-            "label": label,
-            "enabled": !disabled.unwrap_or(false),
-            "checked": checked.unwrap_or(false),
-        }));
+        specs.push(TrayMenuItem::Item {
+            label,
+            enabled: !disabled.unwrap_or(false),
+            checked: checked.unwrap_or(false),
+        });
     }
 
     require_tray(&ctx)?;
@@ -177,8 +175,7 @@ fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
         counts.insert(appid, items.len());
     }
 
-    let json = serde_json::to_string(&specs).unwrap_or_else(|_| "[]".to_string());
-    lxapp.runtime.set_tray_menu(&json).map_err(js_error)
+    lxapp.runtime.set_tray_menu(&specs).map_err(js_error)
 }
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {

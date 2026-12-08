@@ -409,7 +409,11 @@ impl AppRuntime for Platform {
         }
     }
 
-    fn set_tray_menu(&self, items_json: &str) -> Result<(), Error> {
+    fn set_tray_menu(
+        &self,
+        items: &[crate::traits::app_runtime::TrayMenuItem],
+    ) -> Result<(), Error> {
+        let items_json = &crate::traits::app_runtime::TrayMenuItem::native_json(items);
         if ffi::set_tray_menu(items_json) {
             Ok(())
         } else {

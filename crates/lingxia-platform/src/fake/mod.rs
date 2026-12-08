@@ -1161,7 +1161,10 @@ impl AppRuntime for FakePlatform {
         self.gated("set_tray_title", self.desktop_has(|d| d.tray))
     }
 
-    fn set_tray_menu(&self, _items_json: &str) -> Result<(), Error> {
+    fn set_tray_menu(
+        &self,
+        _items: &[crate::traits::app_runtime::TrayMenuItem],
+    ) -> Result<(), Error> {
         self.gated("set_tray_menu", self.desktop_has(|d| d.tray))
     }
 
@@ -1325,7 +1328,7 @@ mod tests {
             let caps = fake.capabilities();
             let desktop = caps.desktop.unwrap_or_default();
             assert_eq!(absent(fake.set_tray_icon("i")), !desktop.tray);
-            assert_eq!(absent(fake.set_tray_menu("[]")), !desktop.tray);
+            assert_eq!(absent(fake.set_tray_menu(&[])), !desktop.tray);
             assert_eq!(absent(fake.autostart_is_enabled()), !desktop.autostart);
             assert_eq!(absent(fake.banner_dismiss("b")), !desktop.banner);
             assert_eq!(absent(fake.set_app_badge("1")), !caps.badge.app_icon);

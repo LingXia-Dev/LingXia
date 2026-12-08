@@ -679,7 +679,11 @@ impl AppRuntime for Platform {
         ))
     }
 
-    fn set_tray_menu(&self, items_json: &str) -> Result<(), Error> {
+    fn set_tray_menu(
+        &self,
+        items: &[crate::traits::app_runtime::TrayMenuItem],
+    ) -> Result<(), Error> {
+        let items_json = &crate::traits::app_runtime::TrayMenuItem::native_json(items);
         if invoke_windows_tray_menu_handler(items_json) {
             Ok(())
         } else {
