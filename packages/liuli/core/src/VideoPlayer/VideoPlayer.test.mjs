@@ -286,7 +286,7 @@ test('a label prop names its control in the app\'s words and goes no further tha
     import { VideoPlayer } from '@liulidesign/core/VideoPlayer';
     export function render() {
       const player = useVideo();
-      return <page><VideoPlayer ref={player} label="Clip" src="https://example.com/clip.mp4" variant="bar" seekLabel="Position" playLabel="Start" data-testid="clip" /></page>;
+      return <page><VideoPlayer player={player} label="Clip" src="https://example.com/clip.mp4" variant="bar" seekLabel="Position" playLabel="Start" data-testid="clip" /></page>;
     }`);
   assert.equal(screen.getByTestId('clip-controls-play').props.ariaLabel, 'Start');
   assert.equal(screen.getByTestId('clip-controls-scrub').props.ariaLabel, 'Position');

@@ -27,7 +27,7 @@ const poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.j
 /** The picture with its controls over it; the qualities fill the settings menu. */
 export function Standard() {
   const player = useVideo();
-  return <VideoPlayer ref={player} label="Big Buck Bunny" sources={sources} poster={poster} data-testid="standard" />;
+  return <VideoPlayer player={player} label="Big Buck Bunny" sources={sources} poster={poster} data-testid="standard" />;
 }
 ```
 
@@ -46,7 +46,7 @@ const poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.j
 /** The controls in a row under the picture. */
 export function UnderThePicture() {
   const player = useVideo();
-  return <VideoPlayer ref={player} label="Big Buck Bunny" src={sources[0].src} poster={poster} variant="bar" data-testid="under" />;
+  return <VideoPlayer player={player} label="Big Buck Bunny" src={sources[0].src} poster={poster} variant="bar" data-testid="under" />;
 }
 ```
 
@@ -66,7 +66,7 @@ const captions = [{ id: 'en', label: 'English', cues: [{ start: 0, end: 4, text:
 /** Captions over the picture, kept above the bar, here and full screen. */
 export function Captions() {
   const player = useVideo();
-  return <VideoPlayer ref={player} label="Big Buck Bunny" src={sources[0].src} poster={poster} subtitles={captions} data-testid="captioned" />;
+  return <VideoPlayer player={player} label="Big Buck Bunny" src={sources[0].src} poster={poster} subtitles={captions} data-testid="captioned" />;
 }
 ```
 
@@ -74,7 +74,7 @@ export function Captions() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `ref` (required) | `Video` |  | The `useVideo` player it shows; the page and Logic drive the same one. |
+| `player` (required) | `Video` |  | The `useVideo` player it shows; the page and Logic drive the same one. |
 | `label` (required) | `string` |  | What the video shows, its accessible name. |
 | `playLabel` | `string` |  | The play button. Defaults to "Play" in the page's language. |
 | `pauseLabel` | `string` |  | The pause button. Defaults to "Pause" in the page's language. |

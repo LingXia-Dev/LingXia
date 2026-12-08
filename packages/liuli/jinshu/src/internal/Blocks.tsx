@@ -504,7 +504,7 @@ function JinshuVideoBlockView({ block, ctx }: { block: VideoBlock; ctx: BlockRen
   const label = block.caption ? plainText(block.caption) : jinshuText('@jinshu.view.video.label');
   return (
     <view id={blockDomId(block.id, ctx)} data-testid={blockTestId(block.id, ctx)} className={r.video.base}>
-      <VideoPlayer ref={player} label={label} src={resolved} poster={poster} {...tracking.handlers}
+      <VideoPlayer player={player} label={label} src={resolved} poster={poster} {...tracking.handlers}
         seekMode={seekMode} maxRate={policy?.maxRate} subtitles={subtitles}
         className={r.video.frame} data-testid={ctx.testScope && `${ctx.testScope}-video-${block.id}`} />
       {block.chapters && block.chapters.length > 0 && (

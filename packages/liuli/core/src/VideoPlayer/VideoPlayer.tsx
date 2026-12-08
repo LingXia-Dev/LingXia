@@ -18,7 +18,7 @@ export type VideoPlayerProps = VideoPlayerOwnProps & VideoSourceProps & VideoEve
 
 interface VideoPlayerOwnProps {
   /** The `useVideo` player it shows; the page and Logic drive the same one. */
-  ref: Video;
+  player: Video;
   /** What the video shows, its accessible name. */
   label: string;
   /** The play button. Defaults to "Play" in the page's language. */
@@ -89,7 +89,7 @@ interface VideoPlayerOwnProps {
  * player, so Logic can drive it too.
  */
 export function VideoPlayer({
-  ref: player, label, poster, variant = 'overlay', isAutoPlay = false, isLooping = false, isMuted = false, seekMode = 'any', maxRate,
+  player, label, poster, variant = 'overlay', isAutoPlay = false, isLooping = false, isMuted = false, seekMode = 'any', maxRate,
   subtitles, activeSubtitleId, id, className, 'data-testid': testId, ...rest
 }: VideoPlayerProps) {
   const [labels, attributes] = videoLabels(rest);

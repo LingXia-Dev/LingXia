@@ -119,7 +119,7 @@ export function Lightbox({ isOpen, onOpenChange, label, items, isAutoPlay = fals
             <view key={`item-${place}`} role="listitem" className={r.page.base}>
               {each.type === 'video'
                 ? place === at
-                  ? <VideoPlayer ref={player} label={each.alt} src={each.src} poster={each.poster} isAutoPlay={isAutoPlay} data-testid={testId && `${testId}-video-${place}`} className={r.video.base} />
+                  ? <VideoPlayer player={player} label={each.alt} src={each.src} poster={each.poster} isAutoPlay={isAutoPlay} data-testid={testId && `${testId}-video-${place}`} className={r.video.base} />
                   : <image src={each.poster ?? ''} alt={each.alt} className={r.image.base} />
                 : (
                   // Every page keeps the same frame, so the picture in view gaining the gestures rebuilds no image.

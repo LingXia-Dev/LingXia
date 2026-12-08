@@ -43,10 +43,10 @@ export type WebViewExpansion =
     };
 
 export type WebViewProps = WebViewExpansion & {
-  /** Address or packaged path of the document. Optional when another `<webview>` already gave the same `ref` a source. */
+  /** Address or packaged path of the document. Optional when another `<webview>` already gave the same `webView` a source. */
   src?: string;
   /** Shared `useWebView` handle; when omitted, `WebView` creates its own so expanding still keeps one live document. */
-  ref?: WebSession;
+  webView?: WebSession;
   /** What the embedded page shows, its accessible name and expanded heading. */
   label: string;
   /** Runs when a top-level document finishes loading. */
@@ -71,7 +71,7 @@ const closedBy = { any: 'any', closeRequest: 'closerequest', none: 'none' } as c
  */
 export function WebView({
   src,
-  ref: web,
+  webView: web,
   label,
   expand = 'none',
   expandLabel,

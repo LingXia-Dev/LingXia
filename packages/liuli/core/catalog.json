@@ -28298,7 +28298,7 @@
       ],
       "props": [
         {
-          "name": "ref",
+          "name": "player",
           "type": "Video",
           "required": true,
           "description": "The `useVideo` player it shows; the page and Logic drive the same one."
@@ -28713,17 +28713,17 @@
         {
           "name": "Standard",
           "title": "Controls over the picture",
-          "source": "import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from '@liulidesign/core/VideoPlayer';\n\nconst sources = [360, 720, 1080].map(height => ({\n  src: `https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/${height}/Big_Buck_Bunny_${height}_10s_1MB.mp4`,\n  label: `${height}p`,\n}));\nconst poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg';\n\n/** The picture with its controls over it; the qualities fill the settings menu. */\nexport function Standard() {\n  const player = useVideo();\n  return <VideoPlayer ref={player} label=\"Big Buck Bunny\" sources={sources} poster={poster} data-testid=\"standard\" />;\n}"
+          "source": "import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from '@liulidesign/core/VideoPlayer';\n\nconst sources = [360, 720, 1080].map(height => ({\n  src: `https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/${height}/Big_Buck_Bunny_${height}_10s_1MB.mp4`,\n  label: `${height}p`,\n}));\nconst poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg';\n\n/** The picture with its controls over it; the qualities fill the settings menu. */\nexport function Standard() {\n  const player = useVideo();\n  return <VideoPlayer player={player} label=\"Big Buck Bunny\" sources={sources} poster={poster} data-testid=\"standard\" />;\n}"
         },
         {
           "name": "UnderThePicture",
           "title": "Controls under the picture",
-          "source": "import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from '@liulidesign/core/VideoPlayer';\n\nconst sources = [360, 720, 1080].map(height => ({\n  src: `https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/${height}/Big_Buck_Bunny_${height}_10s_1MB.mp4`,\n  label: `${height}p`,\n}));\nconst poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg';\n\n/** The controls in a row under the picture. */\nexport function UnderThePicture() {\n  const player = useVideo();\n  return <VideoPlayer ref={player} label=\"Big Buck Bunny\" src={sources[0].src} poster={poster} variant=\"bar\" data-testid=\"under\" />;\n}"
+          "source": "import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from '@liulidesign/core/VideoPlayer';\n\nconst sources = [360, 720, 1080].map(height => ({\n  src: `https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/${height}/Big_Buck_Bunny_${height}_10s_1MB.mp4`,\n  label: `${height}p`,\n}));\nconst poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg';\n\n/** The controls in a row under the picture. */\nexport function UnderThePicture() {\n  const player = useVideo();\n  return <VideoPlayer player={player} label=\"Big Buck Bunny\" src={sources[0].src} poster={poster} variant=\"bar\" data-testid=\"under\" />;\n}"
         },
         {
           "name": "Captions",
           "title": "With captions",
-          "source": "import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from '@liulidesign/core/VideoPlayer';\n\nconst sources = [360, 720, 1080].map(height => ({\n  src: `https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/${height}/Big_Buck_Bunny_${height}_10s_1MB.mp4`,\n  label: `${height}p`,\n}));\nconst poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg';\nconst captions = [{ id: 'en', label: 'English', cues: [{ start: 0, end: 4, text: 'A big rabbit wakes up.' }, { start: 4, end: 10, text: 'Three rodents watch him.' }] }];\n\n/** Captions over the picture, kept above the bar, here and full screen. */\nexport function Captions() {\n  const player = useVideo();\n  return <VideoPlayer ref={player} label=\"Big Buck Bunny\" src={sources[0].src} poster={poster} subtitles={captions} data-testid=\"captioned\" />;\n}"
+          "source": "import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from '@liulidesign/core/VideoPlayer';\n\nconst sources = [360, 720, 1080].map(height => ({\n  src: `https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/${height}/Big_Buck_Bunny_${height}_10s_1MB.mp4`,\n  label: `${height}p`,\n}));\nconst poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg';\nconst captions = [{ id: 'en', label: 'English', cues: [{ start: 0, end: 4, text: 'A big rabbit wakes up.' }, { start: 4, end: 10, text: 'Three rodents watch him.' }] }];\n\n/** Captions over the picture, kept above the bar, here and full screen. */\nexport function Captions() {\n  const player = useVideo();\n  return <VideoPlayer player={player} label=\"Big Buck Bunny\" src={sources[0].src} poster={poster} subtitles={captions} data-testid=\"captioned\" />;\n}"
         }
       ],
       "gaps": [
@@ -28856,10 +28856,10 @@
           "name": "src",
           "type": "string",
           "required": false,
-          "description": "Address or packaged path of the document. Optional when another `<webview>` already gave the same `ref` a source."
+          "description": "Address or packaged path of the document. Optional when another `<webview>` already gave the same `webView` a source."
         },
         {
-          "name": "ref",
+          "name": "webView",
           "type": "WebView",
           "required": false,
           "description": "Shared `useWebView` handle; when omitted, `WebView` creates its own so expanding still keeps one live document."
@@ -28964,7 +28964,7 @@
         {
           "name": "FullScreenWithActions",
           "title": "Full-screen expansion with a footer action",
-          "source": "import { useLocal, useWebView } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { WebView } from '@liulidesign/core/WebView';\n\nconst map = 'public/web/map.html';\n\n/** Controlled full-screen expansion with a native confirmation footer below the web document. */\nexport function FullScreenWithActions() {\n  const web = useWebView();\n  const open = useLocal(false);\n  return (\n    <WebView\n      ref={web}\n      src={`${map}#picker`}\n      label=\"Pick a meeting point\"\n      expand=\"full\"\n      expandLabel=\"Expand the map\"\n      closeLabel=\"Close the map\"\n      isOpen={open.value}\n      onOpenChange={next => open.set(next)}\n      actions={<Button label=\"Confirm location\" variant=\"primary\" onClick={() => open.set(false)} data-testid=\"confirm\" />}\n      data-testid=\"full-web\"\n    />\n  );\n}"
+          "source": "import { useLocal, useWebView } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { WebView } from '@liulidesign/core/WebView';\n\nconst map = 'public/web/map.html';\n\n/** Controlled full-screen expansion with a native confirmation footer below the web document. */\nexport function FullScreenWithActions() {\n  const web = useWebView();\n  const open = useLocal(false);\n  return (\n    <WebView\n      webView={web}\n      src={`${map}#picker`}\n      label=\"Pick a meeting point\"\n      expand=\"full\"\n      expandLabel=\"Expand the map\"\n      closeLabel=\"Close the map\"\n      isOpen={open.value}\n      onOpenChange={next => open.set(next)}\n      actions={<Button label=\"Confirm location\" variant=\"primary\" onClick={() => open.set(false)} data-testid=\"confirm\" />}\n      data-testid=\"full-web\"\n    />\n  );\n}"
         }
       ],
       "gaps": [],

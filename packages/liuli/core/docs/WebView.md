@@ -61,7 +61,7 @@ export function FullScreenWithActions() {
   const open = useLocal(false);
   return (
     <WebView
-      ref={web}
+      webView={web}
       src={`${map}#picker`}
       label="Pick a meeting point"
       expand="full"
@@ -87,8 +87,8 @@ export function FullScreenWithActions() {
 | `onOpenChange` | `((isOpen: boolean) => void)` |  |  |
 | `dismissOn` | `DialogDismissOn` | `'any'` | Which requests close the expanded sheet or dialog (`'any'` includes a backdrop tap). |
 | `actions` | `Child` |  | Footer inside the expanded sheet or dialog, such as a confirmation bar under a map. |
-| `src` | `string` |  | Address or packaged path of the document. Optional when another `<webview>` already gave the same `ref` a source. |
-| `ref` | `WebView` |  | Shared `useWebView` handle; when omitted, `WebView` creates its own so expanding still keeps one live document. |
+| `src` | `string` |  | Address or packaged path of the document. Optional when another `<webview>` already gave the same `webView` a source. |
+| `webView` | `WebView` |  | Shared `useWebView` handle; when omitted, `WebView` creates its own so expanding still keeps one live document. |
 | `label` (required) | `string` |  | What the embedded page shows, its accessible name and expanded heading. |
 | `onLoad` | `((event: WebViewLoadEvent) => void)` |  | Runs when a top-level document finishes loading. |
 | `onMessage` | `((message: WebViewMessageEvent) => void)` |  | Runs when the page calls `window.lingxia.postMessage`. |

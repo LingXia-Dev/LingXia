@@ -15,7 +15,7 @@ function Portrait() {
   const video = useVideo();
   return (
     // The bar under the clip at full width: beside it the bar ran out of room for full screen.
-    <VideoPlayer data-testid="video-portrait" data-size={`${video.videoWidth}x${video.videoHeight}`} ref={video} src="public/video/portrait.mp4"
+    <VideoPlayer data-testid="video-portrait" data-size={`${video.videoWidth}x${video.videoHeight}`} player={video} src="public/video/portrait.mp4"
       isMuted isLooping label={t('video.portraitClip')} variant="bar" className="w-36 self-center" />
   );
 }
@@ -25,7 +25,7 @@ function Hero({ actions }: { actions: View['actions'] }) {
   return (
     <view className="gap-2">
       {/* Unsized: a full-width 16:9 box. A wide clip: full screen turns a phone. */}
-      <VideoPlayer id="hero" data-testid="video-hero" data-size={`${hero.videoWidth}x${hero.videoHeight}`} ref={hero} src={clips[0]}
+      <VideoPlayer id="hero" data-testid="video-hero" data-size={`${hero.videoWidth}x${hero.videoHeight}`} player={hero} src={clips[0]}
         isAutoPlay isMuted isLooping label={t('video.testPattern')} variant="bar" />
       <view className="flex-row items-center justify-between gap-3">
         <text data-testid="video-hero-state" data-state={hero.paused ? 'paused' : 'playing'} className="text-muted">
