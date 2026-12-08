@@ -2879,8 +2879,15 @@ async fn open_surface(
     }
     let (surface, page_port) = match prepared {
         Some(PreparedPage { surface, page_port }) => {
-            *surface.borrow::<JSSurface>()?.id.borrow_mut() = surface_id.clone();
-            surface.borrow::<JSSurface>()?.visible.set(true);
+            let shown = {
+                let inner = surface.borrow::<JSSurface>()?;
+                *inner.id.borrow_mut() = surface_id.clone();
+                !inner.visible.replace(true)
+            };
+            // The handle `openPage` returned bound this backing while it was hidden.
+            if shown {
+                emit_visibility(&surface, true, "opener")?;
+            }
             (surface, page_port)
         }
         None => {
