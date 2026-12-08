@@ -8,12 +8,33 @@ use std::fs;
 use std::path::Path;
 
 pub const HOST_CONFIG_FILE: &str = "lingxia.yaml";
+/// Where a host project keeps the lingxia.yaml schema; the scaffold's first line names it.
+pub const EDITOR_SCHEMA: &str = ".lingxia/lingxia.schema.json";
+
+/// The schema of lingxia.yaml as this CLI reads it.
+pub fn schema() -> serde_json::Value {
+    let mut schema = schemars::schema_for!(LingXiaConfig);
+    schema.insert("title".into(), "lingxia.yaml".into());
+    serde_json::to_value(schema).expect("a schema is JSON")
+}
+
+/// Writes [`EDITOR_SCHEMA`] under `root` when it differs, so the editor checks the file
+/// against the CLI that builds it.
+pub fn write_editor_schema(root: &Path) -> Result<()> {
+    let path = root.join(EDITOR_SCHEMA);
+    let text = serde_json::to_string_pretty(&schema())? + "\n";
+    if fs::read_to_string(&path).ok().as_deref() == Some(text.as_str()) {
+        return Ok(());
+    }
+    fs::create_dir_all(path.parent().expect("a relative path with a parent"))?;
+    fs::write(&path, text).with_context(|| format!("Failed to write {}", path.display()))
+}
 const AUTHORING_PLATFORMS: &[&str] = &["macos", "windows", "ios", "android", "harmony"];
 const DESKTOP_SURFACE_PLATFORMS: &[&str] = &["macos", "windows"];
 const CONTENT_AGNOSTIC_MAIN_PLATFORMS: &[&str] = &["macos", "windows"];
 
 /// Host project configuration (native app project)
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LingXiaConfig {
     /// Host app settings used to generate `app.json` at build time.
@@ -73,7 +94,7 @@ pub struct LingXiaConfig {
     pub update: Option<UpdateSigningConfig>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct UpdateSigningConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -143,7 +164,7 @@ impl UpdateSigningConfig {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SplashConfig {
     /// The launch art (PNG), path relative to the project root. Rendered
@@ -176,7 +197,7 @@ pub struct SplashConfig {
     pub min_duration: Option<u32>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct FeaturesConfig {
     #[serde(default = "default_true")]
@@ -200,7 +221,7 @@ pub use lingxia_host_config::{CapabilitiesConfig, SettingsDestination, ThemeConf
 
 /// `theme` in lingxia.yaml: a theme id (`theme: ocean`), or a map with `id` and
 /// `defaultAppearance`. The id may be left out when `themes/` holds one file.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProductThemeFields {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -208,8 +229,10 @@ pub struct ProductThemeFields {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_appearance: Option<lingxia_host_config::AppearancePreference>,
     #[serde(default, skip_serializing)]
+    #[schemars(skip)]
     pub light: Option<ColoursInThemeFiles>,
     #[serde(default, skip_serializing)]
+    #[schemars(skip)]
     pub dark: Option<ColoursInThemeFiles>,
 }
 
@@ -255,6 +278,20 @@ impl<'de> Deserialize<'de> for ProductTheme {
     }
 }
 
+impl schemars::JsonSchema for ProductTheme {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "ProductTheme".into()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        let fields = generator.subschema_for::<ProductThemeFields>();
+        schemars::json_schema!({
+            "description": "A theme id (`themes/<id>.json`), or a map with `id` and `defaultAppearance`.",
+            "anyOf": [{ "type": "string" }, fields]
+        })
+    }
+}
+
 impl ProductTheme {
     pub fn id(&self) -> Option<&str> {
         self.0.id.as_deref()
@@ -270,7 +307,7 @@ impl ProductTheme {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct BrowserConfig {
     /// Empty enables every target; a phone-only browser must not pull its
@@ -283,7 +320,7 @@ pub struct BrowserConfig {
     pub webui: Option<LxappSourceConfig>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TerminalConfig {
     /// The `app.lingxia.terminal-settings` lxapp; without it the host has no settings screen.
@@ -292,7 +329,7 @@ pub struct TerminalConfig {
 }
 
 /// Where a host-supplied system lxapp comes from: a project-relative `path`, or a prebuilt npm `package`.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LxappSourceConfig {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -307,7 +344,7 @@ fn default_true() -> bool {
     true
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AppLinksConfig {
     /// DNS hosts accepted as App Links. A list applies to every env; a
@@ -318,14 +355,14 @@ pub struct AppLinksConfig {
 
 /// App-link hosts. `Single` applies the same list to every env; `PerEnv`
 /// selects per-env lists. Same untagged shape as [`LingxiaServer`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum AppLinkHosts {
     Single(Vec<String>),
     PerEnv(PerEnvHosts),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PerEnvHosts {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -364,14 +401,14 @@ impl AppLinkHosts {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ResourcesConfig {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bundles: Vec<ResourceBundleConfig>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ResourceBundleConfig {
     #[serde(rename = "type", default)]
@@ -386,7 +423,9 @@ pub struct ResourceBundleConfig {
     pub version: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(
+    Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema,
+)]
 #[serde(rename_all = "camelCase")]
 pub enum ResourceBundleType {
     #[default]
@@ -401,7 +440,7 @@ pub enum ResourceBundleType {
 // native runtimes.
 // ---------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum SurfaceRole {
     Main,
@@ -415,7 +454,7 @@ pub enum SurfaceRole {
 ///
 /// Admission is target-aware. Desktop targets accept content-agnostic mains;
 /// mobile targets keep the home-lxapp startup contract.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SurfaceDecl {
     /// Content key: an lxapp, by appId.
@@ -553,7 +592,7 @@ impl SurfaceDecl {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SurfaceTray {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -575,7 +614,7 @@ pub struct SurfaceTray {
 }
 
 /// Content-area size in points. On a tray popover it is the popover size.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SurfaceSize {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -584,7 +623,9 @@ pub struct SurfaceSize {
     pub height: Option<u32>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[derive(
+    Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default, schemars::JsonSchema,
+)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub enum SurfaceTrayAction {
     #[default]
@@ -1329,7 +1370,7 @@ fn validate_surface_intrinsic_platforms(
 }
 
 /// Host app settings (checked into git via `lingxia.yaml`).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct HostAppConfig {
     /// Project name (technical identifier, used for native build paths, the
@@ -1408,14 +1449,14 @@ impl HostAppConfig {
 
 /// Cloud server config. `Single("...")` applies the same URL to every env;
 /// `PerEnv {...}` selects per-env URLs.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum LingxiaServer {
     Single(String),
     PerEnv(PerEnvServer),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PerEnvServer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1521,7 +1562,7 @@ impl ResolvedEnv {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AndroidConfig {
     /// Override for `app.packageId`. Omit to inherit the host default.
@@ -1559,7 +1600,7 @@ pub struct AndroidConfig {
 }
 
 /// `android.gpu`.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum AndroidGpu {
     All(bool),
@@ -1578,7 +1619,7 @@ impl AndroidGpu {
 /// Google Play submission identity. Lives in `lingxia.yaml` under
 /// `android.googlePlayStore`. The package name comes from
 /// `android.packageId`; only Play-specific settings live here.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct GooglePlayConfig {
     /// Default release track when `--track` is omitted (e.g. `internal`,
@@ -1590,13 +1631,13 @@ pub struct GooglePlayConfig {
 /// Xiaomi GetApps has no store-specific project settings; the package name
 /// comes from `android.packageId`. The empty block stays accepted so retired
 /// fields inside it fail loudly instead of being ignored.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct XiaomiStoreConfig {}
 
 /// OPPO software-store settings. Lives in `lingxia.yaml` under
 /// `android.oppoStore`; the package name comes from `android.packageId`.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OppoStoreConfig {
     /// OPPO numeric app id, if the open-platform API requires it.
@@ -1606,7 +1647,7 @@ pub struct OppoStoreConfig {
 
 /// Honor AppGallery record settings. Lives in `lingxia.yaml` under
 /// `android.honorStore`; the package name comes from `android.packageId`.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct HonorStoreConfig {
     /// Honor Developer numeric app id.
@@ -1636,7 +1677,7 @@ impl AndroidConfig {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct IosConfig {
     /// Override for `app.packageId`. Omit to inherit the host default.
@@ -1663,7 +1704,7 @@ pub struct IosConfig {
 /// App Store Connect record settings. Lives in `lingxia.yaml` under
 /// `ios.store` / `macos.store`; the bundle identifier comes from the platform
 /// block, credentials from the wallet.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppStoreConfig {
     /// The App Store Connect numeric app id (the "Apple ID" of the app).
@@ -1671,7 +1712,7 @@ pub struct AppStoreConfig {
     pub app_id: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct MacosConfig {
     /// Bundle identifier (e.g., "app.lingxia.example")
@@ -1719,7 +1760,7 @@ pub struct MacosConfig {
 
 /// The DMG install window: the app on the left, an Applications link on the
 /// right, over a background that shows the drag between them.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MacosDmgConfig {
     /// A 660×400 PNG, relative to the project root, replacing the built-in
@@ -1728,7 +1769,7 @@ pub struct MacosDmgConfig {
     pub background: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct HarmonyConfig {
     /// Override for `app.packageId`. Omit to inherit the host default.
@@ -1754,14 +1795,14 @@ pub struct HarmonyConfig {
 
 /// Huawei AppGallery Connect record settings. Lives in `lingxia.yaml` under
 /// `harmony.store`; credentials come from `lingxia account login harmony`.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AppGalleryConfig {
     /// AppGallery Connect app id.
     pub app_id: String,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WindowsConfig {
     /// Keep portable user data beside the launcher under data/<appId>.
@@ -1798,7 +1839,9 @@ pub struct WindowsConfig {
 }
 
 /// `windows.jsEngine`: QuickJS with its JIT, or JavaScriptCore built from source.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum WindowsJsEngine {
     #[default]
@@ -1863,7 +1906,7 @@ pub fn distinguished_name_owner(dn: &str) -> String {
 
 /// Microsoft Store (Partner Center) record settings. Lives in `lingxia.yaml`
 /// under `windows.store`; credentials come from `lingxia account login msstore`.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct MsStoreConfig {
     /// Partner-Center-reserved Store ID (app id) for the application.

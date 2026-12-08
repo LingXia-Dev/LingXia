@@ -52,6 +52,7 @@ pub enum TabBarVisibilityPreference {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum TabBarPresentation {
     /// The page ends above the bar, which is solid.

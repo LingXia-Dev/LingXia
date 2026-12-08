@@ -69,6 +69,8 @@ futures = "0.3.34"
 futures-core = "0.3.34"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0.151", features = ["raw_value"] }
+# JSON schemas of lxapp.json and lingxia.yaml; only the `schema` features pull it in.
+schemars = { version = "1.2", default-features = false, features = ["derive", "std"] }
 http = "1.5.0"
 http-body-util = "0.1.5"
 bytes = "1.12.1"

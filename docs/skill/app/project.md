@@ -26,6 +26,8 @@ and opens the launch surface. On Harmony, add `onBackPress(): boolean { return h
 
 ## Sections
 
+The scaffold's first line points editors at `.lingxia/lingxia.schema.json` for completion and typo checks; `lingxia build`, `dev` and `gen types` write it from the installed CLI.
+
 | Section | Required | Purpose |
 |---|---:|---|
 | [`app`](#app) | Yes | Host identity written into `app.json` |

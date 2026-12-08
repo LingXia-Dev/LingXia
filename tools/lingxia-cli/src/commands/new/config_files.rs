@@ -31,7 +31,7 @@ pub(super) fn generate_config_file(
 ) -> Result<()> {
     let content = render_host_config(config, lxapp, main, app_service);
     fs::write(config.target_dir.join(HOST_CONFIG_FILE), content)?;
-    Ok(())
+    crate::config::write_editor_schema(&config.target_dir)
 }
 
 fn render_host_config(

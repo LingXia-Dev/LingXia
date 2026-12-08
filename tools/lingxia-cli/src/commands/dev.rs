@@ -580,6 +580,9 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
 
     // Config is required for all project commands.
     let config = LingXiaConfig::load(&project_root)?;
+    if let Err(err) = crate::config::write_editor_schema(&project_root) {
+        eprintln!("Warning: {err:#}");
+    }
 
     // Parse build profile (cargo-like): debug unless explicitly set to release.
     let build_profile = resolve_build_profile(options.release);

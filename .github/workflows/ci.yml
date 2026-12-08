@@ -571,6 +571,10 @@ jobs:
           node --test scripts/ci/check-crate-layers.test.mjs
           cargo metadata --format-version 1 --no-deps | node scripts/ci/check-crate-layers.mjs
 
+      # @lingxia/logic ships the lxapp.json schema, generated from the runtime's types.
+      - name: Verify the lxapp.json schema matches its types
+        run: bash scripts/schemas.sh --check
+
       # Byte-compares the committed Rust + TS outputs against a fresh
       # regeneration and fails on drift — catches "edited yaml but forgot to
       # run `gen i18n`". The native resource bundles are gitignored, so

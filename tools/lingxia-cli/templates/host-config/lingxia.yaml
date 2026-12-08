@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=.lingxia/lingxia.schema.json
 # Source of truth for the host app. Edit this file, not generated app.json / ui.json.
 
 app:

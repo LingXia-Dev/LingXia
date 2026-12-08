@@ -246,6 +246,9 @@ pub fn execute(options: BuildExecuteOptions) -> Result<()> {
     // Before any native or Gradle step: each retired form would fail there, one per build.
     crate::host_migration::ensure_current(&project_root)?;
     let config = LingXiaConfig::load(&project_root)?;
+    if let Err(err) = crate::config::write_editor_schema(&project_root) {
+        eprintln!("Warning: {err:#}");
+    }
 
     let app = config.app.as_ref().ok_or_else(|| {
         anyhow!(

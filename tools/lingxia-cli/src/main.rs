@@ -811,7 +811,7 @@ enum GenCommand {
     /// Convert the framework's icons to platform resources
     #[command(hide = true)]
     Icons(r#gen::icons::IconsConfig),
-    /// Write the lxapp's page types under .lingxia/types, as a build does
+    /// Write what a build writes under .lingxia: an lxapp's page types, a host's lingxia.yaml schema
     Types(r#gen::types::TypesConfig),
 }
 

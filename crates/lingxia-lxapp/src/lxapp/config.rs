@@ -20,6 +20,7 @@ pub struct LxAppInfo {
 
 /// Plugin definition embedded in `lxapp.json`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub(crate) struct LxPlugin {
     /// Plugin unique identifier - must match the plugin's lxPluginId.
     #[serde(default, rename = "lxPluginId")]
@@ -39,6 +40,7 @@ impl LxPlugin {
 
 /// App config from lxapp.json
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged)]
 pub(crate) enum LxAppLogicEntry {
     Enabled(bool),
@@ -54,6 +56,7 @@ pub struct LxAppPageEntry {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[allow(non_snake_case)]
 pub(crate) struct LxAppConfig {
     /// LingXia App ID
@@ -83,6 +86,8 @@ pub(crate) struct LxAppConfig {
 
     /// List of page paths (relative to app root)
     #[serde(default)]
+    // The build writes `pages` and `renderer`; the schema describes the file an author writes.
+    #[cfg_attr(feature = "schema", schemars(skip))]
     pub(crate) pages: Vec<LxAppPageEntry>,
 
     /// Tab bar configuration
@@ -99,6 +104,7 @@ pub(crate) struct LxAppConfig {
 
     /// How every page of the lxapp renders: `webview` (default) or `gpu`.
     #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(skip))]
     pub(crate) renderer: crate::page::config::PageRenderer,
 
     /// The languages the lxapp's text is written in, the first being its fallback.
@@ -116,6 +122,7 @@ pub(crate) struct LxAppConfig {
 
 /// lxapp.json `update`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub(crate) struct LxAppUpdateConfig {
     /// Whether LingXia asks the user to restart into a ready update when the lxapp registers
@@ -782,5 +789,50 @@ mod tests {
             "pages": [{"name":"home","path":"lxplugin/com.example.pay/index"}]
         }));
         assert!(reserved_page.is_err());
+    }
+}
+
+#[cfg(all(test, feature = "schema"))]
+mod schema {
+    /// The committed schema matches the types; `scripts/schemas.sh` rewrites it.
+    #[test]
+    fn lxapp_json_schema_is_current() {
+        let mut schema = schemars::schema_for!(super::LxAppConfig);
+        schema.insert("title".into(), "lxapp.json".into());
+        // The runtime defaults both so its own errors name them; an author must write them.
+        schema.insert("required".into(), serde_json::json!(["appId", "version"]));
+        // Fields only the build reads, which the runtime's type never sees.
+        let properties = schema
+            .get_mut("properties")
+            .and_then(serde_json::Value::as_object_mut)
+            .unwrap();
+        properties.insert(
+            "entry".into(),
+            serde_json::json!({
+                "description": "The page the lxapp opens first, by name; else the first tab, else `home`.",
+                "type": "string"
+            }),
+        );
+        properties.insert(
+            "framework".into(),
+            serde_json::json!({
+                "description": "How the WebView pages are written. Omitted, the build tells from the pages.",
+                "enum": ["react", "html"]
+            }),
+        );
+        let text = serde_json::to_string_pretty(&schema).unwrap() + "\n";
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages/lingxia-logic/schemas/lxapp.schema.json");
+        if std::env::var_os("LINGXIA_WRITE_SCHEMAS").is_some() {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, text).unwrap();
+            return;
+        }
+        let committed = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            committed == text,
+            "{} is out of date: run scripts/schemas.sh",
+            path.display()
+        );
     }
 }

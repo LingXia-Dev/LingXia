@@ -59,6 +59,7 @@
   },
   "files": [
     "bin",
+    "schemas",
     "index.js",
     "index.d.ts",
     "node.js",

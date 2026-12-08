@@ -14,6 +14,7 @@ use crate::app_config;
 
 /// How this binary is allowed to apply host-app updates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
 pub enum UpdateChannel {
     /// Download the LingXia feed package and install it in place.

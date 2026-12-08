@@ -34,7 +34,7 @@ import across them, since the imported code would ship in the wrong bundle.
   else the first tab, else `home`; with several pages and none of these, the build asks for `entry`. `appName`
   is only a fallback; the app registry's name wins. It declares no network
   hosts or privileges: those are [host grants](../native/permissions.md),
-  unrestricted by default.
+  unrestricted by default. The scaffold's `$schema` line gives editors completion; keep it.
 - `minRuntime` — the lowest host SDK line (major.minor; patch is ignored)
   that may open the package; `lingxia new` writes it and `lingxia upgrade`
   raises it. The CLI builds only for lines from its supported floor up to
