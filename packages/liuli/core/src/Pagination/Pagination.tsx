@@ -6,6 +6,7 @@ import { Select } from '../Select/Select';
 import { Glyph } from '../internal/Glyph';
 import { paginationRecipe as r } from './Pagination.recipe';
 import { dataOf } from '../internal/data';
+import { warnOnce } from '../internal/warn';
 
 export type PaginationBinding =
   | {
@@ -77,6 +78,8 @@ export function Pagination({
   pageSize = 20, pageSizes, onPageSizeChange, pageSizeLabel = liuliText('@liuli.pageSize'), className, 'data-testid': testId, ...attributes
 }: PaginationProps) {
   const page = bind ? bind.value : own;
+  // Pages count from 1, where Carousel and PageControl count from 0: a 0 here is usually an index passed by mistake.
+  if (page < 1) warnOnce(`Pagination "${label}": pages count from 1, and it was given ${page}`);
   const onChange = (next: number) => bind ? bind.set(next) : ownChange?.(next);
   // There is always a first page, even of nothing.
   const pageCount = counted !== undefined ? Math.max(1, Math.floor(counted) || 1) : totalItems === undefined ? undefined : Math.max(1, Math.ceil(totalItems / Math.max(1, pageSize)));

@@ -3752,10 +3752,10 @@
           "description": "The pages, one child each; every page is as wide as the carousel, or `itemWidth`. Key the children of a list that changes, so each page keeps its own state."
         },
         {
-          "name": "pageLabel",
-          "type": "((page: number, count: number) => string)",
+          "name": "itemLabel",
+          "type": "((index: number, count: number) => string)",
           "required": false,
-          "description": "Each dot's accessible name, written by the app: `(page, count) => \\`Photo ${page + 1} of ${count}\\``. Defaults to \"2 of 5\" in the page's language."
+          "description": "Each dot's accessible name, written by the app, from index 0: `(index, count) => \\`Photo ${index + 1} of ${count}\\``. Defaults to \"2 of 5\" in the page's language."
         },
         {
           "name": "dots",
@@ -3858,7 +3858,7 @@
         "contrast": [],
         "notes": [
           "The pages are a list, so a screen reader says \"2 of 4\" on the page it lands on; assistive scrolling steps one page.",
-          "The dots are tabs named by `pageLabel`. They are the way to page without a swipe.",
+          "The dots are tabs named by `itemLabel`. They are the way to page without a swipe.",
           "The buttons are named by `previousLabel` and `nextLabel`; a button with nowhere to go is removed, not dimmed.",
           "It never moves by itself."
         ]
@@ -3867,22 +3867,22 @@
         {
           "name": "Photos",
           "title": "Photos, with the dots over them",
-          "source": "import { Carousel } from '@liulidesign/core/Carousel';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst photos = [\n  [1, 'The bay at sunrise'],\n  [2, 'Fields behind the house'],\n  [3, 'Dusk over the ridge'],\n  [4, 'Morning fog in the valley'],\n] as const;\n\n/** Photos of one place: the dots lie over the pictures. */\nexport function Photos() {\n  return (\n    <Carousel label=\"Photos of the house\" dots=\"over\" pageLabel={(page, count) => `Photo ${page + 1} of ${count}`} data-testid=\"photos\">\n      {photos.map(([n, alt]) => (\n        <view key={alt} className=\"relative w-full aspect-4/3\">\n          <image src={photo(n)} alt={alt} className=\"absolute inset-0 size-full object-cover\" />\n        </view>\n      ))}\n    </Carousel>\n  );\n}"
+          "source": "import { Carousel } from '@liulidesign/core/Carousel';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst photos = [\n  [1, 'The bay at sunrise'],\n  [2, 'Fields behind the house'],\n  [3, 'Dusk over the ridge'],\n  [4, 'Morning fog in the valley'],\n] as const;\n\n/** Photos of one place: the dots lie over the pictures. */\nexport function Photos() {\n  return (\n    <Carousel label=\"Photos of the house\" dots=\"over\" itemLabel={(page, count) => `Photo ${page + 1} of ${count}`} data-testid=\"photos\">\n      {photos.map(([n, alt]) => (\n        <view key={alt} className=\"relative w-full aspect-4/3\">\n          <image src={photo(n)} alt={alt} className=\"absolute inset-0 size-full object-cover\" />\n        </view>\n      ))}\n    </Carousel>\n  );\n}"
         },
         {
           "name": "Welcome",
           "title": "Pages held by the caller, moved by a button too",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { Carousel } from '@liulidesign/core/Carousel';\n\nconst steps = [\n  ['Write anywhere', 'Notes open in a tap and save as you type.'],\n  ['Find it again', 'Search reads every note, list and photo.'],\n  ['Share what you choose', 'Each note is private until you invite someone.'],\n] as const;\n\n/** Pages of content, with the page held by the caller (`value`, `onChange`) so a button can move it. */\nexport function Welcome() {\n  const page = useLocal(0);\n  const isLast = Math.round(page.value) === steps.length - 1;\n  return (\n    <view className=\"gap-3\">\n      <Carousel label=\"Welcome\" value={page.value} onChange={next => page.set(next)} pageLabel={(at, count) => `Step ${at + 1} of ${count}`} data-testid=\"welcome\">\n        {steps.map(([title, body]) => (\n          <view key={title} className=\"gap-1 bg-surface-sunken p-5 min-h-28\">\n            <text className=\"text-callout font-semibold text-text\">{title}</text>\n            <text className=\"text-footnote text-muted\">{body}</text>\n          </view>\n        ))}\n      </Carousel>\n      <Button label={isLast ? 'Get started' : 'Next'} variant=\"primary\" width=\"fill\" onClick={() => { if (!isLast) page.set(Math.round(page.value) + 1); }} data-testid=\"next\" />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { Carousel } from '@liulidesign/core/Carousel';\n\nconst steps = [\n  ['Write anywhere', 'Notes open in a tap and save as you type.'],\n  ['Find it again', 'Search reads every note, list and photo.'],\n  ['Share what you choose', 'Each note is private until you invite someone.'],\n] as const;\n\n/** Pages of content, with the page held by the caller (`value`, `onChange`) so a button can move it. */\nexport function Welcome() {\n  const page = useLocal(0);\n  const isLast = Math.round(page.value) === steps.length - 1;\n  return (\n    <view className=\"gap-3\">\n      <Carousel label=\"Welcome\" value={page.value} onChange={next => page.set(next)} itemLabel={(at, count) => `Step ${at + 1} of ${count}`} data-testid=\"welcome\">\n        {steps.map(([title, body]) => (\n          <view key={title} className=\"gap-1 bg-surface-sunken p-5 min-h-28\">\n            <text className=\"text-callout font-semibold text-text\">{title}</text>\n            <text className=\"text-footnote text-muted\">{body}</text>\n          </view>\n        ))}\n      </Carousel>\n      <Button label={isLast ? 'Get started' : 'Next'} variant=\"primary\" width=\"fill\" onClick={() => { if (!isLast) page.set(Math.round(page.value) + 1); }} data-testid=\"next\" />\n    </view>\n  );\n}"
         },
         {
           "name": "Looping",
           "title": "Buttons over the edges, going round",
-          "source": "import { Carousel } from '@liulidesign/core/Carousel';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst photos = [\n  [1, 'The bay at sunrise'],\n  [2, 'Fields behind the house'],\n  [3, 'Dusk over the ridge'],\n  [4, 'Morning fog in the valley'],\n] as const;\n\n/** With a pointer: round buttons over the edges, and past the last photo comes the first. */\nexport function Looping() {\n  return (\n    <Carousel\n      label=\"Photos of the house\"\n      dots=\"over\"\n      hasButtons\n      hasLoop\n      previousLabel=\"Previous photo\"\n      nextLabel=\"Next photo\"\n      pageLabel={(page, count) => `Photo ${page + 1} of ${count}`}\n      data-testid=\"looping\"\n    >\n      {photos.map(([n, alt]) => (\n        <view key={alt} className=\"relative w-full aspect-4/3\">\n          <image src={photo(n)} alt={alt} className=\"absolute inset-0 size-full object-cover\" />\n        </view>\n      ))}\n    </Carousel>\n  );\n}"
+          "source": "import { Carousel } from '@liulidesign/core/Carousel';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst photos = [\n  [1, 'The bay at sunrise'],\n  [2, 'Fields behind the house'],\n  [3, 'Dusk over the ridge'],\n  [4, 'Morning fog in the valley'],\n] as const;\n\n/** With a pointer: round buttons over the edges, and past the last photo comes the first. */\nexport function Looping() {\n  return (\n    <Carousel\n      label=\"Photos of the house\"\n      dots=\"over\"\n      hasButtons\n      hasLoop\n      previousLabel=\"Previous photo\"\n      nextLabel=\"Next photo\"\n      itemLabel={(page, count) => `Photo ${page + 1} of ${count}`}\n      data-testid=\"looping\"\n    >\n      {photos.map(([n, alt]) => (\n        <view key={alt} className=\"relative w-full aspect-4/3\">\n          <image src={photo(n)} alt={alt} className=\"absolute inset-0 size-full object-cover\" />\n        </view>\n      ))}\n    </Carousel>\n  );\n}"
         },
         {
           "name": "Rail",
           "title": "A rail of cards",
-          "source": "import { Carousel } from '@liulidesign/core/Carousel';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst albums = [\n  [1, 'Coast, November', '48 photos'],\n  [4, 'The valley', '112 photos'],\n  [2, 'Fields', '23 photos'],\n  [3, 'The ridge at dusk', '61 photos'],\n  [1, 'Harbour walk', '17 photos'],\n] as const;\n\n/** A rail of cards, several in view, that stops on each; the buttons move one card. */\nexport function Rail() {\n  return (\n    <Carousel\n      label=\"Albums\"\n      itemWidth={160}\n      dots=\"none\"\n      hasButtons\n      previousLabel=\"Previous albums\"\n      nextLabel=\"More albums\"\n      pageLabel={(page, count) => `Album ${page + 1} of ${count}`}\n      data-testid=\"rail\"\n    >\n      {albums.map(([n, title, count]) => (\n        <view key={title} className=\"gap-2\">\n          <image src={photo(n)} alt=\"\" className=\"w-full aspect-square rounded-control object-cover\" />\n          <view className=\"gap-0.5\">\n            <text className=\"text-footnote font-medium text-text truncate\">{title}</text>\n            <text className=\"text-caption text-muted\">{count}</text>\n          </view>\n        </view>\n      ))}\n    </Carousel>\n  );\n}"
+          "source": "import { Carousel } from '@liulidesign/core/Carousel';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst albums = [\n  [1, 'Coast, November', '48 photos'],\n  [4, 'The valley', '112 photos'],\n  [2, 'Fields', '23 photos'],\n  [3, 'The ridge at dusk', '61 photos'],\n  [1, 'Harbour walk', '17 photos'],\n] as const;\n\n/** A rail of cards, several in view, that stops on each; the buttons move one card. */\nexport function Rail() {\n  return (\n    <Carousel\n      label=\"Albums\"\n      itemWidth={160}\n      dots=\"none\"\n      hasButtons\n      previousLabel=\"Previous albums\"\n      nextLabel=\"More albums\"\n      itemLabel={(page, count) => `Album ${page + 1} of ${count}`}\n      data-testid=\"rail\"\n    >\n      {albums.map(([n, title, count]) => (\n        <view key={title} className=\"gap-2\">\n          <image src={photo(n)} alt=\"\" className=\"w-full aspect-square rounded-control object-cover\" />\n          <view className=\"gap-0.5\">\n            <text className=\"text-footnote font-medium text-text truncate\">{title}</text>\n            <text className=\"text-caption text-muted\">{count}</text>\n          </view>\n        </view>\n      ))}\n    </Carousel>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -12361,10 +12361,10 @@
           "description": "The close button's name: \"Close\". Defaults to \"Close\" in the page's language."
         },
         {
-          "name": "pageLabel",
-          "type": "((page: number, count: number) => string)",
+          "name": "itemLabel",
+          "type": "((index: number, count: number) => string)",
           "required": false,
-          "description": "Where the viewer is, written by the app: `(page, count) => \\`${page + 1} of ${count}\\``. Shown at the top, and each dot's name. Defaults to \"2 of 5\" in the page's language."
+          "description": "Where the viewer is, written by the app, from index 0: `(index, count) => \\`${index + 1} of ${count}\\``. Shown at the top, and each dot's name. Defaults to \"2 of 5\" in the page's language."
         },
         {
           "name": "hasZoom",
@@ -12477,7 +12477,7 @@
         {
           "name": "Single",
           "title": "One picture",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Thumbnail } from '@liulidesign/core/Thumbnail';\nimport { Lightbox } from '@liulidesign/core/Lightbox';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\n\n/** One picture: no count and no dots. */\nexport function Single() {\n  const open = useLocal(false);\n  return (\n    <view className=\"items-start\">\n      <Thumbnail src={photo(5)} alt=\"Dunes at noon\" size=\"lg\" ratio=\"landscape\" onClick={() => open.set(true)} data-testid=\"one-open\" />\n      <Lightbox isOpen={open.value} onOpenChange={next => open.set(next)} label=\"Dunes at noon\" items={[{ src: photo(5), alt: 'Dunes at noon' }]} pageLabel={() => ''} data-testid=\"one\" />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Thumbnail } from '@liulidesign/core/Thumbnail';\nimport { Lightbox } from '@liulidesign/core/Lightbox';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\n\n/** One picture: no count and no dots. */\nexport function Single() {\n  const open = useLocal(false);\n  return (\n    <view className=\"items-start\">\n      <Thumbnail src={photo(5)} alt=\"Dunes at noon\" size=\"lg\" ratio=\"landscape\" onClick={() => open.set(true)} data-testid=\"one-open\" />\n      <Lightbox isOpen={open.value} onOpenChange={next => open.set(next)} label=\"Dunes at noon\" items={[{ src: photo(5), alt: 'Dunes at noon' }]} itemLabel={() => ''} data-testid=\"one\" />\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -17023,16 +17023,16 @@
           "description": "Names the dots for assistive tech: \"Photos\"."
         },
         {
-          "name": "pageCount",
+          "name": "count",
           "type": "number",
           "required": true,
           "description": "How many pages there are. Past ten or so, show a count in words."
         },
         {
-          "name": "pageLabel",
-          "type": "((page: number) => string)",
+          "name": "itemLabel",
+          "type": "((index: number, count: number) => string)",
           "required": false,
-          "description": "Each dot's accessible name, written by the app: `page => \\`Photo ${page + 1}\\``. Defaults to \"Page 2\" in the page's language."
+          "description": "Each dot's accessible name, written by the app, from index 0: `(index, count) => \\`Photo ${index + 1} of ${count}\\``. Defaults to \"2 of 5\" in the page's language."
         },
         {
           "name": "tone",
@@ -17115,7 +17115,7 @@
           }
         ],
         "notes": [
-          "Each dot is a tab named by `pageLabel` and reports whether it is the selected one.",
+          "Each dot is a tab named by `itemLabel` and reports whether it is the selected one.",
           "The current dot is told apart by its width, not only its colour; the other dots are faint on purpose.",
           "A dot is 14 by 26 px to the finger; a press that misses goes to the nearest dot within reach."
         ]
@@ -17124,12 +17124,12 @@
         {
           "name": "Welcome",
           "title": "Under what it pages",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { PageControl } from '@liulidesign/core/PageControl';\n\nconst steps = [\n  ['Write anywhere', 'Notes open in a tap and save as you type.'],\n  ['Find it again', 'Search reads every note, list and photo.'],\n  ['Share what you choose', 'Each note is private until you invite someone.'],\n] as const;\n\n/** Under what it pages: the dots follow the page, and pressing one goes there. */\nexport function Welcome() {\n  const page = useLocal(0);\n  const [title, body] = steps[page.value];\n  return (\n    <view className=\"gap-3\">\n      <view className=\"gap-1 rounded-container bg-surface-sunken p-5\">\n        <text className=\"text-callout font-semibold text-text\">{title}</text>\n        <text className=\"text-footnote text-muted\">{body}</text>\n      </view>\n      <PageControl label=\"Welcome steps\" pageCount={steps.length} bind={page} pageLabel={at => `Step ${at + 1} of ${steps.length}`} data-testid=\"welcome\" />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { PageControl } from '@liulidesign/core/PageControl';\n\nconst steps = [\n  ['Write anywhere', 'Notes open in a tap and save as you type.'],\n  ['Find it again', 'Search reads every note, list and photo.'],\n  ['Share what you choose', 'Each note is private until you invite someone.'],\n] as const;\n\n/** Under what it pages: the dots follow the page, and pressing one goes there. */\nexport function Welcome() {\n  const page = useLocal(0);\n  const [title, body] = steps[page.value];\n  return (\n    <view className=\"gap-3\">\n      <view className=\"gap-1 rounded-container bg-surface-sunken p-5\">\n        <text className=\"text-callout font-semibold text-text\">{title}</text>\n        <text className=\"text-footnote text-muted\">{body}</text>\n      </view>\n      <PageControl label=\"Welcome steps\" count={steps.length} bind={page} itemLabel={(at, count) => `Step ${at + 1} of ${count}`} data-testid=\"welcome\" />\n    </view>\n  );\n}"
         },
         {
           "name": "OnMedia",
           "title": "Over a picture",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { PageControl } from '@liulidesign/core/PageControl';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\n\n/** Over a picture, in the colour that reads on media. */\nexport function OnMedia() {\n  const page = useLocal(1);\n  return (\n    <view className=\"relative h-40 justify-end overflow-hidden rounded-container bg-media pb-1\">\n      <image src={photo(page.value + 1)} alt=\"\" className=\"absolute inset-0 size-full object-cover\" />\n      <PageControl label=\"Photos\" pageCount={5} bind={page} tone=\"on-media\" pageLabel={at => `Photo ${at + 1} of 5`} data-testid=\"photos\" />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { PageControl } from '@liulidesign/core/PageControl';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\n\n/** Over a picture, in the colour that reads on media. */\nexport function OnMedia() {\n  const page = useLocal(1);\n  return (\n    <view className=\"relative h-40 justify-end overflow-hidden rounded-container bg-media pb-1\">\n      <image src={photo(page.value + 1)} alt=\"\" className=\"absolute inset-0 size-full object-cover\" />\n      <PageControl label=\"Photos\" count={5} bind={page} tone=\"on-media\" itemLabel={(at, count) => `Photo ${at + 1} of ${count}`} data-testid=\"photos\" />\n    </view>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -17139,7 +17139,7 @@
       "playground": {
         "props": {
           "label": "Welcome steps",
-          "pageCount": 4,
+          "count": 4,
           "value": 0
         },
         "fixture": true

@@ -28,8 +28,8 @@ export type CarouselProps = CarouselBinding & {
   label: string;
   /** The pages, one child each; every page is as wide as the carousel, or `itemWidth`. Key the children of a list that changes, so each page keeps its own state. */
   children: Child;
-  /** Each dot's accessible name, written by the app: `(page, count) => \`Photo ${page + 1} of ${count}\``. Defaults to "2 of 5" in the page's language. */
-  pageLabel?: (page: number, count: number) => string;
+  /** Each dot's accessible name, written by the app, from index 0: `(index, count) => \`Photo ${index + 1} of ${count}\``. Defaults to "2 of 5" in the page's language. */
+  itemLabel?: (index: number, count: number) => string;
   /** `over` lays the dots on the bottom edge of the pages, for pictures; `none` leaves paging to the swipe and the buttons. @default 'below' */
   dots?: CarouselDots;
   /** Each item's width in points: a rail of cards, several in view, that stops on each. Without it a page fills the carousel. */
@@ -52,7 +52,7 @@ const railGap = 12;
 
 /** A few pages to swipe through, one at a time, with dots that follow; or a rail of cards. */
 export function Carousel({
-  label, children, bind, value, onChange, pageLabel = (page: number, count: number) => liuliText('@liuli.itemOf', { page: page + 1, count }), dots = 'below', itemWidth, hasButtons = false, hasLoop = false, previousLabel = liuliText('@liuli.previousItem'), nextLabel = liuliText('@liuli.nextItem'), className, 'data-testid': testId, ...attributes
+  label, children, bind, value, onChange, itemLabel = (index: number, count: number) => liuliText('@liuli.itemOf', { page: index + 1, count }), dots = 'below', itemWidth, hasButtons = false, hasLoop = false, previousLabel = liuliText('@liuli.previousItem'), nextLabel = liuliText('@liuli.nextItem'), className, 'data-testid': testId, ...attributes
 }: CarouselProps) {
   const local = useLocal(0);
   const cell = bind ?? local;
@@ -107,9 +107,9 @@ export function Carousel({
       {dots !== 'none' && last > 0 && (
         <PageControl
           label={label}
-          pageCount={last + 1}
+          count={last + 1}
           {...dotsFollow}
-          pageLabel={index => pageLabel(index, last + 1)}
+          itemLabel={itemLabel}
           tone={dots === 'over' ? 'on-media' : 'accent'}
           className={dots === 'over' ? r.dots.over : undefined}
           data-testid={testId && `${testId}-dots`}

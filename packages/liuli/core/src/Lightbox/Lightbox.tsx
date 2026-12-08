@@ -49,8 +49,8 @@ export type LightboxProps = LightboxBinding & {
   isAutoPlay?: boolean;
   /** The close button's name: "Close". Defaults to "Close" in the page's language. */
   closeLabel?: string;
-  /** Where the viewer is, written by the app: `(page, count) => \`${page + 1} of ${count}\``. Shown at the top, and each dot's name. Defaults to "2 of 5" in the page's language. */
-  pageLabel?: (page: number, count: number) => string;
+  /** Where the viewer is, written by the app, from index 0: `(index, count) => \`${index + 1} of ${count}\``. Shown at the top, and each dot's name. Defaults to "2 of 5" in the page's language. */
+  itemLabel?: (index: number, count: number) => string;
   /** On a picture, pinch, a double tap or the bar's button enlarges it, up to four times, and a drag moves it around. Swiping between pictures waits until it is shown whole again. @default false */
   hasZoom?: boolean;
   /** The zoom button's name while the picture is whole: "Zoom in". Defaults to "Zoom in" in the page's language. */
@@ -65,7 +65,7 @@ const zoomStep = 2;
 const maxZoom = 4;
 
 /** Pictures and videos one at a time over the whole screen, shown whole. */
-export function Lightbox({ isOpen, onOpenChange, label, items, isAutoPlay = false, bind, value, onChange, closeLabel = liuliText('@liuli.close'), pageLabel = (page: number, count: number) => liuliText('@liuli.pictureOf', { page: page + 1, count }), hasZoom = false, zoomInLabel = liuliText('@liuli.zoomIn'), zoomOutLabel = liuliText('@liuli.zoomOut'), 'data-testid': testId, ...attributes }: LightboxProps) {
+export function Lightbox({ isOpen, onOpenChange, label, items, isAutoPlay = false, bind, value, onChange, closeLabel = liuliText('@liuli.close'), itemLabel = (index: number, count: number) => liuliText('@liuli.pictureOf', { page: index + 1, count }), hasZoom = false, zoomInLabel = liuliText('@liuli.zoomIn'), zoomOutLabel = liuliText('@liuli.zoomOut'), 'data-testid': testId, ...attributes }: LightboxProps) {
   const local = useLocal(0);
   const cell = bind ?? local;
   const current = onChange !== undefined ? value ?? 0 : cell.value;
@@ -101,7 +101,7 @@ export function Lightbox({ isOpen, onOpenChange, label, items, isAutoPlay = fals
       className={r.panel.base}
     >
       <view className={r.bar.base}>
-        <text role="status" className={r.count.base}>{items.length > 1 ? pageLabel(at, items.length) : ''}</text>
+        <text role="status" className={r.count.base}>{items.length > 1 ? itemLabel(at, items.length) : ''}</text>
         <view className={r.actions.base}>
           {canZoom && item !== undefined && (
             <button aria-label={isZoomed ? zoomOutLabel : zoomInLabel} onClick={() => (isZoomed ? zoom.reset() : zoom.zoomBy(zoomStep))} data-testid={testId && `${testId}-zoom`} className={r.close.base}>
@@ -134,7 +134,7 @@ export function Lightbox({ isOpen, onOpenChange, label, items, isAutoPlay = fals
       </scroll>
       {item?.caption !== undefined && <text className={r.caption.base}>{item.caption}</text>}
       {items.length > 1 && !isZoomed && (
-        <PageControl label={label} pageCount={items.length} {...dotsFollow} tone="on-media" pageLabel={index => pageLabel(index, items.length)} data-testid={testId && `${testId}-dots`} />
+        <PageControl label={label} count={items.length} {...dotsFollow} tone="on-media" itemLabel={itemLabel} data-testid={testId && `${testId}-dots`} />
       )}
     </dialog>
   );

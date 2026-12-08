@@ -35,7 +35,7 @@ export const doc: ComponentDoc = {
     contrast: [],
     notes: [
       'The pages are a list, so a screen reader says "2 of 4" on the page it lands on; assistive scrolling steps one page.',
-      'The dots are tabs named by `pageLabel`. They are the way to page without a swipe.',
+      'The dots are tabs named by `itemLabel`. They are the way to page without a swipe.',
       'The buttons are named by `previousLabel` and `nextLabel`; a button with nowhere to go is removed, not dimmed.',
       'It never moves by itself.',
     ],

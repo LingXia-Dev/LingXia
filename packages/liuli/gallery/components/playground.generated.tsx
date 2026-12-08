@@ -1143,7 +1143,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
       }
     ],
     "fixed": [
-      "pageLabel",
+      "itemLabel",
       "children"
     ],
     "binds": {
@@ -3249,7 +3249,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
     ],
     "fixed": [
       "items",
-      "pageLabel"
+      "itemLabel"
     ],
     "binds": {
       "value": "onChange",
@@ -3830,7 +3830,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "component": "PageControl",
     "defaults": {
       "label": "Welcome steps",
-      "pageCount": 4,
+      "count": 4,
       "value": 0
     },
     "controls": [
@@ -3840,7 +3840,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "pageCount",
+        "name": "count",
         "required": true,
         "kind": "number"
       },
@@ -3855,7 +3855,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
       }
     ],
     "fixed": [
-      "pageLabel"
+      "itemLabel"
     ],
     "binds": {
       "value": "onChange"
