@@ -394,6 +394,105 @@ pub enum PageCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Hold the pointer over an element until the next hover (GPU View or WebView)
+    Hover {
+        /// Selector of the element
+        #[arg(value_name = "SELECTOR", required_unless_present = "reference")]
+        selector: Option<String>,
+        /// The element's ref from `page snapshot` (e.g. e12)
+        #[arg(long = "ref", value_name = "REF", conflicts_with_all = ["selector", "index"])]
+        reference: Option<String>,
+        /// The nth matching element
+        #[arg(long)]
+        index: Option<usize>,
+        /// Page name or runtime instance id; defaults to current page
+        #[arg(long)]
+        page: Option<String>,
+        /// LxApp context; defaults to current
+        #[arg(long, default_value = "current")]
+        app: String,
+        /// Print JSON output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Check a checkbox, switch or radio; nothing happens when it is checked already
+    Check {
+        /// Selector of the element
+        #[arg(value_name = "SELECTOR", required_unless_present = "reference")]
+        selector: Option<String>,
+        /// The element's ref from `page snapshot` (e.g. e12)
+        #[arg(long = "ref", value_name = "REF", conflicts_with_all = ["selector", "index"])]
+        reference: Option<String>,
+        /// The nth matching element
+        #[arg(long)]
+        index: Option<usize>,
+        /// Page name or runtime instance id; defaults to current page
+        #[arg(long)]
+        page: Option<String>,
+        /// LxApp context; defaults to current
+        #[arg(long, default_value = "current")]
+        app: String,
+        /// Print JSON output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Uncheck a checkbox or switch; nothing happens when it is unchecked already
+    Uncheck {
+        /// Selector of the element
+        #[arg(value_name = "SELECTOR", required_unless_present = "reference")]
+        selector: Option<String>,
+        /// The element's ref from `page snapshot` (e.g. e12)
+        #[arg(long = "ref", value_name = "REF", conflicts_with_all = ["selector", "index"])]
+        reference: Option<String>,
+        /// The nth matching element
+        #[arg(long)]
+        index: Option<usize>,
+        /// Page name or runtime instance id; defaults to current page
+        #[arg(long)]
+        page: Option<String>,
+        /// LxApp context; defaults to current
+        #[arg(long, default_value = "current")]
+        app: String,
+        /// Print JSON output
+        #[arg(long)]
+        json: bool,
+    },
+    /// Press an element and move it onto another, or by an offset, with real pointer input
+    Drag {
+        /// Selector of the element
+        #[arg(value_name = "SELECTOR", required_unless_present = "reference")]
+        selector: Option<String>,
+        /// The element's ref from `page snapshot` (e.g. e12)
+        #[arg(long = "ref", value_name = "REF", conflicts_with_all = ["selector", "index"])]
+        reference: Option<String>,
+        /// The nth matching element
+        #[arg(long)]
+        index: Option<usize>,
+        /// Page name or runtime instance id; defaults to current page
+        #[arg(long)]
+        page: Option<String>,
+        /// LxApp context; defaults to current
+        #[arg(long, default_value = "current")]
+        app: String,
+        /// Print JSON output
+        #[arg(long)]
+        json: bool,
+        /// Drop onto this ref
+        #[arg(long, value_name = "REF", conflicts_with_all = ["to_css", "by"])]
+        to_ref: Option<String>,
+        /// Drop onto this selector's match
+        #[arg(long, value_name = "SELECTOR", conflicts_with = "by")]
+        to_css: Option<String>,
+        /// The nth match of --to-css
+        #[arg(long, requires = "to_css")]
+        to_index: Option<usize>,
+        /// Move by `dx,dy` CSS pixels instead (a sheet to its next snap point, a slider thumb)
+        #[arg(long, value_parser = parse_offset, allow_hyphen_values = true)]
+        by: Option<[f64; 2]>,
+        /// How long the move takes, in milliseconds
+        #[arg(long)]
+        duration_ms: Option<f64>,
+    },
     /// Type text into an element in the page (GPU View or WebView)
     Type {
         /// Selector of the element; with --ref, leave it out
@@ -990,6 +1089,69 @@ pub fn execute_page(ws_url: &str, options: PageOptions) -> Result<()> {
             )?;
             print_optional_json(data, json)?;
         }
+        PageCommand::Hover {
+            selector,
+            reference,
+            index,
+            page,
+            app,
+            json,
+        } => {
+            let data = client::execute_command(
+                ws_url,
+                methods::lxapp_page::HOVER,
+                Some(json!({
+                    "appid": app, "page": page,
+                    "selector": selector, "ref": reference, "index": index,
+                })),
+            )?;
+            print_optional_json(data, json)?;
+        }
+        PageCommand::Check {
+            selector,
+            reference,
+            index,
+            page,
+            app,
+            json,
+        } => set_checked(ws_url, true, [selector, reference, page], index, app, json)?,
+        PageCommand::Uncheck {
+            selector,
+            reference,
+            index,
+            page,
+            app,
+            json,
+        } => set_checked(ws_url, false, [selector, reference, page], index, app, json)?,
+        PageCommand::Drag {
+            selector,
+            reference,
+            index,
+            page,
+            app,
+            json,
+            to_ref,
+            to_css,
+            to_index,
+            by,
+            duration_ms,
+        } => {
+            if to_ref.is_none() && to_css.is_none() && by.is_none() {
+                return Err(anyhow::anyhow!("drag needs --to-ref, --to-css or --by"));
+            }
+            let to = (to_ref.is_some() || to_css.is_some())
+                .then(|| json!({ "ref": to_ref, "selector": to_css, "index": to_index }));
+            let data = client::execute_command(
+                ws_url,
+                methods::lxapp_page::DRAG,
+                Some(json!({
+                    "appid": app, "page": page,
+                    "selector": selector, "ref": reference, "index": index,
+                    "to": to, "by": by, "duration_ms": duration_ms,
+                })),
+            )?;
+            print_optional_json(data, json)?;
+        }
         PageCommand::Press {
             key,
             selector,
@@ -1200,6 +1362,43 @@ fn print_eval_result(data: &Value, pretty: bool) -> Result<()> {
         return Ok(());
     }
     print_json(value, pretty)
+}
+
+/// `page check` / `page uncheck`; `target` is `[selector, ref, page]`.
+fn set_checked(
+    ws_url: &str,
+    checked: bool,
+    target: [Option<String>; 3],
+    index: Option<usize>,
+    app: String,
+    json: bool,
+) -> Result<()> {
+    let [selector, reference, page] = target;
+    let data = client::execute_command(
+        ws_url,
+        methods::lxapp_page::CHECK,
+        Some(json!({
+            "appid": app, "page": page,
+            "selector": selector, "ref": reference, "index": index,
+            "checked": checked,
+        })),
+    )?;
+    print_optional_json(data, json)
+}
+
+/// `dx,dy` for `page drag --by`.
+fn parse_offset(value: &str) -> Result<[f64; 2], String> {
+    let (dx, dy) = value
+        .split_once(',')
+        .ok_or_else(|| format!("expected dx,dy, got {value}"))?;
+    let number = |text: &str| {
+        text.trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|n| n.is_finite())
+            .ok_or_else(|| format!("expected dx,dy numbers, got {value}"))
+    };
+    Ok([number(dx)?, number(dy)?])
 }
 
 /// `[SELECTOR] TEXT`: with `--ref` the one positional is the text (`fill --ref e3 hello`).
@@ -1449,6 +1648,25 @@ mod tests {
             assert!(text.contains("Usage: lxdev "), "{text}");
             assert!(text.contains("SELECTOR"), "{text}");
         }
+    }
+
+    #[test]
+    fn drag_takes_a_drop_target_or_an_offset() {
+        assert!(matches!(
+            page_command(&["drag", "--ref", "e4", "--to-ref", "e9"]),
+            PageCommand::Drag { reference: Some(r), to_ref: Some(to), .. } if r == "e4" && to == "e9"
+        ));
+        assert!(matches!(
+            page_command(&["drag", "[data-testid=sheet]", "--by", "0,-240"]),
+            PageCommand::Drag { by: Some(by), .. } if by == [0.0, -240.0]
+        ));
+        assert!(parse_page_cli(&["drag", "--ref", "e4", "--to-ref", "e9", "--by", "1,1"]).is_err());
+        assert!(parse_page_cli(&["drag", "--ref", "e4", "--to-index", "1"]).is_err());
+        assert!(matches!(
+            page_command(&["uncheck", "--ref", "e7"]),
+            PageCommand::Uncheck { reference: Some(r), .. } if r == "e7"
+        ));
+        assert!(parse_offset("3,x").is_err());
     }
 
     #[test]

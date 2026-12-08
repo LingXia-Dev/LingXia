@@ -174,6 +174,80 @@ fn handle_lxapp_page_command_impl(
             ))?;
             Ok(Some(page_action_response("click", info)))
         }
+        methods::lxapp_page::HOVER => {
+            let args: SelectorActionArgs = parse_args(handler, args)?;
+            let (selector, index) = args.target.required()?;
+            let (app, info) = page_target(args.appid.as_deref(), args.page.as_deref())?;
+            run_async(auto::page_hover(
+                &app,
+                Some(&info.instance_id),
+                &selector,
+                index,
+            ))?;
+            Ok(Some(page_action_response("hover", info)))
+        }
+        methods::lxapp_page::CHECK => {
+            let args: CheckArgs = parse_args(handler, args)?;
+            let (selector, index) = args.target.required()?;
+            let (app, info) = page_target(args.appid.as_deref(), args.page.as_deref())?;
+            let clicked = run_async(auto::page_set_checked(
+                &app,
+                Some(&info.instance_id),
+                &selector,
+                index,
+                args.checked,
+            ))?;
+            let mut response = page_action_response("check", info);
+            response["checked"] = json!(args.checked);
+            response["changed"] = json!(clicked);
+            Ok(Some(response))
+        }
+        methods::lxapp_page::DRAG => {
+            let args: DragArgs = parse_args(handler, args)?;
+            let (selector, index) = args.target.required()?;
+            let (app, info) = page_target(args.appid.as_deref(), args.page.as_deref())?;
+            let page = Some(info.instance_id.as_str());
+            let from = run_async(drag_point(&app, page, &selector, index, true))?;
+            let to = match (args.to, args.by) {
+                (Some(_), Some(_)) => {
+                    return Err("E_INVALID_ARG: pass `to` or `by`, not both".into());
+                }
+                (Some(to), None) => {
+                    let (selector, index) = to.required()?;
+                    run_async(drag_point(&app, page, &selector, index, false))?
+                }
+                (None, Some([dx, dy])) => [from[0] + dx, from[1] + dy],
+                (None, None) => return Err("E_INVALID_ARG: drag needs `to` or `by`".into()),
+            };
+            // A drag is a pressed pointer: a finger, or the mouse on a desktop (whose default
+            // input, the trackpad, scrolls instead).
+            let input = {
+                use lingxia_platform::traits::gesture::GestureInput;
+                use lingxia_platform::traits::prelude::*;
+                let platform =
+                    lxapp::get_platform().ok_or("platform is not initialized".to_string())?;
+                if platform.gesture_inputs().contains(&GestureInput::Touch) {
+                    GestureInput::Touch
+                } else {
+                    GestureInput::Mouse
+                }
+            };
+            let gesture: crate::devtool::AppGestureArgs = serde_json::from_value(json!({
+                "appid": info.appid,
+                "page": info.instance_id,
+                "input": input,
+                "shape": {
+                    "kind": "line", "from": from, "to": to,
+                    "duration_ms": args.duration_ms.unwrap_or(400.0), "hold_ms": 100.0,
+                },
+            }))
+            .map_err(|err| err.to_string())?;
+            run_async(crate::devtool::perform_app_gesture(gesture))?;
+            let mut response = page_action_response("drag", info);
+            response["from"] = json!(from);
+            response["to"] = json!(to);
+            Ok(Some(response))
+        }
         methods::lxapp_page::TYPE => {
             let args: TextActionArgs = parse_args(handler, args)?;
             let (selector, index) = args.target.required()?;
@@ -368,6 +442,44 @@ fn page_list_response(pages: Vec<crate::devtool::LxAppDevPageInfo>) -> Value {
     })
 }
 
+/// The app and page an action addresses.
+fn page_target(
+    appid: Option<&str>,
+    page: Option<&str>,
+) -> Result<(Arc<lxapp::LxApp>, crate::devtool::LxAppDevPageInfo), String> {
+    let info = crate::devtool::lxapp_dev_page_info(appid, page)?;
+    let app = auto::resolve_lxapp(&info.appid)?;
+    Ok((app, info))
+}
+
+/// The centre of a drag's element in page CSS pixels. The pressed element must be one a
+/// finger can reach; the drop target need only be on screen.
+async fn drag_point(
+    app: &Arc<lxapp::LxApp>,
+    page: Option<&str>,
+    selector: &str,
+    index: Option<usize>,
+    pressed: bool,
+) -> Result<[f64; 2], String> {
+    let found = auto::page_query(app, page, selector, index, false, Some(0)).await?;
+    if found["exists"] == false {
+        return Err(format!("E_NOT_FOUND: no element matches {selector}"));
+    }
+    if found["visible"] == false || found["inViewport"] == false {
+        return Err(format!(
+            "E_NOT_VISIBLE: {selector} is not on screen; scroll it into view first"
+        ));
+    }
+    if pressed && found["enabled"] == false {
+        return Err(format!("E_DISABLED: {selector} is disabled"));
+    }
+    let rect = &found["rect"];
+    match (rect["centerX"].as_f64(), rect["centerY"].as_f64()) {
+        (Some(x), Some(y)) => Ok([x, y]),
+        _ => Err(format!("E_NOT_VISIBLE: {selector} has no box")),
+    }
+}
+
 /// `--feedback`: the app whose window feedback layer is meant; no page name reaches it.
 fn feedback_app(appid: Option<&str>, page: Option<&str>) -> Result<Arc<lxapp::LxApp>, String> {
     if page.is_some() {
@@ -553,6 +665,35 @@ struct SelectorActionArgs {
     target: TargetArgs,
     #[serde(default)]
     feedback: bool,
+}
+
+#[derive(Deserialize)]
+struct CheckArgs {
+    #[serde(default)]
+    appid: Option<String>,
+    #[serde(default)]
+    page: Option<String>,
+    #[serde(flatten)]
+    target: TargetArgs,
+    checked: bool,
+}
+
+#[derive(Deserialize)]
+struct DragArgs {
+    #[serde(default)]
+    appid: Option<String>,
+    #[serde(default)]
+    page: Option<String>,
+    #[serde(flatten)]
+    target: TargetArgs,
+    /// The element to drop on.
+    #[serde(default)]
+    to: Option<TargetArgs>,
+    /// Or an offset `[dx, dy]` from where it is pressed.
+    #[serde(default)]
+    by: Option<[f64; 2]>,
+    #[serde(default)]
+    duration_ms: Option<f64>,
 }
 
 #[derive(Deserialize)]

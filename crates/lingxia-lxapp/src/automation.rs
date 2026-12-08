@@ -764,6 +764,68 @@ pub async fn page_click_with(
     result
 }
 
+/// Hover the match as a resting pointer would; it stays hovered until the next hover.
+pub async fn page_hover(
+    app: &Arc<LxApp>,
+    page_name: Option<&str>,
+    selector: &str,
+    index: Option<usize>,
+) -> Result<(), String> {
+    if let Some(page) = gpu::backend(app, page_name)? {
+        return page.pin_state(selector, index, true).await.map(|_| ());
+    }
+    Err("E_UNSUPPORTED: hover on a WebView page".into())
+}
+
+/// A query payload's checked state; `None` where the element has none.
+fn checked_state(found: &Value) -> Option<bool> {
+    match &found["checked"] {
+        Value::Bool(checked) => Some(*checked),
+        Value::String(text) if text == "true" => Some(true),
+        Value::String(text) if text == "false" => Some(false),
+        _ => None,
+    }
+}
+
+/// Click the match unless it is already `checked` (or unchecked), then wait for the frame that
+/// shows the new state. Answers whether it clicked.
+pub async fn page_set_checked(
+    app: &Arc<LxApp>,
+    page_name: Option<&str>,
+    selector: &str,
+    index: Option<usize>,
+    checked: bool,
+) -> Result<bool, String> {
+    let found = page_query(app, page_name, selector, index, false, Some(0)).await?;
+    if found["exists"] == false {
+        return Err(format!("E_NOT_FOUND: no element matches {selector}"));
+    }
+    let current = checked_state(&found).ok_or_else(|| {
+        format!("E_NOT_CHECKABLE: {selector} has no checked state (checkbox, switch, radio)")
+    })?;
+    if current == checked {
+        return Ok(false);
+    }
+    if found["enabled"] == false {
+        return Err(format!("E_DISABLED: {selector} is disabled"));
+    }
+    page_click(app, page_name, selector, index).await?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(2);
+    loop {
+        let now = page_query(app, page_name, selector, index, false, Some(0)).await?;
+        if checked_state(&now) == Some(checked) {
+            return Ok(true);
+        }
+        if std::time::Instant::now() >= deadline {
+            let state = if current { "checked" } else { "unchecked" };
+            return Err(format!(
+                "E_CHECK_FAILED: {selector} stayed {state} after the click"
+            ));
+        }
+        tokio::time::sleep(ACTION_POLL).await;
+    }
+}
+
 /// Type text into the matching editable node without clearing it.
 #[cfg_attr(not(feature = "webview"), allow(unused_variables))]
 pub async fn page_type(

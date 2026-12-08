@@ -439,6 +439,13 @@ pub mod methods {
         pub const EVAL: &str = "lxapp.page.eval";
         pub const QUERY: &str = "lxapp.page.query";
         pub const CLICK: &str = "lxapp.page.click";
+        /// Hold the element hovered as a resting pointer would. Args: a target.
+        pub const HOVER: &str = "lxapp.page.hover";
+        /// Press the element and move it onto `to` (a target) or `by` `[dx, dy]`, then release,
+        /// through real pointer input.
+        pub const DRAG: &str = "lxapp.page.drag";
+        /// Set a checkbox, switch or radio to `checked`, clicking only when it differs.
+        pub const CHECK: &str = "lxapp.page.check";
         pub const TYPE: &str = "lxapp.page.type";
         pub const FILL: &str = "lxapp.page.fill";
         pub const SELECT_OPTION: &str = "lxapp.page.select_option";
