@@ -12,30 +12,29 @@ Two primitives, spelled as HTML spells them. A sheet and a menu are not primitiv
   className="m-auto rounded-2xl bg-surface-overlay p-4 backdrop:bg-scrim transition duration-200 starting:opacity-0 exit:opacity-0">…</dialog>
 
 <button popoverTarget="more" aria-label="More">⋯</button>
-<view id="more" popover role="menu" className="position-area-bottom-span-end mt-1 rounded-xl bg-surface-overlay">
+<popover id="more" role="menu" className="mt-1 rounded-xl bg-surface-overlay">
   <button role="menuitem" onClick={rename}>Rename</button>
-</view>
+</popover>
 ```
 
 | Web | Here |
 | --- | --- |
 | `<dialog open>`, `close` event, `closedby="any\|closerequest\|none"`, `::backdrop` | `<dialog bind\|open onOpenChange onCloseRequest closedBy>`, `backdrop:` (paint only); `close` is `onOpenChange(false)`, `cancel` is `onCloseRequest`. Default `closerequest`, as a modal's is |
-| `popover` (`auto`, `manual`), `popovertarget`, `toggle` | `popover`, `popoverTarget`, `onOpenChange(open)`; `auto` behaves as `closedby="any"`, `manual` as `none` (no `closedby` on popovers, as in HTML); `id` is new, page-unique (`VIEW_ID`), read only by `popoverTarget` and `aria-actions` |
-| `position-area`, `position-try-fallbacks`, `anchor-name` | `positionArea` (`top`/`bottom`, optionally `span-inline-start\|end`; style or `[position-area:…]`); flips and stays on screen always, 4 px from the anchor; the opening invoker carries the anchor name |
+| `popover` (`auto`, `manual`, `hint`), `popovertarget`, `toggle` | `<popover mode>`, `popoverTarget`, `onOpenChange(open)`; `auto` behaves as `closedby="any"`, `manual` as `none` unless it takes `closedBy="closerequest"`; `id` is page-unique (`VIEW_ID`), read by `popoverTarget`, `anchor`, `interestFor` and `aria-actions` |
+| `position-area`, `position-try-fallbacks`, `anchor-name` | `positionArea` (`top`/`bottom`, optionally `span-inline-start\|end`; style or `[position-area:…]`); flips and stays on screen always, 4 px from the anchor or its own margin on that side; the opening invoker carries the anchor name |
 | `showPopover()` | `bind`, or `open` + `onOpenChange`: controlled as a dialog's is, its invokers' with neither |
 
 **Departures, all deliberate:**
-- `<dialog>` is always modal. HTML's non-modal form needs an imperative `showModal()` to tell them apart; a non-modal floating box is a `popover`. `popover` on `<dialog>` is `VIEW_PROP`.
+- `<dialog>` is always modal. HTML's non-modal form needs an imperative `showModal()` to tell them apart; a non-modal floating box is a `<popover>`.
 - A tap outside a `popover="auto"` closes it and is swallowed, on every platform: a mouse click on macOS too, so no button fires under a closing menu. The web lets it through. The picker already behaves this way.
 - A `role="menuitem"` closes its popover after `onClick`. The web has no shipped menu element; this is what the ARIA menu pattern prescribes, and otherwise every item repeats a close.
 - `onOpenChange` takes a boolean, not the `toggle` event's `newState: "open"|"closed"`.
-- `role="dialog"` leaves the author's role list (`VIEW_PROP` names `<dialog>`). `role="menu"` and `menuitem` are added.
+- `role="dialog"` goes on a `<popover>` (with `aria-modal` for a modal one); a `<dialog>` has it already. `role="menu"` and `menuitem` are added.
 
 **Departures made while building it:** placement is the `positionArea` style (or `[position-area:…]`), not new
-utilities; the popover sits a fixed 4 px from its anchor rather than taking the author's margin; `closedby` is
-dialog-only, as in HTML; the opening invoker carries a CSS anchor name the popover sits against.
+utilities; a manual popover takes `closedBy="closerequest"` to hear Escape and back; the opening invoker carries a CSS anchor name the popover sits against.
 
-**Top layer.** An open dialog or popover lays out against the page's whole box, as an `absolute` child of `<page>` does (under the bars; `<page>`'s safe-area padding is not applied, so a sheet's background reaches the screen edge and the scrim covers everything), and paints above all page content in open order, ignoring ancestor clips and transforms. Its bottom edge rises with the keyboard, so a sheet holding an editor stays in view. On phones an open dialog also covers the host's navigation and tab bars (the page view spans the screen, the bars are chrome insets, and it rises above them while a dialog is open). On desktop the window's sidebar and title bar are not page chrome: a dialog covers the page's own box, as native macOS sheets leave the toolbar alone. This is native, not a JS hoist: `layout_parents` already sends `fixed` to the root; a top-layer flag does the same and `RetainedScene` appends those nodes to paint order. The tree stays intact, so identity, inherited typography and `<List>` rows work. A popover whose row is evicted, or whose anchor is gone, closes (`onOpenChange(false)`). Closed content does not exist, as in `<Details>`: `useLocal` inside it resets unless named above it.
+**Top layer.** An open dialog or popover lays out against the page's whole box, as an `absolute` child of `<page>` does (under the bars; `<page>`'s safe-area padding is not applied, so a sheet's background reaches the screen edge and the scrim covers everything), and paints above all page content in open order, ignoring ancestor clips and transforms. Its bottom edge rises with the keyboard, so a sheet holding an editor stays in view. On phones an open dialog also covers the host's navigation and tab bars (the page view spans the screen, the bars are chrome insets, and it rises above them while a dialog is open). On desktop the window's sidebar and title bar are not page chrome: a dialog covers the page's own box, as native macOS sheets leave the toolbar alone. This is native, not a JS hoist: `layout_parents` already sends `fixed` to the root; a top-layer flag does the same and `RetainedScene` appends those nodes to paint order. The tree stays intact, so identity, inherited typography and `<List>` rows work. A popover whose row is evicted, or whose anchor is gone, closes (`onOpenChange(false)`). Closed content does not exist: `useLocal` inside it resets unless declared above it.
 
 **Anchoring.** The invoker that opened a popover anchors it through the existing `anchorTo`; `scene/anchor.rs` gains `positionArea` and RTL and follows scrolling without a render. A popover opened with no invoker is placed by its classes, centred by default.
 
@@ -49,25 +48,25 @@ dialog-only, as in HTML; the opening invoker carries a CSS anchor name the popov
 
 Three cases, and scroll already is one of them.
 
-**Pager = scroll.** `<scroll bind={index} className="snap-x snap-always">`. CSS's `scroll-snap-stop: always` (`snap-always`) stops a fling skipping a child. `bind` on a snapping scroll is the settled child index, two-way: setting it springs there. That also answers "no scroll-to" for snapping regions only. `onScrollSnapChange` is not added; `bind` covers it.
+**Pager = scroll.** `<scroll snapBind={index} className="snap-x snap-always">`. CSS's `scroll-snap-stop: always` (`snap-always`) stops a fling skipping a child. `snapBind` on a snapping scroll is the settled child index, two-way: setting it springs there (`snapIndex` with `onSnapChange` controls it instead). That also answers "no scroll-to" for snapping regions only.
 
 **Everything else = one binding on one element.** Framer Motion's names, since the web has none (`draggable` is HTML drag-and-drop, a different thing):
 
 ```tsx
 // Sheet: placed by margin, as a web dialog is. No <sheet>.
 <dialog open={open.value} onOpenChange={close} closedBy="any" aria-label="Filters"
-  drag="y" dragSnapPoints={['0%', '50%', '100%']} bind={detent}
+  drag="y" dragSnapPoints={['0%', '50%', '100%']} snapBind={detent}
   className="mt-auto w-full h-[90dvh] rounded-t-2xl bg-surface-overlay backdrop:bg-scrim
              transition-transform duration-300 ease-spring starting:translate-y-full exit:translate-y-full">…</dialog>
 
 // Swipe row: actions sit behind; a full swipe is one more point.
 <view className="grid *:col-start-1 *:row-start-1">
   <view className="flex-row absolute inset-0 justify-end"><button id={`del-${r.id}`} onClick={remove}>Delete</button></view>
-  <button drag="x" dragSnapPoints={[0, -88, '-100%']} bind={swipe} aria-actions={`del-${r.id}`} onClick={open}>…</button>
+  <button drag="x" dragSnapPoints={[0, -88, '-100%']} snapBind={swipe} aria-actions={`del-${r.id}`} onClick={open}>…</button>
 </view>
 ```
 
-- `drag`: `'x'` or `'y'`. No free 2D drag, no reordering in this step.
+- `drag`: `'x'` or `'y'`. No free 2D drag; reordering children is `onReorder`, not `drag`.
 - `dragSnapPoints`: up to 8 offsets from the laid-out box, px or % of its own size. They are also the constraints; there is no `dragConstraints`. `x` offsets are inline-direction and mirror in RTL, like `start`/`end`.
 - Past the ends the element rubber-bands. `overscroll-none` makes it stop hard. There is no `dragElastic`.
 - Release timing is the element's transition timing (`transition-transform duration-* ease-spring*`; default 300 ms, bounce 0). There is no `dragTransition`.
@@ -78,11 +77,11 @@ Three cases, and scroll already is one of them.
 | --- | --- |
 | drag claimed (past slop, axis locked) | `onDragStart()`, e.g. to close another open row |
 | released | `onDragEnd({ index, velocity })`: the point it is heading for, px/s |
-| settled | `bind` takes the index. A full swipe is this, or `onDragEnd` for an earlier start |
+| settled | `snapBind` takes the index (`onSnapChange` hears it). A full swipe is this, or `onDragEnd` for an earlier start |
 | dragged off | a `<dialog>` settling at an offset that hides it wholly is a close request (`reason: "drag"`). By then it is off screen, so `exit:` has nothing left to play |
-| page changed | a snapping scroll's `bind` |
+| page changed | a snapping scroll's `snapBind` |
 
-A `bind` value from JS during a gesture waits for release: the finger wins, as scroll offsets' revisions do.
+A `snapBind` value from JS during a gesture waits for release: the finger wins, as scroll offsets' revisions do.
 
 **Where it runs.** A `DragModel` beside `ScrollModel` on the input path: `ViewHost::pointer` moves the offset and returns `Effect::Redraw`, and composition applies it with the same translation sticky and anchor use (`RetainedScene`). No layout, no JS. Hit testing, semantics bounds and IME rects use composed bounds, so they follow. A release projects `offset + velocity × 0.15 s` to the nearest point; past `min_fling` it goes at least one point in that direction.
 
@@ -135,7 +134,7 @@ Increment and decrement are the `scroll-forward`/`scroll-backward` pair sliders 
 
 ## Wire, budgets, verification
 
-**Schema, append-only, with a contract feature:** elements `dialog`; props `id`, `open`, `closedby`, `popover`, `popoverTarget`, `drag`, `dragSnapPoints`, `aria-actions`; styles `positionArea`, `snapStop`, the `backdrop` state style, a spring form of `Ease`; `bind` on `<scroll>` and on `drag` elements. Handlers stay JS-side.
+**Schema, append-only, with a contract feature:** elements `dialog`; props `id`, `open`, `closedby`, `popover`, `popoverTarget`, `drag`, `dragSnapPoints`, `aria-actions`; styles `positionArea`, `snapStop`, the `backdrop` state style, a spring form of `Ease`; `snapBind` on `<scroll>` and on `drag` elements. Handlers stay JS-side.
 
 **Limits (schema, `VIEW_BUDGET` past them):** 16 open top-layer nodes, 8 snap points, 256 `drag` nodes laid out per page. A 17th open is refused with `VIEW_BUDGET` and stays closed; it never opened, so no `onOpenChange(false)` fires. `FrameMetrics` gains `drags` and `springs`.
 
@@ -153,8 +152,8 @@ Increment and decrement are the `scroll-forward`/`scroll-backward` pair sliders 
 
 1. Top layer, `<dialog>`, `popover`, menu, a static sheet (`mt-auto`, `starting:`/`exit:` translate); translate of live subtrees, so that sheet holds a scroll without jumping; internals migrated. iOS check.
 2. Spring solver; scroll snap on it.
-3. `DragModel` and arbitration, then sheet detents, then swipe rows with `aria-actions`, then `bind` and `snap-always` pagers. iOS check after each of the first and last.
+3. `DragModel` and arbitration, then sheet detents, then swipe rows with `aria-actions`, then `snapBind` and `snap-always` pagers. iOS check after each of the first and last.
 
 ## Not in this step
 
-Free 2D drag and reordering, pinch and rotate, a pointer-handler API, shared-element transitions, values driven by drag other than the backdrop's opacity (a dialog's scrim fades with how much of the dialog is on screen), `anchor-size()`, `popover="hint"`, components (`<Sheet>`, `<Menu>`).
+Free 2D drag, rotate, shared-element transitions, values driven by drag other than the backdrop's opacity (a dialog's scrim fades with how much of the dialog is on screen), `anchor-size()`, components (`<Sheet>`, `<Menu>`). Reordering (`onReorder`), pinch (`onPinch`), pointer input (`onPointer`) and hints (`<popover mode="hint">`) are in the [interaction guide](../guide/interaction.md).
