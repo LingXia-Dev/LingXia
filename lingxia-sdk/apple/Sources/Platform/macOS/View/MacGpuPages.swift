@@ -665,6 +665,8 @@ final class GpuPageView: NSView {
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    /// The page takes every press; a drag on it never moves a window that moves by its background (the Runner's).
+    override var mouseDownCanMoveWindow: Bool { false }
     override func mouseDown(with event: NSEvent) {
         if gpuPageInputBlocked(token) { return super.mouseDown(with: event) }
         send(0, event)
