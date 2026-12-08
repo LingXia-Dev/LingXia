@@ -39,15 +39,11 @@ export type PopoverOnPress = PopoverAnchoring & {
   hasCloseButton?: boolean;
   /**
    * Where focus lands on opening, when the control the panel is for is not its first: a `useElement()`
-   * handle on a slider under a heading's button. Without it the first control takes focus.
+   * handle on a slider under a heading's button. Without it the first control takes focus. `false` leaves focus
+   * where it was, for a panel that follows typing or a pointer elsewhere, such as suggestions under a field;
+   * Tab then reaches the panel after the page's own controls. A modal panel always takes focus.
    */
-  initialFocus?: ElementHandle;
-  /**
-   * Moves focus into the panel as it opens. Turn it off for a panel that follows typing or a pointer
-   * elsewhere, such as suggestions under a field. Off, Tab reaches the panel after the page's own controls,
-   * and `initialFocus` goes unused. A modal panel always takes focus. @default true
-   */
-  hasAutoFocus?: boolean;
+  initialFocus?: ElementHandle | false;
   /** Keeps focus and assistive tech inside the panel until it closes, for a short task that must be finished or left: a form to fill in. A tap outside still closes it. @default false */
   isModal?: boolean;
   isDisabled?: never;
@@ -64,7 +60,6 @@ export type PopoverOnInterest = {
   /** Runs when the panel opens or closes: a press, a tap outside, Escape, or interest coming and going. */
   onOpenChange?: (isOpen: boolean) => void;
   hasCloseButton?: never;
-  hasAutoFocus?: never;
   initialFocus?: never;
   isModal?: never;
   /** With `openOn="interest"`, leaves the trigger as it is, with no panel. @default false */
@@ -126,7 +121,6 @@ export function Popover({
   onOpenChange,
   hasCloseButton = false,
   isModal = false,
-  hasAutoFocus = true,
   initialFocus,
   isDisabled = false,
   openDelay,
@@ -150,9 +144,9 @@ export function Popover({
           role="dialog"
           aria-label={label ?? title}
           aria-modal={isModal || undefined}
-          autoFocus={hasAutoFocus || isModal ? undefined : false}
+          autoFocus={initialFocus !== false || isModal ? undefined : false}
           open={isOpen}
-          onOpenChange={next => { if (next && (hasAutoFocus || isModal)) initialFocus?.focus(); onOpenChange?.(next); }}
+          onOpenChange={next => { if (next && initialFocus) initialFocus.focus(); onOpenChange?.(next); }}
           anchor={anchor}
           data-testid={testId && `${testId}-panel`}
           // With no trigger the panel is all there is to mark.

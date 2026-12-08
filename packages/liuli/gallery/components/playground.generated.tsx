@@ -3983,11 +3983,6 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "boolean"
       },
       {
-        "name": "hasAutoFocus",
-        "required": false,
-        "kind": "boolean"
-      },
-      {
         "name": "isModal",
         "required": false,
         "kind": "boolean"

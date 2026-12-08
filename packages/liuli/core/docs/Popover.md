@@ -267,8 +267,7 @@ export function Term() {
 | `onOpenChange` | `((isOpen: boolean) => void) \| ((isOpen: boolean) => void) \| ((isOpen: boolean) => void)` |  | Runs when the panel opens or closes: a press, a tap outside, Escape, or interest coming and going. Runs when a tap outside, Escape or back closes it; set `isOpen` from it, or the panel cannot be closed. |
 | `openOn` | `"interest" \| "press"` | `'press'` | What opens it: `press`, a panel people work in; `interest`, a preview shown while a pointer rests on the trigger or focus is on it, and on a tap where there is no pointer. It goes away by itself, so it holds nothing to reach. |
 | `hasCloseButton` | `boolean` | `false` | A close button at the top end, beside the title: for a panel people work in, where a tap outside is not an obvious way out. |
-| `initialFocus` | `ElementHandle` |  | Where focus lands on opening, when the control the panel is for is not its first: a `useElement()` handle on a slider under a heading's button. Without it the first control takes focus. |
-| `hasAutoFocus` | `boolean` | `true` | Moves focus into the panel as it opens. Turn it off for a panel that follows typing or a pointer elsewhere, such as suggestions under a field. Off, Tab reaches the panel after the page's own controls, and `initialFocus` goes unused. A modal panel always takes focus. |
+| `initialFocus` | `false \| ElementHandle` |  | Where focus lands on opening, when the control the panel is for is not its first: a `useElement()` handle on a slider under a heading's button. Without it the first control takes focus. `false` leaves focus where it was, for a panel that follows typing or a pointer elsewhere, such as suggestions under a field; Tab then reaches the panel after the page's own controls. A modal panel always takes focus. |
 | `isModal` | `boolean` | `false` | Keeps focus and assistive tech inside the panel until it closes, for a short task that must be finished or left: a form to fill in. A tap outside still closes it. |
 | `isDisabled` | `boolean` | `false` | With `openOn="interest"`, leaves the trigger as it is, with no panel. |
 | `openDelay` | `number` |  | Milliseconds interest must rest before the hint opens; 500 unless set. |
@@ -282,7 +281,7 @@ export function Term() {
 | `data-testid` | `string` |  | On the trigger (the wrapper, or a Button or Link child without a test id of its own), and on the panel as `<testid>-panel`. |
 
 - `children` | `anchor`: props from one side only.
-- `hasCloseButton` + `initialFocus` + `hasAutoFocus` + `isModal` | `isDisabled` + `openDelay` + `closeDelay`: props from one side only.
+- `hasCloseButton` + `initialFocus` + `isModal` | `isDisabled` + `openDelay` + `closeDelay`: props from one side only.
 
 ## Anatomy
 

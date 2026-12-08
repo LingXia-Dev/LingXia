@@ -17689,16 +17689,9 @@
         },
         {
           "name": "initialFocus",
-          "type": "ElementHandle",
+          "type": "false | ElementHandle",
           "required": false,
-          "description": "Where focus lands on opening, when the control the panel is for is not its first: a `useElement()` handle on a slider under a heading's button. Without it the first control takes focus."
-        },
-        {
-          "name": "hasAutoFocus",
-          "type": "boolean",
-          "required": false,
-          "description": "Moves focus into the panel as it opens. Turn it off for a panel that follows typing or a pointer elsewhere, such as suggestions under a field. Off, Tab reaches the panel after the page's own controls, and `initialFocus` goes unused. A modal panel always takes focus.",
-          "default": "true"
+          "description": "Where focus lands on opening, when the control the panel is for is not its first: a `useElement()` handle on a slider under a heading's button. Without it the first control takes focus. `false` leaves focus where it was, for a panel that follows typing or a pointer elsewhere, such as suggestions under a field; Tab then reaches the panel after the page's own controls. A modal panel always takes focus."
         },
         {
           "name": "isModal",
@@ -17796,7 +17789,6 @@
           [
             "hasCloseButton",
             "initialFocus",
-            "hasAutoFocus",
             "isModal"
           ],
           [

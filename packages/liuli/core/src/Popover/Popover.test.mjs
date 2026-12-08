@@ -179,16 +179,16 @@ test('openOn="interest": openDelay and closeDelay reach the hint panel; unset, t
   assert.equal(screen.getByTestId('plain').props.interestDelay, undefined);
 });
 
-test('hasAutoFocus={false}: the panel opens leaving focus where it was; a modal panel takes it anyway', async () => {
+test('initialFocus={false}: the panel opens leaving focus where it was; a modal panel takes it anyway', async () => {
   const screen = await renderPage(`
     import { Popover } from '@liulidesign/core/Popover';
     import { Button } from '@liulidesign/core/Button';
     export function render() {
       return (
         <page>
-          <Popover title="Suggestions" content={<Button label="Use" />} hasAutoFocus={false} data-testid="quiet"><Button label="Suggest" /></Popover>
+          <Popover title="Suggestions" content={<Button label="Use" />} initialFocus={false} data-testid="quiet"><Button label="Suggest" /></Popover>
           <Popover title="Options" content={<Button label="Apply" />} data-testid="plain"><Button label="Options" /></Popover>
-          <Popover title="Rename" content={<Button label="Save" />} hasAutoFocus={false} isModal data-testid="modal"><Button label="Rename" /></Popover>
+          <Popover title="Rename" content={<Button label="Save" />} initialFocus={false} isModal data-testid="modal"><Button label="Rename" /></Popover>
         </page>
       );
     }
