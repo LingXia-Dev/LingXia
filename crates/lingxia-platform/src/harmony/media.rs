@@ -1,11 +1,11 @@
 use super::app::Platform;
 use crate::traits::media_interaction::{
-    CameraFacing, MediaInteraction, MediaKind, MediaObjectFit, MediaSource, PickMediaMode,
+    CameraFacing, MediaKind, MediaObjectFit, MediaPicker, MediaSource, PickMediaMode,
     PickMediaRequest, PreviewMediaRequest, SaveMediaRequest, ScanCodeRequest, ScanType,
 };
 use crate::traits::media_runtime::{
     CompressImageRequest, CompressVideoRequest, ExtractVideoThumbnailRequest, ImageInfo,
-    MediaRuntime, VideoInfo, VideoThumbnail,
+    MediaTools, VideoInfo, VideoThumbnail,
 };
 use lingxia_error::Error;
 use serde::Serialize;
@@ -50,7 +50,7 @@ struct ScanCodePayload {
     callback_id: String,
 }
 
-impl MediaInteraction for Platform {
+impl MediaPicker for Platform {
     fn preview_media(&self, request: PreviewMediaRequest) -> Result<(), Error> {
         if request.items.is_empty() {
             return Err(Error::internal(
@@ -103,82 +103,98 @@ impl MediaInteraction for Platform {
             .map_err(|e| Error::internal(format!("Failed to cancel preview media: {}", e)))
     }
 
-    async fn pick_media(&self, request: PickMediaRequest) -> Result<String, Error> {
-        if request.max_count == 0 {
-            return Err(Error::internal(
-                "pickMedia requires max_count to be greater than 0".to_string(),
-            ));
-        }
+    async fn pick_media(
+        &self,
+        request: PickMediaRequest,
+    ) -> Result<crate::traits::UserChoice<Vec<crate::traits::media_interaction::PickedMedia>>, Error>
+    {
+        let native: Result<String, Error> = async {
+            if request.max_count == 0 {
+                return Err(Error::internal(
+                    "pickMedia requires max_count to be greater than 0".to_string(),
+                ));
+            }
 
-        #[cfg(feature = "dev")]
-        if let Some(result) = crate::system_answer::try_pick_media(&request) {
-            return result;
-        }
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_pick_media(&request) {
+                return result;
+            }
 
-        crate::rt::native_call(|callback_id| {
-            let mode_str = match request.mode {
-                PickMediaMode::Images => "images",
-                PickMediaMode::Videos => "videos",
-                PickMediaMode::Mix => "mix",
-            };
+            crate::rt::native_call(|callback_id| {
+                let mode_str = match request.mode {
+                    PickMediaMode::Images => "images",
+                    PickMediaMode::Videos => "videos",
+                    PickMediaMode::Mix => "mix",
+                };
 
-            let allow_album = request
-                .source_types
-                .iter()
-                .any(|source| matches!(source, MediaSource::Album));
-
-            let payload = PickMediaPayload {
-                callback_id: callback_id.to_string(),
-                max_count: request.max_count,
-                mode: mode_str.to_string(),
-                allow_album,
-                allow_camera: request
+                let allow_album = request
                     .source_types
                     .iter()
-                    .any(|source| matches!(source, MediaSource::Camera)),
-                max_duration_seconds: request.max_duration_seconds,
-                camera_facing: request.camera_facing.as_ref().map(|f| match f {
-                    CameraFacing::Front => "front".to_string(),
-                    CameraFacing::Back => "back".to_string(),
-                }),
-            };
+                    .any(|source| matches!(source, MediaSource::Album));
 
-            let payload_json = serde_json::to_string(&payload).map_err(|e| {
-                Error::internal(format!("Failed to serialize pickMedia payload: {}", e))
-            })?;
+                let payload = PickMediaPayload {
+                    callback_id: callback_id.to_string(),
+                    max_count: request.max_count,
+                    mode: mode_str.to_string(),
+                    allow_album,
+                    allow_camera: request
+                        .source_types
+                        .iter()
+                        .any(|source| matches!(source, MediaSource::Camera)),
+                    max_duration_seconds: request.max_duration_seconds,
+                    camera_facing: request.camera_facing.as_ref().map(|f| match f {
+                        CameraFacing::Front => "front".to_string(),
+                        CameraFacing::Back => "back".to_string(),
+                    }),
+                };
 
-            lingxia_messaging::arkts::call_arkts("chooseMedia", &[payload_json.as_str()])
-                .map_err(|e| Error::internal(format!("Failed to start pickMedia flow: {}", e)))
-        })
-        .await
+                let payload_json = serde_json::to_string(&payload).map_err(|e| {
+                    Error::internal(format!("Failed to serialize pickMedia payload: {}", e))
+                })?;
+
+                lingxia_messaging::arkts::call_arkts("chooseMedia", &[payload_json.as_str()])
+                    .map_err(|e| Error::internal(format!("Failed to start pickMedia flow: {}", e)))
+            })
+            .await
+        }
+        .await;
+        crate::traits::media_interaction::picked_media(native)
     }
 
-    async fn scan_code(&self, request: ScanCodeRequest) -> Result<String, Error> {
-        #[cfg(feature = "dev")]
-        if let Some(result) = crate::system_answer::try_scan_code(&request) {
-            return result;
+    async fn scan_code(
+        &self,
+        request: ScanCodeRequest,
+    ) -> Result<crate::traits::UserChoice<crate::traits::media_interaction::ScannedCode>, Error>
+    {
+        let native: Result<String, Error> = async {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_scan_code(&request) {
+                return result;
+            }
+            crate::rt::native_call(|callback_id| {
+                let scan_types: Vec<String> = request
+                    .scan_types
+                    .iter()
+                    .map(|scan_type| scan_type.as_str().to_string())
+                    .collect();
+
+                let payload = ScanCodePayload {
+                    scan_types,
+                    only_from_camera: request.only_from_camera,
+                    callback_id: callback_id.to_string(),
+                };
+
+                let payload_json = serde_json::to_string(&payload).map_err(|e| {
+                    Error::internal(format!("Failed to serialize scanCode payload: {}", e))
+                })?;
+
+                lingxia_messaging::arkts::call_arkts("scanCode", &[payload_json.as_str()])
+                    .map_err(|e| Error::internal(format!("Failed to start scanCode flow: {}", e)))
+            })
+            .await
         }
-        crate::rt::native_call(|callback_id| {
-            let scan_types: Vec<String> = request
-                .scan_types
-                .iter()
-                .map(|scan_type| scan_type.as_str().to_string())
-                .collect();
-
-            let payload = ScanCodePayload {
-                scan_types,
-                only_from_camera: request.only_from_camera,
-                callback_id: callback_id.to_string(),
-            };
-
-            let payload_json = serde_json::to_string(&payload).map_err(|e| {
-                Error::internal(format!("Failed to serialize scanCode payload: {}", e))
-            })?;
-
-            lingxia_messaging::arkts::call_arkts("scanCode", &[payload_json.as_str()])
-                .map_err(|e| Error::internal(format!("Failed to start scanCode flow: {}", e)))
-        })
-        .await
+        .await;
+        crate::traits::media_interaction::scanned_code(native)
     }
 
     async fn save_image_to_photos_album(&self, request: SaveMediaRequest) -> Result<(), Error> {
@@ -198,8 +214,8 @@ impl MediaInteraction for Platform {
     }
 }
 
-impl MediaRuntime for Platform {
-    fn copy_album_media_to_file(
+impl MediaTools for Platform {
+    async fn copy_library_item(
         &self,
         uri: &str,
         dest_path: &Path,
@@ -208,19 +224,19 @@ impl MediaRuntime for Platform {
         self.copy_album_media_to_file_impl(uri, dest_path, kind)
     }
 
-    fn get_image_info(&self, uri: &str) -> Result<ImageInfo, Error> {
+    async fn image_info(&self, uri: &str) -> Result<ImageInfo, Error> {
         image_native::get_image_info(uri)
     }
 
-    fn compress_image(&self, request: &CompressImageRequest) -> Result<PathBuf, Error> {
+    async fn compress_image(&self, request: &CompressImageRequest) -> Result<PathBuf, Error> {
         image_native::compress_image(request)
     }
 
-    fn get_video_info(&self, uri: &str) -> Result<VideoInfo, Error> {
+    async fn video_info(&self, uri: &str) -> Result<VideoInfo, Error> {
         video_native::get_video_info(uri)
     }
 
-    fn extract_video_thumbnail(
+    async fn video_thumbnail(
         &self,
         request: &ExtractVideoThumbnailRequest,
     ) -> Result<VideoThumbnail, Error> {

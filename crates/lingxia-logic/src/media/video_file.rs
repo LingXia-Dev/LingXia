@@ -1,7 +1,7 @@
 use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
 use lingxia_messaging::{CallbackResult, get_callback, get_stream_callback, remove_callback};
 use lingxia_platform::traits::media_runtime::{
-    CompressVideoRequest, ExtractVideoThumbnailRequest, MediaRuntime, VideoCompressQuality,
+    CompressVideoRequest, ExtractVideoThumbnailRequest, MediaTools, VideoCompressQuality,
     VideoInfo as PlatformVideoInfo,
 };
 use lingxia_service::storage;
@@ -207,7 +207,8 @@ async fn get_video_info_api(ctx: JSContext, path: String) -> JSResult<JSVideoInf
         };
 
     runtime
-        .get_video_info(&normalized_path)
+        .video_info(&normalized_path)
+        .await
         .map(|info| platform_video_info_to_js(info, response_path))
         .map_err(js_error)
 }
@@ -249,11 +250,14 @@ async fn extract_video_thumbnail_api(
         quality: clamp_quality(options.quality),
     };
 
-    let thumbnail = runtime.extract_video_thumbnail(&request).map_err(|error| {
-        js_error(super::input_failure(error, || {
-            runtime.get_video_info(&request.source_uri)
-        }))
-    })?;
+    let thumbnail = match runtime.video_thumbnail(&request).await {
+        Ok(thumbnail) => thumbnail,
+        Err(error) => {
+            return Err(js_error(
+                super::input_failure(error, runtime.video_info(&request.source_uri)).await,
+            ));
+        }
+    };
     ensure_output_quota(&lxapp, &output_path, &thumbnail.path)?;
 
     let path = match explicit_output_uri {
@@ -346,9 +350,11 @@ fn compress_video_api(
     if let Err(err) = runtime.compress_video(&request) {
         remove_callback(progress_callback_id);
         remove_callback(callback_id);
-        return Err(js_error(super::input_failure(err, || {
-            runtime.get_video_info(&request.source_uri)
-        })));
+        // This call is synchronous; the platform answers the probe without suspending.
+        let failure = super::input_failure(err.clone(), runtime.video_info(&request.source_uri));
+        return Err(js_error(
+            futures::FutureExt::now_or_never(failure).unwrap_or(err),
+        ));
     }
 
     let cancelled = Arc::new(AtomicBool::new(false));
@@ -360,11 +366,14 @@ fn compress_video_api(
     // A failed transcode of something that is not a video is the input's fault.
     let failed = {
         let runtime = runtime.clone();
-        move |message: String| {
-            js_error(super::input_failure(
-                lingxia_error::Error::internal(message),
-                || runtime.get_video_info(&final_source),
-            ))
+        async move |message: String| {
+            js_error(
+                super::input_failure(
+                    lingxia_error::Error::internal(message),
+                    runtime.video_info(&final_source),
+                )
+                .await,
+            )
         }
     };
     let final_promise = Promise::from_future(&ctx, None, async move {
@@ -391,7 +400,8 @@ fn compress_video_api(
                         parsed
                             .error
                             .unwrap_or_else(|| "compressVideo failed".to_string()),
-                    ));
+                    )
+                    .await);
                 }
                 let path = PathBuf::from(parsed.path.ok_or_else(|| {
                     js_internal_error("compressVideo result is missing the output path")
@@ -421,7 +431,7 @@ fn compress_video_api(
                 })
             }
             Ok(CallbackResult::Error(code)) => {
-                Err(failed(format!("compressVideo failed with code {code}")))
+                Err(failed(format!("compressVideo failed with code {code}")).await)
             }
             // The oneshot sender is dropped when cancel() removes the callback.
             Err(_) => Err(

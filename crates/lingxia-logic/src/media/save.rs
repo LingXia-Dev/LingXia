@@ -1,5 +1,5 @@
 use crate::i18n::js_error;
-use lingxia_platform::traits::media_runtime::MediaRuntime;
+use lingxia_platform::traits::media_runtime::MediaTools;
 use lingxia_service::media::SaveMediaRequest;
 use lxapp::LxApp;
 use rong::{JSContext, JSResult};
@@ -58,13 +58,15 @@ async fn save_to_library(ctx: JSContext, path: String) -> JSResult<()> {
     } else {
         lingxia_service::media::save_video_to_photos_album(&*lxapp.runtime, request).await
     };
-    saved.map_err(|error| {
-        js_error(super::input_failure(error, || {
-            if image {
-                lxapp.runtime.get_image_info(&file_uri).map(drop)
-            } else {
-                lxapp.runtime.get_video_info(&file_uri).map(drop)
-            }
-        }))
-    })
+    let Err(error) = saved else {
+        return Ok(());
+    };
+    let probe = async {
+        if image {
+            lxapp.runtime.image_info(&file_uri).await.map(drop)
+        } else {
+            lxapp.runtime.video_info(&file_uri).await.map(drop)
+        }
+    };
+    Err(js_error(super::input_failure(error, probe).await))
 }

@@ -1,6 +1,8 @@
 use lingxia_error::Error;
 use std::future::Future;
 
+use super::UserChoice;
+
 #[derive(Debug, Clone)]
 pub struct PreviewMediaItem {
     pub path: String,
@@ -200,7 +202,75 @@ pub struct SaveMediaRequest {
     pub file_uri: String,
 }
 
-pub trait MediaInteraction: Send + Sync + 'static {
+/// One item a media picker answered. Fields are as the platform reported
+/// them; each consumer applies its own defaults.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct PickedMedia {
+    pub uri: String,
+    #[serde(rename = "fileType", default)]
+    pub file_type: Option<String>,
+    #[serde(rename = "isOriginal", default)]
+    pub is_original: Option<bool>,
+    #[serde(rename = "fileExt", default)]
+    pub file_ext: Option<String>,
+    #[serde(rename = "fileName", default)]
+    pub file_name: Option<String>,
+}
+
+/// What a scanner read. `format` is the platform's own word.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScannedCode {
+    pub value: String,
+    pub format: String,
+}
+
+/// The picker's JSON array, or `Dismissed` for the dismissal error.
+pub(crate) fn picked_media(
+    native: Result<String, Error>,
+) -> Result<UserChoice<Vec<PickedMedia>>, Error> {
+    let data = match native {
+        Ok(data) => data,
+        Err(error) if crate::error::is_user_dismissed(&error) => return Ok(UserChoice::Dismissed),
+        Err(error) => return Err(error),
+    };
+    let parsed: serde_json::Value = serde_json::from_str(&data)
+        .map_err(|e| Error::internal(format!("pick.media invalid payload: {e}")))?;
+    if !parsed.is_array() {
+        return Err(Error::internal(
+            "pick.media invalid payload: expected array",
+        ));
+    }
+    serde_json::from_value(parsed)
+        .map(UserChoice::Chosen)
+        .map_err(|e| Error::internal(format!("pick.media invalid media array payload: {e}")))
+}
+
+/// The scanner's `{scanResult, scanType}`, or `Dismissed` for the dismissal error.
+pub(crate) fn scanned_code(
+    native: Result<String, Error>,
+) -> Result<UserChoice<ScannedCode>, Error> {
+    let data = match native {
+        Ok(data) => data,
+        Err(error) if crate::error::is_user_dismissed(&error) => return Ok(UserChoice::Dismissed),
+        Err(error) => return Err(error),
+    };
+    let payload: serde_json::Value = serde_json::from_str(&data)
+        .map_err(|e| Error::internal(format!("pick.code invalid payload: {e}")))?;
+    let field = |key: &str| {
+        payload
+            .get(key)
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string)
+            .ok_or_else(|| Error::internal(format!("pick.code payload missing string `{key}`")))
+    };
+    Ok(UserChoice::Chosen(ScannedCode {
+        value: field("scanResult")?,
+        format: field("scanType")?,
+    }))
+}
+
+/// A picker or scanner the person closes answers `Dismissed`.
+pub trait MediaPicker: Send + Sync + 'static {
     /// Preview media. Keeps callback_id pattern for AbortSignal support.
     fn preview_media(&self, request: PreviewMediaRequest) -> Result<(), Error>;
     fn cancel_preview(&self, callback_id: u64) -> Result<(), Error>;
@@ -208,12 +278,12 @@ pub trait MediaInteraction: Send + Sync + 'static {
     fn pick_media(
         &self,
         request: PickMediaRequest,
-    ) -> impl Future<Output = Result<String, Error>> + Send;
+    ) -> impl Future<Output = Result<UserChoice<Vec<PickedMedia>>, Error>> + Send;
 
     fn scan_code(
         &self,
         request: ScanCodeRequest,
-    ) -> impl Future<Output = Result<String, Error>> + Send;
+    ) -> impl Future<Output = Result<UserChoice<ScannedCode>, Error>> + Send;
 
     fn save_image_to_photos_album(
         &self,
@@ -224,4 +294,51 @@ pub trait MediaInteraction: Send + Sync + 'static {
         &self,
         request: SaveMediaRequest,
     ) -> impl Future<Output = Result<(), Error>> + Send;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dismissed() -> Error {
+        Error::business(2000, "dismissed")
+    }
+
+    #[test]
+    fn a_media_answer_is_an_array_or_a_dismissal() {
+        assert_eq!(
+            picked_media(Err(dismissed())).unwrap(),
+            UserChoice::Dismissed
+        );
+        assert!(picked_media(Err(Error::business(3001, "denied"))).is_err());
+        for bad in ["null", "{}", "not json", r#"[{"fileType":"image"}]"#] {
+            assert!(picked_media(Ok(bad.to_string())).is_err(), "{bad}");
+        }
+        let chosen = picked_media(Ok(
+            r#"[{"uri":"ph://1","fileType":"video","fileName":"a.mov"}]"#.to_string(),
+        ))
+        .unwrap()
+        .chosen()
+        .unwrap();
+        assert_eq!(chosen[0].file_type.as_deref(), Some("video"));
+        assert_eq!(chosen[0].is_original, None);
+        assert_eq!(chosen[0].file_name.as_deref(), Some("a.mov"));
+    }
+
+    #[test]
+    fn a_scan_answer_needs_both_strings() {
+        assert_eq!(
+            scanned_code(Err(dismissed())).unwrap(),
+            UserChoice::Dismissed
+        );
+        let code = scanned_code(Ok(r#"{"scanResult":"x","scanType":"QR_CODE"}"#.to_string()))
+            .unwrap()
+            .chosen()
+            .unwrap();
+        assert_eq!(
+            (code.value.as_str(), code.format.as_str()),
+            ("x", "QR_CODE")
+        );
+        assert!(scanned_code(Ok(r#"{"scanResult":"x"}"#.to_string())).is_err());
+    }
 }

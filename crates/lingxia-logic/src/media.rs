@@ -29,14 +29,14 @@ pub(crate) fn resolve_input_file(lxapp: &lxapp::LxApp, path: &str) -> JSResult<s
 /// A platform failure on an input file is the input's fault when the platform cannot read
 /// it as that media at all: `probe` asks, and its `E_INVALID_DATA` replaces an internal error
 /// or a decoder's refusal, which is a device limit only for real media.
-pub(crate) fn input_failure<T>(
+pub(crate) async fn input_failure<T>(
     error: lingxia_error::Error,
-    probe: impl FnOnce() -> Result<T, lingxia_error::Error>,
+    probe: impl std::future::Future<Output = Result<T, lingxia_error::Error>>,
 ) -> lingxia_error::Error {
     if !error.is(lingxia_error::code::INTERNAL) && !error.is(lingxia_error::code::NOT_SUPPORTED) {
         return error;
     }
-    match probe() {
+    match probe.await {
         Err(content) if content.is(lingxia_error::code::INVALID_DATA) => content,
         _ => error,
     }

@@ -46,8 +46,8 @@ pub mod prelude {
         AppKeyboard, AppKeyboardAction, AppKeyboardModifier, AppKeyboardRequest,
     };
     pub use super::location::Location;
-    pub use super::media_interaction::MediaInteraction;
-    pub use super::media_runtime::MediaRuntime;
+    pub use super::media_interaction::MediaPicker;
+    pub use super::media_runtime::MediaTools;
     pub use super::mouse::{AppMouse, AppMouseAction, AppMouseButton, AppMouseRequest};
     pub use super::network::Network;
     pub use super::permissions::Permissions;

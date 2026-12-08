@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use super::media_interaction::MediaKind;
 use lingxia_error::Error;
+use std::future::Future;
 
 #[derive(Debug, Clone)]
 pub struct ImageInfo {
@@ -90,29 +91,26 @@ pub struct VideoThumbnail {
     pub mime_type: Option<String>,
 }
 
-pub trait MediaRuntime: Send + Sync + 'static {
-    /// Copy a picked/album media asset identified by `uri` into a local file at `dest_path`.
-    ///
-    /// Notes:
-    /// - `uri` is an opaque platform media reference coming from platform pickers and may not be a
-    ///   directly readable filesystem path.
-    /// - Implementations should support platform-specific schemes as applicable, for example:
-    ///   - Android: `content://...`
-    ///   - iOS: `ph://...` (or other Photos identifiers)
-    ///   - Harmony: picker URIs such as `file://media/...`
-    ///   - Some platforms may also provide `file:///absolute/path` (or an absolute path string).
-    /// - Implementations should create parent directories for `dest_path` if needed and write the
-    ///   file content so that `dest_path` exists on success.
-    fn copy_album_media_to_file(
+/// Media file work. The reads and the image work answer asynchronously; video
+/// compression still reports through its request's callbacks.
+pub trait MediaTools: Send + Sync + 'static {
+    /// Copy a picked library item identified by `uri` into a local file at
+    /// `dest_path`, creating parent directories. `uri` is an opaque platform
+    /// reference from a picker (`content://`, `ph://`, `file://media/...`) or a
+    /// plain path.
+    fn copy_library_item(
         &self,
         uri: &str,
         dest_path: &Path,
         kind: MediaKind,
-    ) -> Result<(), Error>;
+    ) -> impl Future<Output = Result<(), Error>> + Send;
 
-    fn get_image_info(&self, uri: &str) -> Result<ImageInfo, Error>;
+    fn image_info(&self, uri: &str) -> impl Future<Output = Result<ImageInfo, Error>> + Send;
 
-    fn compress_image(&self, request: &CompressImageRequest) -> Result<PathBuf, Error>;
+    fn compress_image(
+        &self,
+        request: &CompressImageRequest,
+    ) -> impl Future<Output = Result<PathBuf, Error>> + Send;
 
     /// Start a video transcode. Returns as soon as the job is accepted;
     /// progress and the final result arrive on the request's callbacks.
@@ -123,10 +121,10 @@ pub trait MediaRuntime: Send + Sync + 'static {
     /// the completion callback afterwards (the caller already removed it).
     fn cancel_compress_video(&self, callback_id: u64) -> Result<(), Error>;
 
-    fn get_video_info(&self, uri: &str) -> Result<VideoInfo, Error>;
+    fn video_info(&self, uri: &str) -> impl Future<Output = Result<VideoInfo, Error>> + Send;
 
-    fn extract_video_thumbnail(
+    fn video_thumbnail(
         &self,
         request: &ExtractVideoThumbnailRequest,
-    ) -> Result<VideoThumbnail, Error>;
+    ) -> impl Future<Output = Result<VideoThumbnail, Error>> + Send;
 }

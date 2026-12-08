@@ -8,8 +8,8 @@ use super::clipboard::Clipboard;
 use super::device::{Device, DeviceHardware};
 use super::file::Files;
 use super::location::Location;
-use super::media_interaction::MediaInteraction;
-use super::media_runtime::MediaRuntime;
+use super::media_interaction::MediaPicker;
+use super::media_runtime::MediaTools;
 use super::network::Network;
 use super::secure_store::SecureStore;
 use super::share::Share;
@@ -384,8 +384,8 @@ pub trait AppRuntime:
     + crate::traits::capabilities::HostCapabilities
     + crate::traits::permissions::Permissions
     + LaunchFace
-    + MediaInteraction
-    + MediaRuntime
+    + MediaPicker
+    + MediaTools
     + Network
     + SurfacePresenter
     + Clipboard

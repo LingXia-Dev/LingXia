@@ -1,7 +1,7 @@
 //! Media, camera, scanner, and media-preview APIs for native Rust code.
 //!
 //! In addition to the interaction helpers (choose/preview/scan/save), this
-//! module exposes the platform [`MediaRuntime`] processing APIs (image/video
+//! module exposes the platform [`MediaTools`] processing APIs (image/video
 //! info, compression, thumbnails) through typed Rust request and response
 //! structs. Processing APIs operate on already-resolved filesystem paths;
 //! callers that start from an `lx://` URI must resolve it first.
@@ -12,7 +12,7 @@ use lingxia_error::Error;
 use lingxia_platform::traits::media_runtime::{
     CompressImageRequest as PlatformCompressImageRequest,
     CompressVideoRequest as PlatformCompressVideoRequest,
-    ExtractVideoThumbnailRequest as PlatformExtractVideoThumbnailRequest, MediaRuntime,
+    ExtractVideoThumbnailRequest as PlatformExtractVideoThumbnailRequest, MediaTools,
     VideoCompressQuality as PlatformVideoCompressQuality,
 };
 use serde::{Deserialize, Serialize};
@@ -22,6 +22,7 @@ pub use lingxia_service::media::{
     PickMediaRequest, PreviewMediaAdvance, PreviewMediaItem, PreviewMediaRequest, SaveMediaRequest,
     ScanCodeRequest, ScanType,
 };
+pub use lingxia_service::media::{ScannedCode, UserChoice};
 
 /// Runtime-neutral playback provider and decoded-frame contracts.
 pub mod playback {
@@ -32,19 +33,11 @@ pub mod playback {
     };
 }
 
-/// Presents the host media picker and returns the serialized selection payload.
-pub async fn pick(request: PickMediaRequest) -> crate::Result<String> {
-    let runtime = crate::runtime::platform()?;
-    lingxia_service::media::pick_media(&*runtime, request).await
-}
-
 /// Selection returned by the native media picker, without a JS runtime.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug)]
 pub struct PickedMedia {
     pub uri: String,
     pub file_type: String,
-    #[serde(default)]
     pub is_original: bool,
 }
 
@@ -60,31 +53,42 @@ pub async fn pick_with_status(request: PickMediaRequest) -> crate::Result<MediaS
     decode_media_selection(lingxia_service::media::pick_media(&*runtime, request).await)
 }
 
-fn decode_media_selection(result: Result<String, Error>) -> crate::Result<MediaSelection> {
-    let json = match result {
-        Err(error) if lingxia_platform::error::is_user_dismissed(&error) => {
-            return Ok(MediaSelection::Canceled);
-        }
-        Err(error) => return Err(error),
-        Ok(json) => json,
+fn decode_media_selection(
+    result: Result<UserChoice<Vec<lingxia_service::media::PickedMedia>>, Error>,
+) -> crate::Result<MediaSelection> {
+    let picked = match result? {
+        UserChoice::Dismissed => return Ok(MediaSelection::Canceled),
+        UserChoice::Chosen(picked) => picked,
     };
-    let entries: Vec<PickedMedia> = serde_json::from_str(&json)
-        .map_err(|error| crate::Error::internal(format!("invalid media selection: {error}")))?;
     // Some hosts report a dismissal as an empty selection.
-    if entries.is_empty() {
+    if picked.is_empty() {
         return Ok(MediaSelection::Canceled);
     }
-    if entries.iter().any(|entry| {
-        entry.uri.trim().is_empty() || !matches!(entry.file_type.as_str(), "image" | "video")
-    }) {
-        return Err(crate::Error::internal("invalid media selection entries"));
-    }
+    let entries = picked
+        .into_iter()
+        .map(|entry| match entry.file_type {
+            Some(file_type)
+                if !entry.uri.trim().is_empty()
+                    && matches!(file_type.as_str(), "image" | "video") =>
+            {
+                Ok(PickedMedia {
+                    uri: entry.uri,
+                    file_type,
+                    is_original: entry.is_original.unwrap_or(false),
+                })
+            }
+            _ => Err(crate::Error::internal("invalid media selection entries")),
+        })
+        .collect::<crate::Result<Vec<_>>>()?;
     Ok(MediaSelection::Selected(entries))
 }
 
 /// Copies an opaque system-picker reference into a host-owned local file.
 /// This accepts the path returned by the media picker; callers do not decode it.
-pub fn copy_picked_media_to_file(media: &PickedMedia, destination: &Path) -> crate::Result<()> {
+pub async fn copy_picked_media_to_file(
+    media: &PickedMedia,
+    destination: &Path,
+) -> crate::Result<()> {
     let kind = match media.file_type.as_str() {
         "image" => MediaKind::Image,
         "video" => MediaKind::Video,
@@ -92,7 +96,9 @@ pub fn copy_picked_media_to_file(media: &PickedMedia, destination: &Path) -> cra
             return Err(crate::Error::invalid_arg("unsupported picked media type"));
         }
     };
-    crate::runtime::platform()?.copy_album_media_to_file(&media.uri, destination, kind)
+    crate::runtime::platform()?
+        .copy_library_item(&media.uri, destination, kind)
+        .await
 }
 
 /// Opens LingXia's native media preview UI.
@@ -107,8 +113,8 @@ pub fn cancel_preview(callback_id: u64) -> crate::Result<()> {
     lingxia_service::media::cancel_preview(&*runtime, callback_id)
 }
 
-/// Opens a scanner flow and returns the serialized scan result payload.
-pub async fn scan(request: ScanCodeRequest) -> crate::Result<String> {
+/// Opens a scanner; `Dismissed` when the person closes it.
+pub async fn scan(request: ScanCodeRequest) -> crate::Result<UserChoice<ScannedCode>> {
     let runtime = crate::runtime::platform()?;
     lingxia_service::media::scan_code(&*runtime, request).await
 }
@@ -125,7 +131,7 @@ pub async fn save_video_to_photo_library(request: SaveMediaRequest) -> crate::Re
     lingxia_service::media::save_video_to_photos_album(&*runtime, request).await
 }
 
-// MediaRuntime processing APIs. Inputs are already-resolved filesystem paths.
+// MediaTools processing APIs. Inputs are already-resolved filesystem paths.
 
 /// Image dimensions and MIME type.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -268,8 +274,8 @@ pub struct CompressedVideo {
 }
 
 /// Reads width/height/MIME for an image file.
-pub fn image_info(path: &str) -> crate::Result<ImageInfo> {
-    let info = crate::runtime::platform()?.get_image_info(path)?;
+pub async fn image_info(path: &str) -> crate::Result<ImageInfo> {
+    let info = crate::runtime::platform()?.image_info(path).await?;
     Ok(ImageInfo {
         width: info.width,
         height: info.height,
@@ -278,7 +284,7 @@ pub fn image_info(path: &str) -> crate::Result<ImageInfo> {
 }
 
 /// Compresses an image to `output_path` and returns the written path.
-pub fn compress_image(input: CompressImage) -> crate::Result<CompressedImage> {
+pub async fn compress_image(input: CompressImage) -> crate::Result<CompressedImage> {
     let request = PlatformCompressImageRequest {
         source_uri: input.source_path,
         quality: input.quality,
@@ -286,13 +292,13 @@ pub fn compress_image(input: CompressImage) -> crate::Result<CompressedImage> {
         max_height: input.max_height,
         output_path: PathBuf::from(input.output_path),
     };
-    let path = crate::runtime::platform()?.compress_image(&request)?;
+    let path = crate::runtime::platform()?.compress_image(&request).await?;
     Ok(CompressedImage { path })
 }
 
 /// Reads size, dimensions, duration, and track codec metadata for a video file.
-pub fn video_info(path: &str) -> crate::Result<VideoInfo> {
-    let info = crate::runtime::platform()?.get_video_info(path)?;
+pub async fn video_info(path: &str) -> crate::Result<VideoInfo> {
+    let info = crate::runtime::platform()?.video_info(path).await?;
     Ok(VideoInfo {
         width: info.width,
         height: info.height,
@@ -309,7 +315,9 @@ pub fn video_info(path: &str) -> crate::Result<VideoInfo> {
 }
 
 /// Extracts a still thumbnail from a video into `output_path`.
-pub fn extract_video_thumbnail(input: ExtractVideoThumbnail) -> crate::Result<VideoThumbnail> {
+pub async fn extract_video_thumbnail(
+    input: ExtractVideoThumbnail,
+) -> crate::Result<VideoThumbnail> {
     let request = PlatformExtractVideoThumbnailRequest {
         source_uri: input.source_path,
         output_path: PathBuf::from(input.output_path),
@@ -318,7 +326,9 @@ pub fn extract_video_thumbnail(input: ExtractVideoThumbnail) -> crate::Result<Vi
         time_ms: input.time_ms,
         quality: input.quality,
     };
-    let thumb = crate::runtime::platform()?.extract_video_thumbnail(&request)?;
+    let thumb = crate::runtime::platform()?
+        .video_thumbnail(&request)
+        .await?;
     Ok(VideoThumbnail {
         path: thumb.path,
         width: thumb.width,
@@ -402,28 +412,41 @@ pub fn compress_video(input: CompressVideo) -> crate::Result<CompressedVideo> {
 #[cfg(test)]
 mod selection_tests {
     use super::*;
+    use lingxia_service::media::PickedMedia as Picked;
+
+    fn picked(uri: &str, file_type: Option<&str>) -> Picked {
+        Picked {
+            uri: uri.to_string(),
+            file_type: file_type.map(str::to_string),
+            is_original: None,
+            file_ext: None,
+            file_name: None,
+        }
+    }
 
     #[test]
     fn cancellation_is_distinct_from_permissions_and_invalid_payloads() {
         assert!(matches!(
-            decode_media_selection(Err(Error::business(2000, "canceled"))).unwrap(),
+            decode_media_selection(Ok(UserChoice::Dismissed)).unwrap(),
             MediaSelection::Canceled
         ));
         assert!(matches!(
-            decode_media_selection(Ok("[]".to_string())).unwrap(),
+            decode_media_selection(Ok(UserChoice::Chosen(vec![]))).unwrap(),
             MediaSelection::Canceled
         ));
         assert!(decode_media_selection(Err(Error::business(3001, "denied"))).is_err());
-        for json in ["null", "{}", r#"[{"uri":"","fileType":"image"}]"#] {
-            assert!(decode_media_selection(Ok(json.to_string())).is_err());
+        for bad in [picked("", Some("image")), picked("phasset:x", None)] {
+            assert!(decode_media_selection(Ok(UserChoice::Chosen(vec![bad]))).is_err());
         }
-        let result = decode_media_selection(Ok(
-            r#"[{"uri":"phasset:example","fileType":"image","isOriginal":true}]"#.to_string(),
-        ))
+        let result = decode_media_selection(Ok(UserChoice::Chosen(vec![picked(
+            "phasset:example",
+            Some("image"),
+        )])))
         .unwrap();
         let MediaSelection::Selected(entries) = result else {
             panic!("selection expected")
         };
         assert_eq!(entries[0].uri, "phasset:example");
+        assert!(!entries[0].is_original);
     }
 }

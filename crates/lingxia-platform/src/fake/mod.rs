@@ -33,12 +33,12 @@ use crate::traits::gesture::{
 use crate::traits::keyboard::{AppKeyboard, AppKeyboardRequest, AppKeyboardResult};
 use crate::traits::location::{Location, LocationRequest, Position};
 use crate::traits::media_interaction::{
-    MediaInteraction, MediaKind, PickMediaRequest, PreviewMediaRequest, SaveMediaRequest,
+    MediaKind, MediaPicker, PickMediaRequest, PreviewMediaRequest, SaveMediaRequest,
     ScanCodeRequest,
 };
 use crate::traits::media_runtime::{
     CompressImageRequest, CompressVideoRequest, ExtractVideoThumbnailRequest, ImageInfo,
-    MediaRuntime, VideoInfo, VideoThumbnail,
+    MediaTools, VideoInfo, VideoThumbnail,
 };
 use crate::traits::mouse::{AppMouse, AppMouseRequest, AppMouseResult};
 use crate::traits::network::Network;
@@ -773,7 +773,7 @@ impl Location for FakePlatform {
     }
 }
 
-impl MediaInteraction for FakePlatform {
+impl MediaPicker for FakePlatform {
     fn preview_media(&self, _request: PreviewMediaRequest) -> Result<(), Error> {
         self.other("preview_media")
     }
@@ -785,17 +785,33 @@ impl MediaInteraction for FakePlatform {
     fn pick_media(
         &self,
         _request: PickMediaRequest,
-    ) -> impl Future<Output = Result<String, Error>> + Send {
-        let result = self.unanswered("pick_media");
-        async move { result }
+    ) -> impl Future<
+        Output = Result<
+            crate::traits::UserChoice<Vec<crate::traits::media_interaction::PickedMedia>>,
+            Error,
+        >,
+    > + Send {
+        let native = {
+            let result = self.unanswered("pick_media");
+            async move { result }
+        };
+        async move { crate::traits::media_interaction::picked_media(native.await) }
     }
 
     fn scan_code(
         &self,
         _request: ScanCodeRequest,
-    ) -> impl Future<Output = Result<String, Error>> + Send {
-        let result = self.unanswered("scan_code");
-        async move { result }
+    ) -> impl Future<
+        Output = Result<
+            crate::traits::UserChoice<crate::traits::media_interaction::ScannedCode>,
+            Error,
+        >,
+    > + Send {
+        let native = {
+            let result = self.unanswered("scan_code");
+            async move { result }
+        };
+        async move { crate::traits::media_interaction::scanned_code(native.await) }
     }
 
     fn save_image_to_photos_album(
@@ -815,21 +831,21 @@ impl MediaInteraction for FakePlatform {
     }
 }
 
-impl MediaRuntime for FakePlatform {
-    fn copy_album_media_to_file(
+impl MediaTools for FakePlatform {
+    async fn copy_library_item(
         &self,
         _uri: &str,
         _dest_path: &Path,
         _kind: MediaKind,
     ) -> Result<(), Error> {
-        self.unanswered("copy_album_media_to_file")
+        self.unanswered("copy_library_item")
     }
 
-    fn get_image_info(&self, _uri: &str) -> Result<ImageInfo, Error> {
-        self.unanswered("get_image_info")
+    async fn image_info(&self, _uri: &str) -> Result<ImageInfo, Error> {
+        self.unanswered("image_info")
     }
 
-    fn compress_image(&self, _request: &CompressImageRequest) -> Result<PathBuf, Error> {
+    async fn compress_image(&self, _request: &CompressImageRequest) -> Result<PathBuf, Error> {
         self.unanswered("compress_image")
     }
 
@@ -841,15 +857,15 @@ impl MediaRuntime for FakePlatform {
         self.other("cancel_compress_video")
     }
 
-    fn get_video_info(&self, _uri: &str) -> Result<VideoInfo, Error> {
-        self.unanswered("get_video_info")
+    async fn video_info(&self, _uri: &str) -> Result<VideoInfo, Error> {
+        self.unanswered("video_info")
     }
 
-    fn extract_video_thumbnail(
+    async fn video_thumbnail(
         &self,
         _request: &ExtractVideoThumbnailRequest,
     ) -> Result<VideoThumbnail, Error> {
-        self.unanswered("extract_video_thumbnail")
+        self.unanswered("video_thumbnail")
     }
 }
 

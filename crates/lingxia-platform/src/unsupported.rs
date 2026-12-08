@@ -23,11 +23,11 @@ use crate::traits::gesture::{
 use crate::traits::keyboard::{AppKeyboard, AppKeyboardRequest, AppKeyboardResult};
 use crate::traits::location::{Location, LocationRequest, Position};
 use crate::traits::media_interaction::{
-    MediaInteraction, PickMediaRequest, PreviewMediaRequest, SaveMediaRequest, ScanCodeRequest,
+    MediaPicker, PickMediaRequest, PreviewMediaRequest, SaveMediaRequest, ScanCodeRequest,
 };
 use crate::traits::media_runtime::{
     CompressImageRequest, CompressVideoRequest, ExtractVideoThumbnailRequest, ImageInfo,
-    MediaRuntime, VideoInfo, VideoThumbnail,
+    MediaTools, VideoInfo, VideoThumbnail,
 };
 use crate::traits::mouse::{AppMouse, AppMouseRequest, AppMouseResult};
 use crate::traits::network::Network;
@@ -410,7 +410,7 @@ impl Location for Platform {
     }
 }
 
-impl MediaInteraction for Platform {
+impl MediaPicker for Platform {
     fn preview_media(&self, _request: PreviewMediaRequest) -> Result<(), Error> {
         not_supported("preview_media")
     }
@@ -422,15 +422,27 @@ impl MediaInteraction for Platform {
     fn pick_media(
         &self,
         _request: PickMediaRequest,
-    ) -> impl Future<Output = Result<String, Error>> + Send {
-        async { not_supported("pick_media") }
+    ) -> impl Future<
+        Output = Result<
+            crate::traits::UserChoice<Vec<crate::traits::media_interaction::PickedMedia>>,
+            Error,
+        >,
+    > + Send {
+        let native = { async { not_supported("pick_media") } };
+        async move { crate::traits::media_interaction::picked_media(native.await) }
     }
 
     fn scan_code(
         &self,
         _request: ScanCodeRequest,
-    ) -> impl Future<Output = Result<String, Error>> + Send {
-        async { not_supported("scan_code") }
+    ) -> impl Future<
+        Output = Result<
+            crate::traits::UserChoice<crate::traits::media_interaction::ScannedCode>,
+            Error,
+        >,
+    > + Send {
+        let native = { async { not_supported("scan_code") } };
+        async move { crate::traits::media_interaction::scanned_code(native.await) }
     }
 
     fn save_image_to_photos_album(
@@ -448,8 +460,8 @@ impl MediaInteraction for Platform {
     }
 }
 
-impl MediaRuntime for Platform {
-    fn copy_album_media_to_file(
+impl MediaTools for Platform {
+    async fn copy_library_item(
         &self,
         _uri: &str,
         _dest_path: &Path,
@@ -458,11 +470,11 @@ impl MediaRuntime for Platform {
         not_supported("copy_album_media_to_file")
     }
 
-    fn get_image_info(&self, _uri: &str) -> Result<ImageInfo, Error> {
+    async fn image_info(&self, _uri: &str) -> Result<ImageInfo, Error> {
         not_supported("get_image_info")
     }
 
-    fn compress_image(&self, _request: &CompressImageRequest) -> Result<PathBuf, Error> {
+    async fn compress_image(&self, _request: &CompressImageRequest) -> Result<PathBuf, Error> {
         not_supported("compress_image")
     }
 
@@ -474,11 +486,11 @@ impl MediaRuntime for Platform {
         not_supported("cancel_compress_video")
     }
 
-    fn get_video_info(&self, _uri: &str) -> Result<VideoInfo, Error> {
+    async fn video_info(&self, _uri: &str) -> Result<VideoInfo, Error> {
         not_supported("get_video_info")
     }
 
-    fn extract_video_thumbnail(
+    async fn video_thumbnail(
         &self,
         _request: &ExtractVideoThumbnailRequest,
     ) -> Result<VideoThumbnail, Error> {

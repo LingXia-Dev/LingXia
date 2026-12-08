@@ -1,12 +1,12 @@
 use super::app::Platform;
 use super::with_env;
 use crate::traits::media_interaction::{
-    MediaInteraction, MediaKind, MediaObjectFit, PickMediaRequest, PreviewMediaRequest,
+    MediaKind, MediaObjectFit, MediaPicker, PickMediaRequest, PreviewMediaRequest,
     SaveMediaRequest, ScanCodeRequest, ScanType,
 };
 use crate::traits::media_runtime::{
     CompressImageRequest, CompressVideoRequest, ExtractVideoThumbnailRequest, ImageInfo,
-    MediaRuntime, VideoInfo, VideoThumbnail,
+    MediaTools, VideoInfo, VideoThumbnail,
 };
 use jni::objects::{JClass, JObject, JString, JValue};
 use jni::strings::JNIString;
@@ -16,7 +16,7 @@ use lingxia_error::Error;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
-impl MediaInteraction for Platform {
+impl MediaPicker for Platform {
     fn preview_media(&self, request: PreviewMediaRequest) -> Result<(), Error> {
         match preview_media_impl(request) {
             Ok(()) => Ok(()),
@@ -44,28 +44,44 @@ impl MediaInteraction for Platform {
         .map_err(|err| Error::internal(format!("Failed to cancel previewMedia: {}", err)))
     }
 
-    async fn pick_media(&self, request: PickMediaRequest) -> Result<String, Error> {
-        #[cfg(feature = "dev")]
-        if let Some(result) = crate::system_answer::try_pick_media(&request) {
-            return result;
+    async fn pick_media(
+        &self,
+        request: PickMediaRequest,
+    ) -> Result<crate::traits::UserChoice<Vec<crate::traits::media_interaction::PickedMedia>>, Error>
+    {
+        let native: Result<String, Error> = async {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_pick_media(&request) {
+                return result;
+            }
+            crate::rt::native_call(|callback_id| {
+                pick_media_impl(request, callback_id)
+                    .map_err(|e| Error::internal(format!("Failed to choose media: {}", e)))
+            })
+            .await
         }
-        crate::rt::native_call(|callback_id| {
-            pick_media_impl(request, callback_id)
-                .map_err(|e| Error::internal(format!("Failed to choose media: {}", e)))
-        })
-        .await
+        .await;
+        crate::traits::media_interaction::picked_media(native)
     }
 
-    async fn scan_code(&self, request: ScanCodeRequest) -> Result<String, Error> {
-        #[cfg(feature = "dev")]
-        if let Some(result) = crate::system_answer::try_scan_code(&request) {
-            return result;
+    async fn scan_code(
+        &self,
+        request: ScanCodeRequest,
+    ) -> Result<crate::traits::UserChoice<crate::traits::media_interaction::ScannedCode>, Error>
+    {
+        let native: Result<String, Error> = async {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_scan_code(&request) {
+                return result;
+            }
+            crate::rt::native_call(|callback_id| {
+                scan_code_impl(request, callback_id)
+                    .map_err(|e| Error::internal(format!("Failed to start scanCode: {}", e)))
+            })
+            .await
         }
-        crate::rt::native_call(|callback_id| {
-            scan_code_impl(request, callback_id)
-                .map_err(|e| Error::internal(format!("Failed to start scanCode: {}", e)))
-        })
-        .await
+        .await;
+        crate::traits::media_interaction::scanned_code(native)
     }
 
     async fn save_image_to_photos_album(&self, request: SaveMediaRequest) -> Result<(), Error> {
@@ -321,8 +337,8 @@ fn pick_media_impl(
     Ok(())
 }
 
-impl MediaRuntime for Platform {
-    fn copy_album_media_to_file(
+impl MediaTools for Platform {
+    async fn copy_library_item(
         &self,
         uri: &str,
         dest_path: &Path,
@@ -332,20 +348,20 @@ impl MediaRuntime for Platform {
             .map_err(|e| Error::internal(format!("Android copy_album_media_to_file failed: {}", e)))
     }
 
-    fn get_image_info(&self, uri: &str) -> Result<ImageInfo, Error> {
+    async fn image_info(&self, uri: &str) -> Result<ImageInfo, Error> {
         get_image_info_impl(uri).map_err(|e| info_error("get_image_info", e))
     }
 
-    fn compress_image(&self, request: &CompressImageRequest) -> Result<PathBuf, Error> {
+    async fn compress_image(&self, request: &CompressImageRequest) -> Result<PathBuf, Error> {
         compress_image_impl(request)
             .map_err(|e| Error::internal(format!("compress_image failed: {}", e)))
     }
 
-    fn get_video_info(&self, uri: &str) -> Result<VideoInfo, Error> {
+    async fn video_info(&self, uri: &str) -> Result<VideoInfo, Error> {
         get_video_info_impl(uri).map_err(|e| info_error("get_video_info", e))
     }
 
-    fn extract_video_thumbnail(
+    async fn video_thumbnail(
         &self,
         request: &ExtractVideoThumbnailRequest,
     ) -> Result<VideoThumbnail, Error> {
