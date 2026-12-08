@@ -1,7 +1,7 @@
 // A controlled snap waits for the page's answer. After a settle the page has not taken up, the
 // element holds the settled index until the page's index moves (taken, or the page chose another)
 // or its decision window closes with the index unchanged; then the page's index is sent once and
-// native springs back. The window spans the actions the `onSnapChange` handler started and the
+// native springs back. The window spans the actions the `onSnapIndexChange` handler started and the
 // first data snapshot after they settle, never past CEILING_MS.
 import { render, page } from './state.js';
 import { actionSerial, actionPending } from './actions.js';
@@ -41,7 +41,7 @@ function open(record) {
 }
 
 // The element came to rest at `index` while the page holds `current`; `heard` runs the page's
-// `onSnapChange`, whose actions extend the window.
+// `onSnapIndexChange`, whose actions extend the window.
 export function snapSettled(key, index, current, heard) {
   if (index === current) { settled.delete(key); return; }
   const first = actionSerial();

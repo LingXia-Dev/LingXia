@@ -244,6 +244,6 @@ variant applies. The system animation speed scales every duration and delay; 0 r
 
 Shared-element transitions between pages, 3D transforms, `transition-behavior`, scroll-driven
 animations, `setTimeout` and `requestAnimationFrame`. Per-frame JavaScript draws on a canvas with
-[`onFrame`](canvas.md#motion-onframe); `useEvery` repeats no faster than every 100 ms and is not motion
+[`paintFrame`](canvas.md#motion-paintframe); `useEvery` repeats no faster than every 100 ms and is not motion
 ([timers](state-and-data.md#usetimer-and-useevery)). An inline `style.animation` fails
 with `VIEW_ANIMATION`; use `animate-*`.

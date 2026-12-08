@@ -16,8 +16,7 @@ test('image lifecycle callbacks are committed handles and retry keys are bounded
   prepare(render, {}); discard();
   assert.equal(dispatch(props.onImageLoad), true); assert.equal(loads, 1);
   assert.equal(dispatch(props.onImageError, JSON.stringify({ code: 'IMAGE_FORMAT', message: 'Bmp is not supported' })), true); assert.equal(errors, 1);
-  const { timeStamp, ...error } = heard;
-  assert.deepEqual(error, { code: 'IMAGE_FORMAT', message: 'Bmp is not supported' }); assert.equal(typeof timeStamp, 'number'); assert.ok(Object.isFrozen(heard));
+  assert.deepEqual(heard.error, { code: 'IMAGE_FORMAT', message: 'Bmp is not supported' }); assert.equal(typeof heard.timeStamp, 'number'); assert.ok(Object.isFrozen(heard));
   describe(render, {}); assert.equal(dispatch(props.onImageLoad), false);
   for (const retryKey of [3, 'x'.repeat(257), '\0']) throwsOn(() => h('image', { src: 'photo.png', retryKey }), /VIEW_IMAGE/);
   throwsOn(() => h('image', { src: 'photo.png', onError: true }), /VIEW_IMAGE/);
@@ -625,6 +624,20 @@ test('a press and a media event carry the host\'s timeStamp', () => {
   assert.deepEqual(seen, [['click', 1767225600000], ['pause', 'user', 1767225601000]]);
 });
 
+test('a press hears how it was pressed: source, modifier keys and clicks in a row', () => {
+  const seen = [];
+  const [button] = decode(describe(() => h('button', { onClick: event => seen.push(event) }, 'Go'), {}));
+  dispatch(button.props.onClick, undefined, 1, { source: 'mouse', shiftKey: true, metaKey: true, altKey: false, ctrlKey: false, detail: 2, text: { id: 'body', offset: 3 } });
+  dispatch(button.props.onClick, undefined, 2, { source: 'keyboard', shiftKey: false, altKey: false, metaKey: false, ctrlKey: false, detail: 1 });
+  dispatch(button.props.onClick, undefined, 3);
+  assert.deepEqual(seen.map(event => ({ ...event })), [
+    { timeStamp: 1, source: 'mouse', shiftKey: true, altKey: false, metaKey: true, ctrlKey: false, detail: 2, text: { id: 'body', offset: 3 } },
+    { timeStamp: 2, source: 'keyboard', shiftKey: false, altKey: false, metaKey: false, ctrlKey: false, detail: 1 },
+    { timeStamp: 3, source: 'touch', shiftKey: false, altKey: false, metaKey: false, ctrlKey: false, detail: 1 },
+  ]);
+  assert.ok(seen.every(event => Object.isFrozen(event)));
+});
+
 test('a player\'s failure reaches the page as a framework code with its reason', () => {
   const seen = [];
   let hero;
@@ -635,7 +648,7 @@ test('a player\'s failure reaches the page as a framework code with its reason',
   assert.equal(dispatch(video.props.onVideoEvent, JSON.stringify({ status, events: [{ type: 'error' }], timeStamp: 5 })), true);
   const expected = { code: 'E_QUOTA', reason: 'videoSessionLimit', message: 'the stream allows one session', recoverable: true };
   assert.deepEqual({ ...hero.error }, expected);
-  assert.deepEqual({ ...seen[0] }, { ...expected, timeStamp: 5 });
+  assert.deepEqual({ ...seen[0], error: { ...seen[0].error } }, { error: expected, timeStamp: 5 });
   const network = { ...status, error: { code: 'VIDEO_NETWORK', message: 'VIDEO_NETWORK: no picture', recoverable: true } };
   dispatch(video.props.onVideoEvent, JSON.stringify({ status: network, events: [] }));
   assert.deepEqual({ ...hero.error }, { code: 'E_NETWORK', message: 'no picture', recoverable: true }, 'a code that says it all has no reason');

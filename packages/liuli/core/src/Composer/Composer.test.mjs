@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderExample, renderPage } from '../testing/harness.mjs';
-import { textOf } from '@lingxia/view/testing';
+import { textOf } from '@lingxia/view/testing/wire';
 // A wire prop as text, to match against: a structured one is its JSON.
 const text = value => typeof value === 'string' ? value : JSON.stringify(value);
 

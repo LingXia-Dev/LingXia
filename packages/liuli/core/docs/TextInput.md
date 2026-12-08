@@ -127,7 +127,7 @@ export function ReadOnly() {
 ### A password, shown on request, and focus back on it after a failed sign-in
 
 ```tsx
-import { useLocal } from '@lingxia/view';
+import { useElement, useLocal } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { TextInput } from '@liulidesign/core/TextInput';
 
@@ -135,12 +135,13 @@ import { TextInput } from '@liulidesign/core/TextInput';
 export function SignIn() {
   const email = useLocal('ana@example.com');
   const password = useLocal('');
+  const passwordField = useElement();
   const checked = useLocal('');
   const failed = useLocal(false);
   const signIn = () => {
     const ok = password.value.length >= 8;
     failed.set(!ok);
-    if (!ok) password.focus();
+    if (!ok) passwordField.focus();
   };
   return (
     <view className="gap-4">
@@ -157,6 +158,7 @@ export function SignIn() {
       />
       <TextInput
         bind={password}
+        ref={passwordField}
         label="Password"
         type="password"
         autoComplete="current-password"
@@ -248,10 +250,10 @@ export function Rename() {
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `LocalText<string>` |  | A text cell (`useLocal('')`) the control reads and writes; its `focus()` focuses the field. Use it or `value` with `onChange`. |
+| `bind` | `Local<string>` |  | A text cell (`useLocal('')`) the control reads and writes. Use it or `value` with `onChange`. |
 | `value` | `string` |  | The app's value; pass `onChange` with it. |
 | `onChange` | `((value: string) => void)` |  | Runs with the new value; the app passes it back as `value`. |
-| `ref` | `ElementHandle` |  | A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`. |
+| `ref` | `ElementHandle \| Editor` |  | A `useElement()` or `useEditor()` handle on the text field: to focus it, or edit its text, from code, as a Popover's `initialFocus`. |
 | `hasClear` | `boolean` | `false` | A button that empties the text, shown while there is text. |
 | `clearLabel` | `string` |  | Names the clear button. Defaults to "Clear" and the field's label, in the page's language. |
 | `placeholder` | `string` |  | A hint shown while empty; never a substitute for `label`. |
@@ -322,7 +324,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Set type, inputMode, autoComplete and enterKeyHint so the right keyboard and autofill appear.
 - Do: Explain the fix in the status message.
 - Do: Check a value the person has finished typing in `onBlur`, not on every keystroke.
-- Do: To move focus to this field from code — after a failed submit, say — call `focus()` on the cell it is bound to: `const ok = await actions.signIn(); if (!ok) password.focus();`.
+- Do: To move focus to this field from code — after a failed submit, say — give it a `useElement()` or `useEditor()` handle as `ref` and call its `focus()`: `const ok = await actions.signIn(); if (!ok) password.focus();`.
 - Do: To change what is typed as it is typed, such as upper-casing a code, control the field: `value={code.value} onChange={next => code.set(next.toUpperCase())}`.
 - Don't: Leave out label because a placeholder is shown; use labelHidden when the label must not be drawn.
 - Don't: Use type="number" for codes, phone numbers or card numbers; use inputMode="numeric".
@@ -332,6 +334,5 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
 | Dirty tracking. | a record of the value the field started with | Keep the starting value beside the draft and compare. |
-| Moving focus to the next field from code when the app owns the value. | a focus handle for controlled editors | Bound fields chain with enterKeyHint="next" or cell.focus(). |
 
 Related: Field.

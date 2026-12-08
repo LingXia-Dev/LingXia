@@ -7,10 +7,10 @@ export interface CanvasProps extends CanvasOptions, Omit<React.HTMLAttributes<HT
 }
 
 /**
- * The View's `<canvas>` for a WebView page: `paint`, `onFrame`, `frameRate` and a ref with
+ * The View's `<canvas>` for a WebView page: `paint`, `paintFrame`, `frameRate` and a ref with
  * `draw`/`append`, drawn with the same `CanvasContext`. It fills its box; give it a size.
  */
-export function Canvas({ paint, onFrame, frameRate, ref, ...rest }: CanvasProps) {
+export function Canvas({ paint, paintFrame, frameRate, ref, ...rest }: CanvasProps) {
   const host = React.useRef<HTMLDivElement>(null);
   const controller = React.useRef<CanvasController | null>(null);
   React.useLayoutEffect(() => {
@@ -23,7 +23,7 @@ export function Canvas({ paint, onFrame, frameRate, ref, ...rest }: CanvasProps)
   }, []);
   // Every render, as the View's `paint` runs on each render.
   React.useLayoutEffect(() => {
-    controller.current?.update({ paint, onFrame, frameRate });
+    controller.current?.update({ paint, paintFrame, frameRate });
   });
   React.useImperativeHandle(
     ref,

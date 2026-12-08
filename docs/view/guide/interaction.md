@@ -111,6 +111,47 @@ that went away cancels the press.
 
 `hover:` applies only when `env.pointer` is `fine` (a mouse or trackpad). Touch devices never hover.
 
+## The click event
+
+`onClick` receives a `ClickEvent`: the modifier keys held (`shiftKey`, `altKey`, `metaKey`, which is
+Command on Apple, and `ctrlKey`); `detail`, the clicks in a row, as the web's `UIEvent.detail` (1, then
+2, 3… while each lands on the same element within 300 ms; a key or screen-reader press is always 1);
+and `source`: `touch`, `mouse`, `pen`, `keyboard` or `assistive`. Every click arrives, so a double
+click is a click with `detail` 1 and then one with `detail` 2:
+
+```tsx
+import { useLocal, type ClickEvent } from '@lingxia/view';
+
+const files = ['Notes.md', 'Plan.md', 'Budget.md'];
+
+export function render() {
+  const anchor = useLocal(0);
+  const picked = useLocal<number[]>([0]);
+  const opened = useLocal('');
+  const click = (i: number, e: ClickEvent) => {
+    if (e.detail === 2) { opened.set(files[i]); return; }
+    if (e.shiftKey) {
+      const from = Math.min(anchor.value, i), to = Math.max(anchor.value, i);
+      picked.set(files.map((_, j) => j).filter(j => j >= from && j <= to));
+    } else {
+      anchor.set(i);
+      picked.set([i]);
+    }
+  };
+  return (
+    <page className="p-4 gap-1">
+      {files.map((name, i) => (
+        <button key={name} onClick={e => click(i, e)}
+          className={picked.value.includes(i) ? 'p-2 rounded bg-accent text-on-accent' : 'p-2 rounded'}>
+          {name}
+        </button>
+      ))}
+      <text className="text-xs text-muted">{opened.value}</text>
+    </page>
+  );
+}
+```
+
 ## Where the pointer is
 
 `onPointer={event => …}` on a `view`, `button`, `vector` or `canvas` reports a pointer over the
@@ -151,12 +192,12 @@ toggle on click.
 Give the element `onAdjust` and `aria-valuenow` (with `aria-valuemin`, `aria-valuemax` and an
 `aria-valuetext` that reads the point, such as "March: 42") and it becomes a keyboard stop a screen
 reader can adjust: Left and Right (Up and Down with `pointerAxis="y"`) and the reader's increment and
-decrement call `onAdjust` with `direction` `increment` or `decrement`. Move your selection there, as a
+decrement call `onAdjust` with `direction` `increment` or `decrement`; `onPointer` never hears them. Move your selection there, as a
 pointer's `x` does.
 
-Every event says which pointer (`pointerId`, 0 to 9), what it is (`pointer`: `touch`, `pen`,
-`mouse`, `keyboard`), a pen's `pressure`, the modifier keys held, and `timeStamp`, when the input
-happened. A tap is an `up` with no movement past the slop and no long press: `taps` is 1, or 2
+Every event says which pointer (`pointerId`, 0 to 9), what it is (`pointerType`: `touch`, `pen`,
+`mouse`), a pen's `pressure`, the modifier keys held (`shiftKey`, `altKey`, `metaKey`, `ctrlKey`),
+and `timeStamp`, when the input happened. A tap is an `up` with no movement past the slop and no long press: `taps` is 1, or 2
 for a second tap at the same place within 300 ms; a third starts again at 1. The first `up` is
 never delayed, so a single tap that must not fire on a double tap waits for it: start a 300 ms
 `useTimer()` wait on `taps === 1` and cancel it on `taps === 2`.
@@ -168,7 +209,7 @@ once; a game button acts on `down` (`onPointer={e => e.phase === 'down' && jump(
 `onClick` stays one press at a time. Controls at the screen edge lose to the system's edge
 gestures.
 
-In a Node test, `screen.pointer(node, { phase, x, y, width, height, pointerId? })` delivers a pointer and
+In a Node test, `screen.pointer(node, { phase, x, y, width, height, pointerId?, pointerType? })` delivers a pointer and
 `screen.adjust(node, direction)` a step; a device spec drives one with `t.app.view.scrub(locator, { from, to })`, whose
 points are from the element's bounding box (the same point when the element has no padding or
 border), and a hold with `(await t.app.view.touch(at, { press: true })).hold(ms)`.
@@ -201,7 +242,8 @@ fingers, a trackpad pinch, Ctrl + wheel (Cmd + wheel on Apple), the `+` and `-` 
 reader's "Zoom in" and "Zoom out" all arrive the same way: `start`, `move`s, then `end` or
 `cancel`. `event.scale` is the factor since the previous event, so `zoom * event.scale` is the
 new zoom and nothing is lost along the way; above 1 zooms in. `event.x`/`event.y` is the centre in
-the content box and `event.dx`/`event.dy` how far it moved. `end` after fingers carries the
+the content box and `event.panX`/`event.panY` how far it moved; `event.source` is `touch`,
+`trackpad`, `mouse` (Ctrl + wheel) or `keyboard`. `end` after fingers carries the
 release velocity.
 
 ```tsx
@@ -218,7 +260,7 @@ export function render() {
           if (e.phase !== 'move') return;
           const next = Math.min(20, Math.max(1, zoom.value * e.scale));
           // The point that was under the fingers stays under them.
-          const under = start.value + (e.x - e.dx) / e.width / zoom.value;
+          const under = start.value + (e.x - e.panX) / e.width / zoom.value;
           start.set(Math.min(1 - 1 / next, Math.max(0, under - e.x / e.width / next)));
           zoom.set(next);
         }} />
@@ -233,10 +275,14 @@ instead of the scroll around it, in px: `start`, `move`s, `end` (after the glide
 after the last notch). `pointerAxis` says which wheel axis it keeps; the other stays with the
 page and reads 0. Pass `undefined` to give the wheel back, such as while a picture is not zoomed.
 
-| Event | `dx` positive means | In a pan |
-| --- | --- | --- |
-| `PinchEvent` | the content under the fingers moved right | `x += e.dx` |
-| `WheelInputEvent` | a scroll would move right (content moves left) | `x -= e.dx` |
+`event.deltaX`/`event.deltaY` are the web's wheel deltas: how far a scroll would move, positive
+toward the bottom and the right, so content panned by the wheel moves by minus them. A pinch's
+`panX`/`panY` is the opposite: how far the content under the fingers moved, so a pan adds it.
+
+| Event | In a pan |
+| --- | --- |
+| `PinchEvent` | `x += e.panX` |
+| `WheelInputEvent` | `x -= e.deltaX` |
 
 Who gets a finger is decided before the page hears anything: a scroll, sheet, slider or long
 press already under way keeps its finger and a second is ignored; two fingers on an `onPinch`
@@ -250,9 +296,9 @@ with `onWheel` the arrows and Page Up/Down pan it. Screen readers get the two zo
 pan with their scroll actions. Switch, voice and one-handed users still need visible zoom
 buttons: always show them.
 
-In a Node test, `screen.pinch(node, { x, y, width, height, scale })` and
-`screen.wheel(node, { x, y, width, height, dy })` deliver events; a device spec drives
-`t.app.view.pinch(locator, { scale })` and `t.app.view.wheel(locator, { dy, ctrl? })`, which
+In a Node test, `screen.pinch(element, { x, y, width, height, scale })` and
+`screen.wheel(element, { x, y, width, height, deltaY })` deliver events; a device spec drives
+`t.app.view.pinch(locator, { scale })` and `t.app.view.wheel(locator, { deltaY, ctrlKey? })`, which
 resolve after the page heard `end`.
 
 ## Dragging an element
@@ -365,8 +411,8 @@ export function render() {
 
 `onContextMenu={(event) => …}` on a `<view>`, `<button>`, `<link>` or `<text>` is called when the
 user asks for that element's menu: a finger held for half a second without moving, a secondary
-mouse click, or `locator.performAction('contextmenu')` in a spec. `event` is `{ pageX, pageY, pointer }`,
-the point on the page and `"touch"`, `"mouse"` or `"keyboard"`. The innermost element with
+mouse click, or `locator.performAction('contextmenu')` in a spec. `event` has `x`/`y` in the element's
+content box, `pageX`/`pageY` on the page, and `source`: `"touch"`, `"mouse"` or `"keyboard"`. The innermost element with
 a handler is asked, once per gesture. After a long press the same finger neither clicks, scrolls
 nor drags, and an `onPointer` element under it hears `cancel`. The engine draws nothing: open your own menu at the point.
 

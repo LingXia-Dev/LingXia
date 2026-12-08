@@ -154,10 +154,10 @@ export function FiltersEmpty() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `LocalText<string>` |  | A text cell (`useLocal('')`) the field reads and writes; its `focus()` focuses the field. Use it or `value` with `onChange`. |
+| `bind` | `Local<string>` |  | A text cell (`useLocal('')`) the field reads and writes. Use it or `value` with `onChange`. |
 | `value` | `string` |  | The search text; pass `onChange` with it. |
 | `onChange` | `((value: string) => void)` |  | Runs with each change of the text. |
-| `ref` | `ElementHandle` |  | A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`. |
+| `ref` | `ElementHandle \| Editor` |  | A `useElement()` or `useEditor()` handle on the text field: to focus it, or edit its text, from code, as a Popover's `initialFocus`. |
 | `label` (required) | `string` |  | The accessible name: what is searched ("Search notes"), drawn above the field unless `labelHidden`. |
 | `labelHidden` | `boolean` | `false` | Reads the label without drawing it: a search field at the top of a list is usually named by its place and placeholder alone. |
 | `placeholder` | `string` |  | A hint shown while empty: "Search notes". |
@@ -250,7 +250,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Hide the results line with `resultsLabelHidden` only when the list under the field already shows the count.
 - Do: Keep the field where it is while results change, so typing is never interrupted.
 - Do: With `filters`, offer the few fields people filter by most; put the rest in a page of its own.
-- Do: To move focus to this field from code — after a failed submit, say — call `focus()` on the cell it is bound to: `query.focus()`.
+- Do: To move focus to this field from code — after a failed submit, say — give it a `useElement()` or `useEditor()` handle as `ref` and call its `focus()`: `field.focus()`.
 - Do: At large text, give the field a line of its own rather than squeezing it beside a button, where it shrinks to its magnifier.
 - Do: In a column the field fills the width; in a row, a bar or toolbar, it is about twenty characters wide, as a native search input, and gives way when the row is short. Set a width with `className` only to change that.
 - Don't: Use it to choose one value for a form; that is a Combobox.

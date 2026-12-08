@@ -20,6 +20,7 @@ const rules = {
   'hint-contract': 'every tag and prop a diagnostic hint suggests exists in the contract',
   'ms-suffix': 'a duration in milliseconds is named `…Ms`; `timeStamp` and the `<video>` seconds are the registered web twins',
   'handler-shape': 'an `on<Event>` prop takes exactly one parameter and returns `void`',
+  'handler-event': '`onChange`, `onChangeEnd` and `on<Prop>Change` for a prop of the element take the value; every other `on<X>` takes an exported `<X>Event` (or `<Element><X>Event`, or the shared type its table names) that is `TimeStamped`',
   'env-required': 'every `Env` member is always present',
   'hook-shape': 'a hook returns an object: never a tuple, never a Promise',
   'boolean-position': 'no boolean parameter past the first: a flag goes in an options object',
@@ -126,7 +127,7 @@ const fieldDoc = field => `${field.summary} ${field.description}`;
 // ms-suffix: a doc that gives the value in milliseconds, or a name that is a span of time.
 const saysMs = /\bthis many milliseconds\b|^[^.]*:\s*milliseconds\b|\bin (?:ms|milliseconds)\b/i;
 const timeName = /^(?:time|delta|duration|delay|timeout|interval)$|(?:Delay|After|Duration|Timeout|Interval)$/;
-const webTwins = new Set(['timeStamp', 'Video.currentTime', 'Video.duration', 'VideoMetadata.duration']);
+const webTwins = new Set(['timeStamp', 'Video.currentTime', 'Video.duration', 'VideoMetadata.duration', 'LoadedMetadataEvent.duration']);
 const blockDoc = new Map(blocks.map(block => [block.name, block.doc]));
 const timed = (path, name, doc) => !/Ms$/.test(name) && !webTwins.has(name) && !webTwins.has(path) && (timeName.test(name) || saysMs.test(doc));
 for (const prop of api.props) {
@@ -159,6 +160,37 @@ for (const prop of api.props) {
   for (const variant of prop.variants) {
     const shape = parameters(variant.type);
     if (shape && (shape.count !== 1 || shape.returns !== 'void')) { find('handler-shape', `prop ${prop.name}`); break; }
+  }
+}
+
+// handler-event: the event type a handler's name gives, unless the name is a value callback.
+const sharedEvents = {
+  onFocus: 'FocusChangeEvent', onBlur: 'FocusChangeEvent',
+  onPlay: 'VideoEvent', onPlaying: 'VideoEvent', onWaiting: 'VideoEvent', onEnded: 'VideoEvent',
+  onTimeUpdate: 'VideoTimeEvent', onSeeked: 'VideoTimeEvent',
+  // The web's `PointerEvent` and `WheelEvent` have other shapes.
+  onPointer: 'PointerInputEvent', onWheel: 'WheelInputEvent',
+};
+const elementNames = { webview: 'WebView' };
+const typeNamed = new Map(api.types.map(type => [type.name, type]));
+const valueCallback = (name, elements) => {
+  if (name === 'onChange' || name === 'onChangeEnd') return true;
+  const written = name.match(/^on([A-Z]\w*)Change$/)?.[1];
+  const prop = written && written[0].toLowerCase() + written.slice(1);
+  return Boolean(prop) && elements.every(tag => elementProps.get(tag)?.has(prop));
+};
+for (const prop of api.props) {
+  if (!/^on[A-Z]/.test(prop.name)) continue;
+  for (const variant of prop.variants) {
+    if (valueCallback(prop.name, variant.elements)) continue;
+    const named = variant.type.match(/^\(event: (\w+)\) =>/)?.[1];
+    const base = prop.name.slice(2);
+    const expected = new Set([sharedEvents[prop.name] ?? `${base}Event`,
+      ...variant.elements.map(tag => `${elementNames[tag] ?? tag[0].toUpperCase() + tag.slice(1)}${base}Event`)]);
+    const type = named && typeNamed.get(named);
+    if (!type || !expected.has(named) || !type.fields?.some(field => field.name === 'timeStamp')) {
+      find('handler-event', `prop ${prop.name} on ${variant.elements.join(', ')}`);
+    }
   }
 }
 

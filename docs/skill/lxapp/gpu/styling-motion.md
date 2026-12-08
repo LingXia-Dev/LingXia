@@ -68,4 +68,4 @@ Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxi
 - Swipe row: `<button drag="x" dragSnapPoints={[0, -144, '-100%']} aria-actions="archive-1 delete-1">` over `<button id="archive-1">`s;
   screen readers get those as the row's actions; tests call `locator.performAction('Delete')`.
 - Sheet detents: `<dialog drag="y" dragSnapPoints={[0, '50%', '100%']} snapBind={detent}>`; resting wholly off screen is a close request (`reason: 'drag'`).
-- Non-modal sheet: `<popover mode="manual" role="dialog" drag="y" …>`, no scrim; resting off screen closes nothing, so close it from `onSnapChange`.
+- Non-modal sheet: `<popover mode="manual" role="dialog" drag="y" …>`, no scrim; resting off screen closes nothing, so close it from `onSnapIndexChange`.

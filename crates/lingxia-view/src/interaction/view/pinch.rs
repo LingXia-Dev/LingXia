@@ -102,6 +102,8 @@ impl ViewInteraction {
             phase,
             x,
             y,
+            page_x: centre[0],
+            page_y: centre[1],
             width,
             height,
             scale: if phase == "move" { scale } else { 1.0 },

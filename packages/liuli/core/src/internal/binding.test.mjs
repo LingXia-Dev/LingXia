@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 const { components } = JSON.parse(readFileSync(new URL('../../catalog.json', import.meta.url), 'utf8'));
 const propsOf = component => Object.fromEntries((component.props ?? []).map(prop => [prop.name, prop]));
 const members = types => [...new Set(types.flatMap(type => type.split(' | ')).filter(type => type !== 'undefined'))].sort();
-// A text field's cell is a LocalText; Calendar takes a cell of a day or of a span.
-const cells = type => members([...type.matchAll(/Local(?:Text)?<([^<>]*)>/g)].map(match => match[1]));
+// Calendar takes a cell of a day or of a span.
+const cells = type => members([...type.matchAll(/Local<([^<>]*)>/g)].map(match => match[1]));
 
 test('state grammar: every component with `value` and `onChange` also takes `bind`, a cell of the value\'s own type, and none of them is required', () => {
   const stateful = components.filter(component => { const props = propsOf(component); return props.value && props.onChange; });

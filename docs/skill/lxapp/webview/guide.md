@@ -181,12 +181,12 @@ the build writes from `theme.json`.
 ## Canvas
 
 `<Canvas>` from `@lingxia/webview/react` takes the GPU `<canvas>` props: `paint={(ctx, size) => …}`,
-`onFrame={(ctx, frame) => …}`, `frameRate`, and a ref (`useRef<CanvasHandle>(null)`) with
+`paintFrame={(ctx, frame) => …}`, `frameRate`, and a ref (`useRef<CanvasHandle>(null)`) with
 `draw`/`append`. `ctx` is the GPU `CanvasContext`, so a draw function shared with a GPU page runs
 unchanged: points, roles (`'accent'`, `'chart-1/60'`, `app.*`), `currentColor` default,
 `drawImage(src)`, `points`/`rects`/`lines`. It fills its box (give it a height), scales for the
-pixel ratio, repaints on resize and appearance change, and pauses `onFrame` off screen.
-HTML pages: `attachCanvas(element, { paint, onFrame })` from `@lingxia/webview`.
+pixel ratio, repaints on resize and appearance change, and pauses `paintFrame` off screen.
+HTML pages: `attachCanvas(element, { paint, paintFrame })` from `@lingxia/webview`.
 Pointer input is the page's own (`onPointerDown` …); `toImage` does not exist here.
 
 ## Page chrome CSS

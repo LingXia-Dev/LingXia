@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { textOf } from '@lingxia/view/testing';
+import { textOf } from '@lingxia/view/testing/wire';
 import { renderExample } from '../testing/harness.mjs';
 
 test('Path: a named list of levels; the ones above are buttons, the current page is plain, heavier and the current location', async () => {

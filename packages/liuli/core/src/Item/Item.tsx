@@ -252,7 +252,7 @@ export function Item(props: ItemProps) {
         drag="x"
         dragSnapPoints={[0, -swipeActionWidth * actions.length]}
         snapIndex={open.value}
-        onSnapChange={index => {
+        onSnapIndexChange={index => {
           haptics();
           open.set(index);
         }}

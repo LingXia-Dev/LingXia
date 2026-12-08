@@ -332,6 +332,7 @@ impl<A: PlatformAdapter> Inner<A> {
                     commit,
                     handle,
                     point,
+                    click,
                 } => {
                     let clicked = snapshot.as_ref().and_then(|snapshot| {
                         snapshot
@@ -361,7 +362,7 @@ impl<A: PlatformAdapter> Inner<A> {
                         true,
                         identity.to_string(),
                         Box::new(move |session| {
-                            session.click_control(commit, handle, &identity, point)
+                            session.click_control(commit, handle, &identity, point, click)
                         }),
                     );
                 }

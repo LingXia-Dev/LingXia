@@ -29,7 +29,7 @@ Page-wide bounds the runtime and the native decoder both enforce. Exceeding one 
 | `vectorPathSegments` | 8192 | Segments of one path `d` (each move, line, curve and close; an arc may take several); past it the path fails at build when `d` is written out, at render otherwise. Split it into several paths. |
 | `vectorPathWork` | 65536 | Path elements one `<vector>` draws, strokes outlined. |
 | `vectorWork` | 131072 | Path elements all vectors of one frame draw. |
-| `canvasOps` | 65536 | Commands one `<canvas>` drawing records; a `points` or `rects` call counts once. A `paint`, `onFrame` or `draw` past any `canvas*` limit keeps the previous picture and reports `VIEW_CANVAS` once, never throwing; each limit bounds one `append`, since a chain past it is first flattened into pixels. |
+| `canvasOps` | 65536 | Commands one `<canvas>` drawing records; a `points` or `rects` call counts once. A `paint`, `paintFrame` or `draw` past any `canvas*` limit keeps the previous picture and reports `VIEW_CANVAS` once, never throwing; each limit bounds one `append`, since a chain past it is first flattened into pixels. |
 | `canvasValues` | 262144 | Numbers one `<canvas>` drawing records, its commands and their arguments together. |
 | `canvasMarks` | 65536 | Dots and rectangles the `points` and `rects` calls of one drawing add. |
 | `canvasStyleBytes` | 4096 (4 KiB) | Distinct colours one drawing names, as UTF-8. |
@@ -46,6 +46,6 @@ Page-wide bounds the runtime and the native decoder both enforce. Exceeding one 
 | `styleNumber` | 16384 | Largest length in px a style takes (sizes, spacing, insets, translations, line heights; negative where the style allows it); past it the render fails with `VIEW_STYLE_VALUE`. |
 | `lineHeightMultiplier` | 4 | Largest unitless `lineHeight`, a multiple of the font size; a larger number is almost always meant as px, so it fails (build and render) and names `"<n>px"` or a `leading-*` class. |
 | `timerMs` | 600000 | Longest `useTimer` `after` or `useEvery` interval, in milliseconds (ten minutes); a longer wait is a deadline: keep the time and read `useNow`, or wait in Logic. |
-| `everyMs` | 100 | Shortest `useEvery` interval, and the least wait of an `after` started from a timer callback, in milliseconds; faster repetition is motion (`onFrame`, `animate-*`). |
+| `everyMs` | 100 | Shortest `useEvery` interval, and the least wait of an `after` started from a timer callback, in milliseconds; faster repetition is motion (`paintFrame`, `animate-*`). |
 | `timers` | 64 | Timers pending at once on a page, `useEvery` included; the next `after` or `useEvery` throws `VIEW_TIMER`. |
 | `timerRuns` | 1000 | Timer runs one `advance` or `advanceTime` step may make; past it the step fails with `VIEW_TIMER`. |

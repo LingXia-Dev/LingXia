@@ -27,15 +27,14 @@ const repeatMs = 100;
 // Each pressable's current callback by identity, and the held repeat button with its stop.
 let current = new Map(), repeating = null;
 
-/** The `repeat` button whose `onClick` is `handle` was held past the long-press time: press it again every repeatMs. */
-export function repeatPress(handle) {
+/** The `repeat` button whose `onClick` is `handle` was held past the long-press time: press it again every repeatMs, as `click` pressed it. */
+export function repeatPress(handle, click) {
   endRepeat();
   const identity = page.callbacks.get(handle)?.press?.identity;
   if (identity === undefined || !current.has(identity)) return false;
   const stop = pageEvery(repeatMs, 'a held repeat button', () => {
     // A commit that took the button or its onClick away already ended the repetition.
-    const click = current.get(identity);
-    return click?.(pressEvent());
+    return current.get(identity)?.(pressEvent(undefined, click));
   });
   repeating = { identity, stop };
   return true;

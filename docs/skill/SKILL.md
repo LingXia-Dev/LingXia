@@ -116,7 +116,7 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 
 | Package | What it is | Imported by | Typical import |
 |---|---|---|---|
-| `@lingxia/view` | GPU View primitives' types, hooks and helpers | lxapp View (GPU) | `useLocal`, `useElement`, `useAction`, `useRead`, `useChannel`, `List`, `t`; tests: `@lingxia/view/testing` |
+| `@lingxia/view` | GPU View primitives' types, hooks and helpers | lxapp View (GPU) | `useLocal`, `useElement`, `useAction`, `useRead`, `useChannel`, `List`, `t`; tests: `@lingxia/view/testing` (`getByRole`, `click`, `fill`) |
 | `@liulidesign/core` | Liuli: accessible GPU components (buttons, fields, rows, sheets, icons) | lxapp View (GPU) | `import { Button } from '@liulidesign/core/Button'`; find a part with `lingxia ui search`, read it with `lingxia ui info <Part>`, start a whole page from `lingxia ui scaffold`; its own skill installs into the project |
 | `@liulidesign/charts` | Liuli charts and stats | lxapp View (GPU) | `import { LineChart } from '@liulidesign/charts/LineChart'`; `lingxia ui` covers it too |
 | `@lingxia/webview` | WebView pages: DOM page API, `attachCanvas`; `/bridge` low-level bridge; `/react` hooks shaped as the GPU View's, `<Canvas>`; `/tailwind.css` role preset | lxapp View (React or HTML) | `/react`: `useView`, `useEnv`, `useAction`, `Canvas`; root: `pageReady`, `getView`, `subscribeView` |

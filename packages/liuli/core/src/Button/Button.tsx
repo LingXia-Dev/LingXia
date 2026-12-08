@@ -1,4 +1,4 @@
-import { cx, useContext, useId, useLocal, type Child, type Color, type ElementHandle, type LinkTarget, type PressEvent, type JSX } from '@lingxia/view';
+import { cx, useContext, useId, useLocal, type Child, type Color, type ElementHandle, type LinkTarget, type ClickEvent, type JSX } from '@lingxia/view';
 import { ButtonGroupContext } from '../internal/buttonGroup';
 import type { Press } from '../internal/press';
 import type { IconRef } from '../Icon/Icon';
@@ -64,7 +64,7 @@ export interface ButtonOwnProps {
 /** What a press on a Button or IconButton does. */
 export interface ButtonActions {
   /** Runs on press, before `clickAction`; `event.timeStamp` is when the press arrived. */
-  onClick?: (event: PressEvent) => void;
+  onClick?: (event: ClickEvent) => void;
   /** An action, such as a Logic action. A returned promise shows the button loading until it settles; a rejection is logged with the label. */
   clickAction?: () => void | Promise<unknown>;
 }
@@ -103,7 +103,7 @@ export function Button({
   const isIconOnly = (attributes as { lxIconOnly?: boolean }).lxIconOnly === true;
   // A button never moves between a group's row and its menu: each place mounts its own.
   if (group?.inMenu) {
-    const run = (event: PressEvent) => { onClick?.(event); if (clickAction) runAction(clickAction)?.catch(error => reportFailure(isIconOnly ? 'IconButton' : 'Button', label, error)); };
+    const run = (event: ClickEvent) => { onClick?.(event); if (clickAction) runAction(clickAction)?.catch(error => reportFailure(isIconOnly ? 'IconButton' : 'Button', label, error)); };
     const variant = (ownVariant ?? group.variant) === 'destructive' ? 'destructive' : 'default';
     const disabled = ownDisabled || group.disabled;
     return to !== undefined
@@ -135,7 +135,7 @@ export function Button({
   const interestFor = reasonHint ?? trigger?.interestFor;
   const pending = useLocal(false);
   const busy = loading || pending.value;
-  const press = async (event: PressEvent) => {
+  const press = async (event: ClickEvent) => {
     if (busy) return;
     onClick?.(event);
     if (!clickAction) return;

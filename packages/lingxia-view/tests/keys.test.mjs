@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { render, textOf } from '@lingxia/view/testing';
+import { render, textOf } from '@lingxia/view/testing/wire';
 
 test('a numeric key is the same key as its string: a row keeps its state when the list reorders', async () => {
   const root = await mkdtemp(join(tmpdir(), 'lingxia-view-keys-'));

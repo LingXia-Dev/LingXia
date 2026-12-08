@@ -489,6 +489,9 @@ pub const VIEW_ABI: u32 = ${schema.viewAbi};
 /// The exact View contract: a bundle loads only on a host built from the same schema.
 pub const VIEW_CONTRACT: &str = ${JSON.stringify(contractHash(schema))};
 
+/// \`haptics(kind)\`'s kinds, from Logic's \`HapticKind\`.
+pub const HAPTIC_KINDS: &[&str] = &[${hapticKinds().map(kind => JSON.stringify(kind)).join(', ')}];
+
 /// Wire tag ids.
 pub mod tag {
 ${tags}
@@ -678,14 +681,17 @@ function validateAuthor(schema) {
       if (!schema.tags.includes(form.wire)) throw Error(`schema.json: element ${name} uses unknown tag ${form.wire}`);
       elementStyle(schema, form);
     }
-    // A callback takes the bare value if and only if the element has a prop it writes back (value, open,
-    // snapIndex); every other handler takes one event, and a canvas's `onFrame` draws rather than handles.
-    for (const [prop, { type }] of Object.entries({ ...element.props, ...element.component?.props }))
-      if (/^on[A-Z]/.test(prop) && !valueHandlers.has(prop) && !/^\(event: [^,]+\) =>/.test(type))
-        throw Error(`schema.json: ${name} ${prop} must take one event: (event: X) => ...`);
+    // `on<Prop>Change` for a prop the element writes back (open, snapIndex) takes the bare value; every
+    // other handler takes one named event.
+    const props = { ...element.props, ...element.component?.props };
+    for (const [prop, { type }] of Object.entries(props)) {
+      const written = prop.match(/^on([A-Z]\w*)Change$/)?.[1];
+      const value = written && Object.hasOwn(props, written[0].toLowerCase() + written.slice(1));
+      if (/^on[A-Z]/.test(prop) && !value && !/^\(event: \w+Event\) =>/.test(type))
+        throw Error(`schema.json: ${name} ${prop} must take one named event: (event: XEvent) => ...`);
+    }
   }
 }
-const valueHandlers = new Set(['onSnapChange', 'onOpenChange', 'onFrame']);
 
 const propName = prop => /^[A-Za-z_$][\w$]*$/.test(prop) ? prop : JSON.stringify(prop);
 // TypeScript reads a JSDoc comment only when it starts a line.
@@ -757,6 +763,15 @@ function styleGroupKeys(schema) {
 }
 
 /** The `BRIDGE_*` codes of the WebView bridge's `BRIDGE_ERROR`, their one definition. */
+/** Logic's `HapticKind` union, the one definition View's type, runtime and Rust enum are generated or checked from. */
+function hapticKinds() {
+  const path = join(repositoryRoot, 'crates/lingxia-logic/src/public_types.rs');
+  const union = /type HapticKind = r#*"([^"]*)"#*;/.exec(readFileSync(path, 'utf8'))?.[1];
+  const kinds = union?.split('|').map(part => /^\s*'([a-z]+)'\s*$/.exec(part)?.[1]);
+  if (!kinds?.length || kinds.some(kind => !kind)) throw Error(`${path}: type HapticKind not found`);
+  return kinds;
+}
+
 function bridgeErrorCodes() {
   const path = join(repositoryRoot, 'packages/lingxia-webview/src/bridge/types.ts');
   const file = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.ES2020, true);
@@ -836,6 +851,8 @@ function authoring(source, api) {
   return `${header}${api.replace(/^\/\/.*\n/gm, '')}
 /** A transport failure any call can reject with, as the WebView bridge's \`BRIDGE_ERROR\` defines it. */
 export type BridgeErrorCode = ${bridgeErrorCodes().map(code => JSON.stringify(code)).join(' | ')};
+/** A haptic pulse, as Logic's \`lx.device.haptics\` names it: \`selection\` is the light tick for a value that snapped; \`short\` and \`long\` are vibrations. */
+export type HapticKind = ${hapticKinds().map(kind => JSON.stringify(kind)).join(' | ')};
 
 /** The page's environment (\`view.env\`): read-only, and a change re-renders the page. */
 export interface Env {
@@ -958,6 +975,8 @@ export const css = ${JSON.stringify(css)};
 export const keywords = ${JSON.stringify(keywords)};
 /** Enumerated values by option kind. */
 export const options = ${JSON.stringify(schema.options)};
+/** \`haptics(kind)\`'s kinds, from Logic's \`HapticKind\`. */
+export const hapticKinds = ${JSON.stringify(hapticKinds())};
 /** Props every element accepts, read from \`interface Props\` in contracts/view/api.d.ts. */
 export const commonProps = ${JSON.stringify(common)};
 /** Per element, the props whose string a reader sees or hears, so a translation owns it. */

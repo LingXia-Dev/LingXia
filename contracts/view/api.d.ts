@@ -81,8 +81,9 @@ export interface Props extends DataAttributes {
   /** `-1` makes a non-interactive element programmatically focusable without entering the Tab order. */
   tabIndex?: -1;
   /**
-   * A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element. One
-   * handle per element; a component forwards its caller's with `ref={props.ref ?? own}`.
+   * A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element; an
+   * `<input>` or `<textarea>` also takes `useEditor()`. One handle per element; a component forwards its
+   * caller's with `ref={props.ref ?? own}`.
    */
   ref?: ElementHandle;
 }
@@ -231,6 +232,34 @@ export interface ElementMembers {
 export interface ElementHandle extends ElementMembers { readonly [handleKind]: "element" }
 /** A handle to the element `ref` attaches it to; each handle attaches to one element. */
 export declare function useElement(): ElementHandle;
+/**
+ * `<input>` and `<textarea>`'s own handle, attached with `ref`: the element's members and the
+ * editor's commands, whichever of `bind`, `value` with `onChange`, or `defaultValue` holds its text.
+ */
+export interface Editor extends ElementMembers {
+  /**
+   * Select `start..end` (UTF-16 offsets, `start <= end`; equal for a caret). A focused editor shows it
+   * on the next frame; an unfocused one keeps it for its next focus. An editor the same handler's
+   * render brings on takes it as it arrives, checked against the text it opens with.
+   */
+  setSelection(start: number, end: number): void;
+  /**
+   * Replace `start..end` of the text with `text` and leave the caret after it, as typing over a
+   * selection would. A `bind` or `defaultValue` text changes at once; a controlled one through
+   * `onChange`. The caret moves on the next frame, once the text is back. On a focused editor it is one
+   * undo step, a `setSelection` after it in the same handler included; a `set()` of the bound cell
+   * while focused starts a new undo history, so a page edit that should undo goes through here.
+   */
+  replaceRange(start: number, end: number, text: string): void;
+  /**
+   * Open a date or time editor's picker, as a tap does, on the next frame; nothing while it is
+   * disabled or read-only. The picker closes itself.
+   */
+  showPicker(): void;
+  readonly [handleKind]: "editor";
+}
+/** A handle to the `<input>` or `<textarea>` `ref` attaches it to; each handle attaches to one editor. */
+export declare function useEditor(): Editor;
 
 /** A cell of component-local state: `useLocal`'s result, and what an element's `bind` takes. */
 export interface Local<T> {
@@ -262,30 +291,8 @@ export type RangeBindingProps =
 export type OpenProps =
   | { bind: Local<boolean>; open?: never }
   | { bind?: never; open: boolean };
-/** A text cell (`useLocal('')`): a `Local` an editor can bind, so it can focus that editor. */
-export interface LocalText<T extends string = string> extends Local<T> {
-  /** Focus the editor this cell is bound to (`bind`), on the next frame. */
-  focus(): void;
-  /**
-   * Open the picker of the date or time editor this cell is bound to, as a tap does, on the next
-   * frame; nothing while it is disabled or read-only. The picker closes itself.
-   */
-  showPicker(): void;
-  /**
-   * Select `start..end` (UTF-16 offsets, `start <= end`; equal for a caret) in the editor this cell
-   * is bound to. A focused editor shows it on the next frame; an unfocused one keeps it for its next focus.
-   */
-  setSelection(start: number, end: number): void;
-  /**
-   * Replace `start..end` of the value with `text` and leave the caret after it, as typing over a
-   * selection would; the value changes at once, the editor's caret on the next frame. On a focused
-   * editor it is one undo step, a `setSelection` after it in the same handler included; `set()`
-   * while focused still starts a new undo history, so a page edit that should undo goes through here.
-   */
-  replaceRange(start: number, end: number, text: string): void;
-}
 /** Local state of this call site in the component; it survives reordered calls and hot edits. */
-export declare function useLocal<T>(initial: T, ...invalid: [T] extends [LocalData<T>] ? [] : [never]): [T] extends [string] ? LocalText<T & string> : Local<T>;
+export declare function useLocal<T>(initial: T, ...invalid: [T] extends [LocalData<T>] ? [] : [never]): Local<T>;
 
 /** A value a `Provider` hands its subtree: plain data, functions or handles such as `Local`. */
 export interface Context<T> {
@@ -468,8 +475,20 @@ export declare function useChannel<P, T, S, E = LxError>(action: ((params: P, ch
 
 /** When the host took the event, in epoch ms (the base of `Date.now()`). */
 export interface TimeStamped { readonly timeStamp: number }
-/** A press of a button or link. `text`: a `<text>` with an `id` beside or inside the control, under the pointer, and the UTF-16 offset into its shown text a caret there takes; absent for a key or assistive press. */
-export interface PressEvent extends TimeStamped { readonly text?: { readonly id: string; readonly offset: number } }
+/** A press of a button or link. */
+export interface ClickEvent extends TimeStamped {
+  /** Modifier keys held: from the pointer, or the key that pressed it. `metaKey` is Command on Apple. */
+  readonly shiftKey: boolean; readonly altKey: boolean; readonly metaKey: boolean; readonly ctrlKey: boolean;
+  /**
+   * The clicks in a row, as the web's `UIEvent.detail`: 1, then 2, 3… while each lands on the same element within
+   * 300 ms and the tap slop of the one before. A key or assistive press is always 1.
+   */
+  readonly detail: number;
+  /** What pressed it: a pointer, Enter or Space (`keyboard`), or a screen reader, switch access or automation's accessibility action (`assistive`). */
+  readonly source: "touch" | "mouse" | "pen" | "keyboard" | "assistive";
+  /** A `<text>` with an `id` beside or inside the control, under the pointer, and the UTF-16 offset into its shown text a caret there takes; absent for a key or assistive press. */
+  readonly text?: { readonly id: string; readonly offset: number };
+}
 /** Focus reaching or leaving an element. `focusVisible`: focus shows, as `focus-visible:` paints it (an editor always; a control when a key, switch or assistive tool moved it). */
 export interface FocusChangeEvent extends TimeStamped {
   readonly focusVisible: boolean;
@@ -481,9 +500,11 @@ export interface FocusChangeEvent extends TimeStamped {
 /** PageUp or PageDown on a paging grid: which page it asks for. */
 export interface PageTurnEvent extends TimeStamped { readonly direction: "previous" | "next" }
 /** Return in an editor: its text then. */
-export interface TextSubmitEvent extends TimeStamped { readonly value: string }
+export interface SubmitEvent extends TimeStamped { readonly value: string }
 /** A slider's thumb taken or let go. */
 export interface PressChangeEvent extends TimeStamped { readonly pressed: boolean }
+/** A `drag` element taken by a pointer. */
+export interface DragStartEvent extends TimeStamped {}
 /** A drag let go: the snap point it heads for and its speed in px per second. */
 export interface DragEndEvent extends TimeStamped { readonly index: number; readonly velocity: number }
 /** A child of an `onReorder` element dropped at another place: its place before (`from`) and the place it asks for (`to`), both among the children as they were (on a `<List>`, among its items). */
@@ -498,10 +519,16 @@ export type VideoErrorReason = "sourceInvalid" | "sourceNotGranted" | "videoForm
 export type ImageErrorCode = "IMAGE_SOURCE" | "IMAGE_NOT_FOUND" | "IMAGE_NETWORK" | "IMAGE_TOO_LARGE" | "IMAGE_FORMAT" | "IMAGE_DECODE";
 /** Why an `<image>` did not load; `IMAGE_FORMAT` names the formats it takes. A changed `retryKey` loads it again. */
 export interface ImageError { readonly code: ImageErrorCode; readonly message: string }
+/** An `<image>`'s picture loaded. */
+export interface ImageLoadEvent extends TimeStamped {}
+/** An `<image>`'s picture failed to load: `error` says why. */
+export interface ImageErrorEvent extends TimeStamped { readonly error: ImageError }
 /** Why a `<webview>` failed. */
 export type WebViewErrorCode = "WEBVIEW_SOURCE" | "WEBVIEW_NOT_GRANTED" | "WEBVIEW_NETWORK" | "WEBVIEW_CRASHED" | "WEBVIEW_UNSUPPORTED" | "WEBVIEW_MESSAGE_DROPPED";
 /** Why a `<webview>` did not load or stopped; `message` says what to do. */
 export interface WebViewError { readonly code: WebViewErrorCode; readonly message: string }
+/** A `<webview>` page failed to load or stopped: `error` says why, as `webView.error` then holds. */
+export interface WebViewErrorEvent extends TimeStamped { readonly error: WebViewError }
 /** A top-level document finished loading; an in-page navigation reports too. */
 export interface WebViewLoadEvent extends TimeStamped { readonly url: string; readonly title: string }
 /** `data` is what the page passed to `window.lingxia.postMessage`; the host fills `origin` ("lxapp" for a packaged or `lx://` file). */
@@ -523,6 +550,20 @@ export interface WebView {
 export declare function useWebView(): WebView;
 /** A video's size and length, once it has loaded enough to know them. */
 export interface VideoMetadata { readonly duration: number | null; readonly videoWidth: number; readonly videoHeight: number; readonly live: boolean }
+/** A video's metadata became known. */
+export interface LoadedMetadataEvent extends VideoMetadata, TimeStamped {}
+/** A playback step with nothing more to tell: `onPlay`, `onPlaying`, `onWaiting` and `onEnded` hear it. */
+export interface VideoEvent extends TimeStamped {}
+/** The playback position, in seconds as `currentTime`: `onTimeUpdate` and `onSeeked` hear it. */
+export interface VideoTimeEvent extends TimeStamped { readonly currentTime: number }
+/** The playback speed changed. */
+export interface RateChangeEvent extends TimeStamped { readonly playbackRate: number }
+/** The volume or mute changed. */
+export interface VolumeChangeEvent extends TimeStamped { readonly volume: number; readonly muted: boolean }
+/** A `<video>` or `<webview>` entered or left full screen. */
+export interface FullscreenChangeEvent extends TimeStamped { readonly fullscreen: boolean }
+/** A player failed to load or play: `error` says why, as `player.error` then holds. */
+export interface VideoErrorEvent extends TimeStamped { readonly error: VideoError }
 /** One quality of a `sources` video: `label` is what `setQuality` and `quality` name. */
 export interface VideoSource { readonly src: string; readonly label: string }
 /** A `<video>`'s source as a forwarding component takes it: spread it whole onto the `<video>`. */
@@ -590,10 +631,12 @@ declare global {
 
 /** A request for an element's menu: a long press, a secondary click, or the Menu key. */
 export interface ContextMenuEvent extends TimeStamped {
-  /** The point on the page, which never scrolls (only a `<scroll>` does), so it is also the web's `clientX`/`clientY`; the element's centre from the keyboard. */
-  readonly pageX: number;
-  readonly pageY: number;
-  readonly pointer: "touch" | "mouse" | "keyboard";
+  /** The point in px from the top-left of the element's content box; the element's centre from the keyboard. */
+  readonly x: number; readonly y: number;
+  /** The same point on the page, which never scrolls (only a `<scroll>` does), so it is also the web's `clientX`/`clientY`. */
+  readonly pageX: number; readonly pageY: number;
+  /** What asked: a long press (`touch`), a secondary click (`mouse`), or the Menu key (`keyboard`). */
+  readonly source: "touch" | "mouse" | "keyboard";
 }
 
 /**
@@ -605,8 +648,7 @@ export interface ContextMenuEvent extends TimeStamped {
  * An element hears one pointer at a time; with `multiPointer` it hears every finger on it.
  */
 export interface PointerInputEvent extends TimeStamped {
-  /** `increment`/`decrement`: a keyboard or screen-reader step on the element, `pointer` `keyboard`. */
-  readonly phase: "down" | "move" | "up" | "hold" | "cancel" | "hover" | "leave" | "increment" | "decrement";
+  readonly phase: "down" | "move" | "up" | "hold" | "cancel" | "hover" | "leave";
   /**
    * Which pointer, from its `down` to its `up` or `cancel`: 0 to 9, the lowest number free on the
    * page when it went down. 0 for `hover` and `leave`.
@@ -615,12 +657,11 @@ export interface PointerInputEvent extends TimeStamped {
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
   /**
    * The point on the page, which never scrolls (only a `<scroll>` does), so it is also the web's
-   * `clientX`/`clientY`. It stays put while the element moves under the pointer, so drag a resize handle by it. 0 on
-   * a keyboard step.
+   * `clientX`/`clientY`. It stays put while the element moves under the pointer, so drag a resize handle by it.
    */
   readonly pageX: number; readonly pageY: number;
-  /** A hovering pen reports `pen`; the mouse reports only while a button is down, or on hover. `keyboard` on a step. */
-  readonly pointer: "touch" | "mouse" | "pen" | "keyboard";
+  /** As the web's: a hovering pen reports `pen`; the mouse reports only while a button is down, or on hover. */
+  readonly pointerType: "touch" | "mouse" | "pen";
   /** Pen only: its pressure in `[0, 1]`. */
   readonly pressure?: number;
   /**
@@ -631,11 +672,8 @@ export interface PointerInputEvent extends TimeStamped {
   /** On `up` after a drag: the release speed in px per second, when it was moving. */
   readonly velocityX?: number;
   readonly velocityY?: number;
-  /** Modifier keys held; absent when none is. `meta` is Command on Apple. */
-  readonly shift?: boolean;
-  readonly alt?: boolean;
-  readonly meta?: boolean;
-  readonly ctrl?: boolean;
+  /** Modifier keys held. `metaKey` is Command on Apple. */
+  readonly shiftKey: boolean; readonly altKey: boolean; readonly metaKey: boolean; readonly ctrlKey: boolean;
   /**
    * On `move`, when the page fell behind: every position since the previous event, oldest first,
    * this one last; at most 64. Draw through them for smooth ink.
@@ -657,6 +695,8 @@ export interface PinchEvent extends TimeStamped {
   readonly phase: "start" | "move" | "end" | "cancel";
   /** The centre: the middle of the fingers, the cursor, or the element's centre from a key. */
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
+  /** The centre on the page, as `PointerInputEvent`'s. */
+  readonly pageX: number; readonly pageY: number;
   /**
    * The factor since the previous event of this gesture: multiply a zoom by it. Nothing is lost,
    * so the product over a gesture is the fingers' last spread over their spread when the second
@@ -666,11 +706,11 @@ export interface PinchEvent extends TimeStamped {
   readonly scale: number;
   /**
    * How far the centre moved since the previous event, in px, positive toward the bottom
-   * and the right: add it to a pan. (A `WheelInputEvent`'s `dx` is a scroll distance, so a wheel pan
-   * subtracts it.)
+   * and the right: add it to a pan. 0 on `start`, `end` and `cancel`.
    */
-  readonly dx: number; readonly dy: number;
-  readonly pointer: "touch" | "trackpad" | "mouse" | "keyboard";
+  readonly panX: number; readonly panY: number;
+  /** What zooms: fingers (`touch`), a trackpad pinch, Ctrl + wheel (`mouse`), or keys and a screen reader (`keyboard`). */
+  readonly source: "touch" | "trackpad" | "mouse" | "keyboard";
   /** On `end` after fingers: the centre's release speed in px per second, when it was moving. */
   readonly velocityX?: number;
   readonly velocityY?: number;
@@ -679,32 +719,38 @@ export interface PinchEvent extends TimeStamped {
 export interface WheelInputEvent extends TimeStamped {
   /** `end` comes after the glide, or shortly after the fingers lift or the last notch. */
   readonly phase: "start" | "move" | "end";
+  /** The pointer, in px from the top-left of the content box, and on the page. */
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
+  readonly pageX: number; readonly pageY: number;
   /**
-   * How far a scroll would move, in px: positive toward the bottom and the right, with the
-   * system's scroll direction already applied and never mirrored. A wheel notch is 48. Shift
-   * turns a plain wheel sideways. 0 on an axis `pointerAxis` does not keep.
+   * How far a scroll would move, in px, as the web's `deltaX`/`deltaY`: positive toward the bottom and
+   * the right, so content panned by the wheel moves by minus it. The system's scroll direction is
+   * already applied and never mirrored. A wheel notch is 48. Shift turns a plain wheel sideways. 0 on an
+   * axis `pointerAxis` does not keep.
    */
-  readonly dx: number; readonly dy: number;
+  readonly deltaX: number; readonly deltaY: number;
   /** The glide after the fingers lift, where the platform tells it apart. */
   readonly momentum: boolean;
-  readonly shift?: boolean;
-  readonly alt?: boolean;
-  readonly meta?: boolean;
-  readonly ctrl?: boolean;
+  /** Modifier keys held. `metaKey` is Command on Apple. */
+  readonly shiftKey: boolean; readonly altKey: boolean; readonly metaKey: boolean; readonly ctrlKey: boolean;
 }
 /**
  * One step of an `onAdjust` element: an arrow key on its axis, or a screen reader's adjust. The
  * element is a keyboard stop when it also gives `aria-valuenow`, the value its steps change.
  */
 export interface AdjustEvent extends TimeStamped { readonly direction: "increment" | "decrement" }
+/** A mouse, stylus or trackpad pointer entered an element's box. */
+export interface PointerEnterEvent extends TimeStamped {}
+/** That pointer left the element's box. */
+export interface PointerLeaveEvent extends TimeStamped {}
 /**
- * An editor's `keys`: the keys it hands to the page while it keeps the caret. Only the keys listed go
- * to the page. Returning `false` lets the key through to the editor; returning `true` or nothing
- * takes it, unlike a DOM handler, where `false` cancels. A held key repeats; an input method that is composing keeps
+ * An editor's `keys`: the keys it hands to the page first while it keeps the caret. Only the keys listed
+ * go to the page. As in the DOM, the editor then handles the key unless the handler calls
+ * `event.preventDefault()`: Backspace deletes, Enter submits or breaks the line, Shift+Enter breaks it;
+ * a listed caret key, Tab, Escape or chord does nothing more. A held key repeats; an input method that is composing keeps
  * every key. `Escape` left out closes the topmost overlay. `Mod` is Cmd on Apple and Ctrl elsewhere,
  * `Alt` is Option on Apple. A listed `Mod+Shift+` letter is the page's even where the platform edits
- * with it (⇧⌘Z redoes on Apple). A listed `Enter` takes a hardware Return instead of `onSubmit`;
+ * with it (⇧⌘Z redoes on Apple). A listed `Enter` hears a hardware Return before `onSubmit`;
  * the on-screen keyboard's action key still calls `onSubmit`.
  */
 export type EditorKeyName = EditingKeyName | KeyCommandName;
@@ -721,8 +767,14 @@ export type KeyLetter =
   | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "Z";
 /** The arrow chords an editor's `keys` and `useKeyCommand` take: `Mod+Shift+` or `Alt+` with Up or Down. */
 export type ArrowChord = "Mod+Shift+ArrowUp" | "Mod+Shift+ArrowDown" | "Alt+ArrowUp" | "Alt+ArrowDown";
-/** An editor's `keys`: a handler per key it takes from the editor. */
-export type EditorKeys = Partial<Record<EditorKeyName, () => boolean | void>>;
+/** A key an editor's `keys` lists, before the editor handles it. */
+export interface EditorKeyEvent extends CancelableEvent {
+  readonly key: EditorKeyName;
+  /** The selection when the key arrived, UTF-16 offsets. */
+  readonly selection: { readonly start: number; readonly end: number };
+}
+/** An editor's `keys`: a handler per key it hears before the editor. */
+export type EditorKeys = Partial<Record<EditorKeyName, (event: EditorKeyEvent) => void>>;
 /**
  * An element's laid-out content box, inside its padding and border, in px, and the widths
  * its content would take at its narrowest (`minContentWidth`: every line broken, as CSS
@@ -735,6 +787,8 @@ export interface BoxSize {
   readonly minContentWidth: number; readonly maxContentWidth: number;
   readonly truncated: boolean;
 }
+/** An element laid out anew: its content box, as `BoxSize`. */
+export interface LayoutEvent extends BoxSize, TimeStamped {}
 /** A box in px: a caret, a selection line, the host's capsule. */
 export interface Rect { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 /**
@@ -750,6 +804,8 @@ export interface EditorSelection {
   readonly caret: Rect | null; readonly rects: readonly Rect[];
   readonly line?: number; readonly lineCount?: number;
 }
+/** An editor's caret or selection moved, or where it shows changed. */
+export interface SelectionChangeEvent extends EditorSelection, TimeStamped {}
 /**
  * A scroll or list reached (`at: true`) or left an edge. Fires once per change, and on mount with the
  * edges its content starts at: both when the content fits. `reason` is `layout` when the content's
@@ -875,8 +931,6 @@ declare global {
  * the list's `anchor`.
  */
 export declare function reveal(id: string, options?: { block?: 'nearest' | 'start' }): void;
-/** A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations. */
-export type HapticKind = 'selection' | 'short' | 'long';
 /**
  * In a handler: a haptic pulse, by default the selection tick for a value that snapped (a segment
  * chosen, a detent, a swipe that came to rest). It plays with the frame the handler's `useLocal`
@@ -969,7 +1023,7 @@ export interface FrameStats {
   readonly firstPresentMs: number | null; readonly firstPresentReason: string | null; readonly reveals: number;
   /** Each reveal's wait for a frame, over the window. */
   readonly revealMs: Percentiles | null;
-  /** Renders and `onFrame` runs that overran the JavaScript budget. */
+  /** Renders and `paintFrame` runs that overran the JavaScript budget. */
   readonly overruns: number;
 }
 /** Measure this page's frames for `ms` (at most 60000) from now; resolves when the window ends. */
@@ -1095,7 +1149,7 @@ export type CanvasCompositeOperation = "source-over" | "source-in" | "source-out
   | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference"
   | "exclusion" | "hue" | "saturation" | "color" | "luminosity" | "plus-lighter";
 /**
- * The recording 2D context a canvas's `paint`, `onFrame`, `draw` and `append` hand their
+ * The recording 2D context a canvas's `paint`, `paintFrame`, `draw` and `append` hand their
  * callback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the
  * standard's signature and behaviour; a missing member does not exist here. The extensions: theme
  * roles and app colours as colours, `drawImage(src)` taking a source string, `points`, `rects` and
@@ -1215,7 +1269,7 @@ export interface CanvasContext extends CanvasPathMethods {
 /** A canvas's content box in px. */
 export interface CanvasSize { readonly width: number; readonly height: number }
 /**
- * One `onFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame,
+ * One `paintFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame,
  * advancing only by delivered frames) and `delta` since its previous frame (0 first, at most 100).
  */
 export interface CanvasFrame extends CanvasSize { readonly time: number; readonly delta: number }
@@ -1232,7 +1286,7 @@ export interface Canvas extends ElementMembers {
    * Records `paint` on top of the picture, sending only the new calls; from handlers only. Limits
    * bound one append: past them, or after many appends, what the canvas shows is flattened into
    * pixels at the device scale, keeping its colours through a theme change and its size through
-   * a resize. A `paint` prop or the next `onFrame` replaces what was appended.
+   * a resize. A `paint` prop or the next `paintFrame` replaces what was appended.
    */
   append(paint: (ctx: CanvasContext, size: CanvasSize) => void): void;
   /**

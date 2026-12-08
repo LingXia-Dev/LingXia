@@ -21,8 +21,8 @@ tile drawing to `../gallery/components/Specimens.tsx`; the generator adds it to 
 
 ## Rules `npm run check` enforces
 
-- Import only public `@lingxia/view` exports (`@lingxia/view/testing` in tests only); no relative
-  import leaves the package.
+- Import only public `@lingxia/view` exports (in tests, `@lingxia/view/testing/wire`: the wire-level
+  host, whose props are wire field names); no relative import leaves the package.
 - No engine or browser globals (`globalThis`, `window`, `document`, `navigator`, timers,
   `Date`), no OS or form-factor branching (`Intl` is standard across every View engine).
 - Classes come from the recipe and `cx`; no class literals in components, no template or `+`

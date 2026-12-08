@@ -174,9 +174,9 @@ test('swipe: inline follows the reading direction; a pan release can swipe too',
 });
 
 test('adjust: increments and decrements from keys and screen readers', async () => {
-  const { send, log } = await surface(['onAdjust']);
-  send('increment', 0, 0, { pointer: 'keyboard' });
-  send('decrement', 0, 0, { pointer: 'keyboard' });
+  const { screen, log } = await surface(['onAdjust']);
+  screen.adjust(screen.getByTestId('surface'), 'increment');
+  screen.adjust(screen.getByTestId('surface'), 'decrement');
   assert.deepEqual(log(), ['adjust increment', 'adjust decrement']);
 });
 

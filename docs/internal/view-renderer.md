@@ -206,7 +206,7 @@ with no text on it does not count). Transforms (`uppercase` etc.) are paint-only
   live `color-mix()` use the table)
   queue beside the frame; `session::canvas` takes them at each prepare, against the
   records being committed or, on a frame that does not render, the shown ones. A
-  `pad.draw`/`append` from a handler and an `onFrame` run therefore patch
+  `pad.draw`/`append` from a handler and a `paintFrame` run therefore patch
   `Paint::Canvas` in the retained layout (`with_canvases`) with no View render and no
   layout. `paint` runs in the runtime on render and on the element's own layout event, so a
   resize repaints without a render. An id not in those records

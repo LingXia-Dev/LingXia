@@ -60,7 +60,7 @@ function duration(ms, what, least) {
   if (whole > timerMs)
     throw Error(`VIEW_TIMER: ${what} waits at most ${timerMs} ms; for a longer wait keep the deadline and read useNow, or wait in Logic`);
   if (whole < least)
-    throw Error(`VIEW_TIMER: useEvery repeats at most every ${everyMs} ms; got ${whole}. Faster repetition is motion: a transition, a spring, animate-* or a canvas onFrame`);
+    throw Error(`VIEW_TIMER: useEvery repeats at most every ${everyMs} ms; got ${whole}. Faster repetition is motion: a transition, a spring, animate-* or a canvas paintFrame`);
   return whole;
 }
 

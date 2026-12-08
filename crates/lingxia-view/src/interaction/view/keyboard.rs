@@ -464,11 +464,11 @@ impl ViewInteraction {
             }));
         }
         if pending.activate {
-            effects.extend(self.activate(index, None, false));
+            effects.extend(self.activate(index, None, false, ClickInfo::keyboard(false)));
         } else if pending.edit && text_editor(&frame.nodes[index]) {
             // Tab onto a text editor starts editing, as a click does: caret, IME and
             // the focused styles. A date or time editor keeps its picker for a deliberate press.
-            effects.extend(self.activate(index, None, false));
+            effects.extend(self.activate(index, None, false, ClickInfo::keyboard(false)));
             if let Some(activation) = &mut self.activation {
                 activation.keyboard = true;
             }
@@ -766,7 +766,10 @@ impl ViewInteraction {
         {
             let forward = (key == Key::Right) != frame.nodes[container].rtl;
             if forward && frame.nodes[index].states[2] == Some(false) {
-                return (true, self.activate(index, None, false));
+                return (
+                    true,
+                    self.activate(index, None, false, ClickInfo::keyboard(shift)),
+                );
             }
             if !forward && self.in_submenu(&frame, index) {
                 self.dispatches
@@ -785,7 +788,10 @@ impl ViewInteraction {
             if frame.nodes[index].states[2] == Some(!forward)
                 && frame::clickable(&frame.nodes[index])
             {
-                return (true, self.activate(index, None, false));
+                return (
+                    true,
+                    self.activate(index, None, false, ClickInfo::keyboard(shift)),
+                );
             }
         }
         // A grid that pages (a calendar's months) hears PageUp and PageDown itself.
@@ -936,7 +942,7 @@ impl ViewInteraction {
                     if repeat && !frame.nodes.get(index).is_some_and(|node| node.repeat) {
                         Vec::new()
                     } else {
-                        self.activate(index, None, false)
+                        self.activate(index, None, false, ClickInfo::keyboard(shift))
                     },
                 );
             }

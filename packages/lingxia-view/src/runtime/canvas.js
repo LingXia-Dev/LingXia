@@ -739,7 +739,7 @@ export function takeCanvas() {
 }
 
 // A canvas's own state, on the cell of its handle or of its element: `size` is null until laid
-// out; `clock` is its `onFrame` time and the frame time it was last delivered at.
+// out; `clock` is its `paintFrame` time and the frame time it was last delivered at.
 const canvasOf = (cell, name) => cell.canvas ??= { id: nextCanvas++, name, size: null, shown: null, clock: null, waiting: [], warned: false };
 // A site keyed by position (`#1`) or call order (`~1`) has no name worth showing.
 const named = canvas => canvas.name === undefined || /^[#~]/.test(canvas.name.split('/').pop()) ? 'a canvas' : `canvas ${JSON.stringify(canvas.name)}`;
@@ -774,11 +774,11 @@ const paintNow = (canvas, paintFn, force = false, what = 'paint') =>
   withinLimits(canvas, what, () => replace(canvas, recordFor(canvas, paintFn, canvas.size), force));
 const appendNow = (canvas, paintFn) => withinLimits(canvas, 'append', () => add(canvas, recordFor(canvas, paintFn, canvas.size)));
 
-// The committed render's canvases (cell → `{ paint, onFrame, rate, failed }`): those whose element
+// The committed render's canvases (cell → `{ paint, paintFrame, rate, failed }`): those whose element
 // is on the page. Native hears which of them animate.
 let committed = new Map(), sentAnimating = '';
 
-const animated = entry => typeof entry?.onFrame === 'function' && !entry.failed;
+const animated = entry => typeof entry?.paintFrame === 'function' && !entry.failed;
 // A frame shows instead of `paint` once one was delivered.
 const framing = (entry, canvas) => animated(entry) && canvas.clock !== null;
 
@@ -804,17 +804,17 @@ export function canvasCell(props, identity) {
 
 /** Resolves a `<canvas>` in render: its id on the wire, its props for frames and layout. */
 export function resolveCanvas(props, identity) {
-  const { paint, onFrame, frameRate } = props;
+  const { paint, paintFrame, frameRate } = props;
   if (paint !== undefined && typeof paint !== 'function') throw Error('VIEW_CANVAS: paint takes a function (ctx, size) => void');
-  if (onFrame !== undefined && typeof onFrame !== 'function') throw Error('VIEW_CANVAS: onFrame takes a function (ctx, frame) => void');
+  if (paintFrame !== undefined && typeof paintFrame !== 'function') throw Error('VIEW_CANVAS: paintFrame takes a function (ctx, frame) => void');
   if (frameRate !== undefined && !(typeof frameRate === 'number' && frameRate > 0 && frameRate <= 1000))
     throw Error('VIEW_CANVAS: frameRate takes frames a second, above 0');
   const cell = canvasCell(props, identity);
   const canvas = canvasOf(cell, props.ref === undefined ? undefined : cell.canvas?.name);
   const { candidate } = render;
   const held = committed.get(cell);
-  // Only a new `onFrame` restarts one that threw.
-  const entry = { paint, onFrame, rate: frameRate ?? 0, failed: onFrame !== undefined && held?.onFrame === onFrame && held.failed };
+  // Only a new `paintFrame` restarts one that threw.
+  const entry = { paint, paintFrame, rate: frameRate ?? 0, failed: paintFrame !== undefined && held?.paintFrame === paintFrame && held.failed };
   // Every open component records it, so a subtree recalled without running keeps it.
   for (const set of [candidate.canvases, ...render.frames.map(frame => frame.canvases)]) set.set(cell, entry);
   if (paint) {
@@ -828,7 +828,7 @@ export function resolveCanvas(props, identity) {
 export function commitCanvases(canvases, mounted) {
   const next = new Map();
   for (const [cell, entry] of canvases ?? []) if (mounted.has(cell)) next.set(cell, entry);
-  // A canvas that left, or whose `onFrame` went away, starts its clock at 0 again.
+  // A canvas that left, or whose `paintFrame` went away, starts its clock at 0 again.
   for (const [cell] of committed) if (!animated(next.get(cell))) cell.canvas.clock = null;
   committed = next;
   publishAnimating();
@@ -872,16 +872,16 @@ export function canvasFrame(time, ids, firstOnly = false) {
     const delta = clock ? Math.min(Math.max(time - clock.at, 0), DELTA_MS) : 0;
     const frame = Object.freeze({ width: canvas.size.width, height: canvas.size.height, time: (clock?.time ?? 0) + delta, delta });
     try {
-      replace(canvas, recordFor(canvas, entry.onFrame, frame));
+      replace(canvas, recordFor(canvas, entry.paintFrame, frame));
     } catch (error) {
       if (error?.[LIMIT]) {
         // The picture stays; the next frame tries again.
-        withinLimits(canvas, 'onFrame', () => { throw error; });
+        withinLimits(canvas, 'paintFrame', () => { throw error; });
         if (!firstOnly) due = earliest(due, 0);
         continue;
       }
       entry.failed = stopped = true;
-      fail(`VIEW_CANVAS: onFrame of ${named(canvas)} threw and stopped until a render passes a new one: ${messageOf(error)}`);
+      fail(`VIEW_CANVAS: paintFrame of ${named(canvas)} threw and stopped until a render passes a new one: ${messageOf(error)}`);
       if (entry.paint) {
         try { paintNow(canvas, entry.paint); } catch (cause) { fail(`VIEW_CANVAS: paint of ${named(canvas)} threw: ${messageOf(cause)}`); }
       }

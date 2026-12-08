@@ -57,6 +57,6 @@ test('haptics(kind) carries its kind and refuses any other word', () => {
   const handle = id => nodes.find(node => node.testId === id).props.onClick;
   dispatch(handle('long'), undefined, 1);
   assert.equal(takeHaptic(), 'long');
-  assert.throws(() => haptics('buzz'), /VIEW_HAPTIC: haptics\(\) takes 'selection', 'short' or 'long'/);
+  assert.throws(() => haptics('buzz'), /VIEW_HAPTIC: haptics\(\) takes 'selection', 'short', 'long'; got buzz/);
   assert.equal(takeHaptic(), '');
 });

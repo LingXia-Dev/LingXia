@@ -1,4 +1,4 @@
-import { cx, useElement, useEnv, useId, useLocal, useTimer, type Local, type LocalText, type ElementHandle } from '@lingxia/view';
+import { cx, useElement, useEnv, useId, useLocal, useTimer, type Local, type Editor, type ElementHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import type { FieldInfo, FieldSize } from '../Field/Field';
@@ -25,8 +25,8 @@ const natural = '0'.repeat(20);
 
 export type SearchFieldBinding =
   | {
-      /** A text cell (`useLocal('')`) the field reads and writes; its `focus()` focuses the field. Use it or `value` with `onChange`. */
-      bind: LocalText;
+      /** A text cell (`useLocal('')`) the field reads and writes. Use it or `value` with `onChange`. */
+      bind: Local<string>;
       value?: never;
       onChange?: never;
     }
@@ -90,8 +90,8 @@ export type SearchFilters = {
 );
 
 export type SearchFieldProps = SearchFieldBinding & {
-  /** A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`. */
-  ref?: ElementHandle;
+  /** A `useElement()` or `useEditor()` handle on the text field: to focus it, or edit its text, from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle | Editor;
   /** The accessible name: what is searched ("Search notes"), drawn above the field unless `labelHidden`. */
   label: string;
   /** Reads the label without drawing it: a search field at the top of a list is usually named by its place and placeholder alone. @default false */
@@ -338,15 +338,15 @@ function Filtered(props: FilteredProps) {
             onChange={next => { active.set(-1); dismissed.set(false); setQuery(next); }}
             onSubmit={() => onSubmit?.(query)}
             keys={{
-              ArrowDown: () => { if (offered.length === 0) return false; active.set((at + 1) % offered.length); return true; },
-              ArrowUp: () => { if (offered.length === 0) return false; active.set(at <= 0 ? offered.length - 1 : at - 1); return true; },
-              Enter: () => { if (at < 0) return false; choose(offered[at]); return true; },
-              Escape: () => { if (offered.length === 0) return false; dismissed.set(true); return true; },
+              ArrowDown: event => { if (offered.length === 0) return; event.preventDefault(); active.set((at + 1) % offered.length); },
+              ArrowUp: event => { if (offered.length === 0) return; event.preventDefault(); active.set(at <= 0 ? offered.length - 1 : at - 1); },
+              Enter: event => { if (at < 0) return; event.preventDefault(); choose(offered[at]); },
+              Escape: event => { if (offered.length === 0) return; event.preventDefault(); dismissed.set(true); },
               // With nothing typed, Backspace takes the last filter back.
-              Backspace: () => {
-                if (query !== '' || filters.length === 0) return false;
+              Backspace: event => {
+                if (query !== '' || filters.length === 0) return;
+                event.preventDefault();
                 set(filters.slice(0, -1));
-                return true;
               },
             }}
             data-testid={testId} {...dataOf(props)}

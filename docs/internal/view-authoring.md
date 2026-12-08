@@ -28,6 +28,15 @@ durations, one-parameter `void` handlers, hint targets that exist. Findings that
 predate a rule sit in `style-baseline.json`; CI fails on a new one and on a
 baseline entry that no longer fires.
 
+Handler naming, checked there: `onChange`, `onChangeEnd` and `on<Prop>Change`,
+where `<prop>` is a prop of the same element, take the bare value. Every other
+`on<X>` takes one exported `<X>Event` (or `<Element><X>Event`, as
+`ImageLoadEvent`) extending `TimeStamped`. Shared types are the exceptions:
+`FocusChangeEvent`, `VideoEvent`, `VideoTimeEvent`, and `PointerInputEvent` and
+`WheelInputEvent`, which keep their names because the web's `PointerEvent` and
+`WheelEvent` have other shapes. Event fields take the web's names where the web
+has the field (`shiftKey`, `detail`, `pointerType`, `deltaX`).
+
 The `@lingxia/view` package:
 
 | Area | Owns |
@@ -51,8 +60,10 @@ Each entry in the schema's `elements` table lists its children kind (`any`,
 `content`, `runs`, `none`), its props, an optional binding (`bind`, or `value`
 plus `onChange`, the `BindingProps` forms; the overlays' `open`/`bind` are `OpenProps`) and the style groups it renders. Beside `bind`, the
 event handler hears each change after the cell has taken it, and may rewrite the
-cell; an editor needs `bind` for its cell's `focus`, `setSelection` and
-`replaceRange` to reach it. `view` is a
+cell. An editor's commands (`focus`, `setSelection`, `replaceRange`,
+`showPicker`) live on its `useEditor()` handle, attached with `ref`, and work
+with all three binding forms: a controlled `replaceRange` writes through
+`onChange` and its caret request rides the render that brings the value back. `view` is a
 column. Controls take `disabled`; there is no `enabled`. Grid tracks, line
 clamps and image fit are style (`gridTemplateColumns`, `lineClamp`,
 `objectFit`), not props.
@@ -153,8 +164,9 @@ maps the attributes through generated Java constants.
 `replaceRange` on a focused editor is one undo step, a `setSelection` in the
 same handler included: the runtime marks its `selectionRequest` with a fourth
 `1`, and the engine applies the value as `Edit::PageValue` instead of
-`Edit::Value`. A `set()` in that handler, before or after, drops the mark, so a
-value from elsewhere still starts a new history.
+`Edit::Value`. A `set()` of the bound cell in that handler, before or after,
+drops the mark, so a value from elsewhere still starts a new history; a
+controlled editor's value always comes back through `onChange`, so it keeps it.
 
 ## Hooks
 
@@ -200,13 +212,13 @@ cannot state.
 - A `<canvas>` cell is its `ref` handle's or a local one. `paint` runs when its
   component renders (a recalled subtree keeps its canvases through the memo frame)
   and from the element's layout event; `pad.draw`/`append` throw in render and, once the element
-  left, do nothing and warn once. Commit tells native which canvases have `onFrame`.
+  left, do nothing and warn once. Commit tells native which canvases have `paintFrame`.
   The context parses colours and fonts with the shared CSS parsers: a value it cannot
   take is ignored and reported once per distinct value through `__lingxiaCanvasFailed`
   (an error log, so a test fails); errors the standard throws carry its name and
   `code: 'VIEW_CANVAS'`. `isPointInPath`/`isPointInStroke` answer in JS by flattening
   the recorded path ops (`canvas-path.js`), with no native round trip. `filter` parses
-  in `canvas-filter.js`. A recording past a limit never throws into `paint`, `onFrame`,
+  in `canvas-filter.js`. A recording past a limit never throws into `paint`, `paintFrame`,
   `draw` or `append`: it keeps the picture and reports once per canvas and message.
   The queue hands native a prefix within `canvasWork` per take (at least one); the rest
   waits for the next frame, and only eight frames' worth waiting refuses a drawing.

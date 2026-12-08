@@ -71,13 +71,13 @@ export function HeldDemo({ view }: Needs<{ held: HeldSnap }, HeldActions>) {
   const held = data.held;
   const slow = useLocal(true);
   const refused = useLocal<'none' | 'page' | 'panel'>('none');
-  // Called straight from `onSnapChange`, so the element waits for the answer; a refusal is shown.
+  // Called straight from `onSnapIndexChange`, so the element waits for the answer; a refusal is shown.
   const page = useAction(actions.holdPage);
   const panel = useAction(actions.holdPanel);
   const t = useSay();
   return (
     <>
-      <scroll data-testid="lab-held-pager" snapIndex={held.page} onSnapChange={async index => refused.set((await page.run({ index, slow: slow.value })).ok ? 'none' : 'page')}
+      <scroll data-testid="lab-held-pager" snapIndex={held.page} onSnapIndexChange={async index => refused.set((await page.run({ index, slow: slow.value })).ok ? 'none' : 'page')}
         className="w-72 overflow-x-auto snap-x snap-always rounded-xl bg-surface-sunken">
         <view className="flex-row">
           {t(labels.dayParts).split('|').map((name, index) => (
@@ -88,7 +88,7 @@ export function HeldDemo({ view }: Needs<{ held: HeldSnap }, HeldActions>) {
         </view>
       </scroll>
       <view className="h-36 w-72 rounded-xl bg-surface-sunken overflow-hidden">
-        <view drag="y" dragSnapPoints={[0, 48, 96]} snapIndex={held.panel} onSnapChange={async index => refused.set((await panel.run({ index, slow: slow.value })).ok ? 'none' : 'panel')}
+        <view drag="y" dragSnapPoints={[0, 48, 96]} snapIndex={held.panel} onSnapIndexChange={async index => refused.set((await panel.run({ index, slow: slow.value })).ok ? 'none' : 'panel')}
           aria-label={t(labels.panel)} data-testid="lab-held-panel" className="h-36 rounded-t-xl bg-surface-raised p-3">
           <view className="self-center w-10 h-1 rounded-full bg-line-strong" />
         </view>

@@ -24,7 +24,7 @@ export function render() {
           alt="Harbor at dusk"
           className="w-full h-full object-cover"
           onLoad={() => failed.set(false)}
-          onError={error => failed.set(error.code === 'IMAGE_NETWORK')}
+          onError={e => failed.set(e.error.code === 'IMAGE_NETWORK')}
         />
         {failed.value && (
           <button onClick={() => attempt.set(attempt.value + 1)} className="self-center justify-self-center rounded-full bg-surface p-3 text-text">
@@ -69,9 +69,9 @@ thumbnail's memory.
 ### Loading and errors
 
 Loads are asynchronous. `onLoad` and `onError` fire once per `(src, retryKey)` pair, after the result
-is on screen. `onError` receives an `ImageError`: `IMAGE_NOT_FOUND`, `IMAGE_NETWORK`, `IMAGE_SOURCE`
+is on screen. `onError` receives an `ImageErrorEvent` whose `error.code` is `IMAGE_NOT_FOUND`, `IMAGE_NETWORK`, `IMAGE_SOURCE`
 (refused or unresolvable), `IMAGE_TOO_LARGE`, `IMAGE_FORMAT` or `IMAGE_DECODE`, with a `message`;
-`errorText(error)` words it for the person. A failed image stays failed until that pair changes: bump
+`errorText(e.error)` words it for the person. A failed image stays failed until that pair changes: bump
 `retryKey` to try again.
 A thrown error inside these callbacks is reported without failing the frame.
 

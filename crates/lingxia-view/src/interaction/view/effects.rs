@@ -32,6 +32,24 @@ impl HapticKind {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn haptic_kinds_are_logics() {
+    let ours = [HapticKind::Selection, HapticKind::Short, HapticKind::Long];
+    // A new variant fails to compile here until it is listed above.
+    for kind in ours {
+        match kind {
+            HapticKind::Selection | HapticKind::Short | HapticKind::Long => {}
+        }
+    }
+    let words: Vec<_> = ours.iter().map(|kind| kind.as_str()).collect();
+    assert_eq!(words, crate::protocol::HAPTIC_KINDS);
+    assert!(
+        ours.iter()
+            .all(|&kind| HapticKind::parse(kind.as_str()) == Some(kind))
+    );
+}
+
 /// Work the adapter performs with OS mechanics.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -124,6 +142,7 @@ pub enum Dispatch {
         handle: u64,
         /// Where the finger landed, logical: a press names the text under it.
         point: Option<[f32; 2]>,
+        click: ClickInfo,
     },
     /// A finger held on a text or view `interestFor`: its hint shows at once.
     ShowHint { identity: String },
@@ -179,13 +198,13 @@ pub enum Dispatch {
         identity: String,
         pressed: bool,
     },
-    /// A `repeat` button was held past the long-press time, or let go after.
+    /// A `repeat` button was held past the long-press time by `held`'s press, or let go after (`None`).
     RepeatPress {
         commit: CommitTicket,
         handle: u64,
         /// The button, to find its `onClick` in a newer View.
         identity: String,
-        held: bool,
+        held: Option<ClickInfo>,
     },
     /// A key an editor's `keys` lists.
     EditorKey {
@@ -203,7 +222,7 @@ pub enum Dispatch {
         identity: String,
         payload: String,
     },
-    /// PageUp or PageDown in a grid with `onPage`.
+    /// PageUp or PageDown in a grid with `onPageTurn`.
     GridPage {
         commit: CommitTicket,
         handle: u64,
@@ -297,6 +316,65 @@ pub enum Dispatch {
     },
 }
 
+/// How a control was pressed, as its `ClickEvent` tells it; serialized as the page's fields.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClickInfo {
+    /// `touch`, `mouse`, `pen`, `keyboard` or `assistive`.
+    pub source: &'static str,
+    pub shift_key: bool,
+    pub alt_key: bool,
+    pub meta_key: bool,
+    pub ctrl_key: bool,
+    /// The clicks in a row on the same element; a key or assistive press is 1.
+    pub detail: u32,
+}
+
+impl ClickInfo {
+    /// A pointer's press, the `detail`th in a row.
+    pub fn pointer(kind: PointerKind, modifiers: Modifiers, detail: u32) -> Self {
+        Self {
+            source: kind.name(),
+            shift_key: modifiers.shift,
+            alt_key: modifiers.alt,
+            meta_key: modifiers.meta,
+            ctrl_key: modifiers.ctrl,
+            detail,
+        }
+    }
+
+    /// Enter or Space; a key event carries Shift only.
+    pub fn keyboard(shift: bool) -> Self {
+        Self {
+            shift_key: shift,
+            ..Self::bare("keyboard")
+        }
+    }
+
+    /// A screen reader's, switch access' or automation's accessibility activation.
+    pub fn assistive() -> Self {
+        Self::bare("assistive")
+    }
+
+    fn bare(source: &'static str) -> Self {
+        Self {
+            source,
+            shift_key: false,
+            alt_key: false,
+            meta_key: false,
+            ctrl_key: false,
+            detail: 1,
+        }
+    }
+}
+
+impl Default for ClickInfo {
+    /// One touch with no modifier keys, as the page hears a press nothing else describes.
+    fn default() -> Self {
+        Self::bare("touch")
+    }
+}
+
 /// Positions a move keeps between frames: past this the oldest are dropped.
 const MAX_SAMPLES: usize = 64;
 
@@ -384,6 +462,8 @@ pub struct PinchReport {
     pub phase: &'static str,
     pub x: f32,
     pub y: f32,
+    pub page_x: f32,
+    pub page_y: f32,
     pub width: f32,
     pub height: f32,
     pub scale: f32,
@@ -404,6 +484,8 @@ pub struct WheelReport {
     pub phase: &'static str,
     pub x: f32,
     pub y: f32,
+    pub page_x: f32,
+    pub page_y: f32,
     pub width: f32,
     pub height: f32,
     pub dx: f32,
@@ -428,6 +510,8 @@ impl PinchReport {
         self.dy += next.dy;
         self.x = next.x;
         self.y = next.y;
+        self.page_x = next.page_x;
+        self.page_y = next.page_y;
         self.width = next.width;
         self.height = next.height;
         self.time_stamp = next.time_stamp;
@@ -441,6 +525,8 @@ impl WheelReport {
         self.dy += next.dy;
         self.x = next.x;
         self.y = next.y;
+        self.page_x = next.page_x;
+        self.page_y = next.page_y;
         self.width = next.width;
         self.height = next.height;
         self.momentum = next.momentum;

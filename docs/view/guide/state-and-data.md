@@ -37,6 +37,7 @@ The View holds no data of its own beyond `useLocal` cells. Everything else comes
 | State only one piece of UI shows (a draft, an open menu) | [`useLocal`](#uselocalinitial) |
 | A value kept across renders that the page never shows (a pointer's last position) | `useRef(initial)`, React's `{ current }`; setting it renders nothing |
 | Focus, scroll to or measure an element from a handler | [`useElement`](#useelement) |
+| Select, replace text in or open the picker of an `<input>` or `<textarea>` | [`useEditor`](#useeditor) |
 | State several pages show (session, cart) | a `defineStore` in Logic, changed with its `set`/`update`; a page shows it with `follow: { key: store.pick(…) }` |
 | A wait or repeat only this UI shows (a "Copied" flash, a debounce, a carousel step) | [`useTimer`](#usetimer-and-useevery) / [`useEvery`](#usetimer-and-useevery) |
 | A wait or poll whose result Logic keeps (refresh a feed, retry a request) | `page.after(ms, fn)` / `page.every(ms, fn)` in Logic, each returning `{ cancel() }` |
@@ -151,9 +152,8 @@ A cell of JSON state that belongs to the component instance ([Pages and componen
   (`VIEW_RENDER`); on a cell whose component has unmounted it does nothing, so a result that lands
   late needs no guard. `.set(latest => next)` derives the next value from the latest one, including
   one set earlier in the same turn.
-- A text cell (`LocalText`, any cell whose type is `string`) has `.focus()`: it focuses the editor bound
-  to the cell with `bind`, from a handler (refused in render and after unmount, as `.set`). See
-  [after a server error](inputs-and-forms.md#after-a-server-error).
+- A cell holds state only. Focusing or editing the editor bound to it goes through the editor's
+  `useEditor()` handle; see [after a server error](inputs-and-forms.md#after-a-server-error).
 - Values are JSON: strings, numbers, booleans, `null`, arrays and plain objects. Object fields that
   are `undefined` are dropped. Functions, `Date`, `Map` and class instances are refused.
 - A cell survives hot edits while its call site keeps its key.
@@ -200,6 +200,22 @@ handle (which also has `focus`, `reveal` and `box`) goes only on a `<canvas>`, a
 only that; the wrong one is a type error, and refused at run time with `VIEW_REF` (`VIEW_CANVAS` on a
 `<canvas>`).
 
+## `useEditor()`
+
+An `<input>` or `<textarea>`'s own handle, attached with `ref`: `focus()`, `reveal()` and `box` as a
+`useElement()` handle has, and the editor's commands, whichever of `bind`, `value` with `onChange`, or
+`defaultValue` holds its text:
+
+- `setSelection(start, end)` selects (UTF-16 offsets); an unfocused editor keeps it for its next focus, and an editor the same handler opens takes it as it arrives.
+- `replaceRange(start, end, text)` edits as typing would, the caret after the new text: a bound or
+  `defaultValue` text changes at once, a controlled one through `onChange`. On a focused editor it is
+  one undo step, a `setSelection` after it in the same handler included.
+- `showPicker()` opens a date or time editor's picker.
+
+Offsets that split a character or fall outside the text throw `VIEW_INPUT`. A `useEditor()` handle
+goes only on an `<input>` or `<textarea>` (`VIEW_REF` elsewhere). See [styled text and
+paste](inputs-and-forms.md#styled-text-and-paste).
+
 ## `useTimer()` and `useEvery`
 
 Timers for what only this UI shows; polling and anything Logic keeps stay in Logic.
@@ -214,7 +230,7 @@ Timers for what only this UI shows; polling and anything Logic keeps stay in Log
 - A callback runs as a handler: its `set`s render, and a throw keeps the writes before it and fails
   as a handler would. `after` from a callback waits at least 100 ms.
 - Bounds (`VIEW_TIMER`): up to 600000 ms, 64 pending per page. A longer wait is a deadline: keep it
-  and read `useNow`. Repetition under 100 ms is motion: a transition, `animate-*` or a canvas `onFrame`.
+  and read `useNow`. Repetition under 100 ms is motion: a transition, `animate-*` or a canvas `paintFrame`.
 
 ```tsx
 import { useEvery, useLocal, useTimer } from '@lingxia/view';

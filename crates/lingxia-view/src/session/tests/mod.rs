@@ -26,6 +26,7 @@ mod video;
 mod webview;
 
 use super::*;
+use crate::interaction::view::{ClickInfo, Modifiers, PointerKind};
 
 #[test]
 fn unchanged_geometry_rebinds_callbacks_and_failed_candidates_preserve_old_handles() {
@@ -2318,11 +2319,18 @@ fn a_click_refused_for_a_superseded_frame_is_recorded_for_the_host() {
     assert!(page.take_clicks().is_empty());
     // By control, the same tap re-resolves to its current callback; a gone control drops it.
     let identity = first.nodes[0].identity.clone();
-    assert!(page.click_control(old, handle, &identity, None).unwrap());
+    assert!(
+        page.click_control(old, handle, &identity, None, ClickInfo::default())
+            .unwrap()
+    );
     assert_eq!(page.layout(100, 50, 1.0).unwrap().nodes[0].text, "n 2");
     let clicks = page.take_clicks();
     assert_eq!((clicks[0].reresolved, clicks[0].outcome), (true, Ok(true)));
-    assert!(!page.click_control(old, handle, "/gone", None).unwrap());
+    assert!(
+        !page
+            .click_control(old, handle, "/gone", None, ClickInfo::default())
+            .unwrap()
+    );
     assert_eq!(page.take_clicks()[0].outcome, Err("the control is gone"));
 }
 
@@ -3015,17 +3023,32 @@ fn a_press_names_the_text_with_an_id_under_it_and_the_offset_there() {
     };
     // Past the middle of the text: the caret there sits after half its letters.
     assert!(
-        page.click_control(commit, handle, &identity, Some([x + w * 0.52, y + h / 2.0]))
-            .unwrap()
+        page.click_control(
+            commit,
+            handle,
+            &identity,
+            Some([x + w * 0.52, y + h / 2.0]),
+            ClickInfo::default()
+        )
+        .unwrap()
     );
     let half = shown(&mut page);
     assert!(matches!(half.as_str(), "body:5" | "body:6"), "{half}");
     assert!(
-        page.click_control(commit, handle, &identity, Some([x + w - 0.5, y + h / 2.0]))
-            .unwrap()
+        page.click_control(
+            commit,
+            handle,
+            &identity,
+            Some([x + w - 0.5, y + h / 2.0]),
+            ClickInfo::default()
+        )
+        .unwrap()
     );
     assert_eq!(shown(&mut page), "body:10");
-    assert!(page.click_control(commit, handle, &identity, None).unwrap());
+    assert!(
+        page.click_control(commit, handle, &identity, None, ClickInfo::keyboard(false))
+            .unwrap()
+    );
     assert_eq!(shown(&mut page), "none", "a key press names no text");
     // A control elsewhere pressed at the same point names no text outside its own parent.
     let frame = page.layout(400, 200, 1.0).unwrap();
@@ -3041,11 +3064,56 @@ fn a_press_names_the_text_with_an_id_under_it_and_the_offset_there() {
             page.generation(),
             handle,
             &identity,
-            Some([x + 1.0, y + h / 2.0])
+            Some([x + 1.0, y + h / 2.0]),
+            ClickInfo::default()
         )
         .unwrap()
     );
     assert_eq!(shown(&mut page), "apart");
+}
+
+#[test]
+fn a_press_tells_its_source_modifier_keys_and_clicks_in_a_row() {
+    let module = source(
+        "function render(){const heard=useLocal('-');return h('view',{},h('button',{onClick:e=>heard.set([e.source,e.detail,e.shiftKey,e.altKey,e.metaKey,e.ctrlKey,Object.isFrozen(e)].join(' '))},'Go'),h('text',{},heard.value))}",
+    );
+    let mut page = ViewSession::new(&module).unwrap();
+    let frame = page.layout(400, 200, 1.0).unwrap();
+    let button = frame.nodes.iter().position(|n| n.tag == "button").unwrap();
+    let (commit, handle, identity) = (
+        page.generation(),
+        frame.nodes[button].on_click.unwrap(),
+        frame.nodes[button].identity.clone(),
+    );
+    let mut heard = |click| {
+        assert!(
+            page.click_control(commit, handle, &identity, None, click)
+                .unwrap()
+        );
+        let frame = page.layout(400, 200, 1.0).unwrap();
+        frame.nodes.last().unwrap().text.clone()
+    };
+    let shift_meta = Modifiers {
+        shift: true,
+        meta: true,
+        ..Modifiers::default()
+    };
+    assert_eq!(
+        heard(ClickInfo::pointer(PointerKind::Mouse, shift_meta, 2)),
+        "mouse 2 true false true false true"
+    );
+    assert_eq!(
+        heard(ClickInfo::keyboard(true)),
+        "keyboard 1 true false false false true"
+    );
+    assert_eq!(
+        heard(ClickInfo::assistive()),
+        "assistive 1 false false false false true"
+    );
+    assert_eq!(
+        heard(ClickInfo::default()),
+        "touch 1 false false false false true"
+    );
 }
 
 #[test]

@@ -19,7 +19,7 @@ function compile(source, emit = false) {
   const dir = mkdtempSync(join(tmpdir(), 'lingxia-view-local-'));
   try {
     const file = join(dir, 'cells.tsx');
-    writeFileSync(file, `import { useLocal, type Local, type LocalText } from ${JSON.stringify(entry)};\n${source}`);
+    writeFileSync(file, `import { useLocal, useEditor, type Local } from ${JSON.stringify(entry)};\n${source}`);
     let declaration = '';
     const host = ts.createCompilerHost(options);
     host.writeFile = (name, text) => { if (name.endsWith('cells.d.ts')) declaration = text; };
@@ -36,18 +36,23 @@ test('useLocal results print as named types, never as an expanded object', () =>
     flag: useLocal(false), maybe: useLocal<string | null>(null), record: useLocal({ a: 1 }) };
 }`, true);
   assert.deepEqual(diagnostics, []);
-  for (const line of ['text: LocalText<string>;', 'named: LocalText<string>;', 'choice: LocalText<"a" | "b">;', 'count: Local<number>;',
+  for (const line of ['text: Local<string>;', 'named: Local<string>;', 'choice: Local<"a" | "b">;', 'count: Local<number>;',
     'flag: Local<boolean>;', 'maybe: Local<string | null>;', 'record: Local<{\n'])
     assert.ok(declaration.includes(line), `${line} in\n${declaration}`);
   assert.doesNotMatch(declaration, /readonly value:/);
 });
 
-test('only a string cell has focus()', () => {
-  assert.deepEqual(compile(`export function F() { useLocal('').focus(); useLocal('x').focus(); useLocal<'a' | 'b'>('a').focus(); return null; }`).diagnostics, []);
-  const absent = ['useLocal(0)', 'useLocal(false)', 'useLocal({ a: 1 })', 'useLocal([1])', 'useLocal<string | null>(null)'];
+test('a cell holds state and nothing else; an editor\'s commands are on its useEditor handle', () => {
+  const absent = ["useLocal('')", "useLocal<'a' | 'b'>('a')", 'useLocal(0)'];
   const { diagnostics } = compile(`export function F() {\n${absent.map(cell => `  ${cell}.focus();`).join('\n')}\n  return null;\n}`);
   assert.equal(diagnostics.filter(text => /Property 'focus' does not exist on type 'Local<.*>'/.test(text)).length, absent.length, diagnostics.join('\n'));
-  assert.equal(diagnostics.length, absent.length, diagnostics.join('\n'));
+  assert.deepEqual(compile(`export function F() {
+  const text = useLocal(''), editor = useEditor();
+  editor.focus(); editor.setSelection(0, 0); editor.replaceRange(0, 0, 'x'); editor.showPicker();
+  <input ref={editor} bind={text}/>; <textarea ref={editor} value={text.value} onChange={value => text.set(value)}/>;
+  return null;
+}`).diagnostics, []);
+  assert.equal(compile(`export function F() { const editor = useEditor(); return <view ref={editor}/>; }`).diagnostics.length, 1, 'a <view> takes no editor');
 });
 
 test('every element with a binding takes a cell of its type from useLocal', () => {
@@ -72,5 +77,5 @@ test('every element with a binding takes a cell of its type from useLocal', () =
 
 test('a text cell is a Local<string> wherever one is taken', () => {
   assert.deepEqual(compile(`function Part(props: { bind: Local<string> }) { return <input bind={props.bind}/>; }
-export function F() { const text: LocalText = useLocal(''); <Part bind={text}/>; <Part bind={useLocal('x')}/>; return null; }`).diagnostics, []);
+export function F() { const text: Local<string> = useLocal(''); <Part bind={text}/>; <Part bind={useLocal('x')}/>; return null; }`).diagnostics, []);
 });

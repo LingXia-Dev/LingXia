@@ -228,7 +228,7 @@ export const ui = {
         },
         {
           title: 'Canvas',
-          desc: '2D drawing with paint and onFrame, fingers and pens, shadows and filters, and toImage.',
+          desc: '2D drawing with paint and paintFrame, fingers and pens, shadows and filters, and toImage.',
           icon: 'canvas',
         },
         {
@@ -627,7 +627,7 @@ export const ui = {
         },
         {
           title: '画布',
-          desc: '用 paint 和 onFrame 做 2D 绘制，支持手指与触控笔、阴影与滤镜，以及 toImage 导出。',
+          desc: '用 paint 和 paintFrame 做 2D 绘制，支持手指与触控笔、阴影与滤镜，以及 toImage 导出。',
           icon: 'canvas',
         },
         {

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderExample } from '../testing/harness.mjs';
-import { textOf } from '@lingxia/view/testing';
+import { textOf } from '@lingxia/view/testing/wire';
 
 test('Shortcuts: one cap per key, read once by the spoken form', async () => {
   const kbd = (await renderExample('Kbd/Kbd', 'Shortcuts')).getByTestId('archive');

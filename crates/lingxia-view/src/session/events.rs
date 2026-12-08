@@ -1,20 +1,32 @@
 use super::*;
+use crate::interaction::view::ClickInfo;
+
+/// A `ClickEvent`'s fields besides its time, as the page's dispatch takes them: how the control
+/// was pressed, and the text with an id the press landed on.
+fn click_detail(click: ClickInfo, text: Option<(String, u32)>) -> String {
+    let mut detail = serde_json::to_value(click).unwrap_or_default();
+    if let Some((id, offset)) = text {
+        detail["text"] = serde_json::json!({ "id": id, "offset": offset });
+    }
+    detail.to_string()
+}
 
 impl ViewSession {
-    /// Ignore input from frames superseded while the event was queued.
+    /// A press described by nothing more than its handle: one touch. Ignore input from frames
+    /// superseded while the event was queued.
     pub fn click(
         &mut self,
         generation: lifecycle::CommitTicket,
         handle: u64,
     ) -> Result<bool, String> {
-        self.click_naming(generation, handle, None)
+        self.click_naming(generation, handle, click_detail(ClickInfo::default(), None))
     }
 
     fn click_naming(
         &mut self,
         generation: lifecycle::CommitTicket,
         handle: u64,
-        text: Option<(String, u32)>,
+        detail: String,
     ) -> Result<bool, String> {
         if handle == 0 {
             return Ok(false);
@@ -27,7 +39,7 @@ impl ViewSession {
             );
             return Ok(false);
         }
-        let ran = self.dispatch_handle(handle, text)?;
+        let ran = self.dispatch_handle(handle, Some(detail))?;
         self.record_click(generation, false, Ok(ran));
         Ok(ran)
     }
@@ -54,12 +66,14 @@ impl ViewSession {
         handle: u64,
         identity: &str,
         point: Option<[f32; 2]>,
+        click: ClickInfo,
     ) -> Result<bool, String> {
         let text = point
             .filter(|_| handle != 0 && !identity.is_empty())
             .and_then(|point| self.text_at(identity, point));
+        let detail = click_detail(click, text);
         if handle == 0 || self.presented_commit(generation) || identity.is_empty() {
-            return self.click_naming(generation, handle, text);
+            return self.click_naming(generation, handle, detail);
         }
         let current = self.retained.as_ref().and_then(|retained| {
             retained
@@ -70,7 +84,7 @@ impl ViewSession {
         });
         match current {
             Some(Some(handle)) if handle != 0 => {
-                let ran = self.dispatch_handle(handle, text)?;
+                let ran = self.dispatch_handle(handle, Some(detail))?;
                 self.record_click(generation, true, Ok(ran));
                 Ok(ran)
             }
@@ -156,10 +170,11 @@ impl ViewSession {
         Ok(ran)
     }
 
+    /// Runs `handle`; a press passes its `ClickEvent` `detail` (see `click_detail`).
     pub(super) fn dispatch_handle(
         &mut self,
         handle: u64,
-        text: Option<(String, u32)>,
+        detail: Option<String>,
     ) -> Result<bool, String> {
         // An unbound control's press changes its own value; its callback hears the new one.
         let pressed = self.uncontrolled.press(handle);
@@ -168,9 +183,7 @@ impl ViewSession {
             None => format!(
                 "__lingxiaDispatch({handle},undefined,{},{})",
                 self.event_time(),
-                text.map_or("undefined".into(), |(id, offset)| {
-                    serde_json::json!({ "id": id, "offset": offset }).to_string()
-                })
+                detail.as_deref().unwrap_or("undefined")
             ),
         };
         self.send_loudness()?;
@@ -416,15 +429,15 @@ impl ViewSession {
         generation: lifecycle::CommitTicket,
         handle: u64,
         identity: &str,
-        held: bool,
+        held: Option<ClickInfo>,
     ) -> Result<bool, String> {
-        if !held {
+        let Some(click) = held else {
             return self.execute(|| {
                 self.context
                     .eval(Source::from_bytes("(__lingxiaEndRepeat(), false)"))
                     .map_err(|e| crate::engine::js_error(&self.context, e))
             });
-        }
+        };
         let current = self
             .retained
             .as_ref()
@@ -435,11 +448,12 @@ impl ViewSession {
             None if self.presented_commit(generation) => handle,
             _ => return Ok(false),
         };
-        let pressed = self.dispatch_handle(handle, None)?;
+        let detail = click_detail(click, None);
+        let pressed = self.dispatch_handle(handle, Some(detail.clone()))?;
         let repeating: bool = self.execute(|| {
             self.context
                 .eval(Source::from_bytes(
-                    format!("__lingxiaRepeatPress({handle})").as_bytes(),
+                    format!("__lingxiaRepeatPress({handle},{detail})").as_bytes(),
                 ))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
@@ -507,8 +521,8 @@ impl ViewSession {
         Ok(ran)
     }
 
-    /// A key the editor `identity` lists in `keys`, through its current callback.
-    /// When the handler returns `false`, the key passes through to default editor handling.
+    /// A key the editor `identity` lists in `keys`, through its current callback, with the
+    /// selection it arrived at. Unless the handler prevents it, the editor then edits with it.
     pub fn editor_key(
         &mut self,
         generation: lifecycle::CommitTicket,
@@ -521,56 +535,81 @@ impl ViewSession {
             .as_ref()
             .and_then(|retained| retained.nodes.iter().find(|node| node.identity == identity))
             .map(|node| node.key_map.as_ref().map(|(handle, _)| *handle));
-        let taken = match current {
-            Some(Some(handle)) => self.text_event(self.generation, handle, key)?,
-            Some(None) => return Ok(false),
-            None => self.text_event(generation, handle, key)?,
+        let handle = match current {
+            Some(Some(handle)) => handle,
+            None if self.presented_commit(generation) && handle != 0 => handle,
+            _ => return Ok(false),
         };
-        if taken || self.inputs.focused() != Some(identity) {
-            return Ok(taken);
+        let [start, end] = self.inputs.selection(identity).unwrap_or([0, 0]);
+        let payload = serde_json::json!({ "key": key, "selection": [start, end] }).to_string();
+        let encoded = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
+        let time = self.event_time();
+        self.send_loudness()?;
+        let outcome: i32 = self.execute(|| {
+            self.context
+                .eval(Source::from_bytes(
+                    format!(
+                        "(r => r === 'prevented' ? 2 : r ? 1 : 0)(__lingxiaDispatch({handle},{encoded},{time}))"
+                    )
+                    .as_bytes(),
+                ))
+                .map_err(|e| crate::engine::js_error(&self.context, e))
+        })?;
+        self.take_handler_failure()?;
+        if outcome != 1 || self.inputs.focused() != Some(identity) {
+            return Ok(outcome != 0);
         }
-        // Handler returned `false`: let default editing handle Backspace / Enter.
         let reply = self.inputs.reply(identity, false);
         let token = reply.token;
+        let (multiline, submit_on_enter) = self
+            .retained
+            .as_ref()
+            .and_then(|r| r.nodes.iter().find(|n| n.identity == identity))
+            .map_or((false, false), |n| {
+                (
+                    n.tag == "textarea",
+                    n.input.as_ref().is_some_and(|input| input.submit_on_enter),
+                )
+            });
+        use crate::text::input::Edit;
+        let line_break = [Edit::Replace {
+            text: "\n".into(),
+            cursor: 1,
+            composing: false,
+        }];
         match key {
-            "Backspace" => {
-                let edit = if reply.state.selection[0] != reply.state.selection[1] {
-                    crate::text::input::Edit::Replace {
+            "Backspace" if reply.state.selection[0] != reply.state.selection[1] => self
+                .edit_input(
+                    token,
+                    identity,
+                    &[Edit::Replace {
                         text: String::new(),
                         cursor: 1,
                         composing: false,
-                    }
-                } else {
-                    crate::text::input::Edit::DeleteSurrounding {
-                        before: 1,
-                        after: 0,
-                        unit: crate::text::input::OffsetUnit::CodePoint,
-                    }
-                };
-                Ok(self.edit_input(token, identity, &[edit], false)?.is_some())
+                    }],
+                    false,
+                )?,
+            "Backspace" => self.edit_input(
+                token,
+                identity,
+                &[Edit::DeleteSurrounding {
+                    before: 1,
+                    after: 0,
+                    unit: crate::text::input::OffsetUnit::CodePoint,
+                }],
+                false,
+            )?,
+            "Enter" if multiline && !submit_on_enter => {
+                self.edit_input(token, identity, &line_break, false)?
             }
-            "Enter" => {
-                let multiline = self
-                    .retained
-                    .as_ref()
-                    .and_then(|r| r.nodes.iter().find(|n| n.identity == identity))
-                    .is_some_and(|n| n.tag == "textarea");
-                if multiline {
-                    let edits = [crate::text::input::Edit::Replace {
-                        text: "\n".into(),
-                        cursor: 1,
-                        composing: false,
-                    }];
-                    Ok(self.edit_input(token, identity, &edits, false)?.is_some())
-                } else {
-                    Ok(self.edit_input(token, identity, &[], true)?.is_some())
-                }
-            }
-            _ => Ok(false),
-        }
+            "Shift+Enter" if multiline => self.edit_input(token, identity, &line_break, false)?,
+            "Enter" | "Shift+Enter" => self.edit_input(token, identity, &[], true)?,
+            _ => None,
+        };
+        Ok(true)
     }
 
-    /// A grid's `onPage` for `identity`, through its current callback.
+    /// A grid's `onPageTurn` for `identity`, through its current callback.
     pub fn grid_page_event(
         &mut self,
         generation: lifecycle::CommitTicket,

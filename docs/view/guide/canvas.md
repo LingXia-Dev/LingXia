@@ -42,7 +42,7 @@ function Spinner() {
     ctx.beginPath(); ctx.arc(0, 0, 16, 0, 1.5 * Math.PI); ctx.stroke();
   };
   const still = (ctx: CanvasContext, size: CanvasSize) => tick(ctx, { ...size, time: 0, delta: 0 });
-  return <canvas paint={still} onFrame={env.reducedMotion ? undefined : tick} frameRate={30} aria-label="Loading" className="size-12" />;
+  return <canvas paint={still} paintFrame={env.reducedMotion ? undefined : tick} frameRate={30} aria-label="Loading" className="size-12" />;
 }
 
 export function render() {
@@ -100,9 +100,9 @@ uses, and rejects with `code: 'VIEW_CANVAS'` if one fails or the picture is not 
 seconds. `scale` is device pixels per px, the device's by default; a JPEG is composed onto black, as on
 the web.
 
-## Motion: `onFrame`
+## Motion: `paintFrame`
 
-`onFrame={(ctx, frame) => …}` records a whole picture once per presented frame while the page is
+`paintFrame={(ctx, frame) => …}` records a whole picture once per presented frame while the page is
 shown and the canvas is on screen. `frame` has the size plus:
 
 - `time`: this canvas's own time in milliseconds, 0 on its first frame, advancing only by frames
@@ -111,23 +111,23 @@ shown and the canvas is on screen. `frame` has the size plus:
   with it.
 
 Per frame, pending input is delivered first, then every animated canvas in tree order, then the
-frame is presented. Frames never queue: a slow `onFrame` skips a frame and `delta` says so.
+frame is presented. Frames never queue: a slow `paintFrame` skips a frame and `delta` says so.
 `frameRate` caps the rate, for a live chart that does not need 120 frames a second.
 
-Removing `onFrame` stops it. With a `paint` prop, `paint` shows whenever no frame runs; without
-one, the last frame stays. Pausing is ordinary JSX: `onFrame={playing ? tick : undefined}`.
+Removing `paintFrame` stops it. With a `paint` prop, `paint` shows whenever no frame runs; without
+one, the last frame stays. Pausing is ordinary JSX: `paintFrame={playing ? tick : undefined}`.
 
-Reduced motion is yours to decide: a game is content, a spinner decoration. Pass no `onFrame` when
+Reduced motion is yours to decide: a game is content, a spinner decoration. Pass no `paintFrame` when
 `env.reducedMotion` is set and let `paint` show the still picture, as the spinner above does.
 
-Setting a `useLocal` cell from `onFrame` renders the page: do it for events (a score, the end of a
+Setting a `useLocal` cell from `paintFrame` renders the page: do it for events (a score, the end of a
 run), not every frame. A still background under a moving foreground is two canvases, one over the
 other, so a frame records only what moves.
 
 ## Fingers and pens
 
 `multiPointer` with `onPointer` hears every finger on the canvas, told apart by `pointerId`. Keep
-positions in a `useRef` and read them in `onFrame`, which runs after the frame's input:
+positions in a `useRef` and read them in `paintFrame`, which runs after the frame's input:
 
 ```tsx
 import { useRef, type CanvasContext, type CanvasFrame } from '@lingxia/view';
@@ -149,7 +149,7 @@ export function render() {
           if (phase === 'down' || phase === 'move') fingers.current.set(pointerId, { x, y });
           else if (phase === 'up' || phase === 'cancel') fingers.current.delete(pointerId);
         }}
-        onFrame={(ctx, frame) => draw(ctx, frame, fingers.current)} />
+        paintFrame={(ctx, frame) => draw(ctx, frame, fingers.current)} />
     </page>
   );
 }
@@ -208,7 +208,7 @@ the standard says.
 
 A shadow or a filter draws each run of shapes through a layer, and shapes that overlap need a layer
 each, as the standard draws them one at a time. A few shadowed shapes cost little; hundreds of
-overlapping shadowed marks in `onFrame` do not hold 60 frames a second on a phone. For those, draw
+overlapping shadowed marks in `paintFrame` do not hold 60 frames a second on a phone. For those, draw
 the shadow once as a shape of its own.
 
 ## Colours and fonts
@@ -234,9 +234,9 @@ bad gradient stop is a `SyntaxError`, a negative radius an `IndexSizeError`, a w
 argument count a `TypeError`. A call with a non-finite argument is ignored.
 
 A drawing is bounded by the `canvas*` limits in [Limits and compatibility](limits-and-compatibility.md).
-A `paint`, `onFrame`, `draw` or `append` past one never throws: the canvas keeps its previous
+A `paint`, `paintFrame`, `draw` or `append` past one never throws: the canvas keeps its previous
 picture and reports the limit once, which fails a test. A frame's drawings past `canvasWork` wait
-for the next frame. An exception from your own code stops `onFrame` until a render passes a new
+for the next frame. An exception from your own code stops `paintFrame` until a render passes a new
 one.
 
 ## Accessibility
@@ -246,14 +246,14 @@ chart whose parts can be selected, lay real elements over the canvas for those p
 
 ## Testing
 
-Under `view.environment({ still: true })`, `onFrame` runs once at `time` 0 and then only when the
+Under `view.environment({ still: true })`, `paintFrame` runs once at `time` 0 and then only when the
 test steps it: `await view.advanceFrames(count, deltaMs)` delivers `count` frames `deltaMs` apart
 and resolves once the last is presented, so a test can check frame N exactly.
 
 ## From a WebView page
 
-`<Canvas>` from `@lingxia/webview/react` takes the same `paint`, `onFrame`, `frameRate` and a ref
-with `draw` and `append`, and hands them the same `CanvasContext`, so a draw function runs
+`<Canvas>` from `@lingxia/webview/react` takes the same `paint`, `paintFrame` and `frameRate`,
+and a ref with `draw` and `append`, and hands them the same `CanvasContext`, so a draw function runs
 unchanged in both renderers:
 
 ```tsx
@@ -267,11 +267,11 @@ import { Canvas } from '@lingxia/webview/react';
 ```
 
 The WebView canvas scales for the pixel ratio, repaints on a resize and an appearance change,
-runs `onFrame` with the same `time` and `delta` (at most 100 ms) and pauses it off screen. Its
+runs `paintFrame` with the same `time` and `delta` (at most 100 ms) and pauses it off screen. Its
 context is the browser's 2D context behind a thin layer for the extensions: roles and `app.*` read
 the page's `--lx-*` variables, `currentColor` is the default, `drawImage` and `createPattern` take a
 source string, and `points`, `rects` and `lines` draw one path each. Members the View lacks, such as
 `getImageData`, are not in the type. Pointer input is written per renderer (`onPointer` here,
 pointer events there); the stroke-drawing function underneath is shared. `toImage` is the View's
 only: a web canvas has no file to write. HTML pages without React use
-`attachCanvas(element, { paint, onFrame })` from `@lingxia/webview`.
+`attachCanvas(element, { paint, paintFrame })` from `@lingxia/webview`.

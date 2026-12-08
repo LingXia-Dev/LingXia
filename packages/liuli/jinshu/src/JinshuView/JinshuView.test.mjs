@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { textOf } from '@lingxia/view/testing';
+import { textOf } from '@lingxia/view/testing/wire';
 import { renderExample, zh } from '../testing/harness.mjs';
 
 const labelOf = node => node.props.ariaLabel;
@@ -390,7 +390,7 @@ const builtBlocks = nodes => nodes.filter(n => /^r-block-b\d+$/.test(n.testId ??
 
 test('scrollable: a long document builds only the rows near the screen, and a jump goes to its row', async () => {
   const { renderPage } = await import('../testing/harness.mjs');
-  const { decode } = await import('@lingxia/view/testing');
+  const { decode } = await import('@lingxia/view/testing/wire');
   const screen = await renderPage(linked => longPage(linked));
   const list = () => screen.getByTestId('r-list');
   const keys = String(list().props.listItemKeys).split(',');

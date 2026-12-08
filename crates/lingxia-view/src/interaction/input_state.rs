@@ -71,6 +71,8 @@ pub(crate) struct Inputs {
     keyboard_held: bool,
     /// `onSelectionChange` calls queued for the session: handle and payload.
     selection_due: Vec<(u64, String)>,
+    /// The newest `useEditor` selection request any earlier frame carried (the runtime numbers them page-wide).
+    selection_mark: u64,
 }
 
 /// A static-text selection: the anchor in one selectable text, the focus in the same or a
@@ -253,6 +255,7 @@ impl Inputs {
             self.focused = None;
             self.advance()?;
         }
+        let mut newest_request = self.selection_mark;
         for (order, (record, id)) in records
             .iter()
             .zip(ids)
@@ -279,6 +282,9 @@ impl Inputs {
                         parts.len() == 4,
                     ))
                 });
+            if let Some((seq, ..)) = selection_request {
+                newest_request = newest_request.max(seq);
+            }
             if !self.entries.contains_key(&*id) {
                 self.entries.insert(
                     id.to_string(),
@@ -290,11 +296,17 @@ impl Inputs {
                         visible: false,
                         sized: false,
                         autofocus: record.number(field::AUTO_FOCUS) == Some(1.0),
-                        refocus: false,
+                        // The runtime sends a mounting element only a request made since its handle
+                        // last left the page, so a new editor takes it, as any other element does.
+                        refocus: focus_request > 0,
                         focus_request,
                         repick: false,
                         picker_request,
-                        selection_request: selection_request.map_or(0, |(seq, ..)| seq),
+                        // A request made after the last frame is this editor's to take as it mounts
+                        // (a handler that opens a field and places its caret); an older one is not.
+                        selection_request: selection_request
+                            .filter(|(seq, ..)| *seq <= self.selection_mark)
+                            .map_or(0, |(seq, ..)| seq),
                         pending_selection: None,
                         chose_selection: false,
                         on_selection_change: None,
@@ -378,6 +390,7 @@ impl Inputs {
                 self.blur(renderer)?;
             }
         }
+        self.selection_mark = newest_request;
         self.check_budget()
     }
 
@@ -780,6 +793,10 @@ impl Inputs {
             needs_view_render,
             moved_to: None,
         }
+    }
+    /// Editor `id`'s selection as UTF-16 offsets, start first.
+    pub(crate) fn selection(&self, id: &str) -> Option<[u32; 2]> {
+        Some(ordered(self.entries.get(id)?.editor.snapshot().selection))
     }
     /// What a paste into editor `id` needs: its `onPaste` handle, whether it keeps line
     /// breaks, whether it is secure, and the UTF-16 range the paste replaces.

@@ -104,7 +104,7 @@ test('<webview> fans out load, message, blocked and error events and updates use
     ['message', { data: { boom: true }, origin: 'lxapp' }],
     ['message', { data: { lat: 31.23 }, origin: 'https://maps.example.com' }],
     ['blocked', { url: 'tel:12345' }],
-    ['error', { code: 'WEBVIEW_MESSAGE_DROPPED', message: 'dropped oldest' }],
+    ['error', { error: { code: 'WEBVIEW_MESSAGE_DROPPED', message: 'dropped oldest' } }],
   ]);
 });
 

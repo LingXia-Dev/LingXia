@@ -90,9 +90,9 @@ test.fail('rejects an over-quota upload', { expected: { code: 'E_QUOTA' } }, asy
 不需要设备的行为，在 Node 里用任意测试框架（`node --test`、vitest）跑得更快：
 
 - **页面逻辑**——`@lingxia/logic/testing` 的 `mount(page, { params, lx })` 用模拟的 `lx`（`createLxMock`）运行页面的 `definePage`，可以调用 action 并断言 `data`。
-- **GPU View 组件**——`@lingxia/view/testing` 的 `render(file, { data })` 渲染组件，可以点击、输入，并读回文字。
+- **GPU View 组件**——`@lingxia/view/testing` 的 `render(file, { data })` 渲染页面；像读屏一样按角色和名字找元素（`getByRole('button', { name: '保存' })`），用与设备测试相同的动词操作（`click`、`fill`、`type`、`press`、`selectOption`），再读回 `text`、`value`、`checked`。
 
-角色、布局、真实输入和平台行为，仍然需要在设备上用 `lxdev test` 验证。
+布局、真实输入和平台行为，仍然需要在设备上用 `lxdev test` 验证。
 
 ## 值得写成永久测试的行为
 

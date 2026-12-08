@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { textOf } from '@lingxia/view/testing';
+import { textOf } from '@lingxia/view/testing/wire';
 import { described, renderExample } from '../testing/harness.mjs';
 
 test('Address: one column until the form is measured wide enough, then two, with a span taking the whole line', async () => {

@@ -40,9 +40,9 @@ test("pinch and wheel aim at the locator and send the shapes the host injects", 
   world.add({ testId: "small", rect: { left: 0, top: 0, width: 60, height: 60 }, inViewport: true });
   lxTest("zoom", async (t) => {
     await t.app.view.pinch(t.app.view.testId("chart"), { scale: 2 });
-    await t.app.view.pinch(t.app.view.testId("small"), { scale: 0.5, at: [10, 20], pan: [5, 0], durationMs: 200, input: "mouse" });
-    await t.app.view.wheel(t.app.view.testId("chart"), { dy: 96, ctrl: true });
-    await t.app.view.wheel(t.app.view.testId("chart"), { dx: -30, at: [0, 0], input: "trackpad" });
+    await t.app.view.pinch(t.app.view.testId("small"), { scale: 0.5, at: [10, 20], panX: 5, durationMs: 200, input: "mouse" });
+    await t.app.view.wheel(t.app.view.testId("chart"), { deltaY: 96, ctrlKey: true });
+    await t.app.view.wheel(t.app.view.testId("chart"), { deltaX: -30, at: [0, 0], input: "trackpad" });
     await t.reject(() => t.app.view.pinch(t.app.view.testId("chart"), { scale: 0 }), { message: /positive number/ });
     await t.reject(() => t.app.view.wheel(t.app.view.testId("chart"), {}), { message: /non-zero/ });
   });

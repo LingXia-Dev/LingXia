@@ -1,4 +1,4 @@
-import { createContext, cx, elementType, useElement, useContext, useEnv, useId, useLocal, useRef, type Child, type LinkTarget, type Local, type PressEvent, type JSX } from '@lingxia/view';
+import { createContext, cx, elementType, useElement, useContext, useEnv, useId, useLocal, useRef, type Child, type LinkTarget, type Local, type ClickEvent, type JSX } from '@lingxia/view';
 import type { ButtonSize } from '../Button/Button';
 import type { IconRef } from '../Icon/Icon';
 import type { MenuAlignment, MenuCheckboxData, MenuEntry, MenuItemData, MenuItemVariant, MenuPlacement, MenuRadioData } from '../Menu/Menu';
@@ -185,7 +185,7 @@ export function AnchoredMenu({ trigger, size, open, placement, alignment, label,
   );
 }
 
-type Ask = { x: number; y: number; pointer: 'touch' | 'mouse' | 'keyboard' };
+type Ask = { x: number; y: number; source: 'touch' | 'mouse' | 'keyboard' };
 
 /** A menu asked for on its target: at the point from a mouse or the keyboard, docked to the bottom edge from a finger. */
 export function PointMenu({ target, disabled, className, label, entries, onOpenChange, header, footer, keepOpen, panelClassName, testId, data }: Omit<PanelProps, 'rows' | 'entries'> & {
@@ -200,7 +200,7 @@ export function PointMenu({ target, disabled, className, label, entries, onOpenC
   const shown = useLocal<Ask | null>(null);
   const env = useEnv();
   const at = ask.value ?? shown.value;
-  const isDocked = at?.pointer === 'touch';
+  const isDocked = at?.source === 'touch';
   // From a finger the sheet has no room beside a row: a submenu takes its place.
   const drill = useDrill(label, isDocked);
   const seen = useLocal(false);
@@ -219,7 +219,7 @@ export function PointMenu({ target, disabled, className, label, entries, onOpenC
       };
   return (
     <>
-      <view onContextMenu={disabled ? undefined : event => { const next = { x: event.pageX, y: event.pageY, pointer: event.pointer }; if (ask.value === null) onOpenChange?.(true); shown.set(next); ask.set(next); }} data-testid={testId} {...data} className={cx(r.target.base, className)}>
+      <view onContextMenu={disabled ? undefined : event => { const next = { x: event.pageX, y: event.pageY, source: event.source }; if (ask.value === null) onOpenChange?.(true); shown.set(next); ask.set(next); }} data-testid={testId} {...data} className={cx(r.target.base, className)}>
         {target}
       </view>
       <popover
@@ -347,7 +347,7 @@ export function ActionRow(props: {
   variant?: MenuItemVariant;
   testId?: string;
   data?: Record<string, unknown>;
-} & ({ to: LinkTarget; onClick?: never; keepOpen?: never } | { to?: never; onClick: (event: PressEvent) => void; keepOpen?: boolean })) {
+} & ({ to: LinkTarget; onClick?: never; keepOpen?: never } | { to?: never; onClick: (event: ClickEvent) => void; keepOpen?: boolean })) {
   const { label, description, icon, endContent, disabled = false, variant = 'default', testId, data } = props;
   const size = useContext(MenuSize);
   const drill = useContext(Drill);

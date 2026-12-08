@@ -70,7 +70,6 @@ export function local(key, initial, kind = '') {
   for (const collector of render.collectors) collector.set(id, cell);
   // One binding per cell, so a closure that captured it stays equal across renders.
   if (cell.binding) return cell.binding;
-  const where = `${JSON.stringify(key)} in ${scope}`;
   const binding = cell.binding = Object.freeze({
     get value() {
       if (render.active) noteRead(cell);
@@ -84,42 +83,8 @@ export function local(key, initial, kind = '') {
       if (typeof value === 'function') value = value(page.updates.has(cell) ? page.updates.get(cell) : cell.value);
       page.updates.set(cell, immutable(value, 0, true));
       cell.echo = undefined;
-      // A value from elsewhere: the editor starts a new history, not an undo step.
-      if (cell.selection?.length === 4) cell.selection = cell.selection.slice(0, 3);
-    },
-    focus() {
-      outsideRender('focus');
-      if (page.locals.get(id) !== cell) throw Error(`VIEW_LOCAL: ${where} is no longer mounted`);
-      // The bound editor sends the bumped request; re-rendering with the current value carries it.
-      cell.focus = (cell.focus ?? 0) + 1;
-      page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
-    },
-    showPicker() {
-      outsideRender('showPicker');
-      if (page.locals.get(id) !== cell) throw Error(`VIEW_LOCAL: ${where} is no longer mounted`);
-      cell.picker = (cell.picker ?? 0) + 1;
-      page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
-    },
-    setSelection(start, end) {
-      outsideRender('setSelection');
-      const value = editorValue(id, cell, where, 'setSelection');
-      selectionRange(value, start, end, 'setSelection');
-      // After a replaceRange in the same handler, still part of its undo step.
-      const pageEdit = cell.selection?.length === 4 && page.updates.has(cell);
-      cell.selection = [(cell.selection?.[0] ?? 0) + 1, start, end, ...(pageEdit ? [1] : [])];
-      page.updates.set(cell, value);
-    },
-    replaceRange(start, end, text) {
-      outsideRender('replaceRange');
-      const value = editorValue(id, cell, where, 'replaceRange');
-      selectionRange(value, start, end, 'replaceRange');
-      if (typeof text !== 'string') throw Error('VIEW_LOCAL: replaceRange takes (start, end, text) with text a string');
-      const at = start + text.length;
-      // One undo step on the focused editor, unless a set() in this handler already changed the value.
-      const pending = page.updates.has(cell) ? page.updates.get(cell) : cell.value;
-      const pageEdit = pending === cell.value || pending === cell.echo || cell.selection?.length === 4;
-      cell.selection = [(cell.selection?.[0] ?? 0) + 1, at, at, ...(pageEdit ? [1] : [])];
-      page.updates.set(cell, immutable(value.slice(0, start) + text + value.slice(end), 0, true));
+      // A value from elsewhere: an editor's replaceRange before it in this handler is no longer one undo step.
+      cell.writes = (cell.writes ?? 0) + 1;
     },
   });
   bindings.set(binding, { key: id, cell });
@@ -133,19 +98,20 @@ export function editorEcho(binding, value) {
   if (entry && typeof value === 'string') entry.cell.echo = value;
 }
 
-// A text cell's latest value, for the selection calls on the editor bound to it.
-function editorValue(id, cell, where, call) {
-  if (page.locals.get(id) !== cell) throw Error(`VIEW_LOCAL: ${where} is no longer mounted`);
+/**
+ * The text an editor's `bind` or `defaultValue` cell holds now, and whether it is still the editor's
+ * own: unchanged in this handler, or the editor's echo. `writes` counts the cell's `set()`s.
+ */
+export function editorText(binding) {
+  const { cell } = bindings.get(binding);
   const value = page.updates.has(cell) ? page.updates.get(cell) : cell.value;
-  if (typeof value !== 'string') throw Error(`VIEW_LOCAL: ${call} belongs to a text cell bound to an editor`);
-  return value;
+  return { value, own: value === cell.value || value === cell.echo, writes: cell.writes ?? 0 };
 }
 
-// UTF-16 offsets that keep a surrogate pair whole, as the editor's own selection does.
-function selectionRange(value, start, end, call) {
-  const splits = at => at > 0 && at < value.length && /[\uD800-\uDBFF]/.test(value[at - 1]) && /[\uDC00-\uDFFF]/.test(value[at]);
-  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start > end || end > value.length || splits(start) || splits(end))
-    throw Error(`VIEW_LOCAL: ${call} takes UTF-16 offsets 0 <= start <= end <= ${value.length} that split no character; got ${start}, ${end}`);
+/** An editor's `replaceRange` writing its cell: unlike `set()`, it stays the editor's undo step. */
+export function editorWrite(binding, value) {
+  const { cell } = bindings.get(binding);
+  page.updates.set(cell, immutable(value, 0, true));
 }
 
 /** React's `{ current }`: one per component instance, kept across renders; setting it never renders. */

@@ -152,10 +152,10 @@ export function CheckedOnLeave() {
 | `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `LocalText<string>` |  | A text cell (`useLocal('')`) the control reads and writes; its `focus()` focuses the field. Use it or `value` with `onChange`. |
+| `bind` | `Local<string>` |  | A text cell (`useLocal('')`) the control reads and writes. Use it or `value` with `onChange`. |
 | `value` | `string` |  | The app's value; pass `onChange` with it. |
 | `onChange` | `((value: string) => void)` |  | Runs with the new value; the app passes it back as `value`. |
-| `ref` | `ElementHandle` |  | A `useElement()` handle on the text area: to focus it from code, as a Popover's `initialFocus`. |
+| `ref` | `ElementHandle \| Editor` |  | A `useElement()` or `useEditor()` handle on the text area: to focus it, or edit its text, from code, as a Popover's `initialFocus`. |
 | `placeholder` | `string` |  | A hint shown while empty; never a substitute for `label`. |
 | `rows` | `number` | `3` | Lines shown while empty or short. |
 | `maxRows` | `number` | `8` | Lines it grows to as the text gets longer; then it scrolls. Never below `rows`. |
@@ -217,7 +217,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Use it when the answer may run past one line: a note, a comment, a reason.
 - Do: Set `rows` to the length you expect, so the box says how much to write.
 - Do: Use enterKeyHint="send" for a chat or reply box, so Return sends and Shift+Return adds a line.
-- Do: To move focus to this field from code — after a failed submit, say — call `focus()` on the cell it is bound to: `const ok = await actions.signIn(); if (!ok) password.focus();`.
+- Do: To move focus to this field from code — after a failed submit, say — give it a `useElement()` or `useEditor()` handle as `ref` and call its `focus()`: `const ok = await actions.signIn(); if (!ok) password.focus();`.
 - Don't: Use it for a name, an email or a code; use TextInput.
 - Don't: Let it grow without a `maxRows` in a sheet or a short screen; the keyboard covers the rest.
 

@@ -82,7 +82,7 @@ or pass neither, and the control keeps its own state and still reports each chan
 It starts at `defaultValue`, applied once, else empty, unchecked, at `min` or with nothing chosen.
 `checked:` and `has-checked:` styles follow its state either way.
 
-`<scroll>` snapping and `drag` take `snapBind` (a `number` cell) or `snapIndex` with `onSnapChange(index)`. `bind` with `value` or `defaultValue` is refused. A `bind` cell must be mounted in the current render and
+`<scroll>` snapping and `drag` take `snapBind` (a `number` cell) or `snapIndex` with `onSnapIndexChange(index)`. `bind` with `value` or `defaultValue` is refused. A `bind` cell must be mounted in the current render and
 hold the control's type (`VIEW_INPUT`, `VIEW_CHECK`, `VIEW_SLIDER`).
 
 `onChange` receives every value change, as DOM `input` events do, including while an input method
@@ -105,7 +105,7 @@ editor finishes the composition, so the last composed text is the value.
 | `autoFocus` | all | focus when it first appears |
 | `onSubmit({ value })` | all | the keyboard's action key, or Enter on a single-line editor |
 | `readOnly` | all | takes focus and a selection, so its text can be copied; takes no edits and raises no keyboard, and a date or time field opens no picker |
-| `keys={{ ArrowDown, ArrowUp, Enter, 'Shift+Enter', Escape, Home, End, PageUp, PageDown, Backspace, Tab, 'Mod+Enter', … }}` | all | the listed keys, and any `useKeyCommand` chord, call the page while the caret stays in the text, and do nothing else (no caret move, newline or submit) unless the handler returns `false`, which hands the key back to the editor; other keys stay with the editor, and an input method that is composing keeps them all. `Shift+Enter`, `Mod+Enter` and the arrow chords arrive from hardware keyboards and automation. `Escape` left out closes the topmost overlay |
+| `keys={{ ArrowDown, ArrowUp, Enter, 'Shift+Enter', Escape, Home, End, PageUp, PageDown, Backspace, Tab, 'Mod+Enter', … }}` | all | the listed keys, and any `useKeyCommand` chord, call the page first while the caret stays in the text; the editor then handles the key (Backspace deletes, Enter submits or breaks the line) unless the handler calls `event.preventDefault()`, as a chat input's Enter that sends must. `event.selection` is where the key arrived; other keys stay with the editor, and an input method that is composing keeps them all. `Shift+Enter`, `Mod+Enter` and the arrow chords arrive from hardware keyboards and automation. `Escape` left out closes the topmost overlay |
 | `onFocus(e)`, `onBlur(e)` | all | the caret enters or leaves the editor (`e.focusVisible` is always true); pressing a button does not blur it, moving to another editor blurs it first; `e.relatedId` is the `id` of the element focus went to or came from, when it moved straight between two |
 
 Every action key calls `onSubmit`: `enterKeyHint` chooses its label, and focus does not move to the
@@ -114,22 +114,23 @@ submit (Shift+Return inserts a newline); otherwise Return inserts a newline. `au
 
 ### After a server error
 
-Refocus the field when the action refuses: await it in the handler, then `cell.focus()` the editor bound
-to the cell and show the error. The action's result decides; `data` in the handler is the old render's.
+Refocus the field when the action refuses: await it in the handler, then `focus()` the editor's
+`useEditor()` handle and show the error. The action's result decides; `data` in the handler is the old render's.
 
 ```tsx
-import { errorText, useAction, useLocal } from '@lingxia/view';
+import { errorText, useAction, useEditor, useLocal } from '@lingxia/view';
 import type { View } from './$types';
 
 export function render({ actions }: View) {
   const password = useLocal('');
+  const field = useEditor();
   const signIn = useAction(actions.signIn);
   const submit = async () => {
-    if (!(await signIn.run({ password: password.value })).ok) password.focus();
+    if (!(await signIn.run({ password: password.value })).ok) field.focus();
   };
   return (
     <page className="p-4 gap-2">
-      <input type="password" bind={password} onSubmit={submit} aria-label="Password" />
+      <input type="password" bind={password} ref={field} onSubmit={submit} aria-label="Password" />
       {signIn.error && <text role="alert" className="text-sm text-danger">{errorText(signIn.error, 'Wrong password.')}</text>}
     </page>
   );
@@ -164,19 +165,20 @@ render from the same value: runs from an older value fail with `VIEW_PROP`. A `<
 only while the selection touches its group, as markup characters do in a Markdown editor.
 
 ```tsx
-import { useLocal, useRef } from '@lingxia/view';
+import { useEditor, useLocal, useRef } from '@lingxia/view';
 
 export function render() {
   const note = useLocal('Ship **today**');
+  const editor = useEditor();
   const selection = useRef({ start: 0, end: 0 });
   const bold = () => {
     const { start, end } = selection.current;
-    note.replaceRange(start, end, `**${note.value.slice(start, end)}**`);
+    editor.replaceRange(start, end, `**${note.value.slice(start, end)}**`);
   };
   return (
     <page className="p-4 gap-2">
       <button keepFocus onClick={bold} className="self-start rounded-lg bg-surface-sunken px-3 py-1 font-bold">B</button>
-      <textarea bind={note} aria-label="Note" onSelectionChange={({ start, end }) => { selection.current = { start, end }; }}>
+      <textarea bind={note} ref={editor} aria-label="Note" onSelectionChange={({ start, end }) => { selection.current = { start, end }; }}>
         {note.value.split(/(\*\*[^*]+\*\*)/).map((part, i) => /^\*\*[^*]+\*\*$/.test(part)
           ? <span key={i} className="font-bold"><span shorthand className="text-muted">**</span>{part.slice(2, -2)}<span shorthand className="text-muted">**</span></span>
           : part)}
@@ -188,14 +190,15 @@ export function render() {
 
 - `onSelectionChange` reports `start` and `end` (UTF-16 offsets, as `value.slice` reads them) at
   most once a frame, with where the caret and selected lines show.
-- On the bound cell, `setSelection(start, end)` selects and `replaceRange(start, end, text)` edits as
-  typing would: on a focused editor it is one undo step. `set()` while it is focused starts a new
-  undo history.
+- An editor's `useEditor()` handle, given as `ref`, selects with `setSelection(start, end)` and edits
+  with `replaceRange(start, end, text)` as typing would, whether `bind`, `value` with `onChange` or
+  `defaultValue` holds the text: on a focused editor it is one undo step. A bound cell's `set()` while
+  it is focused starts a new undo history.
 - `keepFocus` on a `<button>` leaves the editor editing while it is pressed: caret, selection and
   keyboard stay, as a format bar needs.
 - `onPaste(event)` hears a paste before anything is inserted: `text`, the source's `html`, and
   pasted pictures or files as `lx://temp/…` copies in `files`. Call `event.preventDefault()` before
-  any `await` and insert your own result with `replaceRange(event.selection.start,
+  any `await` and insert your own result with the handle's `replaceRange(event.selection.start,
   event.selection.end, …)`; otherwise the plain text goes in. macOS pastes pictures and files, iOS
   pictures; on the other platforms `files` stays empty.
 
@@ -212,7 +215,7 @@ start on `env.firstWeekday`), marks today and the value, and greys days outside 
 typed in the language's order (12232026 in en-US) jump to a date, Return picks, Escape cancels. The time picker has hour and minute
 columns (and AM/PM when `env.hourCycle` is `h12`) that snap as they scroll; `step` (seconds) sets the
 minutes offered (under 60, a seconds column too), and typed digits fill `HH:MM`. Month and day names follow `env.language`.
-From a handler, `cell.showPicker()` on the bound cell opens the same picker, say from a calendar button;
+From a handler, `showPicker()` on the field's `useEditor()` handle opens the same picker, say from a calendar button;
 it does nothing while the field is disabled or read-only, and warns in development on any other editor.
 Choosing runs `onChange` then `onSubmit`, as typing and Return would. The value is ISO: `YYYY-MM-DD`, or
 `HH:MM` / `HH:MM:SS`. `min` and `max` take the same form; automation can `fill` the field directly.

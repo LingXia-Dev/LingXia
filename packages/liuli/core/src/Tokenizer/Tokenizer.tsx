@@ -1,4 +1,4 @@
-import { cx, reveal, useElement, useId, useLocal, type Local, type ElementHandle } from '@lingxia/view';
+import { cx, reveal, useElement, useId, useLocal, type Local, type ElementHandle, type EditorKeys, type EditorKeyEvent } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -117,18 +117,18 @@ export function Tokenizer(props: TokenizerProps) {
   const close = () => { open.set(false); active.set(-1); };
   const show = (index: number) => { open.set(true); active.set(index); if (index >= 0) reveal(`${listId}-${index}`); };
   const take = (text: string) => { commit(text, true); close(); onQueryChange?.(''); };
-  const keys = {
+  const keys: EditorKeys = {
     ...(isShowing && rows.length > 0 ? {
-      ArrowDown: () => show(Math.min(active.value + 1, rows.length - 1)),
-      ArrowUp: () => show(Math.max(active.value - 1, 0)),
-      Escape: close,
+      ArrowDown: (event: EditorKeyEvent) => { event.preventDefault(); show(Math.min(active.value + 1, rows.length - 1)); },
+      ArrowUp: (event: EditorKeyEvent) => { event.preventDefault(); show(Math.max(active.value - 1, 0)); },
+      Escape: (event: EditorKeyEvent) => { event.preventDefault(); close(); },
     } : {}),
-    Enter: () => { take(isShowing && active.value >= 0 ? rows[active.value] : draft.value); return true; },
+    Enter: event => { event.preventDefault(); take(isShowing && active.value >= 0 ? rows[active.value] : draft.value); },
     // With nothing typed, Backspace takes the last token back; otherwise it edits the text.
-    Backspace: () => {
-      if (draft.value !== '' || entries.length === 0 || disabled) return false;
+    Backspace: event => {
+      if (draft.value !== '' || entries.length === 0 || disabled) return;
+      event.preventDefault();
       set(entries.slice(0, -1));
-      return true;
     },
   };
 

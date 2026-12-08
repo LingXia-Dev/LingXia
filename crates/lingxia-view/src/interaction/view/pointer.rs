@@ -133,6 +133,7 @@ impl ViewInteraction {
                 self.gesture = Gesture {
                     pressed,
                     pressed_commit: Some(frame.commit),
+                    pointer: (event.kind, event.modifiers),
                     down: [event.x, event.y],
                     last: event.y,
                     target: frame.scroll_hit(point),
@@ -156,7 +157,8 @@ impl ViewInteraction {
                     self.gesture.menu = true;
                     effects.push(press(&frame, index));
                     effects.push(Effect::Clicked);
-                    effects.extend(self.activate(index, Some(point), false));
+                    let click = self.pointer_click(index, point, event.kind, event.modifiers);
+                    effects.extend(self.activate(index, Some(point), false, click));
                     effects.push(Effect::Claim { exclusive: true });
                     return (true, effects);
                 }
@@ -436,7 +438,8 @@ impl ViewInteraction {
                         && let Some(index) = menu_item(&frame, point, self.touch_target)
                     {
                         effects.push(Effect::Clicked);
-                        effects.extend(self.activate(index, Some(point), false));
+                        let click = self.pointer_click(index, point, event.kind, event.modifiers);
+                        effects.extend(self.activate(index, Some(point), false, click));
                     }
                     effects.push(Effect::Claim { exclusive: false });
                     return (true, effects);
@@ -538,7 +541,8 @@ impl ViewInteraction {
                     same_frame && frame.press_hit(point, self.touch_target) == Some(*index)
                 }) {
                     effects.push(Effect::Clicked);
-                    let activated = self.activate(index, Some(point), false);
+                    let click = self.pointer_click(index, point, event.kind, event.modifiers);
+                    let activated = self.activate(index, Some(point), false, click);
                     // A switch a finger flips ticks as the platform's own does; a key, a reader or
                     // a mouse flips it silently.
                     if event.kind == PointerKind::Touch
@@ -607,7 +611,7 @@ impl ViewInteraction {
             commit,
             handle,
             identity,
-            held: false,
+            held: None,
         });
         effects.push(Effect::Dispatch);
         true
@@ -627,13 +631,19 @@ impl ViewInteraction {
         let Some(handle) = node.on_context_menu else {
             return false;
         };
+        let [x, y] = node.content_point(point);
         self.dispatches.push(Dispatch::ContextMenu {
             commit: frame.commit,
             handle,
             identity: node.identity.to_string(),
-            payload:
-                serde_json::json!({ "pageX": point[0], "pageY": point[1], "pointer": pointer })
-                    .to_string(),
+            payload: serde_json::json!({
+                "x": x,
+                "y": y,
+                "pageX": point[0],
+                "pageY": point[1],
+                "pointer": pointer,
+            })
+            .to_string(),
         });
         true
     }
@@ -683,11 +693,12 @@ impl ViewInteraction {
             self.gesture.long_pressed = true;
             let identity = node.identity.to_string();
             self.repeating = Some((identity.clone(), handle, commit));
+            let (kind, modifiers) = self.gesture.pointer;
             self.dispatches.push(Dispatch::RepeatPress {
                 commit,
                 handle,
                 identity,
-                held: true,
+                held: Some(ClickInfo::pointer(kind, modifiers, 1)),
             });
             return vec![
                 Effect::Clicked,
@@ -787,7 +798,13 @@ impl ViewInteraction {
             pulse: crate::interaction::view::HapticKind::Selection,
         });
         let point = self.logical(self.gesture.down[0], self.gesture.down[1]);
-        effects.extend(self.activate(index, Some(point), true));
+        let (kind, modifiers) = self.gesture.pointer;
+        effects.extend(self.activate(
+            index,
+            Some(point),
+            true,
+            ClickInfo::pointer(kind, modifiers, 1),
+        ));
         effects
     }
 

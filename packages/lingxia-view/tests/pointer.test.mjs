@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { h, prepare, commit, dispatch, reset } from '../src/internal.js';
-import { render as renderPage, textOf } from '@lingxia/view/testing';
+import { render as renderPage, textOf } from '@lingxia/view/testing/wire';
 import { decode } from './support/wire.mjs';
 
 const render = view => { const out = decode(prepare(view, { env: {} })); commit(); return out; };
@@ -27,9 +27,11 @@ test('onPointer hears each event as a frozen object with its timeStamp; pointerA
   assert.equal(byId(nodes, 'none').props.pointerHold, 1);
   assert.equal(byId(nodes, 'both').props.pointerHold, undefined);
   assert.equal(byId(nodes, 'plain').props.onPointer, undefined, 'an element without the prop sends nothing');
-  const event = { phase: 'move', x: 12.5, y: -3, width: 300, height: 120, pointer: 'touch' };
+  // The host's own keys reach the page under the web's names, every modifier key present.
+  const event = { phase: 'move', x: 12.5, y: -3, width: 300, height: 120, pointer: 'touch', shift: true };
   assert.equal(dispatch(byId(nodes, 'both').props.onPointer, JSON.stringify(event), 1234), true);
-  assert.deepEqual(seen, [{ ...event, timeStamp: 1234 }]);
+  assert.deepEqual(seen, [{ phase: 'move', x: 12.5, y: -3, width: 300, height: 120, pointerType: 'touch',
+    shiftKey: true, altKey: false, metaKey: false, ctrlKey: false, timeStamp: 1234 }]);
   assert.ok(Object.isFrozen(seen[0]));
 });
 
@@ -83,12 +85,13 @@ test('multiPointer, onPinch and onWheel travel as their own fields; each handler
     h('view', { onWheel: event => wheels.push(event), pointerAxis: 'y', 'data-testid': 'board' })));
   assert.equal(byId(nodes, 'pads').props.multiPointer, 1);
   assert.equal(byId(nodes, 'board').props.pointerAxis, 'y', 'pointerAxis keeps an axis for onWheel too');
-  const pinch = { phase: 'move', x: 10, y: 20, width: 300, height: 200, scale: 1.25, dx: 2, dy: -1, pointer: 'trackpad' };
+  const pinch = { phase: 'move', x: 10, y: 20, pageX: 30, pageY: 40, width: 300, height: 200, scale: 1.25, dx: 2, dy: -1, pointer: 'trackpad', timeStamp: 7 };
   assert.equal(dispatch(byId(nodes, 'chart').props.onPinch, JSON.stringify(pinch)), true);
-  const wheel = { phase: 'start', x: 1, y: 2, width: 300, height: 200, dx: 0, dy: 48, momentum: false };
+  const wheel = { phase: 'start', x: 1, y: 2, pageX: 3, pageY: 4, width: 300, height: 200, dx: 0, dy: 48, momentum: false, meta: true, timeStamp: 8 };
   assert.equal(dispatch(byId(nodes, 'board').props.onWheel, JSON.stringify(wheel)), true);
-  assert.deepEqual(pinches, [pinch]);
-  assert.deepEqual(wheels, [wheel]);
+  assert.deepEqual(pinches, [{ phase: 'move', x: 10, y: 20, pageX: 30, pageY: 40, width: 300, height: 200, scale: 1.25, panX: 2, panY: -1, source: 'trackpad', timeStamp: 7 }]);
+  assert.deepEqual(wheels, [{ phase: 'start', x: 1, y: 2, pageX: 3, pageY: 4, width: 300, height: 200, deltaX: 0, deltaY: 48, momentum: false,
+    shiftKey: false, altKey: false, metaKey: true, ctrlKey: false, timeStamp: 8 }]);
   assert.ok(Object.isFrozen(pinches[0]) && Object.isFrozen(wheels[0]));
 });
 
@@ -116,7 +119,7 @@ export function render() {
   const zoom = useLocal(1), moved = useLocal(0), ids = useLocal('');
   return <view>
     <view data-testid="stage" aria-label="Photo" className="h-40" onPinch={e => { if (e.phase === 'move') zoom.set(zoom.value * e.scale); }}
-      onWheel={e => moved.set(moved.value + e.dy)} />
+      onWheel={e => moved.set(moved.value + e.deltaY)} />
     <canvas data-testid="pads" aria-label="Pads" multiPointer onPointer={e => ids.set(ids.value + e.phase[0] + e.pointerId + (e.samples ? ':' + e.samples.length : '') + (e.timeStamp > 0 ? '' : '?'))} />
     <text data-testid="out">{zoom.value.toFixed(2)} {moved.value} {ids.value}</text>
   </view>;
@@ -133,7 +136,7 @@ test('screen.pinch, screen.wheel and screen.pointer with an id reach a compiled 
     screen.pinch(stage(), { phase: 'start', x: 160, y: 80, width: 320, height: 160 });
     screen.pinch(stage(), { x: 160, y: 80, width: 320, height: 160, scale: 2 });
     screen.pinch(stage(), { x: 160, y: 80, width: 320, height: 160, scale: 1.5 });
-    screen.wheel(stage(), { x: 10, y: 10, width: 320, height: 160, dy: 48 });
+    screen.wheel(stage(), { x: 10, y: 10, width: 320, height: 160, deltaY: 48 });
     screen.pointer(pads(), { phase: 'down', x: 1, y: 1, width: 100, height: 100 });
     screen.pointer(pads(), { phase: 'down', pointerId: 1, x: 50, y: 1, width: 100, height: 100 });
     const samples = [{ x: 2, y: 1, timeStamp: screen.now - 8 }, { x: 3, y: 1, timeStamp: screen.now }];

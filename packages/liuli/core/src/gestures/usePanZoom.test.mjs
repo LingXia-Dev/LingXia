@@ -53,7 +53,7 @@ test('pinch: the content under the fingers stays under them, and their movement 
   // The fingers spread again and move 10 pt left: the content they hold goes with them.
   const before = z.read();
   const held = [(150 - box.width / 2 - before.x) / before.scale + box.width / 2, 50];
-  z.pinch('move', 140, 50, 1.5, { dx: -10 });
+  z.pinch('move', 140, 50, 1.5, { panX: -10 });
   assert.deepEqual(onScreen(z.read(), held).map(Math.round), [140, 50]);
 });
 
@@ -77,7 +77,7 @@ test('pinch end: a corner zoom is pulled back so no edge shows', async () => {
   const z = await stage();
   z.pinch('start', 0, 0);
   z.pinch('move', 0, 0, 2);
-  z.pinch('move', 60, 40, 1, { dx: 60, dy: 40 });
+  z.pinch('move', 60, 40, 1, { panX: 60, panY: 40 });
   z.pinch('end', 60, 40);
   // At 2x the picture reaches half its size past each edge: 100 by 50.
   assert.deepEqual(z.read(), { scale: 2, x: 100, y: 50, zoomed: 'zoomed', settling: 'settling' });
@@ -127,10 +127,10 @@ test('pan: one finger moves it while zoomed, rubber-bands past the edge, and gli
 test('wheel: a scroll down moves the picture up, never past the edge', async () => {
   const z = await stage();
   z.screen.press(z.screen.getByTestId('in'));
-  z.screen.wheel(z.node(), { phase: 'start', x: 100, y: 50, ...box, dy: 0 });
-  z.screen.wheel(z.node(), { phase: 'move', x: 100, y: 50, ...box, dy: 20, dx: -10 });
+  z.screen.wheel(z.node(), { phase: 'start', x: 100, y: 50, ...box, deltaY: 0 });
+  z.screen.wheel(z.node(), { phase: 'move', x: 100, y: 50, ...box, deltaY: 20, deltaX: -10 });
   assert.deepEqual([z.read().x, z.read().y], [10, -20]);
-  z.screen.wheel(z.node(), { phase: 'move', x: 100, y: 50, ...box, dy: 500 });
+  z.screen.wheel(z.node(), { phase: 'move', x: 100, y: 50, ...box, deltaY: 500 });
   assert.equal(z.read().y, -50);
 });
 

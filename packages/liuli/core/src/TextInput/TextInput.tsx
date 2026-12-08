@@ -1,4 +1,4 @@
-import { cx, useElement, useId, useLocal, type AutoComplete, type Child, type LocalText, type ElementHandle } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, type AutoComplete, type Child, type Editor, type ElementHandle, type Local } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -14,8 +14,8 @@ import { dataOf } from '../internal/data';
 /** Controlled by the app (`value` + `onChange`), or bound to a View-local cell (`bind`). */
 export type TextInputBinding =
   | {
-      /** A text cell (`useLocal('')`) the control reads and writes; its `focus()` focuses the field. Use it or `value` with `onChange`. */
-      bind: LocalText;
+      /** A text cell (`useLocal('')`) the control reads and writes. Use it or `value` with `onChange`. */
+      bind: Local<string>;
       value?: never;
       onChange?: never;
     }
@@ -33,8 +33,8 @@ export type TextInputEnterKeyHint = 'enter' | 'done' | 'go' | 'next' | 'previous
 export type TextInputAutoCapitalize = 'none' | 'sentences' | 'words' | 'characters';
 
 export type TextInputProps = FieldOwnProps & TextInputBinding & {
-  /** A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`. */
-  ref?: ElementHandle;
+  /** A `useElement()` or `useEditor()` handle on the text field: to focus it, or edit its text, from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle | Editor;
   /** A button that empties the text, shown while there is text. @default false */
   hasClear?: boolean;
   /** Names the clear button. Defaults to "Clear" and the field's label, in the page's language. */
@@ -161,7 +161,7 @@ export function TextInput(props: TextInputProps) {
               onSubmit={onSubmit && (({ value }) => onSubmit(value))}
               onFocus={onFocus}
               onBlur={onBlur}
-              keys={onCancel && { Escape: onCancel }}
+              keys={onCancel && { Escape: event => { event.preventDefault(); onCancel(); } }}
               className={inputClass}
             />
           ) : (
@@ -189,7 +189,7 @@ export function TextInput(props: TextInputProps) {
               onSubmit={onSubmit && (({ value }) => onSubmit(value))}
               onFocus={onFocus}
               onBlur={onBlur}
-              keys={onCancel && { Escape: onCancel }}
+              keys={onCancel && { Escape: event => { event.preventDefault(); onCancel(); } }}
               className={inputClass}
             />
           )}

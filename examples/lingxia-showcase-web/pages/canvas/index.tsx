@@ -47,13 +47,13 @@ export default function CanvasPage() {
         <Canvas aria-label="Values by weekday" data-testid="canvas-chart" className="h-44 m-3" paint={(ctx, size) => drawWeek(ctx, size, WEEK)} />
       </Section>
 
-      <Section title="onFrame" detail="Runs each frame while on screen; paused, the paint shows">
+      <Section title="paintFrame" detail="Runs each frame while on screen; paused, the paint shows">
         <Canvas
           aria-label="Three dots in orbit"
           data-testid="canvas-orbit"
           className="h-48"
           paint={(ctx, size) => drawOrbit(ctx, { ...size, time: 0, delta: 0 })}
-          onFrame={playing && !env.reducedMotion ? drawOrbit : undefined}
+          paintFrame={playing && !env.reducedMotion ? drawOrbit : undefined}
           frameRate={60}
         />
         <div className="border-t border-line px-4 py-2 flex justify-end">

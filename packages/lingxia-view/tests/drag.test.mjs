@@ -127,10 +127,10 @@ test('bare duration-*/ease-* time only a drag release: class changes keep Tailwi
   assert.equal(byId(nodes, 'plain').props.drag, undefined);
 });
 
-test('snapIndex with onSnapChange drives a snapping scroll and a drag detent from the page state', () => {
+test('snapIndex with onSnapIndexChange drives a snapping scroll and a drag detent from the page state', () => {
   reset();
   const heard = [];
-  const scrollView = at => () => h('page', {}, h('scroll', { snapIndex: at, onSnapChange: index => heard.push(['scroll', index]), 'data-testid': 's' }));
+  const scrollView = at => () => h('page', {}, h('scroll', { snapIndex: at, onSnapIndexChange: index => heard.push(['scroll', index]), 'data-testid': 's' }));
   const scroll = byId(render(scrollView(1)), 's');
   assert.equal(scroll.props.snapIndex, 1);
   assert.equal(dispatch(scroll.props.onSnapChange, '2'), true);
@@ -139,7 +139,7 @@ test('snapIndex with onSnapChange drives a snapping scroll and a drag detent fro
   assert.equal(byId(render(scrollView(2)), 's').props.snapIndex, 2);
 
   const sheet = at => () => h('page', {}, h('view', { drag: 'y', dragSnapPoints: [0, 200], snapIndex: at, 'aria-label': 'Sheet', 'data-testid': 'd',
-    onSnapChange: index => heard.push(['drag', index]) }));
+    onSnapIndexChange: index => heard.push(['drag', index]) }));
   const panel = byId(render(sheet(1)), 'd');
   assert.equal(panel.props.drag.index, 1);
   dispatch(panel.props.onDragEvent, event('settle', 0));
@@ -147,18 +147,18 @@ test('snapIndex with onSnapChange drives a snapping scroll and a drag detent fro
   assert.deepEqual(heard.slice(1), [['drag', 0]]);
 
   for (const [props, pattern] of [
-    [{ snapIndex: -1, onSnapChange: () => {} }, /snapIndex is a snap point index/],
+    [{ snapIndex: -1, onSnapIndexChange: () => {} }, /snapIndex is a snap point index/],
     [{ snapIndex: 0, snapBind: { value: 0 } }, /snapBind and snapIndex both set the snap index/],
-    [{ onSnapChange: () => {} }, /onSnapChange reports the snap index you pass in snapIndex/],
-    [{ snapIndex: 0 }, /snapIndex controls the position, so it needs onSnapChange/],
+    [{ onSnapIndexChange: () => {} }, /onSnapIndexChange reports the snap index you pass in snapIndex/],
+    [{ snapIndex: 0 }, /snapIndex controls the position, so it needs onSnapIndexChange/],
   ]) assert.throws(() => render(() => h('page', {}, h('scroll', props))), pattern);
 });
 
 test('a controlled settle the page refuses springs back once; one it takes stays', () => {
   for (const [name, view, sent, settle] of [
-    ['scroll', (at, heard) => () => h('page', {}, h('scroll', { snapIndex: at, onSnapChange: heard, 'data-testid': 'e' })),
+    ['scroll', (at, heard) => () => h('page', {}, h('scroll', { snapIndex: at, onSnapIndexChange: heard, 'data-testid': 'e' })),
       node => node.props.snapIndex, (node, index) => dispatch(node.props.onSnapChange, String(index))],
-    ['drag', (at, heard) => () => h('page', {}, h('view', { drag: 'y', dragSnapPoints: [0, 200, 400], snapIndex: at, 'aria-label': 'Sheet', 'data-testid': 'e', onSnapChange: heard })),
+    ['drag', (at, heard) => () => h('page', {}, h('view', { drag: 'y', dragSnapPoints: [0, 200, 400], snapIndex: at, 'aria-label': 'Sheet', 'data-testid': 'e', onSnapIndexChange: heard })),
       node => node.props.drag.index, (node, index) => dispatch(node.props.onDragEvent, event('settle', index))],
   ]) {
     reset();
@@ -192,9 +192,9 @@ test('a controlled settle waits for Logic: taken late stays put, refused or unan
   const { overlayTimer, takeOverlayTimers } = await import('../src/runtime/overlay.js');
   const { CEILING_MS } = await import('../src/runtime/snap.js');
   const shapes = [
-    ['scroll', (at, heard) => () => h('page', {}, h('scroll', { snapIndex: at, onSnapChange: heard, 'data-testid': 'e' })),
+    ['scroll', (at, heard) => () => h('page', {}, h('scroll', { snapIndex: at, onSnapIndexChange: heard, 'data-testid': 'e' })),
       node => node.props.snapIndex, (node, index) => dispatch(node.props.onSnapChange, String(index))],
-    ['drag', (at, heard) => () => h('page', {}, h('view', { drag: 'y', dragSnapPoints: [0, 200, 400], snapIndex: at, 'aria-label': 'Sheet', 'data-testid': 'e', onSnapChange: heard })),
+    ['drag', (at, heard) => () => h('page', {}, h('view', { drag: 'y', dragSnapPoints: [0, 200, 400], snapIndex: at, 'aria-label': 'Sheet', 'data-testid': 'e', onSnapIndexChange: heard })),
       node => node.props.drag.index, (node, index) => dispatch(node.props.onDragEvent, event('settle', index))],
   ];
   for (const [name, view, sent, settle] of shapes) {

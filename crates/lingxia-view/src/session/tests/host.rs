@@ -1836,6 +1836,45 @@ fn a_keeps_focus_button_leaves_the_field_editing() {
     );
 }
 
+/// A handler that opens a field and places its caret: the editor mounting in that frame takes the
+/// request; reopened later, it does not take the old one again.
+#[test]
+fn an_editor_mounting_takes_the_selection_its_opening_handler_asked_for() {
+    let worker = ViewWorker::spawn("test-view").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){const v=useLocal('hello world'),e=useEditor(),open=useLocal(false);return h('page',null,open.value?h('textarea',{'data-testid':'f',bind:v,ref:e,'aria-label':'Body',style:{height:48}}):null,h('button',{'data-testid':'edit',onClick:()=>{open.set(true);e.focus();e.setSelection(2,2)}},'E'),h('button',{'data-testid':'close',onClick:()=>open.set(false)},'C'),h('button',{'data-testid':'reopen',onClick:()=>{open.set(true);e.focus()}},'R'))}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let click = |id: &str| {
+        host.automation_request(&serde_json::json!({"op": "act", "css": format!("[data-testid=\"{id}\"]"), "action": {"kind": "click"}}))
+            .unwrap();
+        platform.settle(&[&host]);
+        run_frames(&platform, &host, 3);
+    };
+    let selection = || {
+        let current: serde_json::Value =
+            serde_json::from_str(host.snapshot().unwrap().json()).unwrap();
+        current["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|node| node["testId"] == "f")
+            .unwrap()["input"]["edit"]["selection"]
+            .clone()
+    };
+    click("edit");
+    assert_eq!(selection(), serde_json::json!([2, 2]));
+    click("close");
+    click("reopen");
+    assert_ne!(selection(), serde_json::json!([2, 2]));
+}
+
 /// `setSelection`/`replaceRange` from a format bar move the focused editor's selection, an
 /// unfocused editor takes its requested range at its next focus, and each move is reported.
 #[test]
@@ -1845,7 +1884,7 @@ fn a_bound_cell_sets_the_editor_selection_and_hears_it_move() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('hello world');const sel=useLocal('none');return h('page',null,h('textarea',{'data-testid':'f',bind:v,'aria-label':'Body',onSelectionChange:r=>sel.set(r.start+'-'+r.end),style:{height:48}}),h('button',{'data-testid':'pick',keepFocus:true,onClick:()=>v.setSelection(0,5)},'P'),h('button',{'data-testid':'bold',keepFocus:true,onClick:()=>v.replaceRange(0,5,'**hello**')},'B'),h('button',{'data-testid':'later',onClick:()=>v.setSelection(10,15)},'L'),h('text',{'data-testid':'sel'},sel.value))}",
+            "function render(){const v=useLocal('hello world'),e=useEditor();const sel=useLocal('none');return h('page',null,h('textarea',{'data-testid':'f',bind:v,ref:e,'aria-label':'Body',onSelectionChange:r=>sel.set(r.start+'-'+r.end),style:{height:48}}),h('button',{'data-testid':'pick',keepFocus:true,onClick:()=>e.setSelection(0,5)},'P'),h('button',{'data-testid':'bold',keepFocus:true,onClick:()=>e.replaceRange(0,5,'**hello**')},'B'),h('button',{'data-testid':'later',onClick:()=>e.setSelection(10,15)},'L'),h('text',{'data-testid':'sel'},sel.value))}",
         ),
         false,
     );
@@ -1976,7 +2015,7 @@ fn a_popover_anchored_to_the_caret_follows_it() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('hello world');const cx=useLocal(-1);return h('page',null,h('textarea',{id:'f','data-testid':'f',bind:v,'aria-label':'Body',onSelectionChange:r=>cx.set(r.caret?Math.round(r.caret.x):-1),style:{width:92,height:48,fontSize:10,marginLeft:4}}),h('button',{'data-testid':'start',keepFocus:true,onClick:()=>v.setSelection(0,0)},'S'),h('button',{'data-testid':'end',keepFocus:true,onClick:()=>v.setSelection(11,11)},'E'),h('popover',{id:'menu',mode:'manual',open:true,anchor:'f:caret','data-testid':'menu',style:{width:16,height:20}}),h('text',{'data-testid':'cx'},String(cx.value)))}",
+            "function render(){const v=useLocal('hello world'),e=useEditor();const cx=useLocal(-1);return h('page',null,h('textarea',{id:'f','data-testid':'f',bind:v,ref:e,'aria-label':'Body',onSelectionChange:r=>cx.set(r.caret?Math.round(r.caret.x):-1),style:{width:92,height:48,fontSize:10,marginLeft:4}}),h('button',{'data-testid':'start',keepFocus:true,onClick:()=>e.setSelection(0,0)},'S'),h('button',{'data-testid':'end',keepFocus:true,onClick:()=>e.setSelection(11,11)},'E'),h('popover',{id:'menu',mode:'manual',open:true,anchor:'f:caret','data-testid':'menu',style:{width:16,height:20}}),h('text',{'data-testid':'cx'},String(cx.value)))}",
         ),
         false,
     );
@@ -2499,7 +2538,7 @@ fn a_canvas_on_frame_presents_once_per_vsync_only_while_shown_on_screen() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const on=useLocal(true);return h('view',{},h('button',{onClick:()=>on.set(false),style:{height:60}},'stop'),h('canvas',{onFrame:on.value?(ctx,f)=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,f.time%40,20)}:undefined,'aria-label':'Spin',style:{width:40,height:20}}))}",
+            "function render(){const on=useLocal(true);return h('view',{},h('button',{onClick:()=>on.set(false),style:{height:60}},'stop'),h('canvas',{paintFrame:on.value?(ctx,f)=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,f.time%40,20)}:undefined,'aria-label':'Spin',style:{width:40,height:20}}))}",
         ),
         false,
     );
@@ -2548,7 +2587,7 @@ fn advance_frames_steps_a_still_page_s_canvas_and_answers_once_the_last_step_pre
     let host = platform.host(
         &worker,
         &source(
-            "function render(){return h('view',{},h('canvas',{onFrame:(ctx,f)=>ctx.fillRect(0,0,f.time/10,20),'aria-label':'Spin',style:{width:40,height:20}}))}",
+            "function render(){return h('view',{},h('canvas',{paintFrame:(ctx,f)=>ctx.fillRect(0,0,f.time/10,20),'aria-label':'Spin',style:{width:40,height:20}}))}",
         ),
         false,
     );
@@ -6619,7 +6658,7 @@ fn show_picker_opens_a_date_editors_picker_as_a_press_does_and_only_once() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const day=useLocal('2026-10-29'),off=useLocal('2026-10-29'),fixed=useLocal('2026-10-29'),n=useLocal(0);return h('view',{},h('input',{'data-testid':'day',type:'date',bind:day,'aria-label':'Day'}),h('input',{type:'date',bind:off,disabled:true,'aria-label':'Off'}),h('input',{type:'date',bind:fixed,readOnly:true,'aria-label':'Fixed'}),h('button',{'data-testid':'open',onClick:()=>day.showPicker()},'Open'),h('button',{'data-testid':'open-off',onClick:()=>off.showPicker()},'Off'),h('button',{'data-testid':'open-fixed',onClick:()=>fixed.showPicker()},'Fixed'),h('button',{'data-testid':'bump',onClick:()=>n.set(n.value+1)},String(n.value)))}",
+            "function render(){const day=useLocal('2026-10-29'),n=useLocal(0),dayEditor=useEditor(),offEditor=useEditor(),fixedEditor=useEditor();return h('view',{},h('input',{'data-testid':'day',type:'date',bind:day,ref:dayEditor,'aria-label':'Day'}),h('input',{type:'date',value:'2026-10-29',ref:offEditor,disabled:true,'aria-label':'Off'}),h('input',{type:'date',defaultValue:'2026-10-29',ref:fixedEditor,readOnly:true,'aria-label':'Fixed'}),h('button',{'data-testid':'open',onClick:()=>dayEditor.showPicker()},'Open'),h('button',{'data-testid':'open-off',onClick:()=>offEditor.showPicker()},'Off'),h('button',{'data-testid':'open-fixed',onClick:()=>fixedEditor.showPicker()},'Fixed'),h('button',{'data-testid':'bump',onClick:()=>n.set(n.value+1)},String(n.value)))}",
         ),
         false,
     );
@@ -7713,7 +7752,7 @@ fn webview_host_coalesces_messages_caps_fifo_queue_and_reconciles_fullscreen_wit
                onLoad:e=>log.set(log.value+'L:'+e.title+';'),\
                onMessage:e=>log.set(log.value+'M:'+e.data+';'),\
                onBlocked:e=>log.set(log.value+'B:'+e.url+';'),\
-               onError:e=>log.set(log.value+'E:'+e.code+';'),\
+               onError:e=>log.set(log.value+'E:'+e.error.code+';'),\
                onFullscreenChange:e=>log.set(log.value+'F:'+e.fullscreen+';'),\
                style:{width:120,height:80}\
              }),\
@@ -9443,7 +9482,7 @@ fn a_selection_change_says_which_laid_out_line_the_caret_is_on() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('one two three four five six seven');const at=useLocal('-');return h('page',null,h('textarea',{'data-testid':'f',bind:v,'aria-label':'Body',onSelectionChange:r=>at.set(r.line+'/'+r.lineCount),style:{width:60,height:120,fontSize:10}}),h('button',{'data-testid':'start',keepFocus:true,onClick:()=>v.setSelection(0,0)},'S'),h('button',{'data-testid':'end',keepFocus:true,onClick:()=>v.setSelection(33,33)},'E'),h('text',{'data-testid':'at'},at.value))}",
+            "function render(){const v=useLocal('one two three four five six seven'),e=useEditor();const at=useLocal('-');return h('page',null,h('textarea',{'data-testid':'f',bind:v,ref:e,'aria-label':'Body',onSelectionChange:r=>at.set(r.line+'/'+r.lineCount),style:{width:60,height:120,fontSize:10}}),h('button',{'data-testid':'start',keepFocus:true,onClick:()=>e.setSelection(0,0)},'S'),h('button',{'data-testid':'end',keepFocus:true,onClick:()=>e.setSelection(33,33)},'E'),h('text',{'data-testid':'at'},at.value))}",
         ),
         false,
     );

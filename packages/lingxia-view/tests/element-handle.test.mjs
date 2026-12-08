@@ -79,5 +79,8 @@ test('focus() from the handler that brings its element on focuses it as it arriv
   open.set(false); render(view);
   handle.focus(); render(view);
   open.set(true);
-  assert.equal(byId(render(view), 'first').props.focusRequest, 1, 'the lapsed request is not carried to a later mount');
+  assert.equal(byId(render(view), 'first').props.focusRequest, undefined, 'neither the lapsed request nor the one it took before is carried to a later mount');
+  open.set(false); render(view);
+  open.set(true); handle.focus();
+  assert.equal(byId(render(view), 'first').props.focusRequest, 2, 'a new one is');
 });

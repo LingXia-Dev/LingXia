@@ -18,7 +18,7 @@ test('a handler with nothing to say still gets the time the host took the event'
   dispatch(byId(nodes, 'picture').props.onImageError, JSON.stringify({ code: 'IMAGE_FORMAT', message: 'Bmp' }), 12);
   dispatch(byId(nodes, 'leave').props.onPointerLeave, undefined, 13);
   dispatch(byId(nodes, 'hover').props.onPointerEnter, undefined, 14);
-  assert.deepEqual(seen, [['load', { timeStamp: 11 }], ['error', { code: 'IMAGE_FORMAT', message: 'Bmp', timeStamp: 12 }], ['leave', { timeStamp: 13 }], ['enter', { timeStamp: 14 }]]);
+  assert.deepEqual(seen, [['load', { timeStamp: 11 }], ['error', { error: { code: 'IMAGE_FORMAT', message: 'Bmp' }, timeStamp: 12 }], ['leave', { timeStamp: 13 }], ['enter', { timeStamp: 14 }]]);
 });
 
 test('a value reaches its handler inside the event, beside its time', () => {
@@ -26,7 +26,7 @@ test('a value reaches its handler inside the event, beside its time', () => {
   const seen = [];
   const nodes = render(() => h('page', {},
     h('input', { 'data-testid': 'name', 'aria-label': 'Name', value: '', onSubmit: event => seen.push(event) }),
-    h('view', { 'data-testid': 'days', role: 'grid', 'aria-label': 'Days', onPage: event => seen.push(event) },
+    h('view', { 'data-testid': 'days', role: 'grid', 'aria-label': 'Days', onPageTurn: event => seen.push(event) },
       h('view', { role: 'row' }, h('button', { role: 'gridcell', onClick() {} }, '1'))),
     h('scroll', { 'data-testid': 'feed', onScrollEdge: event => seen.push(event) }, h('text', {}, 'x'))));
   dispatch(byId(nodes, 'name').props.onSubmit, 'Ada', 21);

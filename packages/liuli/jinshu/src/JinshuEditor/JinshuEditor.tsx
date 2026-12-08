@@ -6,14 +6,15 @@ import {
   useChannel,
   useId,
   useConfirmLeave,
+  useEditor,
   useKeyCommand,
   useLocal,
   useRef,
   useEnv,
   type Child,
+  type ClickEvent,
   type PasteEvent,
   type PastedFile,
-  type PressEvent,
 } from '@lingxia/view';
 import { splitInlinesAt } from '../schema/ops';
 import { Badge } from '@liulidesign/core/Badge';
@@ -853,6 +854,8 @@ function DocumentEditor(props: JinshuEditorProps) {
   const titleDraft = useLocal<string>('');
   const activeId = useLocal<string | null>(null);
   const draftText = useLocal<string>('');
+  // The open block's editor: the caret and page edits go through it.
+  const draftEditor = useEditor();
   // Which ends of the bottom toolbar's scroll are reached; a cut end fades to say there is more.
   const barEdges = useLocal<{ start: boolean; end: boolean }>({ start: true, end: true });
   // Measured, since a row that grows (the phone bar opening) runs under its end without a scroll event.
@@ -1150,7 +1153,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     if (id === activeId.value) commitActiveDraft(at.doc.blocks[at.idx], draftText.value);
     const to = step < 0 ? { before: next.id } : { after: next.id };
     dispatchOps([{ op: 'move', id, to, noteWord: note(step < 0 ? '@jinshu.note.moveUp' : '@jinshu.note.moveDown') }]);
-    if (id === activeId.value) draftText.setSelection(start, end);
+    if (id === activeId.value) draftEditor.setSelection(start, end);
   };
   /** The current block as Markdown on the clipboard, with what is typed in it. */
   const copyCurrent = () => {
@@ -1188,7 +1191,7 @@ function DocumentEditor(props: JinshuEditorProps) {
   };
 
   /** `pressed`: the rendered text a tap landed on; the caret opens where it landed. */
-  const focusBlock = (block: JinshuBlock, pressed?: PressEvent['text']) => {
+  const focusBlock = (block: JinshuBlock, pressed?: ClickEvent['text']) => {
     if (readOnly) return;
     if (activeId.value && doc && activeId.value !== block.id) {
       const prev = doc.blocks.find(b => b.id === activeId.value);
@@ -1208,7 +1211,7 @@ function DocumentEditor(props: JinshuEditorProps) {
       const head = inlinesToShorthand(before, dialect);
       let at = 0;
       while (at < head.length && head[at] === text[at]) at += 1;
-      draftText.setSelection(at, at);
+      draftEditor.setSelection(at, at);
     }
     sendMsg({ t: 'focus', blockIds: [block.id] });
   };
@@ -1319,7 +1322,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     const at = caretAfter(caret.prefix, text);
     activeId.set(landed.id);
     draftText.set(text);
-    draftText.setSelection(at, at);
+    draftEditor.setSelection(at, at);
     noteSelection(text, { start: at, end: at });
   };
 
@@ -1371,7 +1374,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     const caret = Math.max(0, text.length - (next.length - at - 1));
     draftText.set(text);
     lastInput.set(draftText, { id: block.id, text });
-    draftText.setSelection(caret, caret);
+    draftEditor.setSelection(caret, caret);
     noteSelection(text, { start: caret, end: caret });
     if (liveState.autoSave) sendMsg({ t: 'typing' });
     return true;
@@ -1536,8 +1539,8 @@ function DocumentEditor(props: JinshuEditorProps) {
   /** Puts new text in the open field with the selection where it belongs, and saves it; the field's undo takes it back in one step. */
   const placeDraft = (blk: JinshuBlock, text: string, range: TextRange) => {
     const span = changedSpan(draftText.value, text);
-    if (span.start < span.end || span.text) draftText.replaceRange(span.start, span.end, span.text);
-    draftText.setSelection(range.start, range.end);
+    if (span.start < span.end || span.text) draftEditor.replaceRange(span.start, span.end, span.text);
+    draftEditor.setSelection(range.start, range.end);
     noteSelection(text, range);
     commitActiveDraft(blk, text);
   };
@@ -1571,7 +1574,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     draftText.set(text);
     lastInput.set(draftText, { id, text });
     const caret = Math.min(at, text.length);
-    draftText.setSelection(caret, caret);
+    draftEditor.setSelection(caret, caret);
     noteSelection(text, { start: caret, end: caret });
     sendMsg({ t: 'focus', blockIds: [id] });
   };
@@ -1582,7 +1585,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     turnInto(block, kind);
     if (activeId.value !== block.id) return;
     const length = draftText.value.length;
-    draftText.setSelection(Math.min(start, length), Math.min(end, length));
+    draftEditor.setSelection(Math.min(start, length), Math.min(end, length));
   };
   /**
    * Backspace at the start of a paragraph or heading: it joins the text block above in one step, the
@@ -1622,7 +1625,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     }
     if (block.type === 'paragraph' && draftText.value === '') {
       handleLiveInput(block, '/');
-      draftText.setSelection(1, 1);
+      draftEditor.setSelection(1, 1);
       return;
     }
     slashAfterId.set(block.id);
@@ -1653,7 +1656,7 @@ function DocumentEditor(props: JinshuEditorProps) {
       const text = draftText.value;
       const caret = start + snippet.length;
       placeDraft(blk, text.slice(0, start) + snippet + text.slice(end), { start: caret, end: caret });
-      draftText.focus();
+      draftEditor.focus();
       return;
     }
     const nextP = paragraph(shorthandToInlines(snippet, dialect));
@@ -1668,7 +1671,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     }
     const next = linkAt(draftText.value, caretRange(), href, label);
     placeDraft(blk, next.text, next);
-    draftText.focus();
+    draftEditor.focus();
   };
 
   const blockCb: BlockEditorCallbacks = {
@@ -2531,7 +2534,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                     findQuery.set(v);
                     restartFind(v, { matchCase: matchCase.value, regex: findRegex.value });
                   }}
-                  keys={{ Enter: () => stepFind(1), Escape: () => showFind.set(false) }}
+                  keys={{ Enter: event => { event.preventDefault(); stepFind(1); }, Escape: event => { event.preventDefault(); showFind.set(false); } }}
                   className={e.findBar.field}
                 />
                 <input
@@ -2539,7 +2542,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                   value={replaceQuery.value}
                   placeholder={jinshuText('@jinshu.editor.find.replaceWith')}
                   onChange={v => replaceQuery.set(v)}
-                  keys={{ Enter: runReplaceOne, Escape: () => showFind.set(false) }}
+                  keys={{ Enter: event => { event.preventDefault(); runReplaceOne(); }, Escape: event => { event.preventDefault(); showFind.set(false); } }}
                   className={e.findBar.field}
                 />
                 {findPat && !findPat.ok ? (
@@ -2754,7 +2757,7 @@ function DocumentEditor(props: JinshuEditorProps) {
             rows={16}
             maxRows={80}
             onChange={text => source.set({ ...sourceState, text, warnings: undefined, refused: undefined })}
-            keys={{ Escape: () => { leaveSource(); return true; } }}
+            keys={{ Escape: event => { event.preventDefault(); leaveSource(); } }}
             className={e.source.field}
           />
         </view>
@@ -2778,14 +2781,15 @@ function DocumentEditor(props: JinshuEditorProps) {
                   }
                 }}
                 keys={{
-                  Enter: () => {
+                  Enter: event => {
+                    event.preventDefault();
                     editingTitle.set(false);
                     if (titleDraft.value !== (doc.title ?? '')) {
                       dispatchOps([{ op: 'set-meta', title: titleDraft.value, noteWord: note('@jinshu.note.title') }]);
                     }
                     if (doc.blocks[0] && isInlineTextBlock(doc.blocks[0])) focusBlock(doc.blocks[0]);
                   },
-                  Escape: () => editingTitle.set(false),
+                  Escape: event => { event.preventDefault(); editingTitle.set(false); },
                 }}
                 className={cx(e.title.input, r.docTitle.base)}
               />
@@ -2971,7 +2975,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                             }}
                             onBlur={() => commitOnBlur(block)}
                             keys={{
-                              Escape: () => blurActive(block),
+                              Escape: event => { event.preventDefault(); blurActive(block); },
                             }}
                             className={e.mathEditor.field}
                           />
@@ -2997,6 +3001,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                         id={fieldId}
                         aria-label={jinshuText('@jinshu.editor.edit.source', { type: block.type })}
                         bind={draftText}
+                        ref={draftEditor}
                         autoFocus
                         rows={1}
                         maxRows={24}
@@ -3009,11 +3014,12 @@ function DocumentEditor(props: JinshuEditorProps) {
                         }}
                         onBlur={() => commitOnBlur(block)}
                         keys={{
-                          Enter: () => {
+                          Enter: event => {
                             if (isSlashOpen && filteredSlash.length > 0) {
                               const picked = filteredSlash[Math.min(slashIndex.value, filteredSlash.length - 1)];
                               applySlashChoice(block.id, picked.id, draftText.value.startsWith('/'));
-                              return true;
+                              event.preventDefault();
+                              return;
                             }
                             // A fence waits for Enter, so its language can be typed after the backticks.
                             const fence = block.type === 'paragraph' ? /^```([^\s`]*)$/.exec(readLineStart(draftText.value).text) : null;
@@ -3025,14 +3031,16 @@ function DocumentEditor(props: JinshuEditorProps) {
                             if (fence) {
                               ruleStep([{ op: 'replace', id: block.id, blocks: [codeBlock(fence[1] || 'text', '', { id: block.id })], noteWord: note('@jinshu.note.turnInto', { kind: 'code' }) }]);
                               openMade(block.id, '');
-                              return true;
+                              event.preventDefault();
+                              return;
                             }
                             const header = block.type === 'paragraph' ? pipeRow(draftText.value.replace(/｜/g, '|')) : null;
                             if (header) {
                               const grid = table(header, [header.map(() => '')], { id: block.id });
                               ruleStep([{ op: 'replace', id: block.id, blocks: [grid], noteWord: note('@jinshu.note.turnInto', { kind: 'table' }) }]);
                               activeId.set(null);
-                              return true;
+                              event.preventDefault();
+                              return;
                             }
                             // The line breaks at the caret: what follows it moves into a new paragraph below, the caret at its start.
                             const [before, after] = splitAt(draftText.value, caretRange(), MARKS);
@@ -3044,64 +3052,67 @@ function DocumentEditor(props: JinshuEditorProps) {
                             if (linking) dispatchOps([linking]);
                             activeId.set(nextP.id);
                             draftText.set(after);
-                            draftText.setSelection(0, 0);
+                            draftEditor.setSelection(0, 0);
                             noteSelection(after, { start: 0, end: 0 });
-                            return true;
+                            event.preventDefault();
                           },
-                          ArrowUp: () => {
+                          ArrowUp: event => {
                             if (isSlashOpen && filteredSlash.length > 0) {
                               slashIndex.set((slashIndex.value - 1 + filteredSlash.length) % filteredSlash.length);
-                              return true;
+                              event.preventDefault();
+                              return;
                             }
                             // From the first line only: on a line below it the caret moves up within the block.
-                            if (!leavesField(heldCaret(), true)) return false;
+                            if (!leavesField(heldCaret(), true)) return;
                             if (idx > 0 && isInlineTextBlock(doc.blocks[idx - 1])) {
                               focusBlock(doc.blocks[idx - 1]);
-                              return true;
+                              event.preventDefault();
                             }
-                            return false;
                           },
-                          ArrowDown: () => {
+                          ArrowDown: event => {
                             if (isSlashOpen && filteredSlash.length > 0) {
                               slashIndex.set((slashIndex.value + 1) % filteredSlash.length);
-                              return true;
+                              event.preventDefault();
+                              return;
                             }
-                            if (!leavesField(heldCaret(), false)) return false;
+                            if (!leavesField(heldCaret(), false)) return;
                             if (idx < doc.blocks.length - 1 && isInlineTextBlock(doc.blocks[idx + 1])) {
                               focusBlock(doc.blocks[idx + 1]);
-                              return true;
+                              event.preventDefault();
                             }
-                            return false;
                           },
                           // Only at the very start, with nothing selected: a heading turns back into text, a paragraph joins the block above.
-                          Backspace: () => {
+                          Backspace: event => {
                             if (block.type === 'heading') {
                               turnHere(block, 'paragraph');
-                              return true;
+                              event.preventDefault();
+                              return;
                             }
-                            return mergeUp(block);
+                            if (mergeUp(block)) event.preventDefault();
                           },
-                          'Mod+B': () => {
+                          'Mod+B': event => {
+                            event.preventDefault();
                             if (allows({ mark: 'bold' })) applyFormatButton('**');
                           },
-                          'Mod+I': () => {
+                          'Mod+I': event => {
+                            event.preventDefault();
                             if (allows({ mark: 'italic' })) applyFormatButton('*');
                           },
-                          'Mod+K': () => openLink(),
-                          'Mod+1': () => turnHere(block, 'h1'),
-                          'Mod+2': () => turnHere(block, 'h2'),
-                          'Mod+3': () => turnHere(block, 'h3'),
-                          'Mod+4': () => turnHere(block, 'h4'),
-                          'Mod+0': () => turnHere(block, 'paragraph'),
-                          'Mod+/': () => toggleSlash(block),
-                          Escape: () => {
+                          'Mod+K': event => { event.preventDefault(); openLink(); },
+                          'Mod+1': event => { event.preventDefault(); turnHere(block, 'h1'); },
+                          'Mod+2': event => { event.preventDefault(); turnHere(block, 'h2'); },
+                          'Mod+3': event => { event.preventDefault(); turnHere(block, 'h3'); },
+                          'Mod+4': event => { event.preventDefault(); turnHere(block, 'h4'); },
+                          'Mod+0': event => { event.preventDefault(); turnHere(block, 'paragraph'); },
+                          'Mod+/': event => { event.preventDefault(); toggleSlash(block); },
+                          Escape: event => {
                             if (isSlashOpen) {
                               slashAfterId.set(null);
                               slashQuery.set('');
                             } else {
                               blurActive(block);
                             }
-                            return true;
+                            event.preventDefault();
                           },
                         }}
                         className={

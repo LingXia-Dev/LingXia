@@ -10,10 +10,10 @@ mod values;
 mod generated;
 pub use generated::{
     BORDER_EDGES, CONTENTS_REFUSED, Children, DIMENSIONS, ENVIRONMENT_KEYS, FIELD_ADMISSION,
-    FIELDS, FOCUS_PAINT_FIELDS, FieldAdmission, PADDING_EDGES, PART_FIELDS, PARTS, RADIUS_CORNERS,
-    SCALE_STEP_FIELDS, SCALED_FIELDS, SCALES, STATE_ADMISSION, STATES, TAG_ADMISSION, TAGS,
-    TagAdmission, VIEW_ABI, VIEW_CONTRACT, check_environment, env, field, limits, options, state,
-    tag,
+    FIELDS, FOCUS_PAINT_FIELDS, FieldAdmission, HAPTIC_KINDS, PADDING_EDGES, PART_FIELDS, PARTS,
+    RADIUS_CORNERS, SCALE_STEP_FIELDS, SCALED_FIELDS, SCALES, STATE_ADMISSION, STATES,
+    TAG_ADMISSION, TAGS, TagAdmission, VIEW_ABI, VIEW_CONTRACT, check_environment, env, field,
+    limits, options, state, tag,
 };
 
 pub(crate) use decode::decode_wire_owned;

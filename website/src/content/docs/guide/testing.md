@@ -90,9 +90,9 @@ test.fail('rejects an over-quota upload', { expected: { code: 'E_QUOTA' } }, asy
 Behavior that needs no device runs faster in Node with any test runner (`node --test`, vitest):
 
 - **Page Logic** — `mount(page, { params, lx })` from `@lingxia/logic/testing` runs a page's `definePage` with a mock `lx` (`createLxMock`), so you can call actions and assert `data`.
-- **GPU View components** — `render(file, { data })` from `@lingxia/view/testing` renders a component, lets you press and type, and reads text back.
+- **GPU View components** — `render(file, { data })` from `@lingxia/view/testing` renders a page; find elements by role and name as a screen reader does (`getByRole('button', { name: 'Save' })`), act with the device tests' verbs (`click`, `fill`, `type`, `press`, `selectOption`) and read `text`, `value` and `checked` back.
 
-Roles, layout, real input and the platform's behavior still need `lxdev test` on a device.
+Layout, real input and the platform's behavior still need `lxdev test` on a device.
 
 ## Behavior worth a permanent test
 

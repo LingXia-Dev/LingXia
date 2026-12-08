@@ -17,7 +17,7 @@ const GROUPS: { title: string; demos: Demo[] }[] = [
     title: 'Media',
     demos: [
       { page: 'video', title: 'Video', detail: 'The WebView’s own <video> element' },
-      { page: 'canvas', title: 'Canvas', detail: 'The View’s canvas: paint, onFrame and a ref' },
+      { page: 'canvas', title: 'Canvas', detail: 'The View’s canvas: paint, paintFrame and a ref' },
     ],
   },
   {

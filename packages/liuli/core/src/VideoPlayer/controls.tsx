@@ -1,4 +1,4 @@
-import { cx, errorText, useEnv, useLocal, useRef, useTimer, type PointerInputEvent, type PressEvent, type Video, type VectorPath } from '@lingxia/view';
+import { cx, errorText, useEnv, useLocal, useRef, useTimer, type PointerInputEvent, type ClickEvent, type Video, type VectorPath } from '@lingxia/view';
 import { useGesture } from '../gestures/useGesture';
 import { zone } from '../gestures/zone';
 import { liuliText } from '../i18n/text';
@@ -276,7 +276,7 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
   const up = !fresh && (pinned || precise || awake.running);
   const tapPicture = () => { if (up && playing) awake.cancel(); else show(); };
   // Keyboard activation; a touch's own click is the gesture's tap, already answered.
-  const pressPicture = (event: PressEvent) => { if (event.timeStamp - lastTouch.current >= TOUCH_CLICK_MS) tapPicture(); };
+  const pressPicture = (event: ClickEvent) => { if (event.timeStamp - lastTouch.current >= TOUCH_CLICK_MS) tapPicture(); };
   const isToggle = !precise && !fresh;
 
   const time = live

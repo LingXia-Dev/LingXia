@@ -3,7 +3,8 @@ import { type ActionFailure, type BridgeErrorCode, type LxError, type StateInfo,
 export type ActionMap = Record<string, (...args: never[]) => unknown>;
 /**
  * What a call takes after its payload, as `fetch` does. `signal` aborting cancels the call: Logic is
- * told, and the call rejects with `E_ABORT`, or `E_TIMEOUT` for an `AbortSignal.timeout`.
+ * told, and the call (a stream's `result` and iteration) rejects with the signal's `reason`; an
+ * already aborted signal sends nothing.
  */
 export interface CallOptions { readonly signal?: AbortSignal }
 /** A call with its payload, then its options: `actions.load({ page }, { signal })`, or `actions.refresh({ signal })` without a payload. */
@@ -291,22 +292,18 @@ function definePageBridgeAction(
     if (!bridge) {
       throw new Error(`LingXiaBridge is not ready for page action '${name}'`);
     }
+    // A caller's abort is not a failure to report.
+    const report = (err: unknown) => {
+      if (!signal?.aborted) console.warn(`[PageFunc] ${name} failed:`, err instanceof Error ? err.message : err);
+    };
     if (mode === "stream") {
-      const handle = bridge.raw.stream(name, payload, { signal });
-      if (handle && handle.result && typeof handle.result.catch === "function") {
-        handle.result.catch((err: unknown) => {
-          console.warn(`[PageFunc] ${name} failed:`, err instanceof Error ? err.message : err);
-        });
-      }
+      const handle = signal ? abortableStream(bridge, name, payload, signal) : bridge.raw.stream(name, payload);
+      handle.result.catch(report);
       return handle;
     }
     if (mode === "call") {
       const promise = callUnaryPageAction(bridge, name, payload, true, signal);
-      if (promise && typeof promise.catch === "function") {
-        promise.catch((err: unknown) => {
-          console.warn(`[PageFunc] ${name} failed:`, err instanceof Error ? err.message : err);
-        });
-      }
+      promise.catch(report);
       return promise;
     }
     throw new Error(`Invalid bridge mode for page action '${name}'`);
@@ -332,12 +329,18 @@ async function callUnaryPageAction(
   dropWhenGone = true,
   signal?: AbortSignal,
 ): Promise<unknown> {
+  if (signal?.aborted) throw signal.reason;
   // Native components fire events before the page's first state arrives,
   // and the host refuses calls until then: hold the call instead.
-  if (!isPageReady()) await whenPageReady({ timeoutMs: null });
+  if (!isPageReady()) {
+    await (signal ? Promise.race([whenPageReady({ timeoutMs: null }), abortion(signal)]) : whenPageReady({ timeoutMs: null }));
+    if (signal?.aborted) throw signal.reason;
+  }
   try {
     return await bridge.raw.call(name, payload, { timeoutMs: 0, signal });
   } catch (error) {
+    // The bridge settles an abort as `E_ABORT`/`E_TIMEOUT`; the caller gets its own reason, as in a GPU View.
+    if (signal?.aborted) throw signal.reason;
     // Once the page has had its state, a not-ready answer means the host
     // ended this document's session: the page has left, and a native
     // component's late event has no one to report to. Drop it quietly.
@@ -347,6 +350,59 @@ async function callUnaryPageAction(
     }
     throw error;
   }
+}
+
+/** Rejects with the signal's reason once it aborts. */
+function abortion(signal: AbortSignal): Promise<never> {
+  return new Promise<never>((_, reject) => {
+    signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+  });
+}
+
+// The bridge's registered stream-tap key: `onStreamData` follows a wrapped stream as it does the bridge's own.
+const STREAM_TAP = Symbol.for("lingxia.streamTap");
+
+/**
+ * A stream action under a signal: `result` and iteration reject with the signal's `reason` on abort;
+ * the bridge still tells Logic to stop.
+ */
+function abortableStream(
+  bridge: NonNullable<Window["LingXiaBridge"]>,
+  name: string,
+  payload: unknown,
+  signal: AbortSignal,
+): LxStream {
+  if (signal.aborted) {
+    const result = Promise.reject(signal.reason);
+    result.catch(() => {});
+    const stream: LxStream = {
+      id: "",
+      result,
+      cancel() {},
+      [Symbol.asyncIterator]: () => ({
+        next: () => result,
+        return: (value?: unknown) => Promise.resolve({ done: true as const, value }),
+      }),
+    };
+    return Object.defineProperty(stream, STREAM_TAP, { value: () => () => {} });
+  }
+  const inner = bridge.raw.stream(name, payload, { signal });
+  const rethrow = (error: unknown): never => {
+    throw signal.aborted ? signal.reason : error;
+  };
+  const stream: LxStream = {
+    id: inner.id,
+    result: inner.result.then((value) => value, rethrow),
+    cancel: () => inner.cancel(),
+    [Symbol.asyncIterator]() {
+      const iterator = inner[Symbol.asyncIterator]();
+      return {
+        next: () => iterator.next().catch(rethrow),
+        return: (value?: unknown) => iterator.return?.(value) ?? Promise.resolve({ done: true as const, value }),
+      };
+    },
+  };
+  return Object.defineProperty(stream, STREAM_TAP, { value: (inner as unknown as Record<symbol, unknown>)[STREAM_TAP] });
 }
 
 /**

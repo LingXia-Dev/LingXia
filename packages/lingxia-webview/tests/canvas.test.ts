@@ -82,7 +82,7 @@ test('an image still loading draws nothing; its load repaints', () => {
   assert.equal((raw as unknown as Recorder).calls.filter((c) => c[0] === 'drawImage').length, 0);
 });
 
-test('an onFrame function runs on both, and transforms stay in points on the web', () => {
+test('an paintFrame function runs on both, and transforms stay in points on the web', () => {
   const frame = { width: 100, height: 100, time: 500, delta: 16 };
   assert.ok(record(spin, frame).ops.length > 0);
   const { raw, ctx, begin } = webCanvas(true);

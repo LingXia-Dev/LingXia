@@ -7,7 +7,7 @@ import { lowerStyle, paintOnly, mergeStyle } from '../style/lower.js';
 import { h, readNode, isNode, isFragment, entries } from './nodes.js';
 import { render, page } from './state.js';
 import { cellOf, editorEcho, local, envOf, scopedSizeClass, noteViewportRead } from './hooks.js';
-import { attachRef, layoutReached } from './element.js';
+import { attachRef, editorRequest, layoutReached } from './element.js';
 import { located } from './errors.js';
 import { pageFamily } from './fonts.js';
 import { requestNavigation } from './actions.js';
@@ -71,6 +71,10 @@ export const handlesIssued = () => nextHandle;
 /** Marks callbacks as issued without issuing one: a recalled subtree carries its own. */
 export const skipHandle = () => { nextHandle++; };
 const pointerCrossing = ['onPointerEnter', 'onPointerLeave'];
+// The host's input reports, in its own keys, as the page hears them: web names, every modifier present.
+const modifierKeys = (shift, alt, meta, ctrl) => ({ shiftKey: shift === true, altKey: alt === true, metaKey: meta === true, ctrlKey: ctrl === true });
+const pinchEvent = ({ dx, dy, pointer, ...event }) => Object.freeze({ ...event, panX: dx, panY: dy, source: pointer });
+const wheelEvent = ({ dx, dy, shift, alt, meta, ctrl, ...event }) => Object.freeze({ ...event, deltaX: dx, deltaY: dy, ...modifierKeys(shift, alt, meta, ctrl) });
 const boxTags = new Set(['view', 'popover', 'dialog', 'text', 'button', 'vector', 'scroll', 'list', 'canvas', 'image', 'input', 'textarea', 'checkbox', 'switch', 'slider', 'select', 'video', 'webview']);
 // An editor's `keys` take these, `Mod+Shift+<A-Z>` and every `useKeyCommand` chord.
 const editingKeys = new Set([
@@ -142,6 +146,7 @@ function bind(tag, element, props, identity) {
     const binding = props.bind, heard = props[event];
     props.value = binding.value;
     props[event] = heard ? value => { editorEcho(binding, value); heard(value); } : value => editorEcho(binding, value);
+    return binding;
   } else if (props.defaultValue !== undefined && !nativeDefaultTags.has(tag)) {
     if (typeof props.defaultValue !== type) throw Error(`${code}: defaultValue must be ${type}`);
     if (props.value !== undefined) throw Error(`${code}: defaultValue starts a control without value or bind`);
@@ -149,6 +154,7 @@ function bind(tag, element, props, identity) {
     const heard = props[event];
     props.value = binding.value;
     props[event] = heard ? value => { editorEcho(binding, value); heard(value); } : value => editorEcho(binding, value);
+    return binding;
   }
   if (props[event] !== undefined && typeof props[event] !== 'function') throw Error(`${code}: ${event}`);
 }
@@ -650,7 +656,8 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   // Controls nest inside a pressable control and take presses in their own bounds; scrolls and webviews do not.
   if (parent.inControl && (tag === 'scroll' || tag === 'list' || tag === 'webview'))
     throw Error(`VIEW_BUTTON: a ${tag === 'webview' ? '<webview>' : 'scroll or list'} cannot sit inside a pressable control`);
-  if (element.binding) bind(tag, element, props, identity);
+  // The cell an editor's `bind` or `defaultValue` writes, for its `useEditor` handle.
+  const binding = element.binding ? bind(tag, element, props, identity) : undefined;
   const editor = tag === 'input' || tag === 'textarea';
   if (props.dir !== undefined && !['ltr', 'rtl', 'auto'].includes(props.dir)) throw Error('VIEW_PROP: dir must be "ltr", "rtl" or "auto"');
   // `dir` overrides the direction inherited from the environment for its subtree. `auto` takes the
@@ -713,23 +720,20 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     interestTrigger(props, identity, parent.popovers ?? [], true);
     wire('interestFor', props.interestFor);
   }
-  const refCell = props.ref === undefined ? undefined : attachRef(tag, props, wire);
-  if (refCell) {
-    const total = (refCell.focusCount ?? 0) + (props.bind !== undefined ? (cellOf(props.bind)?.cell.focus ?? 0) : 0);
-    if (total > 0) wire('focusRequest', total);
-  }
+  const refCell = props.ref === undefined ? undefined : attachRef(tag, props, wire, binding);
+  if (refCell?.focusCount > (refCell?.focusLeft ?? 0)) wire('focusRequest', refCell.focusCount);
   if (props.drag !== undefined) dragElement(tag, props, wire, on, style.release, `${identity}#drag`);
-  // A snapping scroll's index: `snapIndex` from the page's own state, told back through `onSnapChange`.
+  // A snapping scroll's index: `snapIndex` from the page's own state, told back through `onSnapIndexChange`.
   if (tag === 'scroll' && props.snapIndex !== undefined) {
-    const { snapIndex, onSnapChange } = props;
+    const { snapIndex, onSnapIndexChange } = props;
     if (!Number.isInteger(snapIndex) || snapIndex < 0) throw Error('VIEW_PROP: snapIndex is a snap point index, an integer from 0');
-    if (onSnapChange !== undefined && typeof onSnapChange !== 'function') throw Error('VIEW_PROP: onSnapChange takes a function');
+    if (onSnapIndexChange !== undefined && typeof onSnapIndexChange !== 'function') throw Error('VIEW_PROP: onSnapIndexChange takes a function');
     const key = `${identity}#scroll`;
     wire('snapIndex', controlledSnap(key, snapIndex));
-    if (onSnapChange) on('onSnapChange', payload => {
+    if (onSnapIndexChange) on('onSnapChange', payload => {
       const index = Number(payload);
       if (!Number.isInteger(index) || index < 0) return;
-      snapSettled(key, index, snapIndex, index !== snapIndex ? () => onSnapChange(index) : undefined);
+      snapSettled(key, index, snapIndex, index !== snapIndex ? () => onSnapIndexChange(index) : undefined);
     }, 'text');
   }
   // A snapping scroll's `snapBind`: the index of the snap point it rests on, two-way.
@@ -764,9 +768,9 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     if (pointerHold !== undefined && typeof pointerHold !== 'boolean') throw Error('VIEW_PROP: pointerHold is a boolean');
     if (!pointerAxes.has(pointerAxis)) throw Error('VIEW_PROP: pointerAxis must be "x", "y", "both" or "none"');
     if (onPointer !== undefined || onAdjust !== undefined) on('onPointer', (payload, timeStamp) => {
-      const { phase, ...event } = JSON.parse(payload);
+      const { phase, pointer, shift, alt, meta, ctrl, ...event } = JSON.parse(payload);
       if (phase === 'increment' || phase === 'decrement') return onAdjust?.(Object.freeze({ direction: phase, timeStamp }));
-      return onPointer?.(Object.freeze({ timeStamp, phase, ...event }));
+      return onPointer?.(Object.freeze({ timeStamp, phase, ...event, pointerType: pointer, ...modifierKeys(shift, alt, meta, ctrl) }));
     }, 'text');
     if (pointerAxis !== 'both') wire('pointerAxis', pointerAxis);
     if (multiPointer) wire('multiPointer', 1);
@@ -778,20 +782,23 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     if (typeof props[key] !== 'function') throw Error(`VIEW_PROP: ${key} takes a function`);
     if (parent.inControl) throw Error(`VIEW_BUTTON: ${key} cannot sit inside a pressable control; put it on a <view> around the control`);
     const handler = props[key];
-    on(key, payload => handler(Object.freeze(JSON.parse(payload))), 'text');
+    on(key, payload => handler(key === 'onPinch' ? pinchEvent(JSON.parse(payload)) : wheelEvent(JSON.parse(payload))), 'text');
   }
   // A grid that pages: PageUp and PageDown ask for the previous or next page (a calendar's month).
-  if (props.onPage !== undefined) {
-    const { onPage } = props;
-    if (typeof onPage !== 'function') throw Error('VIEW_PROP: onPage takes a function');
-    on('onPage', (direction, timeStamp) => onPage(Object.freeze({ direction, timeStamp })), 'text');
+  if (props.onPageTurn !== undefined) {
+    const { onPageTurn } = props;
+    if (typeof onPageTurn !== 'function') throw Error('VIEW_PROP: onPageTurn takes a function');
+    on('onPage', (direction, timeStamp) => onPageTurn(Object.freeze({ direction, timeStamp })), 'text');
   }
   // A request for the element's own menu: a long press, a secondary click, the Menu key.
   if (props.onContextMenu !== undefined) {
     if (!['view', 'button', 'link', 'text'].includes(tag)) throw Error('VIEW_PROP: onContextMenu belongs to a <view>, <button>, <link> or <text>');
     const { onContextMenu } = props;
     if (typeof onContextMenu !== 'function') throw Error('VIEW_PROP: onContextMenu takes a function');
-    if (!props.ariaDisabled) on('onContextMenu', (payload, timeStamp) => onContextMenu(Object.freeze({ ...JSON.parse(payload), timeStamp })), 'text');
+    if (!props.ariaDisabled) on('onContextMenu', (payload, timeStamp) => {
+      const { x, y, pageX, pageY, pointer } = JSON.parse(payload);
+      return onContextMenu(Object.freeze({ x, y, pageX, pageY, source: pointer, timeStamp }));
+    }, 'text');
   }
   // Children the user drags or moves by keys into another place: the engine moves them on screen
   // and reports the drop; the page reorders its data.
@@ -824,7 +831,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     if (props.reorderFixed) wire('reorderFixed', 1);
   }
   // The element's content box once laid out, and after each change.
-  // A canvas always hears its layout: `paint` and `onFrame` get the size from it.
+  // A canvas always hears its layout: `paint` and `paintFrame` get the size from it.
   // A handle's `box` reads the same report, on every element that lays out a box.
   if (props.onLayout !== undefined || tag === 'canvas' || (refCell && boxTags.has(tag))) {
     if (!boxTags.has(tag)) throw Error(`VIEW_PROP: onLayout belongs to an element with a box; <${tag}> has none`);
@@ -1020,11 +1027,11 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (props.autoFocus !== undefined) wire('autoFocus', +props.autoFocus);
       // A textarea whose Return key names an action submits instead of breaking the line.
       if (tag === 'textarea' && ['done', 'go', 'search', 'send'].includes(props.enterKeyHint)) wire('submitOnEnter', 1);
-      if (props.bind !== undefined && cellOf(props.bind).cell.focus && props.ref === undefined) wire('focusRequest', cellOf(props.bind).cell.focus);
-      if (props.bind !== undefined && cellOf(props.bind).cell.selection) wire('selectionRequest', cellOf(props.bind).cell.selection);
-      if (props.bind !== undefined && cellOf(props.bind).cell.picker) {
-        const request = cellOf(props.bind).cell.picker;
-        if (keyboard === 'date' || keyboard === 'time') { if (!disabled && props.readOnly !== true) wire('pickerRequest', request); }
+      // A `useEditor` handle's commands.
+      const selection = refCell && editorRequest(refCell);
+      if (selection) wire('selectionRequest', selection);
+      if (refCell?.picker) {
+        if (keyboard === 'date' || keyboard === 'time') { if (!disabled && props.readOnly !== true) wire('pickerRequest', refCell.picker); }
         else warnNoPicker(identity, tag, keyboard);
       }
       for (const [key, value] of attributes) wire(key, value);
@@ -1045,7 +1052,8 @@ function resolveElement(tag, original, children, identity, depth, parent) {
           throw Error(`VIEW_INPUT: keys maps ${[...editingKeys].join(', ')}, Mod+Shift+<A-Z> or a useKeyCommand chord to functions`);
         if (!disabled) {
           wire('keyMap', keys.join(' '));
-          on('onKeyDown', key => (Object.hasOwn(map, key) ? map[key]() !== false : false), 'key');
+          // Named `keys` in failures: the page wrote no onKeyDown.
+          result.handlers.push(['onKeyDown', handle(), callbackOf(event => { if (Object.hasOwn(map, event.key)) return map[event.key](event); }, 'key', false, undefined, ['keys', tag, props.testId])]);
         }
       }
       if (props.onSelectionChange !== undefined) {
@@ -1108,7 +1116,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         const { onError } = props;
         on('onImageError', (payload, timeStamp) => {
           const { code, message } = JSON.parse(payload);
-          onError(Object.freeze({ code, message, timeStamp }));
+          onError(Object.freeze({ error: Object.freeze({ code, message }), timeStamp }));
         }, 'text', true);
       }
       break;
@@ -1138,7 +1146,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         if (name !== undefined) videoStatus(name, status);
         for (const { type, ...detail } of events) {
           const handler = props[videoEvents.find(([event]) => event === type)?.[1]];
-          if (handler) handler(Object.freeze({ ...(type === 'error' ? videoError(status.error) : detail), timeStamp }));
+          if (handler) handler(Object.freeze(type === 'error' ? { error: videoError(status.error), timeStamp } : { ...detail, timeStamp }));
         }
       }, 'text', true);
       break;
@@ -1447,7 +1455,7 @@ function semantics(tag, props, wire, parent) {
 // from where layout put it, px or % of its own size) and springs it to one on release.
 const dragPoint = /^-?\d+(\.\d+)?%$/;
 function dragElement(tag, props, wire, on, release, key) {
-  const { drag: axis, dragSnapPoints: points = [0], snapBind: cell, snapIndex, onSnapChange, onDragStart, onDragEnd } = props;
+  const { drag: axis, dragSnapPoints: points = [0], snapBind: cell, snapIndex, onSnapIndexChange, onDragStart, onDragEnd } = props;
   if (axis !== 'x' && axis !== 'y') throw Error('VIEW_PROP: drag is "x" or "y"');
   if (!Array.isArray(points) || !points.length || points.length > limits.dragSnapPoints ||
       points.some(point => typeof point === 'number' ? !Number.isFinite(point) || Math.abs(point) > limits.styleNumber
@@ -1455,7 +1463,7 @@ function dragElement(tag, props, wire, on, release, key) {
     throw Error(`VIEW_PROP: dragSnapPoints are 1..${limits.dragSnapPoints} offsets in px or %`);
   if (tag !== 'dialog' && tag !== 'button' && !props.ariaLabel)
     throw Error('VIEW_A11Y: an element with drag needs aria-label, so assistive tech can move it');
-  for (const [name, value] of [['onDragStart', onDragStart], ['onDragEnd', onDragEnd], ['onSnapChange', onSnapChange]])
+  for (const [name, value] of [['onDragStart', onDragStart], ['onDragEnd', onDragEnd], ['onSnapIndexChange', onSnapIndexChange]])
     if (value !== undefined && typeof value !== 'function') throw Error(`VIEW_PROP: ${name}`);
   let index = 0;
   if (cell !== undefined) {
@@ -1475,8 +1483,8 @@ function dragElement(tag, props, wire, on, release, key) {
     else if (event.phase === 'settle' && Number.isInteger(event.index) && event.index >= 0 && event.index < points.length) {
       if (cell !== undefined && cell.value !== event.index) cell.set(event.index);
       else if (snapIndex !== undefined) {
-        snapSettled(key, event.index, index, onSnapChange && event.index !== index ? () => onSnapChange(event.index) : undefined);
-      } else if (onSnapChange && event.index !== index) onSnapChange(event.index);
+        snapSettled(key, event.index, index, onSnapIndexChange && event.index !== index ? () => onSnapIndexChange(event.index) : undefined);
+      } else if (onSnapIndexChange && event.index !== index) onSnapIndexChange(event.index);
       // A dialog that came to rest wholly off screen is dismissed.
       if (event.hidden === true) close?.('drag');
     }

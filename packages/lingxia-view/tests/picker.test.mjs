@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, prepare, commit, dispatch, useLocal, reset } from '../src/internal.js';
+import { h, prepare, commit, dispatch, useLocal, useEditor, reset } from '../src/internal.js';
 import { openPicker, pickerKey, takePickerResults, hasPicker } from '../src/runtime/picker.js';
 import { decode } from './support/wire.mjs';
 import { publishHost } from '../src/host.js';
@@ -352,18 +352,19 @@ test('showPicker() asks a date editor for its picker and warns on an editor that
   const warnings = [];
   globalThis.__lingxiaWarn = message => warnings.push(message);
   try {
-    const cells = {};
+    const editors = {};
     const view = () => {
-      cells.day = useLocal('2026-10-29'); cells.off = useLocal('2026-10-29'); cells.name = useLocal('');
+      const day = useLocal('2026-10-29');
+      editors.day = useEditor(); editors.off = useEditor(); editors.name = useEditor();
       return h('view', {},
-        h('input', { 'data-testid': 'day', type: 'date', bind: cells.day, 'aria-label': 'Day' }),
-        h('input', { 'data-testid': 'off', type: 'date', bind: cells.off, disabled: true, 'aria-label': 'Off' }),
-        h('input', { 'data-testid': 'name', bind: cells.name, 'aria-label': 'Name' }));
+        h('input', { 'data-testid': 'day', type: 'date', bind: day, ref: editors.day, 'aria-label': 'Day' }),
+        h('input', { 'data-testid': 'off', type: 'date', value: '2026-10-29', ref: editors.off, disabled: true, 'aria-label': 'Off' }),
+        h('input', { 'data-testid': 'name', defaultValue: '', ref: editors.name, 'aria-label': 'Name' }));
     };
     const request = (nodes, id) => nodes.find(n => n.testId === id).props.pickerRequest;
     let nodes = render(view, {});
     assert.equal(request(nodes, 'day'), undefined);
-    cells.day.showPicker(); cells.off.showPicker(); cells.name.showPicker();
+    editors.day.showPicker(); editors.off.showPicker(); editors.name.showPicker();
     nodes = render(view, {});
     assert.equal(request(nodes, 'day'), 1, 'the date editor carries the request');
     assert.equal(request(nodes, 'off'), undefined, 'a disabled editor opens nothing');

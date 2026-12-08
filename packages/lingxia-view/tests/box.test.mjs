@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { h, prepare, commit, dispatch, useElement, reset } from '../src/internal.js';
 import { hasLocalUpdates } from '../src/runtime/hooks.js';
-import { render as renderPage, textOf } from '@lingxia/view/testing';
+import { render as renderPage, textOf } from '@lingxia/view/testing/wire';
 import { decode } from './support/wire.mjs';
 
 const render = view => { const out = decode(prepare(view, { env: {} })); commit(); return out; };
@@ -160,9 +160,9 @@ test('a press hears the text with an id it landed on, and only a well-formed one
   const view = () => h('page', {}, h('button', { 'data-testid': 'b', onClick: event => heard.push(event.text) }, h('text', { id: 'body' }, 'abc')));
   const nodes = render(view);
   const handle = byId(nodes, 'b').props.onClick;
-  dispatch(handle, undefined, 1, { id: 'body', offset: 2 });
+  dispatch(handle, undefined, 1, { text: { id: 'body', offset: 2 } });
   dispatch(handle, undefined, 2);
-  dispatch(handle, undefined, 3, { id: 'body', offset: 1.5 });
+  dispatch(handle, undefined, 3, { text: { id: 'body', offset: 1.5 } });
   assert.deepEqual({ ...heard[0] }, { id: 'body', offset: 2 });
   assert.deepEqual(heard.slice(1), [undefined, undefined]);
   assert.ok(Object.isFrozen(heard[0]));

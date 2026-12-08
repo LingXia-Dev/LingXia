@@ -1,5 +1,5 @@
 // Renders a compiled page in Node through the globals the native session calls, so a test runs the
-// runtime copy a device runs. No layout or semantics: roles and names come from the native projection.
+// runtime copy a device runs. No layout. Unstable: `../testing/index.js` is the authors' entry.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -7,9 +7,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
-import { viewAbi, viewContract, tags, field, state as stateIds } from './generated/wire.js';
-import { scales, scaleDefaults, scaledFields, limits } from './generated/contract.js';
-import { fieldFor } from './generated/testing.js';
+import { viewAbi, viewContract, tags, field, state as stateIds } from '../generated/wire.js';
+import { scales, scaleDefaults, scaledFields, limits } from '../generated/contract.js';
+import { fieldFor } from '../generated/testing.js';
 
 const tagNames = Object.fromEntries(Object.entries(tags).map(([name, id]) => [id, name]));
 const fieldNames = Object.fromEntries(Object.entries(field).map(([name, id]) => [id, name]));
@@ -18,7 +18,7 @@ const stateNames = Object.fromEntries(Object.entries(stateIds).map(([name, id]) 
 const wired = (node, prop) => fieldFor[node.tag]?.[prop] ?? prop;
 // Fields the runtime sets for the host, not an authored prop; checked here so a renamed one fails at load.
 for (const name of ['onSelect', 'onVideoEvent', 'onWebEvent', 'onDragEvent', 'onDropOver', 'onReorder', 'onSelectionChange', 'onLayout', 'checked', 'repeat'])
-  if (!Object.hasOwn(field, name)) throw Error(`@lingxia/view/testing: the wire has no ${name}`);
+  if (!Object.hasOwn(field, name)) throw Error(`@lingxia/view/testing/wire: the wire has no ${name}`);
 
 // A `[slot, times, plus]` step reference, as theme-scaled lengths, durations and easings reach the wire.
 const isStep = value => Array.isArray(value) && value.length === 3 && Number.isInteger(value[0]) && scales[value[0]] !== undefined
@@ -133,14 +133,14 @@ function viewPackageDigest() {
       else if (/\.(m?js|css|json)$/.test(entry.name)) hash.update(path).update(readFileSync(path));
     }
   };
-  for (const part of ['compiler', 'src']) walk(fileURLToPath(new URL(`../${part}`, import.meta.url)));
+  for (const part of ['compiler', 'src']) walk(fileURLToPath(new URL(`../../${part}`, import.meta.url)));
   return packageDigest = hash.digest('hex');
 }
 
 const digestOf = path => { try { return createHash('sha256').update(readFileSync(path)).digest('hex'); } catch { return null; } };
 
 async function built(root, entry, messages) {
-  const { buildPages } = await import('../compiler/index.mjs');
+  const { buildPages } = await import('../../compiler/index.mjs');
   const cached = process.env.LINGXIA_VIEW_TEST_CACHE !== 'off';
   const key = createHash('sha256').update(JSON.stringify([viewPackageDigest(), entry, messages && relative(root, messages)])).digest('hex').slice(0, 32);
   const dir = join(root, '.lingxia/cache/view-test'), record = join(dir, `${key}.json`);
@@ -284,7 +284,7 @@ function screen(host, view, resolved) {
       `text ${JSON.stringify(text)}`, () => list(nodes.filter(node => node.text).map(node => JSON.stringify(node.text)))),
     queryAll: test => nodes.filter(test),
     fire,
-    press: (node, at) => fire(node, 'onClick', undefined, at?.text),
+    press: (node, click) => fire(node, 'onClick', undefined, click),
     haptics: () => host.__lingxiaTakeHaptic() || null,
     /** A `<button repeat>` held for `ms` past the long-press time: a press now, one every 100 ms after, then the release. */
     hold(node, ms) {
@@ -332,19 +332,43 @@ function screen(host, view, resolved) {
     image: (node, outcome, code = 'IMAGE_NETWORK') =>
       outcome === 'error' ? json(node, 'onError', { code, message: `${code} in a test` }) : fire(node, 'onLoad'),
     snap: (node, index) => fire(node, 'onSnapChange', String(index)),
-    key: (node, key) => fire(node, 'onKeyDown', key),
+    /** A key the editor's `keys` lists: unless its handler prevents it, Backspace deletes, Enter submits or breaks the line and Shift+Enter breaks it, as the host does. */
+    key(node, key, { selection } = {}) {
+      const value = node.props[wired(node, 'value')] ?? '';
+      const [start, end] = selection ? [selection.start, selection.end] : [value.length, value.length];
+      const handle = node.props[wired(node, 'onKeyDown')];
+      if (handle === undefined || handle === 0) throw Error(`${label(node)} has no keys`);
+      const outcome = dispatch(host, handle, JSON.stringify({ key, selection: [start, end] }), clock);
+      if (!outcome) throw Error(`${label(node)} refused key ${JSON.stringify(key)}`);
+      handlerFailed();
+      bridge?.pump();
+      refresh();
+      const prevented = outcome === 'prevented';
+      if (prevented) return { prevented };
+      const target = again(node) ?? node;
+      const edit = text => { if (target.props[wired(target, 'onInput')]) fire(target, 'onInput', text); };
+      const multiline = target.tag === 'textarea';
+      if (key === 'Backspace') {
+        // A caret deletes the whole character before it, as the editor does.
+        const from = start < end ? start : Math.max(0, start - (start > 1 && /[\uDC00-\uDFFF]/.test(value[start - 1]) ? 2 : 1));
+        if (from < end) edit(value.slice(0, from) + value.slice(end));
+      } else if ((key === 'Enter' && multiline && target.props.submitOnEnter !== 1) || (key === 'Shift+Enter' && multiline)) edit(`${value.slice(0, start)}\n${value.slice(end)}`);
+      else if ((key === 'Enter' || key === 'Shift+Enter') && target.props[wired(target, 'onSubmit')]) fire(target, 'onSubmit', value);
+      return { prevented };
+    },
     selectText: (node, start, end = start, lines) => json(node, 'onSelectionChange', { start, end, caret: null, rects: [], ...(lines ? { line: lines.line, lineCount: lines.lineCount } : {}) }),
     // An editor's focus always shows; a control's shows when a key moved it.
     focus: (node, { visible, relatedId } = {}) => fire(node, 'onFocus', editorTags.has(node.tag) || visible === true, relatedId),
     blur: (node, { visible, relatedId } = {}) => fire(node, 'onBlur', editorTags.has(node.tag) || visible === true, relatedId),
     layout: (node, { width, height, minContentWidth, maxContentWidth, truncated = false }) => json(node, 'onLayout', { width, height, minContentWidth, maxContentWidth, truncated }),
     // Node lays nothing out, so the page point defaults to the element's own.
-    pointer: (node, { phase, x, y, pageX = x, pageY = y, width, height, pointerId = 0, pointer = 'touch', pressure, taps, velocityX, velocityY, shift, alt, meta, ctrl, samples, timeStamp = clock }) =>
-      json(node, 'onPointer', { phase, pointerId, x, y, pageX, pageY, width, height, pointer, pressure, taps, velocityX, velocityY, shift, alt, meta, ctrl, samples, timeStamp }),
-    pinch: (node, { phase = 'move', x, y, width, height, scale = 1, dx = 0, dy = 0, pointer = 'touch', velocityX, velocityY, timeStamp = clock }) =>
-      json(node, 'onPinch', { phase, x, y, width, height, scale, dx, dy, pointer, velocityX, velocityY, timeStamp }),
-    wheel: (node, { phase = 'move', x, y, width, height, dx = 0, dy = 0, momentum = false, shift, alt, meta, ctrl, timeStamp = clock }) =>
-      json(node, 'onWheel', { phase, x, y, width, height, dx, dy, momentum, shift, alt, meta, ctrl, timeStamp }),
+    // Each sends the host's report, in its own keys, so the runtime's mapping to the page's names runs.
+    pointer: (node, { phase, x, y, pageX = x, pageY = y, width, height, pointerId = 0, pointerType = 'touch', pressure, taps, velocityX, velocityY, shiftKey, altKey, metaKey, ctrlKey, samples, timeStamp = clock }) =>
+      json(node, 'onPointer', { phase, pointerId, x, y, pageX, pageY, width, height, pointer: pointerType, pressure, taps, velocityX, velocityY, shift: shiftKey, alt: altKey, meta: metaKey, ctrl: ctrlKey, samples, timeStamp }),
+    pinch: (node, { phase = 'move', x, y, pageX = x, pageY = y, width, height, scale = 1, panX = 0, panY = 0, source = 'touch', velocityX, velocityY, timeStamp = clock }) =>
+      json(node, 'onPinch', { phase, x, y, pageX, pageY, width, height, scale, dx: panX, dy: panY, pointer: source, velocityX, velocityY, timeStamp }),
+    wheel: (node, { phase = 'move', x, y, pageX = x, pageY = y, width, height, deltaX = 0, deltaY = 0, momentum = false, shiftKey, altKey, metaKey, ctrlKey, timeStamp = clock }) =>
+      json(node, 'onWheel', { phase, x, y, pageX, pageY, width, height, dx: deltaX, dy: deltaY, momentum, shift: shiftKey, alt: altKey, meta: metaKey, ctrl: ctrlKey, timeStamp }),
     // The host sends a step on the pointer handler, as a keyboard pointer with no position.
     adjust: (node, direction) => json(node, 'onPointer', { phase: direction, x: 0, y: 0, pageX: 0, pageY: 0, width: 0, height: 0, pointer: 'keyboard' }),
     drag: (node, event) => json(node, 'onDragEvent', event),

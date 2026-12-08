@@ -1,4 +1,4 @@
-// Renders Liuli examples in Node through `@lingxia/view/testing`. Each render builds a throwaway
+// Renders Liuli examples in Node through `@lingxia/view/testing/wire`. Each render builds a throwaway
 // lxapp that links the package into its node_modules, so Liuli compiles as an installed
 // dependency would: its token file applies and its files are named by package. Another Liuli
 // package imports `harnessFor` from `@liulidesign/core/testing`.
@@ -7,7 +7,7 @@ import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { render, textOf } from '@lingxia/view/testing';
+import { render, textOf } from '@lingxia/view/testing/wire';
 
 const core = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const nameOf = dir => JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).name;

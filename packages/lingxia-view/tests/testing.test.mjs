@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, readdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { render, textOf } from '@lingxia/view/testing';
+import { render, textOf } from '@lingxia/view/testing/wire';
 
 const counter = `import { useLocal } from '@lingxia/view';
 export function Counter({ label }: { label: string }) {

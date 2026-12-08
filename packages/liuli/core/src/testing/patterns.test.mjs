@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { render } from '@lingxia/view/testing';
+import { render } from '@lingxia/view/testing/wire';
 import { galleryMessages } from './gallery-messages.mjs';
 
 const gallery = resolve(dirname(fileURLToPath(import.meta.url)), '../../../gallery');

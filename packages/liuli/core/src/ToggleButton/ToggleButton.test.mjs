@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { textOf } from '@lingxia/view/testing';
+import { textOf } from '@lingxia/view/testing/wire';
 import { renderExample, renderPage } from '../testing/harness.mjs';
 
 test('Filters: each toggle is a named button reporting pressed; a press flips it and the list', async () => {

@@ -467,7 +467,7 @@ fn arrows_move_through_a_grid_by_row_and_column_past_cells_that_take_no_focus() 
     i.take_dispatch();
 
     // A grid that pages hears the key instead, and focus stays where it was.
-    let mut paged = interaction(&grid(",onPage(){}"));
+    let mut paged = interaction(&grid(",onPageTurn(){}"));
     assert_eq!(press(&mut paged, "c00", "PageDown"), "c00");
     assert!(matches!(
         paged.take_dispatch()[..],

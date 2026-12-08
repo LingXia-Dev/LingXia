@@ -58,7 +58,7 @@ export const doc: ComponentDoc = {
       'Hide the results line with `resultsLabelHidden` only when the list under the field already shows the count.',
       'Keep the field where it is while results change, so typing is never interrupted.',
       'With `filters`, offer the few fields people filter by most; put the rest in a page of its own.',
-      'To move focus to this field from code — after a failed submit, say — call `focus()` on the cell it is bound to: `query.focus()`.',
+      'To move focus to this field from code — after a failed submit, say — give it a `useElement()` or `useEditor()` handle as `ref` and call its `focus()`: `field.focus()`.',
       'At large text, give the field a line of its own rather than squeezing it beside a button, where it shrinks to its magnifier.',
       'In a column the field fills the width; in a row, a bar or toolbar, it is about twenty characters wide, as a native search input, and gives way when the row is short. Set a width with `className` only to change that.',
     ],

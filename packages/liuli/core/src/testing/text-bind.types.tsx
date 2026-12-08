@@ -1,40 +1,40 @@
-// Type test, checked by `tsc`: a text field binds a text cell, so code can focus the field through the
-// cell it is bound to, as the docs show (`if (!ok) password.focus();`).
-import type { Local } from '@lingxia/view';
-import { Composer, type ComposerProps } from '../Composer/Composer';
-import { SearchField, type SearchFieldProps } from '../SearchField/SearchField';
-import { TextArea, type TextAreaProps } from '../TextArea/TextArea';
-import { TextInput, type TextInputProps } from '../TextInput/TextInput';
+// Type test, checked by `tsc`: a text field takes a text cell, and a `useEditor()` handle as `ref`
+// focuses it and edits its text from code, as the docs show (`if (!ok) password.focus();`).
+import { useEditor, useElement, useLocal, type Local } from '@lingxia/view';
+import { Composer } from '../Composer/Composer';
+import { SearchField } from '../SearchField/SearchField';
+import { TextArea } from '../TextArea/TextArea';
+import { TextInput } from '../TextInput/TextInput';
 
-type BindOf<P> = Extract<P, { bind: unknown }>['bind'];
-
-export function focusAfterAFailedSubmit(cells: {
-  password: BindOf<TextInputProps>;
-  notes: BindOf<TextAreaProps>;
-  draft: BindOf<ComposerProps>;
-  query: BindOf<SearchFieldProps>;
-}) {
-  cells.password.focus();
-  cells.notes.focus();
-  cells.draft.focus();
-  cells.query.focus();
+export function FocusAfterAFailedSubmit({ text }: { text: Local<string> }) {
+  const password = useEditor(), notes = useElement(), draft = useEditor(), query = useEditor();
+  const refocus = () => { password.focus(); notes.focus(); draft.replaceRange(0, 0, '> '); query.setSelection(0, 0); };
+  return (
+    <view>
+      <TextInput label="Password" bind={text} ref={password} onSubmit={refocus} />
+      <TextArea label="Notes" bind={text} ref={notes} />
+      <Composer label="Message" value={text.value} onChange={value => text.set(value)} ref={draft} triggers={[{ char: '@', label: 'People', items: [] }]} onSubmit={() => {}} />
+      <SearchField label="Search" bind={text} ref={query} />
+    </view>
+  );
 }
 
-declare const chosen: Local<string>;
+declare const chosen: Local<number>;
 export const refused = [
-  // @ts-expect-error a cell that is not a text cell has no editor to focus
+  // @ts-expect-error a cell that is not a text cell
   <TextInput label="Password" bind={chosen} />,
   // @ts-expect-error
   <TextArea label="Notes" bind={chosen} />,
   // @ts-expect-error
-  <Composer label="Message" bind={chosen} />,
+  <Composer label="Message" bind={chosen} onSubmit={() => {}} />,
   // @ts-expect-error
   <SearchField label="Search" bind={chosen} />,
 ];
 
-// A suggestion goes in at the caret through the cell, so `triggers` take `bind`.
-declare const draft: string;
-export const triggersNeedTheCell = (
-  // @ts-expect-error `triggers` with `value` and `onChange`
-  <Composer label="Message" value={draft} onChange={() => {}} triggers={[{ char: '@', label: 'People', items: [] }]} />
-);
+// A Composer's suggestions go in through the editor, so it takes its own handle, not an element's.
+export function ComposerTakesAnEditor() {
+  const field = useElement();
+  const draft = useLocal('');
+  // @ts-expect-error a `useElement()` handle has no replaceRange
+  return <Composer label="Message" bind={draft} ref={field} onSubmit={() => {}} />;
+}

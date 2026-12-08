@@ -1,4 +1,4 @@
-//! A `<canvas>` picture reaches its canvas beside the frame: from `paint`, a handle or `onFrame`.
+//! A `<canvas>` picture reaches its canvas beside the frame: from `paint`, a handle or `paintFrame`.
 use crate::ViewSession;
 use crate::session::tests::{painted, source};
 
@@ -416,14 +416,14 @@ mod frames {
     use std::collections::HashMap;
     use std::time::Duration;
 
-    /// A page whose `Pad` runs `onFrame` red before 50 ms of its clock and blue after, below a
+    /// A page whose `Pad` runs `paintFrame` red before 50 ms of its clock and blue after, below a
     /// `gap`, and throws at `boom` ms; failures land in `failures` rather than the log.
     fn page() -> ViewSession {
         let mut page = ViewSession::new(&source(
             "globalThis.calls=[];globalThis.failures=[];globalThis.padRuns=0;globalThis.__lingxiaCanvasFailed=m=>failures.push(m);\
              function Pad(){padRuns++;const on=useLocal(true);const n=useLocal(0);globalThis.on=on;globalThis.n=n;n.value;\
              const tick=(ctx,f)=>{calls.push(f.time);if(globalThis.boom!=null&&f.time>=boom)throw Error('boom');ctx.fillStyle=f.time<50?'#ff0000':'#0000ff';ctx.fillRect(0,0,f.width,f.height)};\
-             return h('canvas',{paint:ctx=>{ctx.fillStyle='#00ff00';ctx.fillRect(0,0,40,40)},onFrame:on.value?tick:undefined,frameRate:globalThis.rate,'aria-label':'Pad',style:{width:40,height:40,flexShrink:0}})}\
+             return h('canvas',{paint:ctx=>{ctx.fillStyle='#00ff00';ctx.fillRect(0,0,40,40)},paintFrame:on.value?tick:undefined,frameRate:globalThis.rate,'aria-label':'Pad',style:{width:40,height:40,flexShrink:0}})}\
              function render(){const label=useLocal(0);const shown=useLocal(true);globalThis.label=label;globalThis.shown=shown;\
              return h('scroll',{style:{height:100,backgroundColor:'#ffffff'}},h('text',{style:{height:10,flexShrink:0}},'label '+label.value),h('view',{style:{height:globalThis.gap??0,flexShrink:0}}),shown.value?h(Pad,{}):null)}",
         ))
@@ -507,7 +507,7 @@ mod frames {
         frame(&mut page, 16, false, 0.0);
         frame(&mut page, 100, false, 0.0);
         page.eval("on.set(false)").unwrap();
-        // The frame that renders the removal still runs the old onFrame, before the render.
+        // The frame that renders the removal still runs the old paintFrame, before the render.
         let stopped = frame(&mut page, 116, true, 0.0);
         assert_eq!(wakeup(&page, 116), Wakeup::None, "no frame owed");
         let kept = frame(&mut page, 133, false, 0.0);
@@ -584,7 +584,7 @@ mod frames {
         page.eval("globalThis.boom=50").unwrap();
         frame(&mut page, 16, false, 0.0);
         let failed = frame(&mut page, 66, false, 0.0);
-        page.eval("if(failures.length!==1||!failures[0].startsWith('VIEW_CANVAS: onFrame of a canvas threw'))throw Error(JSON.stringify(failures))")
+        page.eval("if(failures.length!==1||!failures[0].startsWith('VIEW_CANVAS: paintFrame of a canvas threw'))throw Error(JSON.stringify(failures))")
             .unwrap();
         assert_eq!(
             pixel(failed, 20, 20),
@@ -594,7 +594,7 @@ mod frames {
         assert_eq!(wakeup(&page, 66), Wakeup::None);
         frame(&mut page, 83, false, 0.0);
         calls(&page, "[0,50]");
-        // A render passes a new onFrame.
+        // A render passes a new paintFrame.
         page.eval("boom=null;n.set(1)").unwrap();
         frame(&mut page, 100, true, 0.0);
         assert_eq!(wakeup(&page, 100), Wakeup::NextFrame);

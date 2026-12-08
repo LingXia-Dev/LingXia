@@ -1,7 +1,7 @@
-//! Moving editor focus: `enterKeyHint` next/previous and a binding's `focus()`.
+//! Moving editor focus: `enterKeyHint` next/previous and an editor handle's `focus()`.
 use crate::ViewSession;
 
-const FORM: &str = "function render(){const a=useLocal(''),b=useLocal(''),c=useLocal(''),sent=useLocal('');return h('view',{},h('input',{key:'a',bind:a,autoFocus:true,enterKeyHint:'next',onSubmit:()=>sent.set('a')}),h('input',{key:'off',value:'',disabled:true}),h('input',{key:'b',bind:b,enterKeyHint:'previous'}),h('input',{key:'c',bind:c,enterKeyHint:'next',onSubmit:()=>{sent.set('c');a.focus()}}),h('text',{},'['+sent.value+']'))}";
+const FORM: &str = "function render(){const a=useLocal(''),b=useLocal(''),c=useLocal(''),sent=useLocal(''),first=useEditor();return h('view',{},h('input',{key:'a',bind:a,ref:first,autoFocus:true,enterKeyHint:'next',onSubmit:()=>sent.set('a')}),h('input',{key:'off',value:'',disabled:true}),h('input',{key:'b',bind:b,enterKeyHint:'previous'}),h('input',{key:'c',bind:c,enterKeyHint:'next',onSubmit:()=>{sent.set('c');first.focus()}}),h('text',{},'['+sent.value+']'))}";
 
 fn focused(frame: &crate::DisplayList) -> Vec<usize> {
     frame
@@ -61,7 +61,7 @@ fn submitting_an_unfocused_editor_runs_its_input_method_action() {
 #[test]
 fn after_the_user_ends_editing_a_focus_the_page_makes_raises_no_keyboard() {
     let mut page = ViewSession::new(&super::source(
-        "function render(){const a=useLocal('');return h('view',{},h('input',{key:'a',bind:a,autoFocus:true}),h('button',{onClick:()=>a.focus()},'again'))}",
+        "function render(){const a=useLocal(''),editor=useEditor();return h('view',{},h('input',{key:'a',bind:a,ref:editor,autoFocus:true}),h('button',{onClick:()=>editor.focus()},'again'))}",
     ))
     .unwrap();
     let frame = page.layout(300, 400, 1.0).unwrap();

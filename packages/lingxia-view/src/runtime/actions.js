@@ -83,16 +83,30 @@ export function cancelActions() {
 
 export function resetActions() { cancelActions(); actionErrors = []; handlerFailure = ''; }
 
-/** Events the runtime made for a press: `onClick={actions.refresh}` calls the action without one. */
+/** Events the runtime made: `onClick={actions.refresh}` calls the action without one. */
 export const pressEvents = new WeakSet();
 
-/** A press handler hears when the host took the press, in epoch ms, and the `<text>` with an id it landed on. */
-export const pressEvent = (timeStamp, text) => {
-  const event = { timeStamp: typeof timeStamp === 'number' ? timeStamp : Date.now() };
+const made = event => { Object.freeze(event); pressEvents.add(event); return event; };
+const stamp = timeStamp => typeof timeStamp === 'number' ? timeStamp : Date.now();
+
+/** An event that tells only when the host took it, in epoch ms. */
+export const timeEvent = timeStamp => made({ timeStamp: stamp(timeStamp) });
+
+const clickSources = new Set(['touch', 'mouse', 'pen', 'keyboard', 'assistive']);
+/**
+ * A `ClickEvent` from the host's click: its source, modifier keys and click count, and the `<text>` with an
+ * id it landed on. A click described by nothing more is one touch with no modifier keys.
+ */
+export const pressEvent = (timeStamp, click) => {
+  const event = {
+    timeStamp: stamp(timeStamp),
+    shiftKey: click?.shiftKey === true, altKey: click?.altKey === true, metaKey: click?.metaKey === true, ctrlKey: click?.ctrlKey === true,
+    detail: Number.isInteger(click?.detail) && click.detail > 0 ? click.detail : 1,
+    source: clickSources.has(click?.source) ? click.source : 'touch',
+  };
+  const text = click?.text;
   if (text && typeof text.id === 'string' && Number.isInteger(text.offset)) event.text = Object.freeze({ id: text.id, offset: text.offset });
-  Object.freeze(event);
-  pressEvents.add(event);
-  return event;
+  return made(event);
 };
 
 const isSignal = value => typeof globalThis.AbortSignal === 'function' && value instanceof globalThis.AbortSignal;

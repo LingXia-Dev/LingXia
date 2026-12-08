@@ -58,7 +58,7 @@ export function DaysDemo() {
   return (
     <>
       <text data-testid="lab-days-month" className="text-sm font-semibold">{names[month.value]}</text>
-      <view role="grid" aria-label={t(labels.daysName)} data-testid="lab-days-grid" onPage={turn} className="gap-1">
+      <view role="grid" aria-label={t(labels.daysName)} data-testid="lab-days-grid" onPageTurn={turn} className="gap-1">
         {[0, 1, 2, 3, 4].map(week => (
           <view key={String(week)} role="row" className="flex-row gap-1">
             {cells.slice(week * 7, week * 7 + 7).map(date => {

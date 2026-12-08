@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { render } from '@lingxia/view/testing';
+import { render } from '@lingxia/view/testing/wire';
 
 async function withPage(source, run) {
   const root = await mkdtemp(join(tmpdir(), 'lingxia-view-paste-'));
@@ -14,13 +14,13 @@ async function withPage(source, run) {
   } finally { await rm(root, { recursive: true, force: true }); }
 }
 
-const page = `import { useLocal } from '@lingxia/view';
+const page = `import { useEditor, useLocal } from '@lingxia/view';
 export function render() {
-  const doc = useLocal('ab'), line = useLocal(''), seen = useLocal('');
+  const doc = useLocal('ab'), line = useLocal(''), seen = useLocal(''), editor = useEditor();
   return <view>
-    <textarea data-testid="doc" bind={doc} aria-label="Doc" onPaste={event => {
+    <textarea data-testid="doc" bind={doc} ref={editor} aria-label="Doc" onPaste={event => {
       seen.set(JSON.stringify({ text: event.text, html: event.html ?? null, files: event.files.length, omitted: event.omitted, selection: event.selection, plain: event.plain, stamped: event.timeStamp > 0 }));
-      if (event.html) { event.preventDefault(); doc.replaceRange(event.selection.start, event.selection.end, '<' + event.text + '>'); }
+      if (event.html) { event.preventDefault(); editor.replaceRange(event.selection.start, event.selection.end, '<' + event.text + '>'); }
     }} />
     <input data-testid="line" bind={line} aria-label="Line" onPaste={event => { if (event.files.length) seen.set(JSON.stringify(event.files)); }} />
     <text data-testid="seen">{seen.value}</text>

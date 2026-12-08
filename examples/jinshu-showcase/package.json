@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "lingxia build",
-    "test": "node --import ../../packages/liuli/jinshu/scripts/ts-resolve.mjs --test pages.test.mjs tests/format.test.mjs tests/interactions.test.mjs tests/fixtures-size.test.mjs tests/store.test.mjs",
+    "test": "node --import ../../packages/liuli/jinshu/scripts/ts-resolve.mjs --test pages.test.mjs tests/format.test.mjs tests/interactions.test.mjs tests/rendering.test.mjs tests/fixtures-size.test.mjs tests/store.test.mjs",
     "typecheck": "lingxia check"
   },
   "dependencies": {

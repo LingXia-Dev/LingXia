@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { textOf } from '@lingxia/view/testing';
+import { textOf } from '@lingxia/view/testing/wire';
 import { described, renderExample } from '../testing/harness.mjs';
 
 test('Bound: a textarea named by its label, described by its help, growing from rows to maxRows', async () => {

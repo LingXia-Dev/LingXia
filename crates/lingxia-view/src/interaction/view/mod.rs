@@ -35,8 +35,8 @@ pub use wheel::{Magnify, NOTCH, WHEEL_IDLE, Wheel, WheelPhase};
 pub use accessibility::AccessibilityAction;
 use effects::press;
 pub use effects::{
-    AccessibilityEffect, Dispatch, Effect, HapticKind, PinchReport, PointerReport, Sample,
-    WheelReport,
+    AccessibilityEffect, ClickInfo, Dispatch, Effect, HapticKind, PinchReport, PointerReport,
+    Sample, WheelReport,
 };
 pub use keyboard::{CHAR_BASE, Key, MOD_BASE, MOD_SHIFT_BASE};
 pub use pointer::{Modifiers, Pointer, PointerKind, PointerPhase};
@@ -70,6 +70,7 @@ struct Activation {
     point: Option<[f32; 2]>,
     word: bool,
     keyboard: bool,
+    click: ClickInfo,
 }
 
 #[derive(Default)]
@@ -106,6 +107,8 @@ struct Gesture {
     touching: bool,
     /// The press opened a menu: it may slide onto an item and release there.
     menu: bool,
+    /// The pointer that went down and the modifier keys then, for a long press's click.
+    pointer: (PointerKind, Modifiers),
 }
 
 impl Gesture {
@@ -150,6 +153,8 @@ pub struct ViewInteraction {
     slider_press: Option<(String, u64, CommitTicket)>,
     /// The `repeat` button held past the long-press time: identity, `onClick` handle and commit.
     repeating: Option<(String, u64, CommitTicket)>,
+    /// The last pointer click: when, where (logical), on which element, and how many in a row.
+    clicks: Option<(std::time::Duration, [f32; 2], String, u32)>,
     gesture: Gesture,
     keyboard_focus: Option<usize>,
     /// Whether `keyboard_focus` shows its ring: false after a pointer moved focus.
@@ -1044,12 +1049,49 @@ impl ViewInteraction {
 
     // ---- pointer -------------------------------------------------------
 
-    fn activate(&mut self, index: usize, point: Option<[f32; 2]>, word: bool) -> Vec<Effect> {
+    fn activate(
+        &mut self,
+        index: usize,
+        point: Option<[f32; 2]>,
+        word: bool,
+        click: ClickInfo,
+    ) -> Vec<Effect> {
         self.slider.cancel();
         let released = self.sync_slider_press();
-        let mut effects = self.activate_target(index, point, word);
+        let mut effects = self.activate_target(index, point, word, click);
         effects.extend(released);
         effects
+    }
+
+    /// A pointer's click on node `index` at logical `point`: the next in a row when it lands on
+    /// the same element within the double-tap time and slop of the one before, else the first.
+    fn pointer_click(
+        &mut self,
+        index: usize,
+        point: [f32; 2],
+        kind: PointerKind,
+        modifiers: Modifiers,
+    ) -> ClickInfo {
+        let identity = self
+            .frame
+            .as_ref()
+            .and_then(|frame| frame.node(index))
+            .map(|node| node.identity.to_string())
+            .unwrap_or_default();
+        let now = self.clock;
+        let detail = match &self.clicks {
+            Some((at, place, last, count))
+                if *last == identity
+                    && now.saturating_sub(*at) <= scrub::DOUBLE_TAP
+                    && (place[0] - point[0]).hypot(place[1] - point[1])
+                        <= scrub::DOUBLE_TAP_SLOP =>
+            {
+                count + 1
+            }
+            _ => 1,
+        };
+        self.clicks = Some((now, point, identity, detail));
+        ClickInfo::pointer(kind, modifiers, detail)
     }
 
     fn activate_target(
@@ -1057,6 +1099,7 @@ impl ViewInteraction {
         index: usize,
         point: Option<[f32; 2]>,
         word: bool,
+        click: ClickInfo,
     ) -> Vec<Effect> {
         let Some(frame) = self.frame.clone() else {
             return Vec::new();
@@ -1096,6 +1139,7 @@ impl ViewInteraction {
             point,
             word,
             keyboard: false,
+            click,
         });
         vec![Effect::Dispatch]
     }
@@ -1139,6 +1183,7 @@ impl ViewInteraction {
                         commit: frame.commit,
                         handle,
                         point: activation.point,
+                        click: activation.click,
                     });
                 } else {
                     self.dropped.push(DroppedActivation {

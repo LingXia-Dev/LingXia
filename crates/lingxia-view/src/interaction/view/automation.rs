@@ -1,7 +1,7 @@
 //! Test automation over the presented frame: queries answer like a WebView DOM
 //! query; actions run through the same accessibility paths as assistive input.
 //! Failures use the WebView driver's message forms so both map to one error code.
-use super::{AccessibilityAction, Effect, ViewInteraction};
+use super::{AccessibilityAction, ClickInfo, Effect, ViewInteraction};
 use crate::semantics::query;
 use crate::session::lifecycle::PageTicket;
 
@@ -28,6 +28,16 @@ pub enum AutomationAct {
     /// `decrement`, `dismiss`.
     Action(String),
 }
+
+/// Automation clicks as a mouse does, one click with no modifier keys.
+const AUTOMATION_CLICK: ClickInfo = ClickInfo {
+    source: "mouse",
+    shift_key: false,
+    alt_key: false,
+    meta_key: false,
+    ctrl_key: false,
+    detail: 1,
+};
 
 fn key(name: &str) -> Result<(super::Key, bool), String> {
     use super::Key;
@@ -504,10 +514,10 @@ impl ViewInteraction {
             .filter(|(index, frame)| frame.nodes[*index].accessibility_hidden.unwrap_or(false));
         let (handled, effects) = match hidden {
             Some((index, _)) if click && !inert => {
-                let effects = self.activate(index, None, false);
+                let effects = self.activate(index, None, false, AUTOMATION_CLICK);
                 (!effects.is_empty(), effects)
             }
-            _ => self.accessibility(id, action, page),
+            _ => self.accessibility_clicking(id, action, page, AUTOMATION_CLICK),
         };
         let mut effects = effects;
         if handled {
@@ -543,7 +553,7 @@ impl ViewInteraction {
         let [x, y, w, h] = node.visible_bounds;
         let center = [x + w / 2.0, y + h / 2.0];
         if node.input.as_ref().is_some_and(|input| input.enabled) {
-            return Some(self.activate(index, Some(center), true));
+            return Some(self.activate(index, Some(center), true, AUTOMATION_CLICK));
         }
         node.selectable?;
         self.dispatches.push(super::Dispatch::SelectText {

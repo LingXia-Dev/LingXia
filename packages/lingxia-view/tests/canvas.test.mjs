@@ -505,13 +505,13 @@ function heard(t) {
 }
 const ops = () => takeCanvas().map(([, , stream]) => [...stream]);
 
-test('onFrame runs on the canvas clock: 0 first, time only by delivered frames, delta clamped to 100 ms', t => {
+test('paintFrame runs on the canvas clock: 0 first, time only by delivered frames, delta clamped to 100 ms', t => {
   const native = heard(t);
   reset();
   const frames = [];
   let on = true;
   const view = () => h('page', {}, h('canvas', { 'aria-label': 'Spin', 'data-testid': 'spin',
-    onFrame: on ? (ctx, frame) => { frames.push(frame); ctx.fillRect(0, 0, frame.time, 1); } : undefined }));
+    paintFrame: on ? (ctx, frame) => { frames.push(frame); ctx.fillRect(0, 0, frame.time, 1); } : undefined }));
   const nodes = render(view);
   const id = byId(nodes, 'spin').props.canvasDrawing;
   assert.equal(native.ids.at(-1), String(id), 'native hears the animated canvas');
@@ -529,19 +529,19 @@ test('onFrame runs on the canvas clock: 0 first, time only by delivered frames, 
   ], 'a canvas native does not show gets no frame; a long gap counts 100 ms');
   assert.deepEqual(ops().at(-1), [OP.FILL_RECT, 0, 0, 116, 1]);
   on = false; render(view);
-  assert.equal(native.ids.at(-1), '', 'removing onFrame stops it');
+  assert.equal(native.ids.at(-1), '', 'removing paintFrame stops it');
   assert.equal(canvasFrame(9016, [id]), -1);
   assert.deepEqual(takeCanvas(), [], 'the last frame stays');
   on = true; render(view);
   canvasFrame(9500, [id]);
-  assert.equal(frames.at(-1).time, 0, 'a new onFrame starts its clock again');
+  assert.equal(frames.at(-1).time, 0, 'a new paintFrame starts its clock again');
 });
 
 test('frameRate caps the frames and says when the next is due; a still page gets only the first frame', t => {
   heard(t);
   reset();
   const times = [];
-  const nodes = render(() => h('page', {}, h('canvas', { 'aria-label': 'Slow', 'data-testid': 'slow', frameRate: 30, onFrame: (ctx, frame) => times.push(frame.time) })));
+  const nodes = render(() => h('page', {}, h('canvas', { 'aria-label': 'Slow', 'data-testid': 'slow', frameRate: 30, paintFrame: (ctx, frame) => times.push(frame.time) })));
   const id = byId(nodes, 'slow').props.canvasDrawing;
   dispatch(byId(nodes, 'slow').props.onLayout, layout(10, 10));
   assert.equal(canvasFrame(0, [id], true), -1, 'the first frame runs even when still, and nothing more is due');
@@ -555,12 +555,12 @@ test('frameRate caps the frames and says when the next is due; a still page gets
   assert.deepEqual(times.map(Math.round), [0, 33, 67]);
 });
 
-test('with paint and onFrame, paint shows until a frame runs and again once onFrame stops', t => {
+test('with paint and paintFrame, paint shows until a frame runs and again once paintFrame stops', t => {
   heard(t);
   reset();
   let on = true, n = 0;
   const view = () => h('page', {}, h('text', {}, `n ${n}`), h('canvas', { 'aria-label': 'Both', 'data-testid': 'both',
-    paint: ctx => ctx.fillRect(0, 0, 1, 1), onFrame: on ? (ctx, frame) => ctx.fillRect(0, 0, 2, frame.time + 1) : undefined }));
+    paint: ctx => ctx.fillRect(0, 0, 1, 1), paintFrame: on ? (ctx, frame) => ctx.fillRect(0, 0, 2, frame.time + 1) : undefined }));
   const nodes = render(view);
   const id = byId(nodes, 'both').props.canvasDrawing;
   dispatch(byId(nodes, 'both').props.onLayout, layout(10, 10));
@@ -573,7 +573,7 @@ test('with paint and onFrame, paint shows until a frame runs and again once onFr
   assert.deepEqual(ops(), [[OP.FILL_RECT, 0, 0, 1, 1]], 'paint shows once no frame runs');
 });
 
-test('an onFrame that throws stops, shows paint and is reported, until a render passes a new one', t => {
+test('an paintFrame that throws stops, shows paint and is reported, until a render passes a new one', t => {
   const native = heard(t);
   reset();
   let boom = false, fresh = false, n = 0;
@@ -581,8 +581,8 @@ test('an onFrame that throws stops, shows paint and is reported, until a render 
   const steady = (ctx, frame) => ctx.fillRect(0, 0, frame.width, 2);
   const other = (ctx, frame) => ctx.fillRect(0, 0, frame.width, 3);
   const view = () => h('page', {}, h('text', {}, `n ${n}`),
-    h('canvas', { 'aria-label': 'A', 'data-testid': 'a', paint: ctx => ctx.fillRect(0, 0, 1, 1), onFrame: fresh ? other : failing }),
-    h('canvas', { 'aria-label': 'B', 'data-testid': 'b', onFrame: steady }));
+    h('canvas', { 'aria-label': 'A', 'data-testid': 'a', paint: ctx => ctx.fillRect(0, 0, 1, 1), paintFrame: fresh ? other : failing }),
+    h('canvas', { 'aria-label': 'B', 'data-testid': 'b', paintFrame: steady }));
   const nodes = render(view);
   const a = byId(nodes, 'a').props.canvasDrawing, b = byId(nodes, 'b').props.canvasDrawing;
   dispatch(byId(nodes, 'a').props.onLayout, layout(10, 10));
@@ -592,14 +592,14 @@ test('an onFrame that throws stops, shows paint and is reported, until a render 
   boom = true;
   canvasFrame(8, [a, b]);
   assert.equal(native.failures.length, 1);
-  assert.match(native.failures[0], /^VIEW_CANVAS: onFrame of a canvas threw and stopped until a render passes a new one: bad/);
+  assert.match(native.failures[0], /^VIEW_CANVAS: paintFrame of a canvas threw and stopped until a render passes a new one: bad/);
   assert.deepEqual(ops(), [[OP.FILL_RECT, 0, 0, 1, 1]], 'paint shows for the stopped canvas; the other runs on, unchanged');
   assert.equal(native.ids.at(-1), String(b), 'only the failed canvas stops');
   n++; render(view);
   canvasFrame(16, [a, b]);
-  assert.equal(native.failures.length, 1, 'the same onFrame stays stopped across renders');
+  assert.equal(native.failures.length, 1, 'the same paintFrame stays stopped across renders');
   fresh = true; n++; render(view);
-  assert.equal(native.ids.at(-1), `${a},${b}`, 'a new onFrame runs again');
+  assert.equal(native.ids.at(-1), `${a},${b}`, 'a new paintFrame runs again');
   takeCanvas();
   canvasFrame(33, [a, b]);
   assert.deepEqual(ops()[0], [OP.FILL_RECT, 0, 0, 10, 3]);
@@ -612,7 +612,7 @@ test('a frame past a recording limit is skipped, keeps the picture and the clock
   const every = new Array(limits.canvasMarks * 2 + 2).fill(1);
   const times = [];
   const nodes = render(() => h('page', {}, h('canvas', { 'aria-label': 'Big', 'data-testid': 'big',
-    onFrame: (ctx, frame) => { times.push(frame.time); ctx.points(big ? every : [1, 1], 1); } })));
+    paintFrame: (ctx, frame) => { times.push(frame.time); ctx.points(big ? every : [1, 1], 1); } })));
   const id = byId(nodes, 'big').props.canvasDrawing;
   dispatch(byId(nodes, 'big').props.onLayout, layout(10, 10));
   canvasFrame(0, [id]);
@@ -622,7 +622,7 @@ test('a frame past a recording limit is skipped, keeps the picture and the clock
   canvasFrame(33, [id]);
   assert.deepEqual(takeCanvas(), [], 'the picture stays');
   assert.equal(native.failures.length, 1, 'reported once');
-  assert.match(native.failures[0], /^VIEW_CANVAS: onFrame of a canvas was not shown, the previous picture stays: VIEW_CANVAS: a drawing adds at most/);
+  assert.match(native.failures[0], /^VIEW_CANVAS: paintFrame of a canvas was not shown, the previous picture stays: VIEW_CANVAS: a drawing adds at most/);
   assert.equal(native.ids.at(-1), String(id), 'it keeps animating');
   big = false;
   canvasFrame(50, [id]);

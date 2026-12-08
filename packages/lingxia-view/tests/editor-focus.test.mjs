@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, prepare, commit, dispatch, reset, useLocal } from '../src/internal.js';
+import { h, prepare, commit, dispatch, reset, useLocal, useEditor } from '../src/internal.js';
 import { decode } from './support/wire.mjs';
 
 const render = view => { const out = decode(prepare(view, { env: {} })); commit(); return out; };
@@ -42,22 +42,23 @@ test('readOnly travels as a flag only when true, and takes a boolean', () => {
   assert.throws(() => prepare(() => h('page', {}, h('input', { value: '', readOnly: 'yes', 'aria-label': 'A' })), { env: {} }), /VIEW_INPUT: readOnly must be boolean/);
 });
 
-test('setSelection and replaceRange reach the bound editor as a counted range, after the value', () => {
+test('setSelection and replaceRange reach the editor as a counted range, after the value', () => {
   reset();
-  let cell, changes = [];
+  let editor, changes = [];
   const view = () => {
-    cell = useLocal('hello world');
-    return h('page', {}, h('textarea', { bind: cell, 'aria-label': 'Body', 'data-testid': 'b', onSelectionChange: ({ timeStamp, ...range }) => changes.push(range) }));
+    const cell = useLocal('hello world');
+    editor = useEditor();
+    return h('page', {}, h('textarea', { bind: cell, ref: editor, 'aria-label': 'Body', 'data-testid': 'b', onSelectionChange: ({ timeStamp, ...range }) => changes.push(range) }));
   };
   let body = byId(render(view), 'b');
   assert.equal(body.props.selectionRequest, undefined);
-  cell.setSelection(6, 11);
+  editor.setSelection(6, 11);
   body = byId(render(view), 'b');
-  assert.deepEqual(body.props.selectionRequest, [1, 6, 11]);
-  cell.replaceRange(6, 11, 'there');
+  assert.deepEqual(body.props.selectionRequest.slice(1), [6, 11]);
+  editor.replaceRange(6, 11, 'there');
   body = byId(render(view), 'b');
   assert.equal(body.props.inputValue, 'hello there');
-  assert.deepEqual(body.props.selectionRequest, [2, 11, 11, 1], 'the caret after the new text, as one undo step');
+  assert.deepEqual(body.props.selectionRequest.slice(1), [11, 11, 1], 'the caret after the new text, as one undo step');
   const caret = { x: 10, y: 20, width: 1.5, height: 18 };
   dispatch(body.props.onSelectionChange, JSON.stringify({ start: 2, end: 4, caret, rects: [{ x: 8, y: 20, width: 12, height: 18 }] }));
   assert.deepEqual(changes, [{ start: 2, end: 4, caret, rects: [{ x: 8, y: 20, width: 12, height: 18 }] }]);
@@ -65,38 +66,106 @@ test('setSelection and replaceRange reach the bound editor as a counted range, a
 
 test('replaceRange marks its value an undo step, with a setSelection after it; set() does not', () => {
   reset();
-  let cell;
-  const view = () => { cell = useLocal('make bold'); return h('page', {}, h('textarea', { bind: cell, 'aria-label': 'Body', 'data-testid': 'b' })); };
+  let cell, editor;
+  const view = () => { cell = useLocal('make bold'); editor = useEditor(); return h('page', {}, h('textarea', { bind: cell, ref: editor, 'aria-label': 'Body', 'data-testid': 'b' })); };
   render(view);
   // Mod+B: the word wrapped, then selected inside its delimiters.
-  cell.replaceRange(5, 9, '**bold**');
-  cell.setSelection(7, 11);
+  editor.replaceRange(5, 9, '**bold**');
+  editor.setSelection(7, 11);
   let body = byId(render(view), 'b');
   assert.equal(body.props.inputValue, 'make **bold**');
-  assert.deepEqual(body.props.selectionRequest, [2, 7, 11, 1]);
+  assert.deepEqual(body.props.selectionRequest.slice(1), [7, 11, 1]);
   // A later handler's selection alone is no edit.
-  cell.setSelection(0, 0);
-  assert.deepEqual(byId(render(view), 'b').props.selectionRequest, [3, 0, 0]);
+  editor.setSelection(0, 0);
+  assert.deepEqual(byId(render(view), 'b').props.selectionRequest.slice(1), [0, 0]);
   // A value set in the same handler is a value from elsewhere, before or after the replace.
   cell.set('other');
-  cell.replaceRange(0, 0, '>');
-  assert.deepEqual(byId(render(view), 'b').props.selectionRequest, [4, 1, 1]);
-  cell.replaceRange(0, 1, '');
+  editor.replaceRange(0, 0, '>');
+  assert.deepEqual(byId(render(view), 'b').props.selectionRequest.slice(1), [1, 1]);
+  editor.replaceRange(0, 1, '');
   cell.set(value => value + '!');
   body = byId(render(view), 'b');
   assert.equal(body.props.inputValue, 'other!');
-  assert.deepEqual(body.props.selectionRequest, [5, 0, 0]);
+  assert.deepEqual(body.props.selectionRequest.slice(1), [0, 0]);
 });
 
-test('a selection call checks its offsets against the value and keeps a surrogate pair whole', () => {
+test('the commands work alike on value with onChange and on defaultValue', () => {
   reset();
-  let cell;
-  render(() => { cell = useLocal('a\u{1f600}b'); return h('page', {}, h('input', { bind: cell, 'aria-label': 'T' })); });
-  assert.throws(() => cell.setSelection(2, 1), /VIEW_LOCAL: setSelection takes UTF-16 offsets/);
-  assert.throws(() => cell.setSelection(0, 5), /0 <= start <= end <= 4/);
-  assert.throws(() => cell.setSelection(2, 2), /split no character/);
-  assert.throws(() => cell.replaceRange(0, 1, 7), /text a string/);
-  cell.setSelection(1, 3);
+  let editor, draft, plain;
+  const sent = [];
+  const view = () => {
+    draft = useLocal('ab'); editor = useEditor(); plain = useEditor();
+    return h('page', {},
+      h('input', { value: draft.value, onChange: value => { sent.push(value); draft.set(value); }, ref: editor, 'aria-label': 'Controlled', 'data-testid': 'c' }),
+      h('textarea', { defaultValue: 'xy', ref: plain, 'aria-label': 'Default', 'data-testid': 'd' }));
+  };
+  render(view);
+  editor.replaceRange(1, 1, '--');
+  editor.replaceRange(0, 0, '>');
+  assert.deepEqual(sent, ['a--b', '>a--b'], 'through onChange, each after the last');
+  let nodes = render(view);
+  assert.equal(byId(nodes, 'c').props.inputValue, '>a--b');
+  assert.deepEqual(byId(nodes, 'c').props.selectionRequest.slice(1), [1, 1, 1], 'the caret once the value is back');
+  plain.replaceRange(2, 2, 'z');
+  plain.setSelection(0, 3);
+  nodes = render(view);
+  assert.equal(byId(nodes, 'd').props.inputValue, 'xyz');
+  assert.deepEqual(byId(nodes, 'd').props.selectionRequest.slice(1), [0, 3, 1]);
+});
+
+test('a command checks its offsets against the text and keeps a surrogate pair whole; on no editor it does nothing', () => {
+  reset();
+  let editor, shown = true;
+  const warnings = [];
+  globalThis.__lingxiaWarn = message => warnings.push(message);
+  try {
+    const view = () => { const cell = useLocal('a\u{1f600}b'); editor = useEditor(); return h('page', {}, shown ? h('input', { bind: cell, ref: editor, 'aria-label': 'T' }) : null); };
+    render(view);
+    assert.throws(() => editor.setSelection(2, 1), /VIEW_INPUT: setSelection takes UTF-16 offsets/);
+    assert.throws(() => editor.setSelection(0, 5), /0 <= start <= end <= 4/);
+    assert.throws(() => editor.setSelection(2, 2), /split no character/);
+    assert.throws(() => editor.replaceRange(0, 1, 7), /text a string/);
+    editor.setSelection(1, 3);
+    shown = false;
+    render(view);
+    editor.replaceRange(0, 0, 'x');
+    editor.setSelection(0, 0);
+    assert.deepEqual(warnings, ['VIEW_REF: replaceRange() on the useEditor handle "~1" did nothing: its element is not on the page'], 'once');
+  } finally { delete globalThis.__lingxiaWarn; }
+});
+
+test('setSelection on an editor the same handler brings on takes the range when it comes; one that never comes lapses', () => {
+  reset();
+  let editor, open, mounts = true;
+  const warnings = [];
+  globalThis.__lingxiaWarn = message => warnings.push(message);
+  try {
+    const view = () => {
+      const cell = useLocal('hello'); open = useLocal(false); editor = useEditor();
+      return h('page', {}, open.value && mounts ? h('input', { bind: cell, ref: editor, 'aria-label': 'T', 'data-testid': 't' }) : null);
+    };
+    render(view);
+    open.set(true);
+    editor.setSelection(2, 4);
+    assert.deepEqual(byId(render(view), 't').props.selectionRequest.slice(1), [2, 4]);
+    open.set(false);
+    render(view);
+    open.set(true);
+    editor.setSelection(0, 9);
+    assert.throws(() => render(view), /VIEW_INPUT: setSelection takes UTF-16 offsets 0 <= start <= end <= 5/, 'checked against the text it lands on');
+    reset();
+    render(view);
+    mounts = false;
+    editor.setSelection(1, 1);
+    render(view);
+    assert.deepEqual(warnings, ['VIEW_REF: setSelection() on the useEditor handle "~2" did nothing: its element is not on the page']);
+  } finally { delete globalThis.__lingxiaWarn; }
+});
+
+test('a useEditor handle attaches to an <input> or <textarea> only', () => {
+  reset();
+  assert.throws(() => prepare(() => h('page', {}, h('view', { ref: useEditor() })), { env: {} }), /VIEW_REF: a useEditor handle attaches to an <input> or <textarea>; a <view> takes useElement\(\)/);
+  assert.throws(() => prepare(() => { const editor = useEditor(); return h('page', {}, h('input', { value: '', ref: editor, 'aria-label': 'A' }), h('input', { value: '', ref: editor, 'aria-label': 'B' })); }, { env: {} }), /VIEW_REF: a useEditor handle attaches to one element/);
 });
 
 test('a button and a link hear focus and blur with focusVisible; an editor\'s focus always shows', () => {
@@ -127,22 +196,33 @@ test('a button and a link hear focus and blur with focusVisible; an editor\'s fo
 
 test('replaceRange inside the onInput beside bind is still one undo step; a set() there is not', () => {
   reset();
-  let cell, rewrite = false;
+  let cell, editor, rewrite = false;
   const view = () => {
     cell = useLocal('f');
-    return h('page', {}, h('textarea', { bind: cell, 'aria-label': 'Body', 'data-testid': 'b', onChange: value => {
+    editor = useEditor();
+    return h('page', {}, h('textarea', { bind: cell, ref: editor, 'aria-label': 'Body', 'data-testid': 'b', onChange: value => {
       if (rewrite) cell.set(value.toUpperCase());
-      if (value.endsWith('(')) cell.replaceRange(value.length, value.length, ')');
+      if (value.endsWith('(')) editor.replaceRange(value.length, value.length, ')');
     } }));
   };
   render(view);
   dispatch(byId(render(view), 'b').props.onInput, 'f(');
   let body = byId(render(view), 'b');
   assert.equal(body.props.inputValue, 'f()');
-  assert.deepEqual(body.props.selectionRequest, [1, 3, 3, 1], 'the editor already shows the typed text');
+  assert.deepEqual(body.props.selectionRequest.slice(1), [3, 3, 1], 'the editor already shows the typed text');
   rewrite = true;
   dispatch(body.props.onInput, 'f()g(');
   body = byId(render(view), 'b');
   assert.equal(body.props.inputValue, 'F()G()');
-  assert.deepEqual(body.props.selectionRequest, [2, 6, 6], 'the handler set a value from elsewhere');
+  assert.deepEqual(body.props.selectionRequest.slice(1), [6, 6], 'the handler set a value from elsewhere');
+});
+
+test('selection requests are numbered page-wide, so a mounting editor can tell a new one from an old one', () => {
+  let a, b;
+  const view = () => { a = useEditor(); b = useEditor(); return h('page', {}, h('input', { defaultValue: 'one', ref: a, 'aria-label': 'A', 'data-testid': 'a' }), h('input', { defaultValue: 'two', ref: b, 'aria-label': 'B', 'data-testid': 'b' })); };
+  render(view);
+  a.setSelection(1, 1);
+  b.setSelection(2, 2);
+  const nodes = render(view);
+  assert.ok(byId(nodes, 'b').props.selectionRequest[0] > byId(nodes, 'a').props.selectionRequest[0]);
 });

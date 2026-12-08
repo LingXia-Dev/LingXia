@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { points, render } from '@lingxia/view/testing';
+import { points, render } from '@lingxia/view/testing/wire';
 import { argumentsOf, galleryCatalogues, galleryMessages } from './gallery-messages.mjs';
 // Wire props arrive decoded, built in the page's realm; this copies them into the test's.
 const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));

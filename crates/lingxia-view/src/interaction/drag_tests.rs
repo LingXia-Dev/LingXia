@@ -498,7 +498,8 @@ fn a_swipe_row_offers_the_controls_behind_it_as_its_own_actions() {
         [Dispatch::Click {
             commit: CommitTicket::new(1),
             handle: 5,
-            point: None
+            point: None,
+            click: ClickInfo::assistive(),
         }]
     );
     // Automation names the action as a screen reader reads it.
@@ -573,7 +574,8 @@ fn an_on_pointer_surface_offers_its_buttons_as_actions_and_leaves_them_in_reach(
         [Dispatch::Click {
             commit: CommitTicket::new(1),
             handle: 5,
-            point: None
+            point: None,
+            click: ClickInfo::assistive(),
         }]
     );
 }

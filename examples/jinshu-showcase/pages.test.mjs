@@ -61,7 +61,7 @@ for (const page of pages) {
         { ...input, data: defaultData, actions: {}, channels: mockChannels },
         { root: gallery },
       );
-      assert.ok(screen.root, `${page} (${form}) rendered a root node`);
+      assert.ok(screen.queryAllByText(/\S/).length > 0, `${page} (${form}) shows text`);
     });
   }
 }
@@ -74,16 +74,15 @@ for (const [form, input] of Object.entries(forms)) {
       { ...input, data: defaultData, actions: {}, channels: mockChannels },
       { root: gallery },
     );
-    const texts = screen.nodes.map(node => node.text).filter(Boolean);
-    assert.ok(!texts.some(text => text.includes('AI 助手')), 'no AI menu');
+    assert.equal(screen.queryAllByText(/AI 助手/).length, 0, 'no AI menu');
     // A phone keeps the bar one row: the actions sit behind More.
-    if (form === 'phone') screen.press(screen.getByTestId('doc-more'));
+    if (form === 'phone') screen.click(screen.getByTestId('doc-more'));
     assert.ok(screen.getByTestId('assistant-open'));
-    assert.equal(screen.queryAll(node => node.props?.['data-testid'] === 'drill-direct' || node.props?.testID === 'drill-direct').length, 0);
+    assert.equal(screen.queryByTestId('drill-direct'), null);
     assert.ok(screen.getByTestId('waiting-banner'));
     // Phone: the latest run reports under the document instead of a panel over it.
     if (form === 'phone') assert.ok(screen.getByTestId('run-strip'));
-    else assert.equal(screen.queryAll(node => node.props?.['data-testid'] === 'run-strip' || node.props?.testID === 'run-strip').length, 0);
+    else assert.equal(screen.queryByTestId('run-strip'), null);
   });
 }
 
@@ -94,14 +93,7 @@ test('home (phone): every document is a row with what waits in it', async () => 
   assert.ok(screen.getByText('课程 · 30 块 · JSON · 已读 40%'));
 });
 
-const byTestId = (screen, id) => {
-  try {
-    return [screen.getByTestId(id)];
-  } catch {
-    return [];
-  }
-};
-const hasText = (screen, text) => screen.nodes.some(node => node.text === text);
+const hasText = (screen, text) => screen.queryAllByText(text).length > 0;
 
 test('home: each row says how it is stored; the Markdown one says it saves itself; import from the clipboard', async () => {
   let imported = 0;
@@ -110,10 +102,10 @@ test('home: each row says how it is stored; the Markdown one says it saves itsel
     { ...forms.phone, data: defaultData, actions: { importClipboard: async () => void imported++ }, channels: mockChannels },
     { root: gallery },
   );
-  assert.equal(screen.nodes.filter(node => (node.text ?? '').includes(' · JSON')).length, 2);
-  assert.ok(screen.nodes.some(node => / · Markdown · 自动保存$/.test(node.text ?? '')));
+  assert.equal(screen.queryAllByText(/ · JSON/).length, 2);
+  assert.equal(screen.queryAllByText(/ · Markdown · 自动保存$/).length, 1);
   assert.ok(!hasText(screen, '未保存'), 'the dirty Markdown row is not flagged unsaved');
-  screen.press(screen.getByTestId('import-clipboard'));
+  screen.click(screen.getByTestId('import-clipboard'));
   await new Promise(r => setTimeout(r, 0));
   assert.equal(imported, 1);
 });
@@ -125,22 +117,22 @@ for (const [form, input] of Object.entries(forms)) {
     const file = { doc: 'light-lesson', format: 'json', text: '{\n  "version": 1\n}\n', more: 0, markdown: '# 光线入门\n', markdownMore: 0, lost: ['视频', '应用自定义块'] };
     const actions = { showFile: async () => void asked++, copyFile: async ({ as }) => void copied.push(as), closeFile: () => {} };
     const screen = await render(resolve(gallery, 'pages/doc/index.tsx'), { ...input, data: { ...defaultData, file: null }, actions, channels: mockChannels }, { root: gallery });
-    if (form === 'phone') screen.press(screen.getByTestId('doc-more'));
-    screen.press(screen.getByTestId('doc-file'));
+    if (form === 'phone') screen.click(screen.getByTestId('doc-more'));
+    screen.click(screen.getByTestId('doc-file'));
     await new Promise(r => setTimeout(r, 0));
     assert.equal(asked, 1);
     screen.rerender({ data: { file } });
     assert.ok(screen.getByTestId('file-dialog'));
     assert.ok(screen.getByText('导出为 Markdown'));
     assert.ok(screen.getByText('保存时写入的 JSON。'));
-    screen.press(screen.getByTestId('file-copy'));
+    screen.click(screen.getByTestId('file-copy'));
     await new Promise(r => setTimeout(r, 0));
-    screen.press(screen.getByTestId('file-shown-markdown'));
+    screen.click(screen.getByTestId('file-shown-markdown'));
     assert.ok(screen.getByTestId('export-lost'));
     assert.ok(screen.getByText('视频、应用自定义块'), 'losses are words, not agent messages');
     assert.ok(screen.getByText('把这篇导出为 Markdown 的样子；文档仍以 JSON 保存。'), 'the subtitle follows the tab');
-    assert.equal(screen.queryAll(node => node.text === '保存时写入的 JSON。').length, 0);
-    screen.press(screen.getByTestId('file-copy'));
+    assert.equal(screen.queryByText('保存时写入的 JSON。'), null);
+    screen.click(screen.getByTestId('file-copy'));
     await new Promise(r => setTimeout(r, 0));
     assert.deepEqual(copied, ['file', 'markdown']);
   });
@@ -154,7 +146,7 @@ test('doc: a Markdown file has no export; a long one says how much is left out; 
     { ...forms.desk, data: { ...defaultData, format: 'markdown', file, importNotes: ['HTML 保留为文字', '五、六级标题改为四级'] }, actions: { dismissNotes: () => void dismissed++ }, channels: mockChannels },
     { root: gallery },
   );
-  assert.equal(screen.queryAll(node => node.text === '导出为 Markdown').length, 0);
+  assert.equal(screen.queryByText('导出为 Markdown'), null);
   assert.ok(screen.getByText('还有 120 行未显示，复制可得全文。'));
   assert.ok(screen.getByTestId('import-notes'));
   assert.ok(screen.getByText('导入时有些内容无法原样保留'));
@@ -168,11 +160,11 @@ test('doc: one document\'s file never shows over another; the dialog belongs to 
     { ...forms.desk, data: { ...defaultData, file: lesson }, actions: { closeFile: () => {} }, channels: mockChannels },
     { root: gallery },
   );
-  screen.press(screen.getByTestId('file-shown-markdown'));
-  assert.ok(byTestId(screen, 'file-dialog').length > 0);
+  screen.click(screen.getByTestId('file-shown-markdown'));
+  assert.ok(screen.getByTestId('file-dialog'));
   // The page is reused for another document while the old file is still in its data.
   screen.rerender({ data: { docKey: 'field-notes', format: 'markdown' } });
-  assert.equal(byTestId(screen, 'file-dialog').length, 0, 'the lesson\'s file is not shown over field-notes');
+  assert.equal(screen.queryByTestId('file-dialog'), null, 'the lesson\'s file is not shown over field-notes');
   screen.rerender({ data: { docKey: 'light-lesson', format: 'json', file: { ...lesson } } });
   assert.ok(screen.getByText('保存时写入的 JSON。'), 'back on the lesson, the dialog starts on its own file');
 });
@@ -185,14 +177,14 @@ for (const [form, input] of Object.entries(forms)) {
       { ...input, data: defaultData, actions: { run: ({ scenario }) => void ran.push(scenario) }, channels: mockChannels },
       { root: gallery },
     );
-    if (form === 'phone') screen.press(screen.getByTestId('doc-more'));
-    screen.press(screen.getByTestId('assistant-open'));
+    if (form === 'phone') screen.click(screen.getByTestId('doc-more'));
+    screen.click(screen.getByTestId('assistant-open'));
     await new Promise(r => setTimeout(r, 0));
     assert.ok(hasText(screen, '模拟 Agent'));
-    assert.ok(screen.nodes.some(node => (node.text ?? '').startsWith('这是模拟，不是真的 AI')));
+    assert.ok(screen.getByText(/^这是模拟，不是真的 AI/));
     // Wide: a side panel beside the document. Phone: a sheet over it.
-    assert.equal(byTestId(screen, 'doc-split').length, form === 'desk' ? 1 : 0);
-    screen.press(screen.getByTestId('drill-typos'));
+    assert.equal(screen.queryByTestId('doc-split') !== null, form === 'desk');
+    screen.click(screen.getByTestId('drill-typos'));
     await new Promise(r => setTimeout(r, 0));
     assert.deepEqual(ran, ['typos']);
   });

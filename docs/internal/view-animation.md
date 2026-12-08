@@ -121,13 +121,13 @@ Removal, completion and teardown leave no timer.
   and tells the host once it is on screen; nothing prepares meanwhile, so each
   shown frame carries its own sample.
 
-- Canvas `onFrame`: before a frame takes the canvas queue, native calls the runtime with the
+- Canvas `paintFrame`: before a frame takes the canvas queue, native calls the runtime with the
   frame's timeline time (`Timeline::sample_time`) and the animated canvases the previous
   prepared frame showed on screen; the runtime keeps each canvas's own clock (starts at 0,
   advances only by delivered frames, delta clamped to 100 ms) and answers when one is next
   due (`frameRate`). The wakeup is that due time, or the next frame when the shown set
   changed, only on a visible, uncovered page; it counts as endless motion, so it never keeps
-  the page unsettled. Frames are never queued: a missed vsync is not repaid. An `onFrame`
+  the page unsettled. Frames are never queued: a missed vsync is not repaid. A `paintFrame`
   past the frame budget is counted in `measureFrames` `overruns` and warned at most once a
   second; a frame past a recording limit is skipped, keeping the picture. Under a still test
   environment only a canvas's first frame runs, then one per `advanceFrames` step, at the
