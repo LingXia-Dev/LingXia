@@ -105,7 +105,7 @@ pub mod product {
     /// if the host never writes there; when a registry provider does, a clear
     /// drops the files and they re-fetch on demand.
     const ICONS_DIR: &str = "icons";
-    use lingxia_platform::traits::app_runtime::AppRuntime;
+    use lingxia_platform::traits::prelude::*;
     use std::fs;
     use std::path::PathBuf;
     use std::time::{Duration, SystemTime};

@@ -1,4 +1,4 @@
-use lingxia_platform::traits::device::Device;
+use lingxia_platform::traits::prelude::*;
 use lingxia_platform::{DeviceInfo as PlatformDeviceInfo, ScreenInfo as PlatformScreenInfo};
 use lxapp::LxApp;
 use rong::{IntoJSObject, JSContext, JSResult};

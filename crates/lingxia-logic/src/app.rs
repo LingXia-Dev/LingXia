@@ -2,8 +2,8 @@ use crate::authorization::{self, LogicRoute};
 use crate::i18n::{js_error, js_service_unavailable_error};
 use lingxia_error::Error;
 use lingxia_host_config::{app_config, env};
-use lingxia_platform::traits::app_runtime::AppRuntime;
 use lingxia_platform::traits::capabilities::{BadgeCapabilities, HostCapabilities};
+use lingxia_platform::traits::prelude::*;
 use rong::{IntoJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, function::Optional};
 
 mod appearance;
@@ -159,7 +159,11 @@ async fn paint_badge(
     if surface != BadgeSurface::AppIcon && available.tray {
         let runtime = lxapp.platform.clone();
         let text = text.clone();
-        painted |= blocking(move || runtime.set_tray_badge(&text)).await?;
+        painted |= blocking(move || match runtime.desktop() {
+            Some(desktop) => desktop.set_tray_badge(&text),
+            None => Ok(false),
+        })
+        .await?;
     }
     let result = JSObject::new(ctx);
     result.set("painted", painted)?;

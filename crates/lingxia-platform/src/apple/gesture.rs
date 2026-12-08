@@ -1,11 +1,11 @@
 use super::app::Platform;
 use crate::traits::gesture::PullRefreshIndicator;
-use crate::traits::gesture::{AppGesture, AppGestureRequest, AppGestureResult};
+use crate::traits::gesture::{AppGestureRequest, AppGestureResult, NativeGesture};
 use async_trait::async_trait;
 use lingxia_error::Error;
 
 #[async_trait]
-impl AppGesture for Platform {
+impl NativeGesture for Platform {
     #[cfg(target_os = "macos")]
     fn gesture_inputs(&self) -> Vec<crate::traits::gesture::GestureInput> {
         use crate::traits::gesture::GestureInput;

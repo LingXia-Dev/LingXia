@@ -1,5 +1,5 @@
 use super::app::Platform;
-use crate::traits::keyboard::{AppKeyboard, AppKeyboardRequest, AppKeyboardResult};
+use crate::traits::keyboard::{AppKeyboardRequest, AppKeyboardResult, NativeKeyboard};
 // Keyboard synthesis is macOS-only; iOS has no hardware keyboard to drive.
 #[cfg(target_os = "macos")]
 use crate::traits::keyboard::{AppKeyboardAction, AppKeyboardModifier};
@@ -14,7 +14,7 @@ use tokio::sync::oneshot;
 use tokio::time::timeout;
 
 #[async_trait]
-impl AppKeyboard for Platform {
+impl NativeKeyboard for Platform {
     async fn perform_app_keyboard(
         &self,
         request: AppKeyboardRequest,

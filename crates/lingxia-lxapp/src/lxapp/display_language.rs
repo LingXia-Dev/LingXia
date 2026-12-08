@@ -3,8 +3,7 @@
 use super::LxApp;
 use super::runtime_registry::{get_lxapps_manager, get_platform};
 use language_tags::LanguageTag as ParsedLanguageTag;
-use lingxia_platform::traits::app_runtime::AppRuntime;
-use lingxia_platform::traits::ui::UIUpdate;
+use lingxia_platform::traits::prelude::*;
 #[cfg(feature = "webview")]
 use lingxia_webview::WebViewController;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};

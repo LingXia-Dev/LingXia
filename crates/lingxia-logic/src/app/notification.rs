@@ -1,7 +1,8 @@
 use crate::authorization::{self, AttentionScope, LogicRoute};
 use crate::i18n::{js_error, js_error_from_business_code_with_detail, js_invalid_parameter_error};
-use lingxia_platform::traits::app_runtime::{AppRuntime, LocalNotificationShow};
+use lingxia_platform::traits::app_runtime::LocalNotificationShow;
 use lingxia_platform::traits::permissions::{PermissionState, Permissions};
+use lingxia_platform::traits::prelude::*;
 use lingxia_service::navigation::{self, NavigationError, intent};
 use lxapp::LxApp;
 use rong::{FromJSObject, HostError, JSContext, JSFunc, JSObject, JSResult, JSValue, RongJSError};

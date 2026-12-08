@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 
 const LXAPP_PATH_ENV: &str = "LINGXIA_LXAPP_PATH";
 const RUNNER_WEB_URL_ENV: &str = "LINGXIA_RUNNER_WEB_URL";

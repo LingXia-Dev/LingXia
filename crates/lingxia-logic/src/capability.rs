@@ -130,7 +130,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     #[cfg(not(feature = "terminal"))]
     let focused = false;
     use lingxia_platform::traits::capabilities::{HostCapabilities, Os};
-    use lingxia_platform::traits::update::UpdateService;
+    use lingxia_platform::traits::prelude::*;
     let caps = app.platform.capabilities();
     let desktop = caps.desktop;
     let handheld = caps.handheld;
@@ -154,7 +154,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
             Predicate::Browser => lingxia_host_config::capability::browser(),
             Predicate::Proxy => lingxia_host_config::capability::proxy(),
             Predicate::SelfUpdate => lingxia_host_config::update::self_update_allowed(
-                app.platform.self_update_supported(),
+                app.platform.installer().is_some(),
                 app.platform.installed_from_store(),
             ),
             Predicate::AppUse => lingxia_host_config::capability::app_use(),

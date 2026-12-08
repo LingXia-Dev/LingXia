@@ -9,7 +9,7 @@ use super::host_class::{HostClass, host_class};
 use super::runtime_registry::{get_lxapps_manager, get_platform};
 use super::{HOST_SURFACE_OWNER_APP_ID, LxAppSessionStatus};
 use crate::{LxApp, debug, warn};
-use lingxia_platform::traits::device::DeviceHardware;
+use lingxia_platform::traits::prelude::*;
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 

@@ -7,9 +7,9 @@ use crate::resolve::{js_object_to_json, json_to_js, upgrade_authorized};
 use crate::{auto_err, require_host_context};
 use lingxia_error::Error;
 use lingxia_platform::traits::gesture::{
-    AppGesture, AppGestureRequest, FlingDirection, GestureEnd, GestureInput, GestureShape,
-    GestureTarget,
+    AppGestureRequest, FlingDirection, GestureEnd, GestureInput, GestureShape, GestureTarget,
 };
+use lingxia_platform::traits::prelude::*;
 use lxapp::{LxApp, automation as auto};
 use rong::{
     JSContext, JSObject, JSResult, JSValue, RongJSError, function::Optional, js_class, js_method,

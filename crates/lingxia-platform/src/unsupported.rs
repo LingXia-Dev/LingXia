@@ -5,21 +5,19 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use crate::traits::app_runtime::{
-    AnimationType, AppRuntime, DesktopBannerPending, DesktopBannerShow, DesktopBannerSource,
-    LocalNotificationShow, LocalNotificationStatus, LxAppRegionMoves, OpenUrlRequest,
-    ShowLxApp,
+    AnimationType, LocalNotificationShow, LocalNotificationStatus, LxAppRegionMoves, NativeHost,
+    OpenUrlRequest, ShowLxApp,
 };
 use crate::traits::audio::{AudioDeviceCapabilities, NativeAudio};
 use crate::traits::clipboard::{
     Clipboard, ClipboardContents, ClipboardKind, ClipboardRead, ClipboardWrite,
 };
-use crate::traits::device::{Device, DeviceHardware};
+use crate::traits::device::{NativeDevice, NativeHardware};
 use crate::traits::file::{Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath};
 use crate::traits::gesture::{
-    AppGesture, AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureInput,
-    GestureTarget, HostCapability, PullRefreshIndicator, WindowFrame,
+    AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureInput,
+    GestureTarget, HostCapability, NativeGesture, PullRefreshIndicator, WindowFrame,
 };
-use crate::traits::keyboard::{AppKeyboard, AppKeyboardRequest, AppKeyboardResult};
 use crate::traits::location::{Location, LocationRequest, Position};
 use crate::traits::media_interaction::{
     MediaPicker, PickMediaRequest, PreviewMediaRequest, SaveMediaRequest, ScanCodeRequest,
@@ -28,20 +26,18 @@ use crate::traits::media_runtime::{
     CompressImageRequest, CompressVideoRequest, ExtractVideoThumbnailRequest, ImageInfo,
     MediaTools, VideoInfo, VideoThumbnail,
 };
-use crate::traits::mouse::{AppMouse, AppMouseRequest, AppMouseResult};
 use crate::traits::network::NativeNetwork;
-use crate::traits::pull_to_refresh::PullToRefresh;
-use crate::traits::screenshot::{AppScreenshot, WindowInfo};
+use crate::traits::pull_to_refresh::NativePullRefresh;
+use crate::traits::screenshot::{NativeScreenshot, WindowInfo};
 use crate::traits::secure_store::SecureStore;
 use crate::traits::share::{Share, ShareOutcome, ShareRequest};
-use crate::traits::stream_decoder::{VideoStreamDecoderHandle, VideoStreamDecoderManager};
+use crate::traits::stream_decoder::{NativeStreamDecoders, VideoStreamDecoderHandle};
 use crate::traits::ui::{
-    Appearance, LaunchFace, LaunchHandoff, ManagedSurfaceFuture,
-    ManagedSurfaceProviderDestroyRequest, ManagedSurfaceProviderRequest, SurfacePresenter,
-    SurfaceRequest, UIUpdate,
+    Appearance, LaunchHandoff, ManagedSurfaceFuture, ManagedSurfaceProviderDestroyRequest,
+    ManagedSurfaceProviderRequest, NativeChrome, NativeLaunchFace, NativeSurfaces, SurfaceRequest,
 };
-use crate::traits::update::UpdateService;
-use crate::traits::video_player::{VideoPlayerHandle, VideoPlayerManager};
+use crate::traits::update::NativeUpdate;
+use crate::traits::video_player::{NativeVideoPlayers, VideoPlayerHandle};
 use crate::traits::wifi::{NativeWifi, WifiConnectRequest, WifiGetConnectedRequest};
 use crate::{AssetFileEntry, DeviceInfo, ScreenInfo};
 use async_trait::async_trait;
@@ -85,7 +81,7 @@ fn not_supported<T>(name: &str) -> Result<T, Error> {
     )))
 }
 
-impl Device for Platform {
+impl NativeDevice for Platform {
     fn device_info(&self) -> DeviceInfo {
         DeviceInfo {
             brand: "unsupported".to_string(),
@@ -103,17 +99,9 @@ impl Device for Platform {
             scale: 1.0,
         }
     }
-
-    fn vibrate(&self, _long: bool) -> Result<(), Error> {
-        not_supported("vibrate")
-    }
-
-    fn make_phone_call(&self, _phone_number: &str) -> Result<(), Error> {
-        not_supported("make_phone_call")
-    }
 }
 
-impl DeviceHardware for Platform {
+impl NativeHardware for Platform {
     fn get_memory_info(&self) -> Result<u64, Error> {
         not_supported("get_memory_info")
     }
@@ -155,7 +143,7 @@ impl NativeNetwork for Platform {
     }
 }
 
-impl SurfacePresenter for Platform {
+impl NativeSurfaces for Platform {
     fn present_layout(
         &self,
         _window_id: &str,
@@ -211,17 +199,13 @@ impl crate::traits::update::StoreUpdate for Platform {
     }
 }
 
-impl UpdateService for Platform {
+impl NativeUpdate for Platform {
     fn self_update_supported(&self) -> bool {
         false
     }
 
     fn installed_from_store(&self) -> bool {
         false
-    }
-
-    fn install_update(&self, _package_path: &Path, _info_json: &str) -> Result<(), Error> {
-        not_supported("install_update")
     }
 }
 
@@ -273,7 +257,7 @@ impl NativeAudio for Platform {
 }
 
 #[async_trait]
-impl AppScreenshot for Platform {
+impl NativeScreenshot for Platform {
     async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, Error> {
         not_supported("list_app_windows")
     }
@@ -285,39 +269,10 @@ impl AppScreenshot for Platform {
     async fn take_app_screenshot(&self, _window_id: Option<&str>) -> Result<Vec<u8>, Error> {
         not_supported("app screenshot")
     }
-
-    async fn bring_app_window_to_front(
-        &self,
-        _window_id: Option<&str>,
-        _focus: bool,
-    ) -> Result<WindowInfo, Error> {
-        not_supported("raising an app window")
-    }
-
-    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
-        not_supported("raising an app window")
-    }
 }
 
 #[async_trait]
-impl AppMouse for Platform {
-    async fn perform_app_mouse(&self, _request: AppMouseRequest) -> Result<AppMouseResult, Error> {
-        not_supported("app mouse input")
-    }
-}
-
-#[async_trait]
-impl AppKeyboard for Platform {
-    async fn perform_app_keyboard(
-        &self,
-        _request: AppKeyboardRequest,
-    ) -> Result<AppKeyboardResult, Error> {
-        not_supported("app keyboard input")
-    }
-}
-
-#[async_trait]
-impl AppGesture for Platform {
+impl NativeGesture for Platform {
     fn gesture_inputs(&self) -> Vec<GestureInput> {
         Vec::new()
     }
@@ -557,11 +512,11 @@ impl Appearance for Platform {
 }
 
 // No launch face is ever shown here.
-impl LaunchFace for Platform {
+impl NativeLaunchFace for Platform {
     fn lift_launch_face(&self, _handoff: LaunchHandoff) {}
 }
 
-impl UIUpdate for Platform {
+impl NativeChrome for Platform {
     fn update_navbar_ui(&self, _appid: String) -> Result<(), Error> {
         not_supported("update_navbar_ui")
     }
@@ -604,7 +559,7 @@ impl UIUpdate for Platform {
     }
 }
 
-impl PullToRefresh for Platform {
+impl NativePullRefresh for Platform {
     fn start_pull_down_refresh(&self, _app_id: &str, _webtag: &str) -> Result<(), Error> {
         not_supported("start_pull_down_refresh")
     }
@@ -614,7 +569,7 @@ impl PullToRefresh for Platform {
     }
 }
 
-impl VideoPlayerManager for Platform {
+impl NativeVideoPlayers for Platform {
     fn bind_player(&self, _component_id: &str) -> Result<Box<dyn VideoPlayerHandle>, Error> {
         not_supported("bind_player")
     }
@@ -624,7 +579,7 @@ impl VideoPlayerManager for Platform {
     }
 }
 
-impl VideoStreamDecoderManager for Platform {
+impl NativeStreamDecoders for Platform {
     fn create_stream_decoder(
         &self,
         _component_id: &str,
@@ -633,7 +588,7 @@ impl VideoStreamDecoderManager for Platform {
     }
 }
 
-impl AppRuntime for Platform {
+impl NativeHost for Platform {
     fn read_asset<'a>(&'a self, _path: &str) -> Result<Box<dyn Read + 'a>, Error> {
         not_supported("read_asset")
     }
@@ -696,58 +651,8 @@ impl AppRuntime for Platform {
         false
     }
 
-    fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
-        not_supported("tray")
-    }
-
-    fn set_tray_icon(&self, _icon: &str) -> Result<(), Error> {
-        not_supported("tray")
-    }
-
-    fn set_tray_title(&self, _text: &str) -> Result<(), Error> {
-        not_supported("tray")
-    }
-
-    fn set_tray_menu(
-        &self,
-        _items: &[crate::traits::app_runtime::TrayMenuItem],
-    ) -> Result<(), Error> {
-        not_supported("tray")
-    }
-
-    fn set_tray_visible(&self, _visible: bool) -> Result<(), Error> {
-        not_supported("tray")
-    }
-
-    fn set_tray_click_intercept(&self, _intercept: bool) -> Result<(), Error> {
-        not_supported("tray")
-    }
-
-    fn set_shell_sidebar_actions(
-        &self,
-        _items: &[lingxia_shell::ResolvedShellSidebarAction],
-    ) -> Result<(), Error> {
-        not_supported("shell sidebar")
-    }
-
-    fn set_shell_pins(&self, _items: &[lingxia_shell::ShellPin]) -> Result<(), Error> {
-        not_supported("shell pins")
-    }
-
-    fn set_control_session_indicator(&self, _active: bool) -> Result<(), Error> {
-        not_supported("control session indicator")
-    }
-
     fn set_app_badge(&self, _text: &str) -> Result<bool, Error> {
         not_supported("app badge")
-    }
-
-    fn autostart_is_enabled(&self) -> Result<bool, Error> {
-        not_supported("autostart")
-    }
-
-    fn autostart_set_enabled(&self, _enabled: bool) -> Result<(), Error> {
-        not_supported("autostart")
     }
 
     async fn show_notification(
@@ -764,19 +669,24 @@ impl AppRuntime for Platform {
     async fn cancel_all_notifications(&self) -> Result<(), Error> {
         not_supported("notification")
     }
+}
 
-    async fn show_banner(
-        &self,
-        _request: &DesktopBannerShow,
-        _source: Option<&DesktopBannerSource>,
-    ) -> Result<DesktopBannerPending, Error> {
-        not_supported("banner")
+impl crate::traits::host::Host for Platform {
+    type Desktop = Absent;
+    type Handheld = Absent;
+    type Installer = Absent;
+
+    fn desktop(&self) -> Option<&Self::Desktop> {
+        None
     }
 
-    fn dismiss_banner(&self, _id: &str) -> Result<(), Error> {
-        not_supported("banner")
+    fn handheld(&self) -> Option<&Self::Handheld> {
+        None
     }
 
+    fn installer(&self) -> Option<&Self::Installer> {
+        None
+    }
 }
 
 impl crate::traits::links::Links for Platform {

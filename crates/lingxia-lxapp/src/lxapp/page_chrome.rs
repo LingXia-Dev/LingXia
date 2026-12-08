@@ -4,7 +4,9 @@ use super::navbar::NavigationBarPatch;
 use super::tabbar::TabBarPatch;
 use crate::{LxApp, PageInstance, debug, warn};
 use lingxia_platform::traits::capabilities::HostCapabilities;
-use lingxia_platform::traits::ui::{Appearance, UIUpdate};
+use lingxia_platform::traits::host::{ChromeApplied, ChromeReading};
+use lingxia_platform::traits::prelude::*;
+use lingxia_platform::traits::ui::Appearance;
 #[cfg(feature = "webview")]
 use lingxia_webview::WebViewController;
 
@@ -178,16 +180,7 @@ impl<'de> Deserialize<'de> for PageChromeColor {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct PageChromeRect {
-    pub width: f64,
-    pub height: f64,
-    pub top: f64,
-    pub right: f64,
-    pub bottom: f64,
-    pub left: f64,
-}
+pub use lingxia_platform::traits::host::ChromeRect as PageChromeRect;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -360,24 +353,15 @@ impl LxApp {
         revision: u64,
     ) -> Result<(), lingxia_error::Error> {
         let capsule_rect = if self.get_navbar_state(&page.path()).is_custom_navigation() {
-            let measured = match self
+            match self
                 .platform
                 .measure_page_chrome_capsule(self.appid.clone())
-                .await
+                .await?
             {
-                Ok(measured) => measured,
+                ChromeReading::Measured(rect) => rect,
                 // The first presenter publishes once it mounts.
-                Err(error) if lingxia_platform::error::is_presenter_unavailable(&error) => {
-                    return Ok(());
-                }
-                Err(error) => return Err(error),
-            };
-            measured
-                .map(|payload| {
-                    serde_json::from_str::<PageChromeRect>(&payload)
-                        .map_err(|error| lingxia_error::Error::internal(error.to_string()))
-                })
-                .transpose()?
+                ChromeReading::Deferred => return Ok(()),
+            }
         } else {
             None
         };
@@ -399,12 +383,13 @@ impl LxApp {
                 .measure_page_chrome_tabbar_inset(self.appid.clone())
                 .await
             {
-                Ok(Some(measured)) if measured.is_finite() && measured >= 0.0 => measured,
-                Ok(_) => immersive_tabbar_inset(),
-                Err(error) if lingxia_platform::error::is_presenter_unavailable(&error) => {
-                    return Ok(());
+                Ok(ChromeReading::Measured(Some(measured)))
+                    if measured.is_finite() && measured >= 0.0 =>
+                {
+                    measured
                 }
-                Err(_) => immersive_tabbar_inset(),
+                Ok(ChromeReading::Deferred) => return Ok(()),
+                Ok(ChromeReading::Measured(_)) | Err(_) => immersive_tabbar_inset(),
             }
         } else {
             0.0
@@ -455,18 +440,15 @@ impl LxApp {
         page: &PageInstance,
         revision: u64,
     ) -> Result<(), lingxia_error::Error> {
-        match self
+        if self
             .platform
             .apply_page_chrome_revision(self.appid.clone(), revision)
-            .await
+            .await?
+            == ChromeApplied::Deferred
         {
-            Ok(()) => {}
-            Err(error) if lingxia_platform::error::is_presenter_unavailable(&error) => {
-                debug!("page chrome paint deferred until a presenter mounts")
-                    .with_appid(self.appid.clone());
-                return Ok(());
-            }
-            Err(error) => return Err(error),
+            debug!("page chrome paint deferred until a presenter mounts")
+                .with_appid(self.appid.clone());
+            return Ok(());
         }
         self.publish_realized_page_chrome(page, revision).await
     }

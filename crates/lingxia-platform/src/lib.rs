@@ -41,7 +41,7 @@ pub(crate) mod rt;
 pub mod system_answer;
 pub mod traits;
 
-/// Independent realtime capture contract. Not an `AppRuntime` supertrait.
+/// Independent realtime capture contract. Not a `Host` supertrait.
 #[cfg(feature = "capture-contract")]
 pub mod capture;
 

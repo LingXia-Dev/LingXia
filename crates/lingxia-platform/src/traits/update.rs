@@ -1,6 +1,5 @@
 use lingxia_error::Error;
 use std::future::Future;
-use std::path::Path;
 
 /// A store-channel update to offer.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,7 +58,8 @@ pub trait StoreUpdate: Send + Sync + 'static {
     ) -> impl Future<Output = Result<StorePrompt, Error>> + Send;
 }
 
-pub trait UpdateService: Send + Sync + 'static {
+#[doc(hidden)]
+pub trait NativeUpdate: Send + Sync + 'static {
     /// Whether this platform installs host-app updates itself (download +
     /// in-place install/relaunch). Store-delivered platforms (iOS App Store,
     /// HarmonyOS AppGallery) return `false`: they must update through the
@@ -70,26 +70,6 @@ pub trait UpdateService: Send + Sync + 'static {
     /// Store, MAS, Microsoft Store, AppGallery). Store-installed binaries
     /// never self-update, even when this build's yaml still says `direct`.
     fn installed_from_store(&self) -> bool;
-
-    /// Requests installation of an application update from a local package file.
-    ///
-    /// This starts the platform-specific apply flow and returns once the request
-    /// is handed off to the updater helper.
-    ///
-    /// # Arguments
-    /// * `package_path` - Local, readable update package path (e.g. .apk on Android)
-    /// * `info_json` - Prompt metadata `{version, releaseNotes}` shown in the
-    ///   dismissible "ready to update" prompt.
-    ///
-    /// # Platform Support / Notes
-    /// - Android: Shows the post-download "ready to install" prompt (with
-    ///   release notes), then launches the system installer on confirm.
-    ///   Requires `REQUEST_INSTALL_PACKAGES` and a `FileProvider` for APK sharing.
-    /// - macOS: Stages a prepared `.zip` or `.app` update, shows the
-    ///   "ready to update" callout, and relaunches on the user's click.
-    /// - iOS: Not supported (App Store only).
-    /// - HarmonyOS: Not implemented (returns error).
-    fn install_update(&self, package_path: &Path, info_json: &str) -> Result<(), Error>;
 }
 
 /// `storeUrl` from the prompt JSON, for the paths that only hold the JSON.

@@ -35,9 +35,10 @@ use serde_json::Value;
 
 #[cfg(feature = "webview")]
 use lingxia_log::{LogBuilder, LogLevel as LxLogLevel, LogTag};
-use lingxia_platform::traits::app_runtime::{AnimationType, AppRuntime};
+use lingxia_platform::traits::app_runtime::AnimationType;
 #[cfg(feature = "webview")]
 use lingxia_platform::traits::links::{OpenUrlRequest, OpenUrlTarget, open_url_detached};
+use lingxia_platform::traits::prelude::*;
 use lingxia_surface::WebTag;
 #[cfg(feature = "webview")]
 use lingxia_webview::runtime::destroy_webview_if_matches;
@@ -113,7 +114,8 @@ fn signal_home_first_ready() {
     let Some(platform) = lxapp::runtime_registry::get_platform() else {
         return;
     };
-    use lingxia_platform::traits::ui::{LaunchFace, LaunchHandoff};
+    use lingxia_platform::traits::prelude::*;
+    use lingxia_platform::traits::ui::LaunchHandoff;
     // If the host resolved a campaign in time, it takes over the same layer
     // with its own countdown; otherwise the face lifts straight into the app.
     // A campaign that is not ready by this moment is dropped, never shown late

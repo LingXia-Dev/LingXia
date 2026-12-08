@@ -29,7 +29,7 @@ async fn resolve_window_id(
     window: Option<String>,
     default_to_main: bool,
 ) -> JSResult<Option<String>> {
-    use lingxia_platform::traits::screenshot::AppScreenshot;
+    use lingxia_platform::traits::prelude::*;
     match window.as_deref() {
         None if default_to_main => {
             if let Ok(windows) = platform.list_app_windows().await
@@ -65,10 +65,12 @@ async fn app_mouse(
     action: mouse::AppMouseAction,
 ) -> JSResult<JSValue> {
     require_host_context(ctx)?;
-    use lingxia_platform::traits::mouse::AppMouse;
+    use lingxia_platform::traits::prelude::*;
     let platform = lxapp::get_platform().ok_or_else(|| auto_err("platform is not initialized"))?;
     let window_id = resolve_window_id(&platform, window, true).await?;
     let result = platform
+        .require_desktop("app mouse input")
+        .map_err(|err| auto_err(err.to_string()))?
         .perform_app_mouse(mouse::AppMouseRequest { window_id, action })
         .await
         .map_err(|err| auto_err(err.to_string()))?;
@@ -82,9 +84,11 @@ async fn app_keyboard(
     action: keyboard::AppKeyboardAction,
 ) -> JSResult<JSValue> {
     require_host_context(ctx)?;
-    use lingxia_platform::traits::keyboard::AppKeyboard;
+    use lingxia_platform::traits::prelude::*;
     let platform = lxapp::get_platform().ok_or_else(|| auto_err("platform is not initialized"))?;
     let result = platform
+        .require_desktop("app keyboard input")
+        .map_err(|err| auto_err(err.to_string()))?
         .perform_app_keyboard(keyboard::AppKeyboardRequest {
             window_id: window,
             action,
@@ -167,7 +171,7 @@ impl JSPagePointer {
 
         #[cfg(target_os = "macos")]
         {
-            use lingxia_platform::traits::gesture::AppGesture;
+            use lingxia_platform::traits::prelude::*;
             let app = resolve_lxapp_by_id(self.appid.as_ref())?;
             let target = lxapp::automation::gesture_target(&app, None).map_err(auto_err)?;
             let frame = lxapp::get_platform()
@@ -445,7 +449,7 @@ impl JSPageKey {
             lxapp::automation::page_press(&app, None, &key, None, None)
                 .await
                 .map_err(auto_err)?;
-            use lingxia_platform::traits::screenshot::AppScreenshot;
+            use lingxia_platform::traits::prelude::*;
             let platform =
                 lxapp::get_platform().ok_or_else(|| auto_err("platform is not initialized"))?;
             let resolved = resolve_window_id(&platform, o.window, false).await?;

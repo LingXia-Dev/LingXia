@@ -1,6 +1,6 @@
 use crate::LxApp;
 use lingxia_platform::traits::links::{Links, OpenUrlRequest, OpenUrlTarget};
-use lingxia_platform::traits::device::Device;
+use lingxia_platform::traits::prelude::*;
 use serde::Deserialize;
 use std::sync::Arc;
 
@@ -14,7 +14,10 @@ fn make_phone_call_impl(
     lxapp: &LxApp,
     params: &MakePhoneCallParams,
 ) -> Result<(), lingxia_error::Error> {
-    lxapp.platform.make_phone_call(&params.phone_number)
+    lxapp
+        .platform
+        .require_handheld("phone calls")?
+        .make_phone_call(&params.phone_number)
 }
 
 host_api!(MakePhoneCall, MakePhoneCallParams, (), |lxapp, params| {
@@ -64,7 +67,7 @@ host_api_async!(
             }
         }
     }
-});
+);
 
 pub(crate) fn register_all() {
     register_host_module!("device", crate::host::RouteAudience::AppSessionOnly, {

@@ -5,11 +5,11 @@ use async_trait::async_trait;
 use lingxia_webview::runtime as webview_runtime;
 
 use super::Platform;
-use crate::traits::screenshot::{AppScreenshot, WindowInfo};
+use crate::traits::screenshot::{NativeScreenshot, NativeWindowRaise, WindowInfo};
 use lingxia_error::Error;
 
 #[async_trait]
-impl AppScreenshot for Platform {
+impl NativeScreenshot for Platform {
     async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, Error> {
         list_app_windows()
     }
@@ -26,22 +26,6 @@ impl AppScreenshot for Platform {
             .into_iter()
             .find(|window| window.id == id)
             .ok_or_else(|| Error::internal(format!("resolved window {id} disappeared")))
-    }
-
-    async fn bring_app_window_to_front(
-        &self,
-        _window_id: Option<&str>,
-        _focus: bool,
-    ) -> Result<WindowInfo, Error> {
-        Err(Error::not_supported(
-            "raising an app window on Windows".to_string(),
-        ))
-    }
-
-    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
-        Err(Error::not_supported(
-            "raising an app window on Windows".to_string(),
-        ))
     }
 }
 
@@ -920,6 +904,25 @@ fn window_title(hwnd: windows::Win32::Foundation::HWND) -> String {
     }
     let len = copied.min(buffer.len().saturating_sub(1));
     String::from_utf16_lossy(&buffer[..len])
+}
+
+#[async_trait]
+impl NativeWindowRaise for Platform {
+    async fn bring_app_window_to_front(
+        &self,
+        _window_id: Option<&str>,
+        _focus: bool,
+    ) -> Result<WindowInfo, Error> {
+        Err(Error::not_supported(
+            "raising an app window on Windows".to_string(),
+        ))
+    }
+
+    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
+        Err(Error::not_supported(
+            "raising an app window on Windows".to_string(),
+        ))
+    }
 }
 
 #[cfg(test)]

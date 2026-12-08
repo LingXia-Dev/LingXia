@@ -21,9 +21,9 @@
 /// platform reports network connectivity, and again every
 /// `update.checkInterval` when the host configures one.
 pub mod host_app {
-    use lingxia_platform::traits::app_runtime::AppRuntime;
     use lingxia_platform::subscription::TaskGuard;
     use lingxia_platform::traits::connectivity::Connectivity;
+    use lingxia_platform::traits::prelude::*;
     use lingxia_service::update::{
         AppUpdateEvent, AppUpdateStage, HostAppUpdateService, StorePrompt, StoreUpdateInfo,
         UpdateError, UpdatePackageInfo,
@@ -181,6 +181,8 @@ pub mod host_app {
             ) {
                 return ControlFlow::Break(());
             }
+            auto_attempt().await;
+            ControlFlow::Continue(())
         })
         .await;
     }

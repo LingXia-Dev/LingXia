@@ -11,7 +11,7 @@ use crate::lxapp::{
 use crate::provider::provider_error;
 use crate::publish_app_event;
 use lingxia_platform::Platform;
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_update::{LxAppUpdateQuery, SemanticVersion, UpdatePackageInfo, UpdateTarget};
 use std::fs;
 use std::io::Read;

@@ -4,9 +4,9 @@
 
 use crate::package_download::{self, partial_download_len};
 use lingxia_platform::Platform;
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
+use lingxia_platform::traits::update::StoreUpdate;
 pub use lingxia_platform::traits::update::{StorePrompt, StoreUpdateInfo};
-use lingxia_platform::traits::update::{StoreUpdate, UpdateService};
 use lingxia_provider::BoxFuture;
 use lingxia_update::AppUpdateHost;
 use std::fs;
@@ -94,7 +94,7 @@ impl HostAppUpdateService {
     /// platform cannot, yaml says `store`, or the OS reports a store install.
     pub fn self_update_supported(&self) -> bool {
         lingxia_host_config::update::self_update_allowed(
-            self.platform.self_update_supported(),
+            self.platform.installer().is_some(),
             self.platform.installed_from_store(),
         )
     }
@@ -300,7 +300,8 @@ impl lingxia_update::AppUpdateHost for HostAppUpdateService {
         }
 
         self.platform
-            .install_update(package_path, info_json)
+            .require_installer("self-update")
+            .and_then(|installer| installer.install_update(package_path, info_json))
             .map_err(|error| {
                 UpdateError::runtime(format!("failed to request app update install: {error}"))
             })

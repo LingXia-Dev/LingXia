@@ -68,7 +68,8 @@ where
 
 /// Platform-facing API for binding to native component video instances.
 /// Note: Native player creation is handled by the UI layer, not Rust.
-pub trait VideoPlayerManager: Send + Sync + 'static {
+#[doc(hidden)]
+pub trait NativeVideoPlayers: Send + Sync + 'static {
     /// Bind to an existing native player.
     ///
     /// Returns a handle for dispatching commands to the player.
@@ -123,7 +124,7 @@ pub trait VideoPlayerEvents {
     fn player_events(&self, component_id: &str) -> Result<Subscription<VideoPlayerEvent>, Error>;
 }
 
-impl<P: VideoPlayerManager + ?Sized> VideoPlayerEvents for P {
+impl<P: NativeVideoPlayers + ?Sized> VideoPlayerEvents for P {
     fn player_events(&self, component_id: &str) -> Result<Subscription<VideoPlayerEvent>, Error> {
         use std::sync::Arc;
         use std::sync::atomic::{AtomicU64, Ordering};

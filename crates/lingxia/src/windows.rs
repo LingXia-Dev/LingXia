@@ -6,6 +6,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 pub use lingxia_platform::os::Platform;
 pub use lingxia_platform::set_windows_app_exit_handler;
 use lingxia_platform::traits::links::{OpenUrlRequest, OpenUrlTarget};
+use lingxia_platform::traits::prelude::HostEnv;
 use lingxia_platform::traits::ui::SurfaceContent;
 use lingxia_webview::{
     NavigationPolicy, NewWindowPolicy, WebTag, WebViewController, WebViewDataMode,

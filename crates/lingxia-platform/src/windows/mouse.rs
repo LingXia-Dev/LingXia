@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use super::Platform;
 use super::screenshot::resolve_screenshot_window;
 use crate::traits::mouse::{
-    AppMouse, AppMouseAction, AppMouseButton, AppMouseRequest, AppMouseResult,
+    AppMouseAction, AppMouseButton, AppMouseRequest, AppMouseResult, NativeMouse,
 };
 
 use lingxia_error::Error;
@@ -22,7 +22,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 #[async_trait]
-impl AppMouse for Platform {
+impl NativeMouse for Platform {
     async fn perform_app_mouse(&self, request: AppMouseRequest) -> Result<AppMouseResult, Error> {
         let hwnd = resolve_screenshot_window(request.window_id.as_deref())?;
         // HWND is not Send; carry the raw handle across awaits instead.

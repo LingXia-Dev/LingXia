@@ -2,7 +2,7 @@
 //! high contrast whatever the system says.
 
 use super::runtime_registry::{get_lxapps_manager, get_platform};
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use std::fmt;
 use std::str::FromStr;
 use std::sync::RwLock;

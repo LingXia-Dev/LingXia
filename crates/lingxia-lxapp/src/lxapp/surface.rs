@@ -2,11 +2,7 @@ use super::*;
 use crate::LxAppDelegate;
 use lingxia_platform::Platform;
 use lingxia_platform::traits::app_runtime::LxAppRegionMoves;
-use lingxia_platform::traits::ui::{
-    ManagedSurfaceProvider, ManagedSurfaceProviderDestroyRequest, ManagedSurfaceProviderRequest,
-    SurfaceContent, SurfaceContentKind, SurfaceKind, SurfacePosition, SurfacePresenter,
-    SurfaceRequest as PlatformSurfaceRequest, SurfaceRole as PlatformSurfaceRole, WindowChrome,
-};
+use lingxia_platform::traits::prelude::*;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::sync::OnceLock;

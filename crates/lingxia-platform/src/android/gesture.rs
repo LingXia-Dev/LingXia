@@ -7,8 +7,8 @@ use serde_json::{Value, json};
 
 use super::{Platform, with_env};
 use crate::traits::gesture::{
-    AppGesture, AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection,
-    GestureDelivery, GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget,
+    AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureDelivery,
+    GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget, NativeGesture,
     PullRefreshIndicator, WHEEL_NOTCH, WindowFrame,
 };
 use lingxia_error::Error;
@@ -198,7 +198,7 @@ fn result(input: GestureInput, reply: &Value) -> AppGestureResult {
 }
 
 #[async_trait]
-impl AppGesture for Platform {
+impl NativeGesture for Platform {
     fn gesture_inputs(&self) -> Vec<GestureInput> {
         vec![GestureInput::Touch]
     }

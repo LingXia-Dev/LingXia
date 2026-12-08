@@ -1,6 +1,6 @@
 //! Host-managed browser sessions whose network access requires a local proxy.
 
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_webview::{ProxyApplyStatus, ProxyConfig, runtime};
 
 /// Configure a loopback HTTP CONNECT proxy before presenting browser content.

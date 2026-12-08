@@ -3,9 +3,9 @@ use serde::{Deserialize, Serialize};
 
 /// Description of a top-level window belonging to the host app.
 ///
-/// Returned by [`AppScreenshot::list_app_windows`]. The `id` is opaque
+/// Returned by [`NativeScreenshot::list_app_windows`]. The `id` is opaque
 /// platform-specific (macOS NSWindow.windowNumber, Windows HWND, etc.) and
-/// is the value to pass back to [`AppScreenshot::take_app_screenshot`] to
+/// is the value to pass back to [`NativeScreenshot::take_app_screenshot`] to
 /// target that specific window.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WindowInfo {
@@ -58,8 +58,9 @@ pub fn pick_app_window(
 /// WebView API only sees web content, while this captures the entire window
 /// the host renders — host-drawn navigation bars, native overlays, multiple
 /// WebViews composited together, etc.
+#[doc(hidden)]
 #[async_trait]
-pub trait AppScreenshot: Send + Sync {
+pub trait NativeScreenshot: Send + Sync {
     /// Enumerate the app's top-level windows.
     ///
     /// Mobile platforms typically return a single "main" entry. Desktop
@@ -76,22 +77,6 @@ pub trait AppScreenshot: Send + Sync {
     /// When `window_id` is `None`, the platform picks a sensible default
     /// (key/focused window on desktop; the sole window on mobile).
     async fn take_app_screenshot(&self, window_id: Option<&str>) -> Result<Vec<u8>, Error>;
-
-    /// Bring one of the app's own windows (the same default as capture) in
-    /// front of other apps' windows. `focus` also activates the app and makes
-    /// the window key; without it keyboard focus stays where the user left it.
-    ///
-    /// The app acts on its own windows, so no Accessibility permission is
-    /// involved. Returns the window as it is afterwards.
-    async fn bring_app_window_to_front(
-        &self,
-        window_id: Option<&str>,
-        focus: bool,
-    ) -> Result<WindowInfo, Error>;
-
-    /// Order the app's page window in front of other apps' windows only when it is minimized or
-    /// nothing of it can be seen, without activating the app. Returns why it raised, or `None`.
-    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error>;
 }
 
 #[cfg(any(
@@ -198,6 +183,26 @@ pub(crate) fn composite_surfaces(
         )
         .map_err(|e| Error::internal(format!("app screenshot encode: {e}")))?;
     Ok(png)
+}
+
+#[async_trait]
+#[doc(hidden)]
+pub trait NativeWindowRaise: Send + Sync {
+    /// Bring one of the app's own windows (the same default as capture) in
+    /// front of other apps' windows. `focus` also activates the app and makes
+    /// the window key; without it keyboard focus stays where the user left it.
+    ///
+    /// The app acts on its own windows, so no Accessibility permission is
+    /// involved. Returns the window as it is afterwards.
+    async fn bring_app_window_to_front(
+        &self,
+        window_id: Option<&str>,
+        focus: bool,
+    ) -> Result<WindowInfo, Error>;
+
+    /// Order the app's page window in front of other apps' windows only when it is minimized or
+    /// nothing of it can be seen, without activating the app. Returns why it raised, or `None`.
+    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error>;
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 use super::with_env;
 use crate::AssetFileEntry;
-use crate::traits::app_runtime::AppRuntime;
+use crate::traits::app_runtime::NativeHost;
 use crate::traits::app_runtime::ShowLxApp;
 use jni::objects::{Global, JClass, JObject, JString, JValue};
 use jni::sys::jobject;
@@ -108,7 +108,7 @@ impl crate::traits::update::StoreUpdate for Platform {
     }
 }
 
-impl crate::traits::update::UpdateService for Platform {
+impl crate::traits::update::NativeUpdate for Platform {
     fn self_update_supported(&self) -> bool {
         // Android can install via PackageInstaller when the channel is direct.
         true
@@ -116,32 +116,6 @@ impl crate::traits::update::UpdateService for Platform {
 
     fn installed_from_store(&self) -> bool {
         android_installed_from_store()
-    }
-
-    fn install_update(&self, apk_path: &Path, info_json: &str) -> Result<(), Error> {
-        let update_manager_class: &JClass =
-            super::get_cached_class(super::CachedClass::UpdateManager)
-                .map_err(|e| Error::internal(e.to_string()))?;
-
-        with_env(|env| -> Result<(), Error> {
-            let path_str = apk_path
-                .to_str()
-                .ok_or_else(|| Error::internal("Invalid APK path".to_string()))?;
-            let path_jstring = env.new_string(path_str)?;
-            let info_jstring = env.new_string(info_json)?;
-
-            let result = env.call_static_method(
-                update_manager_class,
-                jni_str!("installUpdate"),
-                jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Z"),
-                &[JValue::Object(&path_jstring), JValue::Object(&info_jstring)],
-            )?;
-            if !result.z()? {
-                return Err(Error::internal("installUpdate returned false".to_string()));
-            }
-            Ok(())
-        })
-        .map_err(|e| Error::internal(format!("Failed to install update: {}", e)))
     }
 }
 
@@ -412,7 +386,7 @@ impl Platform {
     }
 }
 
-impl AppRuntime for Platform {
+impl NativeHost for Platform {
     /// Read asset file from platform-specific location as a streaming reader
     fn read_asset<'a>(&'a self, path: &str) -> Result<Box<dyn Read + 'a>, Error> {
         unsafe {
@@ -517,74 +491,6 @@ impl AppRuntime for Platform {
         false
     }
 
-    fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
-        Err(Error::not_supported("tray on Android".to_string()))
-    }
-
-    fn set_tray_icon(&self, _icon: &str) -> Result<(), Error> {
-        Err(Error::not_supported("tray on Android".to_string()))
-    }
-
-    fn set_tray_title(&self, _text: &str) -> Result<(), Error> {
-        Err(Error::not_supported("tray on Android".to_string()))
-    }
-
-    fn set_tray_menu(
-        &self,
-        _items: &[crate::traits::app_runtime::TrayMenuItem],
-    ) -> Result<(), Error> {
-        Err(Error::not_supported("tray on Android".to_string()))
-    }
-
-    fn set_tray_visible(&self, _visible: bool) -> Result<(), Error> {
-        Err(Error::not_supported("tray on Android".to_string()))
-    }
-
-    fn set_tray_click_intercept(&self, _intercept: bool) -> Result<(), Error> {
-        Err(Error::not_supported("tray on Android".to_string()))
-    }
-
-    fn set_shell_sidebar_actions(
-        &self,
-        _items: &[lingxia_shell::ResolvedShellSidebarAction],
-    ) -> Result<(), Error> {
-        Err(Error::not_supported("shell sidebar on Android".to_string()))
-    }
-
-    fn set_shell_pins(&self, _items: &[lingxia_shell::ShellPin]) -> Result<(), Error> {
-        Err(Error::not_supported("shell pins on Android".to_string()))
-    }
-
-    fn set_control_session_indicator(&self, _active: bool) -> Result<(), Error> {
-        Err(Error::not_supported(
-            "control session indicator on Android".to_string(),
-        ))
-    }
-
-    fn autostart_is_enabled(&self) -> Result<bool, Error> {
-        Err(Error::not_supported("autostart on Android".to_string()))
-    }
-
-    fn autostart_set_enabled(&self, _enabled: bool) -> Result<(), Error> {
-        Err(Error::not_supported("autostart on Android".to_string()))
-    }
-
-    async fn show_banner(
-        &self,
-        _request: &crate::traits::app_runtime::DesktopBannerShow,
-        _source: Option<&crate::traits::app_runtime::DesktopBannerSource>,
-    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
-        Err(Error::not_supported(
-            "desktop banner on Android".to_string(),
-        ))
-    }
-
-    fn dismiss_banner(&self, _id: &str) -> Result<(), Error> {
-        Err(Error::not_supported(
-            "desktop banner on Android".to_string(),
-        ))
-    }
-
     // No cross-vendor launcher badge: launchers count notifications.
     fn set_app_badge(&self, _text: &str) -> Result<bool, Error> {
         Err(Error::not_supported("app badge on Android".to_string()))
@@ -679,7 +585,24 @@ impl AppRuntime for Platform {
     async fn cancel_all_notifications(&self) -> Result<(), Error> {
         crate::rt::blocking(android_notification_cancel_all).await
     }
+}
 
+impl crate::traits::host::Host for Platform {
+    type Desktop = crate::traits::host::Absent;
+    type Handheld = Platform;
+    type Installer = Platform;
+
+    fn desktop(&self) -> Option<&Self::Desktop> {
+        None
+    }
+
+    fn handheld(&self) -> Option<&Self::Handheld> {
+        Some(self)
+    }
+
+    fn installer(&self) -> Option<&Self::Installer> {
+        crate::traits::update::NativeUpdate::self_update_supported(self).then_some(self)
+    }
 }
 
 impl crate::traits::share::Share for Platform {
@@ -1105,5 +1028,33 @@ impl Permissions for Platform {
         let word =
             crate::rt::blocking(move || device_permission_word_call(kind.as_str(), true)).await?;
         PermissionState::from_native(&word)
+    }
+}
+
+impl crate::traits::host::SelfInstall for Platform {
+    fn install_update(&self, apk_path: &Path, info_json: &str) -> Result<(), Error> {
+        let update_manager_class: &JClass =
+            super::get_cached_class(super::CachedClass::UpdateManager)
+                .map_err(|e| Error::internal(e.to_string()))?;
+
+        with_env(|env| -> Result<(), Error> {
+            let path_str = apk_path
+                .to_str()
+                .ok_or_else(|| Error::internal("Invalid APK path".to_string()))?;
+            let path_jstring = env.new_string(path_str)?;
+            let info_jstring = env.new_string(info_json)?;
+
+            let result = env.call_static_method(
+                update_manager_class,
+                jni_str!("installUpdate"),
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Z"),
+                &[JValue::Object(&path_jstring), JValue::Object(&info_jstring)],
+            )?;
+            if !result.z()? {
+                return Err(Error::internal("installUpdate returned false".to_string()));
+            }
+            Ok(())
+        })
+        .map_err(|e| Error::internal(format!("Failed to install update: {}", e)))
     }
 }

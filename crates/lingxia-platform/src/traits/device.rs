@@ -1,14 +1,14 @@
 use crate::{DeviceInfo, ScreenInfo};
 use lingxia_error::Error;
 
-pub trait Device: Send + Sync + 'static {
+#[doc(hidden)]
+pub trait NativeDevice: Send + Sync + 'static {
     fn device_info(&self) -> DeviceInfo;
     fn screen_info(&self) -> ScreenInfo;
-    fn vibrate(&self, long: bool) -> Result<(), Error>;
-    fn make_phone_call(&self, phone_number: &str) -> Result<(), Error>;
 }
 
-pub trait DeviceHardware: Send + Sync + 'static {
+#[doc(hidden)]
+pub trait NativeHardware: Send + Sync + 'static {
     /// Get total physical memory in bytes.
     fn get_memory_info(&self) -> Result<u64, Error>;
 

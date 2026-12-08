@@ -9,7 +9,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-/// Boxed provider future. Capture is not on `AppRuntime`, so implementors
+/// Boxed provider future. Capture is not on `NativeHost`, so implementors
 /// do not have to pull `async_trait` just to start a session.
 pub type CaptureFuture<T> = Pin<Box<dyn Future<Output = T> + Send + 'static>>;
 

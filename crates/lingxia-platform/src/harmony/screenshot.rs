@@ -1,5 +1,7 @@
 use super::app::Platform;
-use crate::traits::screenshot::{AppScreenshot, CapturedSurface, WindowInfo, composite_surfaces};
+use crate::traits::screenshot::{
+    CapturedSurface, NativeScreenshot, WindowInfo, composite_surfaces,
+};
 use async_trait::async_trait;
 use base64::Engine as _;
 use lingxia_error::Error;
@@ -23,7 +25,7 @@ struct ScreenshotEnvelope {
 }
 
 #[async_trait]
-impl AppScreenshot for Platform {
+impl NativeScreenshot for Platform {
     async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, Error> {
         // Harmony apps typically have a single window per ability; surface
         // a single "main" entry so the cross-platform API is consistent.
@@ -79,21 +81,5 @@ impl AppScreenshot for Platform {
 
     async fn resolve_app_window(&self, window_id: Option<&str>) -> Result<WindowInfo, Error> {
         crate::traits::screenshot::pick_app_window(self.list_app_windows().await?, window_id)
-    }
-
-    async fn bring_app_window_to_front(
-        &self,
-        _window_id: Option<&str>,
-        _focus: bool,
-    ) -> Result<WindowInfo, Error> {
-        Err(Error::not_supported(
-            "raising an app window on HarmonyOS".to_string(),
-        ))
-    }
-
-    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
-        Err(Error::not_supported(
-            "raising an app window on HarmonyOS".to_string(),
-        ))
     }
 }

@@ -14,9 +14,9 @@
 //! ```
 
 use lingxia_platform::ScreenInfo;
-use lingxia_platform::traits::device::Device;
-use lingxia_platform::traits::location::Location;
 use lingxia_platform::traits::connectivity::Connectivity;
+use lingxia_platform::traits::location::Location;
+use lingxia_platform::traits::prelude::*;
 use serde::Serialize;
 
 /// Static device identity reported by the host platform.
@@ -69,12 +69,16 @@ pub fn screen() -> crate::Result<ScreenInfo> {
 ///
 /// `long` requests a sustained vibration where the host supports it.
 pub fn vibrate(long: bool) -> crate::Result<()> {
-    crate::runtime::platform()?.vibrate(long)
+    crate::runtime::platform()?
+        .require_handheld("vibration")?
+        .vibrate(long)
 }
 
 /// Places a phone call to `number` via the host platform.
 pub fn make_phone_call(number: &str) -> crate::Result<()> {
-    crate::runtime::platform()?.make_phone_call(number)
+    crate::runtime::platform()?
+        .require_handheld("phone calls")?
+        .make_phone_call(number)
 }
 
 /// Reports coarse Wi-Fi and location system toggles.

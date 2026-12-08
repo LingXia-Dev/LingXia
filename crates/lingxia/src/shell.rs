@@ -1,5 +1,5 @@
 use lingxia_platform::Platform;
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_shell::{
     ResolvedShellSidebarAction, ShellError, ShellHost, ShellPin, ShellPinTarget, ShellResult,
     ShellSidebarAction, SidebarActionIntent,
@@ -61,12 +61,18 @@ impl ShellHost for HostShell {
     }
 
     fn apply_sidebar_actions(&self, items: &[ResolvedShellSidebarAction]) -> ShellResult<()> {
-        drawn(self.platform.set_shell_sidebar_actions(items))
+        let Some(desktop) = self.platform.desktop() else {
+            return Ok(());
+        };
+        drawn(desktop.set_shell_sidebar_actions(items))
     }
 
     fn apply_pins(&self, items: &[lingxia_shell::ShellPin]) -> ShellResult<()> {
         let visible = visible_shell_pins(items, lingxia_host_config::home_app_id());
-        drawn(self.platform.set_shell_pins(&visible))
+        let Some(desktop) = self.platform.desktop() else {
+            return Ok(());
+        };
+        drawn(desktop.set_shell_pins(&visible))
     }
 
     fn activate(&self, intent: SidebarActionIntent) -> ShellResult<()> {

@@ -1,5 +1,5 @@
 use super::app::Platform;
-use crate::traits::mouse::{AppMouse, AppMouseRequest, AppMouseResult};
+use crate::traits::mouse::{AppMouseRequest, AppMouseResult, NativeMouse};
 // Mouse synthesis is macOS-only; iOS has no pointer to drive.
 #[cfg(target_os = "macos")]
 use crate::traits::mouse::{AppMouseAction, AppMouseButton};
@@ -14,7 +14,7 @@ use tokio::sync::oneshot;
 use tokio::time::timeout;
 
 #[async_trait]
-impl AppMouse for Platform {
+impl NativeMouse for Platform {
     async fn perform_app_mouse(&self, request: AppMouseRequest) -> Result<AppMouseResult, Error> {
         #[cfg(target_os = "macos")]
         {

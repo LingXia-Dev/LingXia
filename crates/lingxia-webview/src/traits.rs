@@ -295,7 +295,7 @@ pub enum NavigationPolicy {
     /// Allow the WebView to navigate to this URL.
     Allow,
     /// Cancel the navigation. The handler is responsible for any side effects
-    /// (e.g., opening the URL externally via `AppRuntime::open_url()`).
+    /// (e.g., opening the URL externally via `Links::open_url()`).
     Cancel,
 }
 

@@ -1,7 +1,7 @@
 #[cfg(target_os = "ios")]
 use crate::traits::stream_decoder::{AudioFrame, AudioStreamConfig, VideoFrame, VideoStreamConfig};
-use crate::traits::stream_decoder::{VideoStreamDecoderHandle, VideoStreamDecoderManager};
-use crate::traits::video_player::{VideoPlayerHandle, VideoPlayerManager};
+use crate::traits::stream_decoder::{NativeStreamDecoders, VideoStreamDecoderHandle};
+use crate::traits::video_player::{NativeVideoPlayers, VideoPlayerHandle};
 
 use super::Platform;
 
@@ -18,7 +18,7 @@ use lingxia_error::Error;
 use serde_json::json;
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
-impl VideoPlayerManager for Platform {
+impl NativeVideoPlayers for Platform {
     fn bind_player(&self, component_id: &str) -> Result<Box<dyn VideoPlayerHandle>, Error> {
         let cid = component_id.to_string();
         let handle = VideoPlayerHandleImpl::new(move |command| {
@@ -200,7 +200,7 @@ impl VideoStreamDecoderHandle for IosStreamDecoderHandle {
 }
 
 #[cfg(target_os = "ios")]
-impl VideoStreamDecoderManager for Platform {
+impl NativeStreamDecoders for Platform {
     fn create_stream_decoder(
         &self,
         component_id: &str,
@@ -218,7 +218,7 @@ impl VideoStreamDecoderManager for Platform {
 }
 
 #[cfg(not(target_os = "ios"))]
-impl VideoStreamDecoderManager for Platform {
+impl NativeStreamDecoders for Platform {
     fn create_stream_decoder(
         &self,
         _component_id: &str,

@@ -32,7 +32,7 @@ fn install_global_executor() {
 pub(crate) fn load_bundled_app_config(
     runtime: &std::sync::Arc<lingxia_platform::Platform>,
 ) -> Option<lingxia_host_config::AppConfig> {
-    use lingxia_platform::traits::app_runtime::AppRuntime;
+    use lingxia_platform::traits::prelude::*;
     use std::io::Read;
 
     let mut reader = match runtime.read_asset("app.json") {
@@ -78,7 +78,7 @@ pub(crate) fn load_bundled_app_config(
 fn load_panels_from_ui_config(
     runtime: &std::sync::Arc<lingxia_platform::Platform>,
 ) -> Option<lingxia_host_config::PanelsConfig> {
-    use lingxia_platform::traits::app_runtime::AppRuntime;
+    use lingxia_platform::traits::prelude::*;
     use std::io::Read;
 
     let mut reader = runtime.read_asset("ui.json").ok()?;
@@ -281,7 +281,7 @@ pub(crate) fn init_with_platform(
     platform: impl Into<lingxia_platform::Platform>,
 ) -> crate::Result<crate::RuntimeInfo> {
     let platform: lingxia_platform::Platform = platform.into();
-    use lingxia_platform::traits::app_runtime::AppRuntime;
+    use lingxia_platform::traits::prelude::*;
 
     // Origin for cold-start timing (the splash minimum hold measures from here).
     lingxia_host_config::mark_startup();

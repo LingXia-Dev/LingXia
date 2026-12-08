@@ -14,7 +14,7 @@ use std::io::Read;
 /// Read a host asset by its path relative to the project's `assets:`
 /// directory.
 pub fn read(path: &str) -> crate::Result<Vec<u8>> {
-    use lingxia_platform::traits::app_runtime::AppRuntime;
+    use lingxia_platform::traits::prelude::*;
 
     let platform = crate::runtime::platform()?;
     let mut reader = platform

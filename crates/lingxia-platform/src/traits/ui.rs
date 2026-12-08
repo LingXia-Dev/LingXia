@@ -169,7 +169,7 @@ pub struct SurfaceRequest {
 }
 
 /// Callback adapter used by platform SDK handlers that cannot return a Rust
-/// future directly. `SurfacePresenter` exposes only `ManagedSurfaceFuture`.
+/// future directly. `NativeSurfaces` exposes only `ManagedSurfaceFuture`.
 pub type ManagedSurfaceCompletion = Box<dyn FnOnce(Result<(), Error>) + Send + 'static>;
 
 pub type ManagedSurfaceFuture = crate::traits::PlatformFuture;
@@ -198,7 +198,8 @@ pub struct ManagedSurfaceProviderDestroyRequest {
     pub role: Option<SurfaceRole>,
 }
 
-pub trait SurfacePresenter: Send + Sync + 'static {
+#[doc(hidden)]
+pub trait NativeSurfaces: Send + Sync + 'static {
     /// The shared core resolves a `LayoutPresentationPlan` for one window/graph
     /// and the platform skin binds it. The per-surface methods below present a
     /// single surface at a time.
@@ -260,14 +261,16 @@ pub enum LaunchHandoff {
 }
 
 /// The launch face the OS frame carries until the home page can draw itself.
-pub trait LaunchFace: Send + Sync + 'static {
+#[doc(hidden)]
+pub trait NativeLaunchFace: Send + Sync + 'static {
     /// The home lxapp's entry page finished its first render. Fired at most
     /// once per process; one call, so a platform cannot handle the reveal and
     /// forget the campaign or the reverse.
     fn lift_launch_face(&self, handoff: LaunchHandoff);
 }
 
-pub trait UIUpdate: Send + Sync + 'static {
+#[doc(hidden)]
+pub trait NativeChrome: Send + Sync + 'static {
     fn update_navbar_ui(&self, appid: String) -> Result<(), Error>;
     fn update_tabbar_ui(&self, appid: String) -> Result<(), Error>;
 

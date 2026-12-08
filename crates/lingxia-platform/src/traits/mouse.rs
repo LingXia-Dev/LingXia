@@ -16,7 +16,7 @@ pub enum AppMouseButton {
 ///
 /// Coordinates use the target platform's window-content unit, with origin at
 /// the top-left of the same visual content captured by
-/// `AppScreenshot::take_app_screenshot`: client pixels on Windows and points
+/// `NativeScreenshot::take_app_screenshot`: client pixels on Windows and points
 /// on macOS.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -95,7 +95,8 @@ pub struct AppMouseResult {
 ///
 /// This is intentionally app/window-level, not LxApp-level: it can target
 /// native chrome, overlays, WebViews, and future desktop shells consistently.
+#[doc(hidden)]
 #[async_trait]
-pub trait AppMouse: Send + Sync {
+pub trait NativeMouse: Send + Sync {
     async fn perform_app_mouse(&self, request: AppMouseRequest) -> Result<AppMouseResult, Error>;
 }

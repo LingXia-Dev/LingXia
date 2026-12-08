@@ -1,7 +1,7 @@
 use super::app::Platform;
 use crate::traits::ui::{
     ManagedSurfaceFuture, ManagedSurfaceProviderDestroyRequest, ManagedSurfaceProviderRequest,
-    SurfaceKind, SurfacePresenter, SurfaceRequest,
+    NativeSurfaces, SurfaceKind, SurfaceRequest,
 };
 use jni::objects::{JClass, JObject, JValue};
 use jni::{jni_sig, jni_str};
@@ -9,7 +9,7 @@ use lingxia_error::Error;
 use lingxia_surface::LayoutPresentationPlan;
 use lingxia_surface::WebTag;
 
-impl SurfacePresenter for Platform {
+impl NativeSurfaces for Platform {
     fn present_layout(&self, window_id: &str, plan: &LayoutPresentationPlan) -> Result<(), Error> {
         let surface_class: &JClass = super::get_cached_class(super::CachedClass::LxAppSurface)
             .map_err(|e| Error::internal(e.to_string()))?;

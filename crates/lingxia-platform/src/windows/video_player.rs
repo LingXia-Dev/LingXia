@@ -10,7 +10,7 @@
 use std::sync::{Arc, OnceLock};
 
 use crate::traits::video_player::{
-    VideoPlayerCommand, VideoPlayerHandle, VideoPlayerHandleImpl, VideoPlayerManager,
+    NativeVideoPlayers, VideoPlayerCommand, VideoPlayerHandle, VideoPlayerHandleImpl,
 };
 
 use super::app::Platform;
@@ -40,7 +40,7 @@ pub(crate) fn dispatch(component_id: &str, command: &VideoPlayerCommand) -> Resu
     dispatcher(component_id, command)
 }
 
-impl VideoPlayerManager for Platform {
+impl NativeVideoPlayers for Platform {
     fn bind_player(&self, component_id: &str) -> Result<Box<dyn VideoPlayerHandle>, Error> {
         let dispatcher = DISPATCHER
             .get()

@@ -74,7 +74,8 @@ pub trait VideoStreamDecoderHandle: Send + Sync {
     }
 }
 
-pub trait VideoStreamDecoderManager: Send + Sync + 'static {
+#[doc(hidden)]
+pub trait NativeStreamDecoders: Send + Sync + 'static {
     fn create_stream_decoder(
         &self,
         component_id: &str,

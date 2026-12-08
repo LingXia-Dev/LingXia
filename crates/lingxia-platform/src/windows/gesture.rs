@@ -5,9 +5,9 @@ use super::Platform;
 use super::mouse::deepest_child_at;
 use super::screenshot::resolve_screenshot_window;
 use crate::traits::gesture::{
-    AppGesture, AppGestureRequest, AppGestureResult, ChromeElement, FRAME_MS, FlingDirection,
-    GestureDelivery, GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget,
-    HostCapability, PullRefreshIndicator, WHEEL_NOTCH, WindowFrame,
+    AppGestureRequest, AppGestureResult, ChromeElement, FRAME_MS, FlingDirection, GestureDelivery,
+    GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget, HostCapability,
+    NativeGesture, PullRefreshIndicator, WHEEL_NOTCH, WindowFrame,
 };
 use async_trait::async_trait;
 use lingxia_error::Error;
@@ -167,7 +167,7 @@ fn child_buttons(window: isize) -> Vec<ChromeElement> {
 }
 
 #[async_trait]
-impl AppGesture for Platform {
+impl NativeGesture for Platform {
     // A desktop, as on macOS: a finger is there for a spec that asks for one.
     fn gesture_inputs(&self) -> Vec<GestureInput> {
         vec![GestureInput::Mouse, GestureInput::Trackpad]

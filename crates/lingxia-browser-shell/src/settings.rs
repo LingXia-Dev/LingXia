@@ -31,7 +31,7 @@ fn download_settings_result(app: &LxApp) -> lingxia_error::Result<DownloadSettin
     Ok(DownloadSettingsResult {
         download_dir: effective.to_string_lossy().to_string(),
         uses_default_dir: configured.is_none(),
-        // TODO: replace this hardcoded platform check with an AppRuntime
+        // TODO: replace this hardcoded platform check with a Host
         // capability query (directory-picker support). Windows dialog support
         // is unverified, so behavior is intentionally left unchanged for now.
         can_choose_directory: cfg!(target_os = "macos"),

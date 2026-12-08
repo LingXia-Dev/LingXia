@@ -26,15 +26,40 @@ flowchart TB
 ## 2. `lingxia-platform` Trait Conventions
 
 Each build compiles one concrete platform (`android`, `apple`, `harmony`, `windows`, or
-`unsupported`) implementing one app-runtime supertrait bundle (shell/UI, device/OS services,
-media) plus standalone opt-in traits (input/gesture, screenshot, video player).
+`unsupported`). Runtime code sees it through `traits::host::Host`, one bound made of the groups
+every platform has:
 
-- **No default bodies**: platform traits declare methods only. Every platform, `unsupported.rs`
+| Group | What it covers |
+| --- | --- |
+| `HostEnv` | assets, data and cache dirs, locale, device and hardware facts, store install |
+| `Presenter` | show/hide/navigate an lxapp, region moves, main activation, surfaces, launch face |
+| `PageChrome` | navigation bar, tab bar, orientation, pull to refresh |
+| `Notifications` | local notifications and the app-icon badge |
+| `Automation` | windows, screenshots, gestures |
+| `VideoPlayers`, `AudioBackend`, `Links`, `Connectivity`, media, files, … | as named |
+
+What only some hosts have hangs off `Host` as an associated group: `desktop()` gives
+`DesktopChrome` (tray, banner, sidebar, Pins, control indicator, autostart) and
+`DesktopAutomation` (synthetic mouse and keyboard, window raise); `handheld()` gives
+`HandheldDevice` (vibration, phone calls); `installer()` gives `SelfInstall`, and is `None` too
+when this install cannot replace itself. A platform without a group names `Absent`, an
+uninhabited type, so code for that group cannot run there; `require_desktop(what)` and its
+siblings turn the absence into `NOT_SUPPORTED`.
+
+- **Two layers**: the groups every platform has are assembled by blanket impls from hidden
+  `Native*` traits (`NativeHost`, `NativeChrome`, `NativeSurfaces`, …) each platform implements;
+  the optional groups are implemented directly, and only where they exist. Callers import
+  `traits::prelude::*` and never name a `Native*` trait.
+- **Chrome answers**: `PageChrome` returns `ChromeApplied::Deferred` (or `ChromeReading::Deferred`)
+  when no presenter is mounted yet; that is success, since Rust keeps the state and the first
+  presenter reads it.
+- **No default bodies**: the traits a platform implements declare methods only. Every platform, `unsupported.rs`
   included, writes each method; absence is `Err(Error::not_supported(..))` in that platform's file,
   never `Ok` with nothing done. A `()`-returning method with nothing to do says why in a comment.
-  The only defaults left are `VideoStreamDecoderHandle`'s per-decoder tuning hooks.
+  The only defaults left are `VideoStreamDecoderHandle`'s per-decoder tuning hooks and
+  `Host::require_*`.
 - **Callers own what absence means**: a caller for which a missing piece of chrome is harmless
-  (shell sidebar and Pins on a host without a sidebar, native video player events) matches
+  (shell sidebar and Pins, native video player events) skips it on `None` or matches
   `NOT_SUPPORTED` itself; JS-facing chrome is gated by `lx.supports` first.
 - **The fake platform**: `fake::FakePlatform` is a sixth implementation that records every call
   (`calls()`, `take_calls()`) and can be scripted to fail (`fail(method, err)`). The `fake` feature

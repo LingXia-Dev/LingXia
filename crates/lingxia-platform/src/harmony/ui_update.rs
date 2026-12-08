@@ -1,6 +1,6 @@
 use super::app::Platform;
 use crate::error::chrome_callback_error;
-use crate::traits::ui::{Appearance, LaunchFace, LaunchHandoff, UIUpdate};
+use crate::traits::ui::{Appearance, LaunchHandoff, NativeChrome, NativeLaunchFace};
 use lingxia_error::Error;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -34,7 +34,7 @@ impl Appearance for Platform {
     }
 }
 
-impl LaunchFace for Platform {
+impl NativeLaunchFace for Platform {
     fn lift_launch_face(&self, handoff: LaunchHandoff) {
         use lingxia_messaging::arkts::call_arkts;
         let _ = match handoff {
@@ -47,7 +47,7 @@ impl LaunchFace for Platform {
     }
 }
 
-impl UIUpdate for Platform {
+impl NativeChrome for Platform {
     async fn measure_page_chrome_capsule(&self, appid: String) -> Result<Option<String>, Error> {
         let payload = crate::rt::native_call(|callback_id| {
             let callback_id = callback_id.to_string();

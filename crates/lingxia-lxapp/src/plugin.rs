@@ -20,7 +20,7 @@ use crate::provider::provider_error;
 use crate::{info, warn};
 use dashmap::DashMap;
 use lingxia_platform::Platform;
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_update::{PluginVersionReq, SemanticVersion, UpdatePackageInfo, UpdateTarget, Version};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

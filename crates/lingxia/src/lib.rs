@@ -127,7 +127,7 @@ impl PartialEq for RuntimeInfo {
 impl Eq for RuntimeInfo {}
 
 /// Explicitly installed realtime capture providers. Only compiled when the
-/// host declared capture; the contract is never an `AppRuntime` supertrait.
+/// host declared capture; the contract is never a `Host` supertrait.
 #[cfg(feature = "realtime-capture")]
 pub mod capture;
 

@@ -18,9 +18,9 @@ pub enum GestureInput {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum HostCapability {
-    /// [`AppGesture::chrome_elements`] reads the host's bars and window controls.
+    /// [`NativeGesture::chrome_elements`] reads the host's bars and window controls.
     Chrome,
-    /// [`AppGesture::pull_refresh_indicator`] reads a page's pull-to-refresh indicator.
+    /// [`NativeGesture::pull_refresh_indicator`] reads a page's pull-to-refresh indicator.
     RefreshIndicator,
     /// Injected input reaches the host's own views around the page: chrome, pull to refresh.
     HostInput,
@@ -387,8 +387,9 @@ impl WindowFrame {
 }
 
 /// Real gesture injection into the host window.
+#[doc(hidden)]
 #[async_trait]
-pub trait AppGesture: Send + Sync {
+pub trait NativeGesture: Send + Sync {
     /// The devices this host can imitate; empty where it cannot inject.
     fn gesture_inputs(&self) -> Vec<GestureInput>;
 

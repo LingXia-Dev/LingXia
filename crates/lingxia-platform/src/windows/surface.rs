@@ -64,7 +64,7 @@ struct RuntimeLxappAside {
 }
 
 /// Panel-mode lxapps are created by the lxapp runtime rather than
-/// `SurfacePresenter::present_surface`, so retain the webtag here and let the
+/// `NativeSurfaces::present_surface`, so retain the webtag here and let the
 /// window-global slot plan decide which child is attached to the shared dock.
 static RUNTIME_LXAPP_ASIDES: LazyLock<Mutex<HashMap<String, RuntimeLxappAside>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -461,7 +461,7 @@ fn install_close_handler(webtag: &WebTag, action: WindowsCloseAction) {
     );
 }
 
-// === surfaces (SurfacePresenter) ===
+// === surfaces (NativeSurfaces) ===
 //
 // A surface's content webview is created by lxapp (a page instance); the
 // presenter shows it as a desktop window and reports closes back to the logic

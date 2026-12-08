@@ -1,9 +1,10 @@
 use crate::authorization::{self, AttentionScope, LogicRoute};
 use crate::i18n::{js_error, js_invalid_parameter_error};
 use lingxia_platform::traits::app_runtime::{
-    AppRuntime, DesktopBannerAction, DesktopBannerActionStyle, DesktopBannerBackground,
-    DesktopBannerOutcome, DesktopBannerShow, DesktopBannerSource,
+    DesktopBannerAction, DesktopBannerActionStyle, DesktopBannerBackground, DesktopBannerOutcome,
+    DesktopBannerShow, DesktopBannerSource,
 };
+use lingxia_platform::traits::prelude::*;
 use lingxia_service::navigation::{
     self, NavigationError, NavigationRequest, NavigationSource, NavigationTarget,
 };
@@ -76,7 +77,12 @@ async fn show(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
     let source = source_of(&scope, &app);
     let turn = call_order::take();
     let pending = turn
-        .run(runtime.show_banner(&request, source.as_ref()))
+        .run(async {
+            runtime
+                .require_desktop("banner")?
+                .show_banner(&request, source.as_ref())
+                .await
+        })
         .await
         .map_err(js_error)?;
     let outcome = pending.outcome().await.map_err(js_error)?;
@@ -145,7 +151,12 @@ pub(super) async fn present_notification(
     let runtime = app.platform.clone();
     let turn = call_order::take();
     let pending = turn
-        .run(runtime.show_banner(&request, source.as_ref()))
+        .run(async {
+            runtime
+                .require_desktop("banner")?
+                .show_banner(&request, source.as_ref())
+                .await
+        })
         .await
         .map_err(js_error)?;
     let live = platform_id.to_string();
@@ -182,8 +193,11 @@ pub(super) fn dismiss_notifications(
         .filter(|(id, owner)| matches(id, owner.as_deref()))
         .map(|(id, _)| id.clone())
         .collect();
+    let Some(desktop) = runtime.desktop() else {
+        return;
+    };
     for id in ids {
-        if let Err(error) = runtime.dismiss_banner(&notification_banner_id(&id)) {
+        if let Err(error) = desktop.dismiss_banner(&notification_banner_id(&id)) {
             log::warn!("dismissing notification banner failed: {error}");
         }
     }
@@ -206,7 +220,7 @@ async fn dismiss(ctx: JSContext, id: JSValue) -> JSResult<()> {
     let runtime = invocation.lxapp().platform.clone();
     let id = AttentionScope::of(&invocation).platform_id(&id);
     let turn = call_order::take();
-    turn.run(async { runtime.dismiss_banner(&id) })
+    turn.run(async { runtime.require_desktop("banner")?.dismiss_banner(&id) })
         .await
         .map_err(js_error)
 }

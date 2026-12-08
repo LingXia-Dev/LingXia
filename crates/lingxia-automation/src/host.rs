@@ -188,7 +188,7 @@ impl JSLxAppManager {
     #[js_method]
     async fn windows(&self, ctx: JSContext) -> JSResult<JSValue> {
         require_host_context(&ctx)?;
-        use lingxia_platform::traits::screenshot::AppScreenshot;
+        use lingxia_platform::traits::prelude::*;
         let platform =
             lxapp::get_platform().ok_or_else(|| auto_err("platform is not initialized"))?;
         let windows = platform
@@ -208,7 +208,7 @@ impl JSLxAppManager {
     ) -> JSResult<JSAppScreenshot> {
         require_host_context(&ctx)?;
         let options = options.0.unwrap_or_default();
-        use lingxia_platform::traits::screenshot::AppScreenshot;
+        use lingxia_platform::traits::prelude::*;
         let platform =
             lxapp::get_platform().ok_or_else(|| auto_err("platform is not initialized"))?;
         let bytes = platform

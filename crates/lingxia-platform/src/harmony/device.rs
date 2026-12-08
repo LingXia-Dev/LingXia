@@ -1,5 +1,6 @@
 //! Harmony platform device implementation
-use crate::traits::device::{Device, DeviceHardware};
+use crate::traits::device::{NativeDevice, NativeHardware};
+use crate::traits::host::HandheldDevice;
 use crate::traits::secure_store::SecureStore;
 use crate::{DeviceInfo, ScreenInfo};
 use log::warn;
@@ -268,7 +269,7 @@ fn parse_openharmony_version_from_full_name(full_name: &str) -> Option<String> {
 }
 
 // Platform Device trait implementation - direct implementation without delegation
-impl Device for Platform {
+impl NativeDevice for Platform {
     fn device_info(&self) -> DeviceInfo {
         // Use Harmony C DeviceInfo API (market name preferred for model)
         let brand = call_cstr(OH_GetBrand).unwrap_or_else(|| "Unknown".to_string());
@@ -320,34 +321,6 @@ impl Device for Platform {
             height,
             scale: density,
         }
-    }
-
-    fn vibrate(&self, long: bool) -> Result<(), Error> {
-        let duration = if long {
-            VIBRATION_DURATION_LONG_MS
-        } else {
-            VIBRATION_DURATION_SHORT_MS
-        };
-
-        let attribute = Vibrator_Attribute {
-            vibrator_id: DEFAULT_VIBRATOR_ID,
-            usage: VIBRATOR_USAGE_ALARM,
-        };
-
-        let result = unsafe { OH_Vibrator_PlayVibration(duration, attribute) };
-        if result == 0 {
-            Ok(())
-        } else {
-            Err(Error::internal(format!(
-                "Failed to vibrate via OH_Vibrator_PlayVibration: error code {}",
-                result
-            )))
-        }
-    }
-
-    fn make_phone_call(&self, phone_number: &str) -> Result<(), Error> {
-        lingxia_messaging::arkts::call_arkts("makePhoneCall", &[phone_number])
-            .map_err(|e| Error::internal(format!("Failed to make phone call: {}", e)))
     }
 }
 
@@ -491,7 +464,7 @@ impl SecureStore for Platform {
     }
 }
 
-impl DeviceHardware for Platform {
+impl NativeHardware for Platform {
     fn get_memory_info(&self) -> Result<u64, Error> {
         let pages = unsafe { libc::sysconf(libc::_SC_PHYS_PAGES) };
         let page_size = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
@@ -530,4 +503,34 @@ fn get_total_storage_bytes(path: &str) -> Option<u64> {
         return None;
     }
     Some(stat.f_blocks as u64 * stat.f_frsize as u64)
+}
+
+impl HandheldDevice for Platform {
+    fn vibrate(&self, long: bool) -> Result<(), Error> {
+        let duration = if long {
+            VIBRATION_DURATION_LONG_MS
+        } else {
+            VIBRATION_DURATION_SHORT_MS
+        };
+
+        let attribute = Vibrator_Attribute {
+            vibrator_id: DEFAULT_VIBRATOR_ID,
+            usage: VIBRATOR_USAGE_ALARM,
+        };
+
+        let result = unsafe { OH_Vibrator_PlayVibration(duration, attribute) };
+        if result == 0 {
+            Ok(())
+        } else {
+            Err(Error::internal(format!(
+                "Failed to vibrate via OH_Vibrator_PlayVibration: error code {}",
+                result
+            )))
+        }
+    }
+
+    fn make_phone_call(&self, phone_number: &str) -> Result<(), Error> {
+        lingxia_messaging::arkts::call_arkts("makePhoneCall", &[phone_number])
+            .map_err(|e| Error::internal(format!("Failed to make phone call: {}", e)))
+    }
 }

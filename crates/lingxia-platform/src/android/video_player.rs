@@ -1,10 +1,10 @@
 use super::with_env;
 use crate::traits::stream_decoder::{
-    AudioCodec, AudioFrame, AudioStreamConfig, VideoCodec, VideoFormat, VideoFrame,
-    VideoStreamConfig, VideoStreamDecoderHandle, VideoStreamDecoderManager,
+    AudioCodec, AudioFrame, AudioStreamConfig, NativeStreamDecoders, VideoCodec, VideoFormat,
+    VideoFrame, VideoStreamConfig, VideoStreamDecoderHandle,
 };
 use crate::traits::video_player::{
-    VideoPlayerCommand, VideoPlayerHandle, VideoPlayerHandleImpl, VideoPlayerManager,
+    NativeVideoPlayers, VideoPlayerCommand, VideoPlayerHandle, VideoPlayerHandleImpl,
 };
 use jni::objects::{JClass, JThrowable, JValue};
 use jni::signature::MethodSignature;
@@ -352,7 +352,7 @@ impl VideoStreamDecoderHandle for AndroidStreamDecoderHandle {
     }
 }
 
-impl VideoPlayerManager for Platform {
+impl NativeVideoPlayers for Platform {
     fn bind_player(&self, component_id: &str) -> Result<Box<dyn VideoPlayerHandle>, Error> {
         let failure_context = format!("hasComponent for component {}", component_id);
         let exists = with_env_and_class(&failure_context, |env, component_router_class| {
@@ -447,7 +447,7 @@ fn map_command_to_android(command: VideoPlayerCommand) -> (String, String) {
     }
 }
 
-impl VideoStreamDecoderManager for Platform {
+impl NativeStreamDecoders for Platform {
     fn create_stream_decoder(
         &self,
         component_id: &str,

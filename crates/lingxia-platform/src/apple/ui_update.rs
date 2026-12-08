@@ -1,6 +1,6 @@
 use super::app::Platform;
 use super::ffi;
-use crate::traits::ui::{Appearance, LaunchFace, LaunchHandoff, UIUpdate};
+use crate::traits::ui::{Appearance, LaunchHandoff, NativeChrome, NativeLaunchFace};
 use lingxia_error::Error;
 
 impl Appearance for Platform {
@@ -30,7 +30,7 @@ impl Appearance for Platform {
     fn clear_lxapp_appearance(&self, _appid: &str) {}
 }
 
-impl LaunchFace for Platform {
+impl NativeLaunchFace for Platform {
     fn lift_launch_face(&self, handoff: LaunchHandoff) {
         match handoff {
             LaunchHandoff::Reveal => ffi::on_home_first_ready(),
@@ -42,7 +42,7 @@ impl LaunchFace for Platform {
     }
 }
 
-impl UIUpdate for Platform {
+impl NativeChrome for Platform {
     async fn measure_page_chrome_capsule(&self, appid: String) -> Result<Option<String>, Error> {
         // One path for iOS and macOS: on macOS the SDK answers "null" unless a
         // host (the Runner's simulated phone chrome) registered a capsule

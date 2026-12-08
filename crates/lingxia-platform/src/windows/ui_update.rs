@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::Platform;
-use crate::traits::ui::{Appearance, LaunchFace, LaunchHandoff, UIUpdate};
+use crate::traits::ui::{Appearance, LaunchHandoff, NativeChrome, NativeLaunchFace};
 use lingxia_error::Error;
 
 type WindowsUiUpdateHandler = Arc<dyn Fn(String) + Send + Sync>;
@@ -154,7 +154,7 @@ impl Appearance for Platform {
     }
 }
 
-impl LaunchFace for Platform {
+impl NativeLaunchFace for Platform {
     // Windows draws no campaign layer: a campaign handoff reveals the window.
     fn lift_launch_face(&self, _handoff: LaunchHandoff) {
         let handler = WINDOWS_HOME_FIRST_READY_HANDLER
@@ -167,7 +167,7 @@ impl LaunchFace for Platform {
     }
 }
 
-impl UIUpdate for Platform {
+impl NativeChrome for Platform {
     fn update_navbar_ui(&self, appid: String) -> Result<(), Error> {
         invoke_windows_ui_update_handler(appid);
         Ok(())

@@ -1,10 +1,9 @@
 use super::context::VideoContextSharedState;
 use crate::i18n::{js_error, js_internal_error, js_resource_not_found_error};
 use lingxia_media::playback::{FrameSink, get_stream_provider};
-use lingxia_platform::traits::stream_decoder::{
-    VideoStreamDecoderHandle, VideoStreamDecoderManager,
-};
-use lingxia_platform::traits::video_player::{VideoPlayerCommand, VideoPlayerManager};
+use lingxia_platform::traits::prelude::*;
+use lingxia_platform::traits::stream_decoder::VideoStreamDecoderHandle;
+use lingxia_platform::traits::video_player::VideoPlayerCommand;
 use log::{info, warn};
 use rong::RongJSError;
 use std::sync::Arc;

@@ -1,8 +1,7 @@
 //! Display and screen orientation APIs.
 
 use crate::i18n::{js_error, js_invalid_parameter_error};
-use lingxia_platform::traits::device::Device;
-use lingxia_platform::traits::ui::UIUpdate;
+use lingxia_platform::traits::prelude::*;
 use lxapp::{
     LxApp, OrientationConfig, publish_app_event, register_app_handler, unregister_app_handler_token,
 };

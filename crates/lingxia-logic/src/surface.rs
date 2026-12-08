@@ -6,7 +6,6 @@ use futures::{
     StreamExt,
     channel::{mpsc, oneshot},
 };
-use lingxia_platform::traits::app_runtime::AppRuntime;
 use lingxia_platform::traits::links::{Links, OpenUrlRequest, OpenUrlTarget, Opened};
 use lingxia_platform::traits::ui::WindowChrome;
 use lingxia_platform::traits::ui::{SurfaceKind, SurfacePosition};

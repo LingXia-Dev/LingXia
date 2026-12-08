@@ -17,9 +17,8 @@ use lingxia_browser_shell::{
     resolve_input,
 };
 use lingxia_error::Error;
-use lingxia_platform::traits::app_runtime::{
-    AppRuntime, LxAppOpenMode, OpenUrlRequest, OpenUrlTarget,
-};
+use lingxia_platform::traits::app_runtime::{LxAppOpenMode, OpenUrlRequest, OpenUrlTarget};
+use lingxia_platform::traits::prelude::*;
 use lingxia_platform::traits::ui::{ManagedSurfaceCompletion, ManagedSurfaceFuture};
 use lingxia_shell::{
     MAX_HEADER_SIDEBAR_ACTIONS, ResolvedShellSidebarAction, ShellPin, ShellPinTarget,

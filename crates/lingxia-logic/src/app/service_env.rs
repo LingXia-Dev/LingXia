@@ -1,7 +1,7 @@
 use crate::authorization::{self, LogicRoute};
 use crate::i18n::{js_internal_error, js_invalid_parameter_error, js_service_unavailable_error};
 use lingxia_host_config::{AppEnv, ServiceEnvSnapshot, ServiceEnvSwitch};
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use rong::{IntoJSObject, JSContext, JSObject, JSResult};
 
 /// The service environment the app runs against now and after its next launch.

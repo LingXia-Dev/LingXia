@@ -7,7 +7,7 @@ use crate::tabs::{
     browser_tab_exists, browser_tab_info, ensure_browser_lxapp, normalize_optional_string,
     normalize_runtime_tab_id,
 };
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_transfer as transfer;
 use lingxia_transfer::network::BrowserNetwork;
 use lingxia_webview::DownloadRequest;

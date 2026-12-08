@@ -4,11 +4,10 @@ use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
 use lingxia_error::Error;
 use lingxia_media::playback::StreamSession;
 use lingxia_platform::Platform;
-use lingxia_platform::traits::stream_decoder::VideoStreamDecoderHandle;
 use lingxia_platform::subscription::TaskGuard;
-use lingxia_platform::traits::video_player::{
-    VideoPlayerEvents, VideoPlayerHandle, VideoPlayerManager,
-};
+use lingxia_platform::traits::prelude::*;
+use lingxia_platform::traits::stream_decoder::VideoStreamDecoderHandle;
+use lingxia_platform::traits::video_player::{VideoPlayerEvents, VideoPlayerHandle};
 use lxapp::LxApp;
 use rong::{JSContext, JSResult, js_class};
 use serde_json::Value;

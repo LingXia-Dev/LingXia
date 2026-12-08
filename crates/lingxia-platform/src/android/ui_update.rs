@@ -1,6 +1,6 @@
 use super::app::Platform;
 use crate::error::{chrome_callback_error, is_presenter_unavailable, presenter_unavailable};
-use crate::traits::ui::{Appearance, LaunchFace, LaunchHandoff, UIUpdate};
+use crate::traits::ui::{Appearance, LaunchHandoff, NativeChrome, NativeLaunchFace};
 use jni::objects::{JClass, JValue};
 use jni::sys::jlong;
 use jni::{jni_sig, jni_str};
@@ -69,7 +69,7 @@ impl Appearance for Platform {
     fn clear_lxapp_appearance(&self, _appid: &str) {}
 }
 
-impl LaunchFace for Platform {
+impl NativeLaunchFace for Platform {
     fn lift_launch_face(&self, handoff: LaunchHandoff) {
         let Ok(lxapp_class) = super::get_cached_class(super::CachedClass::LxApp) else {
             return;
@@ -98,7 +98,7 @@ impl LaunchFace for Platform {
     }
 }
 
-impl UIUpdate for Platform {
+impl NativeChrome for Platform {
     async fn measure_page_chrome_capsule(&self, appid: String) -> Result<Option<String>, Error> {
         let payload = crate::rt::native_call_with(
             |callback_id| {

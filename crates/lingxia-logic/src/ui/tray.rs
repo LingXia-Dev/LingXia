@@ -1,6 +1,7 @@
 use crate::authorization::{self, LogicRoute};
 use crate::i18n::{js_error, js_invalid_parameter_error};
-use lingxia_platform::traits::app_runtime::{AppRuntime, TrayMenuItem};
+use lingxia_platform::traits::app_runtime::TrayMenuItem;
+use lingxia_platform::traits::prelude::*;
 use lxapp::{app_handler_unsub, register_app_handler, unregister_app_handler};
 use rong::{FromJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, function::Optional};
 use std::collections::HashMap;
@@ -58,14 +59,15 @@ fn update(ctx: JSContext, patch: JSTrayPatch) -> JSResult<()> {
         })?),
     };
     require_tray(&ctx)?;
+    let desktop = lxapp.platform.require_desktop("tray").map_err(js_error)?;
     if let Some(icon) = patch.icon {
-        lxapp.platform.set_tray_icon(&icon).map_err(js_error)?;
+        desktop.set_tray_icon(&icon).map_err(js_error)?;
     }
     if let Some(title) = title {
-        lxapp.platform.set_tray_title(&title).map_err(js_error)?;
+        desktop.set_tray_title(&title).map_err(js_error)?;
     }
     if let Some(visible) = patch.visible {
-        lxapp.platform.set_tray_visible(visible).map_err(js_error)?;
+        desktop.set_tray_visible(visible).map_err(js_error)?;
     }
     Ok(())
 }
@@ -85,8 +87,10 @@ fn on_click(ctx: JSContext, handler: JSFunc, options: Optional<JSValue>) -> JSRe
         move || {
             let handler = crate::callback::reported(&ctx, "lx.host.tray.onClick", handler)?;
             let token = register_app_handler(&ctx, "lx.host.tray.click", handler)?;
-            if CLICK_HANDLERS.fetch_add(1, Ordering::SeqCst) == 0 {
-                let _ = lxapp.platform.set_tray_click_intercept(true);
+            if CLICK_HANDLERS.fetch_add(1, Ordering::SeqCst) == 0
+                && let Some(desktop) = lxapp.platform.desktop()
+            {
+                let _ = desktop.set_tray_click_intercept(true);
             }
             let off = app_handler_unsub(&ctx, "lx.host.tray.click", token);
             let runtime = lxapp.platform.clone();
@@ -98,8 +102,10 @@ fn on_click(ctx: JSContext, handler: JSFunc, options: Optional<JSValue>) -> JSRe
                     return;
                 }
                 off.unsubscribe();
-                if CLICK_HANDLERS.fetch_sub(1, Ordering::SeqCst) == 1 {
-                    let _ = runtime.set_tray_click_intercept(false);
+                if CLICK_HANDLERS.fetch_sub(1, Ordering::SeqCst) == 1
+                    && let Some(desktop) = runtime.desktop()
+                {
+                    let _ = desktop.set_tray_click_intercept(false);
                 }
             })
         },
@@ -175,7 +181,11 @@ fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
         counts.insert(appid, items.len());
     }
 
-    lxapp.platform.set_tray_menu(&specs).map_err(js_error)
+    lxapp
+        .platform
+        .require_desktop("tray")
+        .and_then(|desktop| desktop.set_tray_menu(&specs))
+        .map_err(js_error)
 }
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {

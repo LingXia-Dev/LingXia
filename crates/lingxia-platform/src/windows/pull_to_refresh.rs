@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use crate::traits::gesture::PullRefreshIndicator;
-use crate::traits::pull_to_refresh::PullToRefresh;
+use crate::traits::pull_to_refresh::NativePullRefresh;
 
 use super::Platform;
 use lingxia_error::Error;
@@ -79,7 +79,7 @@ fn invoke_windows_pull_to_refresh_handler(webtag: &str, refreshing: bool) -> boo
     handler.is_some_and(|handler| handler(webtag, refreshing))
 }
 
-impl PullToRefresh for Platform {
+impl NativePullRefresh for Platform {
     fn start_pull_down_refresh(&self, _app_id: &str, webtag: &str) -> Result<(), Error> {
         if invoke_windows_pull_to_refresh_handler(webtag, true) {
             Ok(())

@@ -1,5 +1,7 @@
 use super::app::Platform;
-use crate::traits::screenshot::{AppScreenshot, WindowInfo};
+#[cfg(target_os = "macos")]
+use crate::traits::screenshot::NativeWindowRaise;
+use crate::traits::screenshot::{NativeScreenshot, WindowInfo};
 use async_trait::async_trait;
 
 use lingxia_error::Error;
@@ -13,7 +15,7 @@ use tokio::sync::oneshot;
 use tokio::time::timeout;
 
 #[async_trait]
-impl AppScreenshot for Platform {
+impl NativeScreenshot for Platform {
     async fn resolve_app_window(&self, window_id: Option<&str>) -> Result<WindowInfo, Error> {
         crate::traits::screenshot::pick_app_window(self.list_app_windows().await?, window_id)
     }
@@ -31,44 +33,6 @@ impl AppScreenshot for Platform {
         {
             Err(Error::not_supported(
                 "list_app_windows is not implemented on this Apple target".to_string(),
-            ))
-        }
-    }
-
-    async fn bring_app_window_to_front(
-        &self,
-        window_id: Option<&str>,
-        focus: bool,
-    ) -> Result<WindowInfo, Error> {
-        #[cfg(target_os = "macos")]
-        {
-            let window = self.resolve_app_window(window_id).await?;
-            bring_to_front_macos(&window.id, focus, false).await?;
-            list_app_windows_macos()
-                .await?
-                .into_iter()
-                .find(|listed| listed.id == window.id)
-                .ok_or_else(|| Error::internal(format!("window {} closed", window.id)))
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = (window_id, focus);
-            Err(Error::not_supported(
-                "raising an app window is macOS-only on Apple platforms".to_string(),
-            ))
-        }
-    }
-
-    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
-        #[cfg(target_os = "macos")]
-        {
-            let window = self.resolve_app_window(None).await?;
-            bring_to_front_macos(&window.id, false, true).await
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            Err(Error::not_supported(
-                "raising an app window is macOS-only on Apple platforms".to_string(),
             ))
         }
     }
@@ -609,5 +573,28 @@ async fn take_app_screenshot_macos(window_id: Option<&str>) -> Result<Vec<u8>, E
             "app screenshot request was canceled".to_string(),
         )),
         Err(_) => Err(Error::internal("app screenshot timed out".to_string())),
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[async_trait]
+impl NativeWindowRaise for Platform {
+    async fn bring_app_window_to_front(
+        &self,
+        window_id: Option<&str>,
+        focus: bool,
+    ) -> Result<WindowInfo, Error> {
+        let window = self.resolve_app_window(window_id).await?;
+        bring_to_front_macos(&window.id, focus, false).await?;
+        list_app_windows_macos()
+            .await?
+            .into_iter()
+            .find(|listed| listed.id == window.id)
+            .ok_or_else(|| Error::internal(format!("window {} closed", window.id)))
+    }
+
+    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
+        let window = self.resolve_app_window(None).await?;
+        bring_to_front_macos(&window.id, false, true).await
     }
 }

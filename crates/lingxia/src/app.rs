@@ -72,7 +72,7 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Once, OnceLock};
 
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 
 pub use lingxia_host_config::{AppEnv, ServiceEnvSnapshot as ServiceEnvState};
 pub use lxapp::page_chrome::{AppearancePreference, ResolvedAppearance};
@@ -404,10 +404,11 @@ pub fn state_file_for(app: &crate::LxApp, name: &str) -> crate::Result<PathBuf> 
 /// and a tap resolves through [`crate::navigation`], so a native host can send
 /// the user to a native screen without inventing a product URL for it.
 pub mod notification {
+    use lingxia_platform::traits::app_runtime::LocalNotificationShow;
     pub use lingxia_platform::traits::app_runtime::LocalNotificationStatus;
-    use lingxia_platform::traits::app_runtime::{AppRuntime, LocalNotificationShow};
     pub use lingxia_platform::traits::permissions::PermissionState;
     use lingxia_platform::traits::permissions::Permissions;
+    use lingxia_platform::traits::prelude::*;
     use lingxia_service::navigation::{self, NavigationTarget, intent};
 
     /// One notification to post or replace.
@@ -542,15 +543,17 @@ pub mod notification {
 
 /// Product-drawn desktop banner (top-right). Not an OS notification.
 pub mod banner {
-    use lingxia_platform::traits::app_runtime::AppRuntime;
     pub use lingxia_platform::traits::app_runtime::{
         DesktopBannerAction, DesktopBannerActionStyle, DesktopBannerBackground,
         DesktopBannerOutcome, DesktopBannerShow,
     };
+    use lingxia_platform::traits::prelude::*;
 
     /// Present a banner and wait until it is answered, dismissed, timed out, or replaced.
     pub async fn show(request: DesktopBannerShow) -> crate::Result<DesktopBannerOutcome> {
-        let pending = crate::runtime::platform()?
+        let platform = crate::runtime::platform()?;
+        let pending = platform
+            .require_desktop("banner")?
             .show_banner(&request, None)
             .await?;
         pending.outcome().await
@@ -558,7 +561,9 @@ pub mod banner {
 
     /// Dismiss a visible or queued banner. Unknown ids are fine.
     pub fn dismiss(id: &str) -> crate::Result<()> {
-        crate::runtime::platform()?.dismiss_banner(id)
+        crate::runtime::platform()?
+            .require_desktop("banner")?
+            .dismiss_banner(id)
     }
 }
 
@@ -568,7 +573,9 @@ pub mod banner {
 /// does not need to call it.
 #[doc(hidden)]
 pub fn set_control_session_indicator(active: bool) -> crate::Result<()> {
-    crate::runtime::platform()?.set_control_session_indicator(active)
+    crate::runtime::platform()?
+        .require_desktop("control session indicator")?
+        .set_control_session_indicator(active)
 }
 
 /// What the indicator's Stop button does. Installed by the control runtime.

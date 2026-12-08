@@ -4,18 +4,6 @@ use std::path::PathBuf;
 
 use crate::AssetFileEntry;
 
-use super::PlatformFuture;
-use super::clipboard::Clipboard;
-use super::device::{Device, DeviceHardware};
-use super::file::Files;
-use super::location::Location;
-use super::media_interaction::MediaPicker;
-use super::media_runtime::MediaTools;
-use super::connectivity::Connectivity;
-use super::secure_store::SecureStore;
-use super::share::Share;
-use super::ui::{Appearance, LaunchFace, SurfacePresenter, UIUpdate};
-use super::update::UpdateService;
 use lingxia_error::Error;
 
 /// The envelope an activation token travels in when the OS gives us one
@@ -70,7 +58,7 @@ pub enum LxAppRegionMoves {
     Unsupported,
     /// The skin follows the layout plan, so the caller moves the surface graph.
     FromPlan,
-    /// The shell runs its own move through `AppRuntime::move_lxapp_region`.
+    /// The shell runs its own move through `Presenter::move_lxapp_region`.
     Shell,
 }
 
@@ -194,7 +182,7 @@ impl DesktopBannerOutcome {
 
 /// A banner already queued or on screen, waiting for its outcome.
 ///
-/// Returned by [`AppRuntime::show_banner`]: once it exists, a later
+/// Returned by [`super::host::DesktopChrome::show_banner`]: once it exists, a later
 /// `dismiss_banner` for the same id finds the banner.
 #[derive(Debug)]
 pub struct DesktopBannerPending {
@@ -316,7 +304,7 @@ pub struct ShowLxApp {
     pub appid: String,
     /// Listing name, for shells that title a window with it.
     pub title: String,
-    /// The page instance's full webview tag (see [`AppRuntime::navigate`]).
+    /// The page instance's full webview tag (see [`super::host::Presenter::navigate`]).
     pub webtag: String,
     pub session_id: u64,
     pub open_mode: LxAppOpenMode,
@@ -371,30 +359,10 @@ impl TrayMenuItem {
     }
 }
 
-pub trait AppRuntime:
-    Send
-    + Sync
-    + Appearance
-    + crate::traits::capabilities::HostCapabilities
-    + crate::traits::permissions::Permissions
-    + LaunchFace
-    + MediaPicker
-    + MediaTools
-    + Connectivity
-    + super::links::Links
-    + SurfacePresenter
-    + Clipboard
-    + Device
-    + DeviceHardware
-    + SecureStore
-    + Share
-    + Files
-    + Location
-    + UIUpdate
-    + UpdateService
-    + super::update::StoreUpdate
-    + 'static
-{
+/// What each platform implements for [`super::host::HostEnv`], [`super::host::Presenter`]
+/// and [`super::host::Notifications`].
+#[doc(hidden)]
+pub trait NativeHost: Send + Sync + 'static {
     /// Reads an asset file as a streaming reader.
     fn read_asset<'a>(&'a self, path: &str) -> Result<Box<dyn Read + 'a>, Error>;
 
@@ -443,43 +411,9 @@ pub trait AppRuntime:
     /// Exits the host app.
     fn exit(&self) -> Result<(), Error>;
 
-    // Tray / badge / shell chrome. A platform without the chrome returns
-    // not-supported; callers gate on `lx.supports` or decide what absence means.
-
-    /// Set the tray (menu-bar / system-tray) badge. `Ok(false)` means a tray
-    /// exists but has no visible status item to paint on.
-    fn set_tray_badge(&self, text: &str) -> Result<bool, Error>;
-
-    /// Set the tray icon (a resource path).
-    fn set_tray_icon(&self, icon: &str) -> Result<(), Error>;
-
-    /// Replace the resolved shell sidebar action render list. Desktop skins only
-    /// render presentation metadata and report stable ids.
-    fn set_shell_sidebar_actions(
-        &self,
-        items: &[lingxia_shell::ResolvedShellSidebarAction],
-    ) -> Result<(), Error>;
-
-    /// Replace the ordered mixed user Pin list. Platform skins resolve visual
-    /// metadata only; target identity and the eight-item limit are shell-owned.
-    fn set_shell_pins(&self, items: &[lingxia_shell::ShellPin]) -> Result<(), Error>;
-
-    /// Show or hide the shell's "an AI assistant is in control" indicator.
-    /// Its Stop button calls [`crate::request_control_session_stop`].
-    fn set_control_session_indicator(&self, active: bool) -> Result<(), Error>;
-
-    /// Set the tray title (text beside the icon, macOS).
-    fn set_tray_title(&self, text: &str) -> Result<(), Error>;
-
     /// Set the app-icon badge: dock (macOS) / taskbar (Windows) / launcher icon
     /// (iOS, HarmonyOS). `Ok(false)` means there was nothing to paint on.
     fn set_app_badge(&self, text: &str) -> Result<bool, Error>;
-
-    /// Whether the app is registered to launch at system startup.
-    fn autostart_is_enabled(&self) -> Result<bool, Error>;
-
-    /// Register or unregister the app as a per-user startup item.
-    fn autostart_set_enabled(&self, enabled: bool) -> Result<(), Error>;
 
     /// Upsert a local notification: anything pending or delivered under `id`
     /// is replaced first, on every path. `deliver_at_ms` is epoch
@@ -496,30 +430,6 @@ pub trait AppRuntime:
     fn cancel_notification(&self, id: &str) -> impl Future<Output = Result<(), Error>> + Send;
 
     fn cancel_all_notifications(&self) -> impl Future<Output = Result<(), Error>> + Send;
-
-    /// Queue a desktop banner. Resolves once it is visible or queued, so a
-    /// `dismiss_banner` issued afterwards finds it; the handle then awaits its
-    /// outcome. A guest lxapp's banner names its `source` instead of the
-    /// product. Desktop only.
-    fn show_banner(
-        &self,
-        request: &DesktopBannerShow,
-        source: Option<&DesktopBannerSource>,
-    ) -> impl Future<Output = Result<DesktopBannerPending, Error>> + Send;
-
-    /// Dismiss a visible or queued banner. Unknown ids are fine.
-    fn dismiss_banner(&self, id: &str) -> Result<(), Error>;
-
-    /// Replace the tray dropdown menu. Item clicks are delivered back to JS by
-    /// index.
-    fn set_tray_menu(&self, items: &[TrayMenuItem]) -> Result<(), Error>;
-
-    /// Show or hide the tray status item itself.
-    fn set_tray_visible(&self, visible: bool) -> Result<(), Error>;
-
-    /// When intercepting, a left-click on the tray is delivered only to JS
-    /// (`lx.host.tray.onClick`) and does not run the tray's configured surface action.
-    fn set_tray_click_intercept(&self, intercept: bool) -> Result<(), Error>;
 
     /// Present another page of the given lxapp, with an animation.
     /// `webtag` is the destination page instance's full webview tag and the

@@ -1,8 +1,9 @@
 use dashmap::DashMap;
 use http::Uri as HttpUri;
 use lingxia_platform::Platform;
-use lingxia_platform::traits::app_runtime::{AppRuntime, ShowLxApp};
-use lingxia_platform::traits::ui::{Appearance, UIUpdate};
+use lingxia_platform::traits::app_runtime::ShowLxApp;
+use lingxia_platform::traits::prelude::*;
+use lingxia_platform::traits::ui::Appearance;
 #[cfg(feature = "js-appservice")]
 use rong::{JSContext, JSResult, Source, error::HostError};
 use serde::Serialize;
@@ -1707,16 +1708,14 @@ impl LxApp {
         let revision = self.next_page_chrome_revision();
         // Before an activity mounts there is nothing to update; it reads the state then.
         match self.platform.update_navbar_ui(self.appid.clone()) {
-            Ok(()) => {}
-            Err(err) if lingxia_platform::error::is_presenter_unavailable(&err) => {}
+            Ok(_) => {}
             Err(err) => {
                 warn!("Failed to update host NavigationBar UI: {}", err)
                     .with_appid(self.appid.clone());
             }
         }
         match self.platform.update_tabbar_ui(self.appid.clone()) {
-            Ok(()) => {}
-            Err(err) if lingxia_platform::error::is_presenter_unavailable(&err) => {}
+            Ok(_) => {}
             Err(err) => {
                 warn!("Failed to update host TabBar UI: {}", err).with_appid(self.appid.clone());
             }

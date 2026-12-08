@@ -1,4 +1,4 @@
-use crate::traits::pull_to_refresh::PullToRefresh;
+use crate::traits::pull_to_refresh::NativePullRefresh;
 use jni::jni_sig;
 use jni::objects::{JClass, JValue};
 use jni::strings::JNIString;
@@ -6,7 +6,7 @@ use jni::strings::JNIString;
 use super::Platform;
 use lingxia_error::Error;
 
-impl PullToRefresh for Platform {
+impl NativePullRefresh for Platform {
     fn start_pull_down_refresh(&self, app_id: &str, webtag: &str) -> Result<(), Error> {
         call_pull_to_refresh("startPullDownRefresh", app_id, webtag)
     }

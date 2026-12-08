@@ -1,5 +1,5 @@
 use crate::i18n::{js_error, js_error_from_business_code_with_detail};
-use lingxia_platform::traits::pull_to_refresh::PullToRefresh;
+use lingxia_platform::traits::prelude::*;
 use lxapp::{LxApp, PageInstance};
 use rong::JSResult;
 

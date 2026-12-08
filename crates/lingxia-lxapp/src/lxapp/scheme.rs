@@ -1,6 +1,6 @@
 use super::uri as lx_uri;
 use http::{Request, Response, StatusCode, Uri};
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_webview::{WebResourceBody, WebResourceResponse};
 use std::fs;
 use std::io::Read;

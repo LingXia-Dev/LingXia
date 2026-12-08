@@ -9,7 +9,7 @@
 use crate::bookmarks_html::{ImportedBookmark, export_netscape_html, parse_netscape_html};
 use crate::host::{HostCancel, await_or_cancel};
 use crate::url_match::normalize_url;
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_service::file::{FileDialogFilter, PickFiles};
 use lxapp::LxApp;
 use serde::{Deserialize, Serialize};

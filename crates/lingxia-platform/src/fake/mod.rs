@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::traits::app_runtime::{
-    AnimationType, AppRuntime, DesktopBannerPending, DesktopBannerShow, DesktopBannerSource,
-    LocalNotificationShow, LocalNotificationStatus, LxAppOpenMode, LxAppRegionMoves,
+    AnimationType, DesktopBannerPending, DesktopBannerShow, DesktopBannerSource,
+    LocalNotificationShow, LocalNotificationStatus, LxAppOpenMode, LxAppRegionMoves, NativeHost,
     OpenUrlRequest, OpenUrlTarget, ShowLxApp,
 };
 use crate::traits::audio::{AudioDeviceCapabilities, NativeAudio};
@@ -23,13 +23,13 @@ use crate::traits::capabilities::{
 use crate::traits::clipboard::{
     Clipboard, ClipboardContents, ClipboardKind, ClipboardRead, ClipboardWrite,
 };
-use crate::traits::device::{Device, DeviceHardware};
+use crate::traits::device::{NativeDevice, NativeHardware};
 use crate::traits::file::{Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath};
 use crate::traits::gesture::{
-    AppGesture, AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureInput,
-    GestureTarget, HostCapability, PullRefreshIndicator, WindowFrame,
+    AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureInput,
+    GestureTarget, HostCapability, NativeGesture, PullRefreshIndicator, WindowFrame,
 };
-use crate::traits::keyboard::{AppKeyboard, AppKeyboardRequest, AppKeyboardResult};
+use crate::traits::keyboard::{AppKeyboardRequest, AppKeyboardResult, NativeKeyboard};
 use crate::traits::location::{Location, LocationRequest, Position};
 use crate::traits::media_interaction::{
     MediaKind, MediaPicker, PickMediaRequest, PreviewMediaRequest, SaveMediaRequest,
@@ -39,20 +39,19 @@ use crate::traits::media_runtime::{
     CompressImageRequest, CompressVideoRequest, ExtractVideoThumbnailRequest, ImageInfo,
     MediaTools, VideoInfo, VideoThumbnail,
 };
-use crate::traits::mouse::{AppMouse, AppMouseRequest, AppMouseResult};
+use crate::traits::mouse::{AppMouseRequest, AppMouseResult, NativeMouse};
 use crate::traits::network::NativeNetwork;
-use crate::traits::pull_to_refresh::PullToRefresh;
-use crate::traits::screenshot::{AppScreenshot, WindowInfo};
+use crate::traits::pull_to_refresh::NativePullRefresh;
+use crate::traits::screenshot::{NativeScreenshot, WindowInfo};
 use crate::traits::secure_store::SecureStore;
 use crate::traits::share::{Share, ShareOutcome, ShareRequest};
-use crate::traits::stream_decoder::{VideoStreamDecoderHandle, VideoStreamDecoderManager};
+use crate::traits::stream_decoder::{NativeStreamDecoders, VideoStreamDecoderHandle};
 use crate::traits::ui::{
-    Appearance, LaunchFace, LaunchHandoff, ManagedSurfaceFuture,
-    ManagedSurfaceProviderDestroyRequest, ManagedSurfaceProviderRequest, SurfacePresenter,
-    SurfaceRequest, UIUpdate,
+    Appearance, LaunchHandoff, ManagedSurfaceFuture, ManagedSurfaceProviderDestroyRequest,
+    ManagedSurfaceProviderRequest, NativeChrome, NativeLaunchFace, NativeSurfaces, SurfaceRequest,
 };
-use crate::traits::update::UpdateService;
-use crate::traits::video_player::{VideoPlayerCommand, VideoPlayerHandle, VideoPlayerManager};
+use crate::traits::update::NativeUpdate;
+use crate::traits::video_player::{NativeVideoPlayers, VideoPlayerCommand, VideoPlayerHandle};
 use crate::traits::wifi::{NativeWifi, WifiConnectRequest, WifiGetConnectedRequest};
 use crate::{AssetFileEntry, DeviceInfo, ScreenInfo};
 use async_trait::async_trait;
@@ -388,7 +387,7 @@ impl HostCapabilities for FakePlatform {
     }
 }
 
-impl Device for FakePlatform {
+impl NativeDevice for FakePlatform {
     fn device_info(&self) -> DeviceInfo {
         DeviceInfo {
             brand: "fake".to_string(),
@@ -406,17 +405,9 @@ impl Device for FakePlatform {
             scale: 3.0,
         }
     }
-
-    fn vibrate(&self, _long: bool) -> Result<(), Error> {
-        self.other("vibrate")
-    }
-
-    fn make_phone_call(&self, _phone_number: &str) -> Result<(), Error> {
-        self.other("make_phone_call")
-    }
 }
 
-impl DeviceHardware for FakePlatform {
+impl NativeHardware for FakePlatform {
     fn get_memory_info(&self) -> Result<u64, Error> {
         self.other("get_memory_info")?;
         Ok(8 << 30)
@@ -470,7 +461,7 @@ impl NativeNetwork for FakePlatform {
     }
 }
 
-impl SurfacePresenter for FakePlatform {
+impl NativeSurfaces for FakePlatform {
     fn present_layout(
         &self,
         window_id: &str,
@@ -544,17 +535,13 @@ impl crate::traits::update::StoreUpdate for FakePlatform {
     }
 }
 
-impl UpdateService for FakePlatform {
+impl NativeUpdate for FakePlatform {
     fn self_update_supported(&self) -> bool {
         false
     }
 
     fn installed_from_store(&self) -> bool {
         false
-    }
-
-    fn install_update(&self, _package_path: &Path, _info_json: &str) -> Result<(), Error> {
-        self.other("install_update")
     }
 }
 
@@ -607,7 +594,7 @@ impl NativeAudio for FakePlatform {
 }
 
 #[async_trait]
-impl AppScreenshot for FakePlatform {
+impl NativeScreenshot for FakePlatform {
     async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, Error> {
         self.other("list_app_windows")?;
         Ok(vec![WindowInfo {
@@ -628,31 +615,17 @@ impl AppScreenshot for FakePlatform {
     async fn take_app_screenshot(&self, _window_id: Option<&str>) -> Result<Vec<u8>, Error> {
         self.unanswered("take_app_screenshot")
     }
-
-    async fn bring_app_window_to_front(
-        &self,
-        window_id: Option<&str>,
-        _focus: bool,
-    ) -> Result<WindowInfo, Error> {
-        self.other("bring_app_window_to_front")?;
-        self.resolve_app_window(window_id).await
-    }
-
-    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
-        self.other("raise_app_window_if_hidden")?;
-        Ok(None)
-    }
 }
 
 #[async_trait]
-impl AppMouse for FakePlatform {
+impl NativeMouse for FakePlatform {
     async fn perform_app_mouse(&self, _request: AppMouseRequest) -> Result<AppMouseResult, Error> {
         self.unanswered("perform_app_mouse")
     }
 }
 
 #[async_trait]
-impl AppKeyboard for FakePlatform {
+impl NativeKeyboard for FakePlatform {
     async fn perform_app_keyboard(
         &self,
         _request: AppKeyboardRequest,
@@ -662,7 +635,7 @@ impl AppKeyboard for FakePlatform {
 }
 
 #[async_trait]
-impl AppGesture for FakePlatform {
+impl NativeGesture for FakePlatform {
     fn gesture_inputs(&self) -> Vec<GestureInput> {
         Vec::new()
     }
@@ -943,13 +916,13 @@ impl Appearance for FakePlatform {
     }
 }
 
-impl LaunchFace for FakePlatform {
+impl NativeLaunchFace for FakePlatform {
     fn lift_launch_face(&self, handoff: LaunchHandoff) {
         let _ = self.record(Call::LiftLaunchFace(handoff));
     }
 }
 
-impl UIUpdate for FakePlatform {
+impl NativeChrome for FakePlatform {
     fn update_navbar_ui(&self, appid: String) -> Result<(), Error> {
         self.record(Call::UpdateNavbar { app: appid })
     }
@@ -999,7 +972,7 @@ impl UIUpdate for FakePlatform {
     }
 }
 
-impl PullToRefresh for FakePlatform {
+impl NativePullRefresh for FakePlatform {
     fn start_pull_down_refresh(&self, _app_id: &str, _webtag: &str) -> Result<(), Error> {
         self.other("start_pull_down_refresh")
     }
@@ -1023,7 +996,7 @@ impl VideoPlayerHandle for FakePlayer {
     }
 }
 
-impl VideoPlayerManager for FakePlatform {
+impl NativeVideoPlayers for FakePlatform {
     fn bind_player(&self, component_id: &str) -> Result<Box<dyn VideoPlayerHandle>, Error> {
         self.other("bind_player")?;
         Ok(Box::new(FakePlayer {
@@ -1037,7 +1010,7 @@ impl VideoPlayerManager for FakePlatform {
     }
 }
 
-impl VideoStreamDecoderManager for FakePlatform {
+impl NativeStreamDecoders for FakePlatform {
     fn create_stream_decoder(
         &self,
         _component_id: &str,
@@ -1046,7 +1019,7 @@ impl VideoStreamDecoderManager for FakePlatform {
     }
 }
 
-impl AppRuntime for FakePlatform {
+impl NativeHost for FakePlatform {
     fn read_asset<'a>(&'a self, path: &str) -> Result<Box<dyn Read + 'a>, Error> {
         match self.state().assets.get(path) {
             Some(bytes) => Ok(Box::new(Cursor::new(bytes.clone()))),
@@ -1142,61 +1115,9 @@ impl AppRuntime for FakePlatform {
         false
     }
 
-    fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
-        self.gated("set_tray_badge", self.caps.badge.tray)?;
-        Ok(true)
-    }
-
-    fn set_tray_icon(&self, _icon: &str) -> Result<(), Error> {
-        self.gated("set_tray_icon", self.desktop_has(|d| d.tray))
-    }
-
-    fn set_tray_title(&self, _text: &str) -> Result<(), Error> {
-        self.gated("set_tray_title", self.desktop_has(|d| d.tray))
-    }
-
-    fn set_tray_menu(
-        &self,
-        _items: &[crate::traits::app_runtime::TrayMenuItem],
-    ) -> Result<(), Error> {
-        self.gated("set_tray_menu", self.desktop_has(|d| d.tray))
-    }
-
-    fn set_tray_visible(&self, _visible: bool) -> Result<(), Error> {
-        self.gated("set_tray_visible", self.desktop_has(|d| d.tray))
-    }
-
-    fn set_tray_click_intercept(&self, _intercept: bool) -> Result<(), Error> {
-        self.gated("set_tray_click_intercept", self.desktop_has(|d| d.tray))
-    }
-
-    fn set_shell_sidebar_actions(
-        &self,
-        _items: &[lingxia_shell::ResolvedShellSidebarAction],
-    ) -> Result<(), Error> {
-        self.other("set_shell_sidebar_actions")
-    }
-
-    fn set_shell_pins(&self, _items: &[lingxia_shell::ShellPin]) -> Result<(), Error> {
-        self.other("set_shell_pins")
-    }
-
-    fn set_control_session_indicator(&self, _active: bool) -> Result<(), Error> {
-        self.other("set_control_session_indicator")
-    }
-
     fn set_app_badge(&self, _text: &str) -> Result<bool, Error> {
         self.gated("set_app_badge", self.caps.badge.app_icon)?;
         Ok(true)
-    }
-
-    fn autostart_is_enabled(&self) -> Result<bool, Error> {
-        self.gated("autostart_is_enabled", self.desktop_has(|d| d.autostart))?;
-        Ok(false)
-    }
-
-    fn autostart_set_enabled(&self, _enabled: bool) -> Result<(), Error> {
-        self.gated("autostart_set_enabled", self.desktop_has(|d| d.autostart))
     }
 
     async fn show_notification(
@@ -1218,19 +1139,24 @@ impl AppRuntime for FakePlatform {
     async fn cancel_all_notifications(&self) -> Result<(), Error> {
         self.other("cancel_all_notifications")
     }
+}
 
-    async fn show_banner(
-        &self,
-        _request: &DesktopBannerShow,
-        _source: Option<&DesktopBannerSource>,
-    ) -> Result<DesktopBannerPending, Error> {
-        self.unanswered("show_banner")
+impl crate::traits::host::Host for FakePlatform {
+    type Desktop = FakePlatform;
+    type Handheld = FakePlatform;
+    type Installer = FakePlatform;
+
+    fn desktop(&self) -> Option<&Self::Desktop> {
+        self.capabilities().desktop.is_some().then_some(self)
     }
 
-    fn dismiss_banner(&self, _id: &str) -> Result<(), Error> {
-        self.gated("dismiss_banner", self.desktop_has(|d| d.banner))
+    fn handheld(&self) -> Option<&Self::Handheld> {
+        self.capabilities().desktop.is_none().then_some(self)
     }
 
+    fn installer(&self) -> Option<&Self::Installer> {
+        crate::traits::update::NativeUpdate::self_update_supported(self).then_some(self)
+    }
 }
 
 impl crate::traits::links::Links for FakePlatform {
@@ -1280,9 +1206,109 @@ impl Permissions for FakePlatform {
     }
 }
 
+impl crate::traits::host::DesktopChrome for FakePlatform {
+    fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
+        self.gated("set_tray_badge", self.caps.badge.tray)?;
+        Ok(true)
+    }
+
+    fn set_tray_icon(&self, _icon: &str) -> Result<(), Error> {
+        self.gated("set_tray_icon", self.desktop_has(|d| d.tray))
+    }
+
+    fn set_tray_title(&self, _text: &str) -> Result<(), Error> {
+        self.gated("set_tray_title", self.desktop_has(|d| d.tray))
+    }
+
+    fn set_tray_menu(
+        &self,
+        _items: &[crate::traits::app_runtime::TrayMenuItem],
+    ) -> Result<(), Error> {
+        self.gated("set_tray_menu", self.desktop_has(|d| d.tray))
+    }
+
+    fn set_tray_visible(&self, _visible: bool) -> Result<(), Error> {
+        self.gated("set_tray_visible", self.desktop_has(|d| d.tray))
+    }
+
+    fn set_tray_click_intercept(&self, _intercept: bool) -> Result<(), Error> {
+        self.gated("set_tray_click_intercept", self.desktop_has(|d| d.tray))
+    }
+
+    fn set_shell_sidebar_actions(
+        &self,
+        _items: &[lingxia_shell::ResolvedShellSidebarAction],
+    ) -> Result<(), Error> {
+        self.other("set_shell_sidebar_actions")
+    }
+
+    fn set_shell_pins(&self, _items: &[lingxia_shell::ShellPin]) -> Result<(), Error> {
+        self.other("set_shell_pins")
+    }
+
+    fn set_control_session_indicator(&self, _active: bool) -> Result<(), Error> {
+        self.other("set_control_session_indicator")
+    }
+
+    fn autostart_is_enabled(&self) -> Result<bool, Error> {
+        self.gated("autostart_is_enabled", self.desktop_has(|d| d.autostart))?;
+        Ok(false)
+    }
+
+    fn autostart_set_enabled(&self, _enabled: bool) -> Result<(), Error> {
+        self.gated("autostart_set_enabled", self.desktop_has(|d| d.autostart))
+    }
+
+    async fn show_banner(
+        &self,
+        _request: &DesktopBannerShow,
+        _source: Option<&DesktopBannerSource>,
+    ) -> Result<DesktopBannerPending, Error> {
+        self.unanswered("show_banner")
+    }
+
+    fn dismiss_banner(&self, _id: &str) -> Result<(), Error> {
+        self.gated("dismiss_banner", self.desktop_has(|d| d.banner))
+    }
+}
+
+impl crate::traits::host::HandheldDevice for FakePlatform {
+    fn vibrate(&self, _long: bool) -> Result<(), Error> {
+        self.other("vibrate")
+    }
+
+    fn make_phone_call(&self, _phone_number: &str) -> Result<(), Error> {
+        self.other("make_phone_call")
+    }
+}
+
+impl crate::traits::host::SelfInstall for FakePlatform {
+    fn install_update(&self, _package_path: &Path, _info_json: &str) -> Result<(), Error> {
+        self.other("install_update")
+    }
+}
+
+#[async_trait]
+impl crate::traits::screenshot::NativeWindowRaise for FakePlatform {
+    async fn bring_app_window_to_front(
+        &self,
+        window_id: Option<&str>,
+        _focus: bool,
+    ) -> Result<WindowInfo, Error> {
+        self.other("bring_app_window_to_front")?;
+        self.resolve_app_window(window_id).await
+    }
+
+    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
+        self.other("raise_app_window_if_hidden")?;
+        Ok(None)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::traits::host::DesktopChrome;
 
     #[test]
     fn records_in_order_and_fails_on_script() {

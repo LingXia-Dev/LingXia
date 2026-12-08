@@ -1,6 +1,8 @@
 //! Apple platform device implementation
 use super::Platform;
-use crate::traits::device::{Device, DeviceHardware};
+use crate::traits::device::{NativeDevice, NativeHardware};
+#[cfg(target_os = "ios")]
+use crate::traits::host::HandheldDevice;
 use crate::traits::secure_store::SecureStore;
 use crate::{DeviceInfo, ScreenInfo};
 
@@ -35,7 +37,7 @@ impl UIDevice {
 }
 
 // Platform Device trait implementation - direct implementation without delegation
-impl Device for Platform {
+impl NativeDevice for Platform {
     fn device_info(&self) -> DeviceInfo {
         let brand = "Apple".to_string(); // Fixed for Apple devices
         let model = get_device_model();
@@ -113,70 +115,6 @@ impl Device for Platform {
                     scale: 1.0,
                 }
             }
-        }
-    }
-
-    #[cfg(target_os = "ios")]
-    fn vibrate(&self, long: bool) -> Result<(), Error> {
-        use objc2_foundation::MainThreadMarker;
-
-        if MainThreadMarker::new().is_some() {
-            // On main thread - execute directly
-            Self::execute_vibration(long);
-        } else {
-            // Off main thread - dispatch to main thread
-            unsafe {
-                let request = Box::new(MainThreadVibrationRequest { long });
-                let context = Box::into_raw(request) as *mut std::ffi::c_void;
-                dispatch_async_f(
-                    main_dispatch_queue(),
-                    context,
-                    vibration_main_thread_callback,
-                );
-            }
-        }
-
-        Ok(())
-    }
-
-    #[cfg(target_os = "macos")]
-    fn vibrate(&self, _long: bool) -> Result<(), Error> {
-        // macOS doesn't have haptic feedback like iOS
-        Err(Error::not_supported(
-            "Vibration not available on macOS".to_string(),
-        ))
-    }
-
-    fn make_phone_call(&self, phone_number: &str) -> Result<(), Error> {
-        #[cfg(target_os = "ios")]
-        {
-            let phone_number = phone_number.trim();
-            if phone_number.is_empty() {
-                return Err(Error::invalid_arg(
-                    "Invalid phone number format".to_string(),
-                ));
-            }
-
-            let tel_url_string = format!("tel:{}", phone_number);
-            if super::ffi::open_url(
-                "",
-                0,
-                &tel_url_string,
-                crate::traits::app_runtime::OpenUrlTarget::External as i32,
-            ) {
-                Ok(())
-            } else {
-                Err(Error::internal(
-                    "Cannot open tel: URL on this device".to_string(),
-                ))
-            }
-        }
-        #[cfg(target_os = "macos")]
-        {
-            let _ = phone_number;
-            Err(Error::not_supported(
-                "makePhoneCall is not supported on macOS".to_string(),
-            ))
         }
     }
 }
@@ -513,7 +451,7 @@ impl SecureStore for Platform {
     }
 }
 
-impl DeviceHardware for Platform {
+impl NativeHardware for Platform {
     fn get_memory_info(&self) -> Result<u64, Error> {
         get_physical_memory()
     }
@@ -752,5 +690,53 @@ fn get_total_storage_bytes() -> Result<u64, Error> {
         }
 
         Err(Error::internal("Failed to parse df output".to_string()))
+    }
+}
+
+#[cfg(target_os = "ios")]
+impl HandheldDevice for Platform {
+    fn vibrate(&self, long: bool) -> Result<(), Error> {
+        use objc2_foundation::MainThreadMarker;
+
+        if MainThreadMarker::new().is_some() {
+            // On main thread - execute directly
+            Self::execute_vibration(long);
+        } else {
+            // Off main thread - dispatch to main thread
+            unsafe {
+                let request = Box::new(MainThreadVibrationRequest { long });
+                let context = Box::into_raw(request) as *mut std::ffi::c_void;
+                dispatch_async_f(
+                    main_dispatch_queue(),
+                    context,
+                    vibration_main_thread_callback,
+                );
+            }
+        }
+
+        Ok(())
+    }
+
+    fn make_phone_call(&self, phone_number: &str) -> Result<(), Error> {
+        let phone_number = phone_number.trim();
+        if phone_number.is_empty() {
+            return Err(Error::invalid_arg(
+                "Invalid phone number format".to_string(),
+            ));
+        }
+
+        let tel_url_string = format!("tel:{}", phone_number);
+        if super::ffi::open_url(
+            "",
+            0,
+            &tel_url_string,
+            crate::traits::app_runtime::OpenUrlTarget::External as i32,
+        ) {
+            Ok(())
+        } else {
+            Err(Error::internal(
+                "Cannot open tel: URL on this device".to_string(),
+            ))
+        }
     }
 }

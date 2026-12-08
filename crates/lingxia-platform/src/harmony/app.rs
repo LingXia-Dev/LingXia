@@ -1,5 +1,5 @@
 use crate::AssetFileEntry;
-use crate::traits::app_runtime::AppRuntime;
+use crate::traits::app_runtime::NativeHost;
 use crate::traits::app_runtime::ShowLxApp;
 use crate::traits::media_interaction::MediaKind;
 use libc::free;
@@ -56,7 +56,7 @@ impl crate::traits::update::StoreUpdate for Platform {
     }
 }
 
-impl crate::traits::update::UpdateService for Platform {
+impl crate::traits::update::NativeUpdate for Platform {
     // AppGallery delivers updates.
     fn self_update_supported(&self) -> bool {
         false
@@ -65,12 +65,6 @@ impl crate::traits::update::UpdateService for Platform {
     // Moot: without self-update every install takes the store path.
     fn installed_from_store(&self) -> bool {
         false
-    }
-
-    fn install_update(&self, _package_path: &Path, _info_json: &str) -> Result<(), Error> {
-        Err(Error::not_supported(
-            "installing a host update on HarmonyOS".to_string(),
-        ))
     }
 }
 
@@ -471,7 +465,7 @@ impl Platform {
     }
 }
 
-impl AppRuntime for Platform {
+impl NativeHost for Platform {
     fn read_asset<'a>(&'a self, path: &str) -> Result<Box<dyn Read + 'a>, Error> {
         if let Some(raw_file) = self.open_raw_file(path) {
             let file_size = unsafe { OH_ResourceManager_GetRawFileSize(raw_file) };
@@ -607,76 +601,6 @@ impl AppRuntime for Platform {
         false
     }
 
-    fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
-        Err(Error::not_supported("tray on HarmonyOS".to_string()))
-    }
-
-    fn set_tray_icon(&self, _icon: &str) -> Result<(), Error> {
-        Err(Error::not_supported("tray on HarmonyOS".to_string()))
-    }
-
-    fn set_tray_title(&self, _text: &str) -> Result<(), Error> {
-        Err(Error::not_supported("tray on HarmonyOS".to_string()))
-    }
-
-    fn set_tray_menu(
-        &self,
-        _items: &[crate::traits::app_runtime::TrayMenuItem],
-    ) -> Result<(), Error> {
-        Err(Error::not_supported("tray on HarmonyOS".to_string()))
-    }
-
-    fn set_tray_visible(&self, _visible: bool) -> Result<(), Error> {
-        Err(Error::not_supported("tray on HarmonyOS".to_string()))
-    }
-
-    fn set_tray_click_intercept(&self, _intercept: bool) -> Result<(), Error> {
-        Err(Error::not_supported("tray on HarmonyOS".to_string()))
-    }
-
-    fn set_shell_sidebar_actions(
-        &self,
-        _items: &[lingxia_shell::ResolvedShellSidebarAction],
-    ) -> Result<(), Error> {
-        Err(Error::not_supported(
-            "shell sidebar on HarmonyOS".to_string(),
-        ))
-    }
-
-    fn set_shell_pins(&self, _items: &[lingxia_shell::ShellPin]) -> Result<(), Error> {
-        Err(Error::not_supported("shell pins on HarmonyOS".to_string()))
-    }
-
-    fn set_control_session_indicator(&self, _active: bool) -> Result<(), Error> {
-        Err(Error::not_supported(
-            "control session indicator on HarmonyOS".to_string(),
-        ))
-    }
-
-    fn autostart_is_enabled(&self) -> Result<bool, Error> {
-        Err(Error::not_supported("autostart on HarmonyOS".to_string()))
-    }
-
-    fn autostart_set_enabled(&self, _enabled: bool) -> Result<(), Error> {
-        Err(Error::not_supported("autostart on HarmonyOS".to_string()))
-    }
-
-    async fn show_banner(
-        &self,
-        _request: &crate::traits::app_runtime::DesktopBannerShow,
-        _source: Option<&crate::traits::app_runtime::DesktopBannerSource>,
-    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
-        Err(Error::not_supported(
-            "desktop banner on HarmonyOS".to_string(),
-        ))
-    }
-
-    fn dismiss_banner(&self, _id: &str) -> Result<(), Error> {
-        Err(Error::not_supported(
-            "desktop banner on HarmonyOS".to_string(),
-        ))
-    }
-
     fn hide_lxapp(&self, appid: String, session_id: u64) -> Result<(), Error> {
         let session = session_id.to_string();
         lingxia_messaging::arkts::call_arkts("closeLxApp", &[&appid, &session])
@@ -746,7 +670,24 @@ impl AppRuntime for Platform {
             ))
         })
     }
+}
 
+impl crate::traits::host::Host for Platform {
+    type Desktop = crate::traits::host::Absent;
+    type Handheld = Platform;
+    type Installer = crate::traits::host::Absent;
+
+    fn desktop(&self) -> Option<&Self::Desktop> {
+        None
+    }
+
+    fn handheld(&self) -> Option<&Self::Handheld> {
+        Some(self)
+    }
+
+    fn installer(&self) -> Option<&Self::Installer> {
+        None
+    }
 }
 
 impl crate::traits::links::Links for Platform {

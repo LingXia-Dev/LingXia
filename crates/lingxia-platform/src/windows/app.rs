@@ -10,11 +10,11 @@ use lingxia_surface::WebTag;
 use super::{file, not_supported, surface, ui_update};
 use crate::AssetFileEntry;
 use crate::traits::app_runtime::{
-    AnimationType, AppRuntime, DesktopBannerShow, LocalNotificationShow, LxAppOpenMode,
+    AnimationType, DesktopBannerShow, LocalNotificationShow, LxAppOpenMode, NativeHost,
     OpenUrlRequest, Opened, ShowLxApp,
 };
 use crate::traits::share::{Share, ShareOutcome, ShareRequest};
-use crate::traits::stream_decoder::{VideoStreamDecoderHandle, VideoStreamDecoderManager};
+use crate::traits::stream_decoder::{NativeStreamDecoders, VideoStreamDecoderHandle};
 use lingxia_error::Error;
 
 const DEFAULT_APP_IDENTIFIER: &str = "app.lingxia.windows";
@@ -487,7 +487,7 @@ impl Platform {
     }
 }
 
-impl AppRuntime for Platform {
+impl NativeHost for Platform {
     fn read_asset<'a>(&'a self, path: &str) -> Result<Box<dyn Read + 'a>, Error> {
         let path = self.resolve_asset_path(path)?;
         let file = File::open(&path).map_err(|err| {
@@ -592,16 +592,6 @@ impl AppRuntime for Platform {
         Ok(())
     }
 
-    fn autostart_is_enabled(&self) -> Result<bool, Error> {
-        let exe = launch_executable()
-            .map_err(|err| Error::internal(format!("cannot resolve app executable: {err}")))?;
-        // Enabled means the entry points at *this* executable: after a
-        // reinstall to a new path the stale entry no longer launches the app,
-        // so it must read as disabled (re-enabling then rewrites the path).
-        Ok(read_autostart_run_entry(&self.autostart_value_name())
-            .is_some_and(|cmd| cmd.eq_ignore_ascii_case(&autostart_command(&exe))))
-    }
-
     async fn show_notification(
         &self,
         request: &LocalNotificationShow,
@@ -622,109 +612,12 @@ impl AppRuntime for Platform {
         crate::rt::blocking(move || super::notification::cancel_all(&platform)).await
     }
 
-    async fn show_banner(
-        &self,
-        request: &DesktopBannerShow,
-        source: Option<&crate::traits::app_runtime::DesktopBannerSource>,
-    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
-        let request = request.clone();
-        let source = source.cloned();
-        crate::rt::blocking(move || crate::desktop::banner::enqueue_show_from(request, source))
-            .await
-    }
-
-    fn dismiss_banner(&self, id: &str) -> Result<(), Error> {
-        crate::desktop::banner::dismiss(id);
-        Ok(())
-    }
-
-    fn autostart_set_enabled(&self, enabled: bool) -> Result<(), Error> {
-        let name = self.autostart_value_name();
-        if enabled {
-            let exe = launch_executable()
-                .map_err(|err| Error::internal(format!("cannot resolve app executable: {err}")))?;
-            write_autostart_run_entry(&name, &exe)
-        } else {
-            remove_autostart_run_entry(&name)
-        }
-    }
-
     // Tray chrome. The system-tray icon and its menu live in the host SDK
     // (lingxia-windows-sdk), which registers handlers this layer forwards to;
     // no registered handler means no tray.
 
     fn set_app_badge(&self, text: &str) -> Result<bool, Error> {
         super::badge::set_app_badge(text)
-    }
-
-    fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
-        Err(Error::not_supported("tray badge on Windows".to_string()))
-    }
-
-    // Icon, title and visibility need a native path in the host SDK's tray.
-    fn set_tray_icon(&self, _icon: &str) -> Result<(), Error> {
-        Err(Error::not_supported("tray icon on Windows".to_string()))
-    }
-
-    fn set_tray_title(&self, _text: &str) -> Result<(), Error> {
-        Err(Error::not_supported("tray title on Windows".to_string()))
-    }
-
-    fn set_tray_visible(&self, _visible: bool) -> Result<(), Error> {
-        Err(Error::not_supported(
-            "tray visibility on Windows".to_string(),
-        ))
-    }
-
-    fn set_tray_menu(
-        &self,
-        items: &[crate::traits::app_runtime::TrayMenuItem],
-    ) -> Result<(), Error> {
-        let items_json = &crate::traits::app_runtime::TrayMenuItem::native_json(items);
-        if invoke_windows_tray_menu_handler(items_json) {
-            Ok(())
-        } else {
-            Err(Error::not_supported(
-                "no Windows tray is installed".to_string(),
-            ))
-        }
-    }
-
-    fn set_shell_sidebar_actions(&self, items: &[ResolvedShellSidebarAction]) -> Result<(), Error> {
-        if invoke_windows_sidebar_actions_handler(items) {
-            Ok(())
-        } else {
-            Err(Error::internal(
-                "Windows shell rejected resolved sidebar actions".to_string(),
-            ))
-        }
-    }
-
-    fn set_shell_pins(&self, items: &[ShellPin]) -> Result<(), Error> {
-        if invoke_windows_shell_pins_handler(items) {
-            Ok(())
-        } else {
-            Err(Error::internal("Windows shell rejected Pins".to_string()))
-        }
-    }
-
-    fn set_tray_click_intercept(&self, intercept: bool) -> Result<(), Error> {
-        if invoke_windows_tray_click_intercept_handler(intercept) {
-            Ok(())
-        } else {
-            Err(Error::not_supported(
-                "no Windows tray is installed".to_string(),
-            ))
-        }
-    }
-
-    fn set_control_session_indicator(&self, active: bool) -> Result<(), Error> {
-        if active {
-            super::control_session_indicator::show(self.get_system_locale());
-        } else {
-            super::control_session_indicator::hide();
-        }
-        Ok(())
     }
 
     fn navigate(
@@ -739,6 +632,24 @@ impl AppRuntime for Platform {
         ui_update::sync_windows_ui(&appid);
         surface::navigate_webtag_window(webtag, self.product_name.clone(), animation_type);
         Ok(())
+    }
+}
+
+impl crate::traits::host::Host for Platform {
+    type Desktop = Platform;
+    type Handheld = crate::traits::host::Absent;
+    type Installer = Platform;
+
+    fn desktop(&self) -> Option<&Self::Desktop> {
+        Some(self)
+    }
+
+    fn handheld(&self) -> Option<&Self::Handheld> {
+        None
+    }
+
+    fn installer(&self) -> Option<&Self::Installer> {
+        crate::traits::update::NativeUpdate::self_update_supported(self).then_some(self)
     }
 }
 
@@ -781,7 +692,7 @@ impl crate::traits::links::Links for Platform {
 // presenter shows it as a desktop window and reports closes back to the logic
 // layer through the callback the `lingxia` facade registers (see
 // surface::set_windows_surface_closed_handler).
-impl crate::traits::ui::SurfacePresenter for Platform {
+impl crate::traits::ui::NativeSurfaces for Platform {
     fn present_layout(
         &self,
         window_id: &str,
@@ -839,7 +750,7 @@ impl Share for Platform {
     }
 }
 
-impl VideoStreamDecoderManager for Platform {
+impl NativeStreamDecoders for Platform {
     // Stubbed: requires a Media Foundation decode pipeline; see bind_player.
     fn create_stream_decoder(
         &self,
@@ -1142,6 +1053,115 @@ fn windows_location_permission(prompt: bool) -> Result<String, Error> {
         _ => "denied",
     };
     Ok(word.to_string())
+}
+
+impl crate::traits::host::DesktopChrome for Platform {
+    fn autostart_is_enabled(&self) -> Result<bool, Error> {
+        let exe = launch_executable()
+            .map_err(|err| Error::internal(format!("cannot resolve app executable: {err}")))?;
+        // Enabled means the entry points at *this* executable: after a
+        // reinstall to a new path the stale entry no longer launches the app,
+        // so it must read as disabled (re-enabling then rewrites the path).
+        Ok(read_autostart_run_entry(&self.autostart_value_name())
+            .is_some_and(|cmd| cmd.eq_ignore_ascii_case(&autostart_command(&exe))))
+    }
+
+    async fn show_banner(
+        &self,
+        request: &DesktopBannerShow,
+        source: Option<&crate::traits::app_runtime::DesktopBannerSource>,
+    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
+        let request = request.clone();
+        let source = source.cloned();
+        crate::rt::blocking(move || crate::desktop::banner::enqueue_show_from(request, source))
+            .await
+    }
+
+    fn dismiss_banner(&self, id: &str) -> Result<(), Error> {
+        crate::desktop::banner::dismiss(id);
+        Ok(())
+    }
+
+    fn autostart_set_enabled(&self, enabled: bool) -> Result<(), Error> {
+        let name = self.autostart_value_name();
+        if enabled {
+            let exe = launch_executable()
+                .map_err(|err| Error::internal(format!("cannot resolve app executable: {err}")))?;
+            write_autostart_run_entry(&name, &exe)
+        } else {
+            remove_autostart_run_entry(&name)
+        }
+    }
+
+    fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
+        Err(Error::not_supported("tray badge on Windows".to_string()))
+    }
+
+    // Icon, title and visibility need a native path in the host SDK's tray.
+    fn set_tray_icon(&self, _icon: &str) -> Result<(), Error> {
+        Err(Error::not_supported("tray icon on Windows".to_string()))
+    }
+
+    fn set_tray_title(&self, _text: &str) -> Result<(), Error> {
+        Err(Error::not_supported("tray title on Windows".to_string()))
+    }
+
+    fn set_tray_visible(&self, _visible: bool) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "tray visibility on Windows".to_string(),
+        ))
+    }
+
+    fn set_tray_menu(
+        &self,
+        items: &[crate::traits::app_runtime::TrayMenuItem],
+    ) -> Result<(), Error> {
+        let items_json = &crate::traits::app_runtime::TrayMenuItem::native_json(items);
+        if invoke_windows_tray_menu_handler(items_json) {
+            Ok(())
+        } else {
+            Err(Error::not_supported(
+                "no Windows tray is installed".to_string(),
+            ))
+        }
+    }
+
+    fn set_shell_sidebar_actions(&self, items: &[ResolvedShellSidebarAction]) -> Result<(), Error> {
+        if invoke_windows_sidebar_actions_handler(items) {
+            Ok(())
+        } else {
+            Err(Error::internal(
+                "Windows shell rejected resolved sidebar actions".to_string(),
+            ))
+        }
+    }
+
+    fn set_shell_pins(&self, items: &[ShellPin]) -> Result<(), Error> {
+        if invoke_windows_shell_pins_handler(items) {
+            Ok(())
+        } else {
+            Err(Error::internal("Windows shell rejected Pins".to_string()))
+        }
+    }
+
+    fn set_tray_click_intercept(&self, intercept: bool) -> Result<(), Error> {
+        if invoke_windows_tray_click_intercept_handler(intercept) {
+            Ok(())
+        } else {
+            Err(Error::not_supported(
+                "no Windows tray is installed".to_string(),
+            ))
+        }
+    }
+
+    fn set_control_session_indicator(&self, active: bool) -> Result<(), Error> {
+        if active {
+            super::control_session_indicator::show(self.get_system_locale());
+        } else {
+            super::control_session_indicator::hide();
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]

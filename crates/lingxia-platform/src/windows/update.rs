@@ -21,8 +21,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use super::Platform;
 use super::app::request_windows_app_exit;
-use crate::traits::app_runtime::AppRuntime;
-use crate::traits::update::{StorePrompt, StoreUpdate, StoreUpdateInfo, UpdateService};
+use crate::traits::app_runtime::NativeHost;
+use crate::traits::update::{NativeUpdate, StorePrompt, StoreUpdate, StoreUpdateInfo};
 use lingxia_error::Error;
 
 /// `CREATE_NO_WINDOW` — run a child as a hidden background console process
@@ -37,7 +37,7 @@ fn windows_installed_from_store() -> bool {
     matches!(package.SignatureKind(), Ok(PackageSignatureKind::Store))
 }
 
-impl UpdateService for Platform {
+impl NativeUpdate for Platform {
     fn self_update_supported(&self) -> bool {
         // Store and sideloaded MSIX packages are both OS-managed.
         windows::ApplicationModel::Package::Current().is_err()
@@ -45,10 +45,6 @@ impl UpdateService for Platform {
 
     fn installed_from_store(&self) -> bool {
         windows_installed_from_store()
-    }
-
-    fn install_update(&self, package_path: &Path, info_json: &str) -> Result<(), Error> {
-        install_update_on_windows(self, package_path, info_json)
     }
 }
 
@@ -730,6 +726,12 @@ fn validate_update_manifest(
         return Err("Windows update identity, architecture, executable or version does not match this installation/update".into());
     }
     Ok(())
+}
+
+impl crate::traits::host::SelfInstall for Platform {
+    fn install_update(&self, package_path: &Path, info_json: &str) -> Result<(), Error> {
+        install_update_on_windows(self, package_path, info_json)
+    }
 }
 
 #[cfg(test)]
