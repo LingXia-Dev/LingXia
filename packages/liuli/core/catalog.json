@@ -13973,11 +13973,11 @@
           "description": "Under the rows and not one of them: a note, a button that manages the list."
         },
         {
-          "name": "hasCloseOnSelect",
+          "name": "keepOpen",
           "type": "boolean",
           "required": false,
-          "description": "Whether choosing an action row closes the menu; checkable rows never do, and a row that goes to a page always does.",
-          "default": "true"
+          "description": "Leaves the menu open after an action row runs, for a panel of repeated actions; a row's own `keepOpen` wins. Checkable rows always keep it open, and a row that goes to a page always closes it.",
+          "default": "false"
         },
         {
           "name": "panelClassName",
@@ -14094,14 +14094,14 @@
             "name": "onClick",
             "type": "(() => void)",
             "required": false,
-            "description": "Runs on choice; the menu then closes, unless `isRepeatable` or the menu's `hasCloseOnSelect` is off. Leave it out on a submenu."
+            "description": "Runs on choice; the menu then closes, unless `keepOpen` is on for the row or, left unset there, for the menu. Leave it out on a submenu."
           },
           {
-            "name": "isRepeatable",
+            "name": "keepOpen",
             "type": "boolean",
             "required": false,
-            "description": "A row pressed again and again, \"Zoom in\": it runs `onClick` and leaves the menu open. Not with `to` or `items`.",
-            "default": "false"
+            "description": "Leaves the menu open after `onClick`, for a row pressed again and again: \"Zoom in\". `false` closes it though the menu's `keepOpen` is on. Not with `to` or `items`.",
+            "default": "the menu's `keepOpen`"
           },
           {
             "name": "to",
@@ -14413,7 +14413,7 @@
           "A tap outside, Escape and back close the menu; that tap reaches nothing else.",
           "On a narrow screen, or docked, the row that opens a submenu and the row that goes back are menu items that keep the menu open, so the arrow keys reach them; Escape and back go up one level before they close the menu.",
           "While a submenu takes the panel the menu is named by the submenu, so a screen reader says where it is.",
-          "An `isRepeatable` row runs and leaves the menu open, as checkbox and radio rows do, so the change can be seen.",
+          "A `keepOpen` row runs and leaves the menu open, as checkbox and radio rows do, so the change can be seen; `keepOpen` on the menu does it for every action row, and a row's own `keepOpen={false}` still closes it.",
           "When a row has an icon, every row in that panel keeps an icon's width at its start, so the labels share one edge.",
           "A screen reader user asks for a context menu with the platform's own gesture for it; after a long press the same finger does not also press the thing."
         ]
@@ -14472,7 +14472,7 @@
         {
           "name": "Repeatable",
           "title": "Rows that keep the menu open",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Menu } from '@liulidesign/core/Menu';\nimport { Button } from '@liulidesign/core/Button';\n\n/** Rows that change what is beside the menu keep it open, so a second press needs no reopening; Reset closes it. Reset has no icon, so it keeps the icon's space and its label lines up with the others. */\nexport function Repeatable() {\n  const zoom = useLocal(100);\n  return (\n    <view className=\"flex-row items-center gap-3\">\n      <Menu label=\"Zoom\" items={[\n        { label: 'Zoom in', icon: 'add', isRepeatable: true, onClick: () => zoom.set(Math.min(200, zoom.value + 10)), 'data-testid': 'zoom-in' },\n        { label: 'Zoom out', icon: 'remove', isRepeatable: true, onClick: () => zoom.set(Math.max(50, zoom.value - 10)), 'data-testid': 'zoom-out' },\n        { type: 'divider' },\n        { label: 'Reset to 100%', onClick: () => zoom.set(100), 'data-testid': 'zoom-reset' },\n      ]}>\n        <Button label=\"Zoom\" endIcon=\"chevron-down\" data-testid=\"zoom\" />\n      </Menu>\n      <text role=\"status\" className=\"text-footnote text-muted tabular-nums\">{`${zoom.value}%`}</text>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Menu } from '@liulidesign/core/Menu';\nimport { Button } from '@liulidesign/core/Button';\n\n/** Rows that change what is beside the menu keep it open, so a second press needs no reopening; Reset closes it. Reset has no icon, so it keeps the icon's space and its label lines up with the others. */\nexport function Repeatable() {\n  const zoom = useLocal(100);\n  return (\n    <view className=\"flex-row items-center gap-3\">\n      <Menu label=\"Zoom\" items={[\n        { label: 'Zoom in', icon: 'add', keepOpen: true, onClick: () => zoom.set(Math.min(200, zoom.value + 10)), 'data-testid': 'zoom-in' },\n        { label: 'Zoom out', icon: 'remove', keepOpen: true, onClick: () => zoom.set(Math.max(50, zoom.value - 10)), 'data-testid': 'zoom-out' },\n        { type: 'divider' },\n        { label: 'Reset to 100%', onClick: () => zoom.set(100), 'data-testid': 'zoom-reset' },\n      ]}>\n        <Button label=\"Zoom\" endIcon=\"chevron-down\" data-testid=\"zoom\" />\n      </Menu>\n      <text role=\"status\" className=\"text-footnote text-muted tabular-nums\">{`${zoom.value}%`}</text>\n    </view>\n  );\n}"
         },
         {
           "name": "EveryRow",

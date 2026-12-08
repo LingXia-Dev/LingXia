@@ -349,15 +349,15 @@ test('Repeatable: a repeatable row runs and leaves the menu open; a plain row cl
   screen.getByText('100%');
 });
 
-test('isRepeatable with to is refused, naming why', async () => {
+test('keepOpen with to is refused, naming why', async () => {
   await assert.rejects(async () => {
     await renderPage(`
       import { Menu } from '@liulidesign/core/Menu';
       export function render() {
-        return <page><Menu label="Go" items={[{ label: 'Home', to: { tab: 'home' }, isRepeatable: true }]}><text>Go</text></Menu></page>;
+        return <page><Menu label="Go" items={[{ label: 'Home', to: { tab: 'home' }, keepOpen: true }]}><text>Go</text></Menu></page>;
       }
     `);
-  }, /isRepeatable is for onClick/);
+  }, /keepOpen is for onClick/);
 });
 
 test('icon column: a row without an icon keeps the icon\'s space when another row has one, so the labels share a start edge', async () => {
@@ -426,7 +426,7 @@ test('drilled, a submenu under a group heading takes the panel; the group\'s oth
   assert.deepEqual(['Copy link', 'Share'].map(text => screen.queryAll(node => textOf(node) === text).length), [0, 0]);
 });
 
-test('header and footer sit around the rows and are not rows; with hasCloseOnSelect off an action keeps the menu open', async () => {
+test('header and footer sit around the rows and are not rows; with the menu\'s keepOpen an action keeps it open, and a row\'s keepOpen={false} closes it', async () => {
   const screen = await renderPage(`
     import { useLocal } from '@lingxia/view';
     import { Menu } from '@liulidesign/core/Menu';
@@ -434,8 +434,8 @@ test('header and footer sit around the rows and are not rows; with hasCloseOnSel
       const zoom = useLocal(100);
       return (
         <page>
-          <Menu label="View" hasCloseOnSelect={false} header={<text>Zoom {zoom.value}%</text>} footer={<text>Ctrl and + also zoom</text>}
-            items={[{ label: 'Zoom in', onClick: () => zoom.set(zoom.value + 10), 'data-testid': 'in' }]} data-testid="m">
+          <Menu label="View" keepOpen header={<text>Zoom {zoom.value}%</text>} footer={<text>Ctrl and + also zoom</text>}
+            items={[{ label: 'Zoom in', onClick: () => zoom.set(zoom.value + 10), 'data-testid': 'in' }, { label: 'Reset', keepOpen: false, onClick: () => zoom.set(100), 'data-testid': 'reset' }]} data-testid="m">
             <text>View</text>
           </Menu>
         </page>
@@ -444,10 +444,13 @@ test('header and footer sit around the rows and are not rows; with hasCloseOnSel
   `);
   screen.press(screen.getByTestId('m'));
   const panel = screen.getByTestId('m-panel');
-  assert.deepEqual(panel.children.map(child => textOf(child)), ['Zoom 100%', 'Zoom in', 'Ctrl and + also zoom']);
+  assert.deepEqual(panel.children.map(child => textOf(child)), ['Zoom 100%', 'Zoom inReset', 'Ctrl and + also zoom']);
   screen.press(screen.getByTestId('in'));
   screen.press(screen.getByTestId('in'));
   screen.getByText('Zoom 120%');
+  assert.equal(menus(screen).length, 1, 'still open');
+  screen.press(screen.getByTestId('reset'));
+  assert.equal(menus(screen).length, 0, 'the row closes it');
 });
 
 test('Controlled: opened from code, the menu names its trigger as its anchor, so it sits under it', async () => {

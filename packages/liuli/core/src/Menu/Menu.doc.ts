@@ -53,7 +53,7 @@ export const doc: ComponentDoc = {
       'A tap outside, Escape and back close the menu; that tap reaches nothing else.',
       'On a narrow screen, or docked, the row that opens a submenu and the row that goes back are menu items that keep the menu open, so the arrow keys reach them; Escape and back go up one level before they close the menu.',
       'While a submenu takes the panel the menu is named by the submenu, so a screen reader says where it is.',
-      'An `isRepeatable` row runs and leaves the menu open, as checkbox and radio rows do, so the change can be seen.',
+      'A `keepOpen` row runs and leaves the menu open, as checkbox and radio rows do, so the change can be seen; `keepOpen` on the menu does it for every action row, and a row\'s own `keepOpen={false}` still closes it.',
       'When a row has an icon, every row in that panel keeps an icon\'s width at its start, so the labels share one edge.',
       'A screen reader user asks for a context menu with the platform\'s own gesture for it; after a long press the same finger does not also press the thing.',
     ],

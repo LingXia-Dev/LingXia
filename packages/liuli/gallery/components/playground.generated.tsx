@@ -3401,7 +3401,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "hasCloseOnSelect",
+        "name": "keepOpen",
         "required": false,
         "kind": "boolean"
       },

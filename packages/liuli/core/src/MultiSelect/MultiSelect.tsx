@@ -138,7 +138,7 @@ export function MultiSelect(props: MultiSelectProps) {
             label={addLabel}
             size="sm"
             alignment="end"
-            hasCloseOnSelect={false}
+            keepOpen
             // A list that closes starts over: the next opening shows every option.
             onOpenChange={next => { if (!next) query.set(''); }}
             items={[

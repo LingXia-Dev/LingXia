@@ -18,10 +18,10 @@ export interface MenuItemData {
   description?: string;
   /** An icon by name from the set, or a definition, before the label; hidden from assistive tech. */
   icon?: IconRef;
-  /** Runs on choice; the menu then closes, unless `isRepeatable` or the menu's `hasCloseOnSelect` is off. Leave it out on a submenu. */
+  /** Runs on choice; the menu then closes, unless `keepOpen` is on for the row or, left unset there, for the menu. Leave it out on a submenu. */
   onClick?: () => void;
-  /** A row pressed again and again, "Zoom in": it runs `onClick` and leaves the menu open. Not with `to` or `items`. @default false */
-  isRepeatable?: boolean;
+  /** Leaves the menu open after `onClick`, for a row pressed again and again: "Zoom in". `false` closes it though the menu's `keepOpen` is on. Not with `to` or `items`. @default the menu's `keepOpen` */
+  keepOpen?: boolean;
   /** Goes to a page instead of running `onClick`: `{ page, params }`, `{ tab }`, `{ back: 1 }`. Read as a menu item that is a link. Not on a submenu. */
   to?: LinkTarget;
   /** At the row's trailing edge, muted: a shortcut as a `Kbd`, or a count. Not read; name a shortcut in `description` if it matters. Not on a submenu. */
@@ -102,8 +102,8 @@ interface MenuOwnProps {
   header?: Child;
   /** Under the rows and not one of them: a note, a button that manages the list. */
   footer?: Child;
-  /** Whether choosing an action row closes the menu; checkable rows never do, and a row that goes to a page always does. @default true */
-  hasCloseOnSelect?: boolean;
+  /** Leaves the menu open after an action row runs, for a panel of repeated actions; a row's own `keepOpen` wins. Checkable rows always keep it open, and a row that goes to a page always closes it. @default false */
+  keepOpen?: boolean;
   /** Classes for the menu panel. */
   panelClassName?: string;
   /** On the trigger (the wrapper, or a Button or Link child without a test id of its own) or the target's wrapper. The menu gets `<testid>-panel`. */
@@ -150,11 +150,11 @@ export type MenuProps = MenuOwnProps & (
  */
 export function Menu(props: MenuProps) {
   const {
-    openOn = 'press', children, items, label, onOpenChange, header, footer, hasCloseOnSelect = true, panelClassName,
+    openOn = 'press', children, items, label, onOpenChange, header, footer, keepOpen = false, panelClassName,
     size = 'md', isOpen, placement = 'bottom', alignment = 'start', isDisabled = false, className, 'data-testid': testId, ...attributes
   } = props as MenuOwnProps & { openOn?: 'press' | 'context'; children: Child; size?: ButtonSize; isOpen?: boolean; placement?: MenuPlacement; alignment?: MenuAlignment; isDisabled?: boolean; className?: string };
   checkEntries('Menu', items);
-  const panel = { label, entries: items, onOpenChange, header, footer, hasCloseOnSelect, panelClassName, testId, data: dataOf(attributes) };
+  const panel = { label, entries: items, onOpenChange, header, footer, keepOpen, panelClassName, testId, data: dataOf(attributes) };
   return openOn === 'context'
     ? <PointMenu {...panel} target={children} isDisabled={isDisabled} className={className} />
     : <AnchoredMenu {...panel} trigger={children} size={size} isOpen={isOpen} placement={placement} alignment={alignment} />;

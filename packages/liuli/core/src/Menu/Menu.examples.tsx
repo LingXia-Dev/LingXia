@@ -308,8 +308,8 @@ export function Repeatable() {
   return (
     <view className="flex-row items-center gap-3">
       <Menu label="Zoom" items={[
-        { label: 'Zoom in', icon: 'add', isRepeatable: true, onClick: () => zoom.set(Math.min(200, zoom.value + 10)), 'data-testid': 'zoom-in' },
-        { label: 'Zoom out', icon: 'remove', isRepeatable: true, onClick: () => zoom.set(Math.max(50, zoom.value - 10)), 'data-testid': 'zoom-out' },
+        { label: 'Zoom in', icon: 'add', keepOpen: true, onClick: () => zoom.set(Math.min(200, zoom.value + 10)), 'data-testid': 'zoom-in' },
+        { label: 'Zoom out', icon: 'remove', keepOpen: true, onClick: () => zoom.set(Math.max(50, zoom.value - 10)), 'data-testid': 'zoom-out' },
         { type: 'divider' },
         { label: 'Reset to 100%', onClick: () => zoom.set(100), 'data-testid': 'zoom-reset' },
       ]}>

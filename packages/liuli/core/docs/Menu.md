@@ -351,8 +351,8 @@ export function Repeatable() {
   return (
     <view className="flex-row items-center gap-3">
       <Menu label="Zoom" items={[
-        { label: 'Zoom in', icon: 'add', isRepeatable: true, onClick: () => zoom.set(Math.min(200, zoom.value + 10)), 'data-testid': 'zoom-in' },
-        { label: 'Zoom out', icon: 'remove', isRepeatable: true, onClick: () => zoom.set(Math.max(50, zoom.value - 10)), 'data-testid': 'zoom-out' },
+        { label: 'Zoom in', icon: 'add', keepOpen: true, onClick: () => zoom.set(Math.min(200, zoom.value + 10)), 'data-testid': 'zoom-in' },
+        { label: 'Zoom out', icon: 'remove', keepOpen: true, onClick: () => zoom.set(Math.max(50, zoom.value - 10)), 'data-testid': 'zoom-out' },
         { type: 'divider' },
         { label: 'Reset to 100%', onClick: () => zoom.set(100), 'data-testid': 'zoom-reset' },
       ]}>
@@ -562,7 +562,7 @@ export function ContextSubmenu() {
 | `onOpenChange` | `((isOpen: boolean) => void)` |  | Runs when the menu opens and when it closes, however it closes. |
 | `header` | `Child` |  | Above the rows and not one of them: a search field, a title. Arrow keys do not reach it. |
 | `footer` | `Child` |  | Under the rows and not one of them: a note, a button that manages the list. |
-| `hasCloseOnSelect` | `boolean` | `true` | Whether choosing an action row closes the menu; checkable rows never do, and a row that goes to a page always does. |
+| `keepOpen` | `boolean` | `false` | Leaves the menu open after an action row runs, for a panel of repeated actions; a row's own `keepOpen` wins. Checkable rows always keep it open, and a row that goes to a page always closes it. |
 | `panelClassName` | `string` |  | Classes for the menu panel. |
 | `data-testid` | `string` |  | On the trigger (the wrapper, or a Button or Link child without a test id of its own) or the target's wrapper. The menu gets `<testid>-panel`. |
 | `openOn` | `"context" \| "press"` | `'press'` | What opens the menu. `press`: `children` is its trigger. `context`: `children` is what the menu is for, a row, a card or a picture, and a long press, a secondary click or the Menu key on it opens the menu there. |
@@ -584,8 +584,8 @@ export function ContextSubmenu() {
 | `label` (required) | `string` |  | The row's text and its accessible name. |
 | `description` | `string` |  | A second line, read as the row's description. Not on a submenu. |
 | `icon` | `IconRef` |  | An icon by name from the set, or a definition, before the label; hidden from assistive tech. |
-| `onClick` | `(() => void)` |  | Runs on choice; the menu then closes, unless `isRepeatable` or the menu's `hasCloseOnSelect` is off. Leave it out on a submenu. |
-| `isRepeatable` | `boolean` | `false` | A row pressed again and again, "Zoom in": it runs `onClick` and leaves the menu open. Not with `to` or `items`. |
+| `onClick` | `(() => void)` |  | Runs on choice; the menu then closes, unless `keepOpen` is on for the row or, left unset there, for the menu. Leave it out on a submenu. |
+| `keepOpen` | `boolean` | `the menu's `keepOpen`` | Leaves the menu open after `onClick`, for a row pressed again and again: "Zoom in". `false` closes it though the menu's `keepOpen` is on. Not with `to` or `items`. |
 | `to` | `LinkTarget` |  | Goes to a page instead of running `onClick`: `{ page, params }`, `{ tab }`, `{ back: 1 }`. Read as a menu item that is a link. Not on a submenu. |
 | `endContent` | `Child` |  | At the row's trailing edge, muted: a shortcut as a `Kbd`, or a count. Not read; name a shortcut in `description` if it matters. Not on a submenu. |
 | `items` | `readonly MenuEntry[]` |  | Makes the row a submenu of these rows, which may hold submenus of their own. |
@@ -675,7 +675,7 @@ export function ContextSubmenu() {
 - A tap outside, Escape and back close the menu; that tap reaches nothing else.
 - On a narrow screen, or docked, the row that opens a submenu and the row that goes back are menu items that keep the menu open, so the arrow keys reach them; Escape and back go up one level before they close the menu.
 - While a submenu takes the panel the menu is named by the submenu, so a screen reader says where it is.
-- An `isRepeatable` row runs and leaves the menu open, as checkbox and radio rows do, so the change can be seen.
+- A `keepOpen` row runs and leaves the menu open, as checkbox and radio rows do, so the change can be seen; `keepOpen` on the menu does it for every action row, and a row's own `keepOpen={false}` still closes it.
 - When a row has an icon, every row in that panel keeps an icon's width at its start, so the labels share one edge.
 - A screen reader user asks for a context menu with the platform's own gesture for it; after a long press the same finger does not also press the thing.
 

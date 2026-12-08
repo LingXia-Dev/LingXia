@@ -92,7 +92,7 @@ interface PanelProps {
   onOpenChange?: (isOpen: boolean) => void;
   header?: Child;
   footer?: Child;
-  hasCloseOnSelect: boolean;
+  keepOpen?: boolean;
   panelClassName?: string;
   testId?: string;
   /** The `data-*` props, for the element that carries the test id. */
@@ -100,10 +100,10 @@ interface PanelProps {
 }
 
 /** The rows' state, around a panel. */
-function RowState({ size, drill, column, hasCloseOnSelect, children }: { size: ButtonSize; drill: DrillState; column: Column; hasCloseOnSelect: boolean; children: JSX.Element }) {
+function RowState({ size, drill, column, keepOpen, children }: { size: ButtonSize; drill: DrillState; column: Column; keepOpen: boolean; children: JSX.Element }) {
   return (
     <MenuSize.Provider value={size}>
-      <KeepOpen.Provider value={!hasCloseOnSelect}>
+      <KeepOpen.Provider value={keepOpen}>
         <Drill.Provider value={drill}>
           <IconColumn.Provider value={column}>{children}</IconColumn.Provider>
         </Drill.Provider>
@@ -116,7 +116,7 @@ function RowState({ size, drill, column, hasCloseOnSelect, children }: { size: B
  * What a panel holds, built only while its menu is open: a docked title, the header, the rows and the footer,
  * inside the rows' state. A closed menu is its trigger and an empty popover.
  */
-function MenuPanel({ size, drill, seen, title, header, footer, rows, entries, hasCloseOnSelect }: {
+function MenuPanel({ size, drill, seen, title, header, footer, rows, entries, keepOpen = false }: {
   size: ButtonSize;
   drill: DrillState;
   seen: Local<boolean>;
@@ -125,14 +125,14 @@ function MenuPanel({ size, drill, seen, title, header, footer, rows, entries, ha
   footer?: Child;
   rows?: Child;
   entries?: readonly MenuEntry[];
-  hasCloseOnSelect: boolean;
+  keepOpen?: boolean;
 }) {
   const column = iconColumn(entries, seen);
   return (
     <>
       {title !== undefined && <text aria-hidden className={r.title.base}>{title}</text>}
       {header !== undefined && <view className={r.header.base}>{header}</view>}
-      <RowState size={size} drill={drill} column={column.value} hasCloseOnSelect={hasCloseOnSelect}>
+      <RowState size={size} drill={drill} column={column.value} keepOpen={keepOpen}>
         <view onLayout={column.sync} className={r.items.base}>{rows ?? menuRows('Menu', entries ?? [])}</view>
       </RowState>
       {footer !== undefined && <view className={r.footer.base}>{footer}</view>}
@@ -141,7 +141,7 @@ function MenuPanel({ size, drill, seen, title, header, footer, rows, entries, ha
 }
 
 /** A menu that opens from its trigger, under or over it. */
-export function AnchoredMenu({ trigger, size, isOpen, placement, alignment, label, rows, entries, onOpenChange, header, footer, hasCloseOnSelect, panelClassName, testId, data }: PanelProps & {
+export function AnchoredMenu({ trigger, size, isOpen, placement, alignment, label, rows, entries, onOpenChange, header, footer, keepOpen, panelClassName, testId, data }: PanelProps & {
   trigger: Child;
   size: ButtonSize;
   isOpen?: boolean;
@@ -171,7 +171,7 @@ export function AnchoredMenu({ trigger, size, isOpen, placement, alignment, labe
         style={{ positionArea: areas[placement][alignment] }}
         className={cx(r.menu.base, r.menu.panel, r.menu.offset[placement], isCompact && r.menu.drill, panelClassName)}
       >
-        <MenuPanel size={size} drill={drill.state} seen={seen} header={header} footer={footer} rows={rows} entries={entries} hasCloseOnSelect={hasCloseOnSelect} />
+        <MenuPanel size={size} drill={drill.state} seen={seen} header={header} footer={footer} rows={rows} entries={entries} keepOpen={keepOpen} />
       </popover>
     </>
   );
@@ -180,7 +180,7 @@ export function AnchoredMenu({ trigger, size, isOpen, placement, alignment, labe
 type Ask = { x: number; y: number; pointer: 'touch' | 'mouse' | 'keyboard' };
 
 /** A menu asked for on its target: at the point from a mouse or the keyboard, docked to the bottom edge from a finger. */
-export function PointMenu({ target, isDisabled, className, label, entries, onOpenChange, header, footer, hasCloseOnSelect, panelClassName, testId, data }: Omit<PanelProps, 'rows' | 'entries'> & {
+export function PointMenu({ target, isDisabled, className, label, entries, onOpenChange, header, footer, keepOpen, panelClassName, testId, data }: Omit<PanelProps, 'rows' | 'entries'> & {
   entries: readonly MenuEntry[];
   target: Child;
   isDisabled: boolean;
@@ -226,7 +226,7 @@ export function PointMenu({ target, isDisabled, className, label, entries, onOpe
         style={place}
         className={cx(r.menu.base, isDocked ? r.menu.docked : cx(r.menu.panel, r.menu.point, r.menu.from[isUpward ? 'above' : 'below']), panelClassName)}
       >
-        <MenuPanel size={isDocked ? 'lg' : 'md'} drill={drill.state} seen={seen} title={isDocked ? label : undefined} header={header} footer={footer} entries={entries} hasCloseOnSelect={hasCloseOnSelect} />
+        <MenuPanel size={isDocked ? 'lg' : 'md'} drill={drill.state} seen={seen} title={isDocked ? label : undefined} header={header} footer={footer} entries={entries} keepOpen={keepOpen} />
       </popover>
     </>
   );
@@ -310,7 +310,7 @@ function itemRow(owner: string, item: MenuItemData, key: string): Child {
   }
   const shared = { label: item.label, description: item.description, icon: item.icon, endContent: item.endContent, isDisabled: item.isDisabled, variant: item.variant, testId: item['data-testid'] };
   if (item.to !== undefined) return <ActionRow key={key} {...shared} to={item.to} />;
-  return <ActionRow key={key} {...shared} onClick={item.onClick!} isRepeatable={item.isRepeatable} />;
+  return <ActionRow key={key} {...shared} onClick={item.onClick!} keepOpen={item.keepOpen} />;
 }
 
 /** Refuses a malformed row while the menu is still closed, so a wrong row fails where it is written, not when opened. */
@@ -323,7 +323,7 @@ export function checkEntries(owner: string, entries: readonly MenuEntry[]): void
     if (entry.items !== undefined) { checkEntries(owner, entry.items); continue; }
     if (entry.to !== undefined) {
       if (entry.onClick !== undefined) throw Error(`${owner}: "${entry.label}" takes onClick or to, not both`);
-      if (entry.isRepeatable) throw Error(`${owner}: "${entry.label}" goes to a page, which closes the menu; isRepeatable is for onClick`);
+      if (entry.keepOpen) throw Error(`${owner}: "${entry.label}" goes to a page, which closes the menu; keepOpen is for onClick`);
     } else if (entry.onClick === undefined) throw Error(`${owner}: "${entry.label}" needs onClick, to or items`);
   }
 }
@@ -338,11 +338,11 @@ export function ActionRow(props: {
   variant?: MenuItemVariant;
   testId?: string;
   data?: Record<string, unknown>;
-} & ({ to: LinkTarget; onClick?: never; isRepeatable?: never } | { to?: never; onClick: (event: PressEvent) => void; isRepeatable?: boolean })) {
+} & ({ to: LinkTarget; onClick?: never; keepOpen?: never } | { to?: never; onClick: (event: PressEvent) => void; keepOpen?: boolean })) {
   const { label, description, icon, endContent, isDisabled = false, variant = 'default', testId, data } = props;
   const size = useContext(MenuSize);
   const drill = useContext(Drill);
-  const keepOpen = useContext(KeepOpen);
+  const menuKeepsOpen = useContext(KeepOpen);
   const descriptionId = `${useId()}-description`;
   if (size === null) throw Error(`"${label}": a menu row outside a Menu`);
   if (isReplaced(drill)) return null;
@@ -367,7 +367,7 @@ export function ActionRow(props: {
   } as const;
   // A link row takes no press of its own: the engine closes a menu when one of its items is chosen.
   if (props.to !== undefined) return <button {...shared} to={props.to}>{content}</button>;
-  if (props.isRepeatable || keepOpen) return <button {...shared} keepOpen onClick={props.onClick}>{content}</button>;
+  if (props.keepOpen ?? menuKeepsOpen) return <button {...shared} keepOpen onClick={props.onClick}>{content}</button>;
   return <button {...shared} onClick={props.onClick}>{content}</button>;
 }
 

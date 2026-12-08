@@ -78,7 +78,7 @@ export function ButtonGroup({ label, children, isAttached = false, size, variant
         className={cx(isVertical ? r.root.vertical : r.root.base, isJoined ? (isVertical ? r.root.attachedVertical : r.root.attached) : r.root.apart, (hasLanes || isMenu) && r.root.lanes, isMenu && r.root.oneLine, className)}>
         {isMenu ? items.slice(0, cut) : children}
         {rest.length > 0 && (
-          <AnchoredMenu label={liuliText('@liuli.buttonGroup.more', { group: label })} size={size ?? 'md'} placement="bottom" alignment="end" hasCloseOnSelect testId={testId && `${testId}-more`} data={{}}
+          <AnchoredMenu label={liuliText('@liuli.buttonGroup.more', { group: label })} size={size ?? 'md'} placement="bottom" alignment="end" testId={testId && `${testId}-more`} data={{}}
             rows={rest.flatMap((child, index) => typeof child !== 'object' ? [] : <ButtonGroupContext.Provider key={elementKey(child) ?? index} value={{ ...state, isInMenu: true }}>{child}</ButtonGroupContext.Provider>)}
             // Attached, it is the row's last segment, so it takes the row's look.
             trigger={<IconButton icon="more" variant={isJoined ? variant ?? 'secondary' : undefined} label={liuliText('@liuli.buttonGroup.more', { group: label })} />}
