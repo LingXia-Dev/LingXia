@@ -218,6 +218,23 @@ fn is_ignored_file_name(name: &str) -> bool {
         // The build's own type-check writes it; watching it rebuilds forever.
         || name.ends_with(".tsbuildinfo")
         || name == ".DS_Store"
+        || is_tool_temp_file(name)
+}
+
+/// In-place rewriters' temporaries beside the file they replace: BSD `sed -i` (`.!<pid>!name`),
+/// GNU `sed -i` (`sedXXXXXX`), and Emacs locks and autosaves (`.#name`, `#name#`).
+fn is_tool_temp_file(name: &str) -> bool {
+    let bsd_sed = name.strip_prefix(".!").is_some_and(|rest| {
+        rest.split_once('!').is_some_and(|(pid, file)| {
+            !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()) && !file.is_empty()
+        })
+    });
+    let gnu_sed = name.strip_prefix("sed").is_some_and(|suffix| {
+        suffix.len() == 6 && suffix.bytes().all(|b| b.is_ascii_alphanumeric())
+    });
+    let emacs =
+        name.starts_with(".#") || (name.len() > 2 && name.starts_with('#') && name.ends_with('#'));
+    bsd_sed || gnu_sed || emacs
 }
 
 pub(super) fn watch_entries(root: &Path) -> Vec<(PathBuf, RecursiveMode)> {
@@ -1687,6 +1704,39 @@ mod tests {
             assert!(is_ignored_path(Path::new(name)), "{name}");
         }
         assert!(!is_ignored_path(Path::new("pages/home/index.tsx")));
+    }
+
+    #[test]
+    fn in_place_rewriters_temporaries_are_never_edits() {
+        for name in [
+            ".!48213!theme.json",
+            "sedAb12Cd",
+            ".#index.tsx",
+            "#index.tsx#",
+        ] {
+            assert!(is_ignored_path(&Path::new("/p/lxapp").join(name)), "{name}");
+        }
+        for name in [
+            "theme.json",
+            ".!x!theme.json",
+            "sedan.ts",
+            "sediment",
+            "#",
+            "##",
+        ] {
+            assert!(!is_ignored_path(Path::new(name)), "{name}");
+        }
+    }
+
+    /// A scripted `sed -i` save of `theme.json` on macOS: the batch holds the temp sibling and
+    /// the renamed result, and only the theme is left to push.
+    #[test]
+    fn a_sed_save_of_the_theme_leaves_only_the_theme() {
+        let root = Path::new("/p/lxapp");
+        let batch = [root.join(".!48213!theme.json"), root.join("theme.json")];
+        let left: Vec<_> = batch.iter().filter(|path| !is_ignored_path(path)).collect();
+        assert_eq!(left.len(), 1);
+        assert!(is_lxapp_theme(root, left[0]));
     }
 
     #[test]
