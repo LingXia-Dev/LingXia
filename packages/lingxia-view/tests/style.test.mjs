@@ -176,7 +176,7 @@ test('typography: CSS line-height multipliers inherit and recompute per font siz
   try {
     assert.equal(style({ fontSize: 10, lineHeight: 24 }, 'text').lineHeight, 40);
     assert.equal(style({ fontSize: 10, lineHeight: 24 }, 'text').lineHeight, 40);
-    assert.deepEqual(lhWarnings, ['VIEW_STYLE_VALUE: lineHeight 24 is a multiple of the font size (24×), not points; write "24px", or a leading-* class; clamped to 4']);
+    assert.deepEqual(lhWarnings, ['VIEW_STYLE_VALUE: lineHeight 24 is a multiple of the font size (24×), not a length; write "24px", or a leading-* class; clamped to 4']);
   } finally { delete globalThis.__lingxiaWarn; }
   rejects({ fontFamily: 'Arial' }, /VIEW_FONT: Arial is not declared with @font-face/, 'text');
   assert.equal(style({ fontFamily: 'serif' }, 'text').fontFamily, 'serif');

@@ -2365,7 +2365,7 @@
   // src/style/hints.js
   function lineHeightProblem(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof value !== "number" || !(value > limits.lineHeightMultiplier)) return void 0;
-    return `VIEW_STYLE_VALUE: lineHeight ${value} is a multiple of the font size (${value}\xD7), not points; write "${value}px", or a leading-* class`;
+    return `VIEW_STYLE_VALUE: lineHeight ${value} is a multiple of the font size (${value}\xD7), not a length; write "${value}px", or a leading-* class`;
   }
   var container = /* @__PURE__ */ new Set([
     "alignItems",

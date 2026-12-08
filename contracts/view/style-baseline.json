@@ -1,0 +1,59 @@
+{
+  "summary": [
+    "Channels"
+  ],
+  "one-doc-block": [],
+  "doc-refs": [],
+  "length-unit": [
+    "docs/skill/lxapp/gpu/authoring.md: \"N dp\" ×1",
+    "docs/skill/lxapp/gpu/authoring.md: \"N pt\" ×1",
+    "docs/view/guide/canvas.md: \"in points\" ×1",
+    "docs/view/guide/interaction.md: \"N dp\" ×1",
+    "docs/view/guide/interaction.md: \"N pt\" ×1",
+    "docs/view/guide/interaction.md: \"in points\" ×1",
+    "docs/view/guide/interaction.md: \"of points\" ×1",
+    "docs/view/guide/layout.md: \"N pixels\" ×1",
+    "docs/view/guide/layout.md: \"in points\" ×1",
+    "docs/view/guide/layout.md: \"logical pixels\" ×1",
+    "docs/view/guide/lists-and-scrolling.md: \"in points\" ×1",
+    "docs/view/guide/overlays.md: \"N pt\" ×3",
+    "docs/view/guide/styling.md: \"logical pixels\" ×1",
+    "docs/view/guide/text.md: \"logical pixels\" ×1",
+    "docs/view/notes/overlays-and-gestures.md: \"of points\" ×1",
+    "docs/view/reference/elements.md: \"in pixels\" ×4",
+    "docs/view/reference/elements.md: \"in points\" ×3",
+    "docs/view/reference/environment.md: \"N pixels\" ×1",
+    "docs/view/reference/environment.md: \"logical pixels\" ×6",
+    "docs/view/reference/limits.md: \"N pixels\" ×1",
+    "docs/view/reference/limits.md: \"in points\" ×1",
+    "docs/view/reference/styles.md: \"in pixels\" ×2",
+    "docs/view/reference/styles.md: \"logical pixels\" ×4",
+    "packages/lingxia-view/src/generated/authoring.d.ts: \"N pixels\" ×1",
+    "packages/lingxia-view/src/generated/authoring.d.ts: \"in pixels\" ×13",
+    "packages/lingxia-view/src/generated/authoring.d.ts: \"in points\" ×10",
+    "packages/lingxia-view/src/generated/authoring.d.ts: \"logical dp\" ×1",
+    "packages/lingxia-view/src/generated/authoring.d.ts: \"logical pixels\" ×15"
+  ],
+  "hint-contract": [],
+  "ms-suffix": [
+    "CanvasFrame.delta",
+    "CanvasFrame.time",
+    "prop anchor.duration",
+    "prop closeAfter",
+    "prop closeDelay",
+    "prop openDelay"
+  ],
+  "handler-shape": [
+    "prop onFrame",
+    "prop onScrollEdge"
+  ],
+  "env-required": [
+    "Env.renderer"
+  ],
+  "hook-shape": [],
+  "boolean-position": [],
+  "status-values": [],
+  "literal-case": [
+    "HingeRect.posture: \"half-opened\""
+  ]
+}
