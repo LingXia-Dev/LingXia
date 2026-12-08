@@ -172,7 +172,7 @@ export interface ElementMembers {
    * reader re-renders when the box changes, a frame behind. Read in a handler it is the latest, with no render.
    */
   readonly box: BoxSize | null;
-  /** Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element. An element the same handler's render brings on, such as an opening panel's control, takes it as it arrives. */
+  /** Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element; a tab list, radio group, toolbar, list box or tree passes it to its current item. An element the same handler's render brings on, such as an opening panel's control, takes it as it arrives. */
   focus(): void;
   /** Scrolls the element into view inside its `<scroll>`s once the render the handler causes is on screen. */
   reveal(options?: { block?: 'nearest' | 'start' }): void;

@@ -1509,8 +1509,8 @@
           "name": "focus",
           "type": "() => void",
           "required": true,
-          "summary": "Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element.",
-          "description": "Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element. An element the same handler's render brings on, such as an opening panel's control, takes it as it arrives."
+          "summary": "Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element; a tab list, radio group, toolbar, list box or tree passes it to its current item.",
+          "description": "Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element; a tab list, radio group, toolbar, list box or tree passes it to its current item. An element the same handler's render brings on, such as an opening panel's control, takes it as it arrives."
         },
         {
           "name": "reveal",
@@ -2970,8 +2970,8 @@
           "name": "focus",
           "type": "() => void",
           "required": true,
-          "summary": "Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element.",
-          "description": "Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element. An element the same handler's render brings on, such as an opening panel's control, takes it as it arrives."
+          "summary": "Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element; a tab list, radio group, toolbar, list box or tree passes it to its current item.",
+          "description": "Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element; a tab list, radio group, toolbar, list box or tree passes it to its current item. An element the same handler's render brings on, such as an opening panel's control, takes it as it arrives."
         },
         {
           "name": "reveal",
@@ -3000,8 +3000,8 @@
           "name": "focus",
           "type": "() => void",
           "required": true,
-          "summary": "Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element.",
-          "description": "Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element. An element the same handler's render brings on, such as an opening panel's control, takes it as it arrives."
+          "summary": "Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element; a tab list, radio group, toolbar, list box or tree passes it to its current item.",
+          "description": "Focuses the element on the next frame: a control, an editor, or a `tabIndex={-1}` element; a tab list, radio group, toolbar, list box or tree passes it to its current item. An element the same handler's render brings on, such as an opening panel's control, takes it as it arrives."
         },
         {
           "name": "reveal",
