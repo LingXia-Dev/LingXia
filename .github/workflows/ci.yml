@@ -63,6 +63,7 @@ jobs:
       automation: ${{ steps.compute.outputs.automation }}
       automation_matrix: ${{ steps.compute.outputs.automation_matrix }}
       automation_types: ${{ steps.compute.outputs.automation_types }}
+      templates: ${{ steps.compute.outputs.templates }}
       cli_build: ${{ steps.compute.outputs.cli_build }}
       cli_matrix: ${{ steps.compute.outputs.cli_matrix }}
       cli_fingerprint: ${{ steps.compute.outputs.cli_fingerprint }}
@@ -370,6 +371,8 @@ jobs:
           # @lingxia/logic, so Rust-only PRs must still run the drift gate).
           npm=$(any "$rel" "$CI_F" "$NPM" "$TYPEGEN_SRC")
           i18n="$I18N"
+          # `lingxia new` output: the CLI and its templates, and the packages a scaffold installs.
+          templates=$(any "$rel" "$IS_MAIN_PUSH" "$CI_F" "$CLI" "$NPM" "$TYPEGEN_SRC")
 
           automation_full=$(any "$rel" "$IS_MAIN_PUSH" "$AUTOMATION_SHOWCASE" "$AUTOMATION_CI")
           automation_cross_platform=$(any "$AUTOMATION_CROSS_PLATFORM" "$AUTOMATION_TYPES")
@@ -403,6 +406,7 @@ jobs:
             sdk_android=false
             harmony=false
             npm=false
+            templates=false
             control_security=false
             automation_cross_platform=false
             automation_macos=false
@@ -464,6 +468,7 @@ jobs:
             echo "automation=$automation"
             echo "automation_matrix=$automation_matrix"
             echo "automation_types=$automation_types"
+            echo "templates=$templates"
             echo "cli_build=$cli_build"
             echo "cli_matrix=$cli_matrix"
             echo "cli_fingerprint=$cli_fingerprint"
@@ -1192,6 +1197,32 @@ jobs:
           }
           bash -n scripts/automation/run-macos-showcase.sh
           if ($LASTEXITCODE -ne 0) { throw 'Could not parse macOS automation runner.' }
+
+  # Every `lingxia new` variant, scaffolded from this checkout, must check and build: the
+  # templates are the starter, and nearly every API or CLI change touches them.
+  templates:
+    needs: changes
+    name: Templates
+    if: ${{ needs.changes.outputs.templates == 'true' }}
+    runs-on: ubuntu-latest
+    # A fingerprint cache miss builds the CLI.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      # The CLI fallback build, and `cargo metadata` for the hosts' native routes.
+      - uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+
+      - uses: ./.github/actions/build-web-packages
+
+      - uses: ./.github/actions/resolve-cli
+        with:
+          fingerprint: ${{ needs.changes.outputs.cli_fingerprint }}
+
+      - name: Scaffold, check and build every template variant
+        run: node tools/lingxia-cli/tests/templates.mjs target/debug/lingxia
 
   showcase-automation:
     needs: changes
@@ -2009,6 +2040,7 @@ jobs:
       - harmony-har
       - showcase-automation-types
       - showcase-automation
+      - templates
       - release-tooling
     runs-on: ubuntu-latest
     if: always()
