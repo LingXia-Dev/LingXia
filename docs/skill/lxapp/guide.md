@@ -157,10 +157,13 @@ Never keep per-entry state in module scope.
 
 ### Types for the View
 
-A GPU View takes its types from its Logic: `import type { View } from './$types'`
-(see [GPU View authoring](./gpu/authoring.md)). React, HTML and tests read the page type itself:
-`useView<typeof page>()`, `getView<typeof page>()` and `t.app.page<typeof page>()` with
-`import type page from './index.ts'`.
+| View | Page data and actions | Text | Why |
+| --- | --- | --- | --- |
+| GPU (`index.tsx` exporting `render`) | `import type { View } from './$types'` ([authoring](./gpu/authoring.md)) | `t(key)` from `@lingxia/view` | The build writes `$types` from the page's Logic, so the View never names the Logic module; `render` reruns on every update and language switch, so `t` is a plain call. |
+| React WebView | `useView<typeof page>()` | `const t = useText()` from `@lingxia/webview/react` | Hooks re-render the component on an update or a language switch. |
+| HTML WebView | `getView<typeof page>()`, redraw in `subscribeView` | `t(key)` from `@lingxia/webview/bridge`, redraw in `subscribeLanguage` | No framework re-renders, so the page subscribes and draws again itself. |
+
+React, HTML and tests (`t.app.page<typeof page>()`) take the page type with `import type page from './index.ts'`.
 
 ## Subscriptions
 

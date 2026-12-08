@@ -122,6 +122,14 @@ export default function Home() {
 
 `@lingxia/webview/react` 提供与 GPU View 同名同形的 hooks（`useEnv`、`useAction`、`useRequest`、`useChannel`）；HTML 页面使用 `@lingxia/webview` 的 `getView`、`subscribeView` 和 `pageReady`。间距和分栏用 CSS 与容器查询控制。
 
+三种视图取页面数据和文案的方式不同：
+
+| 视图 | 页面数据与动作 | 文案 | 原因 |
+| --- | --- | --- | --- |
+| GPU | `import type { View } from './$types'` | `@lingxia/view` 的 `t(key)` | 构建按页面逻辑生成 `$types`；每次更新和切换语言都会重新执行 `render`。 |
+| React WebView | `useView<typeof page>()` | `@lingxia/webview/react` 的 `useText()` | hooks 在更新或切换语言时重新渲染。 |
+| HTML WebView | `getView<typeof page>()` 配合 `subscribeView` | `@lingxia/webview/bridge` 的 `t(key)` 配合 `subscribeLanguage` | 没有框架替你重新渲染，页面要自己订阅并重绘。 |
+
 ## 开发与验证
 
 保存 GPU View 文件后，运行中的页面会原地替换，页面与逻辑的状态都保留；修改逻辑或 `lxapp.json` 会重新构建并重新打开 lxapp。然后操作这个改动并做断言——完整循环见 [开发工作流](../development-workflow/)。

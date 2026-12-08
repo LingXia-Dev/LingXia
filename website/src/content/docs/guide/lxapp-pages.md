@@ -122,6 +122,14 @@ export default function Home() {
 
 `@lingxia/webview/react` mirrors the GPU View's hooks (`useEnv`, `useAction`, `useRequest`, `useChannel`); HTML pages use `getView`, `subscribeView` and `pageReady` from `@lingxia/webview`. Size spacing and columns with CSS and container queries.
 
+The three kinds of View reach page data and text differently:
+
+| View | Page data and actions | Text | Why |
+| --- | --- | --- | --- |
+| GPU | `import type { View } from './$types'` | `t(key)` from `@lingxia/view` | The build writes `$types` from the page's Logic; `render` reruns on every update and language switch. |
+| React WebView | `useView<typeof page>()` | `useText()` from `@lingxia/webview/react` | Hooks re-render on an update or a language switch. |
+| HTML WebView | `getView<typeof page>()` with `subscribeView` | `t(key)` from `@lingxia/webview/bridge` with `subscribeLanguage` | Nothing re-renders for you, so the page subscribes and draws again. |
+
 ## Develop and verify
 
 Save a GPU View file and the running page swaps in place, keeping page and Logic state; a Logic or `lxapp.json` change rebuilds and reopens the lxapp. Then exercise the change and assert it — the loop is in [Development workflow](../development-workflow/).
