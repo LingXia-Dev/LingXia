@@ -36,9 +36,9 @@ test("the scenario schema takes rules and variants", () => {
   );
   // The showcase's files are valid scenarios.
   for (const path of [
-    "../../../examples/lingxia-showcase/lxapp/tests/fixtures/network/outage.json",
-    "../../../examples/lingxia-showcase/lxapp/tests/scenarios/route/status.json",
-    "../../../examples/lingxia-showcase/lxapp/tests/scenarios/mocks/profile.json",
+    "../../../examples/lingxia-showcase/conformance/tests/fixtures/network/outage.json",
+    "../../../examples/lingxia-showcase/conformance/tests/scenarios/route/status.json",
+    "../../../examples/lingxia-showcase/conformance/tests/scenarios/mocks/profile.json",
   ]) {
     assert.deepEqual(issues(load(path), scenarioSchema), [], path);
   }

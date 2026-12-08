@@ -140,6 +140,7 @@ jobs:
               - 'examples/lingxia-showcase/AppIcon.png'
               - 'examples/lingxia-showcase/icons/**'
               - 'examples/lingxia-showcase/lxapp/**'
+              - 'examples/lingxia-showcase/conformance/**'
               - 'examples/lingxia-showcase/native/**'
               - 'examples/lingxia-showcase-web/**'
             ex_ios:
@@ -165,6 +166,7 @@ jobs:
               - 'packages/lingxia-logic/**'
               - 'packages/lingxia-test/**'
               - 'examples/lingxia-showcase/lxapp/**'
+              - 'examples/lingxia-showcase/conformance/**'
               - 'examples/lingxia-showcase-web/**'
               - 'tools/lingxia-cli/templates/lxapp-create/**'
               - 'tools/lingxia-cli/src/lxapp/page_types.rs'
@@ -238,6 +240,7 @@ jobs:
             automation_showcase:
               - 'examples/lingxia-showcase/lingxia.yaml'
               - 'examples/lingxia-showcase/lxapp/**'
+              - 'examples/lingxia-showcase/conformance/**'
               - 'examples/lingxia-showcase/browser/**'
               - 'examples/lingxia-showcase/native/**'
             automation_ci:
@@ -1132,7 +1135,7 @@ jobs:
         run: echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
 
       - name: Install showcase test dependencies
-        working-directory: examples/lingxia-showcase/lxapp
+        working-directory: examples/lingxia-showcase/conformance
         shell: bash
         run: |
           for attempt in 1 2 3; do
@@ -1161,10 +1164,6 @@ jobs:
       - name: Test release tooling
         run: node --test scripts/release/changelog.test.mjs scripts/ci/check-release-notes.test.mjs
 
-      - name: Check showcase automation types
-        working-directory: examples/lingxia-showcase/lxapp
-        run: npm run test:automation:types
-
       # The lxapps' own Logic is what the `lx.*` declarations are actually for.
       # Nothing type-checked it until now, so a change to the public types could
       # break every page and still ship green.
@@ -1174,13 +1173,19 @@ jobs:
       - name: Type-check example lxapps (Logic + Views)
         run: |
           npm --prefix examples/lingxia-showcase/lxapp run typecheck
+          npm --prefix examples/lingxia-showcase/conformance run typecheck
           npm --prefix examples/lingxia-showcase-web ci
           npm --prefix examples/lingxia-showcase-web run typecheck
+
+      # After the type-check: the coverage scripts read both lxapps' generated Logic projects.
+      - name: Check showcase automation types
+        working-directory: examples/lingxia-showcase/conformance
+        run: npm run test:automation:types
 
       # No spec can reach the HTTP fixture yet, so its own specs are the only
       # thing standing between it and a silent regression.
       - name: Test showcase test harness
-        working-directory: examples/lingxia-showcase/lxapp
+        working-directory: examples/lingxia-showcase/conformance
         run: npm run test:harness
 
       - name: Parse automation runners
@@ -1272,7 +1277,7 @@ jobs:
         if: runner.os == 'macOS'
 
       - name: Install showcase test dependencies
-        working-directory: examples/lingxia-showcase/lxapp
+        working-directory: examples/lingxia-showcase/conformance
         shell: bash
         run: |
           for attempt in 1 2 3; do
@@ -1309,7 +1314,7 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          result_dir="examples/lingxia-showcase/lxapp/test-results/automation/macos"
+          result_dir="examples/lingxia-showcase/conformance/test-results/automation/macos"
 
           for attempt in 1 2; do
             if bash scripts/automation/run-macos-showcase.sh 600; then
@@ -1382,7 +1387,7 @@ jobs:
             examples/lingxia-showcase/.lingxia/background/**
             examples/lingxia-showcase/.lingxia/logs/**
             examples/lingxia-showcase/.lingxia/crash-reports/**
-            examples/lingxia-showcase/lxapp/test-results/**
+            examples/lingxia-showcase/conformance/test-results/**
           if-no-files-found: warn
 
   ios:
@@ -1895,6 +1900,10 @@ jobs:
         working-directory: examples/lingxia-showcase/lxapp
         run: npm ci
 
+      - name: Install the conformance lxapp
+        working-directory: examples/lingxia-showcase/conformance
+        run: npm ci
+
       - name: Render the corpus against its budgets
         run: node packages/lingxia-view/corpus/run.mjs
 
@@ -1994,10 +2003,10 @@ jobs:
       - uses: actions/checkout@v5
 
       - name: Check page and View feature coverage
-        run: node examples/lingxia-showcase/lxapp/tests/feature-coverage.mjs
+        run: node examples/lingxia-showcase/conformance/tests/feature-coverage.mjs
 
       - name: Check the shared spec manifest and testIds
-        run: node examples/lingxia-showcase/lxapp/tests/shared-specs.check.mjs
+        run: node examples/lingxia-showcase/conformance/tests/shared-specs.check.mjs
 
   release-tooling:
     needs: changes

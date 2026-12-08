@@ -1,0 +1,10 @@
+{
+  "appId": "lingxia-conformance",
+  "appName": "LingXia Conformance",
+  "version": "1.0.0",
+  "minRuntime": "0.32.0",
+  "languages": [
+    "en-US",
+    "zh-CN"
+  ]
+}

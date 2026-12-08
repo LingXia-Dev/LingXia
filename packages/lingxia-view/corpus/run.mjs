@@ -2,10 +2,11 @@
 // appearances, in two lanes:
 //   fixture: crates/lingxia-view/tests/fixtures, one renderer construct per page; cost budgets and
 //     an exact SHA-256 of each CPU frame.
-//   showcase: every GPU page of examples/lingxia-showcase with its captured Logic state; cost
-//     budgets and VIEW_* errors only, since its pixels follow product edits.
-// Each lane keeps budgets.json (and the fixture lane renders.json) beside its pages. Timings are informative.
-//   node corpus/run.mjs [--lane fixture|showcase] [--only <substring>] [--update-budgets] [--png] [--nodes]
+//   showcase, conformance: every GPU page of the showcase host's two lxapps with its captured Logic
+//     state; cost budgets and VIEW_* errors only, since its pixels follow product edits.
+// The fixture lane keeps budgets.json and renders.json beside its pages; the lxapp lanes keep theirs
+// in the conformance lxapp's tests/corpus/<lane>/. Timings are informative.
+//   node corpus/run.mjs [--lane fixture|showcase|conformance] [--only <substring>] [--update-budgets] [--png] [--nodes]
 //   node corpus/run.mjs --visual [--update-visual] [--only <substring>] | --diff <id>
 // `--visual` checks fixture hashes only, keyed by platform-arch: the rasterizer picks SIMD paths at
 // run time and fonts come from the host. Frames land in target/corpus/frames/, changed ones also in
@@ -33,13 +34,17 @@ const readJson = async (path, fallback) => existsSync(path) ? JSON.parse(await r
 
 const fixtures = join(repo, 'crates/lingxia-view/tests/fixtures');
 const showcase = join(repo, 'examples/lingxia-showcase/lxapp');
+const conformance = join(repo, 'examples/lingxia-showcase/conformance');
+const corpus = lane => join(conformance, 'tests/corpus', lane);
 const lanes = [
   { name: 'fixture', root: fixtures, states: fixtures, budgets: join(fixtures, 'budgets.json'), renders: join(fixtures, 'renders.json'), images: true,
     pages: async () => (await readdir(fixtures)).filter(name => name.endsWith('.tsx')).sort() },
-  { name: 'showcase', root: showcase, states: join(showcase, 'tests/corpus/states'), budgets: join(showcase, 'tests/corpus/budgets.json'),
+  { name: 'showcase', root: showcase, states: join(corpus('showcase'), 'states'), budgets: join(corpus('showcase'), 'budgets.json'),
+    pages: () => gpuPages(showcase), messages: join(showcase, '.lingxia/i18n/build') },
+  { name: 'conformance', root: conformance, states: join(corpus('conformance'), 'states'), budgets: join(corpus('conformance'), 'budgets.json'),
     // spec-fault throws on every render and spec-unloadable as it loads, for the recovery-panel specs.
-    pages: async () => (await gpuPages(showcase)).filter(page => !['pages/spec/spec-fault/index.tsx', 'pages/spec-unloadable/index.tsx'].includes(page)),
-    messages: join(showcase, '.lingxia/i18n/build') },
+    pages: async () => (await gpuPages(conformance)).filter(page => !['pages/spec-fault/index.tsx', 'pages/spec-unloadable/index.tsx'].includes(page)),
+    messages: join(conformance, '.lingxia/i18n/build') },
 ].filter(lane => (!laneName || lane.name === laneName) && (!visual || lane.renders));
 const viewports = [
   { name: 'phone', width: 393, height: 852, scale: 2 },

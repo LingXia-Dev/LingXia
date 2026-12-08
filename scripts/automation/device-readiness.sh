@@ -91,7 +91,7 @@ check_purity() {
       "$root"/*) ;;
       *) echo "node_modules link $link resolves outside the export: $resolved" >&2; bad=1 ;;
     esac
-  done < <(find "$export_dir/packages/node_modules" "$export_dir"/examples/*/lxapp/node_modules -maxdepth 2 -type l 2>/dev/null)
+  done < <(find "$export_dir/packages/node_modules" "$export_dir"/examples/*/lxapp/node_modules "$export_dir"/examples/*/conformance/node_modules -maxdepth 2 -type l 2>/dev/null)
   (( bad == 0 )) || { echo "the export is not self-contained" >&2; exit 1; }
 }
 
@@ -144,6 +144,7 @@ keyguard_watch() {
 }
 
 (cd "$export_dir/examples/lingxia-showcase/lxapp" && npm install --no-audit --no-fund >/dev/null)
+(cd "$export_dir/examples/lingxia-showcase/conformance" && npm install --no-audit --no-fund >/dev/null)
 check_purity
 
 # Host-side device control for specs that turn the phone or read its native
@@ -153,7 +154,7 @@ fixture_pid=""
 if [[ "$platform" == android ]]; then
   fixture_log="$out/device-fixture.log"
   fixture_port=$((20000 + RANDOM % 20000))
-  node "$export_dir/examples/lingxia-showcase/lxapp/tests/harness/android-device-fixture.mjs" \
+  node "$export_dir/examples/lingxia-showcase/conformance/tests/harness/android-device-fixture.mjs" \
     --device "$device" --port "$fixture_port" >"$fixture_log" 2>&1 &
   fixture_pid=$!
   for _ in $(seq 1 50); do grep -q '^http' "$fixture_log" 2>/dev/null && break; sleep 0.1; done
@@ -213,7 +214,7 @@ for entry in "${runs[@]}"; do
     sleep 5
   fi
   set +e
-  (cd "$project/lxapp" && "$lxdev" "${test[@]}") >"$result/test.log" 2>&1 &
+  (cd "$project/conformance" && "$lxdev" "${test[@]}") >"$result/test.log" 2>&1 &
   runner=$!
   watch=""
   if [[ "$platform" == android ]]; then
@@ -233,7 +234,7 @@ for entry in "${runs[@]}"; do
   # A dev smoke is a subset: coverage is graded on the release suites.
   [[ "$profile" == debug ]] && coverage=0 covered=null
   if [[ -f "$report" && "$profile" == release ]]; then
-    node "$export_dir/examples/lingxia-showcase/lxapp/tests/feature-coverage.mjs" \
+    node "$export_dir/examples/lingxia-showcase/conformance/tests/feature-coverage.mjs" \
       --report "$report" >"$result/feature-coverage.txt" 2>&1 && coverage=0 covered=true
   fi
   (( code != 0 || coverage != 0 )) && status=1

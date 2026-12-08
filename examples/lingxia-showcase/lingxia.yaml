@@ -70,6 +70,10 @@ resources:
     - type: lxapp
       appId: lingxia-showcase
       path: lxapp
+    # The fixture pages the automation specs open; the specs live in its tests/.
+    - type: lxapp
+      appId: lingxia-conformance
+      path: conformance
     - type: lxapp
       appId: lingxia-showcase-web
       path: ../lingxia-showcase-web
