@@ -5,7 +5,7 @@
 //! the GPU. On a GLES device (a Vulkan driver the crash sentinel blocks) the SurfaceTexture
 //! attaches to wgpu's own context instead and frames are drawn there.
 use crate::player::{self, java};
-use jni::objects::{Global, JByteBuffer, JFloatArray, JObject};
+use jni::objects::{Global, JByteBuffer, JFloatArray, JObject, JString};
 use jni::{JValue, jni_sig, jni_str};
 use lingxia_view::renderer::gpu::video::gles::{self, Drawn, Frames};
 use lingxia_view::renderer::gpu::video::{Player, import_hardware_buffer};
@@ -44,6 +44,263 @@ pub(super) fn open(source: &str) -> Result<Box<dyn Player>, String> {
         frames: Frames::default(),
         view: [0, 0],
     }))
+}
+
+/// What a feed decoder produced since it was last asked.
+pub enum FeedEvent {
+    Idle,
+    /// The newest frame output, by its own presentation time.
+    Frame {
+        pts_ms: u64,
+    },
+    /// The decoder failed on its own thread and stays failed until the stream is reset.
+    Failed(String),
+}
+
+/// `GpuStreamFeedDecoder.STATUS_FAILED`.
+const FEED_STATUS_FAILED: i64 = -2;
+
+/// GPU `<video>` feed player backed by `GpuVideo.openFeed()` (`SurfaceTexture` -> `wgpu::Texture`).
+///
+/// Holds a dedicated JNI `Global` reference separate from the render-thread `Mutex<Video>` so
+/// feeder threads calling `push_video` / `push_audio` never block the GPU render thread.
+pub struct FeedPlayer {
+    java: Global<JObject<'static>>,
+    video: Mutex<Video>,
+}
+
+impl FeedPlayer {
+    pub fn open() -> Result<Self, String> {
+        let class = player::class()?;
+        let (feed_ref, render_ref) = java(|env| {
+            let player = env
+                .call_static_method(
+                    class,
+                    jni_str!("openFeed"),
+                    jni_sig!("()Lcom/lingxia/view/GpuVideo;"),
+                    &[],
+                )?
+                .l()?;
+            Ok((env.new_global_ref(&player)?, env.new_global_ref(&player)?))
+        })?;
+        Ok(Self {
+            java: feed_ref,
+            video: Mutex::new(Video {
+                java: render_ref,
+                gl: None,
+                slots: Vec::new(),
+                next: 0,
+                size: [0, 0],
+                pending: None,
+                latched: false,
+                posted: true,
+                frames: Frames::default(),
+                view: [0, 0],
+            }),
+        })
+    }
+
+    pub fn has_new(&self) -> bool {
+        let video = self.video.lock().unwrap_or_else(|p| p.into_inner());
+        video.has_new()
+    }
+
+    pub fn next_frame(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+    ) -> Result<Option<(wgpu::Texture, [u16; 2])>, String> {
+        let mut video = self.video.lock().unwrap_or_else(|p| p.into_inner());
+        video.next_frame(device, queue)
+    }
+
+    pub fn configure_video(&self, config_json: &str) -> Result<(), String> {
+        java(|env| {
+            let s = env.new_string(config_json)?;
+            env.call_method(
+                &*self.java,
+                jni_str!("configureFeedVideo"),
+                jni_sig!("(Ljava/lang/String;)V"),
+                &[JValue::Object(&s)],
+            )
+            .map(drop)
+        })
+    }
+
+    pub fn configure_audio(&self, config_json: &str) -> Result<(), String> {
+        java(|env| {
+            let s = env.new_string(config_json)?;
+            env.call_method(
+                &*self.java,
+                jni_str!("configureFeedAudio"),
+                jni_sig!("(Ljava/lang/String;)V"),
+                &[JValue::Object(&s)],
+            )
+            .map(drop)
+        })
+    }
+
+    pub fn push_video(
+        &self,
+        data: &[u8],
+        dts_ms: i64,
+        pts_ms: i64,
+        keyframe: bool,
+    ) -> Result<FeedEvent, String> {
+        let status = java(|env| {
+            let arr = env.byte_array_from_slice(data)?;
+            env.call_method(
+                &*self.java,
+                jni_str!("pushFeedVideo"),
+                jni_sig!("([BJJZ)J"),
+                &[
+                    JValue::Object(&arr),
+                    JValue::Long(dts_ms),
+                    JValue::Long(pts_ms),
+                    JValue::Bool(keyframe),
+                ],
+            )?
+            .j()
+        })?;
+        Ok(self.event(status))
+    }
+
+    /// Frames the decoder output on its own since the last push, or its failure.
+    pub fn take_event(&self) -> FeedEvent {
+        let status = java(|env| {
+            env.call_method(
+                &*self.java,
+                jni_str!("takeFeedStatus"),
+                jni_sig!("()J"),
+                &[],
+            )?
+            .j()
+        })
+        .unwrap_or(-1);
+        self.event(status)
+    }
+
+    fn event(&self, status: i64) -> FeedEvent {
+        if status >= 0 {
+            return FeedEvent::Frame {
+                pts_ms: status as u64,
+            };
+        }
+        if status != FEED_STATUS_FAILED {
+            return FeedEvent::Idle;
+        }
+        let message = java(|env| {
+            let text = env
+                .call_method(
+                    &*self.java,
+                    jni_str!("takeFeedError"),
+                    jni_sig!("()Ljava/lang/String;"),
+                    &[],
+                )?
+                .l()?;
+            if text.is_null() {
+                return Ok(None);
+            }
+            env.cast_local::<JString>(text)?
+                .try_to_string(env)
+                .map(Some)
+        });
+        match message {
+            Ok(Some(message)) => FeedEvent::Failed(message),
+            // Another caller took the error first and reports it.
+            Ok(None) => FeedEvent::Idle,
+            Err(err) => FeedEvent::Failed(err),
+        }
+    }
+
+    pub fn video_size(&self) -> [u16; 2] {
+        java(|env| {
+            let w = env
+                .call_method(&*self.java, jni_str!("width"), jni_sig!("()I"), &[])?
+                .i()?
+                .max(0) as u16;
+            let h = env
+                .call_method(&*self.java, jni_str!("height"), jni_sig!("()I"), &[])?
+                .i()?
+                .max(0) as u16;
+            Ok([w, h])
+        })
+        .unwrap_or([0, 0])
+    }
+
+    pub fn push_audio(&self, data: &[u8], dts_ms: i64, pts_ms: i64) -> Result<FeedEvent, String> {
+        let status = java(|env| {
+            let arr = env.byte_array_from_slice(data)?;
+            env.call_method(
+                &*self.java,
+                jni_str!("pushFeedAudio"),
+                jni_sig!("([BJJ)J"),
+                &[
+                    JValue::Object(&arr),
+                    JValue::Long(dts_ms),
+                    JValue::Long(pts_ms),
+                ],
+            )?
+            .j()
+        })?;
+        Ok(self.event(status))
+    }
+
+    /// Drops audio queued or buffered for playback.
+    pub fn flush_audio(&self) -> Result<(), String> {
+        java(|env| {
+            env.call_method(
+                &*self.java,
+                jni_str!("flushFeedAudio"),
+                jni_sig!("()V"),
+                &[],
+            )
+            .map(drop)
+        })
+    }
+
+    pub fn reset_stream(&self, hard: bool) -> Result<(), String> {
+        java(|env| {
+            env.call_method(
+                &*self.java,
+                jni_str!("resetFeed"),
+                jni_sig!("(Z)V"),
+                &[JValue::Bool(hard)],
+            )
+            .map(drop)
+        })
+    }
+
+    pub fn set_muted(&self, muted: bool) {
+        let _ = java(|env| {
+            env.call_method(
+                &*self.java,
+                jni_str!("setFeedMuted"),
+                jni_sig!("(Z)V"),
+                &[JValue::Bool(muted)],
+            )
+            .map(drop)
+        });
+    }
+
+    pub fn set_volume(&self, volume: f32) {
+        let _ = java(|env| {
+            env.call_method(
+                &*self.java,
+                jni_str!("setFeedVolume"),
+                jni_sig!("(F)V"),
+                &[JValue::Float(volume)],
+            )
+            .map(drop)
+        });
+    }
+
+    pub fn stop(&self) -> Result<(), String> {
+        java(|env| {
+            env.call_method(&*self.java, jni_str!("stopFeed"), jni_sig!("()V"), &[])
+                .map(drop)
+        })
+    }
 }
 
 struct Video {

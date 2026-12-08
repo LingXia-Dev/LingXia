@@ -1,7 +1,6 @@
 package com.lingxia.lxapp.APIs.media.player
 
 import com.lingxia.app.media.UrlPlayerOutputKind
-import com.lingxia.app.media.UrlPlayerSurfaceKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,9 +9,8 @@ import org.junit.Test
 
 class UrlOutputPlannerTest {
     @Test
-    fun previewTextureViewIsNotEager() {
+    fun textureViewIsNotEager() {
         val resolved = UrlOutputPlanner.resolve(
-            UrlPlayerSurfaceKind.PREVIEW,
             UrlPlayerOutputKind.TEXTURE_VIEW,
             sdkInt = 30,
         )
@@ -22,9 +20,8 @@ class UrlOutputPlannerTest {
     }
 
     @Test
-    fun previewSurfaceViewOnApi24IsEager() {
+    fun surfaceViewOnApi24IsEager() {
         val resolved = UrlOutputPlanner.resolve(
-            UrlPlayerSurfaceKind.PREVIEW,
             UrlPlayerOutputKind.SURFACE_VIEW,
             sdkInt = 24,
         )
@@ -34,25 +31,13 @@ class UrlOutputPlannerTest {
     }
 
     @Test
-    fun previewSurfaceViewBelowApi24ForcesTextureView() {
+    fun surfaceViewBelowApi24ForcesTextureView() {
         val resolved = UrlOutputPlanner.resolve(
-            UrlPlayerSurfaceKind.PREVIEW,
             UrlPlayerOutputKind.SURFACE_VIEW,
             sdkInt = 21,
         )
         assertEquals(UrlPlayerOutputKind.TEXTURE_VIEW, resolved.kind)
         assertEquals("api-lt-24", resolved.forceReason)
         assertFalse(UrlOutputPlanner.shouldEagerCreate(resolved.kind))
-    }
-
-    @Test
-    fun inlineSurfaceViewForcesTextureView() {
-        val resolved = UrlOutputPlanner.resolve(
-            UrlPlayerSurfaceKind.INLINE,
-            UrlPlayerOutputKind.SURFACE_VIEW,
-            sdkInt = 30,
-        )
-        assertEquals(UrlPlayerOutputKind.TEXTURE_VIEW, resolved.kind)
-        assertEquals("inline-surface-view", resolved.forceReason)
     }
 }

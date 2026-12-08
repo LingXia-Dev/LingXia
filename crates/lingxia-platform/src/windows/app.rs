@@ -545,7 +545,6 @@ impl Share for Platform {
 }
 
 impl NativeStreamDecoders for Platform {
-    // Stubbed: requires a Media Foundation decode pipeline; see bind_player.
     fn create_stream_decoder(
         &self,
         _component_id: &str,

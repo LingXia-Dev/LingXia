@@ -13,7 +13,6 @@
  * - Same-level native embed (enableNativeEmbedMode, lifecycle, gesture)
  * - Embed manager setup/cleanup/sync
  * - NodeContainer rendering for same-level components
- * - Fullscreen detection → notifies container via callback
  */
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { webview } from '@kit.ArkWeb';
@@ -212,19 +211,17 @@ export struct LingXiaWebView {
   /// sheet in place and hand http(s) to the system browser.
   @Prop openNewWindowExternally: boolean = false
   controller: webview.WebviewController = new webview.WebviewController()
-  onFullscreenChange?: (webTag: string, componentId: string, isFullscreen: boolean) => void
   /// A GPU page's `<webview>`: true when ArkWeb's own pan should yield a drag of `dx`, `dy` vp.
   yieldsPan?: (dx: number, dy: number) => boolean
 
   // Same-level rendering state (simplified: single webTag, no Map wrappers)
   @State private embedComponentIds: string[] = []
   @State private nodeLayoutCache: Map<string, NodeLayoutState> = new Map()
-  @State private fullscreenRefreshKey: number = 0
+  @State private nodeRefreshKey: number = 0
   private embedManager: NativeComponentEmbedManager | undefined
   private controllerAcked: boolean = false
   private embedSyncScheduled: boolean = false
   private embedSyncTimerId: number | null = null
-  private lastFullscreenId: string = ''
   private pageEpoch: string = ''
   // ArkWeb can skip onPageVisible (splash, zero-size, off-screen tabs),
   // which is the Harmony analogue of Android skipping onPageCommitVisible.
@@ -245,7 +242,7 @@ export struct LingXiaWebView {
     Stack() {
       if (this.rules().nativeComponentBridge) {
         ForEach(this.embedComponentIds, (componentId: string) => {
-          this.buildNodeContainer(componentId, this.fullscreenRefreshKey)
+          this.buildNodeContainer(componentId, this.nodeRefreshKey)
         }, (componentId: string) => componentId)
       }
       this.buildManagedWeb()
@@ -728,11 +725,6 @@ export struct LingXiaWebView {
     if (this.nodeLayoutCache.size > 0) {
       this.nodeLayoutCache = new Map();
     }
-    // Notify container if fullscreen was active
-    if (this.lastFullscreenId.length > 0) {
-      this.lastFullscreenId = '';
-      this.onFullscreenChange?.(this.webTag, '', false);
-    }
   }
 
   /**
@@ -766,25 +758,8 @@ export struct LingXiaWebView {
         this.nodeLayoutCache = layoutResult.nextMap;
       }
 
-      // Check fullscreen state change
-      let fullscreenId = '';
-      const componentIds = this.embedManager.getComponentIds();
-      for (let i = 0; i < componentIds.length; i++) {
-        const id = componentIds[i];
-        const controller = this.embedManager.getNodeController(id);
-        if (controller?.getIsFullscreen()) {
-          fullscreenId = id;
-          break;
-        }
-      }
-
-      if (fullscreenId !== this.lastFullscreenId) {
-        this.lastFullscreenId = fullscreenId;
-        this.onFullscreenChange?.(this.webTag, fullscreenId, fullscreenId.length > 0);
-      }
-
       if (idsChanged || layoutResult.changed) {
-        this.fullscreenRefreshKey++;
+        this.nodeRefreshKey++;
       }
     }, 0);
   }
@@ -820,19 +795,17 @@ export struct LingXiaWebView {
     // Update current entries
     componentIds.forEach((componentId: string) => {
       const controller = this.embedManager!.getNodeController(componentId);
-      const isFullscreen = controller?.getIsFullscreen() ?? false;
-      const normalPosition: Position = {
+      const position: Position = {
         x: controller?.getX() ?? 0,
         y: controller?.getY() ?? 0
       };
       const layout: NodeLayoutState = {
-        width: isFullscreen ? '100%' : (controller?.getWidth() ?? 0),
-        height: isFullscreen ? '100%' : (controller?.getHeight() ?? 0),
-        position: isFullscreen ? { x: 0, y: 0 } : normalPosition,
-        // Must be higher than backdrop (49999) to appear on top
-        // Ensure same-level native nodes are above the Web node in the Stack (Web is rendered later).
-        zIndex: isFullscreen ? 50000 : 1,
-        cornerRadius: isFullscreen ? 0 : (controller?.getCornerRadius() ?? 0)
+        width: controller?.getWidth() ?? 0,
+        height: controller?.getHeight() ?? 0,
+        position: position,
+        // Same-level native nodes sit above the Web node in the Stack (Web is rendered later).
+        zIndex: 1,
+        cornerRadius: controller?.getCornerRadius() ?? 0
       };
       const prev = source.get(componentId);
       const prevPos = prev?.position;
@@ -882,7 +855,6 @@ export struct LingXiaWebView {
 
   @Builder
   buildNodeContainer(componentId: string, refreshKey: number): void {
-    // Fullscreen uses separate XComponent in renderFullscreenOverlay(); original stays at same-level position
     if (this.embedManager && this.embedManager.getNodeController(componentId)) {
       Stack({ alignContent: Alignment.TopStart }) {
         NodeContainer(this.embedManager.getNodeController(componentId)!)
@@ -896,7 +868,6 @@ export struct LingXiaWebView {
       .width(this.embedManager.getNodeController(componentId)?.getClip()?.width ?? this.getNodeContainerWidth(componentId))
       .height(this.embedManager.getNodeController(componentId)?.getClip()?.height ?? this.getNodeContainerHeight(componentId))
       .clip(true)
-      .opacity(this.embedManager.getNodeController(componentId)?.getVideoOpacity() ?? 1)
       .position(this.clippedNodePosition(componentId))
       .zIndex(this.getNodeContainerZIndex(componentId))
       .hitTestBehavior(HitTestMode.Transparent)
@@ -922,9 +893,6 @@ export struct LingXiaWebView {
   private getNodeContainerCornerRadius(componentId: string): number {
     const controller = this.embedManager?.getNodeController(componentId);
     if (controller) {
-      if (controller.getIsFullscreen()) {
-        return 0;
-      }
       const radius = controller.getCornerRadius();
       if (radius !== undefined) {
         return radius;

@@ -2,8 +2,6 @@ package com.lingxia.lxapp.APIs.media.player
 
 internal sealed class PlayerEvent(val name: String) {
 
-    data object PlayRequest : PlayerEvent("playrequest")
-
     data object Play : PlayerEvent("play")
 
     data class Playing(val currentTimeMs: Long? = null) : PlayerEvent("playing")
@@ -45,7 +43,6 @@ internal sealed class PlayerEvent(val name: String) {
         val nativeCode: String? = null,
         val httpStatus: Int? = null,
         val retryable: Boolean? = null,
-        val backend: BackendKind? = null
     ) : PlayerEvent("error")
 
     data class RateChange(val rate: Float) : PlayerEvent("ratechange")
@@ -53,6 +50,4 @@ internal sealed class PlayerEvent(val name: String) {
     data class VolumeChange(val volume: Float, val muted: Boolean) : PlayerEvent("volumechange")
 
     data class Stop(val reason: StopReason) : PlayerEvent("stop")
-
-    data class FullscreenChange(val fullscreen: Boolean) : PlayerEvent("fullscreenchange")
 }

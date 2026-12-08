@@ -34,7 +34,6 @@ mod update_callout;
 mod update_card;
 mod video_compress;
 mod video_info;
-mod video_player;
 mod wifi;
 
 pub(crate) use app::request_windows_app_exit;
@@ -65,7 +64,6 @@ pub use update_card::{
     pending_update_opens_store as windows_update_opens_store,
     replay_exclusive_tray_prompt as replay_windows_exclusive_update_ready,
 };
-pub use video_player::emit_windows_video_event;
 
 pub(crate) fn not_supported<T>(name: &str) -> Result<T, Error> {
     Err(Error::not_supported(format!(

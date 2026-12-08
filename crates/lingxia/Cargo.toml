@@ -132,6 +132,12 @@ lingxia-webview = { workspace = true }
 rong = { workspace = true }
 rong_modules = { workspace = true, default-features = false }
 base64 = { workspace = true }
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Com",
+] }
 
 [target.'cfg(target_env = "ohos")'.dependencies]
 # JSVM stays rong's primary engine (Logic) when QuickJS is linked for View isolates.

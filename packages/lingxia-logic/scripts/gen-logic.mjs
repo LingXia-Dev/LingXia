@@ -28,7 +28,7 @@ const REGEN_HINT = "// Do not edit by hand — run `npm run gen:logic` in packag
 // friends return the TS-only shapes — so they are dropped rather than kept as
 // unreferenced declarations.
 const BINDING_CLASS_BLOCK =
-  /^export declare class (?:JSMessagePort|JSSurface|JSUpdateManager|JSVideoContext)\b[^]*?^}\n\n?/gm;
+  /^export declare class (?:JSMessagePort|JSSurface|JSUpdateManager)\b[^]*?^}\n\n?/gm;
 
 function featureDeclaration() {
   const entries = JSON.parse(readFileSync(join(workspaceDir, "crates/lingxia-logic/src/features.json"), "utf8"));
@@ -40,7 +40,7 @@ function dropBindingClasses(source) {
   const next = source.replace(BINDING_CLASS_BLOCK, "");
   if (next === source) {
     throw new Error(
-      "expected JSMessagePort/JSSurface/JSUpdateManager/JSVideoContext class exports in generated logic.ts",
+      "expected JSMessagePort/JSSurface/JSUpdateManager class exports in generated logic.ts",
     );
   }
   return next;

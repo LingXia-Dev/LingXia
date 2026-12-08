@@ -37,7 +37,6 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.lingxia.app.Lingxia
 import com.lingxia.app.LxLog
 import com.lingxia.app.NativeApi
-import com.lingxia.lxapp.NativeComponents.ComponentRouter
 import org.json.JSONObject
 import java.io.File
 
@@ -89,14 +88,6 @@ internal object LxAppAudio {
                 LxLog.w(TAG, "audio command failed: $json", e)
             }
         }
-    }
-
-    /** A native video started or stopped producing audible output. */
-    fun notifyVideoAudible(componentId: String, audible: Boolean) {
-        val run = {
-            emit(JSONObject().put("event", "video").put("componentId", componentId).put("playing", audible))
-        }
-        if (Looper.myLooper() == Looper.getMainLooper()) run() else main.post(run)
     }
 
     private fun emit(event: JSONObject) {
@@ -153,7 +144,6 @@ internal object LxAppAudio {
                 earpiece = command.optString("output") == "earpiece",
                 proximity = command.optBoolean("proximity"),
             )
-            "video.pause" -> ComponentRouter.dispatchVideoCommand(command.getString("componentId"), "pause", "{}")
             else -> LxLog.w(TAG, "unknown audio op $op")
         }
     }

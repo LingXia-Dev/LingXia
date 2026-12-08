@@ -599,8 +599,51 @@
       refresh() {
         native().startRefresh(pageInstanceId);
       },
-      video(name) {
-        return native().video(pageInstanceId, name);
+      videoStream(options) {
+        if (!options || typeof options !== "object" || Array.isArray(options)) {
+          throw new TypeError("page.videoStream: options must be an object");
+        }
+        if (typeof options.provider !== "string" || options.provider.length === 0) {
+          throw new TypeError("page.videoStream: provider must be a non-empty string");
+        }
+        const checkJson = (val, label) => {
+          if (val === null || typeof val === "boolean" || typeof val === "string") return val;
+          if (typeof val === "number") {
+            if (!Number.isFinite(val)) throw new TypeError(`page.videoStream: ${label} must not contain NaN or Infinity`);
+            return val;
+          }
+          if (Array.isArray(val)) {
+            return val.map((item) => {
+              if (item === undefined) throw new TypeError(`page.videoStream: ${label} array must not contain undefined`);
+              return checkJson(item, label);
+            });
+          }
+          if (typeof val === "object") {
+            const proto = Object.getPrototypeOf(val);
+            if (proto !== Object.prototype && proto !== null) {
+              throw new TypeError(`page.videoStream: ${label} must be a plain JSON object`);
+            }
+            const out = {};
+            for (const key of Object.keys(val)) {
+              if (val[key] !== undefined) out[key] = checkJson(val[key], label);
+            }
+            return out;
+          }
+          throw new TypeError(`page.videoStream: ${label} contains a non-JSON value (${typeof val})`);
+        };
+        const paramsObj = options.params === undefined ? {} : checkJson(options.params, "params");
+        if (typeof paramsObj !== "object" || paramsObj === null || Array.isArray(paramsObj)) {
+          throw new TypeError("page.videoStream: params must be a plain object");
+        }
+        let credsJson;
+        if (options.credentials !== undefined) {
+          const credsObj = checkJson(options.credentials, "credentials");
+          if (typeof credsObj !== "object" || credsObj === null || Array.isArray(credsObj)) {
+            throw new TypeError("page.videoStream: credentials must be a plain object");
+          }
+          credsJson = JSON.stringify(credsObj);
+        }
+        return native().videoStream(pageInstanceId, options.provider, JSON.stringify(paramsObj), credsJson);
       },
       orientation,
       env,

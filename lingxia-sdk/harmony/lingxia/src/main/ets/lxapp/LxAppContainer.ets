@@ -31,8 +31,6 @@ import liblingxia, { gpuPageChromeSnapshot, gpuPageDeclineChromeSnapshot, gpuPag
 import { notePageOrigin, noteTabBarHeight, clearTabBarHeight, setCapsuleGeometryListener } from './capsuleGeometry';
 import { NAVIGATION_ACTION_BACK, NAVIGATION_ACTION_HOME, CAPSULE_ACTION_CLOSE } from '../app/NativeBridge';
 import { AnimationType, EDGE_BACK_SWIPE_ZONE_WIDTH_VP } from './LxAppNavigation';
-import { LxNativeVideoPlayer } from './APIs/media/player/LxNativeVideoPlayer';
-import { LxFullscreenVideoOverlay } from './APIs/media/player/LxFullscreenVideoOverlay';
 import { RefreshHeader } from './RefreshHeader';
 import {
   SchemeFadePicture, SCHEME_FADE_DURATION_MS, SCHEME_FADE_TIMEOUT_MS, animationsReduced, takeSchemePictures
@@ -269,9 +267,6 @@ export struct LxAppContainer {
   @State private slideProgress: number = 1
   @State private slideProbeTag: string = ''
   @State private navbarTranslateX: number = 0
-  // Fullscreen state - when set, only the fullscreen component is rendered
-  @State private fullscreenWebTag: string = ''
-  @State private fullscreenComponentId: string = ''
   // Pull-to-refresh state
   @Watch('reportRefreshIndicator') @State private isRefreshing: boolean = false
   // A programmatic start already reported the refresh; `Refresh` echoes the
@@ -583,7 +578,7 @@ export struct LxAppContainer {
   }
 
   private async refreshKeyboardOffset(): Promise<void> {
-    if (this.overlayActive || this.hasFullscreenTarget()) {
+    if (this.overlayActive) {
       if (this.keyboardOffsetVp !== 0) {
         this.keyboardOffsetVp = 0;
       }
@@ -1034,18 +1029,6 @@ export struct LxAppContainer {
         .hitTestBehavior(HitTestMode.Transparent)
       }
 
-      // Fullscreen overlay layer - rendered above all other UI
-      if (this.hasFullscreenTarget()) {
-        LxFullscreenVideoOverlay({
-          componentId: this.fullscreenComponentId,
-          webTag: this.fullscreenWebTag,
-          onClose: () => {
-            // When overlay closes, cleanup state if needed
-            // Usually native player exitFullscreen trigger will clear state via handleFullscreenChange
-          }
-        })
-      }
-
       this.buildSchemeFade()
 
       // Capsule menu bottom sheet - renders on top of everything
@@ -1069,7 +1052,7 @@ export struct LxAppContainer {
         hilog.warn(DOMAIN, TAG, `container onAreaChange failed: ${error}`);
       }
     })
-	    .expandSafeArea(this.shouldExpandSafeAreaForContainer() || this.fullscreenComponentId.length > 0 ? [SafeAreaType.SYSTEM, SafeAreaType.CUTOUT] : [], this.shouldExpandSafeAreaForContainer() || this.fullscreenComponentId.length > 0 ? [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM] : [])
+	    .expandSafeArea(this.shouldExpandSafeAreaForContainer() ? [SafeAreaType.SYSTEM, SafeAreaType.CUTOUT] : [], this.shouldExpandSafeAreaForContainer() ? [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM] : [])
 	  }
 
   private isHomeApp(): boolean {
@@ -1532,14 +1515,12 @@ export struct LxAppContainer {
   private systemBarsHidden: boolean = false;
   private systemBarsOp: number = 0;
 
-  /** Media full screen (a GPU page's player or a web page's native one): the side panel steps
-   *  aside, and for a GPU page the system bars too; the web player's overlay hides its own. */
+  /** A GPU page's player full screen: the side panel steps aside and the system bars hide. */
   private applyMediaFullscreen(): void {
     const gpu = this.isGpuVideoFullscreen();
-    const media = gpu || this.hasFullscreenTarget();
-    if (media !== this.mediaFullscreen) {
-      this.mediaFullscreen = media;
-      AsideRegionModel.setMediaFullscreen(media);
+    if (gpu !== this.mediaFullscreen) {
+      this.mediaFullscreen = gpu;
+      AsideRegionModel.setMediaFullscreen(gpu);
     }
     if (gpu !== this.systemBarsHidden) {
       this.systemBarsHidden = gpu;
@@ -1691,16 +1672,12 @@ export struct LxAppContainer {
 
   /** Navbar inset of the page currently on screen (vp). */
   private getCurrentNavTop(): number {
-    // Fullscreen video removes all chrome reservations.
-    if (this.hasFullscreenTarget()) {
-      return 0;
-    }
     return this.pageConfig?.showNavbar === true ? this.getNavigationBarHeight() : 0;
   }
 
   /** Navbar inset owned by the page rendered under webTag (0 for custom navigation). */
   private getPageNavTop(webTag: string): number {
-    if (this.hasFullscreenTarget() || this.gpuPages.get(webTag)?.videoFullscreen === true) {
+    if (this.gpuPages.get(webTag)?.videoFullscreen === true) {
       return 0;
     }
     const extracted = extractWebTag(webTag);
@@ -2109,10 +2086,7 @@ export struct LxAppContainer {
           renderBorderRadius: this.getRenderBorderRadius(webTag),
           renderClip: this.getRenderClip(webTag),
           renderZIndex: this.getRenderZIndex(webTag),
-          renderHitTest: this.getRenderHitTest(webTag),
-          onFullscreenChange: (tag: string, componentId: string, isFullscreen: boolean) => {
-            this.handleFullscreenChange(tag, componentId, isFullscreen);
-          }
+          renderHitTest: this.getRenderHitTest(webTag)
         })
       }
       .width(this.getStackWidth(webTag))
@@ -2536,27 +2510,6 @@ export struct LxAppContainer {
     .hitTestBehavior(HitTestMode.Transparent)
     .zIndex(this.getRenderZIndex(page.webTag))
     .slideProbe(page.webTag === this.slideProbeTag ? this.slideProgress : -1)
-  }
-
-  /**
-   * Handle fullscreen state change from LingXiaWebView
-   */
-  private handleFullscreenChange(webTag: string, componentId: string, isFullscreen: boolean): void {
-    if (isFullscreen) {
-      this.fullscreenWebTag = webTag;
-      this.fullscreenComponentId = componentId;
-    } else if (this.fullscreenWebTag === webTag) {
-      // Switch player back to original surface before clearing fullscreen state
-      LxNativeVideoPlayer.savePlaybackState(this.fullscreenComponentId);
-      LxNativeVideoPlayer.switchToOriginalSurface(this.fullscreenComponentId);
-      this.fullscreenWebTag = '';
-      this.fullscreenComponentId = '';
-    }
-    this.applyMediaFullscreen();
-  }
-
-  private hasFullscreenTarget(): boolean {
-    return this.fullscreenComponentId.length > 0 && this.fullscreenWebTag.length > 0;
   }
 
   private getWrapperJustify(webTag: string): FlexAlign {

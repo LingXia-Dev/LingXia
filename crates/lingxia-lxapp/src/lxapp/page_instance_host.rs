@@ -588,11 +588,6 @@ impl LxApp {
         let webview = page.webview();
         page.detach_webview();
 
-        crate::gpu_request::cancel_for_page_instances(
-            &[id.to_string()],
-            "PageInstance disposed while waiting for view response",
-        );
-
         if let Ok(mut state) = self.state.lock() {
             state.pages_by_id.lock().unwrap().remove(id.as_str());
             state
@@ -878,10 +873,6 @@ impl LxApp {
                         .with_appid(self.appid.clone())
                         .with_path(removed_page.path())
                 });
-            crate::gpu_request::cancel_for_page_instances(
-                std::slice::from_ref(&id),
-                "PageInstance evicted while waiting for view response",
-            );
             state
                 .page_instance_runtime
                 .lock()
@@ -949,11 +940,6 @@ impl LxApp {
 
     /// Remove specific page instances and terminate their PageSvc.
     pub fn remove_pages(&self, instance_ids: &[String]) {
-        crate::gpu_request::cancel_for_page_instances(
-            instance_ids,
-            "PageInstance removed while waiting for view response",
-        );
-
         let mut removed = Vec::new();
         if let Ok(state) = self.state.lock() {
             // Drop the ids from the stack in the same critical section. A

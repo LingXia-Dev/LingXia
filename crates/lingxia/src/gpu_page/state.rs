@@ -9,11 +9,10 @@ use lingxia_view_harmony::lingxia_view;
 use lingxia_view_windows::lingxia_view;
 
 pub(crate) use lingxia_view::session::logic::ToLogic;
-use lingxia_view::session::logic::{BridgeError, ToView, VideoCommand, ViewRequest};
+use lingxia_view::session::logic::{BridgeError, ToView};
 use lingxia_view::session::state::{PatchOp, StateSignal, StateWrite};
 use lxapp::{
-    GpuBridgeError, GpuPatchOp, GpuStateSignal, GpuStateWrite, GpuVideoCommand, GpuViewEvent,
-    GpuViewMessage, GpuViewRequest,
+    GpuBridgeError, GpuPatchOp, GpuStateSignal, GpuStateWrite, GpuViewEvent, GpuViewMessage,
 };
 
 pub(crate) fn page_orientation(
@@ -130,31 +129,6 @@ pub(crate) fn message_to_view(message: GpuViewMessage) -> ToView {
         GpuViewMessage::ChannelClose { id, error } => ToView::ChannelClose {
             id,
             error: error.map(error_to_view),
-        },
-        GpuViewMessage::Request { id, request } => ToView::Request {
-            id,
-            request: match request {
-                GpuViewRequest::Video(request) => ViewRequest::Video {
-                    player: request.player,
-                    command: match request.command {
-                        GpuVideoCommand::Play => VideoCommand::Play,
-                        GpuVideoCommand::Pause => VideoCommand::Pause,
-                        GpuVideoCommand::Stop => VideoCommand::Stop,
-                        GpuVideoCommand::Seek { seconds } => VideoCommand::Seek(seconds),
-                        GpuVideoCommand::RequestFullScreen => VideoCommand::RequestFullScreen,
-                        GpuVideoCommand::ExitFullScreen => VideoCommand::ExitFullScreen,
-                        GpuVideoCommand::SetStreamSource => VideoCommand::SetStreamSource,
-                        GpuVideoCommand::SetQuality { quality } => {
-                            VideoCommand::SetQuality(quality)
-                        }
-                        GpuVideoCommand::SetPlaybackRate { rate } => {
-                            VideoCommand::SetPlaybackRate(rate)
-                        }
-                        GpuVideoCommand::SetMuted { muted } => VideoCommand::SetMuted(muted),
-                        GpuVideoCommand::SetVolume { volume } => VideoCommand::SetVolume(volume),
-                    },
-                },
-            },
         },
     }
 }

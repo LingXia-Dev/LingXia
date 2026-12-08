@@ -80,22 +80,21 @@ pub enum CachedClass {
     LxAppLocation = 4,
     LxAppSurface = 5,
     LxAppFile = 6,
-    ComponentRouter = 7,
-    LxAppPullToRefresh = 8,
-    UpdateManager = 9,
-    LxAppCapsule = 10,
-    LxAppWifi = 11,
-    LxAppNetwork = 12,
-    AppScreenshot = 13,
-    LxApp = 14,
-    LxAppShare = 15,
-    LxAppClipboard = 16,
-    LxAppNotification = 17,
-    LxAppAudio = 18,
+    LxAppPullToRefresh = 7,
+    UpdateManager = 8,
+    LxAppCapsule = 9,
+    LxAppWifi = 10,
+    LxAppNetwork = 11,
+    AppScreenshot = 12,
+    LxApp = 13,
+    LxAppShare = 14,
+    LxAppClipboard = 15,
+    LxAppNotification = 16,
+    LxAppAudio = 17,
 }
 
 impl CachedClass {
-    const COUNT: usize = 19;
+    const COUNT: usize = 18;
 
     pub const fn class_path(self) -> &'static str {
         match self {
@@ -107,7 +106,6 @@ impl CachedClass {
             CachedClass::LxAppLocation => "com/lingxia/lxapp/APIs/LxAppLocation",
             CachedClass::LxAppSurface => "com/lingxia/lxapp/APIs/LxAppSurface",
             CachedClass::LxAppFile => "com/lingxia/lxapp/APIs/LxAppFile",
-            CachedClass::ComponentRouter => "com/lingxia/lxapp/NativeComponents/ComponentRouter",
             CachedClass::LxAppPullToRefresh => "com/lingxia/lxapp/APIs/LxAppPullToRefresh",
             CachedClass::UpdateManager => "com/lingxia/app/UpdateManager",
             CachedClass::LxAppWifi => "com/lingxia/lxapp/APIs/LxAppWifi",
@@ -154,10 +152,6 @@ impl CachedClass {
             CachedClass::LxAppFile => concat!(
                 "Global class reference not found: ",
                 "com/lingxia/lxapp/APIs/LxAppFile"
-            ),
-            CachedClass::ComponentRouter => concat!(
-                "Global class reference not found: ",
-                "com/lingxia/lxapp/NativeComponents/ComponentRouter"
             ),
             CachedClass::LxAppPullToRefresh => concat!(
                 "Global class reference not found: ",

@@ -103,7 +103,7 @@ export function Captions() {
 | `maxRate` | `number` |  | The fastest speed the settings offer, such as `1.5`. |
 | `subtitles` | `readonly VideoSubtitleTrack[]` |  | WebVTT or parsed caption tracks, shown over the picture here and full screen. |
 | `activeSubtitleId` | `string \| null` | `the first track` | The shown track's `id`; `null` hides captions. |
-| `id` | `string` |  | The `<video id>` Logic drives it by, with `page.video(id)`. |
+| `id` | `string` |  | Optional element id on the `<video>`. |
 | `className` | `string` |  | Classes for the frame, such as its aspect ratio or width. |
 | `data-testid` | `string` |  | On the video; the controls take `<id>-controls`, full screen `<id>-controls-fullscreen-view`. |
 | `src` | `string` |  |  |

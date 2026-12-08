@@ -7,13 +7,10 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import com.lingxia.app.NativeApi
 import android.webkit.WebView
-import com.lingxia.lxapp.NativeComponents.Components.VideoComponent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import org.json.JSONObject
 import java.lang.ref.WeakReference
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -49,8 +46,6 @@ internal class NativeComponentManager(
     private val componentAdjustPosition = mutableMapOf<String, Boolean>()
     private val readyComponentIds = mutableSetOf<String>()
     private val pendingEventsByComponent = mutableMapOf<String, MutableList<Map<String, Any>>>()
-    // Rust callback IDs for VideoContext event forwarding
-    private val componentCallbacks = mutableMapOf<String, Long>()
     // Content position (document coordinates = viewport + scroll at mount time)
     // This is the stable reference position in the WebView content
     private val componentContentRects = mutableMapOf<String, RectF>()
@@ -61,12 +56,6 @@ internal class NativeComponentManager(
     private val componentEpochs = mutableMapOf<String, Long>()
     private val factories = mutableMapOf<String, LxNativeComponentFactory>()
 
-    private val webOverlayCoverageRestore: MutableMap<String, Int> = mutableMapOf()
-
-    // When DOM is transitioning (e.g. switching live <-> playback), measureById can temporarily
-    // return 0-size. Keep retrying a few times so the native overlay catches the final layout.
-    private val rectSyncRetries = mutableMapOf<String, Int>()
-    private val rectSyncRetryRunnables = mutableMapOf<String, Runnable>()
     private val pageInactiveStopRunnables = mutableMapOf<String, Runnable>()
     private val componentPlaybackIntent = mutableMapOf<String, Boolean>()
     private val componentsPendingAutoResume = mutableSetOf<String>()
@@ -84,7 +73,6 @@ internal class NativeComponentManager(
             "component.focus" -> handleFocus(message)
             "component.blur" -> handleBlur(message)
             "component.command" -> handleCommand(message)
-            "component.coverage" -> handleCoverage(message)
             "page.lifecycle" -> handlePageLifecycle(message)
         }
     }
@@ -94,31 +82,6 @@ internal class NativeComponentManager(
         readyComponentIds.add(id)
         val pending = pendingEventsByComponent.remove(id) ?: return
         pending.forEach { eventSink(it) }
-    }
-
-    private fun handleCoverage(params: Map<String, Any?>) {
-        val id = params["id"] as? String ?: return
-        val covered = params["covered"] as? Boolean ?: return
-        setWebOverlayCoverage(componentId = id, covered = covered)
-    }
-
-    private fun setWebOverlayCoverage(componentId: String, covered: Boolean) {
-        val component = components[componentId] as? VideoComponent ?: return
-        val view = component.view
-
-        if (covered) {
-            if (view.visibility == View.INVISIBLE && webOverlayCoverageRestore.containsKey(componentId)) {
-                return
-            }
-            if (!webOverlayCoverageRestore.containsKey(componentId)) {
-                webOverlayCoverageRestore[componentId] = view.visibility
-            }
-            view.visibility = View.INVISIBLE
-            return
-        }
-
-        val restore = webOverlayCoverageRestore.remove(componentId) ?: return
-        view.visibility = restore
     }
 
     private fun handleMount(params: Map<String, Any?>) {
@@ -157,7 +120,6 @@ internal class NativeComponentManager(
         componentContentRects[id] = contentRect
         componentScreenRects[id] = screenRect
         pageComponents.getOrPut(pageId) { mutableSetOf() }.add(id)
-        ComponentRouter.register(id, this)
 
         component.mount(host)
         component.setFrame(screenRect)
@@ -176,11 +138,9 @@ internal class NativeComponentManager(
         (params["rect"] as? Map<*, *>)?.let { rectDict ->
             // JS sends document coordinates (content position)
             val newContentRect = pixelAligned(rectFrom(rectDict))
-            // During DOM transitions (e.g. switching live <-> playback), React can transiently
-            // report 0-size rects. Applying them would make the native overlay disappear and
-            // it may never recover if no further update is emitted.
+            // DOM transitions can transiently report 0-size rects; applying one would
+            // hide the overlay until the next update.
             if (newContentRect.width() <= 1f || newContentRect.height() <= 1f) {
-                scheduleRectSyncRetry(id, "ignored 0-size update rect: $newContentRect")
                 return@let
             }
             
@@ -275,162 +235,14 @@ internal class NativeComponentManager(
         }
     }
 
-    /**
-     * Update a component's content rect from native code (document coordinates in physical pixels).
-     * Useful as a fallback when the WebView layout shifts without a scroll event and JS doesn't
-     * send a component.update (e.g. DOM reflow triggered by state updates).
-     */
-    internal fun updateContentRectFromNative(componentId: String, contentRectPx: RectF): Boolean {
-        val component = components[componentId] ?: return false
-        val aligned = pixelAligned(contentRectPx)
-        if (aligned.width() <= 1f || aligned.height() <= 1f) {
-            scheduleRectSyncRetry(componentId, "ignored 0-size native rect: $aligned")
-            return false
-        }
-        componentContentRects[componentId] = aligned
-        val screenRect = componentScreenRects.getOrPut(componentId) { RectF() }
-        updateScreenRect(screenRect, aligned)
-        component.setFrame(screenRect)
-        return true
-    }
-
-    internal fun requestRectSyncFromNative(componentId: String) {
-        val webView = webViewRef?.get() ?: return
-
-        val escapedId = componentId
-            .replace("\\", "\\\\")
-            .replace("'", "\\'")
-
-        val script = """
-            (function(){
-              try {
-                return window.LingXiaBridge.dom.measureById('$escapedId');
-              } catch (e) { return null; }
-            })()
-        """.trimIndent()
-
-        webView.evaluateJavascript(script) { value ->
-            try {
-                if (value == null || value == "null" || value == "\"null\"") return@evaluateJavascript
-                val v = value.trim()
-                if (!v.startsWith("[") || !v.endsWith("]")) return@evaluateJavascript
-                val parts = v.substring(1, v.length - 1).split(',')
-                if (parts.size < 4) return@evaluateJavascript
-                val xCss = parts[0].trim().toDouble()
-                val yCss = parts[1].trim().toDouble()
-                val wCss = parts[2].trim().toDouble()
-                val hCss = parts[3].trim().toDouble()
-                if (wCss <= 0.0 || hCss <= 0.0) {
-                    scheduleRectSyncRetry(componentId, "zero-size rect from JS: $v")
-                    return@evaluateJavascript
-                }
-
-                val rectPx = RectF(
-                    (xCss * density).toFloat(),
-                    (yCss * density).toFloat(),
-                    ((xCss + wCss) * density).toFloat(),
-                    ((yCss + hCss) * density).toFloat()
-                )
-                rectSyncRetries.remove(componentId)
-                rectSyncRetryRunnables.remove(componentId)?.let { mainHandler.removeCallbacks(it) }
-                updateContentRectFromNative(componentId, rectPx)
-            } catch (e: Exception) {
-                scheduleRectSyncRetry(componentId, "parse error: ${e.message}")
-            }
-        }
-    }
-
-    private fun scheduleRectSyncRetry(componentId: String, reason: String) {
-        val attempts = (rectSyncRetries[componentId] ?: 0) + 1
-        rectSyncRetries[componentId] = attempts
-        if (attempts > 10) {
-            clearRectSyncRetry(componentId)
-            Log.w(logTag, "requestRectSyncFromNative retry exhausted for $componentId ($reason)")
-            return
-        }
-
-        rectSyncRetryRunnables[componentId]?.let { mainHandler.removeCallbacks(it) }
-        val task = Runnable { requestRectSyncFromNative(componentId) }
-        rectSyncRetryRunnables[componentId] = task
-        mainHandler.postDelayed(task, 120L)
-    }
-
-    private fun clearRectSyncRetry(componentId: String) {
-        rectSyncRetries.remove(componentId)
-        rectSyncRetryRunnables.remove(componentId)?.let { mainHandler.removeCallbacks(it) }
-    }
-
-    /**
-     * Set Rust callback ID for a component (used by VideoContext).
-     * Returns true once stored (component may not exist yet).
-     */
-    fun setCallback(componentId: String, callbackId: Long): Boolean {
-        componentCallbacks[componentId] = callbackId
-        return true
-    }
-
-    /**
-     * Dispatch a command to a component from Rust FFI.
-     * Returns true if component exists and command was dispatched.
-     */
-    fun dispatchCommand(componentId: String, name: String, params: Map<String, Any?>?): Boolean {
-        val component = components[componentId] ?: return false
-        component.handleCommand(name, params)
-        return true
-    }
-
-    internal fun getVideoComponent(componentId: String): VideoComponent? {
-        return components[componentId] as? VideoComponent
-    }
-
-    internal fun deliverStreamDecoderEvent(
-        componentId: String,
-        event: String,
-        detail: Map<String, Any?> = emptyMap()
-    ) {
-        val videoComponent = (components[componentId] as? VideoComponent)
-            ?: return
-        videoComponent.handleStreamDecoderEvent(event, detail)
-    }
-
-    internal fun emitComponentEvent(
-        componentId: String,
-        event: String,
-        detail: Map<String, Any?> = emptyMap()
-    ) {
-        dispatchComponentEvent(componentId, mapOf("event" to event, "detail" to detail))
-    }
-
     private fun dispatchComponentEvent(componentId: String, event: Map<String, Any>) {
         val payload = event.toMutableMap()
         payload["action"] = "component.event"
         payload["id"] = componentId
         payload["componentId"] = componentId
         componentPage[componentId]?.let { payload["pageId"] = it }
-        val eventName = payload["event"] as? String
-        updatePlaybackIntent(componentId, eventName)
+        updatePlaybackIntent(componentId, payload["event"] as? String)
         emitEventToView(componentId, payload)
-        
-        // Also forward to Rust callback if registered (for VideoContext).
-        // Keep this list small to avoid high-frequency callbacks (e.g. timeupdate).
-        val shouldForwardToCallback = when (eventName) {
-            "waiting",
-            "playrequest",
-            "playing",
-            "pause",
-            "stop",
-            "ended",
-            "error",
-            "seeked",
-            "seeking" -> true
-            else -> false
-        }
-        if (shouldForwardToCallback) {
-            componentCallbacks[componentId]?.let { callbackId ->
-                payload["componentId"] = componentId
-                NativeApi.onCallback(callbackId, true, JSONObject(payload as Map<*, *>).toString())
-            }
-        }
     }
 
     private fun emitEventToView(componentId: String, payload: MutableMap<String, Any>) {
@@ -467,7 +279,7 @@ internal class NativeComponentManager(
 
     private fun updatePlaybackIntent(componentId: String, eventName: String?) {
         when (eventName) {
-            "play", "playrequest", "playing" -> componentPlaybackIntent[componentId] = true
+            "play", "playing" -> componentPlaybackIntent[componentId] = true
             "pause", "stop", "ended", "error" -> componentPlaybackIntent[componentId] = false
         }
     }
@@ -603,16 +415,10 @@ internal class NativeComponentManager(
     }
 
     private fun unmountComponent(id: String, pageId: String?) {
-        webOverlayCoverageRestore.remove(id)
         componentsPendingAutoResume.remove(id)
         componentPlaybackIntent.remove(id)
         readyComponentIds.remove(id)
         pendingEventsByComponent.remove(id)
-        // Unregister first to block any queued JNI command from being routed back into a component
-        // that is in the middle of teardown.
-        ComponentRouter.unregister(id)
-        val callbackId = componentCallbacks.remove(id)
-        clearRectSyncRetry(id)
         components.remove(id)?.let { component ->
             try {
                 component.unmount()
@@ -633,15 +439,6 @@ internal class NativeComponentManager(
                     cancelInactivePageStop(pid)
                 }
             }
-        }
-        callbackId?.let {
-            val payload = JSONObject()
-            payload.put("action", "component.event")
-            payload.put("id", id)
-            payload.put("componentId", id)
-            payload.put("event", "unmount")
-            payload.put("detail", JSONObject())
-            NativeApi.onCallback(it, true, payload.toString())
         }
     }
 }

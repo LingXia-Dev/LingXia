@@ -88,7 +88,7 @@ function player(key, name) {
       ?? 'VIDEO_NO_PLAYER: this host plays no video';
     if (!failure) return Promise.resolve();
     const [code] = failure.split(':', 1);
-    return Promise.reject(Object.assign(Error(failure), { code, recoverable: code === 'VIDEO_NETWORK' }));
+    return Promise.reject(Object.assign(Error(failure), { code, recoverable: code === 'VIDEO_NETWORK' || code === 'VIDEO_BUSY' }));
   };
   const number = (what, value, min, max) => {
     if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) throw Error(`VIEW_VIDEO: ${what} takes a number in ${min}..${max}`);

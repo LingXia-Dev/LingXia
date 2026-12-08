@@ -36,7 +36,7 @@ every platform has:
 | `PageChrome` | navigation bar, tab bar, orientation, pull to refresh |
 | `Notifications` | local notifications and the app-icon badge |
 | `Automation` | windows, screenshots, gestures |
-| `VideoPlayers`, `AudioBackend`, `Links`, `Connectivity`, media, files, … | as named |
+| `AudioBackend`, `Links`, `Connectivity`, media, files, stream decoders, … | as named |
 
 What only some hosts have hangs off `Host` as an associated group: `desktop()` gives
 `DesktopChrome` (tray, banner, sidebar, Pins, control indicator, autostart) and

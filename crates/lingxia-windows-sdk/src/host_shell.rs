@@ -11,7 +11,6 @@ use lingxia_platform::traits::PlatformFuture;
 use lingxia_platform::traits::app_runtime::{OpenUrlRequest, Opened};
 use lingxia_platform::traits::gesture::PullRefreshIndicator;
 use lingxia_platform::traits::media_interaction::PreviewMediaRequest;
-use lingxia_platform::traits::video_player::VideoPlayerCommand;
 use lingxia_platform::windows::{
     PagePull, WindowsAutomationProbe, WindowsManagedSurfaces, WindowsNativeComponents,
     WindowsShell, WindowsSwitcher, WindowsTray,
@@ -325,14 +324,6 @@ impl WindowsManagedSurfaces for SdkShell {
 }
 
 impl WindowsNativeComponents for SdkShell {
-    fn dispatch_video(
-        &self,
-        component_id: &str,
-        command: &VideoPlayerCommand,
-    ) -> Result<(), String> {
-        crate::native_components::dispatch_video_command(component_id, command)
-    }
-
     fn open_preview(&self, request: PreviewMediaRequest) -> Result<(), String> {
         crate::media_preview::open_preview(request)
     }

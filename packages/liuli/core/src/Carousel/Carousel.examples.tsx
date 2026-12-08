@@ -1,5 +1,6 @@
-import { useLocal } from '@lingxia/view';
+import { useLocal, useVideo } from '@lingxia/view';
 import { Button } from '../Button/Button';
+import { VideoPlayer } from '../VideoPlayer/VideoPlayer';
 import { Carousel, type CarouselProps } from './Carousel';
 
 const photo = (n: number) => `public/photos/photo-${n}.png`;
@@ -100,6 +101,22 @@ export function Rail() {
           </view>
         </view>
       ))}
+    </Carousel>
+  );
+}
+
+/** Photos mixed with a video: swiping away parks the video and swiping back resumes it. */
+export function PhotosAndVideo() {
+  const player = useVideo();
+  return (
+    <Carousel label="Trip highlights" dots="over" hasButtons pageLabel={(page, count) => `Slide ${page + 1} of ${count}`} data-testid="photos-and-video">
+      <view className="relative w-full aspect-4/3">
+        <image src={photo(1)} alt="The bay at sunrise" className="absolute inset-0 size-full object-cover" />
+      </view>
+      <VideoPlayer ref={player} src="public/videos/clip.mp4" poster={photo(2)} label="Clip from the trail" className="w-full aspect-4/3" />
+      <view className="relative w-full aspect-4/3">
+        <image src={photo(3)} alt="Dusk over the ridge" className="absolute inset-0 size-full object-cover" />
+      </view>
     </Carousel>
   );
 }

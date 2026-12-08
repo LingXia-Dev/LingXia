@@ -19,7 +19,6 @@ use crate::traits::app_runtime::{OpenUrlRequest, Opened};
 use crate::traits::gesture::{ChromeElement, PullRefreshIndicator};
 use crate::traits::media_interaction::PreviewMediaRequest;
 use crate::traits::ui::{ManagedSurfaceCompletion, SurfaceRequest};
-use crate::traits::video_player::VideoPlayerCommand;
 use lingxia_error::Error;
 
 /// What a Windows host that shows lxapps draws, beyond what the platform does itself.
@@ -101,11 +100,6 @@ pub trait WindowsManagedSurfaces: Send + Sync {
 
 /// Native components drawn over pages.
 pub trait WindowsNativeComponents: Send + Sync {
-    fn dispatch_video(
-        &self,
-        component_id: &str,
-        command: &VideoPlayerCommand,
-    ) -> Result<(), String>;
     fn open_preview(&self, request: PreviewMediaRequest) -> Result<(), String>;
     /// Cancel the preview identified by its completion callback id.
     fn cancel_preview(&self, callback_id: u64) -> Result<(), String>;

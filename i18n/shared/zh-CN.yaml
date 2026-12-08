@@ -78,11 +78,6 @@ album:
   selected: "已选"
   original_image: "原图"
 
-# Video Player
-video:
-  quality: "画质"
-  speed: "倍速"
-
 # File Chooser
 file_chooser:
   default_title: "选择文件"

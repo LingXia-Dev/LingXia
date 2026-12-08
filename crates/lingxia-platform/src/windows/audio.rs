@@ -7,7 +7,6 @@
 
 use super::app::Platform;
 use crate::traits::audio::{AudioDeviceCapabilities, NativeAudio, emit_audio_event};
-use crate::traits::video_player::VideoPlayerCommand;
 use lingxia_error::Error;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -129,8 +128,6 @@ enum Command {
     SoundDispose { id: u64 },
     #[serde(rename = "session")]
     Session {},
-    #[serde(rename = "video.pause")]
-    VideoPause { component_id: String },
 }
 
 fn emit(event: Value) {
@@ -884,13 +881,6 @@ impl Worker {
                 }
             }
             Command::Session {} => {}
-            Command::VideoPause { component_id } => {
-                if let Err(error) =
-                    super::video_player::dispatch(&component_id, &VideoPlayerCommand::Pause)
-                {
-                    log::warn!("video {component_id} did not pause for audio focus: {error}");
-                }
-            }
         }
         Ok(())
     }

@@ -38,7 +38,6 @@ use crate::traits::ui::{
     ManagedSurfaceProviderRequest, NativeChrome, NativeLaunchFace, NativeSurfaces, SurfaceRequest,
 };
 use crate::traits::update::NativeUpdate;
-use crate::traits::video_player::{NativeVideoPlayers, VideoPlayerHandle};
 use crate::traits::wifi::{NativeWifi, WifiConnectRequest, WifiGetConnectedRequest};
 use crate::{AssetFileEntry, DeviceInfo, ScreenInfo};
 use async_trait::async_trait;
@@ -567,16 +566,6 @@ impl NativePullRefresh for Platform {
 
     fn stop_pull_down_refresh(&self, _app_id: &str, _webtag: &str) -> Result<(), Error> {
         not_supported("stop_pull_down_refresh")
-    }
-}
-
-impl NativeVideoPlayers for Platform {
-    fn bind_player(&self, _component_id: &str) -> Result<Box<dyn VideoPlayerHandle>, Error> {
-        not_supported("bind_player")
-    }
-
-    fn set_player_callback(&self, _component_id: &str, _callback_id: u64) -> Result<(), Error> {
-        not_supported("video player events")
     }
 }
 

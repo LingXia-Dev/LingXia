@@ -167,37 +167,6 @@ pub enum GpuViewMessage {
         id: String,
         error: Option<GpuBridgeError>,
     },
-    /// Answered by [`GpuViewEvent::Reply`] under the same id.
-    Request { id: String, request: GpuViewRequest },
-}
-
-/// Logic requests a GPU View serves, one variant per family; replies route by id.
-#[derive(Clone, Debug, PartialEq)]
-pub enum GpuViewRequest {
-    Video(GpuVideoRequest),
-}
-
-/// `page.video(name)`: one command to the page's player `name`, which is a
-/// `useVideo` name or a `<video id>`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct GpuVideoRequest {
-    pub player: String,
-    pub command: GpuVideoCommand,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum GpuVideoCommand {
-    Play,
-    Pause,
-    Stop,
-    Seek { seconds: f64 },
-    RequestFullScreen,
-    ExitFullScreen,
-    SetStreamSource,
-    SetQuality { quality: String },
-    SetPlaybackRate { rate: f64 },
-    SetMuted { muted: bool },
-    SetVolume { volume: f64 },
 }
 
 /// What a GPU View sends Logic. Payloads are owned trees, moved, never serialized.

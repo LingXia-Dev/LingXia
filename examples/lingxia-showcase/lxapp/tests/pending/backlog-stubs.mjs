@@ -64,27 +64,6 @@ export default [
     reason: "host chrome overflow menu is not exposed as a Logic contract yet",
   },
   {
-    id: "PEND-VIDEO-CONTEXT-001",
-    title: "PagePlayer commands against a mounted native video component",
-    mode: "external-fixture",
-    covers: [
-      "page.video",
-      "PagePlayer.play",
-      "PagePlayer.pause",
-      "PagePlayer.stop",
-      "PagePlayer.seek",
-      "PagePlayer.requestFullscreen",
-    ],
-    reason: "the Showcase ships no native video component; a host app that mounts one owns this check",
-  },
-  {
-    id: "PEND-VIDEO-STREAM-001",
-    title: "PagePlayer setStreamSource against a stream provider",
-    mode: "external-fixture",
-    covers: ["PagePlayer.setStreamSource"],
-    reason: "needs a native video component and a host stream provider addon; the Showcase has neither",
-  },
-  {
     id: "PEND-NET-FIRE-001",
     title: "onNetworkChange fires, then unsubscribe is inert",
     mode: "external-fixture",

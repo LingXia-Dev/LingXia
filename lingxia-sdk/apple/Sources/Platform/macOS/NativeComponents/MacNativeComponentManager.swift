@@ -37,7 +37,6 @@ final class MacNativeComponentManager {
     private var readyComponentIds: Set<String> = []
     private var pendingEventsByComponent: [String: [[String: Any]]] = [:]
     private var pageComponents: [String: Set<String>] = [:]
-    private var componentCallbacks: [String: UInt64] = [:]
     private let defaultPageId: String
     private let appId: String
     private var factories: [String: MacNativeComponentFactory] = [:]
@@ -141,7 +140,6 @@ final class MacNativeComponentManager {
         components[id] = component
         componentPage[id] = pageId
         pageComponents[pageId, default: []].insert(id)
-        MacComponentRouter.shared.register(componentId: id, manager: self)
         component.mount(in: host)
 
         componentDocumentRects[id] = rect
@@ -212,23 +210,6 @@ final class MacNativeComponentManager {
         component.handleCommand(name: name, params: params)
     }
 
-    func setCallback(componentId: String, callbackId: UInt64) -> Bool {
-        componentCallbacks[componentId] = callbackId
-        return true
-    }
-
-    func dispatchCommand(componentId: String, name: String, params: [String: Any]?) -> Bool {
-        if let component = components[componentId] {
-            component.handleCommand(name: name, params: params)
-            return true
-        }
-        return false
-    }
-
-    func emitComponentEvent(componentId: String, event: String, detail: [String: Any] = [:]) {
-        dispatchComponentEvent(componentId: componentId, event: ["event": event, "detail": detail])
-    }
-
     func teardownAll() {
         cancelAllInactivePageStops()
         inactivePages.removeAll()
@@ -242,9 +223,6 @@ final class MacNativeComponentManager {
     }
 
     private func dispatchComponentEvent(componentId: String, event: [String: Any]) {
-        if let name = event["event"] as? String {
-            LxAppAudio.videoEvent(componentId: componentId, event: name, detail: event["detail"] as? [String: Any] ?? [:])
-        }
         var payload = event
         updatePlaybackIntent(componentId: componentId, event: payload["event"] as? String)
         payload["action"] = "component.event"
@@ -254,23 +232,6 @@ final class MacNativeComponentManager {
             payload["pageId"] = pageId
         }
         emitEventToView(componentId: componentId, payload: payload)
-
-        forwardEventToCallback(componentId: componentId, payload: payload)
-    }
-
-    /// Forward playback events to the Rust callback backing `page.video`.
-    private func forwardEventToCallback(componentId: String, payload: [String: Any]) {
-        switch payload["event"] as? String {
-        case "waiting", "playrequest", "playing", "pause", "stop", "ended", "error", "seeked", "seeking":
-            break
-        default:
-            return
-        }
-        guard let callbackId = componentCallbacks[componentId],
-              let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
-              let enrichedJson = String(data: data, encoding: .utf8)
-        else { return }
-        _ = onCallback(callbackId, true, enrichedJson)
     }
 
     private func emitEventToView(componentId: String, payload: [String: Any]) {
@@ -423,25 +384,11 @@ final class MacNativeComponentManager {
     }
 
     private func unmountComponent(id: String, pageId: String?) {
-        LxAppAudio.videoGone(componentId: id)
         componentsPendingAutoResume.remove(id)
         componentPlaybackIntent.removeValue(forKey: id)
         readyComponentIds.remove(id)
         pendingEventsByComponent.removeValue(forKey: id)
         guard let component = components.removeValue(forKey: id) else { return }
-        if let callbackId = componentCallbacks[id] {
-            let payload: [String: Any] = [
-                "action": "component.event",
-                "id": id,
-                "componentId": id,
-                "event": "unmount",
-                "detail": [String: Any]()
-            ]
-            if let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
-               let json = String(data: data, encoding: .utf8) {
-                _ = onCallback(callbackId, true, json)
-            }
-        }
         component.unmount()
         if let pageId {
             var set = pageComponents[pageId] ?? []
@@ -455,14 +402,12 @@ final class MacNativeComponentManager {
             }
         }
         componentPage.removeValue(forKey: id)
-        componentCallbacks.removeValue(forKey: id)
         componentDocumentRects.removeValue(forKey: id)
-        MacComponentRouter.shared.unregister(componentId: id, manager: self)
     }
 
     private func updatePlaybackIntent(componentId: String, event: String?) {
         switch event {
-        case "play", "playrequest", "playing":
+        case "play", "playing":
             componentPlaybackIntent[componentId] = true
         case "pause", "stop", "ended", "error":
             componentPlaybackIntent[componentId] = false

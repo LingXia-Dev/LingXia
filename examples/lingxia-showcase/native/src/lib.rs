@@ -3,6 +3,7 @@
 
 mod notes;
 mod routes;
+mod stream;
 
 lingxia::host!(ExampleHostAddon {
     started: std::time::Instant::now(),
@@ -21,6 +22,7 @@ impl lingxia::HostAddon for ExampleHostAddon {
     }
 
     fn install_logic_extensions(&self) {
+        stream::install();
         // Cloud provider (lx.cloud/auth + update/fingerprint/push). Must register in
         // this hook — the logic context is built before `start_services`. Injected via
         // `--with-provider cloud`.

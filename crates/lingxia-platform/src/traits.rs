@@ -32,7 +32,6 @@ pub mod share;
 pub mod stream_decoder;
 pub mod ui;
 pub mod update;
-pub mod video_player;
 pub mod wifi;
 
 pub use choice::UserChoice;
@@ -45,7 +44,7 @@ pub mod prelude {
     pub use super::file::Files;
     pub use super::host::{
         Absent, Automation, DesktopAutomation, DesktopChrome, HandheldDevice, Host, HostEnv,
-        Notifications, PageChrome, Presenter, SelfInstall, VideoPlayers,
+        Notifications, PageChrome, Presenter, SelfInstall,
     };
     pub use super::keyboard::{AppKeyboardAction, AppKeyboardModifier, AppKeyboardRequest};
     pub use super::links::Links;
@@ -58,5 +57,4 @@ pub mod prelude {
     pub use super::share::Share;
     pub use super::ui::Appearance;
     pub use super::update::StoreUpdate;
-    pub use super::video_player::{VideoPlayerEvents, VideoPlayerHandle};
 }

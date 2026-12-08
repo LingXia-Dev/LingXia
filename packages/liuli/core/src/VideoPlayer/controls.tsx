@@ -167,6 +167,15 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
   );
   const allowedRates = maxRate !== undefined ? RATES.filter(rate => rate <= maxRate) : RATES;
   const rates = allowedRates.length > 0 ? allowedRates : [RATES[0]];
+  // Pushed streams omit 'auto' quality from mount; adaptive/file sources start on 'auto'.
+  const autoTrack = useRef({ key: '', hasAuto: false });
+  const qualitiesKey = qualities.join('\0');
+  if (autoTrack.current.key !== qualitiesKey) {
+    autoTrack.current = { key: qualitiesKey, hasAuto: player.quality === 'auto' };
+  } else if (player.quality === 'auto') {
+    autoTrack.current.hasAuto = true;
+  }
+  const qualityChoices = autoTrack.current.hasAuto ? ['auto', ...qualities] : qualities;
   const groups = (
     <>
       <view role="group" aria-label={say.rate} className={r.menu.group}>
@@ -174,7 +183,7 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
       </view>
       {qualities.length > 0 && (
         <view role="group" aria-label={say.quality} className={r.menu.group}>
-          {['auto', ...qualities].map(q => chip(`quality-${q}`, q === 'auto' ? say.auto : q, player.quality === q, () => player.setQuality(q)))}
+          {qualityChoices.map(q => chip(`quality-${q}`, q === 'auto' ? say.auto : q, player.quality === q, () => player.setQuality(q)))}
         </view>
       )}
     </>

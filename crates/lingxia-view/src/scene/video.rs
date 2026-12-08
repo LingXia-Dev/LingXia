@@ -49,10 +49,20 @@ impl Source {
             .map_or("", |(_, url)| url)
     }
 
+    /// Whether any variant of this source is a page-scoped pushed stream (`lx-stream://`).
+    pub fn is_stream(&self) -> bool {
+        self.variants
+            .iter()
+            .any(|(_, url)| url.starts_with("lx-stream://"))
+    }
+
     /// The label "auto" plays in a box `height` device px tall: the shortest file at least that
     /// tall, else the tallest. `None` plays the first file: a label that is not a height
-    /// ("720p", "720"), one file, or no layout yet.
+    /// ("720p", "720"), one file, a pushed stream, or no layout yet.
     pub fn auto_label(&self, height: f32) -> Option<&str> {
+        if self.is_stream() {
+            return None;
+        }
         fn height_of(label: &str) -> Option<u32> {
             let digits = label.strip_suffix(['p', 'P']).unwrap_or(label);
             digits.parse().ok().filter(|h| *h > 0)
@@ -158,13 +168,31 @@ impl VideoError {
         Self {
             code,
             message: format!("{code}: {}", message.into()),
-            recoverable: code == "VIDEO_NETWORK",
+            recoverable: matches!(code, "VIDEO_NETWORK" | "VIDEO_BUSY"),
+        }
+    }
+
+    pub fn with_recoverable(
+        code: &'static str,
+        message: impl Into<String>,
+        recoverable: bool,
+    ) -> Self {
+        let message = message.into();
+        let formatted = if message.starts_with(code) {
+            message
+        } else {
+            format!("{code}: {message}")
+        };
+        Self {
+            code,
+            message: formatted,
+            recoverable,
         }
     }
 
     /// A host resolver's message names its code first; others are source errors.
     pub fn from_message(message: &str) -> Self {
-        const CODES: [&str; 9] = [
+        const CODES: [&str; 10] = [
             "VIDEO_SOURCE",
             "VIDEO_NOT_GRANTED",
             "VIDEO_NETWORK",
@@ -172,6 +200,7 @@ impl VideoError {
             "VIDEO_FORMAT",
             "VIDEO_DECODE",
             "VIDEO_DECODERS",
+            "VIDEO_BUSY",
             "VIDEO_NO_PLAYER",
             "VIDEO_UNSUPPORTED",
         ];
@@ -179,13 +208,21 @@ impl VideoError {
             .into_iter()
             .find(|code| message.contains(code))
             .unwrap_or("VIDEO_SOURCE");
+        let recoverable_tag = format!("{code}(recoverable)");
+        let recoverable =
+            matches!(code, "VIDEO_NETWORK" | "VIDEO_BUSY") || message.contains(&recoverable_tag);
+        let cleaned = if message.contains(&recoverable_tag) {
+            message.replace(&recoverable_tag, code)
+        } else {
+            message.to_owned()
+        };
         Self {
             code,
-            message: message
+            message: cleaned
                 .find(code)
-                .map_or(message, |at| &message[at..])
+                .map_or(cleaned.as_str(), |at| &cleaned[at..])
                 .to_owned(),
-            recoverable: code == "VIDEO_NETWORK",
+            recoverable,
         }
     }
 }

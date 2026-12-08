@@ -10,6 +10,11 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex, MutexGuard, mpsc};
 use std::time::{Duration, Instant};
 
+/// Whether `url` names a page-scoped pushed stream (`lx-stream://`).
+pub fn is_stream_url(url: &str) -> bool {
+    url.starts_with("lx-stream://")
+}
+
 /// A player not drawn for this long stops decoding and closes.
 const IDLE: Duration = Duration::from_secs(2);
 
@@ -106,6 +111,8 @@ pub trait Player: Send {
     fn set_view(&mut self, px: [f32; 2], fit: Fit) {
         let _ = (px, fit);
     }
+    /// Synchronously releases fast quota/session handles before the player is dropped off-thread.
+    fn release_resources(&mut self) {}
 }
 
 /// A smaller box than the largest drawn lately waits this long, so a player drawn in two places
@@ -181,10 +188,27 @@ const SWITCH_START: f64 = 0.12;
 pub type Opener = fn(&str) -> Result<Box<dyn Player>, String>;
 
 static INSTALLED: std::sync::OnceLock<Opener> = std::sync::OnceLock::new();
+/// Transfers a non-live pushed stream's resume position across quality switches (`reopen_in_place`).
+pub type StreamPositionTransfer = fn(&str, f64);
+
+static STREAM_OPENER: std::sync::OnceLock<Opener> = std::sync::OnceLock::new();
+static STREAM_POSITION_TRANSFER: std::sync::OnceLock<StreamPositionTransfer> =
+    std::sync::OnceLock::new();
 
 /// Installs the platform's players, for platforms whose decoders live outside this crate.
 pub fn install(opener: Opener) {
     let _ = INSTALLED.set(opener);
+}
+
+/// Installs the pushed-stream (`lx-stream://`) player opener. Registered by the facade so
+/// `lingxia-view` and its platform adapters remain independent of `lingxia-media`.
+pub fn install_stream_opener(opener: Opener) {
+    let _ = STREAM_OPENER.set(opener);
+}
+
+/// Installs the pushed-stream resume-position transfer hook used on quality hard-switches.
+pub fn install_stream_position_transfer(transfer: StreamPositionTransfer) {
+    let _ = STREAM_POSITION_TRANSFER.set(transfer);
 }
 
 /// Observes when a GPU `<video>` player starts or stops producing audible output.
@@ -330,6 +354,12 @@ fn open(source: &str) -> Result<Box<dyn Player>, String> {
     {
         return opener(source);
     }
+    if is_stream_url(source) {
+        if let Some(opener) = STREAM_OPENER.get() {
+            return opener(source);
+        }
+        return Err("VIDEO_UNSUPPORTED: no pushed-stream player installed on this platform".into());
+    }
     if let Some(opener) = INSTALLED.get() {
         return opener(source);
     }
@@ -357,7 +387,8 @@ fn drop_elsewhere<T: Send + 'static>(value: T) {
 /// Replaces `entry`'s state; a player it held closes off this thread, which holds `players()`
 /// and may be the View worker mid-layout.
 fn set_state(entry: &mut Entry, state: State) {
-    if let State::Ready(player) = std::mem::replace(&mut entry.state, state) {
+    if let State::Ready(mut player) = std::mem::replace(&mut entry.state, state) {
+        player.release_resources();
         drop_elsewhere(player);
     }
 }
@@ -680,7 +711,14 @@ pub(crate) fn status(key: &str) -> Option<Status> {
         (State::Ready(player), true) => player.qualities(),
         _ => labels,
     };
-    status.quality = entry.quality.clone().unwrap_or_else(|| "auto".into());
+    let stream = is_stream_url(&entry.url) || source.as_ref().is_some_and(Source::is_stream);
+    status.quality = entry.quality.clone().unwrap_or_else(|| {
+        if stream {
+            status.qualities.first().cloned().unwrap_or_default()
+        } else {
+            "auto".into()
+        }
+    });
     status.shown = source
         .and_then(|source| {
             source
@@ -883,7 +921,14 @@ fn set_quality(key: &str, entry: &mut Entry, label: Option<String>) -> Result<()
     {
         return Err(unknown_quality(label, &labels));
     }
+    let stream = source.variants.iter().any(|(_, url)| is_stream_url(url));
     if label.is_none() {
+        if stream {
+            return Err(VideoError::new(
+                "VIDEO_UNSUPPORTED",
+                "pushed streams have no auto quality; pick one of the source labels",
+            ));
+        }
         // An explicit auto chooses again for the box as it is now.
         entry.auto = entry
             .view
@@ -923,8 +968,13 @@ fn start_switch(
     label: Option<String>,
     url: String,
 ) -> Result<(), VideoError> {
-    // A layer shows one player: the next file opens in its place, at the same position.
-    if cfg!(not(feature = "gpu")) || is_layer(entry) {
+    // A layer shows one player, and pushed streams hard-switch so they never hold two concurrent
+    // camera sessions; keep the last frame while the next stream opens.
+    if cfg!(not(feature = "gpu"))
+        || is_layer(entry)
+        || is_stream_url(&url)
+        || is_stream_url(&entry.url)
+    {
         reopen_in_place(key, entry, label, url);
         return Ok(());
     }
@@ -961,17 +1011,28 @@ fn reopen_in_place(key: &str, entry: &mut Entry, label: Option<String>, url: Str
         }
         _ => (0.0, false),
     };
+    let stream = is_stream_url(&url) || is_stream_url(&entry.url);
+    if is_stream_url(&url)
+        && time > 0.0
+        && let Some(transfer) = STREAM_POSITION_TRANSFER.get()
+    {
+        transfer(&url, time);
+    }
     cancel_switch(entry);
     entry.quality = label;
     entry.url = url;
     entry.applied = None;
-    entry.frame = None;
+    if !stream {
+        entry.frame = None;
+    }
     entry.waiting = None;
     set_state(entry, State::Opening);
     entry
         .pending
         .retain(|op| !matches!(op, VideoOp::Seek(_) | VideoOp::Play | VideoOp::Pause));
-    entry.pending.push(VideoOp::Seek(time));
+    if !stream {
+        entry.pending.push(VideoOp::Seek(time));
+    }
     entry.pending.push(if playing {
         VideoOp::Play
     } else {
@@ -1439,9 +1500,21 @@ fn open_player(key: &str) {
     let mut state = match source {
         Some(Ok(source)) => {
             url = source.url(quality.as_deref()).to_owned();
+            let starts_paused = is_hidden(key)
+                || stills()
+                    .iter()
+                    .find(|(k, _)| k == key)
+                    .is_some_and(|(_, still)| !still.playing)
+                || players()
+                    .get(key)
+                    .is_some_and(|e| e.pending.last() == Some(&VideoOp::Pause));
             match open(&url) {
                 Ok(mut player) => {
-                    player.apply(&source.settings, None);
+                    let mut initial = source.settings.clone();
+                    if starts_paused {
+                        initial.paused = true;
+                    }
+                    player.apply(&initial, None);
                     State::Ready(player)
                 }
                 Err(error) => {
@@ -1485,15 +1558,26 @@ fn open_player(key: &str) {
                     .find(|(k, _)| k == key)
                     .map(|(_, still)| (still.time, still.playing));
                 if let Some((time, playing)) = resume {
-                    entry.pending.insert(0, VideoOp::Seek(time));
-                    entry.pending.insert(
-                        1,
-                        if playing {
-                            VideoOp::Play
-                        } else {
-                            VideoOp::Pause
-                        },
-                    );
+                    if is_stream_url(&url) {
+                        entry.pending.insert(
+                            0,
+                            if playing {
+                                VideoOp::Play
+                            } else {
+                                VideoOp::Pause
+                            },
+                        );
+                    } else {
+                        entry.pending.insert(0, VideoOp::Seek(time));
+                        entry.pending.insert(
+                            1,
+                            if playing {
+                                VideoOp::Play
+                            } else {
+                                VideoOp::Pause
+                            },
+                        );
+                    }
                 }
                 if is_hidden(key) && !player.status().paused {
                     entry.resume = true;
@@ -3630,6 +3714,203 @@ mod platform {
     }
 }
 
+/// Imports BGRA8 Metal-compatible `CVPixelBuffer`s as `wgpu::Texture`s with zero CPU copy.
+#[cfg(all(feature = "gpu", target_vendor = "apple"))]
+pub struct MetalPixelBufferImporter {
+    cache: *mut std::ffi::c_void,
+    cache_device: *const std::ffi::c_void,
+}
+
+#[cfg(all(feature = "gpu", target_vendor = "apple"))]
+unsafe impl Send for MetalPixelBufferImporter {}
+
+#[cfg(all(feature = "gpu", target_vendor = "apple"))]
+impl Default for MetalPixelBufferImporter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[cfg(all(feature = "gpu", target_vendor = "apple"))]
+impl MetalPixelBufferImporter {
+    pub fn new() -> Self {
+        Self {
+            cache: std::ptr::null_mut(),
+            cache_device: std::ptr::null(),
+        }
+    }
+
+    /// Imports a BGRA8 `CVPixelBufferRef` as a `wgpu::Texture` backed by the same IOSurface.
+    ///
+    /// # Safety
+    /// `pixel_buffer` must be a valid non-null `CVPixelBufferRef` with `kCVPixelFormatType_32BGRA`
+    /// and Metal compatibility enabled.
+    pub unsafe fn import(
+        &mut self,
+        device: &wgpu::Device,
+        pixel_buffer: *mut std::ffi::c_void,
+    ) -> Result<(wgpu::Texture, [u16; 2]), String> {
+        use objc2::rc::Retained;
+        use objc2::runtime::ProtocolObject;
+        use objc2_metal::{MTLTexture, MTLTextureType};
+        use std::ffi::c_void;
+
+        const MTL_PIXEL_FORMAT_BGRA8_UNORM: usize = 80;
+
+        struct Held(*mut c_void);
+        unsafe impl Send for Held {}
+        unsafe impl Sync for Held {}
+
+        #[link(name = "CoreVideo", kind = "framework")]
+        unsafe extern "C" {
+            fn CVMetalTextureCacheCreate(
+                allocator: *const c_void,
+                cache_attributes: *const c_void,
+                metal_device: *mut c_void,
+                texture_attributes: *const c_void,
+                cache_out: *mut *mut c_void,
+            ) -> i32;
+            fn CVMetalTextureCacheCreateTextureFromImage(
+                allocator: *const c_void,
+                texture_cache: *mut c_void,
+                source_image: *mut c_void,
+                texture_attributes: *const c_void,
+                pixel_format: usize,
+                width: usize,
+                height: usize,
+                plane_index: usize,
+                texture_out: *mut *mut c_void,
+            ) -> i32;
+            fn CVMetalTextureGetTexture(image: *mut c_void) -> *mut c_void;
+            fn CVPixelBufferGetWidth(buffer: *mut c_void) -> usize;
+            fn CVPixelBufferGetHeight(buffer: *mut c_void) -> usize;
+        }
+        #[link(name = "CoreFoundation", kind = "framework")]
+        unsafe extern "C" {
+            fn CFRetain(cf: *const c_void) -> *const c_void;
+            fn CFRelease(cf: *const c_void);
+        }
+
+        if pixel_buffer.is_null() {
+            return Err("null CVPixelBuffer".into());
+        }
+        unsafe {
+            let hal = device
+                .as_hal::<wgpu::hal::api::Metal>()
+                .ok_or("not a Metal device")?;
+            let raw: *const ProtocolObject<dyn objc2_metal::MTLDevice> = &**hal.raw_device();
+            if !self.cache.is_null() && self.cache_device != raw.cast() {
+                CFRelease(self.cache);
+                self.cache = std::ptr::null_mut();
+            }
+            if self.cache.is_null() {
+                let status = CVMetalTextureCacheCreate(
+                    std::ptr::null(),
+                    std::ptr::null(),
+                    raw as *mut c_void,
+                    std::ptr::null(),
+                    &mut self.cache,
+                );
+                if status != 0 {
+                    self.cache = std::ptr::null_mut();
+                    return Err(format!("CVMetalTextureCacheCreate {status}"));
+                }
+                self.cache_device = raw.cast();
+            }
+            let (width, height) = (
+                CVPixelBufferGetWidth(pixel_buffer),
+                CVPixelBufferGetHeight(pixel_buffer),
+            );
+            if width == 0 || height == 0 {
+                return Err("empty video frame".into());
+            }
+            let mut metal = std::ptr::null_mut();
+            let status = CVMetalTextureCacheCreateTextureFromImage(
+                std::ptr::null(),
+                self.cache,
+                pixel_buffer,
+                std::ptr::null(),
+                MTL_PIXEL_FORMAT_BGRA8_UNORM,
+                width,
+                height,
+                0,
+                &mut metal,
+            );
+            if status != 0 || metal.is_null() {
+                return Err(format!(
+                    "CVMetalTextureCacheCreateTextureFromImage {status}"
+                ));
+            }
+            let raw = CVMetalTextureGetTexture(metal);
+            let Some(texture): Option<Retained<ProtocolObject<dyn MTLTexture>>> =
+                Retained::retain(raw.cast())
+            else {
+                CFRelease(metal);
+                return Err("no Metal texture".into());
+            };
+            let held = Held(metal);
+            let cache = Held(CFRetain(self.cache).cast_mut());
+            let hal_texture = wgpu::hal::metal::Device::texture_from_raw(
+                texture,
+                wgpu::TextureFormat::Bgra8Unorm,
+                MTLTextureType::Type2D,
+                1,
+                1,
+                wgpu::hal::CopyExtent {
+                    width: width as u32,
+                    height: height as u32,
+                    depth: 1,
+                },
+                Some(Box::new(move || {
+                    let (held, cache) = (held, cache);
+                    CFRelease(held.0);
+                    CFRelease(cache.0);
+                })),
+            );
+            drop(hal);
+            let texture = device.create_texture_from_hal::<wgpu::hal::api::Metal>(
+                hal_texture,
+                &wgpu::TextureDescriptor {
+                    label: Some("LingXia stream video frame"),
+                    size: wgpu::Extent3d {
+                        width: width as u32,
+                        height: height as u32,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: 1,
+                    dimension: wgpu::TextureDimension::D2,
+                    format: wgpu::TextureFormat::Bgra8Unorm,
+                    usage: wgpu::TextureUsages::TEXTURE_BINDING,
+                    view_formats: &[],
+                },
+                wgpu::TextureUses::RESOURCE,
+            );
+            Ok((
+                texture,
+                [
+                    width.min(u16::MAX as usize) as u16,
+                    height.min(u16::MAX as usize) as u16,
+                ],
+            ))
+        }
+    }
+}
+
+#[cfg(all(feature = "gpu", target_vendor = "apple"))]
+impl Drop for MetalPixelBufferImporter {
+    fn drop(&mut self) {
+        #[link(name = "CoreFoundation", kind = "framework")]
+        unsafe extern "C" {
+            fn CFRelease(cf: *const std::ffi::c_void);
+        }
+        if !self.cache.is_null() {
+            unsafe { CFRelease(self.cache) };
+            self.cache = std::ptr::null_mut();
+        }
+    }
+}
+
 /// Imports an RGBA8 AHardwareBuffer as a texture of `device`, sharing its memory.
 ///
 /// # Safety
@@ -4318,7 +4599,7 @@ mod view_tests {
     #[test]
     fn a_layer_box_lies_in_device_pixels_under_its_transform() {
         let module = crate::session::tests::source(
-            "function render(){const a=useVideo(),b=useVideo();return h('view',{},h('video',{player:a,src:'a.mp4',style:{width:160,height:90}}),h('view',{style:{scale:1.5}},h('video',{player:b,src:'b.mp4',style:{width:160,height:90}})))}",
+            "function render(){const a=useVideo(),b=useVideo();return h('view',{},h('video',{ref:a,src:'a.mp4',style:{width:160,height:90}}),h('view',{style:{scale:1.5}},h('video',{ref:b,src:'b.mp4',style:{width:160,height:90}})))}",
         );
         let mut page = ViewSession::new(&module).unwrap();
         let display = page.layout(400, 600, 2.0).unwrap();

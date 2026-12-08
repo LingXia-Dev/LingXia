@@ -41,7 +41,7 @@ export default definePage({
           setTimeout(() => trace.push("late"), 15);
         },
         video() {
-          return page.video("v");
+          return page.videoStream({ provider: "cam" });
         },
       },
     };

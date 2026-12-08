@@ -1,7 +1,6 @@
-//! Native playback controls for the video component, mirroring the macOS player's
-//! bottom bar (`MacLxMediaPlayer`): play/pause, a seekable progress
-//! slider, elapsed/total time, mute and fullscreen toggles, auto-hiding
-//! while playing.
+//! Native playback controls for media preview videos: play/pause, a
+//! seekable progress slider, elapsed/total time, mute and fullscreen
+//! toggles, auto-hiding while playing.
 //!
 //! The bar is a per-pixel-alpha layered child window floating over the
 //! video surface: an analytically rendered translucent capsule
@@ -56,24 +55,17 @@ pub(crate) struct ControlsState {
     pub position: f64,
     pub duration: f64,
     pub show_progress: bool,
-    /// Active quality label; `None` hides the quality slot.
-    pub quality: Option<String>,
-    /// Playback rate; `None` hides the rate slot.
-    pub rate: Option<f64>,
     /// Volume in `0.0..=1.0` (the bar's volume slider).
     pub volume: f64,
 }
 
-/// User intents reported to the component host. Menu anchors are screen
-/// coordinates of the originating slot's top-left corner.
+/// User intents reported to the bar's owner.
 pub(crate) enum ControlsAction {
     TogglePlay,
     ToggleMute,
     ToggleFullscreen,
     Seek(f64),
     SetVolume(f64),
-    QualityMenu { anchor: (i32, i32) },
-    RateMenu { anchor: (i32, i32) },
 }
 
 /// Active drag gesture on one of the sliders.
@@ -101,38 +93,22 @@ struct ControlsInner {
 }
 
 /// Element rects computed from the current width, in the macOS bar's
-/// order: play | progress | time | quality | rate | mute | volume |
-/// fullscreen. Empty slots collapse to zero width.
+/// order: play | progress | time | mute | volume | fullscreen.
 struct BarLayout {
     play: (i32, i32),
     track: (i32, i32),
     time: (i32, i32),
-    quality: (i32, i32),
-    rate: (i32, i32),
     mute: (i32, i32),
     volume: (i32, i32),
     fullscreen: (i32, i32),
 }
-
-const QUALITY_WIDTH: i32 = 48;
-const RATE_WIDTH: i32 = 38;
 
 fn bar_layout(width: i32, time_width: i32, state: &ControlsState) -> BarLayout {
     let play = (SIDE_PADDING, SIDE_PADDING + BUTTON_WIDTH);
     let fullscreen = (width - SIDE_PADDING - BUTTON_WIDTH, width - SIDE_PADDING);
     let volume = (fullscreen.0 - GAP - VOLUME_WIDTH, fullscreen.0 - GAP);
     let mute = (volume.0 - 4 - BUTTON_WIDTH, volume.0 - 4);
-    let rate = if state.rate.is_some() {
-        (mute.0 - GAP - RATE_WIDTH, mute.0 - GAP)
-    } else {
-        (mute.0, mute.0)
-    };
-    let quality = if state.quality.is_some() {
-        (rate.0 - GAP - QUALITY_WIDTH, rate.0 - GAP)
-    } else {
-        (rate.0, rate.0)
-    };
-    let time = (quality.0 - GAP - time_width, quality.0 - GAP);
+    let time = (mute.0 - GAP - time_width, mute.0 - GAP);
     let track = if state.show_progress {
         (play.1 + GAP, time.0 - GAP)
     } else {
@@ -142,8 +118,6 @@ fn bar_layout(width: i32, time_width: i32, state: &ControlsState) -> BarLayout {
         play,
         track,
         time,
-        quality,
-        rate,
         mute,
         volume,
         fullscreen,
@@ -581,20 +555,6 @@ fn draw_texts(
             0x00f0f0f0,
         );
         draw_centered(time_text, layout.time, 0x00d8d8d8, text_font_obj);
-        if let Some(quality) = inner.state.quality.as_deref() {
-            draw_centered(quality, layout.quality, 0x00d8d8d8, text_font_obj);
-        }
-        if let Some(rate) = inner.state.rate {
-            let label = if (rate - rate.round()).abs() < 0.01 {
-                format!("{:.0}x", rate)
-            } else {
-                format!("{:.2}x", rate)
-                    .trim_end_matches('0')
-                    .trim_end_matches('.')
-                    .to_string()
-            };
-            draw_centered(&label, layout.rate, 0x00d8d8d8, text_font_obj);
-        }
         draw_design_icon(
             if inner.state.muted {
                 WindowsDesignIcon::VolumeOff
@@ -736,28 +696,12 @@ unsafe extern "system" fn controls_proc(
             };
             let layout = bar_layout(inner.width, 86, &inner.state);
             let hit = |slot: (i32, i32)| x >= slot.0 && x < slot.1;
-            // Menus pop above the bar, anchored at the slot's top edge.
-            let anchor = |slot: (i32, i32)| {
-                let mut point = POINT { x: slot.0, y: 0 };
-                unsafe {
-                    let _ = windows::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut point);
-                }
-                (point.x, point.y)
-            };
             if hit(layout.play) {
                 (inner.sink)(ControlsAction::TogglePlay);
             } else if hit(layout.mute) {
                 (inner.sink)(ControlsAction::ToggleMute);
             } else if hit(layout.fullscreen) {
                 (inner.sink)(ControlsAction::ToggleFullscreen);
-            } else if inner.state.quality.is_some() && hit(layout.quality) {
-                (inner.sink)(ControlsAction::QualityMenu {
-                    anchor: anchor(layout.quality),
-                });
-            } else if inner.state.rate.is_some() && hit(layout.rate) {
-                (inner.sink)(ControlsAction::RateMenu {
-                    anchor: anchor(layout.rate),
-                });
             } else if hit(layout.volume) {
                 unsafe {
                     SetCapture(hwnd);

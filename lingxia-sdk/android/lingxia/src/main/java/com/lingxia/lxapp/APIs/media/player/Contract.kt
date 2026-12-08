@@ -1,10 +1,5 @@
 package com.lingxia.lxapp.APIs.media.player
 
-internal enum class BackendKind(val value: String) {
-    URL("url"),
-    FEED("feed")
-}
-
 internal data class VideoSize(
     val width: Int,
     val height: Int,
@@ -45,7 +40,6 @@ internal data class EngineError(
     val nativeCode: String? = null,
     val httpStatus: Int? = null,
     val retryable: Boolean? = null,
-    val backend: BackendKind? = null
 )
 
 internal data class PlayerCapabilities(
@@ -60,9 +54,5 @@ internal sealed class PlayerSource {
     data class Url(
         val url: String,
         val headers: Map<String, String> = emptyMap()
-    ) : PlayerSource()
-
-    data class Feed(
-        val sessionId: String
     ) : PlayerSource()
 }

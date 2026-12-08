@@ -51,7 +51,6 @@ use crate::traits::ui::{
     ManagedSurfaceProviderRequest, NativeChrome, NativeLaunchFace, NativeSurfaces, SurfaceRequest,
 };
 use crate::traits::update::NativeUpdate;
-use crate::traits::video_player::{NativeVideoPlayers, VideoPlayerCommand, VideoPlayerHandle};
 use crate::traits::wifi::{NativeWifi, WifiConnectRequest, WifiGetConnectedRequest};
 use crate::{AssetFileEntry, DeviceInfo, ScreenInfo};
 use async_trait::async_trait;
@@ -123,10 +122,6 @@ pub enum Call {
         url: String,
         target: OpenUrlTarget,
     },
-    PlayerCommand {
-        component: String,
-        command: VideoPlayerCommand,
-    },
     Other {
         method: &'static str,
     },
@@ -153,7 +148,6 @@ impl Call {
             Self::SetHostColorMode { .. } => "set_host_color_mode",
             Self::LiftLaunchFace(_) => "lift_launch_face",
             Self::OpenUrl { .. } => "open_url",
-            Self::PlayerCommand { .. } => "dispatch",
             Self::Other { method } => method,
         }
     }
@@ -987,34 +981,6 @@ impl NativePullRefresh for FakePlatform {
 
     fn stop_pull_down_refresh(&self, _app_id: &str, _webtag: &str) -> Result<(), Error> {
         self.other("stop_pull_down_refresh")
-    }
-}
-
-struct FakePlayer {
-    platform: FakePlatform,
-    component: String,
-}
-
-impl VideoPlayerHandle for FakePlayer {
-    fn dispatch(&self, command: VideoPlayerCommand) -> Result<(), Error> {
-        self.platform.record(Call::PlayerCommand {
-            component: self.component.clone(),
-            command,
-        })
-    }
-}
-
-impl NativeVideoPlayers for FakePlatform {
-    fn bind_player(&self, component_id: &str) -> Result<Box<dyn VideoPlayerHandle>, Error> {
-        self.other("bind_player")?;
-        Ok(Box::new(FakePlayer {
-            platform: self.clone(),
-            component: component_id.to_string(),
-        }))
-    }
-
-    fn set_player_callback(&self, _component_id: &str, _callback_id: u64) -> Result<(), Error> {
-        self.other("set_player_callback")
     }
 }
 

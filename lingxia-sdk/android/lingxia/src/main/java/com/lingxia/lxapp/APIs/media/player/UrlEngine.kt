@@ -149,7 +149,6 @@ internal class UrlEngine(
                                 message = error.message ?: "Playback error",
                                 nativeCode = error.errorCodeName,
                                 retryable = retryable,
-                                backend = BackendKind.URL
                             )
                         )
                     )
@@ -208,10 +207,6 @@ internal class UrlEngine(
 
     override fun seek(positionMs: Long) {
         exoPlayer.seekTo(positionMs)
-    }
-
-    override fun setDurationMs(durationMs: Long?) {
-        // URL engine duration is driven by the media pipeline.
     }
 
     override fun setVolume(volume: Float) {

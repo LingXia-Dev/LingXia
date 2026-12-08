@@ -1,17 +1,15 @@
-//! MFPlay-backed playback engine for the `video.native` component.
+//! MFPlay-backed playback engine for media preview videos.
 //!
-//! One [`VideoPlayer`] per mounted component: an `IMFPMediaPlayer` that
-//! renders into the component's container window (EVR letterboxing on a
-//! black background, matching the element's default `object-fit`). The
-//! player is created and driven exclusively on the UI thread that owns
-//! that window; MFPlay marshals its callbacks to the creating thread's
+//! An `IMFPMediaPlayer` renders into a surface window (EVR letterboxing on a
+//! black background). The player is created and driven on the thread that
+//! owns that window; MFPlay marshals its callbacks to the creating thread's
 //! message loop, so [`VideoPlayerEvent`]s also arrive there.
 //!
 //! Media items are opened asynchronously (`CreateMediaItemFromURL` with
-//! `fSync = FALSE` — network sources must not block the UI thread) and
-//! attached in the `MEDIAITEM_CREATED` callback, the canonical MFPlay
-//! sequence. A `play()` before the item is ready is remembered and issued
-//! when `MEDIAITEM_SET` lands, which also serves `autoplay`.
+//! `fSync = FALSE` — network sources must not block the thread) and attached
+//! in the `MEDIAITEM_CREATED` callback, the canonical MFPlay sequence. A
+//! `play()` before the item is ready is remembered and issued when
+//! `MEDIAITEM_SET` lands.
 
 use std::sync::{Arc, Mutex};
 
@@ -26,13 +24,10 @@ use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
 use windows::Win32::System::Variant::{VT_I8, VT_UI8};
 use windows::core::{PCWSTR, implement};
 
-/// Playback transitions reported to the component host, on the UI thread.
+/// Playback transitions, reported on the player's thread.
 pub(crate) enum VideoPlayerEvent {
-    /// The media item is attached and ready; duration in seconds
-    /// (`0` when unknown, e.g. live sources).
-    MediaLoaded {
-        duration: f64,
-    },
+    /// The media item is attached and ready.
+    MediaLoaded,
     Play,
     Pause,
     Stop,
@@ -57,19 +52,12 @@ struct SharedState {
     /// `pending_play` lets page lifecycle pause a loading item without asking
     /// MFPlay to pause its stopped state.
     playing: bool,
-    /// Restart from the beginning instead of surfacing `Ended`.
-    looping: bool,
     /// Current source URL. `stop()` clears the media item (releasing the
     /// decoder and the displayed frame); `play()` reopens from here.
     source: Option<String>,
     /// An async `CreateMediaItemFromURL` is in flight (since when — an
     /// open whose callbacks never came back must not wedge `play()`).
     opening: Option<std::time::Instant>,
-    /// Position to restore once the next media item attaches (quality
-    /// switches keep the playback position across the source change).
-    pending_seek: Option<f64>,
-    /// Playback rate, re-applied whenever a media item attaches.
-    rate: f32,
 }
 
 /// An async open older than this is presumed dead and gets retried.
@@ -80,22 +68,11 @@ pub(crate) struct VideoPlayer {
     shared: Arc<Mutex<SharedState>>,
 }
 
-// COM interfaces are not Send/Sync, but the player is created and used only
-// on the UI thread that owns its video window — the component registry that
-// stores it (under a process-wide mutex, hence the `Sync` requirement on
-// its `Arc`) is plain bookkeeping, the same contract as the raw window
-// handles stored next to it.
-unsafe impl Send for VideoPlayer {}
-unsafe impl Sync for VideoPlayer {}
-
 impl VideoPlayer {
     /// Creates a player rendering into `video_window` (the EVR target).
     /// `sink` receives playback transitions on this same thread.
     pub(crate) fn new(video_window: HWND, sink: VideoEventSink) -> Option<Self> {
-        let shared = Arc::new(Mutex::new(SharedState {
-            rate: 1.0,
-            ..Default::default()
-        }));
+        let shared = Arc::new(Mutex::new(SharedState::default()));
         let callback: IMFPMediaPlayerCallback = PlayerCallback {
             sink,
             shared: shared.clone(),
@@ -118,7 +95,7 @@ impl VideoPlayer {
         }
         let player = player?;
         unsafe {
-            // Letterbox bars match the element's black placeholder.
+            // Letterbox bars match the black backdrop.
             let _ = player.SetBorderColor(COLORREF(0));
         }
         Some(Self { player, shared })
@@ -134,34 +111,8 @@ impl VideoPlayer {
             shared.pending_play = false;
             shared.playing = false;
             shared.opening = None;
-            shared.pending_seek = None;
         }
         self.open_current_source();
-    }
-
-    /// Switches to `url` keeping playback continuity: restores `position`
-    /// once the new media item attaches and resumes when `resume` is set
-    /// (quality switching).
-    pub(crate) fn switch_source(&self, url: &str, position: f64, resume: bool) {
-        {
-            let mut shared = self.lock();
-            shared.source = Some(url.to_string());
-            shared.media_ready = false;
-            shared.playing = false;
-            shared.opening = None;
-            shared.pending_seek = (position > 0.0).then_some(position);
-            shared.pending_play = resume;
-        }
-        self.open_current_source();
-    }
-
-    /// Playback rate (1.0 = normal); survives source switches.
-    pub(crate) fn set_rate(&self, rate: f64) {
-        let rate = rate.clamp(0.1, 8.0) as f32;
-        self.lock().rate = rate;
-        unsafe {
-            let _ = self.player.SetRate(rate);
-        }
     }
 
     /// MFPlay's URL parser misreads extended-length paths (`\\?\C:\...`)
@@ -248,14 +199,9 @@ impl VideoPlayer {
         }
     }
 
-    pub(crate) fn wants_playback(&self) -> bool {
-        let shared = self.lock();
-        shared.pending_play || shared.playing
-    }
-
     /// Stops playback and releases the media item: the decoder and the
-    /// displayed frame go away (the surface falls back to the container's
-    /// black background) and `play()` starts over from the source.
+    /// displayed frame go away (the surface falls back to its black
+    /// background) and `play()` starts over from the source.
     pub(crate) fn stop(&self) {
         {
             let mut shared = self.lock();
@@ -306,16 +252,6 @@ impl VideoPlayer {
         unsafe {
             let _ = self.player.SetVolume(volume.clamp(0.0, 1.0) as f32);
         }
-    }
-
-    pub(crate) fn set_muted(&self, muted: bool) {
-        unsafe {
-            let _ = self.player.SetMute(muted);
-        }
-    }
-
-    pub(crate) fn set_looping(&self, looping: bool) {
-        self.lock().looping = looping;
     }
 
     /// Repaints the video after the window was moved or resized.
@@ -396,28 +332,12 @@ impl IMFPMediaPlayerCallback_Impl for PlayerCallback_Impl {
                 }
             }
             MFP_EVENT_TYPE_MEDIAITEM_SET => {
-                let (pending_seek, rate) = {
+                {
                     let mut shared = self.lock();
                     shared.media_ready = true;
                     shared.opening = None;
-                    (std::mem::take(&mut shared.pending_seek), shared.rate)
-                };
-                if let Some(player) = player {
-                    unsafe {
-                        if let Some(position) = pending_seek {
-                            let target = propvariant_from_100ns((position.max(0.0) * 1e7) as i64);
-                            let _ = player.SetPosition(&MFP_POSITIONTYPE_100NS, &target);
-                        }
-                        if rate != 0.0 && rate != 1.0 {
-                            let _ = player.SetRate(rate);
-                        }
-                    }
                 }
-                let duration = player
-                    .and_then(|player| unsafe { player.GetDuration(&MFP_POSITIONTYPE_100NS) }.ok())
-                    .map(|value| seconds_from_propvariant(&value))
-                    .unwrap_or(0.0);
-                (self.sink)(VideoPlayerEvent::MediaLoaded { duration });
+                (self.sink)(VideoPlayerEvent::MediaLoaded);
                 if self.lock().pending_play
                     && let Some(player) = player
                 {
@@ -454,25 +374,11 @@ impl IMFPMediaPlayerCallback_Impl for PlayerCallback_Impl {
                 (self.sink)(VideoPlayerEvent::Stop);
             }
             MFP_EVENT_TYPE_PLAYBACK_ENDED => {
-                if self.lock().looping
-                    && let Some(player) = player
-                {
-                    let mut shared = self.lock();
-                    shared.playing = false;
-                    shared.pending_play = true;
-                    drop(shared);
-                    unsafe {
-                        let start = propvariant_from_100ns(0);
-                        let _ = player.SetPosition(&MFP_POSITIONTYPE_100NS, &start);
-                        let _ = player.Play();
-                    }
-                } else {
-                    let mut shared = self.lock();
-                    shared.playing = false;
-                    shared.pending_play = false;
-                    drop(shared);
-                    (self.sink)(VideoPlayerEvent::Ended);
-                }
+                let mut shared = self.lock();
+                shared.playing = false;
+                shared.pending_play = false;
+                drop(shared);
+                (self.sink)(VideoPlayerEvent::Ended);
             }
             MFP_EVENT_TYPE_ERROR => {
                 let mut shared = self.lock();

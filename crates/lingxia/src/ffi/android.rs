@@ -98,7 +98,6 @@ fn init_cached_java_classes(env: &mut Env<'_>) {
         CachedClass::LxAppLocation,
         CachedClass::LxAppSurface,
         CachedClass::LxAppFile,
-        CachedClass::ComponentRouter,
         CachedClass::LxAppPullToRefresh,
         CachedClass::UpdateManager,
         CachedClass::LxAppCapsule,

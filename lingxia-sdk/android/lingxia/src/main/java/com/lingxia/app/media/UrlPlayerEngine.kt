@@ -13,15 +13,9 @@ data class UrlPlayerSource(
     val headers: Map<String, String> = emptyMap(),
 )
 
-enum class UrlPlayerSurfaceKind {
-    /** 全屏 MediaPreviewFragment。宿主引擎在 API ≥ 24 时允许 SurfaceView。 */
-    PREVIEW,
-    /** video.native。必须 TextureView。 */
-    INLINE,
-}
-
 enum class UrlPlayerOutputKind {
     TEXTURE_VIEW,
+    /** API ≥ 24 才生效，更低版本回落到 TEXTURE_VIEW。 */
     SURFACE_VIEW,
 }
 
@@ -126,7 +120,6 @@ interface UrlPlayerEngine {
 data class UrlPlayerEngineRequest(
     val context: android.content.Context,
     val ownerKey: String,
-    val surfaceKind: UrlPlayerSurfaceKind,
     /** 框架已创建的输出 View。create() 不得 addView，也不得在这里 bind Surface。 */
     val output: UrlPlayerOutput,
 )
@@ -136,7 +129,7 @@ data class UrlPlayerEngineRequest(
  * 编译打开 `-Xjvm-default=all`，Java 8+ 可不当成抽象方法。
  */
 interface UrlPlayerEngineFactory {
-    fun preferredOutput(kind: UrlPlayerSurfaceKind): UrlPlayerOutputKind =
+    fun preferredOutput(): UrlPlayerOutputKind =
         UrlPlayerOutputKind.TEXTURE_VIEW
 
     /**

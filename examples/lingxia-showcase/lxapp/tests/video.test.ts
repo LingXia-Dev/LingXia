@@ -87,7 +87,7 @@ test('useVideo reports playback and pauses on command', { start: { page: 'video'
 
 const seconds = (text: string) => Number(/([\d.]+)s\s*$/.exec(text)?.[1] ?? NaN);
 
-test('a quality switch keeps the position and the frames moving', { id: 'VIDEO-QUALITY-001', covers: ['PagePlayer.setQuality'], start: { page: 'video' } }, async (t) => {
+test('a quality switch keeps the position and the frames moving', { id: 'VIDEO-QUALITY-001', start: { page: 'video' } }, async (t) => {
   await skipWhenCovered(t, 'video');
   const view = t.app.view;
   const state = view.testId('video-quality-state');
@@ -110,17 +110,6 @@ test('a quality switch keeps the position and the frames moving', { id: 'VIDEO-Q
   await expect.poll(async () => seconds(await state.textContent()), { timeout: 3_000 }).not.toBe(after);
   await view.testId('video-quality-logic-360p').click();
   await expect(state).toContainText('360p · 360p', { timeout: 5_000 });
-});
-
-test('page.video pauses and plays the page player from Logic', { id: 'VIDEO-LOGIC-001', covers: ['PagePlayer.pause', 'PagePlayer.play'], start: { page: 'video' } }, async (t) => {
-  await skipWhenCovered(t, 'video');
-  const view = t.app.view;
-  const state = view.testId('video-hero-state');
-  await expect(state).toHaveAttribute('data-state', 'playing');
-  await view.testId('video-hero-logic-pause').click();
-  await expect(state).toHaveAttribute('data-state', 'paused');
-  await view.testId('video-hero-logic-play').click();
-  await expect(state).toHaveAttribute('data-state', 'playing');
 });
 
 test('a page under another holds its videos still and plays the playing ones again on return', { start: { page: 'video' } }, async (t) => {

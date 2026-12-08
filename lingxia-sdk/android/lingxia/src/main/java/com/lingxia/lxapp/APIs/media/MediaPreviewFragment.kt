@@ -40,7 +40,6 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
 import com.lingxia.app.Lingxia
 import com.lingxia.app.LxLog
-import com.lingxia.app.media.UrlPlayerSurfaceKind
 import com.lingxia.lxapp.LxApp
 import com.lingxia.app.NativeApi
 import com.lingxia.lxapp.R
@@ -654,15 +653,7 @@ internal class MediaPreviewFragment : Fragment() {
                     else -> Unit
                 }
             },
-            urlSurfaceKind = UrlPlayerSurfaceKind.PREVIEW,
         )
-        // Use the preview-level close button (createTopBar) instead of the
-        // player's built-in one so the visual treatment matches iOS: top-right
-        // 36dp circular semi-transparent chip with a white X glyph. Keeping
-        // the player's plain top-left X here would diverge from iOS.
-        player.setShowCloseButton(false)
-        player.setShowFullscreenButton(false)
-        player.setShowLoadingIndicator(false)
         player.setSuppressAutoShowControls(true)
         // Mirror the preview-level close button against the inline controls
         // overlay — when the user taps the video to reveal play/pause/scrub,
@@ -762,24 +753,15 @@ internal class MediaPreviewFragment : Fragment() {
                 // to the player's playlist controller. Element-level config
                 // (loop, controls, etc.) is set once; per-item objectFit /
                 // rotateDegrees travel inside each playlist item.
-                //
-                // autoAdvance = false: ViewPager is the source of truth for
-                // "what plays next" in preview. Without this the controller
-                // would jump to the next playlist item on Ended/Error and
-                // bleed audio behind whatever (possibly image) page the user
-                // is now on. See LxMediaPlaylistController.autoAdvance.
                 if (!sharedPlaylistApplied) {
                     player.update(
                         LxMediaPlayerConfig(
-                            poster = null,
-                            autoplay = false,
                             loop = shouldLoopSingleItemVideo(),
                             controls = true,
                         )
                     )
                     player.applyPlaylist(
                         items = sharedPlaylistItems,
-                        autoAdvance = false,
                         startingIndex = playlistIdx,
                     )
                     sharedPlaylistApplied = true
@@ -1560,15 +1542,12 @@ internal class MediaPreviewFragment : Fragment() {
         if (!sharedPlaylistApplied) {
             player.update(
                 LxMediaPlayerConfig(
-                    poster = null,
-                    autoplay = false,
                     loop = shouldLoopSingleItemVideo(),
                     controls = true,
                 )
             )
             player.applyPlaylist(
                 items = sharedPlaylistItems,
-                autoAdvance = false,
                 startingIndex = playlistIdx,
             )
             sharedPlaylistApplied = true

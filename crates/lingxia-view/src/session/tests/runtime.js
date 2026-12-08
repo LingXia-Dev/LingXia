@@ -6672,7 +6672,7 @@
       const failure2 = globalThis.__lingxiaVideoCommand?.(`name:${name2}`, op, typeof value === "number" ? value : 0, typeof value === "string" ? value : "") ?? "VIDEO_NO_PLAYER: this host plays no video";
       if (!failure2) return Promise.resolve();
       const [code] = failure2.split(":", 1);
-      return Promise.reject(Object.assign(Error(failure2), { code, recoverable: code === "VIDEO_NETWORK" }));
+      return Promise.reject(Object.assign(Error(failure2), { code, recoverable: code === "VIDEO_NETWORK" || code === "VIDEO_BUSY" }));
     };
     const number2 = (what, value, min, max) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) throw Error(`VIEW_VIDEO: ${what} takes a number in ${min}..${max}`);

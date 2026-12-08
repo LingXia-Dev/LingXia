@@ -8,9 +8,8 @@ pub(crate) mod view_limits;
 mod view;
 pub use view::{
     GpuBridgeError, GpuHandlerFailure, GpuPageView, GpuPageViewFactory, GpuPatchOp, GpuStateSignal,
-    GpuStateWrite, GpuVideoCommand, GpuVideoRequest, GpuViewCreation, GpuViewEvent,
-    GpuViewGeneration, GpuViewMessage, GpuViewRequest, PageViewEnvironment,
-    register_gpu_page_view_factory,
+    GpuStateWrite, GpuViewCreation, GpuViewEvent, GpuViewGeneration, GpuViewMessage,
+    PageViewEnvironment, register_gpu_page_view_factory,
 };
 pub(crate) use view::{PageView, gpu_app_closed};
 #[cfg(all(test, feature = "js-appservice"))]
@@ -162,8 +161,6 @@ impl Drop for GpuSetupLease {
         }
     }
 }
-
-const GPU_REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Inner state of a page that can be shared across threads
 pub(crate) struct PageInstanceInner {
@@ -2618,6 +2615,15 @@ impl PageInstance {
             ));
         }
         let app = self.owning_lxapp();
+        if source.starts_with(lingxia_media::playback::STREAM_SCHEME) {
+            lingxia_media::playback::resolve_page_stream(
+                &self.appid(),
+                &self.instance_id_string(),
+                source,
+            )
+            .map_err(|err| lingxia_error::Error::invalid_arg(err.formatted()))?;
+            return Ok(source.to_owned());
+        }
         if source.starts_with("https://") || source.starts_with("http://") {
             let uri: rong_rt::http::Uri = source
                 .parse()
@@ -3219,17 +3225,6 @@ impl PageInstance {
             page_events::record(input);
         }
     }
-
-    /// Send a typed video playback command to this GPU page's player and wait for its reply.
-    pub async fn send_gpu_video_command(
-        &self,
-        request: GpuVideoRequest,
-    ) -> Result<(), lingxia_error::Error> {
-        let pending = crate::gpu_request::call_gpu_video(self, request)?;
-        crate::gpu_request::await_pending(pending, GPU_REQUEST_TIMEOUT)
-            .await
-            .map(|_| ())
-    }
 }
 
 /// Owned form of a `NavigationOutcome`, so the progress lock is released
@@ -3397,6 +3392,7 @@ fn decode_native_component_envelope(msg: &str) -> Option<String> {
 
 impl Drop for PageInstanceInner {
     fn drop(&mut self) {
+        lingxia_media::playback::release_page_streams(&self.appid, &self.id.to_string());
         // Native components mounted by this page (if any) go down with it.
         crate::native_component::notify_page_destroyed(self.webtag.key());
         #[cfg(feature = "webview")]

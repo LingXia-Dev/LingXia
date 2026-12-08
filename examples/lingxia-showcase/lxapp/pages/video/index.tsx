@@ -6,7 +6,7 @@ import type { View } from './$types';
 const clips = ['public/video/pattern.mp4', 'public/video/fractal.mp4'];
 // Every third row plays a clip under a text overlay, so a scroll moves video between plain rows.
 const rows = Array.from({ length: 24 }, (_, index) => ({ id: String(index), clip: index % 3 === 1 ? clips[(index / 3) % 2 | 0] : null }));
-const items = Object.freeze([{ id: 'hero', clip: null }, { id: 'portrait', clip: null }, { id: 'quality', clip: null }, { id: 'public', clip: null }, { id: 'stream', clip: null }, ...rows]);
+const items = Object.freeze([{ id: 'hero', clip: null }, { id: 'pushed', clip: null }, { id: 'portrait', clip: null }, { id: 'quality', clip: null }, { id: 'public', clip: null }, { id: 'stream', clip: null }, ...rows]);
 const sources = [{ src: 'public/video/q360.mp4', label: '360p' }, { src: 'public/video/q720.mp4', label: '720p' }];
 
 // A tall clip: full screen keeps a phone upright instead of turning it.
@@ -40,10 +40,10 @@ function Hero({ actions }: { actions: View['actions'] }) {
         </button>
       </view>
       <view className="flex-row gap-2">
-        <button data-testid="video-hero-logic-pause" onClick={() => actions.pauseHero()} className="px-3 py-2 rounded-xl bg-surface text-text active:bg-surface-sunken">
+        <button data-testid="video-hero-logic-pause" onClick={() => { void actions.pauseHero().then(() => hero.pause()); }} className="px-3 py-2 rounded-xl bg-surface text-text active:bg-surface-sunken">
           <text>{t('video.pauseFromLogic')}</text>
         </button>
-        <button data-testid="video-hero-logic-play" onClick={() => actions.playHero()} className="px-3 py-2 rounded-xl bg-surface text-text active:bg-surface-sunken">
+        <button data-testid="video-hero-logic-play" onClick={() => { void actions.playHero().then(() => hero.play()); }} className="px-3 py-2 rounded-xl bg-surface text-text active:bg-surface-sunken">
           <text>{t('video.playFromLogic')}</text>
         </button>
       </view>
@@ -52,7 +52,7 @@ function Hero({ actions }: { actions: View['actions'] }) {
 }
 
 // Two files of one clip: a switch keeps the position and never shows black.
-function Quality({ actions }: { actions: View['actions'] }) {
+function Quality() {
   const video = useVideo();
   return (
     <view className="gap-2">
@@ -75,7 +75,7 @@ function Quality({ actions }: { actions: View['actions'] }) {
           ))}
         </view>
       </view>
-      <button data-testid="video-quality-logic-360p" onClick={() => actions.qualityFromLogic({ quality: '360p' })} className="px-3 py-2 rounded-xl bg-surface text-text active:bg-surface-sunken">
+      <button data-testid="video-quality-logic-360p" onClick={() => { void video.setQuality('360p'); }} className="px-3 py-2 rounded-xl bg-surface text-text active:bg-surface-sunken">
         <text>{t('video.npFromLogic')}</text>
       </button>
     </view>
@@ -107,6 +107,96 @@ function PublicQuality() {
   );
 }
 
+function PushedStream({ data, actions }: { data: View['data']; actions: View['actions'] }) {
+  const live = useVideo();
+  const rec = useVideo();
+  const contender = useVideo();
+  if (!data.pushedLiveHd) return null;
+  const pushedSources = [
+    { src: data.pushedLiveHd, label: '720p' },
+    { src: data.pushedLiveSd, label: '360p' },
+  ];
+  return (
+    <view data-testid="video-pushed-card" translate="no" className="gap-2">
+      <video
+        data-testid="video-pushed-live"
+        ref={live}
+        sources={pushedSources}
+        autoPlay
+        muted
+        aria-label="Rust pushed live camera"
+        className="rounded-2xl"
+      />
+      <text
+        data-testid="video-pushed-live-state"
+        data-ready={live.readyState}
+        data-quality={live.quality}
+        data-qualities={live.qualities.join(',')}
+        data-size={`${live.videoWidth}x${live.videoHeight}`}
+        data-paused={String(live.paused)}
+        data-time={live.currentTime.toFixed(2)}
+        data-error={live.error?.code ?? ''}
+        data-rotated={String(data.rotatedSameUrl)}
+        className="text-muted"
+      >
+        {`pushed ${live.readyState} · ${live.quality} (${live.videoWidth}x${live.videoHeight}) · ${live.currentTime.toFixed(1)}s${live.error ? ` · ${live.error.code}` : ''}`}
+      </text>
+      <view className="flex-row flex-wrap gap-2">
+        <button
+          data-testid="video-pushed-live-toggle"
+          onClick={() => (live.paused ? live.play() : live.pause())}
+          className="px-3 py-2 rounded-xl bg-surface text-text"
+        >
+          <text>{live.paused ? t('video.play') : t('video.pause')}</text>
+        </button>
+        {live.qualities.map(q => (
+          <button
+            key={q}
+            data-testid={`video-pushed-quality-${q}`}
+            onClick={() => live.setQuality(q)}
+            className={cx('px-3 py-2 rounded-xl', live.quality === q ? 'bg-accent-solid text-on-accent-solid' : 'bg-surface text-text')}
+          >
+            <text>{q}</text>
+          </button>
+        ))}
+        <button
+          data-testid="video-pushed-rotate"
+          onClick={() => { void actions.rotatePushedToken({ token: 'token-v2' }); }}
+          className="px-3 py-2 rounded-xl bg-surface text-text"
+        >
+          <text>Rotate</text>
+        </button>
+      </view>
+      {data.pushedRec !== '' && (
+        <view className="gap-2">
+          <view className="flex-row gap-2">
+            <video data-testid="video-pushed-rec" ref={rec} src={data.pushedRec} paused muted aria-label="Rust pushed recording" className="flex-1 aspect-video rounded-xl" />
+            <video data-testid="video-pushed-busy" ref={contender} src={data.pushedRec} paused muted aria-label="Rust pushed contender" className="flex-1 aspect-video rounded-xl" />
+          </view>
+          <text
+            data-testid="video-pushed-rec-state"
+            data-rec-ready={rec.readyState}
+            data-rec-paused={String(rec.paused)}
+            data-rec-time={rec.currentTime.toFixed(2)}
+            data-rec-dur={(rec.duration ?? -1).toFixed(2)}
+            data-rec-err={rec.error?.code ?? ''}
+            data-busy-err={contender.error?.code ?? ''}
+            data-busy-recoverable={String(contender.error?.recoverable ?? false)}
+            className="text-muted"
+          >
+            {`rec ${rec.currentTime.toFixed(1)}s/${(rec.duration ?? 0).toFixed(1)}s · busy=${contender.error?.code ?? 'none'}`}
+          </text>
+          <view className="flex-row flex-wrap gap-2">
+            <button data-testid="video-pushed-rec-play" onClick={() => { void rec.play(); }} className="px-3 py-2 rounded-xl bg-surface text-text"><text>Rec Play</text></button>
+            <button data-testid="video-pushed-rec-pause" onClick={() => { void rec.pause(); }} className="px-3 py-2 rounded-xl bg-surface text-text"><text>Rec Pause</text></button>
+            <button data-testid="video-pushed-busy-play" onClick={() => { void contender.play().catch(() => {}); }} className="px-3 py-2 rounded-xl bg-surface text-text"><text>Busy Play</text></button>
+          </view>
+        </view>
+      )}
+    </view>
+  );
+}
+
 function Stream() {
   const video = useVideo();
   return (
@@ -126,7 +216,7 @@ function Stream() {
   );
 }
 
-export function render({ actions }: View) {
+export function render({ data, actions }: View) {
   const { insets, safeArea } = useView().env;
   return (
     // What the page is given at the top, which full screen takes back from bars: specs measure it.
@@ -138,10 +228,12 @@ export function render({ actions }: View) {
         renderItem={row =>
           row.id === 'hero' ? (
             <Hero actions={actions} />
+          ) : row.id === 'pushed' ? (
+            <PushedStream data={data} actions={actions} />
           ) : row.id === 'portrait' ? (
             <Portrait />
           ) : row.id === 'quality' ? (
-            <Quality actions={actions} />
+            <Quality />
           ) : row.id === 'public' ? (
             <PublicQuality />
           ) : row.id === 'stream' ? (

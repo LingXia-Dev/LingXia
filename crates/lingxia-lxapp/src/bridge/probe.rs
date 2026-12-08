@@ -8,8 +8,6 @@ pub(crate) enum Probe {
     WriteAck,
     /// The View queued a call (WebView: native ingress) → the Logic handler starts.
     EventHandler,
-    /// Logic sent a `ui.*` request → its answer reached Logic.
-    RequestAnswer,
 }
 
 /// Wall-clock microseconds: comparable across crates and threads; 0 in release builds.
