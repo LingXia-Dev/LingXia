@@ -201,14 +201,12 @@ pub(super) fn load_sound(
     if let Err(error) = crate::task_object::validate_abort_signal(signal.as_ref()) {
         return Promise::from_future(&ctx, None, async move { Err::<(), _>(error) });
     }
-    if signal
+    if let Some(signal) = signal
         .as_ref()
-        .and_then(|s| s.get::<_, bool>("aborted").ok())
-        .unwrap_or(false)
+        .filter(|s| s.get::<_, bool>("aborted").unwrap_or(false))
     {
-        return Promise::from_future(&ctx, None, async move {
-            Err::<(), _>(crate::task_object::abort_error())
-        });
+        let error = crate::task_object::signal_abort_error(&ctx, signal);
+        return Promise::from_future(&ctx, None, async move { Err::<(), _>(error) });
     }
     let source = match resolve_sound_source(&service.app, &source) {
         Ok(resolved) => resolved,
@@ -223,6 +221,7 @@ pub(super) fn load_sound(
     let loaded_core: Rc<RefCell<Option<Rc<SoundCore>>>> = Rc::new(RefCell::new(None));
     let (abort_tx, abort_rx) = oneshot::channel::<()>();
     let abort_tx = RefCell::new(Some(abort_tx));
+    let abort_signal = signal.clone();
     let abort_binding = {
         let aborted = aborted.clone();
         let loaded_core = loaded_core.clone();
@@ -246,8 +245,14 @@ pub(super) fn load_sound(
     let runtime = service.runtime;
     let owner = service.owner;
     let ctx_for_sound = ctx.clone();
+    let ctx_for_abort = ctx.clone();
     Promise::from_future(&ctx, None, async move {
-        let abort = || -> rong::RongJSError { crate::task_object::abort_error() };
+        let abort = || -> rong::RongJSError {
+            match &abort_signal {
+                Some(signal) => crate::task_object::signal_abort_error(&ctx_for_abort, signal),
+                None => crate::task_object::abort_error(),
+            }
+        };
         let mut abort_binding = abort_binding;
         let (path, staged) = match source {
             SoundSource::Local { path } => (path, false),

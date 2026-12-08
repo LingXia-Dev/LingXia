@@ -323,7 +323,7 @@ fn rong_options(
 /// @throws {E_INVALID_ARG} A URL that is not absolute http(s), or bad options (at the call).
 /// @throws {E_PERMISSION_DENIED} The host does not let the lxapp reach the URL (on read).
 /// @throws {E_NETWORK} An error status or a response that is not an event stream (`reason` `'serverErrorStatus'`, `data: { status, headers, body }` with at most 64 KiB of body), or a failed connection or dropped stream once retries are off or spent (`'connectionFailed'`), on read.
-/// @throws {E_TIMEOUT} No response within `timeout`, or no bytes within `idleTimeout`, once retries are off or spent (on read).
+/// @throws {E_TIMEOUT} No response within `timeout`, or no bytes within `idleTimeout`, once retries are off or spent, or an `AbortSignal.timeout` fired (on read).
 /// @throws {E_ABORT} `signal` was aborted (on read).
 fn network_sse(ctx: JSContext, url: JSValue, options: Optional<JSValue>) -> JSResult<JSObject> {
     let url = crate::fs::read_url_argument(&url, API)?.trim().to_string();
@@ -331,11 +331,19 @@ fn network_sse(ctx: JSContext, url: JSValue, options: Optional<JSValue>) -> JSRe
     url::Url::parse(&url).map_err(|error| invalid(format!("url '{url}' is not valid: {error}")))?;
     let (init, signal) = rong_options(&ctx, options.0)?;
     let helper: JSFunc = ctx.eval(Source::from_bytes(STREAM_JS))?;
-    let fail = JSFunc::new(&ctx, |error: JSValue| -> JSResult<()> {
-        Err(stream_failure(&error))
-    })?;
-    let aborted = JSFunc::new(&ctx, || -> JSResult<()> {
-        Err(crate::task_object::abort_error())
+    let fail_signal = signal.clone();
+    let fail = JSFunc::new(
+        &ctx,
+        move |ctx: JSContext, error: JSValue| -> JSResult<()> {
+            Err(stream_failure(&ctx, &error, fail_signal.as_ref()))
+        },
+    )?;
+    let abort_signal = signal.clone();
+    let aborted = JSFunc::new(&ctx, move |ctx: JSContext| -> JSResult<()> {
+        Err(match abort_signal.as_ref() {
+            Some(signal) => crate::task_object::signal_abort_error(&ctx, signal),
+            None => crate::task_object::abort_error(),
+        })
     })?;
     let signal = match signal {
         Some(signal) => signal.into_js_value(),
@@ -345,7 +353,7 @@ fn network_sse(ctx: JSContext, url: JSValue, options: Optional<JSValue>) -> JSRe
 }
 
 /// `Rong.SSE`'s failure as an `LxError`; see `network_sse`'s `@throws`.
-fn stream_failure(error: &JSValue) -> RongJSError {
+fn stream_failure(ctx: &JSContext, error: &JSValue, signal: Option<&JSObject>) -> RongJSError {
     let Some(error) = error.clone().into_object() else {
         return js_internal_error(format!("{API} failed"));
     };
@@ -355,7 +363,10 @@ fn stream_failure(error: &JSValue) -> RongJSError {
     match code.as_str() {
         rong::error::E_TIMEOUT => js_timeout_error(message),
         rong::error::E_PERMISSION_DENIED => js_error_from_business_code_with_detail(3000, message),
-        rong::error::E_ABORT => crate::task_object::abort_error(),
+        rong::error::E_ABORT => match signal {
+            Some(signal) => crate::task_object::signal_abort_error(ctx, signal),
+            None => crate::task_object::abort_error(),
+        },
         rong::error::E_NETWORK | rong::error::E_IO => match field("reason").as_deref() {
             Some("http_status" | "content_type") => server_response_error(&error, message),
             _ => js_error_from_business_code_with_detail(5004, message),

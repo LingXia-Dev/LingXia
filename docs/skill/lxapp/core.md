@@ -55,7 +55,9 @@ generates ([GPU View](./gpu/authoring.md#types-and-build)).
 - Every subscription returns its unsubscribe and takes `{ signal }`:
   `lx.network.status.watch(cb, { signal: page.signal })` ends with the page.
 - A call that waits on the network, a radio or a person takes `signal` instead of
-  a timeout (`AbortSignal.timeout(ms)`); abort rejects `E_ABORT`.
+  a timeout. `AbortSignal.timeout(ms)` firing rejects `E_TIMEOUT` (`name`
+  `'TimeoutError'`), so the toast says so; any other abort rejects `E_ABORT`.
+  `cause` is the signal's reason.
 
 ## Web globals
 
@@ -135,7 +137,8 @@ lx.ui.toast(scan.value)                    // narrowed: the payload is present
 Everything an `lx` call throws or rejects with is an `LxError`, argument refusals included
 (`E_INVALID_ARG`, named `TypeError`, the argument in `data`); an `lx` call never throws a bare
 `TypeError`. `message` is English for a log and is never shown. Show a failure by handing it to the
-toast, which words it by `code` in the app's language and shows nothing for `E_ABORT`:
+toast, which words it by `code` in the app's language and shows nothing for `E_ABORT` (a caller's
+own cancel; a `signal` timeout is `E_TIMEOUT` and is shown):
 
 ```ts
 try {

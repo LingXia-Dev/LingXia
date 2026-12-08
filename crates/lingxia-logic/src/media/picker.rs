@@ -175,7 +175,7 @@ async fn pick_capture(ctx: JSContext, options: JSCaptureOptions) -> JSResult<JSO
     if let Some(signal) = options.signal.as_ref() {
         crate::task_object::validate_abort_signal(Some(signal))?;
         if signal.get::<_, bool>("aborted")? {
-            return Err(crate::task_object::abort_error());
+            return Err(crate::task_object::signal_abort_error(&ctx, signal));
         }
     }
     if !camera_available(&ctx) {

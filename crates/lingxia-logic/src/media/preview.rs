@@ -116,7 +116,8 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
     if let Some(signal_obj) = signal.as_ref()
         && signal_obj.get::<_, bool>("aborted").unwrap_or(false)
     {
-        return build_pre_aborted_handle(&ctx, initial_index, &metas);
+        let aborted = crate::task_object::signal_abort_error(&ctx, signal_obj);
+        return build_pre_aborted_handle(&ctx, initial_index, &metas, aborted);
     }
 
     let (abort_listener, abort_rx) = match signal {
@@ -217,7 +218,12 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
                 )?;
                 Ok(result)
             }),
-            None => Err(js_abort_error("media.preview aborted")),
+            None => Err(match abort_listener.as_ref() {
+                Some(listener) => {
+                    crate::task_object::signal_abort_error(&completed_ctx, &listener.signal)
+                }
+                None => js_abort_error("media.preview aborted"),
+            }),
         };
 
         if let Some(listener) = abort_listener {
@@ -236,11 +242,15 @@ fn build_pre_aborted_handle(
     ctx: &JSContext,
     initial_index: u32,
     metas: &Rc<[SourceMeta]>,
+    aborted: RongJSError,
 ) -> JSResult<JSObject> {
     let presented = Promise::from_future(ctx, None, async { Ok::<bool, RongJSError>(false) })?;
-    let completed = Promise::from_future(ctx, None, async {
-        Err::<JSObject, RongJSError>(js_abort_error("media.preview aborted"))
-    })?;
+    let completed =
+        Promise::from_future(
+            ctx,
+            None,
+            async move { Err::<JSObject, RongJSError>(aborted) },
+        )?;
     let handle = JSObject::new(ctx);
     handle.set("current", build_change_obj(ctx, initial_index, metas)?)?;
     install_on_change(ctx, &handle, &Rc::new(RefCell::new(Vec::new())))?;

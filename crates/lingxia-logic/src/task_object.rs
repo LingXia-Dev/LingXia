@@ -221,14 +221,43 @@ pub(crate) struct SignalOptions {
     pub(crate) signal: Option<JSObject>,
 }
 
+/// The caller stopped the call itself (`cancel()`, a newer call superseding it).
 pub(crate) fn abort_error() -> rong::RongJSError {
     rong::HostError::new(rong::error::E_ABORT, "the call was aborted")
         .with_name("AbortError")
         .into()
 }
 
-/// Run `work` until it settles or `signal` aborts. Abort rejects `E_ABORT` and drops
-/// the wait; an already-aborted signal rejects before `work` starts.
+/// The rejection for an aborted `signal`: `E_TIMEOUT` when `AbortSignal.timeout` fired it, else
+/// `E_ABORT`; `cause` is the signal's reason. A timeout must not read as a silent cancel.
+pub(crate) fn signal_abort_error(ctx: &JSContext, signal: &JSObject) -> rong::RongJSError {
+    let reason = signal
+        .get::<_, JSValue>("reason")
+        .ok()
+        .and_then(JSValue::into_object);
+    let timed_out = reason
+        .as_ref()
+        .and_then(|reason| reason.get::<_, String>("name").ok())
+        .is_some_and(|name| name == "TimeoutError");
+    let error: rong::RongJSError = if timed_out {
+        rong::HostError::new(rong::error::E_TIMEOUT, "the call timed out")
+            .with_name("TimeoutError")
+            .into()
+    } else {
+        abort_error()
+    };
+    let Some(reason) = reason else {
+        return error;
+    };
+    let value: JSValue = error.into_catch_value(ctx);
+    if let Some(object) = value.clone().into_object() {
+        let _ = object.set("cause", reason);
+    }
+    rong::RongJSError::from_thrown_value(value)
+}
+
+/// Run `work` until it settles or `signal` aborts. Abort rejects as [`signal_abort_error`] and
+/// drops the wait; an already-aborted signal rejects before `work` starts.
 pub(crate) async fn abortable<T>(
     ctx: &JSContext,
     signal: Option<JSObject>,
@@ -239,7 +268,7 @@ pub(crate) async fn abortable<T>(
     };
     validate_abort_signal(Some(&signal))?;
     if signal.get::<_, bool>("aborted")? {
-        return Err(abort_error());
+        return Err(signal_abort_error(ctx, &signal));
     }
     let (tx, rx) = tokio::sync::oneshot::channel::<()>();
     let tx = Rc::new(std::cell::RefCell::new(Some(tx)));
@@ -256,7 +285,7 @@ pub(crate) async fn abortable<T>(
         futures::pin_mut!(work);
         match futures::future::select(work, rx).await {
             futures::future::Either::Left((done, _)) => done,
-            futures::future::Either::Right(_) => Err(abort_error()),
+            futures::future::Either::Right(_) => Err(signal_abort_error(ctx, &signal)),
         }
     };
     let remove: JSFunc = signal.get("removeEventListener")?;
@@ -604,5 +633,44 @@ mod tests {
             return;
         };
         assert_eq!((answer.as_str(), reported.as_str()), ("1:E_ABORT", "[]"));
+    }
+
+    /// `AbortSignal.timeout` surfaces as `E_TIMEOUT`, any other abort as `E_ABORT`; both keep
+    /// the signal's reason as `cause`.
+    #[test]
+    fn a_signal_abort_rejects_by_its_reason() {
+        let runtime = <rong::RongJS as JSEngine>::runtime();
+        let ctx = runtime.context();
+        crate::errors::init(&ctx).unwrap();
+        let mut seen = Vec::new();
+        for name in ["TimeoutError", "AbortError"] {
+            let signal: JSObject = ctx
+                .eval(Source::from_bytes(format!(
+                    "globalThis.reason = Object.assign(new Error('stop'), {{ name: '{name}' }}); \
+                     ({{ aborted: true, reason, addEventListener() {{}}, removeEventListener() {{}} }})"
+                )))
+                .unwrap();
+            let local = tokio::task::LocalSet::new();
+            let error = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(local.run_until(abortable(&ctx, Some(signal), async {
+                    Ok::<(), rong::RongJSError>(())
+                })))
+                .unwrap_err();
+            let error: JSValue = error.into_catch_value(&ctx);
+            ctx.global().set("error", error).unwrap();
+            let shape: String = ctx
+                .eval(Source::from_bytes(
+                    "[error.code, error.name, error.cause === reason].join(' ')",
+                ))
+                .unwrap();
+            seen.push(shape);
+        }
+        assert_eq!(
+            seen,
+            ["E_TIMEOUT TimeoutError true", "E_ABORT AbortError true"]
+        );
     }
 }

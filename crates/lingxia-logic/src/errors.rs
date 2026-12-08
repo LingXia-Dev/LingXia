@@ -24,10 +24,22 @@ const CLASSES: &str = r#"(() => {
     return C;
   };
   Object.defineProperty(globalThis, Symbol.for('lingxia.LxError'), { value: LxError });
-  return { Error: LxError, TypeError: kind('TypeError'), RangeError: kind('RangeError'), AbortError: kind('AbortError') };
+  return {
+    Error: LxError,
+    TypeError: kind('TypeError'),
+    RangeError: kind('RangeError'),
+    AbortError: kind('AbortError'),
+    TimeoutError: kind('TimeoutError'),
+  };
 })()"#;
 
-const NAMES: [&str; 4] = ["Error", "TypeError", "RangeError", "AbortError"];
+const NAMES: [&str; 5] = [
+    "Error",
+    "TypeError",
+    "RangeError",
+    "AbortError",
+    "TimeoutError",
+];
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     let classes: JSObject = ctx.eval(Source::from_bytes(CLASSES))?;
