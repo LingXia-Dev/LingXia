@@ -11,7 +11,7 @@ pub mod metrics;
 pub(crate) mod probe;
 pub mod state;
 
-use crate::engine::{RongJS, decode_buffer};
+use crate::engine::{RongJS, decode_call};
 use crate::{DisplayList, Frame, Renderer};
 use rong::{JSEngine, Source};
 use std::{cell::Cell, collections::HashMap, sync::Arc, time::Duration};
