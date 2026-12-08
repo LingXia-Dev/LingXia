@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { audienceOf } from "./audience.mjs";
 import { catalogue } from "./catalogue.mjs";
 
 const SCHEMA = 1;
@@ -45,14 +46,6 @@ function structuredTags(jsdoc) {
 
 function examples(jsdoc) {
   return jsdoc.filter(tag => tag.name === "example").map(tag => exampleCode(tag.text));
-}
-
-// Who may call a member follows from where it lives: `lx.control` is the Control app's, and
-// its `preferences` also admit control surfaces. The Rust route table is asserted against it.
-function audienceOf(path) {
-  if (/^lx\.control\.preferences(\.|$)/.test(path)) return "controlAppOrSurface";
-  if (/^lx\.control(\.|$)/.test(path)) return "controlApp";
-  return "any";
 }
 
 function kindOf(member) {
