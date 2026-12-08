@@ -164,8 +164,8 @@ fn handle_lxapp_page_command_impl(
                 run_async(layer.act(&selector, index, click))?;
                 return Ok(Some(feedback_action_response("click", appid)));
             }
-            let info =
-                crate::devtool::lxapp_dev_page_info(args.appid.as_deref(), args.page.as_deref())?;
+            let (app, info) = page_target(args.appid.as_deref(), args.page.as_deref())?;
+            let (selector, index) = on_page(&app, &info, selector, index)?;
             run_async(crate::devtool::lxapp_dev_page_click(
                 Some(&info.appid),
                 Some(&info.instance_id),
@@ -178,6 +178,7 @@ fn handle_lxapp_page_command_impl(
             let args: SelectorActionArgs = parse_args(handler, args)?;
             let (selector, index) = args.target.required()?;
             let (app, info) = page_target(args.appid.as_deref(), args.page.as_deref())?;
+            let (selector, index) = on_page(&app, &info, selector, index)?;
             run_async(auto::page_hover(
                 &app,
                 Some(&info.instance_id),
@@ -190,6 +191,7 @@ fn handle_lxapp_page_command_impl(
             let args: CheckArgs = parse_args(handler, args)?;
             let (selector, index) = args.target.required()?;
             let (app, info) = page_target(args.appid.as_deref(), args.page.as_deref())?;
+            let (selector, index) = on_page(&app, &info, selector, index)?;
             let clicked = run_async(auto::page_set_checked(
                 &app,
                 Some(&info.instance_id),
@@ -206,6 +208,7 @@ fn handle_lxapp_page_command_impl(
             let args: DragArgs = parse_args(handler, args)?;
             let (selector, index) = args.target.required()?;
             let (app, info) = page_target(args.appid.as_deref(), args.page.as_deref())?;
+            let (selector, index) = on_page(&app, &info, selector, index)?;
             let page = Some(info.instance_id.as_str());
             let from = run_async(drag_point(&app, page, &selector, index, true))?;
             let to = match (args.to, args.by) {
@@ -214,6 +217,7 @@ fn handle_lxapp_page_command_impl(
                 }
                 (Some(to), None) => {
                     let (selector, index) = to.required()?;
+                    let (selector, index) = on_page(&app, &info, selector, index)?;
                     run_async(drag_point(&app, page, &selector, index, false))?
                 }
                 (None, Some([dx, dy])) => [from[0] + dx, from[1] + dy],
@@ -257,8 +261,8 @@ fn handle_lxapp_page_command_impl(
                 run_async(layer.act(&selector, index, typing))?;
                 return Ok(Some(feedback_action_response("type", appid)));
             }
-            let info =
-                crate::devtool::lxapp_dev_page_info(args.appid.as_deref(), args.page.as_deref())?;
+            let (app, info) = page_target(args.appid.as_deref(), args.page.as_deref())?;
+            let (selector, index) = on_page(&app, &info, selector, index)?;
             run_async(crate::devtool::lxapp_dev_page_type(
                 Some(&info.appid),
                 Some(&info.instance_id),
@@ -280,8 +284,8 @@ fn handle_lxapp_page_command_impl(
                 run_async(layer.act(&selector, index, fill))?;
                 return Ok(Some(feedback_action_response("fill", appid)));
             }
-            let info =
-                crate::devtool::lxapp_dev_page_info(args.appid.as_deref(), args.page.as_deref())?;
+            let (app, info) = page_target(args.appid.as_deref(), args.page.as_deref())?;
+            let (selector, index) = on_page(&app, &info, selector, index)?;
             run_async(crate::devtool::lxapp_dev_page_fill(
                 Some(&info.appid),
                 Some(&info.instance_id),
@@ -294,8 +298,8 @@ fn handle_lxapp_page_command_impl(
         methods::lxapp_page::SELECT_OPTION => {
             let args: SelectOptionArgs = parse_args(handler, args)?;
             let (selector, index) = args.target.required()?;
-            let info =
-                crate::devtool::lxapp_dev_page_info(args.appid.as_deref(), args.page.as_deref())?;
+            let (app, info) = page_target(args.appid.as_deref(), args.page.as_deref())?;
+            let (selector, index) = on_page(&app, &info, selector, index)?;
             run_async(crate::devtool::lxapp_dev_page_select_option(
                 Some(&info.appid),
                 Some(&info.instance_id),
@@ -318,8 +322,14 @@ fn handle_lxapp_page_command_impl(
                 run_async(layer.act(selector.unwrap_or(""), index, press))?;
                 return Ok(Some(feedback_action_response("press", appid)));
             }
-            let info =
-                crate::devtool::lxapp_dev_page_info(args.appid.as_deref(), args.page.as_deref())?;
+            let (app, info) = page_target(args.appid.as_deref(), args.page.as_deref())?;
+            let target = target
+                .map(|(selector, index)| on_page(&app, &info, selector, index))
+                .transpose()?;
+            let (selector, index) = match &target {
+                Some((selector, index)) => (Some(selector.as_str()), *index),
+                None => (None, None),
+            };
             run_async(crate::devtool::lxapp_dev_page_press(
                 Some(&info.appid),
                 Some(&info.instance_id),
@@ -343,9 +353,9 @@ fn handle_lxapp_page_command_impl(
         }
         methods::lxapp_page::SCROLL_TO => {
             let args: SelectorActionArgs = parse_args(handler, args)?;
-            let (selector, _) = args.target.required()?;
-            let info =
-                crate::devtool::lxapp_dev_page_info(args.appid.as_deref(), args.page.as_deref())?;
+            let (selector, index) = args.target.required()?;
+            let (app, info) = page_target(args.appid.as_deref(), args.page.as_deref())?;
+            let (selector, _) = on_page(&app, &info, selector, index)?;
             run_async(crate::devtool::lxapp_dev_page_scroll_to(
                 Some(&info.appid),
                 Some(&info.instance_id),
@@ -450,6 +460,25 @@ fn page_target(
     let info = crate::devtool::lxapp_dev_page_info(appid, page)?;
     let app = auto::resolve_lxapp(&info.appid)?;
     Ok((app, info))
+}
+
+/// A ref reaches a GPU page as `aria-ref=eN`; a WebView page's is its element's own selector.
+fn on_page(
+    app: &Arc<lxapp::LxApp>,
+    info: &crate::devtool::LxAppDevPageInfo,
+    selector: String,
+    index: Option<usize>,
+) -> Result<(String, Option<usize>), String> {
+    match selector.strip_prefix("aria-ref=") {
+        Some(reference) if !auto::page_is_gpu(app, Some(&info.instance_id)) => {
+            let page = Some(info.instance_id.as_str());
+            Ok((
+                run_async(auto::web_ref_selector(app, page, reference))?,
+                None,
+            ))
+        }
+        _ => Ok((selector, index)),
+    }
 }
 
 /// The centre of a drag's element in page CSS pixels. The pressed element must be one a

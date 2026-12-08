@@ -49,7 +49,8 @@ impl SnapshotOptions {
         Ok(())
     }
 
-    fn filtered(&self) -> bool {
+    /// Whether `role` or `name` narrows the snapshot to matching nodes.
+    pub fn filtered(&self) -> bool {
         self.role.is_some() || self.name.is_some()
     }
 }

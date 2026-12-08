@@ -20,6 +20,9 @@ use std::time::Duration;
 pub mod gpu;
 #[path = "automation_page_events.rs"]
 pub mod page_events;
+#[cfg(feature = "webview")]
+#[path = "automation_page_script.rs"]
+pub mod page_script;
 #[path = "automation_snapshot.rs"]
 pub mod snapshot;
 
@@ -764,7 +767,8 @@ pub async fn page_click_with(
     result
 }
 
-/// Hover the match as a resting pointer would; it stays hovered until the next hover.
+/// Hover the match as a resting pointer would; it stays hovered until the next hover. A
+/// WebView page gets the pointer events a hover sends.
 pub async fn page_hover(
     app: &Arc<LxApp>,
     page_name: Option<&str>,
@@ -774,7 +778,22 @@ pub async fn page_hover(
     if let Some(page) = gpu::backend(app, page_name)? {
         return page.pin_state(selector, index, true).await.map(|_| ());
     }
-    Err("E_UNSUPPORTED: hover on a WebView page".into())
+    #[cfg(feature = "webview")]
+    let result = async {
+        let (page, _) = resolve_page(app, page_name)?;
+        let instance = page.instance_id_string();
+        let webview = resolve_webview(app, Some(&instance))?;
+        let target = page_script::target(selector, index);
+        let args = serde_json::json!({ "target": target, "action": "hover" });
+        page_script::call(&webview, &instance, "probe", args).await?;
+        let args = serde_json::json!({ "target": target });
+        page_script::call(&webview, &instance, "hover", args).await
+    }
+    .await
+    .map(|_| ());
+    #[cfg(not(feature = "webview"))]
+    let result = no_webview_page(app, page_name);
+    result
 }
 
 /// A query payload's checked state; `None` where the element has none.
@@ -1069,7 +1088,67 @@ pub async fn page_snapshot(
     if let Some((instance, page)) = gpu::instance_backend(app, page_name)? {
         return snapshot::gpu_snapshot(page.as_ref(), &instance, root, options).await;
     }
-    Err("E_UNSUPPORTED: a WebView page has no snapshot".into())
+    #[cfg(feature = "webview")]
+    let result = web_snapshot(app, page_name, root, options).await;
+    #[cfg(not(feature = "webview"))]
+    let result = no_webview_page(app, page_name);
+    result
+}
+
+/// A WebView page's snapshot from the page script; `role`/`name` filter its JSON here.
+#[cfg(feature = "webview")]
+async fn web_snapshot(
+    app: &Arc<LxApp>,
+    page_name: Option<&str>,
+    root: Option<(&str, Option<usize>)>,
+    options: &snapshot::SnapshotOptions,
+) -> Result<Value, String> {
+    options.validate()?;
+    let (page, _) = resolve_page(app, page_name)?;
+    let instance = page.instance_id_string();
+    let webview = resolve_webview(app, Some(&instance))?;
+    let filtered = options.filtered();
+    let mut args = serde_json::json!({
+        "format": if filtered { "json" } else { options.format.as_deref().unwrap_or("text") },
+        "max_nodes": options.max_nodes,
+        "max_chars": options.max_chars,
+        "since": if filtered { None } else { options.since.as_deref() },
+        "full": options.full,
+    });
+    if let Some((css, index)) = root {
+        args["root"] = page_script::target(css, index);
+    }
+    let mut value = page_script::call(&webview, &instance, "snapshot", args).await?;
+    if filtered && let Some(object) = value.as_object_mut() {
+        let nodes = object
+            .remove("nodes")
+            .and_then(|nodes| nodes.as_array().cloned())
+            .unwrap_or_default();
+        let scope = format!("{instance}\u{0}filter");
+        object.extend(snapshot::render(&nodes, options, &scope));
+    }
+    value["renderer"] = serde_json::json!("webview");
+    Ok(value)
+}
+
+/// A selector naming exactly the element of a WebView page's snapshot ref.
+#[cfg_attr(not(feature = "webview"), allow(unused_variables))]
+pub async fn web_ref_selector(
+    app: &Arc<LxApp>,
+    page_name: Option<&str>,
+    reference: &str,
+) -> Result<String, String> {
+    #[cfg(feature = "webview")]
+    let result = async {
+        let (page, _) = resolve_page(app, page_name)?;
+        let instance = page.instance_id_string();
+        let webview = resolve_webview(app, Some(&instance))?;
+        page_script::ref_selector(&webview, &instance, reference).await
+    }
+    .await;
+    #[cfg(not(feature = "webview"))]
+    let result = no_webview_page(app, page_name);
+    result
 }
 
 /// A GPU page's presentation counters: `{ renderer, page, commit, firstPresentAt,

@@ -1,7 +1,7 @@
-// LingXia browser page script: snapshot, element refs, actionability, form
-// input, readable text and set-of-marks overlays.
+// LingXia page script: snapshot, element refs, actionability, form input,
+// readable text and set-of-marks overlays, for browser tabs and lxapp pages.
 //
-// Installed lazily into the top document by the host (`page/mod.rs`) and
+// Installed lazily into the top document by the host (`page_script.rs`) and
 // called through `window.__LingXiaPage.call(op, args)`. One instance per
 // document: a navigation replaces the document, and with it every ref, so
 // `generation` tells the host which document issued a ref.
@@ -17,7 +17,7 @@
 
   const generation =
     Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
-  // Refs are unique per tab, not per document: the host passes where the
+  // Refs are unique per tab or page, not per document: the host passes where the
   // previous document's refs ended, so an old ref can never name an element
   // of this page.
   let nextRef = Math.max(1, Number(window.__LingXiaPageRefStart) || 1);
@@ -1590,6 +1590,22 @@
     return ok({ rect: topRect(resolved.el) });
   }
 
+  // A CSS path selecting exactly the target, for hosts whose actions take selectors.
+  function selectorOf(args) {
+    const resolved = resolveTarget(args.target);
+    if (resolved.error) return resolved.error;
+    const parts = [];
+    for (let n = resolved.el; n !== document.documentElement; n = n.parentNode) {
+      if (!n || !n.parentNode || n.parentNode.nodeType !== 1) {
+        return fail('unsupported', 'element is inside a shadow root or a frame', {
+          target: describe(resolved.el),
+        });
+      }
+      parts.unshift(`*:nth-child(${Array.prototype.indexOf.call(n.parentNode.children, n) + 1})`);
+    }
+    return ok({ selector: ['html'].concat(parts).join(' > ') });
+  }
+
   function elementBox(args) {
     const resolved = resolveTarget(args.target);
     if (resolved.error) return resolved.error;
@@ -1868,6 +1884,7 @@
     set_files: setFiles,
     scroll_to: scrollTo,
     element_box: elementBox,
+    selector_of: selectorOf,
     metrics,
     settle,
     text: textMarkdown,
