@@ -1,4 +1,4 @@
-import { cx, useElement, useEnv, useLocal, useVideo, type Child, type TimeStamped, type Video } from '@lingxia/view';
+import { cx, useElement, useEnv, useLocal, useVideo, type Child, type RateChangeEvent, type Video, type VideoEvent, type VideoPauseEvent, type VideoTimeEvent } from '@lingxia/view';
 import { Badge } from '@liulidesign/core/Badge';
 import { Button } from '@liulidesign/core/Button';
 import { CopyButton } from '@liulidesign/core/CopyButton';
@@ -403,7 +403,7 @@ function usePlaybackTracking(blockId: string, src: string, ctx: BlockRenderConte
         }
       },
       onPlay: () => segStartMs.set(player.currentTime * 1000),
-      onTimeUpdate: (e: { readonly currentTime: number }) => {
+      onTimeUpdate: (e: VideoTimeEvent) => {
         const ms = e.currentTime * 1000;
         // Played means reached from the previous update: a jump past it is a seek, not watching.
         const playedOn = ms - lastMs.value < 2000;
@@ -411,9 +411,9 @@ function usePlaybackTracking(blockId: string, src: string, ctx: BlockRenderConte
         if (segStartMs.value === null && !player.paused) segStartMs.set(ms);
         if (ms > maxPlayedMs.value && (playedOn || policy?.seek !== 'played-only')) maxPlayedMs.set(ms);
       },
-      onPause: (e: TimeStamped) => closeSegment(e.timeStamp, player.currentTime * 1000),
-      onEnded: (e: TimeStamped) => closeSegment(e.timeStamp, durationMs || player.currentTime * 1000, true),
-      onSeeked: (e: { readonly currentTime: number } & TimeStamped) => {
+      onPause: (e: VideoPauseEvent) => closeSegment(e.timeStamp, player.currentTime * 1000),
+      onEnded: (e: VideoEvent) => closeSegment(e.timeStamp, durationMs || player.currentTime * 1000, true),
+      onSeeked: (e: VideoTimeEvent) => {
         const ms = e.currentTime * 1000;
         if (policy?.seek === 'none' || (policy?.seek === 'played-only' && ms > maxPlayedMs.value + 1000)) {
           void player.seek(maxPlayedMs.value / 1000);
@@ -423,7 +423,7 @@ function usePlaybackTracking(blockId: string, src: string, ctx: BlockRenderConte
         lastMs.set(ms);
         if (!player.paused) segStartMs.set(ms);
       },
-      onRateChange: (e: { readonly playbackRate: number } & TimeStamped) => {
+      onRateChange: (e: RateChangeEvent) => {
         if (policy?.maxRate !== undefined && e.playbackRate > policy.maxRate) {
           void player.setPlaybackRate(policy.maxRate);
           return;

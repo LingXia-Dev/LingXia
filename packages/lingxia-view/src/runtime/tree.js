@@ -5,7 +5,7 @@ import { h, resetArena, clearArena } from './nodes.js';
 import { resolveNode, listTag, resetStyleWarnings } from './elements.js';
 import { encodeTree, copyTree, retainCells, renderRow, wireReset } from './encode.js';
 import { validInputText, isFrozen, hostFiles } from './data.js';
-import { report, failHandler, loudFailures, resetActions, actionEpochNow, hasActionEpoch, syncPageTitle, reportHandlerFailure, pressEvent } from './actions.js';
+import { report, failHandler, loudFailures, resetActions, actionEpochNow, hasActionEpoch, syncPageTitle, reportHandlerFailure, pressEvent, timeEvent } from './actions.js';
 import { sited } from './errors.js';
 import { resetOverlays } from './overlay.js';
 import { resetFrameMeasures } from './frames.js';
@@ -302,7 +302,8 @@ export function dispatch(handle, value, timeStamp, detail) {
     const epoch = actionEpochNow();
     hapticTurn(true);
     const paste = entry.kind === 'paste' ? pasteEvent(value, timeStamp) : null;
-    const result = entry.kind === 'void' || entry.kind === 'press' ? entry.callback(pressEvent(timeStamp, detail))
+    const result = entry.kind === 'press' ? entry.callback(pressEvent(timeStamp, detail))
+      : entry.kind === 'void' ? entry.callback(timeEvent(timeStamp))
       : entry.kind === 'focus' ? entry.callback(focusEvent(value, timeStamp, detail))
       : paste ? entry.callback(paste.event) : entry.callback(value, typeof timeStamp === 'number' ? timeStamp : Date.now());
     if (paste) { paste.state.open = false; refuseBoolean(result, where(entry), 'take the paste'); }

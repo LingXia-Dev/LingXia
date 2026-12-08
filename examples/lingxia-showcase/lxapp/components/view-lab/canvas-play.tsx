@@ -163,7 +163,7 @@ export function KaleidoscopeDemo() {
   // Paused, the pattern stays where it stopped; before it first plays, the guides show.
   const still = (ctx: CanvasContext, size: CanvasSize) => kaleido.current.seconds
     ? pattern(ctx, size, sectors.value, kaleido.current.seconds) : backdrop(ctx, size, sectors.value);
-  const onFrame = (ctx: CanvasContext, frame: CanvasFrame) => {
+  const paintFrame = (ctx: CanvasContext, frame: CanvasFrame) => {
     kaleido.current.seconds += frame.delta / 1000;
     pattern(ctx, frame, sectors.value, kaleido.current.seconds);
   };
@@ -191,7 +191,7 @@ export function KaleidoscopeDemo() {
     <>
       <view className="relative size-80 self-center rounded-full overflow-hidden bg-surface-sunken">
         <canvas data-testid="lab-kaleidoscope-pattern" aria-label={t(labels.kaleidoPattern)}
-          paint={still} onFrame={playing.value ? onFrame : undefined} className="absolute inset-0" />
+          paint={still} paintFrame={playing.value ? paintFrame : undefined} className="absolute inset-0" />
         <canvas data-testid="lab-kaleidoscope" ref={ink} paint={drawn} aria-label={t(labels.kaleidoscope)} onPointer={onPointer}
           className="absolute inset-0" />
       </view>

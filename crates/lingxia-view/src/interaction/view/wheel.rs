@@ -432,6 +432,8 @@ impl ViewInteraction {
                 phase,
                 x,
                 y,
+                page_x: point[0],
+                page_y: point[1],
                 width,
                 height,
                 // An axis the element does not keep is left to the page.

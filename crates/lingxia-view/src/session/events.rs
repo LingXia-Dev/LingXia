@@ -1,20 +1,32 @@
 use super::*;
+use crate::interaction::view::ClickInfo;
+
+/// A `ClickEvent`'s fields besides its time, as the page's dispatch takes them: how the control
+/// was pressed, and the text with an id the press landed on.
+fn click_detail(click: ClickInfo, text: Option<(String, u32)>) -> String {
+    let mut detail = serde_json::to_value(click).unwrap_or_default();
+    if let Some((id, offset)) = text {
+        detail["text"] = serde_json::json!({ "id": id, "offset": offset });
+    }
+    detail.to_string()
+}
 
 impl ViewSession {
-    /// Ignore input from frames superseded while the event was queued.
+    /// A press described by nothing more than its handle: one touch. Ignore input from frames
+    /// superseded while the event was queued.
     pub fn click(
         &mut self,
         generation: lifecycle::CommitTicket,
         handle: u64,
     ) -> Result<bool, String> {
-        self.click_naming(generation, handle, None)
+        self.click_naming(generation, handle, click_detail(ClickInfo::default(), None))
     }
 
     fn click_naming(
         &mut self,
         generation: lifecycle::CommitTicket,
         handle: u64,
-        text: Option<(String, u32)>,
+        detail: String,
     ) -> Result<bool, String> {
         if handle == 0 {
             return Ok(false);
@@ -27,7 +39,7 @@ impl ViewSession {
             );
             return Ok(false);
         }
-        let ran = self.dispatch_handle(handle, text)?;
+        let ran = self.dispatch_handle(handle, Some(detail))?;
         self.record_click(generation, false, Ok(ran));
         Ok(ran)
     }
@@ -54,12 +66,14 @@ impl ViewSession {
         handle: u64,
         identity: &str,
         point: Option<[f32; 2]>,
+        click: ClickInfo,
     ) -> Result<bool, String> {
         let text = point
             .filter(|_| handle != 0 && !identity.is_empty())
             .and_then(|point| self.text_at(identity, point));
+        let detail = click_detail(click, text);
         if handle == 0 || self.presented_commit(generation) || identity.is_empty() {
-            return self.click_naming(generation, handle, text);
+            return self.click_naming(generation, handle, detail);
         }
         let current = self.retained.as_ref().and_then(|retained| {
             retained
@@ -70,7 +84,7 @@ impl ViewSession {
         });
         match current {
             Some(Some(handle)) if handle != 0 => {
-                let ran = self.dispatch_handle(handle, text)?;
+                let ran = self.dispatch_handle(handle, Some(detail))?;
                 self.record_click(generation, true, Ok(ran));
                 Ok(ran)
             }
@@ -156,10 +170,11 @@ impl ViewSession {
         Ok(ran)
     }
 
+    /// Runs `handle`; a press passes its `ClickEvent` `detail` (see `click_detail`).
     pub(super) fn dispatch_handle(
         &mut self,
         handle: u64,
-        text: Option<(String, u32)>,
+        detail: Option<String>,
     ) -> Result<bool, String> {
         // An unbound control's press changes its own value; its callback hears the new one.
         let pressed = self.uncontrolled.press(handle);
@@ -168,9 +183,7 @@ impl ViewSession {
             None => format!(
                 "__lingxiaDispatch({handle},undefined,{},{})",
                 self.event_time(),
-                text.map_or("undefined".into(), |(id, offset)| {
-                    serde_json::json!({ "id": id, "offset": offset }).to_string()
-                })
+                detail.as_deref().unwrap_or("undefined")
             ),
         };
         self.send_loudness()?;
@@ -416,15 +429,15 @@ impl ViewSession {
         generation: lifecycle::CommitTicket,
         handle: u64,
         identity: &str,
-        held: bool,
+        held: Option<ClickInfo>,
     ) -> Result<bool, String> {
-        if !held {
+        let Some(click) = held else {
             return self.execute(|| {
                 self.context
                     .eval(Source::from_bytes("(__lingxiaEndRepeat(), false)"))
                     .map_err(|e| crate::engine::js_error(&self.context, e))
             });
-        }
+        };
         let current = self
             .retained
             .as_ref()
@@ -435,11 +448,12 @@ impl ViewSession {
             None if self.presented_commit(generation) => handle,
             _ => return Ok(false),
         };
-        let pressed = self.dispatch_handle(handle, None)?;
+        let detail = click_detail(click, None);
+        let pressed = self.dispatch_handle(handle, Some(detail.clone()))?;
         let repeating: bool = self.execute(|| {
             self.context
                 .eval(Source::from_bytes(
-                    format!("__lingxiaRepeatPress({handle})").as_bytes(),
+                    format!("__lingxiaRepeatPress({handle},{detail})").as_bytes(),
                 ))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
@@ -570,7 +584,7 @@ impl ViewSession {
         }
     }
 
-    /// A grid's `onPage` for `identity`, through its current callback.
+    /// A grid's `onPageTurn` for `identity`, through its current callback.
     pub fn grid_page_event(
         &mut self,
         generation: lifecycle::CommitTicket,

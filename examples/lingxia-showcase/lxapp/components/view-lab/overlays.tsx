@@ -73,7 +73,7 @@ export function MenuDemo() {
   const pick = (name: string) => () => { last.set(name); open.set(false); };
   return (
     <>
-      <view id="lab-menu-row" data-testid="lab-menu-row" onContextMenu={event => { asked.set(event.pointer); open.set(true); }}
+      <view id="lab-menu-row" data-testid="lab-menu-row" onContextMenu={event => { asked.set(event.source); open.set(true); }}
         className="flex-row items-center px-3 py-3 rounded-xl bg-surface-sunken">
         <text className="text-sm">{t(labels.menuRow)}</text>
       </view>

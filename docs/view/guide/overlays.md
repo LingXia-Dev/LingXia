@@ -133,7 +133,7 @@ how much of it shows. Its `exit:` styles have nothing left to show by then.
 
 A sheet that leaves the page in use, as results over a map do, is a `<popover mode="manual" role="dialog">`
 with the same classes and `drag`: no backdrop, so taps beside it reach the page, and Escape and back leave
-it open (add `closedBy="closerequest"` to let them close it). Coming to rest off screen closes nothing for a manual popover that did not opt in; hear it from `onSnapChange` and set
+it open (add `closedBy="closerequest"` to let them close it). Coming to rest off screen closes nothing for a manual popover that did not opt in; hear it from `onSnapIndexChange` and set
 `open` to false there. A `mode="auto"` popover with `drag` asks to close instead, and its `backdrop:` fades
 as a dialog's does.
 

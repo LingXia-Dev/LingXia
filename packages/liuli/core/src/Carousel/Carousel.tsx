@@ -57,7 +57,7 @@ export function Carousel({
   const local = useLocal(0);
   const cell = bind ?? local;
   const page = onChange !== undefined ? { value: value ?? 0, set: onChange } : cell;
-  const follow = onChange !== undefined ? { snapIndex: value ?? 0, onSnapChange: onChange } : { snapBind: cell };
+  const follow = onChange !== undefined ? { snapIndex: value ?? 0, onSnapIndexChange: onChange } : { snapBind: cell };
   const dotsFollow = onChange !== undefined ? { value: value ?? 0, onChange } : { bind: cell };
   const pages = childrenToArray(children);
   const box = useElement();

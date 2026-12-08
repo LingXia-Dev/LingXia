@@ -178,7 +178,7 @@ function panel(props: DialogProps, isAlert: boolean) {
   // Nothing closes a page's own panel for it, so coming to rest off screen is heard here.
   const panelDrag = {
     drag: 'y', dragSnapPoints: dragPoints, snapIndex: panelDetent.value.opening === opening ? panelDetent.value.index : shape.open,
-    onSnapChange: (index: number) => (dismissOn !== 'none' && index === dragPoints.length - 1 ? close() : panelDetent.set({ opening, index })),
+    onSnapIndexChange: (index: number) => (dismissOn !== 'none' && index === dragPoints.length - 1 ? close() : panelDetent.set({ opening, index })),
   } as const;
   const isFull = placement === 'center' && size === 'full';
   const hasMedia = placement === 'center' && media !== undefined;

@@ -196,7 +196,7 @@ export function resolveWebView(props, identity, parent, wire, on) {
             break;
           case 'error':
             if (name !== undefined) updateStatus(name, { error: { code: event.code, message: event.message } });
-            props.onError?.(Object.freeze({ code: event.code, message: event.message, timeStamp }));
+            props.onError?.(Object.freeze({ error: Object.freeze({ code: event.code, message: event.message }), timeStamp }));
             break;
           case 'fullscreenchange': {
             const next = Boolean(event.fullscreen);

@@ -7,7 +7,7 @@ const slop = 4;
 
 /** A press landed on datum `index` while `key` was chosen. */
 export function pressed(event: PointerInputEvent, index: number, key: string | null): void {
-  Object.assign(press, { x: event.x, y: event.y, index, key, isSideways: event.pointer !== 'touch' });
+  Object.assign(press, { x: event.x, y: event.y, index, key, isSideways: event.pointerType !== 'touch' });
 }
 
 /**

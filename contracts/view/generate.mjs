@@ -681,14 +681,17 @@ function validateAuthor(schema) {
       if (!schema.tags.includes(form.wire)) throw Error(`schema.json: element ${name} uses unknown tag ${form.wire}`);
       elementStyle(schema, form);
     }
-    // A callback takes the bare value if and only if the element has a prop it writes back (value, open,
-    // snapIndex); every other handler takes one event, and a canvas's `onFrame` draws rather than handles.
-    for (const [prop, { type }] of Object.entries({ ...element.props, ...element.component?.props }))
-      if (/^on[A-Z]/.test(prop) && !valueHandlers.has(prop) && !/^\(event: [^,]+\) =>/.test(type))
-        throw Error(`schema.json: ${name} ${prop} must take one event: (event: X) => ...`);
+    // `on<Prop>Change` for a prop the element writes back (open, snapIndex) takes the bare value; every
+    // other handler takes one named event.
+    const props = { ...element.props, ...element.component?.props };
+    for (const [prop, { type }] of Object.entries(props)) {
+      const written = prop.match(/^on([A-Z]\w*)Change$/)?.[1];
+      const value = written && Object.hasOwn(props, written[0].toLowerCase() + written.slice(1));
+      if (/^on[A-Z]/.test(prop) && !value && !/^\(event: \w+Event\) =>/.test(type))
+        throw Error(`schema.json: ${name} ${prop} must take one named event: (event: XEvent) => ...`);
+    }
   }
 }
-const valueHandlers = new Set(['onSnapChange', 'onOpenChange', 'onFrame']);
 
 const propName = prop => /^[A-Za-z_$][\w$]*$/.test(prop) ? prop : JSON.stringify(prop);
 // TypeScript reads a JSDoc comment only when it starts a line.

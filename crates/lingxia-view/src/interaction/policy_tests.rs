@@ -643,7 +643,8 @@ fn taps_dispatch_against_the_frame_they_started_on() {
         [Dispatch::Click {
             commit: CommitTicket::new(1),
             handle: 9,
-            point: Some([11.0, 11.0])
+            point: Some([11.0, 11.0]),
+            click: ClickInfo::pointer(PointerKind::Touch, Modifiers::default(), 1),
         }]
     );
     // A press that outlives a frame with only a new handle still dispatches the new handle.
@@ -661,7 +662,9 @@ fn taps_dispatch_against_the_frame_they_started_on() {
         [Dispatch::Click {
             commit: CommitTicket::new(2),
             handle: 10,
-            point: Some([10.0, 10.0])
+            point: Some([10.0, 10.0]),
+            // The same button again within the double-tap time: the second click in a row.
+            click: ClickInfo::pointer(PointerKind::Touch, Modifiers::default(), 2),
         }]
     );
     // A press whose label changed underneath it (a toggle the previous tap flipped) stays on
@@ -676,7 +679,8 @@ fn taps_dispatch_against_the_frame_they_started_on() {
         [Dispatch::Click {
             commit: CommitTicket::new(3),
             handle: 11,
-            point: Some([10.0, 10.0])
+            point: Some([10.0, 10.0]),
+            click: ClickInfo::pointer(PointerKind::Touch, Modifiers::default(), 3),
         }]
     );
     // A press whose control went away is cancelled.
@@ -875,7 +879,8 @@ fn keyboard_tab_reveals_and_focuses_then_activates_on_enter() {
         [Dispatch::Click {
             commit: CommitTicket::new(2),
             handle: 2,
-            point: None
+            point: None,
+            click: ClickInfo::keyboard(false),
         }]
     );
 }
@@ -899,7 +904,8 @@ fn accessibility_actions_route_through_the_same_policy() {
         [Dispatch::Click {
             commit: CommitTicket::new(1),
             handle: 7,
-            point: None
+            point: None,
+            click: ClickInfo::assistive(),
         }]
     );
     let (focused, effects) = interaction.accessibility(id, AccessibilityAction::Focus, page);
@@ -1194,4 +1200,41 @@ fn a_tapped_switch_ticks_and_a_tapped_button_or_clicked_switch_does_not() {
             "{tag} {kind:?}"
         );
     }
+}
+
+#[test]
+fn clicks_in_a_row_count_on_one_element_within_the_double_tap_time() {
+    let mut go = node("go", "button", [0.0, 0.0, 100.0, 40.0]);
+    go.on_click = Some(1);
+    let mut other = node("other", "button", [0.0, 50.0, 100.0, 40.0]);
+    other.on_click = Some(2);
+    let mut interaction = ViewInteraction::default();
+    let page = PageTicket::new(1);
+    presented(&mut interaction, vec![go, other], 1);
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::default()
+    };
+    // A shift-click of the mouse at `ms`, on `go` (device y 20) or `other` (y 140).
+    let mut click = |ms: u64, y: f32| {
+        interaction.set_clock(std::time::Duration::from_millis(ms), ms);
+        for phase in [PointerPhase::Down, PointerPhase::Up] {
+            let event = Pointer {
+                kind: PointerKind::Mouse,
+                modifiers: shift,
+                ..press(phase, 20.0, y)
+            };
+            interaction.pointer(event, page);
+        }
+        match interaction.take_dispatch().as_slice() {
+            [Dispatch::Click { click, .. }] => (click.source, click.shift_key, click.detail),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert_eq!(click(0, 20.0), ("mouse", true, 1));
+    assert_eq!(click(200, 20.0), ("mouse", true, 2));
+    assert_eq!(click(400, 22.0), ("mouse", true, 3));
+    // Past the double-tap time the count starts again, and on another element too.
+    assert_eq!(click(1000, 20.0), ("mouse", true, 1));
+    assert_eq!(click(1100, 140.0), ("mouse", true, 1));
 }

@@ -95,12 +95,12 @@ test("Workspace: the list's edge drags its width between its bounds, leaves the 
   assert.equal(handle().props.ariaLabel, 'Resize Mail');
   assert.equal(handle().props.cursor, 'col-resize');
   const at = { width: 12, height: 360, y: 100 };
-  screen.pointer(handle(), { ...at, phase: 'down', x: 6, pointer: 'mouse' });
-  screen.pointer(handle(), { ...at, phase: 'move', x: 66, pointer: 'mouse' });
+  screen.pointer(handle(), { ...at, phase: 'down', x: 6, pointerType: 'mouse' });
+  screen.pointer(handle(), { ...at, phase: 'move', x: 66, pointerType: 'mouse' });
   assert.equal(list().props.width, 260, 'a drag toward the detail widens the list');
-  screen.pointer(handle(), { ...at, phase: 'move', x: 600, pointer: 'mouse' });
+  screen.pointer(handle(), { ...at, phase: 'move', x: 600, pointerType: 'mouse' });
   assert.equal(list().props.width, 280, 'the detail keeps 320 pt of the 600');
-  screen.pointer(handle(), { ...at, phase: 'up', x: -300, pointer: 'mouse' });
+  screen.pointer(handle(), { ...at, phase: 'up', x: -300, pointerType: 'mouse' });
   assert.equal(list().props.width, 160, 'no narrower than its bound');
   screen.adjust(handle(), 'increment');
   assert.equal(list().props.width, 176, 'a key steps it by 16 pt');

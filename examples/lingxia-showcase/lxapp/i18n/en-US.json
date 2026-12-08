@@ -1504,7 +1504,7 @@
     "description": "A View lab demo heading."
   },
   "lab.demo.drawing.kaleidoscope.try": {
-    "defaultMessage": "Play sets the pattern moving: coloured pieces drift, turn and grow in half a sector, and onFrame mirrors them into every sector once a screen frame, while the page does not render. Strokes are a second canvas on top, so a frame never redraws them. Draw with a finger; More sectors adds mirrors.",
+    "defaultMessage": "Play sets the pattern moving: coloured pieces drift, turn and grow in half a sector, and paintFrame mirrors them into every sector once a screen frame, while the page does not render. Strokes are a second canvas on top, so a frame never redraws them. Draw with a finger; More sectors adds mirrors.",
     "description": "What to try in a View lab demo."
   },
   "lab.demo.drawing.live.title": {

@@ -24,7 +24,7 @@ export function ScrubDemo() {
         onPointer={event => {
           if (event.phase !== 'leave' && event.phase !== 'cancel' && event.width > 0)
             at.set(Math.max(0, Math.min(count - 1, Math.floor(event.x / event.width * count))));
-          last.set(`${event.phase} ${event.pointer}`);
+          last.set(`${event.phase} ${event.pointerType}`);
         }}
         onAdjust={({ direction }) => {
           at.set(direction === 'increment' ? Math.min(count - 1, at.value + 1) : Math.max(0, at.value - 1));
@@ -257,12 +257,12 @@ export function PinchDemo() {
         onPinch={event => {
           if (event.phase === 'move') {
             zoom.set(clamp(zoom.value * event.scale));
-            pan.set({ x: pan.value.x + event.dx, y: pan.value.y + event.dy });
+            pan.set({ x: pan.value.x + event.panX, y: pan.value.y + event.panY });
           }
-          last.set(`${event.phase} ${event.pointer}`);
+          last.set(`${event.phase} ${event.source}`);
         }}
         onWheel={event => {
-          if (event.phase === 'move') pan.set({ x: pan.value.x - event.dx, y: pan.value.y - event.dy });
+          if (event.phase === 'move') pan.set({ x: pan.value.x - event.deltaX, y: pan.value.y - event.deltaY });
           last.set(`wheel ${event.phase}`);
         }}
         onPointer={event => {
@@ -310,7 +310,7 @@ export function WheelDemo() {
     <>
       <view data-testid="lab-wheel-box" pointerAxis="y" className="h-24 rounded-xl bg-surface-sunken items-center justify-center"
         onWheel={event => {
-          if (event.phase === 'move') moved.set(moved.value + event.dy);
+          if (event.phase === 'move') moved.set(moved.value + event.deltaY);
           last.set(event.momentum ? 'glide' : event.phase);
         }}>
         <text className="text-sm text-muted tabular-nums">{Math.round(moved.value)}</text>

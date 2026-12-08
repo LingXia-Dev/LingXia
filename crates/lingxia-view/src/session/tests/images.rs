@@ -36,7 +36,7 @@ fn regenerated_image_callbacks_reuse_layout() {
 #[test]
 fn image_outcomes_follow_committed_identity_and_retry_without_idle_loops() {
     let module = crate::session::tests::source(
-        "globalThis.retry='';globalThis.extra=false;function render(){const status=useLocal('loading');return h('view',{},h('image',{key:'photo',src:'photo',retryKey:globalThis.retry,onLoad:()=>status.set('ready'),onError:e=>status.set('failed '+e.code+' '+Object.isFrozen(e)),style:{width:20,height:20}}),globalThis.extra?h('image',{key:'extra',src:'photo',retryKey:globalThis.retry,onLoad:()=>status.set('cached'),style:{width:20,height:20}}):null,h('text',{'data-testid':'status'},status.value))}",
+        "globalThis.retry='';globalThis.extra=false;function render(){const status=useLocal('loading');return h('view',{},h('image',{key:'photo',src:'photo',retryKey:globalThis.retry,onLoad:()=>status.set('ready'),onError:e=>status.set('failed '+e.error.code+' '+Object.isFrozen(e)),style:{width:20,height:20}}),globalThis.extra?h('image',{key:'extra',src:'photo',retryKey:globalThis.retry,onLoad:()=>status.set('cached'),style:{width:20,height:20}}):null,h('text',{'data-testid':'status'},status.value))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     page.layout(200, 200, 1.0).unwrap();

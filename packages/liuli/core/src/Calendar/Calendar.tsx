@@ -180,7 +180,7 @@ export function Calendar(props: CalendarProps) {
           <IconButton label={liuliText('@liuli.calendar.previousYear')} icon="chevron-start" size="sm" disabled={!hasPreviousYear} onClick={() => pickYear.set(shownYear - 1)} data-testid={testId && `${testId}-previous`} />
           <IconButton label={liuliText('@liuli.calendar.nextYear')} icon="chevron-end" size="sm" disabled={!hasNextYear} onClick={() => pickYear.set(shownYear + 1)} data-testid={testId && `${testId}-next`} />
         </view>
-        <view role="grid" aria-label={String(shownYear)} onPage={({ direction }) => { if (direction === 'next' ? hasNextYear : hasPreviousYear) pickYear.set(shownYear + (direction === 'next' ? 1 : -1)); }} className={r.monthGrid.base}>
+        <view role="grid" aria-label={String(shownYear)} onPageTurn={({ direction }) => { if (direction === 'next' ? hasNextYear : hasPreviousYear) pickYear.set(shownYear + (direction === 'next' ? 1 : -1)); }} className={r.monthGrid.base}>
           {[0, 1, 2, 3].map(row => (
             <view key={String(row)} role="row" className={r.monthRow.base}>
               {months.slice(row * 3, row * 3 + 3).map(m => {
@@ -236,7 +236,7 @@ export function Calendar(props: CalendarProps) {
           />
         )}
       </view>
-      <view role="grid" aria-label={title} onPage={({ direction }) => { if (direction === 'next' ? hasNext : hasPrevious) go(direction === 'next' ? 1 : -1); }} className={r.grid.base}>
+      <view role="grid" aria-label={title} onPageTurn={({ direction }) => { if (direction === 'next' ? hasNext : hasPrevious) go(direction === 'next' ? 1 : -1); }} className={r.grid.base}>
         <view aria-hidden className={r.week.base}>
           {hasWeekNumbers && <view className={r.weekNumber.base} />}
           {ordered.map((name, index) => <text key={String(index)} className={r.weekday.base}>{name}</text>)}

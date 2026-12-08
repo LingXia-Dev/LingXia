@@ -84,7 +84,18 @@ impl ViewInteraction {
         action: AccessibilityAction,
         page: PageTicket,
     ) -> (bool, Vec<Effect>) {
-        let (handled, mut effects) = self.accessibility_action(id, action, page);
+        self.accessibility_clicking(id, action, page, ClickInfo::assistive())
+    }
+
+    /// As [`Self::accessibility`], with `click` for what a `Click` action tells the page.
+    pub(super) fn accessibility_clicking(
+        &mut self,
+        id: u32,
+        action: AccessibilityAction,
+        page: PageTicket,
+        click: ClickInfo,
+    ) -> (bool, Vec<Effect>) {
+        let (handled, mut effects) = self.accessibility_action(id, action, page, click);
         effects.extend(self.sync_slider_press());
         (handled, effects)
     }
@@ -94,6 +105,7 @@ impl ViewInteraction {
         id: u32,
         action: AccessibilityAction,
         page: PageTicket,
+        click: ClickInfo,
     ) -> (bool, Vec<Effect>) {
         if self.inert
             && !matches!(
@@ -174,7 +186,10 @@ impl ViewInteraction {
                     .semantics()
                     .and_then(|semantics| semantics.action_targets(node).get(position).copied());
                 match target {
-                    Some(target) => (true, self.activate(target, None, false)),
+                    Some(target) => (
+                        true,
+                        self.activate(target, None, false, ClickInfo::assistive()),
+                    ),
                     None => (false, Vec::new()),
                 }
             }
@@ -329,7 +344,7 @@ impl ViewInteraction {
                 if self.keyboard_focus.take().is_some() {
                     effects.push(Effect::ClearFocusRing);
                 }
-                effects.extend(self.activate(index, None, false));
+                effects.extend(self.activate(index, None, false, click));
                 (true, effects)
             }
             _ => (false, Vec::new()),

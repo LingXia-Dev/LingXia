@@ -154,7 +154,7 @@ test('a prop its role or element cannot carry fails the build with what it needs
   clean('const a = <button role="menuitemcheckbox" aria-checked="mixed" keepOpen onClick={f}>All</button>;');
   clean('const a = <popover id="p" mode="auto" open onOpenChange={f} onCloseRequest={g} role="dialog" aria-modal aria-label="Sheet"/>;');
   clean('const a = <dialog aria-label="Done" aria-modal open/>;');
-  clean('const a = <view role="grid" aria-label="Days" onPage={f}/>;');
+  clean('const a = <view role="grid" aria-label="Days" onPageTurn={f}/>;');
   clean('const a = <popover id="p" mode={kind} onCloseRequest={g}/>;');
   clean('const a = <popover {...rest} open/>;');
   clean('const a = <view role="progressbar" aria-valuenow={40} aria-valuetext="40%"/>;');
@@ -175,7 +175,7 @@ test('a prop its role or element cannot carry fails the build with what it needs
     ['<button role="tab" aria-checked={false} onClick={f}>x</button>', 'aria-checked', 'aria-checked goes on role="radio"'],
     ['<popover id="p" aria-modal/>', 'aria-modal', 'aria-modal belongs on a <popover role="dialog">'],
     ['<dialog aria-label="x" aria-modal={false}/>', 'aria-modal', 'a <dialog> is always modal'],
-    ['<view onPage={f}/>', 'onPage', 'onPage belongs to a <view role="grid">'],
+    ['<view onPageTurn={f}/>', 'onPageTurn', 'onPageTurn belongs to a <view role="grid">'],
     ['<button aria-actions="a" onClick={f}>x</button>', 'aria-actions', 'aria-actions belongs to an element with drag or onPointer'],
     ['<button keepOpen onClick={f}>x</button>', 'keepOpen', 'keepOpen belongs on a menu item'],
     ['<view open/>', 'open', 'open is not a property of <view>'],
@@ -184,7 +184,7 @@ test('a prop its role or element cannot carry fails the build with what it needs
     ['<view aria-valuenow={3}/>', 'aria-valuenow', 'aria-valuenow, -valuemin, -valuemax and -valuetext belong on role="progressbar"'],
     ['<view aria-checked/>', 'aria-checked', 'aria-checked is not a property of <view>'],
     ['<input aria-label="City" role="combobox" aria-valuenow={3}/>', 'aria-valuenow', 'role="combobox" takes aria-valuetext only'],
-    ['<scroll onSnapChange={g}/>', 'onSnapChange', 'onSnapChange reports the snap index you pass in snapIndex'],
+    ['<scroll onSnapIndexChange={g}/>', 'onSnapIndexChange', 'onSnapIndexChange reports the snap index you pass in snapIndex'],
     ['<text aria-sort="ascending">x</text>', 'aria-sort', 'aria-sort belongs on role="columnheader" or "rowheader"'],
     ['<button disabled aria-disabled>x</button>', 'aria-disabled', 'disabled and aria-disabled both disable it'],
     ['<text interestFor="full">x</text>', 'interestFor', 'interestFor on a <text> or <view> needs aria-label'],
@@ -197,14 +197,14 @@ test('a prop its role or element cannot carry fails the build with what it needs
 });
 
 test('snapBind and snapIndex on one element fail the build; either alone passes', () => {
-  clean('const a = <scroll snapIndex={i} onSnapChange={g}/>;');
+  clean('const a = <scroll snapIndex={i} onSnapIndexChange={g}/>;');
   clean('const a = <view drag="y" snapBind={c} aria-label="S"/>;');
   clean('const a = <scroll {...rest} snapIndex={i}/>;');
-  assert.deepEqual(audit('const a = <scroll snapIndex={i}/>;', 'page.tsx'), ['page.tsx:1:19: VIEW_PROP: snapIndex controls the position, so it needs onSnapChange to hear where a swipe settled; use snapBind to let the element keep the index itself']);
-  clean('const a = <scroll snapBind={controlled ? undefined : c} snapIndex={controlled ? i : undefined} onSnapChange={controlled ? g : undefined}/>;');
+  assert.deepEqual(audit('const a = <scroll snapIndex={i}/>;', 'page.tsx'), ['page.tsx:1:19: VIEW_PROP: snapIndex controls the position, so it needs onSnapIndexChange to hear where a swipe settled; use snapBind to let the element keep the index itself']);
+  clean('const a = <scroll snapBind={controlled ? undefined : c} snapIndex={controlled ? i : undefined} onSnapIndexChange={controlled ? g : undefined}/>;');
   assert.deepEqual(audit('const a = <scroll snapBind={c} snapIndex={1}/>;', 'page.tsx').map(problem => problem.split(': ').slice(1).join(': ')), [
-    'VIEW_PROP: snapBind and snapIndex both set the snap index; pass snapBind with a useLocal cell, or pass snapIndex and update it from onSnapChange',
-    'VIEW_PROP: snapIndex and snapBind both set the snap index; pass snapBind with a useLocal cell, or pass snapIndex and update it from onSnapChange',
+    'VIEW_PROP: snapBind and snapIndex both set the snap index; pass snapBind with a useLocal cell, or pass snapIndex and update it from onSnapIndexChange',
+    'VIEW_PROP: snapIndex and snapBind both set the snap index; pass snapBind with a useLocal cell, or pass snapIndex and update it from onSnapIndexChange',
   ]);
 });
 

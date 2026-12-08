@@ -6,7 +6,7 @@ import {
   type Child,
   type WebView as WebSession,
   type WebViewBlockedEvent,
-  type WebViewError,
+  type WebViewErrorEvent,
   type WebViewLoadEvent,
   type WebViewMessageEvent,
 } from '@lingxia/view';
@@ -58,7 +58,7 @@ export type WebViewProps = WebViewExpansion & {
   /** Runs when the host blocks an off-origin or disallowed navigation. */
   onBlocked?: (event: WebViewBlockedEvent) => void;
   /** Runs when loading fails or a queued message is dropped. */
-  onError?: (error: WebViewError) => void;
+  onError?: (event: WebViewErrorEvent) => void;
   /** Classes for the inline frame, such as its height or aspect ratio. */
   className?: string;
   /** On the inline `<webview>`; the expand button takes `<id>-expand` and the expanded dialog `<id>-sheet`. */

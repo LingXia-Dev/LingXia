@@ -214,7 +214,7 @@ Timers for what only this UI shows; polling and anything Logic keeps stay in Log
 - A callback runs as a handler: its `set`s render, and a throw keeps the writes before it and fails
   as a handler would. `after` from a callback waits at least 100 ms.
 - Bounds (`VIEW_TIMER`): up to 600000 ms, 64 pending per page. A longer wait is a deadline: keep it
-  and read `useNow`. Repetition under 100 ms is motion: a transition, `animate-*` or a canvas `onFrame`.
+  and read `useNow`. Repetition under 100 ms is motion: a transition, `animate-*` or a canvas `paintFrame`.
 
 ```tsx
 import { useEvery, useLocal, useTimer } from '@lingxia/view';

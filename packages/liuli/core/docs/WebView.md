@@ -93,7 +93,7 @@ export function FullScreenWithActions() {
 | `onLoad` | `((event: WebViewLoadEvent) => void)` |  | Runs when a top-level document finishes loading. |
 | `onMessage` | `((message: WebViewMessageEvent) => void)` |  | Runs when the page calls `window.lingxia.postMessage`. |
 | `onBlocked` | `((event: WebViewBlockedEvent) => void)` |  | Runs when the host blocks an off-origin or disallowed navigation. |
-| `onError` | `((error: WebViewError) => void)` |  | Runs when loading fails or a queued message is dropped. |
+| `onError` | `((event: WebViewErrorEvent) => void)` |  | Runs when loading fails or a queued message is dropped. |
 | `className` | `string` |  | Classes for the inline frame, such as its height or aspect ratio. |
 | `data-testid` | `string` |  | On the inline `<webview>`; the expand button takes `<id>-expand` and the expanded dialog `<id>-sheet`. |
 

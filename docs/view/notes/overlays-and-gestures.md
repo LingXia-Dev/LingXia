@@ -48,7 +48,7 @@ utilities; a manual popover takes `closedBy="closerequest"` to hear Escape and b
 
 Three cases, and scroll already is one of them.
 
-**Pager = scroll.** `<scroll snapBind={index} className="snap-x snap-always">`. CSS's `scroll-snap-stop: always` (`snap-always`) stops a fling skipping a child. `snapBind` on a snapping scroll is the settled child index, two-way: setting it springs there (`snapIndex` with `onSnapChange` controls it instead). That also answers "no scroll-to" for snapping regions only.
+**Pager = scroll.** `<scroll snapBind={index} className="snap-x snap-always">`. CSS's `scroll-snap-stop: always` (`snap-always`) stops a fling skipping a child. `snapBind` on a snapping scroll is the settled child index, two-way: setting it springs there (`snapIndex` with `onSnapIndexChange` controls it instead). That also answers "no scroll-to" for snapping regions only.
 
 **Everything else = one binding on one element.** Framer Motion's names, since the web has none (`draggable` is HTML drag-and-drop, a different thing):
 
@@ -77,7 +77,7 @@ Three cases, and scroll already is one of them.
 | --- | --- |
 | drag claimed (past slop, axis locked) | `onDragStart()`, e.g. to close another open row |
 | released | `onDragEnd({ index, velocity })`: the point it is heading for, px/s |
-| settled | `snapBind` takes the index (`onSnapChange` hears it). A full swipe is this, or `onDragEnd` for an earlier start |
+| settled | `snapBind` takes the index (`onSnapIndexChange` hears it). A full swipe is this, or `onDragEnd` for an earlier start |
 | dragged off | a `<dialog>` settling at an offset that hides it wholly is a close request (`reason: "drag"`). By then it is off screen, so `exit:` has nothing left to play |
 | page changed | a snapping scroll's `snapBind` |
 

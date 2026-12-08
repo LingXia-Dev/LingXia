@@ -108,19 +108,19 @@ export function Captions() {
 | `data-testid` | `string` |  | On the video; the controls take `<id>-controls`, full screen `<id>-controls-fullscreen-view`. |
 | `src` | `string` |  |  |
 | `sources` | `readonly VideoSource[]` |  |  |
-| `onLoadedMetadata` | `((event: VideoMetadata & TimeStamped) => void)` |  | Called when the duration and size are known. |
-| `onPlay` | `((event: TimeStamped) => void)` |  | Called when playback is asked to start. |
-| `onPlaying` | `((event: TimeStamped) => void)` |  | Called when frames start moving, after a start or a stall. |
+| `onLoadedMetadata` | `((event: LoadedMetadataEvent) => void)` |  | Called when the duration and size are known. |
+| `onPlay` | `((event: VideoEvent) => void)` |  | Called when playback is asked to start. |
+| `onPlaying` | `((event: VideoEvent) => void)` |  | Called when frames start moving, after a start or a stall. |
 | `onPause` | `((event: VideoPauseEvent) => void)` |  | Called when playback pauses, with why. |
-| `onWaiting` | `((event: TimeStamped) => void)` |  | Called when playback stalls for data. |
-| `onSeeked` | `((event: { readonly currentTime: number; } & TimeStamped) => void)` |  | Called when a seek has finished, with the new time. |
-| `onTimeUpdate` | `((event: { readonly currentTime: number; } & TimeStamped) => void)` |  | Called as the playback time moves, a few times a second. |
-| `onEnded` | `((event: TimeStamped) => void)` |  | Called when playback reaches the end. |
-| `onError` | `((event: LxError<VideoErrorCode, never> & { readonly reason?: VideoErrorReason \| undefined; readonly recoverable: boolean; } & TimeStamped) => void)` |  | Called when the video fails to load or play. |
-| `onRateChange` | `((event: { readonly playbackRate: number; } & TimeStamped) => void)` |  | Called when the playback speed changes. |
-| `onVolumeChange` | `((event: { readonly volume: number; readonly muted: boolean; } & TimeStamped) => void)` |  | Called when the volume or mute changes. |
+| `onWaiting` | `((event: VideoEvent) => void)` |  | Called when playback stalls for data. |
+| `onSeeked` | `((event: VideoTimeEvent) => void)` |  | Called when a seek has finished, with the new time. |
+| `onTimeUpdate` | `((event: VideoTimeEvent) => void)` |  | Called as the playback time moves, a few times a second. |
+| `onEnded` | `((event: VideoEvent) => void)` |  | Called when playback reaches the end. |
+| `onError` | `((event: VideoErrorEvent) => void)` |  | Called when the video fails to load or play. |
+| `onRateChange` | `((event: RateChangeEvent) => void)` |  | Called when the playback speed changes. |
+| `onVolumeChange` | `((event: VolumeChangeEvent) => void)` |  | Called when the volume or mute changes. |
 | `onQualityChange` | `((event: VideoQualityChangeEvent) => void)` |  | Called when a new quality is on screen. |
-| `onFullscreenChange` | `((event: { readonly fullscreen: boolean; } & TimeStamped) => void)` |  | Called when it enters or leaves full screen. |
+| `onFullscreenChange` | `((event: FullscreenChangeEvent) => void)` |  | Called when it enters or leaves full screen. |
 
 - `src` | `sources`: props from one side only.
 

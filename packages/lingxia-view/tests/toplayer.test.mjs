@@ -805,7 +805,7 @@ test('a popover drags between its snap points; settled off screen, an auto one a
   reset();
   const seen = [];
   const sheet = mode => () => h('page', {}, h('popover', { id: 's', mode, open: true, onOpenChange: open => seen.push(open), drag: 'y', dragSnapPoints: [0, '50%', '100%'],
-    onSnapChange: index => seen.push(index), snapIndex: 0, 'aria-label': 'Places', 'data-testid': 's' }));
+    onSnapIndexChange: index => seen.push(index), snapIndex: 0, 'aria-label': 'Places', 'data-testid': 's' }));
   const hidden = JSON.stringify({ phase: 'settle', index: 2, velocity: 0, hidden: true });
   const manual = render(sheet('manual'));
   assert.deepEqual(byId(manual, 's').props.drag, { axis: 'y', points: [0, '50%', '100%'], index: 0 });

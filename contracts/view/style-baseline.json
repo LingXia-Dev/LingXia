@@ -18,9 +18,9 @@
     "prop openDelay"
   ],
   "handler-shape": [
-    "prop onFrame",
     "prop onScrollEdge"
   ],
+  "handler-event": [],
   "env-required": [
     "Env.renderer"
   ],

@@ -1128,7 +1128,7 @@
     "defaultMessage": "万花筒"
   },
   "lab.demo.drawing.kaleidoscope.try": {
-    "defaultMessage": "点“播放”图案开始变化：彩色碎片在半个扇区里漂移、旋转、缩放，onFrame 每个屏幕帧把它们镜像到所有扇区，页面不重新渲染。笔迹在上面另一块画布上，每帧不用重画。用手指作画，“更多扇区”增加镜像。"
+    "defaultMessage": "点“播放”图案开始变化：彩色碎片在半个扇区里漂移、旋转、缩放，paintFrame 每个屏幕帧把它们镜像到所有扇区，页面不重新渲染。笔迹在上面另一块画布上，每帧不用重画。用手指作画，“更多扇区”增加镜像。"
   },
   "lab.demo.drawing.live.title": {
     "defaultMessage": "实时曲线"

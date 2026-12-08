@@ -627,7 +627,7 @@ export interface TestView {
    */
   advanceMotion(ms: number | null): Promise<void>;
   /**
-   * Under `still`, a canvas's `onFrame` runs once at time 0 and then only when stepped: run
+   * Under `still`, a canvas's `paintFrame` runs once at time 0 and then only when stepped: run
    * `count` frames `deltaMs` apart, resolving once the last has presented.
    */
   advanceFrames(count: number, deltaMs: number): Promise<void>;

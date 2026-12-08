@@ -109,9 +109,9 @@ export function usePanZoom(options: PanZoomOptions = {}): PanZoom {
       // Past a limit the scale follows a fraction of the fingers, in ratio.
       const past = raw > max && event.scale > 1 ? Math.max(scale, max) : raw < min && event.scale < 1 ? Math.min(scale, min) : null;
       const next = past === null ? raw : past * (raw / past) ** RUBBER_BAND;
-      const from = { x: event.x - event.dx, y: event.y - event.dy };
+      const from = { x: event.x - event.panX, y: event.y - event.panY };
       const moved = about(next, from);
-      return commit({ scale: next, x: moved.x + event.dx, y: moved.y + event.dy, settling: false });
+      return commit({ scale: next, x: moved.x + event.panX, y: moved.y + event.panY, settling: false });
     }
     settle(event, event.phase === 'end' ? [event.velocityX ?? 0, event.velocityY ?? 0] : undefined);
   };
@@ -132,7 +132,7 @@ export function usePanZoom(options: PanZoomOptions = {}): PanZoom {
     if (event.phase === 'end') return settled();
     const bound = limit(model.current.scale);
     // A wheel's delta is a scroll distance: the content moves the other way.
-    commit({ x: clamp(model.current.x - event.dx, bound.x), y: clamp(model.current.y - event.dy, bound.y), settling: false });
+    commit({ x: clamp(model.current.x - event.deltaX, bound.x), y: clamp(model.current.y - event.deltaY, bound.y), settling: false });
   };
 
   const reset = () => {

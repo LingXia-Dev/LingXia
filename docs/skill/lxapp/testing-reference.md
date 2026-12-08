@@ -81,7 +81,7 @@ test('pulling the list refreshes it once', { start: { page: 'feed' } }, async (t
   default 2), `contrast: 'high'`.
 - `now: <epoch ms>` pins `useNow` and event `timeStamp`.
 - `still: true` stills motion and holds `useTimer`, `useEvery` and toasts;
-  `t.app.view.advanceTime(ms)` moves them, and a canvas `onFrame` steps with
+  `t.app.view.advanceTime(ms)` moves them, and a canvas `paintFrame` steps with
   `t.app.view.advanceFrames(count, deltaMs)`. `t.app.view.settled()` waits until
   no frame presents for 500 ms.
 

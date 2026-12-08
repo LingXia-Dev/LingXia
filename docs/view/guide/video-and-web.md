@@ -42,8 +42,8 @@ Times are in seconds, as on the web.
 
 Events report what happened: `onPlay`, `onPlaying`, `onPause` (with a `reason`), `onWaiting`,
 `onSeeked`, `onTimeUpdate`, `onEnded`, `onRateChange`, `onVolumeChange`, `onQualityChange`,
-`onLoadedMetadata` and `onError`. An error is an `LxError` (`E_NETWORK`, `E_QUOTA` with reason
-`videoSessionLimit`, …) with `recoverable`; show `errorText(error)` and, when it is recoverable,
+`onLoadedMetadata` and `onError`. `onError`'s `event.error` is an `LxError` (`E_NETWORK`, `E_QUOTA` with reason
+`videoSessionLimit`, …) with `recoverable`; show `errorText(event.error)` and, when it is recoverable,
 offer `retry()`.
 
 A playing video out of view for 100 ms (scrolled away, a carousel page swiped off) pauses silently
@@ -66,7 +66,7 @@ host app needs the `webview` capability in `lingxia.yaml`.
 
 - Navigation stays inside the lxapp's `trustedDomains` over https; anything else is cancelled and
   reported to `onBlocked({ url })`.
-- `onLoad({ url, title })` fires when a document has loaded; `onError` carries a `WEBVIEW_*` code.
+- `onLoad({ url, title })` fires when a document has loaded; `onError`'s `event.error.code` is a `WEBVIEW_*` code.
 - The web page talks to the View with `window.lingxia.postMessage(data)`, which arrives at
   `onMessage({ data, origin })`.
 - Its `prefers-color-scheme` follows the page's appearance.

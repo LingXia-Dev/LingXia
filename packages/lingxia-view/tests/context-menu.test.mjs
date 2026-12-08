@@ -6,14 +6,14 @@ import { decode } from './support/wire.mjs';
 const render = view => { const out = decode(prepare(view, { env: {} })); commit(); return out; };
 const byId = (nodes, id) => nodes.find(node => node.testId === id);
 
-test('onContextMenu is a handler that receives the point and the pointer', () => {
+test('onContextMenu is a handler that receives the point and its source', () => {
   reset();
   const seen = [];
   const nodes = render(() => h('page', {},
     h('view', { onContextMenu: event => seen.push(event), 'data-testid': 'row' }, h('text', {}, 'Row')),
     h('view', { 'data-testid': 'plain' }, h('text', {}, 'Plain'))));
-  dispatch(byId(nodes, 'row').props.onContextMenu, JSON.stringify({ pageX: 20, pageY: 15, pointer: 'touch' }), 5);
-  assert.deepEqual(seen, [{ pageX: 20, pageY: 15, pointer: 'touch', timeStamp: 5 }]);
+  dispatch(byId(nodes, 'row').props.onContextMenu, JSON.stringify({ x: 4, y: 5, pageX: 20, pageY: 15, pointer: 'touch' }), 5);
+  assert.deepEqual(seen, [{ x: 4, y: 5, pageX: 20, pageY: 15, source: 'touch', timeStamp: 5 }]);
   assert.ok(Object.isFrozen(seen[0]));
   assert.equal(byId(nodes, 'plain').props.onContextMenu, undefined);
 });

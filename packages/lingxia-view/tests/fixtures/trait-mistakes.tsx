@@ -3,8 +3,8 @@ import { useLocal } from '../../src/index.js';
 
 export const open = <view open/>;
 export const undragged = <view aria-label="Sheet" dragSnapPoints={[0, 100]}/>;
-export const deaf = <scroll onSnapChange={() => {}}/>;
-export const deafDrag = <view drag="y" aria-label="Sheet" onSnapChange={() => {}}/>;
+export const deaf = <scroll onSnapIndexChange={() => {}}/>;
+export const deafDrag = <view drag="y" aria-label="Sheet" onSnapIndexChange={() => {}}/>;
 export function Both() { const cell = useLocal(0); return <scroll snapBind={cell} snapIndex={0}/>; }
 export const unheard = <scroll snapIndex={0}/>;
 export const silent = <video aria-label="Clip"/>;

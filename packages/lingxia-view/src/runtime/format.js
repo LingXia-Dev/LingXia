@@ -7,7 +7,7 @@ import { noteEnv } from './memo.js';
 const cache = new Map();
 
 function bound() {
-  // A handler or `onFrame` reads the shown page's environment, which no render depends on.
+  // A handler or `paintFrame` reads the shown page's environment, which no render depends on.
   const view = render.active ? render.view : page.committed?.view;
   if (!view) throw Error("VIEW_SCOPE: format before the page's first frame; call it in render or an event handler");
   if (render.active) { noteEnv('language'); noteEnv('timeZone'); noteEnv('hourCycle'); }

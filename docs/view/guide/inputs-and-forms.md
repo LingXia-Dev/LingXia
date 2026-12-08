@@ -82,7 +82,7 @@ or pass neither, and the control keeps its own state and still reports each chan
 It starts at `defaultValue`, applied once, else empty, unchecked, at `min` or with nothing chosen.
 `checked:` and `has-checked:` styles follow its state either way.
 
-`<scroll>` snapping and `drag` take `snapBind` (a `number` cell) or `snapIndex` with `onSnapChange(index)`. `bind` with `value` or `defaultValue` is refused. A `bind` cell must be mounted in the current render and
+`<scroll>` snapping and `drag` take `snapBind` (a `number` cell) or `snapIndex` with `onSnapIndexChange(index)`. `bind` with `value` or `defaultValue` is refused. A `bind` cell must be mounted in the current render and
 hold the control's type (`VIEW_INPUT`, `VIEW_CHECK`, `VIEW_SLIDER`).
 
 `onChange` receives every value change, as DOM `input` events do, including while an input method

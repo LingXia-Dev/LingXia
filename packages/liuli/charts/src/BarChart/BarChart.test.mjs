@@ -260,7 +260,7 @@ test('Orders: a drag across the bars chooses each it passes; a press that stays 
   assert.deepEqual(pressed(), ['Thu: 163']);
   touch('cancel', 150);
   assert.deepEqual(pressed(), ['Mon: 132'], 'a press the page takes after all puts the choice back');
-  screen.pointer(plot(), { phase: 'hover', x: 150, y: 60, width: 280, height: 176, pointer: 'mouse' });
+  screen.pointer(plot(), { phase: 'hover', x: 150, y: 60, width: 280, height: 176, pointerType: 'mouse' });
   assert.deepEqual(pressed(), ['Mon: 132'], 'a mouse passing over chooses nothing: a click does');
 });
 

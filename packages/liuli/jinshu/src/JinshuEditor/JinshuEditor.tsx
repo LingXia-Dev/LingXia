@@ -11,9 +11,9 @@ import {
   useRef,
   useEnv,
   type Child,
+  type ClickEvent,
   type PasteEvent,
   type PastedFile,
-  type PressEvent,
 } from '@lingxia/view';
 import { splitInlinesAt } from '../schema/ops';
 import { Badge } from '@liulidesign/core/Badge';
@@ -1188,7 +1188,7 @@ function DocumentEditor(props: JinshuEditorProps) {
   };
 
   /** `pressed`: the rendered text a tap landed on; the caret opens where it landed. */
-  const focusBlock = (block: JinshuBlock, pressed?: PressEvent['text']) => {
+  const focusBlock = (block: JinshuBlock, pressed?: ClickEvent['text']) => {
     if (readOnly) return;
     if (activeId.value && doc && activeId.value !== block.id) {
       const prev = doc.blocks.find(b => b.id === activeId.value);

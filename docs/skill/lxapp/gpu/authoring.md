@@ -75,7 +75,8 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
 - View timers (`useTimer`, `useEvery`, `AbortSignal.timeout`) count shown time only; polling belongs in Logic.
 - Call Logic through `useAction(actions.x).run`, which never rejects and resolves `{ ok, value | error }`; a bare `await actions.x()` rejects and a handler that throws or rejects fails the page under `lingxia dev` and tests (a shipped app logs `VIEW_HANDLER`). A sync throw discards that turn's writes. `useRead` loads after commit and again when `params` change. Resources are unions on `status`: narrow on `'done'`/`'failed'` before reading `value`/`error`.
 - Element handles (`useElement`, `useCanvas`, `useWebView`, `LocalText`) and `haptics()`, `reveal(id)`, `copy(text)` act from handlers, never in render (`VIEW_RENDER`). `haptics(kind = 'selection')` after an `await` plays nothing; a haptic for a result comes from Logic's `lx.device.haptics()`.
-- Every `on*` handler gets one event object with `timeStamp` (stamp observations with it, not `Date.now()`). A callback takes the bare value if and only if the element has a prop it writes back (`value`, `open`, `snapIndex`): `onChange`, `onOpenChange`, `onSnapChange`.
+- Every `on*` handler gets one event object `<X>Event` (`onSubmit` → `SubmitEvent`) with `timeStamp` (stamp observations with it, not `Date.now()`). A callback takes the bare value if and only if the element has a prop it writes back (`value`, `open`, `snapIndex`): `onChange`, `onOpenChange`, `onSnapIndexChange`.
+- `onClick`'s `ClickEvent` has `shiftKey`/`altKey`/`metaKey`/`ctrlKey`, `detail` (clicks in a row, as the web's: `detail === 2` is a double click) and `source` (`touch`, `mouse`, `pen`, `keyboard`, `assistive`).
 - A control takes `bind={cell}` or `value` + `onChange(value)`, never both. Unbound, it keeps its own state and still calls `onChange`. Components forward the forms whole as `BindingProps<T>` (`RangeBindingProps` for a two-thumb slider).
 - A format command edits through `replaceRange` on the `LocalText` (one undo step); `set()` while focused starts a new undo history.
 - Keyed lists keep the row the reader sees in place when items are inserted above. `onScrollEdge` returns the load's Promise; the edge is asked again once it settles.
@@ -84,6 +85,7 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
 
 Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motion.md#drag-and-snap).
 
+- Event `x`/`y` are px in the element's content box; `pageX`/`pageY` are on the page. `onWheel`'s `deltaX`/`deltaY` are the web's (a pan subtracts them); `onPinch`'s `panX`/`panY` are added.
 - `onPointer` observes (buttons inside still click) and keeps one finger per element (`multiPointer` for all). `pointerAxis="x"` leaves vertical movement to the page's scroll. There are no swipe handlers; drag between elements is only `onReorder`.
 - Give every gesture a non-gesture path: a hold also gets a click toggle, an `onPointer` surface `aria-actions` buttons, a custom slider `onAdjust` with `aria-value*`.
 - On phones a finger reaches a control smaller than 44 px (48 px on Android) within that size around it; layout and automation keep the real box. `touch-target-none` opts out.
@@ -110,7 +112,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 
 ## Images, vectors and video
 
-- `<canvas paint>` records on each render and resize; `onFrame` redraws per display frame without rendering the page and is for canvas motion only (pass `undefined` under `env.reducedMotion`). `ctx` is a subset of the web 2D context: what is missing is absent from the types (`lingxia api CanvasContext`). Theme roles in canvas colours follow light/dark without a redraw.
+- `<canvas paint>` records on each render and resize; `paintFrame` redraws per display frame without rendering the page and is for canvas motion only (pass `undefined` under `env.reducedMotion`). `ctx` is a subset of the web 2D context: what is missing is absent from the types (`lingxia api CanvasContext`). Theme roles in canvas colours follow light/dark without a redraw.
 - Charts are Liuli's (`@liulidesign/charts`), drawn with `<vector>`.
 - `<image>` takes package paths, `lx://`, `http(s)` (HTTP-cached, stale while offline) and small `data:` URLs; its background colour shows while it loads.
 - `<video>` `autoPlay` and `muted` set only how a source starts; play, pause, seek (seconds), volume and speed go through `useVideo()`, whose calls and `error` use framework codes (`E_NETWORK`, `E_QUOTA` with reason `videoSessionLimit`, …) with `recoverable` for `retry()`; to play a host-registered Rust pushed stream, call `page.videoStream({ provider, params, credentials })` in Logic and pass the returned `lx-stream://<id>` string to `<video src>` or `sources`.

@@ -48,8 +48,8 @@ export interface Screen {
   queryAll(test: (node: WireNode) => boolean): WireNode[];
   /** Delivers `value` to the node's handler, named as authored (`onChange` on a `<checkbox>`) or as its wire field, then re-renders. */
   fire(node: WireNode, field: string, value?: unknown): void;
-  /** `onClick`; `at.text` is the `<text>` and offset the finger landed on, as a pointer press reports. */
-  press(node: WireNode, at?: { text?: { id: string; offset: number } }): void;
+  /** `onClick`, by default one touch with no modifier keys; `click.text` is the `<text>` and offset the finger landed on, as a pointer press reports. */
+  press(node: WireNode, click?: { source?: "touch" | "mouse" | "pen" | "keyboard" | "assistive"; detail?: number; shiftKey?: boolean; altKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; text?: { id: string; offset: number } }): void;
   /** The pulse a handler asked for with `haptics()` since the last call, as the host would play it; `null` for none. */
   haptics(): HapticKind | null;
   /** A `<button repeat>` held for `ms` past the long-press time: a press now, one every 100 ms after, then the release. */
@@ -85,12 +85,12 @@ export interface Screen {
   focus(node: WireNode, options?: { visible?: boolean; relatedId?: string }): void;
   /** `onBlur`, with `focusVisible` as `focus` reports it; `relatedId` is where focus went. */
   blur(node: WireNode, options?: { visible?: boolean; relatedId?: string }): void;
-  /** An `onPointer` event at a point of the node's content box; `pointerId` defaults to 0, `pointer` to `touch`, `timeStamp` to the test clock. The engine's arbitration is not run. */
-  pointer(node: WireNode, event: { phase: "down" | "move" | "up" | "cancel" | "hover" | "leave" | "hold"; x: number; y: number; /** Default `x` and `y`: Node lays nothing out. */ pageX?: number; pageY?: number; width: number; height: number; pointerId?: number; pointer?: "touch" | "mouse" | "pen"; pressure?: number; taps?: number; velocityX?: number; velocityY?: number; shift?: boolean; alt?: boolean; meta?: boolean; ctrl?: boolean; samples?: { x: number; y: number; pageX: number; pageY: number; pressure?: number; timeStamp: number }[]; timeStamp?: number }): void;
-  /** An `onPinch` event centred at a point of the node's content box; `phase` defaults to `move`, `scale` to 1, `pointer` to `touch`. */
-  pinch(node: WireNode, event: { phase?: "start" | "move" | "end" | "cancel"; x: number; y: number; width: number; height: number; scale?: number; dx?: number; dy?: number; pointer?: "touch" | "trackpad" | "mouse" | "keyboard"; velocityX?: number; velocityY?: number; timeStamp?: number }): void;
-  /** An `onWheel` event at a point of the node's content box, `dx`/`dy` in points; `phase` defaults to `move`. */
-  wheel(node: WireNode, event: { phase?: "start" | "move" | "end"; x: number; y: number; width: number; height: number; dx?: number; dy?: number; momentum?: boolean; shift?: boolean; alt?: boolean; meta?: boolean; ctrl?: boolean; timeStamp?: number }): void;
+  /** An `onPointer` event at a point of the node's content box; `pointerId` defaults to 0, `pointerType` to `touch`, `timeStamp` to the test clock. The engine's arbitration is not run. */
+  pointer(node: WireNode, event: { phase: "down" | "move" | "up" | "cancel" | "hover" | "leave" | "hold"; x: number; y: number; /** Default `x` and `y`: Node lays nothing out. */ pageX?: number; pageY?: number; width: number; height: number; pointerId?: number; pointerType?: "touch" | "mouse" | "pen"; pressure?: number; taps?: number; velocityX?: number; velocityY?: number; shiftKey?: boolean; altKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; samples?: { x: number; y: number; pageX: number; pageY: number; pressure?: number; timeStamp: number }[]; timeStamp?: number }): void;
+  /** An `onPinch` event centred at a point of the node's content box (`pageX`/`pageY` default to it); `phase` defaults to `move`, `scale` to 1, `source` to `touch`. */
+  pinch(node: WireNode, event: { phase?: "start" | "move" | "end" | "cancel"; x: number; y: number; pageX?: number; pageY?: number; width: number; height: number; scale?: number; panX?: number; panY?: number; source?: "touch" | "trackpad" | "mouse" | "keyboard"; velocityX?: number; velocityY?: number; timeStamp?: number }): void;
+  /** An `onWheel` event at a point of the node's content box (`pageX`/`pageY` default to it), `deltaX`/`deltaY` in px; `phase` defaults to `move`. */
+  wheel(node: WireNode, event: { phase?: "start" | "move" | "end"; x: number; y: number; pageX?: number; pageY?: number; width: number; height: number; deltaX?: number; deltaY?: number; momentum?: boolean; shiftKey?: boolean; altKey?: boolean; metaKey?: boolean; ctrlKey?: boolean; timeStamp?: number }): void;
   /** One `onAdjust` step, as an arrow key or a screen reader's adjust sends it. */
   adjust(node: WireNode, direction: "increment" | "decrement"): void;
   /** Lays the node out at this content size, with its content's min- and max-content widths and whether a text is cut, when given: its `onLayout` and a `useElement()` handle's `box` take it. */

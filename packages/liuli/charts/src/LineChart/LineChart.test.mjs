@@ -199,9 +199,9 @@ test('Selected: a mouse chooses as it moves and clears as it leaves; arrows and 
   const scrubber = () => screen.getByTestId('picked-plot');
   assert.equal(scrubber().props.ariaLabel, 'Accounts by plan and month');
   assert.deepEqual([scrubber().props.ariaValueNow, scrubber().props.ariaValueMin, scrubber().props.ariaValueMax, scrubber().props.ariaValueText], [3, 0, 5, 'Apr: Free 492, Team 171, Pro 88']);
-  screen.pointer(scrubber(), { phase: 'hover', x: 4, y: 10, ...plot, pointer: 'mouse' });
+  screen.pointer(scrubber(), { phase: 'hover', x: 4, y: 10, ...plot, pointerType: 'mouse' });
   assert.equal(readout(screen), 'JanFree410Team120Pro64');
-  screen.pointer(scrubber(), { phase: 'leave', x: -5, y: 10, ...plot, pointer: 'mouse' });
+  screen.pointer(scrubber(), { phase: 'leave', x: -5, y: 10, ...plot, pointerType: 'mouse' });
   assert.equal(readout(screen), '', 'the line is kept, empty');
   assert.equal(screen.queryAll(node => node.tag === 'vector' && node.props.position === 'absolute').length, 0, 'no marker');
   const step = direction => screen.adjust(scrubber(), direction);

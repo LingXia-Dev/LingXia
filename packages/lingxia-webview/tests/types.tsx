@@ -1,4 +1,4 @@
-// A draw function typed against the View is a WebView canvas's `paint`/`onFrame`, and back.
+// A draw function typed against the View is a WebView canvas's `paint`/`paintFrame`, and back.
 import type { CanvasContext as ViewContext, CanvasFrame as ViewFrame, CanvasSize as ViewSize } from '@lingxia/view';
 import { Canvas, type CanvasContext, type CanvasHandle } from '../dist/react/index.js';
 import { attachCanvas } from '../dist/index.js';
@@ -12,7 +12,7 @@ export const page = (
     aria-label="Sales by week"
     className="h-40"
     paint={(ctx, size) => drawWeek(ctx, size, week)}
-    onFrame={spin}
+    paintFrame={spin}
     frameRate={30}
     ref={pad}
   />

@@ -83,7 +83,7 @@ export function Lightbox({ open, onOpenChange, label, items, autoPlay = false, b
     if (onChange !== undefined) onChange(next);
     else cell.set(next);
   };
-  const follow = { snapIndex: at, onSnapChange: go };
+  const follow = { snapIndex: at, onSnapIndexChange: go };
   const dotsFollow = { value: at, onChange: go };
   const swiped = (event: SwipeEvent) => { if (event.direction === 'down') close(); };
   const canZoom = hasZoom && !isVideo;

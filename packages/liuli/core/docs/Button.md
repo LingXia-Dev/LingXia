@@ -228,7 +228,7 @@ export function ToPage() {
 | `className` | `string` |  | Merged last, so its classes win over the recipe's. |
 | `id` | `string` |  | The element's id, for another element that names this button: `aria-actions`, `aria-controls`. |
 | `data-testid` | `string` |  |  |
-| `onClick` | `((event: PressEvent) => void)` |  | Runs on press, before `clickAction`; `event.timeStamp` is when the press arrived. |
+| `onClick` | `((event: ClickEvent) => void)` |  | Runs on press, before `clickAction`; `event.timeStamp` is when the press arrived. |
 | `clickAction` | `(() => void \| Promise<unknown>)` |  | An action, such as a Logic action. A returned promise shows the button loading until it settles; a rejection is logged with the label. |
 | `to` | `LinkTarget` |  | Makes it a link that goes there on press: `{ page, params }`, `{ tab }`, `{ back: 1 }`. Read as a link; Enter opens it and Space does not. |
 

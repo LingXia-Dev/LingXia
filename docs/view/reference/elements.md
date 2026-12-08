@@ -32,7 +32,7 @@ Styles each element accepts are in [styles.md](styles.md).
 
 ## `<view>`
 
-Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`VIEW_PROP`).
+Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapIndexChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapIndexChange`) (`VIEW_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -42,7 +42,7 @@ Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onS
 | `aria-valuemax` | `number` |  | The highest value; 100 unless set. |
 | `aria-valuetext` | `string` |  | Spoken in place of the number, such as "1:20 of 3:05". |
 | `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
-| `onPage` | `(event: PageTurnEvent) => void` |  | Called for PageUp and PageDown on a `role="grid"`. |
+| `onPageTurn` | `(event: PageTurnEvent) => void` |  | Called for PageUp and PageDown on a `role="grid"`. |
 | `onContextMenu` | `(event: ContextMenuEvent) => void` |  | Called for a long press or a secondary click, with where it happened. |
 | `onPointer` | `(event: PointerInputEvent) => void` |  | Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. |
 | `pointerAxis` | `"x" \| "y" \| "both" \| "none"` |  | The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. |
@@ -50,18 +50,18 @@ Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onS
 | `pointerHold` | `boolean` |  | With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. |
 | `onPinch` | `(event: PinchEvent) => void` |  | Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. |
 | `onWheel` | `(event: WheelInputEvent) => void` |  | Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
 | `drag` | `"x" \| "y"` |  | Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. |
 | `dragSnapPoints` | `` readonly (number \| `${number}%`)[] `` |  | Up to 8 offsets, in px or percents of its size, a drag comes to rest at. |
 | `snapBind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point it rests on. |
-| `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. |
-| `onSnapChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
-| `onDragStart` | `(event: TimeStamped) => void` |  | Called when a drag starts. |
+| `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. |
+| `onSnapIndexChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
+| `onDragStart` | `(event: DragStartEvent) => void` |  | Called when a drag starts. |
 | `onDragEnd` | `(event: DragEndEvent) => void` |  | Called when a drag is released, with the snap index it heads for and its velocity. |
 | `aria-actions` | `string` |  | Ids of buttons (space-separated) a screen reader offers as this element's actions: a swipe row's, or an onPointer surface's. |
-| `onPointerEnter` | `(event: TimeStamped) => void` |  | Called when a mouse, stylus or trackpad pointer enters it. |
-| `onPointerLeave` | `(event: TimeStamped) => void` |  | Called when that pointer leaves it. |
+| `onPointerEnter` | `(event: PointerEnterEvent) => void` |  | Called when a mouse, stylus or trackpad pointer enters it. |
+| `onPointerLeave` | `(event: PointerLeaveEvent) => void` |  | Called when that pointer leaves it. |
 | `aria-level` | `number` |  | A heading's level, 1..6; a `treeitem`'s or a grid `row`'s depth, 1..32. Left and Right walk levels on a `treeitem` only. |
 | `onAdjust` | `(event: AdjustEvent) => void` |  | Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop. |
 | `aria-current` | `"page" \| "step" \| "location" \| "date" \| boolean` |  | The current item of a set: `"page"` in navigation, `"step"` in a progress of steps, `"location"` where you are in a path (a breadcrumb's last level), `"date"` today in a calendar, `true` otherwise; `false` or absent for the rest. |
@@ -74,7 +74,7 @@ Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onS
 
 ## `<popover>`
 
-Children: any elements and text. Renders as `view`. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`VIEW_PROP`).
+Children: any elements and text. Renders as `view`. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapIndexChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapIndexChange`) (`VIEW_PROP`).
 
 Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; with neither, its invokers open and close it and `onOpenChange` still follows.
 
@@ -93,21 +93,21 @@ Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; w
 | `closedBy` | `"closerequest" \| "none"` |  | On a `mode="manual"` popover: `closerequest` lets Escape, back and a screen reader's dismiss close it, through `onCloseRequest`; `none` (default) leaves it to your code. A toast (`closeAfter`) never takes them. |
 | `aria-modal` | `boolean` |  | On a popover with `role="dialog"`: modal like a `<dialog>`. Tab stays inside, the rest of the page leaves accessibility, and the page shows over the host's bars; without it the popover dialog is non-modal. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `onContextMenu` | `(event: ContextMenuEvent) => void` |  | Called for a long press or a secondary click, with where it happened. |
 | `onPointer` | `(event: PointerInputEvent) => void` |  | Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. |
 | `pointerAxis` | `"x" \| "y" \| "both" \| "none"` |  | The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. |
 | `multiPointer` | `boolean` |  | With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. |
 | `pointerHold` | `boolean` |  | With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. |
-| `onPointerEnter` | `(event: TimeStamped) => void` |  | Called when a mouse, stylus or trackpad pointer enters it. |
-| `onPointerLeave` | `(event: TimeStamped) => void` |  | Called when that pointer leaves it. |
+| `onPointerEnter` | `(event: PointerEnterEvent) => void` |  | Called when a mouse, stylus or trackpad pointer enters it. |
+| `onPointerLeave` | `(event: PointerLeaveEvent) => void` |  | Called when that pointer leaves it. |
 | `onAdjust` | `(event: AdjustEvent) => void` |  | Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop. |
 | `drag` | `"x" \| "y"` |  | Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. |
 | `dragSnapPoints` | `` readonly (number \| `${number}%`)[] `` |  | Up to 8 offsets, in px or percents of its size, a drag comes to rest at. |
 | `snapBind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point it rests on. |
-| `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. |
-| `onSnapChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
-| `onDragStart` | `(event: TimeStamped) => void` |  | Called when a drag starts. |
+| `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. |
+| `onSnapIndexChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
+| `onDragStart` | `(event: DragStartEvent) => void` |  | Called when a drag starts. |
 | `onDragEnd` | `(event: DragEndEvent) => void` |  | Called when a drag is released, with the snap index it heads for and its velocity. |
 
 ## `<page>`
@@ -127,7 +127,7 @@ Children: text, `<span>` and `<link>` runs.
 | --- | --- | --- | --- |
 | `aria-level` | `1 \| 2 \| 3 \| 4 \| 5 \| 6` |  | A heading's level, 1..6; a `treeitem`'s or a grid `row`'s depth, 1..32. Left and Right walk levels on a `treeitem` only. |
 | `onContextMenu` | `(event: ContextMenuEvent) => void` |  | Called for a long press or a secondary click, with where it happened. |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
 | `aria-sort` | `"ascending" \| "descending"` |  | With `role="columnheader"` or `"rowheader"`: the order its column or row is sorted in; leave it out while unsorted. |
 | `aria-current` | `"page" \| "step" \| "location" \| "date" \| boolean` |  | The current item of a set: `"page"` in navigation, `"step"` in a progress of steps, `"location"` where you are in a path (a breadcrumb's last level), `"date"` today in a calendar, `true` otherwise; `false` or absent for the rest. |
@@ -135,7 +135,7 @@ Children: text, `<span>` and `<link>` runs.
 
 ## `<button>`
 
-Children: text, or noninteractive content elements (a composed control). `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`VIEW_PROP`).
+Children: text, or noninteractive content elements (a composed control). `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapIndexChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). `multiPointer`, `pointerHold` need `onPointer`: the build refuses them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapIndexChange`) (`VIEW_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
@@ -146,12 +146,12 @@ Children: text, or noninteractive content elements (a composed control). `dragSn
 | `aria-checked` | `boolean \| "mixed"` |  | Checked state of a `radio`, `menuitemcheckbox` or `menuitemradio` item; `"mixed"` on a `menuitemcheckbox` that is partly checked. |
 | `readOnly` | `boolean` |  | On `role="radio"` only: shows its state and takes focus, but a press does not choose it. |
 | `onContextMenu` | `(event: ContextMenuEvent) => void` |  | Called for a long press or a secondary click, with where it happened. |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `onPointer` | `(event: PointerInputEvent) => void` |  | Reports a pointer over the element: down, move, up, hold, hover, leave and cancel, with the pointer's `id`. One pointer at a time unless `multiPointer` is set. |
 | `pointerAxis` | `"x" \| "y" \| "both" \| "none"` |  | The axis the element keeps, for `onPointer` drags and for `onWheel` alike; the other is left to the page's scroll. `none` keeps neither: the element hears down, hold and up. |
 | `multiPointer` | `boolean` |  | With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. |
 | `pointerHold` | `boolean` |  | With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. |
-| `onClick` | `(event: PressEvent) => void` |  | Called when it is pressed: a tap, a click, Enter or Space, or a screen reader's activation. `event.timeStamp` is when the press arrived, in epoch ms. |
+| `onClick` | `(event: ClickEvent) => void` |  | Called when it is pressed: a tap, a click, Enter or Space, or a screen reader's activation; `event.source` says which, `event.detail` counts quick repeated clicks and the `…Key` fields are the modifier keys held. |
 | `onFocus` | `(event: FocusChangeEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
 | `onBlur` | `(event: FocusChangeEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |
 | `disabled` | `boolean` |  | Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. |
@@ -165,33 +165,33 @@ Children: text, or noninteractive content elements (a composed control). `dragSn
 | `drag` | `"x" \| "y"` |  | Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. |
 | `dragSnapPoints` | `` readonly (number \| `${number}%`)[] `` |  | Up to 8 offsets, in px or percents of its size, a drag comes to rest at. |
 | `snapBind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point it rests on. |
-| `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. |
-| `onSnapChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
-| `onDragStart` | `(event: TimeStamped) => void` |  | Called when a drag starts. |
+| `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. |
+| `onSnapIndexChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
+| `onDragStart` | `(event: DragStartEvent) => void` |  | Called when a drag starts. |
 | `onDragEnd` | `(event: DragEndEvent) => void` |  | Called when a drag is released, with the snap index it heads for and its velocity. |
 | `aria-actions` | `string` |  | Ids of buttons (space-separated) a screen reader offers as this element's actions: a swipe row's, or an onPointer surface's. |
-| `onPointerEnter` | `(event: TimeStamped) => void` |  | Called when a mouse, stylus or trackpad pointer enters it. |
-| `onPointerLeave` | `(event: TimeStamped) => void` |  | Called when that pointer leaves it. |
+| `onPointerEnter` | `(event: PointerEnterEvent) => void` |  | Called when a mouse, stylus or trackpad pointer enters it. |
+| `onPointerLeave` | `(event: PointerLeaveEvent) => void` |  | Called when that pointer leaves it. |
 | `onAdjust` | `(event: AdjustEvent) => void` |  | Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop. |
 | `keepFocus` | `boolean` |  | A press leaves the focused editor editing: its caret, selection and keyboard stay, as a format bar above the keyboard needs. |
 | `repeat` | `boolean` |  | Held, it presses again and again, as a held key repeats: once the press is held for the system's long-press time, then every 100 ms until it lifts or slides off, and that release presses nothing more. A held Enter or Space repeats at the keyboard's own rate. For a stepper's minus and plus. |
 
 ## `<scroll>`
 
-Children: any elements and text. At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`VIEW_PROP`). Not allowed inside a pressable control (`VIEW_BUTTON`).
+Children: any elements and text. At most one of `snapBind` or `snapIndex` (and its `onSnapIndexChange`) (`VIEW_PROP`). Not allowed inside a pressable control (`VIEW_BUTTON`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `onScrollEdge` | `(event: ScrollEdgeEvent) => void \| Promise<unknown>` |  | Edges as state: called once on mount with both edges, then when the scroll reaches or leaves either. When the content's extent changes (rows added, removed or resized) and the scroll is still at an edge, that edge is reported again, at most once a frame, with `reason: "layout"`; an unchanged extent reports nothing, so a load that brings no rows cannot loop. A handler may return a Promise: while it is pending, its edge is not reported again, and when it settles the edge is reported once if the extent changed meanwhile and the scroll is still there. |
 | `onVisibleChange` | `(event: VisibleChangeEvent) => void` |  | Called with the children on screen (an element with an `id`, or a `List` row by its key) when that set, a child's ratio by a quarter step, or the current child changes, and once with exact values when the scroll comes to rest. |
 | `snapBind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point a `scrollSnapType` scroll rests on. |
-| `snapIndex` | `number` |  | The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapChange`; not with `snapBind`. |
-| `onSnapChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
+| `snapIndex` | `number` |  | The index of the snap point a `scrollSnapType` scroll rests on, with `onSnapIndexChange`; not with `snapBind`. |
+| `onSnapIndexChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
 | `onReorder` | `(event: ReorderEvent) => void` |  | Makes its children (each keyed by its data) reorderable along its main axis: a long press lifts one on touch, a `reorderHandle` lifts it with any pointer, and it follows the pointer while the others move aside and an edge of the scroll around them scrolls. Called on drop with the child's place `from` and the place `to` it was dropped at; reorder the data to match. On a `<List>` they are item indices: a dragged row scrolls the list past rows not yet built. |
 
-`snapBind` and `snapIndex` are the index of the snap point a `scrollSnapType` scroll rests on, not its offset: `snapBind={local}` with a number `useLocal` cell, or `snapIndex={n}` with `onSnapChange(index)` to follow it from the page's or Logic's state. Not both (`VIEW_PROP`). After a swipe the element waits for the page's answer; if the page keeps its index, the element returns to it. The answer may come through a Logic action `onSnapChange` starts; the wait ends at 400 ms. Only actions the handler calls directly count: one started after an `await` or in a timer is not waited for, and the page is taken to keep its index after the next frame. The same holds on a dragged element.
+`snapBind` and `snapIndex` are the index of the snap point a `scrollSnapType` scroll rests on, not its offset: `snapBind={local}` with a number `useLocal` cell, or `snapIndex={n}` with `onSnapIndexChange(index)` to follow it from the page's or Logic's state. Not both (`VIEW_PROP`). After a swipe the element waits for the page's answer; if the page keeps its index, the element returns to it. The answer may come through a Logic action `onSnapIndexChange` starts; the wait ends at 400 ms. Only actions the handler calls directly count: one started after an `await` or in a timer is not waited for, and the page is taken to keep its index after the next frame. The same holds on a dragged element.
 
 ## `<List>`
 
@@ -201,7 +201,7 @@ A component from `@lingxia/view`, rendered as the `list` element.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `items` | `readonly T[]` | yes | The items, one row each; only rows near the screen are rendered. |
 | `getKey` | `(item: T, index: number) => string` | yes | A stable, short key for an item, so state and position follow it when items move. |
 | `renderItem` | `(item: T, index: number) => JSX.Element` | yes | Renders the row for an item. |
@@ -219,14 +219,14 @@ Children: none.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
 | `src` | `string` | yes | The picture: a package path, an `lx://` file, or a URL on an allowed host; PNG, JPEG, WebP, GIF or SVG. Unsized on an axis, the image takes the picture's size there, one picture pixel per px (size a 2× asset yourself); sized on one axis, the other keeps the picture's shape. An axis held by both insets is sized by them, so `absolute inset-0` fills its box. With one axis sized and `aspect-*` set, the box is final before the picture loads. Until then an unsized image is its placeholder's size, or empty; a failed one is empty. Unlike CSS, a column does not stretch it across: it keeps its picture's width unless it is `self-stretch`. |
 | `placeholder` | `string` |  | A picture shown until `src` has loaded, and if it fails. An unsized image takes its size only until `src` settles: a failed one is then empty, so size the image to keep the placeholder showing. |
 | `alt` | `string` |  | What the image shows, spoken by a screen reader; empty for a decorative image. |
 | `retryKey` | `string` |  | Change it to load the same `src` again after an error. |
-| `onLoad` | `(event: TimeStamped) => void` |  | Called once per `src` and `retryKey`, when the picture has loaded. |
-| `onError` | `(event: ImageError & TimeStamped) => void` |  | Called once per `src` and `retryKey`, when the picture fails to load, with why; a picture past the size limit fails before it decodes. |
+| `onLoad` | `(event: ImageLoadEvent) => void` |  | Called once per `src` and `retryKey`, when the picture has loaded. |
+| `onError` | `(event: ImageErrorEvent) => void` |  | Called once per `src` and `retryKey`, when the picture fails to load, with why; a picture past the size limit fails before it decodes. |
 
 ## `<input>`
 
@@ -236,7 +236,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `aria-valuenow` | `number` |  | The value of a `progressbar`, a `spinbutton` or an `onAdjust` element, between `aria-valuemin` and `aria-valuemax`; leave it out while a progressbar's amount is unknown. On an `onAdjust` element it is the value arrows and a screen reader step. |
 | `aria-valuemin` | `number` |  | The lowest value; 0 unless set. |
 | `aria-valuemax` | `number` |  | The highest value; 100 unless set. |
@@ -248,7 +248,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `readOnly` | `boolean` |  | The text can be selected and copied but not changed. |
 | `onFocus` | `(event: FocusChangeEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
 | `onBlur` | `(event: FocusChangeEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |
-| `onSelectionChange` | `(event: EditorSelection & TimeStamped) => void` |  | Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page px. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell. |
+| `onSelectionChange` | `(event: SelectionChangeEvent) => void` |  | Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page px. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell. |
 | `onPaste` | `(event: PasteEvent) => void` |  | Called when the user pastes, before anything is inserted: `text` raw, `html` as the source app wrote it (unsanitised; absent for a plain paste or a secure editor). Call `event.preventDefault()` synchronously to insert your own result, usually with `replaceRange(selection.start, selection.end, …)`; otherwise the plain text is inserted, a single-line editor taking newlines as spaces. A pasted picture or copied files arrive in `files`, copies in the lxapp's temp storage (`lx://temp/…`); a plain paste and a secure editor carry none. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
 | `placeholder` | `string` |  | Shown while the value is empty. |
@@ -256,7 +256,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `inputMode` | `"text" \| "numeric" \| "decimal" \| "tel" \| "email"` |  | The on-screen keyboard to show, without changing what is accepted. |
 | `autoFocus` | `boolean` |  | Focus the editor when it first appears. |
 | `disabled` | `boolean` |  | Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. |
-| `onSubmit` | `(event: TextSubmitEvent) => void` |  | Called with the text for the keyboard's action key, or Enter on a single-line editor. |
+| `onSubmit` | `(event: SubmitEvent) => void` |  | Called with the text for the keyboard's action key, or Enter on a single-line editor. |
 | `maxLength` | `number` |  | The most characters it holds; typing stops there. |
 | `autoComplete` | `AutoComplete` |  | What the value is, so the system can offer saved or received values, such as a one-time code. |
 | `enterKeyHint` | `"enter" \| "done" \| "go" \| "next" \| "previous" \| "search" \| "send"` |  | The label of the keyboard's action key. |
@@ -275,14 +275,14 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `aria-activedescendant` | `string` |  | The id of the option the editor's keys point at while focus stays in the text; a screen reader hears that option as it changes. |
 | `aria-controls` | `string` |  | On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. |
 | `keys` | `EditorKeys` |  | Keys the editor handles before typing: a map from key name to a handler. The handler takes the key unless it returns `false`, which lets the key through to the editor; returning `true` or nothing takes it. |
 | `readOnly` | `boolean` |  | The text can be selected and copied but not changed. |
 | `onFocus` | `(event: FocusChangeEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
 | `onBlur` | `(event: FocusChangeEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |
-| `onSelectionChange` | `(event: EditorSelection & TimeStamped) => void` |  | Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page px. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell. |
+| `onSelectionChange` | `(event: SelectionChangeEvent) => void` |  | Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page px. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell. |
 | `onPaste` | `(event: PasteEvent) => void` |  | Called when the user pastes, before anything is inserted: `text` raw, `html` as the source app wrote it (unsanitised; absent for a plain paste or a secure editor). Call `event.preventDefault()` synchronously to insert your own result, usually with `replaceRange(selection.start, selection.end, …)`; otherwise the plain text is inserted, a single-line editor taking newlines as spaces. A pasted picture or copied files arrive in `files`, copies in the lxapp's temp storage (`lx://temp/…`); a plain paste and a secure editor carry none. |
 | `rows` | `number` |  | Lines it shows when empty; it grows with its text up to `maxRows`. |
 | `maxRows` | `number` |  | Lines it grows to before it scrolls. |
@@ -291,7 +291,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `inputMode` | `"text" \| "numeric" \| "decimal" \| "tel" \| "email"` |  | The on-screen keyboard to show, without changing what is accepted. |
 | `autoFocus` | `boolean` |  | Focus the editor when it first appears. |
 | `disabled` | `boolean` |  | Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. |
-| `onSubmit` | `(event: TextSubmitEvent) => void` |  | Called with the text for the keyboard's action key, or Enter on a single-line editor. |
+| `onSubmit` | `(event: SubmitEvent) => void` |  | Called with the text for the keyboard's action key, or Enter on a single-line editor. |
 | `maxLength` | `number` |  | The most characters it holds; typing stops there. |
 | `autoComplete` | `AutoComplete` |  | What the value is, so the system can offer saved or received values, such as a one-time code. |
 | `enterKeyHint` | `"enter" \| "done" \| "go" \| "next" \| "previous" \| "search" \| "send"` |  | The label of the keyboard's action key. |
@@ -306,7 +306,7 @@ Binding: `bind={local}` with a `useLocal<boolean>` cell, `value` plus `onChange(
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `indeterminate` | `boolean` |  | Shows a mixed state, as for a parent of partly checked items; a press clears it. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
 | `disabled` | `boolean` |  | Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. |
@@ -322,7 +322,7 @@ Binding: `bind={local}` with a `useLocal<boolean>` cell, `value` plus `onChange(
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
 | `disabled` | `boolean` |  | Refuses input, shows the disabled style and leaves the Tab order; it stays in accessibility, marked unavailable. A control that must stay reachable to explain itself takes `aria-disabled` instead. |
 | `readOnly` | `boolean` |  | Shows its state and takes focus, but a press does not change it. |
@@ -342,7 +342,7 @@ Two values: `values={[lower, upper]}` with `thumbLabels={[name, name]}` makes a 
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `min` | `number` |  | The lowest value it accepts. |
 | `max` | `number` |  | The highest value it accepts. |
 | `step` | `number` |  | The interval values snap to. |
@@ -357,13 +357,13 @@ Two values: `values={[lower, upper]}` with `thumbLabels={[name, name]}` makes a 
 
 ## `<dialog>`
 
-Children: any elements and text. Renders as `view`. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapChange`) (`VIEW_PROP`).
+Children: any elements and text. Renders as `view`. `dragSnapPoints`, `snapBind`, `snapIndex`, `onSnapIndexChange`, `onDragStart`, `onDragEnd` need `drag`: tsc and the build refuse them otherwise (`VIEW_PROP`). At most one of `snapBind` or `snapIndex` (and its `onSnapIndexChange`) (`VIEW_PROP`).
 
 Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; it needs one of the two.
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `aria-modal` | `boolean` |  | Always true for a `<dialog>`; `false` is refused. |
 | `open` | `boolean` |  | Whether the dialog is shown, with `onOpenChange` to follow a close request; or `bind` a boolean local. It needs one of the two. |
 | `onOpenChange` | `(open: boolean) => void` |  | Called with the new state when it opens or closes on its own: an invoker, a close request, a light dismiss, `closeAfter`, or its anchor leaving. Not called when you set `open` or the bound local yourself. |
@@ -373,9 +373,9 @@ Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; i
 | `drag` | `"x" \| "y"` |  | Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. |
 | `dragSnapPoints` | `` readonly (number \| `${number}%`)[] `` |  | Up to 8 offsets, in px or percents of its size, a drag comes to rest at. |
 | `snapBind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point it rests on. |
-| `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. |
-| `onSnapChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
-| `onDragStart` | `(event: TimeStamped) => void` |  | Called when a drag starts. |
+| `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapIndexChange`; not with `snapBind`. |
+| `onSnapIndexChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
+| `onDragStart` | `(event: DragStartEvent) => void` |  | Called when a drag starts. |
 | `onDragEnd` | `(event: DragEndEvent) => void` |  | Called when a drag is released, with the snap index it heads for and its velocity. |
 
 ## `<vector>`
@@ -391,7 +391,7 @@ Children: none. `multiPointer`, `pointerHold` need `onPointer`: the build refuse
 | `pointerHold` | `boolean` |  | With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. |
 | `onPinch` | `(event: PinchEvent) => void` |  | Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. |
 | `onWheel` | `(event: WheelInputEvent) => void` |  | Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `paths` | `ReadonlyArray<VectorPath>` | yes | The shapes to draw: SVG path data with a fill and a stroke each. |
 | `gradients` | `Readonly<Record<string, VectorGradient>>` |  | Up to 8 named gradients the paths use as `fill: 'url(#id)'`. |
 | `viewBox` | `readonly [number, number, number, number]` |  | The drawing's coordinate box, `[x, y, width, height]`, scaled to fit the element. |
@@ -412,7 +412,7 @@ Children: text and `<span>` runs; links do not nest. Only inside `<text>`. It ta
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `onContextMenu` | `(event: ContextMenuEvent) => void` |  | Called for a long press or a secondary click, with where it happened. |
-| `onClick` | `(event: PressEvent) => void` |  | An action run inside text, pressed as a button is. A `<link>` takes `to`, `onClick` or `popoverTarget`; it is only ever a run, and a block that navigates is `<button to>`. |
+| `onClick` | `(event: ClickEvent) => void` |  | An action run inside text, pressed as a button is. A `<link>` takes `to`, `onClick` or `popoverTarget`; it is only ever a run, and a block that navigates is `<button to>`. |
 | `onFocus` | `(event: FocusChangeEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
 | `onBlur` | `(event: FocusChangeEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |
 | `to` | `LinkTarget` |  | The page a press navigates to, with its params. On a `<link>`, a run inside `<text>`; a block that navigates is `<button to>`. |
@@ -431,7 +431,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `options` | `readonly ChoiceOption[]` | yes | The choices, each a value and a label. |
 | `placeholder` | `string` |  | Shown while the value is empty. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
@@ -447,7 +447,7 @@ Children: none. At most one of `src` or `sources` (`VIEW_PROP`).
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
 | `src` | `string` |  | The video to play; not with `sources`. |
 | `sources` | `readonly VideoSource[]` |  | The same video at several qualities; not with `src`. |
@@ -457,19 +457,19 @@ Children: none. At most one of `src` or `sources` (`VIEW_PROP`).
 | `muted` | `boolean` |  | Start muted; read and change it later through the player (`player.muted`, `setMuted`). |
 | `loop` | `boolean` |  | Start over at the end. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
-| `onLoadedMetadata` | `(event: VideoMetadata & TimeStamped) => void` |  | Called when the duration and size are known. |
-| `onPlay` | `(event: TimeStamped) => void` |  | Called when playback is asked to start. |
-| `onPlaying` | `(event: TimeStamped) => void` |  | Called when frames start moving, after a start or a stall. |
+| `onLoadedMetadata` | `(event: LoadedMetadataEvent) => void` |  | Called when the duration and size are known. |
+| `onPlay` | `(event: VideoEvent) => void` |  | Called when playback is asked to start. |
+| `onPlaying` | `(event: VideoEvent) => void` |  | Called when frames start moving, after a start or a stall. |
 | `onPause` | `(event: VideoPauseEvent) => void` |  | Called when playback pauses, with why. |
-| `onWaiting` | `(event: TimeStamped) => void` |  | Called when playback stalls for data. |
-| `onSeeked` | `(event: { readonly currentTime: number } & TimeStamped) => void` |  | Called when a seek has finished, with the new time. |
-| `onTimeUpdate` | `(event: { readonly currentTime: number } & TimeStamped) => void` |  | Called as the playback time moves, a few times a second. |
-| `onEnded` | `(event: TimeStamped) => void` |  | Called when playback reaches the end. |
-| `onError` | `(event: VideoError & TimeStamped) => void` |  | Called when the video fails to load or play. |
-| `onRateChange` | `(event: { readonly playbackRate: number } & TimeStamped) => void` |  | Called when the playback speed changes. |
-| `onVolumeChange` | `(event: { readonly volume: number; readonly muted: boolean } & TimeStamped) => void` |  | Called when the volume or mute changes. |
+| `onWaiting` | `(event: VideoEvent) => void` |  | Called when playback stalls for data. |
+| `onSeeked` | `(event: VideoTimeEvent) => void` |  | Called when a seek has finished, with the new time. |
+| `onTimeUpdate` | `(event: VideoTimeEvent) => void` |  | Called as the playback time moves, a few times a second. |
+| `onEnded` | `(event: VideoEvent) => void` |  | Called when playback reaches the end. |
+| `onError` | `(event: VideoErrorEvent) => void` |  | Called when the video fails to load or play. |
+| `onRateChange` | `(event: RateChangeEvent) => void` |  | Called when the playback speed changes. |
+| `onVolumeChange` | `(event: VolumeChangeEvent) => void` |  | Called when the volume or mute changes. |
 | `onQualityChange` | `(event: VideoQualityChangeEvent) => void` |  | Called when a new quality is on screen. |
-| `onFullscreenChange` | `(event: { readonly fullscreen: boolean } & TimeStamped) => void` |  | Called when it enters or leaves full screen. |
+| `onFullscreenChange` | `(event: FullscreenChangeEvent) => void` |  | Called when it enters or leaves full screen. |
 
 `src` plays one file; `sources` offers the same video at several qualities; not both (`VIEW_PROP`). A new `src` or `sources` starts over from the beginning, showing the last frame until the new first one. `autoPlay` and `muted` set how a source starts, as HTML's attributes do, and `loop` follows its prop; pausing, seeking, volume and speed go through the player handle (`useVideo()`), whose fields read the current state. A named player is the advanced case: `player={useVideo()}` on the `<video>` that gives the source makes it the page's player, and another `<video player>` with that player and no source, such as a full-screen one, shows that same player. A component that forwards a source types it with `VideoSourceProps` and spreads it whole.
 
@@ -479,17 +479,17 @@ Children: none. Not allowed inside a pressable control (`VIEW_BUTTON`). Moves li
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
 | `src` | `string` |  | The page to load. |
 | `webView` | `WebView` |  | The `useWebView()` page it shows, so another `<webview>` can take the same live page; `ref` stays the element's own handle. |
 | `aria-label` | `string` | yes | The accessible name, spoken in place of its text. |
 | `handlesDrags` | `boolean` |  | The web page handles its own drags (a map, a canvas); a drag starting on it never passes to the page. |
-| `onFullscreenChange` | `(event: { readonly fullscreen: boolean } & TimeStamped) => void` |  | Called when it enters or leaves full screen. |
+| `onFullscreenChange` | `(event: FullscreenChangeEvent) => void` |  | Called when it enters or leaves full screen. |
 | `onLoad` | `(event: WebViewLoadEvent) => void` |  | Called when a page has loaded, with its address and title. |
 | `onMessage` | `(event: WebViewMessageEvent) => void` |  | Called with what the web page posts through `window.lingxia.postMessage`. |
 | `onBlocked` | `(event: WebViewBlockedEvent) => void` |  | Called with a navigation the host cancelled: outside trustedDomains, or not https. |
-| `onError` | `(event: WebViewError & TimeStamped) => void` |  | Called when a page fails to load. |
+| `onError` | `(event: WebViewErrorEvent) => void` |  | Called when a page fails to load. |
 
 `handlesDrags`: the web page handles its own drags (a map, a canvas); a drag starting on it never passes to the page. Off by default. When the screen takes a drag the page had started, the page gets `pointercancel` and `touchcancel`; on HarmonyOS they are synthetic (`isTrusted` false), and the page's own overflow scrolling, fixed when the finger lands, keeps scrolling.
 
@@ -506,9 +506,9 @@ Children: none. `multiPointer`, `pointerHold` need `onPointer`: the build refuse
 | `pointerHold` | `boolean` |  | With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. |
 | `onPinch` | `(event: PinchEvent) => void` |  | Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. |
 | `onWheel` | `(event: WheelInputEvent) => void` |  | Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. |
-| `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
+| `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `paint` | `(ctx: CanvasContext, size: CanvasSize) => void` |  | Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. |
-| `onFrame` | `(ctx: CanvasContext, frame: CanvasFrame) => void` |  | Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. |
-| `frameRate` | `number` |  | The most frames a second `onFrame` runs at; default the display's rate. |
+| `paintFrame` | `(ctx: CanvasContext, frame: CanvasFrame) => void` |  | Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. |
+| `frameRate` | `number` |  | The most frames a second `paintFrame` runs at; default the display's rate. |
 | `ref` | `Canvas` |  | The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. |
 | `aria-label` | `string` | yes | The accessible name, spoken in place of its text. |

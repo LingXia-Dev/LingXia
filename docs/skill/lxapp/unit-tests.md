@@ -54,7 +54,8 @@ assert.equal(textOf(screen.getByTestId('value')), 'Taps: 1');
 with a phone `env` you can override. Query by test id, text or the props you
 wrote; every element event has a screen method (`press`, `type`, `toggle`,
 `select`, `slide`, `escape`, `pointer`, `pinch`, `wheel`, …), which calls the
-handler directly: gesture arbitration is native.
+handler directly: gesture arbitration is native. Event fields are the handler's:
+`press(node, { detail: 2, shiftKey: true })`, `wheel(node, { …, deltaY })`, `pinch(node, { …, panX })`.
 
 - Theme steps (`p-4`, `text-sm`) reach the wire as `[slot, times, plus]`;
   `points(props)`, or `render(page, view, { points: true })` for every node,

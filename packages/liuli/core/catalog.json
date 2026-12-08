@@ -2313,7 +2313,7 @@
         },
         {
           "name": "onClick",
-          "type": "((event: PressEvent) => void)",
+          "type": "((event: ClickEvent) => void)",
           "required": false,
           "description": "Runs on press, before `clickAction`; `event.timeStamp` is when the press arrived."
         },
@@ -10628,7 +10628,7 @@
         },
         {
           "name": "onClick",
-          "type": "((event: PressEvent) => void)",
+          "type": "((event: ClickEvent) => void)",
           "required": false,
           "description": "Runs on press, before `clickAction`; `event.timeStamp` is when the press arrived."
         },
@@ -28660,19 +28660,19 @@
         },
         {
           "name": "onLoadedMetadata",
-          "type": "((event: VideoMetadata & TimeStamped) => void)",
+          "type": "((event: LoadedMetadataEvent) => void)",
           "required": false,
           "description": "Called when the duration and size are known."
         },
         {
           "name": "onPlay",
-          "type": "((event: TimeStamped) => void)",
+          "type": "((event: VideoEvent) => void)",
           "required": false,
           "description": "Called when playback is asked to start."
         },
         {
           "name": "onPlaying",
-          "type": "((event: TimeStamped) => void)",
+          "type": "((event: VideoEvent) => void)",
           "required": false,
           "description": "Called when frames start moving, after a start or a stall."
         },
@@ -28684,43 +28684,43 @@
         },
         {
           "name": "onWaiting",
-          "type": "((event: TimeStamped) => void)",
+          "type": "((event: VideoEvent) => void)",
           "required": false,
           "description": "Called when playback stalls for data."
         },
         {
           "name": "onSeeked",
-          "type": "((event: { readonly currentTime: number; } & TimeStamped) => void)",
+          "type": "((event: VideoTimeEvent) => void)",
           "required": false,
           "description": "Called when a seek has finished, with the new time."
         },
         {
           "name": "onTimeUpdate",
-          "type": "((event: { readonly currentTime: number; } & TimeStamped) => void)",
+          "type": "((event: VideoTimeEvent) => void)",
           "required": false,
           "description": "Called as the playback time moves, a few times a second."
         },
         {
           "name": "onEnded",
-          "type": "((event: TimeStamped) => void)",
+          "type": "((event: VideoEvent) => void)",
           "required": false,
           "description": "Called when playback reaches the end."
         },
         {
           "name": "onError",
-          "type": "((event: LxError<VideoErrorCode, never> & { readonly reason?: VideoErrorReason | undefined; readonly recoverable: boolean; } & TimeStamped) => void)",
+          "type": "((event: VideoErrorEvent) => void)",
           "required": false,
           "description": "Called when the video fails to load or play."
         },
         {
           "name": "onRateChange",
-          "type": "((event: { readonly playbackRate: number; } & TimeStamped) => void)",
+          "type": "((event: RateChangeEvent) => void)",
           "required": false,
           "description": "Called when the playback speed changes."
         },
         {
           "name": "onVolumeChange",
-          "type": "((event: { readonly volume: number; readonly muted: boolean; } & TimeStamped) => void)",
+          "type": "((event: VolumeChangeEvent) => void)",
           "required": false,
           "description": "Called when the volume or mute changes."
         },
@@ -28732,7 +28732,7 @@
         },
         {
           "name": "onFullscreenChange",
-          "type": "((event: { readonly fullscreen: boolean; } & TimeStamped) => void)",
+          "type": "((event: FullscreenChangeEvent) => void)",
           "required": false,
           "description": "Called when it enters or leaves full screen."
         }
@@ -29037,7 +29037,7 @@
         },
         {
           "name": "onError",
-          "type": "((error: WebViewError) => void)",
+          "type": "((event: WebViewErrorEvent) => void)",
           "required": false,
           "description": "Runs when loading fails or a queued message is dropped."
         },

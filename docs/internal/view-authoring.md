@@ -28,6 +28,15 @@ durations, one-parameter `void` handlers, hint targets that exist. Findings that
 predate a rule sit in `style-baseline.json`; CI fails on a new one and on a
 baseline entry that no longer fires.
 
+Handler naming, checked there: `onChange`, `onChangeEnd` and `on<Prop>Change`,
+where `<prop>` is a prop of the same element, take the bare value. Every other
+`on<X>` takes one exported `<X>Event` (or `<Element><X>Event`, as
+`ImageLoadEvent`) extending `TimeStamped`. Shared types are the exceptions:
+`FocusChangeEvent`, `VideoEvent`, `VideoTimeEvent`, and `PointerInputEvent` and
+`WheelInputEvent`, which keep their names because the web's `PointerEvent` and
+`WheelEvent` have other shapes. Event fields take the web's names where the web
+has the field (`shiftKey`, `detail`, `pointerType`, `deltaX`).
+
 The `@lingxia/view` package:
 
 | Area | Owns |
@@ -200,13 +209,13 @@ cannot state.
 - A `<canvas>` cell is its `ref` handle's or a local one. `paint` runs when its
   component renders (a recalled subtree keeps its canvases through the memo frame)
   and from the element's layout event; `pad.draw`/`append` throw in render and, once the element
-  left, do nothing and warn once. Commit tells native which canvases have `onFrame`.
+  left, do nothing and warn once. Commit tells native which canvases have `paintFrame`.
   The context parses colours and fonts with the shared CSS parsers: a value it cannot
   take is ignored and reported once per distinct value through `__lingxiaCanvasFailed`
   (an error log, so a test fails); errors the standard throws carry its name and
   `code: 'VIEW_CANVAS'`. `isPointInPath`/`isPointInStroke` answer in JS by flattening
   the recorded path ops (`canvas-path.js`), with no native round trip. `filter` parses
-  in `canvas-filter.js`. A recording past a limit never throws into `paint`, `onFrame`,
+  in `canvas-filter.js`. A recording past a limit never throws into `paint`, `paintFrame`,
   `draw` or `append`: it keeps the picture and reports once per canvas and message.
   The queue hands native a prefix within `canvasWork` per take (at least one); the rest
   waits for the next frame, and only eight frames' worth waiting refuses a drawing.

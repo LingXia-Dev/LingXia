@@ -2499,7 +2499,7 @@ fn a_canvas_on_frame_presents_once_per_vsync_only_while_shown_on_screen() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const on=useLocal(true);return h('view',{},h('button',{onClick:()=>on.set(false),style:{height:60}},'stop'),h('canvas',{onFrame:on.value?(ctx,f)=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,f.time%40,20)}:undefined,'aria-label':'Spin',style:{width:40,height:20}}))}",
+            "function render(){const on=useLocal(true);return h('view',{},h('button',{onClick:()=>on.set(false),style:{height:60}},'stop'),h('canvas',{paintFrame:on.value?(ctx,f)=>{ctx.fillStyle='#ff0000';ctx.fillRect(0,0,f.time%40,20)}:undefined,'aria-label':'Spin',style:{width:40,height:20}}))}",
         ),
         false,
     );
@@ -2548,7 +2548,7 @@ fn advance_frames_steps_a_still_page_s_canvas_and_answers_once_the_last_step_pre
     let host = platform.host(
         &worker,
         &source(
-            "function render(){return h('view',{},h('canvas',{onFrame:(ctx,f)=>ctx.fillRect(0,0,f.time/10,20),'aria-label':'Spin',style:{width:40,height:20}}))}",
+            "function render(){return h('view',{},h('canvas',{paintFrame:(ctx,f)=>ctx.fillRect(0,0,f.time/10,20),'aria-label':'Spin',style:{width:40,height:20}}))}",
         ),
         false,
     );
@@ -7713,7 +7713,7 @@ fn webview_host_coalesces_messages_caps_fifo_queue_and_reconciles_fullscreen_wit
                onLoad:e=>log.set(log.value+'L:'+e.title+';'),\
                onMessage:e=>log.set(log.value+'M:'+e.data+';'),\
                onBlocked:e=>log.set(log.value+'B:'+e.url+';'),\
-               onError:e=>log.set(log.value+'E:'+e.code+';'),\
+               onError:e=>log.set(log.value+'E:'+e.error.code+';'),\
                onFullscreenChange:e=>log.set(log.value+'F:'+e.fullscreen+';'),\
                style:{width:120,height:80}\
              }),\

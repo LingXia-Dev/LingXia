@@ -284,7 +284,7 @@ function screen(host, view, resolved) {
       `text ${JSON.stringify(text)}`, () => list(nodes.filter(node => node.text).map(node => JSON.stringify(node.text)))),
     queryAll: test => nodes.filter(test),
     fire,
-    press: (node, at) => fire(node, 'onClick', undefined, at?.text),
+    press: (node, click) => fire(node, 'onClick', undefined, click),
     haptics: () => host.__lingxiaTakeHaptic() || null,
     /** A `<button repeat>` held for `ms` past the long-press time: a press now, one every 100 ms after, then the release. */
     hold(node, ms) {
@@ -339,12 +339,13 @@ function screen(host, view, resolved) {
     blur: (node, { visible, relatedId } = {}) => fire(node, 'onBlur', editorTags.has(node.tag) || visible === true, relatedId),
     layout: (node, { width, height, minContentWidth, maxContentWidth, truncated = false }) => json(node, 'onLayout', { width, height, minContentWidth, maxContentWidth, truncated }),
     // Node lays nothing out, so the page point defaults to the element's own.
-    pointer: (node, { phase, x, y, pageX = x, pageY = y, width, height, pointerId = 0, pointer = 'touch', pressure, taps, velocityX, velocityY, shift, alt, meta, ctrl, samples, timeStamp = clock }) =>
-      json(node, 'onPointer', { phase, pointerId, x, y, pageX, pageY, width, height, pointer, pressure, taps, velocityX, velocityY, shift, alt, meta, ctrl, samples, timeStamp }),
-    pinch: (node, { phase = 'move', x, y, width, height, scale = 1, dx = 0, dy = 0, pointer = 'touch', velocityX, velocityY, timeStamp = clock }) =>
-      json(node, 'onPinch', { phase, x, y, width, height, scale, dx, dy, pointer, velocityX, velocityY, timeStamp }),
-    wheel: (node, { phase = 'move', x, y, width, height, dx = 0, dy = 0, momentum = false, shift, alt, meta, ctrl, timeStamp = clock }) =>
-      json(node, 'onWheel', { phase, x, y, width, height, dx, dy, momentum, shift, alt, meta, ctrl, timeStamp }),
+    // Each sends the host's report, in its own keys, so the runtime's mapping to the page's names runs.
+    pointer: (node, { phase, x, y, pageX = x, pageY = y, width, height, pointerId = 0, pointerType = 'touch', pressure, taps, velocityX, velocityY, shiftKey, altKey, metaKey, ctrlKey, samples, timeStamp = clock }) =>
+      json(node, 'onPointer', { phase, pointerId, x, y, pageX, pageY, width, height, pointer: pointerType, pressure, taps, velocityX, velocityY, shift: shiftKey, alt: altKey, meta: metaKey, ctrl: ctrlKey, samples, timeStamp }),
+    pinch: (node, { phase = 'move', x, y, pageX = x, pageY = y, width, height, scale = 1, panX = 0, panY = 0, source = 'touch', velocityX, velocityY, timeStamp = clock }) =>
+      json(node, 'onPinch', { phase, x, y, pageX, pageY, width, height, scale, dx: panX, dy: panY, pointer: source, velocityX, velocityY, timeStamp }),
+    wheel: (node, { phase = 'move', x, y, pageX = x, pageY = y, width, height, deltaX = 0, deltaY = 0, momentum = false, shiftKey, altKey, metaKey, ctrlKey, timeStamp = clock }) =>
+      json(node, 'onWheel', { phase, x, y, pageX, pageY, width, height, dx: deltaX, dy: deltaY, momentum, shift: shiftKey, alt: altKey, meta: metaKey, ctrl: ctrlKey, timeStamp }),
     // The host sends a step on the pointer handler, as a keyboard pointer with no position.
     adjust: (node, direction) => json(node, 'onPointer', { phase: direction, x: 0, y: 0, pageX: 0, pageY: 0, width: 0, height: 0, pointer: 'keyboard' }),
     drag: (node, event) => json(node, 'onDragEvent', event),

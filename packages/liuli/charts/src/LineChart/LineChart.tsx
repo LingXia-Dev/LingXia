@@ -385,7 +385,7 @@ export function LineChart<Row extends ChartRecord<Row>>({
     // The page took the press for a scroll: what it chose on the way is put back.
     if (phase === 'cancel') return pressedKey() === current ? undefined : onSelect(pressedKey());
     // A finger chooses once it moves sideways or lifts, never as it lands.
-    if ((phase === 'down' && event.pointer === 'touch') || (phase === 'move' && !scrubbing(event))) return undefined;
+    if ((phase === 'down' && event.pointerType === 'touch') || (phase === 'move' && !scrubbing(event))) return undefined;
     const index = places ? nearestAt(event.x, event.width, places, edge) : indexAt(event.x, event.width, data.length, 'points', edge);
     return index === chosen ? undefined : onSelect(keys[index]);
   } : undefined;

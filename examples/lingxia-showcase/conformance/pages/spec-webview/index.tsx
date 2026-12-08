@@ -1,4 +1,4 @@
-import { useEnv, useLocal, useWebView, type WebViewBlockedEvent, type WebViewError, type WebViewLoadEvent, type WebViewMessageEvent } from '@lingxia/view';
+import { useEnv, useLocal, useWebView, type WebViewBlockedEvent, type WebViewErrorEvent, type WebViewLoadEvent, type WebViewMessageEvent } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import type { PageConfig } from '@lingxia/logic';
 
@@ -68,8 +68,8 @@ export function render() {
     blockedUrl.set(ev.url);
   };
 
-  const onError = (ev: WebViewError) => {
-    lastErr.set(ev.code);
+  const onError = (ev: WebViewErrorEvent) => {
+    lastErr.set(ev.error.code);
   };
 
   return (

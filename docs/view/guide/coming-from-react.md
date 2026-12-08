@@ -67,7 +67,7 @@ no React and no DOM. This page lists what changes.
 | `video` | `<video>` (`useVideo()` shares a player with a full-screen `<dialog>`) |
 | `audio` | none: play it from Logic with `lx.audio` and draw the player from its `state` |
 | `iframe` | `<webview>` (`useWebView()` shares a live document with a `<dialog>` or sheet) |
-| `canvas` | `<canvas paint onFrame>` with the web's 2D context, no effect or `getContext`; [Canvas](canvas.md) |
+| `canvas` | `<canvas paint paintFrame>` with the web's 2D context, no effect or `getContext`; [Canvas](canvas.md) |
 | scrolling `div` | `<scroll>`; long lists `<List>` |
 
 Unknown tags fail the build (`VIEW_TAG`). Text must be inside `<text>`; a bare string becomes one.
@@ -119,9 +119,12 @@ A render that throws keeps the previous frame on screen ([Diagnostics](diagnosti
 
 - Only controls have handlers: `onClick` on `<button>` and `<link>`, `onChange` on
   controls. There are no `onClick` handlers on containers; wrap the content in a `<button>`.
-- A handler takes the bare value if and only if the element has a prop it writes back: `onChange(text)` beside `value`, `onOpenChange(open)` beside `open`, `onSnapChange(index)` beside `snapIndex`. Every other handler takes an event object. There is no bubbling or
+- `onClick`'s `ClickEvent` has the web's `shiftKey`, `altKey`, `metaKey`, `ctrlKey` and `detail` (2 on a
+  double click, so there is no `onDoubleClick`), plus `source` in place of `pointerType`.
+- A handler takes the bare value if and only if the element has a prop it writes back: `onChange(text)` beside `value`, `onOpenChange(open)` beside `open`, `onSnapIndexChange(index)` beside `snapIndex`. Every other handler takes an event object, named for its handler (`onSubmit` gets a `SubmitEvent`, `onLayout` a `LayoutEvent`). There is no bubbling or
   `stopPropagation`; `preventDefault()` exists only on `onPaste` and `onCloseRequest`.
-- Pointer Events map to `onPointer` (`pointerId` as on the web; `multiPointer` to hear every finger; `getCoalescedEvents()` is `samples`); `wheel` with `ctrlKey` and Safari's `gesturechange` are one `onPinch`; a plain `wheel` listener is `onWheel`; `touch-action` is `pointerAxis` plus the props themselves. Swipe and long-press libraries map to Liuli's `useGesture` (`pointerHold` underneath), pinch-zoom libraries to `usePanZoom`. No scroll-offset events; use `onContextMenu` for long-press/secondary menus, editor `keys`, `onFocus`/`onBlur` (editors, buttons, links, selects; `relatedTarget` is `relatedId`), and `onScrollEdge`/`onVisibleChange`, anchors and state.
+- An event's `x`/`y` are px in the element's content box, not the viewport; `pageX`/`pageY` are the point on the page (the web's `clientX`/`clientY`, since the page never scrolls).
+- Pointer Events map to `onPointer` (`pointerId`, `pointerType` and the modifier keys as on the web; `multiPointer` to hear every finger; `getCoalescedEvents()` is `samples`); `wheel` with `ctrlKey` and Safari's `gesturechange` are one `onPinch`; a plain `wheel` listener is `onWheel` (`deltaX`/`deltaY` as on the web); `touch-action` is `pointerAxis` plus the props themselves. Swipe and long-press libraries map to Liuli's `useGesture` (`pointerHold` underneath), pinch-zoom libraries to `usePanZoom`. No scroll-offset events; use `onContextMenu` for long-press/secondary menus, editor `keys`, `onFocus`/`onBlur` (editors, buttons, links, selects; `relatedTarget` is `relatedId`), and `onScrollEdge`/`onVisibleChange`, anchors and state.
 
 ## Styling
 

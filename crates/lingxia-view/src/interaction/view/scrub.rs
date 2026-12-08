@@ -56,8 +56,8 @@ impl Detail {
 }
 
 /// Taps that follow each other within this time and distance count up.
-const DOUBLE_TAP: Duration = Duration::from_millis(300);
-const DOUBLE_TAP_SLOP: f32 = 40.0;
+pub(super) const DOUBLE_TAP: Duration = Duration::from_millis(300);
+pub(super) const DOUBLE_TAP_SLOP: f32 = 40.0;
 
 /// The last tap's time, logical place and count.
 #[derive(Clone, Copy, Debug, Default)]

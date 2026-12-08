@@ -4,7 +4,7 @@ import { wrapContext } from "./context.js";
 
 /** Records a picture: the same function a View `<canvas paint>` takes. */
 export type CanvasPaint = (ctx: CanvasContext, size: CanvasSize) => void;
-/** Records one frame: the same function a View `<canvas onFrame>` takes. */
+/** Records one frame: the same function a View `<canvas paintFrame>` takes. */
 export type CanvasFramePaint = (ctx: CanvasContext, frame: CanvasFrame) => void;
 
 /** The View `<canvas>` props a WebView canvas takes. */
@@ -12,8 +12,8 @@ export interface CanvasOptions {
   /** Records the picture: on each update, a resize and an appearance change, once laid out. */
   paint?: CanvasPaint;
   /** Records a whole picture each display frame while the canvas is on screen; removing it keeps the last frame. */
-  onFrame?: CanvasFramePaint;
-  /** Caps `onFrame`'s rate; the display's own rate by default. */
+  paintFrame?: CanvasFramePaint;
+  /** Caps `paintFrame`'s rate; the display's own rate by default. */
   frameRate?: number;
 }
 
@@ -96,7 +96,7 @@ export function attachCanvas(host: HTMLElement, options: CanvasOptions = {}): Ca
   });
 
   const sized = () => size.width > 0 && size.height > 0;
-  const animating = () => !!opts.onFrame && opts.onFrame !== failed;
+  const animating = () => !!opts.paintFrame && opts.paintFrame !== failed;
   const running = () => animating() && onScreen && document.visibilityState === "visible" && sized();
 
   function clear() {
@@ -137,8 +137,8 @@ export function attachCanvas(host: HTMLElement, options: CanvasOptions = {}): Ca
 
   function frame(now: number) {
     raf = 0;
-    const onFrame = opts.onFrame;
-    if (!running() || !onFrame) return;
+    const paintFrame = opts.paintFrame;
+    if (!running() || !paintFrame) return;
     const rate = opts.frameRate;
     // A little early still counts, or a 60 Hz cap on a 60 Hz display would drop every other frame.
     if (rate && rate > 0 && last !== undefined && now - last < 1000 / rate - 2) {
@@ -151,9 +151,9 @@ export function attachCanvas(host: HTMLElement, options: CanvasOptions = {}): Ca
     clear();
     appended = [];
     base = undefined;
-    lastFrame = { fn: onFrame, time };
-    if (!record(onFrame, { width: size.width, height: size.height, time, delta })) {
-      failed = onFrame;
+    lastFrame = { fn: paintFrame, time };
+    if (!record(paintFrame, { width: size.width, height: size.height, time, delta })) {
+      failed = paintFrame;
       lastFrame = undefined;
       repaint();
       return;
@@ -208,7 +208,7 @@ export function attachCanvas(host: HTMLElement, options: CanvasOptions = {}): Ca
   return {
     update(next) {
       opts = next;
-      if (next.onFrame !== failed) failed = undefined;
+      if (next.paintFrame !== failed) failed = undefined;
       if (running()) schedule();
       else if (next.paint) repaint();
     },

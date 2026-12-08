@@ -73,12 +73,12 @@ test("Resizable: the aside's edge drags its width between its bounds, steps with
   assert.equal(handle().props.ariaLabel, 'Resize Comments');
   assert.equal(handle().props.cursor, 'col-resize', 'a mouse over the edge shows the resize arrows');
   const at = { width: 12, height: 400, y: 100 };
-  screen.pointer(handle(), { ...at, phase: 'down', x: 6, pointer: 'mouse' });
-  screen.pointer(handle(), { ...at, phase: 'move', x: -54, pointer: 'mouse' });
+  screen.pointer(handle(), { ...at, phase: 'down', x: 6, pointerType: 'mouse' });
+  screen.pointer(handle(), { ...at, phase: 'move', x: -54, pointerType: 'mouse' });
   assert.equal(aside().props.width, 360, 'a drag toward the main content widens the aside');
-  screen.pointer(handle(), { ...at, phase: 'move', x: -900, pointer: 'mouse' });
+  screen.pointer(handle(), { ...at, phase: 'move', x: -900, pointerType: 'mouse' });
   assert.equal(aside().props.width, 480, 'no wider than its bound');
-  screen.pointer(handle(), { ...at, phase: 'up', x: 206, pointer: 'mouse' });
+  screen.pointer(handle(), { ...at, phase: 'up', x: 206, pointerType: 'mouse' });
   assert.ok(screen.getByText('Comments kept at 240 pt'), 'no narrower than its bound, reported on release');
   screen.adjust(handle(), 'increment');
   assert.equal(aside().props.width, 256, 'a key steps it by 16 pt');

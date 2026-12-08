@@ -146,7 +146,7 @@ test('bounds: durations, the useEvery floor and the page limit throw VIEW_TIMER'
   assert.throws(() => timer.after(NaN), /VIEW_TIMER/);
   assert.throws(() => timer.after(600_001), /VIEW_TIMER: after waits at most 600000 ms/);
   assert.throws(() => timer.after(10, 'x'), /VIEW_TIMER: after takes \(ms, fn\?\)/);
-  assert.throws(() => prepare(() => { useEvery(50, () => {}); return h('page', {}); }, { env: {} }), /VIEW_TIMER: useEvery repeats at most every 100 ms; got 50\. .*onFrame/);
+  assert.throws(() => prepare(() => { useEvery(50, () => {}); return h('page', {}); }, { env: {} }), /VIEW_TIMER: useEvery repeats at most every 100 ms; got 50\. .*paintFrame/);
   assert.throws(() => prepare(() => { useEvery(100, () => {}, { enable: true }); return h('page', {}); }, { env: {} }), /VIEW_TIMER: useEvery takes options/);
   reset();
   const handles = [];

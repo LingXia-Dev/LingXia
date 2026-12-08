@@ -4,13 +4,13 @@ import { DOUBLE_TAP_WAIT, PAN_START, SWIPE_AXIS_RATIO, SWIPE_DISTANCE, SWIPE_FAR
 /** Where and what: points in the element's content box, as on `PointerInputEvent`. */
 export interface GesturePoint {
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
-  readonly pointer: 'touch' | 'mouse' | 'pen' | 'keyboard';
+  readonly pointerType: 'touch' | 'mouse' | 'pen';
   readonly timeStamp: number;
 }
 
 export interface PanEvent extends GesturePoint {
   readonly phase: 'start' | 'move' | 'end' | 'cancel';
-  /** Since the previous event, as on `PinchEvent`: add it to an offset. */
+  /** Since the previous event, as `panX`/`panY` on `PinchEvent`: add it to an offset. */
   readonly dx: number; readonly dy: number;
   /** Since the pointer went down. */
   readonly totalX: number; readonly totalY: number;
@@ -79,7 +79,7 @@ interface Track { phase: Phase; fromX: number; fromY: number; lastX: number; las
 
 const pointOf = (event: PointerInputEvent): GesturePoint => ({
   x: event.x, y: event.y, width: event.width, height: event.height,
-  pointer: event.pointer, timeStamp: event.timeStamp,
+  pointerType: event.pointerType, timeStamp: event.timeStamp,
 });
 
 /** The swipe a release makes, or null: far enough and fast enough, or far, along one axis. */

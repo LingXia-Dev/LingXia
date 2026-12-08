@@ -95,7 +95,7 @@ export type CanvasCompositeOperation = "source-over" | "source-in" | "source-out
   | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference"
   | "exclusion" | "hue" | "saturation" | "color" | "luminosity" | "plus-lighter";
 /**
- * The recording 2D context a canvas's `paint`, `onFrame`, `draw` and `append` hand their
+ * The recording 2D context a canvas's `paint`, `paintFrame`, `draw` and `append` hand their
  * callback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the
  * standard's signature and behaviour; a missing member does not exist here. The extensions: theme
  * roles and app colours as colours, `drawImage(src)` taking a source string, `points`, `rects` and
@@ -215,7 +215,7 @@ export interface CanvasContext extends CanvasPathMethods {
 /** A canvas's content box in px. */
 export interface CanvasSize { readonly width: number; readonly height: number }
 /**
- * One `onFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame,
+ * One `paintFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame,
  * advancing only by delivered frames) and `delta` since its previous frame (0 first, at most 100).
  */
 export interface CanvasFrame extends CanvasSize { readonly time: number; readonly delta: number }

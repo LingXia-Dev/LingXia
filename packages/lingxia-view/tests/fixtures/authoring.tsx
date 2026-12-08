@@ -128,14 +128,14 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
   const swipeCard = <view aria-label="Card" aria-actions="next" onPointer={() => {}}/>;
   // @ts-expect-error dragSnapPoints needs drag.
   const undragged = <view aria-label="Sheet" dragSnapPoints={[0, 100]}/>;
-  const pager = (at: number, go: (index: number) => void) => <scroll snapIndex={at} onSnapChange={go}/>;
-  const detent = (at: number, go: (index: number) => void) => <view drag="y" dragSnapPoints={[0, 200]} snapIndex={at} onSnapChange={go} aria-label="Sheet"/>;
-  // @ts-expect-error snapIndex needs onSnapChange.
+  const pager = (at: number, go: (index: number) => void) => <scroll snapIndex={at} onSnapIndexChange={go}/>;
+  const detent = (at: number, go: (index: number) => void) => <view drag="y" dragSnapPoints={[0, 200]} snapIndex={at} onSnapIndexChange={go} aria-label="Sheet"/>;
+  // @ts-expect-error snapIndex needs onSnapIndexChange.
   const unheard = <scroll snapIndex={0}/>;
   // @ts-expect-error snapBind and snapIndex both set the snap index.
   const both = (cell: Local<number>) => <scroll snapBind={cell} snapIndex={0}/>;
-  // @ts-expect-error onSnapChange comes with snapIndex.
-  const deaf = <scroll onSnapChange={() => {}}/>;
+  // @ts-expect-error onSnapIndexChange comes with snapIndex.
+  const deaf = <scroll onSnapIndexChange={() => {}}/>;
   // @ts-expect-error a <text> takes no container role.
   const textRole = <text role="tablist">x</text>;
   // @ts-expect-error an <image> keeps its own role.
@@ -251,6 +251,14 @@ export async function readonlyResources() {
   const guard = useConfirmLeave({enabled: true});
   guard.answer(true);
   useEnv().pointer satisfies 'fine' | 'coarse';
+  // Handlers hear named events with the web's field names.
+  <button onClick={event => { event.detail satisfies number; event.shiftKey satisfies boolean; event.source satisfies 'touch' | 'mouse' | 'pen' | 'keyboard' | 'assistive'; }}/>;
+  <view onPointer={event => { event.pointerType satisfies 'touch' | 'mouse' | 'pen'; event.metaKey satisfies boolean; }}
+    onWheel={event => event.deltaY satisfies number} onPinch={event => event.panX satisfies number} aria-label="Map"
+    onLayout={event => event.maxContentWidth satisfies number} onContextMenu={event => event.source satisfies 'touch' | 'mouse' | 'keyboard'}/>;
+  <image src="a.png" alt="" onError={event => event.error.code satisfies string}/>;
+  // @ts-expect-error a pointer handler never hears a keyboard step; that is onAdjust's
+  <view onPointer={event => event.phase === 'increment'}/>;
   const typedView = useView<{ save(name: string): Promise<boolean>; bad(a: string, b: number): Promise<void>; watch(): AsyncGenerator<number, string, void>; feed: typeof updates }, { count: number }>();
   typedView.data.count satisfies number;
   // A branded string stays a string, and a narrower cell still binds where a wider one is taken.
