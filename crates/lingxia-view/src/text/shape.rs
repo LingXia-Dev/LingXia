@@ -415,8 +415,15 @@ impl Renderer {
         );
 
         let started = std::time::Instant::now();
+        let auto_dir = record.string(field::DIRECTION) == Some("auto");
+        let nowrap = style.nowrap || matches!(record.tag, tag::INPUT);
         let shaping = cache.then(|| {
             let hash = runs_hash(runs)
+                ^ if auto_dir {
+                    0x2545_f491_4f6c_dd1d
+                } else {
+                    0
+                }
                 ^ match style.run_dir {
                     crate::text::style::RunDirection::Inherit => 0,
                     crate::text::style::RunDirection::Auto => 0x9e37_79b9_7f4a_7c15,
@@ -429,7 +436,7 @@ impl Renderer {
                 weight,
                 line_height,
                 (style.family.clone(), slant, style.stretch),
-                (word_break, overflow_wrap, style.nowrap, &style.features),
+                (word_break, overflow_wrap, nowrap, &style.features),
                 style.rtl,
             )
             .with_runs(hash)
@@ -438,12 +445,10 @@ impl Renderer {
             use std::hash::{Hash, Hasher};
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
             key.hash(&mut hasher);
-            (record.string(field::DIRECTION) == Some("auto")).hash(&mut hasher);
+            auto_dir.hash(&mut hasher);
             hasher.finish()
         });
-        // Editors change with every keystroke, so they are measured by `measure` alone.
-        let key = shaping
-            .filter(|key| key.cacheable() && !matches!(record.tag, tag::INPUT | tag::TEXTAREA));
+        let key = shaping.filter(|key| key.cacheable());
         if let Some(cached) = key.as_ref().and_then(|key| self.text_cache.get(key)) {
             self.text_time += started.elapsed();
             return Some(match measure {
@@ -503,7 +508,7 @@ impl Renderer {
                     .ranged_builder(&mut self.fonts, shaped_text, 1.0, true);
                 builder.set_line_break_override(breaks.as_deref());
                 // `dir="auto"` editors and text follow their first strong character; others the box.
-                builder.set_base_direction(if record.string(field::DIRECTION) == Some("auto") {
+                builder.set_base_direction(if auto_dir {
                     parley::BaseDirection::Auto
                 } else if style.rtl {
                     parley::BaseDirection::Rtl
@@ -519,7 +524,7 @@ impl Renderer {
                         parley::style::FontWidth::from_ratio(f32::from(style.stretch) / 1000.0),
                     ));
                 }
-                if matches!(record.tag, tag::INPUT) || style.nowrap {
+                if nowrap {
                     builder.push_default(StyleProperty::TextWrapMode(parley::TextWrapMode::NoWrap));
                 }
                 builder.push_default(StyleProperty::OverflowWrap(match overflow_wrap {
