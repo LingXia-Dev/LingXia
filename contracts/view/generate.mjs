@@ -636,6 +636,17 @@ pub(crate) const SOURCE_BYTES: usize = ${schema.limits.sourceBytes};
 `;
 }
 
+/** Per element, the wire field an authored prop arrives as where the names differ, for `@lingxia/view/testing`. */
+function testingFields(schema) {
+  const byTag = {};
+  for (const entry of schema.fields) {
+    if (entry.key === entry.wire || !Array.isArray(entry.tags)) continue;
+    for (const tag of entry.tags) (byTag[tag] ??= {})[entry.wire] = entry.key;
+  }
+  const sorted = Object.fromEntries(Object.keys(byTag).sort().map(tag => [tag, Object.fromEntries(Object.entries(byTag[tag]).sort())]));
+  return `${header}export const fieldFor = ${JSON.stringify(sorted)};\n`;
+}
+
 function wire(schema) {
   const options = schema.fields.filter(field => schema.options[field.kind]).map(field => [field.key, schema.options[field.kind]]);
   return `${header}export const viewAbi = ${schema.viewAbi};
@@ -1412,6 +1423,7 @@ export async function generate(schema) {
     'packages/lingxia-view/schemas/theme.schema.json': themeSchema(schema),
     'crates/lingxia-lxapp/src/page/view_limits.rs': lxappLimits(schema),
     'packages/lingxia-view/src/generated/wire.js': wire(schema),
+    'packages/lingxia-view/src/generated/testing.js': testingFields(schema),
     'packages/lingxia-view/src/generated/contract.js': contract(schema, commonProps(api)),
     'packages/lingxia-view/src/generated/authoring.d.ts': authoring(schema, api),
     'lingxia-sdk/android/lingxia/src/main/java/com/lingxia/view/generated/GpuSemantics.java': androidSemantics(schema),

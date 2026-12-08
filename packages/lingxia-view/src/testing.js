@@ -9,10 +9,16 @@ import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 import { viewAbi, tags, field, state as stateIds, maxField } from './generated/wire.js';
 import { scales, scaleDefaults, scaledFields, limits } from './generated/contract.js';
+import { fieldFor } from './generated/testing.js';
 
 const tagNames = Object.fromEntries(Object.entries(tags).map(([name, id]) => [id, name]));
 const fieldNames = Object.fromEntries(Object.entries(field).map(([name, id]) => [id, name]));
 const stateNames = Object.fromEntries(Object.entries(stateIds).map(([name, id]) => [id, name]));
+// The wire field an element's authored prop (`onChange` on a <checkbox>) arrives as.
+const wired = (node, prop) => fieldFor[node.tag]?.[prop] ?? prop;
+// Fields the runtime sets for the host, not an authored prop; checked here so a renamed one fails at load.
+for (const name of ['onSelect', 'onVideoEvent', 'onWebEvent', 'onDragEvent', 'onDropOver', 'onReorder', 'onSelectionChange', 'onLayout', 'checked', 'repeat'])
+  if (!Object.hasOwn(field, name)) throw Error(`@lingxia/view/testing: the wire has no ${name}`);
 
 // A `[slot, times, plus]` step reference, as theme-scaled lengths, durations and easings reach the wire.
 const isStep = value => Array.isArray(value) && value.length === 3 && Number.isInteger(value[0]) && scales[value[0]] !== undefined
@@ -254,7 +260,8 @@ function screen(host, view, resolved) {
     return steps.reduce((at, index) => at?.children[index], nodes[0]);
   };
   const editorTags = new Set(['input', 'textarea']);
-  const fire = (node, prop, value, relatedId) => {
+  const fire = (node, authored, value, relatedId) => {
+    const prop = wired(node, authored);
     const handle = node.props[prop];
     if (handle === undefined || handle === 0) throw Error(`${label(node)} has no ${prop}`);
     if (!dispatch(host, handle, value, clock, relatedId)) throw Error(`${label(node)} refused ${prop}(${value === undefined ? '' : JSON.stringify(value)})`);
@@ -289,7 +296,7 @@ function screen(host, view, resolved) {
     /** A paste: `onPaste` hears it first; unless it called `preventDefault()`, the plain text goes in as `onInput`, as the host inserts it. */
     paste(node, { text, html, files = [], plain = false, selection } = {}) {
       if (typeof text !== 'string') throw Error('paste takes { text, html?, files?, plain?, selection? }');
-      const value = node.props.inputValue ?? '';
+      const value = node.props[wired(node, 'value')] ?? '';
       const [start, end] = selection ? [selection.start, selection.end] : [value.length, value.length];
       let prevented = false;
       if (node.props.onPaste) {
@@ -302,25 +309,25 @@ function screen(host, view, resolved) {
       if (!prevented) {
         const inserted = node.tag === 'textarea' ? text.replace(/\r\n?/g, '\n') : text.replace(/\r\n|[\r\n]/g, ' ');
         const target = again(node) ?? node;
-        if (target.props.onInput) fire(target, 'onInput', value.slice(0, start) + inserted + value.slice(end));
+        if (target.props[wired(target, 'onInput')]) fire(target, 'onInput', value.slice(0, start) + inserted + value.slice(end));
       }
       return { prevented };
     },
-    submit: (node, text = node.props.inputValue ?? '') => fire(node, 'onSubmit', text),
+    submit: (node, text = node.props[wired(node, 'value')] ?? '') => fire(node, 'onSubmit', text),
     toggle(node, checked) {
       const was = node.props.checked === 1;
       if (checked !== undefined && was === checked) throw Error(`${label(node)} is already ${checked ? 'checked' : 'unchecked'}`);
-      fire(node, 'onCheckedChange');
+      fire(node, 'onChange');
       const now = again(node);
       if (checked !== undefined && (now?.props.checked === 1) !== checked)
         throw Error(`${label(node)} stayed ${was ? 'checked' : 'unchecked'}: its onChange did not update value`);
     },
-    slide: (node, value) => fire(node, 'onSliderChange', value),
+    slide: (node, value) => fire(node, 'onChange', value),
     select: (node, value) => fire(node, 'onSelect', value),
     visible: (node, items) => json(node, 'onVisibleChange', { items, timeStamp: clock }),
     scrollEdge: (node, edge, at = true, reason = 'scroll') => json(node, 'onScrollEdge', { edge, at, reason }),
     image: (node, outcome, code = 'IMAGE_NETWORK') =>
-      outcome === 'error' ? json(node, 'onImageError', { code, message: `${code} in a test` }) : fire(node, 'onImageLoad'),
+      outcome === 'error' ? json(node, 'onError', { code, message: `${code} in a test` }) : fire(node, 'onLoad'),
     snap: (node, index) => fire(node, 'onSnapChange', String(index)),
     key: (node, key) => fire(node, 'onKeyDown', key),
     selectText: (node, start, end = start, lines) => json(node, 'onSelectionChange', { start, end, caret: null, rects: [], ...(lines ? { line: lines.line, lineCount: lines.lineCount } : {}) }),

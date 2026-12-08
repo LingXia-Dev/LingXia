@@ -52,7 +52,7 @@ export interface Screen {
   /** The innermost node whose text, descendants' included, equals `text`. */
   getByText(text: string): WireNode;
   queryAll(test: (node: WireNode) => boolean): WireNode[];
-  /** Delivers `value` to the node's handler field (`onClick`, `onSelect`, …), then re-renders. */
+  /** Delivers `value` to the node's handler, named as authored (`onChange` on a `<checkbox>`) or as its wire field, then re-renders. */
   fire(node: WireNode, field: string, value?: unknown): void;
   /** `onClick`; `at.text` is the `<text>` and offset the finger landed on, as a pointer press reports. */
   press(node: WireNode, at?: { text?: { id: string; offset: number } }): void;
