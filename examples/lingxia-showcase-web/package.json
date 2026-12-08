@@ -5,8 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "lingxia build",
-    "typecheck": "tsc -b tsconfig.logic.json",
-    "typecheck:all": "tsc -b tsconfig.json",
+    "typecheck": "lingxia check",
     "test": "lxdev test"
   },
   "keywords": [

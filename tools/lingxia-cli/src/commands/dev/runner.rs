@@ -18,7 +18,7 @@ const RUNNER_WEB_URL_ENV: &str = "LINGXIA_RUNNER_WEB_URL";
 const RUNNER_DEV_WS_URL_ENV: &str = "LINGXIA_DEV_WS_URL";
 const RUNNER_ENV_ENV: &str = "LINGXIA_RUNNER_ENV";
 /// Cloud server for this launch. `lingxia dev` resolves it from the server
-/// `lingxia auth login lingxia` saved for `--env`.
+/// `lingxia account login lingxia` saved for `--env`.
 const RUNNER_SERVER_ENV: &str = "LINGXIA_RUNNER_SERVER";
 const RUNNER_SERVER_ARG: &str = "--lingxia-server";
 const RUNNER_HEADLESS_ENV: &str = "LINGXIA_RUNNER_HEADLESS";
@@ -377,7 +377,7 @@ fn prepare_plugin_dev_host(plugin_root: &Path) -> Result<PathBuf> {
     fs::write(
         dev_host.join("pages/home/index.html"),
         format!(
-            "<!doctype html><html><head><meta charset=\"utf-8\"><title>{plugin_id}</title></head><body style=\"font-family:system-ui,sans-serif;padding:24px\"><h2>Plugin Dev Host</h2><p><code>{plugin_id}@{plugin_version}</code></p><p>Call <code>requirePlugin('plugin')</code> or <code>__devPlugin()</code> via <code>lxdev lxapp eval</code>.</p></body></html>\n"
+            "<!doctype html><html><head><meta charset=\"utf-8\"><title>{plugin_id}</title></head><body style=\"font-family:system-ui,sans-serif;padding:24px\"><h2>Plugin Dev Host</h2><p><code>{plugin_id}@{plugin_version}</code></p><p>Call <code>requirePlugin('plugin')</code> or <code>__devPlugin()</code> via <code>lxdev app eval</code>.</p></body></html>\n"
         ),
     )?;
     Ok(dev_host)
@@ -1003,7 +1003,7 @@ fn windows_runner_launch_args(
     Ok(args)
 }
 
-/// Server saved by `lingxia auth login lingxia` for `env`.
+/// Server saved by `lingxia account login lingxia` for `env`.
 fn runner_lingxia_server(env: crate::config::AppEnv) -> Option<String> {
     crate::cli_config::CliConfig::load()
         .ok()

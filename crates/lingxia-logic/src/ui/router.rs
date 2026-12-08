@@ -528,7 +528,7 @@ fn push(
         .as_ref()
         .map(|turn| (turn.joins.clone(), turn.ticket.id(), turn.started.clone()));
 
-    let (handle, page_port) = message_port::pair(ctx)?;
+    let (handle, page_port) = message_port::pair(ctx, "lx.nav.open({ page })")?;
     let pushed: Rc<RefCell<Option<PageSvc>>> = Rc::default();
     let gate = Rc::new(OpenGate::new());
     let (result_tx, result_rx) = oneshot::channel::<JSResult<JSObject>>();
@@ -929,6 +929,17 @@ fn nav_surface(ctx: JSContext, key: String) -> JSResult<JSValue> {
     crate::surface::get_surface(ctx, trimmed)
 }
 
+/// Whether `name` names one of this lxapp's pages; anything but a string is not one.
+fn is_page(ctx: JSContext, name: JSValue) -> JSResult<bool> {
+    if !name.is_string() {
+        return Ok(false);
+    }
+    let name = name.to_rust::<String>()?;
+    Ok(LxApp::from_ctx(&ctx)?
+        .find_page_path_by_name(&name)
+        .is_some())
+}
+
 /// `go(target, { reuse: true })`: back to the topmost open instance of the page, or open it as
 /// a plain `go` would (pushed, or replacing the current page with `replace`).
 async fn go_reuse(
@@ -1031,6 +1042,7 @@ fn current_get(ctx: JSContext) -> JSResult<JSValue> {
 
 /// Follow `lx.nav.current`, starting with the current value: once per navigation.
 fn current_watch(ctx: JSContext, callback: JSFunc, options: Optional<JSValue>) -> JSResult<JSFunc> {
+    let callback = crate::callback::reported(&ctx, "lx.nav.current.watch", callback)?;
     let scope = ctx.clone();
     lxapp::lx::subscribe(&scope, options.0, move || {
         let last_revision = Rc::new(std::cell::Cell::new(0u64));
@@ -1077,6 +1089,7 @@ fn nav_namespace(ctx: &JSContext) -> JSResult<JSObject> {
     namespace.set("go", JSFunc::new(ctx, go)?.name("go")?)?;
     namespace.set("open", JSFunc::new(ctx, open)?.name("open")?)?;
     namespace.set("surface", JSFunc::new(ctx, nav_surface)?.name("surface")?)?;
+    namespace.set("isPage", JSFunc::new(ctx, is_page)?.name("isPage")?)?;
     namespace.set("back", JSFunc::new(ctx, back)?.name("back")?)?;
     namespace.set("reset", JSFunc::new(ctx, reset)?.name("reset")?)?;
     let current = JSObject::new(ctx);
@@ -1166,7 +1179,7 @@ fn plugin_push(
         .as_ref()
         .map(|turn| (turn.joins.clone(), turn.ticket.id(), turn.started.clone()));
 
-    let (handle, page_port) = message_port::pair(ctx)?;
+    let (handle, page_port) = message_port::pair(ctx, "lx.plugin.nav.open({ page })")?;
     let pushed: Rc<RefCell<Option<PageSvc>>> = Rc::default();
     let gate = Rc::new(OpenGate::new());
     let (result_tx, result_rx) = oneshot::channel::<JSResult<JSObject>>();
@@ -1437,6 +1450,8 @@ pub(crate) fn plugin_nav_namespace(
     let current_watch = JSFunc::new(
         ctx,
         move |ctx: JSContext, callback: JSFunc, options: Optional<JSValue>| -> JSResult<JSFunc> {
+            let callback =
+                crate::callback::reported(&ctx, "lx.plugin.nav.current.watch", callback)?;
             let pid = watch_plugin_id.clone();
             let event_name = format!("{}::{pid}", lxapp::NAV_CURRENT_CHANGE_EVENT);
             let sub_ctx = ctx.clone();

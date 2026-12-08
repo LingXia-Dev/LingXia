@@ -120,6 +120,11 @@ pub(crate) fn plan(dir: &Path, record: &Path, changed: &BTreeSet<PathBuf>) -> Op
     (!pages.is_empty()).then(|| pages.into_iter().collect())
 }
 
+/// Whether the session's last build of `dir` compiled a GPU page from `path`.
+pub(super) fn feeds_gpu(dir: &Path, record: &Path, path: &Path) -> bool {
+    inputs(dir, record).is_some_and(|inputs| inputs.contains_key(&canonical(path)))
+}
+
 /// `path` with symlinks resolved; a vanished file resolves through its directory.
 pub(super) fn canonical(path: &Path) -> PathBuf {
     path.canonicalize()

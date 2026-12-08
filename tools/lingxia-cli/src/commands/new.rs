@@ -63,6 +63,8 @@ pub fn execute(
     languages: Vec<String>,
     main: Option<String>,
     control: Option<String>,
+    framework: Option<String>,
+    no_app_service: bool,
     icon: Option<String>,
     template: Option<String>,
     template_args: Vec<String>,
@@ -101,6 +103,12 @@ pub fn execute(
 
     if !matches!(project_type, ProjectType::LxApp) && template.is_some() {
         bail!("--template is only supported for standalone lxapp projects");
+    }
+    if template.is_some() && framework.is_some() {
+        bail!("--framework does not apply to --template: the template sets the framework");
+    }
+    if !matches!(project_type, ProjectType::NativeApp) && no_app_service {
+        bail!("--no-app-service is only supported for native-app projects");
     }
     if matches!(project_type, ProjectType::LxApp | ProjectType::LxPlugin)
         && (main.is_some() || control.is_some())
@@ -144,7 +152,7 @@ pub fn execute(
         let framework = if let Some(provider) = provider.as_ref() {
             provider.manifest.framework.clone()
         } else {
-            gather_lxapp_framework(yes)?
+            gather_lxapp_framework(framework, yes)?
         };
         let target_dir = target.dir.clone();
         if let Some(provider) = provider.as_ref() {
@@ -197,7 +205,7 @@ pub fn execute(
         let product_name = name.clone();
         let default_plugin_id = self::types::default_lxplugin_id(&name);
         let plugin_id = gather_lxapp_id(&default_plugin_id, yes)?;
-        let framework = gather_lxapp_framework(yes)?;
+        let framework = gather_lxapp_framework(framework, yes)?;
         let target_dir = target.dir.clone();
         let staging_root = tempfile::Builder::new()
             .prefix(".lingxia-new-")
@@ -247,15 +255,23 @@ pub fn execute(
     let control = gather_control_mode(control, main, yes)?;
     let theme = ColorfulTheme::default();
 
+    if control != ControlMode::LxApp && (framework.is_some() || no_app_service) {
+        bail!(
+            "--framework and --no-app-service need an lxapp control; this host has native control"
+        );
+    }
     let lxapp_options = if control == ControlMode::LxApp {
-        Some((gather_lxapp_dir_name(yes)?, gather_lxapp_framework(yes)?))
+        Some((
+            gather_lxapp_dir_name(yes)?,
+            gather_lxapp_framework(framework, yes)?,
+        ))
     } else {
         None
     };
-    let app_service = if control == ControlMode::LxApp {
-        gather_native_app_service_mode(yes)?
-    } else {
+    let app_service = if control != ControlMode::LxApp || no_app_service {
         AppServiceMode::Disabled
+    } else {
+        gather_native_app_service_mode(yes)?
     };
 
     println!();

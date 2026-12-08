@@ -186,7 +186,7 @@ public class RunnerApp {
     }
 
     /// Posted after the simulated appearance changes, whatever the entry point
-    /// (toolbar toggle, selector menu, `lxdev runner set`).
+    /// (toolbar toggle, selector menu, `lxdev simulate set`).
     public static let appearanceDidChange = Notification.Name("LingXiaRunnerAppearanceDidChange")
 
     /// Pin or release the simulated appearance of the device screen.

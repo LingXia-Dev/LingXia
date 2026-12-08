@@ -251,7 +251,7 @@ public class SimulatorToolbar: NSView {
         systemAppearanceObservation = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
             Task { @MainActor [weak self] in self?.refreshAppearanceButton() }
         }
-        // The CLI (`lxdev runner set`) and the selector menu change the same
+        // The CLI (`lxdev simulate set`) and the selector menu change the same
         // state; keep the toolbar icon honest whatever the entry point.
         appearanceObserver = NotificationCenter.default.addObserver(
             forName: RunnerApp.appearanceDidChange,
@@ -276,7 +276,7 @@ public class SimulatorToolbar: NSView {
     private func refreshAppearanceButton() {
         // Two icons only: the button shows what the screen currently renders
         // and one click flips it. "Follow system" stays in the selector menu
-        // (and `lxdev runner set --appearance auto`).
+        // (and `lxdev simulate set --appearance auto`).
         let dark = effectiveDark()
         // Shared design icons (single source for macOS + Windows), like rotate —
         // never macOS-only SF Symbols.

@@ -664,6 +664,19 @@ fn run_watch(
                         );
                         continue;
                     }
+                    if let Some(root) = root
+                        && reload_web_pages(
+                            &state,
+                            &app_id,
+                            &root.path,
+                            &paths,
+                            options.release,
+                            waited,
+                        )
+                    {
+                        type_checks.schedule(&app_id, &root.path);
+                        continue;
+                    }
                     // Any dev session swaps, `--release` included: the host's dev features decide.
                     if let Some(root) = root
                         && hot_swap(&state, &app_id, &root.path, &paths, &mut compilers, waited)
@@ -906,6 +919,70 @@ fn hot_swap(
                 path.cyan()
             ),
             // No runtime, or a test run holds the app: the full reload path handles both.
+            RestartOutcome::NotConnected | RestartOutcome::Deferred => return false,
+        }
+    }
+    true
+}
+
+/// Rebuild the WebView pages an edit touched and load just their documents again in the
+/// running app; false when the edit needs a full rebuild, or the reload did not land and one
+/// should follow.
+fn reload_web_pages(
+    state: &DevServerState,
+    app_id: &str,
+    dir: &Path,
+    changed: &BTreeSet<PathBuf>,
+    release: bool,
+    waited: Duration,
+) -> bool {
+    let Some(pages) = super::webview_swap::plan(dir, &state.build_dir(app_id), changed) else {
+        return false;
+    };
+    let started = std::time::Instant::now();
+    match state.rebuild_webview_pages(app_id, dir, release, &pages) {
+        Ok(true) => {}
+        Ok(false) => return false,
+        Err(err) => {
+            // The open page keeps running; the next save tries again.
+            eprintln!("  {} {app_id}: {err:#}", "✗".red());
+            return true;
+        }
+    }
+    let built = started.elapsed();
+    let paths: Vec<String> = pages
+        .iter()
+        .map(|page| super::gpu_swap::page_path(page))
+        .collect();
+    let outcomes = match state.reload_web_pages(app_id, &paths) {
+        Ok(outcomes) => outcomes,
+        Err(err) => {
+            eprintln!("  {} {app_id}: {err:#}; reloading instead", "✗".red());
+            return false;
+        }
+    };
+    for (path, outcome) in paths.iter().zip(outcomes) {
+        match outcome {
+            RestartOutcome::Restarted => println!(
+                "  {} reloaded {} in {} ms (edit settled {} ms, build {} ms, runtime {} ms)",
+                "✓".green(),
+                path.cyan(),
+                (waited + started.elapsed()).as_millis(),
+                waited.as_millis(),
+                built.as_millis(),
+                (started.elapsed() - built).as_millis()
+            ),
+            RestartOutcome::NotOpen => println!(
+                "  {} rebuilt {}; it is not open, so its next open loads it",
+                "•".cyan(),
+                path.cyan()
+            ),
+            // An older host, a page that would not load, no runtime or a test run holding the
+            // app: the full reload path handles each.
+            RestartOutcome::Failed(message) => {
+                eprintln!("  {} {path}: {message}; reloading instead", "✗".red());
+                return false;
+            }
             RestartOutcome::NotConnected | RestartOutcome::Deferred => return false,
         }
     }

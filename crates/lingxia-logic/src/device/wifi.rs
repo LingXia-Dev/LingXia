@@ -379,6 +379,7 @@ fn on_wifi_connected(
     let scope = ctx.clone();
     lxapp::lx::subscribe(&scope, options.0, move || {
         info!("wifi.onConnected called");
+        let callback = crate::callback::reported(&ctx, "lx.network.wifi.onConnected", callback)?;
         let token = register_app_handler(&ctx, WIFI_CONNECTED_EVENT, callback)?;
         if let Err(err) = ensure_wifi_connected_callback(&ctx) {
             let _ = unregister_app_handler_token(&ctx, WIFI_CONNECTED_EVENT, token);

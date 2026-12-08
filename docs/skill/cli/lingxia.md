@@ -18,10 +18,12 @@ lingxia new my-terminal -t native-app --main terminal --control native -y
 ```
 
 - `lingxia new .` needs an empty directory or a fresh repository.
-- An lxapp's pages are a GPU View unless you pick React or HTML at the prompt;
-  `-y` takes the GPU View. A GPU lxapp depends on Liuli (`@liulidesign/core`),
+- An lxapp's pages are a GPU View unless you pick React or HTML at the prompt
+  or with `--framework react|html`; `-y` takes the GPU View.
+  A GPU lxapp depends on Liuli (`@liulidesign/core`),
   has a `theme.json` and declares `en` with its `i18n/en.json`; the starter page
   is built from Liuli parts and worded from that catalogue.
+- `--no-app-service` scaffolds a host whose lxapp has no JS Logic.
 - `--main terminal|browser` is macOS/Windows only and defaults to native
   control; native control with an lxapp main is rejected.
 - `--template <name> -- <args>` scaffolds from an installed template provider,
@@ -67,15 +69,13 @@ web page in a hidden Runner.
 
 - **Takeover.** Re-running for the same platform stops that project's session
   and starts fresh. Different platforms run side by side.
-- **Background.** `--background` returns once the session it started is
-  ready. On failure, or no readiness within 30 minutes, it stops what it
-  started, prints the log tail and exits non-zero. On macOS the app opens
-  behind the front app; only a launch activates it.
+- **Background.** `--background` returns once the session is ready, reusing a ready one started
+  with the same target and flags (`--fresh` starts another); on failure it prints the log tail and exits non-zero.
 - **Names.** `--name NAME` gives a stable alias for `lxdev --session` and
-  `lingxia dev stop`; `lxdev sessions` lists live ones.
+  `lingxia dev stop`; `lxdev status` lists live ones.
 - **Mocks.** `--mock all|none`: [Mocks](../lxapp/mock.md).
 - **Env.** `--env dev|prod` (default `dev`) selects the Runner cloud server
-  saved by `lingxia auth login lingxia --server` and reaches the template's
+  saved by `lingxia account login lingxia --server` and reaches the template's
   companion: a Worker template runs its local Worker only in `dev`; with
   `--env prod` Functions call the deployed `prod` Worker. `--mock all` needs
   `--env dev`.
@@ -95,7 +95,7 @@ web page in a hidden Runner.
   the desktop; use `--background`.
 
 Saving, `lingxia dev listen`: [Auto-reload](./dev-reload.md). The Runner's
-device, appearance and language: [`lxdev device`](./lxdev.md#lxdev-device).
+device, appearance and language: [`lxdev simulate`](./lxdev.md#lxdev-simulate).
 
 ## `lingxia build`
 
@@ -116,6 +116,12 @@ version `lingxia new` put in `package.json`, and with another stops, printing
 the `npm i -D typescript@…` to run. It also counts each catalogue's
 untranslated keys, and in a host project flags an iOS app without
 `LingxiaAppDelegate` when `appLinks` is set.
+
+## `lingxia gen`
+
+`lingxia gen types` writes what a build derives into `.lingxia/` (page types,
+native clients) without building: for a fresh checkout or CI type-checking.
+A scaffold's `prepare` script runs it on `npm install`.
 
 ## `lingxia theme`
 

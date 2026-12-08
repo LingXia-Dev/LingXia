@@ -628,7 +628,11 @@ fn install_members(ctx: &JSContext, player: &JSObject, core: &Rc<PlayerCore>) ->
         JSValue,
     >|
           -> JSResult<JSFunc> {
-        let callback = parse_listener(listener)?;
+        let callback = crate::callback::reported(
+            &ctx,
+            "lx.audio.createPlayer().state.watch",
+            parse_listener(listener)?,
+        )?;
         let scope = ctx.clone();
         let c = c.clone();
         lxapp::lx::subscribe(&scope, options.0, move || {
@@ -836,10 +840,18 @@ fn install_members(ctx: &JSContext, player: &JSObject, core: &Rc<PlayerCore>) ->
         }
     });
 
-    for (name, event) in [
-        ("onItemChange", "item"),
-        ("onError", "error"),
-        ("onInterruption", "interruption"),
+    for (name, event, api) in [
+        (
+            "onItemChange",
+            "item",
+            "lx.audio.createPlayer().onItemChange",
+        ),
+        ("onError", "error", "lx.audio.createPlayer().onError"),
+        (
+            "onInterruption",
+            "interruption",
+            "lx.audio.createPlayer().onInterruption",
+        ),
     ] {
         let c = core.clone();
         method!(ctx, player, name, move |ctx: JSContext,
@@ -850,6 +862,7 @@ fn install_members(ctx: &JSContext, player: &JSObject, core: &Rc<PlayerCore>) ->
             let scope = ctx.clone();
             let c = c.clone();
             lxapp::lx::subscribe(&scope, options.0, move || {
+                let callback = crate::callback::reported(&ctx, api, callback)?;
                 let (_, off) = c.add_listener(&ctx, event, callback)?;
                 Ok(off)
             })

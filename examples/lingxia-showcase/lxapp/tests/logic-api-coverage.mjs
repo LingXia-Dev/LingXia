@@ -22,6 +22,7 @@ export default {
     { "api": "lx.ui.confirm", "mode": "automated", "owner": "UI-FEEDBACK-001", "targets": ["windows", "macos", "android"] },
     { "api": "lx.ui.alert", "mode": "automated", "owner": "UI-FEEDBACK-001", "targets": ["windows", "macos", "android"] },
     { "api": "lx.nav.go", "mode": "automated", "owner": "COMPONENTS-001" },
+    { "api": "lx.nav.isPage", "mode": "automated", "owner": "NAV-ISPAGE-001" },
     { "api": "lx.ui.actionSheet", "mode": "automated", "owner": "UI-FEEDBACK-001", "targets": ["windows", "macos", "android"] },
     { "api": "lx.openExternal", "mode": "automated", "owner": "AUTO-SYSTEM-ANSWER-001" },
     { "api": "lx.host.exit", "mode": "destructive", "owner": "PEND-DESTRUCTIVE-001" },

@@ -138,6 +138,9 @@ struct JSSurface {
     /// post-close `show()`/`hide()` are caught early instead of bouncing off
     /// the platform layer with an opaque error.
     alive: Cell<bool>,
+    /// The call the developer got this handle from; a failing listener is reported under
+    /// it, as `lx.nav.open({ page }).onClose`.
+    api: Cell<&'static str>,
 }
 
 #[js_class]
@@ -177,6 +180,8 @@ impl JSSurface {
         options: Optional<JSValue>,
     ) -> JSResult<JSFunc> {
         lxapp::lx::subscribe(&ctx, options.0, || {
+            let api = format!("{}.onMessage", self.api.get());
+            let handler = crate::callback::reported(&ctx, &api, handler)?;
             crate::message_port::add_message_listener(&self.port(&ctx)?, handler)
         })
     }
@@ -502,6 +507,8 @@ const PAGE_API: &str = "lx.nav.open({ page })";
 const URL_API: &str = "lx.nav.go({ url })";
 const APP_API: &str = "lx.nav.go({ app })";
 const DECLARED_API: &str = "lx.host.workspace.openDeclared";
+/// How a floated page reaches its own surface.
+const PAGE_SIDE_API: &str = "page.surface";
 
 /// `lx.host.workspace.get(query)`: a live surface by key, lxapp id or declaration.
 fn surface_get(ctx: JSContext, query: JSValue) -> JSResult<JSValue> {
@@ -628,7 +635,7 @@ fn prepared_page_handle(
     key: Option<String>,
 ) -> JSResult<JSObject> {
     let lxapp = LxApp::from_ctx(ctx)?;
-    let (opener_port, page_port) = crate::message_port::pair(ctx)?;
+    let (opener_port, page_port) = crate::message_port::pair(ctx, PAGE_API)?;
     let surface = Class::lookup::<JSSurface>(ctx)?.instance(JSSurface {
         id: RefCell::default(),
         message_port: Held::unowned(ctx, opener_port),
@@ -636,6 +643,7 @@ fn prepared_page_handle(
         peer: RefCell::new(None),
         visible: Cell::new(false),
         alive: Cell::new(true),
+        api: Cell::new(PAGE_API),
     });
     surface.set("alive", true)?;
     surface.set("visible", false)?;
@@ -1232,6 +1240,9 @@ fn browser_tab_handle(
         {
             return owned_browser_tab_handle(ctx, tab_id, realized, key);
         }
+        if let Ok(inner) = handle.borrow::<JSSurface>() {
+            inner.api.set(URL_API);
+        }
         // A docked aside owns its surface, so `activate` is "bring it
         // forward" — the owned `scope: 'tab'` branch promises the method.
         handle.set(
@@ -1373,6 +1384,8 @@ fn owned_browser_tab_handle(
             ctx,
             move |ctx: JSContext, handler: JSFunc, options: Optional<JSValue>| {
                 lxapp::lx::subscribe(&ctx, options.0, || {
+                    let api = format!("{URL_API}.onClose");
+                    let handler = crate::callback::reported(&ctx, &api, handler)?;
                     close_handlers_for_on_close
                         .borrow_mut()
                         .push(handler.clone());
@@ -1991,7 +2004,7 @@ fn lxapp_surface_handle(
         Some(stale) => emit_lxapp_handle_close(&stale, "app_closed")?,
         None => {}
     }
-    let (message_port, _) = crate::message_port::pair(ctx)?;
+    let (message_port, _) = crate::message_port::pair(ctx, APP_API)?;
     let handle = Class::lookup::<JSSurface>(ctx)?.instance(JSSurface {
         id: RefCell::new(app_id.clone()),
         message_port: Held::unowned(ctx, message_port),
@@ -1999,6 +2012,7 @@ fn lxapp_surface_handle(
         peer: RefCell::new(None),
         visible: Cell::new(visible),
         alive: Cell::new(true),
+        api: Cell::new(APP_API),
     });
     let realized_id = app_id.clone();
     let last_region = Rc::new(Cell::new(
@@ -2237,7 +2251,7 @@ fn managed_surface_handle(
         refresh_realized(&cached);
         return Ok(cached);
     }
-    let (message_port, _) = crate::message_port::pair(ctx)?;
+    let (message_port, _) = crate::message_port::pair(ctx, DECLARED_API)?;
     let handle = Class::lookup::<JSSurface>(ctx)?.instance(JSSurface {
         id: RefCell::new(id.clone()),
         message_port: Held::unowned(ctx, message_port),
@@ -2245,6 +2259,7 @@ fn managed_surface_handle(
         peer: RefCell::new(None),
         visible: Cell::new(visible),
         alive: Cell::new(true),
+        api: Cell::new(DECLARED_API),
     });
     let realized_lxapp = lxapp.clone();
     let realized_id = id.clone();
@@ -2764,7 +2779,7 @@ async fn open_surface(
             (surface, page_port)
         }
         None => {
-            let (opener_port, page_port) = crate::message_port::pair(&ctx)?;
+            let (opener_port, page_port) = crate::message_port::pair(&ctx, PAGE_API)?;
             let surface = Class::lookup::<JSSurface>(&ctx)?.instance(JSSurface {
                 id: RefCell::new(surface_id.clone()),
                 message_port: Held::unowned(&ctx, opener_port),
@@ -2772,6 +2787,7 @@ async fn open_surface(
                 peer: RefCell::new(None),
                 visible: Cell::new(true),
                 alive: Cell::new(true),
+                api: Cell::new(PAGE_API),
             });
             surface.set("alive", true)?;
             attach_surface_listeners(&ctx, &surface)?;
@@ -2790,6 +2806,7 @@ async fn open_surface(
             peer: RefCell::new(None),
             visible: Cell::new(true),
             alive: Cell::new(true),
+            api: Cell::new(PAGE_SIDE_API),
         });
         page_surface.set("visible", true)?;
         page_surface.set("alive", true)?;
@@ -2933,7 +2950,11 @@ fn attach_surface_listeners(ctx: &JSContext, surface: &JSObject) -> JSResult<()>
             move |ctx: JSContext, handler: JSFunc, options: Optional<JSValue>| {
                 lxapp::lx::subscribe(&ctx, options.0, || {
                     let surface = target.get(&ctx)?.ok_or_else(closed_surface_error)?;
-                    let port = surface.borrow::<JSSurface>()?.port(&ctx)?;
+                    let (port, api) = {
+                        let inner = surface.borrow::<JSSurface>()?;
+                        (inner.port(&ctx)?, format!("{}.onMessage", inner.api.get()))
+                    };
+                    let handler = crate::callback::reported(&ctx, &api, handler)?;
                     crate::message_port::add_message_listener(&port, handler)
                 })
             },
@@ -2970,6 +2991,13 @@ fn add_event_listener_for(
     handler: JSFunc,
 ) -> JSResult<JSFunc> {
     let ctx = surface.context();
+    let method = match event_name {
+        "show" => "onShow",
+        "hide" => "onHide",
+        _ => "onClose",
+    };
+    let api = format!("{}.{method}", surface.borrow::<JSSurface>()?.api.get());
+    let handler = crate::callback::reported(&ctx, &api, handler)?;
     let off_target = Held::unowned(&ctx, surface.clone());
     let off_handler = Held::unowned(&ctx, handler.clone());
     <JSSurface as EmitterExt>::add_event_listener(
@@ -3800,7 +3828,7 @@ mod tests {
         ctx: &JSContext,
         drops: &std::rc::Rc<std::cell::Cell<usize>>,
     ) -> JSObject {
-        let (port, other) = crate::message_port::pair(ctx).unwrap();
+        let (port, other) = crate::message_port::pair(ctx, "test").unwrap();
         let message = crate::gc_probe::tracked(ctx, drops);
         crate::message_port::emit_message(&other, message.into_js_value()).unwrap();
         let surface = Class::lookup::<JSSurface>(ctx)
@@ -3812,6 +3840,7 @@ mod tests {
                 peer: RefCell::new(None),
                 visible: Cell::new(true),
                 alive: Cell::new(true),
+                api: Cell::new(super::PAGE_API),
             });
         attach_surface_listeners(ctx, &surface).unwrap();
         attach_pending_controls(ctx, &surface, Rc::new(OpenGate::new())).unwrap();

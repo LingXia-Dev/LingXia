@@ -34,8 +34,13 @@ pub(crate) use webview_use::webview_use;
 
 /// What `.lingxia/` holds for editors and `tsc` before any build: page types and native clients.
 pub(crate) fn generate_types(project: &Project) -> Result<()> {
-    page_types::generate(project)?;
+    generate_page_types(project)?;
     native_client::generate(project)
+}
+
+/// [`generate_types`] without the native clients.
+pub(crate) fn generate_page_types(project: &Project) -> Result<()> {
+    page_types::generate(project)
 }
 
 pub(crate) fn check_plugin_api_compat(
@@ -146,16 +151,38 @@ pub(crate) fn regenerate_native_clients(dir: &Path) -> Result<bool> {
 
 /// Where a session's build of an lxapp records its GPU pages' inputs: beside that build.
 pub(crate) fn session_inputs_record(build_dir: &Path) -> std::path::PathBuf {
+    session_record(build_dir, "gpu")
+}
+
+/// Where a session's build of an lxapp records the inputs of `kind` (`gpu`, `webview`,
+/// `logic`): beside that build.
+pub(crate) fn session_record(build_dir: &Path, kind: &str) -> std::path::PathBuf {
     let name = build_dir
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    build_dir.with_file_name(format!("{name}.gpu-inputs.json"))
+    build_dir.with_file_name(format!("{name}.{kind}-inputs.json"))
+}
+
+/// The `kind` record beside a session build's GPU inputs record.
+pub(crate) fn record_beside(gpu_record: &Path, kind: &str) -> std::path::PathBuf {
+    let name = gpu_record
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let build = name.strip_suffix(".gpu-inputs.json").unwrap_or(&name);
+    gpu_record.with_file_name(format!("{build}.{kind}-inputs.json"))
 }
 
 /// The compiled i18n a dev build of the lxapp at `dir` last published, for a page recompile.
 pub(crate) fn dev_messages(dir: &Path) -> Option<std::path::PathBuf> {
     i18n::compiled_messages(dir, true)
+}
+
+/// Dev sessions: rebuild only the View of these WebView pages into the session build `output`;
+/// see [`view::rebuild_pages`].
+pub(crate) fn rebuild_webview_pages(dir: &Path, output: &Path, pages: &[String]) -> Result<()> {
+    view::rebuild_pages(dir, output, pages)
 }
 
 pub fn run_in_dir_for_dev(args: &[String], cwd: &Path, output: Option<&Path>) -> Result<()> {

@@ -13,7 +13,7 @@ import java.util.Set;
 
 /**
  * Walks the page on screen with TalkBack running: each node takes accessibility focus and TalkBack's
- * speech caption is saved. Navigate first (`lxdev lxapp nav`); `GPU_TAG` names the output and
+ * speech caption is saved. Navigate first (`lxdev app nav`); `GPU_TAG` names the output and
  * `GPU_GROUP` opens a view-lab group. Output: /data/local/tmp/walk-<tag>.txt and walk-<tag>-say-N.png.
  */
 public final class GpuTalkBackWalkProbe {

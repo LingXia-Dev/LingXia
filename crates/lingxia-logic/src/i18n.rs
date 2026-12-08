@@ -22,14 +22,18 @@ use std::collections::BTreeMap;
 #[inline]
 pub fn t(key: I18nKey) -> String {
     // The host has narrowed it to a product language; one the SDK lacks reads in English.
-    let language = lxapp::display_language();
+    t_in(key, &lxapp::display_language())
+}
+
+/// [`t`] in `language`: the host project's override first, then LingXia's words.
+pub fn t_in(key: I18nKey, language: &str) -> String {
     if let Some(text) = lingxia_host_config::app_config()
-        .and_then(|config| config.sdk_text.get(&language))
+        .and_then(|config| config.sdk_text.get(language))
         .and_then(|words| words.get(key.name()))
     {
         return text.clone();
     }
-    key.get(&language).to_string()
+    key.get(language).to_string()
 }
 
 /// A numeric code's English text, the message when the caller gave none.

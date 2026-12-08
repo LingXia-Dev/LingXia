@@ -122,7 +122,7 @@ test('switches display language from the home control', {
       'tab bar labels after zh-CN',
     );
     // Logic's own words, for native dialogs nothing re-renders, follow too.
-    expect(await app.logic.eval(({ lx }) => lx.app.t('app.update.later'))).toBe('稍后');
+    expect(await app.logic.eval(({ lx }) => lx.app.t('app.moreFeedback'))).toBe('反馈');
 
     await waitForElementEnabled(home.view, '[data-testid="home-language-en-US"]');
     await home.view.testId('home-language-en-US').click();

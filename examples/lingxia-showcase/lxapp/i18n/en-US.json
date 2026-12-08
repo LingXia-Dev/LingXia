@@ -323,22 +323,6 @@
     "defaultMessage": "Terminal Settings",
     "description": "A sidebar action."
   },
-  "app.update.apply": {
-    "defaultMessage": "Apply",
-    "description": "The update prompt's button that applies the update."
-  },
-  "app.update.body": {
-    "defaultMessage": "A new version is ready. Apply now?",
-    "description": "The update prompt's message."
-  },
-  "app.update.later": {
-    "defaultMessage": "Later",
-    "description": "The update prompt's button that waits."
-  },
-  "app.update.title": {
-    "defaultMessage": "Update Available",
-    "description": "The update prompt's title."
-  },
   "audio.beep": {
     "defaultMessage": "Beep",
     "description": "Center-panned sound effect button."
@@ -4304,7 +4288,7 @@
     "description": "Text on the perf-lab page."
   },
   "perfLab.dragTheBoxAcross": {
-    "defaultMessage": "Drag the box across. With the HUD on (lxdev lxapp page hud on), red dots trail the finger and green dots the frames that showed it.",
+    "defaultMessage": "Drag the box across. With the HUD on (lxdev page hud on), red dots trail the finger and green dots the frames that showed it.",
     "description": "Text on the perf-lab page."
   },
   "perfLab.knob.boxPx": {
@@ -5494,6 +5478,34 @@
   "ui.moduleScope": {
     "defaultMessage": "module scope",
     "description": "Text on the ui page."
+  },
+  "ui.navTitle.navigation": {
+    "defaultMessage": "Navigation Demo",
+    "description": "Navigation bar title of the ui page's navigation demo."
+  },
+  "ui.navTitle.toast": {
+    "defaultMessage": "Toast Demo",
+    "description": "Navigation bar title of the ui page's toast demo."
+  },
+  "ui.navTitle.actionsheet": {
+    "defaultMessage": "Action Sheet Demo",
+    "description": "Navigation bar title of the ui page's actionsheet demo."
+  },
+  "ui.navTitle.modal": {
+    "defaultMessage": "Modal Demo",
+    "description": "Navigation bar title of the ui page's modal demo."
+  },
+  "ui.navTitle.navbar": {
+    "defaultMessage": "Navigation Bar Demo",
+    "description": "Navigation bar title of the ui page's navbar demo."
+  },
+  "ui.navTitle.tabbar": {
+    "defaultMessage": "Tab Bar Demo",
+    "description": "Navigation bar title of the ui page's tabbar demo."
+  },
+  "ui.navTitle.appearance": {
+    "defaultMessage": "Appearance Demo",
+    "description": "Navigation bar title of the ui page's appearance demo."
   },
   "ui.navigationbarApis": {
     "defaultMessage": "NavigationBar APIs",

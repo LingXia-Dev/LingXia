@@ -177,9 +177,12 @@ fn replace_more_actions(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
 
     let mut registered = 0usize;
     for (index, action) in parsed.iter().enumerate() {
-        if let Err(error) =
-            register_app_handler(&ctx, &event_name(generation, index), action.handler.clone())
-        {
+        let registration =
+            crate::callback::reported(&ctx, "MoreAction.onSelect", action.handler.clone())
+                .and_then(|handler| {
+                    register_app_handler(&ctx, &event_name(generation, index), handler)
+                });
+        if let Err(error) = registration {
             for rollback in 0..registered {
                 unregister_app_handler(&ctx, &event_name(generation, rollback), None);
             }

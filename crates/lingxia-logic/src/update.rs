@@ -1,4 +1,5 @@
-use crate::i18n::js_error;
+use crate::I18nKey;
+use crate::i18n::{js_error, t_in};
 use lxapp::{Channel, LxApp, register_app_handler, try_get, warn};
 use rong::{
     Class, HostError, JSContext, JSContextService, JSFunc, JSObject, JSResult, JSValue,
@@ -28,6 +29,48 @@ struct UpdateManagerState {
     pending_ready: Option<JSObject>,
     pending_failed: Option<JSObject>,
     handlers_registered: bool,
+    /// The framework's own prompt is waiting or on screen.
+    default_prompt: bool,
+    /// Ends the framework's prompt when an `onReady` listener registers: that listener asks.
+    prompt_yield: Option<tokio::sync::oneshot::Sender<()>>,
+    /// The version whose prompt the user answered; a periodic recheck does not ask again.
+    prompted_version: Option<String>,
+}
+
+impl UpdateManagerState {
+    /// The framework asks the user itself only while no `onReady` listener does: one prompt at
+    /// a time, once per answered version. Returns what ends the prompt when a listener comes.
+    fn begin_default_prompt(
+        &mut self,
+        version: &str,
+    ) -> Option<tokio::sync::oneshot::Receiver<()>> {
+        if !self.on_ready.is_empty()
+            || self.default_prompt
+            || self.prompted_version.as_deref() == Some(version)
+        {
+            return None;
+        }
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        self.default_prompt = true;
+        self.prompt_yield = Some(tx);
+        Some(rx)
+    }
+
+    /// An `onReady` listener registered: the framework's prompt, waiting or on screen, yields.
+    fn yield_default_prompt(&mut self) {
+        if let Some(prompt) = self.prompt_yield.take() {
+            let _ = prompt.send(());
+        }
+    }
+
+    /// The prompt settled; `answered` when the user chose, which ends asking about `version`.
+    fn end_default_prompt(&mut self, version: &str, answered: bool) {
+        self.default_prompt = false;
+        self.prompt_yield = None;
+        if answered {
+            self.prompted_version = Some(version.to_string());
+        }
+    }
 }
 
 #[derive(Default)]
@@ -113,10 +156,14 @@ fn ensure_update_handlers(ctx: &JSContext) -> JSResult<()> {
         return Ok(());
     }
 
-    let ready_handler = JSFunc::new(ctx, |ctx: JSContext, _payload: JSObject| -> JSResult<()> {
-        with_update_state(&ctx, |state| state.pending_ready = Some(_payload.clone()));
+    let ready_handler = JSFunc::new(ctx, |ctx: JSContext, payload: JSObject| -> JSResult<()> {
+        with_update_state(&ctx, |state| state.pending_ready = Some(payload.clone()));
         let (ready_cb, _) = callbacks_from_state(&ctx);
-        deliver_update_listeners(&ready_cb, &_payload);
+        if ready_cb.is_empty() {
+            let version = payload.get::<_, String>("version").unwrap_or_default();
+            offer_default_prompt(&ctx, &version);
+        }
+        deliver_update_listeners(&ready_cb, &payload);
         Ok(())
     })?;
     register_app_handler(ctx, "UpdateReady", ready_handler)?;
@@ -132,6 +179,63 @@ fn ensure_update_handlers(ctx: &JSContext) -> JSResult<()> {
     with_update_state(ctx, |state| state.handlers_registered = true);
 
     Ok(())
+}
+
+/// Without an `onReady` listener once `App.onLaunch` settles, asks in the framework's words
+/// whether to restart into the update.
+fn offer_default_prompt(ctx: &JSContext, version: &str) {
+    let Ok(lxapp) = LxApp::from_ctx(ctx) else {
+        return;
+    };
+    if !lxapp.update_prompt_enabled() {
+        return;
+    }
+    let mut yielded = None;
+    with_update_state(ctx, |state| yielded = state.begin_default_prompt(version));
+    let Some(yielded) = yielded else {
+        return;
+    };
+    let ctx = ctx.clone();
+    let version = version.to_string();
+    ctx.clone().spawn_task(async move {
+        // `onLaunch` is where an lxapp registers its own `onReady`.
+        lxapp.wait_launch_settled().await;
+        let mut answered = false;
+        if read_update_state(&ctx, |state| state.on_ready.is_empty()) {
+            let language = lxapp.content_language(&lxapp::display_language());
+            let word = |key| t_in(key, &language);
+            // A sender dropped without a listener is no reason to close the prompt.
+            let yielded: crate::ui::OwnerEnd = Box::pin(async move {
+                if yielded.await.is_err() {
+                    std::future::pending::<()>().await;
+                }
+            });
+            let restart = crate::ui::framework_confirm(
+                ctx.clone(),
+                word(I18nKey::LxappUpdateReadyTitle),
+                word(I18nKey::LxappUpdateReadyMessage),
+                word(I18nKey::LxappUpdateRestart),
+                word(I18nKey::LxappUpdateLater),
+                yielded,
+            )
+            .await;
+            // A listener that came while it showed now asks instead; this was no answer.
+            let taken_over = read_update_state(&ctx, |state| !state.on_ready.is_empty());
+            match restart {
+                Ok(true) => {
+                    answered = true;
+                    if let Err(error) = lxapp.restart() {
+                        warn!("Restarting into the update failed: {error}");
+                    }
+                }
+                Ok(false) => answered = !taken_over,
+                Err(_) => {
+                    warn!("The update prompt could not be shown");
+                }
+            }
+        }
+        with_update_state(&ctx, |state| state.end_default_prompt(&version, answered));
+    });
 }
 
 /// Callback-based update manager for this lxapp's bundle.
@@ -203,6 +307,7 @@ impl JSUpdateManager {
                     token,
                     callback: cb.clone(),
                 });
+                state.yield_default_prompt();
             });
             if let Some(payload) = pending_ready(&ctx)
                 && cb.call::<_, ()>(None, (payload,)).is_err()
@@ -311,11 +416,11 @@ rong::js_api! {
         namespace LxAppUpdateApi = update_namespace(ctx)?;
         fn apply(ts_return = "void") = apply_update;
         fn onReady(
-            ts_params = "callback: (info: UpdateReadyInfo) => void, options?: SignalOptions",
+            ts_params = "callback: (info: UpdateReadyInfo) => unknown, options?: SignalOptions",
             ts_return = "() => void"
         ) = on_update_ready;
         fn onFailed(
-            ts_params = "callback: (info: UpdateFailedInfo) => void, options?: SignalOptions",
+            ts_params = "callback: (info: UpdateFailedInfo) => unknown, options?: SignalOptions",
             ts_return = "() => void"
         ) = on_update_failed;
     }
@@ -327,14 +432,17 @@ fn apply_update(ctx: JSContext) -> JSResult<()> {
     manager.borrow::<JSUpdateManager>()?.apply_update(ctx)
 }
 
-/// Calls `callback` when a newer bundle is downloaded and ready. Each
-/// subscription adds a listener; the last event that arrived before it is
-/// delivered at once. Returns the unsubscribe fn.
+/// Calls `callback` when a newer bundle is downloaded and ready; each subscription adds
+/// a listener and gets the last earlier event at once. Without one once `onLaunch`
+/// settles, LingXia asks the user whether to restart, once per version, unless lxapp.json
+/// sets `update.prompt: false`; a listener registered while that question waits or shows
+/// replaces it. Returns the unsubscribe fn.
 fn on_update_ready(
     ctx: JSContext,
     callback: JSFunc,
     options: Optional<JSValue>,
 ) -> JSResult<JSFunc> {
+    let callback = crate::callback::reported(&ctx, "lx.app.update.onReady", callback)?;
     let manager = get_update_manager(ctx.clone())?;
     manager
         .borrow::<JSUpdateManager>()?
@@ -347,6 +455,7 @@ fn on_update_failed(
     callback: JSFunc,
     options: Optional<JSValue>,
 ) -> JSResult<JSFunc> {
+    let callback = crate::callback::reported(&ctx, "lx.app.update.onFailed", callback)?;
     let manager = get_update_manager(ctx.clone())?;
     manager
         .borrow::<JSUpdateManager>()?
@@ -366,8 +475,74 @@ pub async fn ensure_first_install(
 
 #[cfg(test)]
 mod tests {
-    use super::{read_update_state, with_update_state};
-    use rong::{JSEngine, RongJS};
+    use super::{
+        UpdateListener, UpdateManagerState, UpdateSlotToken, read_update_state, with_update_state,
+    };
+    use rong::{JSEngine, JSFunc, RongJS};
+
+    #[test]
+    fn an_on_ready_listener_suppresses_the_framework_prompt() {
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
+        let mut state = UpdateManagerState::default();
+        state.on_ready.push(UpdateListener {
+            token: UpdateSlotToken(1),
+            callback: JSFunc::new(&ctx, || ()).unwrap(),
+        });
+        assert!(
+            state.begin_default_prompt("1.1.0").is_none(),
+            "the lxapp's own onReady asks instead"
+        );
+    }
+
+    #[test]
+    fn the_framework_asks_once_at_a_time_and_once_per_answered_version() {
+        let mut state = UpdateManagerState::default();
+        assert!(
+            state.begin_default_prompt("1.1.0").is_some(),
+            "nothing listens: the framework asks"
+        );
+        assert!(
+            state.begin_default_prompt("1.2.0").is_none(),
+            "one prompt at a time"
+        );
+        // Not shown (no page, no feedback layer): the next recheck asks again.
+        state.end_default_prompt("1.1.0", false);
+        assert!(state.begin_default_prompt("1.1.0").is_some());
+        state.end_default_prompt("1.1.0", true);
+        assert!(
+            state.begin_default_prompt("1.1.0").is_none(),
+            "an answered version is not asked again"
+        );
+        assert!(state.begin_default_prompt("1.2.0").is_some());
+    }
+
+    #[test]
+    fn a_listener_registered_while_the_prompt_waits_or_shows_ends_it() {
+        let mut state = UpdateManagerState::default();
+        let mut yielded = state.begin_default_prompt("1.1.0").unwrap();
+        assert!(yielded.try_recv().is_err(), "nothing ended it yet");
+        state.yield_default_prompt();
+        assert!(
+            yielded.try_recv().is_ok(),
+            "the listener's registration ends it"
+        );
+        // A taken-over prompt is no answer: a later version or a recheck may still ask.
+        state.end_default_prompt("1.1.0", false);
+        assert!(!state.default_prompt);
+        assert!(state.prompted_version.is_none());
+    }
+
+    #[test]
+    fn no_prompt_starts_where_no_lxapp_runs() {
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
+        super::offer_default_prompt(&ctx, "1.1.0");
+        assert!(
+            !read_update_state(&ctx, |state| state.default_prompt),
+            "a prompt that cannot start must not block the next one"
+        );
+    }
 
     #[test]
     fn update_state_does_not_cross_contexts() {

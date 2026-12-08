@@ -102,6 +102,42 @@ const lingxiaMocksGuard = {
   },
 };
 
+// Dev sessions: the source files each page entry bundles, so the watcher can rebuild one page.
+const pageInputsRecord = __PAGE_INPUTS_RECORD_JSON__;
+const lingxiaPageInputs = {
+  name: 'lingxia-page-inputs',
+  generateBundle(_, bundle) {
+    if (!pageInputsRecord) return;
+    const chunks = new Map(
+      Object.values(bundle)
+        .filter((output) => output.type === 'chunk')
+        .map((chunk) => [chunk.fileName, chunk]),
+    );
+    const record = {};
+    for (const entry of chunks.values()) {
+      if (!entry.isEntry) continue;
+      const files = new Set();
+      const seen = new Set();
+      const pending = [entry];
+      while (pending.length > 0) {
+        const chunk = pending.pop();
+        if (seen.has(chunk.fileName)) continue;
+        seen.add(chunk.fileName);
+        for (const id of Object.keys(chunk.modules)) {
+          const file = id.split('?')[0];
+          if (!file.startsWith('\0') && path.isAbsolute(file)) files.add(path.resolve(file));
+        }
+        for (const next of [...chunk.imports, ...chunk.dynamicImports]) {
+          const imported = chunks.get(next);
+          if (imported) pending.push(imported);
+        }
+      }
+      record[entry.name] = [...files].sort();
+    }
+    fs.writeFileSync(pageInputsRecord, JSON.stringify(record));
+  },
+};
+
 const alias = [
   { find: /^@\//, replacement: `${projectRoot}/` },
   { find: /^@lingxia\/native$/, replacement: path.resolve(projectRoot, '.lingxia/native.view.ts') },
@@ -123,7 +159,13 @@ export default defineConfig({
   root: buildDir,
   base: __VITE_BASE_JSON__,
   logLevel: 'warn',
-  plugins: [lingxiaWorkspaceResolver, lingxiaMocksGuard, ...frameworkPlugins, ...(viewConfig.plugins ?? [])],
+  plugins: [
+    lingxiaWorkspaceResolver,
+    lingxiaMocksGuard,
+    ...frameworkPlugins,
+    ...(viewConfig.plugins ?? []),
+    lingxiaPageInputs,
+  ],
   css,
   resolve: { alias, dedupe: ['react', 'react-dom'] },
   build: {

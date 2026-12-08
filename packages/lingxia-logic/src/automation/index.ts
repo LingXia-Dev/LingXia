@@ -875,9 +875,9 @@ export interface PageDriver {
   advanceFrames?(options: PageRef & { count: number; deltaMs: number }): Promise<void>;
   /** On a still GPU page, move its timers, clock and `closeAfter` countdowns by `ms`; resolves once the last timer's frame presented. */
   advanceTime?(options: PageRef & { ms: number }): Promise<void>;
-  /** App-window pointer input at page coordinates (`lxdev lxapp page pointer`). */
+  /** App-window pointer input at page coordinates (`lxdev host pointer`). */
   readonly pointer: PagePointer;
-  /** App-window keyboard input (`lxdev lxapp page key`). */
+  /** App-window keyboard input (`lxdev host key`). */
   readonly key: PageKey;
   /** Real pointer gestures through the host input path (`lxdev host gesture`). */
   readonly gesture: PageGesture;
@@ -1974,9 +1974,9 @@ export interface LxAppManager {
   close(options?: LxAppRef): Promise<void>;
   restart(options?: LxAppRef): Promise<void>;
   uninstall(options?: LxAppRef): Promise<void>;
-  /** Enumerate the host app's top-level windows (`lxdev lxapp windows`). */
+  /** Enumerate the host app's top-level windows (`lxdev host windows`). */
   windows(): Promise<AppWindowInfo[]>;
-  /** PNG of a host app window (`lxdev lxapp screenshot`); defaults to the
+  /** PNG of a host app window (`lxdev host screenshot`); defaults to the
    *  session's focused/main window. */
   screenshot(options?: WindowRef): Promise<Screenshot>;
 }
@@ -2044,7 +2044,7 @@ export interface DeviceSetOptions {
 }
 
 /**
- * Simulated-device control (`lxdev runner`). Only functional in a host
+ * Simulated-device control (`lxdev simulate`). Only functional in a host
  * runner that registered a device controller; otherwise every call rejects.
  */
 export interface DeviceDriver {
@@ -2527,7 +2527,7 @@ export interface PointerScrollOptions extends PointerAtOptions {
   dy?: number;
 }
 
-/** App-window pointer input at page coordinates (`lxdev lxapp page pointer`). */
+/** App-window pointer input at page coordinates (`lxdev host pointer`). */
 export interface PagePointer {
   move(options: PointerAtOptions): Promise<InputResult>;
   down(options: PointerButtonOptions): Promise<InputResult>;
@@ -2636,7 +2636,7 @@ export interface KeyPressOptions extends WindowRef {
 }
 
 /**
- * App-window keyboard input to the focused control (`lxdev lxapp page key`). On a GPU
+ * App-window keyboard input to the focused control (`lxdev host key`). On a GPU
  * page `press` reaches its focused element in-process (Shift chords only) and `type`
  * rejects: use a locator's `type` or `fill`.
  */

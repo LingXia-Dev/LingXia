@@ -1355,6 +1355,28 @@ impl DevServerState {
         run_lxapp_build(&self.project_root, &self.output, Some(&args))
     }
 
+    /// Rebuild the View of the WebView `pages` of the lxapp at `dir` into its session build
+    /// and publish the result, so the app's next bundle pull fetches just the files that
+    /// changed. False for a release build, hardened as a whole: it rebuilds whole.
+    pub(crate) fn rebuild_webview_pages(
+        &self,
+        app_id: &str,
+        dir: &Path,
+        release: bool,
+        pages: &[String],
+    ) -> Result<bool> {
+        let release = self
+            .attached_spec(app_id)
+            .map_or(release, |spec| spec.release);
+        if release {
+            return Ok(false);
+        }
+        let _build = self.lock_build();
+        crate::lxapp::rebuild_webview_pages(dir, &self.build_dir(app_id), pages)?;
+        self.refresh_manifests(app_id)?;
+        Ok(true)
+    }
+
     /// Each path bundle of the host from the `dist` its embed build wrote, copied into this
     /// session's own build and published from there.
     pub(super) fn publish_configured(
@@ -1431,7 +1453,8 @@ impl DevServerState {
         };
         let wait = HOT_SWAP_TIMEOUT + HOT_SWAP_PAGE_WAIT * (paths.len() as u32 - 1);
         let params = serde_json::json!({ "appid": appid, "path": first, "paths": paths });
-        let response = match self.hot_swap_request(params, wait)? {
+        let method = lingxia_control_protocol::methods::lxapp::HOT_SWAP;
+        let response = match self.page_request(method, params, wait)? {
             Ok(response) => response,
             Err(outcome) => return Ok(vec![outcome]),
         };
@@ -1447,7 +1470,7 @@ impl DevServerState {
         let mut outcomes = vec![outcome(&response)];
         for path in &paths[1..] {
             let params = serde_json::json!({ "appid": appid, "path": path });
-            match self.hot_swap_request(params, HOT_SWAP_TIMEOUT)? {
+            match self.page_request(method, params, HOT_SWAP_TIMEOUT)? {
                 Ok(response) => outcomes.push(outcome(&response)),
                 Err(stop) => {
                     outcomes.push(stop);
@@ -1458,10 +1481,45 @@ impl DevServerState {
         Ok(outcomes)
     }
 
-    /// The runtime's answer to one hot swap request (an error reads as `{"error": message}`),
-    /// or why it was not sent.
-    fn hot_swap_request(
+    /// Dev sessions: load the HTML of the WebView pages at `paths` (`pages/x/index`) again in
+    /// the running app, after one bundle sync; Logic and its `data` stay. One outcome per page in
+    /// order, or a single `NotConnected` or `Deferred` for all of them. `NotOpen` when no live
+    /// page reloaded.
+    pub(crate) fn reload_web_pages(
         &self,
+        appid: &str,
+        paths: &[String],
+    ) -> Result<Vec<RestartOutcome>> {
+        let params = serde_json::json!({ "appid": appid, "paths": paths });
+        let method = lingxia_control_protocol::methods::lxapp::RELOAD_VIEW;
+        let response = match self.page_request(method, params, HOT_SWAP_TIMEOUT)? {
+            Ok(response) => response,
+            Err(outcome) => return Ok(vec![outcome]),
+        };
+        // A host without the method answers with one error: it reloads the whole app instead.
+        if let Some(error) = response["error"].as_str() {
+            return Ok(vec![RestartOutcome::Failed(error.to_owned())]);
+        }
+        Ok(response["results"]
+            .as_array()
+            .map(|results| {
+                results
+                    .iter()
+                    .map(|result| match result["error"].as_str() {
+                        Some(error) => RestartOutcome::Failed(error.to_owned()),
+                        None if result["pages"].as_u64() == Some(0) => RestartOutcome::NotOpen,
+                        None => RestartOutcome::Restarted,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    /// The runtime's answer to one page request (an error reads as `{"error": message}`), or
+    /// why it was not sent.
+    fn page_request(
+        &self,
+        method: &str,
         params: serde_json::Value,
         wait: Duration,
     ) -> Result<std::result::Result<serde_json::Value, RestartOutcome>> {
@@ -1477,22 +1535,22 @@ impl DevServerState {
         self.register_pending_result(id.clone(), tx);
         let request = DevSessionMessage::Request(ControlRequest {
             id: id.clone(),
-            method: lingxia_control_protocol::methods::lxapp::HOT_SWAP.to_string(),
+            method: method.to_string(),
             params: Some(params),
         });
         if sender.send(request).is_err() {
             let _ = self.take_pending_result(&id);
-            return Err(anyhow!("Failed to forward hot swap to runtime"));
+            return Err(anyhow!("Failed to forward {method} to runtime"));
         }
         match rx.recv_timeout(wait) {
             Ok(DevSessionMessage::Response(response)) => Ok(Ok(match response.error {
                 Some(error) => serde_json::json!({ "error": error.message }),
                 None => response.result.unwrap_or_default(),
             })),
-            Ok(_) => Err(anyhow!("unexpected hot swap response")),
+            Ok(_) => Err(anyhow!("unexpected {method} response")),
             Err(_) => {
                 let _ = self.take_pending_result(&id);
-                Err(anyhow!("hot swap did not answer"))
+                Err(anyhow!("{method} did not answer"))
             }
         }
     }

@@ -9,8 +9,8 @@ LingXia 提供两个可执行文件。记住它们的分工即可，具体参数
 
 | 可执行文件 | 负责 | 命令 |
 |---|---|---|
-| `lingxia` | 项目本身：创建、运行、构建、发布 | `new`、`dev`、`check`、`build`、`package`、`publish`、`clean`；`api`、`ui`、`theme`、`i18n`、`icon`、`template`；`device`；`auth`、`store`、`ds`；`doctor`、`pin`、`upgrade`、`skill`、`version` |
-| `lxdev` | 一个运行中的 `lingxia dev` 会话 | `sessions`、`doctor`、`logs`、`test`、`mock`、`network`、`app`、`page`、`host`、`browser`、`device`、`desktop` |
+| `lingxia` | 项目本身：创建、运行、构建、发布 | `new`、`dev`、`check`、`build`、`package`、`publish`、`gen`、`clean`；`api`、`ui`、`theme`、`i18n`、`icon`、`template`；`device`；`account`、`store`；`doctor`、`pin`、`upgrade`、`skill`、`version` |
+| `lxdev` | 一个运行中的 `lingxia dev` 会话 | `status`、`logs`、`test`、`mock`、`network`、`app`、`page`、`host`、`browser`、`simulate`、`desktop` |
 
 `lingxia dev` 负责构建、安装或启动，并维持开发会话。`lxdev` 从不启动会话：它连接、执行一条命令、打印结果然后退出。少数命令会一直运行到结束或被你停止：`logs -f`、`test`、`network devtools`。
 
@@ -51,7 +51,7 @@ lingxia new my-terminal -t native-app --main terminal --control native -y
 lingxia new my-browser -t native-app -p windows --main browser --control lxapp -y
 ```
 
-`--main` 和 `--control` 只适用于原生宿主。见 [构建形态](../what-you-build/) 和 [原生宿主应用](../native-host-apps/)。
+`--main` 和 `--control` 只适用于原生宿主。`--framework react|html` 选用 WebView 页面而不是 GPU View，`--no-app-service` 让宿主里的 lxapp 不带 JS 逻辑。见 [构建形态](../what-you-build/) 和 [原生宿主应用](../native-host-apps/)。
 
 ## 接下来读什么
 

@@ -26,6 +26,7 @@ mod lxapp_watch;
 mod mocks;
 mod server;
 mod session_output;
+mod webview_swap;
 
 mod android;
 pub(crate) mod attach;
@@ -89,6 +90,8 @@ pub struct DevExecuteOptions {
     pub background: bool,
     /// `--json` with `--background`: print the ready session as JSON.
     pub json: bool,
+    /// `--fresh` with `--background`: start a session even when a matching one is ready.
+    pub fresh: bool,
     /// `--name`: a stable alias `--session` accepts.
     pub name: Option<String>,
     /// `--mock all|none`: the session's mock baseline, over
@@ -485,6 +488,52 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
     if let Some(name) = &options.name {
         lingxia_control_protocol::dev_session::select::validate_name(name)
             .map_err(|err| anyhow!(err))?;
+    }
+    let runner_target = if listen.is_some() {
+        None
+    } else {
+        runner::resolve_dev_target(&project_root, options.target.as_deref())?
+    };
+    refuse_invalid_command(
+        &project_root,
+        &options,
+        listen.is_some(),
+        runner_requested,
+        runner_target.as_ref(),
+    )?;
+    let launch_key = launch_key(&options, listen.as_ref())?;
+    log_store::set_launch_key(launch_key.clone());
+
+    let background_start = options.background && env::var_os(BACKGROUND_CHILD_ENV).is_none();
+    let background_target = if background_start {
+        let runs_runner = runner_requested || runner_target.is_some();
+        background_session_target(runs_runner, options.platform_arg.as_deref())?
+    } else {
+        None
+    };
+    // Fail before minutes of build when the project is outside this CLI's
+    // window, or its SDK pins and lxapps disagree.
+    crate::compat::ensure_project(&project_root)?;
+
+    // After every check, so a command line that would fail never hands back a session; before
+    // the name check, as the session to reuse may hold that name.
+    if background_start
+        && !options.fresh
+        && let Some(target) = &background_target
+    {
+        let wanted = Reusable {
+            target,
+            name: options.name.as_deref(),
+            key: &launch_key,
+            content: session_content(&project_root, listen.is_some(), runner_target.as_ref())?,
+            build: env!("LINGXIA_BUILD_VERSION"),
+        };
+        if let Some(session) = reusable_session(&project_root, &wanted)? {
+            return report_background_session(&project_root, &session, options.json, true);
+        }
+    }
+
+    if let Some(name) = &options.name {
         refuse_taken_name(name, &project_root)?;
     }
     log_store::set_session_name(options.name.clone());
@@ -494,41 +543,14 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
         log_store::ensure_current_broker(true)?;
     }
 
-    // Fail before minutes of build when the project is outside this CLI's
-    // window, or its SDK pins and lxapps disagree.
-    crate::compat::ensure_project(&project_root)?;
-
-    if options.background && env::var_os(BACKGROUND_CHILD_ENV).is_none() {
-        let runs_runner = runner_requested
-            || runner::resolve_dev_target(&project_root, options.target.as_deref())?.is_some();
-        let expected_target =
-            background_session_target(runs_runner, options.platform_arg.as_deref())?;
-        return spawn_background_dev(&project_root, expected_target, options.json);
+    if background_start {
+        return spawn_background_dev(&project_root, background_target, options.json);
     }
 
     let stop_requested = Arc::new(AtomicBool::new(false));
     install_ctrlc_handler(stop_requested.clone())?;
 
     if let Some((port, session, open)) = listen {
-        if !attach::is_standalone_lxapp(&project_root) {
-            return Err(anyhow!(
-                "`lingxia dev listen` develops one lxapp on a device whose host app is already \
-                 installed. Run it in that lxapp's directory (lxapp.json) with `-p <platform> \
-                 --port <the port on the app's dev tab>`. In a host project, run `lingxia dev`."
-            ));
-        }
-        if options.mock.is_some() && port.is_none() {
-            return Err(anyhow!(
-                "`--mock` sets the baseline of a session this command starts, which needs \
-                 `--port`. A running host session keeps its own."
-            ));
-        }
-        if let Some(flag) = host_only_flag(&options, runner_requested) {
-            return Err(anyhow!(
-                "`lingxia dev listen` does not take {flag}. It builds only this lxapp; the \
-                 host app is already installed."
-            ));
-        }
         return attach::execute(attach::AttachRequest {
             project_root,
             session,
@@ -542,26 +564,8 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
         });
     }
 
-    if let Some(target) = runner::resolve_dev_target(&project_root, options.target.as_deref())? {
-        if options.installed.is_some() {
-            return Err(anyhow!(
-                "`--installed` runs a host app already on a phone; the desktop Runner is not \
-                 installed. Run `lingxia dev` in the host project with `-p android|ios|harmony`."
-            ));
-        }
+    if let Some(target) = runner_target {
         return runner::execute_runner_dev(project_root, target, options, stop_requested);
-    }
-    if runner_requested {
-        return Err(anyhow!(
-            "`-p runner` starts an lxapp in the desktop Runner: run it in an lxapp directory \
-             (lxapp.json, no lingxia.yaml beside it), or pass one as TARGET."
-        ));
-    }
-
-    if options.headless {
-        return Err(anyhow!(
-            "`--headless` is only supported with an explicit http:// or https:// Runner target."
-        ));
     }
 
     println!();
@@ -703,6 +707,166 @@ pub fn focus_windows_launch(executable: &Path, excluded_pids: &str) -> Result<()
     runner::focus_windows_launch(executable, excluded_pids)
 }
 
+/// Every refusal the command line alone decides, before `--background` may hand back a
+/// session or a build starts.
+fn refuse_invalid_command(
+    project_root: &Path,
+    options: &DevExecuteOptions,
+    listen: bool,
+    runner_requested: bool,
+    runner_target: Option<&runner::RunnerDevTarget>,
+) -> Result<()> {
+    if listen {
+        if !attach::is_standalone_lxapp(project_root) {
+            return Err(anyhow!(
+                "`lingxia dev listen` develops one lxapp on a device whose host app is already \
+                 installed. Run it in that lxapp's directory (lxapp.json) with `-p <platform> \
+                 --port <the port on the app's dev tab>`. In a host project, run `lingxia dev`."
+            ));
+        }
+        let port = matches!(
+            options.action,
+            Some(DevSessionAction::Listen { port: Some(_), .. })
+        );
+        if options.mock.is_some() && !port {
+            return Err(anyhow!(
+                "`--mock` sets the baseline of a session this command starts, which needs \
+                 `--port`. A running host session keeps its own."
+            ));
+        }
+        if let Some(flag) = host_only_flag(options, runner_requested) {
+            return Err(anyhow!(
+                "`lingxia dev listen` does not take {flag}. It builds only this lxapp; the \
+                 host app is already installed."
+            ));
+        }
+        return Ok(());
+    }
+    if let Some(target) = runner_target {
+        if options.installed.is_some() {
+            return Err(anyhow!(
+                "`--installed` runs a host app already on a phone; the desktop Runner is not \
+                 installed. Run `lingxia dev` in the host project with `-p android|ios|harmony`."
+            ));
+        }
+        if options.headless && !matches!(target, runner::RunnerDevTarget::Web(_)) {
+            return Err(anyhow!(
+                "`--headless` is only supported with an explicit http:// or https:// Runner target."
+            ));
+        }
+        return Ok(());
+    }
+    if runner_requested {
+        return Err(anyhow!(
+            "`-p runner` starts an lxapp in the desktop Runner: run it in an lxapp directory \
+             (lxapp.json, no lingxia.yaml beside it), or pass one as TARGET."
+        ));
+    }
+    if options.headless {
+        return Err(anyhow!(
+            "`--headless` is only supported with an explicit http:// or https:// Runner target."
+        ));
+    }
+    if options.installed.is_some()
+        && let Some(platform) = options.platform_arg.as_deref()
+    {
+        refuse_installed(&platform.parse::<PlatformType>()?, options)?;
+    }
+    Ok(())
+}
+
+/// The [`log_store::LaunchKey`] this command line starts a session with.
+fn launch_key(
+    options: &DevExecuteOptions,
+    listen: Option<&(Option<u16>, Option<String>, bool)>,
+) -> Result<log_store::LaunchKey> {
+    let env = options
+        .env_version
+        .as_deref()
+        .map(crate::config::AppEnv::parse_cli)
+        .transpose()?
+        .unwrap_or(crate::config::AppEnv::Dev);
+    let mut native_features: Vec<String> = options
+        .extra_native_features
+        .iter()
+        .map(|feature| feature.trim().to_string())
+        .filter(|feature| !feature.is_empty())
+        .collect();
+    native_features.sort();
+    native_features.dedup();
+    let mut providers: Vec<String> = options
+        .with_provider
+        .iter()
+        .map(|name| name.trim())
+        .filter(|name| !name.is_empty())
+        .map(|name| {
+            let source =
+                crate::commands::provider::source_identity(name, options.provider_path.as_deref());
+            format!("{name}={source}")
+        })
+        .collect();
+    providers.sort();
+    providers.dedup();
+    Ok(log_store::LaunchKey {
+        release: options.release,
+        env: Some(env.as_str().to_string()),
+        device: options.device.clone(),
+        mock: options.mock.map(|mode| mode.as_str().to_string()),
+        headless: options.headless,
+        installed: options
+            .installed
+            .map(|host| if host.launch { "launch" } else { "no-launch" }.to_string()),
+        reinstall: options.reinstall,
+        native_features,
+        providers,
+        listen: listen.map(|(port, session, open)| {
+            format!(
+                "port={} session={} open={open}",
+                port.as_ref().map_or_else(String::new, u16::to_string),
+                session.as_deref().unwrap_or("")
+            )
+        }),
+    })
+}
+
+/// What the session this command starts registers as its content.
+fn session_content(
+    project_root: &Path,
+    listen: bool,
+    runner_target: Option<&runner::RunnerDevTarget>,
+) -> Result<lingxia_control_protocol::dev_session::broker::SessionContent> {
+    use lingxia_control_protocol::dev_session::broker::SessionContent;
+    Ok(match runner_target {
+        Some(runner::RunnerDevTarget::LxApp(path)) => SessionContent::LxApp {
+            path: log_store::canonical_project_root(path),
+        },
+        Some(runner::RunnerDevTarget::Web(url)) => SessionContent::Browser { url: url.clone() },
+        None if listen => SessionContent::LxApp {
+            path: log_store::canonical_project_root(project_root),
+        },
+        None => SessionContent::Host {
+            path: log_store::canonical_project_root(project_root),
+        },
+    })
+}
+
+/// The same content, its paths compared as the filesystem resolves them.
+fn same_content(
+    a: &lingxia_control_protocol::dev_session::broker::SessionContent,
+    b: &lingxia_control_protocol::dev_session::broker::SessionContent,
+) -> bool {
+    use lingxia_control_protocol::dev_session::broker::SessionContent;
+    let path = |path: &str| log_store::canonical_project_root(Path::new(path));
+    match (a, b) {
+        (SessionContent::Host { path: a }, SessionContent::Host { path: b })
+        | (SessionContent::LxApp { path: a }, SessionContent::LxApp { path: b }) => {
+            path(a) == path(b)
+        }
+        (SessionContent::Browser { url: a }, SessionContent::Browser { url: b }) => a == b,
+        _ => false,
+    }
+}
+
 /// The target the background child registers, when this command names it; an
 /// auto-detected platform is left to the child. An lxapp runs in the Runner,
 /// which registers as `runner` even when `-p` names the desktop it runs on.
@@ -734,7 +898,67 @@ fn spawn_background_dev(
         expected_target,
         BACKGROUND_START_TIMEOUT,
     )?;
-    let stop = stop_hint(project_root, &session);
+    report_background_session(project_root, &session, json, false)
+}
+
+/// What a session `--background` hands back must match.
+struct Reusable<'a> {
+    target: &'a str,
+    name: Option<&'a str>,
+    key: &'a log_store::LaunchKey,
+    content: lingxia_control_protocol::dev_session::broker::SessionContent,
+    /// The `lingxia` build that owns it: another one may build differently.
+    build: &'a str,
+}
+
+/// A live session `--background` hands back instead of starting another: the same project,
+/// content, target, `--name`, [`log_store::LaunchKey`] and `lingxia` build, its owner running
+/// and its dev websocket answering ready. The session file alone is not proof: its owner may
+/// be gone.
+fn reusable_session(
+    project_root: &Path,
+    wanted: &Reusable<'_>,
+) -> Result<Option<log_store::SessionInfo>> {
+    let sessions = log_store::list_sessions(project_root)?;
+    Ok(pick_reusable(sessions, wanted, |session| {
+        session_owner_is_running(session)
+            && log_store::session_state(session) == log_store::DevSessionState::Ready
+    }))
+}
+
+fn pick_reusable(
+    sessions: Vec<log_store::SessionInfo>,
+    wanted: &Reusable<'_>,
+    live: impl Fn(&log_store::SessionInfo) -> bool,
+) -> Option<log_store::SessionInfo> {
+    let same_name = |other: Option<&str>| match (wanted.name, other) {
+        (None, None) => true,
+        (Some(name), Some(other)) => name.eq_ignore_ascii_case(other),
+        _ => false,
+    };
+    sessions
+        .into_iter()
+        .filter(|session| {
+            session.target.eq_ignore_ascii_case(wanted.target)
+                && same_name(session.name.as_deref())
+                && session
+                    .content
+                    .as_ref()
+                    .is_some_and(|content| same_content(content, &wanted.content))
+                && session.build.as_deref() == Some(wanted.build)
+                && log_store::launch_key_of(session).as_ref() == Some(wanted.key)
+        })
+        .find(|session| live(session))
+}
+
+/// What `--background` prints for the session it started or reused.
+fn report_background_session(
+    project_root: &Path,
+    session: &log_store::SessionInfo,
+    json: bool,
+    reused: bool,
+) -> Result<()> {
+    let stop = stop_hint(project_root, session);
     if json {
         let value = serde_json::json!({
             "session_id": session.session_id,
@@ -747,20 +971,32 @@ fn spawn_background_dev(
             "ws_url": session.ws_url,
             "log_file": session.log_file,
             "state": log_store::DevSessionState::Ready.as_str(),
+            "reused": reused,
             "stop": stop,
         });
         println!("{}", serde_json::to_string_pretty(&value)?);
         return Ok(());
     }
-    println!("Dev session ready.");
+    println!(
+        "{}",
+        if reused {
+            "Dev session already running and ready; reusing it (`--fresh` starts another)."
+        } else {
+            "Dev session ready."
+        }
+    );
     println!("  id:     {}", session.session_id);
     if let Some(name) = &session.name {
         println!("  name:   {name}");
     }
     println!("  target: {}", session.target);
+    println!("{LXDEV_HINT}");
     println!("Stop it with `{stop}`.");
     Ok(())
 }
+
+/// What to run once a session is ready: the `lxdev` commands a developer reaches for first.
+const LXDEV_HINT: &str = "logs: lxdev logs · test: lxdev test · drive: lxdev page tree";
 
 /// `lingxia dev stop [SELECTOR]` for `session`, with a selector only when
 /// this project has several sessions — and never an id.
@@ -1047,7 +1283,7 @@ fn background_child_args() -> Vec<OsString> {
         .filter(|arg| {
             let value = arg.to_string_lossy();
             // The owner runs in the foreground; readiness is reported here.
-            !matches!(value.as_ref(), "--background" | "--json")
+            !matches!(value.as_ref(), "--background" | "--json" | "--fresh")
                 && !value.starts_with("--background=")
         })
         .collect()
@@ -1518,9 +1754,9 @@ fn print_dev_banner(label: &str, stop_hint: &str, extra: &[(&str, &str)]) {
         println!("  {}  {}", format!("{key}:").bold(), value.cyan());
     }
     println!(
-        "  {}  {}   (run from the project root; --session to pick one)",
+        "  {}  {}   (--session to pick one)",
         "Control:".bold(),
-        "lxdev <logs | lxapp | host | browser | test>".cyan(),
+        LXDEV_HINT.cyan(),
     );
     println!("  {}  {}", "Stop:".bold(), stop_hint.cyan());
     println!();
@@ -1641,6 +1877,7 @@ mod tests {
             headless: false,
             background: false,
             json: false,
+            fresh: false,
             name: None,
             mock: None,
             action: None,
@@ -1712,7 +1949,7 @@ mod tests {
         );
     }
 
-    use lingxia_control_protocol::dev_session::broker::SessionInfo;
+    use lingxia_control_protocol::dev_session::broker::{SessionContent, SessionInfo};
     use std::path::Path;
 
     fn session(id: &str, target: &str, name: Option<&str>) -> SessionInfo {
@@ -1983,6 +2220,173 @@ mod tests {
             }
         };
         (sessions, state)
+    }
+
+    const BUILD: &str = "0.32.0 (test)";
+
+    fn host_content(path: &str) -> SessionContent {
+        SessionContent::Host {
+            path: path.to_string(),
+        }
+    }
+
+    fn keyed(
+        id: &str,
+        target: &str,
+        name: Option<&str>,
+        key: &log_store::LaunchKey,
+    ) -> SessionInfo {
+        let mut info = session(id, target, name);
+        info.extra
+            .insert("launch".to_string(), serde_json::to_value(key).unwrap());
+        info.content = Some(host_content("/work/app"));
+        info.build = Some(BUILD.to_string());
+        info
+    }
+
+    fn options() -> DevExecuteOptions {
+        DevExecuteOptions {
+            target: None,
+            release: false,
+            progress: None,
+            device: Some("pixel".into()),
+            platform_arg: Some("android".into()),
+            reinstall: false,
+            installed: None,
+            env_version: None,
+            extra_native_features: Vec::new(),
+            with_provider: Vec::new(),
+            provider_path: None,
+            headless: false,
+            background: true,
+            json: false,
+            fresh: false,
+            name: None,
+            mock: None,
+            action: None,
+        }
+    }
+
+    #[test]
+    fn background_reuses_only_a_live_session_started_the_same_way() {
+        let key = launch_key(&options(), None).unwrap();
+        let live = |_: &SessionInfo| true;
+        let wanted = |name: Option<&'static str>| Reusable {
+            target: "android",
+            name,
+            key: &key,
+            content: host_content("/work/app"),
+            build: BUILD,
+        };
+        let pick = |sessions: Vec<SessionInfo>, name: Option<&'static str>| {
+            pick_reusable(sessions, &wanted(name), live).map(|s| s.session_id)
+        };
+        assert_eq!(
+            pick(vec![keyed("aaa", "android", None, &key)], None).as_deref(),
+            Some("aaa")
+        );
+        assert_eq!(
+            pick(vec![keyed("aaa", "android", Some("ci"), &key)], Some("CI")).as_deref(),
+            Some("aaa")
+        );
+        // `--env dev` resolves to what no `--env` does.
+        let dev = launch_key(
+            &DevExecuteOptions {
+                env_version: Some("dev".into()),
+                ..options()
+            },
+            None,
+        )
+        .unwrap();
+        assert_eq!(dev, key);
+
+        let differing = |change: fn(&mut DevExecuteOptions)| {
+            let mut changed = options();
+            change(&mut changed);
+            launch_key(&changed, None).unwrap()
+        };
+        let mut sessions = vec![
+            keyed("x", "ios", None, &key),
+            keyed("x", "android", Some("ci"), &key),
+            // A session from a build that records no launch key.
+            session("x", "android", None),
+        ];
+        for other in [
+            differing(|o| o.release = true),
+            differing(|o| o.device = Some("redmi".into())),
+            differing(|o| o.env_version = Some("prod".into())),
+            differing(|o| o.mock = Some(lingxia_control_protocol::mock::MockMode::All)),
+            differing(|o| o.headless = true),
+            differing(|o| o.installed = Some(InstalledHost { launch: true })),
+            differing(|o| o.installed = Some(InstalledHost { launch: false })),
+            differing(|o| o.reinstall = true),
+            differing(|o| o.extra_native_features = vec!["camera".into()]),
+            differing(|o| {
+                o.with_provider = vec!["cloud".into()];
+                o.provider_path = Some("/providers/cloud".into());
+            }),
+            launch_key(&options(), Some(&(Some(9000), None, true))).unwrap(),
+        ] {
+            assert_ne!(other, key, "{other:?}");
+            sessions.push(keyed("x", "android", None, &other));
+        }
+        // Another target: a different lxapp or project, another URL.
+        let mut other_target = keyed("x", "android", None, &key);
+        other_target.content = Some(host_content("/work/other"));
+        sessions.push(other_target);
+        let mut browser = keyed("x", "android", None, &key);
+        browser.content = Some(SessionContent::Browser {
+            url: "https://example.com/".into(),
+        });
+        sessions.push(browser);
+        // Another `lingxia` build, or one that recorded none.
+        let mut other_build = keyed("x", "android", None, &key);
+        other_build.build = Some("0.31.0 (old)".into());
+        sessions.push(other_build);
+        let mut no_build = keyed("x", "android", None, &key);
+        no_build.build = None;
+        sessions.push(no_build);
+        for differs in sessions {
+            assert_eq!(pick(vec![differs.clone()], None), None, "{differs:?}");
+        }
+        // A matching session whose owner or websocket does not answer is not reused.
+        assert!(
+            pick_reusable(
+                vec![keyed("aaa", "android", None, &key)],
+                &wanted(None),
+                |_| false
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn an_invalid_command_line_fails_before_any_session_is_reused() {
+        let root = tempfile::tempdir().unwrap();
+        let refused = |change: fn(&mut DevExecuteOptions)| {
+            let mut options = options();
+            change(&mut options);
+            refuse_invalid_command(root.path(), &options, false, false, None)
+                .unwrap_err()
+                .to_string()
+        };
+        assert!(refused(|o| o.headless = true).contains("--headless"));
+        assert!(
+            refused(|o| {
+                o.installed = Some(InstalledHost { launch: true });
+                o.platform_arg = Some("macos".into());
+            })
+            .contains("--installed")
+        );
+        // A listen outside an lxapp directory, even with a session that would match.
+        let mut listen = options();
+        listen.action = Some(DevSessionAction::Listen {
+            port: None,
+            session: None,
+            open: true,
+        });
+        assert!(refuse_invalid_command(root.path(), &listen, true, false, None).is_err());
+        assert!(refuse_invalid_command(root.path(), &options(), false, false, None).is_ok());
     }
 
     #[test]

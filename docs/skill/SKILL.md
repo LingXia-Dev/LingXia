@@ -158,7 +158,7 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | Network/privilege grants and the app registry | [native/permissions.md](./native/permissions.md) |
 | Campaign launch screen | [native/splash.md](./native/splash.md) |
 | **Ship** | |
-| Publish, update keys, signing, stores, `lingxia auth`, `lingxia ds` | [cli/distribution.md](./cli/distribution.md) |
+| Publish, update keys, signing, stores, `lingxia account` | [cli/distribution.md](./cli/distribution.md) |
 
 ## Where code goes
 

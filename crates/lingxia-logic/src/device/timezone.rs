@@ -44,6 +44,7 @@ fn current(ctx: &JSContext) -> (String, u64) {
 /// Follow the device's IANA time zone, starting with the current value; the callback runs
 /// only when the time zone changes. Returns an unsubscribe.
 fn watch(ctx: JSContext, callback: JSFunc, options: Optional<JSValue>) -> JSResult<JSFunc> {
+    let callback = crate::callback::reported(&ctx, "lx.device.timeZone.watch", callback)?;
     let scope = ctx.clone();
     lxapp::lx::subscribe(&scope, options.0, move || {
         let last_revision = Rc::new(Cell::new(0));

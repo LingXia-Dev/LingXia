@@ -1,7 +1,7 @@
 //! `lingxia store` — submit installables to OS app stores (Microsoft Store,
 //! App Store, AppGallery, Google Play, Xiaomi, OPPO, Honor). Talks to OS stores
 //! only; never the LingXia server (that's `publish`) and never builds (that's
-//! `build`). Credentials come from the wallet (`lingxia auth login <provider>`)
+//! `build`). Credentials come from the wallet (`lingxia account login <provider>`)
 //! or the per-provider env groups; package identity comes from `app.packageId`
 //! in `lingxia.yaml` (platform blocks may override).
 

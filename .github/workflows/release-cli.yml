@@ -210,7 +210,7 @@ jobs:
       # plumbing. The two secrets are base64 of the wallet slot files:
       #   APPLE_CREDENTIALS_JSON_BASE64    base64 -i ~/.lingxia/credentials/apple/<team>/asc.json
       #   APPLE_DEVELOPER_ID_JSON_BASE64   base64 -i ~/.lingxia/credentials/apple/<team>/developer-id.json
-      # (produced by `lingxia auth login apple`; the team id is read from
+      # (produced by `lingxia account login apple`; the team id is read from
       # asc.json). Without the secrets (forks / unset) the CLI leaves the app
       # ad-hoc signed and the build still succeeds.
       - name: Restore Apple credential wallet (if secrets present)

@@ -46,11 +46,11 @@ const WATCH_INTERVAL: Duration = Duration::from_millis(300);
 
 /// The hint when nothing reached an installed scenario.
 pub(crate) const IDLE_HINT: &str = "no request reached this scenario yet — the app may serve its \
-     own cache; reload the page or `lxdev lxapp restart`";
+     own cache; reload the page or `lxdev app restart`";
 
 /// The hint after every change: it applies to later calls only.
 pub(crate) const RELOAD_HINT: &str =
-    "pages already loaded keep their data; `lxdev lxapp restart` reloads them";
+    "pages already loaded keep their data; `lxdev app restart` reloads them";
 
 /// `lxdev mock --help`.
 pub(crate) const LONG_ABOUT: &str = "\

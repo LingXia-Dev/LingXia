@@ -263,7 +263,7 @@ fn print_draft_qr(url: &str) -> Result<()> {
     Ok(())
 }
 
-/// `lingxia auth login lingxia`: store the token in the wallet, keyed by the
+/// `lingxia account login lingxia`: store the token in the wallet, keyed by the
 /// canonical server URL + env, so publish finds it from the server and env
 /// alone. `--server` also saves the machine-wide server default.
 pub fn publish_login(
@@ -322,7 +322,7 @@ pub fn publish_login(
     Ok(())
 }
 
-/// `lingxia auth logout lingxia`: remove the stored token for (server, env).
+/// `lingxia account logout lingxia`: remove the stored token for (server, env).
 pub fn publish_logout(server: Option<String>, env: Option<String>) -> Result<()> {
     let env = env
         .as_deref()
@@ -979,7 +979,7 @@ fn resolve_token(env: AppEnv, server: &str, token_arg: Option<String>) -> Result
         return Ok(token);
     }
     bail!(
-        "No LingXia publish token for {canonical} ({}). Fix: lingxia auth login lingxia --env {} --token <token>",
+        "No LingXia publish token for {canonical} ({}). Fix: lingxia account login lingxia --env {} --token <token>",
         env.as_str(),
         env.as_str()
     );
@@ -1026,7 +1026,7 @@ fn publish_upload(
 }
 
 /// The upload server is the publisher's choice: `--lingxia-server`, else the
-/// default `lingxia auth login lingxia --server` saved. Packages and project
+/// default `lingxia account login lingxia --server` saved. Packages and project
 /// files never pick it.
 fn resolve_lingxia_server(env: AppEnv, lingxia_server_arg: Option<String>) -> Result<String> {
     if let Some(s) = lingxia_server_arg {

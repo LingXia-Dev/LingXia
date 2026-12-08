@@ -394,7 +394,7 @@ pub struct NodeSnapshot {
     pub resolved_style: Option<ResolvedStyle>,
 }
 
-/// Renderer-resolved style values for automation and `lxdev lxapp page` inspection.
+/// Renderer-resolved style values for automation and `lxdev page` inspection.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ResolvedStyle {

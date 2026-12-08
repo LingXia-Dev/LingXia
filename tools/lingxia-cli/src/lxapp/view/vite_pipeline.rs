@@ -71,6 +71,15 @@ pub fn build(
             for page_path in &project.pages {
                 super::vite_html::copy_html_page(project, page_path)?;
             }
+            // An unbundled page is its own file.
+            let page_inputs = project
+                .pages
+                .iter()
+                .map(|page| {
+                    let file = project.root.join(page).to_string_lossy().into_owned();
+                    (page.clone(), vec![file])
+                })
+                .collect();
             Ok(ViewBuildReport {
                 framework: project.framework,
                 page_count: total,
@@ -78,6 +87,7 @@ pub fn build(
                 prepare_duration: started.elapsed(),
                 bundle_duration: Duration::ZERO,
                 finalize_duration: Duration::ZERO,
+                page_inputs,
             })
         }
     }
@@ -204,6 +214,7 @@ fn build_component_pages(
     }
     finalize_component_pages(project, &build_root.join("dist"), &pages)?;
     let finalize_duration = finalize_started.elapsed();
+    let page_inputs = read_page_inputs(project, &build_root, &pages)?;
     Ok(ViewBuildReport {
         framework: project.framework,
         page_count: total,
@@ -211,6 +222,7 @@ fn build_component_pages(
         prepare_duration,
         bundle_duration,
         finalize_duration,
+        page_inputs,
     })
 }
 
@@ -281,6 +293,7 @@ fn build_html_pages(
     }
     finalize_component_pages(project, &build_root.join("dist"), &pages)?;
     let finalize_duration = finalize_started.elapsed();
+    let page_inputs = read_page_inputs(project, &build_root, &pages)?;
     Ok(ViewBuildReport {
         framework: project.framework,
         page_count: total,
@@ -288,6 +301,7 @@ fn build_html_pages(
         prepare_duration,
         bundle_duration,
         finalize_duration,
+        page_inputs,
     })
 }
 
@@ -453,6 +467,14 @@ fn write_vite_config(
             "__VIEW_CONFIG_JSON__",
             &serde_json::to_string(&super::vite_html::read_view_build_config(&project.root)?)?,
         )
+        .replace(
+            "__PAGE_INPUTS_RECORD_JSON__",
+            &if options.inputs_record.is_some() {
+                serde_json::to_string(&build_dir.join(PAGE_INPUTS).to_string_lossy())?
+            } else {
+                "null".to_string()
+            },
+        )
         .replace("__SOURCEMAP__", "false")
         .replace(
             "__MINIFY__",
@@ -468,6 +490,55 @@ fn write_vite_config(
         );
     fs::write(&config_path, config)?;
     Ok(config_path)
+}
+
+/// What the Vite build writes in a dev session: each entry's bundled source files.
+const PAGE_INPUTS: &str = "page-inputs.json";
+
+/// Each built page and the source files its View bundles, from what Vite recorded. A file the
+/// build copied beside the page's entry (an HTML page's own scripts and styles) is its source.
+fn read_page_inputs(
+    project: &Project,
+    build_root: &Path,
+    pages: &[ComponentPageBuild],
+) -> Result<BTreeMap<String, Vec<String>>> {
+    let Ok(text) = fs::read_to_string(build_root.join(PAGE_INPUTS)) else {
+        return Ok(BTreeMap::new());
+    };
+    let entries: BTreeMap<String, Vec<String>> = serde_json::from_str(&text)
+        .with_context(|| format!("Invalid {}", build_root.join(PAGE_INPUTS).display()))?;
+    Ok(pages
+        .iter()
+        .map(|page| {
+            let entry_dir = build_root.join("pages").join(&page.page_id);
+            // Vite reports resolved paths; the build root may sit behind a symlink.
+            let real_entry_dir = entry_dir
+                .canonicalize()
+                .unwrap_or_else(|_| entry_dir.clone());
+            let source = project.root.join(&page.page_path);
+            let source_dir = source.parent().unwrap_or(&project.root).to_path_buf();
+            let mut files: Vec<String> = entries
+                .get(&page.page_id)
+                .into_iter()
+                .flatten()
+                .map(|file| {
+                    let file = Path::new(file);
+                    match file
+                        .strip_prefix(&entry_dir)
+                        .or_else(|_| file.strip_prefix(&real_entry_dir))
+                    {
+                        Ok(copied) => source_dir.join(copied),
+                        Err(_) => file.to_path_buf(),
+                    }
+                })
+                .chain(std::iter::once(source))
+                .map(|file| file.to_string_lossy().into_owned())
+                .collect();
+            files.sort();
+            files.dedup();
+            (page.page_path.clone(), files)
+        })
+        .collect())
 }
 
 fn framework_plugin_import(framework: ProjectFramework) -> &'static str {

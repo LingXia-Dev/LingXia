@@ -75,6 +75,15 @@ let initialSnapshotResolved = false;
 let actions: ActionMap | null = null;
 let snapshotRequestInFlight = false;
 const listeners = new Set<Listener>();
+/** The state and actions `mockView` stands in for the page's, in a View test; `null` reads the page. */
+let mocked: { snapshot: Snapshot; actions: ActionMap } | null = null;
+
+/** Used by `@lingxia/webview/testing`: put `page` in place of the real page's state and actions. */
+export function setMockedPage(page: { snapshot: Snapshot; actions: ActionMap } | null): void {
+  mocked = page;
+  // Leaving the mock re-renders nothing: a component still mounted would read a page no test has.
+  if (page) notifyListeners();
+}
 
 function notifyListeners(): void {
   listeners.forEach((listener) => {
@@ -169,7 +178,7 @@ export function ensurePageBridgeSubscription(): void {
 }
 
 export function subscribePageSnapshot(listener: Listener): () => void {
-  ensurePageBridgeSubscription();
+  if (!mocked) ensurePageBridgeSubscription();
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -178,6 +187,7 @@ export function subscribePageSnapshot(listener: Listener): () => void {
 
 /** Whether the page's first state has arrived. Flips once per document. */
 export function isPageReady(): boolean {
+  if (mocked) return true;
   ensurePageBridgeSubscription();
   return stateInfo.rev >= 0;
 }
@@ -211,6 +221,7 @@ export function whenPageReady(options: { timeoutMs?: number | null } = {}): Prom
 }
 
 export function getPageSnapshot<TData = Snapshot>(): TData {
+  if (mocked) return mocked.snapshot as TData;
   ensurePageBridgeSubscription();
   return snapshot as TData;
 }
@@ -221,6 +232,7 @@ export function getPageSnapshot<TData = Snapshot>(): TData {
  * bridge metadata, after the page module has evaluated.
  */
 export function getPageActions<TActions extends ActionMap>(): PageActions<TActions> {
+  if (mocked) return mocked.actions as PageActions<TActions>;
   if (actions) return actions as PageActions<TActions>;
   const bridge = window.__pageBridge as PageBridgeMetadata | undefined;
   if (!bridge?.__names) {

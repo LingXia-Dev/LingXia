@@ -426,7 +426,10 @@ fn commit_generation(
     let mut registered: Vec<String> = Vec::new();
     for (id, handler) in &next_handlers {
         let event = sidebar_action_event(next_generation, id);
-        if let Err(error) = register_app_handler(ctx, &event, handler.clone()) {
+        let registration =
+            crate::callback::reported(ctx, "ShellSidebarAction.onSelect", handler.clone())
+                .and_then(|handler| register_app_handler(ctx, &event, handler));
+        if let Err(error) = registration {
             for event in registered {
                 unregister_app_handler(ctx, &event, None);
             }

@@ -54,7 +54,11 @@
     },
     "./api.json": "./api.json"
   },
+  "bin": {
+    "lingxia-prepare": "./bin/lingxia-prepare.js"
+  },
   "files": [
+    "bin",
     "index.js",
     "index.d.ts",
     "node.js",

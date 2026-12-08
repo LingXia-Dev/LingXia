@@ -34,6 +34,11 @@ const MAX_ARTIFACT_BASE64_BYTES: usize = MAX_ARTIFACT_BYTES.div_ceil(3) * 4;
 
 pub use lingxia_control_protocol::dev_session::select::NO_SESSION_HINT;
 
+/// What `lxdev test` says when no session answers: the one command that starts one and tests.
+pub const TEST_NO_SESSION_HINT: &str = "No running app session for this project. Start one and \
+                                        run the specs: `lingxia dev --background && lxdev test \
+                                        <paths>`.";
+
 pub(crate) const TEST_LONG_ABOUT: &str = "\
 Run the project's tests/*.test.ts in the app started with `lingxia dev`.
 
@@ -586,7 +591,7 @@ where
 pub fn execute(info: &SessionInfo, options: TestOptions, selection: Selection) -> Result<()> {
     execute_inner(info, options, selection).map_err(|err| {
         if looks_unreachable(&err) {
-            anyhow!(NO_SESSION_HINT)
+            anyhow!(TEST_NO_SESSION_HINT)
         } else {
             err
         }
@@ -919,7 +924,7 @@ fn execute_inner(info: &SessionInfo, options: TestOptions, selection: Selection)
         eprintln!(
             "{} the app under test may be in the background (screen locked?) or not running; \
              unlock the device or bring it to the foreground, else restart it with \
-             `lxdev lxapp restart`",
+             `lxdev app restart`",
             "Recover:".yellow()
         );
     }
@@ -3774,6 +3779,13 @@ mod tests {
             NO_SESSION_HINT,
             "No running app session for this project. Start one with `lingxia dev` (or \
              `lingxia dev --background` in scripts)."
+        );
+        assert!(
+            TEST_NO_SESSION_HINT
+                .lines()
+                .next()
+                .unwrap()
+                .contains("`lingxia dev --background && lxdev test <paths>`")
         );
         assert!(looks_unreachable(&anyhow::Error::new(
             lingxia_control_protocol::dev_session::select::SelectError::NoSessions

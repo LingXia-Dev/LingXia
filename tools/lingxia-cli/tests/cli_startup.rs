@@ -9,7 +9,7 @@ fn commands_leave_a_home_without_agent_tooling_alone() {
     let temp = tempfile::TempDir::new().unwrap();
     let home = temp.path().join("home");
     std::fs::create_dir_all(&home).unwrap();
-    for args in [&["version"][..], &["auth", "status", "--json"][..]] {
+    for args in [&["version"][..], &["account", "status", "--json"][..]] {
         let output = Command::new(env!("CARGO_BIN_EXE_lingxia"))
             .args(args)
             .env("HOME", &home)
@@ -89,7 +89,7 @@ fn skill_install_links_claude_to_the_shared_copy_and_leaves_the_project_alone() 
     std::fs::remove_file(&claude).unwrap();
     std::fs::create_dir_all(&claude).unwrap();
     std::fs::write(claude.join("SKILL.md"), "old").unwrap();
-    let synced = install(&["auth", "status", "--json"]);
+    let synced = install(&["account", "status", "--json"]);
     assert!(
         synced.status.success(),
         "{}",

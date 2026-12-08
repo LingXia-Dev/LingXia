@@ -1,7 +1,7 @@
 //! `NavDriver` — page-stack navigation + runtime reads for one selected lxapp.
 //! `go` / `reset` take an `lx.nav` target (`{ page, params? }` or `{ tab, params? }`);
 //! reads are `current` / `stack`; `back` pops; `press` is the user's navigation bar button. Semantics come from the shared `lxapp::automation`
-//! lower half (tab-bar guard included), matching `lxdev lxapp nav`.
+//! lower half (tab-bar guard included), matching `lxdev app nav`.
 //!
 //! Actions resolve once the page stack changed (`waitUntil: 'commit'`, the
 //! default). `waitUntil: 'ready'` (host automation runs only) also waits for
@@ -334,7 +334,7 @@ impl JSNavDriver {
         ))
     }
 
-    /// Status of a configured page by name (`lxdev lxapp page info --page`);
+    /// Status of a configured page by name (`lxdev page info`);
     /// omit `page` for the current page.
     #[js_method]
     async fn info(&self, ctx: JSContext, options: Optional<JSPageRef>) -> JSResult<JSPageInfo> {

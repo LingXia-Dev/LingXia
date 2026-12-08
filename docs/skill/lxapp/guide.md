@@ -93,6 +93,7 @@ export default definePage({
 ```
 
 - `params`, `result`, `messages`, `data`, [`follow`](#defineapp), and `setup` or `actions` are all optional; `definePage({ data })` is a static page.
+- Navigation checks `params` against the declaration; a page that declares none is opened without any. A page opened from outside (an App Link, a notification) declares `type<PageQuery>()` or all-optional strings and parses them in `onLoad`.
 - `messages: type<{ in: A; out: B }>()` types the line to the opener: the
   opener's handle sends `A` and receives `B`, `page.opener` the reverse.
   Messages sent before the other side's first `onMessage` wait for it.
@@ -104,7 +105,8 @@ export default definePage({
 | `page.` | Description |
 | --- | --- |
 | `data` | Current state, deep-readonly. |
-| `update(d => { d.count += 1; })` | The one way to change data. `page.data` changes at once; the View gets the changes once per turn. The recipe is synchronous and returns nothing: `await` first, then update. Throws inside another `update`; ignored after unload. |
+| `update(d => { d.count += 1; })` | Edit data through a draft. `page.data` changes at once; the View gets the changes once per turn. The recipe is synchronous and returns nothing: `await` first, then update. Throws inside another `update`; ignored after unload. |
+| `set({ saving: false })` | Replace whole keys; same timing and rules as `update`. |
 | `await flush()` | Resolves once every update so far reached the View; rejects if the page unloads first or a write was discarded. |
 | `params`, `name` | This instance's params, its page name. |
 | `visible` | `Live<boolean>` of `onShow`/`onHide`; already `true` in `setup` for a page that opens showing. |
@@ -149,7 +151,7 @@ instance of the page; `setup`'s closure belongs to one instance:
 | One entry (form input, timers, request handles) | `data`, or a `let` in `setup` | The page instance |
 | Every instance of the page (constants, caches) | Module scope | Until the lxapp restarts |
 | What several pages show (session, cart) | `defineStore`, read with `follow` | Until the lxapp restarts, or persisted |
-| Must survive restarts | `lx.storage` (JSON values; key types in `LxStorageSchema`; a plain file, readable by any same-user process on macOS and Windows, so no tokens) | Persistent |
+| Must survive restarts | `lx.storage` (JSON values; key types in `LxStorageSchema`; an unencrypted plain file; credentials and sign-in belong to the host app, on the native side) | Persistent |
 
 Never keep per-entry state in module scope.
 
@@ -234,7 +236,8 @@ export default definePage({
   a change made before the load wins, `saved` reports the last save and `reload()` reads storage again.
 - `onError(failure)` in `defineApp({})` sees each failure nothing handled (View handlers, page hooks and timers,
   App hooks, store callbacks, module code), one call at a time; it only observes. `failure.source.kind` is
-  `view_handler`, `hook` or `app`. A promise nothing awaited or caught reaches it (`kind: 'app'`,
+  `view_handler`, `hook`, `app`, or `callback` (`source.api` names it): every listener and `onSelect` may be
+  async, and its throw or rejection lands here, so it needs no `.catch`. A promise nothing awaited or caught reaches it (`kind: 'app'`,
   `hook: null`) only on an engine that tracks rejections: not on iOS or macOS.
 - There is no `getApp()` or `globalData`; `defineApp({ globalData })` throws. Plain module
   state is not reactive; share what pages show through a store.
@@ -303,7 +306,8 @@ the page's `.result`, messages, or a float/window placement).
 
 `lx.nav.go` takes a target naming one destination: `{ page, params? }`,
 `{ tab, params? }`, `{ app, page?, params? }` or `{ url }`. Names come from
-`lxapp.json`; `params` is checked against what the page declares.
+`lxapp.json`; `params` is checked against what the page declares. A name from
+outside (an App Link) narrows with `lx.nav.isPage(name)`, not a cast.
 
 ```ts
 await lx.nav.go({ page: 'order', params: { id } }); // plain navigation (Promise)

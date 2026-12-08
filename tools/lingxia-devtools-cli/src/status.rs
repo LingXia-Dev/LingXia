@@ -1,9 +1,13 @@
-use crate::project;
+use crate::{client, project};
 use anyhow::Result;
 use chrono::{DateTime, Local, TimeZone};
+use lingxia_control_commands::transport::Transport;
 use serde_json::{Value, json};
 
-/// `lxdev session [--json]`: every running session of this user, with its
+/// `lxdev status --check` exits with the `unavailable` code when the session is not ready.
+pub const NOT_READY_EXIT: i32 = 8;
+
+/// `lxdev status [--json]`: every running session of this user, with its
 /// state (starting, ready, stale), target, name, project, host build and log.
 pub fn execute(json_output: bool) -> Result<()> {
     let sessions = project::list_all_sessions()?;
@@ -22,7 +26,7 @@ pub fn execute(json_output: bool) -> Result<()> {
 fn to_json(sessions: &[project::SessionInfo], probes: &[project::SessionProbe]) -> Value {
     let state_home = lingxia_control_protocol::dev_session::broker::state_home_display();
     let broker = lingxia_control_protocol::dev_session::broker::broker_endpoint_display();
-    Value::Array(
+    let sessions = Value::Array(
         sessions
             .iter()
             .zip(probes)
@@ -51,7 +55,127 @@ fn to_json(sessions: &[project::SessionInfo], probes: &[project::SessionProbe]) 
                 })
             })
             .collect(),
-    )
+    );
+    json!({ "sessions": sessions })
+}
+
+/// `lxdev status --check [SESSION]`: probe the session, its host and its lxapp runtime.
+/// Prints the report either way; returns whether all of it is ready.
+pub fn check(selector: &project::SessionSelector, json_output: bool) -> Result<bool> {
+    let report = match project::resolve_session(selector) {
+        Ok(info) => {
+            let state = project::probe_session(&info).state;
+            let (host, app) = if state == project::SessionState::Ready {
+                let transport = client::DevSession::new(&info.ws_url);
+                let ask = |method: &str| match transport.request(method, None) {
+                    Ok(Some(value)) => Ok(value),
+                    Ok(None) => Err("no answer".to_string()),
+                    Err(err) => Err(format!("{err:#}")),
+                };
+                (
+                    ask(lingxia_control_protocol::methods::app::DOCTOR),
+                    ask(lingxia_control_protocol::methods::lxapp::DOCTOR),
+                )
+            } else {
+                let skipped = || Err(format!("not probed: the session is {}", state.as_str()));
+                (skipped(), skipped())
+            };
+            check_report(Ok((&info, state)), host, app)
+        }
+        Err(err) => check_report(
+            Err(format!("{err:#}")),
+            Err(String::new()),
+            Err(String::new()),
+        ),
+    };
+    if json_output {
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    } else {
+        print!("{}", render_check(&report));
+    }
+    Ok(report["ready"] == true)
+}
+
+type Probe = std::result::Result<Value, String>;
+
+fn check_report(
+    session: std::result::Result<(&project::SessionInfo, project::SessionState), String>,
+    host: Probe,
+    app: Probe,
+) -> Value {
+    let item =
+        |name: &str, ok: bool, detail: String| json!({ "name": name, "ok": ok, "detail": detail });
+    let (summary, session_check) = match &session {
+        Ok((info, state)) => (
+            json!({
+                "id": info.session_id,
+                "name": info.name,
+                "target": info.target,
+                "projectRoot": info.project_root,
+                "state": state.as_str(),
+            }),
+            item(
+                "session",
+                *state == project::SessionState::Ready,
+                format!("{} {} {}", info.session_id, info.target, state.as_str()),
+            ),
+        ),
+        Err(reason) => (Value::Null, item("session", false, reason.clone())),
+    };
+    let mut checks = vec![session_check];
+    // With no session there is nothing to probe: one failing row, not three.
+    if session.is_ok() {
+        let probe = |name: &str, result: &Probe, detail: fn(&Value) -> String| match result {
+            Ok(value) => item(name, true, detail(value)),
+            Err(reason) => item(name, false, reason.clone()),
+        };
+        checks.push(probe("host", &host, |doctor| {
+            doctor["platform"].as_str().unwrap_or("-").to_string()
+        }));
+        checks.push(probe("app", &app, |doctor| {
+            let input = &doctor["capabilities"]["page_input"];
+            let input = match (input["supported"].as_bool(), input["tier"].as_str()) {
+                (Some(true), Some(tier)) => format!("yes ({tier})"),
+                (Some(true), None) => "yes".to_string(),
+                _ => "no".to_string(),
+            };
+            format!(
+                "{} backend; page input {input}",
+                doctor["backend"].as_str().unwrap_or("-")
+            )
+        }));
+    }
+    let ready = checks.iter().all(|check| check["ok"] == true);
+    json!({
+        "ready": ready,
+        "session": summary,
+        "checks": checks,
+        "host": host.ok(),
+        "app": app.ok(),
+    })
+}
+
+fn render_check(report: &Value) -> String {
+    let mut out = String::new();
+    let mut first_failure = None;
+    for check in report["checks"].as_array().into_iter().flatten() {
+        let name = check["name"].as_str().unwrap_or("-");
+        let ok = check["ok"] == true;
+        let detail = check["detail"].as_str().unwrap_or("");
+        if !ok && first_failure.is_none() {
+            first_failure = Some(name);
+        }
+        out.push_str(&format!(
+            "{name:<8} {:<4} {}\n",
+            if ok { "ok" } else { "FAIL" },
+            detail.lines().next().unwrap_or("")
+        ));
+    }
+    match first_failure {
+        None => out.push_str("ready\n"),
+        Some(name) => out.push_str(&format!("not ready: {name}\n")),
+    }
+    out
 }
 
 /// The table, each session's log under its row.
@@ -204,7 +328,7 @@ mod tests {
             render(&[], &[]),
             "No running app session. Start one with `lingxia dev`.\n"
         );
-        assert_eq!(to_json(&[], &[]), json!([]));
+        assert_eq!(to_json(&[], &[]), json!({ "sessions": [] }));
     }
 
     #[test]
@@ -243,7 +367,7 @@ mod tests {
             &[session("aaa111", Some("ci"))],
             &[probe(project::SessionState::Ready)],
         );
-        let entry = &value[0];
+        let entry = &value["sessions"][0];
         for key in [
             "ordinal",
             "session_id",
@@ -301,8 +425,8 @@ mod tests {
         );
         assert!(lines[5].starts_with("2  bbb222"), "{table}");
         let value = to_json(&sessions, &probes);
-        assert_eq!(value[0]["cli_current"], false);
-        assert_eq!(value[1]["cli_current"], true);
+        assert_eq!(value["sessions"][0]["cli_current"], false);
+        assert_eq!(value["sessions"][1]["cli_current"], true);
     }
 
     #[test]
@@ -320,8 +444,62 @@ mod tests {
         assert_eq!(host_label(&ready), "0.30.0/p2 view 1/231");
         let value = to_json(&[session("aaa111", None)], std::slice::from_ref(&ready));
         assert_eq!(
-            value[0]["host_build"]["view"],
+            value["sessions"][0]["host_build"]["view"],
             json!({"viewAbi": 1, "maxField": 231})
         );
+    }
+
+    #[test]
+    fn a_ready_session_with_both_doctors_is_ready() {
+        let info = session("aaa111", Some("ci"));
+        let report = check_report(
+            Ok((&info, project::SessionState::Ready)),
+            Ok(json!({ "platform": "macos" })),
+            Ok(json!({
+                "backend": "runner",
+                "capabilities": { "page_input": { "supported": true, "tier": "native" } },
+            })),
+        );
+        assert_eq!(report["ready"], true);
+        assert_eq!(report["session"]["id"], "aaa111");
+        assert_eq!(report["host"]["platform"], "macos");
+        assert_eq!(
+            render_check(&report),
+            "session  ok   aaa111 macos ready\n\
+             host     ok   macos\n\
+             app      ok   runner backend; page input yes (native)\n\
+             ready\n"
+        );
+    }
+
+    #[test]
+    fn a_session_that_is_not_ready_or_absent_fails_the_check() {
+        let info = session("aaa111", None);
+        let skipped = || Err("not probed: the session is starting".to_string());
+        let report = check_report(
+            Ok((&info, project::SessionState::Starting)),
+            skipped(),
+            skipped(),
+        );
+        assert_eq!(report["ready"], false);
+        assert!(render_check(&report).ends_with("not ready: session\n"));
+
+        let info = session("aaa111", None);
+        let report = check_report(
+            Ok((&info, project::SessionState::Ready)),
+            Ok(json!({ "platform": "ios" })),
+            Err("timed out".to_string()),
+        );
+        assert_eq!(report["ready"], false);
+        assert!(render_check(&report).ends_with("not ready: app\n"));
+
+        let report = check_report(
+            Err("No running app session for this project.".to_string()),
+            Err(String::new()),
+            Err(String::new()),
+        );
+        assert_eq!(report["ready"], false);
+        assert_eq!(report["session"], Value::Null);
+        assert_eq!(report["checks"].as_array().unwrap().len(), 1);
     }
 }

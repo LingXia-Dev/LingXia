@@ -18,10 +18,11 @@
     "allowSyntheticDefaultImports": true,
     "rootDirs": [".", "./.lingxia/types"],
     "paths": {
-      "@lingxia/page-types/*": ["./.lingxia/types/*"]
+      "@lingxia/page-types/*": ["./.lingxia/types/*"],
+      "@lingxia/native": ["./.lingxia/native.view.ts"]
     }
   },
-  "include": [{{VIEW_INCLUDE}}, "shared/**/*.ts", ".lingxia/types/**/*.d.ts", "global.d.ts"],
+  "include": [{{VIEW_INCLUDE}}, "shared/**/*.ts", ".lingxia/types/**/*.d.ts", ".lingxia/native.view.ts", "global.d.ts"],
   "exclude": ["node_modules", "dist"],
   "references": [{ "path": "./tsconfig.logic.json" }]
 }

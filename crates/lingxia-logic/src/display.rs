@@ -120,6 +120,7 @@ fn on_device_orientation_change(
     callback: JSFunc,
     options: Optional<JSValue>,
 ) -> JSResult<JSFunc> {
+    let callback = crate::callback::reported(&ctx, "lx.device.orientation.watch", callback)?;
     let scope = ctx.clone();
     lxapp::lx::subscribe(&scope, options.0, move || {
         let lxapp = LxApp::from_ctx(&ctx)?;
@@ -157,7 +158,7 @@ rong::js_api! {
         namespace OrientationApi = crate::namespace::orientation(ctx)?;
         fn get(ts_return = "DeviceOrientation") = get_device_orientation;
         fn watch(
-            ts_params = "callback: (value: DeviceOrientation) => void, options?: SignalOptions",
+            ts_params = "callback: (value: DeviceOrientation) => unknown, options?: SignalOptions",
             ts_return = "() => void"
         ) = on_device_orientation_change;
     }

@@ -7,9 +7,7 @@ app:
   productVersion: 0.2.7
   platforms: [android, macos, ios, harmony, windows]
   homeAppId: lingxia-showcase
-  lingxiaServer:
-    dev: http://192.168.37.211:8080
-    prod: http://192.168.37.211:8080
+  # Optional: set `lingxiaServer` (one URL or {dev, prod}) to try updates against a server.
 
 update:
   trustedPublicKeys:

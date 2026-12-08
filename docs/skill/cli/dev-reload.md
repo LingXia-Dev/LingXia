@@ -30,7 +30,10 @@ pair.
 
 An edit that touches only GPU page View code recompiles those pages and swaps
 them into the running app, keeping page and Logic state; a page that fails to
-compile keeps running. Anything else follows the rest of this section.
+compile keeps running. Without `--release`, an edit that touches only WebView
+page View code rebuilds those pages and reloads just their documents: Logic
+and its `data` stay, other pages are untouched, `onReady` runs again and
+`onLoad` does not. Anything else follows the rest of this section.
 
 The session rebuilds that lxapp with its `--release` into its own directory
 (`.lingxia/dev/sessions/<id>/`, printed at start); `dist/` is written only by

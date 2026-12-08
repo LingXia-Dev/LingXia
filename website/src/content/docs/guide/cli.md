@@ -9,8 +9,8 @@ LingXia ships two binaries. Learn the split; flags belong to `--help`.
 
 | Binary | Owns | Commands |
 |---|---|---|
-| `lingxia` | The project: create, run, build, ship | `new`, `dev`, `check`, `build`, `package`, `publish`, `clean`; `api`, `ui`, `theme`, `i18n`, `icon`, `template`; `device`; `auth`, `store`, `ds`; `doctor`, `pin`, `upgrade`, `skill`, `version` |
-| `lxdev` | A running `lingxia dev` session | `sessions`, `doctor`, `logs`, `test`, `mock`, `network`, `app`, `page`, `host`, `browser`, `device`, `desktop` |
+| `lingxia` | The project: create, run, build, ship | `new`, `dev`, `check`, `build`, `package`, `publish`, `gen`, `clean`; `api`, `ui`, `theme`, `i18n`, `icon`, `template`; `device`; `account`, `store`; `doctor`, `pin`, `upgrade`, `skill`, `version` |
+| `lxdev` | A running `lingxia dev` session | `status`, `logs`, `test`, `mock`, `network`, `app`, `page`, `host`, `browser`, `simulate`, `desktop` |
 
 `lingxia dev` builds, installs or launches, and keeps the development session alive. `lxdev` never starts a session: it connects, runs one command, prints the result and exits. A few run until they finish or you stop them: `logs -f`, `test`, `network devtools`.
 
@@ -51,7 +51,7 @@ lingxia new my-terminal -t native-app --main terminal --control native -y
 lingxia new my-browser -t native-app -p windows --main browser --control lxapp -y
 ```
 
-`--main` and `--control` apply only to native hosts. See [What you build](../what-you-build/) and [Native host apps](../native-host-apps/).
+`--main` and `--control` apply only to native hosts. `--framework react|html` picks a WebView lxapp instead of the GPU View, and `--no-app-service` gives a host lxapp no JS Logic. See [What you build](../what-you-build/) and [Native host apps](../native-host-apps/).
 
 ## What to read next
 

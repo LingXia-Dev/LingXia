@@ -306,10 +306,10 @@ try {
 
   Push-Location $showcaseRoot
   try {
-    $sessionsJson = (& $lxdev sessions --json | Out-String).Trim()
+    $sessionsJson = (& $lxdev status --json | Out-String).Trim()
     if ($LASTEXITCODE -ne 0) { throw 'Could not inspect existing LingXia dev sessions.' }
     $projectRoot = (Resolve-Path $showcaseRoot).Path.TrimEnd('\')
-    $sessions = @($sessionsJson | ConvertFrom-Json)
+    $sessions = @(($sessionsJson | ConvertFrom-Json).sessions)
     if ($sessions.Where({
       $_.target -eq 'windows' -and ([string]$_.context_root).TrimEnd('\') -ieq $projectRoot
     }).Count -gt 0) {

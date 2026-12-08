@@ -287,7 +287,7 @@ impl Wallet {
             fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
         let creds = serde_json::from_str(&content).with_context(|| {
             format!(
-                "parse {}. Re-run `lingxia auth login apple` to refresh it.",
+                "parse {}. Re-run `lingxia account login apple` to refresh it.",
                 path.display()
             )
         })?;
@@ -335,7 +335,7 @@ impl Wallet {
             fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
         let creds = serde_json::from_str(&content).with_context(|| {
             format!(
-                "parse {}. Re-run `lingxia auth login apple --mode developer-id` to refresh it.",
+                "parse {}. Re-run `lingxia account login apple --mode developer-id` to refresh it.",
                 path.display()
             )
         })?;
@@ -361,7 +361,7 @@ impl Wallet {
             fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
         let creds = serde_json::from_str(&content).with_context(|| {
             format!(
-                "parse {}. Re-run `lingxia auth login apple --mode app-password` to refresh it.",
+                "parse {}. Re-run `lingxia account login apple --mode app-password` to refresh it.",
                 path.display()
             )
         })?;
@@ -428,7 +428,7 @@ impl Wallet {
             fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
         let creds = serde_json::from_str(&content).with_context(|| {
             format!(
-                "parse {}. Re-run `lingxia auth login harmony` to refresh it.",
+                "parse {}. Re-run `lingxia account login harmony` to refresh it.",
                 path.display()
             )
         })?;
@@ -522,7 +522,7 @@ impl Wallet {
             fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
         let slot: StoreSlotOwned<T> = serde_json::from_str(&content).with_context(|| {
             format!(
-                "parse {}. Re-run `lingxia auth login {provider}` to refresh it.",
+                "parse {}. Re-run `lingxia account login {provider}` to refresh it.",
                 path.display()
             )
         })?;

@@ -323,6 +323,7 @@ fn watch_network_status(
     callback: JSFunc,
     options: Optional<JSValue>,
 ) -> JSResult<JSFunc> {
+    let callback = crate::callback::reported(&ctx, "lx.network.status.watch", callback)?;
     let scope = ctx.clone();
     lxapp::lx::subscribe(&scope, options.0, move || {
         let current = latest_network_info(&ctx);

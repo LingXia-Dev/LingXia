@@ -242,18 +242,6 @@
   "app.sidebar.terminalSettings": {
     "defaultMessage": "终端设置"
   },
-  "app.update.apply": {
-    "defaultMessage": "应用"
-  },
-  "app.update.body": {
-    "defaultMessage": "新版本已就绪，现在应用？"
-  },
-  "app.update.later": {
-    "defaultMessage": "稍后"
-  },
-  "app.update.title": {
-    "defaultMessage": "有新版本"
-  },
   "audio.beep": {
     "defaultMessage": "提示音"
   },
@@ -3228,7 +3216,7 @@
     "defaultMessage": "方块"
   },
   "perfLab.dragTheBoxAcross": {
-    "defaultMessage": "拖动方块穿过。开启 HUD（lxdev lxapp page hud on）后，红点跟随手指，绿点标出显示它的帧。"
+    "defaultMessage": "拖动方块穿过。开启 HUD（lxdev page hud on）后，红点跟随手指，绿点标出显示它的帧。"
   },
   "perfLab.knob.boxPx": {
     "defaultMessage": "方块像素"
@@ -4120,6 +4108,27 @@
   },
   "ui.moduleScope": {
     "defaultMessage": "模块作用域"
+  },
+  "ui.navTitle.navigation": {
+    "defaultMessage": "导航演示"
+  },
+  "ui.navTitle.toast": {
+    "defaultMessage": "轻提示演示"
+  },
+  "ui.navTitle.actionsheet": {
+    "defaultMessage": "操作菜单演示"
+  },
+  "ui.navTitle.modal": {
+    "defaultMessage": "对话框演示"
+  },
+  "ui.navTitle.navbar": {
+    "defaultMessage": "导航栏演示"
+  },
+  "ui.navTitle.tabbar": {
+    "defaultMessage": "标签栏演示"
+  },
+  "ui.navTitle.appearance": {
+    "defaultMessage": "外观演示"
   },
   "ui.navigationbarApis": {
     "defaultMessage": "导航栏 API"

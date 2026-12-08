@@ -196,6 +196,19 @@ fn handle_lxapp_page_command_impl(
             ))?;
             Ok(Some(page_action_response("fill", info)))
         }
+        methods::lxapp_page::SELECT_OPTION => {
+            let args: SelectOptionArgs = parse_args(handler, args)?;
+            let info =
+                crate::devtool::lxapp_dev_page_info(args.appid.as_deref(), args.page.as_deref())?;
+            run_async(crate::devtool::lxapp_dev_page_select_option(
+                Some(&info.appid),
+                Some(&info.instance_id),
+                &args.selector,
+                args.index,
+                &args.value,
+            ))?;
+            Ok(Some(page_action_response("select_option", info)))
+        }
         methods::lxapp_page::PRESS => {
             let args: PressArgs = parse_args(handler, args)?;
             if args.feedback {
@@ -280,6 +293,21 @@ fn handle_lxapp_page_command_impl(
         methods::lxapp::HOT_SWAP => {
             let args: HotSwapArgs = parse_args(handler, args)?;
             Ok(Some(hot_swap_response(&args)?))
+        }
+        methods::lxapp::RELOAD_VIEW => {
+            let args: ReloadViewArgs = parse_args(handler, args)?;
+            let results: Vec<Value> = args
+                .paths
+                .iter()
+                .zip(lingxia::dev::reload_web_pages(&args.appid, &args.paths)?)
+                .map(|(path, outcome)| match outcome {
+                    Ok(pages) => json!({ "path": path, "pages": pages }),
+                    Err(error) => json!({ "path": path, "error": error }),
+                })
+                .collect();
+            Ok(Some(
+                json!({ "ok": true, "action": "reload_view", "results": results }),
+            ))
         }
         methods::lxapp::THEME => {
             let args: ThemeArgs = parse_args(handler, args)?;
@@ -454,6 +482,24 @@ struct TextActionArgs {
     index: Option<usize>,
     #[serde(default)]
     feedback: bool,
+}
+
+#[derive(Deserialize)]
+struct ReloadViewArgs {
+    appid: String,
+    paths: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct SelectOptionArgs {
+    #[serde(default)]
+    appid: Option<String>,
+    #[serde(default)]
+    page: Option<String>,
+    selector: String,
+    value: String,
+    #[serde(default)]
+    index: Option<usize>,
 }
 
 #[derive(Deserialize)]

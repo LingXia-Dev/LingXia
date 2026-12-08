@@ -86,7 +86,7 @@ pub fn canonical_project_root(project_root: &Path) -> String {
 
 /// On Windows `fs::canonicalize` returns extended-length paths (`\\?\C:\…`,
 /// `\\?\UNC\server\share\…`). The verbatim prefix is noise in an identity
-/// that is also shown to users (`lxdev session`'s CONTENT column) — strip
+/// that is also shown to users (`lxdev status`'s CONTENT column) — strip
 /// it back to the conventional form. Both sides of every comparison come from
 /// this function, so matching stays consistent.
 fn strip_verbatim_prefix(display: &str) -> String {
@@ -145,6 +145,61 @@ pub fn set_session_name(name: Option<String>) {
     let _ = SESSION_NAME.set(name);
 }
 
+/// What a session was started with beyond its project, content, target and name: every flag
+/// that shapes what it builds or runs, each as it resolves (`--env dev` and no `--env` are one
+/// key). `lingxia dev --background` reuses only a session started the same way.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct LaunchKey {
+    pub release: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub env: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mock: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub headless: bool,
+    /// `launch` for `--installed`, `no-launch` for `--no-launch`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reinstall: bool,
+    /// Sorted, without duplicates.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub native_features: Vec<String>,
+    /// `name=source` per provider, the source as `--provider-path` or its env resolve it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub providers: Vec<String>,
+    /// `lingxia dev listen` and its arguments.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listen: Option<String>,
+}
+
+/// The registration field that carries a session's [`LaunchKey`]; a broker passes it through.
+const LAUNCH_KEY_FIELD: &str = "launch";
+
+static LAUNCH_KEY: std::sync::OnceLock<LaunchKey> = std::sync::OnceLock::new();
+
+pub fn set_launch_key(key: LaunchKey) {
+    let _ = LAUNCH_KEY.set(key);
+}
+
+/// The key `session` registered; `None` for one from a build that records none.
+pub fn launch_key_of(session: &SessionInfo) -> Option<LaunchKey> {
+    serde_json::from_value(session.extra.get(LAUNCH_KEY_FIELD)?.clone()).ok()
+}
+
+fn launch_extra() -> serde_json::Map<String, serde_json::Value> {
+    let mut extra = serde_json::Map::new();
+    if let Some(value) = LAUNCH_KEY
+        .get()
+        .and_then(|key| serde_json::to_value(key).ok())
+    {
+        extra.insert(LAUNCH_KEY_FIELD.to_string(), value);
+    }
+    extra
+}
+
 /// How another session names this one: its `--name`, else its pid.
 pub fn session_label() -> String {
     SESSION_NAME
@@ -200,7 +255,7 @@ pub fn register_session_with_content(
             .map(|output| output.display().to_string()),
         name: name.clone(),
         build: Some(env!("LINGXIA_BUILD_VERSION").to_string()),
-        extra: Default::default(),
+        extra: launch_extra(),
     };
     ensure_current_broker(name.is_some())?;
     let registration =

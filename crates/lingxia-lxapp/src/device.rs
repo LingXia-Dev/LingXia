@@ -1,4 +1,4 @@
-//! Simulated-environment control shared by the devtool (`lxdev runner`) and
+//! Simulated-environment control shared by the devtool (`lxdev simulate`) and
 //! the `lx.automation()` host tier.
 //!
 //! The host runner owns the device presets and the window frame; it registers

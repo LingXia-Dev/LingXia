@@ -1,4 +1,4 @@
-//! `lxdev runner`: the simulated environment owned by the runner host —
+//! `lxdev simulate`: the simulated environment owned by the runner host —
 //! device preset, orientation, appearance and display language.
 //! Runner sessions only.
 
@@ -32,7 +32,7 @@ pub enum RunnerCommand {
     /// Update the simulated environment; only the given properties change
     Set {
         /// The device: a size (phone, fold, trifold, pad, desktop) or a device id from
-        /// `lxdev device presets`
+        /// `lxdev simulate presets`
         #[arg(long, value_name = "SIZE|ID")]
         preset: Option<String>,
         /// Replaced by `--preset <id>`; kept only to say so
@@ -167,7 +167,7 @@ pub fn execute(info: &SessionInfo, options: RunnerOptions) -> Result<()> {
             json,
         } => {
             if let Some(id) = id {
-                anyhow::bail!("--id is now --preset: lxdev device set --preset {id}");
+                anyhow::bail!("--id is now --preset: lxdev simulate set --preset {id}");
             }
             if preset.is_none()
                 && posture.is_none()

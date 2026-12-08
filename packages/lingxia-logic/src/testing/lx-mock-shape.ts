@@ -160,6 +160,7 @@ export const LX_MOCK_SHAPE: Readonly<Record<string, 'namespace' | 'async' | 'syn
   "lx.nav.current.get": "sync",
   "lx.nav.current.watch": "sync",
   "lx.nav.go": "async",
+  "lx.nav.isPage": "sync",
   "lx.nav.leaveApp": "async",
   "lx.nav.open": "sync",
   "lx.nav.reset": "async",

@@ -184,7 +184,7 @@ impl JSLxAppManager {
         lxapp::uninstall_lxapp(&app.appid).map_err(|err| auto_err(err.to_string()))
     }
 
-    /// Enumerate the host app's windows (`lxdev lxapp windows`).
+    /// Enumerate the host app's windows (`lxdev host windows`).
     #[js_method]
     async fn windows(&self, ctx: JSContext) -> JSResult<JSValue> {
         require_host_context(&ctx)?;
@@ -198,7 +198,7 @@ impl JSLxAppManager {
         to_js(&ctx, &windows)
     }
 
-    /// PNG screenshot of a host app window (`lxdev lxapp screenshot`);
+    /// PNG screenshot of a host app window (`lxdev host screenshot`);
     /// defaults to the session's focused/main window.
     #[js_method]
     async fn screenshot(

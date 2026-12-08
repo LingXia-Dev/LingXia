@@ -22,6 +22,6 @@
       "@lingxia/native": ["./.lingxia/native.logic.ts"]
     }
   },
-  "include": ["lxapp.ts", "lxapp.config.ts", "pages/**/*.ts", "shared/**/*.ts", "mocks/**/*.ts", ".lingxia/types/**/*.d.ts", ".lingxia/logic-types/**/*.d.ts", ".lingxia/native.logic.ts"],
+  "include": ["lxapp.ts", "lxplugin.ts", "lxapp.config.ts", "pages/**/*.ts", "shared/**/*.ts", "mocks/**/*.ts", ".lingxia/types/**/*.d.ts", ".lingxia/logic-types/**/*.d.ts", ".lingxia/native.logic.ts"],
   "exclude": ["node_modules", "dist", "pages/**/entry.ts"]
 }

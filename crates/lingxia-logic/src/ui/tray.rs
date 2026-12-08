@@ -84,6 +84,7 @@ fn on_click(ctx: JSContext, handler: JSFunc, options: Optional<JSValue>) -> JSRe
         options.0,
         || require_tray(&scope),
         move || {
+            let handler = crate::callback::reported(&ctx, "lx.host.tray.onClick", handler)?;
             let token = register_app_handler(&ctx, "lx.host.tray.click", handler)?;
             if CLICK_HANDLERS.fetch_add(1, Ordering::SeqCst) == 0 {
                 let _ = lxapp.runtime.set_tray_click_intercept(true);
@@ -168,6 +169,7 @@ fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
         }
     }
     for (i, on_select) in handlers {
+        let on_select = crate::callback::reported(&ctx, "TrayMenuItem.onSelect", on_select)?;
         register_app_handler(&ctx, &format!("lx.host.tray.menu:{i}"), on_select)?;
     }
 
@@ -202,7 +204,7 @@ rong::js_api! {
         const menu: "TrayMenuApi" = menu_namespace(ctx)?;
         fn update(ts_params = "patch: TrayPatch") = update;
         fn onClick(
-            ts_params = "callback: () => void, options?: SignalOptions",
+            ts_params = "callback: () => unknown, options?: SignalOptions",
             ts_return = "() => void"
         ) = on_click;
     }

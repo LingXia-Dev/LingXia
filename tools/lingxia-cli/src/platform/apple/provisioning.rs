@@ -1432,7 +1432,7 @@ The Bundle ID '{bundle_id}' does not exist yet.\n\
 Fix options:\n\
 1) Ask a Team Admin to grant this API key access for Certificates/Identifiers/Profiles operations.\n\
 2) Create Bundle ID '{bundle_id}' manually in Apple Developer portal, then retry.\n\
-3) Use 'lingxia auth login apple -m password' and run install again."
+3) Use 'lingxia account login apple -m password' and run install again."
                     ));
                 }
                 return Err(e);

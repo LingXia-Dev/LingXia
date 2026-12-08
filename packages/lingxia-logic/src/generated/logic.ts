@@ -6,6 +6,7 @@
 import type { LxErrorCode } from '../error.js';
 declare const appDownloadPathBrand: unique symbol;
 declare const systemDownloadsPathBrand: unique symbol;
+declare const undeclaredParamsBrand: unique symbol;
 /** Managed paths and relative userdata paths; system Downloads references are excluded. */
 export type ManagedPath = string & { readonly [systemDownloadsPathBrand]?: never };
 
@@ -64,7 +65,7 @@ export interface Live<T> {
    * first callback runs before `watch` returns, so the unsubscribe is not yet
    * bound inside it.
    */
-  watch(callback: (value: T) => void, options?: SignalOptions): () => void;
+  watch(callback: (value: T) => unknown, options?: SignalOptions): () => void;
 }
 
 /**
@@ -121,10 +122,22 @@ export interface DownloadTask<TResult extends DownloadResult = DownloadResult>
   resume(): Promise<void>;
 }
 
-/** The params page `N` declares; any JSON params before the registry exists. */
-export type NavParams<N> = N extends keyof LxAppPageTypes
+/**
+ * What `onLoad` of a page that declares no `params` receives: whatever query arrived (an App
+ * Link's, say). Navigation inside the lxapp passes it none.
+ */
+export type UndeclaredParams = PageLoadOptions & { readonly [undeclaredParamsBrand]?: never };
+
+/** The params page `N` loads with: its declared ones, else any JSON params. */
+type LoadParams<N> = N extends keyof LxAppPageTypes
     ? LxAppPageTypes[N] extends { readonly __lxPage: { readonly params: infer T } } ? T : PageQuery
     : PageQuery;
+
+/**
+ * The params navigation passes page `N`: its declared ones; none when it declares none; any JSON
+ * params before the registry exists. Declare `params: type<PageQuery>()` to take any.
+ */
+export type NavParams<N> = typeof undeclaredParamsBrand extends keyof LoadParams<N> ? Record<string, never> : LoadParams<N>;
 
 /** The result page `N` declares; any JSON value before the registry exists. */
 export type NavResult<N> = N extends keyof LxAppPageTypes
@@ -163,7 +176,7 @@ export type NavCurrent = { [N in ConfiguredPageName]: {
     /** The page's name in `lxapp.json`. */
     page: N;
     /** The instance's current params. */
-    params: NavParams<N>;
+    params: LoadParams<N>;
 } }[ConfiguredPageName];
 
 /** A navigation target that switches to one of this lxapp's tabs. */
@@ -205,7 +218,7 @@ export type PageHandle<R = JsonValue, M = never> = {
      */
     send(message: MessageIn<M>): void;
     /** Receives what the page sends with `page.opener.send`. Returns a function that removes the handler. */
-    onMessage(handler: (message: MessageOut<M>) => void, options?: SignalOptions): () => void;
+    onMessage(handler: (message: MessageOut<M>) => unknown, options?: SignalOptions): () => void;
     /**
      * Leave the page; rejects for a pushed page that is not on top. Called
      * before `opened` settles, it stops the open instead.
@@ -398,6 +411,11 @@ declare global {
     open<N extends ConfiguredPageName>(target: PageTarget<N>, options: OpenPageOptions): PageSurface<NavResult<N>, NavMessages<N>>;
     /** Find a live keyed page or tab opened by this lxapp with `{ key }`. */
     surface(key: string): PageSurface | TabSurface | undefined;
+    /**
+     * Whether `name` is one of this lxapp's pages; narrows a name from outside (an App Link) for
+     * `go` without a cast.
+     */
+    isPage(name: unknown): name is ConfiguredPageName;
     /**
      * Pop `n` pages, stopping at the root. Resolves once the revealed page is ready.
      * @param [n=1] How many pages to pop.
@@ -705,9 +723,9 @@ declare global {
      * This lxapp's persistent key-value store. Values are JSON; declare each
      * key's shape once in `LxStorageSchema`, or every key holds any `JsonValue`.
      * Use `lx.fs` for path-based data.
-     * A plain file in the app's data, not encrypted by LingXia: only the OS protects it (iOS data
-     * protection, Android 10+ file-based encryption, the HarmonyOS el2 area); on macOS and Windows
-     * any process of the same user can read it. Keep tokens and passwords out of it.
+     * An unencrypted plain file in the app's data.
+     * Credentials and sign-in belong to the host app, which handles them natively
+     * (Keychain, Keystore and the like).
      * @example
      * ```ts
      * declare global { interface LxStorageSchema { lastTab: string } }
@@ -939,17 +957,17 @@ export type AppConfig = {
      */
     onOpen?: (link: OpenLink) => NavTarget | void | Promise<NavTarget | void>;
     /** Runs each time the lxapp comes to the front. */
-    onShow?: (args?: AppLifecycleEventArgs) => void | Promise<void>;
+    onShow?: (args?: AppLifecycleEventArgs) => unknown;
     /** Runs each time the lxapp leaves the front. */
-    onHide?: (args?: AppLifecycleEventArgs) => void | Promise<void>;
+    onHide?: (args?: AppLifecycleEventArgs) => unknown;
     /** Runs after the person takes a screenshot while the lxapp is in front. */
-    onScreenshot?: () => void | Promise<void>;
+    onScreenshot?: () => unknown;
     /**
      * Sees each failure nothing handled, one call at a time and never inside the failing stack;
      * it observes only (the return is ignored). Development builds still fail loudly. Its own
      * throw is logged, not reported again.
      */
-    onError?: (failure: UnhandledFailure) => void | Promise<void>;
+    onError?: (failure: UnhandledFailure) => unknown;
 };
 
 /**
@@ -1275,11 +1293,11 @@ export type AudioPlayer = {
      */
     setOutput(output: AudioOutput): Promise<void>;
     /** Subscribe to queue item transitions. */
-    onItemChange(listener: (event: AudioItemChange) => void, options?: SignalOptions): () => void;
+    onItemChange(listener: (event: AudioItemChange) => unknown, options?: SignalOptions): () => void;
     /** Subscribe to load and playback failures. */
-    onError(listener: (event: AudioPlayerError) => void, options?: SignalOptions): () => void;
+    onError(listener: (event: AudioPlayerError) => unknown, options?: SignalOptions): () => void;
     /** Subscribe to calls, other apps, focus loss, and the lxapp hiding, as they pause and release this player. */
-    onInterruption(listener: (event: AudioInterruption) => void, options?: SignalOptions): () => void;
+    onInterruption(listener: (event: AudioInterruption) => unknown, options?: SignalOptions): () => void;
     /** Release the native player and its focus; idempotent. */
     dispose(): void;
 };
@@ -1790,7 +1808,7 @@ export type CompressVideoTask = CancelableTask<CompressVideoResult>;
  * Configured page name from `lxapp.json` / `lingxia.yaml`. JavaScript
  * navigation accepts only this name; full routes such as
  * `/pages/home/index` are internal runtime details. Discover names
- * with `lxdev lxapp pages`.
+ * with `lxdev page list`.
  * Narrows to the project's own names once `lingxia dev` or
  * `lingxia build` has generated them; plain `string` before that, so
  * a project that never ran a build still compiles.
@@ -2211,7 +2229,7 @@ export type KeyEvent = {
 };
 
 /** Receives each hardware key event. */
-export type KeyEventCallback = (event: KeyEvent) => void;
+export type KeyEventCallback = (event: KeyEvent) => unknown;
 
 /**
  * What the product's language is set to: `'auto'` follows the system,
@@ -2324,7 +2342,7 @@ export type MoreAction = {
     /** Visible action label. */
     label: string;
     /** Runs when the person picks it, after the menu has closed. */
-    onSelect: () => void | Promise<void>;
+    onSelect: () => unknown;
 };
 
 /** The actions this lxapp adds to the host's More menu. */
@@ -2646,7 +2664,7 @@ export type PageMessagePort = {
      */
     send(message: unknown): void;
     /** Receives what the other side sends. Returns a function that removes the handler. */
-    onMessage(handler: (message: unknown) => void, options?: SignalOptions): () => void;
+    onMessage(handler: (message: unknown) => unknown, options?: SignalOptions): () => void;
 };
 
 /** A page `<video>`'s controller, from `page.video(name)`. */
@@ -2881,7 +2899,7 @@ export type PreviewMediaHandle = {
     /** The item on screen now. */
     readonly current: PreviewMediaChange;
     /** Fires when the shown item changes; `current` holds the latest. Returns a function that removes the listener. */
-    onChange(listener: (change: PreviewMediaChange) => void, options?: SignalOptions): () => void;
+    onChange(listener: (change: PreviewMediaChange) => unknown, options?: SignalOptions): () => void;
     /** Settles when the preview closes. */
     readonly completed: Promise<PreviewMediaResult>;
 };
@@ -3200,7 +3218,7 @@ export type ShellSidebarActionBase = {
      * Called once for each enabled mouse, keyboard, accessibility, shortcut, or
      * automation activation. Explicitly open or navigate to the desired content.
      */
-    onSelect: () => void;
+    onSelect: () => unknown;
 };
 
 /**
@@ -3416,7 +3434,7 @@ export type SurfaceBase = {
      */
     close(): Promise<void>;
     /** Fires once when the surface closes, whoever closed it. Returns a function that removes the handler. */
-    onClose(handler: (event: SurfaceClosedEvent) => void, options?: SignalOptions): () => void;
+    onClose(handler: (event: SurfaceClosedEvent) => unknown, options?: SignalOptions): () => void;
 };
 
 /** Why a surface closed. */
@@ -3481,7 +3499,7 @@ export type SurfaceMessaging = {
      */
     send(message: unknown): void;
     /** Receives what the other side sends. Returns a function that removes the handler. */
-    onMessage(handler: (message: unknown) => void, options?: SignalOptions): () => void;
+    onMessage(handler: (message: unknown) => unknown, options?: SignalOptions): () => void;
 };
 
 /**
@@ -3505,9 +3523,9 @@ export type SurfaceShowable = {
      */
     hide(): Promise<void>;
     /** Fires on a real transition to visible, whichever side drove it. */
-    onShow(handler: (event: SurfaceVisibilityEvent) => void, options?: SignalOptions): () => void;
+    onShow(handler: (event: SurfaceVisibilityEvent) => unknown, options?: SignalOptions): () => void;
     /** Fires on a real transition to hidden, whichever side drove it. */
-    onHide(handler: (event: SurfaceVisibilityEvent) => void, options?: SignalOptions): () => void;
+    onHide(handler: (event: SurfaceVisibilityEvent) => unknown, options?: SignalOptions): () => void;
 };
 
 /**
@@ -3764,7 +3782,7 @@ export type TerminalSettingsApi = {
         scope?: 'font' | 'theme';
     }): Promise<TerminalSettingsSnapshot>;
     /** Fires after saved settings, effective appearance, or fonts change. */
-    onChange(listener: (snapshot: TerminalSettingsSnapshot) => void, options?: SignalOptions): () => void;
+    onChange(listener: (snapshot: TerminalSettingsSnapshot) => unknown, options?: SignalOptions): () => void;
 };
 
 /** The terminal settings to change; fields left out keep their value. */
@@ -3880,7 +3898,7 @@ export type TrayMenuItem = {
     /** Text shown. */
     label: string;
     /** Runs when the person picks this item. */
-    onSelect?: () => void;
+    onSelect?: () => unknown;
     /** Greys it out. */
     disabled?: boolean;
     /** Draw a check mark. */
@@ -3946,6 +3964,16 @@ export type UnhandledFailureSource = {
     kind: 'app';
     /** `onLaunch`, `onShow`, `onHide`, `onOpen`, `onScreenshot` or `store`; `null` when it cannot be placed. */
     hook: string | null;
+} | {
+    /** A callback the framework calls (a listener, an `onSelect`) threw or its promise rejected. */
+    kind: 'callback';
+    /**
+     * Where the developer passed it, as written: an `lx` function's path
+     * (`lx.app.language.watch`), a method of the handle a call returned
+     * (`lx.nav.open({ page }).onClose`, `page.opener.onMessage`), or an options
+     * type's field (`ShellSidebarAction.onSelect`).
+     */
+    api: string;
 };
 
 /** What `lx.app.update.onFailed` receives. */
@@ -4179,7 +4207,7 @@ export type VisibilityPreference = 'auto' | 'hidden';
 export type WifiApi = globalThis.WifiApi;
 
 /** Receives each Wi-Fi connection change. */
-export type WifiConnectedCallback = (info: WifiConnectedInfo) => void;
+export type WifiConnectedCallback = (info: WifiConnectedInfo) => unknown;
 
 /** A Wi-Fi network and whether the device is joined to it. */
 export type WifiConnectedInfo = WifiInfo & {
@@ -4789,13 +4817,15 @@ declare global {
     /** Restarts this lxapp on the update `onReady` announced. */
     apply(): void;
     /**
-     * Calls `callback` when a newer bundle is downloaded and ready. Each
-     * subscription adds a listener; the last event that arrived before it is
-     * delivered at once. Returns the unsubscribe fn.
+     * Calls `callback` when a newer bundle is downloaded and ready; each subscription adds
+     * a listener and gets the last earlier event at once. Without one once `onLaunch`
+     * settles, LingXia asks the user whether to restart, once per version, unless lxapp.json
+     * sets `update.prompt: false`; a listener registered while that question waits or shows
+     * replaces it. Returns the unsubscribe fn.
      */
-    onReady(callback: (info: UpdateReadyInfo) => void, options?: SignalOptions): () => void;
+    onReady(callback: (info: UpdateReadyInfo) => unknown, options?: SignalOptions): () => void;
     /** Calls `callback` when downloading an update fails. Returns the unsubscribe fn. */
-    onFailed(callback: (info: UpdateFailedInfo) => void, options?: SignalOptions): () => void;
+    onFailed(callback: (info: UpdateFailedInfo) => unknown, options?: SignalOptions): () => void;
   }
 }
 
@@ -4965,7 +4995,7 @@ declare global {
      * Delivers the orientation in effect before returning, then each change: the
      * lock (not how the device is held), or the screen's shape when unlocked.
      */
-    watch(callback: (value: DeviceOrientation) => void, options?: SignalOptions): () => void;
+    watch(callback: (value: DeviceOrientation) => unknown, options?: SignalOptions): () => void;
   }
 }
 
@@ -5149,7 +5179,7 @@ declare global {
      * @supports host.tray
      * @throws {E_NOT_SUPPORTED} Off the desktop.
      */
-    onClick(callback: () => void, options?: SignalOptions): () => void;
+    onClick(callback: () => unknown, options?: SignalOptions): () => void;
   }
 }
 

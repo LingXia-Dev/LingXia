@@ -1,4 +1,4 @@
-import { definePage, lx, type DownloadTask, type TransferProgress } from '@lingxia/logic';
+import { definePage, lx, type, type DownloadTask, type TransferProgress } from '@lingxia/logic';
 
 const extension = (name: string) => {
   const file = name.split(/[?#]/)[0].split('/').pop() ?? '';
@@ -18,6 +18,7 @@ function savePath(url: string, type: string) {
 }
 
 export default definePage({
+  params: type<{ section?: string }>(),
   data: { activeDemo: 'openFile' as 'openFile' | 'chooseFile', defaultFolder: '' },
   setup(page) {
     // The running download, for pause and resume; the stream below owns its outcome.

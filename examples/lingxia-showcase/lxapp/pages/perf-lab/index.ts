@@ -24,11 +24,12 @@ interface BenchRequest { writes: number; requests: number; calls: number }
 interface BenchResult { setDataUs: number; requestsSkipped?: string }
 
 const sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms));
+const initialData: PerfData = { running: '', tick: 0, phase: false, rows: [] };
 
 // Drivers for the workloads; the View measures the frames they cause. `drive` returns at
 // once so the caller can measure while the scene runs.
 export default definePage({
-  data: { running: '', tick: 0, phase: false, rows: [] } as PerfData,
+  data: initialData,
   setup(page) {
     const actions = {
       /** Start driving `scene` for `ms`; returns at once. */

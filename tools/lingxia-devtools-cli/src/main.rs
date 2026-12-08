@@ -1,6 +1,5 @@
 use anyhow::Result;
 use clap::{Args, Parser, Subcommand};
-use lingxia_control_commands::transport::Transport;
 
 mod client;
 mod logs;
@@ -11,7 +10,7 @@ mod network_devtools;
 mod project;
 mod runner;
 mod screenshot;
-mod sessions;
+mod status;
 mod test;
 mod test_bundle;
 mod test_changed;
@@ -32,7 +31,7 @@ use project::SessionSelector;
 #[derive(Parser)]
 #[command(name = "lxdev")]
 #[command(
-    about = "Work on a running app session started with `lingxia dev`",
+    about = "Drive the running app and the local desktop",
     long_about = None
 )]
 #[command(
@@ -43,7 +42,7 @@ use project::SessionSelector;
 struct Cli {
     /// Select the session: a name (`lingxia dev --name`), a target
     /// (android, ios, macos, harmony, windows, lxapp), `target@<project-dir>`,
-    /// the # from `lxdev sessions`, or an id prefix. Without it: the session
+    /// the # from `lxdev status`, or an id prefix. Without it: the session
     /// of this directory's project, else the only running session. Falls
     /// back to the LXDEV_SESSION env var
     #[arg(long, global = true, value_name = "SESSION")]
@@ -63,10 +62,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// List running dev sessions
-    Sessions(SessionOptions),
-    /// Unified readiness check across session, host, app, and desktop
-    Doctor(DoctorOptions),
+    /// List running dev sessions; `--check` probes one and exits nonzero unless it is ready
+    Status(StatusOptions),
     /// Read and follow the running app's logs
     Logs(logs::LogsOptions),
     /// Run the project's tests/*.test.ts in the running app
@@ -88,21 +85,20 @@ enum Commands {
     /// Drive the running app's browser tabs
     Browser(lingxia_control_commands::browser::BrowserOptions),
     /// Set the simulated device, fold posture, orientation, appearance, and language
-    Device(runner::RunnerOptions),
+    Simulate(runner::RunnerOptions),
     /// Automate the local desktop OS (needs no session)
     Desktop(lingxia_control_commands::desktop::DesktopOptions),
 }
 
 #[derive(Args, Clone)]
-struct SessionOptions {
-    /// Print pretty JSON output
+struct StatusOptions {
+    /// Probe the session, its host and its lxapp runtime; exit nonzero unless all are ready
     #[arg(long)]
-    json: bool,
-}
-
-#[derive(Args, Clone)]
-struct DoctorOptions {
-    /// Print JSON output
+    check: bool,
+    /// With --check: the session to probe, as --session takes it
+    #[arg(requires = "check", value_name = "SESSION")]
+    session: Option<String>,
+    /// Print JSON output: `{ "sessions": [...] }`, or with --check `{ "ready", "checks", ... }`
     #[arg(long)]
     json: bool,
 }
@@ -224,7 +220,7 @@ fn run() -> Result<()> {
             let info = resolve(&selector)?;
             lxapp::execute_page(&info.ws_url, options)
         }
-        Commands::Device(options) => {
+        Commands::Simulate(options) => {
             let info = resolve(&selector)?;
             runner::execute(&info, options)
         }
@@ -232,33 +228,18 @@ fn run() -> Result<()> {
             let info = resolve(&selector)?;
             logs::execute(&info, options)
         }
-        Commands::Sessions(options) => sessions::execute(options.json || cli.output.is_json()),
-        Commands::Doctor(options) => {
-            let info = resolve(&selector)?;
-            let transport = client::DevSession::new(&info.ws_url);
-            let app_doctor = transport
-                .request(lingxia_control_protocol::methods::app::DOCTOR, None)
-                .ok()
-                .flatten()
-                .unwrap_or(serde_json::Value::Null);
-            let lxapp_doctor = transport
-                .request(lingxia_control_protocol::methods::lxapp::DOCTOR, None)
-                .ok()
-                .flatten()
-                .unwrap_or(serde_json::Value::Null);
-            let combined = serde_json::json!({
-                "session": {
-                    "id": info.session_id,
-                    "target": info.target,
-                    "projectRoot": info.project_root,
-                },
-                "host": app_doctor,
-                "app": lxapp_doctor,
-            });
-            lingxia_control_commands::output::print_json(
-                &combined,
-                cli.output.pretty || (!options.json && !cli.output.json),
-            )
+        Commands::Status(options) => {
+            let json = options.json || cli.output.is_json();
+            if !options.check {
+                return status::execute(json);
+            }
+            let selector = SessionSelector {
+                query: options.session.or(selector.query),
+            };
+            if !status::check(&selector, json)? {
+                std::process::exit(status::NOT_READY_EXIT);
+            }
+            Ok(())
         }
         // Local OS automation, no dev session. A development tool runs these
         // in its own process: a developer grants lxdev Accessibility once, and
@@ -365,9 +346,21 @@ fn dispatch_test(
             }
             let info = match project::resolve_session(selector) {
                 Ok(info) => info,
-                Err(err) if project::is_no_session(&err) => return Err(err),
+                Err(err) if project::is_no_session(&err) => {
+                    // The start-and-test command first; then where sessions do run, if any.
+                    let detail = err.to_string();
+                    let elsewhere = detail
+                        .strip_prefix(test::NO_SESSION_HINT)
+                        .map(str::trim)
+                        .unwrap_or_default();
+                    return Err(if elsewhere.is_empty() {
+                        anyhow::anyhow!(test::TEST_NO_SESSION_HINT)
+                    } else {
+                        anyhow::anyhow!("{}\n{elsewhere}", test::TEST_NO_SESSION_HINT)
+                    });
+                }
                 Err(err) if test::looks_unreachable(&err) => {
-                    return Err(anyhow::anyhow!(test::NO_SESSION_HINT));
+                    return Err(anyhow::anyhow!(test::TEST_NO_SESSION_HINT));
                 }
                 Err(err) => return Err(err),
             };
@@ -396,8 +389,14 @@ fn moved_command(argv: &[std::ffi::OsString]) -> Option<String> {
     let sub = words.get(at + 1).map(String::as_str);
     // (old name, new name, where the words after the old name start)
     let (was, now, from) = match (words.get(at)?.as_str(), sub) {
-        ("session", _) => ("session", "sessions", at + 1),
-        ("runner", _) => ("runner", "device", at + 1),
+        // `status` lists by itself; it has no `list`.
+        ("session", Some("list")) => ("session list", "status", at + 2),
+        ("session", _) => ("session", "status", at + 1),
+        ("sessions", _) => ("sessions", "status", at + 1),
+        ("doctor", _) => ("doctor", "status --check", at + 1),
+        ("app", Some("doctor")) => ("app doctor", "status --check", at + 2),
+        ("device", _) => ("device", "simulate", at + 1),
+        ("runner", _) => ("runner", "simulate", at + 1),
         ("lxapp", Some("page")) => ("lxapp page", "page", at + 2),
         ("lxapp", Some("pages")) => ("lxapp pages", "page list", at + 2),
         ("lxapp", Some("aside")) => ("lxapp aside", "host aside", at + 2),
@@ -511,19 +510,29 @@ mod tests {
     }
 
     #[test]
-    fn sessions_has_one_shape() {
+    fn status_lists_and_status_check_probes() {
         for argv in [
-            vec!["lxdev", "sessions"],
-            vec!["lxdev", "sessions", "--json"],
+            vec!["lxdev", "status"],
+            vec!["lxdev", "status", "--json"],
+            vec!["lxdev", "status", "--check"],
+            vec!["lxdev", "status", "--check", "ios", "--json"],
         ] {
             assert!(Cli::try_parse_from(&argv).is_ok(), "{argv:?}");
         }
-        let cli = Cli::try_parse_from(["lxdev", "sessions", "--json"]).unwrap();
-        assert!(matches!(cli.command, Commands::Sessions(_)));
-        assert!(cli.output.json);
-        // No subcommands and no singular alias.
-        assert!(Cli::try_parse_from(["lxdev", "sessions", "list"]).is_err());
-        assert!(Cli::try_parse_from(["lxdev", "session"]).is_err());
+        let cli = Cli::try_parse_from(["lxdev", "status", "--check", "ios"]).unwrap();
+        let Commands::Status(options) = cli.command else {
+            panic!("expected status command");
+        };
+        assert!(options.check);
+        assert_eq!(options.session.as_deref(), Some("ios"));
+        // A session to probe means nothing to the list.
+        assert!(Cli::try_parse_from(["lxdev", "status", "ios"]).is_err());
+        // Renamed without an alias.
+        for old in ["sessions", "doctor", "device"] {
+            assert!(Cli::try_parse_from(["lxdev", old]).is_err(), "{old}");
+        }
+        assert!(Cli::try_parse_from(["lxdev", "app", "doctor"]).is_err());
+        assert!(Cli::try_parse_from(["lxdev", "simulate", "get", "--json"]).is_ok());
     }
 
     #[test]
@@ -532,7 +541,7 @@ mod tests {
         let cli = Cli::command();
         assert_eq!(
             cli.get_about().unwrap().to_string(),
-            "Work on a running app session started with `lingxia dev`"
+            "Drive the running app and the local desktop"
         );
         let about = |name: &str| {
             cli.find_subcommand(name)
@@ -544,7 +553,10 @@ mod tests {
             about("test"),
             "Run the project's tests/*.test.ts in the running app"
         );
-        assert_eq!(about("sessions"), "List running dev sessions");
+        assert_eq!(
+            about("status"),
+            "List running dev sessions; `--check` probes one and exits nonzero unless it is ready"
+        );
         assert_eq!(about("mock"), "Choose who answers the running app's calls");
         let long_help = |name: &str| {
             Cli::command()
@@ -567,8 +579,8 @@ mod tests {
         assert_eq!(
             names,
             [
-                "sessions", "doctor", "logs", "test", "mock", "network", "app", "page", "host",
-                "browser", "device", "desktop"
+                "status", "logs", "test", "mock", "network", "app", "page", "host", "browser",
+                "simulate", "desktop"
             ]
         );
     }
@@ -806,7 +818,7 @@ mod tests {
         };
         assert_eq!(
             moved(&["runner", "set", "--appearance", "dark"]).as_deref(),
-            Some("`lxdev runner` is now `lxdev device`: lxdev device set --appearance dark")
+            Some("`lxdev runner` is now `lxdev simulate`: lxdev simulate set --appearance dark")
         );
         assert_eq!(
             moved(&["--session", "h-app", "lxapp", "page", "tree"]).as_deref(),
@@ -818,8 +830,29 @@ mod tests {
         );
         assert_eq!(
             moved(&["runner", "set", "--id", "iphone-15"]).as_deref(),
-            Some("`lxdev runner` is now `lxdev device`: lxdev device set --preset iphone-15")
+            Some("`lxdev runner` is now `lxdev simulate`: lxdev simulate set --preset iphone-15")
+        );
+        assert_eq!(
+            moved(&["session", "list", "--json"]).as_deref(),
+            Some("`lxdev session list` is now `lxdev status`: lxdev status --json")
+        );
+        assert_eq!(
+            moved(&["sessions"]).as_deref(),
+            Some("`lxdev sessions` is now `lxdev status`: lxdev status")
+        );
+        assert_eq!(
+            moved(&["doctor", "--json"]).as_deref(),
+            Some("`lxdev doctor` is now `lxdev status --check`: lxdev status --check --json")
+        );
+        assert_eq!(
+            moved(&["app", "doctor"]).as_deref(),
+            Some("`lxdev app doctor` is now `lxdev status --check`: lxdev status --check")
+        );
+        assert_eq!(
+            moved(&["device", "set", "--preset", "pad"]).as_deref(),
+            Some("`lxdev device` is now `lxdev simulate`: lxdev simulate set --preset pad")
         );
         assert_eq!(moved(&["page", "tree"]), None);
+        assert_eq!(moved(&["app", "eval", "1"]), None);
     }
 }

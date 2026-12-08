@@ -29,12 +29,6 @@ pub enum AppCommand {
         #[arg(long)]
         pretty: bool,
     },
-    /// Report the selected session's lxapp automation capabilities
-    Doctor {
-        /// Print JSON output
-        #[arg(long)]
-        json: bool,
-    },
     /// Print lxapp runtime summary
     Info {
         #[arg(long, default_value = "current")]
@@ -437,6 +431,27 @@ pub enum PageCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Choose an option of a select by value, else by label (GPU View or WebView)
+    SelectOption {
+        /// Selector of the select
+        #[arg(value_name = "SELECTOR")]
+        selector: String,
+        /// The option's value or label
+        #[arg(value_name = "VALUE", allow_hyphen_values = true)]
+        value: String,
+        /// Use the nth matching element
+        #[arg(long)]
+        index: Option<usize>,
+        /// Page name or runtime instance id; defaults to current page
+        #[arg(long)]
+        page: Option<String>,
+        /// LxApp context; defaults to current
+        #[arg(long, default_value = "current")]
+        app: String,
+        /// Print JSON output
+        #[arg(long)]
+        json: bool,
+    },
     /// Press a key in the page (GPU View or WebView)
     Press {
         /// Key to press, e.g. Enter or a
@@ -544,7 +559,6 @@ pub fn execute_app(info: &SessionInfo, options: AppOptions) -> Result<()> {
                 .unwrap_or(Value::Null);
             print_json(&data, pretty)?;
         }
-        AppCommand::Doctor { json } => execute_doctor(info, json)?,
         AppCommand::Info { app, pretty } => {
             let data = client::execute_command(
                 ws_url,
@@ -627,54 +641,6 @@ pub fn execute_app(info: &SessionInfo, options: AppOptions) -> Result<()> {
         }
     }
 
-    Ok(())
-}
-
-fn execute_doctor(info: &SessionInfo, json: bool) -> Result<()> {
-    let mut data = client::execute_command(&info.ws_url, methods::lxapp::DOCTOR, None)?
-        .unwrap_or_else(|| json!({}));
-    // The runtime doesn't know the CLI's session id; graft it on so the doctor
-    // envelope is self-describing.
-    if let Value::Object(map) = &mut data {
-        map.insert("session_id".to_string(), json!(info.session_id));
-    }
-
-    if json {
-        print_json(&data, false)?;
-        return Ok(());
-    }
-
-    let get = |path: &[&str]| -> Option<&Value> {
-        let mut cur = &data;
-        for key in path {
-            cur = cur.get(*key)?;
-        }
-        Some(cur)
-    };
-    let cap = |name: &str| -> String {
-        match get(&["capabilities", name, "supported"]).and_then(Value::as_bool) {
-            Some(true) => {
-                let tier = get(&["capabilities", name, "tier"])
-                    .and_then(Value::as_str)
-                    .map(|t| format!(" ({t})"))
-                    .unwrap_or_default();
-                format!("yes{tier}")
-            }
-            _ => "no".to_string(),
-        }
-    };
-    println!("session      {}", info.session_id);
-    println!(
-        "platform     {}",
-        get(&["platform"]).and_then(Value::as_str).unwrap_or("-")
-    );
-    println!(
-        "backend      {}",
-        get(&["backend"]).and_then(Value::as_str).unwrap_or("-")
-    );
-    println!("page shot    {}", cap("page_screenshot"));
-    println!("page input   {}", cap("page_input"));
-    println!("runner       {}", cap("runner"));
     Ok(())
 }
 
@@ -946,6 +912,27 @@ pub fn execute_page(ws_url: &str, options: PageOptions) -> Result<()> {
                     "feedback": feedback,
                     "selector": selector,
                     "text": text,
+                    "index": index,
+                })),
+            )?;
+            print_optional_json(data, json)?;
+        }
+        PageCommand::SelectOption {
+            selector,
+            value,
+            index,
+            page,
+            app,
+            json,
+        } => {
+            let data = client::execute_command(
+                ws_url,
+                methods::lxapp_page::SELECT_OPTION,
+                Some(json!({
+                    "appid": app,
+                    "page": page,
+                    "selector": selector,
+                    "value": value,
                     "index": index,
                 })),
             )?;
@@ -1314,6 +1301,18 @@ mod tests {
             command,
             PageCommand::Type { selector, text, .. } if selector == "input" && text == "-typed"
         ));
+    }
+
+    #[test]
+    fn page_select_option_takes_a_selector_and_a_value() {
+        let command =
+            parse_page_cli(&["select-option", "[data-testid=size]", "-1", "--index", "2"]).unwrap();
+        assert!(matches!(
+            command,
+            PageCommand::SelectOption { selector, value, index: Some(2), .. }
+                if selector == "[data-testid=size]" && value == "-1"
+        ));
+        assert!(parse_page_cli(&["select-option", "select"]).is_err());
     }
 
     fn page_command(argv: &[&str]) -> PageCommand {

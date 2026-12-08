@@ -118,6 +118,18 @@ fn validate_lxapp_manifest(manifest: &Value) -> Result<()> {
     }
     validate_lxapp_plugins(manifest.get("plugins"))?;
     validate_page_chrome_manifest(manifest)?;
+    if let Some(update) = manifest.get("update") {
+        let update = update
+            .as_object()
+            .ok_or_else(|| anyhow!("lxapp.json update: expected an object"))?;
+        reject_unknown_fields(update, &["prompt"], "update")?;
+        if update
+            .get("prompt")
+            .is_some_and(|prompt| !prompt.is_boolean())
+        {
+            return Err(anyhow!("lxapp.json update.prompt: must be a boolean"));
+        }
+    }
     Ok(())
 }
 
@@ -1044,6 +1056,24 @@ mod tests {
 
         let project = Project::discover(temp.path()).unwrap();
         assert_eq!(project.logic_entry, None);
+    }
+
+    #[test]
+    fn update_prompt_is_a_boolean_and_update_takes_nothing_else() {
+        let manifest = |update: Value| serde_json::json!({ "appId": "demo", "version": "1.0.0", "update": update });
+        assert!(validate_lxapp_manifest(&manifest(serde_json::json!({ "prompt": false }))).is_ok());
+        let error = validate_lxapp_manifest(&manifest(serde_json::json!({ "prompt": "off" })))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("update.prompt: must be a boolean"),
+            "{error}"
+        );
+        let error = validate_lxapp_manifest(&manifest(serde_json::json!({ "ask": false })))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("update.ask: unknown field"), "{error}");
+        assert!(validate_lxapp_manifest(&manifest(serde_json::json!(false))).is_err());
     }
 
     #[test]

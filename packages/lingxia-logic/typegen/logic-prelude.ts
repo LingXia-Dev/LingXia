@@ -3,6 +3,7 @@
 import type { LxErrorCode } from '../error.js';
 declare const appDownloadPathBrand: unique symbol;
 declare const systemDownloadsPathBrand: unique symbol;
+declare const undeclaredParamsBrand: unique symbol;
 /** Managed paths and relative userdata paths; system Downloads references are excluded. */
 export type ManagedPath = string & { readonly [systemDownloadsPathBrand]?: never };
 
@@ -61,7 +62,7 @@ export interface Live<T> {
    * first callback runs before `watch` returns, so the unsubscribe is not yet
    * bound inside it.
    */
-  watch(callback: (value: T) => void, options?: SignalOptions): () => void;
+  watch(callback: (value: T) => unknown, options?: SignalOptions): () => void;
 }
 
 /**
@@ -118,10 +119,22 @@ export interface DownloadTask<TResult extends DownloadResult = DownloadResult>
   resume(): Promise<void>;
 }
 
-/** The params page `N` declares; any JSON params before the registry exists. */
-export type NavParams<N> = N extends keyof LxAppPageTypes
+/**
+ * What `onLoad` of a page that declares no `params` receives: whatever query arrived (an App
+ * Link's, say). Navigation inside the lxapp passes it none.
+ */
+export type UndeclaredParams = PageLoadOptions & { readonly [undeclaredParamsBrand]?: never };
+
+/** The params page `N` loads with: its declared ones, else any JSON params. */
+type LoadParams<N> = N extends keyof LxAppPageTypes
     ? LxAppPageTypes[N] extends { readonly __lxPage: { readonly params: infer T } } ? T : PageQuery
     : PageQuery;
+
+/**
+ * The params navigation passes page `N`: its declared ones; none when it declares none; any JSON
+ * params before the registry exists. Declare `params: type<PageQuery>()` to take any.
+ */
+export type NavParams<N> = typeof undeclaredParamsBrand extends keyof LoadParams<N> ? Record<string, never> : LoadParams<N>;
 
 /** The result page `N` declares; any JSON value before the registry exists. */
 export type NavResult<N> = N extends keyof LxAppPageTypes
@@ -160,7 +173,7 @@ export type NavCurrent = { [N in ConfiguredPageName]: {
     /** The page's name in `lxapp.json`. */
     page: N;
     /** The instance's current params. */
-    params: NavParams<N>;
+    params: LoadParams<N>;
 } }[ConfiguredPageName];
 
 /** A navigation target that switches to one of this lxapp's tabs. */
@@ -202,7 +215,7 @@ export type PageHandle<R = JsonValue, M = never> = {
      */
     send(message: MessageIn<M>): void;
     /** Receives what the page sends with `page.opener.send`. Returns a function that removes the handler. */
-    onMessage(handler: (message: MessageOut<M>) => void, options?: SignalOptions): () => void;
+    onMessage(handler: (message: MessageOut<M>) => unknown, options?: SignalOptions): () => void;
     /**
      * Leave the page; rejects for a pushed page that is not on top. Called
      * before `opened` settles, it stops the open instead.
@@ -395,6 +408,11 @@ declare global {
     open<N extends ConfiguredPageName>(target: PageTarget<N>, options: OpenPageOptions): PageSurface<NavResult<N>, NavMessages<N>>;
     /** Find a live keyed page or tab opened by this lxapp with `{ key }`. */
     surface(key: string): PageSurface | TabSurface | undefined;
+    /**
+     * Whether `name` is one of this lxapp's pages; narrows a name from outside (an App Link) for
+     * `go` without a cast.
+     */
+    isPage(name: unknown): name is ConfiguredPageName;
     /**
      * Pop `n` pages, stopping at the root. Resolves once the revealed page is ready.
      * @param [n=1] How many pages to pop.
@@ -702,9 +720,9 @@ declare global {
      * This lxapp's persistent key-value store. Values are JSON; declare each
      * key's shape once in `LxStorageSchema`, or every key holds any `JsonValue`.
      * Use `lx.fs` for path-based data.
-     * A plain file in the app's data, not encrypted by LingXia: only the OS protects it (iOS data
-     * protection, Android 10+ file-based encryption, the HarmonyOS el2 area); on macOS and Windows
-     * any process of the same user can read it. Keep tokens and passwords out of it.
+     * An unencrypted plain file in the app's data.
+     * Credentials and sign-in belong to the host app, which handles them natively
+     * (Keychain, Keystore and the like).
      * @example
      * ```ts
      * declare global { interface LxStorageSchema { lastTab: string } }

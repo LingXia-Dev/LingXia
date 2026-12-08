@@ -7,6 +7,10 @@ pub struct TypesConfig {
     /// The lxapp or lxplugin directory, the one holding `lxapp.json` or `lxplugin.json`.
     #[arg(long, default_value = ".")]
     pub dir: PathBuf,
+
+    /// Leave out the native clients, whose routes need `cargo` to resolve.
+    #[arg(long)]
+    pub no_native: bool,
 }
 
 /// The `.lingxia/` types and native clients a build writes, for a fresh checkout or CI
@@ -19,5 +23,8 @@ pub fn run(config: TypesConfig) -> Result<()> {
         );
     }
     let project = crate::lxapp::Project::discover(&config.dir)?;
+    if config.no_native {
+        return crate::lxapp::generate_page_types(&project);
+    }
     crate::lxapp::generate_types(&project)
 }

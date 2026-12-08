@@ -74,6 +74,9 @@ Shipping one binary for both GUI and CLI eliminates CLI/app version drift:
 - **Host-registered commands**: must use lowercase kebab-case names and panic at registration if
   they shadow built-in commands. Product CLI puts own-app commands at root and prefixes machine
   automation with `computer` (inverse of `lxdev`, which targets arbitrary apps).
+- **Shared command tables**: the `host`, `browser` and `desktop` tables in
+  `lingxia-control-commands` are both `lxdev`'s and every product CLI's. Renaming a command or
+  flag there changes the shipped product's CLI contract, not just a development tool.
 
 ---
 

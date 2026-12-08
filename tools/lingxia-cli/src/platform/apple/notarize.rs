@@ -3,13 +3,13 @@
 //! Notary (App Store Connect API) credentials are always required and resolved
 //! env-first, wallet-second: the `LINGXIA_APPLE_KEY_PATH` (`.p8` path) /
 //! `LINGXIA_APPLE_KEY_ID` / `LINGXIA_APPLE_ISSUER_ID` env group, then the
-//! credential wallet (populated by `lingxia auth login apple --mode key`).
+//! credential wallet (populated by `lingxia account login apple --mode key`).
 //!
 //! The **signing identity** is then resolved by environment:
 //!
 //! - **CI** — an explicit `.p12` from the
 //!   `LINGXIA_APPLE_DEVELOPER_ID_P12` / `_P12_PASSWORD` env vars or the wallet
-//!   (`lingxia auth login apple --mode developer-id`) is imported into
+//!   (`lingxia account login apple --mode developer-id`) is imported into
 //!   a throwaway keychain for the run. A runner has no Keychain, so it restores
 //!   the cert from CI secrets onto an ephemeral machine — the only place the
 //!   `.p12` + password are materialized.
@@ -173,7 +173,7 @@ pub fn maybe_sign_and_notarize(app_path: &Path) -> Result<()> {
     let Some(notary) = resolve_notary()? else {
         println!(
             "{} macOS app left ad-hoc signed — no notary creds \
-             ('lingxia auth login apple --mode key' or LINGXIA_APPLE_KEY_PATH/_KEY_ID/_ISSUER_ID)",
+             ('lingxia account login apple --mode key' or LINGXIA_APPLE_KEY_PATH/_KEY_ID/_ISSUER_ID)",
             "ℹ️".blue()
         );
         return Ok(());
@@ -203,7 +203,7 @@ pub fn maybe_sign_and_notarize(app_path: &Path) -> Result<()> {
     println!(
         "{} macOS app left ad-hoc signed — add a Developer ID Application identity \
          to your login keychain, or set a .p12 \
-         ('lingxia auth login apple --mode developer-id' or {}) for CI",
+         ('lingxia account login apple --mode developer-id' or {}) for CI",
         "ℹ️".blue(),
         ENV_P12
     );

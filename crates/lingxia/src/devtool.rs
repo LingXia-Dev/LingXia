@@ -511,6 +511,21 @@ pub fn hot_swap_gpu_pages(
     Ok(paths.iter().map(|path| swap_one(appid, path)).collect())
 }
 
+/// Dev sessions: pull `appid`'s latest bundle once and load the HTML of its live WebView pages
+/// at each of `paths` again; Logic and its `data` stay. Per path: how many pages reloaded.
+pub fn reload_web_pages(
+    appid: &str,
+    paths: &[String],
+) -> Result<Vec<Result<usize, String>>, String> {
+    sync_dev_bundle(appid)?;
+    Ok(paths
+        .iter()
+        .map(|path| {
+            lxapp::reload_dev_web_pages(appid, path).map_err(|err| err.message().to_string())
+        })
+        .collect())
+}
+
 /// Dev sessions: a saved theme reaches the open pages and chrome of `appid`, or with `None` of
 /// every lxapp that takes the host's theme, without a rebuild. Returns how many pages took it.
 pub fn apply_dev_theme(appid: Option<&str>, pack: &str) -> Result<usize, String> {

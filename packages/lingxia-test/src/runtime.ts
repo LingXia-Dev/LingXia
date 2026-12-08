@@ -610,7 +610,7 @@ async function reopenAppUnderTest(appId: string | undefined): Promise<{ appId: s
 
 /** How long recovering the app under test may take before the run stops. */
 const RECOVERY_BUDGET_MS = 20_000;
-const RECOVER_COMMAND = "lxdev lxapp restart";
+const RECOVER_COMMAND = "lxdev app restart";
 
 /**
  * After a spec left work pending: the same recovery a spec start and the run
@@ -1653,7 +1653,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
   if (ranLast) await notePageEventsOutside(ranLast.full_name, "before the run ended");
 
   // The run ends as each spec starts: with the app under test running, so
-  // what comes next (a rerun, `lxdev lxapp`, a developer) does not meet a
+  // what comes next (a rerun, `lxdev app`, a developer) does not meet a
   // closed app. Not after pending async work, which reopening could race.
   if (!contaminated && cases.length > 0) {
     const reopened = await reopenAppUnderTest(subject?.appid);

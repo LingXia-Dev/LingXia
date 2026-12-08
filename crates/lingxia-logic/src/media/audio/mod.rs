@@ -294,7 +294,8 @@ fn route_get(ctx: JSContext) -> JSResult<JSObject> {
 
 /// Called with the current route before this returns, then on each change.
 fn route_watch(ctx: JSContext, listener: JSValue, options: Optional<JSValue>) -> JSResult<JSFunc> {
-    let callback = parse_listener(listener)?;
+    let callback =
+        crate::callback::reported(&ctx, "lx.audio.route.watch", parse_listener(listener)?)?;
     let (routes, runtime) = service_listeners(&ctx)?;
     let scope = ctx.clone();
     lxapp::lx::subscribe(&scope, options.0, move || {

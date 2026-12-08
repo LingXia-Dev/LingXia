@@ -106,7 +106,7 @@ The host owns appearance (`auto | light | dark`) and contrast (`auto | more`) as
 preferences, set only through `lx.host.appearancePreference` / `lx.host.contrastPreference` on the
 Control app. Pages read only the effective values in `env` (`appearance`, `highContrast`, text
 scale), never which theme is active. The environment is a struct generated from `schema.json`.
-Runner: `lxdev device set --appearance`; tests: `view.environment({ appearance })`, which refuses
+Runner: `lxdev simulate set --appearance`; tests: `view.environment({ appearance })`, which refuses
 `theme`.
 
 ### Page pin

@@ -23,7 +23,7 @@ lingxia dev -p android       # 在已连接的手机上运行宿主应用
 
 ```bash
 lingxia dev --background
-lxdev doctor                 # 会话、宿主与应用是否就绪
+lxdev status --check         # 会话、宿主与应用是否就绪
 lingxia dev stop
 ```
 
@@ -55,15 +55,15 @@ lingxia dev stop
 
 | 命令族 | 对象 |
 |---|---|
-| `sessions` / `doctor` | 正在运行的会话；会话、宿主与应用是否就绪 |
+| `status` | 正在运行的会话；`--check`：会话、宿主与应用是否就绪 |
 | `logs` | 合并后的原生、视图、逻辑与自动化日志（`-f` 持续跟随） |
 | `app` | lxapp 生命周期、按页面名导航、逻辑 `eval` |
-| `page` | 当前页面，GPU View 或 WebView：`tree`、`find`、`query`、`click`、`fill`、`type`、`press`、`scroll`、`wait`、`screenshot`；GPU 帧节奏用 `frame` 和 `hud` |
+| `page` | 当前页面，GPU View 或 WebView：`tree`、`find`、`query`、`click`、`fill`、`select-option`、`type`、`press`、`scroll`、`wait`、`screenshot`；GPU 帧节奏用 `frame` 和 `hud` |
 | `test` | 在运行中的应用里执行 `@lingxia/test` 用例 |
 | `mock` / `network` | 应用的请求由谁应答（mock、真实后端、某个场景）；逻辑请求了什么、由谁应答 |
 | `host` | 宿主窗口、系统界面（标签栏、导航栏）、toast 与对话框、真实的系统手势、App Link |
 | `browser` | 应用内浏览器的标签页 |
-| `device` | Runner 模拟的设备、折叠姿态、方向、外观、语言和字号 |
+| `simulate` | Runner 模拟的设备、折叠姿态、方向、外观、语言和字号 |
 | `desktop` | 应用之外的本机桌面系统；不需要会话 |
 
 具体参数用 `lxdev <命令族> <命令> --help` 查看。
@@ -73,11 +73,11 @@ lingxia dev stop
 在项目目录内，`lxdev` 使用该项目的会话；在其他位置，使用唯一正在运行的会话。有多个候选时它不会猜：
 
 ```bash
-lxdev sessions
+lxdev status
 lxdev --session ios app current
 ```
 
-`--session` 接受会话名（`lingxia dev --name`）、平台、`平台@<项目目录>` 或 `lxdev sessions` 中的序号，并且要写在命令族之前。
+`--session` 接受会话名（`lingxia dev --name`）、平台、`平台@<项目目录>` 或 `lxdev status` 中的序号，并且要写在命令族之前。
 
 ## Mock
 

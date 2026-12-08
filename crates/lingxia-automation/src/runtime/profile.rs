@@ -198,7 +198,7 @@ impl Quarantine {
             let refusal = format!(
                 "automation_profile_unrecovered: run {} could not return {} to its own data ({}); \
                  retrying now. Start the run again shortly; if this persists, restart the app \
-                 (`lxdev lxapp restart`)",
+                 (`lxdev app restart`)",
                 first.run_id, first.profile.appid, first.error
             );
             let mut retries = Vec::new();

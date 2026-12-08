@@ -1,5 +1,6 @@
 import {
   definePage,
+  type,
   lx,
   type BarcodeFormat,
   type CameraOptions,
@@ -35,6 +36,7 @@ async function pickOne(type: 'image' | 'video') {
 }
 
 export default definePage({
+  params: type<{ type?: string }>(),
   data: { mode: 'Pictures' as Mode },
   setup(page) {
     // Handles, not state: a running preview and compression, each stopped by its cancel action.
