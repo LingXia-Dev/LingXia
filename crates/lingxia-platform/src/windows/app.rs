@@ -602,29 +602,6 @@ impl AppRuntime for Platform {
             .is_some_and(|cmd| cmd.eq_ignore_ascii_case(&autostart_command(&exe))))
     }
 
-    fn notification_permission(&self) -> Result<String, Error> {
-        super::notification::permission(self)
-    }
-
-    // Windows has no prompt: the Settings toggle is the answer.
-    fn notification_request_permission(&self) -> Result<String, Error> {
-        super::notification::permission(self)
-    }
-
-    fn device_permission(&self, name: &str) -> Result<String, Error> {
-        if name != "location" {
-            return Err(Error::not_supported(format!("permission.{name}")));
-        }
-        windows_location_permission(false)
-    }
-
-    fn device_request_permission(&self, name: &str) -> Result<String, Error> {
-        if name != "location" {
-            return Err(Error::not_supported(format!("permission.{name}")));
-        }
-        windows_location_permission(true)
-    }
-
     fn notification_show(
         &self,
         request: &LocalNotificationShow,
@@ -1280,5 +1257,42 @@ impl HostCapabilities for Platform {
             },
             pseudo_console: true,
         }
+    }
+}
+
+use crate::traits::permissions::{PermissionKind, PermissionState, Permissions};
+
+impl Permissions for Platform {
+    async fn notification_permission(&self) -> Result<PermissionState, Error> {
+        let this = self.clone();
+        let word = crate::rt::blocking(move || super::notification::permission(&this)).await?;
+        PermissionState::from_native(&word)
+    }
+
+    // Windows has no prompt: the Settings toggle is the answer.
+    async fn request_notification_permission(&self) -> Result<PermissionState, Error> {
+        self.notification_permission().await
+    }
+
+    async fn permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        if kind != PermissionKind::Location {
+            return Err(Error::not_supported(format!(
+                "permission.{}",
+                kind.as_str()
+            )));
+        }
+        let word = crate::rt::blocking(|| windows_location_permission(false)).await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn request_permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        if kind != PermissionKind::Location {
+            return Err(Error::not_supported(format!(
+                "permission.{}",
+                kind.as_str()
+            )));
+        }
+        let word = crate::rt::blocking(|| windows_location_permission(true)).await?;
+        PermissionState::from_native(&word)
     }
 }

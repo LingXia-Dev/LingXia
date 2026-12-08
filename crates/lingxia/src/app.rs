@@ -406,6 +406,8 @@ pub fn state_file_for(app: &crate::LxApp, name: &str) -> crate::Result<PathBuf> 
 pub mod notification {
     pub use lingxia_platform::traits::app_runtime::LocalNotificationStatus;
     use lingxia_platform::traits::app_runtime::{AppRuntime, LocalNotificationShow};
+    pub use lingxia_platform::traits::permissions::PermissionState;
+    use lingxia_platform::traits::permissions::Permissions;
     use lingxia_service::navigation::{self, NavigationTarget, intent};
 
     /// One notification to post or replace.
@@ -467,16 +469,18 @@ pub mod notification {
         ))
     }
 
-    /// `"granted"`, `"denied"`, or `"default"`. Never prompts.
-    pub fn permission() -> crate::Result<String> {
+    /// Never prompts.
+    pub async fn permission() -> crate::Result<PermissionState> {
         require_capability()?;
-        crate::runtime::platform()?.notification_permission()
+        crate::runtime::platform()?.notification_permission().await
     }
 
     /// Prompts where the OS has a prompt; otherwise reports the setting.
-    pub fn request_permission() -> crate::Result<String> {
+    pub async fn request_permission() -> crate::Result<PermissionState> {
         require_capability()?;
-        crate::runtime::platform()?.notification_request_permission()
+        crate::runtime::platform()?
+            .request_notification_permission()
+            .await
     }
 
     /// Post or replace. The target is validated before anything is persisted

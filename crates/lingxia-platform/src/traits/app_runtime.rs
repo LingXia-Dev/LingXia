@@ -382,6 +382,7 @@ pub trait AppRuntime:
     + Sync
     + Appearance
     + crate::traits::capabilities::HostCapabilities
+    + crate::traits::permissions::Permissions
     + LaunchFace
     + MediaInteraction
     + MediaRuntime
@@ -484,22 +485,6 @@ pub trait AppRuntime:
 
     /// Register or unregister the app as a per-user startup item.
     fn autostart_set_enabled(&self, enabled: bool) -> Result<(), Error>;
-
-    /// Current OS permission without prompting: `"granted"`, `"denied"`, or
-    /// `"default"` (not yet asked).
-    fn notification_permission(&self) -> Result<String, Error>;
-
-    /// Prompt where the OS has a prompt. `"granted"` or `"denied"`; an
-    /// unanswered prompt is an error, never a status.
-    fn notification_request_permission(&self) -> Result<String, Error>;
-
-    /// Current OS permission without prompting for `"location"`, `"camera"`, or
-    /// `"photos"`: `"granted"`, `"denied"`, or `"default"` (not yet asked).
-    fn device_permission(&self, name: &str) -> Result<String, Error>;
-
-    /// Prompt where the OS has a prompt for `"location"`, `"camera"`, or
-    /// `"photos"`. Returns `"granted"` or `"denied"`.
-    fn device_request_permission(&self, name: &str) -> Result<String, Error>;
 
     /// Upsert a local notification: anything pending or delivered under `id`
     /// is replaced first, on every path. `deliver_at_ms` is epoch

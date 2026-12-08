@@ -732,22 +732,6 @@ impl AppRuntime for Platform {
         .map_err(|e| Error::internal(format!("Failed to close_browser_tab: {}", e)))
     }
 
-    fn notification_permission(&self) -> Result<String, Error> {
-        notification_word_call(false)
-    }
-
-    fn notification_request_permission(&self) -> Result<String, Error> {
-        notification_word_call(true)
-    }
-
-    fn device_permission(&self, name: &str) -> Result<String, Error> {
-        device_permission_word_call(name, false)
-    }
-
-    fn device_request_permission(&self, name: &str) -> Result<String, Error> {
-        device_permission_word_call(name, true)
-    }
-
     fn notification_show(
         &self,
         request: &crate::traits::app_runtime::LocalNotificationShow,
@@ -1079,5 +1063,31 @@ impl HostCapabilities for Platform {
             },
             pseudo_console: false,
         }
+    }
+}
+
+use crate::traits::permissions::{PermissionKind, PermissionState, Permissions};
+
+impl Permissions for Platform {
+    async fn notification_permission(&self) -> Result<PermissionState, Error> {
+        let word = crate::rt::blocking(move || notification_word_call(false)).await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn request_notification_permission(&self) -> Result<PermissionState, Error> {
+        let word = crate::rt::blocking(move || notification_word_call(true)).await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        let word =
+            crate::rt::blocking(move || device_permission_word_call(kind.as_str(), false)).await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn request_permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        let word =
+            crate::rt::blocking(move || device_permission_word_call(kind.as_str(), true)).await?;
+        PermissionState::from_native(&word)
     }
 }

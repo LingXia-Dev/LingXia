@@ -1191,26 +1191,6 @@ impl AppRuntime for FakePlatform {
         self.gated("autostart_set_enabled", self.desktop_has(|d| d.autostart))
     }
 
-    fn notification_permission(&self) -> Result<String, Error> {
-        self.other("notification_permission")?;
-        Ok("granted".to_string())
-    }
-
-    fn notification_request_permission(&self) -> Result<String, Error> {
-        self.other("notification_request_permission")?;
-        Ok("granted".to_string())
-    }
-
-    fn device_permission(&self, _name: &str) -> Result<String, Error> {
-        self.other("device_permission")?;
-        Ok("granted".to_string())
-    }
-
-    fn device_request_permission(&self, _name: &str) -> Result<String, Error> {
-        self.other("device_request_permission")?;
-        Ok("granted".to_string())
-    }
-
     fn notification_show(
         &self,
         request: &LocalNotificationShow,
@@ -1269,6 +1249,30 @@ impl AppRuntime for FakePlatform {
     fn activate_browser_tab(&self, _tab_id: String) -> PlatformFuture {
         let result = self.other("activate_browser_tab");
         Box::pin(async move { result })
+    }
+}
+
+use crate::traits::permissions::{PermissionKind, PermissionState, Permissions};
+
+impl Permissions for FakePlatform {
+    async fn notification_permission(&self) -> Result<PermissionState, Error> {
+        self.other("notification_permission")?;
+        Ok(PermissionState::Granted)
+    }
+
+    async fn request_notification_permission(&self) -> Result<PermissionState, Error> {
+        self.other("request_notification_permission")?;
+        Ok(PermissionState::Granted)
+    }
+
+    async fn permission(&self, _kind: PermissionKind) -> Result<PermissionState, Error> {
+        self.other("permission")?;
+        Ok(PermissionState::Granted)
+    }
+
+    async fn request_permission(&self, _kind: PermissionKind) -> Result<PermissionState, Error> {
+        self.other("request_permission")?;
+        Ok(PermissionState::Granted)
     }
 }
 

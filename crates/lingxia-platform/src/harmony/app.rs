@@ -695,22 +695,6 @@ impl AppRuntime for Platform {
             .map_err(|e| Error::internal(format!("Failed to exit app: {}", e)))
     }
 
-    fn notification_permission(&self) -> Result<String, Error> {
-        notification_call("notificationPermission", &[])
-    }
-
-    fn notification_request_permission(&self) -> Result<String, Error> {
-        notification_call("notificationRequestPermission", &[])
-    }
-
-    fn device_permission(&self, name: &str) -> Result<String, Error> {
-        notification_call("devicePermission", &[name])
-    }
-
-    fn device_request_permission(&self, name: &str) -> Result<String, Error> {
-        notification_call("deviceRequestPermission", &[name])
-    }
-
     fn notification_show(
         &self,
         request: &crate::traits::app_runtime::LocalNotificationShow,
@@ -978,5 +962,37 @@ impl HostCapabilities for Platform {
             },
             pseudo_console: false,
         }
+    }
+}
+
+use crate::traits::permissions::{PermissionKind, PermissionState, Permissions};
+
+impl Permissions for Platform {
+    async fn notification_permission(&self) -> Result<PermissionState, Error> {
+        let word =
+            crate::rt::blocking(move || notification_call("notificationPermission", &[])).await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn request_notification_permission(&self) -> Result<PermissionState, Error> {
+        let word =
+            crate::rt::blocking(move || notification_call("notificationRequestPermission", &[]))
+                .await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        let word =
+            crate::rt::blocking(move || notification_call("devicePermission", &[kind.as_str()]))
+                .await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn request_permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        let word = crate::rt::blocking(move || {
+            notification_call("deviceRequestPermission", &[kind.as_str()])
+        })
+        .await?;
+        PermissionState::from_native(&word)
     }
 }

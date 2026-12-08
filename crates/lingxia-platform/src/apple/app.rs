@@ -291,22 +291,6 @@ impl AppRuntime for Platform {
         }
     }
 
-    fn notification_permission(&self) -> Result<String, Error> {
-        notification_word(ffi::notification_permission())
-    }
-
-    fn notification_request_permission(&self) -> Result<String, Error> {
-        notification_word(ffi::notification_request_permission())
-    }
-
-    fn device_permission(&self, name: &str) -> Result<String, Error> {
-        device_permission_word(name, ffi::device_permission(name))
-    }
-
-    fn device_request_permission(&self, name: &str) -> Result<String, Error> {
-        device_permission_word(name, ffi::device_request_permission(name))
-    }
-
     fn notification_show(
         &self,
         request: &crate::traits::app_runtime::LocalNotificationShow,
@@ -1476,5 +1460,38 @@ impl HostCapabilities for Platform {
             },
             pseudo_console: false,
         }
+    }
+}
+
+use crate::traits::permissions::{PermissionKind, PermissionState, Permissions};
+
+impl Permissions for Platform {
+    async fn notification_permission(&self) -> Result<PermissionState, Error> {
+        let word =
+            crate::rt::blocking(move || notification_word(ffi::notification_permission())).await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn request_notification_permission(&self) -> Result<PermissionState, Error> {
+        let word =
+            crate::rt::blocking(move || notification_word(ffi::notification_request_permission()))
+                .await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        let word = crate::rt::blocking(move || {
+            device_permission_word(kind.as_str(), ffi::device_permission(kind.as_str()))
+        })
+        .await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn request_permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        let word = crate::rt::blocking(move || {
+            device_permission_word(kind.as_str(), ffi::device_request_permission(kind.as_str()))
+        })
+        .await?;
+        PermissionState::from_native(&word)
     }
 }

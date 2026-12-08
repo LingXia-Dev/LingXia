@@ -2,6 +2,7 @@ use crate::authorization::{self, AttentionScope, LogicRoute};
 use crate::i18n::{js_error, js_error_from_business_code_with_detail, js_invalid_parameter_error};
 use lingxia_error::Error;
 use lingxia_platform::traits::app_runtime::{AppRuntime, LocalNotificationShow};
+use lingxia_platform::traits::permissions::{PermissionState, Permissions};
 use lingxia_service::navigation::{self, NavigationError, intent};
 use lxapp::LxApp;
 use rong::{FromJSObject, HostError, JSContext, JSFunc, JSObject, JSResult, JSValue, RongJSError};
@@ -52,16 +53,6 @@ pub(super) fn init(ctx: &JSContext, app: &JSObject) -> JSResult<()> {
     Ok(())
 }
 
-/// Notification permission for `lx.device.permission.get`, in Permissions API words:
-/// the platforms' `default` is `prompt`.
-fn permission_state(platform: String) -> String {
-    if platform == "default" {
-        "prompt".to_string()
-    } else {
-        platform
-    }
-}
-
 fn require_notifications(ctx: &JSContext, member: &str) -> JSResult<()> {
     if crate::capability::exposes(ctx, "host.notification") {
         return Ok(());
@@ -79,9 +70,8 @@ pub(crate) async fn notification_permission(ctx: JSContext) -> JSResult<String> 
     let invocation = authorization::require(&ctx, LogicRoute::DevicePermission)?;
     require_notifications(&ctx, "lx.device.permission.get")?;
     let runtime = invocation.lxapp().runtime.clone();
-    spawn_blocking(move || runtime.notification_permission())
-        .await
-        .map(permission_state)
+    let state = runtime.notification_permission().await.map_err(js_error)?;
+    Ok(state.as_str().to_string())
 }
 
 /// The permission is the product's, so a guest's prompt names the product.
@@ -94,16 +84,17 @@ pub(crate) async fn request_notification_permission(ctx: JSContext) -> JSResult<
     let app = invocation.lxapp();
     let runtime = app.runtime.clone();
     if AttentionScope::of(&invocation).owner().is_some() {
-        let probe = runtime.clone();
-        let current = spawn_blocking(move || probe.notification_permission()).await?;
-        if current != "default" {
-            return Ok(permission_state(current));
+        let current = runtime.notification_permission().await.map_err(js_error)?;
+        if current != PermissionState::NotAsked {
+            return Ok(current.as_str().to_string());
         }
         guest_prompt::claim(&app, "lx.device.permission.request")?;
     }
-    spawn_blocking(move || runtime.notification_request_permission())
+    let state = runtime
+        .request_notification_permission()
         .await
-        .map(permission_state)
+        .map_err(js_error)?;
+    Ok(state.as_str().to_string())
 }
 
 /// One OS prompt per guest session, and only while that guest is open.
@@ -170,8 +161,7 @@ async fn show(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
     if scope.owner().is_some() {
         // A post the OS has no answer for yet prompts on some platforms; for
         // a guest that is its one prompt, under the same rule.
-        let probe = runtime.clone();
-        if spawn_blocking(move || probe.notification_permission()).await? == "default" {
+        if runtime.notification_permission().await.map_err(js_error)? == PermissionState::NotAsked {
             guest_prompt::claim(&app, "lx.host.notification.show")?;
             claimed = true;
         }

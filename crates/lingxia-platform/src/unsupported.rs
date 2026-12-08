@@ -738,22 +738,6 @@ impl AppRuntime for Platform {
         not_supported("autostart")
     }
 
-    fn notification_permission(&self) -> Result<String, Error> {
-        not_supported("notification")
-    }
-
-    fn notification_request_permission(&self) -> Result<String, Error> {
-        not_supported("notification")
-    }
-
-    fn device_permission(&self, name: &str) -> Result<String, Error> {
-        not_supported(&format!("permission.{name}"))
-    }
-
-    fn device_request_permission(&self, name: &str) -> Result<String, Error> {
-        not_supported(&format!("permission.{name}"))
-    }
-
     fn notification_show(
         &self,
         _request: &LocalNotificationShow,
@@ -815,5 +799,25 @@ impl HostCapabilities for Platform {
             pickers: Default::default(),
             pseudo_console: false,
         }
+    }
+}
+
+use crate::traits::permissions::{PermissionKind, PermissionState, Permissions};
+
+impl Permissions for Platform {
+    async fn notification_permission(&self) -> Result<PermissionState, Error> {
+        not_supported("notification permission")
+    }
+
+    async fn request_notification_permission(&self) -> Result<PermissionState, Error> {
+        not_supported("notification permission")
+    }
+
+    async fn permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        not_supported(&format!("permission.{}", kind.as_str()))
+    }
+
+    async fn request_permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        not_supported(&format!("permission.{}", kind.as_str()))
     }
 }
