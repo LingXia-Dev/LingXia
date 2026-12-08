@@ -425,31 +425,55 @@ function inLoop(call) {
   return false;
 }
 
+const capitalized = name => /^[A-Z]/.test(name);
+const isFunctionValue = node => node && (ts.isArrowFunction(node) || ts.isFunctionExpression(node));
+
 /**
- * Stamps each top-level component (a capitalized function declaration, or a const bound to a
- * function) and each module-level context with `__lxid`, `<module path without extension>#<name>`:
- * local state and context lookup are keyed by it, so minified and dev builds of one source agree.
+ * Stamps each top-level component and each module-level context with `__lxid`,
+ * `<module path without extension>#<name>`: local state and context lookup are keyed by it, so
+ * minified and dev builds of one source agree. A component is a capitalized function declaration,
+ * a const bound to a function or to what a factory returns (`withTheme(Card)`), or a capitalized
+ * member set on one at top level (`Tabs.Panel = …`, `const Tabs = { Panel: … }`).
  */
 export function identify(source, filename, label) {
   const file = parseSource(filename, source);
   const module = label.replace(scriptModule, '');
-  const names = [], volatile = [], moduleNames = ownDeclarations(file);
+  const names = [], made = [], volatile = [], moduleNames = ownDeclarations(file);
+  const member = (path, value) => {
+    if (isFunctionValue(value) || (value && ts.isMethodDeclaration(value))) names.push(path);
+  };
   for (const statement of file.statements) {
-    if (ts.isFunctionDeclaration(statement) && statement.name && /^[A-Z]/.test(statement.name.text) && statement.body) {
+    if (ts.isFunctionDeclaration(statement) && statement.name && capitalized(statement.name.text) && statement.body) {
       names.push(statement.name.text);
       if (volatileComponent(statement, moduleNames)) volatile.push(statement.name.text);
     }
     if (ts.isVariableStatement(statement) && (statement.declarationList.flags & ts.NodeFlags.Const))
-      for (const declaration of statement.declarationList.declarations)
-        if (ts.isIdentifier(declaration.name) && /^[A-Z]/.test(declaration.name.text) && declaration.initializer &&
-            (ts.isArrowFunction(declaration.initializer) || ts.isFunctionExpression(declaration.initializer))) {
-          names.push(declaration.name.text);
-          if (volatileComponent(declaration.initializer, moduleNames)) volatile.push(declaration.name.text);
-        } else if (declaration.initializer && contextCall(declaration.initializer) && moduleContext(declaration)) names.push(declaration.name.text);
+      for (const declaration of statement.declarationList.declarations) {
+        if (!ts.isIdentifier(declaration.name) || !declaration.initializer) continue;
+        const name = declaration.name.text, value = declaration.initializer;
+        if (capitalized(name) && isFunctionValue(value)) {
+          names.push(name);
+          if (volatileComponent(value, moduleNames)) volatile.push(name);
+        } else if (contextCall(value) && moduleContext(declaration)) names.push(name);
+        else if (capitalized(name) && ts.isCallExpression(value)) made.push(name);
+        else if (capitalized(name) && ts.isObjectLiteralExpression(value))
+          for (const property of value.properties)
+            if (property.name && ts.isIdentifier(property.name) && capitalized(property.name.text))
+              member(`${name}.${property.name.text}`, ts.isPropertyAssignment(property) ? property.initializer : property);
+      }
+    if (ts.isExpressionStatement(statement) && ts.isBinaryExpression(statement.expression) &&
+        statement.expression.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      const { left, right } = statement.expression;
+      if (ts.isPropertyAccessExpression(left) && ts.isIdentifier(left.expression) && capitalized(left.name.text))
+        member(`${left.expression.text}.${left.name.text}`, right);
+    }
   }
-  if (!names.length) return source;
-  // A component that reads the clock, randomness or a module `let` re-runs on every render.
-  return `${source}\n${names.map(name => `${name}.__lxid = ${JSON.stringify(`${module}#${name}`)};`).join('\n')}\n` +
+  if (!names.length && !made.length) return source;
+  const id = name => JSON.stringify(`${module}#${name}`);
+  // A factory may hand back a value that is not a function, is frozen, or already has its own id.
+  return `${source}\n${names.map(name => `${name}.__lxid = ${id(name)};`).join('\n')}\n` +
+    made.map(name => `if (typeof ${name} === 'function' && Object.isExtensible(${name}) && !Object.prototype.hasOwnProperty.call(${name}, '__lxid')) ${name}.__lxid = ${id(name)};\n`).join('') +
+    // A component that reads the clock, randomness or a module `let` re-runs on every render.
     volatile.map(name => `${name}.__lxVolatile = true;\n`).join('');
 }
 

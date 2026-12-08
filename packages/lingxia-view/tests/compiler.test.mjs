@@ -1152,6 +1152,29 @@ test('top-level components get a compile-time id from their module path and decl
   assert.doesNotMatch(out, /helper\.__lxid|Late\.__lxid/);
 });
 
+test('a component a factory returns, or one set on another as a member, gets a compile-time id too', () => {
+  const source = `const Base = () => null;
+export const Themed = withTheme(Base);
+export const Rows = Array.from([1]);
+const Tabs = () => null;
+Tabs.Panel = () => null;
+Tabs.List = Base;
+export const Menu = { Item: () => null, Group() { return null; }, label: () => null };`;
+  const out = identify(source, 'pages/a/index.tsx', 'pages/a/index.tsx');
+  assert.match(out, /Tabs\.Panel\.__lxid = "pages\/a\/index#Tabs\.Panel";/);
+  assert.match(out, /Menu\.Item\.__lxid = "pages\/a\/index#Menu\.Item";/);
+  assert.match(out, /Menu\.Group\.__lxid = "pages\/a\/index#Menu\.Group";/);
+  assert.doesNotMatch(out, /Tabs\.List\.__lxid|Menu\.label\.__lxid/, 'a member holding a named component keeps its id; a lowercase one is no component');
+  // What a factory returns is stamped only when it is a function of its own.
+  const Base = () => null, Frozen = Object.freeze(() => null), stamped = () => null;
+  Base.__lxid = 'pages/a/index#Base';
+  const run = (made) => new Function('withTheme', 'Array', `'use strict';\n${out.replace(/export /g, '')}\nreturn { Themed, Rows };`)(() => made, { from: () => [1] });
+  assert.equal(run(stamped).Themed.__lxid, 'pages/a/index#Themed');
+  assert.equal(run(Base).Themed.__lxid, 'pages/a/index#Base', 'one with an id keeps it');
+  assert.equal(run(Frozen).Themed.__lxid, undefined, 'a frozen one is left alone, without throwing in strict code');
+  assert.equal(run(stamped).Rows.__lxid, undefined, 'a value that is no function is left alone');
+});
+
 test('a context gets a compile-time id only as a module-level const', () => {
   const out = identify("import { createContext } from '@lingxia/view';\nexport const TabsContext = createContext(null);\nconst size = createContext('md');", 'pkg/tabs.tsx', 'pkg/tabs.tsx');
   assert.match(out, /TabsContext\.__lxid = "pkg\/tabs#TabsContext";/);
