@@ -4156,6 +4156,8 @@
         "description": "text",
         "status": "view",
         "infoRow": "view",
+        "infoFill": "view",
+        "infoLine": "view",
         "info": "InfoTip"
       },
       "accessibility": {
@@ -4239,6 +4241,11 @@
           "name": "Sizes",
           "title": "Sizes",
           "source": "import { useLocal } from '@lingxia/view';\nimport { Checkbox } from '@liulidesign/core/Checkbox';\n\nexport function Sizes() {\n  const small = useLocal(false);\n  const medium = useLocal(true);\n  const large = useLocal(false);\n  return (\n    <view className=\"gap-2\">\n      <Checkbox bind={small} label=\"Small\" size=\"sm\" />\n      <Checkbox bind={medium} label=\"Medium\" />\n      <Checkbox bind={large} label=\"Large\" size=\"lg\" />\n    </view>\n  );\n}"
+        },
+        {
+          "name": "WithInfo",
+          "title": "With an info button",
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Checkbox } from '@liulidesign/core/Checkbox';\n\n/** The home tile. */\n/** With an info button beside it, for what the label and help text cannot hold. */\nexport function WithInfo() {\n  const sync = useLocal(true);\n  const backup = useLocal(false);\n  return (\n    <view className=\"gap-4\">\n      <Checkbox bind={sync} label=\"Sync over mobile data\" info={{ label: 'About mobile data', content: 'Notes and settings sync at once; photos wait for Wi-Fi.' }} data-testid=\"sync\" />\n      <Checkbox bind={backup} label=\"Back up originals\" description=\"Full-size photos and videos, not the smaller copies.\" info={{ label: 'About originals', content: 'Originals take about four times the space.' }} data-testid=\"backup\" />\n    </view>\n  );\n}"
         },
         {
           "name": "StateMixed",
@@ -4333,6 +4340,12 @@
             {
               "name": "StateMixed",
               "title": "Mixed"
+            }
+          ],
+          "variants": [
+            {
+              "name": "WithInfo",
+              "title": "With an info button beside it"
             }
           ],
           "inContext": [
@@ -28865,6 +28878,11 @@
           "name": "Captions",
           "title": "With captions",
           "source": "import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from '@liulidesign/core/VideoPlayer';\n\nconst sources = [360, 720, 1080].map(height => ({\n  src: `https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/${height}/Big_Buck_Bunny_${height}_10s_1MB.mp4`,\n  label: `${height}p`,\n}));\nconst poster = 'https://peach.blender.org/wp-content/uploads/title_anouncement.jpg';\nconst captions = [{ id: 'en', label: 'English', cues: [{ start: 0, end: 4, text: 'A big rabbit wakes up.' }, { start: 4, end: 10, text: 'Three rodents watch him.' }] }];\n\n/** Captions over the picture, kept above the bar, here and full screen. */\nexport function Captions() {\n  const player = useVideo();\n  return <VideoPlayer player={player} label=\"Big Buck Bunny\" src={sources[0].src} poster={poster} subtitles={captions} data-testid=\"captioned\" />;\n}"
+        },
+        {
+          "name": "Unreachable",
+          "title": "When the source cannot be reached",
+          "source": "import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from '@liulidesign/core/VideoPlayer';\n\n/** A source that cannot be reached: the bar says why and offers Retry. */\nexport function Unreachable() {\n  const player = useVideo();\n  return <VideoPlayer player={player} label=\"A clip that is not there\" src=\"https://video.invalid/clip.mp4\" variant=\"bar\" data-testid=\"unreachable\" />;\n}"
         }
       ],
       "gaps": [
@@ -28912,6 +28930,10 @@
             {
               "name": "Captions",
               "title": "Captions over the picture"
+            },
+            {
+              "name": "Unreachable",
+              "title": "A source that cannot be reached, with Retry"
             }
           ]
         }

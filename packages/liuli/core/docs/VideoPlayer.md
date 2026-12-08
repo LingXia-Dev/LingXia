@@ -70,6 +70,19 @@ export function Captions() {
 }
 ```
 
+### When the source cannot be reached
+
+```tsx
+import { useVideo } from '@lingxia/view';
+import { VideoPlayer } from '@liulidesign/core/VideoPlayer';
+
+/** A source that cannot be reached: the bar says why and offers Retry. */
+export function Unreachable() {
+  const player = useVideo();
+  return <VideoPlayer player={player} label="A clip that is not there" src="https://video.invalid/clip.mp4" variant="bar" data-testid="unreachable" />;
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |

@@ -523,6 +523,10 @@
     "text": "只读，已勾选",
     "source": "dec185c0"
   },
+  "Checkbox.examples.WithInfo": {
+    "text": "旁边带说明按钮",
+    "source": "6cbeb47b"
+  },
   "Checkbox.lead": {
     "text": "用复选框表示一个开或关的选择，在提交表单时生效。",
     "source": "ee98d47c"
@@ -3078,6 +3082,10 @@
   "VideoPlayer.examples.UnderThePicture": {
     "text": "控件位于画面下方",
     "source": "7647dcec"
+  },
+  "VideoPlayer.examples.Unreachable": {
+    "text": "无法访问的视频源，带重试按钮",
+    "source": "cf83084e"
   },
   "VideoPlayer.lead": {
     "text": "用 VideoPlayer 播放带标准控件的视频。",

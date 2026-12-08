@@ -1,5 +1,5 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { Basic, Sizes, StateOff, StateOn, StateInvalid, StateReadOnly, StateDisabled, StateMixed, Controlled, Saved } from '../../core/src/Checkbox/Checkbox.examples';
+import { Basic, WithInfo, Sizes, StateOff, StateOn, StateInvalid, StateReadOnly, StateDisabled, StateMixed, Controlled, Saved } from '../../core/src/Checkbox/Checkbox.examples';
 import { t } from '@lingxia/view';
 import { Lead, PageSection, Stage, StageGrid } from '../components/Layout';
 import { doc } from '../components/docText';
@@ -10,6 +10,11 @@ export function Content() {
       <Lead text={doc("Checkbox.lead", "Use a checkbox for one on/off choice that takes effect when the form is sent.")}>
         <Basic />
       </Lead>
+      <PageSection title={t('section.variants')}>
+        <Stage caption={doc("Checkbox.examples.WithInfo", "With an info button beside it")}>
+          <WithInfo />
+        </Stage>
+      </PageSection>
       <PageSection title={t('section.sizes')}>
         <Stage caption={doc("Checkbox.examples.Sizes", "Small, medium and large")}>
           <Sizes />

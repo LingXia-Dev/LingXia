@@ -527,6 +527,10 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
       "只读，已勾选",
       "dec185c0"
     ],
+    "Checkbox.examples.WithInfo": [
+      "旁边带说明按钮",
+      "6cbeb47b"
+    ],
     "Checkbox.lead": [
       "用复选框表示一个开或关的选择，在提交表单时生效。",
       "ee98d47c"
@@ -3082,6 +3086,10 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
     "VideoPlayer.examples.UnderThePicture": [
       "控件位于画面下方",
       "7647dcec"
+    ],
+    "VideoPlayer.examples.Unreachable": [
+      "无法访问的视频源，带重试按钮",
+      "cf83084e"
     ],
     "VideoPlayer.lead": [
       "用 VideoPlayer 播放带标准控件的视频。",

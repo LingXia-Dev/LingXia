@@ -523,6 +523,10 @@
     "text": "Read only, on",
     "source": "dec185c0"
   },
+  "Checkbox.examples.WithInfo": {
+    "text": "With an info button beside it",
+    "source": "6cbeb47b"
+  },
   "Checkbox.lead": {
     "text": "Use a checkbox for one on/off choice that takes effect when the form is sent.",
     "source": "ee98d47c"
@@ -3078,6 +3082,10 @@
   "VideoPlayer.examples.UnderThePicture": {
     "text": "Controls under the picture",
     "source": "7647dcec"
+  },
+  "VideoPlayer.examples.Unreachable": {
+    "text": "A source that cannot be reached, with Retry",
+    "source": "cf83084e"
   },
   "VideoPlayer.lead": {
     "text": "Use VideoPlayer to show a video with standard controls.",

@@ -1,5 +1,5 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
-import { Standard, UnderThePicture, Captions } from '../../core/src/VideoPlayer/VideoPlayer.examples';
+import { Standard, UnderThePicture, Captions, Unreachable } from '../../core/src/VideoPlayer/VideoPlayer.examples';
 import { t } from '@lingxia/view';
 import { Lead, PageSection, Stage } from '../components/Layout';
 import { doc } from '../components/docText';
@@ -16,6 +16,9 @@ export function Content() {
         </Stage>
         <Stage caption={doc("VideoPlayer.examples.Captions", "Captions over the picture")} bare>
           <Captions />
+        </Stage>
+        <Stage caption={doc("VideoPlayer.examples.Unreachable", "A source that cannot be reached, with Retry")} bare>
+          <Unreachable />
         </Stage>
       </PageSection>
     </>

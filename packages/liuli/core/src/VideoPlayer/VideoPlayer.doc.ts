@@ -67,6 +67,7 @@ export const doc: ComponentDoc = {
     { name: 'Standard', title: 'Controls over the picture' },
     { name: 'UnderThePicture', title: 'Controls under the picture' },
     { name: 'Captions', title: 'With captions' },
+    { name: 'Unreachable', title: 'When the source cannot be reached' },
   ],
   gaps: [
     {
@@ -87,6 +88,7 @@ export const doc: ComponentDoc = {
       variants: [
         { name: 'UnderThePicture', title: 'Controls under the picture' },
         { name: 'Captions', title: 'Captions over the picture' },
+        { name: 'Unreachable', title: 'A source that cannot be reached, with Retry' },
       ],
     },
   },

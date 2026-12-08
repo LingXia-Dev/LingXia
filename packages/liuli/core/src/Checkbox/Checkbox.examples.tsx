@@ -36,6 +36,18 @@ export function Sizes() {
 }
 
 /** The home tile. */
+/** With an info button beside it, for what the label and help text cannot hold. */
+export function WithInfo() {
+  const sync = useLocal(true);
+  const backup = useLocal(false);
+  return (
+    <view className="gap-4">
+      <Checkbox bind={sync} label="Sync over mobile data" info={{ label: 'About mobile data', content: 'Notes and settings sync at once; photos wait for Wi-Fi.' }} data-testid="sync" />
+      <Checkbox bind={backup} label="Back up originals" description="Full-size photos and videos, not the smaller copies." info={{ label: 'About originals', content: 'Originals take about four times the space.' }} data-testid="backup" />
+    </view>
+  );
+}
+
 export function Specimen() {
   return <Checkbox value onChange={unused} label="Remember me" size="sm" />;
 }

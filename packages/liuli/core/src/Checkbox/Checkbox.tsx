@@ -160,7 +160,19 @@ export function Checkbox(props: CheckboxProps) {
   return (
     <view className={cx(r.root.base, className)}>
       {/* The info button is a control of its own, so it sits beside the checkbox, never inside it. */}
-      {hasInfo ? <view className={r.infoRow.base}>{box}<InfoTip label={info.label} content={info.content} size="sm" className={r.info.base} /></view> : box}
+      {hasInfo ? (
+        help === undefined ? (
+          <view className={cx(r.infoRow.base, r.infoRow.single)}>{box}<InfoTip label={info.label} content={info.content} size="sm" className={r.info.base} /></view>
+        ) : (
+          <view className={cx(r.infoRow.base, r.infoRow.described)}>
+            <view className={r.infoFill.base}>{box}</view>
+            <view className={r.infoLine.base}>
+              <text aria-hidden className={cx(r.ghost.base, r.label.size[size])}>{'\u200B'}</text>
+              <InfoTip label={info.label} content={info.content} size="sm" className={cx(r.info.base, r.info.onLine)} />
+            </view>
+          </view>
+        )
+      ) : box}
       <StatusRegion id={statusId} status={shownStatus} className={r.status.size[size]} />
     </view>
   );

@@ -17,6 +17,8 @@ export const checkboxParts = {
   description: 'text',
   status: 'view',
   infoRow: 'view',
+  infoFill: 'view',
+  infoLine: 'view',
   info: 'InfoTip',
 } as const;
 
@@ -99,12 +101,28 @@ export const checkboxRecipe = {
   description: {
     base: 'w-0 min-w-full text-footnote text-muted whitespace-pre-line',
   },
-  /** The checkbox and its info button: the button stays beside the label's first line, the label wraps. */
+  /**
+   * The checkbox and its info button. A lone label is centred in the checkbox's height, so the
+   * button centres on the row beside it; with a description the checkbox takes the row, so the
+   * description wraps at its width, and the button ends the label's first line.
+   */
   infoRow: {
-    base: 'flex-row items-start gap-1',
+    base: 'flex-row gap-1',
+    single: 'items-center',
+    described: 'items-start',
+  },
+  /** The checkbox with a description, taking the row. */
+  infoFill: {
+    base: 'grow shrink min-w-0',
+  },
+  /** The label's first line at the row's end: past the row's padding (the control's cancels out). */
+  infoLine: {
+    base: 'shrink-0 flex-row items-center pt-1',
   },
   info: {
     base: 'shrink-0',
+    /** On the first line its 32-point target overhangs it, so the line keeps the label's height. */
+    onLine: '-my-2',
   },
   /** The status message starts under the label: the box's width in the label's type, plus the row gap. */
   status: {

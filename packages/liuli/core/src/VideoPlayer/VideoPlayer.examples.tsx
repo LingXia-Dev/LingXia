@@ -28,6 +28,12 @@ export function Captions() {
   return <VideoPlayer player={player} label="Big Buck Bunny" src={sources[0].src} poster={poster} subtitles={captions} data-testid="captioned" />;
 }
 
+/** A source that cannot be reached: the bar says why and offers Retry. */
+export function Unreachable() {
+  const player = useVideo();
+  return <VideoPlayer player={player} label="A clip that is not there" src="https://video.invalid/clip.mp4" variant="bar" data-testid="unreachable" />;
+}
+
 /** The home tile. */
 export function Specimen() {
   const player = useVideo();
