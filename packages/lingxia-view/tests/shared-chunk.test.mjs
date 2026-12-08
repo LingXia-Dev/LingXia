@@ -5,13 +5,13 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { build } from './support/build.mjs';
+import { build as single, buildChunked as build } from './support/build.mjs';
 
-async function makeApp(minRuntime) {
+async function makeApp() {
   const root = await mkdtemp(join(tmpdir(), 'lx-chunks-'));
   await mkdir(join(root, 'pages', 'a'), { recursive: true });
   await mkdir(join(root, 'pages', 'b'), { recursive: true });
-  await writeFile(join(root, 'lxapp.json'), JSON.stringify({ appId: 'demo', minRuntime }));
+  await writeFile(join(root, 'lxapp.json'), JSON.stringify({ appId: 'demo' }));
   await writeFile(
     join(root, 'pages', 'a', 'index.tsx'),
     `import { useLocal } from '@lingxia/view';\nexport function render() { const [n] = useLocal(1); return <text>A {n}</text>; }\n`,
@@ -24,7 +24,7 @@ async function makeApp(minRuntime) {
 }
 
 test('two pages share one View chunk and neither page bundles the runtime', async () => {
-  const root = await makeApp('0.30.0');
+  const root = await makeApp();
   try {
     const out = join(root, 'dist');
     await build(root, ['pages/a/index.tsx', 'pages/b/index.tsx'], out);
@@ -56,7 +56,7 @@ test('two pages share one View chunk and neither page bundles the runtime', asyn
 });
 
 test('a third page using a @liulidesign part adds it to the shared chunk', async () => {
-  const root = await makeApp('0.30.0');
+  const root = await makeApp();
   try {
     await mkdir(join(root, 'node_modules', '@liulidesign', 'ui'), { recursive: true });
     await writeFile(
@@ -88,7 +88,7 @@ test('a third page using a @liulidesign part adds it to the shared chunk', async
 });
 
 test('per-language catalogues are split out of the shared chunk into _view/<hash>/<lang>.js', async () => {
-  const root = await makeApp('0.30.0');
+  const root = await makeApp();
   try {
     await mkdir(join(root, '.lingxia', 'i18n'), { recursive: true });
     await writeFile(join(root, '.lingxia', 'i18n', 'en-US.js'), `export default { "hello": () => "Hello" };\n`);
@@ -122,7 +122,7 @@ test('per-language catalogues are split out of the shared chunk into _view/<hash
 });
 
 test('incremental single-page dev build preserves sibling Liuli exports and chunkBuildId', async () => {
-  const root = await makeApp('0.30.0');
+  const root = await makeApp();
   try {
     await mkdir(join(root, 'node_modules', '@liulidesign', 'ui'), { recursive: true });
     await writeFile(
@@ -158,14 +158,14 @@ test('incremental single-page dev build preserves sibling Liuli exports and chun
   }
 });
 
-test('minRuntime below 0.30.0 stays single-file', async () => {
-  const root = await makeApp('0.29.0');
+test('a build with chunks: false stays single-file', async () => {
+  const root = await makeApp();
   try {
     const out = join(root, 'dist');
-    await build(root, ['pages/a/index.tsx', 'pages/b/index.tsx'], out);
+    await single(root, ['pages/a/index.tsx', 'pages/b/index.tsx'], out);
 
     const a = await readFile(join(out, 'pages', 'a', 'index.js'), 'utf8');
-    assert.ok(!a.includes('lx:view/'), 'old minRuntime does not emit chunk imports');
+    assert.ok(!a.includes('lx:view/'), 'no chunk imports');
     assert.ok(!existsSync(join(out, '_view')), 'no _view directory emitted');
     const headerA = JSON.parse(a.split('\n')[0].replace('// LingXia View module; ', ''));
     assert.ok(!headerA.requiredFeatures.includes('view-chunks'));
@@ -191,7 +191,7 @@ async function liuliKit(root) {
 }
 
 test('a page styles and checks the chunk modules it reaches as a single-file build would', async () => {
-  const root = await makeApp('0.30.0');
+  const root = await makeApp();
   try {
     await liuliKit(root);
     await writeFile(
@@ -216,7 +216,7 @@ test('a page styles and checks the chunk modules it reaches as a single-file bui
 });
 
 test('a dev page edit that moves the chunk rebuilds its siblings against the new chunk, actions kept', async () => {
-  const root = await makeApp('0.30.0');
+  const root = await makeApp();
   try {
     await liuliKit(root);
     const out = join(root, 'dist');
@@ -290,7 +290,7 @@ function renderChunked(dist, page, language = 'en-US') {
 }
 
 test('a release chunked page renders through its chunk with its classes and catalogue', async () => {
-  const root = await makeApp('0.30.0');
+  const root = await makeApp();
   try {
     await liuliKit(root);
     await mkdir(join(root, '.lingxia', 'i18n'), { recursive: true });
@@ -315,7 +315,7 @@ test('a release chunked page renders through its chunk with its classes and cata
   }
 });
 
-test('lxplugin.json emits shared View chunks even when minRuntime is omitted', async () => {
+test('an lxplugin emits shared View chunks', async () => {
   const root = await mkdtemp(join(tmpdir(), 'lx-plugin-chunks-'));
   try {
     await mkdir(join(root, 'pages', 'cashier'), { recursive: true });

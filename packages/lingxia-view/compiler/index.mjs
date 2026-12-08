@@ -15,7 +15,7 @@ import { sourceChecker, moduleChecker, parseSource, scriptModule, scriptLoader }
 import { moduleManifest, wrapScript, PREFIX_LINES } from './compatibility.mjs';
 import { insertCheckpoints, reservedNames } from './checkpoints.mjs';
 import { fieldFloor } from './field-floor.mjs';
-import { resolveChunkPolicy, discoverSharedPackages, buildSharedChunk, packageProxySource, viewImport, viewModule } from './chunks.mjs';
+import { discoverSharedPackages, buildSharedChunk, packageProxySource, viewImport, viewModule } from './chunks.mjs';
 import { compileUtilities, tailwindWarm, appColorTheme, appColorClashes } from './tailwind.mjs';
 import { gradientTextProblems } from './gradient-text.mjs';
 import { nearestSupported } from './suggest.mjs';
@@ -764,7 +764,7 @@ function importLine(importer, specifier) {
 // Lines a dev session already showed; the compiler lives as long as the session.
 const devTextReported = new Set();
 
-export async function buildPages(root, pages, output, catalogs = {}, { dev = false, messages: messagesPath, inputsRecord, chunks, minRuntime, looks, minify, languages = [] } = {}) {
+export async function buildPages(root, pages, output, catalogs = {}, { dev = false, messages: messagesPath, inputsRecord, chunks = true, looks, minify, languages = [] } = {}) {
   if (messagesPath === undefined || (messagesPath !== null && typeof messagesPath !== 'string')) throw TypeError('buildPages: `messages` is required: the compiled i18n index.js, or null');
   if (typeof inputsRecord !== 'string') throw TypeError('buildPages: `inputsRecord` is required: the file a dev build records its inputs in');
   const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
@@ -788,11 +788,8 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
   const compiledMessages = messagesPath === null ? null : resolve(root, messagesPath);
   if (compiledMessages && !existsSync(compiledMessages)) throw Error(`buildPages: no compiled messages at ${compiledMessages}`);
   const recordPath = resolve(root, inputsRecord);
-  const policy = await resolveChunkPolicy(root, { chunks, minRuntime });
-  // Once per build; a dev session would repeat it on every save.
-  if (policy.note && !dev) console.warn(policy.note);
   let chunk = null;
-  if (policy.split) {
+  if (chunks) {
     // In incremental dev swaps, `pages` may be a subset; union with the recorded built GPU pages
     // so `_view/dev.js` keeps sibling pages' shared/Liuli modules and stable `chunkBuildId`.
     let scanPages = pages;

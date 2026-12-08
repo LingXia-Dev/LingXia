@@ -9,62 +9,10 @@ import { viewScript } from './compatibility.mjs';
 import { authored, packageOf, sourceLabel } from './packages.mjs';
 import { scriptModule, scriptLoader } from './source.mjs';
 
-export const CHUNKS_MIN_RUNTIME = '0.30.0';
-
 // The View modules a page may import by name. Each resolves to the compiler's own copy (or the
 // shared chunk), so a node one makes is a node the others accept.
 export const viewImport = /^@lingxia\/view(?:\/jsx(?:-dev)?-runtime)?$/;
 export const viewModule = (publicEntry, path) => path === '@lingxia/view' ? publicEntry : join(dirname(publicEntry), `${path.slice('@lingxia/view/'.length)}.js`);
-const MIN_TUPLE = [0, 30, 0];
-
-function parseSemver(text) {
-  if (typeof text !== 'string') return null;
-  const core = text.trim().split(/[-+]/)[0];
-  const parts = core.split('.').map(Number);
-  if (parts.length < 3 || parts.some(n => !Number.isInteger(n) || n < 0)) return null;
-  return [parts[0], parts[1], parts[2]];
-}
-
-export function meetsChunksMinRuntime(version) {
-  const parsed = parseSemver(version);
-  if (!parsed) return false;
-  for (let i = 0; i < 3; i++) {
-    if (parsed[i] !== MIN_TUPLE[i]) return parsed[i] > MIN_TUPLE[i];
-  }
-  return true;
-}
-
-/**
- * Decides whether `buildPages` emits a shared View chunk for `root`.
- * Gated on `minRuntime >= 0.30.0` in `lxapp.json` (or `options.minRuntime`).
- */
-export async function resolveChunkPolicy(root, options = {}) {
-  if (typeof options.chunks === 'boolean') return { split: options.chunks, note: null };
-  let minRuntime = options.minRuntime;
-  let hasManifest = false;
-  if (minRuntime === undefined) {
-    const manifestPath = ['lxapp.json', 'lxplugin.json']
-      .map(name => join(root, name))
-      .find(candidate => existsSync(candidate));
-    if (manifestPath) {
-      hasManifest = true;
-      try {
-        const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-        minRuntime = manifest?.minRuntime ?? (manifestPath.endsWith('lxplugin.json') ? CHUNKS_MIN_RUNTIME : undefined);
-      } catch {
-        minRuntime = undefined;
-      }
-    }
-  } else {
-    hasManifest = true;
-  }
-  if (meetsChunksMinRuntime(minRuntime)) return { split: true, note: null };
-  const note = hasManifest && minRuntime
-    ? `Note: minRuntime is ${minRuntime}; raising minRuntime to ${CHUNKS_MIN_RUNTIME} enables shared View chunks and shrinks the package.`
-    : null;
-  return { split: false, note };
-}
-
 /** A module of re-exports and types only: a copy per page holds no state of its own. */
 function pureReexports(path, contents) {
   const file = ts.createSourceFile(path, contents, ts.ScriptTarget.ES2020, false);
