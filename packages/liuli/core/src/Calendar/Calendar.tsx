@@ -19,15 +19,15 @@ export interface CalendarRange {
 
 export type CalendarSelection =
   | {
-      /** Chooses one day. @default false */
-      isRange?: false;
+      /** `day` chooses one day; `range` a span of days, from a first press to a second. @default 'day' */
+      selection?: 'day';
       /** A View-local cell the control reads and writes; use it or `value` with `onChange`. */
       bind: Local<CalendarDate | null>;
       value?: never;
       onChange?: never;
     }
   | {
-      isRange?: false;
+      selection?: 'day';
       bind?: never;
       /** The chosen day, or `null`. */
       value: CalendarDate | null;
@@ -35,14 +35,13 @@ export type CalendarSelection =
       onChange: (value: CalendarDate) => void;
     }
   | {
-      /** Chooses a span of days. */
-      isRange: true;
+      selection: 'range';
       bind: Local<CalendarRange>;
       value?: never;
       onChange?: never;
     }
   | {
-      isRange: true;
+      selection: 'range';
       bind?: never;
       /** The chosen span. A first press sets `start` and clears `end`; a second sets `end`, the earlier day first. */
       value: CalendarRange;
@@ -68,9 +67,9 @@ export type CalendarProps = CalendarSelection & {
   firstWeekday?: CalendarWeekday;
   /** Shows each week's ISO 8601 number before it, for plans counted in weeks. @default false */
   hasWeekNumbers?: boolean;
-  /** With `isRange`: the fewest days a span may cover, both ends counted; once a span is started, days that would make it shorter cannot be chosen. */
+  /** With `selection="range"`: the fewest days a span may cover, both ends counted; once a span is started, days that would make it shorter cannot be chosen. */
   minRangeSpan?: number;
-  /** With `isRange`: the most days a span may cover, both ends counted. */
+  /** With `selection="range"`: the most days a span may cover, both ends counted. */
   maxRangeSpan?: number;
   className?: string;
   /** On the calendar; a day is `<id>-<YYYY-MM-DD>`, the month buttons `<id>-previous` and `<id>-next`, the title `<id>-title`; choosing a month, a month is `<id>-<YYYY-MM>`. */
@@ -87,8 +86,8 @@ export function Calendar(props: CalendarProps) {
   // `weekdayOf` counts 0 = Sunday.
   const firstDay = (props.firstWeekday ?? userFirst ?? 7) % 7;
   const now = props.today ?? useToday().date;
-  const span = props.isRange ? (props.bind ? props.bind.value : props.value) : undefined;
-  const day = props.isRange ? null : props.bind ? props.bind.value : props.value;
+  const span = props.selection === 'range' ? (props.bind ? props.bind.value : props.value) : undefined;
+  const day = props.selection === 'range' ? null : props.bind ? props.bind.value : props.value;
   const anchor = span ? span.start : day;
   // The month follows the value when it changes from outside (a preset, a late load), not on the person's own choice.
   // `sent` is the person's pick until its own render arrives; `undefined` after, so a later value equal to it still counts as outside.
@@ -99,13 +98,13 @@ export function Calendar(props: CalendarProps) {
     seen.current.sent = undefined;
   }
   const chooseDay = (next: CalendarDate) => {
-    if (props.isRange) return;
+    if (props.selection === 'range') return;
     seen.current.sent = next;
     if (props.bind) props.bind.set(next);
     else props.onChange(next);
   };
   const chooseSpan = (next: CalendarRange) => {
-    if (!props.isRange) return;
+    if (props.selection !== 'range') return;
     seen.current.sent = next.start;
     if (props.bind) props.bind.set(next);
     else props.onChange(next);

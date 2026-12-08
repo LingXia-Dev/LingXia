@@ -2911,11 +2911,15 @@
       ],
       "props": [
         {
-          "name": "isRange",
-          "type": "boolean",
+          "name": "selection",
+          "type": "\"day\" | \"range\"",
           "required": false,
-          "description": "Chooses one day. Chooses a span of days.",
-          "default": "false"
+          "description": "`day` chooses one day; `range` a span of days, from a first press to a second.",
+          "values": [
+            "day",
+            "range"
+          ],
+          "default": "'day'"
         },
         {
           "name": "bind",
@@ -3016,13 +3020,13 @@
           "name": "minRangeSpan",
           "type": "number",
           "required": false,
-          "description": "With `isRange`: the fewest days a span may cover, both ends counted; once a span is started, days that would make it shorter cannot be chosen."
+          "description": "With `selection=\"range\"`: the fewest days a span may cover, both ends counted; once a span is started, days that would make it shorter cannot be chosen."
         },
         {
           "name": "maxRangeSpan",
           "type": "number",
           "required": false,
-          "description": "With `isRange`: the most days a span may cover, both ends counted."
+          "description": "With `selection=\"range\"`: the most days a span may cover, both ends counted."
         },
         {
           "name": "className",
@@ -3186,7 +3190,7 @@
         {
           "name": "Stay",
           "title": "A span of days",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Calendar, type CalendarRange } from '@liulidesign/core/Calendar';\n\nconst today = '2026-11-15';\n\n/** A span: the first press starts it, the second ends it. Days before today cannot be chosen. */\nexport function Stay() {\n  const stay = useLocal<CalendarRange>({ start: '2026-11-18', end: '2026-11-24' });\n  return (\n    <view className=\"gap-2\">\n      <Calendar label=\"Stay\" isRange bind={stay} min={today} today={today} data-testid=\"stay\" />\n      <text role=\"status\" className=\"px-2 text-footnote text-muted tabular-nums\">{`${stay.value.start ?? ''} – ${stay.value.end ?? ''}`}</text>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Calendar, type CalendarRange } from '@liulidesign/core/Calendar';\n\nconst today = '2026-11-15';\n\n/** A span: the first press starts it, the second ends it. Days before today cannot be chosen. */\nexport function Stay() {\n  const stay = useLocal<CalendarRange>({ start: '2026-11-18', end: '2026-11-24' });\n  return (\n    <view className=\"gap-2\">\n      <Calendar label=\"Stay\" selection=\"range\" bind={stay} min={today} today={today} data-testid=\"stay\" />\n      <text role=\"status\" className=\"px-2 text-footnote text-muted tabular-nums\">{`${stay.value.start ?? ''} – ${stay.value.end ?? ''}`}</text>\n    </view>\n  );\n}"
         },
         {
           "name": "Weekdays",
@@ -3201,7 +3205,7 @@
         {
           "name": "Booking",
           "title": "Week numbers and a span of two to seven days",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Calendar, type CalendarRange } from '@liulidesign/core/Calendar';\n\nconst today = '2026-11-15';\n\n/** A booking of two to seven days, planned by week number: once a start is chosen, days too near or too far are out. */\nexport function Booking() {\n  const booking = useLocal<CalendarRange>({ start: null, end: null });\n  return (\n    <view className=\"gap-2\">\n      <Calendar label=\"Booking\" isRange bind={booking} minRangeSpan={2} maxRangeSpan={7} hasWeekNumbers firstWeekday={1} today={today} data-testid=\"booking\" />\n      <text role=\"status\" className=\"px-2 text-footnote text-muted\">Two to seven days.</text>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Calendar, type CalendarRange } from '@liulidesign/core/Calendar';\n\nconst today = '2026-11-15';\n\n/** A booking of two to seven days, planned by week number: once a start is chosen, days too near or too far are out. */\nexport function Booking() {\n  const booking = useLocal<CalendarRange>({ start: null, end: null });\n  return (\n    <view className=\"gap-2\">\n      <Calendar label=\"Booking\" selection=\"range\" bind={booking} minRangeSpan={2} maxRangeSpan={7} hasWeekNumbers firstWeekday={1} today={today} data-testid=\"booking\" />\n      <text role=\"status\" className=\"px-2 text-footnote text-muted\">Two to seven days.</text>\n    </view>\n  );\n}"
         }
       ],
       "gaps": [

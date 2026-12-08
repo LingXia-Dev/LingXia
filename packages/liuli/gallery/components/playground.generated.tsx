@@ -999,9 +999,13 @@ export const playgroundEntries: PlaygroundEntry[] = [
     },
     "controls": [
       {
-        "name": "isRange",
+        "name": "selection",
         "required": false,
-        "kind": "boolean"
+        "kind": "choice",
+        "options": [
+          "day",
+          "range"
+        ]
       },
       {
         "name": "label",

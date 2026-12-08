@@ -142,7 +142,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
                 key={String(offset)}
                 label={label}
                 today={today}
-                isRange
+                selection="range"
                 value={range}
                 onChange={pick}
                 min={min}
@@ -162,7 +162,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
           <Calendar
             label={label}
             today={today}
-            isRange
+            selection="range"
             value={range}
             onChange={pick}
             min={min}
