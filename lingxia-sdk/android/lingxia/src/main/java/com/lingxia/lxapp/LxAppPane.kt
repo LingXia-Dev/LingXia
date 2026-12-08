@@ -1352,9 +1352,9 @@ internal class LxAppPane(
                 preview?.recycle()
                 return@captureReadyPreview
             }
-            if (preview != null) {
-                showGpuTransitionFrame(preview, previous)
-            }
+            // A page that never drew still gets a cover: without one the incoming page slides
+            // in on its own, a surface with no frame yet, which shows as a black card.
+            showGpuTransitionFrame(preview, previous)
             val committed = Runnable {
                 webViewContainer.postOnAnimation { current.forEach { it.second.run() } }
             }
@@ -1461,8 +1461,11 @@ internal class LxAppPane(
             .withEndAction(finish).start()
     }
 
-    /** [passThrough]: the frame is of the live page under the cover, so touches go to it. */
-    internal fun showGpuTransitionFrame(frame: android.graphics.Bitmap, source: View, passThrough: Boolean = false) {
+    /**
+     * [passThrough]: the frame is of the live page under the cover, so touches go to it.
+     * A null [frame]: the page has none, and shows the window through its surface.
+     */
+    internal fun showGpuTransitionFrame(frame: android.graphics.Bitmap?, source: View, passThrough: Boolean = false) {
         val origin = IntArray(2)
         val rootOrigin = IntArray(2)
         source.getLocationInWindow(origin)
@@ -1479,11 +1482,20 @@ internal class LxAppPane(
         } finally {
             if (previousAlpha != null) previousCover.alpha = previousAlpha
         }
-        canvas.drawBitmap(frame, (origin[0] - rootOrigin[0]).toFloat(),
-            (origin[1] - rootOrigin[1]).toFloat(), null)
-        // This PixelCopy buffer was only read by the synchronous software canvas;
-        // it never enters a display list. Do not retain it until the next GC.
-        frame.recycle()
+        val left = origin[0] - rootOrigin[0]
+        val top = origin[1] - rootOrigin[1]
+        if (frame != null) {
+            canvas.drawBitmap(frame, left.toFloat(), top.toFloat(), null)
+            // This PixelCopy buffer was only read by the synchronous software canvas;
+            // it never enters a display list. Do not retain it until the next GC.
+            frame.recycle()
+        } else {
+            // The software draw clears a surface's hole; on screen the window shows through it.
+            activity.window.decorView.background?.constantState?.newDrawable()?.mutate()?.let { background ->
+                background.setBounds(left, top, left + source.width, top + source.height)
+                background.draw(canvas)
+            }
+        }
         snapshot.setHasAlpha(false)
         val cover = gpuTransitionCover ?: android.widget.ImageView(activity).apply {
             setBackgroundColor(android.graphics.Color.BLACK)
