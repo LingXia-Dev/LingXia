@@ -3749,7 +3749,7 @@
           "name": "children",
           "type": "Child",
           "required": true,
-          "description": "The pages, one child each; every page is as wide as the carousel, or `itemWidth`."
+          "description": "The pages, one child each; every page is as wide as the carousel, or `itemWidth`. Key the children of a list that changes, so each page keeps its own state."
         },
         {
           "name": "pageLabel",

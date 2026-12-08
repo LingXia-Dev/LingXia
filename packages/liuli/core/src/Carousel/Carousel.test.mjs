@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderExample } from '../testing/harness.mjs';
+import { textOf } from '@lingxia/view/testing';
+import { renderExample, renderPage } from '../testing/harness.mjs';
 
 test('Photos: a named list of full-width pages that the scroll stops on, with on-media dots over it', async () => {
   const screen = await renderExample('Carousel/Carousel', 'Photos');
@@ -62,4 +63,19 @@ test('without previousLabel and nextLabel the buttons are named in the page\'s l
     export function render() { return <page><Carousel label="Photos" hasButtons hasLoop data-testid="photos"><view /><view /><view /></Carousel></page>; }`);
   const names = screen.queryAll(node => node.tag === 'button').map(node => node.props.ariaLabel);
   assert.ok(names.includes('Previous') && names.includes('Next'), String(names));
+});
+
+test('keyed pages keep their own state when a page before them goes', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Carousel } from '@liulidesign/core/Carousel';
+    function Page({ name }) { const taps = useLocal(0); return <button data-testid={'tap-' + name} onClick={() => taps.set(taps.value + 1)}>{name + ' ' + taps.value}</button>; }
+    export function render() {
+      const names = useLocal(['a', 'b', 'c']);
+      return <page><button data-testid="drop" onClick={() => names.set(names.value.slice(1))}>Drop</button>
+        <Carousel label="Pages">{names.value.map(name => <Page key={name} name={name} />)}</Carousel></page>;
+    }`);
+  screen.press(screen.getByTestId('tap-b'));
+  screen.press(screen.getByTestId('drop'));
+  assert.equal(textOf(screen.getByTestId('tap-b')), 'b 1');
 });

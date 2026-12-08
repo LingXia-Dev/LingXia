@@ -1,4 +1,4 @@
-import { childrenToArray, cx, elementType, useContext, useLocal, type BoxSize, type Child } from '@lingxia/view';
+import { childrenToArray, cx, elementKey, elementType, useContext, useLocal, type BoxSize, type Child } from '@lingxia/view';
 import { ButtonGroupContext, type ButtonSize, type ButtonVariant } from '../Button/Button';
 import { AnchoredMenu, DividerRow } from '../internal/menu';
 import { IconButton } from '../IconButton/IconButton';
@@ -79,7 +79,7 @@ export function ButtonGroup({ label, children, isAttached = false, size, variant
         {isMenu ? items.slice(0, cut) : children}
         {rest.length > 0 && (
           <AnchoredMenu label={liuliText('@liuli.buttonGroup.more', { group: label })} size={size ?? 'md'} placement="bottom" alignment="end" hasCloseOnSelect testId={testId && `${testId}-more`} data={{}}
-            rows={rest.flatMap((child, index) => typeof child !== 'object' ? [] : <ButtonGroupContext.Provider key={index} value={{ ...state, isInMenu: true }}>{child}</ButtonGroupContext.Provider>)}
+            rows={rest.flatMap((child, index) => typeof child !== 'object' ? [] : <ButtonGroupContext.Provider key={elementKey(child) ?? index} value={{ ...state, isInMenu: true }}>{child}</ButtonGroupContext.Provider>)}
             // Attached, it is the row's last segment, so it takes the row's look.
             trigger={<IconButton icon="more" variant={isJoined ? variant ?? 'secondary' : undefined} label={liuliText('@liuli.buttonGroup.more', { group: label })} />}
           />

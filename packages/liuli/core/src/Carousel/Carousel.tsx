@@ -1,4 +1,4 @@
-import { childrenToArray, cx, useElement, useLocal, type Child, type Local } from '@lingxia/view';
+import { childrenToArray, cx, elementKey, useElement, useLocal, type Child, type Local } from '@lingxia/view';
 import { IconButton } from '../IconButton/IconButton';
 import { liuliText } from '../i18n/text';
 import { PageControl } from '../PageControl/PageControl';
@@ -26,7 +26,7 @@ export type CarouselBinding =
 export type CarouselProps = CarouselBinding & {
   /** Names the pages for assistive tech: "Photos of the house". */
   label: string;
-  /** The pages, one child each; every page is as wide as the carousel, or `itemWidth`. */
+  /** The pages, one child each; every page is as wide as the carousel, or `itemWidth`. Key the children of a list that changes, so each page keeps its own state. */
   children: Child;
   /** Each dot's accessible name, written by the app: `(page, count) => \`Photo ${page + 1} of ${count}\``. Defaults to "2 of 5" in the page's language. */
   pageLabel?: (page: number, count: number) => string;
@@ -95,7 +95,7 @@ export function Carousel({
         <scroll ref={box} {...follow} className={r.scroll.base}>
           <view role="list" aria-label={label} className={cx(r.track.base, isRail && r.track.rail)}>
             {pages.map((content, index) => (
-              <view key={`page-${index}`} role="listitem" style={isRail ? { width: itemWidth } : undefined} className={cx(r.page.base, !isRail && r.page.full)}>
+              <view key={elementKey(content) ?? `page-${index}`} role="listitem" style={isRail ? { width: itemWidth } : undefined} className={cx(r.page.base, !isRail && r.page.full)}>
                 {content}
               </view>
             ))}
