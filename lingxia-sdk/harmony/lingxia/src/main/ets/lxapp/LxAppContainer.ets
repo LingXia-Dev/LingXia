@@ -950,12 +950,6 @@ export struct LxAppContainer {
             this.pageShowTriggered.clear();
           }
           break;
-      case 'surface_show':
-        hilog.info(DOMAIN, TAG, `Ignoring legacy surface_show for ${info.webtag}; SurfaceManager owns page surface overlay`);
-        break;
-      case 'surface_hide':
-        hilog.info(DOMAIN, TAG, `Ignoring legacy surface_hide for ${info.webtag}; SurfaceManager owns page surface overlay`);
-        break;
     }
   }
 

@@ -1375,12 +1375,9 @@ impl ViewSession {
         if !display.retained.top_layer.iter().any(|top| *top) {
             return Ok(None);
         }
-        // A bundle older than the list still names its picker's editor.
         let owned: String = self.execute(|| {
             self.context
-                .eval(Source::from_bytes(
-                    "typeof __lingxiaOwnedOverlays === 'function' ? __lingxiaOwnedOverlays() : JSON.stringify({picker: typeof __lingxiaPickerIdentity === 'function' ? __lingxiaPickerIdentity() : null, popovers: []})",
-                ))
+                .eval(Source::from_bytes("__lingxiaOwnedOverlays()"))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
         let owned: Owned = serde_json::from_str(&owned).map_err(|e| e.to_string())?;
@@ -1407,9 +1404,7 @@ impl ViewSession {
             return Ok(None);
         }
         let ids = serde_json::to_string(&popovers).map_err(|e| e.to_string())?;
-        Ok(Some(format!(
-            "typeof __lingxiaCloseOrphans === 'function' ? __lingxiaCloseOrphans({picker}, {ids}) : __lingxiaClosePicker()"
-        )))
+        Ok(Some(format!("__lingxiaCloseOrphans({picker}, {ids})")))
     }
 }
 

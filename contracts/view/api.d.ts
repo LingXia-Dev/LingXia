@@ -468,6 +468,7 @@ export interface DragEndEvent extends TimeStamped { readonly index: number; read
 export interface ReorderEvent extends TimeStamped { readonly from: number; readonly to: number }
 /** Why a player stopped: a framework `code` with its `reason`; `recoverable` errors resume with `retry()`. */
 export type VideoError = LxError<VideoErrorCode, never> & { readonly reason?: VideoErrorReason; readonly recoverable: boolean };
+/** The framework error codes a player's `VideoError` carries. */
 export type VideoErrorCode = "E_INVALID_ARG" | "E_PERMISSION_DENIED" | "E_NETWORK" | "E_NOT_FOUND" | "E_NOT_SUPPORTED" | "E_INVALID_DATA" | "E_QUOTA";
 /** `sourceInvalid` (E_INVALID_ARG), `sourceNotGranted` (E_PERMISSION_DENIED), `videoSessionLimit` (E_QUOTA), `videoDecodeFailed` (E_INVALID_DATA); the rest are E_NOT_SUPPORTED. */
 export type VideoErrorReason = "sourceInvalid" | "sourceNotGranted" | "videoFormatUnsupported" | "videoDecodeFailed" | "videoDecoderMissing" | "videoPlayerMissing" | "videoSessionLimit";

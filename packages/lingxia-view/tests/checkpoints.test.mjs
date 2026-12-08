@@ -79,7 +79,7 @@ test('a View script is a manifest line and a wrapper function', () => {
 
 async function chunkedApp(files) {
   const root = await mkdtemp(join(tmpdir(), 'lx-script-'));
-  await writeFile(join(root, 'lxapp.json'), JSON.stringify({ appId: 'demo', minRuntime: '0.30.0' }));
+  await writeFile(join(root, 'lxapp.json'), JSON.stringify({ appId: 'demo' }));
   for (const [name, contents] of Object.entries(files)) {
     await mkdir(join(root, name, '..'), { recursive: true });
     await writeFile(join(root, name), contents);
@@ -96,7 +96,7 @@ test('chunked pages require their chunk, and every file declares the checkpoints
   });
   try {
     const out = join(root, 'dist');
-    await build(root, ['pages/a/index.tsx', 'pages/b/index.tsx'], out, {}, { messages: join(root, '.lingxia/i18n/index.js') });
+    await build(root, ['pages/a/index.tsx', 'pages/b/index.tsx'], out, {}, { messages: join(root, '.lingxia/i18n/index.js'), chunks: true });
     const [chunkFile] = (await readdir(join(out, '_view'))).filter(name => name.endsWith('.js'));
     const chunkId = chunkFile.slice(0, -3);
     const files = ['pages/a/index.js', 'pages/b/index.js', `_view/${chunkFile}`, `_view/${chunkId}/en-US.js`];

@@ -213,44 +213,33 @@ public enum Lingxia {
         LxAppDevBundles.whenFinished {
             DispatchQueue.main.asyncAfter(deadline: max(coverShown, .now())) {
                 do {
-                    _ = try quickStart(configuration: LxAppShellConfiguration())
+                    _ = try startShell()
                 } catch {
                     NSLog("Lingxia.quickStart failed: \(error)")
                 }
             }
         }
     }
-    #endif
 
-    /// Legacy shell override path. Product UI should be configured in `lingxia.yaml`
-    /// and started with `quickStart()`.
-    @available(*, deprecated, message: "Configure product UI in lingxia.yaml and use Lingxia.quickStart(). Use initializeRuntime() + LxAppController + LxAppHostView for advanced embedding.")
     @MainActor
-    @discardableResult
-    public static func quickStart(
-        configuration: LxAppShellConfiguration
-    ) throws -> LxAppShell {
+    private static func startShell() throws -> LxAppShell {
         if let currentShell = LxAppActiveHost.activeShell {
             currentShell.show()
             return currentShell
         }
 
         let info = try initializeRuntime()
-        #if os(iOS)
         DevServiceMarkWindow.attachIfNeeded()
-        #endif
         let controller = LxAppController()
         let config = resolvedShellConfiguration(
-            from: configuration,
+            from: LxAppShellConfiguration(),
             capabilities: info.capabilities,
             homeAppId: info.lxAppId
         )
 
         let shell = LxAppShell(controller: controller, configuration: config)
         shell.show()
-        #if os(macOS)
-        DevServiceMarkWindow.attachIfNeeded()
-        #endif
         return shell
     }
+    #endif
 }

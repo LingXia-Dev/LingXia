@@ -107,10 +107,9 @@ pub(crate) fn load_chunk(
             ));
         }
     };
-    crate::engine::compatibility::validate(&source)?;
+    let manifest = crate::engine::compatibility::validate(&source)?;
     if let Some(expected) = expected_dev_build_id {
-        let actual = crate::engine::compatibility::parse_manifest(&source)?
-            .and_then(|manifest| manifest.chunk_build_id);
+        let actual = manifest.chunk_build_id;
         if actual.as_deref() != Some(expected) {
             let actual_display = actual.as_deref().unwrap_or("none");
             return Err(format!(

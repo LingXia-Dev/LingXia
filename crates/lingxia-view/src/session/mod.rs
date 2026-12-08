@@ -421,16 +421,12 @@ impl ViewSession {
         console: Option<crate::engine::console::ConsoleSink>,
         chunks: Option<crate::engine::chunks::ChunkLoader>,
     ) -> Result<Self, String> {
-        crate::engine::compatibility::validate(source)?;
-        let manifest = crate::engine::compatibility::parse_manifest(source)?;
-        crate::engine::compatibility::script_module(manifest.as_ref())?;
-        let chunk_build_id = manifest.as_ref().and_then(|m| m.chunk_build_id.clone());
-        let catalogue_chunk = manifest.as_ref().and_then(|m| m.catalogue_chunk.clone());
-        let catalogue_source = manifest.as_ref().and_then(|m| m.catalogue_source.clone());
-        let catalogue_languages = manifest
-            .as_ref()
-            .map(|m| m.catalogue_languages.clone())
-            .unwrap_or_default();
+        let manifest = crate::engine::compatibility::validate(source)?;
+        crate::engine::compatibility::script_module(&manifest)?;
+        let chunk_build_id = manifest.chunk_build_id;
+        let catalogue_chunk = manifest.catalogue_chunk;
+        let catalogue_source = manifest.catalogue_source;
+        let catalogue_languages = manifest.catalogue_languages;
         let context = runtime.context();
         let dev_warnings = crate::engine::DevWarnings::default();
         let canvas_due = Arc::new(std::sync::atomic::AtomicBool::new(false));

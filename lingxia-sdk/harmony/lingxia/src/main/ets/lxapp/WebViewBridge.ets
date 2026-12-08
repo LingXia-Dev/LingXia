@@ -148,15 +148,6 @@ export class WebViewManager {
     return true;
   }
 
-  static notifySurfaceState(
-    appId: string,
-    path: string,
-    active: boolean,
-    pageInstanceId?: string
-  ): boolean {
-    return CoreWebViewManager.notifySurfaceState(appId, path, active, pageInstanceId);
-  }
-
   static pauseAllComponentsByAppId(appId: string): void {
     hilog.info(DOMAIN, TAG, `pauseAllComponentsByAppId: ${appId}`);
     const infos = CoreWebViewManager.getAllWebViewInfos();

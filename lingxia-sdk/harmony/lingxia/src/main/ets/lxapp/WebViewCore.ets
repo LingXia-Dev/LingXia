@@ -1001,63 +1001,6 @@ export class WebViewManager {
   }
 
   /**
-   * Notify UI that a WebView is being reused by the surface.
-   * When `active` is true the base container should hide the WebView; when false it should restore it.
-   */
-  static notifySurfaceState(appId: string, path: string, active: boolean, pageInstanceId?: string): boolean {
-    const logicalTag = toWebTag(appId, path);
-    const webViewInfos = WebViewManager.findSurfaceWebViewInfos(logicalTag, pageInstanceId);
-    if (webViewInfos.length === 0) {
-      hilog.warn(DOMAIN, TAG, `notifySurfaceState: WebView not found for ${logicalTag}`);
-      return false;
-    }
-
-    webViewInfos.forEach((webViewInfo: WebViewInfo) => {
-      WebViewManager.uiCallbacks.forEach(callback => {
-        try {
-          callback(active ? 'surface_show' : 'surface_hide', webViewInfo);
-        } catch (error) {
-          hilog.error(DOMAIN, TAG, `UI callback error: ${error}`);
-        }
-      });
-    });
-
-    hilog.info(DOMAIN, TAG, `notifySurfaceState for ${logicalTag}`);
-    return true;
-  }
-
-  private static findSurfaceWebViewInfos(logicalTag: string, pageInstanceId?: string): WebViewInfo[] {
-    const exactTag = pageInstanceId && pageInstanceId.length > 0
-      ? `${logicalTag}#${pageInstanceId}`
-      : '';
-    const matches: WebViewInfo[] = [];
-    WebViewManager.webViewInfos.forEach((info: WebViewInfo, tag: string) => {
-      if (tag === logicalTag || (exactTag.length > 0 && (tag === exactTag || tag.startsWith(`${exactTag}#`)))) {
-        matches.push(info);
-      }
-    });
-    if (matches.length > 0 || exactTag.length === 0) {
-      return matches;
-    }
-
-    const fallbackPrefix = `${logicalTag}#`;
-    const fallbackMatches: WebViewInfo[] = [];
-    WebViewManager.webViewInfos.forEach((info: WebViewInfo, tag: string) => {
-      if (tag.startsWith(fallbackPrefix)) {
-        fallbackMatches.push(info);
-      }
-    });
-    if (fallbackMatches.length > 0) {
-      hilog.warn(
-        DOMAIN,
-        TAG,
-        `findSurfaceWebViewInfos: fallback matched ${fallbackMatches.length} WebView(s) for ${logicalTag}, pageInstanceId=${pageInstanceId}`
-      );
-    }
-    return fallbackMatches;
-  }
-
-  /**
    * Get all WebView infos (for UI rendering)
    * @returns Array of WebView infos
    */

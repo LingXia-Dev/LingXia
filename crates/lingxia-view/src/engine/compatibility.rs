@@ -23,29 +23,22 @@ pub(crate) struct Manifest {
     pub(crate) catalogue_languages: Vec<String>,
 }
 
-pub(crate) fn parse_manifest(source: &str) -> Result<Option<Manifest>, String> {
-    let Some(header) = source
+pub(crate) fn parse_manifest(source: &str) -> Result<Manifest, String> {
+    let header = source
         .lines()
         .next()
         .and_then(|line| line.strip_prefix(PREFIX))
-    else {
-        return Ok(None); // Legacy modules predate capability manifests.
-    };
-    if header.starts_with("schema ") {
-        return Ok(None);
-    }
+        .filter(|header| header.starts_with('{'))
+        .ok_or("VIEW_COMPAT: not a View module; rebuild the lxapp")?;
     if header.len() > 4096 {
         return Err("VIEW_COMPAT: manifest exceeds 4096 bytes".into());
     }
-    let manifest: Manifest = serde_json::from_str(header)
-        .map_err(|error| format!("VIEW_COMPAT: invalid manifest: {error}"))?;
-    Ok(Some(manifest))
+    serde_json::from_str(header).map_err(|error| format!("VIEW_COMPAT: invalid manifest: {error}"))
 }
 
-pub(crate) fn validate(source: &str) -> Result<(), String> {
-    let Some(manifest) = parse_manifest(source)? else {
-        return Ok(());
-    };
+/// The module's manifest, once this host can run what it requires.
+pub(crate) fn validate(source: &str) -> Result<Manifest, String> {
+    let manifest = parse_manifest(source)?;
     if manifest.view_abi != ABI {
         return Err(format!(
             "VIEW_COMPAT: View ABI {} required, host provides {ABI}",
@@ -72,17 +65,18 @@ pub(crate) fn validate(source: &str) -> Result<(), String> {
             return Err(format!("VIEW_COMPAT: host lacks {feature}"));
         }
     }
-    Ok(())
+    Ok(manifest)
 }
 
 /// A page, chunk or catalogue must be a script module; an older bundle is rebuilt, never run.
-pub(crate) fn script_module(manifest: Option<&Manifest>) -> Result<(), String> {
+pub(crate) fn script_module(manifest: &Manifest) -> Result<(), String> {
     let feature = super::Feature::ScriptModules.name();
-    match manifest {
-        Some(manifest) if manifest.required_features.iter().any(|f| f == feature) => Ok(()),
-        _ => Err(format!(
+    if manifest.required_features.iter().any(|f| f == feature) {
+        Ok(())
+    } else {
+        Err(format!(
             "VIEW_COMPAT: this View bundle predates {feature}; rebuild the lxapp"
-        )),
+        ))
     }
 }
 
@@ -134,7 +128,13 @@ mod tests {
             );
         }
         assert!(validate(&format!("{PREFIX}{{bad json")).is_err());
-        assert!(validate("// LingXia View module; schema 0.25\n").is_ok());
+        for not_a_module in [
+            "// LingXia View module; schema 0.25\n",
+            "globalThis.ran = 1;",
+        ] {
+            let error = validate(not_a_module).err().unwrap();
+            assert!(error.contains("not a View module"), "{error}");
+        }
     }
 
     #[test]

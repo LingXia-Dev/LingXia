@@ -4216,6 +4216,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.20",
  "tokio",
+ "windows 0.62.2",
  "zstd",
 ]
 

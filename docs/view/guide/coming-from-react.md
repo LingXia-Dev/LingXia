@@ -83,7 +83,7 @@ Unknown tags fail the build (`VIEW_TAG`). Text must be inside `<text>`; a bare s
 | `setTimeout` in a handler | `const t = useTimer()`, then `t.after(ms, fn)` |
 | `useEffect` subscriptions, WebSockets, streamed responses | `useChannel`; `useAction` or `useRequest` on an `async *` action |
 | `useContext` | `createContext` and `useContext`, or `useView()` for the page data and environment |
-| `useRef` | `useRef(initial)`, React's `{ current }` |
+| `useRef` | `useRef(initial)`, React's `{ current }`; a dev hot swap keeps a value only when it is plain data, and anything else starts again from `initial` |
 | `ref` | takes a handle from `useElement()` or, on a `<canvas>`, `useCanvas()`; the handle is never null and is not a `{ current }` box |
 | `useRef<HTMLElement>(null)` + `ref.current?.focus()` | `const field = useElement()`, `ref={field}`, then `field.focus()` or `field.reveal()` from a handler |
 | `useMemo`, `useCallback`, `memo` | not needed: a component re-runs only when its props, the cells it reads or the environment change, and closures keep their identity while what they capture is unchanged |

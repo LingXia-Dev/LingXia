@@ -81,8 +81,6 @@ public final class LxAppHostView: LxAppPlatformView {
 
     /// Stable identifier for this host view instance.
     public let id = LxAppHostViewID()
-    @available(*, deprecated, renamed: "id")
-    public var viewId: LxAppHostViewID { id }
 
     /// Controller driving the sessions rendered by this host view.
     public let controller: LxAppController
