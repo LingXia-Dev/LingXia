@@ -184,6 +184,24 @@ export function render() {
   }
 });
 
+test('a pattern template spanning lines is lowered too, and the map still names the author line and column', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lx-script-regex-lines-'));
+  try {
+    // The `\n` escape becomes a line break in the lowered text, so every later line moves down.
+    await writeFile(join(root, 'page.tsx'), 'const word = (sep: string) => new RegExp(`\\\\p{L}+\\n${sep}\n'
+      + "\\\\p{N}`, 'u'), first = (s: string) => s.match(word(' '))![0].toFixed(2);\n"
+      + 'function Row() { return <text>{first(\'Ünïcødé\\n \\n5\')}</text>; }\nexport function render() {\n  return <view><Row/></view>;\n}');
+    await build(root, ['page.tsx'], join(root, 'dist'), {}, { dev: true });
+    const text = await readFile(join(root, 'dist/page.js'), 'utf8');
+    assert.doesNotMatch(text, /\\[pP]\{/);
+    loadScripts(null).run(text);
+    const error = (() => { try { globalThis.__lingxiaDescribe(globalThis.__lingxiaRender, { data: {}, env: {} }); } catch (error) { return error; } })();
+    assert.match(error.message, /\n  at page\.tsx:2:62\n/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('a dev source map still names the author column on a line a checkpoint moved', async () => {
   const root = await mkdtemp(join(tmpdir(), 'lx-script-map-'));
   try {
