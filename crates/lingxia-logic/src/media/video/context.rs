@@ -3,10 +3,12 @@ use super::stream::seek_stream_session_sync_shared;
 use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
 use lingxia_error::Error;
 use lingxia_media::playback::StreamSession;
-use lingxia_messaging::{CallbackResult, register_handler, remove_callback};
 use lingxia_platform::Platform;
 use lingxia_platform::traits::stream_decoder::VideoStreamDecoderHandle;
-use lingxia_platform::traits::video_player::{VideoPlayerHandle, VideoPlayerManager};
+use lingxia_platform::subscription::TaskGuard;
+use lingxia_platform::traits::video_player::{
+    VideoPlayerEvents, VideoPlayerHandle, VideoPlayerManager,
+};
 use lxapp::LxApp;
 use rong::{JSContext, JSResult, js_class};
 use serde_json::Value;
@@ -64,11 +66,11 @@ pub(super) struct VideoContextSharedState {
     pub(super) play_requested: AtomicBool,
     pub(super) platform_playing: AtomicBool,
     pub(super) decoder_reset_pending: AtomicBool,
-    pub(super) callback_id: Mutex<Option<u64>>,
+    /// The native event feed, while bound.
+    events: Mutex<Option<TaskGuard>>,
     pub(super) last_stream_recovery_ms: AtomicU64,
     pub(super) stream_starting: AtomicBool,
     pub(super) seek_callback_registered: AtomicBool,
-    pub(super) callback_bound: AtomicBool,
 }
 
 impl VideoContextSharedState {
@@ -86,47 +88,41 @@ impl VideoContextSharedState {
             play_requested: AtomicBool::new(false),
             platform_playing: AtomicBool::new(false),
             decoder_reset_pending: AtomicBool::new(false),
-            callback_id: Mutex::new(None),
+            events: Mutex::new(None),
             last_stream_recovery_ms: AtomicU64::new(0),
             stream_starting: AtomicBool::new(false),
             seek_callback_registered: AtomicBool::new(false),
-            callback_bound: AtomicBool::new(false),
         }
     }
 
-    fn register_callback(
-        shared: &Arc<VideoContextSharedState>,
-        component_id: &str,
-    ) -> JSResult<u64> {
-        {
-            let guard = shared
-                .callback_id
-                .lock()
-                .map_err(|_| js_internal_error("Callback lock poisoned"))?;
-            if let Some(id) = *guard {
-                return Ok(id);
-            }
-        }
-
-        let shared_for_handler = shared.clone();
-        let component_id_for_handler = component_id.to_string();
-        let new_callback_id = register_handler(move |result| {
-            if let CallbackResult::Success(payload) = result {
-                handle_player_event(&shared_for_handler, &component_id_for_handler, &payload);
-            }
-        });
-
+    /// Feed the component's native events into this state once. A platform
+    /// without player events leaves the context driving the player alone.
+    fn bind_events(shared: &Arc<VideoContextSharedState>, component_id: &str) -> JSResult<()> {
         let mut guard = shared
-            .callback_id
+            .events
             .lock()
             .map_err(|_| js_internal_error("Callback lock poisoned"))?;
-        if let Some(existing) = *guard {
-            remove_callback(new_callback_id);
-            return Ok(existing);
+        if guard.is_some() {
+            return Ok(());
         }
+        match shared.runtime.player_events(component_id) {
+            Ok(events) => {
+                let shared_for_handler = shared.clone();
+                let component_id = component_id.to_string();
+                *guard = Some(events.for_each(move |event| {
+                    handle_player_event(&shared_for_handler, &component_id, &event);
+                }));
+                Ok(())
+            }
+            Err(e) if e.is(lingxia_error::code::NOT_SUPPORTED) => Ok(()),
+            Err(e) => Err(js_error(e)),
+        }
+    }
 
-        *guard = Some(new_callback_id);
-        Ok(new_callback_id)
+    /// Stop the native event feed; the next context binds it again.
+    pub(super) fn unbind_events(&self) {
+        let task = self.events.lock().ok().and_then(|mut guard| guard.take());
+        drop(task);
     }
 }
 
@@ -186,15 +182,7 @@ impl JSVideoContext {
             });
         }
         let shared = shared_state_for(&runtime, &component_id);
-        let callback_id = VideoContextSharedState::register_callback(&shared, &component_id)?;
-        if !shared.callback_bound.swap(true, Ordering::AcqRel)
-            && let Err(e) = runtime.set_player_callback(&component_id, callback_id)
-            // Without native player events the context still drives the player.
-            && !e.is(lingxia_error::code::NOT_SUPPORTED)
-        {
-            shared.callback_bound.store(false, Ordering::Release);
-            return Err(js_error(e));
-        }
+        VideoContextSharedState::bind_events(&shared, &component_id)?;
         let handle = runtime.bind_player(&component_id).map_err(js_error)?;
 
         // Register stream seek callback so FFI layer can trigger seek without depending on logic layer.
