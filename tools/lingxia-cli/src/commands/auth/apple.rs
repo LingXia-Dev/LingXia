@@ -86,7 +86,6 @@ pub fn apple_login(options: AppleLoginOptions) -> Result<()> {
     )?;
 
     let wallet = Wallet::open()?;
-    wallet.notice_legacy_files();
     match mode.as_str() {
         "key" => {
             login_with_api_key(&wallet, key_args, yes)?;
@@ -987,7 +986,6 @@ fn capability_line(caps: crate::wallet::AppleCapabilities) -> String {
 /// Print the Apple section of `lingxia account status`.
 pub fn apple_status() -> Result<()> {
     let wallet = Wallet::open()?;
-    wallet.notice_legacy_files();
     let teams = wallet.apple_teams()?;
 
     println!("{}", "Apple accounts on this Mac".cyan().bold());

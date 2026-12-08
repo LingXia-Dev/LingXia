@@ -1078,7 +1078,7 @@ internal class LxAppPane(
 
     /**
      * The part of the revealed strip the status bar covers: its height when no
-     * navigation bar sits above the page (`navigationStyle: custom`), nothing
+     * navigation bar sits above the page (`navigationBar: 'none'`), nothing
      * otherwise.
      */
     internal fun pullToRefreshTopInset(): Int {

@@ -82,7 +82,7 @@ test('rotate the Android viewport for the locking page only, and deliver events 
   // The lock stays with home: a pushed page gets its own orientation, and back restores home's.
   await rotate('landscape');
   await app.nav.go({ page: 'device' });
-  // Assumes the phone is held upright: the device page declares no pageOrientation.
+  // Assumes the phone is held upright: the device page's config sets no orientation.
   const pushed = await app.page({ name: 'device' });
   await t.waitFor(async () => pushed.view.viewport(), { until: size => size.width > 0 && size.height > size.width, timeout: 15000 });
   await app.nav.back();

@@ -1,5 +1,10 @@
-import '../../../theme/index.css';
 import type { View } from './$types';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = {
+  title: { message: 'title.specStall' },
+  orientation: 'auto',
+} satisfies PageConfig;
 
 export function render({ data }: View) {
   return (

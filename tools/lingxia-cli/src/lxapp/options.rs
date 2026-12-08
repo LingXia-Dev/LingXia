@@ -37,14 +37,6 @@ impl BuildOptions {
         let package = args.iter().any(|arg| arg == "--package");
         let typecheck =
             !args.iter().any(|arg| arg == "--no-typecheck") && !super::typecheck::skipped();
-        if args
-            .iter()
-            .any(|arg| arg == "--framework" || arg.starts_with("--framework="))
-        {
-            return Err(anyhow!(
-                "`--framework` was removed. A project is React or HTML, from its page files or the \"framework\" field in lxapp.json."
-            ));
-        }
         let progress = parse_progress_arg(args)?;
 
         Ok(Self {
@@ -123,14 +115,6 @@ mod tests {
         assert!(options.release);
         assert!(options.package);
         assert_eq!(options.progress, ProgressMode::Plain);
-    }
-
-    #[test]
-    fn rejects_removed_framework_flag() {
-        let error = BuildOptions::parse(&args(&["build", "--framework", "react"]))
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("`--framework` was removed"));
     }
 
     #[test]

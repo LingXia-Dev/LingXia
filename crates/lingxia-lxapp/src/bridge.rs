@@ -800,15 +800,11 @@ impl PageBridge {
                     work_id,
                 }),
             }),
-            // Older platform adapters which cannot attest a generation retain
-            // their existing V2 transport semantics. A bound message never
-            // downgrades to this path.
+            // No generation to attest; a bound message never downgrades to this path.
             DocumentBinding::Unbound => None,
         };
-        // Android's legacy JavascriptInterface can prove a generation without
-        // supporting the document-port sender; Apple and Harmony likewise keep
-        // their established V2 transport. Only Windows needs queued delivery
-        // to avoid blocking its UI callback on the ingress generation lock.
+        // Only Windows needs queued delivery, to avoid blocking its UI callback
+        // on the ingress generation lock.
         #[cfg(not(target_os = "windows"))]
         let outbound = {
             let _ = document;

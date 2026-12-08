@@ -94,8 +94,7 @@ pub(super) fn execute(request: AttachRequest) -> Result<()> {
         .map(|token| token.trim().to_string())
         .with_context(|| {
             format!(
-                "That session predates attach tokens or belongs to another user ({} is \
-                 unreadable). Restart it with this CLI.",
+                "Cannot read that session's attach token at {}; it belongs to another user.",
                 token_path.display()
             )
         })?;

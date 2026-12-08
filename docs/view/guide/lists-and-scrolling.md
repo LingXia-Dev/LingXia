@@ -166,10 +166,10 @@ estimated heights. Its text and attributes are readable once it draws.
 
 ## Pull to refresh
 
-Pull to refresh belongs to the host. Enable it in the page config and handle it in Logic:
+Pull to refresh belongs to the host. Enable it in the View's `config` and handle it in Logic:
 
-```json
-{ "enablePullDownRefresh": true }
+```ts
+export const config = { pullToRefresh: true } satisfies PageConfig;
 ```
 
 ```ts

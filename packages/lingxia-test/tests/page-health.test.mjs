@@ -64,6 +64,22 @@ test("expectPageFailure declares the failure; every event must match and one mus
   assert.equal(report.page_health.events, 1);
 });
 
+test("holdFirstState holds the named pages for its test only", async () => {
+  const ring = pageEvents();
+  const held = [];
+  ring.holdFirstState = async (pages) => { held.push(pages); };
+  installFakeHost(createWorld(), { pageEvents: ring });
+  lxTest("stalls", { holdFirstState: "stall", expectPageFailure: { page: /stall/ } }, async () => {
+    assert.deepEqual(held, [["stall"]]);
+    ring.push({ page: "pages/stall/index" });
+  });
+  lxTest("after", async () => {});
+  const report = await run();
+  assert.deepEqual(report.cases.map((item) => item.status), ["passed", "passed"]);
+  assert.deepEqual(held, [["stall"], []], "the hold ends with its test");
+  assert.throws(() => lxTest("bad", { holdFirstState: [""] }, async () => {}), /holdFirstState must be a page name/);
+});
+
 test("test.fail never absorbs a page failure", async () => {
   const ring = pageEvents();
   installFakeHost(createWorld(), { pageEvents: ring });

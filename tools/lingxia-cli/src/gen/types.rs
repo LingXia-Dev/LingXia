@@ -13,12 +13,18 @@ pub struct TypesConfig {
     pub no_native: bool,
 }
 
-/// The `.lingxia/` types and native clients a build writes, for a fresh checkout or CI
-/// type-checking before any build.
+/// The `.lingxia/` files a build writes, for a fresh checkout or CI before any build: an
+/// lxapp's theme tokens, page types and native clients, a host's lingxia.yaml schema.
 pub fn run(config: TypesConfig) -> Result<()> {
+    if config.dir.join(crate::config::HOST_CONFIG_FILE).is_file() {
+        crate::config::write_editor_schema(&config.dir)?;
+        if !config.dir.join("lxapp.json").is_file() {
+            return Ok(());
+        }
+    }
     if !config.dir.join("lxapp.json").is_file() && !config.dir.join("lxplugin.json").is_file() {
         bail!(
-            "{}: no lxapp.json or lxplugin.json; run in the project directory or pass --dir",
+            "{}: no lingxia.yaml, lxapp.json or lxplugin.json; run in the project directory or pass --dir",
             config.dir.display()
         );
     }

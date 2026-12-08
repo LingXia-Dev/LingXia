@@ -5,7 +5,7 @@ use super::ios;
 use super::locate_templates_dir;
 use super::macos;
 use super::template::process_template_dir;
-use super::types::{AppServiceMode, Platform, ProjectConfig};
+use super::types::{Platform, ProjectConfig};
 use super::windows;
 use crate::versions::LingXiaVersions;
 use anyhow::{Result, anyhow};
@@ -135,7 +135,6 @@ fn create_root_gitignore(config: &ProjectConfig) -> Result<()> {
 pub(super) fn create_rust_library(
     config: &ProjectConfig,
     _versions: &LingXiaVersions,
-    app_service: AppServiceMode,
 ) -> Result<()> {
     let project_root = &config.target_dir;
     // Directory and Cargo package name are both `native`: named by layer, not
@@ -170,14 +169,6 @@ pub(super) fn create_rust_library(
         "LINGXIA_VERSION".to_string(),
         crate::versions::cargo_compat_req(),
     );
-    vars.insert(
-        "HOST_DEFAULT_FEATURES".to_string(),
-        match app_service {
-            AppServiceMode::Enabled => "[\"standard\"]".to_string(),
-            AppServiceMode::Disabled => "[]".to_string(),
-        },
-    );
-    vars.insert("LINGXIA_DEP_FEATURES".to_string(), "[]".to_string());
     vars.insert(
         "HARMONY_DEPS_BLOCK".to_string(),
         if config.platforms.contains(&Platform::Harmony) {
@@ -258,17 +249,6 @@ name = "native"
 version = "0.1.0"
 edition = "2024"
 [features]
-standard = []
-browser-shell = []
-terminal-runtime = []
-process = []
-control = []
-computer-use = []
-browser-use = []
-devtools = []
-webview-input = []
-jscore-interrupt = []
-windows-jscore = []
 cloud = []
 "#,
             )
@@ -289,7 +269,14 @@ cloud = []
                         .replace("{{WINDOWS_CRATE_NAME}}", "demo-windows")
                         .replace("{{WINDOWS_EXECUTABLE_NAME}}", "demo");
                 fs::write(root.join("windows/Cargo.toml"), windows_manifest).unwrap();
-                for name in ["lingxia-windows-sdk", "lingxia-windows-build", "tinyvec"] {
+                for name in [
+                    "lingxia",
+                    "lingxia-control-runtime",
+                    "lingxia-device-io",
+                    "lingxia-windows-sdk",
+                    "lingxia-windows-build",
+                    "tinyvec",
+                ] {
                     let stub = tmp.path().join(name);
                     fs::create_dir_all(stub.join("src")).unwrap();
                     let version = if name == "tinyvec" {
@@ -427,18 +414,24 @@ cloud = []
         }
     }
 
+    /// LingXia's features belong to the CLI: the host declares only its own, and no
+    /// framework `#[cfg]` that would be always false.
     #[test]
-    fn control_template_declares_its_logging_dependency() {
+    fn host_template_declares_no_framework_features() {
         let manifest = include_str!("../../../templates/native/Cargo.toml.template");
         let source = include_str!("../../../templates/native/src/lib.rs");
-
-        let control = manifest
-            .lines()
-            .find(|line| line.starts_with("control = "))
-            .expect("native template must define its control feature");
-        assert!(control.contains("dep:log"));
-        assert!(manifest.contains("log = { version = \"0.4\", optional = true }"));
-        assert!(source.contains("log::warn!"));
+        let table: toml::Table =
+            toml::from_str(&manifest.replace("{{HARMONY_DEPS_BLOCK}}", "")).unwrap();
+        let features: Vec<&String> = table["features"].as_table().unwrap().keys().collect();
+        assert_eq!(features, ["cloud"]);
+        let deps = table["dependencies"].as_table().unwrap();
+        for krate in ["lingxia", "lingxia-control-runtime"] {
+            assert!(
+                deps[krate].get("optional").is_none(),
+                "{krate} is always a dependency"
+            );
+        }
+        assert!(!source.contains("cfg(feature"));
     }
 
     #[test]
@@ -469,24 +462,5 @@ cloud = []
         ] {
             assert!(page.contains("native.hello.greet({ name, count })"));
         }
-    }
-
-    /// One declared capability must not need two SDK features kept in sync by
-    /// hand: forgetting the second builds a host whose `computer` commands work
-    /// while `lx.automation().desktop` throws at the first call.
-    #[test]
-    fn computer_use_template_takes_one_sdk_feature_and_the_host_provider() {
-        let manifest = include_str!("../../../templates/native/Cargo.toml.template");
-        let computer_use = manifest
-            .lines()
-            .find(|line| line.starts_with("computer-use = "))
-            .expect("native template must define its computer-use feature");
-
-        assert!(computer_use.contains("lingxia/computer-use"));
-        assert!(computer_use.contains("lingxia-control-runtime/computer-use"));
-        assert!(
-            !computer_use.contains("desktop-automation"),
-            "lingxia/computer-use already implies it; naming both invites one to drift"
-        );
     }
 }

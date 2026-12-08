@@ -30,8 +30,6 @@ fn effect(command: &BrowserCommand) -> Effect {
         | BrowserCommand::Snapshot { .. }
         | BrowserCommand::Text { .. }
         | BrowserCommand::Wait { .. }
-        | BrowserCommand::WaitUrl { .. }
-        | BrowserCommand::WaitNavigation { .. }
         | BrowserCommand::Screenshot { .. } => Effect::Reads,
 
         // Loses something that cannot be got back by repeating the command.
@@ -215,30 +213,12 @@ pub enum BrowserCommand {
         /// With --navigation: the URL to navigate away from
         #[arg(long, requires = "navigation")]
         from_url: Option<String>,
-        /// Moved to --url-contains; only says so.
-        #[arg(long, hide = true)]
-        contains: Option<String>,
-        /// Moved to --navigation --loaded; only says so.
-        #[arg(long, hide = true)]
-        complete: bool,
         /// Timeout in milliseconds
         #[arg(long, default_value_t = 5000)]
         timeout_ms: u64,
         /// Print JSON output
         #[arg(long)]
         json: bool,
-    },
-    /// Moved to `wait --url|--url-contains`; only says so.
-    #[command(hide = true, disable_help_flag = true)]
-    WaitUrl {
-        #[arg(num_args = 0.., allow_hyphen_values = true, trailing_var_arg = true)]
-        rest: Vec<String>,
-    },
-    /// Moved to `wait --navigation`; only says so.
-    #[command(hide = true, disable_help_flag = true)]
-    WaitNavigation {
-        #[arg(num_args = 0.., allow_hyphen_values = true, trailing_var_arg = true)]
-        rest: Vec<String>,
     },
     /// Outline the page: roles, names, states and a ref for every element
     /// that can be acted on
@@ -877,21 +857,9 @@ pub fn execute(context: &BrowserContext, options: BrowserOptions) -> Result<()> 
             url_contains,
             navigation,
             from_url,
-            contains,
-            complete,
             timeout_ms,
             json,
         } => {
-            if let Some(contains) = contains {
-                return Err(anyhow!(
-                    "`browser wait --contains` is now `--url-contains`: browser wait --url-contains {contains}"
-                ));
-            }
-            if complete {
-                return Err(anyhow!(
-                    "`browser wait --complete` is now `--navigation --loaded`: browser wait --navigation --loaded"
-                ));
-            }
             let page = PageWait {
                 loaded,
                 exists,
@@ -907,10 +875,6 @@ pub fn execute(context: &BrowserContext, options: BrowserOptions) -> Result<()> 
                 .request(method, Some(args))?
                 .unwrap_or(Value::Null);
             print_wait_result(data, json)?;
-        }
-        BrowserCommand::WaitUrl { rest } => return Err(moved_wait("wait-url", &[], &rest)),
-        BrowserCommand::WaitNavigation { rest } => {
-            return Err(moved_wait("wait-navigation", &["--navigation"], &rest));
         }
         BrowserCommand::Snapshot {
             tab,
@@ -1691,25 +1655,6 @@ struct PageWait {
 /// `browser wait` waits for exactly one thing: a page condition, a URL, or a navigation
 /// (which `--loaded` extends to the new document's load).
 /// The error a removed wait form gives: the `browser wait` line that replaces it.
-fn moved_wait(was: &str, lead: &[&str], rest: &[String]) -> anyhow::Error {
-    let words = lead
-        .iter()
-        .map(|word| word.to_string())
-        .chain(rest.iter().map(|word| {
-            for (old, new) in [("--contains", "--url-contains"), ("--complete", "--loaded")] {
-                if let Some(value) = word.strip_prefix(old)
-                    && (value.is_empty() || value.starts_with('='))
-                {
-                    return format!("{new}{value}");
-                }
-            }
-            word.clone()
-        }))
-        .collect::<Vec<_>>()
-        .join(" ");
-    anyhow!("`browser {was}` is now `browser wait`: browser wait {words}")
-}
-
 fn wait_request(
     page: PageWait,
     url: Option<String>,
@@ -2154,7 +2099,7 @@ mod tests {
     }
 
     #[test]
-    fn browser_wait_url_and_wait_navigation_are_folded_into_wait() {
+    fn browser_wait_parses_url_and_navigation_forms() {
         use clap::Parser;
         #[derive(Parser)]
         struct Cli {
@@ -2176,44 +2121,6 @@ mod tests {
             .is_ok()
         );
         assert!(parse(&["wait", "--from-url", "https://a.test/"]).is_err());
-    }
-
-    /// A transport the test must not reach.
-    struct Unreachable;
-
-    impl crate::transport::Transport for Unreachable {
-        fn request(&self, method: &str, _: Option<Value>) -> Result<Option<Value>> {
-            panic!("a moved command sent {method}")
-        }
-    }
-
-    #[test]
-    fn the_old_wait_forms_name_their_replacement_and_do_not_run() {
-        use clap::Parser;
-        #[derive(Parser)]
-        struct Cli {
-            #[command(flatten)]
-            options: BrowserOptions,
-        }
-        let hint = |argv: &[&str]| {
-            let cli = Cli::try_parse_from(std::iter::once("browser").chain(argv.iter().copied()))
-                .unwrap();
-            let context = BrowserContext {
-                transport: &Unreachable,
-                target: Default::default(),
-            };
-            execute(&context, cli.options).unwrap_err().to_string()
-        };
-        assert_eq!(
-            hint(&["wait-url", "--contains", "/done", "--tab", "t1"]),
-            "`browser wait-url` is now `browser wait`: browser wait --url-contains /done --tab t1"
-        );
-        assert_eq!(
-            hint(&["wait-navigation", "--complete"]),
-            "`browser wait-navigation` is now `browser wait`: browser wait --navigation --loaded"
-        );
-        assert!(hint(&["wait", "--contains", "x"]).contains("--url-contains x"));
-        assert!(hint(&["wait", "--complete"]).contains("--navigation --loaded"));
     }
 
     fn effect_of(argv: &[&str]) -> Effect {

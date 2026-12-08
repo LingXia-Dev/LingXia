@@ -148,6 +148,12 @@ export interface TestOptions {
    * recovery panel is graded by `expectPageFailure`, not here.
    */
   expectErrors?: readonly ErrorLogMatch[];
+  /**
+   * Pages (by name) whose Logic never sends their first state during this
+   * test, so they show the slow-load panel. Declare the failure with
+   * `expectPageFailure`.
+   */
+  holdFirstState?: string | readonly string[];
 }
 
 /** One `expectErrors` entry. */
@@ -1273,8 +1279,8 @@ export interface TestPlugin {
 
 /** `t.app.metrics()`: frame times in ms, dropped refreshes and jank, latencies and reveal counters. */
 export interface TestMetrics extends PageFramePacing {
-  /** How the host's View core was compiled: frame budgets hold for `release` only; `null` from an older host. */
-  profile: "debug" | "release" | null;
+  /** How the host's View core was compiled: frame budgets hold for `release` only. */
+  profile: "debug" | "release";
   /** Milliseconds from the page opening to its first and latest presents. */
   firstPresentAt: number | null;
   lastPresentAt: number | null;
@@ -1293,7 +1299,7 @@ export interface TestMetrics extends PageFramePacing {
   /** The presented frame's composition work; `null` when it drew without composition. */
   composite: PageCompositeStats | null;
   backdropCache: PageBackdropCache | null;
-  /** Median preparation cost by stage of the frames in the window; `null` from an older host. */
+  /** Median preparation cost by stage of the frames in the window; `null` when none presented. */
   stagesMs: PageStageMedians | null;
   /** The host's latest push or pop slide of this page; `null` before one. */
   transition: PageTransition | null;

@@ -15,6 +15,9 @@ import { Slider } from '@liulidesign/core/Slider';
 import { Switch } from '@liulidesign/core/Switch';
 import { ToastRegion, useToast } from '@liulidesign/core/Toast';
 import type { View } from './$types';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { title: { message: 'app.title' } } satisfies PageConfig;
 
 type Data = View['data'];
 type Snapshot = NonNullable<Data['snapshot']>;

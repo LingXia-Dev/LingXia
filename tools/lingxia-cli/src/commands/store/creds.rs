@@ -98,7 +98,6 @@ fn wallet_identity(
     inline_login: Option<&dyn Fn() -> Result<String>>,
 ) -> Result<String> {
     let wallet = Wallet::open()?;
-    wallet.notice_legacy_files();
     let identities = wallet.store_identities(provider)?;
     let project = resolver::detect_project()?;
     let bindings = BindingStore::open()?;

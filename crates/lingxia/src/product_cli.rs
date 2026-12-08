@@ -1,6 +1,18 @@
-//! Host-owned commands on the product executable.
+//! Host-owned commands on the product executable. A host registers them in every build;
+//! without a declared control capability the executable has no command line to add them to.
 
+#[cfg(feature = "product-cli")]
 pub use lingxia_control_commands::transport::Transport;
+
+/// How a command reaches the running app; the same shape as the command line's own.
+#[cfg(not(feature = "product-cli"))]
+pub trait Transport {
+    fn request(
+        &self,
+        method: &str,
+        params: Option<serde_json::Value>,
+    ) -> anyhow::Result<Option<serde_json::Value>>;
+}
 use std::collections::HashSet;
 use std::ffi::OsString;
 
@@ -34,6 +46,7 @@ pub struct ProductCli {
 }
 
 impl ProductCli {
+    #[cfg_attr(not(feature = "product-cli"), allow(dead_code))]
     pub(crate) fn new() -> Self {
         Self {
             names: HashSet::new(),
@@ -55,6 +68,7 @@ impl ProductCli {
             valid_command_name(name),
             "invalid product CLI command name `{name}`; use lowercase ASCII words separated by `-`"
         );
+        #[cfg(feature = "product-cli")]
         assert!(
             !lingxia_control_commands::is_builtin_product_command(name),
             "product CLI command `{name}` is reserved by LingXia"
@@ -63,6 +77,7 @@ impl ProductCli {
             self.names.insert(name),
             "product CLI command `{name}` was registered more than once"
         );
+        #[cfg(feature = "product-cli")]
         lingxia_control_commands::register_extra_product_command(
             lingxia_control_commands::ExtraProductCommand {
                 name,
@@ -70,6 +85,8 @@ impl ProductCli {
                 execute,
             },
         );
+        #[cfg(not(feature = "product-cli"))]
+        let _ = (about, execute);
         self
     }
 }
@@ -90,7 +107,7 @@ fn valid_command_name(name: &str) -> bool {
 /// databases, and a command must not collide with an instance already running.
 /// The app-data directory is resolved from packaged assets rather than the
 /// runtime precisely so this can run before any of it.
-#[cfg(target_os = "windows")]
+#[cfg(all(feature = "product-cli", target_os = "windows"))]
 pub fn run_if_invoked() -> Option<i32> {
     crate::host_addon::run_install_product_cli(&mut ProductCli::new());
     use lingxia_platform::traits::prelude::*;
@@ -100,13 +117,13 @@ pub fn run_if_invoked() -> Option<i32> {
 
 /// The data directory is handed in by the platform layer on Apple, which knows
 /// it before anything else runs.
-#[cfg(not(target_os = "windows"))]
+#[cfg(all(feature = "product-cli", not(target_os = "windows")))]
 pub fn run_if_invoked_in(data_dir: &std::path::Path) -> Option<i32> {
     crate::host_addon::run_install_product_cli(&mut ProductCli::new());
     lingxia_control_commands::entry::run_if_invoked(data_dir)
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "product-cli"))]
 mod tests {
     use super::{ProductCli, Transport, valid_command_name};
     use std::ffi::OsString;

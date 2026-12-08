@@ -277,7 +277,7 @@ export struct LxAppContainer {
   // A programmatic start already reported the refresh; `Refresh` echoes the
   // bound `refreshing` flip through onRefreshing, which must not report it twice.
   private programmaticRefreshPending: boolean = false
-  @Watch('reportRefreshIndicator') @State private enablePullDownRefresh: boolean = false
+  @Watch('reportRefreshIndicator') @State private pullRefreshEnabled: boolean = false
   @State private refreshingWebTag: string = ''
   private refreshShownAt: number = 0
   // Set while the indicator lingers after a stop to honour REFRESH_MIN_VISIBLE_MS.
@@ -301,7 +301,7 @@ export struct LxAppContainer {
   // re-reported when navbar visibility changes without an area change.
   private webAreaWidthVp: number = 0;
   private webAreaHeightVp: number = 0;
-  // Per-page navbar visibility; navigationStyle is static page config, so a
+  // Per-page navbar visibility; the navigation bar is static page config, so a
   // small cache avoids an FFI query per layout pass.
   private navbarShownByPath: Map<string, boolean> = new Map();
   // Overflow tabs are created on first pick. Harmony WebView creation is a
@@ -1448,7 +1448,7 @@ export struct LxAppContainer {
         this.programmaticRefreshPending = false
         return
       }
-      if (this.enablePullDownRefresh) {
+      if (this.pullRefreshEnabled) {
         this.refreshingWebTag = this.currentWebTag;
         this.noteRefreshShown();
         this.handlePullToRefresh(this.currentWebTag)
@@ -1458,7 +1458,7 @@ export struct LxAppContainer {
     })
     // Rubber band: follow the finger at first, resist more the further the
     // content is pulled, and never pass the maximum.
-    .pullDownRatio(this.enablePullDownRefresh ? Math.max(0, 1 - this.pullOffsetVp / PULL_MAX_VP) : 0)
+    .pullDownRatio(this.pullRefreshEnabled ? Math.max(0, 1 - this.pullOffsetVp / PULL_MAX_VP) : 0)
     // The content holds at the header's height while refreshing, but only a
     // pull released past the trigger distance starts a refresh.
     .refreshOffset(PULL_HOLD_VP)
@@ -1557,7 +1557,7 @@ export struct LxAppContainer {
 
   reportRefreshIndicator(): void {
     let phase = '';
-    if (this.enablePullDownRefresh) {
+    if (this.pullRefreshEnabled) {
       if (this.isRefreshing) {
         phase = 'refreshing';
       } else if (this.refreshStatus === RefreshStatus.Drag || this.refreshStatus === RefreshStatus.OverDrag) {
@@ -1659,7 +1659,7 @@ export struct LxAppContainer {
   public startPullDownRefresh(targetWebTag: string): void {
     const targetPath: string = extractWebTag(targetWebTag)?.path ?? this.path;
     // A target that is not the current page yet answers for its own config
-    let shouldRefresh = this.enablePullDownRefresh;
+    let shouldRefresh = this.pullRefreshEnabled;
 
     if (targetWebTag !== this.currentWebTag) {
       hilog.info(DOMAIN, TAG, `startPullDownRefresh: target ${targetWebTag} differs from current ${this.currentWebTag}`);
@@ -1670,9 +1670,9 @@ export struct LxAppContainer {
       // Force enable immediately to ensure Refresh component accepts the state change
       // This handles the race condition where navigation from a disabled page to an enabled page
       // hasn't completed yet, but we need the Refresh component to be active.
-      if (!this.enablePullDownRefresh) {
-        hilog.info(DOMAIN, TAG, 'Forcing enablePullDownRefresh for programmatic start');
-        this.enablePullDownRefresh = true;
+      if (!this.pullRefreshEnabled) {
+        hilog.info(DOMAIN, TAG, 'Forcing pull to refresh on for a programmatic start');
+        this.pullRefreshEnabled = true;
       }
 
       // Restarting a refresh that is still up flips nothing, so expects no echo;
@@ -1826,8 +1826,8 @@ export struct LxAppContainer {
    * Load pull-down refresh state for a page
    */
   private loadPullDownRefreshState(path: string): void {
-    this.enablePullDownRefresh = isPullDownRefreshEnabled(this.appId, path);
-    hilog.info(DOMAIN, TAG, `Pull-down refresh enabled for ${this.appId}:${path}: ${this.enablePullDownRefresh}`);
+    this.pullRefreshEnabled = isPullDownRefreshEnabled(this.appId, path);
+    hilog.info(DOMAIN, TAG, `Pull-down refresh enabled for ${this.appId}:${path}: ${this.pullRefreshEnabled}`);
   }
 
   /**

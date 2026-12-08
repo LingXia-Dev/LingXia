@@ -1,6 +1,11 @@
-import '../../../theme/index.css';
 import { SpecVideo } from '../../../components/view-lab/spec-video';
 import type { View } from './$types';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = {
+  title: { message: 'title.specVideo' },
+  orientation: 'auto',
+} satisfies PageConfig;
 
 // For specs only: not reachable from the app.
 export function render({ data }: View) {

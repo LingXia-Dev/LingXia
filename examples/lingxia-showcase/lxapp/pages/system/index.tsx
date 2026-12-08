@@ -1,5 +1,4 @@
 import { errorText, format, t, useAction, useLocal } from '@lingxia/view';
-import '../../theme/index.css';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { MetadataList } from '@liulidesign/core/MetadataList';

@@ -465,7 +465,7 @@ pub fn ensure_runtime_satisfies(
 
 /// Oldest major.minor line whose lxapp packages this runtime still reads. Raise it in the change
 /// that stops reading what that line's CLI emits: the runtime keeps no shims for older packages.
-pub const OLDEST_READABLE_PACKAGE_LINE: (u32, u32) = (0, 31);
+pub const OLDEST_READABLE_PACKAGE_LINE: (u32, u32) = (0, 32);
 
 /// Refuses an lxapp package whose `minRuntime` is below [`OLDEST_READABLE_PACKAGE_LINE`], before
 /// its manifest is read field by field. One that names no valid `minRuntime` is left to that.

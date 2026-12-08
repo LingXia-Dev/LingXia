@@ -3,7 +3,6 @@ fn main() -> lingxia_windows_sdk::Result<()> {
     // it does not initialize a window, service, or database.
     host::lingxia_register_host_addon();
     // Answer product CLI invocations before opening windows or databases.
-    #[cfg(feature = "control")]
     if let Some(code) = host::run_cli_if_invoked() {
         std::process::exit(code);
     }

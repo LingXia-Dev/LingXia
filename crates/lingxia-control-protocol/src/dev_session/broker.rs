@@ -147,9 +147,9 @@ pub struct BrokerInfo {
 pub enum BrokerProbe {
     /// No broker is running.
     Absent,
-    /// A broker that predates `info` (closes the connection on it). `pid` is
-    /// the process serving this socket, when the OS reports it.
-    Legacy {
+    /// A broker with no readable `info` reply (another protocol version, or
+    /// wedged). `pid` is the process serving this socket, when the OS reports it.
+    Unanswered {
         pid: Option<u32>,
     },
     Running(BrokerInfo),
@@ -665,12 +665,11 @@ pub fn probe_broker() -> BrokerProbe {
     )
     .is_err()
     {
-        return BrokerProbe::Legacy { pid };
+        return BrokerProbe::Unanswered { pid };
     }
     match read_json::<_, Response>(&mut reader) {
         Ok(Some(Response::Info { info, .. })) => BrokerProbe::Running(info),
-        // An older broker cannot parse `info` and drops the connection.
-        _ => BrokerProbe::Legacy { pid },
+        _ => BrokerProbe::Unanswered { pid },
     }
 }
 

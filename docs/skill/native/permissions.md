@@ -1,8 +1,10 @@
 # Permissions
 
-What an lxapp may reach (network hosts) and use (privilege classes). Neither
-`lxapp.json` nor `lingxia.yaml` declares them; the app registry does, on the
-same record as the app's name and status. OS permissions (camera, location)
+What an lxapp may reach (network hosts) and use (privilege classes). `lxapp.json`
+never declares them; the app registry does, on the same record as the app's name and
+status. A bundled guest's hosts may also be fixed in `lingxia.yaml`:
+`resources.bundles[].permissions.network: [api.example.com]`, used when the registry
+leaves its network unconstrained. OS permissions (camera, location)
 stay on platform flows. Session classes (Control app vs guest) are separate:
 [Control app](../app/control-app.md).
 

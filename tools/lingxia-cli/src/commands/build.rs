@@ -243,9 +243,17 @@ pub fn execute(options: BuildExecuteOptions) -> Result<()> {
         return Err(anyhow!("Packaging requires a release build."));
     }
     crate::pin::ensure_js_matches_cli(&project_root)?;
-    // Before any native or Gradle step: each retired form would fail there, one per build.
-    crate::host_migration::ensure_current(&project_root)?;
     let config = LingXiaConfig::load(&project_root)?;
+    if let Err(err) = crate::config::write_editor_schema(&project_root) {
+        eprintln!("Warning: {err:#}");
+    }
+    crate::native_features::sync_manifest(&project_root, &config)?;
+    crate::commands::rust::set_fast_view(
+        config
+            .features
+            .as_ref()
+            .is_some_and(|features| features.fast_view),
+    );
 
     let app = config.app.as_ref().ok_or_else(|| {
         anyhow!(
@@ -458,7 +466,6 @@ Specify one with `--platform <name>` or build all with `--all-platforms`."
                     &extra_native_features,
                 ),
             )?,
-            native_default_features: config.native_default_features_enabled(),
             resolved_env: resolved_env.clone(),
             skip_native_build: false,
             native_only,
@@ -601,7 +608,7 @@ pub(crate) fn validate_extra_native_features(
     let requested = extra_features
         .iter()
         .map(|feature| feature.trim())
-        .filter(|feature| !feature.is_empty())
+        .filter(|feature| !feature.is_empty() && !crate::native_features::is_framework(feature))
         .collect::<BTreeSet<_>>();
     if requested.is_empty() {
         return Ok(());
@@ -1013,7 +1020,6 @@ fn build_standalone_apple_swift_package(
                 append_native_features(&mut features, &extra_native_features);
                 refuse_release_devtools(build_profile, features)?
             },
-            native_default_features: true,
             // Standalone Apple SwiftPM builds have no `lingxia.yaml` to draw
             // env config from; they always run as the default release env.
             resolved_env: crate::config::ResolvedEnv {

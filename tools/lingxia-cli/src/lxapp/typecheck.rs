@@ -126,39 +126,11 @@ fn package_version(package: &Path) -> String {
 /// The problems under one heading, in the shape of the build's other diagnostics.
 pub(crate) fn report(problems: &[String]) -> String {
     let count = problems.len();
-    let mut lines: Vec<String> = Vec::with_capacity(problems.len());
-    for problem in problems {
-        lines.push(problem.clone());
-        if let Some(hint) = migration_hint(problem) {
-            lines.push(format!("  hint: {hint}"));
-        }
-    }
     format!(
         "{count} type error{}\n{}",
         if count == 1 { "" } else { "s" },
-        lines.join("\n")
+        problems.join("\n")
     )
-}
-
-fn migration_hint(problem: &str) -> Option<&'static str> {
-    if problem.contains("does not exist on type 'Promise<void>'")
-        && ["'opened'", "'result'", "'send'", "'onMessage'", "'close'"]
-            .iter()
-            .any(|prop| problem.contains(prop))
-    {
-        return Some(
-            "lx.nav.go({ page }) now returns Promise<void>; use lx.nav.open({ page }) for a PageHandle (.opened, .result, .send, .onMessage, .close).",
-        );
-    }
-    if problem.contains("'placement'")
-        && (problem.contains("does not exist in type")
-            || problem.contains("No overload matches this call"))
-    {
-        return Some(
-            "lx.nav.go({ page }) no longer takes placement; use lx.nav.open({ page }, { placement }) for float or window surfaces.",
-        );
-    }
-    None
 }
 
 /// The TypeScript range the CLI drives through its JS API; `lingxia new` writes it into

@@ -1,11 +1,13 @@
 import { cx, t, List, useLocal } from '@lingxia/view';
-import '../../theme/index.css';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { EmptyState } from '@liulidesign/core/EmptyState';
 import { Icon } from '@liulidesign/core/Icon';
 import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import type { View } from './$types';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { navigationBar: 'none' } satisfies PageConfig;
 
 type Todo = View['data']['todos'][number];
 

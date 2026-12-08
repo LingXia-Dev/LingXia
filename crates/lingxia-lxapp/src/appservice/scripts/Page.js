@@ -662,6 +662,14 @@
     // The indicator goes away when the hook settles; a page without one
     // still gets it put away.
     const userRefresh = config.onRefresh;
+    if (typeof identity.pullToRefresh === "boolean" && identity.pullToRefresh !== Boolean(userRefresh)) {
+      const page = identity.name || pagePath;
+      const message = identity.pullToRefresh
+        ? `${page}: its View's config sets pullToRefresh, but setup returns no onRefresh for a pull to run`
+        : `${page}: setup returns onRefresh, but its View's config does not set pullToRefresh: true, so nothing runs it`;
+      if (identity.dev) throw new TypeError(message);
+      console.error(message);
+    }
     config.onRefresh = function () {
       const stop = () => {
         try {
@@ -811,20 +819,6 @@
       );
     }
     pageDefinitions.set(pagePath, { config: definition });
-  };
-
-  function removedPageRegistration(symbolName) {
-    throw new Error(
-      `${symbolName}() was removed: a page's Logic default-exports definePage({ data, setup }) from '@lingxia/logic'.`,
-    );
-  }
-
-  globalThis.Page = function () {
-    removedPageRegistration("Page");
-  };
-
-  globalThis.PageInstance = function () {
-    removedPageRegistration("PageInstance");
   };
 
   globalThis.__LX_CREATE_PAGE__ = function (

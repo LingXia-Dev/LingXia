@@ -285,6 +285,13 @@ impl Compiler {
                 })
                 .filter(|v: &Vec<String>| !v.is_empty())
                 .unwrap_or_else(|| pages.to_vec());
+            // The swap carries the View's `config` too; the runtime applies it to the open pages.
+            crate::lxapp::page_config::write(
+                &self.dir,
+                &self.output,
+                &built_pages,
+                crate::lxapp::page_config::logic_enabled(&self.dir),
+            )?;
             Ok(Compiled {
                 warm: reply["warm"] == true,
                 analysed: reply["analysed"].as_u64().unwrap_or(0),
@@ -568,13 +575,8 @@ mod tests {
             ),
             Some(vec!["pages/a/index.tsx".to_owned()])
         );
-        // Logic, config and files no GPU page imports rebuild everything.
-        for other in [
-            "pages/a/index.ts",
-            "pages/a/index.json",
-            "lxapp.json",
-            "pages/web/index.tsx",
-        ] {
+        // Logic and files no GPU page imports rebuild everything.
+        for other in ["pages/a/index.ts", "lxapp.json", "pages/web/index.tsx"] {
             assert_eq!(
                 plan(
                     dir.path(),

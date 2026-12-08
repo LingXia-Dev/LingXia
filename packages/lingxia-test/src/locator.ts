@@ -80,7 +80,7 @@ export interface QueryMatch {
   items?: QueryMatch[];
 }
 
-/** The ARIA states a match reports; a host that predates them reports none. */
+/** The ARIA states a match reports; one that does not apply is absent. */
 function states(match: QueryMatch | undefined): Pick<LocatorResolve, "checked" | "pressed" | "selected" | "expanded" | "busy"> {
   return {
     checked: match?.checked ?? null,
@@ -113,7 +113,7 @@ export interface PageLike {
   /** Rest the app's pointer on a match. */
   hover?(options: { css: string; page?: string; index?: number }): Promise<void>;
   /** Hold a match in a pointer state without a pointer; `hover: false` lets go. */
-  pinState?(options: { css: string; page?: string; index?: number; hover: boolean }): Promise<void>;
+  pinState(options: { css: string; page?: string; index?: number; hover: boolean }): Promise<void>;
 }
 
 // A disabled control still shows hover (a tooltip on a greyed-out button), so these skip the enabled wait.
@@ -172,8 +172,6 @@ export interface LocatorRefine {
   selected?: boolean;
   /** Pick the last match (`.last()`); `LocatorTarget.index` picks from the start. */
   last?: boolean;
-  /** Built by `Locator.getByRole`: the selector is a descendant chain. */
-  scoped?: boolean;
   /** Narrowed parent locator resolved first and passed as `within: { css, index }`. */
   scope?: PageLocator;
 }
@@ -248,9 +246,6 @@ export function descendantSelector(outer: string, inner: string): string {
   return selectorParts(outer).flatMap((scope) => selectorParts(inner).map((part) => `${scope} ${part}`)).join(", ");
 }
 
-// A GPU host that predates descendant chains lists no such form in its refusal.
-const SCOPED_GPU_QUERIES = "descendant chains";
-
 /** `getByRole`'s options as a refinement; an option it does not know is an error, never ignored. */
 export function roleRefine(options: unknown): Pick<LocatorRefine, "name" | "selected"> {
   if (options === undefined) return {};
@@ -323,10 +318,10 @@ export class PageLocator implements Locator {
     if (narrowed) {
       const { index: _index, ...target } = this.options;
       return new PageLocator(this.page, this.guard, this.record, roleSelector(role),
-        location, target, this.room, { ...refine, scoped: true, scope: this });
+        location, target, this.room, { ...refine, scope: this });
     }
     return new PageLocator(this.page, this.guard, this.record, descendantSelector(this.selector, roleSelector(role)),
-      location, this.options, this.room, { ...refine, scoped: true });
+      location, this.options, this.room, refine);
   }
 
   filter(options: LocatorFilterOptions): Locator {
@@ -363,9 +358,8 @@ export class PageLocator implements Locator {
     if (!state || typeof state !== "object" || typeof state.hover !== "boolean") {
       return Promise.reject(new TypeError("pin() takes { hover: boolean }"));
     }
-    if (!this.page.pinState) return Promise.reject(new Error("This page driver does not support pin"));
     return this.act("pin", options, (css, index) =>
-      this.page.pinState!({ page: this.options.page, css, index, hover: state.hover }), `hover=${state.hover}`);
+      this.page.pinState({ page: this.options.page, css, index, hover: state.hover }), `hover=${state.hover}`);
   }
 
   performAction(name: string, options?: InputOptions): Promise<void> {
@@ -588,8 +582,7 @@ export class PageLocator implements Locator {
       css: this.selector,
       ...(within ? { within } : {}),
       all: true,
-    })
-      .catch((error: unknown) => { throw this.scopedRefusal(error); });
+    });
     const all = await this.guard(() =>
       deadline ? deadline.call("page.query", query, () => this.callContext(verb)) : query(),
     );
@@ -702,16 +695,6 @@ export class PageLocator implements Locator {
     const record = value && typeof value === "object" ? value as Record<string, unknown> : {};
     for (const name of names) out[name] = typeof record[name] === "string" ? record[name] as string : null;
     return out;
-  }
-
-  /** An old GPU host refusing a scoped query says so in words, keeping the driver code. */
-  private scopedRefusal(error: unknown): unknown {
-    const message = error instanceof Error ? error.message : String(error);
-    if (!this.refine.scoped || errorCode(error) !== "E_SELECTOR_UNSUPPORTED" && !message.startsWith("E_SELECTOR_UNSUPPORTED")) return error;
-    if (message.includes(SCOPED_GPU_QUERIES)) return error;
-    return Object.assign(new Error(`this app's View predates scoped queries; rebuild the host to use Locator.getByRole (${formatValue(this.selector)})`), {
-      code: "E_SELECTOR_UNSUPPORTED", cause: error,
-    });
   }
 
   missText(resolved: LocatorResolve): string {

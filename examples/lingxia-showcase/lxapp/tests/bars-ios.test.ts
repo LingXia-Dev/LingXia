@@ -59,7 +59,7 @@ async function dimsTheBar(t: Fixture) {
     if (await dialog.isVisible()) await view.testId('lab-dialog-cancel').click();
   }
   await expect(dialog).not.toBeAttached();
-  await t.waitFor(async () => (await rawAutomation().lxapp().page.uiFrame()).chromeSnapshot ?? 0, { until: generation => generation === 0 });
+  await t.waitFor(async () => (await rawAutomation().lxapp().page.uiFrame()).chromeSnapshot, { until: generation => generation === 0 });
   await new Promise<void>(resolve => setTimeout(() => resolve(), 400));
   const closed = await shot();
   for (const [x, y] of [...bar, empty]) {

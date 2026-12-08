@@ -1275,7 +1275,6 @@ rong::js_api! {
         /// - `storagePermissionDenied` with `E_PERMISSION_DENIED`
         /// - `clipboardPermissionDenied` with `E_PERMISSION_DENIED`
         /// - `locationServicesDisabled` with `E_INVALID_STATE`
-        /// - `refreshNotEnabled` with `E_INVALID_STATE`
         /// - `networkUnavailable` with `E_NETWORK`
         /// - `serverErrorStatus` with `E_NETWORK`
         /// - `connectionFailed` with `E_NETWORK`
@@ -1309,7 +1308,7 @@ rong::js_api! {
         /// - `audioNotLoaded` with `E_INVALID_STATE`
         /// - `storageQuotaExceeded` with `E_QUOTA`
         /// - `storageFull` with `E_IO`
-        type LxErrorReason = r###"'noAppForUrl' | 'userCanceled' | 'userDeclined' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'refreshNotEnabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiPromptUnanswered' | 'wifiConnectionDeclined' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'appUnderMaintenance' | 'appSuspended' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'storageQuotaExceeded' | 'storageFull'"###;
+        type LxErrorReason = r###"'noAppForUrl' | 'userCanceled' | 'userDeclined' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiPromptUnanswered' | 'wifiConnectionDeclined' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'appUnderMaintenance' | 'appSuspended' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'storageQuotaExceeded' | 'storageFull'"###;
 
         /// `data` of an `E_QUOTA` `storageQuotaExceeded` error: the limit a write would pass.
         type StorageQuotaErrorData = r###"{

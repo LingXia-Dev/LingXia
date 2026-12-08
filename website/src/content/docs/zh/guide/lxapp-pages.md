@@ -7,16 +7,23 @@ sidebar:
 
 lxapp 由一组页面组成。每个页面有一个负责绘制的视图和一个掌管状态的逻辑，中间由桥连接。
 
-## 一个页面，三个文件
+## 一个页面，两个文件
 
 ```text
 pages/notes/
 ├── index.ts      # 逻辑：definePage({ data, actions })
-├── index.tsx     # 视图：export function render({ data, actions })
-└── index.json    # 页面配置（可选）
+└── index.tsx     # 视图：export function render({ data, actions })，以及页面配置
 ```
 
-`pages/` 下每个含有 `index.tsx` 的目录就是一个页面，以目录名命名，无需注册。只给逻辑用的模块放在 `logic/`，只给视图用的组件放在 `components/`，两边都会导入的类型和纯函数放在 `shared/`。跨目录的错误导入会被 `lingxia check` 报出。
+`pages/` 下每个含有 `index.tsx` 的目录就是一个页面，以目录名命名，无需注册。视图可以导出宿主在逻辑运行前绘制的界面配置，必须写成字面量：
+
+```tsx
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { navigationBar: 'none', orientation: 'portrait' } satisfies PageConfig;
+```
+
+只给逻辑用的模块放在 `logic/`，只给视图用的组件放在 `components/`，两边都会导入的类型和纯函数放在 `shared/`。跨目录的错误导入会被 `lingxia check` 报出。
 
 ## 逻辑掌管状态和 action
 
@@ -121,6 +128,14 @@ export default function Home() {
 ```
 
 `@lingxia/webview/react` 提供与 GPU View 同名同形的 hooks（`useEnv`、`useAction`、`useRequest`、`useChannel`）；HTML 页面使用 `@lingxia/webview` 的 `getView`、`subscribeView` 和 `pageReady`。间距和分栏用 CSS 与容器查询控制。
+
+三种视图取页面数据和文案的方式不同：
+
+| 视图 | 页面数据与动作 | 文案 | 原因 |
+| --- | --- | --- | --- |
+| GPU | `import type { View } from './$types'` | `@lingxia/view` 的 `t(key)` | 构建按页面逻辑生成 `$types`；每次更新和切换语言都会重新执行 `render`。 |
+| React WebView | `useView<typeof page>()` | `@lingxia/webview/react` 的 `useText()` | hooks 在更新或切换语言时重新渲染。 |
+| HTML WebView | `getView<typeof page>()` 配合 `subscribeView` | `@lingxia/webview/bridge` 的 `t(key)` 配合 `subscribeLanguage` | 没有框架替你重新渲染，页面要自己订阅并重绘。 |
 
 ## 开发与验证
 

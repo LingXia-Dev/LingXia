@@ -403,7 +403,6 @@ fn configure_native_logic_shell(
 ) -> Result<()> {
     remove_if_exists(&target_dir.join("lxapp.ts"))?;
     remove_if_exists(&target_dir.join("pages").join("home").join("index.ts"))?;
-    remove_if_exists(&target_dir.join("pages").join("home").join("index.json"))?;
     // Mocks answer Logic `fetch`; without Logic nothing calls them.
     remove_dir_if_exists(&target_dir.join("mocks"))?;
     // Node Logic unit tests mount JS page Logic; native-logic shells have none.
@@ -784,18 +783,13 @@ mod tests {
         fs::write(lxapp.join("lxapp.ts"), "export default defineApp({});").unwrap();
         fs::write(lxapp.join("gitignore"), "node_modules/").unwrap();
         fs::write(
-            pages_home.join("index.json"),
-            r#"{"navigationStyle":"custom"}"#,
-        )
-        .unwrap();
-        fs::write(
             pages_home.join("index.ts"),
             "export default definePage({});",
         )
         .unwrap();
         fs::write(
             pages_home.join("index.tsx"),
-            "export default function Page() {}",
+            "export const config = { navigationBar: 'none' };\nexport default function Page() {}",
         )
         .unwrap();
         fs::write(lxapp.join("shared").join(".gitkeep"), "").unwrap();
@@ -931,10 +925,6 @@ mod tests {
         assert!(
             app.join("pages/home/index.ts").exists(),
             "shared logic page must exist"
-        );
-        assert!(
-            app.join("pages/home/index.json").exists(),
-            "shared page config must exist"
         );
         assert!(
             app.join("pages/home/index.html").exists(),
@@ -1165,6 +1155,6 @@ mod tests {
         let app = out.path().join("myapp");
         assert!(app.join("lxapp.ts").exists());
         assert!(app.join("pages/home/index.ts").exists());
-        assert!(app.join("pages/home/index.json").exists());
+        assert!(!app.join("pages/home/index.json").exists());
     }
 }

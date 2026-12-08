@@ -60,7 +60,6 @@ pub fn store_inline_login(provider: &str) -> Result<String> {
 
 fn store_login_inner(provider: &str, options: StoreLoginOptions) -> Result<String> {
     let wallet = Wallet::open()?;
-    wallet.notice_legacy_files();
 
     let (identity, secret_fingerprint, save): (String, String, Box<dyn FnOnce() -> Result<_>>) =
         match provider {

@@ -268,17 +268,11 @@ export function createWorld(options = {}) {
         return {};
       },
     },
-    ...(options.pinState ? {
-      async pinState(pin) {
-        pageEntry("pinState", pin.page);
-        pins.push(pin);
-      },
-    } : {}),
+    async pinState(pin) {
+      pageEntry("pinState", pin.page);
+      pins.push(pin);
+    },
     async query({ css, within, all, index = 0, page: pageName }) {
-      // A GPU host built before descendant chains refuses them by name.
-      if (options.scopedQueries === false && /\S\s+\S/.test(css.replace(/"[^"]*"/g, '""'))) {
-        throw Object.assign(new Error(`E_SELECTOR_UNSUPPORTED: \`${css}\` on a GPU page; supported: tag names, [data-testid="…"], comma lists of these`), { code: "E_SELECTOR_UNSUPPORTED" });
-      }
       const entry = pageEntry("query", pageName);
       const found = queryAll(css, entry);
       let pairs = found.map((element, i) => [element, i]);
@@ -348,11 +342,16 @@ export function createWorld(options = {}) {
       const stats = { p50: 16.67, p95: 18.2, p99: 33.3, max: 40 };
       return {
         renderer: "gpu", page: "1", commit: 3, firstPresentAt: 42, lastPresentAt: 900, frames: worldFrames?.() ?? 120,
-        ...(worldOwed && { owed: worldOwed() }),
+        profile: "release", firstPresentEpochMs: null, lastPresentEpochMs: null, content: null,
+        owed: worldOwed ? worldOwed() : false, chromeSnapshot: 0, transition: null,
+        budget: { overruns: 0 }, composite: null, backdropCache: null, stagesMs: null,
         workerQueueUs: { last: 0, p50: 0, max: 0 }, evalMs: { last: 0, max: 0 }, imageCacheBytes: 0,
         imageCacheEntries: 0, animationFrames: 0, wakeups: 0, hud: hudOn, nodes: 42,
-        ...(gestureHost.pointer !== undefined && { pointer: gestureHost.pointer }),
-        reveal: { deadlines: 0, watchdogs: 0, windowCovered: false, lastReveal: { reason: "frame", atMs: 40 } },
+        pointer: gestureHost.pointer ?? null,
+        reveal: {
+          deadlines: 0, watchdogs: 0, windowCovered: false, covers: 0, snapshotShown: false, lastCoverMs: null,
+          blanks: 0, lastBlankMs: null, lastReveal: { reason: "frame", atMs: 40 },
+        },
         pacing: {
           windowMs, frames: 60, samples: 59, refreshMs: 16.67, frameTimeMs: stats, fps: 59.9, dropped: 1, jank: 1,
           late: 0, cpuMs: stats, queueMs: stats, gpuMs: null,
@@ -463,6 +462,7 @@ export function createWorld(options = {}) {
     page,
     nav,
     dialogs: dialogs.driver,
+    mock: { async reset() { return { generation: 0, function: null }; } },
     async info() {
       return {
         appId: options.appId ?? "demo-app",

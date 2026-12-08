@@ -2,7 +2,6 @@ import { t, useLocal, useView } from '@lingxia/view';
 import { Split } from '@liulidesign/core/Split';
 import { Button } from '@liulidesign/core/Button';
 import { AdaptiveStatus } from '../../components/adaptive-status';
-import '../../theme/index.css';
 
 /** Split alone: the companion beside the main content on a wide screen, below it at a tabletop fold, in a sheet on a phone. */
 export function render() {

@@ -2979,7 +2979,7 @@ impl LxApp {
         Ok(())
     }
 
-    /// Re-read each live page's JSON so `navigationStyle` and the rest of the
+    /// Re-read each live page's config so its navigation bar and the rest of the
     /// native chrome follow a reload.
     fn refresh_live_page_config(&self) {
         for page in self.live_page_instances() {
@@ -6916,7 +6916,7 @@ mod manifest_reload_tests {
         let page_config = page_dir.join("index.json");
         std::fs::write(
             &page_config,
-            r#"{"navigationStyle":"custom","pageOrientation":"auto"}"#,
+            r#"{"navigationBar":"none","orientation":"auto"}"#,
         )
         .unwrap();
         let app = dev_app(root, &appid);
@@ -7031,13 +7031,8 @@ mod manifest_reload_tests {
             assert!(events[1].contains("zh-CN") && events[1].contains("revision: 8"));
             assert_eq!(&events[2..], ["park", "reload", "dispose"]);
         }
-        assert_eq!(config.page_orientation, Some(crate::PageOrientation::Auto));
+        assert_eq!(config.orientation, Some(crate::PageOrientation::Auto));
         assert_eq!(app.app_session_class(), crate::AppSessionClass::StandardApp);
-        std::fs::write(&page_config, r#"{"renderer":"webview"}"#).unwrap();
-        assert!(
-            PageConfig::from_json(&app, "pages/home/index.js").is_err(),
-            "a page config no longer names a renderer"
-        );
     }
 
     #[test]
@@ -7052,7 +7047,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Tab route",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [
                 {"name": "home", "path": "pages/home/index"},
                 {"name": "api", "path": "pages/api/index"},
@@ -7109,7 +7103,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Relaunch",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [
                 {"name": "home", "path": "pages/home/index"},
                 {"name": "api", "path": "pages/api/index"},
@@ -7408,7 +7401,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Reload",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [
                 {"name": "home", "path": "pages/home/index"},
                 {"name": "list", "path": "pages/list/index"}
@@ -7432,7 +7424,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Reload",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [
                 {"name": "home", "path": "pages/home/index"},
                 {"name": "list", "path": "pages/list/index"},
@@ -7471,7 +7462,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Reload",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [
                 {"name": "home", "path": "pages/home/index"},
                 {"name": "list", "path": "pages/list/index"},
@@ -7509,7 +7499,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Stack",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [
                 {"name": "home", "path": "pages/home/index"},
                 {"name": "profile", "path": "pages/profile/index"},
@@ -7580,7 +7569,7 @@ mod manifest_reload_tests {
     }
 
     #[test]
-    fn reload_applies_page_json_navigation_style() {
+    fn reload_applies_the_page_config_navigation_bar() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let appid = format!("app.lingxia.reload-navbar.{}", Uuid::new_v4());
@@ -7591,17 +7580,12 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Reload",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [{"name": "home", "path": "pages/home/index"}]
             }"#,
         );
         let page_dir = root.join("pages/home");
         std::fs::create_dir_all(&page_dir).unwrap();
-        std::fs::write(
-            page_dir.join("index.json"),
-            r#"{"navigationStyle":"default"}"#,
-        )
-        .unwrap();
+        std::fs::write(page_dir.join("index.json"), r#"{"navigationBar":"native"}"#).unwrap();
         let app = dev_app(root, &appid);
         let page =
             PageInstance::new_headless(app.appid.clone(), "pages/home/index".to_string(), &app);
@@ -7612,11 +7596,7 @@ mod manifest_reload_tests {
                 .show_navbar
         );
 
-        std::fs::write(
-            page_dir.join("index.json"),
-            r#"{"navigationStyle":"custom"}"#,
-        )
-        .unwrap();
+        std::fs::write(page_dir.join("index.json"), r#"{"navigationBar":"none"}"#).unwrap();
         page.apply_reloaded_page_json(&app);
         assert!(
             !page
@@ -7645,7 +7625,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Host",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [{"name": "home", "path": "pages/home/index"}],
               "plugins": {
                 "pay": {"lxPluginId": "com.example.pay", "version": "^1.0.0"}

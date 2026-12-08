@@ -1650,7 +1650,7 @@ mod scenarios {
             (json!({ "rules": [] }), "non-empty rules array"),
             (
                 json!({ "routes": [] }),
-                "'routes' is the old scenario format",
+                "unknown scenario field 'routes'",
             ),
             (
                 rules(json!([{ "status": 200 }])),

@@ -1,0 +1,262 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "lxapp.json",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "description": "The schema an editor checks this file against.",
+      "type": "string"
+    },
+    "appId": {
+      "description": "LingXia App ID",
+      "type": "string",
+      "default": ""
+    },
+    "appName": {
+      "description": "LingXia App name",
+      "type": "string",
+      "default": ""
+    },
+    "appearance": {
+      "description": "Lxapp-scoped palette preference. A saved user preference takes\nprecedence over this manifest default.",
+      "$ref": "#/$defs/AppearancePreference",
+      "default": "auto"
+    },
+    "entry": {
+      "description": "The page the lxapp opens first, by name; else the first tab, else `home`.",
+      "type": "string"
+    },
+    "framework": {
+      "description": "How the WebView pages are written. Omitted, the build tells from the pages.",
+      "enum": [
+        "react",
+        "html"
+      ]
+    },
+    "languages": {
+      "description": "The languages the lxapp's text is written in, the first being its fallback.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "logic": {
+      "description": "Logic entry configuration.\n\n- omitted => defaults to `logic.js`\n- false => disable logic/appservice entirely; page presentation config still applies\n- true => use default `logic.js`\n- \"path/to/entry.js\" => use a custom entry inside the lxapp package",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LxAppLogicEntry"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "maxTextScale": {
+      "description": "The largest factor the system text size may scale this lxapp's GPU text by, `1.0`–`3.0`.",
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "double",
+      "default": null
+    },
+    "minRuntime": {
+      "description": "Lowest host SDK runtime that may open this package.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "plugins": {
+      "description": "Plugin definitions.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/LxPlugin"
+      },
+      "default": {}
+    },
+    "tabBar": {
+      "description": "Tab bar configuration",
+      "anyOf": [
+        {
+          "$ref": "#/$defs/TabBar"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "update": {
+      "description": "How a downloaded update of this lxapp reaches the user.",
+      "$ref": "#/$defs/LxAppUpdateConfig",
+      "default": {
+        "prompt": true
+      }
+    },
+    "version": {
+      "description": "LingXia App version",
+      "type": "string",
+      "default": ""
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "appId",
+    "version"
+  ],
+  "$defs": {
+    "AppearancePreference": {
+      "description": "Light/dark as a choice: `auto` follows the system, `light` and `dark` pin\nit. The product's setting, an lxapp manifest's pin, and `theme`'s default\nall speak it.",
+      "type": "string",
+      "enum": [
+        "auto",
+        "light",
+        "dark"
+      ]
+    },
+    "HostClass": {
+      "type": "string",
+      "enum": [
+        "mobile",
+        "desktop"
+      ]
+    },
+    "LocalizedText": {
+      "description": "A plain string, or a key in the lxapp's `i18n/` catalogues.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "message"
+          ]
+        }
+      ]
+    },
+    "LxAppLogicEntry": {
+      "description": "App config from lxapp.json",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "LxAppUpdateConfig": {
+      "description": "lxapp.json `update`.",
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "description": "Whether LingXia asks the user to restart into a ready update when the lxapp registers\nno `lx.app.update.onReady`. `false` leaves the update for the next start.",
+          "type": "boolean",
+          "default": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "LxPlugin": {
+      "description": "Plugin definition embedded in `lxapp.json`.",
+      "type": "object",
+      "properties": {
+        "lxPluginId": {
+          "description": "Plugin unique identifier - must match the plugin's lxPluginId.",
+          "type": "string",
+          "default": ""
+        },
+        "version": {
+          "description": "Plugin version requirement (`\"^major.minor.patch\"` or `\"major.minor.patch\"`).",
+          "type": "string",
+          "default": ""
+        }
+      }
+    },
+    "TabBar": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TabBarItem"
+          }
+        },
+        "presentation": {
+          "$ref": "#/$defs/TabBarPresentation",
+          "default": "standard"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "items"
+      ]
+    },
+    "TabBarItem": {
+      "type": "object",
+      "properties": {
+        "iconPath": {
+          "description": "One icon per item, drawn as a template: the host tints it for both\nstates and marks the active tab with its own indicator, so an item\nnever ships a second piece of artwork.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "page": {
+          "description": "Configured page name from `pages[]`. The join key with the catalog;\nsame token `lx.nav.go({ tab })` takes.",
+          "type": "string"
+        },
+        "showOn": {
+          "description": "Hosts this item appears on. Omitted means every host. A destination\nbound to a device — a camera scan, say — declares `[\"mobile\"]` rather\nthan shipping a tab that cannot do anything on a desktop.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/$defs/HostClass"
+          }
+        },
+        "text": {
+          "description": "The label as declared: a string, or a catalogue key. Readers use\n[`Self::text`], which is this resolved for the current language.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LocalizedText"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "page"
+      ]
+    },
+    "TabBarPresentation": {
+      "oneOf": [
+        {
+          "description": "The page ends above the bar, which is solid.",
+          "type": "string",
+          "const": "standard"
+        },
+        {
+          "description": "The page runs on under the bar, which is a see-through material the host draws.",
+          "type": "string",
+          "const": "immersive"
+        }
+      ]
+    }
+  }
+}

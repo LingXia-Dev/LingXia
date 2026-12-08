@@ -51,7 +51,7 @@ final class BrowserContextMenuWebView: WKWebView {
         super.scrollWheel(with: event)
     }
 
-    /// ⌘R refreshes an lxapp page that declared `enablePullDownRefresh`, the
+    /// ⌘R refreshes an lxapp page that declared `pullToRefresh`, the
     /// same as its context-menu Refresh; elsewhere the key is left alone.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if Self.isRefreshShortcut(event),

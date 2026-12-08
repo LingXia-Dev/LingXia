@@ -248,11 +248,6 @@ globalThis.__registerDefinedApp = function (definition) {
   }
   return registerApp(definition);
 };
-globalThis.App = function () {
-  throw new Error(
-    "App() was removed: lxapp.ts default-exports defineApp({ onLaunch }) from '@lingxia/logic'.",
-  );
-};
 // For `lxdev test` only; app code shares state through modules.
 Object.defineProperty(globalThis, "__lxAppInstance", {
   value: () => __APP_INSTANCE__,

@@ -1,10 +1,12 @@
 import { cx, errorText, t, useAction, useLocal } from '@lingxia/view';
-import '../../theme/index.css';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';
 import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import type { View } from './$types';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { navigationBar: 'none' } satisfies PageConfig;
 
 export function render({ data, actions, env }: View) {
   const name = useLocal('');

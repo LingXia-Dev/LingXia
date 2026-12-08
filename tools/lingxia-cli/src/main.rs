@@ -17,10 +17,10 @@ mod github;
 #[path = "assets.rs"]
 mod host_assets;
 mod host_identity;
-mod host_migration;
 mod http_client;
 mod i18n;
 mod lxapp;
+mod native_features;
 mod npm;
 mod path_completion;
 mod permission_cache;
@@ -524,7 +524,7 @@ In a host project, it checks `lxapp/` and the host's platform wiring.")]
         command: I18nCommand,
     },
 
-    /// An lxapp's theme: start one, check its contrast, preview it, write its tokens
+    /// An lxapp's theme: start one, check its contrast, preview it
     Theme {
         #[command(subcommand)]
         command: theme::ThemeCommand,
@@ -811,7 +811,7 @@ enum GenCommand {
     /// Convert the framework's icons to platform resources
     #[command(hide = true)]
     Icons(r#gen::icons::IconsConfig),
-    /// Write the lxapp's page types under .lingxia/types, as a build does
+    /// Write what a build writes under .lingxia: an lxapp's theme tokens and page types, a host's lingxia.yaml schema
     Types(r#gen::types::TypesConfig),
 }
 
@@ -1052,29 +1052,11 @@ fn main() -> Result<()> {
 }
 
 /// A renamed command names its replacement instead of running: there are no aliases.
-fn moved_command(args: &[String]) -> Option<String> {
-    let at = args.iter().skip(1).position(|arg| !arg.starts_with('-'))? + 1;
-    let (was, now) = match args[at].as_str() {
-        "auth" => ("auth", "account"),
-        "ds" => ("ds", "account list"),
-        _ => return None,
-    };
-    let rest = args[at + 1..].join(" ");
-    Some(format!(
-        "`lingxia {was}` is now `lingxia {now}`: lingxia {}",
-        format!("{now} {rest}").trim_end()
-    ))
-}
-
 fn run() -> Result<()> {
     let raw_args: Vec<String> = std::env::args().collect();
     let cli = match Cli::try_parse_from(&raw_args) {
         Ok(cli) => cli,
         Err(err) => {
-            if let Some(hint) = moved_command(&raw_args) {
-                eprintln!("error: {hint}");
-                std::process::exit(2);
-            }
             err.print()?;
             let exit_code = match err.kind() {
                 ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => 0,
@@ -1815,13 +1797,6 @@ mod cli_tests {
     }
 
     #[test]
-    fn dev_runner_environment_flags_are_removed() {
-        assert!(Cli::try_parse_from(["lingxia", "dev", "--runner"]).is_err());
-        assert!(Cli::try_parse_from(["lingxia", "dev", "--runner", "desktop-1440"]).is_err());
-        assert!(Cli::try_parse_from(["lingxia", "dev", "--display-language", "zh-CN"]).is_err());
-    }
-
-    #[test]
     fn dev_background_bootstrap_remains_available() {
         let cli = Cli::try_parse_from(["lingxia", "dev", "--background"]).unwrap();
         let Commands::Dev { dev_options } = cli.command else {
@@ -1860,33 +1835,7 @@ mod cli_tests {
     }
 
     #[test]
-    fn account_runner_command_is_removed() {
-        assert!(Cli::try_parse_from(["lingxia", "account", "runner"]).is_err());
-        assert!(
-            Cli::try_parse_from([
-                "lingxia",
-                "account",
-                "runner",
-                "set",
-                "com.example.app",
-                "--dev",
-                "http://127.0.0.1:8787",
-            ])
-            .is_err()
-        );
-        assert!(Cli::try_parse_from(["lingxia", "runner"]).is_err());
-    }
-
-    #[test]
     fn one_lifecycle_dev_starts_and_stops_and_nothing_else_does() {
-        // Removed without replacement: `lxdev` works on the running app.
-        for argv in [
-            vec!["lingxia", "test"],
-            vec!["lingxia", "test", "--preset", "ci"],
-            vec!["lingxia", "dev", "status", "--json"],
-        ] {
-            assert!(Cli::try_parse_from(&argv).is_err(), "{argv:?}");
-        }
         // `status` is no action: it reads as a TARGET directory like any other.
         let cli = Cli::try_parse_from(["lingxia", "dev", "status"]).unwrap();
         let Commands::Dev { dev_options } = cli.command else {
@@ -1973,11 +1922,6 @@ mod cli_tests {
     }
 
     #[test]
-    fn dev_lan_remote_control_is_removed() {
-        assert!(Cli::try_parse_from(["lingxia", "dev", "--lan"]).is_err());
-    }
-
-    #[test]
     fn dev_listen_parses_platform_and_port() {
         let cli = Cli::try_parse_from([
             "lingxia",
@@ -1993,7 +1937,6 @@ mod cli_tests {
         let Commands::Dev { dev_options } = cli.command else {
             panic!("expected dev command");
         };
-        assert!(Cli::try_parse_from(["lingxia", "dev", "--framework", "react"]).is_err());
         assert!(matches!(
             dev_options.action,
             Some(DevAction::Listen {
@@ -2009,27 +1952,13 @@ mod cli_tests {
     }
 
     #[test]
-    fn dev_stop_rejects_leaked_global_flags_and_dx_aliases_parse() {
+    fn dev_stop_rejects_leaked_global_flags_and_account_commands_parse() {
         assert!(Cli::try_parse_from(["lingxia", "dev", "stop", "--background"]).is_err());
         assert!(Cli::try_parse_from(["lingxia", "dev", "stop", "--name", "demo"]).is_err());
         assert!(Cli::try_parse_from(["lingxia", "dev", "listen", "--background"]).is_err());
         assert!(Cli::try_parse_from(["lingxia", "account", "forget", "-p", "windows"]).is_ok());
         assert!(Cli::try_parse_from(["lingxia", "account", "list", "apple", "teams"]).is_ok());
         assert!(Cli::try_parse_from(["lingxia", "account", "list", "harmony", "profiles"]).is_ok());
-        assert!(Cli::try_parse_from(["lingxia", "auth", "status"]).is_err());
-        assert!(Cli::try_parse_from(["lingxia", "ds", "apple", "teams"]).is_err());
-        let moved = |args: &[&str]| {
-            moved_command(&args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>())
-        };
-        assert_eq!(
-            moved(&["lingxia", "auth", "status"]).as_deref(),
-            Some("`lingxia auth` is now `lingxia account`: lingxia account status")
-        );
-        assert_eq!(
-            moved(&["lingxia", "ds", "apple", "teams"]).as_deref(),
-            Some("`lingxia ds` is now `lingxia account list`: lingxia account list apple teams")
-        );
-        assert_eq!(moved(&["lingxia", "account", "status"]), None);
         assert!(
             Cli::try_parse_from([
                 "lingxia",

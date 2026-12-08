@@ -208,11 +208,11 @@ export default [
     reason: "no fetch allow/deny contract is registered",
   },
   {
-    id: "PEND-PAGE-JSON-001",
+    id: "PEND-PAGE-CONFIG-001",
     implementedOn: ["android"],
-    title: "page JSON enablePullDownRefresh and navigationStyle",
+    title: "View config pullToRefresh and navigationBar",
     mode: "planned",
     covers: ["page.refresh"],
-    reason: "ANDROID-PAGE-CONFIG-001 checks JSON titles, native default/custom chrome, and refresh eligibility; other host presenters remain pending",
+    reason: "ANDROID-PAGE-CONFIG-001 checks config titles, native and hidden bars, and refresh eligibility; other host presenters remain pending",
   },
 ];

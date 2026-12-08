@@ -1,6 +1,6 @@
 import { definePage, lx } from '@lingxia/logic';
 
-export type DemoPage = 'actions' | 'video' | 'canvas' | 'chat' | 'channel' | 'bridge-repro' | 'pullToRefresh';
+export type DemoPage = 'actions' | 'video' | 'canvas' | 'chat' | 'channel' | 'bridge-repro' | 'pull-to-refresh';
 
 export default definePage({
   actions: {

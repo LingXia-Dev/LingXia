@@ -406,6 +406,14 @@ fn run_watch(
         })
         .filter_map(|dir| dunce::canonicalize(&dir).ok().or(Some(dir)))
         .collect();
+    let mut stamps = super::source_stamps::SourceStamps::new();
+    for dir in roots
+        .iter()
+        .map(|root| &root.path)
+        .chain(plugin_roots.iter().map(|(dir, _)| dir))
+    {
+        stamps.seed(dir, |path| is_output(path, &outputs));
+    }
     let mut dirty: BTreeSet<String> = BTreeSet::new();
     // What changed per app since its last reload, for the GPU hot-swap plan.
     let mut changed: std::collections::BTreeMap<String, BTreeSet<PathBuf>> = Default::default();
@@ -517,7 +525,7 @@ fn run_watch(
                     }
                 }
                 for path in paths {
-                    if is_output(strip_verbatim_prefix(&path), &outputs) {
+                    if is_output(strip_verbatim_prefix(&path), &outputs) || !stamps.changed(&path) {
                         continue;
                     }
                     if is_host_theme(strip_verbatim_prefix(&path), &host_themes) {
@@ -977,8 +985,8 @@ fn reload_web_pages(
                 "•".cyan(),
                 path.cyan()
             ),
-            // An older host, a page that would not load, no runtime or a test run holding the
-            // app: the full reload path handles each.
+            // A page that would not load, no runtime or a test run holding the app: the full
+            // reload path handles each.
             RestartOutcome::Failed(message) => {
                 eprintln!("  {} {path}: {message}; reloading instead", "✗".red());
                 return false;
@@ -1698,7 +1706,7 @@ mod tests {
         assert!(is_ignored_path(Path::new("tsconfig.tsbuildinfo")));
         assert!(!is_ignored_path(Path::new("pages/home/index.tsx")));
         assert!(!is_ignored_path(Path::new("lxapp.json")));
-        assert!(!is_ignored_path(Path::new("pages/home/index.json")));
+        assert!(!is_ignored_path(Path::new("pages/home/index.ts")));
     }
 
     #[test]

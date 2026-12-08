@@ -1,6 +1,8 @@
-import '../../../theme/index.css';
 import { useLocal, useView, useWebView, type WebViewBlockedEvent, type WebViewError, type WebViewLoadEvent, type WebViewMessageEvent } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { title: { message: 'title.specWebview' } } satisfies PageConfig;
 
 type BootMsg = {
   kind?: string;

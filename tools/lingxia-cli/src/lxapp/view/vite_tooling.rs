@@ -23,39 +23,6 @@ pub(super) fn prepare_view_build_root(
     Ok(build_root)
 }
 
-pub(super) fn cleanup_legacy_view_artifacts(project_root: &Path) -> Result<()> {
-    if let Ok(entries) = fs::read_dir(project_root) {
-        for entry in entries {
-            let entry = entry?;
-            if !entry.file_type()?.is_dir() {
-                continue;
-            }
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if name.starts_with(".lingxia-view-") {
-                fs::remove_dir_all(entry.path())?;
-            }
-        }
-    }
-
-    let lingxia_dir = project_root.join(".lingxia");
-    let Ok(entries) = fs::read_dir(&lingxia_dir) else {
-        return Ok(());
-    };
-    for entry in entries {
-        let entry = entry?;
-        if !entry.file_type()?.is_dir() {
-            continue;
-        }
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with("view-build-") {
-            fs::remove_dir_all(entry.path())?;
-        }
-    }
-    Ok(())
-}
-
 pub(super) fn run_vite_build(
     project_root: &Path,
     config_path: &Path,

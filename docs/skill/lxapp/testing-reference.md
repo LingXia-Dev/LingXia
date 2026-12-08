@@ -93,8 +93,8 @@ draws it over the page. Mark a budget missed in a debug build as expected:
 - Runs leave the window where it is: a GPU lxapp keeps rendering when covered.
   With a WebView lxapp open, a run brings a minimized or covered window to the
   front at its start, without focus; keep it uncovered (`lxdev host focus`).
-- `"devHoldFirstState": true` in a page's `index.json` holds its first state
-  under `lingxia dev`, to see the slow-load recovery panel.
+- `holdFirstState: 'page-name'` (or a list) holds that page's first state for
+  the test, to see the slow-load recovery panel; pair it with `expectPageFailure`.
 
 ## Runner device
 

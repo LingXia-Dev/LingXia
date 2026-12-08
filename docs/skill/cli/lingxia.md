@@ -80,7 +80,7 @@ web page in a hidden Runner.
   `--env prod` Functions call the deployed `prod` Worker. `--mock all` needs
   `--env dev`.
 - **Compatibility.** `dev`, `build` and `lxdev test` build any project from
-  the oldest supported line (0.25) up to this CLI's line. Each lxapp's
+  the oldest supported line (0.32) up to this CLI's line. Each lxapp's
   `@lingxia/*` packages follow its `minRuntime`; a host's SDK pins must agree,
   and no embedded lxapp may be newer than the host. The message names the fix;
   `lingxia doctor --project` prints the window and the pins.
@@ -119,13 +119,13 @@ untranslated keys, and in a host project flags an iOS app without
 
 ## `lingxia gen`
 
-`lingxia gen types` writes what a build derives into `.lingxia/` (page types,
-native clients) without building: for a fresh checkout or CI type-checking.
+`lingxia gen types` writes what a build derives into `.lingxia/` (theme tokens,
+page types, native clients) without building: for a fresh checkout or CI type-checking.
 A scaffold's `prepare` script runs it on `npm install`.
 
 ## `lingxia theme`
 
-`new`, `check`, `preview`, `tokens` (`--help` for each). A host theme is
+`new`, `check`, `preview` (`--help` for each). A host theme is
 `lingxia theme new <id> -o themes/<id>.json`; `check` names the nearest passing
 value for each contrast miss.
 

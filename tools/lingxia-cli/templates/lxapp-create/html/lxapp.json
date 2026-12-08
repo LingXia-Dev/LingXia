@@ -1,4 +1,5 @@
 {
+  "$schema": "./node_modules/@lingxia/logic/schemas/lxapp.schema.json",
   "appId": "__APP_ID__",
   "appName": "__APP_DISPLAY_NAME__",
   "version": "0.0.1",

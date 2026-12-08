@@ -52,6 +52,7 @@ pub enum TabBarVisibilityPreference {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "lowercase")]
 pub enum TabBarPresentation {
     /// The page ends above the bar, which is solid.
@@ -352,7 +353,7 @@ impl LxApp {
         page: &PageInstance,
         revision: u64,
     ) -> Result<(), lingxia_error::Error> {
-        let capsule_rect = if self.get_navbar_state(&page.path()).is_custom_navigation() {
+        let capsule_rect = if self.get_navbar_state(&page.path()).native_bar_hidden() {
             match self
                 .platform
                 .measure_page_chrome_capsule(self.appid.clone())
@@ -685,7 +686,7 @@ mod tests {
         .unwrap();
         std::fs::write(
             root.join("pages/game.json"),
-            r#"{"navigationStyle":"custom","appearance":"dark"}"#,
+            r#"{"navigationBar":"none","appearance":"dark"}"#,
         )
         .unwrap();
         std::fs::write(root.join("pages/home.json"), "{}").unwrap();

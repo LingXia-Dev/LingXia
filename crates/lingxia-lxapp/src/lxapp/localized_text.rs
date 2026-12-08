@@ -197,6 +197,28 @@ impl Tag {
     }
 }
 
+#[cfg(feature = "schema")]
+impl schemars::JsonSchema for LocalizedText {
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        "LocalizedText".into()
+    }
+
+    fn json_schema(_: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        schemars::json_schema!({
+            "description": "A plain string, or a key in the lxapp's `i18n/` catalogues.",
+            "anyOf": [
+                { "type": "string" },
+                {
+                    "type": "object",
+                    "properties": { "message": { "type": "string" } },
+                    "required": ["message"],
+                    "additionalProperties": false
+                }
+            ]
+        })
+    }
+}
+
 impl Serialize for LocalizedText {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
@@ -344,9 +366,8 @@ mod tests {
     }
 
     #[test]
-    fn a_language_map_is_no_longer_manifest_text() {
+    fn malformed_manifest_text_is_rejected() {
         let reject = |json: &str| assert!(serde_json::from_str::<LocalizedText>(json).is_err());
-        reject(r#"{"default":"Profiles","zh-CN":"节点"}"#);
         reject(r#"{"message":"Not a key"}"#);
         reject("3");
     }

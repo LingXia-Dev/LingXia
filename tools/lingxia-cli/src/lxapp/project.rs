@@ -48,7 +48,6 @@ impl Project {
             let framework = detect_project_framework(project_root)?;
             let pages = resolve_lxapp_pages(project_root, &manifest, framework)?;
             let page_names = resolve_page_names(&manifest);
-            validate_page_configs(project_root, &pages)?;
             let logic_entry = resolve_logic_entry(&manifest)?;
             let version = non_empty_str(manifest.get("version"), "version in lxapp.json")?;
             let package_name = read_package_name(project_root)?;
@@ -73,7 +72,6 @@ impl Project {
             let framework = detect_project_framework(project_root)?;
             let pages = resolve_lxapp_pages(project_root, &manifest, framework)?;
             let ordered_names = resolve_page_names(&manifest);
-            validate_page_configs(project_root, &pages)?;
             let logic_entry = resolve_logic_entry(&manifest)?;
             let plugin_id =
                 non_empty_str(manifest.get("lxPluginId"), "lxPluginId in lxplugin.json")?;
@@ -100,22 +98,36 @@ impl Project {
     }
 }
 
+/// Keys an author may write in `lxapp.json`; `entry`, `framework` and `$schema` stay out of the
+/// built manifest.
+const LXAPP_KEYS: &[&str] = &[
+    "$schema",
+    "appId",
+    "appName",
+    "version",
+    "minRuntime",
+    "logic",
+    "entry",
+    "framework",
+    "pages",
+    "tabBar",
+    "appearance",
+    "plugins",
+    "languages",
+    "maxTextScale",
+    "update",
+];
+
 fn validate_lxapp_manifest(manifest: &Value) -> Result<()> {
+    let object = manifest
+        .as_object()
+        .ok_or_else(|| anyhow!("lxapp.json must be a JSON object"))?;
+    reject_unknown_fields(object, LXAPP_KEYS, "lxapp.json")?;
     non_empty_str(manifest.get("appId"), "appId in lxapp.json")?;
     let version = non_empty_str(manifest.get("version"), "version in lxapp.json")?;
     Version::parse(&version).map_err(|_| {
         anyhow!("version in lxapp.json must be a semantic version (major.minor.patch)")
     })?;
-    if manifest.get("appService").is_some() {
-        return Err(anyhow!(
-            r#""appService" is no longer supported; use "logic" instead"#
-        ));
-    }
-    if manifest.get("renderer").is_some() {
-        return Err(anyhow!(
-            "lxapp.json renderer: remove it; the renderer follows from the pages"
-        ));
-    }
     validate_lxapp_plugins(manifest.get("plugins"))?;
     validate_page_chrome_manifest(manifest)?;
     if let Some(update) = manifest.get("update") {
@@ -163,13 +175,6 @@ fn validate_lxapp_plugins(plugins: Option<&Value>) -> Result<()> {
         let obj = decl.as_object().ok_or_else(|| {
             anyhow!("lxapp.json plugins.{alias} must be an object {{ lxPluginId, version }}")
         })?;
-        for removed in ["main", "pages"] {
-            if obj.contains_key(removed) {
-                return Err(anyhow!(
-                    "lxapp.json plugins.{alias}.{removed}: removed; declare {{ \"lxPluginId\", \"version\" }}"
-                ));
-            }
-        }
         reject_unknown_fields(obj, &["lxPluginId", "version"], &format!("plugins.{alias}"))?;
         let plugin_id = non_empty_str(
             obj.get("lxPluginId"),
@@ -194,9 +199,6 @@ fn validate_lxplugin_manifest(manifest: &Value) -> Result<()> {
         .as_object()
         .ok_or_else(|| anyhow!("lxplugin.json must be a JSON object"))?;
     for (forbidden, hint) in [
-        ("appId", "use lxPluginId instead"),
-        ("appService", "use logic instead"),
-        ("renderer", "remove it; the renderer follows from the pages"),
         ("tabBar", "plugins do not own a tab bar"),
         ("plugins", "plugins cannot declare nested plugins"),
     ] {
@@ -263,120 +265,6 @@ fn validate_lxplugin_manifest(manifest: &Value) -> Result<()> {
     Ok(())
 }
 
-/// The keys a page's `index.json` may set: `PageConfig`'s fields in the runtime, which a test
-/// keeps in step since the CLI cannot depend on that crate.
-const PAGE_CONFIG_FIELDS: [&str; 7] = [
-    "navigationStyle",
-    "navigationBar",
-    "enablePullDownRefresh",
-    "pageOrientation",
-    "maxTextScale",
-    "appearance",
-    "devHoldFirstState",
-];
-
-fn validate_page_configs(project_root: &Path, pages: &[String]) -> Result<()> {
-    for page in pages {
-        let relative = PathBuf::from(format!("{}.json", crate::lxapp::framework::page_base(page)));
-        let path = project_root.join(&relative);
-        if !path.exists() {
-            continue;
-        }
-        let value = read_json(&path)?;
-        let object = value
-            .as_object()
-            .ok_or_else(|| anyhow!("{}: page config must be an object", relative.display()))?;
-        if object.contains_key("navigationBarTitleText") {
-            return Err(anyhow!(
-                "{} navigationBarTitleText: removed; use navigationBar.title",
-                relative.display()
-            ));
-        }
-        for field in [
-            "navigationBarBackgroundColor",
-            "navigationBarTextStyle",
-            "backgroundColor",
-        ] {
-            if object.contains_key(field) {
-                return Err(anyhow!(
-                    "{} {field}: colours come from the theme (the lxapp's theme.json, else the host's)",
-                    relative.display()
-                ));
-            }
-        }
-        if object.contains_key("renderer") {
-            return Err(anyhow!(
-                "{} renderer: remove it; the renderer follows from the pages",
-                relative.display()
-            ));
-        }
-        for key in object.keys() {
-            if !PAGE_CONFIG_FIELDS.contains(&key.as_str()) {
-                return Err(anyhow!(
-                    "{} {key}: unknown page config field",
-                    relative.display()
-                ));
-            }
-        }
-        if object
-            .get("devHoldFirstState")
-            .is_some_and(|held| !held.is_boolean())
-        {
-            return Err(anyhow!(
-                "{} devHoldFirstState: must be a boolean",
-                relative.display()
-            ));
-        }
-        if object
-            .get("maxTextScale")
-            .is_some_and(|max| !max.as_f64().is_some_and(|max| (1.0..=3.0).contains(&max)))
-        {
-            return Err(anyhow!(
-                "{} maxTextScale: must be between 1.0 and 3.0",
-                relative.display()
-            ));
-        }
-        if let Some(appearance) = object.get("appearance")
-            && !matches!(appearance.as_str(), Some("light" | "dark"))
-        {
-            return Err(anyhow!(
-                "{} appearance: expected light or dark",
-                relative.display()
-            ));
-        }
-        if let Some(style) = object.get("navigationStyle")
-            && !matches!(style.as_str(), Some("default" | "custom"))
-        {
-            return Err(anyhow!(
-                "{} navigationStyle: expected default or custom",
-                relative.display()
-            ));
-        }
-        if let Some(navigation_bar) = object.get("navigationBar") {
-            let navigation_bar = navigation_bar.as_object().ok_or_else(|| {
-                anyhow!("{} navigationBar: expected an object", relative.display())
-            })?;
-            if navigation_bar.contains_key("style") {
-                return Err(anyhow!(
-                    "{} navigationBar.style: colours come from the theme (the lxapp's theme.json, else the host's)",
-                    relative.display()
-                ));
-            }
-            reject_unknown_fields(
-                navigation_bar,
-                &["title"],
-                &format!("{} navigationBar", relative.display()),
-            )?;
-            if let Some(title) = navigation_bar.get("title") {
-                validate_localized_text(title).map_err(|reason| {
-                    anyhow!("{} navigationBar.title: {reason}", relative.display())
-                })?;
-            }
-        }
-    }
-    Ok(())
-}
-
 fn validate_page_chrome_manifest(manifest: &Value) -> Result<()> {
     if let Some(value) = manifest.get("appearance") {
         match value.as_str() {
@@ -401,15 +289,6 @@ fn validate_page_chrome_manifest(manifest: &Value) -> Result<()> {
             return Err(anyhow!(
                 "tabBar.{field}: colours come from the theme (the lxapp's theme.json, else the host's)"
             ));
-        }
-    }
-    for (legacy, replacement) in [
-        ("list", "tabBar.items"),
-        ("position", "tabBar.presentation"),
-        ("dimension", "host-owned layout"),
-    ] {
-        if tabbar.contains_key(legacy) {
-            return Err(anyhow!("tabBar.{legacy}: removed; use {replacement}"));
         }
     }
     if !tabbar.get("items").is_some_and(Value::is_array) {
@@ -442,14 +321,6 @@ fn validate_page_chrome_manifest(manifest: &Value) -> Result<()> {
         let item = item
             .as_object()
             .ok_or_else(|| anyhow!("tabBar.items[{index}]: expected an object"))?;
-        if item.contains_key("selected") {
-            return Err(anyhow!("tabBar.items[{index}].selected: removed"));
-        }
-        if item.contains_key("pagePath") {
-            return Err(anyhow!(
-                "tabBar.items[{index}].pagePath: removed; use page (the page's directory name)"
-            ));
-        }
         reject_unknown_fields(
             item,
             &["page", "text", "iconPath", "showOn"],
@@ -494,10 +365,13 @@ pub(crate) fn validate_localized_text(value: &Value) -> std::result::Result<(), 
         Value::String(_) => Ok(()),
         Value::Object(fields) => match (fields.len(), fields.get("message")) {
             (1, Some(Value::String(key))) if lingxia_i18n::valid_key(key) => Ok(()),
-            (1, Some(Value::String(key))) => {
-                Err(format!("'{key}' is not a catalogue key (write it like \"tab.home\")"))
-            }
-            _ => Err("expected { \"message\": \"<catalogue key>\" }; per-language maps are gone, the text lives in i18n/".to_string()),
+            (1, Some(Value::String(key))) => Err(format!(
+                "'{key}' is not a catalogue key (write it like \"tab.home\")"
+            )),
+            _ => Err(
+                "expected { \"message\": \"<catalogue key>\" }; the text lives in i18n/"
+                    .to_string(),
+            ),
         },
         _ => Err("expected a string, or { \"message\": \"<catalogue key>\" }".to_string()),
     }
@@ -614,11 +488,6 @@ fn resolve_lxapp_pages(
 }
 
 fn resolve_logic_entry(manifest: &Value) -> Result<Option<String>> {
-    if manifest.get("appService").is_some() {
-        return Err(anyhow!(
-            "\"appService\" is no longer supported; use \"logic\" instead"
-        ));
-    }
     let logic = manifest.get("logic");
     match logic {
         None | Some(Value::Null) | Some(Value::Bool(true)) => Ok(Some("logic.js".to_string())),
@@ -720,42 +589,6 @@ mod tests {
     }
 
     #[test]
-    fn the_page_config_keys_are_the_runtime_page_config_fields() {
-        let source = include_str!("../../../../crates/lingxia-lxapp/src/page/config.rs");
-        let start = source
-            .find("pub struct PageConfig {")
-            .expect("PageConfig in the runtime");
-        let body = &source[start..start + source[start..].find("\n}").unwrap()];
-        let camel = |name: &str| {
-            let mut out = String::new();
-            let mut upper = false;
-            for c in name.chars() {
-                if c == '_' {
-                    upper = true;
-                } else if upper {
-                    out.extend(c.to_uppercase());
-                    upper = false;
-                } else {
-                    out.push(c);
-                }
-            }
-            out
-        };
-        let mut runtime: Vec<String> = body
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("pub ")?.split_once(':'))
-            .map(|(name, _)| camel(name.trim()))
-            .collect();
-        let mut cli: Vec<String> = PAGE_CONFIG_FIELDS.iter().map(|k| k.to_string()).collect();
-        runtime.sort();
-        cli.sort();
-        assert_eq!(
-            cli, runtime,
-            "a page config key the runtime reads needs the CLI's PAGE_CONFIG_FIELDS too"
-        );
-    }
-
-    #[test]
     fn discovers_lxapp_with_logic_disabled() {
         let temp = tempdir().unwrap();
         write_file(
@@ -826,28 +659,6 @@ mod tests {
         );
         assert_eq!(project.logic_entry, None);
         assert_eq!(project.package_name.as_deref(), Some("@demo/browser"));
-    }
-
-    #[test]
-    fn rejects_legacy_appservice_field() {
-        let temp = tempdir().unwrap();
-        write_file(
-            temp.path(),
-            "lxapp.json",
-            r#"{
-              "appId": "demo",
-              "version": "1.0.0",
-              "appService": false
-            }"#,
-        );
-        write_file(
-            temp.path(),
-            "pages/home/index.tsx",
-            "export default function Page() {}",
-        );
-
-        let error = Project::discover(temp.path()).unwrap_err().to_string();
-        assert!(error.contains("\"appService\" is no longer supported"));
     }
 
     #[test]
@@ -1077,106 +888,20 @@ mod tests {
     }
 
     #[test]
-    fn rejects_removed_tabbar_fields_with_replacement() {
-        let manifest = serde_json::json!({
-            "appId": "demo",
-            "version": "1.0.0",
-            "tabBar": {"list": []}
-        });
-
-        let error = validate_lxapp_manifest(&manifest).unwrap_err().to_string();
-        assert!(error.contains("tabBar.list: removed; use tabBar.items"));
-    }
-
-    #[test]
-    fn rejects_removed_page_background_with_actionable_message() {
-        let temp = tempdir().unwrap();
-        write_file(
-            temp.path(),
-            "pages/home/index.json",
-            r##"{"backgroundColor":"#FFFFFF"}"##,
-        );
-
-        let error = validate_page_configs(temp.path(), &["pages/home/index".to_string()])
-            .unwrap_err()
-            .to_string();
-
-        assert!(error.contains("backgroundColor: colours come from the theme"));
-    }
-
-    #[test]
-    fn a_page_pins_light_or_dark_only() {
-        let temp = tempdir().unwrap();
-        let pages = ["pages/home/index".to_string()];
-        for ok in ["light", "dark"] {
-            write_file(
-                temp.path(),
-                "pages/home/index.json",
-                &format!(r#"{{"appearance":"{ok}"}}"#),
-            );
-            validate_page_configs(temp.path(), &pages).unwrap();
-        }
-        write_file(
-            temp.path(),
-            "pages/home/index.json",
-            r#"{"appearance":"auto"}"#,
-        );
-        let error = validate_page_configs(temp.path(), &pages)
-            .unwrap_err()
-            .to_string();
+    fn an_unknown_top_level_key_names_itself() {
+        let error = validate_lxapp_manifest(&serde_json::json!({
+            "appId": "demo", "version": "1.0.0", "appService": true
+        }))
+        .unwrap_err()
+        .to_string();
         assert!(
-            error.contains("appearance: expected light or dark"),
+            error.contains("lxapp.json.appService: unknown field"),
             "{error}"
         );
-    }
-
-    #[test]
-    fn rejects_a_renderer_key_in_a_page_config_or_the_manifest() {
-        let temp = tempdir().unwrap();
-        write_file(
-            temp.path(),
-            "pages/home/index.json",
-            r#"{"renderer":"gpu"}"#,
-        );
-        let error = validate_page_configs(temp.path(), &["pages/home/index".to_string()])
-            .unwrap_err()
-            .to_string();
-        assert!(
-            error.contains("renderer: remove it; the renderer follows from the pages"),
-            "{error}"
-        );
-        write_file(
-            temp.path(),
-            "lxapp.json",
-            r#"{"appId":"demo","version":"1.0.0","renderer":"gpu"}"#,
-        );
-        write_file(
-            temp.path(),
-            "pages/home/index.tsx",
-            "export function render() { return null; }",
-        );
-        let error = Project::discover(temp.path()).unwrap_err().to_string();
-        assert_eq!(
-            error,
-            "lxapp.json renderer: remove it; the renderer follows from the pages"
-        );
-    }
-
-    #[test]
-    fn rejects_removed_tab_item_selected_with_actionable_message() {
-        let manifest = serde_json::json!({
-            "appId": "demo",
-            "version": "1.0.0",
-            "tabBar": {
-                "items": [
-                    {"page":"home", "selected": true},
-                    {"page":"profile"}
-                ]
-            }
-        });
-
-        let error = validate_lxapp_manifest(&manifest).unwrap_err().to_string();
-        assert!(error.contains("tabBar.items[0].selected: removed"));
+        validate_lxapp_manifest(&serde_json::json!({
+            "$schema": "./schema.json", "appId": "demo", "version": "1.0.0", "framework": "html"
+        }))
+        .unwrap();
     }
 
     #[test]
@@ -1199,26 +924,6 @@ mod tests {
         });
 
         validate_lxapp_manifest(&manifest).unwrap();
-    }
-
-    #[test]
-    fn rejects_removed_tab_item_page_path_with_replacement() {
-        let manifest = serde_json::json!({
-            "appId": "demo",
-            "version": "1.0.0",
-            "tabBar": {
-                "items": [
-                    {"pagePath":"pages/home/index"},
-                    {"pagePath":"pages/profile/index"}
-                ]
-            }
-        });
-
-        let error = validate_lxapp_manifest(&manifest).unwrap_err().to_string();
-        assert!(
-            error.contains("tabBar.items[0].pagePath: removed; use page"),
-            "{error}"
-        );
     }
 
     #[test]

@@ -2,6 +2,9 @@ import { useView } from '@lingxia/webview/react';
 import type page from './index.ts';
 import type { DemoPage } from './index.ts';
 import '../../tailwind.css';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { title: { message: 'title.home' } } satisfies PageConfig;
 
 interface Demo {
   page: DemoPage;
@@ -29,7 +32,7 @@ const GROUPS: { title: string; demos: Demo[] }[] = [
   {
     title: 'Page',
     demos: [
-      { page: 'pullToRefresh', title: 'Pull to Refresh', detail: 'Native pull over a web page' },
+      { page: 'pull-to-refresh', title: 'Pull to Refresh', detail: 'Native pull over a web page' },
     ],
   },
 ];

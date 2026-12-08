@@ -87,6 +87,11 @@ Dev and test tooling is excluded from shipped products at **compile time**, not 
 runtime-gated:
 - `dev-bridge`, `test-runtime` (`session.test.*`, `session.network.*`, `lingxia-automation`,
   `lingxia-network-dev`), `devtool`, and `desktop-local` are omitted from product builds.
+- `lingxia-control-runtime` has no default features. `local-control` links the `app.*` window
+  methods, `browser.*`, `desktop.*` and host namespaces only; the lxapp, page, navigation and
+  simulated-device methods, with `lingxia/devtool` and `lxapp/automation`, come with its `devtool`
+  feature, which `dev-bridge` and `test-runtime` turn on. A product's `app.keyboard` therefore
+  takes the platform input path for a GPU page and the feedback overlay.
 - `computer-use` is kept separate from `local-control` so products without desktop automation do
   not link Accessibility or Screen Recording code.
 - `lingxia`'s `computer-use` feature atomically enables both the CLI subcommand table and the

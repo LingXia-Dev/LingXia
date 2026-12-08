@@ -3,6 +3,9 @@ import { useView } from '@lingxia/webview/react';
 import '../../tailwind.css';
 import './feedback.css';
 import type page from './index.ts';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { title: 'Feedback' } satisfies PageConfig;
 
 type FeedbackCategory = 'Product' | 'Bug' | 'Idea';
 

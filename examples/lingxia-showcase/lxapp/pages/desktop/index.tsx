@@ -1,5 +1,4 @@
 import { t, useAction } from '@lingxia/view';
-import '../../theme/index.css';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';

@@ -561,7 +561,7 @@ fn pages(apps: &[App], graph: &mut Graph) -> Vec<Page> {
             let dir = declared_path.parent().map(canonical);
             let stem_name = stem_path.file_name().map(|name| name.to_os_string());
             // The page's entries: every file beside it with its stem
-            // (index.ts Logic, index.tsx View, index.json config).
+            // (index.ts Logic, index.tsx View).
             let entries: Vec<PathBuf> = dir
                 .as_ref()
                 .and_then(|dir| std::fs::read_dir(dir).ok())

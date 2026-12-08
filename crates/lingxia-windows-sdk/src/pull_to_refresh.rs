@@ -44,7 +44,7 @@ pub(crate) fn page_pull(webtag: &str, pull: PagePull) {
 /// Where the bar is full: the pages' own trigger, in points.
 const TRIGGER: f64 = 80.0;
 
-/// `None` for a page that did not declare `enablePullDownRefresh`.
+/// `None` for a page that did not set `pullToRefresh` in its config.
 pub(crate) fn indicator(webtag: &str) -> Option<PullRefreshIndicator> {
     let tag = WebTag::from(webtag);
     let enabled = lxapp::find_page_by_webtag(&tag.extract_appid(), webtag)
@@ -76,7 +76,7 @@ pub(crate) fn request_refresh(webtag: &str) {
     let _ = set_page_refreshing(webtag, true);
 }
 
-/// F5 or Ctrl+R on a page that declared `enablePullDownRefresh` refreshes the
+/// F5 or Ctrl+R on a page that sets `pullToRefresh` in its config refreshes the
 /// page instead of reloading the WebView. Returns whether the key was taken;
 /// other pages and keys are left to WebView2.
 pub(crate) fn handle_refresh_key(webtag: &WebTag, virtual_key: u32) -> bool {

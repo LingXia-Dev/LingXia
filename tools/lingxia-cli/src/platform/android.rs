@@ -209,18 +209,6 @@ gradle.settingsEvaluated {{ settings ->
             .unwrap_or_default())
     }
 
-    /// Whether the host native crate forwards `android-gpu` to `lingxia`.
-    fn declares_android_gpu(manifest: &Path) -> Result<bool> {
-        let content = fs::read_to_string(manifest)
-            .with_context(|| format!("Failed to read {}", manifest.display()))?;
-        let value = toml::from_str::<toml::Value>(&content)
-            .with_context(|| format!("Failed to parse {}", manifest.display()))?;
-        Ok(value
-            .get("features")
-            .and_then(toml::Value::as_table)
-            .is_some_and(|features| features.contains_key("android-gpu")))
-    }
-
     /// Build Rust for a specific target
     fn build_rust_target(
         &self,
@@ -258,14 +246,6 @@ gradle.settingsEvaluated {{ settings ->
                 .and_then(|android| android.gpu.as_ref())
                 .is_none_or(|gpu| gpu.built_for(abi))
         });
-        if gpu && !Self::declares_android_gpu(&rust_manifest)? {
-            return Err(anyhow!(
-                "{} has no `android-gpu` feature, so this build would carry no GPU renderer. \
-                 Add `android-gpu = [\"lingxia/android-gpu\"]` under [features], or set \
-                 `android.gpu: false` in lingxia.yaml for a CPU-only build.",
-                rust_manifest.display()
-            ));
-        }
         println!(
             "  • {target}: {}",
             if gpu { "GPU renderer" } else { "CPU only" }
@@ -357,9 +337,6 @@ gradle.settingsEvaluated {{ settings ->
             None,
             config.profile,
             |cmd| {
-                if !config.native_default_features {
-                    cmd.arg("--no-default-features");
-                }
                 let mut features = config.native_features.clone();
                 if gpu {
                     features.push("android-gpu".to_string());
@@ -373,6 +350,7 @@ gradle.settingsEvaluated {{ settings ->
                         }
                     }
                 }
+                let features = crate::native_features::cargo_features(&features, "android");
                 if !features.is_empty() {
                     cmd.arg("--features").arg(features.join(","));
                 }
@@ -422,6 +400,7 @@ gradle.settingsEvaluated {{ settings ->
                         "-C link-arg=-Wl,--hash-style=both -C target-feature=+neon",
                     );
                 }
+                crate::commands::rust::fixed_soname(cmd);
             },
         )?;
 
@@ -431,10 +410,11 @@ gradle.settingsEvaluated {{ settings ->
         } else {
             "debug"
         };
+        let (_, lib_name) = crate::commands::rust::crate_and_lib_name(&rust_manifest)?;
         let so_path = target_dir
             .join(target)
             .join(profile_dir)
-            .join("liblingxia.so");
+            .join(format!("lib{lib_name}.so"));
 
         if so_path.exists() {
             let abi = match target {
@@ -1037,24 +1017,6 @@ fn collect_asset_files(root: &Path, dir: &Path, out: &mut Vec<String>) -> Result
     Ok(())
 }
 
-/// Convert an lxapp page path to its adjacent JSON config path using the same
-/// rule as the runtime.
-fn page_config_path(page_path: &str) -> PathBuf {
-    if page_path.is_empty() || page_path == "/" {
-        return PathBuf::from("pages/index/index.json");
-    }
-    let mut trimmed = page_path.trim_start_matches('/').to_string();
-    if trimmed.is_empty() {
-        return PathBuf::from("pages/index/index.json");
-    }
-    if let Some(dot) = trimmed.rfind('.')
-        && trimmed.rfind('/').is_none_or(|slash| dot > slash)
-    {
-        trimmed.truncate(dot);
-    }
-    PathBuf::from(format!("{trimmed}.json"))
-}
-
 /// The `android:screenOrientation` the launcher activity should declare,
 /// resolved from the home lxapp's entry-page config at build time.
 ///
@@ -1068,7 +1030,7 @@ fn page_config_path(page_path: &str) -> PathBuf {
 /// landscape beat.
 ///
 /// Every failure path lands on "portrait" because that is the runtime's own
-/// page default; a host whose entry page declares `orientation.mode: auto`
+/// page default; a host whose entry page's config sets `orientation: 'auto'`
 /// or `landscape` gets the matching manifest value instead.
 fn launch_orientation(
     project_root: &Path,
@@ -1081,24 +1043,24 @@ fn launch_orientation(
     let Some(lxapp_dir) = crate::host_assets::resolve_home_bundle_dir(project_root, config)? else {
         return Ok(DEFAULT);
     };
+    // pages[0] is the entry page; its View's config is what the runtime will apply.
     let entry_page_config = crate::lxapp::read_manifest(&lxapp_dir, "lxapp.json")
         .ok()
         .and_then(|manifest| {
-            // pages[0] is the lxapp's entry page. Match the runtime's
-            // path-to-config rule exactly: strip a final extension, then add
-            // `.json` to the whole page path.
-            let page_path = manifest.get("pages")?.get(0)?.get("path")?.as_str()?;
-            let config_text =
-                fs::read_to_string(lxapp_dir.join(page_config_path(page_path))).ok()?;
-            serde_json::from_str::<serde_json::Value>(&config_text).ok()
+            let page_path = manifest
+                .get("pages")?
+                .get(0)?
+                .get("path")?
+                .as_str()?
+                .to_owned();
+            crate::lxapp::page_config::read(&lxapp_dir, &page_path)
+                .ok()
+                .flatten()
         });
     Ok(
         match entry_page_config
             .as_ref()
-            .and_then(|page| page.get("pageOrientation")?.as_str())
-            .map(str::trim)
-            .map(str::to_ascii_lowercase)
-            .as_deref()
+            .and_then(|page| page.orientation())
         {
             Some("landscape") => "sensorLandscape",
             Some("auto") => "unspecified",
@@ -2073,12 +2035,12 @@ mod tests {
         use super::super::launch_orientation;
         use crate::config::LingXiaConfig;
 
-        /// A host project whose bundled home lxapp's entry page carries the
-        /// given config JSON (or no config file at all, for `None`).
+        /// A host project whose bundled home lxapp's entry page View is
+        /// `view` (or absent, for `None`).
         fn project_at(
             page_path: &str,
-            config_path: &str,
-            page_config: Option<&str>,
+            view_path: &str,
+            view: Option<&str>,
         ) -> (tempfile::TempDir, LingXiaConfig) {
             let dir = tempfile::tempdir().unwrap();
             let lxapp = dir.path().join("home");
@@ -2092,8 +2054,8 @@ mod tests {
                 .to_string(),
             )
             .unwrap();
-            if let Some(config) = page_config {
-                std::fs::write(lxapp.join(config_path), config).unwrap();
+            if let Some(view) = view {
+                std::fs::write(lxapp.join(view_path), view).unwrap();
             }
 
             let yaml = r#"
@@ -2116,15 +2078,22 @@ resources:
             (dir, config)
         }
 
-        fn project(page_config: Option<&str>) -> (tempfile::TempDir, LingXiaConfig) {
-            project_at("pages/home/index.tsx", "pages/home/index.json", page_config)
+        fn project(config: Option<&str>) -> (tempfile::TempDir, LingXiaConfig) {
+            let view = config.map(|config| {
+                format!("export const config = {config};\nexport function render() {{}}\n")
+            });
+            project_at(
+                "pages/home/index.tsx",
+                "pages/home/index.tsx",
+                view.as_deref(),
+            )
         }
 
         /// Portrait is the runtime's own page default, so it is also what an
         /// entry page with no orientation config launches in.
         #[test]
         fn defaults_to_portrait() {
-            let (dir, config) = project(Some(r#"{"navigationStyle":"custom"}"#));
+            let (dir, config) = project(Some("{ navigationBar: 'none' }"));
             assert_eq!(
                 launch_orientation(dir.path(), Some(&config)).unwrap(),
                 "portrait"
@@ -2141,28 +2110,26 @@ resources:
         /// window can only be steered through the manifest.
         #[test]
         fn respects_the_entry_page_config() {
-            let (dir, config) = project(Some(r#"{"pageOrientation":"landscape"}"#));
+            let (dir, config) = project(Some("{ orientation: 'landscape' }"));
             assert_eq!(
                 launch_orientation(dir.path(), Some(&config)).unwrap(),
                 "sensorLandscape"
             );
-            let (dir, config) = project(Some(r#"{"pageOrientation":"auto"}"#));
+            let (dir, config) = project(Some("{ orientation: 'auto' }"));
             assert_eq!(
                 launch_orientation(dir.path(), Some(&config)).unwrap(),
                 "unspecified"
             );
         }
 
-        /// Runtime page lookup does not require the conventional `index`
-        /// basename. The manifest path itself names the adjacent JSON file,
-        /// with or without a view-source extension.
+        /// The manifest path names the View, with or without its extension.
         #[test]
-        fn follows_the_runtime_page_config_path_rule() {
+        fn reads_the_view_the_manifest_path_names() {
             for page_path in ["pages/home/main", "pages/home/main.tsx"] {
                 let (dir, config) = project_at(
                     page_path,
-                    "pages/home/main.json",
-                    Some(r#"{"pageOrientation":"landscape"}"#),
+                    "pages/home/main.tsx",
+                    Some("export const config = { orientation: 'landscape' };\n"),
                 );
                 assert_eq!(
                     launch_orientation(dir.path(), Some(&config)).unwrap(),
@@ -2175,7 +2142,7 @@ resources:
         /// build: the launch orientation is polish, not correctness.
         #[test]
         fn malformed_config_falls_back_to_portrait() {
-            let (dir, config) = project(Some("not json"));
+            let (dir, config) = project(Some("{ orientation: sideways }"));
             assert_eq!(
                 launch_orientation(dir.path(), Some(&config)).unwrap(),
                 "portrait"

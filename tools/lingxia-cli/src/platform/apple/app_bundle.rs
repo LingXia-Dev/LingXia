@@ -756,7 +756,7 @@ mod tests {
         let build =
             |listing: String| fs::write(plan_dir.join(SOURCE_LISTING_STAMP), listing).unwrap();
 
-        // A plan without a stamp predates the check: re-plan once.
+        // A plan without a stamp is re-planned once.
         fs::write(&plan, "{}").unwrap();
         build(drop_stale_build_plan(&scratch, &plan_dir, &root).unwrap());
         assert!(!plan.exists());

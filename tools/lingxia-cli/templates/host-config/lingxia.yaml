@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=.lingxia/lingxia.schema.json
 # Source of truth for the host app. Edit this file, not generated app.json / ui.json.
 
 app:
@@ -42,6 +43,9 @@ features:
   appService: {{APP_SERVICE}}
   # `lingxia dev` may enable this without editing the file.
   devtools: false
+  # true → release builds compile the View's per-frame crates for speed: smoother GPU
+  # pages for about 1.6 MB more library.
+  fastView: false
 
 # Predeclared integrations. Ordinary SDK APIs (camera, …) are not listed here.
 capabilities:

@@ -102,6 +102,10 @@ struct Ring {
 static ARMED: AtomicBool = AtomicBool::new(false);
 static TOKENS: AtomicU64 = AtomicU64::new(1);
 static RING: Mutex<Option<Ring>> = Mutex::new(None);
+/// Page names whose first state the run holds back; checked on every bridge ready, so the
+/// empty case is one atomic load.
+static HOLDING: AtomicBool = AtomicBool::new(false);
+static HELD: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 fn ring() -> std::sync::MutexGuard<'static, Option<Ring>> {
     RING.lock().unwrap_or_else(|e| e.into_inner())
@@ -117,6 +121,7 @@ pub fn arm() -> u64 {
         next_seq: 1,
         events: VecDeque::new(),
     });
+    hold_first_state(Vec::new());
     ARMED.store(true, Ordering::Release);
     token
 }
@@ -127,7 +132,31 @@ pub fn disarm(token: u64) {
     if ring.as_ref().is_some_and(|ring| ring.token == token) {
         *ring = None;
         ARMED.store(false, Ordering::Release);
+        hold_first_state(Vec::new());
     }
+}
+
+/// Pages opened from now on, named here, never get their first state from Logic, so they show
+/// the slow-load panel; an empty list ends it, as does the run's end.
+pub fn hold_first_state(pages: Vec<String>) {
+    let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
+    HOLDING.store(!pages.is_empty(), Ordering::Release);
+    *held = pages;
+}
+
+/// Whether the run holds any page's first state.
+pub fn holding_first_states() -> bool {
+    HOLDING.load(Ordering::Acquire)
+}
+
+/// Whether the run holds the first state of the page named `page`.
+pub fn holds_first_state(page: &str) -> bool {
+    holding_first_states()
+        && HELD
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .any(|held| held == page)
 }
 
 /// A run is recording.
@@ -281,10 +310,17 @@ mod tests {
         assert_eq!(events[0].app_id.as_deref(), Some("app"));
 
         let later = arm();
+        hold_first_state(vec!["stall".to_owned()]);
+        assert!(holds_first_state("stall") && !holds_first_state("home"));
         disarm(token);
         assert!(armed(), "a stale disarm leaves the newer run recording");
+        assert!(holds_first_state("stall"), "and its holds");
         disarm(later);
         assert!(!armed());
+        assert!(
+            !holds_first_state("stall"),
+            "the run's end releases its holds"
+        );
         assert!(read(0).is_none());
     }
 }

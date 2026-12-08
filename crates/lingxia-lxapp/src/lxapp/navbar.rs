@@ -3,12 +3,14 @@ use super::page_chrome::{PageChromeColor, PatchField, ValuePatchField, Visibilit
 use lingxia_theme::{Rgba, Role, ThemeLooks};
 use serde::{Deserialize, Serialize};
 
+/// A page's `config.navigationBar`: the host's bar, or none, for a page that draws its own.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "lowercase")]
-pub enum NavigationStyle {
+pub enum NavigationBarMode {
     #[default]
-    Default,
-    Custom,
+    Native,
+    #[serde(rename = "none")]
+    Hidden,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
@@ -112,7 +114,7 @@ impl ResolvedCapsuleStyle {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct NavigationBarState {
-    pub navigation_style: NavigationStyle,
+    pub mode: NavigationBarMode,
     pub manifest: NavigationBarConfig,
     pub runtime_title: Option<String>,
     pub home_button: VisibilityPreference,
@@ -129,25 +131,26 @@ pub struct NavigationBarState {
 
 impl Default for NavigationBarState {
     fn default() -> Self {
-        Self::from_config(NavigationStyle::Default, &NavigationBarConfig::default())
+        Self::from_config(NavigationBarMode::Native, &NavigationBarConfig::default())
     }
 }
 
 impl NavigationBarState {
-    pub fn from_config(style: NavigationStyle, config: &NavigationBarConfig) -> Self {
+    pub fn from_config(mode: NavigationBarMode, config: &NavigationBarConfig) -> Self {
         Self {
-            navigation_style: style,
+            mode,
             manifest: config.clone(),
             runtime_title: None,
             home_button: VisibilityPreference::Auto,
-            show_navbar: matches!(style, NavigationStyle::Default),
+            show_navbar: mode == NavigationBarMode::Native,
             show_back_button: false,
             navigation_home_button: false,
         }
     }
 
-    pub fn is_custom_navigation(&self) -> bool {
-        matches!(self.navigation_style, NavigationStyle::Custom)
+    /// The page's config says `navigationBar: 'none'`: it draws its own.
+    pub fn native_bar_hidden(&self) -> bool {
+        self.mode == NavigationBarMode::Hidden
     }
 
     /// The runtime title if set, else the declared one for the effective

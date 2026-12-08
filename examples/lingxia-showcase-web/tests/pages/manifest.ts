@@ -6,7 +6,7 @@ export const PAGE_EXPECTATIONS = [
   { page: 'about', title: 'About', text: 'LingXia Showcase (WebView)' },
   { page: 'video', title: 'Video', text: 'HTML Video' },
   { page: 'canvas', title: 'Canvas', text: 'A draw function shared with a GPU page' },
-  { page: 'pullToRefresh', title: 'Pull Down Refresh', text: 'Refresh Status' },
+  { page: 'pull-to-refresh', title: 'Pull Down Refresh', text: 'Refresh Status' },
   { page: 'channel', title: 'Channel', text: 'Recent Ticks' },
   { page: 'bridge-repro', title: 'Bridge Repro', text: 'Restart the lxapp to repeat.' },
   { page: 'spec-embedded', title: 'Embedded Document', text: 'Host page of the embedded-document specs.' },

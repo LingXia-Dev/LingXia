@@ -12,6 +12,9 @@ import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import { formatTimestamp } from '@liulidesign/core/Timestamp';
 import { formatBytes, hostOf } from '../../shared/format';
 import type { View } from './$types';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { title: { message: 'downloads.title' } } satisfies PageConfig;
 
 type Data = View['data'];
 type Download = Data['downloads'][number];

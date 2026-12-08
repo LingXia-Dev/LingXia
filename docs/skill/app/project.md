@@ -14,9 +14,12 @@ for the main UI and host control. `--main terminal|browser` defaults to native c
 The scaffold is the layout. `lingxia.yaml` is the source of truth: `lingxia build`
 generates `app.json` and `ui.json` from it, so never edit those. The root `Cargo.toml` owns the
 workspace (`native/` and `windows/` are members; Windows dependencies use `workspace = true`).
+`native/Cargo.toml` declares only the app's own features: `lingxia build` writes the
+`features` lists of `lingxia` and `lingxia-control-runtime` from `lingxia.yaml`, and passes
+development and per-platform ones at build time. Never `#[cfg]` on LingXia's features.
 
-Network hosts and privileges are [host grants](../native/permissions.md), not
-yaml settings.
+Network hosts and privileges are [host grants](../native/permissions.md); the one yaml
+form is a bundled guest's `resources.bundles[].permissions.network` host list.
 
 ## Startup entry
 
@@ -25,6 +28,8 @@ yaml settings.
 and opens the launch surface. On Harmony, add `onBackPress(): boolean { return handleSystemBack(); }` to your entry page so the system Back pops lxapp pages; without it Back sends the app to the background.
 
 ## Sections
+
+The scaffold's first line points editors at `.lingxia/lingxia.schema.json` for completion and typo checks; `lingxia build`, `dev` and `gen types` write it from the installed CLI.
 
 | Section | Required | Purpose |
 |---|---:|---|
@@ -164,6 +169,9 @@ stay with the build env. Read the build env with `lx.host.env` (JS) or
   rejects it. JS-Logic lxapps need it `true`.
 - `devtools` (default `false`) — devtools hooks; `lingxia dev` enables it
   transiently. A `lingxia build --release` refuses it.
+- `fastView` (default `false`) — release builds compile the GPU View's per-frame
+  crates for speed: smoother pages for about 1.6 MB more library. Don't hand-write
+  `[profile.release.package.*]` lists.
 
 Browser, terminal, and proxy runtime features come from `capabilities`.
 

@@ -1,6 +1,11 @@
-import '../../../theme/index.css';
 import type { Color, FontSize } from '@lingxia/view';
 import type { View } from './$types';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = {
+  title: { message: 'title.specStyle' },
+  orientation: 'auto',
+} satisfies PageConfig;
 
 export function render({ data }: View) {
   return (

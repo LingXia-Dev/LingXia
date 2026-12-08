@@ -8,6 +8,14 @@ use std::sync::Arc;
 /// Patch `page`'s navigation bar; unset fields stay as they are.
 pub(super) async fn update(app: Arc<LxApp>, page: PageInstance, patch: JSObject) -> JSResult<()> {
     let patch = parse_patch::<NavigationBarPatch>(&patch, "navigationBar")?;
+    if page
+        .get_navbar_state()
+        .is_some_and(|state| state.native_bar_hidden())
+    {
+        return Err(js_invalid_parameter_error(
+            "navigationBar.update: this page's config sets navigationBar: 'none', so it has no bar to update",
+        ));
+    }
     patch
         .check_writer(page.renderer())
         .map_err(js_invalid_parameter_error)?;

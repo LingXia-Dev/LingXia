@@ -1,5 +1,8 @@
 import React from 'react';
 import '../../tailwind.css';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { title: { message: 'title.specEmbedded' } } satisfies PageConfig;
 
 export default function SpecEmbeddedPage() {
   return (

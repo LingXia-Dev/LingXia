@@ -41,7 +41,6 @@ pub(super) fn execute_windows(ctx: DevContext) -> Result<()> {
                 "windows",
                 &ctx.extra_native_features,
             ),
-            native_default_features: ctx.config.native_default_features_enabled(),
             resolved_env: ctx.resolved_env.clone(),
             skip_native_build: false,
             native_only: false,

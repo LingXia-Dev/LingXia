@@ -8,6 +8,7 @@ mod logic;
 mod native_client;
 mod options;
 mod package;
+pub(crate) mod page_config;
 mod page_types;
 mod project;
 mod regex_lowering;
@@ -32,7 +33,8 @@ pub(crate) use view::load_local_plugin_overrides;
 pub(crate) use view::stamp_output_html;
 pub(crate) use webview_use::webview_use;
 
-/// What `.lingxia/` holds for editors and `tsc` before any build: page types and native clients.
+/// What `.lingxia/` holds for editors and `tsc` before any build: theme tokens, page types and
+/// native clients.
 pub(crate) fn generate_types(project: &Project) -> Result<()> {
     generate_page_types(project)?;
     native_client::generate(project)
@@ -40,6 +42,7 @@ pub(crate) fn generate_types(project: &Project) -> Result<()> {
 
 /// [`generate_types`] without the native clients.
 pub(crate) fn generate_page_types(project: &Project) -> Result<()> {
+    crate::theme::tokens::write(&project.root)?;
     page_types::generate(project)
 }
 

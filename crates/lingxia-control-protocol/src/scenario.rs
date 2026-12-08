@@ -336,16 +336,10 @@ pub fn parse_file(value: &Value) -> Result<ScenarioFile, String> {
         if FILE_KEYS.contains(&key.as_str()) {
             continue;
         }
-        return Err(match key.as_str() {
-            "routes" | "http" | "worker" => format!(
-                "'{key}' is the old scenario format; list every answer under \"rules\", \
-                 e.g. {{ \"http\": \"GET **/path\", \"json\": {{…}} }}"
-            ),
-            _ => format!(
-                "unknown scenario field '{key}' (allowed: {})",
-                FILE_KEYS.join(", ")
-            ),
-        });
+        return Err(format!(
+            "unknown scenario field '{key}' (allowed: {})",
+            FILE_KEYS.join(", ")
+        ));
     }
     let name = optional_text(fields, "name", "scenario name")?;
     let description = optional_text(fields, "description", "scenario description")?;
@@ -1161,21 +1155,9 @@ mod tests {
     }
 
     #[test]
-    fn unknown_fields_and_old_forms_are_errors() {
+    fn unknown_fields_are_errors() {
         for (value, expected) in [
             (json!([]), "JSON object"),
-            (
-                json!({ "routes": [] }),
-                "'routes' is the old scenario format",
-            ),
-            (
-                json!({ "http": { "routes": [] } }),
-                "'http' is the old scenario format",
-            ),
-            (
-                json!({ "worker": {} }),
-                "'worker' is the old scenario format",
-            ),
             (json!({ "rule": [] }), "unknown scenario field 'rule'"),
             (json!({ "name": 1, "rules": [] }), "name must be a string"),
             (json!({ "rules": [] }), "non-empty rules array"),

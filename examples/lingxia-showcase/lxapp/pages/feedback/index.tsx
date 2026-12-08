@@ -4,7 +4,6 @@ import { Button } from '@liulidesign/core/Button';
 import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import { TextArea } from '@liulidesign/core/TextArea';
 import { TextInput } from '@liulidesign/core/TextInput';
-import '../../theme/index.css';
 import type { View } from './$types';
 
 export function render({ actions }: View) {

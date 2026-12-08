@@ -434,7 +434,6 @@ pub fn build_rust_staticlib(
     release: bool,
     deployment_target: Option<&str>,
     features: &[String],
-    default_features: bool,
 ) -> Result<PathBuf> {
     println!("{}", "Compiling native static library...".cyan());
 
@@ -455,9 +454,12 @@ pub fn build_rust_staticlib(
         target,
         profile,
         |cmd| {
-            if !default_features {
-                cmd.arg("--no-default-features");
-            }
+            let platform = if target.contains("ios") {
+                "ios"
+            } else {
+                "macos"
+            };
+            let features = crate::native_features::cargo_features(features, platform);
             if !features.is_empty() {
                 cmd.arg("--features").arg(features.join(","));
             }
@@ -478,12 +480,20 @@ pub fn build_rust_staticlib(
     let profile_dir = if release { "release" } else { "debug" };
 
     let target_dir = cargo_target_dir.join(target).join(profile_dir);
-    let dest_path = target_dir.join("liblingxia.a");
-    if !dest_path.exists() {
-        return Err(anyhow!(
-            "Static library not found: {}. Expected fixed library name 'liblingxia.a'",
-            dest_path.display()
-        ));
+    let (_, lib_name) = crate::commands::rust::crate_and_lib_name(&rust_manifest)?;
+    let built = target_dir.join(format!("lib{lib_name}.a"));
+    if !built.exists() {
+        return Err(anyhow!("Static library not found: {}", built.display()));
+    }
+    let dest_path = target_dir.join(format!("lib{}.a", crate::commands::rust::SDK_LIB));
+    if built != dest_path {
+        std::fs::copy(&built, &dest_path).with_context(|| {
+            format!(
+                "Failed to copy {} to {}",
+                built.display(),
+                dest_path.display()
+            )
+        })?;
     }
 
     println!("  {} Native library → {}", "✓".green(), dest_path.display());

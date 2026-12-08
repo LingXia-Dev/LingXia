@@ -1,4 +1,4 @@
-//! `lingxia theme`: start, check, preview and turn into tokens an lxapp's theme.
+//! `lingxia theme`: start, check and preview an lxapp's theme.
 
 mod preview;
 pub mod tokens;
@@ -39,8 +39,6 @@ pub enum ThemeCommand {
     },
     /// Run the current lxapp in the Runner under its theme, one key per look: light, dark and both high-contrast looks
     Preview,
-    /// Write a theme's scales as Tailwind tokens, for Web pages and editor completion
-    Tokens(tokens::TokensConfig),
 }
 
 pub fn run(command: ThemeCommand) -> Result<()> {
@@ -73,7 +71,6 @@ pub fn run(command: ThemeCommand) -> Result<()> {
             Ok(())
         }
         ThemeCommand::Preview => preview::run(),
-        ThemeCommand::Tokens(config) => tokens::run(config),
     }
 }
 
@@ -99,7 +96,8 @@ pub fn load_from(path: &Path, base: &Pack) -> Result<Pack> {
     checked(lingxia_theme::complete_from(pack, base))
 }
 
-/// A theme file as written, without its `$schema`, and the id it `extends`.
+/// A theme file as written, without the keys that are not the pack (`$schema`, `names`), and
+/// the id it `extends`.
 fn read_value(path: &Path) -> Result<(Value, Option<String>)> {
     let text = fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
     let mut value: Value =
@@ -108,12 +106,28 @@ fn read_value(path: &Path) -> Result<(Value, Option<String>)> {
         .as_object_mut()
         .with_context(|| format!("{} is not a JSON object", path.display()))?;
     object.remove("$schema");
+    object.remove("names");
     let extends = match object.remove("extends") {
         None => None,
         Some(Value::String(id)) => Some(id),
         Some(_) => bail!("{}: `extends` is a theme id", path.display()),
     };
     Ok((value, extends))
+}
+
+/// What a theme file's `names` says: where the design system's names map for its tokens is.
+pub fn names_spec(path: &Path) -> Result<Option<String>> {
+    let text = fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
+    let value: Value =
+        serde_json::from_str(&text).with_context(|| format!("{} is not JSON", path.display()))?;
+    match value.get("names") {
+        None => Ok(None),
+        Some(Value::String(spec)) if !spec.is_empty() => Ok(Some(spec.clone())),
+        Some(_) => bail!(
+            "{}: `names` is a names map file (`./names.json`) or a package",
+            path.display()
+        ),
+    }
 }
 
 /// What a theme and everything it extends wrote, the theme's own values winning.
@@ -305,8 +319,17 @@ fn checked(pack: Pack) -> Result<Pack> {
         let list: Vec<String> = problems.iter().map(|p| format!("  {p}")).collect();
         bail!("theme {} fails its checks:\n{}", pack.name, list.join("\n"));
     }
+    // One build loads the theme for its tokens and again for its pages; advise once.
+    static ADVISED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+    let mut advised = ADVISED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     for advice in lingxia_theme::advise(&pack) {
-        eprintln!("warning: theme {}: {advice}", pack.name);
+        let line = format!("warning: theme {}: {advice}", pack.name);
+        if !advised.contains(&line) {
+            eprintln!("{line}");
+            advised.push(line);
+        }
     }
     Ok(pack)
 }
@@ -379,6 +402,7 @@ fn new(id: &str, seed: Option<&str>, extends: Option<&str>, out: &Path) -> Resul
     if let Some(object) = written.as_object_mut() {
         object.remove("$schema");
         object.remove("extends");
+        object.remove("names");
     }
     checked(lingxia_theme::complete_from(
         serde_json::from_value(written).context("the new theme parses")?,

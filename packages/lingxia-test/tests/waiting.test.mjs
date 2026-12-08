@@ -691,8 +691,8 @@ test("hover on a host without a mouse refuses with E_UNSUPPORTED and names the p
   assert.deepEqual(world.pointerMoves, []);
 });
 
-test("pin holds a pointer state through the host, and a host without it refuses with E_UNSUPPORTED", async () => {
-  const world = createWorld({ pinState: true });
+test("pin holds a pointer state through the host", async () => {
+  const world = createWorld();
   world.add({ testId: "help", renderer: "gpu" });
   installFakeHost(world);
   const messages = [];
@@ -710,17 +710,6 @@ test("pin holds a pointer state through the host, and a host without it refuses 
     [{ css: '[data-testid="help"]', index: 0, hover: true }, { css: '[data-testid="help"]', index: 0, hover: false }]);
   assert.deepEqual(messages, Array(3).fill("pin() takes { hover: boolean }"));
 
-  reset();
-  const older = createWorld();
-  older.add({ testId: "help", renderer: "gpu" });
-  installFakeHost(older);
-  let error;
-  lxTest("pin", { forensics: false }, async (t) => {
-    try { await t.app.view.testId("help").pin({ hover: true }); } catch (caught) { error = caught; }
-  });
-  await run();
-  assert.equal(error?.code, "E_UNSUPPORTED");
-  assert.match(error.message, /pin\(\) needs a host that holds a pointer state/);
 });
 
 test("t.app.view takes no options on testId or css, only allowNotReady on screenshot, and no page on eval or scroll", async () => {
@@ -1174,26 +1163,6 @@ test("Locator.getByRole finds a role inside every match of its scope", async () 
   const protocol = await globalThis.__LINGXIA_TEST__.run();
   assert.equal(protocol.failed, 0, protocol.failed ? failedMessage(attachments) : "");
 });
-
-test("an app whose View predates scoped queries says so instead of a raw selector refusal", async () => {
-  const world = createWorld({ scopedQueries: false });
-  world.add({ tag: "div", testId: "bar" });
-  const { attachments } = installFakeHost(world);
-
-  lxTest("old host", async (t) => {
-    await expect(t.app.view.testId("bar")).toHaveCount(1);
-    const error = await t.app.view.testId("bar").getByRole("button").count().then(() => undefined, (e) => e);
-    assert.equal(error?.code, "E_SELECTOR_UNSUPPORTED");
-    assert.match(error.message, /this app's View predates scoped queries; rebuild the host/);
-    // A css selector the host rejects outside getByRole keeps the driver's own words.
-    const raw = await t.app.view.css('[data-testid="bar"] button').count().then(() => undefined, (e) => e);
-    assert.match(raw?.message ?? "", /^E_SELECTOR_UNSUPPORTED: /);
-  });
-
-  const protocol = await globalThis.__LINGXIA_TEST__.run();
-  assert.equal(protocol.failed, 0, protocol.failed ? failedMessage(attachments) : "");
-});
-
 
 test("view.settled waits for a page that stops presenting and names an endless animation", async () => {
   let frames = 0;

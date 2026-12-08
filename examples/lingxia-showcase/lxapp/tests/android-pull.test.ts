@@ -11,10 +11,10 @@ test('pull down from the screen to refresh, then refresh again', {
   covers: ['page.refresh', 'PageSetup.onRefresh'],
   requires: { args: ['androidDevice'] },
   reason: 'requires the Android OS input fixture',
-  start: { page: 'pullToRefresh' },
+  start: { page: 'pull-to-refresh' },
 }, async (t) => {
   const { app } = bindFixture(t, 'ANDROID-PULL-GESTURE-001');
-  const page = await app.page<PageDefinition<{ refreshCount: number; isRefreshing: boolean }>>({ name: 'pullToRefresh' });
+  const page = await app.page<PageDefinition<{ refreshCount: number; isRefreshing: boolean }>>({ name: 'pull-to-refresh' });
   const view = page.view;
   const device = androidDevice(t);
   const { width, height } = await device.size();

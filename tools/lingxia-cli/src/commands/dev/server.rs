@@ -227,9 +227,9 @@ pub(crate) struct DevServerState {
     /// its `Hello` and HTTP requests must carry it as `?token=`.
     auth_token: Option<String>,
     /// A runtime peer failed token auth since the last successful runtime
-    /// connection — almost always a physical-device host binary that predates
-    /// session tokens. Folded into the "runtime is not connected" client error so
-    /// the operator sees the cause on their side of the wire.
+    /// connection: an app built for another session. Folded into the "runtime is
+    /// not connected" client error so the operator sees the cause on their side
+    /// of the wire.
     runtime_rejected: AtomicBool,
     /// True for Runner / macOS / Windows: the launched UI *is* the session.
     end_on_runtime_gone: bool,
@@ -615,6 +615,10 @@ impl DevServerState {
                 return;
             }
         };
+        // GPU pages take the steps from the pack; the tokens serve editors and the next WebView build.
+        if let Err(error) = crate::theme::tokens::write(root) {
+            eprintln!("  ✗ tokens of {app_id}: {error:#}");
+        }
         let output = self.build_dir(app_id).join(crate::theme::THEME_PATH);
         let shipped = serde_json::to_string(&pack)
             .map_err(anyhow::Error::from)
@@ -942,8 +946,8 @@ impl DevServerState {
                 }
             }
             None => eprintln!(
-                "  • This app build predates the View wire check: if its GPU pages fail with \
-                 VIEW_COMPAT, rebuild and reinstall it with `lingxia dev`."
+                "  • This app was built without the GPU View, so GPU pages cannot render; \
+                 rebuild and reinstall it with `lingxia dev`."
             ),
         }
         false
@@ -1448,11 +1452,11 @@ impl DevServerState {
         appid: &str,
         paths: &[String],
     ) -> Result<Vec<RestartOutcome>> {
-        let Some(first) = paths.first() else {
+        if paths.is_empty() {
             return Ok(Vec::new());
-        };
+        }
         let wait = HOT_SWAP_TIMEOUT + HOT_SWAP_PAGE_WAIT * (paths.len() as u32 - 1);
-        let params = serde_json::json!({ "appid": appid, "path": first, "paths": paths });
+        let params = serde_json::json!({ "appid": appid, "paths": paths });
         let method = lingxia_control_protocol::methods::lxapp::HOT_SWAP;
         let response = match self.page_request(method, params, wait)? {
             Ok(response) => response,
@@ -1463,22 +1467,11 @@ impl DevServerState {
             None if result["pages"].as_u64() == Some(0) => RestartOutcome::NotOpen,
             None => RestartOutcome::Restarted,
         };
-        if let Some(results) = response["results"].as_array() {
-            return Ok(results.iter().map(outcome).collect());
+        match response["results"].as_array() {
+            Some(results) => Ok(results.iter().map(outcome).collect()),
+            // A refused request answers one error for the whole edit.
+            None => Ok(vec![outcome(&response)]),
         }
-        // A host without batches swapped `path` alone (or failed it); the rest go one by one.
-        let mut outcomes = vec![outcome(&response)];
-        for path in &paths[1..] {
-            let params = serde_json::json!({ "appid": appid, "path": path });
-            match self.page_request(method, params, HOT_SWAP_TIMEOUT)? {
-                Ok(response) => outcomes.push(outcome(&response)),
-                Err(stop) => {
-                    outcomes.push(stop);
-                    break;
-                }
-            }
-        }
-        Ok(outcomes)
     }
 
     /// Dev sessions: load the HTML of the WebView pages at `paths` (`pages/x/index`) again in
@@ -1496,7 +1489,7 @@ impl DevServerState {
             Ok(response) => response,
             Err(outcome) => return Ok(vec![outcome]),
         };
-        // A host without the method answers with one error: it reloads the whole app instead.
+        // A refused request answers one error for the whole edit.
         if let Some(error) = response["error"].as_str() {
             return Ok(vec![RestartOutcome::Failed(error.to_owned())]);
         }
@@ -2186,8 +2179,8 @@ fn handle_connection(
             state.runtime_rejected.store(true, Ordering::Release);
             return Err(anyhow!(
                 "Rejected the app: its session token does not match this session. It was \
-                 built on another machine or against an older CLI; rebuild it here with \
-                 `lingxia dev` (or reinstall the Runner)"
+                 built for another session; rebuild it here with `lingxia dev` (or \
+                 reinstall the Runner)"
             ));
         }
         return Err(anyhow!(
@@ -2760,16 +2753,16 @@ fn newly_refused(
     fresh
 }
 
-/// Why an `--installed` app cannot serve this tree's GPU lxapps: its View is too old for one,
-/// or it predates the wire report. An installed app is never rebuilt, so the session ends.
+/// Why an `--installed` app cannot serve this tree's GPU lxapps: it has no GPU View, or its View
+/// cannot render one. An installed app is never rebuilt, so the session ends.
 fn installed_refusal(have: Option<ViewWire>, needs: &[(String, ViewWire)]) -> Option<String> {
     const REBUILD: &str = "Run `lingxia dev` without `--installed` (or `--no-launch`) to rebuild \
                            and reinstall it.";
     let Some(have) = have else {
         let gpu = needs.first()?;
         return Some(format!(
-            "The installed app predates the View wire report, so it cannot say whether it renders \
-             {}'s GPU pages. {REBUILD}",
+            "The installed app was built without the GPU View, so it cannot render {}'s GPU \
+             pages. {REBUILD}",
             gpu.0
         ));
     };
@@ -3021,8 +3014,8 @@ fn handle_client_connection(
         }
         let error = if state.runtime_rejected.load(Ordering::Acquire) {
             "devtool runtime is not connected: a runtime peer was rejected for a missing or \
-             wrong session token — the device host likely predates session tokens; rebuild \
-             it from this revision (or reinstall the Runner)"
+             wrong session token; rebuild the app with `lingxia dev` in this session (or \
+             reinstall the Runner)"
                 .to_string()
         } else {
             "devtool runtime is not connected".to_string()
@@ -3454,10 +3447,7 @@ mod tests {
         );
         assert!(older.contains("without `--installed`"), "{older}");
         let unknown = super::installed_refusal(None, &needs).unwrap();
-        assert!(
-            unknown.contains("predates the View wire report"),
-            "{unknown}"
-        );
+        assert!(unknown.contains("built without the GPU View"), "{unknown}");
     }
 
     #[test]
@@ -3907,54 +3897,46 @@ mod tests {
     }
 
     #[test]
-    fn a_hot_swap_sends_the_whole_edit_once_and_falls_back_page_by_page_on_an_older_host() {
-        let answer = |batched: bool| {
-            let state = Arc::new(authenticated_state());
-            let (tx, rx) = mpsc::channel();
-            state.claim_runtime_sender(tx);
-            let runtime = {
-                let state = state.clone();
-                std::thread::spawn(move || {
-                    let mut seen = Vec::new();
-                    while let Ok(DevSessionMessage::Request(request)) =
-                        rx.recv_timeout(std::time::Duration::from_secs(2))
-                    {
-                        let params = request.params.unwrap();
-                        seen.push(params.clone());
-                        let result = if batched {
-                            serde_json::json!({ "pages": 1, "results": [
-                                { "path": "pages/a/index", "pages": 1 },
-                                { "path": "pages/b/index", "error": "rolled back" },
-                                { "path": "pages/c/index", "pages": 0 },
-                            ] })
-                        } else {
-                            serde_json::json!({ "pages": 1 })
-                        };
-                        let reply = state.take_pending_result(&request.id).unwrap();
-                        reply
-                            .send(DevSessionMessage::Response(
-                                lingxia_control_protocol::ControlResponse {
-                                    id: request.id,
-                                    result: Some(result),
-                                    error: None,
-                                },
-                            ))
-                            .unwrap();
-                    }
-                    seen
-                })
-            };
-            let paths = ["pages/a/index", "pages/b/index", "pages/c/index"].map(String::from);
-            let outcomes = state.hot_swap_pages("demo", &paths).unwrap();
-            *state.runtime_sender.lock().unwrap() = None;
-            (outcomes, runtime.join().unwrap())
+    fn a_hot_swap_sends_the_whole_edit_once() {
+        let state = Arc::new(authenticated_state());
+        let (tx, rx) = mpsc::channel();
+        state.claim_runtime_sender(tx);
+        let runtime = {
+            let state = state.clone();
+            std::thread::spawn(move || {
+                let mut seen = Vec::new();
+                while let Ok(DevSessionMessage::Request(request)) =
+                    rx.recv_timeout(std::time::Duration::from_secs(2))
+                {
+                    let params = request.params.unwrap();
+                    seen.push(params.clone());
+                    let result = serde_json::json!({ "pages": 1, "results": [
+                        { "path": "pages/a/index", "pages": 1 },
+                        { "path": "pages/b/index", "error": "rolled back" },
+                        { "path": "pages/c/index", "pages": 0 },
+                    ] });
+                    let reply = state.take_pending_result(&request.id).unwrap();
+                    reply
+                        .send(DevSessionMessage::Response(
+                            lingxia_control_protocol::ControlResponse {
+                                id: request.id,
+                                result: Some(result),
+                                error: None,
+                            },
+                        ))
+                        .unwrap();
+                }
+                seen
+            })
         };
-        let (outcomes, seen) = answer(true);
+        let paths = ["pages/a/index", "pages/b/index", "pages/c/index"].map(String::from);
+        let outcomes = state.hot_swap_pages("demo", &paths).unwrap();
+        *state.runtime_sender.lock().unwrap() = None;
+        let seen = runtime.join().unwrap();
         assert_eq!(seen.len(), 1, "one request carries the edit");
-        assert_eq!(seen[0]["paths"].as_array().unwrap().len(), 3);
         assert_eq!(
-            seen[0]["path"], "pages/a/index",
-            "an older host reads `path`"
+            seen[0],
+            serde_json::json!({ "appid": "demo", "paths": paths })
         );
         assert_eq!(
             outcomes,
@@ -3962,21 +3944,6 @@ mod tests {
                 super::RestartOutcome::Restarted,
                 super::RestartOutcome::Failed("rolled back".into()),
                 super::RestartOutcome::NotOpen,
-            ]
-        );
-        let (outcomes, seen) = answer(false);
-        assert_eq!(
-            seen.iter()
-                .map(|p| p["path"].as_str().unwrap())
-                .collect::<Vec<_>>(),
-            ["pages/a/index", "pages/b/index", "pages/c/index"]
-        );
-        assert_eq!(
-            outcomes,
-            [
-                super::RestartOutcome::Restarted,
-                super::RestartOutcome::Restarted,
-                super::RestartOutcome::Restarted,
             ]
         );
     }
@@ -4194,7 +4161,7 @@ mod tests {
             notice.contains("LINGXIA_RUNNER_INSTANCE=<name>"),
             "{notice}"
         );
-        // An older CLI sends no executable.
+        // A taker whose executable is unknown.
         assert!(
             super::takeover_notice("demo", None)
                 .starts_with("Taken over by session demo; stopping")

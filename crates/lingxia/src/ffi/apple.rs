@@ -33,7 +33,7 @@ mod bridge {
         pub show_back_button: bool,
         pub show_home_button: bool,
         /// Desktop hosts put a refresh button in the bar of a page that
-        /// declared `enablePullDownRefresh`; mobile pulls instead.
+        /// sets `pullToRefresh` in its config; mobile pulls instead.
         pub show_refresh_button: bool,
         pub capsule_background_color: u32,
         pub capsule_foreground_color: u32,

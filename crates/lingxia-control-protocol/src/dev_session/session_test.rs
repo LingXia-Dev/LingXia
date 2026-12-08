@@ -12,13 +12,10 @@ pub struct TestStartArgs {
     #[serde(default)]
     pub args: HashMap<String, String>,
     /// lxdev's run controls (grep, ids, shard, retries, …), kept apart from
-    /// `args` so a user arg can never steer the run. A host that predates the
-    /// field ignores it.
+    /// `args` so a user arg can never steer the run.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub control: HashMap<String, String>,
-    /// Run the target lxapp on an isolated data profile. A host that
-    /// predates the field ignores it, so a client must first confirm
-    /// [`TestCapabilities::profile`] rather than run un-isolated.
+    /// Run the target lxapp on an isolated data profile.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub profile: Option<TestProfileArgs>,
 }
@@ -42,11 +39,10 @@ pub struct TestProfileArgs {
 }
 
 /// `session.test.capabilities`.
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct TestCapabilities {
-    /// Present when the host can run a test on an isolated profile.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub profile: Option<ProfileCapability>,
+    /// Limits of isolated-profile runs.
+    pub profile: ProfileCapability,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -369,7 +365,7 @@ mod profile_wire_tests {
         };
         let value = serde_json::to_value(&args).unwrap();
         assert!(value.get("profile").is_none());
-        // An older client's start still parses.
+        // A minimal start parses.
         let parsed: TestStartArgs =
             serde_json::from_value(serde_json::json!({ "source": "x" })).unwrap();
         assert!(parsed.profile.is_none());
@@ -396,8 +392,12 @@ mod profile_wire_tests {
     }
 
     #[test]
-    fn capabilities_without_profile_mean_no_isolation() {
-        let caps: TestCapabilities = serde_json::from_value(serde_json::json!({})).unwrap();
-        assert!(caps.profile.is_none());
+    fn capabilities_always_carry_the_profile_limits() {
+        assert!(serde_json::from_value::<TestCapabilities>(serde_json::json!({})).is_err());
+        let caps: TestCapabilities = serde_json::from_value(serde_json::json!({
+            "profile": { "max_state_bytes": 8, "chunk_bytes": 4 }
+        }))
+        .unwrap();
+        assert_eq!(caps.profile.chunk_bytes, 4);
     }
 }

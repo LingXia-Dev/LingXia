@@ -127,14 +127,14 @@ test('gallery catalogues: zh translates every source key with the same arguments
   assert.deepEqual(Object.keys(catalogues), ['en', 'zh']);
   assert.deepEqual(Object.keys(catalogues.zh).sort(), Object.keys(catalogues.en).sort());
   for (const [key, message] of Object.entries(catalogues.en)) assert.deepEqual(argumentsOf(catalogues.zh[key]), argumentsOf(message), key);
+  // The title in a page's `config`: its catalogue key, or null for literal text.
+  const titleKey = path => readFileSync(resolve(gallery, path), 'utf8').match(/^export const config = .*\btitle: \{ message: '([^']+)' \}/m)?.[1] ?? null;
   for (const page of pages) {
-    const { title } = JSON.parse(readFileSync(resolve(gallery, `${page.path}.json`), 'utf8')).navigationBar;
-    if (typeof title === 'object') assert.ok(title.message in catalogues.en, `${page.name}: ${title.message}`);
+    const key = titleKey(`${page.path}.tsx`);
+    if (key) assert.ok(key in catalogues.en, `${page.name}: ${key}`);
   }
-  for (const name of [...categoryPages, 'colour', 'sign-in', 'list-and-detail']) {
-    const { title } = JSON.parse(readFileSync(resolve(gallery, `pages/${name}/index.json`), 'utf8')).navigationBar;
-    assert.equal(typeof title, 'object', `${name}'s title follows the language`);
-  }
+  for (const name of [...categoryPages, 'colour', 'sign-in', 'list-and-detail'])
+    assert.ok(titleKey(`pages/${name}/index.tsx`), `${name}'s title follows the language`);
 });
 
 test('gallery in Chinese: home, a category page and the workspace read from the zh catalogue', async () => {

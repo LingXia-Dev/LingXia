@@ -10,58 +10,24 @@ description = "Native library for LingXia example App (builds to .so/.a)"
 [workspace]
 
 [lib]
-name = "lingxia"
+# The SDKs load `liblingxia`; `lingxia build` copies this library to that name.
+name = "app_native"
 # One lib, three crate-types so the same crate can be a Windows rlib dep and
 # still produce Android/Harmony .so / Apple .a. `lingxia build` rustc's only
 # the type the current platform links; `cargo build` of this crate as root
 # would rustc it once per crate-type.
 crate-type = ["cdylib", "staticlib", "rlib"]
-# The SDKs load `liblingxia`, so doctests would see two `lingxia` crates: this lib and the SDK.
-doctest = false
 
 [features]
-default = ["standard"]
-# Keep the example host self-contained by default. Projects that own an
-# external cloud/update provider can declare their own feature and enable it
-# with `lingxia build --native-feature <feature>` or LINGXIA_NATIVE_FEATURES.
-standard = ["lingxia/standard"]
-# Derived from `capabilities.webview`: WebView pages and the View `<webview>` element.
-webview = ["lingxia/webview"]
-browser-shell = ["lingxia/browser-shell", "webview-input", "standard"]
-proxy = ["lingxia/proxy", "browser-shell"]
-terminal-runtime = ["lingxia/terminal-runtime"]
-control = ["dep:lingxia-control-runtime", "lingxia/devtool", "lingxia-control-runtime/local-control", "lingxia/product-cli"]
-# `lingxia/computer-use` carries both halves of the SDK side (the `computer`
-# subcommand and the in-process automation driver); the runtime provider is the
-# host end that answers them.
-computer-use = ["control", "lingxia/computer-use", "lingxia-control-runtime/computer-use"]
-realtime-capture = ["lingxia/realtime-capture"]
-desktop-realtime-capture = [
-    "realtime-capture",
-    "dep:lingxia-device-io",
-    "lingxia-device-io/realtime-capture-provider",
-]
-android-capture = ["realtime-capture", "lingxia/android-capture"]
-apple-capture = ["realtime-capture", "lingxia/apple-capture"]
-harmony-capture = ["realtime-capture", "lingxia/harmony-capture"]
-# Derived from `capabilities.browserUse`. Without it the browser methods are
-# not linked and every browser command answers "feature unavailable".
-browser-use = ["control", "lingxia-control-runtime/browser"]
-devtools = ["dep:lingxia-control-runtime", "lingxia/devtool", "lingxia-control-runtime/dev-bridge", "lingxia-control-runtime/browser", "lingxia-control-runtime/test-runtime"]
-webview-input = ["lingxia/webview-input"]
-# Android GPU renderer; the CLI enables it per ABI unless `android.gpu` in lingxia.yaml says otherwise.
-android-gpu = ["lingxia/android-gpu"]
-# Derived from `macos.scriptInterrupt`; links JavaScriptCore private SPI on macOS only.
-jscore-interrupt = ["lingxia/jscore-interrupt"]
-# Derived from `windows.jsEngine: jscore`: Logic and View on JavaScriptCore in place of QuickJS.
-windows-jscore = ["lingxia/windows-jscore"]
+# The app's own features; LingXia's are set by `lingxia build` from lingxia.yaml.
 # Cloud provider. Inert by default; `lingxia build/dev --with-provider cloud`
 # injects the private `lingxia-cloud-client` crate and rewrites this to `dep:`.
 cloud = []
 
 [dependencies]
-lingxia = { version = "0.32.0", default-features = false }
-lingxia-control-runtime = { version = "0.32.0", optional = true, default-features = false }
+# `lingxia build` keeps these `features` lists to lingxia.yaml's shared capability set.
+lingxia = { version = "0.32.0", default-features = false, features = ["browser-shell", "standard", "webview", "webview-input"] }
+lingxia-control-runtime = { version = "0.32.0", default-features = false, features = [] }
 lingxia-device-io = { version = "0.32.0", optional = true, default-features = false }
 log = "0.4.34"
 serde = { version = "1", features = ["derive"] }
@@ -92,57 +58,6 @@ opt-level = 'z'
 lto = true
 codegen-units = 1
 strip = true
-
-# The View's per-frame crates (layout, text, scene encode, image decode) at full speed; the rest
-# stays sized. QuickJS's C build sets its own -O2.
-[profile.release.package.rong_quickjs_sys]
-opt-level = 3
-[profile.release.package.rong_quickjs]
-opt-level = 3
-[profile.release.package.rong_core]
-opt-level = 3
-[profile.release.package.lingxia-view]
-opt-level = 3
-[profile.release.package.lingxia-view-android]
-opt-level = 3
-[profile.release.package.lingxia-view-harmony]
-opt-level = 3
-[profile.release.package.vello_common]
-opt-level = 3
-[profile.release.package.vello_gpu]
-opt-level = 3
-[profile.release.package.glifo]
-opt-level = 3
-[profile.release.package.taffy]
-opt-level = 3
-[profile.release.package.parley]
-opt-level = 3
-[profile.release.package.fontique]
-opt-level = 3
-[profile.release.package.skrifa]
-opt-level = 3
-[profile.release.package.read-fonts]
-opt-level = 3
-[profile.release.package.harfrust]
-opt-level = 3
-[profile.release.package.png]
-opt-level = 3
-[profile.release.package.fdeflate]
-opt-level = 3
-[profile.release.package.zune-inflate]
-opt-level = 3
-[profile.release.package.zune-jpeg]
-opt-level = 3
-[profile.release.package.kurbo]
-opt-level = 3
-[profile.release.package.peniko]
-opt-level = 3
-[profile.release.package.fearless_simd]
-opt-level = 3
-[profile.release.package.hashbrown]
-opt-level = 3
-[profile.release.package.serde_json]
-opt-level = 3
 
 [patch.crates-io]
 # rong master at one commit until GPU View is finished; replaced by the released

@@ -1,5 +1,4 @@
 use crate::LxApp;
-#[cfg(feature = "devtool")]
 use crate::host::NativeDevtoolsAuthority;
 use crate::host::NativeHostRuntimeAuthority;
 use std::any::Any;
@@ -12,7 +11,6 @@ pub trait HostAddon: Send + Sync {
     /// This runs before runtime initialization, so it must only publish command
     /// definitions. Register the matching in-app control handlers from
     /// [`Self::install_host_apis`].
-    #[cfg(feature = "product-cli")]
     fn install_product_cli(&self, _cli: &mut crate::product_cli::ProductCli) {}
     /// Runs before LingXia initialization begins.
     fn before_init(&self) {}
@@ -38,8 +36,7 @@ pub trait HostAddon: Send + Sync {
     ) -> Result<(), String> {
         Ok(())
     }
-    /// Registers JS logic extensions when the `standard` feature is enabled.
-    #[cfg(feature = "standard")]
+    /// Registers JS logic extensions; a build without Logic never calls it.
     fn install_logic_extensions(&self) {}
     /// Registers native host APIs before the runtime starts serving requests.
     fn install_host_apis(&self) {}
@@ -54,8 +51,8 @@ pub trait HostAddon: Send + Sync {
     /// lxapp — so never prompt or block on a person here. Sealing a closed
     /// session grants nothing; `has_resource_grant` still refuses it.
     fn issue_app_resource_grants(&self, _authority: &mut NativeHostRuntimeAuthority<'_>) {}
-    /// Assign devtools-only automation resources to one newly created session.
-    #[cfg(feature = "devtool")]
+    /// Assign devtools-only automation resources to one newly created session; a product
+    /// build never calls it.
     fn issue_devtools_app_resource_grants(&self, _authority: &mut NativeDevtoolsAuthority<'_>) {}
     /// Picks the campaign screen shown after this cold start's launch face,
     /// with a countdown the user can skip.
@@ -74,6 +71,20 @@ pub trait HostAddon: Send + Sync {
     fn after_init(&self) {}
     /// Starts long-lived services after the host runtime is warmed up.
     fn start_services(&self) {}
+    /// Whether the declared agent control opens at launch: return the access the user saved
+    /// in the product's settings. Closed until the user turns it on; a host without the
+    /// capability never asks.
+    fn local_control_at_launch(&self) -> bool {
+        false
+    }
+}
+
+/// Whether an addon opens the declared agent control at launch.
+#[doc(hidden)]
+pub fn __local_control_at_launch() -> bool {
+    snapshot_host_addons()
+        .iter()
+        .any(|addon| addon.local_control_at_launch())
 }
 
 static HOST_ADDONS: OnceLock<Mutex<Vec<Arc<dyn HostAddon>>>> = OnceLock::new();
@@ -206,26 +217,12 @@ macro_rules! host {
         #[cfg(target_env = "ohos")]
         pub use $crate::harmony::*;
 
-        // `devtools` is the host crate's own feature, read where this expands.
-        #[allow(unexpected_cfgs)]
-        #[cfg(feature = "devtools")]
-        struct __LingxiaDevSession;
-
-        #[allow(unexpected_cfgs)]
-        #[cfg(feature = "devtools")]
-        impl $crate::HostAddon for __LingxiaDevSession {
-            fn start_services(&self) {
-                ::lingxia_control_runtime::start_dev_session_bridge_from_env();
-            }
-        }
-
         #[doc(hidden)]
         pub fn __lingxia_register_host() {
             static REGISTER: ::std::sync::Once = ::std::sync::Once::new();
             REGISTER.call_once(|| {
-                #[allow(unexpected_cfgs)]
-                #[cfg(feature = "devtools")]
-                $crate::register_host_addon(::std::boxed::Box::new(__LingxiaDevSession));
+                // The dev session or the product's agent control, as this build's features say.
+                ::lingxia_control_runtime::install_host_services();
                 let addon: $addon = $value;
                 $crate::__register_host(addon, __lingxia_install_routes)
             });
@@ -288,11 +285,17 @@ macro_rules! __host_cli {
     };
 }
 
+/// Without the product command line no invocation is one, so the app carries on.
 #[cfg(not(feature = "product-cli"))]
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __host_cli {
-    () => {};
+    () => {
+        #[cfg(target_os = "windows")]
+        pub fn run_cli_if_invoked() -> Option<i32> {
+            None
+        }
+    };
 }
 
 fn snapshot_host_addons() -> Vec<Arc<dyn HostAddon>> {

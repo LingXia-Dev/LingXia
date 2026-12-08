@@ -87,17 +87,12 @@ pub(crate) fn publish_configured(
 pub(crate) fn view_requirement(dist_dir: &Path) -> Option<ViewWire> {
     let manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(dist_dir.join("lxapp.json")).ok()?).ok()?;
-    let pages: Vec<&str> = match manifest.get("pages")? {
-        serde_json::Value::Array(pages) => pages
-            .iter()
-            .filter_map(|page| page.get("path").and_then(serde_json::Value::as_str))
-            .collect(),
-        serde_json::Value::Object(pages) => pages
-            .values()
-            .filter_map(serde_json::Value::as_str)
-            .collect(),
-        _ => return None,
-    };
+    let pages: Vec<&str> = manifest
+        .get("pages")?
+        .as_array()?
+        .iter()
+        .filter_map(|page| page.get("path").and_then(serde_json::Value::as_str))
+        .collect();
     let mut need: Option<ViewWire> = None;
     for page in pages {
         let Some(header) = module_header(&dist_dir.join(page)) else {
@@ -615,6 +610,7 @@ mod tests {
                     path: Some("app".to_string()),
                     package: None,
                     version: None,
+                    permissions: None,
                 }],
             }),
             splash: None,

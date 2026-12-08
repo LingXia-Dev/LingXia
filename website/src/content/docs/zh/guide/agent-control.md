@@ -26,7 +26,7 @@ capabilities:
 
 声明只是让产品具备这项能力；在用户打开之前，接口保持关闭。它只对启动应用的那个用户开放，只在应用运行时响应，也只暴露声明过的能力。LingXia 不提供任何可由 agent 调用的授权方式——这个决定以及对应的设置界面都归产品所有。
 
-在 `HostAddon::start_services` 中（放在 `#[cfg(feature = "control")]` 下），用产品保存的偏好调用 `lingxia_control_runtime::local_control::install(enabled)`。`local_control::set_enabled` 立即生效，`local_control::is_enabled` 返回当前状态。
+在 `HostAddon::local_control_at_launch` 中返回用户保存的选择；默认 `false`，只有它返回 `true` 时 LingXia 才在启动时打开端点。`local_control::set_enabled` 立即生效，`local_control::is_enabled` 返回当前状态。
 
 `local_control::subscribe` 以 `ControlEvent` 报告每个 agent 会话：开始、每个请求一条活动记录（读取、修改或未分类），以及结束（空闲 20 秒、`stop_current_session()`，或访问被关闭）。agent 控制期间，外壳会显示自己的指示器和“停止”按钮；agent 绝不能隐藏或关闭它。
 
@@ -34,7 +34,7 @@ capabilities:
 
 agent 工具以 `<可执行文件> --cli …` 的方式调用产品；没有框架提供的启动器。产品自己负责它的 agent skill，以及 skill 如何找到可执行文件——例如，正式版构建可以把 `current_exe()` 的路径写到产品自有的定位文件中，开发版构建不去覆盖它。
 
-在 `HostAddon::install_product_cli` 中用 `cli.command(name, about, handler)` 添加产品命令；它在解析参数之前、在界面、服务和数据库启动之前执行。对应的应用内请求命名空间在 `install_host_apis` 中注册。两者都只在宿主 crate 的 `control` feature 下存在，声明了上述任一能力时构建会自动开启它；放到 `start_services` 里注册就太晚了。
+在 `HostAddon::install_product_cli` 中用 `cli.command(name, about, handler)` 添加产品命令；它在解析参数之前、在界面、服务和数据库启动之前执行。对应的应用内请求命名空间在 `install_host_apis` 中注册。两者都不需要写 `#[cfg]`：三种能力都没有声明的构建不会调用它们。放到 `start_services` 里注册就太晚了。
 
 ## 驱动已交付的产品
 

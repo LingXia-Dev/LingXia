@@ -843,22 +843,15 @@ fn fetch_harmony_udid(target: &str) -> Result<String> {
 }
 
 fn auto_detect_hap(project_root: &Path, harmony_dir: &Path) -> Result<PathBuf> {
-    // Current builds mirror the Harmony project into
-    // `target/lingxia/harmony/build/<env>/` and emit the hap there. Older builds
-    // used `<harmony>/.lingxia/build/<env>/`, and standalone paths may leave
-    // artifacts directly under the source tree. Scan staging first, fall back
-    // to source, and pick the newest by mtime.
+    // Builds emit the hap under `target/lingxia/harmony/build/<env>/`; a
+    // DevEco build leaves it in the source tree. The newest wins.
     let mut candidates: Vec<PathBuf> = Vec::new();
-    for staging_root in [
-        resolve_lingxia_target_dir(project_root)
-            .join("harmony")
-            .join("build"),
-        harmony_dir.join(".lingxia").join("build"),
-    ] {
-        if let Ok(entries) = std::fs::read_dir(&staging_root) {
-            for entry in entries.flatten() {
-                collect_hap_candidates(&entry.path(), &mut candidates);
-            }
+    let staging_root = resolve_lingxia_target_dir(project_root)
+        .join("harmony")
+        .join("build");
+    if let Ok(entries) = std::fs::read_dir(&staging_root) {
+        for entry in entries.flatten() {
+            collect_hap_candidates(&entry.path(), &mut candidates);
         }
     }
     collect_hap_candidates(harmony_dir, &mut candidates);

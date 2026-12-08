@@ -198,6 +198,11 @@ export interface PageEvent {
 export interface PageEventDriver {
   /** Events after `since` (a `seq`), oldest first; `dropped` counts events lost to the bound. */
   read(options?: { since?: number }): Promise<{ events: PageEvent[]; dropped: number }>;
+  /**
+   * Pages (by name) opened from now on never get their first state from Logic, so they show the
+   * slow-load panel; `[]` ends it, as does the run. `@lingxia/test` sets it from `holdFirstState`.
+   */
+  holdFirstState(pages: string[]): Promise<void>;
 }
 
 // ========================== terminal tier ==========================
@@ -478,22 +483,22 @@ export interface PageTree {
 /** `page.uiFrame()`: a GPU page's presentation counters. */
 export interface PageUiFrame {
   renderer: 'gpu';
-  /** How the View core was compiled; an older host omits it. */
-  profile?: 'debug' | 'release';
+  /** How the View core was compiled. */
+  profile: 'debug' | 'release';
   page: string;
   commit: number;
   /** Milliseconds since the page opened; `null` until it first presents. */
   firstPresentAt: number | null;
   /** The first present on the device's wall clock (Unix ms, as Logic's `Date.now()`). */
-  firstPresentEpochMs?: number | null;
+  firstPresentEpochMs: number | null;
   /** `lastPresentAt` on the same wall clock as `firstPresentEpochMs`. */
-  lastPresentEpochMs?: number | null;
+  lastPresentEpochMs: number | null;
   /** The page clear of system bars and host chrome, in page points, and the floor colour (`#rrggbb`) it shows there when empty. */
-  content?: { area: { left: number; top: number; width: number; height: number }; canvas: string } | null;
+  content: { area: { left: number; top: number; width: number; height: number }; canvas: string } | null;
   lastPresentAt: number | null;
   frames: number;
-  /** A shown page still owes a frame (a state write or an environment push not yet drawn); an older host omits it. */
-  owed?: boolean;
+  /** A shown page still owes a frame (a state write or an environment push not yet drawn). */
+  owed: boolean;
   workerQueueUs: { last: number; p50: number; max: number };
   evalMs: { last: number; max: number };
   imageCacheBytes: number;
@@ -501,15 +506,15 @@ export interface PageUiFrame {
   animationFrames: number;
   wakeups: number;
   /** `covers`: returns shown under the host's snapshot of the last frame; `snapshotShown`: one is up now; `lastCoverMs`: how long the last stayed. */
-  reveal: { deadlines: number; watchdogs: number; windowCovered?: boolean; covers?: number; snapshotShown?: boolean; lastCoverMs?: number | null; blanks?: number; lastBlankMs?: number | null; lastReveal: { reason: string; atMs: number } | null };
+  reveal: { deadlines: number; watchdogs: number; windowCovered: boolean; covers: number; snapshotShown: boolean; lastCoverMs: number | null; blanks: number; lastBlankMs: number | null; lastReveal: { reason: string; atMs: number } | null };
   /** Frames dropped since the page loaded for finishing past the View budget. */
   budget: { overruns: number };
   /** The frame-statistics HUD is drawn over the page. */
   hud: boolean;
   /** Nodes the presented frame laid out; `null` before the first frame. */
   nodes: number | null;
-  /** The host-bar snapshot generation the presented frame draws under its top layer; 0 when none, absent from an older host. */
-  chromeSnapshot?: number;
+  /** The host-bar snapshot generation the presented frame draws under its top layer; 0 when none. */
+  chromeSnapshot: number;
   /** Frames shown in the last `windowMs`. */
   pacing: PageFramePacing;
   /** The presented frame's composition work; `null` when it drew without composition. */
@@ -518,9 +523,10 @@ export interface PageUiFrame {
   backdropCache: PageBackdropCache | null;
   /** Median preparation cost of the frames presented in `windowMs`; `null` when none presented. */
   stagesMs: PageStageMedians | null;
-  /** The host's latest push or pop slide of this page; `null` before one or from an older host. */
-  transition?: PageTransition | null;  /** The page's primary pointer environment; an older host omits it. */
-  pointer?: 'fine' | 'coarse';
+  /** The host's latest push or pop slide of this page; `null` before one. */
+  transition: PageTransition | null;
+  /** The page's primary pointer environment; `null` before the page has one. */
+  pointer: 'fine' | 'coarse' | null;
 }
 
 /** A host push or pop slide, timed on the same clock as `firstPresentAt`. */

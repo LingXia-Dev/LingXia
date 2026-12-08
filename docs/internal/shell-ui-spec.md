@@ -516,7 +516,7 @@ actions — bookmark, pin, copy link, open externally; an lxapp's More actions);
 - An lxapp aside shows its page navigation bar below the strip only while Back
   or Home has somewhere to go. At the root of its stack the bar takes no height
   unless Home is offered (a landing page that is neither initial nor a tab);
-  `navigationStyle: custom` never shows it. Page titles never move into the
+  `navigationBar: 'none'` never shows it. Page titles never move into the
   strip.
 - An lxapp with a tab bar can always be an aside. On its tab pages the
   framework draws the tab bar as a 28 pt row of page tabs under the navigation

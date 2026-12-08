@@ -36,6 +36,10 @@ Classes, style keys and what each refuses: `lingxia api class <family>` (`lingxi
 - `lingxia build` checks every role pair in light, dark and high contrast and fails listing each pair that misses.
 - App-owned colours go in `colors` (≤32): `{"trend-up":{"light":"#…","dark":"#…","use":"text|graphic|fill","on":["surface"]}}`;
   classes are role-shaped (`text-trend-up`, a fill's label `text-on-<name>`), and style values `app.<name>`.
+- `theme/index.css` (optional) holds the lxapp's own `@theme`, `@utility` and `@font-face`; the build applies it
+  to every page, and a page that imports it fails (`VIEW_CSS`). The build writes the theme's steps to
+  `.lingxia/theme/tokens.css`; `"names": "@liulidesign/core"` in `theme.json` adds Liuli's names, and
+  `@import "../.lingxia/theme/tokens.css";` in `theme/index.css` gives the editor their completion.
 - A palette the host pushes wins over the pack. Host chrome around the page (bars, window floor) takes the page's palette.
 
 ## Variants and motion

@@ -11,7 +11,7 @@ test('open every demo from the home list through a Logic action', {
     ['home-chat', 'chat'],
     ['home-channel', 'channel'],
     ['home-bridge-repro', 'bridge-repro'],
-    ['home-pullToRefresh', 'pullToRefresh'],
+    ['home-pull-to-refresh', 'pull-to-refresh'],
   ] as const;
 
   await app.nav.reset({ page: 'home' });

@@ -896,7 +896,7 @@ fn rewrite_module_source(
             }
             Statement::ExportDefaultDeclaration(export_default) => {
                 if let Some(expression) = export_default.declaration.as_expression() {
-                    refuse_removed_registration(expression, role)?;
+                    refuse_app_in_plugin(expression, role)?;
                 }
                 if matches!(role, ModuleRole::App)
                     && !may_be_defined_app(&export_default.declaration)
@@ -911,7 +911,7 @@ fn rewrite_module_source(
                 exports.push(("default".to_string(), export_name));
             }
             Statement::ExpressionStatement(expr_stmt) => {
-                refuse_removed_registration(&expr_stmt.expression, role)?;
+                refuse_app_in_plugin(&expr_stmt.expression, role)?;
                 output.push_str(slice(source, span)?);
             }
             _ => {
@@ -1129,8 +1129,8 @@ fn collect_binding_names(pattern: &oxc_ast::ast::BindingPattern<'_>, output: &mu
     }
 }
 
-/// `Page(`, `PageInstance(` and `App(` name what to write instead.
-fn refuse_removed_registration(expression: &Expression<'_>, role: &ModuleRole) -> Result<()> {
+/// A plugin's entry has no `App(`; it default-exports `definePlugin`.
+fn refuse_app_in_plugin(expression: &Expression<'_>, role: &ModuleRole) -> Result<()> {
     let Expression::CallExpression(call_expr) = unwrap_expression(expression) else {
         return Ok(());
     };
@@ -1138,13 +1138,6 @@ fn refuse_removed_registration(expression: &Expression<'_>, role: &ModuleRole) -
         return Ok(());
     };
     match identifier.name.as_str() {
-        "Page" | "PageInstance" if matches!(role, ModuleRole::Page { .. }) => bail!(
-            "{}() was removed: a page's Logic default-exports definePage({{ data, setup }}) from '@lingxia/logic'",
-            identifier.name.as_str()
-        ),
-        "App" if matches!(role, ModuleRole::App) => bail!(
-            "App() was removed: the app entry default-exports defineApp({{ onLaunch }}) from '@lingxia/logic'"
-        ),
         "App" if matches!(role, ModuleRole::Plugin) => bail!(
             "App() is not available in a plugin; export default definePlugin({{ ... }}) from lxplugin.ts"
         ),
@@ -2114,16 +2107,12 @@ mod tests {
             error.contains("pages/home/index") && error.contains("export default definePage"),
             "{error}"
         );
-        let temp = TempDir::new().unwrap();
-        let error = page_build_error(temp.path(), "export default Page({ data: {} });\n");
-        assert!(error.contains("Page() was removed"), "{error}");
     }
 
     #[test]
     fn an_app_calling_app_or_missing_default_export_fails_with_the_replacement() {
         for source in [
             "App({ onLaunch() {} });\n",
-            "export default App({});\n",
             "export const x = 1;\n",
             "export default { onLaunch() {} };\n",
             "export default ({ onLaunch() {} }) as const;\n",

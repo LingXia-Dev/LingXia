@@ -595,8 +595,8 @@ fn list_from(home: &Path) -> Result<Vec<InstalledTemplate>> {
         .collect())
 }
 
-/// Every installed checkout, including ones this CLI cannot load (such as an
-/// older manifest format), so they can still be listed, updated and removed.
+/// Every installed checkout, including ones this CLI cannot load (such as a
+/// broken manifest), so they can still be listed, updated and removed.
 fn scan_installed(home: &Path) -> Result<Vec<(String, Result<InstalledTemplate>)>> {
     let root = templates_root(home);
     if !root.exists() {
@@ -2001,7 +2001,7 @@ mod tests {
         git(source.path(), &["commit", "-q", "-m", "initial"]);
         let home = tempdir().unwrap();
         add_from(home.path(), source.path().to_str().unwrap()).unwrap();
-        // An older CLI installed it with a lifecycle shape this one rejects.
+        // An installed manifest whose lifecycle shape this CLI rejects.
         let installed = templates_root(home.path()).join("example-kit");
         fs::write(
             installed.join(MANIFEST_FILE),

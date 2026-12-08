@@ -91,15 +91,10 @@ pub(crate) fn claude_skills_root(home: &Path) -> PathBuf {
 
 fn sync_for_home(home: &Path, create_if_missing: bool, force: bool) -> Result<Sync> {
     let dest = skills_root(home).join(SKILL_DIR_NAME);
-    let claude = claude_skills_root(home).join(SKILL_DIR_NAME);
-    let result = sync_with(
-        &dest,
-        create_if_missing || claude.join("SKILL.md").is_file(),
-        force,
-    )?;
+    let result = sync_with(&dest, create_if_missing, force)?;
     if !matches!(result, Sync::Skipped | Sync::Kept { .. }) {
-        // A real directory there is replaced only as a copy an older CLI wrote and nobody
-        // edited; a live link elsewhere is the user's own choice.
+        // A real directory there (the Windows copy fallback) is replaced only while nobody
+        // edited it; a live link elsewhere is the user's own choice.
         link_for_claude(home, &dest, |path| {
             !fs::symlink_metadata(path).is_ok_and(|metadata| metadata.file_type().is_symlink())
                 && (force || unchanged_copy(path))
@@ -364,47 +359,18 @@ fn skills_root_exists(dest: &Path) -> bool {
     dest.parent().is_some_and(Path::is_dir)
 }
 
-/// `lingxia skill install`: write the skill where the agent looks for it, at user level; a
-/// stale pointer block in the nearest `AGENTS.md` is reported with its replacement. Inside a
-/// project it also installs the skills its direct npm dependencies offer.
+/// `lingxia skill install`: write the skill where the agent looks for it, at user level.
+/// Inside a project it also installs the skills its direct npm dependencies offer.
 pub fn install(cwd: &Path, force: bool) -> Result<()> {
     let dest = user_destination()?;
     println!(
         "{}",
         outcome(&dest, sync_for_home(&home_dir()?, true, force)?)
     );
-    if let Some(suggestion) = stale_pointer(cwd, &dest) {
-        println!("{suggestion}");
-    }
     if let Some(root) = super::project_upgrade::find_project_root_from(cwd) {
         super::package_skills::report(super::package_skills::sync_package_skills(&root, true));
     }
     Ok(())
-}
-
-/// The nearest pointer block that differs from the one `lingxia new` writes
-/// now, as a message carrying the replacement block.
-fn stale_pointer(cwd: &Path, dest: &Path) -> Option<String> {
-    let project_dir = pointer_project(cwd)?;
-    let path = project_dir.join("AGENTS.md");
-    let existing = fs::read_to_string(&path).ok()?;
-    let block = agents_block(&portable_reference(&project_dir, dest));
-    (replace_block(&existing, &block) != existing).then(|| {
-        format!(
-            "{} has an outdated LingXia pointer; replace the block between its `{AGENTS_MARKER}` lines with:\n\n{block}",
-            path.display()
-        )
-    })
-}
-
-/// The nearest directory at or above `cwd` whose `AGENTS.md` carries this
-/// CLI's pointer block. The search stops at the first `AGENTS.md`: one without
-/// the block belongs to someone else.
-fn pointer_project(cwd: &Path) -> Option<PathBuf> {
-    cwd.ancestors().find_map(|dir| {
-        let text = fs::read_to_string(dir.join("AGENTS.md")).ok()?;
-        Some(text.contains(AGENTS_MARKER).then(|| dir.to_path_buf()))
-    })?
 }
 
 /// Install the skill for a freshly scaffolded project: the body in the home
@@ -806,31 +772,6 @@ mod tests {
         assert!(matches!(sync(&dest, false).unwrap(), Sync::Current));
     }
 
-    #[test]
-    fn an_old_install_moves_without_an_explicit_install_command() {
-        let home = TempDir::new().unwrap();
-        let old = home.path().join(".claude/skills/lingxia");
-        let other = home.path().join(".claude/skills/unrelated");
-        fs::create_dir_all(&old).unwrap();
-        fs::create_dir_all(&other).unwrap();
-        fs::write(old.join("SKILL.md"), "old").unwrap();
-        record(&old, "0.0.1");
-        assert!(matches!(
-            sync_for_home(home.path(), false, false).unwrap(),
-            Sync::Created
-        ));
-        let canonical = fs::canonicalize(skill_dir(home.path())).unwrap();
-        assert!(fs::symlink_metadata(&old).unwrap().file_type().is_symlink());
-        assert_eq!(fs::canonicalize(&old).unwrap(), canonical);
-        assert!(other.is_dir());
-        assert!(skill_dir(home.path()).join("SKILL.md").is_file());
-        assert!(matches!(
-            sync_for_home(home.path(), false, false).unwrap(),
-            Sync::Current
-        ));
-        assert_eq!(fs::canonicalize(&old).unwrap(), canonical);
-    }
-
     #[cfg(unix)]
     #[test]
     fn a_claude_skills_root_linked_into_the_agents_root_is_left_alone() {
@@ -864,24 +805,6 @@ mod tests {
         fs::write(skill_dir(home.path()).join(MANIFEST_NAME), "{}").unwrap();
         sync_for_home(home.path(), false, false).unwrap();
         assert_eq!(fs::read_to_string(link.join("SKILL.md")).unwrap(), "dev");
-    }
-
-    #[test]
-    fn a_user_level_install_never_edits_the_project_agents_file() {
-        let project = TempDir::new().unwrap();
-        let agents = project.path().join("AGENTS.md");
-        let stale = format!("# Mine\n\n{AGENTS_MARKER}\nold wording\n{AGENTS_MARKER}\n");
-        fs::write(&agents, &stale).unwrap();
-        let dest = skill_dir(project.path());
-        let suggestion = stale_pointer(project.path(), &dest).expect("a stale block is reported");
-        assert!(
-            suggestion.contains("run `lingxia skill install`."),
-            "{suggestion}"
-        );
-        assert_eq!(fs::read_to_string(&agents).unwrap(), stale);
-
-        write_agents_pointer(project.path(), &dest).unwrap();
-        assert_eq!(stale_pointer(project.path(), &dest), None);
     }
 
     #[test]
@@ -923,22 +846,6 @@ mod tests {
             serde_json::json!({ "version": version, "digest": digest }).to_string(),
         )
         .unwrap();
-    }
-
-    #[test]
-    fn an_edited_old_claude_copy_is_kept() {
-        let home = TempDir::new().unwrap();
-        let old = home.path().join(".claude/skills/lingxia");
-        fs::create_dir_all(&old).unwrap();
-        fs::write(old.join("SKILL.md"), "old").unwrap();
-        record(&old, "0.0.1");
-        fs::write(old.join("SKILL.md"), "my notes").unwrap();
-        sync_for_home(home.path(), false, false).unwrap();
-        assert!(!fs::symlink_metadata(&old).unwrap().file_type().is_symlink());
-        assert_eq!(
-            fs::read_to_string(old.join("SKILL.md")).unwrap(),
-            "my notes"
-        );
     }
 
     #[test]
@@ -1084,35 +991,20 @@ mod tests {
     }
 
     #[test]
-    fn a_stale_pointer_block_is_replaced_in_place() {
+    fn an_existing_pointer_block_is_replaced_in_place() {
         let project = TempDir::new().unwrap();
         let agents = project.path().join("AGENTS.md");
-        let stale = format!(
-            "# AGENTS\n\nKeep this.\n\n{AGENTS_MARKER}\n## LingXia\n\nwrite it with:\n\n    lingxia skill install --user\n{AGENTS_MARKER}\n\nAnd this.\n"
+        let previous = format!(
+            "# AGENTS\n\nKeep this.\n\n{AGENTS_MARKER}\n## LingXia\n\nother wording\n{AGENTS_MARKER}\n\nAnd this.\n"
         );
-        fs::write(&agents, &stale).unwrap();
-        let nested = project.path().join("pages").join("home");
-        fs::create_dir_all(&nested).unwrap();
-
-        let found = pointer_project(&nested).expect("the project with the block");
-        assert_eq!(found, project.path());
-        write_agents_pointer(&found, &skill_dir(project.path())).unwrap();
+        fs::write(&agents, &previous).unwrap();
+        write_agents_pointer(project.path(), &skill_dir(project.path())).unwrap();
 
         let written = fs::read_to_string(&agents).unwrap();
         assert!(written.starts_with("# AGENTS\n\nKeep this.\n\n"));
         assert!(written.ends_with("\nAnd this.\n"));
         assert!(written.contains("run `lingxia skill install`."));
-        assert!(!written.contains("--user"));
         assert_eq!(written.matches(AGENTS_MARKER).count(), 2);
-    }
-
-    #[test]
-    fn an_agents_file_without_the_block_is_not_ours_to_edit() {
-        let project = TempDir::new().unwrap();
-        fs::write(project.path().join("AGENTS.md"), "# Mine\n").unwrap();
-        let nested = project.path().join("src");
-        fs::create_dir_all(&nested).unwrap();
-        assert_eq!(pointer_project(&nested), None);
     }
 
     #[test]

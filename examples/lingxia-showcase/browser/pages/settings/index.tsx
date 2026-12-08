@@ -15,6 +15,9 @@ import { formatTimestamp } from '@liulidesign/core/Timestamp';
 import { ToastRegion, useToast } from '@liulidesign/core/Toast';
 import { ClearDataDialog } from '../../components/ClearDataDialog';
 import type { View } from './$types';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { title: { message: 'settings.title' } } satisfies PageConfig;
 
 type Data = View['data'];
 type Proxy = NonNullable<Data['proxy']>;

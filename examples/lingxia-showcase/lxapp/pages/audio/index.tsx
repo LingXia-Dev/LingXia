@@ -1,5 +1,4 @@
 import { t, type Child } from '@lingxia/view';
-import '../../theme/index.css';
 import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';
 import { Item, ItemList } from '@liulidesign/core/Item';

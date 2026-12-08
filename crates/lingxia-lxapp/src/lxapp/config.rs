@@ -20,6 +20,7 @@ pub struct LxAppInfo {
 
 /// Plugin definition embedded in `lxapp.json`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub(crate) struct LxPlugin {
     /// Plugin unique identifier - must match the plugin's lxPluginId.
     #[serde(default, rename = "lxPluginId")]
@@ -39,6 +40,7 @@ impl LxPlugin {
 
 /// App config from lxapp.json
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(untagged)]
 pub(crate) enum LxAppLogicEntry {
     Enabled(bool),
@@ -54,6 +56,8 @@ pub struct LxAppPageEntry {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
 #[allow(non_snake_case)]
 pub(crate) struct LxAppConfig {
     /// LingXia App ID
@@ -61,7 +65,7 @@ pub(crate) struct LxAppConfig {
     pub appId: String,
 
     /// LingXia App name
-    #[serde(default, alias = "name")]
+    #[serde(default)]
     pub appName: String,
 
     /// LingXia App version
@@ -83,6 +87,8 @@ pub(crate) struct LxAppConfig {
 
     /// List of page paths (relative to app root)
     #[serde(default)]
+    // The build writes `pages` and `renderer`; the schema describes the file an author writes.
+    #[cfg_attr(feature = "schema", schemars(skip))]
     pub(crate) pages: Vec<LxAppPageEntry>,
 
     /// Tab bar configuration
@@ -99,6 +105,7 @@ pub(crate) struct LxAppConfig {
 
     /// How every page of the lxapp renders: `webview` (default) or `gpu`.
     #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(skip))]
     pub(crate) renderer: crate::page::config::PageRenderer,
 
     /// The languages the lxapp's text is written in, the first being its fallback.
@@ -116,6 +123,7 @@ pub(crate) struct LxAppConfig {
 
 /// lxapp.json `update`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub(crate) struct LxAppUpdateConfig {
     /// Whether LingXia asks the user to restart into a ready update when the lxapp registers
@@ -155,12 +163,7 @@ impl LxAppConfig {
     /// Create AppConfig from serde_json::Value
     pub fn from_value(value: Value) -> Result<Self, serde_json::Error> {
         if let Some(object) = value.as_object() {
-            if object.contains_key("appService") {
-                return Err(serde_json::Error::custom(
-                    r#""appService" is no longer supported; use "logic" instead"#,
-                ));
-            }
-            validate_removed_tabbar_fields(object)?;
+            validate_tabbar_colors(object)?;
             validate_plugin_declarations(object)?;
         }
 
@@ -360,7 +363,7 @@ impl LxAppConfig {
     }
 }
 
-fn validate_removed_tabbar_fields(
+fn validate_tabbar_colors(
     object: &serde_json::Map<String, Value>,
 ) -> Result<(), serde_json::Error> {
     let Some(tabbar) = object.get("tabBar").and_then(Value::as_object) else {
@@ -377,26 +380,6 @@ fn validate_removed_tabbar_fields(
             return Err(serde_json::Error::custom(format!(
                 "tabBar.{field}: colours come from the theme (the lxapp's theme.json, else the host's)"
             )));
-        }
-    }
-    for (field, replacement) in [
-        ("list", "tabBar.items"),
-        ("position", "remove it; the host owns tabbar placement"),
-        ("dimension", "remove it; the host owns tabbar size"),
-    ] {
-        if tabbar.contains_key(field) {
-            return Err(serde_json::Error::custom(format!(
-                "tabBar.{field}: removed; use {replacement}"
-            )));
-        }
-    }
-    if let Some(items) = tabbar.get("items").and_then(Value::as_array) {
-        for (index, item) in items.iter().enumerate() {
-            if item.get("pagePath").is_some() {
-                return Err(serde_json::Error::custom(format!(
-                    "tabBar.items[{index}].pagePath: removed; use page (the configured page name from pages[].name)"
-                )));
-            }
         }
     }
     Ok(())
@@ -447,16 +430,6 @@ fn validate_plugin_declarations(
                 r#"plugins.{alias}: expected an object with "lxPluginId" and "version""#
             )));
         };
-        if entry.contains_key("main") {
-            return Err(serde_json::Error::custom(format!(
-                "plugins.{alias}.main: removed; the plugin's own lxplugin.json owns its logic entry"
-            )));
-        }
-        if entry.contains_key("pages") {
-            return Err(serde_json::Error::custom(format!(
-                "plugins.{alias}.pages: removed; plugin pages are private and opened via lx.plugin.open"
-            )));
-        }
         for key in entry.keys() {
             if key != "lxPluginId" && key != "version" {
                 return Err(serde_json::Error::custom(format!(
@@ -524,62 +497,16 @@ mod tests {
     }
 
     #[test]
-    fn accepts_omitted_security_config() {
-        let config = LxAppConfig::from_value(serde_json::json!({
-            "appId": "demo",
-            "appName": "Demo",
-            "version": "1.0.0",
-            "pages": [{"name":"home","path":"pages/home/index"}]
-        }))
-        .unwrap();
-
-        let value = serde_json::to_value(&config).unwrap();
-        assert!(value.get("security").is_none());
-    }
-
-    #[test]
-    fn a_leftover_security_key_is_ignored() {
-        // Permissions live in the registry record. A package that still carries
-        // the old key must keep loading — an unopenable installed app is worse
-        // than a field that no longer does anything.
-        let config = LxAppConfig::from_value(serde_json::json!({
-            "appId": "demo",
-            "appName": "Demo",
-            "version": "1.0.0",
-            "security": { "network": { "trustedDomains": ["api.example.com"] } },
-            "pages": [{"name":"home","path":"pages/home/index"}]
-        }))
-        .unwrap();
-
-        assert_eq!(config.get_initial_route(), "pages/home/index");
-        let value = serde_json::to_value(&config).unwrap();
-        assert!(value.get("security").is_none());
-    }
-
-    #[test]
-    fn rejects_removed_tab_item_page_path() {
+    fn an_unknown_top_level_key_is_an_error_naming_it() {
         let err = LxAppConfig::from_value(serde_json::json!({
             "appId": "demo",
-            "appName": "Demo",
             "version": "1.0.0",
-            "pages": [
-                {"name":"home","path":"pages/home/index"},
-                {"name":"profile","path":"pages/profile/index"}
-            ],
-            "tabBar": {
-                "items": [
-                    {"pagePath":"pages/home/index"},
-                    {"pagePath":"pages/profile/index"}
-                ]
-            }
+            "pages": [{"name":"home","path":"pages/home/index"}],
+            "appid": "typo"
         }))
-        .unwrap_err();
-
-        assert!(
-            err.to_string()
-                .contains("tabBar.items[0].pagePath: removed; use page"),
-            "{err}"
-        );
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("unknown field `appid`"), "{err}");
     }
 
     fn tabbar_config(pages: serde_json::Value, items: serde_json::Value) -> serde_json::Value {
@@ -782,5 +709,57 @@ mod tests {
             "pages": [{"name":"home","path":"lxplugin/com.example.pay/index"}]
         }));
         assert!(reserved_page.is_err());
+    }
+}
+
+#[cfg(all(test, feature = "schema"))]
+mod schema {
+    /// The committed schema matches the types; `scripts/schemas.sh` rewrites it.
+    #[test]
+    fn lxapp_json_schema_is_current() {
+        let mut schema = schemars::schema_for!(super::LxAppConfig);
+        schema.insert("title".into(), "lxapp.json".into());
+        // The runtime defaults both so its own errors name them; an author must write them.
+        schema.insert("required".into(), serde_json::json!(["appId", "version"]));
+        // Fields only the build reads, which the runtime's type never sees.
+        let properties = schema
+            .get_mut("properties")
+            .and_then(serde_json::Value::as_object_mut)
+            .unwrap();
+        properties.insert(
+            "$schema".into(),
+            serde_json::json!({
+                "description": "The schema an editor checks this file against.",
+                "type": "string"
+            }),
+        );
+        properties.insert(
+            "entry".into(),
+            serde_json::json!({
+                "description": "The page the lxapp opens first, by name; else the first tab, else `home`.",
+                "type": "string"
+            }),
+        );
+        properties.insert(
+            "framework".into(),
+            serde_json::json!({
+                "description": "How the WebView pages are written. Omitted, the build tells from the pages.",
+                "enum": ["react", "html"]
+            }),
+        );
+        let text = serde_json::to_string_pretty(&schema).unwrap() + "\n";
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages/lingxia-logic/schemas/lxapp.schema.json");
+        if std::env::var_os("LINGXIA_WRITE_SCHEMAS").is_some() {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, text).unwrap();
+            return;
+        }
+        let committed = std::fs::read_to_string(&path).unwrap_or_default();
+        assert!(
+            committed == text,
+            "{} is out of date: run scripts/schemas.sh",
+            path.display()
+        );
     }
 }

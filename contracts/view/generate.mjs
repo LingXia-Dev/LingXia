@@ -318,6 +318,7 @@ function themeSchema(schema) {
       name: { type: 'string', minLength: 1 },
       version: { const: 1 },
       extends: { type: 'string', minLength: 1, description: '`default`, or the id of another theme beside this one; filled in at build.' },
+      names: { type: 'string', minLength: 1, description: 'A design system\'s names for the steps, written into the generated tokens: a names map file (`./names.json`), or a package whose package.json declares `lingxia.names`.' },
       appearance: {
         type: 'object',
         additionalProperties: false,

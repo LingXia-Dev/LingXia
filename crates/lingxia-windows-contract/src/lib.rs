@@ -70,7 +70,7 @@ pub struct WindowsAsidePanelNavigation {
     pub text_color: u32,
     pub show_back_button: bool,
     pub show_home_button: bool,
-    /// The page declared `enablePullDownRefresh`.
+    /// The page sets `pullToRefresh` in its config.
     pub show_refresh_button: bool,
 }
 

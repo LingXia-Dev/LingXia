@@ -38,10 +38,11 @@ flowchart LR
   Permission and xattr preservation are disabled during unpack.
 
 ### Manifest rules (`lxapp.json`)
-- `"appService"` and `tabBar` styling/path keys are rejected.
-- A top-level `"security"` key is **ignored**; network and privilege permissions live in the
-  registry record, not the manifest.
-- `renderer` (`webview` or `gpu`) is manifest-wide; page entries forbid unknown fields.
+- Every level refuses unknown keys, the top level included: a typo or a stale key fails the
+  load with the key's name. The CLI checks the source the same way; it accepts the authoring keys
+  `$schema`, `entry` and `framework` and leaves them out of the built manifest.
+- Network and privilege permissions live in the registry record, not the manifest.
+- `renderer` (`webview` or `gpu`) is manifest-wide and written by the build.
 - `minRuntime` is checked against the host runtime (failing with runtime-upgrade-required).
 - Page paths and logic entry paths must be relative with normal segments only, no backslashes, and
   no `WebTag` child markers (`~child~`); plugin names and versions must be single safe path

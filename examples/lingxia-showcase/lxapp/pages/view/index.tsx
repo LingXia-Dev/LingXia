@@ -1,4 +1,3 @@
-import '../../theme/index.css';
 import { Index, LabPage, useSay } from '../../components/view-lab/demo';
 import { Group } from '../../components/view-lab/groups';
 import { SpecVideo } from '../../components/view-lab/spec-video';

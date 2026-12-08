@@ -20,6 +20,8 @@ automation = []
 # Dev-session bundle sync: pull an lxapp from `lingxia dev` and retarget a
 # live instance at it. Enabled by `lingxia/devtool`; product builds omit it.
 dev-bundles = []
+# The JSON schema of lxapp.json, generated into packages/schemas by this crate's tests.
+schema = ["dep:schemars", "lingxia-host-config/schema"]
 # Test-only constructors for exercising native caller matrices across crates.
 test-utils = []
 # Chinese and Japanese words for `Intl.Segmenter` where rong supplies `Intl` (2 MB of data).
@@ -76,6 +78,7 @@ rong_console = { workspace = true, optional = true }
 rong_event = { workspace = true, optional = true }
 rong_timer = { workspace = true, optional = true }
 lingxia-host-config = { workspace = true }
+schemars = { workspace = true, optional = true }
 lingxia-i18n = { workspace = true }
 lingxia-log = { workspace = true }
 lingxia-provider = { workspace = true }

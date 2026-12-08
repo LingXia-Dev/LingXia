@@ -23,7 +23,7 @@ class macOSLxAppViewController: NSViewController, WKNavigationDelegate {
     internal var hostsAside = false
     /// The aside's own navigation bar. The window toolbar shows the main's
     /// page; an aside page gets the same bar sized to the aside, fed this
-    /// app's navigation state. It collapses for `navigationStyle: custom` and
+    /// app's navigation state. It collapses for `navigationBar: 'none'` and
     /// at the root of the stack unless Home is offered.
     private var asideNavigationBar: MacNavigationToolbar?
     /// The app's tabBar inside the aside (asides never enter the sidebar).

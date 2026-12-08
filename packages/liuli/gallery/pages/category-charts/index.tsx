@@ -1,6 +1,9 @@
 // Generated from the doc file by scripts/generate.mjs; do not edit.
 import { Content } from '../../content/category-charts';
 import { GalleryPage } from '../../components/Layout';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { title: { message: 'category.charts.title' } } satisfies PageConfig;
 
 export function render() {
   return (

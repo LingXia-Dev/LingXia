@@ -439,11 +439,16 @@ const pageLogic = page => [
   '',
 ].join('\n');
 
-function pageWrapper(page, { isFilled = false } = {}) {
+// `title` is the page's literal title or catalogue key, written as its `config` literal.
+function pageWrapper(page, title, { isFilled = false } = {}) {
+  const shown = typeof title === 'string' ? `'${title}'` : `{ message: '${title.message}' }`;
   return [
     `// ${generated}`,
     `import { Content } from '../../content/${page}';`,
     "import { GalleryPage } from '../../components/Layout';",
+    "import type { PageConfig } from '@lingxia/logic';",
+    '',
+    `export const config = { title: ${shown} } satisfies PageConfig;`,
     '',
     'export function render() {',
     '  return (',
@@ -643,9 +648,8 @@ for (const name of names) {
   outputs.set(join(core, 'docs', `${name}.md`), reference(doc, entry));
   const page = join(gallery, 'pages', kebab(name));
   outputs.set(join(gallery, 'content', `${kebab(name)}.tsx`), galleryContent(doc));
-  outputs.set(join(page, 'index.tsx'), pageWrapper(kebab(name)));
+  outputs.set(join(page, 'index.tsx'), pageWrapper(kebab(name), name));
   outputs.set(join(page, 'index.ts'), pageLogic(kebab(name)));
-  outputs.set(join(page, 'index.json'), `{ "navigationBar": { "title": ${JSON.stringify(name)} } }\n`);
 }
 outputs.set(join(core, 'catalog.json'), `${JSON.stringify({ generated, components: catalog }, null, 2)}\n`);
 // The package's root entry: each component module's exported functions and its types, so
@@ -716,9 +720,9 @@ if (isCore) {
     if (!guide.tagline || guide.tagline.length > taglineLimit || guide.tagline.endsWith('.')) problems.push(`${where}: tagline must be 1 to ${taglineLimit} characters without a trailing period`);
     const content = join(gallery, 'content', `${guide.page}.tsx`);
     if (!existsSync(content) || !/export function Content\b/.test(readFileSync(content, 'utf8'))) problems.push(`${where}: content/${guide.page}.tsx does not export Content`);
-    outputs.set(join(gallery, 'pages', guide.page, 'index.tsx'), pageWrapper(guide.page, { isFilled: guide.layout === 'fill' }));
+    const title = { message: `guide.${camel(guide.page)}.title` };
+    outputs.set(join(gallery, 'pages', guide.page, 'index.tsx'), pageWrapper(guide.page, title, { isFilled: guide.layout === 'fill' }));
     outputs.set(join(gallery, 'pages', guide.page, 'index.ts'), pageLogic(guide.page));
-    outputs.set(join(gallery, 'pages', guide.page, 'index.json'), `{ "navigationBar": { "title": { "message": ${JSON.stringify(`guide.${camel(guide.page)}.title`)} } } }\n`);
     if (!new RegExp(`export function ${guideSpecimen(guide)}\\b`).test(specimens)) problems.push(`${where}: components/Specimens.tsx does not export ${guideSpecimen(guide)}`);
   }
   outputs.set(join(gallery, 'components', 'playground.generated.tsx'), playgroundModule(shown));
@@ -737,8 +741,7 @@ if (isCore) {
       : members.map(entry => `import { ${entry.gallery.specimen} as ${entry.name}Specimen } from '../../${folderOf.get(entry)}/src/${entry.name}/${entry.name}.examples';`);
     const dir = join(gallery, 'pages', categoryPage(category.id));
     outputs.set(join(gallery, 'content', `${categoryPage(category.id)}.tsx`), categoryContent(category, tiles, imports));
-    outputs.set(join(dir, 'index.tsx'), pageWrapper(categoryPage(category.id)));
-    outputs.set(join(dir, 'index.json'), `{ "navigationBar": { "title": { "message": ${JSON.stringify(`category.${category.id}.title`)} } } }\n`);
+    outputs.set(join(dir, 'index.tsx'), pageWrapper(categoryPage(category.id), { message: `category.${category.id}.title` }));
     outputs.set(join(dir, 'index.ts'), pageLogic(categoryPage(category.id)));
   }
   for (const id of Object.keys(categoryTitles)) if (!categories.some(category => category.id === id)) problems.push(`gallery/categories.json lacks ${id}`);

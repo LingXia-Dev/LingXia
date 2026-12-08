@@ -29,9 +29,11 @@ name = "lingxia"
 path = "src/main.rs"
 
 [dependencies]
+# lingxia.yaml's schema, written for editors from the types this CLI reads.
+schemars = { workspace = true }
 clap = { version = "4.6", features = ["derive", "env"] }
 anyhow = "1.0"
-lingxia-host-config = { workspace = true }
+lingxia-host-config = { workspace = true, features = ["schema"] }
 lingxia-theme = { workspace = true }
 lingxia-i18n = { workspace = true }
 lingxia-native-codegen = { workspace = true }

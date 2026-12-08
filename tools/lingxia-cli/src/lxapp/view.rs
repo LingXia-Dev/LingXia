@@ -114,6 +114,12 @@ pub fn build(
     }
     let started = std::time::Instant::now();
     gpu::build(project, options, gpu_dev_build(options))?;
+    crate::lxapp::page_config::write(
+        &project.root,
+        &project.output_dir,
+        &project.pages,
+        project.logic_entry.is_some(),
+    )?;
     report.bundle_duration += started.elapsed();
     report.page_count = project.pages.len();
     Ok(report)
@@ -140,6 +146,12 @@ pub(crate) fn rebuild_pages(dir: &Path, output: &Path, pages: &[String]) -> Resu
         bail!("no WebView page to rebuild among {}", pages.join(", "));
     }
     let report = vite_pipeline::build(&project, &options, None, None)?;
+    crate::lxapp::page_config::write(
+        &project.root,
+        output,
+        &project.pages,
+        project.logic_entry.is_some(),
+    )?;
     // The other pages keep what the last full build recorded for them.
     let record = crate::lxapp::record_beside(&gpu_record, "webview");
     let mut inputs: std::collections::BTreeMap<String, Vec<String>> = fs::read_to_string(&record)
@@ -180,38 +192,27 @@ pub(crate) fn page_logic_path(project: &Project, page_path: &str) -> Result<Opti
 }
 
 pub(crate) fn page_title(project: &Project, page_path: &str) -> Result<String> {
-    let page_path_obj = Path::new(page_path);
-    let base = page_path_obj
+    // A catalogue title bakes its source message into the document's `<title>`; the native
+    // bar resolves the live language.
+    let config = crate::lxapp::page_config::read(&project.root, page_path)?;
+    if let Some(title) = config
+        .as_ref()
+        .and_then(|config| match config.title()? {
+            Value::Object(_) => {
+                crate::lxapp::i18n::source_message(&project.root, config.title_message()?)
+            }
+            other => other.as_str().map(str::to_string),
+        })
+        .as_deref()
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    {
+        return Ok(title.to_string());
+    }
+    let base = Path::new(page_path)
         .file_stem()
         .and_then(|value| value.to_str())
         .unwrap_or("Page");
-    let config_path = project
-        .root
-        .join(page_path_obj.parent().unwrap_or_else(|| Path::new("")))
-        .join(format!("{base}.json"));
-    if config_path.exists() {
-        let content = fs::read_to_string(&config_path)?;
-        let value: Value = serde_json::from_str(&content)?;
-        // A catalogue title bakes its source message into the document's
-        // `<title>`; the native bar resolves the live language.
-        if let Some(title) = value
-            .get("navigationBar")
-            .and_then(|navigation_bar| navigation_bar.get("title"))
-            .and_then(|title| match title {
-                Value::Object(entries) => entries
-                    .get("message")
-                    .and_then(Value::as_str)
-                    .and_then(|key| crate::lxapp::i18n::source_message(&project.root, key)),
-                other => other.as_str().map(str::to_string),
-            })
-            .as_deref()
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-        {
-            return Ok(title.to_string());
-        }
-    }
-
     let mut chars = base.chars();
     let first = chars.next().unwrap_or('P').to_ascii_uppercase();
     Ok(format!("{first}{}", chars.collect::<String>()))

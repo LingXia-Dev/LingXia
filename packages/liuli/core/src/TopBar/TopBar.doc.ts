@@ -7,7 +7,7 @@ export const doc: ComponentDoc = {
   since: '2026-11-18',
   summary: 'A page\'s own header row: a way back, its title, a control at the middle, its actions at the end',
   description:
-    'TopBar is the header row a page draws itself, for a page that shows no host navigation bar (`navigationStyle: "custom"`). ' +
+    'TopBar is the header row a page draws itself, for a page that shows no host navigation bar (`navigationBar: "none"`). ' +
     'It holds a control at the start (a way back, a menu), the page\'s title as a heading, a control at the middle (a SearchField, a segmented control) and the page\'s actions at the end. ' +
     'The start and the end share the room left over, so the middle stays at the bar\'s middle while everything fits; past that the bar wraps. ' +
     "The page already keeps its content clear of system bars; a host capsule floats over the bar's row, so the bar pads that side by the capsule's width.",
@@ -38,7 +38,7 @@ export const doc: ComponentDoc = {
   },
   guidance: {
     do: [
-      'Draw either the host\'s navigation bar or a TopBar on a page, never both: set `navigationStyle: "custom"` on a page that draws its own.',
+      'Draw either the host\'s navigation bar or a TopBar on a page, never both: set `navigationBar: "none"` in the config of a page that draws its own.',
       'Name every icon-only action with its `label`.',
     ],
     dont: [

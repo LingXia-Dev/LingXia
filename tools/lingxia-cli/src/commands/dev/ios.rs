@@ -95,7 +95,6 @@ pub(super) fn execute_ios(ctx: DevContext) -> Result<()> {
             android_aab: false,
             macos_arch: None,
             native_features: dev_native_features(&ctx.config, "ios", &ctx.extra_native_features),
-            native_default_features: ctx.config.native_default_features_enabled(),
             resolved_env: ctx.resolved_env.clone(),
             skip_native_build: false,
             native_only: false,

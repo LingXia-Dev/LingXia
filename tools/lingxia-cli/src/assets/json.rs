@@ -1,7 +1,7 @@
 use crate::config::{HOST_CONFIG_FILE, LingXiaConfig, ResolvedEnv, UpdateSigningConfig};
 use anyhow::{Result, anyhow};
 use colored::Colorize;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use super::bundles::PreparedResourceBundle;
 use super::icons::{
@@ -158,6 +158,22 @@ pub(super) fn build_app_json_from_config(
                 serde_json::json!(secs),
             );
         }
+    }
+
+    let guest_network: BTreeMap<&str, &Vec<String>> = config
+        .resources
+        .iter()
+        .flat_map(|resources| &resources.bundles)
+        .filter_map(|bundle| {
+            let permissions = bundle.permissions.as_ref()?;
+            Some((bundle.app_id.trim(), &permissions.network))
+        })
+        .collect();
+    if !guest_network.is_empty() {
+        obj.insert(
+            "guestNetwork".to_string(),
+            serde_json::to_value(guest_network)?,
+        );
     }
 
     let store_listing_ids = store_listing_ids_from_config(config);

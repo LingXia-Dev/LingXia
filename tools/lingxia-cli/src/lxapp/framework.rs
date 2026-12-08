@@ -197,9 +197,6 @@ fn parse_framework(value: &str) -> Result<ProjectFramework> {
     match value {
         "react" => Ok(ProjectFramework::React),
         "html" => Ok(ProjectFramework::Html),
-        "vue" => Err(anyhow!(
-            "Vue is no longer a LingXia view framework. Use react or html."
-        )),
         _ => Err(anyhow!("Unsupported LingXia framework: {value}")),
     }
 }

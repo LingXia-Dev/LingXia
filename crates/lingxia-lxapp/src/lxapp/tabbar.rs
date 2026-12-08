@@ -41,6 +41,7 @@ pub struct ResolvedTabBarStyle {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TabBarItem {
     /// Configured page name from `pages[]`. The join key with the catalog;
@@ -128,6 +129,7 @@ impl TabBarItem {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TabBar {
     #[serde(default)]

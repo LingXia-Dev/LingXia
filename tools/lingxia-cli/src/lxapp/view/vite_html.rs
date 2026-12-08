@@ -31,18 +31,6 @@ pub(super) fn copy_html_page(project: &Project, page_path: &str) -> Result<()> {
         .file_stem()
         .and_then(|value| value.to_str())
         .unwrap_or("index");
-    let config_path = source_path
-        .parent()
-        .unwrap_or_else(|| Path::new(""))
-        .join(format!("{base}.json"));
-    if config_path.exists() {
-        let output_config = output_path
-            .parent()
-            .unwrap_or_else(|| Path::new(""))
-            .join(format!("{base}.json"));
-        fs::copy(&config_path, output_config)?;
-    }
-
     copy_html_page_support_files(page_dir, output_dir, base)?;
     Ok(())
 }
@@ -101,7 +89,6 @@ pub(super) fn copy_html_page_support_files(
     }
 
     let html_name = format!("{base}.html");
-    let config_name = format!("{base}.json");
     let logic_ts_name = format!("{base}.ts");
     let logic_js_name = format!("{base}.js");
 
@@ -124,7 +111,6 @@ pub(super) fn copy_html_page_support_files(
         }
 
         if file_name_str == html_name
-            || file_name_str == config_name
             || file_name_str == logic_ts_name
             || file_name_str == logic_js_name
         {

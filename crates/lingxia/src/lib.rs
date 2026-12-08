@@ -20,7 +20,9 @@
 extern crate self as lingxia;
 
 pub use host_addon::Host;
-pub use host_addon::{__HostAddonIs, __register_host, HostAddon, register_host_addon};
+pub use host_addon::{
+    __HostAddonIs, __local_control_at_launch, __register_host, HostAddon, register_host_addon,
+};
 pub use lingxia_native_macros::FromLxApp;
 pub use lingxia_native_macros::NativeError;
 #[doc(hidden)]
@@ -28,7 +30,6 @@ pub use lingxia_native_macros::framework_native;
 pub use lingxia_native_macros::native;
 pub use lingxia_native_macros::route_defaults;
 pub use lingxia_native_macros::routes;
-#[cfg(feature = "devtool")]
 pub use lxapp::host::NativeDevtoolsAuthority;
 pub use lxapp::host::NativeHostRuntimeAuthority;
 
@@ -142,7 +143,6 @@ pub mod automation_runtime {
 /// One binary is the app when the OS launches it and the command line when
 /// someone types it, which is what keeps the two from ever being different
 /// versions of each other.
-#[cfg(feature = "product-cli")]
 pub mod product_cli;
 
 /// Host app metadata, state-path helpers, and lifecycle helpers.

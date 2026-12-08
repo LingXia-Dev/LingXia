@@ -1,5 +1,4 @@
 import { cx, t, useAction, useLocal } from '@lingxia/view';
-import '../../theme/index.css';
 import { Button } from '@liulidesign/core/Button';
 import { Section } from '@liulidesign/core/Section';
 import type { View } from './$types';

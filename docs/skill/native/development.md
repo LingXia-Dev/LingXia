@@ -17,7 +17,6 @@ lingxia::host!(AppHostAddon);
 struct AppHostAddon;
 
 impl lingxia::HostAddon for AppHostAddon {
-    #[cfg(feature = "control")]
     fn install_product_cli(&self, cli: &mut lingxia::product_cli::ProductCli) {
         cli.command("workspace", "Manage workspaces", workspace_cli);
     }
@@ -36,8 +35,7 @@ impl lingxia::HostAddon for AppHostAddon {
 }
 ```
 
-`host!` starts the `lingxia dev` session bridge when the crate's `devtools`
-feature is on; `start_services` is only for the product's own services. Its
+`host!` starts the `lingxia dev` session bridge in a development build and the declared agent control in a product; `start_services` is only for the product's own services. Its
 leading name is the addon's type; pass a value after it when the addon has
 fields: `lingxia::host!(AppHostAddon::new())`.
 
@@ -45,18 +43,19 @@ Every hook has a default; implement only what the product needs:
 
 | Hook | Runs | Use for |
 |---|---|---|
-| `install_product_cli` (`control` feature) | before arguments are parsed, no runtime | product commands; their request handler goes in `install_host_apis` ([Driving a shipped product](../app/agent-control.md)) |
+| `install_product_cli` | before arguments are parsed, no runtime (never without a declared control capability) | product commands; their request handler goes in `install_host_apis` ([Driving a shipped product](../app/agent-control.md)) |
 | `before_init` | before LingXia initializes | process-wide setup the runtime reads |
 | `configure_static_settings_targets` | before any lxapp or WebView exists | declaring Settings targets, e.g. a `nativeAction` id |
 | `install_native_settings_actions` | after the targets are checked; sealed before runtime start | the callback for each declared `nativeAction` id |
 | `install_navigation_routes` | sealed before runtime start | `{ kind: 'route' }` targets (native screens) a notification, menu item, or tray may name |
-| `install_logic_extensions` (`standard` feature) | before Logic starts | JS extensions for Logic |
+| `install_logic_extensions` | before Logic starts | JS extensions for Logic |
 | `install_host_apis` | before requests are served | native host APIs, control namespaces |
 | `issue_app_resource_grants` | once per new session | privileged grants; decide from `authority` alone: never prompt, block, or open/close an lxapp ([Permissions](./permissions.md)) |
-| `issue_devtools_app_resource_grants` (`devtool` feature) | once per new session | automation-only grants |
+| `issue_devtools_app_resource_grants` | once per new session, development builds only | automation-only grants |
 | `select_campaign` | once per cold start, after runtime start | the campaign screen, from assets already on disk ([Launch screen](./splash.md)) |
 | `after_init` | after initialization succeeds | work that needs the runtime up |
 | `start_services` | after the runtime warms up | the product's long-lived services |
+| `local_control_at_launch` | when the declared agent control starts | the user's saved access choice (default `false`: closed) |
 
 ## Native routes
 

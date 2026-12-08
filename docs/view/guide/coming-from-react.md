@@ -125,7 +125,8 @@ A render that throws keeps the previous frame on screen ([Diagnostics](diagnosti
 ## Styling
 
 - Tailwind utilities and the `style` prop only. CSS files, CSS modules, CSS-in-JS and `<style>` do not
-  exist; the one stylesheet a page may import holds theme tokens.
+  exist; the lxapp's one stylesheet, `theme/index.css`, holds theme tokens and reaches every page
+  without an import.
 - Write complete class names, and join them with `cx` from `@lingxia/view` instead of `clsx`: the build
   checks the classes in its arguments, and cannot see into another helper. Conflicts resolve as
   tailwind-merge does (the later class wins per property and variant), so no `cn` is needed.

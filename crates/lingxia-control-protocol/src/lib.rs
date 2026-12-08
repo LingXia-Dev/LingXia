@@ -132,9 +132,7 @@ pub mod methods {
             pub const CANCEL: &str = "session.test.cancel";
             /// Which run, if any, holds the session's automation slot.
             pub const ACTIVE: &str = "session.test.active";
-            /// What this host's test runtime supports beyond the base run
-            /// protocol. A host that predates it answers "unknown handler",
-            /// which a client must read as "no optional capability".
+            /// The limits of this host's isolated-profile runs.
             pub const CAPABILITIES: &str = "session.test.capabilities";
         }
 
@@ -348,7 +346,8 @@ pub mod methods {
         pub const RESTART: &str = "lxapp.restart";
         /// Collapse or restore a shell aside slot (`{ appid?, slot?, collapsed }`).
         pub const ASIDE: &str = "lxapp.aside";
-        /// Dev sessions: swap a GPU page's module in place, keeping its state.
+        /// Dev sessions: swap GPU pages' modules in place, keeping their state
+        /// (`{ appid, paths }`; answers `results`, one per path).
         pub const HOT_SWAP: &str = "lxapp.page.hot_swap";
         /// Load the given WebView pages' HTML again after a View-only rebuild.
         pub const RELOAD_VIEW: &str = "lxapp.page.reload_view";
@@ -870,7 +869,7 @@ pub mod dev_session {
         pub version: String,
         /// [`DEV_SESSION_PROTOCOL_VERSION`] the peer speaks.
         pub protocol: u32,
-        /// The GPU View wire it renders; none from a build without a View, or an older one.
+        /// The GPU View wire it renders; none from a build without a View.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub view: Option<ViewWire>,
     }
@@ -917,7 +916,7 @@ pub mod dev_session {
             role: DevSessionRole,
             #[serde(default, skip_serializing_if = "Vec::is_empty")]
             capabilities: Vec<String>,
-            /// A runtime peer's build; older peers send none.
+            /// A runtime peer's build; other peers send none.
             #[serde(default, skip_serializing_if = "Option::is_none")]
             build: Option<PeerBuild>,
         },

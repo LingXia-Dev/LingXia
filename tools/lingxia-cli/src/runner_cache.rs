@@ -11,8 +11,8 @@
 //! The version directory is the cache key. A Runner of this CLI's version runs
 //! when it speaks a dev protocol this CLI still speaks — a release asset of
 //! that version included. The protocol is the one its [`BUILD_STAMP`] records,
-//! or, for a stamp without one, the constant committed at its commit or
-//! release tag.
+//! or, for a release asset a checkout CLI unpacked, the constant committed at
+//! its release tag.
 
 use crate::github;
 use crate::sdk_cache::{sha256_hex, shasum_for};
@@ -116,8 +116,8 @@ pub struct RunnerBuild {
     /// The published release asset of `version`.
     #[serde(default)]
     pub release: bool,
-    /// Dev-session protocol this Runner speaks. Absent on installs from before
-    /// the field existed; a same-version install without it still runs.
+    /// Dev-session protocol this Runner speaks. Absent on a release asset a
+    /// checkout CLI unpacked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub protocol: Option<u32>,
     /// Cargo profile a local build used (`release` or `debug`).
@@ -229,20 +229,14 @@ fn checkout_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The dev protocol a Runner speaks. A stamp without one (an older install,
-/// or a checkout's download of the release asset) is looked up at the
-/// Runner's commit, or its version's release tag, in this CLI's checkout.
-/// `None` when nothing says; the Runner's `hello` still decides at runtime.
+/// The dev protocol a Runner speaks. A checkout's download of the release
+/// asset records none; it is looked up at the version's release tag in this
+/// CLI's checkout. `None` when nothing says; the Runner's `hello` still decides.
 fn runner_protocol(cli: &CliBuild, runner: &RunnerBuild) -> Option<u32> {
-    if runner.protocol.is_some() || cli.release {
+    if runner.protocol.is_some() || cli.release || !runner.release {
         return runner.protocol;
     }
-    let rev = match &runner.commit {
-        Some(commit) => commit.clone(),
-        None if runner.release => format!("lingxia-cli-v{}", runner.version),
-        None => return None,
-    };
-    protocol_at(&checkout_dir(), &rev)
+    protocol_at(&checkout_dir(), &format!("lingxia-cli-v{}", runner.version))
 }
 
 /// `DEV_SESSION_PROTOCOL_VERSION` as committed at `rev`. Reads the object, not
@@ -339,8 +333,17 @@ enum Verdict {
 }
 
 fn verdict(cli: &CliBuild, stamp: Option<&RunnerBuild>) -> Verdict {
+    // Every install writes a stamp; a Runner without one is of unknown build and protocol.
     let Some(build) = stamp else {
-        return Verdict::Run;
+        return if cli.release {
+            Verdict::NotOurs(format!("it records no build ({BUILD_STAMP} is missing)"))
+        } else {
+            Verdict::Rebuild(format!(
+                "the installed Runner records no build ({BUILD_STAMP} is missing): rebuild it \
+                 from this checkout with {}",
+                local_install_command()
+            ))
+        };
     };
     let protocol = runner_protocol(cli, build);
     let fits = build.version == cli.version && protocol.is_none_or(compat::speaks_dev_protocol);
@@ -715,7 +718,11 @@ mod tests {
         ] {
             assert!(matches!(verdict(&dev, Some(&runner)), Verdict::Run));
         }
-        assert!(matches!(verdict(&dev, None), Verdict::Run));
+        let Verdict::Rebuild(message) = verdict(&dev, None) else {
+            panic!("a Runner without a stamp must be rebuilt");
+        };
+        assert!(message.contains(BUILD_STAMP), "{message}");
+        assert!(message.contains("install-local-runner"), "{message}");
         let Verdict::Rebuild(message) = verdict(&dev, Some(&speaking(release(), 1))) else {
             panic!("an old protocol must be rebuilt");
         };
@@ -758,7 +765,10 @@ mod tests {
             panic!("a local build it cannot drive is refused, not replaced");
         };
         assert!(why.contains("never replaced"), "{why}");
-        assert!(matches!(verdict(&shipped, None), Verdict::Run));
+        let Verdict::NotOurs(why) = verdict(&shipped, None) else {
+            panic!("a Runner without a stamp is refused");
+        };
+        assert!(why.contains(BUILD_STAMP), "{why}");
     }
 
     #[test]
@@ -774,7 +784,7 @@ mod tests {
     }
 
     #[test]
-    fn an_unrecorded_protocol_is_read_from_the_runner_commit() {
+    fn an_unrecorded_protocol_is_read_from_the_committed_constant() {
         assert_eq!(
             parse_protocol_constant("    pub const DEV_SESSION_PROTOCOL_VERSION: u32 = 3;\n"),
             Some(3)

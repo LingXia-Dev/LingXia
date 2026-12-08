@@ -22,9 +22,9 @@ capabilities:
 
 ## Enable and disable
 
-From `HostAddon::start_services`, under `#[cfg(feature = "control")]`, call
-`lingxia_control_runtime::local_control::install(enabled)` with
-the product preference. Use `set_enabled(bool)` for live changes and
+Return the user's saved choice from `HostAddon::local_control_at_launch` (default
+`false`: closed); LingXia opens the endpoint at launch only when it says `true`.
+Use `lingxia_control_runtime::local_control::set_enabled(bool)` for live changes and
 `is_enabled()` for the live state. LingXia exposes no agent-callable toggle.
 
 ## Agent sessions
@@ -44,24 +44,20 @@ launcher. The product owns its agent skill and locator: a prod build may write
 `lingxia::app::{env, AppEnv}`).
 
 Register the command in `install_product_cli` (runs before arguments are
-parsed) and its request namespace in `install_host_apis`. Both exist only with
-the host crate's `control` feature, which the build turns on from `appUse`,
-`computerUse` or `browserUse`:
+parsed) and its request namespace in `install_host_apis`. Write them without a
+`#[cfg]`: a build without `appUse`, `computerUse` or `browserUse` never calls them.
 
 ```rust
 impl lingxia::HostAddon for AppHostAddon {
-    #[cfg(feature = "control")]
     fn install_product_cli(&self, cli: &mut lingxia::product_cli::ProductCli) {
         cli.command("cloud", "Manage cloud workspaces", cloud_cli);
     }
 
     fn install_host_apis(&self) {
-        #[cfg(feature = "control")]
         lingxia_control_runtime::register_control_namespace("cloud", handle_cloud_control);
     }
 }
 
-#[cfg(feature = "control")]
 fn cloud_cli(transport: &dyn lingxia::product_cli::Transport, args: &[std::ffi::OsString]) -> i32 {
     0 // exit code
 }

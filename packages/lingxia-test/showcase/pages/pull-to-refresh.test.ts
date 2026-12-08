@@ -11,7 +11,7 @@ interface RefreshState {
 
 async function refreshState(app: TestApp): Promise<RefreshState> {
   return app.logic.eval(({ pageStack }): RefreshState => {
-    const page = pageStack().find((candidate) => candidate.route.includes('/pullToRefresh/'));
+    const page = pageStack().find((candidate) => candidate.route.includes('/pull-to-refresh/'));
     const data = (page?.data ?? {}) as { refreshCount?: number; isRefreshing?: boolean };
     return { count: data.refreshCount ?? -1, refreshing: !!data.isRefreshing };
   });
@@ -40,8 +40,8 @@ async function waitForStatus(t: Fixture, view: TestView, expected: string): Prom
 test("page.refresh runs onRefresh, and the indicator stays until it settles", { id: "PULL-001", covers: ['page.refresh', 'PageSetup.onRefresh'], app: SHOWCASE_APP_ID }, async (t) => {
   const { app } = bindFixture(t, "PULL-001");
 
-  await app.nav.reset({ page: 'pullToRefresh' });
-  const pull = (await app.page({ name: 'pullToRefresh' }, { timeout: 30_000 })).view;
+  await app.nav.reset({ page: 'pull-to-refresh' });
+  const pull = (await app.page({ name: 'pull-to-refresh' }, { timeout: 30_000 })).view;
   await pull.testId('pull-refresh-page').waitFor({ timeout: 30_000 });
 
   const before = await refreshState(app);
@@ -83,7 +83,7 @@ test("page.refresh runs onRefresh, and the indicator stays until it settles", { 
     expect(await waitForStatus(t, pull, 'Idle')).toContain('Idle');
   });
 
-  await t.step('refresh throws when the page has not enabled pull-down refresh', async () => {
+  await t.step("refresh throws when the page's config does not set pullToRefresh", async () => {
     await app.nav.reset({ page: 'home' });
     // The relaunch waited for home to be ready, so it is the current page.
     await app.view.testId('home-page').waitFor({ timeout: 30_000 });
@@ -99,8 +99,7 @@ test("page.refresh runs onRefresh, and the indicator stays until it settles", { 
     });
     expect(rejected.ok).toBeFalsy();
     expect(rejected.code).toBe('E_INVALID_STATE');
-    expect(rejected.reason).toBe('refreshNotEnabled');
-    expect(rejected.message).toContain('enablePullDownRefresh: true');
+    expect(rejected.message).toContain('pullToRefresh: true');
   });
 });
 
@@ -119,10 +118,10 @@ async function expectPageIntact(view: TestView, when: string): Promise<void> {
   }
 }
 
-test("a pull follows the finger, refreshes once past the threshold, and leaves the page whole", { id: "PULL-002", covers: ['page:enablePullDownRefresh'], app: SHOWCASE_APP_ID, requires: { input: ['touch', 'trackpad'], refreshIndicator: true, hostInput: true } }, async (t) => {
+test("a pull follows the finger, refreshes once past the threshold, and leaves the page whole", { id: "PULL-002", covers: ['page:pullToRefresh'], app: SHOWCASE_APP_ID, requires: { input: ['touch', 'trackpad'], refreshIndicator: true, hostInput: true } }, async (t) => {
   const { app } = bindFixture(t, "PULL-002");
-  await app.nav.reset({ page: 'pullToRefresh' });
-  const view = (await app.page({ name: 'pullToRefresh' }, { timeout: 30_000 })).view;
+  await app.nav.reset({ page: 'pull-to-refresh' });
+  const view = (await app.page({ name: 'pull-to-refresh' }, { timeout: 30_000 })).view;
   await view.testId('pull-refresh-page').waitFor({ timeout: 30_000 });
   await expectPageIntact(view, 'before the pull');
   const before = await refreshState(app);
@@ -175,8 +174,8 @@ test("a pull follows the finger, refreshes once past the threshold, and leaves t
 
 test("a swipe scrolls the page and a pull below the top scrolls back instead of refreshing", { id: "PULL-003", covers: ['view:scroll'], app: SHOWCASE_APP_ID, requires: { input: ['touch', 'trackpad'], refreshIndicator: true } }, async (t) => {
   const { app } = bindFixture(t, "PULL-003");
-  await app.nav.reset({ page: 'pullToRefresh' });
-  const view = (await app.page({ name: 'pullToRefresh' }, { timeout: 30_000 })).view;
+  await app.nav.reset({ page: 'pull-to-refresh' });
+  const view = (await app.page({ name: 'pull-to-refresh' }, { timeout: 30_000 })).view;
   await view.testId('pull-refresh-page').waitFor({ timeout: 30_000 });
   const status = view.testId('pull-refresh-status');
   const lastRow = view.testId('pull-refresh-row').last();
@@ -205,8 +204,8 @@ test("a swipe scrolls the page and a pull below the top scrolls back instead of 
 // so a desktop fling would measure the injector, not the page.
 test("a fling carries the page past where the finger stopped", { id: "PULL-004", covers: ['view:scroll'], app: SHOWCASE_APP_ID, requires: { input: ['touch'] } }, async (t) => {
   const { app } = bindFixture(t, "PULL-004");
-  await app.nav.reset({ page: 'pullToRefresh' });
-  const view = (await app.page({ name: 'pullToRefresh' }, { timeout: 30_000 })).view;
+  await app.nav.reset({ page: 'pull-to-refresh' });
+  const view = (await app.page({ name: 'pull-to-refresh' }, { timeout: 30_000 })).view;
   await view.testId('pull-refresh-page').waitFor({ timeout: 30_000 });
   const lastRow = view.testId('pull-refresh-row').last();
   await expect(lastRow).not.toBeInViewport();

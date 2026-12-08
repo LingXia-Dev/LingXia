@@ -134,11 +134,10 @@ pub fn validate_languages(languages: &[String]) -> Result<()> {
 
 pub fn missing_app_package_id_error() -> anyhow::Error {
     anyhow!(
-        "app.packageId is required. Package ids no longer live on each \
-         platform block (`android.packageId`, `ios.bundleId`, \
-         `macos.bundleId`, `windows.appId`, `harmony.bundleName`). \
-         Put the common reverse-DNS id on `app.packageId`; keep a \
-         platform override only when that store listing is a different id."
+        "app.packageId is required: the common reverse-DNS id. A platform \
+         block overrides it (`android.packageId`, `ios.bundleId`, \
+         `macos.bundleId`, `windows.appId`, `harmony.bundleName`) only when \
+         that store listing is a different id."
     )
 }
 

@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { useChannel, useView } from '@lingxia/webview/react';
 import type page from './index.ts';
 import '../../tailwind.css';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { title: { message: 'title.channel' } } satisfies PageConfig;
 
 interface TickerSnapshot {
   symbol: string;

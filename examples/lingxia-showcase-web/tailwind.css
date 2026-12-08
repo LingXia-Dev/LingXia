@@ -1,6 +1,8 @@
 @import 'tailwindcss' source(none);
 /* The View's colour roles (`bg-surface`, `text-muted`, `border-line`) over the host's theme. */
 @import '@lingxia/webview/tailwind.css';
+/* The theme's type, radius, spacing and motion steps; `lingxia build` writes it from theme.json. */
+@import './.lingxia/theme/tokens.css';
 
 @source './pages';
 @source './shared';

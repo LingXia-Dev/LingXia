@@ -172,15 +172,6 @@ mod tests {
             ),
             None
         );
-        app.write("pages/home/index.json");
-        assert_eq!(
-            plan(
-                &app.root,
-                &app.build,
-                &app.changed(&["pages/home/index.json"])
-            ),
-            None
-        );
         app.write("shared/new.tsx");
         assert_eq!(
             plan(&app.root, &app.build, &app.changed(&["shared/new.tsx"])),

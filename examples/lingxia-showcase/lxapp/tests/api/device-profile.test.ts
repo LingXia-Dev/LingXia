@@ -66,7 +66,7 @@ test('accept both device orientations and reject an unknown one', {
     : platform ?? '';
   const supported = ORIENTATION_SUPPORT[os] ?? true;
   defer(async () => {
-    // Removing the lock hands each page its own `pageOrientation` back.
+    // Removing the lock hands each page its own `config.orientation` back.
     await app.logic.eval(({ currentPage }) => { currentPage()?.orientation.unlock(); return true; }).catch(() => undefined);
   });
 

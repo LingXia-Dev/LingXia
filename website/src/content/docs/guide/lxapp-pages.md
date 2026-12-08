@@ -7,16 +7,23 @@ sidebar:
 
 An lxapp is a set of pages. Each page is a View that draws and a Logic that owns state; the bridge connects them.
 
-## One page, three files
+## One page, two files
 
 ```text
 pages/notes/
 ├── index.ts      # Logic: definePage({ data, actions })
-├── index.tsx     # View: export function render({ data, actions })
-└── index.json    # page config (optional)
+└── index.tsx     # View: export function render({ data, actions }), and the page config
 ```
 
-Every directory under `pages/` with an `index.tsx` is a page, named by its directory; nothing registers it. Modules only Logic uses go in `logic/`, View-only components in `components/`, and types or pure functions both sides import in `shared/`. `lingxia check` reports an import across them.
+Every directory under `pages/` with an `index.tsx` is a page, named by its directory; nothing registers it. The View can export the chrome the host draws before Logic runs, written as a literal:
+
+```tsx
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { navigationBar: 'none', orientation: 'portrait' } satisfies PageConfig;
+```
+
+Modules only Logic uses go in `logic/`, View-only components in `components/`, and types or pure functions both sides import in `shared/`. `lingxia check` reports an import across them.
 
 ## Logic owns state and actions
 
@@ -121,6 +128,14 @@ export default function Home() {
 ```
 
 `@lingxia/webview/react` mirrors the GPU View's hooks (`useEnv`, `useAction`, `useRequest`, `useChannel`); HTML pages use `getView`, `subscribeView` and `pageReady` from `@lingxia/webview`. Size spacing and columns with CSS and container queries.
+
+The three kinds of View reach page data and text differently:
+
+| View | Page data and actions | Text | Why |
+| --- | --- | --- | --- |
+| GPU | `import type { View } from './$types'` | `t(key)` from `@lingxia/view` | The build writes `$types` from the page's Logic; `render` reruns on every update and language switch. |
+| React WebView | `useView<typeof page>()` | `useText()` from `@lingxia/webview/react` | Hooks re-render on an update or a language switch. |
+| HTML WebView | `getView<typeof page>()` with `subscribeView` | `t(key)` from `@lingxia/webview/bridge` with `subscribeLanguage` | Nothing re-renders for you, so the page subscribes and draws again. |
 
 ## Develop and verify
 

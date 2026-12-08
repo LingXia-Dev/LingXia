@@ -180,7 +180,10 @@ share a unit. `env(safe-area-inset-*)` is 0, because `<page>` already pads by th
 
 ## Themes and tokens
 
-A page imports at most one stylesheet (it may `@import` relative token files). It holds only tokens:
+The lxapp's stylesheet is `theme/index.css`. The build applies it to every page, so no page imports
+it; an import of it fails with `VIEW_CSS` at that line. It may `@import` relative token files, such as
+`../.lingxia/theme/tokens.css`, which the build writes from `theme.json` for editor completion. A page may
+also import one stylesheet of its own, which applies after the entry. A stylesheet holds only tokens:
 
 - `@theme { … }` and `@theme inline { … }` define Tailwind tokens (`--radius-*`, `--text-*`, `--shadow-*`, …);
   colour tokens never override a role, and scale tokens never override a step (below).

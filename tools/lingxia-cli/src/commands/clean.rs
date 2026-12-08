@@ -116,7 +116,6 @@ fn clean_lxapp_project(project_root: &Path) -> Result<()> {
 
     remove_path(&project_root.join("node_modules"), &mut removed)?;
     clean_lingxia_state(project_root, &mut removed)?;
-    clean_legacy_lxapp_view_dirs(project_root, &mut removed)?;
 
     print_done(removed.len());
     Ok(())
@@ -269,31 +268,11 @@ fn clean_harmony(
 }
 
 fn clean_windows(project_root: &Path, removed: &mut Vec<PathBuf>) -> Result<()> {
-    if let Ok(windows_dir) = platform::windows::resolve_windows_dir(project_root) {
+    if platform::windows::resolve_windows_dir(project_root).is_ok() {
         remove_path(
             &platform::windows::resolve_windows_build_dir(project_root)?,
             removed,
         )?;
-        // Legacy generated Windows output.
-        remove_path(&windows_dir.join(".lingxia"), removed)?;
-        // Legacy layout (assets/dist at the windows/ root) — clean if present.
-        remove_path(&windows_dir.join("assets"), removed)?;
-        remove_path(&windows_dir.join("dist"), removed)?;
-    }
-    Ok(())
-}
-
-fn clean_legacy_lxapp_view_dirs(project_root: &Path, removed: &mut Vec<PathBuf>) -> Result<()> {
-    for entry in fs::read_dir(project_root)? {
-        let entry = entry?;
-        if !entry.file_type()?.is_dir() {
-            continue;
-        }
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if name.starts_with(".lingxia-view-") {
-            remove_path(&entry.path(), removed)?;
-        }
     }
     Ok(())
 }
@@ -456,14 +435,12 @@ mod tests {
         write(&temp.path().join("dist/file.js"), "");
         write(&temp.path().join("node_modules/pkg/index.js"), "");
         write(&temp.path().join(".lingxia/view-build/html/file"), "");
-        write(&temp.path().join(".lingxia-view-old/file"), "");
 
         clean_lxapp_project(temp.path()).unwrap();
 
         assert!(!temp.path().join("dist").exists());
         assert!(!temp.path().join("node_modules").exists());
         assert!(!temp.path().join(".lingxia").exists());
-        assert!(!temp.path().join(".lingxia-view-old").exists());
     }
 
     #[test]

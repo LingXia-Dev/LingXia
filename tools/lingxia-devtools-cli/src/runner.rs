@@ -35,9 +35,6 @@ pub enum RunnerCommand {
         /// `lxdev simulate presets`
         #[arg(long, value_name = "SIZE|ID")]
         preset: Option<String>,
-        /// Replaced by `--preset <id>`; kept only to say so
-        #[arg(long, hide = true)]
-        id: Option<String>,
         /// Folding-device posture (outer, open, dual, tabletop); with --preset or the current device
         #[arg(long, value_enum)]
         posture: Option<PostureArg>,
@@ -155,7 +152,6 @@ pub fn execute(info: &SessionInfo, options: RunnerOptions) -> Result<()> {
             }
         }
         RunnerCommand::Set {
-            id,
             preset,
             posture,
             landscape,
@@ -166,9 +162,6 @@ pub fn execute(info: &SessionInfo, options: RunnerOptions) -> Result<()> {
             contrast,
             json,
         } => {
-            if let Some(id) = id {
-                anyhow::bail!("--id is now --preset: lxdev simulate set --preset {id}");
-            }
             if preset.is_none()
                 && posture.is_none()
                 && !landscape

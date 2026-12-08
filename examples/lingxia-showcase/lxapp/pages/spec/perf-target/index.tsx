@@ -1,5 +1,7 @@
-import '../../../theme/index.css';
 import type { View } from './$types';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { title: { message: 'title.perfTarget' } } satisfies PageConfig;
 
 // The page perf-lab's transition scene pushes and pops; its rows set the first frame's work.
 export function render({ data }: View) {

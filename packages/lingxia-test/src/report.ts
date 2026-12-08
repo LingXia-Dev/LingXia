@@ -368,8 +368,8 @@ function collectCovers(report: JsonReport, seedSurface: boolean): Map<string, Co
     // `xfail` is a known failure, not a demonstration. Counting it as coverage
     // credits the suite for the one outcome it has recorded as broken.
     const proven = item.status === "passed";
-    // Older runs carry no observation; treat them as unmeasured rather than
-    // as uncovered, so an upgrade does not read as a mass regression.
+    // A case whose evals reached no `lx.*` member carries no observation:
+    // unmeasured, not uncovered.
     const observed = item.observed;
     for (const tag of item.covers) {
       const shapeOnly = tag.startsWith("shape:");

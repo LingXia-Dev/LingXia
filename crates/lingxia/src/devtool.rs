@@ -229,6 +229,7 @@ fn build_default_host_app_config(
         update_channels: Default::default(),
         update_check_interval_secs: None,
         store_listing_ids: Default::default(),
+        guest_network: Default::default(),
     }
 }
 
@@ -508,7 +509,13 @@ pub fn hot_swap_gpu_pages(
         paths.len(),
         started.elapsed().as_millis()
     );
-    Ok(paths.iter().map(|path| swap_one(appid, path)).collect())
+    Ok(paths
+        .iter()
+        .map(|path| {
+            lxapp::reapply_dev_page_config(appid, path);
+            swap_one(appid, path)
+        })
+        .collect())
 }
 
 /// Dev sessions: pull `appid`'s latest bundle once and load the HTML of its live WebView pages
@@ -521,6 +528,7 @@ pub fn reload_web_pages(
     Ok(paths
         .iter()
         .map(|path| {
+            lxapp::reapply_dev_page_config(appid, path);
             lxapp::reload_dev_web_pages(appid, path).map_err(|err| err.message().to_string())
         })
         .collect())

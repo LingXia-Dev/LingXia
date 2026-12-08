@@ -25,7 +25,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 use lingxia_control_protocol::{ControlMessage, ControlRequest, ControlResponse};
 
 mod activity;
-mod legacy;
 
 #[cfg_attr(unix, path = "unix.rs")]
 #[cfg_attr(windows, path = "windows.rs")]
@@ -76,13 +75,13 @@ impl Drop for MarkStoppedOnDrop {
 /// an older epoch is closed before its next request can be answered.
 static EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// Install the product's local control service in its desired startup state.
+/// Install the product's local control service in its desired startup state, from
+/// `install_host_services` when the host ships the capability.
 ///
-/// A host calls this from `start_services` when it ships the capability.
 /// Product-owned UI may later call [`set_enabled`] to apply its own access
 /// preference without a restart. LingXia neither chooses nor persists that
 /// preference and exposes no command that can grant its own access.
-pub fn install(enabled: bool) -> std::io::Result<()> {
+pub(crate) fn install(enabled: bool) -> std::io::Result<()> {
     let app_state_dir =
         lingxia::app::state_dir().map_err(|error| std::io::Error::other(error.to_string()))?;
     let app_data_dir = app_state_dir
@@ -90,9 +89,6 @@ pub fn install(enabled: bool) -> std::io::Result<()> {
         .ok_or_else(|| std::io::Error::other("app state directory has no parent"))?;
     let control_dir = lingxia_control_protocol::local_control::directory(app_data_dir);
     let _ = CONTROL_DIR.set(control_dir);
-    if let Err(error) = legacy::cleanup(&app_state_dir) {
-        log::warn!("legacy product launcher cleanup failed: {error}");
-    }
     show_sessions_in_shell();
     set_enabled(enabled)
 }
@@ -707,20 +703,27 @@ mod tests {
 
         // The shared dispatcher is also the dev websocket's entry point. It
         // remains unfiltered; only the shipped-product transport applies the
-        // allowlist above.
+        // allowlist above. A build without the devtool commands has no lxapp methods.
         let dev_response = crate::dispatch(ControlRequest {
             id: "dev".to_string(),
             method: methods::lxapp::DOCTOR.to_string(),
             params: None,
         });
-        assert!(dev_response.error.is_none());
-        assert_eq!(
-            dev_response
-                .result
-                .as_ref()
-                .and_then(|value| value["target"].as_str()),
-            Some("lxapp")
-        );
+        if cfg!(feature = "devtool") {
+            assert!(dev_response.error.is_none());
+            assert_eq!(
+                dev_response
+                    .result
+                    .as_ref()
+                    .and_then(|value| value["target"].as_str()),
+                Some("lxapp")
+            );
+        } else {
+            assert_eq!(
+                dev_response.error.map(|error| error.code),
+                Some("unknown_method".to_string())
+            );
+        }
     }
 
     #[test]

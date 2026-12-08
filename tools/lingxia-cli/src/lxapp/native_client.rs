@@ -266,10 +266,14 @@ fn library_route_crates(
 ) -> Result<Vec<LibraryRoutes>> {
     let manifest = crate_dir.join("Cargo.toml");
     let declared = declared_features(&manifest)?;
+    // The Windows SDK's features belong to the Windows executable, not this crate.
     let features: Vec<&str> = features
         .iter()
         .map(String::as_str)
-        .filter(|feature| declared.contains(*feature))
+        .filter(|feature| match feature.split_once('/') {
+            Some((krate, _)) => krate != "lingxia-windows-sdk",
+            None => declared.contains(*feature),
+        })
         .collect();
     let metadata = |offline: bool| {
         let mut command = Command::new("cargo");
@@ -483,7 +487,10 @@ fn host_route_source(project_root: &Path, lxapp_root: &Path) -> Result<Option<Ho
         .iter()
         .flat_map(|app| &app.platforms)
         .map(|platform| {
-            let features = config.native_features_for_platform(platform);
+            let features = crate::native_features::cargo_features(
+                &config.native_features_for_platform(platform),
+                platform,
+            );
             (platform.clone(), features)
         })
         .collect();
@@ -601,6 +608,13 @@ mod tests {
             &["lingxia-browser-shell", "term"],
             "",
         );
+        // The CLI passes the host's capabilities as `lingxia/<feature>`.
+        let manifest = root.join("lingxia/Cargo.toml");
+        let mut text = fs::read_to_string(&manifest).unwrap();
+        text.push_str(
+            "\n[features]\nstandard = []\nwebview = []\nwebview-input = []\nbrowser-shell = []\n",
+        );
+        fs::write(manifest, text).unwrap();
         package(
             root,
             "lingxia-browser-shell",

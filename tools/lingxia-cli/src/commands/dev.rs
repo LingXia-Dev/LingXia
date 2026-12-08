@@ -26,6 +26,7 @@ mod lxapp_watch;
 mod mocks;
 mod server;
 mod session_output;
+mod source_stamps;
 mod webview_swap;
 
 mod android;
@@ -537,11 +538,6 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
         refuse_taken_name(name, &project_root)?;
     }
     log_store::set_session_name(options.name.clone());
-    if options.name.is_some() && env::var_os(BACKGROUND_CHILD_ENV).is_none() {
-        // Before minutes of build: a broker too old to keep the name and
-        // impossible to replace fails the session now.
-        log_store::ensure_current_broker(true)?;
-    }
 
     if background_start {
         return spawn_background_dev(&project_root, background_target, options.json);
@@ -579,6 +575,16 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
 
     // Config is required for all project commands.
     let config = LingXiaConfig::load(&project_root)?;
+    if let Err(err) = crate::config::write_editor_schema(&project_root) {
+        eprintln!("Warning: {err:#}");
+    }
+    crate::native_features::sync_manifest(&project_root, &config)?;
+    crate::commands::rust::set_fast_view(
+        config
+            .features
+            .as_ref()
+            .is_some_and(|features| features.fast_view),
+    );
 
     // Parse build profile (cargo-like): debug unless explicitly set to release.
     let build_profile = resolve_build_profile(options.release);

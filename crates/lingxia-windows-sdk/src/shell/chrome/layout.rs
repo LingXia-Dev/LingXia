@@ -19,7 +19,7 @@ pub struct WindowsShellNavigationBarLayout {
     pub text_color: u32,
     pub show_back_button: bool,
     pub show_home_button: bool,
-    /// The page declared `enablePullDownRefresh`: a desktop has no pull
+    /// The page sets `pullToRefresh` in its config: a desktop has no pull
     /// gesture to discover, so the bar offers a button after Back/Home.
     pub show_refresh_button: bool,
     pub height: i32,

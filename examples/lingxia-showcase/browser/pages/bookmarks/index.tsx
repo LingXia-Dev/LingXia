@@ -15,6 +15,9 @@ import { ToastRegion, useToast } from '@liulidesign/core/Toast';
 import { hostOf, originOf } from '../../shared/format';
 import { SiteIcon } from '../../components/SiteIcon';
 import type { View } from './$types';
+import type { PageConfig } from '@lingxia/logic';
+
+export const config = { title: { message: 'bookmarks.title' } } satisfies PageConfig;
 
 // The chrome's pin glyph, since pinning puts a bookmark on the sidebar; filled marks a pinned row.
 const PIN_HEAD = 'M9 3.5h6l-.75 5 2.75 3V13H7v-1.5l2.75-3L9 3.5z';

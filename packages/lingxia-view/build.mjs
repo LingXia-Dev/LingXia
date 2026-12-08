@@ -10,5 +10,5 @@ if (manifest.logic !== false) throw Error('Use lingxia build to compile pages wi
 const discovered = lxappPages(root);
 await buildPages(root, discovered.map(page => `${page.path}.tsx`), join(root, 'dist'), {}, { messages: null, inputsRecord: join(root, '.lingxia', 'gpu-inputs.json') });
 const pages = discovered.map(page => ({ ...page, path: `${page.path}.js` }));
-const { entry, ...rest } = manifest;
+const { entry, $schema, framework, ...rest } = manifest;
 await writeFile(join(root, 'dist/lxapp.json'), JSON.stringify({ ...rest, renderer: 'gpu', pages }, null, 2) + '\n');

@@ -788,14 +788,11 @@ fn manifest_keys(
         }
     }
     for page in pages {
-        let file = format!("{}.json", page.path);
-        let Ok(text) = std::fs::read_to_string(dir.join(&file)) else {
+        let Some(config) = crate::lxapp::page_config::read(dir, &page.path)? else {
             continue;
         };
-        let config: serde_json::Value =
-            serde_json::from_str(&text).with_context(|| format!("{file} is not JSON"))?;
-        if let Some(found) = key(&config["navigationBar"]["title"]) {
-            named.push((file, found));
+        if let Some(found) = config.title_message() {
+            named.push((config.file.clone(), found.to_string()));
         }
     }
     Ok(named)

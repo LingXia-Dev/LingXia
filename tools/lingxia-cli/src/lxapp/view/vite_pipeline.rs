@@ -29,7 +29,6 @@ pub fn build(
     progress: Option<ViewProgress>,
     install_duration_hint: Option<Duration>,
 ) -> Result<ViewBuildReport> {
-    super::vite_tooling::cleanup_legacy_view_artifacts(project.root.as_path())?;
     match project.framework {
         ProjectFramework::React => {
             let install_duration = super::vite_tooling::ensure_component_view_tooling(
@@ -372,17 +371,6 @@ fn finalize_component_page(
         .file_stem()
         .and_then(|value| value.to_str())
         .unwrap_or("index");
-    let page_json = project
-        .root
-        .join(
-            Path::new(&page.page_path)
-                .parent()
-                .unwrap_or_else(|| Path::new("")),
-        )
-        .join(format!("{base}.json"));
-    if page_json.exists() {
-        fs::copy(&page_json, page_output_dir.join(format!("{base}.json")))?;
-    }
 
     let html_path = page_dist_dir.join("index.html");
     let mut html = fs::read_to_string(&html_path)
