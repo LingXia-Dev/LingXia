@@ -1,4 +1,4 @@
-import { createContext, cx, elementType, useContext, useId, useLocal, useRef, useView, type Child, type LinkTarget, type Local, type PressEvent } from '@lingxia/view';
+import { createContext, cx, elementType, useBox, useContext, useId, useLocal, useRef, useView, type Child, type LinkTarget, type Local, type PressEvent } from '@lingxia/view';
 import type { ButtonSize } from '../Button/Button';
 import type { IconRef } from '../Icon/Icon';
 import type { MenuAlignment, MenuCheckboxData, MenuEntry, MenuItemData, MenuItemVariant, MenuPlacement, MenuRadioData } from '../Menu/Menu';
@@ -196,12 +196,16 @@ export function PointMenu({ target, isDisabled, className, label, entries, onOpe
   // From a finger the sheet has no room beside a row: a submenu takes its place.
   const drill = useDrill(label, isDocked);
   const seen = useLocal(false);
-  // At a point: kept inside the page, and opening upward in the lower part of it.
+  // At a point: opening toward the inline end (leftward in RTL), kept inside the page by the menu's
+  // measured width (its 192 pt minimum until measured), and opening upward in the lower part of it.
+  const box = useBox();
+  const width = box.value?.width ?? 192;
   const isUpward = at !== null && at.y > env.viewport.height * 0.6;
+  const fromStart = at === null ? 0 : env.direction === 'rtl' ? env.viewport.width - at.x : at.x;
   const place = at === null || isDocked
     ? undefined
     : {
-        left: Math.max(8, Math.min(at.x, env.viewport.width - 200)),
+        insetInlineStart: Math.max(8, Math.min(fromStart, env.viewport.width - width)),
         ...(isUpward ? { bottom: env.viewport.height - at.y } : { top: at.y }),
       };
   return (
@@ -218,6 +222,7 @@ export function PointMenu({ target, isDisabled, className, label, entries, onOpe
         onToggle={isOpen => { if (!isOpen) { ask.set(null); drill.reset(); onOpenChange?.(false); } }}
         onCloseRequest={() => { if (!drill.isDrilled) return true; drill.back(); return false; }}
         data-testid={testId && `${testId}-panel`}
+        box={box}
         style={place}
         className={cx(r.menu.base, isDocked ? r.menu.docked : cx(r.menu.panel, r.menu.point, r.menu.from[isUpward ? 'above' : 'below']), panelClassName)}
       >

@@ -71,3 +71,21 @@ test('Team: the search narrows the list by name; select all reaches only the opt
   screen.press(screen.getByTestId('team-all'));
   assert.equal(chosen(), 2, 'the listed ones cleared: Ana and Chen stay');
 });
+
+test('a chosen value no option names yet (still loading, archived) survives toggling the others, kept after them', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { MultiSelect } from '@liulidesign/core/MultiSelect';
+    export function render() {
+      const chosen = useLocal(['gone', 'travel']);
+      return <page><MultiSelect label="Labels" bind={chosen} addLabel="Add a label" data-testid="labels" items={[
+        { value: 'work', label: 'Work' }, { value: 'travel', label: 'Travel' },
+      ]} /><text data-testid="chosen">{chosen.value.join(', ')}</text></page>;
+    }
+  `);
+  screen.press(screen.getByTestId('labels-add'));
+  screen.press(screen.getByTestId('labels-work'));
+  assert.equal(textOf(screen.getByTestId('chosen')), 'work, travel, gone');
+  screen.press(screen.getByTestId('labels-token-travel-remove'));
+  assert.equal(textOf(screen.getByTestId('chosen')), 'work, gone');
+});

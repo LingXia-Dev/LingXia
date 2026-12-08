@@ -103,10 +103,11 @@ export function Pagination({
     />
   );
   // The page as typed, until Return or leaving the box goes there; a number out of range goes to the nearer end.
-  const draft = useLocal('');
+  // `null` while not typing; an emptied box stays empty until then, and falls back to the current page.
+  const draft = useLocal<string | null>(null);
   const go = () => {
-    const typed = Number.parseInt(draft.value, 10);
-    draft.set('');
+    const typed = Number.parseInt(draft.value ?? '', 10);
+    draft.set(null);
     if (pageCount === undefined || Number.isNaN(typed)) return;
     const next = Math.min(Math.max(1, typed), pageCount);
     if (next !== current) onChange(next);
@@ -121,7 +122,7 @@ export function Pagination({
           <view className={cx(t.box.base, t.box.size.md, r.jumpBox.base)}>
             <input
               dir="ltr"
-              value={draft.value === '' ? String(current) : draft.value}
+              value={draft.value ?? String(current)}
               onInput={draft.set}
               onSubmit={go}
               onBlur={go}
@@ -144,7 +145,7 @@ export function Pagination({
                 <button
                   key={String(each)}
                   aria-label={pageLabel(each)}
-                  aria-pressed={each === current}
+                  aria-current={each === current ? 'page' : undefined}
                   onClick={() => { if (each !== current) onChange(each); }}
                   data-testid={testId && `${testId}-${each}`}
                   className={cx(r.page.base, each === current ? r.page.current : r.page.idle)}

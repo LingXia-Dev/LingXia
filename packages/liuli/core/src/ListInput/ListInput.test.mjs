@@ -104,3 +104,31 @@ test('a ListInput without onReorder has no grips', async () => {
   assert.equal(screen.queryAll(node => node.props.reorderHandle).length, 0);
   assert.equal(screen.getByTestId('phones').children.length, 2);
 });
+
+test('Phones: once a removed row is gone, focus goes to the next row\'s remove button, else the previous one\'s, else Add once the rows left cannot be removed', async () => {
+  const screen = await renderExample('ListInput/ListInput', 'Phones');
+  screen.press(button(screen, 'phones-add'));
+  screen.press(button(screen, 'phones-add'));
+  const root = () => button(screen, 'phones-add').parent.parent;
+  const requests = id => button(screen, id).props.focusRequest ?? 0;
+  let height = 400;
+  // The field's layout after the row went is when focus moves.
+  const focuses = (id, act) => { const before = requests(id); act(); screen.layout(root(), { width: 320, height: height -= 50 }); return requests(id) > before; };
+  assert.ok(focuses('phones-remove-p3', () => screen.press(button(screen, 'phones-remove-p2'))), 'the next row');
+  assert.ok(focuses('phones-remove-p3', () => screen.press(button(screen, 'phones-remove-p4'))), 'the last row: the previous one');
+  assert.ok(focuses('phones-add', () => screen.press(button(screen, 'phones-remove-p3'))), 'the one row left stays, so Add');
+});
+
+test('a removal the app declines, or holds for a confirm, leaves focus where it is', async () => {
+  const screen = await renderPage(`
+    import { ListInput } from '@liulidesign/core/ListInput';
+    export function render() {
+      return <page><ListInput label="Links" rowKeys={['a', 'b']} renderRow={index => <text>{'Row ' + index}</text>} onAdd={() => {}} onRemove={() => {}} data-testid="links" /></page>;
+    }
+  `);
+  const requests = () => ['links-remove-b', 'links-add'].map(id => screen.getByTestId(id).props.focusRequest ?? 0);
+  const before = requests();
+  screen.press(screen.getByTestId('links-remove-a'));
+  screen.layout(screen.getByTestId('links-add').parent.parent, { width: 320, height: 200 });
+  assert.deepEqual(requests(), before);
+});

@@ -121,3 +121,29 @@ test('Icons: a tab with a selectedIcon draws it while chosen, its icon otherwise
   screen.press(screen.queryAll(node => node.props.role === 'tab' && node.props.ariaLabel === 'Starred')[0]);
   assert.equal(fills(), 1, 'the star is filled while Starred is chosen');
 });
+
+test('a value that names no tab chooses none, warns once, and every tab can still be chosen', async () => {
+  const warned = [];
+  const warn = console.warn;
+  console.warn = message => warned.push(message);
+  try {
+    const screen = await renderPage(`import { useLocal } from '@lingxia/view';
+import { Tabs } from '@liulidesign/core/Tabs';
+export function render() {
+  const value = useLocal('');
+  return <page><Tabs label="Orphan sections" data-testid="tabs" value={value.value} onChange={value.set}
+    items={[{ value: 'a', label: 'First' }, { value: 'b', label: 'Second' }]}><text>Panel</text></Tabs></page>;
+}
+`);
+    const tab = value => screen.getByTestId(`tabs-${value}`);
+    assert.deepEqual([tab('a').props.ariaSelected, tab('b').props.ariaSelected], [0, 0]);
+    assert.equal(indicator(screen), undefined, 'no indicator under any tab');
+    assert.deepEqual([screen.getByTestId('tabs-panel').props.ariaLabel, textOf(screen.getByTestId('tabs-panel'))], ['Orphan sections', 'Panel'], 'the content stays, named by the list');
+    assert.deepEqual(warned.filter(m => m.includes('Orphan sections')), ['Liuli: Tabs "Orphan sections": value "" matches no tab, so none is chosen']);
+    screen.press(tab('a'));
+    assert.equal(tab('a').props.ariaSelected, 1, 'the first tab is pickable');
+    assert.equal(screen.getByTestId('tabs-panel').props.ariaLabel, 'First');
+  } finally {
+    console.warn = warn;
+  }
+});

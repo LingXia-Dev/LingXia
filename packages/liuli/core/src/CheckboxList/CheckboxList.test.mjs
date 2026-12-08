@@ -94,3 +94,32 @@ test('isReadOnly: every box, the one for all included, is read-only, not disable
     assert.deepEqual([box(screen, id).props.readOnly, box(screen, id).props.enabled], [1, undefined], id);
   }
 });
+
+test('a chosen value no option names (still loading, archived) survives a toggle and select all, kept after the options', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { CheckboxList } from '@liulidesign/core/CheckboxList';
+    export function render() {
+      const chosen = useLocal(['gone', 'b']);
+      return <page><CheckboxList label="Topics" bind={chosen} hasSelectAll data-testid="topics" items={[
+        { value: 'a', label: 'Alpha' }, { value: 'b', label: 'Beta' },
+      ]} /><text data-testid="chosen">{chosen.value.join(', ')}</text></page>;
+    }
+  `);
+  screen.toggle(box(screen, 'topics-a'), true);
+  assert.equal(textOf(box(screen, 'chosen')), 'a, b, gone');
+  screen.toggle(box(screen, 'topics-all'), false);
+  assert.equal(textOf(box(screen, 'chosen')), 'gone', 'clearing all clears only the options shown');
+});
+
+test('in a FormLayout with marks="optional" the group is marked, not each of its options', async () => {
+  const screen = await renderPage(`
+    import { CheckboxList } from '@liulidesign/core/CheckboxList';
+    import { FormLayout } from '@liulidesign/core/FormLayout';
+    export function render() {
+      return <page><FormLayout marks="optional"><CheckboxList label="Topics" value={[]} onChange={() => {}} data-testid="topics" items={[{ value: 'a', label: 'Alpha' }]} /></FormLayout></page>;
+    }
+  `);
+  assert.deepEqual(described(screen, box(screen, 'topics')), ['optional']);
+  assert.deepEqual([described(screen, box(screen, 'topics-a')), textOf(box(screen, 'topics-a')).includes('optional')], [[], false]);
+});

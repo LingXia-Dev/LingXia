@@ -116,3 +116,31 @@ test('Presets: named spans over the calendar; the one held reports pressed, and 
   assert.deepEqual(['Last 7 days', 'Last month'].map(name => preset(name).props.ariaPressed), [0, 1], 'the held span reports pressed');
 });
 
+
+test('with a mouse: the panel is a dialog popover, so it takes focus on opening; its months follow a span set from outside, not a day picked in them', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { DateRangeInput } from '@liulidesign/core/DateRangeInput';
+    export function render() {
+      const stay = useLocal<{ start: string | null; end: string | null }>({ start: null, end: null });
+      return <page>
+        <button data-testid="preset" onClick={() => stay.set({ start: '2027-03-02', end: '2027-03-05' })}><text>Preset</text></button>
+        <button data-testid="none" onClick={() => stay.set({ start: null, end: null })}><text>None</text></button>
+        <button data-testid="again" onClick={() => stay.set({ start: '2027-04-10', end: '2027-04-12' })}><text>Again</text></button>
+        <DateRangeInput label="Stay" today="2026-11-20" bind={stay} data-testid="stay" />
+      </page>;
+    }
+  `, { env: { pointer: 'fine', sizeClass: 'regular' } });
+  const title = id => textOf(screen.getByTestId(`${id}-title`));
+  screen.press(screen.getByTestId('preset'));
+  screen.press(screen.getByTestId('stay'));
+  assert.equal(panel(screen, 'stay')[0].props.role, 'dialog');
+  assert.deepEqual([title('stay-calendar'), title('stay-calendar-next')], ['March 2027', 'April 2027'], 'a span arriving later shows its months');
+  screen.press(screen.getByTestId('stay-calendar-next-2027-04-10'));
+  assert.deepEqual([title('stay-calendar'), title('stay-calendar-next')], ['March 2027', 'April 2027'], 'a day picked in the second month does not shift the pair');
+  screen.escape();
+  screen.press(screen.getByTestId('none'));
+  screen.press(screen.getByTestId('again'));
+  screen.press(screen.getByTestId('stay'));
+  assert.deepEqual([title('stay-calendar'), title('stay-calendar-next')], ['April 2027', 'May 2027'], 'set from outside, the start the person last picked is followed too');
+});

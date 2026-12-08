@@ -106,3 +106,10 @@ test('Spotlight: the page dims from a backdrop with a hole around the step\'s ta
   plain.press(plain.getByTestId('tour-start'));
   assert.equal(plain.queryAll(node => node.testId === 'tour-backdrop').length, 0);
 });
+
+test('Welcome: the callout is a non-modal dialog, so keyboard focus moves into it and Tab reaches Next', async () => {
+  const screen = await renderExample('Tour/Tour', 'Welcome');
+  screen.press(screen.getByTestId('tour-start'));
+  const node = callout(screen);
+  assert.deepEqual([node.props.role, node.props.ariaModal, node.props.noAutoFocus], ['dialog', undefined, undefined]);
+});

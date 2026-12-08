@@ -4,6 +4,7 @@ import { Glyph } from '../internal/Glyph';
 import { tabsRecipe as r } from './Tabs.recipe';
 import { dataOf } from '../internal/data';
 import { useBoxes } from '../internal/boxes';
+import { warnOnce } from '../internal/warn';
 
 /** `equal` shares the row; `content` makes each tab as wide as its label. Either row scrolls when the labels do not fit. */
 export type TabsWidth = 'equal' | 'content';
@@ -66,8 +67,10 @@ export function Tabs({ label, items, bind, value: own, onChange: ownChange, tabW
   const value = bind ? bind.value : own;
   const onChange = (next: string) => bind ? bind.set(next) : ownChange?.(next);
   const id = useId();
-  const index = Math.max(0, items.findIndex(item => item.value === value));
+  // -1 when the value names no tab (not loaded yet, or removed): nothing is drawn chosen.
+  const index = items.findIndex(item => item.value === value);
   const chosen = items[index];
+  if (index < 0 && items.length > 0) warnOnce(`Tabs "${label}": value "${value}" matches no tab, so none is chosen`);
   // Each tab is measured: a tab never narrower than its label leaves equal shares once one is long.
   const frame = useBox();
   const boxes = useBoxes();
@@ -81,7 +84,7 @@ export function Tabs({ label, items, bind, value: own, onChange: ownChange, tabW
   const under = !edges.value.start && !edges.value.end ? 'both' : !edges.value.start ? 'start' : !edges.value.end ? 'end' : undefined;
   const overflows = room !== undefined && isMeasured && total > room + 0.5;
   const share = 100 / Math.max(1, items.length);
-  const place = width === 'equal' && (!isMeasured || isEven)
+  const place = index < 0 ? undefined : width === 'equal' && (!isMeasured || isEven)
     ? { width: `${share}%` as const, translate: [`${index * 100}%`, 0] as const }
     : isMeasured
       ? { width: widths[index], translate: [widths.slice(0, index).reduce<number>((sum, each) => sum + (each ?? 0), 0), 0] as const }
@@ -134,8 +137,9 @@ export function Tabs({ label, items, bind, value: own, onChange: ownChange, tabW
           </view>
         </scroll>
       </view>
-      {children !== undefined && chosen && (
-        <view role="tabpanel" aria-label={chosen.label} data-testid={testId && `${testId}-panel`} className={r.panel.base}>
+      {/* Kept while no tab is chosen, so content for a value still loading stays on screen. */}
+      {children !== undefined && (
+        <view role="tabpanel" aria-label={chosen?.label ?? label} data-testid={testId && `${testId}-panel`} className={r.panel.base}>
           {children}
         </view>
       )}

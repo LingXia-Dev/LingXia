@@ -90,7 +90,8 @@ export function Tour({ steps, bind, value: own, onChange: ownChange, onFinish, n
       spotlight={hasSpotlight ? spotlightPadding : undefined}
       open={current !== undefined}
       onToggle={isOpen => { if (!isOpen) passOver(); }}
-      role="group"
+      // A dialog popover moves keyboard focus into the callout as it opens, so its buttons are reachable.
+      role="dialog"
       aria-label={current === undefined ? undefined : `${current.targetLabel}: ${current.title}`}
       data-testid={testId} {...dataOf(attributes)}
       style={{ positionArea: areas[placement] }}

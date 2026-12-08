@@ -70,9 +70,14 @@ export function MultiSelect(props: MultiSelectProps) {
   const query = useLocal('');
   const size = useControlSize(ownSize);
   const chosen = props.bind ? props.bind.value : props.value;
-  // Kept in the options' order, whatever order they were chosen in.
+  // Kept in the options' order, whatever order they were chosen in; values no option names
+  // (still loading, archived) are kept after them rather than dropped on the next toggle.
   const set = (next: readonly string[]) => {
-    const ordered = items.filter(option => next.includes(option.value)).map(option => option.value);
+    const known = new Set(items.map(option => option.value));
+    const ordered = [
+      ...items.filter(option => next.includes(option.value)).map(option => option.value),
+      ...new Set(next.filter(value => !known.has(value))),
+    ];
     if (props.bind) props.bind.set(ordered);
     else props.onChange(ordered);
   };

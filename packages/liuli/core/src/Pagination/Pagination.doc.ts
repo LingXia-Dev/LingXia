@@ -17,7 +17,7 @@ export const doc: ComponentDoc = {
   anatomy: [
     { part: 'root', required: true, description: 'The control, a group named by `label`, between its two arrows.' },
     { part: 'pages', required: false, description: 'The page numbers, with a mouse or `variant="pages"`.' },
-    { part: 'page', required: false, description: 'One page: a 40 px button, pressed when it is the current page.' },
+    { part: 'page', required: false, description: 'One page: a 40 px button, marked as the current page when it is.' },
     { part: 'gap', required: false, description: 'An ellipsis where pages are left out; not read.' },
     { part: 'position', required: false, description: 'The position between the arrows, with a finger, `variant="compact"` or no count; announced as it changes.' },
     { part: 'size', required: false, description: 'With `pageSizes`: a small Select at the start, the arrows at the end; below it when the row is narrow.' },
@@ -26,7 +26,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: [],
-    states: [{ state: 'pressed', from: 'page, on the current page\'s button' }, { state: 'disabled', from: 'the first or last page, on its arrow' }],
+    states: [{ state: 'disabled', from: 'the first or last page, on its arrow' }],
     keyboard: [
       { keys: 'Tab', effect: 'Through the arrows and the page numbers' },
       { keys: 'Enter or Space', effect: 'Goes to the page' },
@@ -38,7 +38,7 @@ export const doc: ComponentDoc = {
       { what: 'ellipsis', pair: ['text-muted', 'surface'], minimum: '4.5:1' },
     ],
     notes: [
-      'Each page button is named by `pageLabel`, "Page 6", and the current one reports pressed.',
+      'Each page button is named by `pageLabel`, "Page 6", and the current one is marked `aria-current="page"`.',
       'The arrows are named by `previousLabel` and `nextLabel` and are disabled at the ends.',
       'The compact position is a status: a screen reader hears it when the page changes. Give `positionLabel` words, "Page 3 of 12", where "3 / 12" would be read badly.',
       'The current page is marked by its fill and a heavier weight as well as by its state.',

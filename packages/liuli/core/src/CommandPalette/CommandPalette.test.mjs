@@ -163,3 +163,37 @@ test('Inline: in the page, words before anything is typed, other words when noth
   assert.ok(note().includes('Picked: rui'));
   assert.equal(screen.queryAll(node => node.text === 'Move').length, 0, 'footer={null} leaves the key hints out');
 });
+
+test('an app matching on its own hears the query emptied when the palette closes, by a choice, a request or from outside', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { CommandPalette } from '@liulidesign/core/CommandPalette';
+    const all = [{ id: 'inbox', label: 'Inbox' }, { id: 'trash', label: 'Trash' }];
+    export function render() {
+      const open = useLocal(true);
+      const typed = useLocal('');
+      const groups = [{ label: 'Go', items: all.filter(item => item.label.toLowerCase().includes(typed.value)) }];
+      return <page>
+        <button data-testid="toggle" onClick={() => open.set(!open.value)}><text>Toggle</text></button>
+        <text data-testid="typed">{'[' + typed.value + ']'}</text>
+        <CommandPalette isOpen={open.value} onOpenChange={next => open.set(next)} label="Go to" groups={groups} onSelect={() => {}} onQueryChange={typed.set} data-testid="p" />
+      </page>;
+    }
+  `);
+  const typed = () => textOf(screen.getByTestId('typed'));
+  screen.type(screen.getByTestId('p-search'), 'tr');
+  assert.equal(typed(), '[tr]');
+  screen.press(screen.getByTestId('p-trash'));
+  assert.equal(typed(), '[]', 'a choice closes it and empties the query');
+  screen.press(screen.getByTestId('toggle'));
+  screen.type(screen.getByTestId('p-search'), 'in');
+  screen.escape();
+  assert.equal(typed(), '[]', 'and so does a close request');
+  screen.press(screen.getByTestId('toggle'));
+  screen.type(screen.getByTestId('p-search'), 'in');
+  screen.press(screen.getByTestId('toggle'));
+  screen.press(screen.getByTestId('toggle'));
+  screen.focus(screen.getByTestId('p-search'));
+  assert.equal(typed(), '[]', 'closed from outside: the next opening reports it as focus arrives');
+  assert.ok(screen.queryAll(node => node.testId === 'p-trash').length === 1, 'every row is listed again');
+});

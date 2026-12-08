@@ -180,3 +180,33 @@ test('without today, the day in the page\'s time zone is today, and a new day mo
   screen.advance(31 * 60_000);
   assert.deepEqual([ringed(), current()], [['Saturday 21 November 2026'], ['Saturday 21 November 2026']]);
 });
+
+test('the month follows a value set from outside, but not a day the person picks or the months they page to', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Calendar } from '@liulidesign/core/Calendar';
+    export function render() {
+      const due = useLocal<string | null>(null);
+      return <page>
+        <button data-testid="preset" onClick={() => due.set('2027-03-15')}><text>Preset</text></button>
+        <button data-testid="again" onClick={() => due.set('2027-04-02')}><text>Again</text></button>
+        <button data-testid="none" onClick={() => due.set(null)}><text>None</text></button>
+        <Calendar label="Due" today="2026-11-20" bind={due} data-testid="due" />
+      </page>;
+    }
+  `);
+  const title = () => textOf(screen.queryAll(node => node.props.role === 'status')[0]);
+  assert.equal(title(), 'November 2026');
+  screen.press(screen.getByTestId('preset'));
+  assert.equal(title(), 'March 2027', 'a value arriving later shows its month');
+  screen.press(screen.getByTestId('due-next'));
+  assert.equal(title(), 'April 2027');
+  screen.press(screen.getByTestId('due-2027-04-02'));
+  assert.equal(title(), 'April 2027', 'the person\'s own pick leaves the month where they are');
+  screen.press(screen.getByTestId('due-next'));
+  screen.press(screen.getByTestId('preset'));
+  assert.equal(title(), 'March 2027');
+  screen.press(screen.getByTestId('none'));
+  screen.press(screen.getByTestId('again'));
+  assert.equal(title(), 'April 2027', 'set from outside, the day the person last picked is followed too');
+});

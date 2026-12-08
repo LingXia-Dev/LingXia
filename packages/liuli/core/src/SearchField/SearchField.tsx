@@ -265,6 +265,7 @@ function Filtered(props: FilteredProps) {
   };
   const at = active.value >= 0 && active.value < offered.length ? active.value : -1;
   const rowId = (index: number) => `${baseId}-match-${index}`;
+  const listId = `${baseId}-match-list`;
 
   const draft = editing.value;
   const field = draft && fieldOf(draft.field);
@@ -313,6 +314,10 @@ function Filtered(props: FilteredProps) {
           <input
             ref={editor}
             type="search"
+            // Naming the list keeps focus and the phone keyboard in the editor when a match is tapped.
+            role="combobox"
+            aria-controls={listId}
+            aria-expanded={offered.length > 0}
             aria-label={label}
             aria-busy={isLoading || undefined}
             aria-activedescendant={at >= 0 ? rowId(at) : undefined}
@@ -351,7 +356,7 @@ function Filtered(props: FilteredProps) {
       {/* A manual popover takes no focus, so the text keeps the keys while the matches show. */}
       <popover id={`${baseId}-matches`} mode="manual" anchor={boxId} open={offered.length > 0} onToggle={isOpen => { if (!isOpen) active.set(-1); }} data-testid={id('panel')} className={r.matches.base}>
         <LayerContext.Provider value="overlay">
-        <view role="listbox" aria-label={liuliText('@liuli.filter.matches')} className={r.matches.list}>
+        <view id={listId} role="listbox" aria-label={liuliText('@liuli.filter.matches')} className={r.matches.list}>
           {offered.map((row, index) => (
             <button
               key={row.kind === 'match' ? `${row.field.id}-${row.option.value}` : `${row.field.id}-more`}

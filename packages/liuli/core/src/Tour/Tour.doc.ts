@@ -36,7 +36,7 @@ export const doc: ComponentDoc = {
       { what: 'callout text', pair: ['surface', 'text'], minimum: '4.5:1' },
     ],
     notes: [
-      'The callout is a group named for what it points at and its title: "The New note button: Start a note".',
+      'The callout is a non-modal dialog named for what it points at and its title: "The New note button: Start a note". Keyboard focus moves into it as it opens, so Tab reaches Next.',
       'Without `hasSpotlight` it has no backdrop, so the page under it keeps its taps and its focus. With it, the dimmed page takes no taps but keeps its focus and stays readable to assistive tech; the target keeps both.',
       'When the tour ends the callout closes and focus stays where the user left it; if it was on a callout button, move it to the control the tour started from.',
     ],

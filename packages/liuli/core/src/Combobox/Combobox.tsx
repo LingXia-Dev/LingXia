@@ -1,4 +1,4 @@
-import { cx, reveal, useBox, useElement, useId, useLocal, useView, type Child, type Local } from '@lingxia/view';
+import { cx, reveal, useBox, useElement, useId, useLocal, useRef, useView, type Child, type Local } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps, type FieldSize } from '../Field/Field';
@@ -236,7 +236,8 @@ function ComboboxTypeahead({
   const typed = (query.value ?? '').trim().toLowerCase();
   const matches = onQueryChange || query.value === null ? items : ranked(items, typed);
   const shown = matches.slice(0, maxShown);
-  const close = () => { open.set(false); query.set(null); active.set(-1); };
+  // An app matching on its own hears the query go, or it would show the old matches on the next opening.
+  const close = () => { if (query.value) onQueryChange?.(''); open.set(false); query.set(null); active.set(-1); };
   const choose = (value: string | null) => { onChange(value); close(); };
   const show = (index: number) => { open.set(true); active.set(index); if (index >= 0) reveal(optionId(listId, index)); };
   // The next option that can be chosen, from `from` in `direction`, stopping at the ends; -1 when none is.
@@ -332,12 +333,18 @@ export function Combobox(props: ComboboxProps) {
   const valueId = `${id}-value`;
   const current = props.bind ? props.bind.value : props.value;
   const chosen = items.find(option => option.value === current);
-  const choose = (value: string | null) => {
+  const set = (value: string | null) => {
     if (props.bind) props.bind.set(value);
     else props.onChange(value);
-    leave();
   };
-  const leave = () => { open.set(false); onBlur?.(); };
+  const choose = (value: string | null) => { set(value); leave(); };
+  // The sheet's search lives inside it and is forgotten when it closes; an app matching on its own hears that.
+  const queried = useRef(false);
+  const leave = () => {
+    open.set(false);
+    if (queried.current) { queried.current = false; onQueryChange?.(''); }
+    onBlur?.();
+  };
   // The sheet's trigger is a button, so the clear button lies over it, in the lane its value keeps free.
   const dock = useClearDock(20);
   const field = useElement();
@@ -384,7 +391,8 @@ export function Combobox(props: ComboboxProps) {
           testId={testId}
           hasClear={hasClear}
           clearLabel={clearLabel}
-          onChange={choose}
+          // Focus stays in the editor on a pick; its own blur is the one onBlur.
+          onChange={set}
           onBlur={onBlur}
         />
       ) : (
@@ -433,7 +441,7 @@ export function Combobox(props: ComboboxProps) {
               searchPlaceholder={searchPlaceholder}
               noMatchesLabel={noMatchesLabel}
               moreLabel={moreLabel}
-              onQueryChange={onQueryChange}
+              onQueryChange={onQueryChange && (text => { queried.current = text !== ''; onQueryChange(text); })}
               isLoading={isLoading}
               listClass={r.list.sheet}
               testId={testId}

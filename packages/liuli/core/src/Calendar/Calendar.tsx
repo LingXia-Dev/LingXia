@@ -1,4 +1,4 @@
-import { cx, useLocal, useView, type DisabledDays, type Local, type Weekday } from '@lingxia/view';
+import { cx, useLocal, useRef, useView, type DisabledDays, type Local, type Weekday } from '@lingxia/view';
 import { liuliText, monthName, weekdayInitial, weekdayName } from '../i18n/text';
 import { Icon } from '../Icon/Icon';
 import { IconButton } from '../IconButton/IconButton';
@@ -89,22 +89,32 @@ export function Calendar(props: CalendarProps) {
   const now = props.today ?? useToday().date;
   const span = props.isRange ? (props.bind ? props.bind.value : props.value) : undefined;
   const day = props.isRange ? null : props.bind ? props.bind.value : props.value;
+  const anchor = span ? span.start : day;
+  // The month follows the value when it changes from outside (a preset, a late load), not on the person's own choice.
+  // `sent` is the person's pick until its own render arrives; `undefined` after, so a later value equal to it still counts as outside.
+  const seen = useRef<{ anchor: CalendarDate | null; sent: CalendarDate | null | undefined; outside: number; month: string }>({ anchor, sent: undefined, outside: 0, month: (isDate(anchor) ? anchor : now).slice(0, 7) });
+  if (anchor !== seen.current.anchor) {
+    if (anchor !== seen.current.sent && isDate(anchor)) seen.current = { ...seen.current, outside: seen.current.outside + 1, month: anchor.slice(0, 7) };
+    seen.current.anchor = anchor;
+    seen.current.sent = undefined;
+  }
   const chooseDay = (next: CalendarDate) => {
     if (props.isRange) return;
+    seen.current.sent = next;
     if (props.bind) props.bind.set(next);
     else props.onChange(next);
   };
   const chooseSpan = (next: CalendarRange) => {
     if (!props.isRange) return;
+    seen.current.sent = next.start;
     if (props.bind) props.bind.set(next);
     else props.onChange(next);
   };
-  const anchor = span ? span.start : day;
-  const own = useLocal((isDate(anchor) ? anchor : now).slice(0, 7));
-  const shown = props.month ?? own.value;
+  const own = useLocal({ month: seen.current.month, outside: 0 });
+  const shown = props.month ?? (own.value.outside === seen.current.outside ? own.value.month : seen.current.month);
   const [year, month] = [Number(shown.slice(0, 4)), Number(shown.slice(5, 7))];
   const show = (next: string) => {
-    own.set(next);
+    own.set({ month: next, outside: seen.current.outside });
     props.onMonthChange?.(next);
   };
   const go = (by: number) => {

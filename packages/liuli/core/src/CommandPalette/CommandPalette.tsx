@@ -1,4 +1,4 @@
-import { cx, keyCaps, reveal, useId, useKeyCommand, useLocal, useView, type Child, type KeyCommandName } from '@lingxia/view';
+import { cx, keyCaps, reveal, useId, useKeyCommand, useLocal, useRef, useView, type Child, type KeyCommandName } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import type { IconDefinition, IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';
@@ -122,7 +122,11 @@ export function CommandPalette({
   const shown = onQueryChange ? groups : filtered(groups, query.value.trim().toLowerCase());
   const flat = shown.flatMap(group => group.items);
   const rowId = (index: number) => `${listId}-${index}`;
-  const close = () => { onOpenChange?.(false); query.set(''); active.set(-1); };
+  // The query last reported to an app that matches on its own: a cleared query is reported too,
+  // or it would list the old matches on the next opening.
+  const sent = useRef('');
+  const report = (text: string) => { if (onQueryChange && sent.current !== text) { sent.current = text; onQueryChange(text); } };
+  const close = () => { onOpenChange?.(false); query.set(''); active.set(-1); report(''); };
   const choose = (item: CommandItem | undefined) => { if (item && !item.isDisabled) { onSelect(item.id); if (!isInline) close(); } };
   // The next row that can be chosen, from `from` in `direction`, stopping at the ends; -1 when none is.
   const step = (from: number, direction: 1 | -1) => {
@@ -163,7 +167,9 @@ export function CommandPalette({
           placeholder={placeholder}
           autoFocus={!isInline}
           enterKeyHint="go"
-          onInput={text => { query.set(text); active.set(-1); onQueryChange?.(text); }}
+          onInput={text => { query.set(text); active.set(-1); report(text); }}
+          // Closed from outside, the query went with the closed site, unheard: focus on the next opening says so.
+          onFocus={() => report(query.value)}
           keys={keys}
           onSubmit={() => choose(flat[at])}
           data-testid={testId && `${testId}-search`}

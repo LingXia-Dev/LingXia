@@ -1,4 +1,4 @@
-import { cx, useElement, useId, useLocal, useView, type DisabledDays, type Local } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, useRef, useView, type DisabledDays, type Local } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Calendar, type CalendarDate, type CalendarRange, type CalendarWeekday } from '../Calendar/Calendar';
 import { shiftMonth, toDate } from '../Calendar/dates';
@@ -98,12 +98,22 @@ export function DateRangeInput(props: DateRangeInputProps) {
   };
   // With a mouse and room, two months side by side: a span across a month's end is chosen without paging.
   const isPair = !isSheet && env.sizeClass === 'regular';
-  const first = useLocal((range.start ?? today).slice(0, 7));
+  // The months follow the span when it changes from outside or by a preset, not on a day the person picks in them.
+  // `sent` is the person's pick until its own render arrives; `undefined` after, so a later value equal to it still counts as outside.
+  const seen = useRef<{ start: CalendarDate | null; sent: CalendarDate | null | undefined; outside: number; month: string }>({ start: range.start, sent: undefined, outside: 0, month: (range.start ?? today).slice(0, 7) });
+  if (range.start !== seen.current.start) {
+    if (range.start !== seen.current.sent && range.start !== null) seen.current = { ...seen.current, outside: seen.current.outside + 1, month: range.start.slice(0, 7) };
+    seen.current.start = range.start;
+    seen.current.sent = undefined;
+  }
+  const first = useLocal({ month: seen.current.month, outside: 0 });
+  const firstMonth = first.value.outside === seen.current.outside ? first.value.month : seen.current.month;
+  const pick = (next: CalendarRange) => { seen.current.sent = next.start; choose(next); };
   const after = (month: string, by: number) => {
     const [year, number] = shiftMonth(Number(month.slice(0, 4)), Number(month.slice(5, 7)), by);
     return toDate(year, number, 1).slice(0, 7);
   };
-  const month = (shown: string, offset: number) => ({ month: shown, onMonthChange: (next: string) => first.set(after(next, -offset)) });
+  const month = (shown: string, offset: number) => ({ month: shown, onMonthChange: (next: string) => first.set({ month: after(next, -offset), outside: seen.current.outside }) });
   const isPreset = (preset: DateRangePreset) => preset.range.start === range.start && preset.range.end === range.end;
   const calendar = (
     <>
@@ -132,7 +142,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
                 today={today}
                 isRange
                 value={range}
-                onChange={choose}
+                onChange={pick}
                 min={min}
                 max={max}
                 disabledDays={disabledDays}
@@ -140,7 +150,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
                 maxRangeSpan={maxRangeSpan}
                 firstWeekday={firstWeekday}
                 monthButtons={offset ? 'next' : 'previous'}
-                {...month(after(first.value, offset), offset)}
+                {...month(after(firstMonth, offset), offset)}
                 className={r.month.base}
                 data-testid={testId && `${testId}-calendar${offset ? '-next' : ''}`}
               />
@@ -152,7 +162,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
             today={today}
             isRange
             value={range}
-            onChange={choose}
+            onChange={pick}
             min={min}
             max={max}
             disabledDays={disabledDays}
@@ -232,7 +242,8 @@ export function DateRangeInput(props: DateRangeInputProps) {
               {calendar}
             </dialog>
           ) : (
-            <popover id={panelId} aria-label={label} open={open.value} onToggle={open.set} data-testid={testId && `${testId}-panel`} className={cx(r.popover.base, isPair ? r.popover.pair : r.popover.single)}>
+            // A dialog popover takes focus on opening, so the calendar is reached from the keyboard.
+            <popover id={panelId} role="dialog" aria-label={label} open={open.value} onToggle={open.set} data-testid={testId && `${testId}-panel`} className={cx(r.popover.base, isPair ? r.popover.pair : r.popover.single)}>
               {calendar}
             </popover>
           )}

@@ -1,4 +1,4 @@
-import { cx, type Child, type ReorderEvent } from '@lingxia/view';
+import { cx, useElement, useRef, type Child, type ElementHandle, type ReorderEvent } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { Button } from '../Button/Button';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -55,6 +55,25 @@ export function ListInput(props: ListInputProps) {
   const { isDisabled = false } = field;
   const { onReorder, status } = useReorder(rowKeys.length, isDisabled ? undefined : ownReorder);
   const isFull = max !== undefined && rowKeys.length >= max;
+  // A removed row takes its focused button with it: focus goes to the next row's remove button, else the
+  // previous one's, else Add (also when the rows left are at `min` and cannot be removed). It moves only
+  // once the row is gone, as the field's next layout shows, since the app may decline or confirm first.
+  const removers = useRef(new Map<string, ElementHandle>()).current;
+  for (const key of removers.keys()) if (!rowKeys.includes(key)) removers.delete(key);
+  const add = useElement();
+  const latest = useRef(rowKeys);
+  latest.current = rowKeys;
+  const pending = useRef<{ key: string; target: ElementHandle } | null>(null);
+  const remove = (index: number) => {
+    const neighbour = rowKeys[index + 1] ?? rowKeys[index - 1];
+    const target = neighbour !== undefined && rowKeys.length - 1 > min ? removers.get(neighbour) : undefined;
+    pending.current = { key: rowKeys[index], target: target ?? add };
+    onRemove(index);
+  };
+  const settle = () => {
+    const removal = pending.current;
+    if (removal && !latest.current.includes(removal.key)) { pending.current = null; removal.target.focus(); }
+  };
   const cellsOf = (index: number) => {
     if (!columns) return renderRow(index);
     const cells = renderRow(index);
@@ -64,13 +83,13 @@ export function ListInput(props: ListInputProps) {
   const rows = rowKeys.map((key, index) => (
     <view key={key} role="listitem" className={r.row.base}>
       <view className={cx(r.controls.base, columns && r.controls.columns)}>{cellsOf(index)}</view>
-      <IconButton
+      <RemoveButton
+        removers={removers}
+        rowKey={key}
         label={removeLabel(index)}
-        icon="close"
-        variant="ghost"
         isDisabled={isDisabled || rowKeys.length <= min}
-        onClick={() => onRemove(index)}
-        data-testid={testId && `${testId}-remove-${key}`}
+        onClick={() => remove(index)}
+        testId={testId && `${testId}-remove-${key}`}
       />
       {onReorder && <ReorderGrip label={reorderLabel(index)} data-testid={testId && `${testId}-grip-${key}`} />}
     </view>
@@ -79,7 +98,7 @@ export function ListInput(props: ListInputProps) {
     <Field {...field} className={className}>
       {control => (
         // With no rows there is no list, so the field's box carries its test id and data-* props.
-        <view className={r.root.base} {...(rowKeys.length === 0 ? { 'data-testid': testId, ...dataOf(field) } : {})}>
+        <view onLayout={settle} className={r.root.base} {...(rowKeys.length === 0 ? { 'data-testid': testId, ...dataOf(field) } : {})}>
           {rowKeys.length > 0 && (
             <view role="list" aria-label={control['aria-label']} aria-describedby={control['aria-describedby']} data-testid={testId} {...dataOf(field)} className={r.list.base}>
               {/* The controls name themselves; the headings are for the eye, over the cells they head and clear of the remove buttons. */}
@@ -102,11 +121,25 @@ export function ListInput(props: ListInputProps) {
             </view>
           )}
           <view className={r.add.base}>
-            <Button label={addLabel} startIcon="add" size="sm" width="content" isDisabled={isDisabled || isFull} onClick={onAdd} data-testid={testId && `${testId}-add`} />
+            <Button ref={add} label={addLabel} startIcon="add" size="sm" width="content" isDisabled={isDisabled || isFull} onClick={onAdd} data-testid={testId && `${testId}-add`} />
           </view>
           {status}
         </view>
       )}
     </Field>
   );
+}
+
+/** A row's remove button, its handle kept by row key so a removal can hand focus to a neighbour. */
+function RemoveButton({ removers, rowKey, label, isDisabled, onClick, testId }: {
+  removers: Map<string, ElementHandle>;
+  rowKey: string;
+  label: string;
+  isDisabled: boolean;
+  onClick: () => void;
+  testId?: string;
+}) {
+  const handle = useElement();
+  removers.set(rowKey, handle);
+  return <IconButton ref={handle} label={label} icon="close" variant="ghost" isDisabled={isDisabled} onClick={onClick} data-testid={testId} />;
 }

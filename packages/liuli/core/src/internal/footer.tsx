@@ -1,4 +1,4 @@
-import { createContext, useLocal, useView, type Child, type ScrollEdgeEvent } from '@lingxia/view';
+import { createContext, useLocal, useRef, useView, type Child, type ScrollEdgeEvent } from '@lingxia/view';
 import { LayerContext } from './layer';
 
 /** True in a modal footer at compact width: its Buttons share the row equally, the main one last. */
@@ -24,16 +24,28 @@ const lines = {
   both: 'border-y border-line -my-px',
 } as const;
 
-/** A modal body's scroll edges: a hairline at the top while content is scrolled under the header, at the bottom while more lies under the footer. */
-export function useBodyEdges() {
+/**
+ * Counts a panel's openings, however the last one closed: by its own close or the app's `isOpen={false}`.
+ * State keyed by it starts afresh on each opening, since state cannot be set during render.
+ */
+export function useOpenings(isOpen: boolean) {
+  const seen = useRef({ isOpen, count: 0 });
+  if (isOpen && !seen.current.isOpen) seen.current.count += 1;
+  seen.current.isOpen = isOpen;
+  return seen.current.count;
+}
+
+/** A modal body's scroll edges, afresh at each `opening`: a hairline at the top while content is scrolled under the header, at the bottom while more lies under the footer. */
+export function useBodyEdges(opening: number) {
   // On mount a body reports the edges its content starts at: `start` alone when it runs on, both when it fits.
   // So `end` is unreached unless reported, and nothing is drawn before the first report: a body that fits never flashes a line.
-  const edges = useLocal({ reported: false, start: true, end: false });
-  const { reported, start, end } = edges.value;
+  const fresh = { opening, reported: false, start: true, end: false };
+  const edges = useLocal(fresh);
+  const current = edges.value.opening === opening ? edges.value : fresh;
+  const { reported, start, end } = current;
   const under = !reported ? undefined : !start && !end ? 'both' : !start ? 'start' : !end ? 'end' : undefined;
   return {
-    onScrollEdge: ({ edge, at }: ScrollEdgeEvent) => edges.set({ ...edges.value, reported: true, [edge]: at }),
-    reset: () => edges.set({ reported: false, start: true, end: false }),
+    onScrollEdge: ({ edge, at }: ScrollEdgeEvent) => edges.set(latest => ({ ...(latest.opening === opening ? latest : fresh), reported: true, [edge]: at })),
     className: under && lines[under],
   };
 }

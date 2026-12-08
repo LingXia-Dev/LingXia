@@ -609,3 +609,40 @@ test('hasScrollingContent: a centred panel stands at its tallest; full screen an
     assert.equal(bodyCell(panel).children[0].tag, 'list', id);
   }
 });
+
+test('a sheet the page closes itself reopens with fresh scroll edges', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Dialog } from '@liulidesign/core/Dialog';
+    export function render() {
+      const open = useLocal(true);
+      return <page><button data-testid="again" onClick={() => open.set(true)}><text>Open</text></button><Dialog placement="bottom" isOpen={open.value} onOpenChange={open.set} label="Reply" detents="expandable" data-testid="reply"><button data-testid="done" onClick={() => open.set(false)}><text>Done</text></button></Dialog></page>;
+    }
+  `);
+  const body = () => screen.queryAll(node => node.tag === 'scroll' && node.props.onScrollEdge !== undefined)[0];
+  const edge = (name, at) => screen.fire(body(), 'onScrollEdge', JSON.stringify({ edge: name, at }));
+  edge('start', true); edge('start', false); edge('end', true);
+  assert.equal(Boolean(body().props.borderBottomWidth), false, 'scrolled to the end');
+  screen.press(screen.getByTestId('done'));
+  screen.press(screen.getByTestId('again'));
+  edge('start', true);
+  assert.equal(Boolean(body().props.borderBottomWidth), true, 'opened again at the top of a long body: the line over the footer is back');
+});
+
+test('a non-modal sheet the page closes itself reopens at its opening detent', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Dialog } from '@liulidesign/core/Dialog';
+    export function render() {
+      const open = useLocal(true);
+      return <page><button data-testid="again" onClick={() => open.set(true)}><text>Open</text></button><Dialog placement="bottom" isModal={false} isOpen={open.value} onOpenChange={open.set} label="Places" detents="expandable" data-testid="beside"><button data-testid="done" onClick={() => open.set(false)}><text>Done</text></button></Dialog></page>;
+    }
+  `, phone);
+  assert.equal(drag(sheet(screen, 'beside')).index, 1);
+  screen.drag(sheet(screen, 'beside'), { phase: 'settle', index: 0 });
+  assert.equal(drag(sheet(screen, 'beside')).index, 0);
+  screen.press(screen.getByTestId('done'));
+  assert.equal(sheet(screen, 'beside'), undefined);
+  screen.press(screen.getByTestId('again'));
+  assert.equal(drag(sheet(screen, 'beside')).index, 1);
+});

@@ -4137,7 +4137,9 @@
         "end": "view",
         "label": "text",
         "description": "text",
-        "status": "view"
+        "status": "view",
+        "infoRow": "view",
+        "info": "InfoTip"
       },
       "accessibility": {
         "pattern": "checkbox",
@@ -17360,10 +17362,6 @@
         "description": [],
         "states": [
           {
-            "state": "pressed",
-            "from": "page, on the current page's button"
-          },
-          {
             "state": "disabled",
             "from": "the first or last page, on its arrow"
           }
@@ -17408,7 +17406,7 @@
           }
         ],
         "notes": [
-          "Each page button is named by `pageLabel`, \"Page 6\", and the current one reports pressed.",
+          "Each page button is named by `pageLabel`, \"Page 6\", and the current one is marked `aria-current=\"page\"`.",
           "The arrows are named by `previousLabel` and `nextLabel` and are disabled at the ends.",
           "The compact position is a status: a screen reader hears it when the page changes. Give `positionLabel` words, \"Page 3 of 12\", where \"3 / 12\" would be read badly.",
           "The current page is marked by its fill and a heavier weight as well as by its state.",
@@ -27651,7 +27649,7 @@
           }
         ],
         "notes": [
-          "The callout is a group named for what it points at and its title: \"The New note button: Start a note\".",
+          "The callout is a non-modal dialog named for what it points at and its title: \"The New note button: Start a note\". Keyboard focus moves into it as it opens, so Tab reaches Next.",
           "Without `hasSpotlight` it has no backdrop, so the page under it keeps its taps and its focus. With it, the dimmed page takes no taps but keeps its focus and stays readable to assistive tech; the target keeps both.",
           "When the tour ends the callout closes and focus stays where the user left it; if it was on a callout button, move it to the control the tour started from."
         ]

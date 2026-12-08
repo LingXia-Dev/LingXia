@@ -601,3 +601,17 @@ test('a malformed row is refused while its menu is closed', async () => {
     import { Menu } from '@liulidesign/core/Menu';
     export function render() { return <page><Menu label="Go" items={[{ label: 'Nowhere' }]}><text>Go</text></Menu></page>; }`), /"Nowhere" needs onClick, to or items/);
 });
+
+test('Context: at a point the menu opens toward the inline end, mirrored in right-to-left, and keeps its measured width on the page', async () => {
+  const at = async (screen, x) => {
+    screen.fire(screen.getByTestId('note-coast'), 'onContextMenu', JSON.stringify({ x, y: 200, pointer: 'mouse' }));
+    await new Promise(resolve => setImmediate(resolve));
+    return screen.getByTestId('note-coast-panel');
+  };
+  const ltr = await renderExample('Menu/Menu', 'Context');
+  assert.equal((await at(ltr, 120)).props.insetInlineStart, 120);
+  ltr.layout(ltr.getByTestId('note-coast-panel'), { width: 300, height: 200 });
+  assert.equal((await at(ltr, 200)).props.insetInlineStart, 90, 'a 300 pt menu at 200 of 390 moves in to end at the page\'s edge');
+  const rtl = await renderExample('Menu/Menu', 'Context', { env: { direction: 'rtl' } });
+  assert.equal((await at(rtl, 300)).props.insetInlineStart, 90, 'its start edge, the right one, at the point: 390 - 300');
+});

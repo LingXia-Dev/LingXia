@@ -171,7 +171,7 @@ export function PageSize() {
 | --- | --- | --- | --- |
 | root | `<view>` | yes | The control, a group named by `label`, between its two arrows. |
 | pages | `<view>` | no | The page numbers, with a mouse or `variant="pages"`. |
-| page | `<button>` | no | One page: a 40 px button, pressed when it is the current page. |
+| page | `<button>` | no | One page: a 40 px button, marked as the current page when it is. |
 | gap | `<view>` | no | An ellipsis where pages are left out; not read. |
 | position | `<text>` | no | The position between the arrows, with a finger, `variant="compact"` or no count; announced as it changes. |
 | size | `<view>` | no | With `pageSizes`: a small Select at the start, the arrows at the end; below it when the row is narrow. |
@@ -188,11 +188,11 @@ export function PageSize() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: pressed (from page, on the current page's button); disabled (from the first or last page, on its arrow).
+- States: disabled (from the first or last page, on its arrow).
 - Tab: Through the arrows and the page numbers.
 - Enter or Space: Goes to the page.
 - Press target: md 40 px.
-- Each page button is named by `pageLabel`, "Page 6", and the current one reports pressed.
+- Each page button is named by `pageLabel`, "Page 6", and the current one is marked `aria-current="page"`.
 - The arrows are named by `previousLabel` and `nextLabel` and are disabled at the ends.
 - The compact position is a status: a screen reader hears it when the page changes. Give `positionLabel` words, "Page 3 of 12", where "3 / 12" would be read badly.
 - The current page is marked by its fill and a heavier weight as well as by its state.

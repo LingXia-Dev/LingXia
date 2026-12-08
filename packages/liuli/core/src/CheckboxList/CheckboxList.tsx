@@ -1,8 +1,8 @@
-import { cx, type Child, type Local } from '@lingxia/view';
+import { cx, useContext, type Child, type Local } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Checkbox } from '../Checkbox/Checkbox';
-import { Field, type FieldOwnProps } from '../Field/Field';
+import { Field, FormFields, type FieldOwnProps } from '../Field/Field';
 import { checkboxListRecipe as r } from './CheckboxList.recipe';
 import { dataOf } from '../internal/data';
 
@@ -67,10 +67,17 @@ export function CheckboxList<V extends string = string>(props: CheckboxListProps
   } = props;
   if (variant === 'divided' && orientation === 'horizontal') throw Error(`CheckboxList "${label}": divided rows stack; leave orientation vertical`);
   const size = useControlSize(ownSize);
+  const form = useContext(FormFields);
   // `ReadonlyData<V>` does not reduce while `V` is open; the values are plain strings at run time.
   const bound = props.bind as Local<readonly string[]> | undefined;
   const chosen: readonly string[] = bound ? bound.value : props.value!;
-  const emit = (next: V[]) => (bound ? bound.set(next) : props.onChange!(next));
+  // Values no option names (still loading, archived) are kept after the options rather than dropped.
+  const elsewhere = [...new Set(chosen.filter(value => !items.some(option => option.value === value)))] as V[];
+  const emit = (next: V[]) => {
+    const all = [...next, ...elsewhere];
+    if (bound) bound.set(all);
+    else props.onChange!(all);
+  };
   const toggle = (value: V, isOn: boolean) => {
     // Kept in the options' order, whatever order they were chosen in.
     const next = items.map(option => option.value).filter(each => (each === value ? isOn : chosen.includes(each)));
@@ -95,37 +102,40 @@ export function CheckboxList<V extends string = string>(props: CheckboxListProps
           data-testid={testId} {...dataOf(props)}
           className={r.root.base}
         >
-          <view className={variant === 'divided' ? r.options.divided : orientation === 'horizontal' ? r.options.horizontal : r.options.size[size]}>
-            {hasSelectAll && (
-              <Checkbox
-                label={selectAllLabel}
-                value={free.length > 0 && on === free.length}
-                isIndeterminate={on > 0 && on < free.length}
-                onChange={() => setAll(on < free.length)}
-                isDisabled={isDisabled || free.length === 0}
-                isReadOnly={isReadOnly}
-                size={size}
-                className={variant === 'divided' ? r.row.divided : r.all.base}
-                data-testid={testId && `${testId}-all`}
-              />
-            )}
-            {items.map(option => (
-              <Checkbox
-                key={option.value}
-                label={option.label}
-                description={option.description}
-                startContent={option.startContent}
-                endContent={option.endContent}
-                value={chosen.includes(option.value)}
-                onChange={isOn => toggle(option.value, isOn)}
-                isDisabled={isDisabled || option.isDisabled}
-                isReadOnly={isReadOnly}
-                size={size}
-                className={variant === 'divided' ? r.row.divided : undefined}
-                data-testid={testId && `${testId}-${option.value}`}
-              />
-            ))}
-          </view>
+          {/* The group's label carries a FormLayout's marks; its options are choices, not fields, and take none. */}
+          <FormFields.Provider value={{ ...form, marks: 'required' }}>
+            <view className={variant === 'divided' ? r.options.divided : orientation === 'horizontal' ? r.options.horizontal : r.options.size[size]}>
+              {hasSelectAll && (
+                <Checkbox
+                  label={selectAllLabel}
+                  value={free.length > 0 && on === free.length}
+                  isIndeterminate={on > 0 && on < free.length}
+                  onChange={() => setAll(on < free.length)}
+                  isDisabled={isDisabled || free.length === 0}
+                  isReadOnly={isReadOnly}
+                  size={size}
+                  className={variant === 'divided' ? r.row.divided : r.all.base}
+                  data-testid={testId && `${testId}-all`}
+                />
+              )}
+              {items.map(option => (
+                <Checkbox
+                  key={option.value}
+                  label={option.label}
+                  description={option.description}
+                  startContent={option.startContent}
+                  endContent={option.endContent}
+                  value={chosen.includes(option.value)}
+                  onChange={isOn => toggle(option.value, isOn)}
+                  isDisabled={isDisabled || option.isDisabled}
+                  isReadOnly={isReadOnly}
+                  size={size}
+                  className={variant === 'divided' ? r.row.divided : undefined}
+                  data-testid={testId && `${testId}-${option.value}`}
+                />
+              ))}
+            </view>
+          </FormFields.Provider>
         </view>
       )}
     </Field>

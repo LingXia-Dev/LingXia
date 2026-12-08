@@ -206,3 +206,15 @@ test('onSearch runs once typing pauses, and at once on a clear', async () => {
   screen.press(screen.getByTestId('q-clear'));
   assert.equal(searched(), '[ab][]');
 });
+
+test('Orders: the editor is a combobox naming the match list, so a tap on a match keeps focus and the keyboard in the text', async () => {
+  const screen = await renderExample('SearchField/SearchField', 'Orders');
+  const editor = () => screen.getByTestId('orders');
+  assert.deepEqual([editor().props.role, editor().props.ariaExpanded], ['combobox', 0]);
+  screen.type(editor(), 'ship');
+  assert.equal(editor().props.ariaExpanded, 1);
+  const [list] = screen.queryAll(node => node.props.elementId === editor().props.ariaControls);
+  assert.equal(list.props.role, 'listbox');
+  const inside = (node, target) => node === target || node.children.some(child => inside(child, target));
+  assert.ok(inside(list, screen.getByTestId('orders-match-status-shipped')), 'the match a tap lands on is inside the list the editor names');
+});

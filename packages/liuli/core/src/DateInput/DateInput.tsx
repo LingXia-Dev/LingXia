@@ -1,4 +1,4 @@
-import { cx, useBox, useId, useLocal, useView, type DisabledDays, type FocusChangeEvent } from '@lingxia/view';
+import { cx, useBox, useId, useLocal, useRef, useView, type DisabledDays, type FocusChangeEvent } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -99,10 +99,15 @@ function DateAndTime(props: DateInputProps & { hasTime: true }) {
   const [wholeDate = null, wholeTime = null] = whole?.split('T') ?? [];
   const [minDay, minTime] = min?.split('T') ?? [];
   const [maxDay, maxTime] = max?.split('T') ?? [];
-  // One part can be set before the other; the whole value exists only once both are. The draft remembers what it
-  // sent, so a reset from outside (a full value to null) empties both parts rather than showing the old ones.
-  const draft = useLocal<{ date: string | null; time: string | null; sent: string | null }>({ date: wholeDate, time: wholeTime, sent: whole });
-  const isDraft = whole === null && draft.value.sent === null;
+  // One part can be set before the other; the whole value exists only once both are. A draft holds only
+  // until the value changes from outside (anything but what it sent), so a reset never brings back an old part.
+  const draft = useLocal<{ date: string | null; time: string | null; sent: string | null; outside: number }>({ date: wholeDate, time: wholeTime, sent: whole, outside: 0 });
+  const seen = useRef({ whole, outside: 0 });
+  if (whole !== seen.current.whole) {
+    if (whole !== draft.value.sent) seen.current.outside += 1;
+    seen.current.whole = whole;
+  }
+  const isDraft = whole === null && draft.value.sent === null && draft.value.outside === seen.current.outside;
   const shownDate = isDraft ? draft.value.date : wholeDate;
   const shownTime = isDraft ? draft.value.time : wholeTime;
   const showClear = hasClear && (shownDate !== null || shownTime !== null) && !isDisabled;
@@ -110,7 +115,7 @@ function DateAndTime(props: DateInputProps & { hasTime: true }) {
     && dateBox.value.width + timeBox.value.width + partChrome * 2 + partGap + (showClear ? clearRoom : 0) > groupBox.value.width;
   const emit = (nextDate: string | null, nextTime: string | null) => {
     const next = nextDate !== null && nextTime !== null ? `${nextDate}T${nextTime}` : null;
-    draft.set({ date: nextDate, time: nextTime, sent: next });
+    draft.set({ date: nextDate, time: nextTime, sent: next, outside: seen.current.outside });
     if (props.bind) props.bind.set(next);
     else props.onChange(next);
   };

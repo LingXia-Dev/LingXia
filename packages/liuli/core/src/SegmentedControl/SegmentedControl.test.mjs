@@ -123,3 +123,28 @@ test('Units: choosing another segment ticks; the chosen one again does not', asy
   screen.press(screen.getByTestId('units-mi'));
   assert.equal(screen.haptic(), false);
 });
+
+test('a value that names no segment checks none, draws no thumb, warns once, and every segment can be chosen', async () => {
+  const warned = [];
+  const warn = console.warn;
+  console.warn = message => warned.push(message);
+  try {
+    const screen = await renderPage(`import { useLocal } from '@lingxia/view';
+import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
+export function render() {
+  const value = useLocal('14');
+  return <page><SegmentedControl label="Orphan within" data-testid="within" value={value.value} onChange={value.set}
+    items={[{ value: '7', label: '7 days' }, { value: '30', label: '30 days' }]} /></page>;
+}
+`);
+    const segment = value => screen.getByTestId(`within-${value}`);
+    assert.deepEqual([segment('7').props.ariaChecked, segment('30').props.ariaChecked], [0, 0], 'neither is announced as chosen');
+    assert.equal(thumb(screen), undefined);
+    assert.deepEqual(warned.filter(m => m.includes('Orphan within')), ['Liuli: SegmentedControl "Orphan within": value "14" matches no segment, so none is chosen']);
+    screen.press(segment('7'));
+    assert.equal(segment('7').props.ariaChecked, 1);
+    assert.equal(Math.round(thumb(screen).props.widthPercent), 50);
+  } finally {
+    console.warn = warn;
+  }
+});

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderExample } from '../testing/harness.mjs';
+import { renderExample, renderPage } from '../testing/harness.mjs';
 
 test('Documents: the button is named by the field and its words; the files are a list with their state in words', async () => {
   const screen = await renderExample('FileInput/FileInput', 'Documents');
@@ -50,4 +50,29 @@ test('Documents: a long file name can be read whole in a hover hint; a short one
   assert.equal(typeof long.props.interestFor, 'string');
   assert.equal(long.props.ariaLabel, 'Meter reading, November.jpg');
   assert.equal(screen.getByText('Passport scan.tiff').props.interestFor, undefined);
+});
+
+test('Documents: once a removed file is gone, focus goes to the next file\'s remove button, else the previous one\'s, else the picker', async () => {
+  const screen = await renderExample('FileInput/FileInput', 'Documents');
+  const requests = id => screen.getByTestId(id).props.focusRequest ?? 0;
+  let height = 400;
+  // The field's layout after the file went is when focus moves.
+  const focuses = (id, act) => { const before = requests(id); act(); screen.layout(screen.getByTestId('documents').parent, { width: 320, height: height -= 50 }); return requests(id) > before; };
+  assert.ok(focuses('documents-remove-scan', () => screen.press(screen.getByTestId('documents-remove-meter'))), 'the next file');
+  assert.ok(focuses('documents-remove-lease', () => screen.press(screen.getByTestId('documents-remove-scan'))), 'the last file: the previous one');
+  assert.ok(focuses('documents', () => screen.press(screen.getByTestId('documents-remove-lease'))), 'no file left: the picker');
+});
+
+test('a removal the app declines leaves focus where it is', async () => {
+  const screen = await renderPage(`
+    import { FileInput } from '@liulidesign/core/FileInput';
+    export function render() {
+      return <page><FileInput label="Files" files={[{ id: 'a', name: 'a.pdf' }, { id: 'b', name: 'b.pdf' }]} onPick={() => {}} onRemove={() => {}} data-testid="files" /></page>;
+    }
+  `);
+  const requests = () => ['files-remove-b', 'files'].map(id => screen.getByTestId(id).props.focusRequest ?? 0);
+  const before = requests();
+  screen.press(screen.getByTestId('files-remove-a'));
+  screen.layout(screen.getByTestId('files').parent, { width: 320, height: 200 });
+  assert.deepEqual(requests(), before);
 });

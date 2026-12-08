@@ -1,6 +1,8 @@
-import { cx, useId, type Child, type Local } from '@lingxia/view';
+import { cx, useContext, useId, type Child, type Local } from '@lingxia/view';
 import { useControlSize } from '../density';
-import type { FieldOwnProps } from '../Field/Field';
+import { FormFields, type FieldOwnProps } from '../Field/Field';
+import { liuliText } from '../i18n/text';
+import { InfoTip } from '../InfoTip/InfoTip';
 import { fieldRecipe } from '../Field/Field.recipe';
 import { describedBy } from '../internal/describedBy';
 import { Glyph } from '../internal/Glyph';
@@ -52,14 +54,21 @@ export type CheckboxProps = FieldOwnProps & CheckboxBinding & {
  */
 export function Checkbox(props: CheckboxProps) {
   const {
-    label, isLabelHidden = false, description, status, isRequired = false, isDisabled = false, disabledMessage, size: ownSize,
-    isIndeterminate = false, isReadOnly = false, changeAction, failedMessage, startContent, endContent, className, 'data-testid': testId,
+    label, isLabelHidden = false, description, status, isRequired = false, hasRequiredMark: ownRequiredMark, optionalLabel: ownOptionalLabel, info,
+    isDisabled = false, disabledMessage, size: ownSize, isIndeterminate = false, isReadOnly = false, changeAction, failedMessage, startContent, endContent, className, 'data-testid': testId,
   } = props;
   const size = useControlSize(ownSize);
   const id = useId();
   const helpId = `${id}-help`;
   const statusId = `${id}-status`;
   const endId = `${id}-end`;
+  const optionalId = `${id}-optional`;
+  // The marks follow a FormLayout's `marks` as a Field's do.
+  const form = useContext(FormFields);
+  const hasRequiredMark = ownRequiredMark ?? form.marks === 'required';
+  const optionalLabel = ownOptionalLabel ?? (form.marks === 'optional' ? liuliText('@liuli.optional') : undefined);
+  const hasOptional = optionalLabel !== undefined && !isRequired && !isLabelHidden;
+  const hasInfo = info !== undefined && !isLabelHidden;
   const checked = props.bind ? props.bind.value : props.value;
   const apply = (next: boolean) => (props.bind ? props.bind.set(next) : props.onChange(next));
   const { isPending, failure, change } = useChangeAction('Checkbox', label, apply, changeAction, failedMessage);
@@ -70,15 +79,21 @@ export function Checkbox(props: CheckboxProps) {
   const help = isDisabled && disabledMessage ? disabledMessage : description;
   const semantics = {
     'aria-label': label,
-    'aria-describedby': describedBy(endContent !== undefined && endId, help !== undefined && helpId, hasMessage(shownStatus) && statusId),
+    'aria-describedby': describedBy(endContent !== undefined && endId, hasOptional && optionalId, help !== undefined && helpId, hasMessage(shownStatus) && statusId),
     'aria-invalid': status?.type === 'error' || undefined,
     'aria-required': isRequired || undefined,
   };
-  const labelText = (
-    <text className={cx(r.label.base, endContent !== undefined && r.label.beside, r.label.size[size], isDisabled && r.label.disabled, isLabelHidden && r.label.hidden)}>
+  const labelOnly = (
+    <text className={cx(r.label.base, endContent !== undefined && !hasOptional && r.label.beside, r.label.size[size], isDisabled && r.label.disabled, isLabelHidden && r.label.hidden)}>
       {label}
-      {isRequired && <span className={fieldRecipe.required.base}>{' *'}</span>}
+      {isRequired && hasRequiredMark && <span className={fieldRecipe.required.base}>{' *'}</span>}
     </text>
+  );
+  const labelText = !hasOptional ? labelOnly : (
+    <view className={cx(fieldRecipe.labelRow.base, endContent !== undefined && r.label.beside)}>
+      {labelOnly}
+      <text id={optionalId} className={cx(fieldRecipe.optional.base, fieldRecipe.optional.size[size])}>{optionalLabel}</text>
+    </view>
   );
   const content = (
     <view className={r.row.base}>
@@ -101,44 +116,46 @@ export function Checkbox(props: CheckboxProps) {
       </view>
     </view>
   );
+  // With an action the box goes through `change`, which holds off a second change while one runs.
+  const box = props.bind && !changeAction ? (
+    <checkbox
+      bind={props.bind}
+      aria-label={semantics['aria-label']}
+      aria-describedby={semantics['aria-describedby']}
+      aria-invalid={semantics['aria-invalid']}
+      aria-required={semantics['aria-required']}
+      indeterminate={isMixed || undefined}
+      disabled={isDisabled}
+      readOnly={isReadOnly || undefined}
+      data-testid={testId} {...dataOf(props)}
+      data-state={state}
+      className={cx(r.control.base, !isReadOnly && r.control.pressable)}
+    >
+      {content}
+    </checkbox>
+  ) : (
+    <checkbox
+      value={checked}
+      onChange={next => void change(next)}
+      aria-busy={isPending || undefined}
+      aria-label={semantics['aria-label']}
+      aria-describedby={semantics['aria-describedby']}
+      aria-invalid={semantics['aria-invalid']}
+      aria-required={semantics['aria-required']}
+      indeterminate={isMixed || undefined}
+      disabled={isDisabled}
+      readOnly={isReadOnly || undefined}
+      data-testid={testId} {...dataOf(props)}
+      data-state={state}
+      className={cx(r.control.base, !isReadOnly && r.control.pressable)}
+    >
+      {content}
+    </checkbox>
+  );
   return (
     <view className={cx(r.root.base, className)}>
-      {/* With an action the box goes through `change`, which holds off a second change while one runs. */}
-      {props.bind && !changeAction ? (
-        <checkbox
-          bind={props.bind}
-          aria-label={semantics['aria-label']}
-          aria-describedby={semantics['aria-describedby']}
-          aria-invalid={semantics['aria-invalid']}
-          aria-required={semantics['aria-required']}
-          indeterminate={isMixed || undefined}
-          disabled={isDisabled}
-          readOnly={isReadOnly || undefined}
-          data-testid={testId} {...dataOf(props)}
-          data-state={state}
-          className={cx(r.control.base, !isReadOnly && r.control.pressable)}
-        >
-          {content}
-        </checkbox>
-      ) : (
-        <checkbox
-          value={checked}
-          onChange={next => void change(next)}
-          aria-busy={isPending || undefined}
-          aria-label={semantics['aria-label']}
-          aria-describedby={semantics['aria-describedby']}
-          aria-invalid={semantics['aria-invalid']}
-          aria-required={semantics['aria-required']}
-          indeterminate={isMixed || undefined}
-          disabled={isDisabled}
-          readOnly={isReadOnly || undefined}
-          data-testid={testId} {...dataOf(props)}
-          data-state={state}
-          className={cx(r.control.base, !isReadOnly && r.control.pressable)}
-        >
-          {content}
-        </checkbox>
-      )}
+      {/* The info button is a control of its own, so it sits beside the checkbox, never inside it. */}
+      {hasInfo ? <view className={r.infoRow.base}>{box}<InfoTip label={info.label} content={info.content} size="sm" className={r.info.base} /></view> : box}
       <StatusRegion id={statusId} status={shownStatus} className={r.status.size[size]} />
     </view>
   );

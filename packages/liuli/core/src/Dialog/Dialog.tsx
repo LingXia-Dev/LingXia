@@ -7,7 +7,7 @@ import { warnOnce } from '../internal/warn';
 import { LayerContext } from '../internal/layer';
 import { dialogRecipe as r } from './Dialog.recipe';
 import { dataOf } from '../internal/data';
-import { Footer, useBodyEdges } from '../internal/footer';
+import { Footer, useBodyEdges, useOpenings } from '../internal/footer';
 import { AlertHostContext, type AlertDialogHost } from '../internal/alertHost';
 
 export type { AlertDialogHost, ConfirmOptions } from '../internal/alertHost';
@@ -159,24 +159,23 @@ function panel(props: DialogProps, isAlert: boolean) {
   if (!hasCloseButton && dismissOn !== 'any' && actions === undefined) {
     warnOnce(`Dialog "${label}" has no way out: no close button, no tap outside, no actions. Set hasCloseButton, or dismissOn="any", or give it an action that closes it.`);
   }
-  const bodyEdges = useBodyEdges();
+  // Each opening starts at the opening detent and fresh scroll edges, however the last one ended.
+  const opening = useOpenings(isOpen);
+  const bodyEdges = useBodyEdges(opening);
   const descriptionId = `${useId()}-description`;
   const shape = shapeOf(detents, initialDetent);
+  // The dialog's bound detent goes back to where it opened when it closes; the panel's is its own.
   const detent = useLocal(shape.open);
-  const close = () => {
-    // The next open starts at the opening detent and fresh scroll edges, however this one ended.
-    detent.set(shape.open);
-    bodyEdges.reset();
-    onOpenChange(false);
-  };
+  const panelDetent = useLocal({ opening, index: shape.open });
+  const close = () => onOpenChange(false);
   const dragPoints = dismissOn === 'none' ? shape.stay : shape.leave;
   const dragProps: { drag: 'y'; dragSnapPoints: readonly Offset[]; snapBind: typeof detent } | { drag?: undefined } = isSheet
     ? { drag: 'y', dragSnapPoints: dragPoints, snapBind: detent }
     : {};
   // Nothing closes a page's own panel for it, so coming to rest off screen is heard here.
   const panelDrag = {
-    drag: 'y', dragSnapPoints: dragPoints, snapIndex: detent.value,
-    onSnapChange: (index: number) => (dismissOn !== 'none' && index === dragPoints.length - 1 ? close() : detent.set(index)),
+    drag: 'y', dragSnapPoints: dragPoints, snapIndex: panelDetent.value.opening === opening ? panelDetent.value.index : shape.open,
+    onSnapChange: (index: number) => (dismissOn !== 'none' && index === dragPoints.length - 1 ? close() : panelDetent.set({ opening, index })),
   } as const;
   const isFull = placement === 'center' && size === 'full';
   const hasMedia = placement === 'center' && media !== undefined;

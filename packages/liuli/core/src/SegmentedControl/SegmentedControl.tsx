@@ -4,6 +4,7 @@ import { Glyph } from '../internal/Glyph';
 import { segmentedControlRecipe as r } from './SegmentedControl.recipe';
 import { dataOf } from '../internal/data';
 import { useBoxes } from '../internal/boxes';
+import { warnOnce } from '../internal/warn';
 
 export type SegmentedControlSize = 'sm' | 'md';
 /** `fill` shares the row equally; `hug` is as wide as its segments, for a toolbar or a header. */
@@ -69,7 +70,9 @@ const segmentPadding: Record<SegmentedControlSize, number> = { sm: 16, md: 24 };
 export function SegmentedControl<V extends string = string>(props: SegmentedControlProps<V>) {
   const { label, items, size = 'md', layout = 'fill', className, 'data-testid': testId } = props;
   const chosen = props.bind ? props.bind.value : props.value;
-  const index = Math.max(0, items.findIndex(option => option.value === chosen));
+  // -1 when the value names no segment: no thumb, nothing checked, every segment still pickable.
+  const index = items.findIndex(option => option.value === chosen);
+  if (index < 0 && items.length > 0) warnOnce(`SegmentedControl "${label}": value "${chosen}" matches no segment, so none is chosen`);
   const choose = (value: V) => {
     if (value === chosen) return;
     haptic();
@@ -96,7 +99,7 @@ export function SegmentedControl<V extends string = string>(props: SegmentedCont
     <view box={root} role="radiogroup" aria-label={label} data-testid={testId} {...dataOf(props)} className={cx(r.root.base, r.root[flow], r.root.layout[layout], className)}>
       {/* One box a segment wide, moved by its own width per segment, in a left-to-right box that
           right-to-left mirrors; stacked, one segment tall. */}
-      {items.length > 0 && (
+      {index >= 0 && (
         <view aria-hidden className={r.track.base}>
           <view dir="ltr" className={r.track.inner}>
             <view className={cx(r.thumb.base, r.thumb[flow], items.some(option => option.isLabelHidden) && r.thumb.edged)} style={thumb} />
@@ -104,7 +107,7 @@ export function SegmentedControl<V extends string = string>(props: SegmentedCont
         </view>
       )}
       {items.map((option, at) => {
-        const isChecked = option.value === items[index]?.value;
+        const isChecked = at === index;
         return (
           <button
             key={option.value}

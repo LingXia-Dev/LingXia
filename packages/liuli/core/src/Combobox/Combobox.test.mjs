@@ -277,3 +277,49 @@ test('onBlur: the app hears the person leave, from the editor with a keyboard an
   finger.escape();
   assert.equal(left(finger), '2', 'and so does leaving it');
 });
+
+test('OwnMatching: the query the sheet forgets on closing is reported as empty, so the next opening lists every option', async () => {
+  const screen = await renderExample('Combobox/Combobox', 'OwnMatching');
+  screen.press(screen.getByTestId('airport'));
+  const all = options(screen).length;
+  screen.type(screen.getByTestId('airport-search'), 'lgw');
+  assert.equal(options(screen).length, 1);
+  screen.press(screen.getByTestId('airport-LGW'));
+  screen.press(screen.getByTestId('airport'));
+  assert.equal(options(screen).length, all);
+});
+
+test('OwnMatching with a keyboard: closing the list with Escape reports the query as empty', async () => {
+  const screen = await renderExample('Combobox/Combobox', 'OwnMatching', fine);
+  screen.focus(screen.getByTestId('airport'));
+  const all = options(screen).length;
+  screen.type(screen.getByTestId('airport'), 'lgw');
+  assert.equal(options(screen).length, 1);
+  screen.key(screen.getByTestId('airport'), 'Escape');
+  screen.blur(screen.getByTestId('airport'));
+  screen.focus(screen.getByTestId('airport'));
+  assert.equal(options(screen).length, all);
+});
+
+test('onBlur with a keyboard: a pick keeps focus and says nothing; leaving with the text emptied clears the choice and says it once', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Combobox } from '@liulidesign/core/Combobox';
+    const items = [{ value: 'ke', label: 'Kenya' }, { value: 'pt', label: 'Portugal' }];
+    export function render() {
+      const choice = useLocal<string | null>(null);
+      const left = useLocal(0);
+      return <page>
+        <Combobox label="Country" items={items} bind={choice} onBlur={() => left.set(left.value + 1)} data-testid="country" />
+        <text data-testid="left">{String(left.value)}</text><text data-testid="choice">{String(choice.value)}</text>
+      </page>;
+    }
+  `, fine);
+  const field = () => screen.getByTestId('country');
+  screen.focus(field());
+  screen.press(screen.getByTestId('country-pt'));
+  assert.deepEqual([textOf(screen.getByTestId('choice')), textOf(screen.getByTestId('left'))], ['pt', '0']);
+  screen.type(field(), '');
+  screen.blur(field());
+  assert.deepEqual([textOf(screen.getByTestId('choice')), textOf(screen.getByTestId('left'))], ['null', '1']);
+});

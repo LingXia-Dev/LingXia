@@ -21,10 +21,11 @@ test('Results, on touch: the arrows around the position, which is announced; the
   assert.equal(screen.getByTestId('results-previous').props.onClick, undefined, 'no page before the first');
 });
 
-test('Results, with a mouse: page numbers, the current one pressed', async () => {
+test('Results, with a mouse: page numbers, the current one marked as the current page, not pressed', async () => {
   const screen = await renderExample('Pagination/Pagination', 'Results', fine);
   assert.deepEqual(shown(screen, 'results'), ['1', '2', '3', '4', '…', '12']);
-  assert.equal(screen.getByTestId('results-3').props.ariaPressed, 1);
+  assert.deepEqual([screen.getByTestId('results-3').props.ariaCurrent, screen.getByTestId('results-3').props.ariaPressed], ['page', undefined]);
+  assert.equal(screen.getByTestId('results-4').props.ariaCurrent, undefined);
   assert.equal(screen.getByTestId('results-4').props.ariaLabel, 'Page 4');
 });
 
@@ -115,4 +116,16 @@ test('Jump: a typed page is gone to on Return or on leaving the box; out of rang
   screen.type(box(), 'x');
   screen.submit(box());
   assert.equal(box().props.inputValue, '120');
+});
+
+test('Jump: the box can be emptied while typing, and falls back to the current page on leaving it empty', async () => {
+  const screen = await renderExample('Pagination/Pagination', 'Jump');
+  const box = () => screen.getByTestId('jump-page');
+  screen.type(box(), '');
+  assert.equal(box().props.inputValue, '', 'empty while typing, not refilled with 37');
+  screen.type(box(), '4');
+  assert.equal(box().props.inputValue, '4');
+  screen.type(box(), '');
+  screen.blur(box());
+  assert.equal(box().props.inputValue, '37');
 });

@@ -1,4 +1,4 @@
-import { cx, useId, useLocal, type DropEvent } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, useRef, type DropEvent, type ElementHandle } from '@lingxia/view';
 import { attachOf, type AttachEvent } from '../internal/attach';
 
 export type { AttachEvent };
@@ -51,10 +51,30 @@ export function FileInput(props: FileInputProps) {
   const { status, isDisabled = false } = field;
   const over = useLocal(false);
   const drops = onAttach !== undefined && !isDisabled;
+  // A removed file takes its focused button with it: focus goes to the next file's remove button, else the previous
+  // one's, else the picker. It moves only once the file is gone, as the field's next layout shows, since the app may
+  // decline or confirm first.
+  const removers = useRef(new Map<string, ElementHandle>()).current;
+  for (const id of removers.keys()) if (!files.some(file => file.id === id)) removers.delete(id);
+  const pick = useElement();
+  const latest = useRef(files);
+  latest.current = files;
+  const pending = useRef<{ id: string; target: ElementHandle } | null>(null);
+  const remove = (index: number) => {
+    const neighbour = files[index + 1] ?? files[index - 1];
+    const target = neighbour === undefined ? undefined : removers.get(neighbour.id);
+    pending.current = { id: files[index].id, target: target ?? pick };
+    onRemove(files[index].id);
+  };
+  const settle = () => {
+    const removal = pending.current;
+    if (removal && !latest.current.some(file => file.id === removal.id)) { pending.current = null; removal.target.focus(); }
+  };
   return (
     <Field {...field} className={className}>
       {control => (
         <view
+          onLayout={settle}
           className={r.root.base}
           {...(drops ? {
             onDropOver: (event: { over: boolean }) => over.set(event.over),
@@ -62,6 +82,7 @@ export function FileInput(props: FileInputProps) {
           } : {})}
         >
           <button
+            ref={pick}
             aria-label={`${control['aria-label']}: ${pickLabel}`}
             aria-describedby={control['aria-describedby']}
             disabled={control.disabled}
@@ -86,7 +107,7 @@ export function FileInput(props: FileInputProps) {
                   {file.progress !== undefined && (
                     <Progress shape="ring" label={progressLabel(file.name)} {...(typeof file.progress === 'number' ? { value: file.progress } : { progress: file.progress === true ? null : file.progress })} size="sm" />
                   )}
-                  <IconButton label={removeLabel(file.name)} icon="close" size="sm" isDisabled={isDisabled} onClick={() => onRemove(file.id)} data-testid={testId && `${testId}-remove-${file.id}`} />
+                  <RemoveButton removers={removers} id={file.id} label={removeLabel(file.name)} isDisabled={isDisabled} onClick={() => remove(index)} testId={testId && `${testId}-remove-${file.id}`} />
                 </view>
               ))}
             </view>
@@ -95,4 +116,18 @@ export function FileInput(props: FileInputProps) {
       )}
     </Field>
   );
+}
+
+/** A file's remove button, its handle kept by file id so a removal can hand focus to a neighbour. */
+function RemoveButton({ removers, id, label, isDisabled, onClick, testId }: {
+  removers: Map<string, ElementHandle>;
+  id: string;
+  label: string;
+  isDisabled: boolean;
+  onClick: () => void;
+  testId?: string;
+}) {
+  const handle = useElement();
+  removers.set(id, handle);
+  return <IconButton ref={handle} label={label} icon="close" size="sm" isDisabled={isDisabled} onClick={onClick} data-testid={testId} />;
 }

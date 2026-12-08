@@ -177,3 +177,40 @@ test('isReadOnly: shows its state and takes focus, but a press does not change i
   assert.equal(screen.getByTestId('on').props.stateStyles?.hover, undefined);
   assert.ok(screen.getByTestId('free').props.stateStyles?.hover);
 });
+
+test('marks: hasRequiredMark, optionalLabel and a FormLayout\'s marks="optional" mark the label as a Field\'s are', async () => {
+  const screen = await renderPage(`
+    import { Checkbox } from '@liulidesign/core/Checkbox';
+    import { FormLayout } from '@liulidesign/core/FormLayout';
+    export function render() {
+      return <page>
+        <Checkbox label="Terms" isRequired hasRequiredMark={false} value={false} onChange={() => {}} data-testid="unmarked" />
+        <Checkbox label="Tips" optionalLabel="if you like" value={false} onChange={() => {}} data-testid="own" />
+        <FormLayout marks="optional">
+          <Checkbox label="Accept" isRequired value={false} onChange={() => {}} data-testid="required" />
+          <Checkbox label="Newsletter" value={false} onChange={() => {}} data-testid="optional" />
+        </FormLayout>
+      </page>;
+    }
+  `);
+  const shown = id => textOf(screen.getByTestId(id));
+  assert.equal(shown('unmarked').includes('*'), false, 'no asterisk when hasRequiredMark is false');
+  assert.deepEqual(described(screen, screen.getByTestId('own')), ['if you like']);
+  assert.equal(shown('required').includes('*'), false, 'marks="optional" leaves required ones unmarked');
+  assert.deepEqual([shown('optional').includes('optional'), described(screen, screen.getByTestId('optional'))], [true, ['optional']], 'and says "optional" on the others');
+});
+
+test('info: an info button beside the checkbox, not inside its press target, named by the info label', async () => {
+  const screen = await renderPage(`
+    import { Checkbox } from '@liulidesign/core/Checkbox';
+    export function render() {
+      return <page><Checkbox label="Share usage" info={{ label: 'About usage data', content: 'Counts only.' }} value={false} onChange={() => {}} data-testid="usage" /></page>;
+    }
+  `);
+  const box = screen.getByTestId('usage');
+  const tip = screen.queryAll(node => node.tag === 'button' && node.props.ariaLabel === 'About usage data');
+  assert.equal(tip.length, 1);
+  const inside = (node, target) => node === target || node.children.some(child => inside(child, target));
+  assert.equal(inside(box, tip[0]), false);
+  assert.equal(box.parent, tip[0].parent, 'beside the checkbox');
+});

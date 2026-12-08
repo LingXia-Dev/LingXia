@@ -211,3 +211,25 @@ test('With a time, the ruled-out days reach the day part', async () => {
   `);
   assert.deepEqual(JSON.parse(JSON.stringify(screen.getByTestId('pick-date').props.disabledDays)), { weekdays: [7], dates: [] });
 });
+
+test('With a time, a part emptied alone does not come back after the app sets a value and resets it', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { DateInput } from '@liulidesign/core/DateInput';
+    export function render() {
+      const when = useLocal<string | null>('2026-11-20T09:00');
+      return <page>
+        <DateInput hasTime label="Remind me" bind={when} data-testid="remind" />
+        <button data-testid="set" onClick={() => when.set('2026-12-01T10:00')}><text>Set</text></button>
+        <button data-testid="reset" onClick={() => when.set(null)}><text>Reset</text></button>
+      </page>;
+    }
+  `);
+  const part = id => screen.getByTestId(`remind-${id}`).props.inputValue;
+  screen.type(screen.getByTestId('remind-time'), '');
+  assert.deepEqual([part('date'), part('time')], ['2026-11-20', ''], 'the date the reader kept stays while the time is empty');
+  screen.press(screen.getByTestId('set'));
+  assert.deepEqual([part('date'), part('time')], ['2026-12-01', '10:00']);
+  screen.press(screen.getByTestId('reset'));
+  assert.deepEqual([part('date'), part('time')], ['', ''], 'not the 2026-11-20 left from before');
+});

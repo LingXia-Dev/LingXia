@@ -16,6 +16,8 @@ export const checkboxParts = {
   label: 'text',
   description: 'text',
   status: 'view',
+  infoRow: 'view',
+  info: 'InfoTip',
 } as const;
 
 /**
@@ -96,6 +98,13 @@ export const checkboxRecipe = {
   },
   description: {
     base: 'w-0 min-w-full text-footnote text-muted whitespace-pre-line',
+  },
+  /** The checkbox and its info button: the button stays beside the label's first line, the label wraps. */
+  infoRow: {
+    base: 'flex-row items-start gap-1',
+  },
+  info: {
+    base: 'shrink-0',
   },
   /** The status message starts under the label: the box's width in the label's type, plus the row gap. */
   status: {
