@@ -13,7 +13,9 @@ use lingxia_transfer::{
     upload_file_with_behavior,
 };
 use lxapp::LxApp;
-use rong::{HostError, IntoJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, Promise};
+use rong::{
+    HostError, IntoJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, JsonToJSValue, Promise,
+};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::oneshot as tokio_oneshot;
@@ -461,7 +463,7 @@ fn spawn_upload_worker(state: Arc<Mutex<UploadIteratorState>>) {
     }));
 }
 
-/// `{ status, ok, headers, text, json() }`: any HTTP answer resolves, so a 500
+/// `{ status, ok, headers, text(), json() }`: any HTTP answer resolves, so a 500
 /// is `ok: false` with its body readable.
 fn upload_result_to_js(ctx: &JSContext, result: UploadCompletion) -> JSResult<JSObject> {
     let object = JSObject::new(ctx);
@@ -472,13 +474,25 @@ fn upload_result_to_js(ctx: &JSContext, result: UploadCompletion) -> JSResult<JS
         headers.set(name.to_ascii_lowercase().as_str(), value)?;
     }
     object.set("headers", headers)?;
-    object.set("text", result.data.clone())?;
-    let text = result.data;
+    let body = result.data;
+    let text = body.clone();
+    object.set(
+        "text",
+        JSFunc::new(ctx, move |ctx: JSContext| -> JSResult<Promise> {
+            let text = text.clone();
+            Promise::from_future(&ctx, None, async move { Ok::<_, rong::RongJSError>(text) })
+        })?
+        .name("text")?,
+    )?;
     object.set(
         "json",
-        JSFunc::new(ctx, move |ctx: JSContext| -> JSResult<JSValue> {
-            let parse: JSFunc = ctx.global().get::<_, JSObject>("JSON")?.get("parse")?;
-            parse.call(None, (text.clone(),))
+        JSFunc::new(ctx, move |ctx: JSContext| -> JSResult<Promise> {
+            let parsed = body.as_str().json_to_js_value(&ctx).map_err(|err| {
+                js_error(lingxia_error::Error::invalid_data(format!(
+                    "upload response is not valid JSON: {err}"
+                )))
+            });
+            Promise::from_future(&ctx, None, async move { parsed })
         })?
         .name("json")?,
     )?;

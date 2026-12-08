@@ -110,7 +110,7 @@ const task = lx.network.upload(presignedUrl, {
   type: contentType,
 });
 for await (const { fraction } of task) updateProgress(fraction ?? 0);
-const response = await task.result; // { status, ok, headers, text, json() }
+const response = await task.result; // { status, ok, headers, text(), json() }: bodies read as on LxFile
 ```
 
 - Any HTTP status resolves: check `ok` before reporting success.

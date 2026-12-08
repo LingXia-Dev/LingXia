@@ -227,7 +227,7 @@ test('upload a managed file as multipart and read the server echo', {
       fields: { note: 'spec' },
       headers: { 'x-lx-test': 'echo' },
     }).result;
-    return { status: response.status, ok: response.ok, echo: response.json<Record<string, any>>() };
+    return { status: response.status, ok: response.ok, echo: await response.json<Record<string, any>>() };
   }, `${httpBase}/file/up.bin?size=1024`, `${httpBase}/upload`);
 
   expect(result.status).toBe(200);
@@ -263,7 +263,7 @@ test('keep the multipart envelope intact whatever the caller heads', {
         'Content-Length': '1',
       },
     }).result;
-    return response.json<Record<string, any>>();
+    return await response.json<Record<string, any>>();
   }, `${httpBase}/file/env.bin?size=512`, `${httpBase}/upload`);
 
   expect(result.ok).toBeTruthy();
@@ -393,8 +393,8 @@ test('upload a raw body with PUT for presigned endpoints', {
     }).result;
     return {
       status: response.status,
-      echo: response.json<Record<string, any>>(),
-      overriddenContentType: overridden.json<{ contentType: string }>().contentType,
+      echo: await response.json<Record<string, any>>(),
+      overriddenContentType: (await overridden.json<{ contentType: string }>()).contentType,
     };
   }, `${httpBase}/file/raw.bin?size=2048`, `${httpBase}/upload-raw`);
 
@@ -500,7 +500,7 @@ test('accept PATCH and an empty file as a raw body', {
       method: 'PATCH',
       bodyMode: 'raw',
     }).result;
-    return { status: response.status, ok: response.ok, echo: response.json<Record<string, any>>() };
+    return { status: response.status, ok: response.ok, echo: await response.json<Record<string, any>>() };
   }, `${httpBase}/file/empty.bin?size=0`, `${httpBase}/upload-raw`);
 
   expect(result.status).toBe(200);

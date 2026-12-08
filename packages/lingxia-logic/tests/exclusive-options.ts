@@ -171,11 +171,11 @@ async function uploadAnswers(options: UploadOptions): Promise<void> {
   const answer: UploadResult = await lx.network.upload("https://example.com/upload", options).result;
   if (!answer.ok) {
     const status: number = answer.status;
-    const body: string = answer.text;
+    const body: string = await answer.text();
     void status;
     void body;
   }
-  const parsed: { id: string } = answer.json<{ id: string }>();
+  const parsed: { id: string } = await answer.json<{ id: string }>();
   void parsed;
   // @ts-expect-error the status is `status`
   void answer.statusCode;

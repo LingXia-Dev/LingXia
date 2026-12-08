@@ -1112,7 +1112,7 @@ rong::js_api! {
      * Optional request headers.
      * Restricted headers such as `Referer` are ignored by the runtime.
      */
-    headers?: Record<string, string>;
+    headers?: Readonly<Record<string, string>>;
     /** Aborting it cancels the download, and the task's `result` rejects. */
     signal?: AbortSignal;
 }"###;
@@ -1264,9 +1264,9 @@ rong::js_api! {
 
         /// A hardware key press or release.
         type KeyEvent = r###"{
-    /** Key value following W3C naming (e.g. "Enter", "ArrowLeft", "a") */
+    /** The key's value, as `KeyboardEvent.key` (`"Enter"`, `"ArrowLeft"`, `"a"`). */
     key: string;
-    /** Physical key code (e.g. "ENTER", "DPAD_LEFT") */
+    /** The physical key, as `KeyboardEvent.code` (`"Enter"`, `"ArrowLeft"`, `"KeyA"`); `"Unidentified"` when the Web has none (a TV remote's center button). */
     code: string;
     /** Alt (Option) is held. */
     altKey?: boolean;
@@ -1809,7 +1809,7 @@ true
     /** HTTP method. @default 'GET' */
     method?: string;
     /** Request headers. */
-    headers?: Record<string, string>;
+    headers?: Readonly<Record<string, string>>;
     /**
      * Request body, sent again on every reconnect. A string goes as is; any
      * other JSON value goes as JSON, with `Content-Type: application/json`
@@ -2380,7 +2380,7 @@ true
      * wins over `type`; a multipart body owns the header, because it
      * carries the part boundary.
      */
-    headers?: Record<string, string>;
+    headers?: Readonly<Record<string, string>>;
     /**
      * The file's MIME type: the file part's type under `multipart`, the
      * request's `Content-Type` under `raw`.
@@ -2423,10 +2423,13 @@ true
     readonly ok: boolean;
     /** Response headers, names lowercased. */
     readonly headers: Readonly<Record<string, string>>;
-    /** Response body decoded as UTF-8. */
-    readonly text: string;
-    /** Parse `text` as JSON. */
-    json<T = unknown>(): T;
+    /** The response body decoded as UTF-8. */
+    text(): Promise<string>;
+    /**
+     * The response body parsed as JSON; `json<T>()` names the parsed shape, unchecked.
+     * @throws {E_INVALID_DATA} The body is not valid JSON.
+     */
+    json<T = unknown>(): Promise<T>;
 }"###;
 
         /// Handle returned by `lx.network.upload`; progress counts request body bytes.
