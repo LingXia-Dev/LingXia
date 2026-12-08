@@ -118,6 +118,7 @@ impl ViewSession {
         if self.renderer.dark != dark || self.renderer.palette != palette {
             self.renderer.dark = dark;
             self.renderer.palette = palette;
+            self.renderer.vector_cache.clear();
             self.retained = None;
             // Colours are roles the renderer resolves: the committed records repaint in the new
             // palette without the View.
@@ -141,6 +142,7 @@ impl ViewSession {
                 .unwrap_or_else(|e| e.into_inner())
                 .scale = text_scale.clone();
             self.renderer.text_scale = text_scale;
+            self.renderer.clear_text_cache();
             self.retained = None;
             crate::layout::list_layout::invalidate_measurements(&mut self.lists);
             self.reveal_input = true;

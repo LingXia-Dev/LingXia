@@ -119,8 +119,7 @@ pub(crate) fn supports(feature: Feature) -> bool {
 }
 
 #[cfg(test)]
-use rong::JSEngine;
-use rong::Source;
+use rong::{JSEngine, Source};
 
 /// A bare classic-script render for engine tests: no budget, console or microtask drain, so
 /// pages run through [`crate::ViewSession`]. `environment` gains the viewport.
@@ -274,6 +273,7 @@ pub(crate) fn install_dev_globals(
 /// `allow_empty`: an empty buffer is no records rather than an error (a deferred render).
 /// `wire`: the page's last decoded buffer, which the View may reference for subtrees it reuses;
 /// replaced by this buffer once it decodes.
+#[cfg(test)]
 pub(crate) fn decode_buffer(
     context: &JSContext,
     invoke: &str,
@@ -286,18 +286,40 @@ pub(crate) fn decode_buffer(
     ),
     String,
 > {
+    decode_call(
+        context,
+        |held| {
+            if held > 0 {
+                let invoke = format!(
+                    "(typeof __lingxiaWireAck === 'function' && __lingxiaWireAck({held}), {invoke})"
+                );
+                context.eval(Source::from_bytes(invoke.as_bytes()))
+            } else {
+                context.eval(Source::from_bytes(invoke.as_bytes()))
+            }
+        },
+        allow_empty,
+        wire,
+    )
+}
+
+/// Calls a held JS frame entry point with the wire serial the host keeps, then decodes its
+/// returned wire array without parsing fresh JS source per frame.
+pub(crate) fn decode_call(
+    context: &JSContext,
+    call: impl FnOnce(u64) -> Result<JSArray, rong::RongJSError>,
+    allow_empty: bool,
+    wire: Option<&mut crate::protocol::Wire>,
+) -> Result<
+    (
+        std::sync::Arc<[crate::protocol::Record]>,
+        crate::session::metrics::ViewTimings,
+    ),
+    String,
+> {
     let started = std::time::Instant::now();
     let held = wire.as_ref().map_or(0, |wire| wire.serial());
-    let values: JSArray = if held > 0 {
-        // The View learns which buffer the host holds just before it encodes the next one.
-        let invoke = format!(
-            "(typeof __lingxiaWireAck === 'function' && __lingxiaWireAck({held}), {invoke})"
-        );
-        context.eval(Source::from_bytes(invoke.as_bytes()))
-    } else {
-        context.eval(Source::from_bytes(invoke.as_bytes()))
-    }
-    .map_err(|e| js_error(context, e))?;
+    let values: JSArray = call(held).map_err(|e| js_error(context, e))?;
     let eval_us = crate::session::metrics::micros(started);
     let started = std::time::Instant::now();
     let count = values.len().map_err(|e| e.to_string())?;

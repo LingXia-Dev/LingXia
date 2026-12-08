@@ -410,6 +410,60 @@ impl VectorGradient {
     }
 }
 
+fn hash_json(value: &serde_json::Value, hasher: &mut impl std::hash::Hasher) {
+    use std::hash::Hash;
+    match value {
+        serde_json::Value::Null => 0u8.hash(hasher),
+        serde_json::Value::Bool(b) => {
+            1u8.hash(hasher);
+            b.hash(hasher);
+        }
+        serde_json::Value::Number(n) => {
+            2u8.hash(hasher);
+            if let Some(i) = n.as_i64() {
+                i.hash(hasher);
+            } else if let Some(u) = n.as_u64() {
+                u.hash(hasher);
+            } else if let Some(f) = n.as_f64() {
+                f.to_bits().hash(hasher);
+            }
+        }
+        serde_json::Value::String(s) => {
+            3u8.hash(hasher);
+            s.hash(hasher);
+        }
+        serde_json::Value::Array(items) => {
+            4u8.hash(hasher);
+            items.len().hash(hasher);
+            for item in items {
+                hash_json(item, hasher);
+            }
+        }
+        serde_json::Value::Object(map) => {
+            5u8.hash(hasher);
+            map.len().hash(hasher);
+            for (k, v) in map {
+                k.hash(hasher);
+                hash_json(v, hasher);
+            }
+        }
+    }
+}
+
+fn json_bytes(value: &serde_json::Value) -> usize {
+    match value {
+        serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) => 16,
+        serde_json::Value::String(s) => 24 + s.len(),
+        serde_json::Value::Array(items) => 24 + items.iter().map(json_bytes).sum::<usize>(),
+        serde_json::Value::Object(map) => {
+            24 + map
+                .iter()
+                .map(|(k, v)| 24 + k.len() + json_bytes(v))
+                .sum::<usize>()
+        }
+    }
+}
+
 impl Vector {
     /// Fills, strokes and gradient stops may be hex or roles. Gradients take the built-in
     /// palette here; [`Self::painted`] resolves them against the page's.
@@ -580,6 +634,93 @@ impl Vector {
             .unzip();
         vector.work = work;
         Ok(vector)
+    }
+
+    /// Parses `value`, reusing an equal parsed `Vector` across frames so static `<vector>`
+    /// records skip SVG path parsing and stroke outlining and share `Arc<Vector>` identity.
+    pub(crate) fn parse_cached(value: &serde_json::Value) -> Result<Arc<Self>, String> {
+        use std::collections::HashMap;
+        use std::hash::Hasher;
+        use std::sync::{Mutex, OnceLock};
+
+        const MAX_PARSED: usize = 256;
+        const MAX_PARSED_BYTES: usize = 4 * 1024 * 1024;
+
+        struct Entry {
+            source: serde_json::Value,
+            vector: Arc<Vector>,
+            bytes: usize,
+            used: u64,
+        }
+
+        #[derive(Default)]
+        struct ParsedCache {
+            buckets: HashMap<u64, Vec<Entry>>,
+            count: usize,
+            bytes: usize,
+            tick: u64,
+        }
+
+        static CACHE: OnceLock<Mutex<ParsedCache>> = OnceLock::new();
+
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        hash_json(value, &mut hasher);
+        let hash = hasher.finish();
+        {
+            let mut cache = CACHE
+                .get_or_init(Default::default)
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            cache.tick += 1;
+            let tick = cache.tick;
+            if let Some(bucket) = cache.buckets.get_mut(&hash)
+                && let Some(entry) = bucket.iter_mut().find(|entry| entry.source == *value)
+            {
+                entry.used = tick;
+                return Ok(entry.vector.clone());
+            }
+        }
+        let parsed = Arc::new(Self::parse(value)?);
+        let bytes = json_bytes(value);
+        let mut cache = CACHE
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        cache.tick += 1;
+        let tick = cache.tick;
+        let bucket = cache.buckets.entry(hash).or_default();
+        if let Some(entry) = bucket.iter_mut().find(|entry| entry.source == *value) {
+            entry.used = tick;
+            return Ok(entry.vector.clone());
+        }
+        bucket.push(Entry {
+            source: value.clone(),
+            vector: parsed.clone(),
+            bytes,
+            used: tick,
+        });
+        cache.count += 1;
+        cache.bytes += bytes;
+        if cache.count > MAX_PARSED || cache.bytes > MAX_PARSED_BYTES {
+            let mut ticks: Vec<u64> = cache
+                .buckets
+                .values()
+                .flat_map(|bucket| bucket.iter().map(|entry| entry.used))
+                .collect();
+            ticks.sort_unstable();
+            let cut = ticks[ticks.len() / 2];
+            cache.buckets.retain(|_, bucket| {
+                bucket.retain(|entry| entry.used > cut);
+                !bucket.is_empty()
+            });
+            cache.count = cache.buckets.values().map(Vec::len).sum();
+            cache.bytes = cache
+                .buckets
+                .values()
+                .flat_map(|bucket| bucket.iter().map(|entry| entry.bytes))
+                .sum();
+        }
+        Ok(parsed)
     }
 
     /// This vector with its gradient stops resolved against `palette`; shared when it has none.

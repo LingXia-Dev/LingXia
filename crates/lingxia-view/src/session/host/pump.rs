@@ -1069,6 +1069,7 @@ impl<A: PlatformAdapter> Inner<A> {
             };
             timing.held = hidden;
             let shown = if hidden {
+                self.adapter.hold(frame);
                 Ok(true)
             } else {
                 self.adapter.present(frame)
@@ -1105,7 +1106,6 @@ impl<A: PlatformAdapter> Inner<A> {
                 Ok(false) => {
                     refused = true;
                     retry = self.refused_present();
-                    self.covered_refusal();
                     self.main().release_input(pacing.input);
                     if newer {
                         self.stale_decline();
@@ -1215,9 +1215,6 @@ impl<A: PlatformAdapter> Inner<A> {
             );
         } else {
             let retry = shown || self.refused_present();
-            if !shown {
-                self.covered_refusal();
-            }
             // Frames built on the dropped one cannot present either.
             let mut main = self.main();
             main.release_input(deferred.pacing.input);

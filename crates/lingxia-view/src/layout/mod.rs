@@ -22,6 +22,19 @@ use taffy::util::ResolveOrZero;
 /// A glyph run by its shaped text's entry, line breaks, line, run and scale.
 pub(crate) type InkKey = (u64, crate::text::cache::Lines, u32, u32, u32);
 
+/// A `<vector>`'s resolved geometry by its parsed source pointer, box and scale.
+pub(crate) type VectorKey = (usize, [u32; 4], u32);
+
+pub(crate) struct CachedVector {
+    /// Keeps the parsed source alive so its pointer key cannot be reused while cached.
+    pub(crate) _source: Arc<crate::scene::vector::Vector>,
+    pub(crate) palette: crate::theme::Palette,
+    pub(crate) vector: Arc<crate::scene::vector::Vector>,
+    pub(crate) shapes: Vec<(Arc<kurbo::BezPath>, crate::scene::vector::Tint)>,
+    pub(crate) work: usize,
+    pub(crate) used: u64,
+}
+
 pub struct Renderer {
     pub(crate) text_scale: crate::text::scale::TextScale,
     pub(crate) fonts: FontContext,
@@ -55,6 +68,8 @@ pub struct Renderer {
     /// that last used each.
     pub(crate) ink_cache: HashMap<InkKey, (Option<[f32; 4]>, u64)>,
     pub(crate) ink_pass: u64,
+    /// Resolved `<vector>` geometry kept across layout passes while source, box and palette hold.
+    pub(crate) vector_cache: HashMap<VectorKey, CachedVector>,
     /// Single-line advances `ch` units and date and time fields size by, by shaping input.
     pub(crate) advances: HashMap<crate::text::cache::Key, f32>,
     pub(crate) videos: crate::scene::video::Sources,
@@ -120,6 +135,7 @@ impl Default for Renderer {
             layout_tree: None,
             ink_cache: HashMap::new(),
             ink_pass: 0,
+            vector_cache: HashMap::new(),
             advances: HashMap::new(),
             videos,
             webviews,
@@ -140,6 +156,7 @@ impl Renderer {
         // Measured text sizes in the kept layout tree came from the cleared shapes.
         self.layout_tree = None;
         self.ink_cache.clear();
+        self.vector_cache.clear();
         self.advances.clear();
         self.text_cache.clear();
         self.shadow_cache.clear();
@@ -263,6 +280,7 @@ impl Renderer {
         }
         self.text_time = std::time::Duration::ZERO;
         self.text_cache.begin_frame();
+        crate::scene::build::trim_vectors(&mut self.vector_cache, self.ink_pass);
         crate::scene::build::trim_ink(&mut self.ink_cache, &mut self.ink_pass);
         if offsets.values().any(|value| !value.is_finite()) {
             return Err("VIEW_SCROLL: non-finite offset".into());

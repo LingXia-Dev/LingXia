@@ -97,19 +97,21 @@ pub(crate) fn damage(
     (pixels * 4 <= u64::from(width) * u64::from(height)).then_some(area)
 }
 
-/// The frame's commands outside its animated spans.
-fn still(display: &DisplayList) -> impl Iterator<Item = &Paint> {
+/// Static commands folded into an animated segment (not covered by any static `SegmentKey`).
+fn folded_still<'a>(
+    display: &'a DisplayList,
+    plan: &'a [Segment],
+) -> impl Iterator<Item = &'a Paint> {
     let spans: Vec<Range<usize>> = display
         .animated_spans()
         .iter()
         .map(|span| span.commands.clone())
         .collect();
-    display
-        .commands
-        .iter()
-        .enumerate()
-        .filter(move |(index, _)| !spans.iter().any(|span| span.contains(index)))
-        .map(|(_, paint)| paint)
+    plan.iter()
+        .filter(|segment| segment.animated)
+        .flat_map(|segment| segment.range.clone())
+        .filter(move |index| !spans.iter().any(|span| span.contains(index)))
+        .map(move |index| &display.commands[index])
 }
 
 /// The device box the frame's animated spans paint, padded for antialiasing; `None` when a
@@ -396,7 +398,7 @@ pub(crate) struct SceneCache {
     pub(crate) video_epoch: u64,
     /// Changes whenever `still` does, so equal values mean equal pixels outside the spans.
     generation: u64,
-    /// The commands outside the animated spans when `generation` last changed.
+    /// Static commands folded into animated segments when `generation` last changed.
     still: Vec<Paint>,
     spans: Option<[u16; 4]>,
     /// Everything over the base as one segment, for a frame redrawn only where it moved.
@@ -525,12 +527,30 @@ impl SceneCache {
             .into_iter()
             .map(Some)
             .collect();
+        let mut static_in_place = old.len() == plan.len();
         let mut next: Vec<Option<SegmentEntry>> = plan
             .iter()
-            .map(|segment| {
+            .enumerate()
+            .map(|(index, segment)| {
                 if segment.animated {
+                    if static_in_place
+                        && old[index].as_ref().is_some_and(|entry| entry.key.is_some())
+                    {
+                        static_in_place = false;
+                    }
                     return None;
                 }
+                if static_in_place
+                    && old[index].as_ref().is_some_and(|entry| {
+                        entry
+                            .key
+                            .as_ref()
+                            .is_some_and(|k| k.matches(display, segment))
+                    })
+                {
+                    return old[index].take();
+                }
+                static_in_place = false;
                 old.iter_mut()
                     .find(|entry| {
                         entry.as_ref().is_some_and(|e| {
@@ -546,20 +566,23 @@ impl SceneCache {
             .all(|(segment, entry)| segment.animated || entry.is_some());
         let base_kept = !plan[0].animated && next[0].is_some();
         let mut spare = old.into_iter().flatten();
-        let images = display
-            .bitmaps()
-            .map(|bitmap| {
-                let pixels = bitmap.pixels();
-                (
-                    Arc::as_ptr(pixels) as usize,
-                    crate::renderer::gpu::text::source(pixels),
-                )
-            })
-            .collect();
+        let mut images = None;
         for (index, segment) in plan.iter().enumerate() {
             if next[index].is_some() && !self.stale {
                 continue;
             }
+            let images = images.get_or_insert_with(|| {
+                display
+                    .bitmaps()
+                    .map(|bitmap| {
+                        let pixels = bitmap.pixels();
+                        (
+                            Arc::as_ptr(pixels) as usize,
+                            crate::renderer::gpu::text::source(pixels),
+                        )
+                    })
+                    .collect()
+            });
             let mut entry = next[index]
                 .take()
                 .or_else(|| spare.next())
@@ -581,7 +604,7 @@ impl SceneCache {
             display.sparse_segment(
                 glyphs,
                 &mut entry.entry.scene,
-                &images,
+                images,
                 &mut entry.entry.glyph_images,
                 segment,
                 underlay == Some(index),
@@ -605,10 +628,15 @@ impl SceneCache {
             Some(BASES.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
         };
         let stale = std::mem::take(&mut self.stale);
-        // Static runs folded into a span are encoded with it, so their keys cannot tell.
-        if fresh || self.generation == 0 || !still(display).eq(self.still.iter()) {
+        // Static segments already matched their keys in place; only static runs folded into an
+        // animated segment still need comparing.
+        if fresh
+            || self.generation == 0
+            || !static_in_place
+            || !folded_still(display, plan).eq(self.still.iter())
+        {
             self.generation = GENERATIONS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            self.still = still(display).cloned().collect();
+            self.still = folded_still(display, plan).cloned().collect();
         }
         self.spans = spans_box(display);
         self.over = plan

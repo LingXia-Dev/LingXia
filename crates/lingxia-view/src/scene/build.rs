@@ -11,6 +11,8 @@ use crate::text::shape::glyph_ink;
 /// Glyph-run ink boxes kept between layout passes: past half of it, a pass keeps only what the
 /// last one used; within a pass, runs past it go uncached.
 const INK_ENTRIES: usize = 4 * crate::protocol::limits::NODES;
+/// Resolved `<vector>` entries kept between layout passes, trimmed the same way.
+const VECTOR_ENTRIES: usize = 256;
 use crate::text::Glyph;
 use crate::text::style::{Decoration, TextStyle};
 use lingxia_theme::Role;
@@ -677,14 +679,57 @@ impl Renderer {
                 border: border_widths,
             });
             if record.tag == tag::VECTOR {
-                let vector = record.fields.vector()?.painted(palette);
+                let source = record.fields.vector()?;
                 let vector_bounds = [
                     control_bounds[0] + layout.padding.left,
                     control_bounds[1] + layout.padding.top,
                     (control_bounds[2] - layout.padding.left - layout.padding.right).max(0.0),
                     (control_bounds[3] - layout.padding.top - layout.padding.bottom).max(0.0),
                 ];
-                let (shapes, work) = vector.resolved_shapes(vector_bounds)?;
+                let cache_key = (
+                    Arc::as_ptr(&source) as usize,
+                    vector_bounds.map(f32::to_bits),
+                    scale.to_bits(),
+                );
+                let (vector, shapes, work) = if let Some(cached) = self
+                    .vector_cache
+                    .get_mut(&cache_key)
+                    .filter(|cached| cached.palette == *palette)
+                {
+                    cached.used = self.ink_pass;
+                    (cached.vector.clone(), cached.shapes.clone(), cached.work)
+                } else {
+                    let vector = source.painted(palette);
+                    let (resolved, work) = vector.resolved_shapes(vector_bounds)?;
+                    let mut shapes = Vec::with_capacity(resolved.len());
+                    for (path, tint) in resolved {
+                        let box_ = path.control_box();
+                        if !path.is_finite()
+                            || [box_.x0, box_.y0, box_.x1, box_.y1]
+                                .iter()
+                                .any(|value| value.abs() * f64::from(scale.max(1.0)) > 1e12)
+                        {
+                            return Err(
+                                "VIEW_LIMIT: vector geometry exceeds coordinate budget".into()
+                            );
+                        }
+                        shapes.push((Arc::new(path), tint));
+                    }
+                    if self.vector_cache.len() < VECTOR_ENTRIES {
+                        self.vector_cache.insert(
+                            cache_key,
+                            crate::layout::CachedVector {
+                                _source: source,
+                                palette: palette.clone(),
+                                vector: vector.clone(),
+                                shapes: shapes.clone(),
+                                work,
+                                used: self.ink_pass,
+                            },
+                        );
+                    }
+                    (vector, shapes, work)
+                };
                 let values = vector.values(|tint| match tint {
                     crate::scene::vector::Tint::Color(tint) if tint == "currentColor" => {
                         color(colors[index]).ok()
@@ -703,14 +748,6 @@ impl Renderer {
                     return Err("VIEW_LIMIT: vector geometry budget exceeded".into());
                 }
                 for (path, tint) in shapes {
-                    let box_ = path.control_box();
-                    if !path.is_finite()
-                        || [box_.x0, box_.y0, box_.x1, box_.y1]
-                            .iter()
-                            .any(|value| value.abs() * f64::from(scale.max(1.0)) > 1e12)
-                    {
-                        return Err("VIEW_LIMIT: vector geometry exceeds coordinate budget".into());
-                    }
                     let (tint, gradient) = match tint {
                         crate::scene::vector::Tint::Color(tint) => (
                             color(if tint == "currentColor" {
@@ -725,7 +762,7 @@ impl Renderer {
                     // Clipped at the border box: padding gives a stroke on an edge point room.
                     slot.commands.push(commands.len());
                     commands.push(Paint::Vector {
-                        path: Arc::new(path),
+                        path,
                         color: tint,
                         gradient,
                         bounds,
@@ -2447,6 +2484,16 @@ fn drag_snapshot(
             .map(|h| h as u64)
             .unwrap_or(0),
     })
+}
+
+/// Past half the vector cache bound, keeps only the vectors the last layout pass used.
+pub(crate) fn trim_vectors(
+    cache: &mut std::collections::HashMap<crate::layout::VectorKey, crate::layout::CachedVector>,
+    last: u64,
+) {
+    if cache.len() > VECTOR_ENTRIES / 2 {
+        cache.retain(|_, entry| entry.used == last);
+    }
 }
 
 /// Starts a layout pass: past half the bound, only the runs the last pass used stay.

@@ -5,11 +5,52 @@ use crate::session::state::PatchOp;
 /// Where the whole data tree waits for the frame's `__lingxiaCreateView` to take it.
 const VIEW_DATA: &str = "__lingxiaViewData";
 
+/// Installed once per JS context so frames call held functions instead of parsing source strings.
+const FRAME_HOOKS_SCRIPT: &str = "\
+globalThis.__lingxiaFrameInvoke = function(held, now, revision, envJson, winJson) {\
+  const data = globalThis.__lingxiaViewData;\
+  globalThis.__lingxiaViewData = undefined;\
+  if (held > 0 && typeof __lingxiaWireAck === 'function') __lingxiaWireAck(held);\
+  __lingxiaSetNow(now);\
+  return __lingxiaPrepare(__lingxiaRender, __lingxiaCreateView(data, JSON.parse(envJson), revision), JSON.parse(winJson), true);\
+};\
+globalThis.__lingxiaClearViewData = function() {\
+  globalThis.__lingxiaViewData = undefined;\
+};\
+globalThis.__lingxiaWindowsInvoke = function(held, winJson) {\
+  if (held > 0 && typeof __lingxiaWireAck === 'function') __lingxiaWireAck(held);\
+  return __lingxiaPrepareWindows(JSON.parse(winJson));\
+};\
+globalThis.__lingxiaReadEnvFlags = function() {\
+  return typeof __lingxiaEnvReads === 'function' ? __lingxiaEnvReads() : (typeof __lingxiaReadsHostContext !== 'function' || __lingxiaReadsHostContext() ? 3 : 2);\
+};";
+
+enum FrameInvoke {
+    None,
+    Windows(String),
+    Full {
+        now: u64,
+        revision: u64,
+        env_json: String,
+        win_json: String,
+    },
+}
+
+fn frame_hook(
+    context: &crate::engine::JSContext,
+    name: &str,
+) -> Result<crate::engine::JSFunc, rong::RongJSError> {
+    if let Ok(func) = context.global().get::<_, crate::engine::JSFunc>(name) {
+        return Ok(func);
+    }
+    context.eval::<()>(Source::from_bytes(FRAME_HOOKS_SCRIPT))?;
+    context.global().get::<_, crate::engine::JSFunc>(name)
+}
+
 impl ViewSession {
-    /// The `data` argument for `__lingxiaCreateView`: `undefined` when the isolate's own copy
-    /// was brought current by replaying the writes since its last frame, else the whole tree.
-    /// Both reach the isolate as values built through the engine, never as JSON text.
-    fn sync_view_data(&mut self, metrics: &mut crate::FrameMetrics) -> Result<String, String> {
+    /// Brings the isolate's data copy current: replays journal writes when possible, else stages
+    /// the whole tree on `VIEW_DATA` for `__lingxiaFrameInvoke` to take.
+    fn sync_view_data(&mut self, metrics: &mut crate::FrameMetrics) -> Result<(), String> {
         use crate::engine::{JSArray, JSFunc, JSObject};
         let revision = self.state.revision();
         let replayed = match self.state.journal() {
@@ -50,9 +91,15 @@ impl ViewSession {
             None => false,
         };
         // A replay the isolate refused (fresh context) falls back to the whole tree; the
-        // isolate checks the revision either way.
-        let data = if replayed {
-            "undefined".to_string()
+        // isolate checks the revision either way. Clear any leftover staged tree on replay so
+        // an earlier failed render cannot overwrite the replayed state.
+        if replayed {
+            self.execute(|| {
+                let ctx = &self.context;
+                frame_hook(ctx, "__lingxiaClearViewData")
+                    .and_then(|func| func.call::<_, ()>(None, ()))
+                    .map_err(|e| crate::engine::js_error(ctx, e))
+            })?;
         } else {
             let data = self
                 .state
@@ -65,12 +112,9 @@ impl ViewSession {
                 ctx.global().set(VIEW_DATA, data).map_err(fail)?;
                 Ok(())
             })?;
-            format!(
-                "(() => {{ const d = globalThis.{VIEW_DATA}; globalThis.{VIEW_DATA} = undefined; return d; }})()"
-            )
-        };
+        }
         self.state.mark_synced();
-        Ok(data)
+        Ok(())
     }
 
     pub fn render(&mut self, width: u16, height: u16, scale: f32) -> Result<Frame, String> {
@@ -671,15 +715,17 @@ impl ViewSession {
             .as_ref()
             .cloned()
             .unwrap_or_else(|| crate::layout::list_layout::current(&self.lists));
-        let encoded_windows =
-            serde_json::to_string(&serde_json::to_string(&windows).map_err(|e| e.to_string())?)
-                .map_err(|e| e.to_string())?;
-        let invoke = if native_input {
+        let win_json = if native_input {
             String::new()
-        } else if window_only.is_some() {
-            format!("__lingxiaPrepareWindows(JSON.parse({encoded_windows}))")
         } else {
-            self.render_invoke(width, height, scale, &encoded_windows, metrics)?
+            serde_json::to_string(&windows).map_err(|e| e.to_string())?
+        };
+        let invoke = if native_input {
+            FrameInvoke::None
+        } else if window_only.is_some() {
+            FrameInvoke::Windows(win_json.clone())
+        } else {
+            self.render_invoke(width, height, scale, win_json.clone(), metrics)?
         };
         let mut prepared_js = !native_input;
         let mut revealed = HashMap::new();
@@ -784,7 +830,7 @@ impl ViewSession {
                     orphan_closed = true;
                     self.eval(&close)?;
                     let invoke =
-                        self.render_invoke(width, height, scale, &encoded_windows, metrics)?;
+                        self.render_invoke(width, height, scale, win_json.clone(), metrics)?;
                     records =
                         self.render_records(&invoke, true, &windows, &mut offsets, metrics)?;
                     prepared_js = true;
@@ -957,16 +1003,16 @@ impl ViewSession {
                     &mut offsets,
                     &self.pinned_rows,
                 )? {
-                    let encoded = serde_json::to_string(
-                        &serde_json::to_string(&windows).map_err(|e| e.to_string())?,
-                    )
-                    .map_err(|e| e.to_string())?;
+                    let win_json = serde_json::to_string(&windows).map_err(|e| e.to_string())?;
                     prepared_js = true;
                     let started = std::time::Instant::now();
                     let (refined, timings) = self.execute_frame(|| {
-                        decode_buffer(
+                        decode_call(
                             &self.context,
-                            &format!("__lingxiaPrepareWindows(JSON.parse({encoded}))"),
+                            |held| {
+                                frame_hook(&self.context, "__lingxiaWindowsInvoke")?
+                                    .call(None, (held as f64, win_json.clone()))
+                            },
                             false,
                             Some(&mut self.wire.borrow_mut()),
                         )
@@ -1175,12 +1221,12 @@ impl ViewSession {
         width: u16,
         height: u16,
         scale: f32,
-        encoded_windows: &str,
+        win_json: String,
         metrics: &mut crate::FrameMetrics,
-    ) -> Result<String, String> {
+    ) -> Result<FrameInvoke, String> {
         let width_dp = width as f32 / scale;
         let height_dp = height as f32 / scale;
-        let data = self.sync_view_data(metrics)?;
+        self.sync_view_data(metrics)?;
         let mut environment = self.environment.clone();
         // The page reads one factor; the platform's samples stay a layout contract.
         environment["textScale"] = serde_json::json!(self.renderer.text_scale.factor());
@@ -1207,21 +1253,20 @@ impl ViewSession {
                 "regular"
             });
         }
-        let environment =
-            serde_json::to_string(&environment.to_string()).map_err(|e| e.to_string())?;
         // The clock is set before every render, so each one reads the time it ran at.
-        Ok(format!(
-            "__lingxiaSetNow({now}),__lingxiaPrepare(__lingxiaRender, __lingxiaCreateView({data}, JSON.parse({environment}), {revision}), JSON.parse({encoded_windows}), true)",
-            now = self.clock_now(),
-            revision = self.state.revision(),
-        ))
+        Ok(FrameInvoke::Full {
+            now: self.clock_now(),
+            revision: self.state.revision(),
+            env_json: environment.to_string(),
+            win_json,
+        })
     }
 
     /// Runs `invoke` and decodes its records; a full render whose anchors moved encodes once
     /// more, into the windows they land in.
     fn render_records(
         &mut self,
-        invoke: &str,
+        invoke: &FrameInvoke,
         full: bool,
         windows: &crate::layout::list_layout::Windows,
         offsets: &mut HashMap<String, f32>,
@@ -1229,9 +1274,30 @@ impl ViewSession {
     ) -> Result<std::sync::Arc<[crate::protocol::Record]>, String> {
         let started = std::time::Instant::now();
         let (mut records, timings) = self.execute_frame(|| {
-            decode_buffer(
+            decode_call(
                 &self.context,
-                invoke,
+                |held| match invoke {
+                    FrameInvoke::Full {
+                        now,
+                        revision,
+                        env_json,
+                        win_json,
+                    } => frame_hook(&self.context, "__lingxiaFrameInvoke")?.call(
+                        None,
+                        (
+                            held as f64,
+                            *now as f64,
+                            *revision as f64,
+                            env_json.clone(),
+                            win_json.clone(),
+                        ),
+                    ),
+                    FrameInvoke::Windows(win_json) => {
+                        frame_hook(&self.context, "__lingxiaWindowsInvoke")?
+                            .call(None, (held as f64, win_json.clone()))
+                    }
+                    FrameInvoke::None => unreachable!("render_records called for native_input"),
+                },
                 full,
                 Some(&mut self.wire.borrow_mut()),
             )
@@ -1240,7 +1306,9 @@ impl ViewSession {
         if full && records.is_empty() {
             let moved: String = self.execute(|| {
                 self.context
-                    .eval(Source::from_bytes("__lingxiaTakeMovedAnchors()"))
+                    .global()
+                    .get::<_, crate::engine::JSFunc>("__lingxiaTakeMovedAnchors")
+                    .and_then(|func| func.call(None, ()))
                     .map_err(|e| crate::engine::js_error(&self.context, e))
             })?;
             let moved: HashMap<String, String> =
@@ -1256,13 +1324,14 @@ impl ViewSession {
                     &self.pinned_rows,
                 )?;
             }
-            let encoded =
-                serde_json::to_string(&serde_json::to_string(&windows).map_err(|e| e.to_string())?)
-                    .map_err(|e| e.to_string())?;
+            let win_json = serde_json::to_string(&windows).map_err(|e| e.to_string())?;
             let (refined, timings) = self.execute_frame(|| {
-                decode_buffer(
+                decode_call(
                     &self.context,
-                    &format!("__lingxiaPrepareWindows(JSON.parse({encoded}))"),
+                    |held| {
+                        frame_hook(&self.context, "__lingxiaWindowsInvoke")?
+                            .call(None, (held as f64, win_json.clone()))
+                    },
                     false,
                     Some(&mut self.wire.borrow_mut()),
                 )
@@ -1273,11 +1342,9 @@ impl ViewSession {
         metrics.view_us += crate::session::metrics::micros(started);
         metrics.view_passes += 1;
         // A bundle older than the appearance bit is taken to read it.
-        let reads = self.execute(|| {
-            self.context
-                .eval::<i32>(Source::from_bytes(
-                    "typeof __lingxiaEnvReads === 'function' ? __lingxiaEnvReads() : (typeof __lingxiaReadsHostContext !== 'function' || __lingxiaReadsHostContext() ? 3 : 2)",
-                ))
+        let reads: i32 = self.execute(|| {
+            frame_hook(&self.context, "__lingxiaReadEnvFlags")
+                .and_then(|func| func.call(None, ()))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })?;
         self.reads_host_context = reads & 1 != 0;

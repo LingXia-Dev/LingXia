@@ -271,7 +271,9 @@ pub fn suspend(id: u64) {
         presenter.suspend();
         context = Some(presenter.context());
     }
-    // A surface given up to save memory: GLES frees the dropped textures only on a poll.
+    // A surface given up to save memory: drop the write lock and layer transaction before polling.
+    drop(_layers);
+    drop(_binding);
     if let Some(context) = context {
         context.reclaim();
     }
@@ -302,6 +304,8 @@ fn trim_with(id: u64, covered: bool) {
         }
         context = Some(presenter.context());
     }
+    drop(_layers);
+    drop(_binding);
     if let Some(context) = context {
         context.reclaim();
     }
@@ -319,6 +323,8 @@ pub fn detach(id: u64) {
         .as_ref()
         .and_then(|presenter| presenter.lock().ok().map(|presenter| presenter.context()));
     drop(removed);
+    drop(_layers);
+    drop(_binding);
     if let Some(context) = context {
         context.reclaim();
     }
@@ -659,6 +665,16 @@ pub fn capture(id: u64) -> Result<Option<(u32, u32, Vec<u8>)>, String> {
     match capture {
         super::gpu::Capture::Pixels(pixels) => Ok(pixels),
         super::gpu::Capture::Offscreen(offscreen) => offscreen.draw().map(Some),
+    }
+}
+
+/// Records a frame completed while presents are held so [`readback`] returns it.
+pub fn mark_held(id: u64, revision: u64) {
+    let _work = gpu_work();
+    if let Ok(Some(presenter)) = presenter(id)
+        && let Ok(mut presenter) = lock(&presenter)
+    {
+        presenter.mark_held(revision);
     }
 }
 

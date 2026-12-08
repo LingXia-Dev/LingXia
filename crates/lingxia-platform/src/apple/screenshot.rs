@@ -530,9 +530,12 @@ async fn take_app_screenshot_macos(window_id: Option<&str>) -> Result<Vec<u8>, E
             return;
         }
         // The window server's composite is what the user sees, and an app may read its own
-        // windows without Screen Recording. A window it cannot image (off screen, locked screen,
-        // sleeping display) is rebuilt from the view tree and each GPU page's last presented frame.
-        let composite = screen_shows_windows()
+        // windows without Screen Recording. An occluded window holds Metal presents to avoid
+        // `nextDrawable` stalling 1 s, so capture it from the view tree and each GPU page's
+        // latest prepared frame instead.
+        let occlusion: usize = msg_send![window, occlusionState];
+        let window_visible = occlusion & (1 << 1) != 0;
+        let composite = (window_visible && screen_shows_windows())
             .then(|| window_server_image(window, frame).ok())
             .flatten();
         let rep: Option<objc2::rc::Retained<AnyObject>> = if let Some(image) = composite {

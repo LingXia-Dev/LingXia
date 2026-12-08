@@ -55,13 +55,14 @@ fn select(page: &mut ViewSession, id: &str, token: u64, range: [u32; 2]) -> (Str
 fn the_caret_reveals_the_group_it_touches_in_the_frame_it_moves() {
     let (mut page, id, token) = marked();
     let hidden = "a bold and docs end";
-    // An editor shapes its paragraph once a frame, as a plain one does: revealing adds nothing.
-    assert_eq!(select(&mut page, &id, token, [38, 38]), (hidden.into(), 1));
-    assert_eq!(select(&mut page, &id, token, [36, 36]), (hidden.into(), 1));
+    // Moving the caret without changing the reveal set hits the shape cache; entering a new group
+    // shapes once.
+    assert_eq!(select(&mut page, &id, token, [38, 38]), (hidden.into(), 0));
+    assert_eq!(select(&mut page, &id, token, [36, 36]), (hidden.into(), 0));
     // Into the link: its whole destination shows; the bold stays hidden.
     let link = "a bold and [docs](https://x.y) end";
     assert_eq!(select(&mut page, &id, token, [17, 17]), (link.into(), 1));
-    assert_eq!(select(&mut page, &id, token, [18, 18]), (link.into(), 1));
+    assert_eq!(select(&mut page, &id, token, [18, 18]), (link.into(), 0));
     // At a group's edge it still shows.
     assert_eq!(select(&mut page, &id, token, [15, 15]).0, link);
     assert_eq!(select(&mut page, &id, token, [14, 14]).0, hidden);

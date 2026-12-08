@@ -3373,8 +3373,8 @@ fn a_covered_window_completes_frames_on_the_refresh_tick_and_counts_them() {
 }
 
 #[test]
-fn a_window_reported_covered_still_presents_and_a_stopped_one_counts_held_frames() {
-    let worker = ViewWorker::spawn("test-window-covered-presents").unwrap();
+fn a_covered_or_stopped_window_holds_presents_and_resumes_when_shown() {
+    let worker = ViewWorker::spawn("test-window-covered-holds").unwrap();
     let platform = Platform::new(&[&worker]);
     let host = revealing_page(&platform, &worker);
     platform.settle(&[&host]);
@@ -3384,7 +3384,7 @@ fn a_window_reported_covered_still_presents_and_a_stopped_one_counts_held_frames
             .as_u64()
             .unwrap()
     };
-    // macOS reports a window on screen as occluded while its app is not active.
+    // An occluded window holds presents so it never stalls on `nextDrawable`.
     host.window_covered(true);
     let shown = presents(&host);
     let frames = frame("frames");
@@ -3393,18 +3393,24 @@ fn a_window_reported_covered_still_presents_and_a_stopped_one_counts_held_frames
     platform.settle(&[&host]);
     platform.advance(Duration::from_millis(17));
     platform.settle(&[&host]);
-    assert!(
-        presents(&host) > shown,
-        "a covered window's frame reaches the screen"
+    assert_eq!(presents(&host), shown, "a covered window holds presents");
+    assert_eq!(
+        frame("frames"),
+        frames,
+        "a held frame is not a presented one"
     );
-    assert!(frame("frames") > frames);
-    assert_eq!(frame("held"), 0);
+    assert!(frame("held") > 0);
 
-    // A stopped window holds: its frames complete but neither show nor count as presented.
+    // Shown again, the window presents its latest frame.
     host.window_covered(false);
+    platform.settle(&[&host]);
+    assert!(presents(&host) > shown, "shown again, it presents");
+
+    // A stopped window also holds presents.
     host.window_visible(false);
     let shown = presents(&host);
     let frames = frame("frames");
+    let held_before = frame("held");
     resize(&host, 160);
     host.surface_changed();
     platform.settle(&[&host]);
@@ -3414,32 +3420,21 @@ fn a_window_reported_covered_still_presents_and_a_stopped_one_counts_held_frames
         frames,
         "a held frame is not a presented one"
     );
-    assert!(frame("held") > 0);
+    assert!(frame("held") > held_before);
 }
 
 #[test]
-fn a_covered_window_whose_surface_refuses_a_frame_holds_until_it_shows_again() {
-    let worker = ViewWorker::spawn("test-window-covered-refused").unwrap();
+fn a_watched_covered_window_holds_presents_until_it_shows_again() {
+    let worker = ViewWorker::spawn("test-window-covered-watched").unwrap();
     let platform = Platform::new(&[&worker]);
     let host = costly_spinner(&platform, &worker, false);
     host.window_covered_watched(true);
-    run_timed(&platform, &host, 10);
-    let shown = presents(&host);
-    assert!(shown > 0, "a watched covered window presents");
-    host.adapter()
-        .costs
-        .lock()
-        .unwrap()
-        .as_mut()
-        .unwrap()
-        .decline = 1;
-    run_timed(&platform, &host, 20);
     let held = presents(&host);
     run_timed(&platform, &host, 20);
     assert_eq!(
         presents(&host),
         held,
-        "after a refusal the covered window holds"
+        "a covered window holds presents even when watched"
     );
     host.window_covered_watched(false);
     run_timed(&platform, &host, 10);

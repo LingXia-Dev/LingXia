@@ -37,8 +37,6 @@ pub(super) struct Reveal {
     window_covered: bool,
     /// Covered, yet something still reads the page: looping animations run on.
     window_watched: bool,
-    /// The surface refused a frame while covered: presents wait until the window shows.
-    covered_refused: bool,
     /// The surface went away; one coming back means the window shows again.
     surface_lost: bool,
     deadlines: u64,
@@ -176,8 +174,8 @@ impl<A: PlatformAdapter> Inner<A> {
     }
 
     /// A window other windows cover still has a live surface: its frames tick at the refresh
-    /// interval, count and present (until the surface refuses one), finite animations run to
-    /// completion and looping keyframe ones park.
+    /// interval and prepare into its target (for readback/capture) without acquiring a drawable,
+    /// finite animations run to completion and looping keyframe ones park.
     pub(super) fn window_covered(self: &Arc<Self>, covered: bool, watched: bool) {
         self.main().reveal.window_watched = watched;
         self.set_window(covered, covered);
@@ -191,7 +189,6 @@ impl<A: PlatformAdapter> Inner<A> {
             let was_covered = reveal.window_covered;
             reveal.window_hidden = hidden;
             reveal.window_covered = covered;
-            reveal.covered_refused = false;
             (changed, was_covered, covered && !reveal.window_watched)
         };
         if !changed {
@@ -228,17 +225,11 @@ impl<A: PlatformAdapter> Inner<A> {
         self.main().reveal.window_hidden
     }
 
-    /// Frames complete without presenting: the window stopped, or its covered surface
-    /// refused one. A covered window still presents, since platforms report windows covered
-    /// that are on screen (macOS occlusion of an app that is not active).
+    /// Frames complete without presenting: the window is stopped or covered by other windows,
+    /// so acquiring a drawable could stall (1 s timeout on an occluded macOS `CAMetalLayer`).
+    /// Readback still serves the newest prepared frame, and showing the window again presents.
     pub(super) fn presents_held(&self) -> bool {
-        let reveal = &self.main().reveal;
-        reveal.window_hidden && (!reveal.window_covered || reveal.covered_refused)
-    }
-
-    pub(super) fn covered_refusal(&self) {
-        let reveal = &mut self.main().reveal;
-        reveal.covered_refused |= reveal.window_covered;
+        self.main().reveal.window_hidden
     }
 
     /// Nobody sees or reads the page: its countdowns hold.
