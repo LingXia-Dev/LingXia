@@ -176,8 +176,8 @@ impl<A: PlatformAdapter> Inner<A> {
     }
 
     /// A window other windows cover still has a live surface: its frames tick at the refresh
-    /// interval, count and present (until the surface refuses one), finite animations run to
-    /// completion and looping keyframe ones park.
+    /// interval and prepare into its target (for readback/capture) without acquiring a drawable,
+    /// finite animations run to completion and looping keyframe ones park.
     pub(super) fn window_covered(self: &Arc<Self>, covered: bool, watched: bool) {
         self.main().reveal.window_watched = watched;
         self.set_window(covered, covered);
@@ -228,12 +228,11 @@ impl<A: PlatformAdapter> Inner<A> {
         self.main().reveal.window_hidden
     }
 
-    /// Frames complete without presenting: the window stopped, or its covered surface
-    /// refused one. A covered window still presents, since platforms report windows covered
-    /// that are on screen (macOS occlusion of an app that is not active).
+    /// Frames complete without presenting: the window is stopped or covered by other windows,
+    /// so acquiring a drawable could stall (1 s timeout on an occluded macOS `CAMetalLayer`).
+    /// Readback still serves the newest prepared frame, and showing the window again presents.
     pub(super) fn presents_held(&self) -> bool {
-        let reveal = &self.main().reveal;
-        reveal.window_hidden && (!reveal.window_covered || reveal.covered_refused)
+        self.main().reveal.window_hidden
     }
 
     pub(super) fn covered_refusal(&self) {
