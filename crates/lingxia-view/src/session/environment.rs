@@ -118,6 +118,7 @@ impl ViewSession {
         if self.renderer.dark != dark || self.renderer.palette != palette {
             self.renderer.dark = dark;
             self.renderer.palette = palette;
+            self.renderer.vector_cache.clear();
             self.retained = None;
             // Colours are roles the renderer resolves: the committed records repaint in the new
             // palette without the View.
