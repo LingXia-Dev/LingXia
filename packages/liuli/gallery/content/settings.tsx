@@ -189,7 +189,7 @@ export function Content() {
         label={t('content.settings.deleteTitle')}
         description={t('content.settings.deleteDescription')}
         confirmLabel={t('content.settings.delete')}
-        confirmAction={async () => scheduled.set(true)}
+        confirmAction={() => scheduled.set(true)}
         cancelLabel={t('content.settings.keepAccount')}
         destructive
         data-testid="delete-dialog"

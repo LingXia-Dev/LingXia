@@ -6,6 +6,7 @@ import { Glyph, glyphGrowth, useTextGrowth } from '../internal/Glyph';
 import { ActionEdge } from '../internal/actionEdge';
 import { SpinnerMark } from '../internal/spinner';
 import { ActionRow } from '../internal/menu';
+import { runAction } from '../internal/action';
 import { reportFailure } from '../internal/report';
 import { registerPressable, identityOf, useTrigger } from '../internal/trigger';
 import { dataOf } from '../internal/data';
@@ -64,8 +65,8 @@ export interface ButtonOwnProps {
 export interface ButtonActions {
   /** Runs on press, before `clickAction`; `event.timeStamp` is when the press arrived. */
   onClick?: (event: PressEvent) => void;
-  /** An async action, such as a Logic action. The button shows loading until it settles; a rejection is logged with the label. */
-  clickAction?: () => Promise<unknown>;
+  /** An action, such as a Logic action. A returned promise shows the button loading until it settles; a rejection is logged with the label. */
+  clickAction?: () => void | Promise<unknown>;
 }
 
 export type ButtonProps = ButtonOwnProps & Press<ButtonActions>;
@@ -102,7 +103,7 @@ export function Button({
   const isIconOnly = (attributes as { lxIconOnly?: boolean }).lxIconOnly === true;
   // A button never moves between a group's row and its menu: each place mounts its own.
   if (group?.inMenu) {
-    const run = (event: PressEvent) => { onClick?.(event); clickAction?.().catch(error => reportFailure(isIconOnly ? 'IconButton' : 'Button', label, error)); };
+    const run = (event: PressEvent) => { onClick?.(event); if (clickAction) runAction(clickAction)?.catch(error => reportFailure(isIconOnly ? 'IconButton' : 'Button', label, error)); };
     const variant = (ownVariant ?? group.variant) === 'destructive' ? 'destructive' : 'default';
     const disabled = ownDisabled || group.disabled;
     return to !== undefined
@@ -138,9 +139,11 @@ export function Button({
     if (busy) return;
     onClick?.(event);
     if (!clickAction) return;
+    const result = runAction(clickAction);
+    if (!result) return;
     pending.set(true);
     try {
-      await clickAction();
+      await result;
     } catch (error) {
       // Logged here, in every build: nothing else would show that the action failed.
       reportFailure(isIconOnly ? 'IconButton' : 'Button', label, error);

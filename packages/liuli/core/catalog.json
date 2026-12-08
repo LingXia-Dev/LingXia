@@ -2319,9 +2319,9 @@
         },
         {
           "name": "clickAction",
-          "type": "(() => Promise<unknown>)",
+          "type": "(() => void | Promise<unknown>)",
           "required": false,
-          "description": "An async action, such as a Logic action. The button shows loading until it settles; a rejection is logged with the label."
+          "description": "An action, such as a Logic action. A returned promise shows the button loading until it settles; a rejection is logged with the label."
         },
         {
           "name": "to",
@@ -4073,9 +4073,9 @@
         },
         {
           "name": "changeAction",
-          "type": "((value: boolean) => Promise<unknown>)",
+          "type": "((value: boolean) => void | Promise<unknown>)",
           "required": false,
-          "description": "An async change, such as a Logic action. The box changes at once and reports busy to assistive tech while it runs, with no spinner; if it fails, it changes back and says so in its status line. A rejection is logged with the label."
+          "description": "A change action, such as a Logic action. The box changes at once and reports busy to assistive tech while it runs, with no spinner; if it fails, it changes back and says so in its status line. A rejection is logged with the label."
         },
         {
           "name": "failedMessage",
@@ -8573,9 +8573,9 @@
           },
           {
             "name": "confirmAction",
-            "type": "(() => Promise<unknown>) | (() => Promise<unknown>)",
+            "type": "(() => void | Promise<unknown>) | (() => void | Promise<unknown>)",
             "required": false,
-            "description": "Runs as the button is pressed, as with Cancel; without it the button only closes the alert. Runs the action. The dialog stays open with the button loading until it settles; it closes on success and shows `failedMessage` on failure."
+            "description": "Runs as the button is pressed, as with Cancel; without it the button only closes the alert. Runs the action. A returned promise keeps the dialog open with the button loading until it settles; it closes on success and shows `failedMessage` on failure."
           },
           {
             "name": "open",
@@ -8751,7 +8751,7 @@
         {
           "name": "Confirm",
           "title": "Confirm a destructive action, as an alert dialog",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { AlertDialog } from '@liulidesign/core/Dialog';\n\n/** A confirmation that interrupts: Escape and back cancel, a backdrop tap does not; the destructive action is last. */\nexport function Confirm() {\n  const open = useLocal(false);\n  const deleted = useLocal(false);\n  return (\n    <view className=\"gap-2\">\n      <Button label=\"Delete note\" variant=\"destructive\" width=\"content\" onClick={() => open.set(true)} data-testid=\"confirm-open\" />\n      {deleted.value && <text role=\"status\" data-testid=\"outcome\" className=\"text-footnote text-muted\">Deleted</text>}\n      <AlertDialog\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"Delete this note?\"\n        description=\"It leaves every device you are signed in on.\"\n        confirmLabel=\"Delete\"\n        confirmAction={async () => deleted.set(true)}\n        destructive\n        data-testid=\"confirm-dialog\"\n      />\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { AlertDialog } from '@liulidesign/core/Dialog';\n\n/** A confirmation that interrupts: Escape and back cancel, a backdrop tap does not; the destructive action is last. */\nexport function Confirm() {\n  const open = useLocal(false);\n  const deleted = useLocal(false);\n  return (\n    <view className=\"gap-2\">\n      <Button label=\"Delete note\" variant=\"destructive\" width=\"content\" onClick={() => open.set(true)} data-testid=\"confirm-open\" />\n      {deleted.value && <text role=\"status\" data-testid=\"outcome\" className=\"text-footnote text-muted\">Deleted</text>}\n      <AlertDialog\n        open={open.value}\n        onOpenChange={next => open.set(next)}\n        label=\"Delete this note?\"\n        description=\"It leaves every device you are signed in on.\"\n        confirmLabel=\"Delete\"\n        confirmAction={() => deleted.set(true)}\n        destructive\n        data-testid=\"confirm-dialog\"\n      />\n    </view>\n  );\n}"
         },
         {
           "name": "Alert",
@@ -10629,9 +10629,9 @@
         },
         {
           "name": "clickAction",
-          "type": "(() => Promise<unknown>)",
+          "type": "(() => void | Promise<unknown>)",
           "required": false,
-          "description": "An async action, such as a Logic action. The button shows loading until it settles; a rejection is logged with the label."
+          "description": "An action, such as a Logic action. A returned promise shows the button loading until it settles; a rejection is logged with the label."
         },
         {
           "name": "to",
@@ -22448,9 +22448,9 @@
         },
         {
           "name": "changeAction",
-          "type": "((value: boolean) => Promise<unknown>)",
+          "type": "((value: boolean) => void | Promise<unknown>)",
           "required": false,
-          "description": "An async change, such as a Logic action. The switch flips at once and reports busy to assistive tech while it runs, with no spinner; if it fails, the switch flips back and says so under its label. A rejection is logged with the label."
+          "description": "A change action, such as a Logic action. The switch flips at once and reports busy to assistive tech while it runs, with no spinner; if it fails, the switch flips back and says so under its label. A rejection is logged with the label."
         },
         {
           "name": "failedMessage",
@@ -22768,7 +22768,7 @@
         },
         {
           "name": "loadMoreAction",
-          "type": "((event: LoadMoreEvent) => Promise<unknown>)",
+          "type": "((event: LoadMoreEvent) => void | Promise<unknown>)",
           "required": false,
           "description": "Loads the next rows; a row at the end says it is loading, or that it failed with a retry. A rejection, or a resolved `{ ok: false, error }` as `useAction`'s `run` gives, is a failure; `E_ABORT` is not."
         },
@@ -23342,7 +23342,7 @@
         {
           "name": "LoadMore",
           "title": "Rows loaded as the reader reaches the end",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Table, type TableColumn } from '@liulidesign/core/Table';\n\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst activity = Array.from({ length: 90 }, (_, index) => ({\n  id: `EV-${String(index + 1).padStart(3, '0')}`,\n  event: ['Signed in', 'Exported a report', 'Changed a password', 'Invited a member', 'Paid an invoice'][index % 5],\n  person: ['Ana Lima', 'Kai Chen', 'Noor Haddad'][index % 3],\n}));\n\n/** A log without a known end: the next 30 rows load as the reader reaches the last, until there are none. */\nexport function LoadMore() {\n  const shown = useLocal(30);\n  return (\n    <Table\n      label=\"Activity\"\n      columns={[{ field: 'id', header: 'Event', width: 72 }, { field: 'event', header: 'What' }, { field: 'person', header: 'Who' }]}\n      rows={activity.slice(0, shown.value)}\n      keyField=\"id\"\n      density=\"compact\"\n      maxHeight={288}\n      hasMore={shown.value < activity.length}\n      // An app's loader fetches the next page; here the next thirty are at hand.\n      loadMoreAction={async () => shown.set(Math.min(activity.length, shown.value + 30))}\n      data-testid=\"activity\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Table, type TableColumn } from '@liulidesign/core/Table';\n\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst activity = Array.from({ length: 90 }, (_, index) => ({\n  id: `EV-${String(index + 1).padStart(3, '0')}`,\n  event: ['Signed in', 'Exported a report', 'Changed a password', 'Invited a member', 'Paid an invoice'][index % 5],\n  person: ['Ana Lima', 'Kai Chen', 'Noor Haddad'][index % 3],\n}));\n\n/** A log without a known end: the next 30 rows load as the reader reaches the last, until there are none. */\nexport function LoadMore() {\n  const shown = useLocal(30);\n  return (\n    <Table\n      label=\"Activity\"\n      columns={[{ field: 'id', header: 'Event', width: 72 }, { field: 'event', header: 'What' }, { field: 'person', header: 'Who' }]}\n      rows={activity.slice(0, shown.value)}\n      keyField=\"id\"\n      density=\"compact\"\n      maxHeight={288}\n      hasMore={shown.value < activity.length}\n      // An app's loader fetches the next page; here the next thirty are at hand.\n      loadMoreAction={() => shown.set(Math.min(activity.length, shown.value + 30))}\n      data-testid=\"activity\"\n    />\n  );\n}"
         },
         {
           "name": "Members",

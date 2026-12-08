@@ -50,10 +50,10 @@ export type SwitchProps = SwitchBinding & {
   /** Shows its state and takes focus, but a press does not change it: a setting the person may see but not change here. @default false */
   readOnly?: boolean;
   /**
-   * An async change, such as a Logic action. The switch flips at once and reports busy to assistive tech while it runs, with no spinner;
+   * A change action, such as a Logic action. The switch flips at once and reports busy to assistive tech while it runs, with no spinner;
    * if it fails, the switch flips back and says so under its label. A rejection is logged with the label.
    */
-  changeAction?: (value: boolean) => Promise<unknown>;
+  changeAction?: (value: boolean) => void | Promise<unknown>;
   /** Said under the label when `changeAction` fails. Defaults to a short "try again", in the page's language. */
   failedMessage?: string;
   /** `sm` for dense rows. By default `sm` inside a compact `DensityProvider`, else `md`. */

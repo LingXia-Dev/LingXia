@@ -14,6 +14,7 @@ import { useDensity, type Density } from '../density';
 import { LayerContext } from '../internal/layer';
 import { tableRecipe as r } from './Table.recipe';
 import { dataOf } from '../internal/data';
+import { runAction } from '../internal/action';
 import { reportFailure } from '../internal/report';
 import { useBoxes } from '../internal/boxes';
 import { dataDirection } from '../internal/direction';
@@ -120,7 +121,7 @@ export type TableLoadMore =
        * Loads the next rows; a row at the end says it is loading, or that it failed with a retry. A rejection,
        * or a resolved `{ ok: false, error }` as `useAction`'s `run` gives, is a failure; `E_ABORT` is not.
        */
-      loadMoreAction: (event: LoadMoreEvent) => Promise<unknown>;
+      loadMoreAction: (event: LoadMoreEvent) => void | Promise<unknown>;
       /** There are rows still to load, as Pagination's. @default false */
       hasMore: boolean;
       /** Caps the rows' height in points, so the end can be reached by scrolling: the rows scroll under a heading that stays. */
@@ -718,7 +719,9 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
       failure.set(isLxError(error) ? { code: error.code, message: error.message } : null);
       more.set('failed');
     };
-    return loadMoreAction({ signal, timeStamp }).then(
+    const result = runAction(loadMoreAction, { signal, timeStamp });
+    if (!result) { more.set('idle'); return; }
+    return result.then(
       outcome => {
         if (isFailedOutcome(outcome)) failed(outcome.error);
         else if (!signal.aborted) more.set('idle');

@@ -27,7 +27,7 @@ export function Confirm() {
         label="Delete this note?"
         description="It leaves every device you are signed in on."
         confirmLabel="Delete"
-        confirmAction={async () => deleted.set(true)}
+        confirmAction={() => deleted.set(true)}
         destructive
         data-testid="confirm-dialog"
       />

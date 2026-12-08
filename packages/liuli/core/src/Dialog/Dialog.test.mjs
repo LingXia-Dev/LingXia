@@ -166,7 +166,7 @@ test('a close button carries <id>-close, over media too, and an AlertDialog keep
       return (
         <page>
           <Dialog open onOpenChange={() => {}} label="Plain" hasCloseButton data-testid="plain"><text>Body</text></Dialog>
-          <AlertDialog open onOpenChange={() => {}} label="Delete?" confirmLabel="Delete" confirmAction={async () => {}} data-testid="alert" data-kind="delete" />
+          <AlertDialog open onOpenChange={() => {}} label="Delete?" confirmLabel="Delete" confirmAction={() => {}} data-testid="alert" data-kind="delete" />
         </page>
       );
     }`);
@@ -437,6 +437,38 @@ test('AlertDialog hasCancel={false}: one button acknowledges it with no action t
   } finally {
     console.warn = warn;
   }
+});
+
+test('AlertDialog: a synchronous confirmAction runs and closes it in the same press; a synchronous throw stays to retry', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { AlertDialog } from '@liulidesign/core/Dialog';
+    export function render() {
+      const open = useLocal(true);
+      const cleared = useLocal(0);
+      const offline = useLocal(false);
+      const clear = () => { if (offline.value) throw new Error('offline'); cleared.set(cleared.value + 1); };
+      return <page>
+        <button data-testid="reopen" onClick={() => { offline.set(true); open.set(true); }}><text>Reopen</text></button>
+        <text data-testid="cleared">{String(cleared.value)}</text>
+        <AlertDialog open={open.value} onOpenChange={open.set} label="Clear the list?" confirmLabel="Clear" confirmAction={clear} data-testid="clear" />
+      </page>;
+    }`);
+  screen.press(screen.getByTestId('clear-confirm'));
+  assert.equal(shown(screen, 'clear'), 0, 'closed with no turn to wait');
+  assert.equal(textOf(screen.getByTestId('cleared')), '1');
+  screen.press(screen.getByTestId('reopen'));
+  const error = console.error;
+  console.error = () => {};
+  try {
+    screen.press(screen.getByTestId('clear-confirm'));
+    await turn(); await turn();
+    screen.rerender({});
+  } finally {
+    console.error = error;
+  }
+  assert.equal(shown(screen, 'clear'), 1, 'a throw keeps it open');
+  assert.equal(textOf(screen.getByTestId('clear-failed')), "That didn't work. Try again.");
 });
 
 test('Ask: confirm() shows an alert dialog in the ToastRegion and answers true on confirm, false on cancel', async () => {

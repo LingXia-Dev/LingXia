@@ -31,10 +31,10 @@ export type CheckboxProps = FieldOwnProps & CheckboxBinding & {
   /** A `useElement()` handle on the checkbox: to focus it from code, as a Popover's `initialFocus`. */
   ref?: ElementHandle;
   /**
-   * An async change, such as a Logic action. The box changes at once and reports busy to assistive tech while it runs, with no spinner;
+   * A change action, such as a Logic action. The box changes at once and reports busy to assistive tech while it runs, with no spinner;
    * if it fails, it changes back and says so in its status line. A rejection is logged with the label.
    */
-  changeAction?: (value: boolean) => Promise<unknown>;
+  changeAction?: (value: boolean) => void | Promise<unknown>;
   /** Said in the status line when `changeAction` fails. Defaults to a short "try again", in the page's language. */
   failedMessage?: string;
   /** Before the label, after the mark: an icon, a logo, an avatar. Not read; the label names the option. */

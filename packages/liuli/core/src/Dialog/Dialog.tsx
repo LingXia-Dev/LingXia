@@ -1,5 +1,6 @@
 import { cx, useContext, useId, useLocal, useView, type Child } from '@lingxia/view';
 import { Button } from '../Button/Button';
+import { runAction } from '../internal/action';
 import { reportFailure } from '../internal/report';
 import { liuliText } from '../i18n/text';
 import { Glyph } from '../internal/Glyph';
@@ -278,13 +279,13 @@ export type AlertDialogAnswers =
       /** Without Cancel the alert is acknowledged with its one button; Escape and back still close it. */
       hasCancel: false;
       /** Runs as the button is pressed, as with Cancel; without it the button only closes the alert. */
-      confirmAction?: () => Promise<unknown>;
+      confirmAction?: () => void | Promise<unknown>;
     }
   | {
       /** Offers Cancel beside the action. @default true */
       hasCancel?: true;
-      /** Runs the action. The dialog stays open with the button loading until it settles; it closes on success and shows `failedMessage` on failure. */
-      confirmAction: () => Promise<unknown>;
+      /** Runs the action. A returned promise keeps the dialog open with the button loading until it settles; it closes on success and shows `failedMessage` on failure. */
+      confirmAction: () => void | Promise<unknown>;
     };
 
 // Answers that say yes without saying to what.
@@ -322,10 +323,12 @@ export function AlertDialog({
   };
   const confirm = async () => {
     if (pending.value) return;
-    pending.set(true);
     failed.set(false);
+    const result = confirmAction && runAction(confirmAction);
+    if (!result) return onOpenChange(false);
+    pending.set(true);
     try {
-      await confirmAction?.();
+      await result;
       pending.set(false);
       onOpenChange(false);
     } catch (error) {

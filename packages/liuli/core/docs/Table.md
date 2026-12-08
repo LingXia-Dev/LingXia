@@ -458,7 +458,7 @@ export function LoadMore() {
       maxHeight={288}
       hasMore={shown.value < activity.length}
       // An app's loader fetches the next page; here the next thirty are at hand.
-      loadMoreAction={async () => shown.set(Math.min(activity.length, shown.value + 30))}
+      loadMoreAction={() => shown.set(Math.min(activity.length, shown.value + 30))}
       data-testid="activity"
     />
   );
@@ -951,7 +951,7 @@ export function Resizable() {
 | `bind` | `Local<string \| null>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
 | `value` | `string \| null` |  | The row drawn and read as selected. |
 | `onChange` | `((key: string) => void)` |  | Makes each row one button; runs with its key. |
-| `loadMoreAction` | `((event: LoadMoreEvent) => Promise<unknown>)` |  | Loads the next rows; a row at the end says it is loading, or that it failed with a retry. A rejection, or a resolved `{ ok: false, error }` as `useAction`'s `run` gives, is a failure; `E_ABORT` is not. |
+| `loadMoreAction` | `((event: LoadMoreEvent) => void \| Promise<unknown>)` |  | Loads the next rows; a row at the end says it is loading, or that it failed with a retry. A rejection, or a resolved `{ ok: false, error }` as `useAction`'s `run` gives, is a failure; `E_ABORT` is not. |
 | `hasMore` | `boolean` | `false` | There are rows still to load, as Pagination's. |
 | `maxHeight` | `number` |  | Caps the rows' height in points, so the end can be reached by scrolling: the rows scroll under a heading that stays. Caps the rows' height in points: the rows scroll under a heading that stays. |
 | `renderRowDetail` | `((row: Row) => Child)` |  | A row's details, drawn under it while it is expanded; a disclosure at the row's start shows and hides them. A row given `null` has none. |

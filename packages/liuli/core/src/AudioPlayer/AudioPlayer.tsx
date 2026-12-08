@@ -1,5 +1,6 @@
 import { cx, useLocal, type VectorPath } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
+import { runAction } from '../internal/action';
 import { SpinnerMark } from '../internal/spinner';
 import { audioPlayerRecipe as r } from './AudioPlayer.recipe';
 
@@ -136,8 +137,7 @@ export function AudioPlayer({
   const seek = (value: number) => {
     if (!seekAction) return;
     held.set(value);
-    const result = seekAction(Math.round(value));
-    if (result) result.catch(() => held.set(null));
+    runAction(seekAction, Math.round(value))?.catch(() => held.set(null));
   };
   const glyph = (icon: Icon, className: string) => <vector aria-hidden paths={icons[icon]} viewBox={box} className={className} />;
   const button = (part: string, name: string, icon: Icon, onClick: () => void, extra: Record<string, unknown> = {}) => (

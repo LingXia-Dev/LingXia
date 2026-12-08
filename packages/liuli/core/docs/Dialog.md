@@ -33,7 +33,7 @@ export function Confirm() {
         label="Delete this note?"
         description="It leaves every device you are signed in on."
         confirmLabel="Delete"
-        confirmAction={async () => deleted.set(true)}
+        confirmAction={() => deleted.set(true)}
         destructive
         data-testid="confirm-dialog"
       />
@@ -582,7 +582,7 @@ export function Required() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `hasCancel` | `boolean` | `true` | Without Cancel the alert is acknowledged with its one button; Escape and back still close it. Offers Cancel beside the action. |
-| `confirmAction` | `(() => Promise<unknown>) \| (() => Promise<unknown>)` |  | Runs as the button is pressed, as with Cancel; without it the button only closes the alert. Runs the action. The dialog stays open with the button loading until it settles; it closes on success and shows `failedMessage` on failure. |
+| `confirmAction` | `(() => void \| Promise<unknown>) \| (() => void \| Promise<unknown>)` |  | Runs as the button is pressed, as with Cancel; without it the button only closes the alert. Runs the action. A returned promise keeps the dialog open with the button loading until it settles; it closes on success and shows `failedMessage` on failure. |
 | `open` (required) | `boolean` |  | Whether it is shown. |
 | `onOpenChange` (required) | `(open: boolean) => void` |  | Called with `false` on cancel, Escape or back, and after `confirmAction` succeeds. |
 | `label` (required) | `string` |  | The question, as the title and the dialog's accessible name ("Delete this note?"). |
