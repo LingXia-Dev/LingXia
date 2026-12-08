@@ -45,7 +45,7 @@ One `T` per extension serves every lxapp; another extension taking `Ext<T>` of t
 gets its own. `activate` runs on first use (concurrent first calls share it; a failure fails
 that call and the next retries). It is dropped when the last session that used it closes and
 no call still holds it; keep anything that must outlive that in `ctx.data_dir()`. Its `Drop`
-may run on the UI thread: never block there. `Ext<T>` is a build error on a `sync` route and
+runs on a LingXia thread, and the next `activate` waits for it. `Ext<T>` is a build error on a `sync` route and
 in a crate without `[package.metadata.lingxia.extension]`.
 
 ## Platform side

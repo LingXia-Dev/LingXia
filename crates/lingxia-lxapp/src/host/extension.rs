@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
 
-use tokio::sync::OnceCell;
+use tokio::sync::{OnceCell, watch};
 
 use super::HostInvocationContext;
 use crate::lxapp::LxAppSessionId;
@@ -37,8 +37,9 @@ pub fn linked_extension_version(id: &str) -> Option<&'static str> {
 }
 
 /// A native extension's host-wide state, such as an SDK session: opened by the first call that
-/// needs it, shared by every lxapp that calls the extension. Its `Drop` runs on the thread that
-/// closes the last session using it, often the UI thread, so it must not block.
+/// needs it, shared by every lxapp that calls the extension. Its `Drop` runs on a LingXia
+/// thread once the last session using it closes (or where the last `Ext` held past that
+/// drops), and the next activation waits for it, so it may block to release what it holds.
 pub trait Extension: Sized + Send + Sync + 'static {
     /// Runs on first use; concurrent first calls wait for the same `activate`, and a failure
     /// fails that call and lets the next one try again.
@@ -122,9 +123,12 @@ struct ExtensionState {
 #[derive(Default)]
 struct States {
     live: HashMap<StateKey, ExtensionState>,
-    /// Released slots an in-flight call or a held `Ext` may still keep alive; the next user
+    /// Released slots an in-flight call or a held `Ext` still keeps alive; the next user
     /// re-adopts one rather than activating a second `T`.
     released: HashMap<StateKey, Weak<OnceCell<Arc<dyn Any + Send + Sync>>>>,
+    /// States being dropped on the drop thread; the sender closes once `T`'s `Drop` returns,
+    /// and the next activation waits for it.
+    dropping: HashMap<StateKey, watch::Receiver<()>>,
 }
 
 static STATES: Mutex<Option<States>> = Mutex::new(None);
@@ -136,9 +140,13 @@ fn states() -> MutexGuard<'static, Option<States>> {
 }
 
 /// Lets go of every extension state session `session` of `appid` used; a state no open
-/// session uses any more is dropped. Called where the lxapp's Logic is terminated.
+/// session uses any more is dropped. Called where the lxapp's Logic is terminated, often on
+/// the UI thread, so `T`'s `Drop` runs on a thread of its own.
 pub(crate) fn release_extension_states(appid: &str, session: LxAppSessionId) {
-    let released: Vec<ExtensionState> = {
+    let (held, last): (
+        Vec<ExtensionState>,
+        Vec<(ExtensionState, watch::Sender<()>)>,
+    ) = {
         let mut states = states();
         let Some(states) = states.as_mut() else {
             return;
@@ -155,18 +163,38 @@ pub(crate) fn release_extension_states(appid: &str, session: LxAppSessionId) {
             .map(|(key, _)| *key)
             .collect();
         states.released.retain(|_, slot| slot.strong_count() > 0);
-        let idle: Vec<ExtensionState> = idle
-            .into_iter()
-            .filter_map(|key| states.live.remove(&key).map(|state| (key, state)))
-            .map(|(key, state)| {
+        states.dropping.retain(|_, done| done.has_changed().is_ok());
+        let (mut held, mut last) = (Vec::new(), Vec::new());
+        for key in idle {
+            let Some(state) = states.live.remove(&key) else {
+                continue;
+            };
+            // Under the lock only an `Ext` or an acquire in flight holds another reference, so
+            // a count of one means nothing can re-adopt it: it is dropped, and the next user
+            // activates anew.
+            if Arc::strong_count(&state.slot) > 1 {
                 states.released.insert(key, Arc::downgrade(&state.slot));
-                state
-            })
-            .collect();
-        idle
+                held.push(state);
+            } else {
+                let (done, waiting) = watch::channel(());
+                states.dropping.insert(key, waiting);
+                last.push((state, done));
+            }
+        }
+        (held, last)
     };
-    // Dropped outside the lock: a state's `Drop` may call back into LingXia.
-    drop(released);
+    // Outside the lock: a held state's `T` lives on in its `Ext`.
+    drop(held);
+    if last.is_empty() {
+        return;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("lingxia-extension-drop".into())
+        .spawn(move || drop(last));
+    if let Err(err) = spawned {
+        // The closure, and every state in it, was dropped with the failed spawn.
+        crate::warn!("extension states dropped on the closing thread: {}", err);
+    }
 }
 
 /// A native extension route's shared `&T`, activated on first use and dropped once no open
@@ -187,7 +215,7 @@ impl<T: Extension> Ext<T> {
             )));
         };
         let app = invocation.lxapp();
-        let slot = {
+        let (slot, dropping) = {
             let mut states = states();
             // Checked under the lock: close cancels the session before it releases its states.
             if app.session.is_cancelled() {
@@ -204,10 +232,14 @@ impl<T: Extension> Ext<T> {
                 users: HashSet::new(),
             });
             state.users.insert((app.appid.clone(), app.session_id()));
-            Arc::clone(&state.slot)
+            (Arc::clone(&state.slot), states.dropping.get(&key).cloned())
         };
         let state = slot
             .get_or_try_init(|| async {
+                // One `T` at a time: the previous one's `Drop` finishes first.
+                if let Some(mut done) = dropping {
+                    let _ = done.changed().await;
+                }
                 let data_dir = app
                     .runtime
                     .app_data_dir()
@@ -298,11 +330,15 @@ mod tests {
     }
 
     async fn acquire(app: &Arc<LxApp>, id: &'static str) -> Ext<Counter> {
+        acquire_as(app, id).await
+    }
+
+    async fn acquire_as<T: Extension>(app: &Arc<LxApp>, id: &'static str) -> Ext<T> {
         let caller = AuthenticatedCaller::for_lxapp(app);
         let mut invocation =
             HostInvocationContext::for_dispatch(Arc::clone(app), &caller, None).unwrap();
         invocation.extension = Some(id);
-        Ext::<Counter>::__acquire(&invocation).await.unwrap()
+        Ext::<T>::__acquire(&invocation).await.unwrap()
     }
 
     fn close(app: &LxApp) {
@@ -344,5 +380,49 @@ mod tests {
         assert_eq!(activations("com.test.held"), 2);
         drop(fresh);
         close(&third);
+    }
+
+    /// Drops slowly, as a state closing an SDK session does.
+    struct Slow;
+
+    static SLOW_DROPS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    /// How many drops had finished when each activation ran.
+    static SLOW_ACTIVATIONS: Mutex<Vec<usize>> = Mutex::new(Vec::new());
+
+    impl Extension for Slow {
+        async fn activate(_: &ExtensionContext) -> lingxia_error::Result<Self> {
+            let dropped = SLOW_DROPS.lock().unwrap().len();
+            SLOW_ACTIVATIONS.lock().unwrap().push(dropped);
+            Ok(Slow)
+        }
+    }
+
+    impl Drop for Slow {
+        fn drop(&mut self) {
+            std::thread::sleep(Duration::from_millis(100));
+            let thread = std::thread::current()
+                .name()
+                .unwrap_or_default()
+                .to_string();
+            SLOW_DROPS.lock().unwrap().push(thread);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_last_close_drops_off_its_thread_and_the_next_activation_waits_for_it() {
+        let (_root1, first) = session();
+        drop(acquire_as::<Slow>(&first, "com.test.slow-drop").await);
+        let closing = std::time::Instant::now();
+        close(&first);
+        assert!(
+            closing.elapsed() < Duration::from_millis(100),
+            "closing does not wait for Drop"
+        );
+
+        let (_root2, second) = session();
+        drop(acquire_as::<Slow>(&second, "com.test.slow-drop").await);
+        assert_eq!(*SLOW_ACTIVATIONS.lock().unwrap(), [0, 1]);
+        assert_eq!(*SLOW_DROPS.lock().unwrap(), ["lingxia-extension-drop"]);
+        close(&second);
     }
 }

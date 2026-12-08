@@ -49,11 +49,13 @@ disagree.
 - One state per `(extension id, TypeId)`, host-wide, created by `T::activate` on first use
   under a `OnceCell`; a failed activation leaves the cell empty for the next call. Keying by
   id keeps another extension's `Ext<T>` of the same type from configuring this one's.
-- Each `(appid, session)` that acquires the state is recorded. Session close releases it; the
-  last release moves the cell to a `Weak` and drops the strong reference outside the lock. An
-  in-flight call or a held `Ext` keeps it alive, and the next acquire re-adopts it, so one
-  extension never has two live `T`. A cancelled session cannot acquire.
-- `T`'s `Drop` runs on the thread that closes the last session, often the UI thread.
+- Each `(appid, session)` that acquires the state is recorded. Session close releases it. On
+  the last release, a cell an in-flight call or a held `Ext` still references moves to a
+  `Weak` the next acquire re-adopts; otherwise (a strong count of one under the lock, which
+  nothing can raise) it goes to a `lingxia-extension-drop` thread, since close often runs on
+  the UI thread. The next activation waits for that drop, so one extension never has two
+  live `T`. A cancelled session cannot acquire.
+- A `T` held past its last session drops where its last `Ext` drops, usually a route's task.
 - Invocations carry the extension id from the route wrapper; `Ext<T>` outside an extension
   route is `E_INVALID_STATE` (the build already refuses it), and on a `sync` route a compile
   error (activation awaits).
