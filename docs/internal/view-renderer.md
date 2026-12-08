@@ -385,6 +385,12 @@ convert OS events and report pointer state; they compute no geometry.
   newer ones in; any other phase sends what waits first.
 - Ctrl (and Cmd on Apple) + wheel is classified in the core, once per wheel gesture. Wheel
   gestures end 150 ms after their last event, phases or not.
+- A trackpad swipe (`precise`, never a notch) is latched by its first movement to the innermost of
+  a scroll that can still move that way, an `onWheel` element and a `drag` element on its axis;
+  hand-off happens only at the next swipe. On a `drag` element the first momentum event releases
+  it with the swipe's speed as the fling and the rest of the momentum is swallowed; without
+  momentum the idle end releases it with no fling. Windows has no phases: a precision touchpad's
+  fractional-notch stream, inertia included, is one swipe (`Began`, then `Changed`).
 - `can_scroll_*_at` answers for anything that keeps movement: scrolls, `onWheel` and `onPointer`
   elements on the axis (`pointerAxis="none"` keeps none), an active pinch. Host back swipes and
   pull to refresh ask it.

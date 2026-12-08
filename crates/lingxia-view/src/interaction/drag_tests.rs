@@ -809,3 +809,178 @@ fn an_element_that_leaves_under_a_finger_reenters_at_rest() {
     assert_eq!(released.len(), 1);
     assert_eq!(released[0].to, 0.0);
 }
+
+/// A trackpad event at `at_ms` on the input clock, over the panel's lower half.
+fn swipe(interaction: &mut ViewInteraction, at_ms: u64, phase: WheelPhase, dy: f32) -> bool {
+    interaction.set_clock(std::time::Duration::from_millis(at_ms), at_ms);
+    interaction
+        .wheel(Wheel {
+            x: 50.0,
+            y: 150.0,
+            dx: 0.0,
+            dy,
+            precise: true,
+            phase,
+            modifiers: Default::default(),
+            touchpad_pinch: false,
+        })
+        .0
+}
+
+#[test]
+fn a_trackpad_swipe_drags_the_element_and_its_momentum_is_the_fling() {
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, vec![panel(0)], 1);
+    swipe(&mut interaction, 0, WheelPhase::Began, 10.0);
+    swipe(&mut interaction, 10, WheelPhase::Changed, 10.0);
+    swipe(&mut interaction, 20, WheelPhase::Changed, 10.0);
+    assert_eq!(
+        offset(&interaction),
+        30.0,
+        "the content follows the fingers"
+    );
+    assert_eq!(events(&mut interaction)[0]["phase"], "start");
+    swipe(&mut interaction, 30, WheelPhase::Ended, 0.0);
+    assert!(
+        interaction.drag_held("sheet") && interaction.take_drag_releases().is_empty(),
+        "lifting waits for the momentum"
+    );
+    swipe(&mut interaction, 40, WheelPhase::Momentum, 8.0);
+    let end = events(&mut interaction);
+    assert_eq!(
+        (end[0]["phase"].as_str(), end[0]["index"].as_u64()),
+        (Some("end"), Some(1)),
+        "the momentum flings it one point on"
+    );
+    let velocity = end[0]["velocity"].as_f64().unwrap();
+    assert!((velocity - 700.0).abs() < 0.5, "{velocity}");
+    assert!(!interaction.drag_held("sheet"));
+    // The rest of the momentum is the fling's: it moves nothing else.
+    for at in [50, 60, 70] {
+        assert!(swipe(&mut interaction, at, WheelPhase::Momentum, 6.0));
+    }
+    assert_eq!(offset(&interaction), 30.0);
+    assert!(events(&mut interaction).is_empty());
+    assert_eq!(settle(&mut interaction), [1], "one release only");
+    assert_eq!(events(&mut interaction)[0]["phase"], "settle");
+}
+
+#[test]
+fn a_trackpad_swipe_without_momentum_settles_where_it_points_once_idle() {
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, vec![panel(0)], 1);
+    swipe(&mut interaction, 0, WheelPhase::Began, 10.0);
+    swipe(&mut interaction, 10, WheelPhase::Changed, 20.0);
+    // The fingers rested before they lifted: no speed, no fling.
+    swipe(&mut interaction, 300, WheelPhase::Ended, 0.0);
+    events(&mut interaction);
+    let serial = interaction.wheel_open().unwrap();
+    interaction.wheel_idle(serial);
+    let end = events(&mut interaction);
+    assert_eq!(
+        (end[0]["phase"].as_str(), end[0]["index"].as_u64()),
+        (Some("end"), Some(0))
+    );
+    assert_eq!(settle(&mut interaction), [0]);
+}
+
+#[test]
+fn wheel_notches_and_swipes_across_its_axis_never_drag_the_element() {
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, vec![panel(0)], 1);
+    interaction.wheel(Wheel {
+        x: 50.0,
+        y: 150.0,
+        dx: 0.0,
+        dy: 3.0,
+        precise: false,
+        phase: WheelPhase::Discrete,
+        modifiers: Default::default(),
+        touchpad_pinch: false,
+    });
+    interaction.wheel(Wheel {
+        x: 50.0,
+        y: 150.0,
+        dx: 20.0,
+        dy: 2.0,
+        precise: true,
+        phase: WheelPhase::Began,
+        modifiers: Default::default(),
+        touchpad_pinch: false,
+    });
+    assert_eq!(offset(&interaction), 0.0);
+    assert!(events(&mut interaction).is_empty());
+    assert!(!interaction.drag_held("sheet"));
+}
+
+#[test]
+fn a_scroll_inside_takes_the_swipe_until_a_new_swipe_finds_it_at_its_edge() {
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, sheet_with_list(false), 1);
+    // Toward its end the list can move: it scrolls and the panel stays.
+    swipe(&mut interaction, 0, WheelPhase::Began, -10.0);
+    assert_eq!(
+        (scrolled(&interaction, "list"), offset(&interaction)),
+        (10.0, 100.0)
+    );
+    swipe(&mut interaction, 10, WheelPhase::Ended, 0.0);
+    // Back toward its start it still can; reaching it mid-swipe hands nothing on.
+    swipe(&mut interaction, 100, WheelPhase::Began, 10.0);
+    swipe(&mut interaction, 110, WheelPhase::Changed, 10.0);
+    swipe(&mut interaction, 120, WheelPhase::Changed, 10.0);
+    assert_eq!(
+        (scrolled(&interaction, "list"), offset(&interaction)),
+        (0.0, 100.0)
+    );
+    assert!(events(&mut interaction).is_empty());
+    swipe(&mut interaction, 130, WheelPhase::Ended, 0.0);
+    // The next swipe finds it at its edge: the panel takes it.
+    swipe(&mut interaction, 300, WheelPhase::Began, 10.0);
+    assert_eq!(
+        (scrolled(&interaction, "list"), offset(&interaction)),
+        (0.0, 110.0)
+    );
+    assert_eq!(events(&mut interaction)[0]["phase"], "start");
+}
+
+#[test]
+fn a_contained_scroll_or_an_on_wheel_element_inside_keeps_the_swipe() {
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, sheet_with_list(true), 1);
+    swipe(&mut interaction, 0, WheelPhase::Began, 10.0);
+    assert_eq!(
+        offset(&interaction),
+        100.0,
+        "overscroll-contain keeps it at its edge"
+    );
+    swipe(&mut interaction, 10, WheelPhase::Ended, 0.0);
+
+    let mut dial = node("sheet/dial", "view", [0.0, 100.0, 100.0, 100.0]);
+    dial.on_wheel_event = Some((5, [false, true]));
+    let mut interaction = ViewInteraction::default();
+    present(&mut interaction, vec![panel(1), dial], 1);
+    swipe(&mut interaction, 0, WheelPhase::Began, 10.0);
+    assert_eq!(offset(&interaction), 100.0);
+    assert!(
+        interaction
+            .take_dispatch()
+            .iter()
+            .any(|dispatch| matches!(dispatch, Dispatch::WheelEvent { handle: 5, .. }))
+    );
+}
+
+#[test]
+fn a_drag_element_takes_the_swipe_from_the_scroll_around_it() {
+    let mut interaction = ViewInteraction::default();
+    let mut outer = node("page", "scroll", [0.0, 0.0, 100.0, 400.0]);
+    outer.scroll = Some(super::policy_tests::region("page", None, 0.0, 500.0));
+    let mut inside = panel(1);
+    inside.identity = "page/sheet".into();
+    inside.scroll_parent = Some("page".into());
+    present(&mut interaction, vec![outer, inside], 1);
+    // Fingers come to rest first; their first movement picks what takes the swipe.
+    swipe(&mut interaction, 0, WheelPhase::Began, 0.0);
+    swipe(&mut interaction, 10, WheelPhase::Changed, -10.0);
+    let at = interaction.offsets()[&DragSnapshot::key("page/sheet")];
+    assert_eq!((at, scrolled(&interaction, "page")), (90.0, 0.0));
+}

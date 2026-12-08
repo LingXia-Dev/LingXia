@@ -126,6 +126,24 @@ impl DragModel {
             .map(|(_, node)| node.identity.to_string())
     }
 
+    /// The innermost drag element on `axis` under `point`, by paint order.
+    pub fn hit_on(
+        &self,
+        frame: &PresentedFrame,
+        point: [f32; 2],
+        axis: ScrollAxis,
+    ) -> Option<String> {
+        frame
+            .reachable(point)
+            .find(|(_, node)| {
+                node.drag
+                    .as_ref()
+                    .is_some_and(|drag| !drag.ghost && drag.axis == axis)
+                    && super::frame::contains(node, point, false)
+            })
+            .map(|(_, node)| node.identity.to_string())
+    }
+
     pub fn axis(&self, identity: &str) -> Option<ScrollAxis> {
         self.regions.get(identity).map(|drag| drag.axis)
     }

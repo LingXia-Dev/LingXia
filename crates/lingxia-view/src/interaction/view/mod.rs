@@ -30,7 +30,7 @@ mod reorder;
 mod select_scroll;
 pub(crate) use reorder::{handle_place, place_in};
 mod wheel;
-pub use wheel::{Magnify, WHEEL_IDLE, Wheel, WheelPhase};
+pub use wheel::{Magnify, NOTCH, WHEEL_IDLE, Wheel, WheelPhase};
 
 pub use accessibility::AccessibilityAction;
 use effects::press;
@@ -204,6 +204,9 @@ pub struct ViewInteraction {
     wheel_serial: u64,
     wheel_open: Option<u64>,
     wheel_latch: Option<wheel::WheelLatch>,
+    wheel_drag: Option<wheel::WheelDrag>,
+    /// The open trackpad gesture has not moved yet.
+    wheel_unaimed: bool,
     /// Role-contract violations this page already logged.
     #[cfg(feature = "dev")]
     contract_logged: std::collections::HashSet<(crate::semantics::contract::Rule, String, String)>,
@@ -375,9 +378,10 @@ impl ViewInteraction {
         self.gesture.dragging
     }
 
-    /// A finger is down on drag element `identity`: its spring stops where it is.
+    /// A finger or a trackpad swipe holds drag element `identity`: its spring stops where it is.
     pub fn drag_held(&self, identity: &str) -> bool {
-        self.gesture.touching && self.gesture.drag.as_deref() == Some(identity)
+        (self.gesture.touching && self.gesture.drag.as_deref() == Some(identity))
+            || self.wheel_drag_held(identity)
     }
 
     fn drag_event(&mut self, phase: &str, index: usize, velocity: f32) {
