@@ -146,7 +146,7 @@ test('Budget: formatted while not edited and read so; plain while edited; checke
   screen.blur(field());
   assert.equal(field().props.inputValue, '2,400.50');
   assert.deepEqual(described(screen, field()).at(-1), 'More than last month\'s spending, $2,000.00.');
-  // The engine snaps a typed value to the step as the field is left: the number changes, the formatting stays.
+  // A value set after the field is left is rounded to its decimals: the number changes, the formatting stays.
   screen.type(field(), '2400.555');
   assert.equal(field().props.inputValue, '2,400.56');
 });
@@ -160,4 +160,23 @@ test('Guests: a held stepper keeps stepping and stops at the end', async () => {
   assert.equal(value(screen, 'guests'), '12', 'it stops where the stepper is disabled');
   screen.hold(screen.getByTestId('guests-decrement'), 250);
   assert.equal(value(screen, 'guests'), '9');
+});
+
+test('a typed number keeps its decimals, unless decimals rounds it as the field is left', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { NumberInput } from '@liulidesign/core/NumberInput';
+    export function render() {
+      const any = useLocal(1), whole = useLocal(1);
+      return <page>
+        <NumberInput label="Any" bind={any} decrementLabel="Less" incrementLabel="More" data-testid="any" />
+        <NumberInput label="Whole" bind={whole} decimals={0} decrementLabel="Less" incrementLabel="More" data-testid="whole" />
+      </page>;
+    }`);
+  for (const id of ['any', 'whole']) {
+    screen.focus(screen.getByTestId(id));
+    screen.type(screen.getByTestId(id), '2.6');
+    screen.blur(screen.getByTestId(id));
+  }
+  assert.deepEqual([value(screen, 'any'), value(screen, 'whole')], ['2.6', '3']);
 });

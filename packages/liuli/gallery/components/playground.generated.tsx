@@ -3758,6 +3758,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "number"
       },
       {
+        "name": "decimals",
+        "required": false,
+        "kind": "number"
+      },
+      {
         "name": "decrementLabel",
         "required": false,
         "kind": "text"

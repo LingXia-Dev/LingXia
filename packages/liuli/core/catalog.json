@@ -16289,8 +16289,14 @@
           "name": "step",
           "type": "number",
           "required": false,
-          "description": "How much a stepper adds or takes away; its decimals are the number's.",
+          "description": "How much a stepper adds or takes away. A typed number keeps its own decimals unless `decimals` says otherwise.",
           "default": "1"
+        },
+        {
+          "name": "decimals",
+          "type": "number",
+          "required": false,
+          "description": "The places after the point the number keeps: a typed number is rounded to them as the field is left. `0` keeps whole numbers. By default any number is kept as typed."
         },
         {
           "name": "decrementLabel",
@@ -16477,7 +16483,7 @@
         {
           "name": "Guests",
           "title": "A count with steppers",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { NumberInput } from '@liulidesign/core/NumberInput';\n\n/** A count people nudge more often than they type. */\nexport function Guests() {\n  const guests = useLocal<number | null>(2);\n  return (\n    <NumberInput\n      label=\"Guests\"\n      description=\"Up to 12 at one table.\"\n      bind={guests}\n      min={1}\n      max={12}\n      decrementLabel=\"Fewer guests\"\n      incrementLabel=\"More guests\"\n      data-testid=\"guests\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { NumberInput } from '@liulidesign/core/NumberInput';\n\n/** A count people nudge more often than they type. */\nexport function Guests() {\n  const guests = useLocal<number | null>(2);\n  return (\n    <NumberInput\n      label=\"Guests\"\n      description=\"Up to 12 at one table.\"\n      bind={guests}\n      min={1}\n      max={12}\n      decimals={0}\n      decrementLabel=\"Fewer guests\"\n      incrementLabel=\"More guests\"\n      data-testid=\"guests\"\n    />\n  );\n}"
         },
         {
           "name": "Weight",
@@ -16487,7 +16493,7 @@
         {
           "name": "Price",
           "title": "A typed number, without steppers",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { NumberInput } from '@liulidesign/core/NumberInput';\n\n/** A number people type: a price, with its currency, and no steppers. */\nexport function Price() {\n  const price = useLocal<number | null>(null);\n  return (\n    <NumberInput\n      label=\"Price\"\n      bind={price}\n      min={0}\n      step={0.01}\n      prefix=\"$\"\n      placeholder=\"0.00\"\n      hasSteppers={false}\n      optionalLabel=\"optional\"\n      decrementLabel=\"Lower\"\n      incrementLabel=\"Higher\"\n      data-testid=\"price\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { NumberInput } from '@liulidesign/core/NumberInput';\n\n/** A number people type: a price, with its currency, and no steppers. */\nexport function Price() {\n  const price = useLocal<number | null>(null);\n  return (\n    <NumberInput\n      label=\"Price\"\n      bind={price}\n      min={0}\n      step={0.01}\n      decimals={2}\n      prefix=\"$\"\n      placeholder=\"0.00\"\n      hasSteppers={false}\n      optionalLabel=\"optional\"\n      decrementLabel=\"Lower\"\n      incrementLabel=\"Higher\"\n      data-testid=\"price\"\n    />\n  );\n}"
         },
         {
           "name": "Sizes",
