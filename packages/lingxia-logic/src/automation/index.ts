@@ -198,6 +198,11 @@ export interface PageEvent {
 export interface PageEventDriver {
   /** Events after `since` (a `seq`), oldest first; `dropped` counts events lost to the bound. */
   read(options?: { since?: number }): Promise<{ events: PageEvent[]; dropped: number }>;
+  /**
+   * Pages (by name) opened from now on never get their first state from Logic, so they show the
+   * slow-load panel; `[]` ends it, as does the run. `@lingxia/test` sets it from `holdFirstState`.
+   */
+  holdFirstState(pages: string[]): Promise<void>;
 }
 
 // ========================== terminal tier ==========================

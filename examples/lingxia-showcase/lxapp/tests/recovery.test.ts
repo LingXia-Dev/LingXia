@@ -126,9 +126,9 @@ test('the recovery buttons open their pages from the View tab as from the group 
   await expect(t.app.view.testId('lab-recovery-stall')).toBeVisible();
 });
 
-// `devHoldFirstState`: under lingxia dev the page's Logic never sends its first state.
+// `holdFirstState`: the page's Logic never sends its first state.
 test('a page whose first state never comes shows the slow-load notice; Keep waiting closes it until it returns, and Go back leaves only that page', {
-  expectPageFailure: { page: /spec-stall/ },
+  expectPageFailure: { page: /spec-stall/ }, holdFirstState: 'spec-stall',
   covers: ['view:recovery'], start: openDemo('recovery'), requires: { chrome: true },
 }, async (t) => {
   const before = await openFailing(t, 'lab-recovery-stall', 'spec-stall');
@@ -150,7 +150,7 @@ test('a page whose first state never comes shows the slow-load notice; Keep wait
 // its own canvas, until the slow-load notice: never a slab of a colour it did not ask for.
 // Two looks, each up to 12 s for the notice plus a resting shot: past 30 s where a screenshot takes a second.
 test('a page that has not drawn shows the outgoing page or its own canvas until the slow-load notice, light and dark', {
-  id: 'REVEAL-HOLD-001', expectPageFailure: { page: /spec-stall/ }, pageHealth: { blank: false }, timeout: 60_000,
+  id: 'REVEAL-HOLD-001', expectPageFailure: { page: /spec-stall/ }, holdFirstState: 'spec-stall', pageHealth: { blank: false }, timeout: 60_000,
   covers: ['view:recovery'], start: openDemo('recovery'), requires: { chrome: true },
 }, async (t) => {
   try {
@@ -201,7 +201,7 @@ test('a page that has not drawn shows the outgoing page or its own canvas until 
 // of the page that never drew stays over it.
 test('going back from a page that has not drawn shows the page beneath whole', {
   // Left before the slow-load notice, the page was slow, not failed.
-  id: 'REVEAL-HOLD-002', pageHealth: { blank: false }, timeout: 60_000,
+  id: 'REVEAL-HOLD-002', holdFirstState: 'spec-stall', pageHealth: { blank: false }, timeout: 60_000,
   covers: ['view:recovery', 'lx.nav.back'], start: openDemo('recovery'), requires: { chrome: true },
 }, async (t) => {
   try {

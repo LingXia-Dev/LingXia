@@ -148,6 +148,12 @@ export interface TestOptions {
    * recovery panel is graded by `expectPageFailure`, not here.
    */
   expectErrors?: readonly ErrorLogMatch[];
+  /**
+   * Pages (by name) whose Logic never sends their first state during this
+   * test, so they show the slow-load panel. Declare the failure with
+   * `expectPageFailure`.
+   */
+  holdFirstState?: string | readonly string[];
 }
 
 /** One `expectErrors` entry. */

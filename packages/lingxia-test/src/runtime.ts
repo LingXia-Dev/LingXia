@@ -88,6 +88,8 @@ interface RegisteredSpec {
   expectPageFailure?: PageFailureMatch;
   pageHealth?: PageHealthOptions;
   expectErrors?: readonly ErrorLogMatch[];
+  /** Page names whose first state the run holds back during this spec. */
+  holdFirstState: string[];
   /**
    * The options the spec was registered with. The fields above are settled
    * from them and its file's `test.configure()` defaults when the run starts
@@ -255,6 +257,7 @@ function validateOptions(options: FileOptions, where: string): void {
   validateTags(options.tags, where);
   validateRequires(options.requires, where);
   validatePageHealthOptions(options.expectPageFailure, options.pageHealth, options.expectErrors, where);
+  heldPages(options.holdFirstState, where);
   if (options.covers !== undefined && (!Array.isArray(options.covers) || options.covers.some((id) => typeof id !== "string"))) {
     throw new TypeError(`${where} covers must be an array of strings`);
   }
@@ -285,6 +288,7 @@ function settle(item: RegisteredSpec, file: FileOptions | undefined): void {
   item.expectPageFailure = pick("expectPageFailure");
   item.pageHealth = pick("pageHealth");
   item.expectErrors = pick("expectErrors");
+  item.holdFirstState = heldPages(pick("holdFirstState"), `test ${JSON.stringify(item.title)}`);
   item.requires = {
     args: [...new Set([...fileRequires.args, ...ownRequires.args])],
     openapi: fileRequires.openapi || ownRequires.openapi,
@@ -292,6 +296,16 @@ function settle(item: RegisteredSpec, file: FileOptions | undefined): void {
     capabilities: [...new Set([...fileRequires.capabilities, ...ownRequires.capabilities])],
     pointer: ownRequires.pointer ?? fileRequires.pointer,
   };
+}
+
+/** `holdFirstState` as a list of page names; throws on anything else. */
+function heldPages(value: string | readonly string[] | undefined, where: string): string[] {
+  if (value === undefined) return [];
+  const pages = typeof value === "string" ? [value] : Array.isArray(value) ? [...value] : undefined;
+  if (!pages || pages.some((page) => typeof page !== "string" || page.length === 0)) {
+    throw new TypeError(`${where} holdFirstState must be a page name or a list of them`);
+  }
+  return pages;
 }
 
 /** `test.skip`, `test.fixme`, or the `skip` option: registered, never run. */
@@ -356,6 +370,7 @@ function register(annotation: Annotation, title: string, optionsOrBody: TestOpti
     restoreProfile: false,
     forensics: true,
     requires: { args: [], openapi: false, input: [], capabilities: [], pointer: undefined },
+    holdFirstState: [],
     own: { ...options },
     expected,
     annotation,
@@ -1122,6 +1137,11 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
       const mockNote = await resetMocks(fixture.raw, mockResetReasons).catch((error: unknown) =>
         `mock handler state was not reset: ${String((error as Error)?.message ?? error)}`);
       if (mockNote) await host.emit({ type: "diagnostic", phase: "mock", message: mockNote });
+      if (item.holdFirstState.length) {
+        const events = automationRoot().pageEvents;
+        await events.holdFirstState(item.holdFirstState);
+        fixture.defer(() => events.holdFirstState([]));
+      }
       phase = "body";
       if (item.restoreProfile) {
         phase = "beforeEach";

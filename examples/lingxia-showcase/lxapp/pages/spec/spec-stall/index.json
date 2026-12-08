@@ -4,6 +4,5 @@
       "message": "title.specStall"
     }
   },
-  "pageOrientation": "auto",
-  "devHoldFirstState": true
+  "pageOrientation": "auto"
 }

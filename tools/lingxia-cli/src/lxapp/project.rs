@@ -265,14 +265,13 @@ fn validate_lxplugin_manifest(manifest: &Value) -> Result<()> {
 
 /// The keys a page's `index.json` may set: `PageConfig`'s fields in the runtime, which a test
 /// keeps in step since the CLI cannot depend on that crate.
-const PAGE_CONFIG_FIELDS: [&str; 7] = [
+const PAGE_CONFIG_FIELDS: [&str; 6] = [
     "navigationStyle",
     "navigationBar",
     "enablePullDownRefresh",
     "pageOrientation",
     "maxTextScale",
     "appearance",
-    "devHoldFirstState",
 ];
 
 fn validate_page_configs(project_root: &Path, pages: &[String]) -> Result<()> {
@@ -317,15 +316,6 @@ fn validate_page_configs(project_root: &Path, pages: &[String]) -> Result<()> {
                     relative.display()
                 ));
             }
-        }
-        if object
-            .get("devHoldFirstState")
-            .is_some_and(|held| !held.is_boolean())
-        {
-            return Err(anyhow!(
-                "{} devHoldFirstState: must be a boolean",
-                relative.display()
-            ));
         }
         if object
             .get("maxTextScale")

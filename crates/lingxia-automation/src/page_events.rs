@@ -48,4 +48,20 @@ impl JSPageEventDriver {
         let value = serde_json::json!({ "events": events, "dropped": dropped });
         json_to_js(&ctx, &value)
     }
+
+    /// Pages named here that open from now on never get their first state; an empty list ends it.
+    #[js_method(rename = "holdFirstState")]
+    async fn hold_first_state(&self, ctx: JSContext, pages: Vec<String>) -> JSResult<()> {
+        let Some(authority) = host_automation_authority(&ctx) else {
+            return Err(auto_err(
+                "pageEvents is only read by a host test run (lxdev test)",
+            ));
+        };
+        authority.check()?;
+        if !page_events::armed() {
+            return Err(auto_err("no host test run is recording page events"));
+        }
+        page_events::hold_first_state(pages);
+        Ok(())
+    }
 }

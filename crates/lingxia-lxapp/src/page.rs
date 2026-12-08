@@ -311,8 +311,6 @@ pub struct PageState {
     max_text_scale: Option<f64>,
     /// The page's `appearance` pin from page.json.
     appearance: Option<crate::lxapp::page_chrome::ResolvedAppearance>,
-    /// `devHoldFirstState` from page.json; honoured only in a dev session.
-    dev_hold_first_state: bool,
     /// A full-screen video's lock; it outranks the page and app orientation while set.
     presentation_orientation: Option<PageOrientation>,
     /// `page.orientation.lock` from Logic; ends with the instance, at `onUnload`.
@@ -546,7 +544,6 @@ impl PageInstance {
             orientation_override: page_config.get_orientation_override(),
             max_text_scale: page_config.max_text_scale,
             appearance: page_config.appearance,
-            dev_hold_first_state: page_config.dev_hold_first_state,
             query: serde_json::json!({}),
             handoff: None,
             entering: false,
@@ -1271,7 +1268,6 @@ impl PageInstance {
             state.orientation_override = page_config.get_orientation_override();
             state.max_text_scale = page_config.max_text_scale;
             state.appearance = page_config.appearance;
-            state.dev_hold_first_state = page_config.dev_hold_first_state;
         }
         self.push_text_scale_limit();
         self.push_appearance_pin();
@@ -1666,14 +1662,18 @@ impl PageInstance {
         }
     }
 
-    /// A dev session holds this page's first state back, to show the slow-load recovery panel.
+    /// A host test run holds this page's first state back, to show the slow-load recovery panel.
     pub(crate) fn holds_first_state(&self) -> bool {
-        crate::is_dev_session()
-            && self
-                .inner
-                .state
-                .lock()
-                .is_ok_and(|state| state.dev_hold_first_state)
+        #[cfg(feature = "automation")]
+        {
+            crate::automation::page_events::holding_first_states()
+                && self
+                    .owning_lxapp()
+                    .page_or_plugin_name_by_path(&self.path())
+                    .is_some_and(|name| crate::automation::page_events::holds_first_state(&name))
+        }
+        #[cfg(not(feature = "automation"))]
+        false
     }
 
     /// Hand the View the largest text scale this page allows: the owner's, or the page's when lower.
@@ -3560,7 +3560,6 @@ mod tests {
             orientation_override: OrientationOverride::default(),
             max_text_scale: None,
             appearance: None,
-            dev_hold_first_state: false,
             query: serde_json::json!({}),
             handoff: None,
             entering: false,
