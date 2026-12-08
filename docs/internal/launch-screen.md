@@ -49,6 +49,12 @@ that reproduces the launch frame exactly.
   `minDuration` (default 600 ms, capped at 6000 ms) measured from process
   start. Android measures its hold again from the cover's own first draw,
   because its system splash cannot carry the art.
+- A provider may hold the face past home's first render: its gate
+  (`set_launch_reveal_gate`), asked once at that render, keeps the face up for
+  a native `Cover` page (see the container doc), whose own first render then
+  lifts it — the user goes from the face straight to that page. The cover
+  ending unrendered, or `release_launch_hold`, falls back to home. Desktop has
+  no face and never holds.
 - The 6 s timeout dismisses regardless, so a broken home page cannot strand
   the user on the cover.
 - While up, the cover swallows input.

@@ -1932,7 +1932,7 @@ impl LxApp {
         request: PageSurfaceRequest,
         chrome: WindowChrome,
     ) -> Result<PageSurface, lingxia_error::Error> {
-        self.open_surface_with_web_data(request, chrome, false, false, None)
+        self.open_surface_with_web_data(request, chrome, false, false, None, false)
     }
 
     /// Show a live main-area browser tab in the side panel, at the panel's
@@ -1968,7 +1968,17 @@ impl LxApp {
             false,
             false,
             Some(tab_id.to_string()),
+            false,
         )
+    }
+
+    /// Opens a page surface owned by this lxapp rather than its current page, with an
+    /// isolated page instance. Native-initiated pages use it.
+    pub(crate) fn open_lxapp_owned_page_surface(
+        &self,
+        request: PageSurfaceRequest,
+    ) -> Result<PageSurface, lingxia_error::Error> {
+        self.open_surface_with_web_data(request, WindowChrome::default(), false, false, None, true)
     }
 
     fn open_surface_with_web_data(
@@ -1978,6 +1988,7 @@ impl LxApp {
         ephemeral_web_data: bool,
         url_callback: bool,
         browser_tab_id: Option<String>,
+        lxapp_owned: bool,
     ) -> Result<PageSurface, lingxia_error::Error> {
         if !self.is_opened() {
             return Err(lingxia_error::Error::not_supported(
@@ -2010,7 +2021,12 @@ impl LxApp {
             return self.open_window_surface(id, request, interaction, chrome);
         }
 
-        let owner_page_instance_id = self.current_page().ok().map(|page| page.instance_id());
+        // An lxapp-owned surface outlives whichever page is on top when it opens.
+        let owner_page_instance_id = if lxapp_owned {
+            None
+        } else {
+            self.current_page().ok().map(|page| page.instance_id())
+        };
         let owner = owner_page_instance_id
             .clone()
             .map(PageOwner::Page)
@@ -2021,8 +2037,14 @@ impl LxApp {
         };
         let (path, page_instance_id, content, page_path) = match request.target {
             PageSurfaceTarget::Page(target) => {
-                let created =
-                    self.create_page_instance(owner, target, request.query, presentation_kind)?;
+                let isolated = lxapp_owned || matches!(owner, PageOwner::Page(_));
+                let created = self.create_page_instance_with_isolation(
+                    owner,
+                    target,
+                    request.query,
+                    presentation_kind,
+                    isolated,
+                )?;
                 (
                     created.resolved_path.clone(),
                     created.page_instance_id.to_string(),
@@ -2413,8 +2435,14 @@ impl LxApp {
         // through WebView cookies, so every handoff surface gets an ephemeral
         // web session: logout is real, and a new login can pick a different
         // account instead of silently reusing a prior SSO cookie.
-        let surface =
-            self.open_surface_with_web_data(request, WindowChrome::default(), true, true, None)?;
+        let surface = self.open_surface_with_web_data(
+            request,
+            WindowChrome::default(),
+            true,
+            true,
+            None,
+            false,
+        )?;
         Ok(UrlCallbackSurface {
             appid: self.appid.clone(),
             surface,

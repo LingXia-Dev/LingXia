@@ -169,6 +169,10 @@ pub use lxapp::{
     ContrastPreference, HostContrastUpdate, host_contrast_update, initialize_host_contrast,
     set_host_contrast_preference,
 };
+#[cfg(feature = "js-appservice")]
+pub use lxapp::{
+    NativePagePresentation, NativePluginPage, NativePluginPageRequest, open_home_plugin_page,
+};
 #[cfg(feature = "webview")]
 pub use lxapp::{UrlCallbackSurface, UrlCallbackWaitError};
 #[doc(hidden)]
@@ -190,6 +194,7 @@ pub use page::{
     PageWebViewAwait, register_page_resolver, resolve_page_path, set_relaunch_observer,
 };
 pub use page::{reapply_dev_page_config, reload_dev_web_pages, show_dev_problems};
+pub use page::{release_launch_hold, set_launch_reveal_gate};
 pub use plugin::{
     build_plugin_page_path, clear_dev_plugin_sources_for_app, parse_plugin_page_path,
     parse_plugin_url, register_dev_plugin_source,

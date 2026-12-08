@@ -1,5 +1,5 @@
 use lingxia_update::Channel;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 const LXAPP_PREFIX: &str = "/lxapp/";
 const OPEN_ACTION: &str = "open";
@@ -33,19 +33,53 @@ pub fn register_handler(handler: AppLinkHandler) {
     let _ = APP_LINK_HANDLER.set(handler);
 }
 
+/// Provider decision: hold inbound links instead of opening them (no signed-in identity on a
+/// host that requires one). The latest held link opens on [`release_held`].
+pub type DeliveryHold = fn() -> bool;
+
+static DELIVERY_HOLD: OnceLock<DeliveryHold> = OnceLock::new();
+static HELD: Mutex<Option<AppLinkTarget>> = Mutex::new(None);
+
+pub fn set_delivery_hold(hold: DeliveryHold) {
+    let _ = DELIVERY_HOLD.set(hold);
+}
+
+/// Open the held link, if any, once the hold no longer applies. Returns the handler's code,
+/// or `0` when nothing was opened.
+pub fn release_held() -> i32 {
+    if DELIVERY_HOLD.get().is_some_and(|hold| hold()) {
+        return 0;
+    }
+    let held = HELD.lock().unwrap_or_else(|e| e.into_inner()).take();
+    match (held, APP_LINK_HANDLER.get()) {
+        (Some(target), Some(handler)) => handler(target),
+        _ => 0,
+    }
+}
+
+/// Forget a held link (the hold was abandoned, e.g. sign-in failed for good).
+pub fn discard_held() {
+    HELD.lock().unwrap_or_else(|e| e.into_inner()).take();
+}
+
 /// Deliver an inbound URL to the home lxapp. Used by the OS entry points, push
 /// links and devtool injection.
 ///
 /// The host is the only gate: any path on a configured host is handed to Logic
 /// as `scene: 8003`. Returns:
 ///
-/// - `1` when the link was delivered to the registered handler.
+/// - `1` when the link was delivered to the registered handler, or held for it
+///   (see [`set_delivery_hold`]).
 /// - `0` when the URL is not `https://`, or its host is not configured.
 /// - `-1` when no handler is registered, or the URL is in the `/lxapp/*`
 ///   namespace but malformed. A product path never yields `-1`.
 pub fn deliver(url: &str) -> i32 {
     match parse(url) {
         Ok(Some(target)) => match APP_LINK_HANDLER.get() {
+            Some(_) if DELIVERY_HOLD.get().is_some_and(|hold| hold()) => {
+                *HELD.lock().unwrap_or_else(|e| e.into_inner()) = Some(target);
+                1
+            }
             Some(handler) => handler(target),
             None => -1,
         },

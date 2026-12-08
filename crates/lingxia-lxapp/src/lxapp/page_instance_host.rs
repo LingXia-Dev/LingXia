@@ -264,6 +264,20 @@ impl LxApp {
         query: Option<PageQueryInput>,
         surface: PresentationKind,
     ) -> Result<CreatedPageInstance, lingxia_error::Error> {
+        let isolated = matches!(owner, PageOwner::Page(_));
+        self.create_page_instance_with_isolation(owner, target, query, surface, isolated)
+    }
+
+    /// `isolated` gives the page its own instance even without an owning page: a
+    /// native-opened surface must never take over the canonical instance at its path.
+    pub(crate) fn create_page_instance_with_isolation(
+        &self,
+        owner: PageOwner,
+        target: PageTarget,
+        query: Option<PageQueryInput>,
+        surface: PresentationKind,
+        isolated: bool,
+    ) -> Result<CreatedPageInstance, lingxia_error::Error> {
         // A host reacting to this session's close (revealing the "next" app) can still hold
         // it; a page made here would run on no Logic and present nothing.
         if self.session.is_cancelled() {
@@ -285,15 +299,15 @@ impl LxApp {
             .with_appid(self.appid.clone());
         }
 
-        let page = match &owner {
-            PageOwner::Page(_) => {
+        let page = match isolated {
+            true => {
                 let page = self.create_isolated_page_instance(&resolved.path);
                 if !resolved.query.is_empty() {
                     page.set_query(resolved.query.clone());
                 }
                 page
             }
-            _ => {
+            false => {
                 let resolved_path = crate::delegate::LxAppDelegate::on_lxapp_opened(
                     self.clone_arc(),
                     target_url,

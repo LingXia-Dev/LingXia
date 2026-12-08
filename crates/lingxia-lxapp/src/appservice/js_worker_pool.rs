@@ -60,7 +60,6 @@ fn app_torn_down(message: &ServiceMessage) -> bool {
         | ServiceMessage::CallPageSvcEvent { lxapp, .. }
         | ServiceMessage::DispatchAppBusEvent { lxapp, .. }
         | ServiceMessage::Eval { lxapp, .. } => lxapp,
-        #[cfg(feature = "automation")]
         ServiceMessage::RunInLogic { lxapp, .. } => lxapp,
     };
     lxapp.session.is_cancelled()
@@ -292,7 +291,6 @@ impl LxAppWorkers {
             ServiceMessage::CallPageSvcEvent { lxapp, .. } => lxapp.appid.clone(),
             ServiceMessage::DispatchAppBusEvent { lxapp, .. } => lxapp.appid.clone(),
             ServiceMessage::Eval { lxapp, .. } => lxapp.appid.clone(),
-            #[cfg(feature = "automation")]
             ServiceMessage::RunInLogic { lxapp, .. } => lxapp.appid.clone(),
         };
 
@@ -307,7 +305,6 @@ impl LxAppWorkers {
             | ServiceMessage::CallPageSvcEvent { lxapp, .. }
             | ServiceMessage::DispatchAppBusEvent { lxapp, .. }
             | ServiceMessage::Eval { lxapp, .. } => Some(lxapp.as_ref() as *const _ as usize),
-            #[cfg(feature = "automation")]
             ServiceMessage::RunInLogic { lxapp, .. } => Some(lxapp.as_ref() as *const _ as usize),
         };
 
@@ -324,7 +321,6 @@ impl LxAppWorkers {
             | ServiceMessage::CallPageSvcEvent { lxapp, .. }
             | ServiceMessage::DispatchAppBusEvent { lxapp, .. }
             | ServiceMessage::Eval { lxapp, .. } => lxapp.logic_enabled(),
-            #[cfg(feature = "automation")]
             ServiceMessage::RunInLogic { lxapp, .. } => lxapp.logic_enabled(),
         };
 
@@ -557,7 +553,6 @@ impl LxAppWorkers {
         rx.await.map_err(|error| unavailable(error.to_string()))?
     }
 
-    #[cfg(feature = "automation")]
     pub(crate) fn run_in_logic(
         &self,
         lxapp: Arc<crate::lxapp::LxApp>,

@@ -48,6 +48,8 @@ mod launch;
 pub mod localized_text;
 mod messages;
 pub(crate) mod metadata;
+#[cfg(feature = "js-appservice")]
+mod native_plugin;
 pub mod navbar;
 pub mod page_chrome;
 pub(crate) mod page_discard;
@@ -111,6 +113,10 @@ pub use lingxia_surface::Role as SurfaceRole;
 pub use lingxia_update::Channel;
 #[cfg(feature = "webview")]
 use lingxia_webview::runtime::destroy_webview_if_matches;
+#[cfg(feature = "js-appservice")]
+pub use native_plugin::{
+    NativePagePresentation, NativePluginPage, NativePluginPageRequest, open_home_plugin_page,
+};
 pub use runtime_bootstrap::dev_session_active as is_dev_session;
 pub use runtime_bootstrap::init;
 pub use runtime_bootstrap::runner_active as is_runner;
@@ -1476,6 +1482,11 @@ pub struct LxApp {
     /// At most one active `lx.plugin.open` flow on this lxapp's page stack.
     pub(crate) active_plugin_flow: Mutex<Option<ActivePluginFlow>>,
 
+    /// Native-opened plugin pages, keyed by plugin id; independent of `active_plugin_flow`.
+    #[cfg(feature = "js-appservice")]
+    pub(crate) native_plugin_flows:
+        Mutex<std::collections::HashMap<String, native_plugin::NativePluginFlow>>,
+
     /// Last reported `lx.nav.current` per plugin id.
     pub(crate) plugin_nav_currents:
         Mutex<std::collections::HashMap<String, page_instance_host::NavCurrent>>,
@@ -2115,9 +2126,9 @@ impl LxApp {
     }
 
     /// Run `job` in this lxapp's Logic context, on its thread. A job dropped unrun means
-    /// the Logic is not running.
-    #[doc(hidden)]
-    #[cfg(all(feature = "automation", feature = "js-appservice"))]
+    /// the Logic is not running. Jobs queue behind the app service's creation, so a caller
+    /// may send one right after [`Self::ensure_app_service_running`].
+    #[cfg(feature = "js-appservice")]
     pub fn run_in_logic(
         &self,
         job: Box<dyn FnOnce(rong::JSContext) + Send>,
@@ -2663,6 +2674,8 @@ impl LxApp {
             test_values: Mutex::new(Vec::new()),
             locked_plugins: Mutex::new(std::collections::BTreeMap::new()),
             active_plugin_flow: Mutex::new(None),
+            #[cfg(feature = "js-appservice")]
+            native_plugin_flows: Mutex::new(std::collections::HashMap::new()),
             plugin_nav_currents: Mutex::new(std::collections::HashMap::new()),
         }
     }
@@ -4067,6 +4080,8 @@ impl LxApp {
             }
         };
         let Some(mut flow) = taken else {
+            #[cfg(feature = "js-appservice")]
+            self.close_native_plugin_flow(plugin_id, resolution);
             return Ok(false);
         };
         if let Some(tx) = flow.settle_tx.take() {
@@ -4154,6 +4169,8 @@ impl LxApp {
     }
 
     pub(crate) fn check_plugin_flow_after_surface_closed(&self, surface_id: &str) {
+        #[cfg(feature = "js-appservice")]
+        self.settle_native_plugin_flow_by_surface(surface_id);
         let taken = {
             let mut active = self
                 .active_plugin_flow
@@ -7971,6 +7988,107 @@ mod manifest_reload_tests {
         app.check_plugin_flow_after_surface_closed("other-surface");
         assert!(rx3.is_empty());
         app.check_plugin_flow_after_surface_closed("plugin-flow:com.example.pay:3");
+        assert_eq!(rx3.blocking_recv().unwrap(), PluginFlowResolution::Canceled);
+
+        crate::plugin::clear_dev_plugin_sources_for_app(&appid);
+    }
+
+    #[cfg(feature = "js-appservice")]
+    #[test]
+    fn native_plugin_flow_runs_beside_the_host_flow_and_settles_by_close_or_surface() {
+        let _host = crate::headless_webviews();
+        let temp = tempfile::tempdir().unwrap();
+        let host_root = temp.path().join("host");
+        let plugin_root = temp.path().join("plugin-account");
+        std::fs::create_dir_all(host_root.join("pages/home")).unwrap();
+        std::fs::create_dir_all(plugin_root.join("pages/signin")).unwrap();
+        std::fs::create_dir_all(plugin_root.join("pages/manage")).unwrap();
+
+        let appid = format!("app.lingxia.native-plugin-flow.{}", Uuid::new_v4());
+        write_manifest(
+            &host_root,
+            &appid,
+            r#"{
+              "appId": "APPID",
+              "appName": "Host",
+              "version": "1.0.0",
+              "pages": [{"name": "home", "path": "pages/home/index"}],
+              "plugins": {
+                "account": {"lxPluginId": "com.example.account", "version": "^1.0.0"}
+              }
+            }"#,
+        );
+        std::fs::write(
+            plugin_root.join("lxplugin.json"),
+            r#"{
+              "lxPluginId": "com.example.account",
+              "version": "1.0.0",
+              "pages": [
+                {"name": "signin", "path": "pages/signin/index"},
+                {"name": "manage", "path": "pages/manage/index"}
+              ]
+            }"#,
+        )
+        .unwrap();
+        crate::plugin::register_dev_plugin_source(&appid, "com.example.account", plugin_root);
+        let app = dev_app(&host_root, &appid);
+
+        assert_eq!(
+            app.native_plugin_page_path("com.example.account", None)
+                .unwrap(),
+            "pages/signin/index"
+        );
+        assert_eq!(
+            app.native_plugin_page_path("com.example.account", Some("manage"))
+                .unwrap(),
+            "pages/manage/index"
+        );
+        assert!(
+            app.native_plugin_page_path("com.example.account", Some("missing"))
+                .is_err()
+        );
+
+        // A hidden host still opens a native flow; a second one for the same plugin waits.
+        app.shown.store(false, std::sync::atomic::Ordering::SeqCst);
+        let (flow, rx) = app
+            .begin_native_plugin_flow("com.example.account", true)
+            .expect("begin native flow");
+        assert!(
+            app.begin_native_plugin_flow("com.example.account", false)
+                .is_err()
+        );
+        assert!(app.attach_native_plugin_surface(flow, "native:1", "page-1"));
+
+        // With no `lx.plugin.open` flow of its own, `lx.plugin.close` ends the native one.
+        let popped = app
+            .close_plugin_flow(
+                "com.example.account",
+                PluginFlowResolution::Closed(r#"{"ok":true}"#.into()),
+            )
+            .unwrap();
+        assert!(!popped);
+        assert_eq!(
+            rx.blocking_recv().unwrap(),
+            PluginFlowResolution::Closed(r#"{"ok":true}"#.into())
+        );
+
+        // Its surface closing by any path cancels it; an unrelated surface does not.
+        let (flow2, rx2) = app
+            .begin_native_plugin_flow("com.example.account", false)
+            .expect("begin native flow 2");
+        assert!(!app.attach_native_plugin_surface(flow2, "native:2", "page-2"));
+        app.check_plugin_flow_after_surface_closed("other-surface");
+        assert!(rx2.is_empty());
+        app.check_plugin_flow_after_surface_closed("native:2");
+        assert_eq!(rx2.blocking_recv().unwrap(), PluginFlowResolution::Canceled);
+
+        // Ending a stale flow id leaves the current flow alone.
+        let (flow3, rx3) = app
+            .begin_native_plugin_flow("com.example.account", false)
+            .expect("begin native flow 3");
+        app.end_native_plugin_flow("com.example.account", flow2, PluginFlowResolution::Canceled);
+        assert!(rx3.is_empty());
+        app.end_native_plugin_flow("com.example.account", flow3, PluginFlowResolution::Canceled);
         assert_eq!(rx3.blocking_recv().unwrap(), PluginFlowResolution::Canceled);
 
         crate::plugin::clear_dev_plugin_sources_for_app(&appid);

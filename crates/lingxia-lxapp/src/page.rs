@@ -64,9 +64,9 @@ pub type GpuChunkReader = Arc<dyn Fn(&str) -> Result<String, lingxia_error::Erro
 /// `about:blank` with no diagnostic.
 const PAGE_SVC_READY_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Fired at most once per process: the home lxapp delivered its first
-/// `OnReady` (first render finished). Hosts dismiss the startup splash
-/// overlay on this signal.
+/// Set at most once per process, when the launch face lifts: on home's first
+/// `OnReady`, or on a launch cover's (see [`set_launch_reveal_gate`]). Hosts dismiss
+/// the startup splash overlay on this signal.
 static HOME_FIRST_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 static RELAUNCH_OBSERVER: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
@@ -76,12 +76,123 @@ pub fn set_relaunch_observer(observer: fn()) {
     let _ = RELAUNCH_OBSERVER.set(observer);
 }
 
-fn notify_home_first_ready_once(appid: &str) {
-    if lingxia_host_config::home_app_id() != Some(appid) {
+/// Asked once, at home's first render, whether the launch face should stay up for a cover
+/// page a provider is about to open (a sign-in page on a host that requires one).
+static LAUNCH_REVEAL_GATE: std::sync::OnceLock<fn() -> bool> = std::sync::OnceLock::new();
+
+#[derive(Default)]
+struct LaunchReveal {
+    gate_asked: bool,
+    holding: bool,
+    /// Page instance of the cover; its first render lifts the face instead of home's.
+    cover: Option<String>,
+    /// Home page instances that rendered while the face stayed up.
+    rendered: std::collections::HashSet<String>,
+}
+
+impl LaunchReveal {
+    /// A home page rendered; true when the face should lift now.
+    fn rendered(&mut self, page_instance_id: &str, gate: impl FnOnce() -> bool) -> bool {
+        self.rendered.insert(page_instance_id.to_string());
+        if let Some(cover) = self.cover.as_deref() {
+            return cover == page_instance_id;
+        }
+        if !self.gate_asked {
+            self.gate_asked = true;
+            self.holding = gate();
+        }
+        !self.holding
+    }
+
+    fn bind_cover(&mut self, page_instance_id: &str) -> bool {
+        self.cover = Some(page_instance_id.to_string());
+        self.rendered.contains(page_instance_id)
+    }
+
+    fn release_cover(&mut self, page_instance_id: &str) -> bool {
+        if self.cover.as_deref() != Some(page_instance_id) {
+            return false;
+        }
+        self.cover = None;
+        self.holding = false;
+        self.rendered.iter().any(|id| id != page_instance_id)
+    }
+
+    fn release_hold(&mut self) -> bool {
+        // Released before home rendered: the gate is not asked then.
+        self.gate_asked = true;
+        self.holding = false;
+        self.cover = None;
+        !self.rendered.is_empty()
+    }
+}
+
+static LAUNCH_REVEAL: std::sync::Mutex<Option<LaunchReveal>> = std::sync::Mutex::new(None);
+
+fn with_launch_reveal(update: impl FnOnce(&mut LaunchReveal) -> bool) {
+    let reveal = {
+        let mut guard = LAUNCH_REVEAL.lock().unwrap_or_else(|e| e.into_inner());
+        update(guard.get_or_insert_with(LaunchReveal::default))
+    };
+    if reveal {
+        reveal_launch_once();
+    }
+}
+
+/// Register the provider's hold decision. Returning true keeps the launch face up past home's
+/// first render until a cover page renders, [`release_launch_hold`] runs, or the platform
+/// timeout lifts it.
+pub fn set_launch_reveal_gate(gate: fn() -> bool) {
+    let _ = LAUNCH_REVEAL_GATE.set(gate);
+}
+
+/// The provider will not open a cover after all: lift the face at home's first render, or now
+/// if that already happened.
+pub fn release_launch_hold() {
+    if !HOME_FIRST_READY.load(std::sync::atomic::Ordering::Relaxed) {
+        with_launch_reveal(LaunchReveal::release_hold);
+    }
+}
+
+/// A native cover page is being presented; its first render lifts the launch face.
+pub(crate) fn bind_launch_cover(page_instance_id: &str) {
+    if HOME_FIRST_READY.load(std::sync::atomic::Ordering::Relaxed)
+        || lingxia_host_config::splash_visible_for().is_none()
+    {
         return;
     }
+    with_launch_reveal(|state| state.bind_cover(page_instance_id));
+}
+
+/// The cover ended before it rendered; fall back to home's own first render.
+pub(crate) fn release_launch_cover(page_instance_id: &str) {
+    if !HOME_FIRST_READY.load(std::sync::atomic::Ordering::Relaxed) {
+        with_launch_reveal(|state| state.release_cover(page_instance_id));
+    }
+}
+
+fn notify_home_first_ready_once(appid: &str, page_instance_id: &str) {
+    if lingxia_host_config::home_app_id() != Some(appid)
+        || HOME_FIRST_READY.load(std::sync::atomic::Ordering::Relaxed)
+    {
+        return;
+    }
+    with_launch_reveal(|state| {
+        state.rendered(page_instance_id, || {
+            // Desktop has no launch face: this signal shows the first window, which must not
+            // wait on a page that renders inside it.
+            lingxia_host_config::splash_visible_for().is_some()
+                && LAUNCH_REVEAL_GATE.get().is_some_and(|gate| gate())
+        })
+    });
+}
+
+fn reveal_launch_once() {
     if HOME_FIRST_READY.swap(true, std::sync::atomic::Ordering::Relaxed) {
         return;
+    }
+    if let Ok(mut guard) = LAUNCH_REVEAL.lock() {
+        *guard = None;
     }
 
     // Hold the signal until the launch face has been up long enough. A page
@@ -1580,7 +1691,7 @@ impl PageInstance {
             .iter()
             .any(|(event, _)| *event == PageLifecycleEvent::OnReady)
         {
-            notify_home_first_ready_once(&appid);
+            notify_home_first_ready_once(&appid, &self.instance_id_string());
         }
 
         for (event, query) in events_to_fire {
@@ -3560,6 +3671,54 @@ fn data_image_bytes(source: &str) -> Result<Vec<u8>, lingxia_error::Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn launch_reveal_lifts_on_home_when_the_gate_declines() {
+        let mut reveal = LaunchReveal::default();
+        assert!(reveal.rendered("home-1", || false));
+    }
+
+    #[test]
+    fn launch_reveal_waits_for_the_cover_and_asks_the_gate_once() {
+        let mut reveal = LaunchReveal::default();
+        assert!(!reveal.rendered("home-1", || true));
+        assert!(!reveal.rendered("home-2", || panic!("asked twice")));
+        assert!(!reveal.bind_cover("cover"));
+        assert!(!reveal.rendered("home-3", || unreachable!()));
+        assert!(reveal.rendered("cover", || unreachable!()));
+    }
+
+    #[test]
+    fn launch_reveal_lifts_at_once_for_a_cover_that_rendered_before_binding() {
+        let mut reveal = LaunchReveal::default();
+        assert!(!reveal.rendered("cover", || true));
+        assert!(reveal.bind_cover("cover"));
+    }
+
+    #[test]
+    fn launch_reveal_falls_back_to_home_when_the_cover_ends_unrendered() {
+        let mut reveal = LaunchReveal::default();
+        assert!(!reveal.rendered("home-1", || true));
+        assert!(!reveal.bind_cover("cover"));
+        assert!(!reveal.release_cover("other"));
+        assert!(reveal.release_cover("cover"));
+
+        let mut nothing_rendered = LaunchReveal::default();
+        nothing_rendered.bind_cover("cover");
+        assert!(!nothing_rendered.release_cover("cover"));
+        assert!(nothing_rendered.rendered("home-1", || false));
+    }
+
+    #[test]
+    fn launch_reveal_release_hold_lifts_only_after_a_render() {
+        let mut idle = LaunchReveal::default();
+        assert!(!idle.release_hold());
+        assert!(idle.rendered("home-1", || unreachable!("released before the render")));
+
+        let mut held = LaunchReveal::default();
+        assert!(!held.rendered("home-1", || true));
+        assert!(held.release_hold());
+    }
 
     fn test_page_state() -> PageState {
         PageState {

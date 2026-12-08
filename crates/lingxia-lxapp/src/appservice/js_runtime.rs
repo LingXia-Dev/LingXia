@@ -213,8 +213,7 @@ pub(crate) enum ServiceMessage {
         script: String,
         tx: oneshot::Sender<Result<String, EvalError>>,
     },
-    /// Run `job` in the lxapp's Logic context (dev mocks answering a native call).
-    #[cfg(feature = "automation")]
+    /// Run `job` in the lxapp's Logic context.
     RunInLogic {
         lxapp: Arc<LxApp>,
         job: LogicJob,
@@ -222,7 +221,6 @@ pub(crate) enum ServiceMessage {
 }
 
 /// Work for an lxapp's Logic context; it spawns whatever it awaits.
-#[cfg(feature = "automation")]
 pub type LogicJob = Box<dyn FnOnce(JSContext) + Send>;
 
 #[derive(Clone, Debug)]
@@ -1372,7 +1370,6 @@ async fn handle_service_message(
                 }
             });
         }
-        #[cfg(feature = "automation")]
         ServiceMessage::RunInLogic { lxapp, job } => {
             let Some(ctx) = current_ctx.as_ref() else {
                 return;
