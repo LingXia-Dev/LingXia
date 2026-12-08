@@ -121,12 +121,8 @@ export interface ChannelOpenOptions {
   cap?: string;
 }
 
-export type StreamEventName = 'data' | 'end' | 'error';
-
+/** Read with `for await`; `result` settles with the stream's outcome. Leaving the loop cancels it. */
 export interface LxStream<TData = unknown, TResult = unknown> extends AsyncIterable<TData> {
-  on(event: 'data', listener: (payload: TData) => void): this;
-  on(event: 'end', listener: (result: TResult) => void): this;
-  on(event: 'error', listener: (error: LxError) => void): this;
   cancel(): void;
   [Symbol.asyncIterator](): AsyncIterator<TData, TResult, void>;
   readonly id: string;

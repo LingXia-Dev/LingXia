@@ -806,14 +806,27 @@ type InternalStreamHandle = LxStream & {
   _reject: (err: LxError) => void;
 };
 
+// A page reads a stream with `for await` and `result`; the runtime's own
+// resources follow its items without taking the one iterator. Keyed by a
+// registered symbol: the page's bundle and the injected bridge may be copies.
+const STREAM_TAP = Symbol.for("lingxia.streamTap");
+type StreamTap = (listener: (payload: unknown) => void) => () => void;
+
+/** Follow a stream's items without taking its iterator; returns the unsubscribe. */
+export function onStreamData<TData>(stream: LxStream<TData, unknown>, listener: (payload: TData) => void): () => void {
+  const tap = (stream as unknown as { [STREAM_TAP]?: StreamTap })[STREAM_TAP];
+  if (typeof tap !== "function") throw new TypeError("not a bridge stream");
+  return tap(listener as (payload: unknown) => void);
+}
+
 function createStreamHandle(
   id: string,
   cancelFn: () => void,
 ): InternalStreamHandle {
-  const listeners = createListenerBuckets();
+  const listeners = new Set<(payload: unknown) => void>();
   let done = false;
-  // Only buffer for the async iterator; long-lived streams consumed via
-  // .on("data") would otherwise accumulate payloads forever.
+  // Only buffer for the async iterator; a stream followed through a tap
+  // would otherwise accumulate payloads forever.
   let iteratorRequested = false;
   let resolveResult: (value: unknown) => void = () => {};
   let rejectResult: (reason: unknown) => void = () => {};
@@ -830,21 +843,6 @@ function createStreamHandle(
   const handle: InternalStreamHandle = {
     id,
     result,
-    on(
-      event: "data" | "end" | "error",
-      listener:
-        | ((payload: unknown) => void)
-        | ((result: unknown) => void)
-        | ((error: LxError) => void),
-    ) {
-      if (event === "data")
-        listeners.data.add(listener as (payload: unknown) => void);
-      if (event === "end")
-        listeners.end.add(listener as (result: unknown) => void);
-      if (event === "error")
-        listeners.error.add(listener as (error: LxError) => void);
-      return this;
-    },
     [Symbol.asyncIterator](): AsyncIterator<unknown, unknown, void> {
       iteratorRequested = true;
       return {
@@ -888,7 +886,7 @@ function createStreamHandle(
       } else if (iteratorRequested) {
         pendingData.push(payload);
       }
-      for (const listener of listeners.data) {
+      for (const listener of [...listeners]) {
         try {
           listener(payload);
         } catch (e) {
@@ -899,34 +897,29 @@ function createStreamHandle(
     _resolve(resultValue: unknown): void {
       if (done) return;
       done = true;
+      listeners.clear();
       resolveResult(resultValue);
       while (pendingReads.length > 0) {
         pendingReads.shift()!.resolve({ done: true, value: resultValue });
-      }
-      for (const listener of listeners.end) {
-        try {
-          listener(resultValue);
-        } catch (e) {
-          warn("Stream end listener failed:", e);
-        }
       }
     },
     _reject(err: LxError): void {
       if (done) return;
       done = true;
+      listeners.clear();
       rejectResult(err);
       while (pendingReads.length > 0) {
         pendingReads.shift()!.reject(err);
       }
-      for (const listener of listeners.error) {
-        try {
-          listener(err);
-        } catch (e) {
-          warn("Stream error listener failed:", e);
-        }
-      }
     },
   };
+  const tap: StreamTap = (listener) => {
+    if (!done) listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+    };
+  };
+  Object.defineProperty(handle, STREAM_TAP, { value: tap });
 
   return handle;
 }
@@ -2151,10 +2144,10 @@ function wrapNativeStream<TEvent, TResult>(
 ): NativeStream<TEvent, TResult> {
   const eventListeners = new Set<(event: TEvent) => void>();
   const errorListeners = new Set<(error: LxError) => void>();
-  handle.on("data", (event) => {
+  onStreamData(handle, (event) => {
     for (const listener of eventListeners) listener(event);
   });
-  handle.on("error", (error) => {
+  handle.result.catch((error: unknown) => {
     const lxError = toLxError(error);
     for (const listener of errorListeners) listener(lxError);
   });

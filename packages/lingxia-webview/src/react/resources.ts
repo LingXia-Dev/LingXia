@@ -1,5 +1,6 @@
 import * as React from "react";
 import { holdLeaveGuard, type ActionFailure, type LxChannel, type LxError, type LxFailure, type LxStream, type SignalOptions } from "../bridge/index.js";
+import { onStreamData } from "../bridge/bridge.js";
 import { getMethodKey, stableParamKey, toLxError } from "../bridge/invocation.js";
 import type { DeepReadonly } from "../runtime/index.js";
 
@@ -41,11 +42,11 @@ function useLatest<T>(value: T) {
 }
 
 function isStream(value: unknown): value is LxStream<unknown, unknown> {
-  const candidate = value as { on?: unknown; cancel?: unknown; result?: unknown } | null;
+  const candidate = value as { [Symbol.asyncIterator]?: unknown; cancel?: unknown; result?: unknown } | null;
   return (
     typeof candidate === "object" &&
     candidate !== null &&
-    typeof candidate.on === "function" &&
+    typeof candidate[Symbol.asyncIterator] === "function" &&
     typeof candidate.cancel === "function" &&
     candidate.result instanceof Promise
   );
@@ -148,7 +149,7 @@ export function useRequest(
       }
       running.current = pending;
       update({ stream: true });
-      pending.on("data", (item) => {
+      onStreamData(pending, (item) => {
         if (!live()) return;
         fresh = true;
         update({ status: "streaming", value: item ?? null, stale: false });
@@ -311,7 +312,7 @@ export function useAction(
         };
         running.current = { stream, settle };
         let streaming = false;
-        stream.on("data", (item) => {
+        onStreamData(stream, (item) => {
           if (!live()) return;
           const onData = latest.current.onData;
           if (!onData) {

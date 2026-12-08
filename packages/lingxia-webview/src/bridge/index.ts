@@ -34,7 +34,6 @@ export type {
   StateInfo,
   StreamCallOptions,
   StreamOptions,
-  StreamEventName,
 } from './types';
 
 export {
