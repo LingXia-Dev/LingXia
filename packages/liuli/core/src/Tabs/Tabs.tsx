@@ -54,7 +54,7 @@ export type TabsProps = TabsBinding & {
   /** The tabs, in order. */
   items: readonly TabItem[];
   /** How wide a tab is. `content` suits many tabs or long labels. @default 'fill' */
-  tabWidth?: TabsWidth;
+  width?: TabsWidth;
   /** The chosen tab's panel. */
   children?: Child;
   className?: string;
@@ -63,7 +63,7 @@ export type TabsProps = TabsBinding & {
 };
 
 /** Tabs over one panel: one Tab stop for the row, arrows move between tabs and choose on arrival. */
-export function Tabs({ label, items, bind, value: own, onChange: ownChange, tabWidth: width = 'fill', children, className, 'data-testid': testId, ...attributes }: TabsProps) {
+export function Tabs({ label, items, bind, value: own, onChange: ownChange, width = 'fill', children, className, 'data-testid': testId, ...attributes }: TabsProps) {
   const value = bind ? bind.value : own;
   const onChange = (next: string) => bind ? bind.set(next) : ownChange?.(next);
   const id = useId();

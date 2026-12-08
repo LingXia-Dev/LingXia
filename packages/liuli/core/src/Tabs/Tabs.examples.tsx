@@ -56,7 +56,7 @@ export function Icons() {
 export function Fitted() {
   const tab = useLocal('general');
   return (
-    <Tabs label="Settings" items={settings} bind={tab} tabWidth="content" data-testid="settings">
+    <Tabs label="Settings" items={settings} bind={tab} width="content" data-testid="settings">
       <text className="text-body text-muted">{settings.find(item => item.value === tab.value)?.label}</text>
     </Tabs>
   );

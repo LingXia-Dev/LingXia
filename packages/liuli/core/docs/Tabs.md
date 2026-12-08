@@ -84,7 +84,7 @@ const settings = [
 export function Fitted() {
   const tab = useLocal('general');
   return (
-    <Tabs label="Settings" items={settings} bind={tab} tabWidth="content" data-testid="settings">
+    <Tabs label="Settings" items={settings} bind={tab} width="content" data-testid="settings">
       <text className="text-body text-muted">{settings.find(item => item.value === tab.value)?.label}</text>
     </Tabs>
   );
@@ -100,7 +100,7 @@ export function Fitted() {
 | `onChange` | `((value: string) => void)` |  | Runs with the tab chosen by a tap or by arrowing onto it. |
 | `label` (required) | `string` |  | Names the tab list for assistive tech: "Range", "Sections". |
 | `items` (required) | `readonly TabItem[]` |  | The tabs, in order. |
-| `tabWidth` | `TabsWidth` | `'fill'` | How wide a tab is. `content` suits many tabs or long labels. |
+| `width` | `TabsWidth` | `'fill'` | How wide a tab is. `content` suits many tabs or long labels. |
 | `children` | `Child` |  | The chosen tab's panel. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the tab list; each tab gets `<testid>-<value>`, the panel `<testid>-panel`. |

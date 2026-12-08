@@ -4897,7 +4897,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "tabWidth",
+        "name": "width",
         "required": false,
         "kind": "choice",
         "options": [
