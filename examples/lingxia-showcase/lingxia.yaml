@@ -73,6 +73,9 @@ resources:
     - type: lxapp
       appId: lingxia-showcase-web
       path: ../lingxia-showcase-web
+      # The chat's service; loopback serves the specs' fixtures in a dev session.
+      permissions:
+        network: [www.deepseek.com, 127.0.0.1]
     - type: lxapp
       appId: liuli-gallery
       path: ../../packages/liuli/gallery

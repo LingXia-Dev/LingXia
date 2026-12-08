@@ -373,6 +373,14 @@ pub struct AppConfig {
         skip_serializing_if = "BTreeMap::is_empty"
     )]
     pub store_listing_ids: BTreeMap<String, String>,
+
+    /// The hosts each bundled guest lxapp may reach, from `resources.bundles[].permissions.network`.
+    #[serde(
+        rename = "guestNetwork",
+        default,
+        skip_serializing_if = "BTreeMap::is_empty"
+    )]
+    pub guest_network: BTreeMap<String, Vec<String>>,
 }
 
 /// Host-configured service addresses that a prod build may switch between.
@@ -952,6 +960,14 @@ pub fn home_app_id() -> Option<&'static str> {
         .filter(|value| !value.is_empty())
 }
 
+/// The hosts the product lets bundled guest `appid` reach, when it declared them.
+pub fn guest_network(appid: &str) -> Option<&'static [String]> {
+    APP_CONFIG
+        .get()
+        .and_then(|c| c.guest_network.get(appid))
+        .map(Vec::as_slice)
+}
+
 pub fn home_app_version() -> Option<&'static str> {
     APP_CONFIG
         .get()
@@ -1314,6 +1330,7 @@ mod tests {
             update_channels: BTreeMap::new(),
             update_check_interval_secs: None,
             store_listing_ids: BTreeMap::new(),
+            guest_network: BTreeMap::new(),
         }
     }
 

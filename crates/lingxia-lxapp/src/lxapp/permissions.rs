@@ -69,17 +69,21 @@ impl HostPermissions {
         Self { receiver }
     }
 
-    /// Home, and every app the registry does not constrain, run unrestricted.
+    /// Home, and every app neither the registry nor the product's declaration for a bundled
+    /// guest constrains, run unrestricted.
     ///
     /// The pre-open status gate has usually just refreshed this record, so the
     /// grant is on hand and the instance starts already decided — no request of
     /// its own, and no window where a page paints before the answer.
     pub(super) fn start(appid: &str, channel: LxAppChannel, trusted_home: bool) -> Self {
-        if trusted_home || lxapp_registry_provider().is_none() {
+        if trusted_home {
             return Self::resolved(HostGrant::unrestricted());
         }
+        if lxapp_registry_provider().is_none() {
+            return Self::resolved(grant_from(with_declared_network(appid, None)));
+        }
         if let Some(cached) = registry::cached_grant(appid, channel) {
-            return Self::resolved(grant_from(cached));
+            return Self::resolved(grant_from(with_declared_network(appid, cached)));
         }
         Self::query(appid, channel)
     }
@@ -162,7 +166,47 @@ async fn resolve(appid: &str, channel: LxAppChannel, timeout: Duration) -> HostG
                 registry::standing_grant(appid, channel)
             }
         };
-    grant_from(permissions)
+    grant_from(with_declared_network(appid, permissions))
+}
+
+/// The framework's own lxapps whose reach it fixes rather than leaving to each product.
+const SYSTEM_NETWORK: &[(&str, &[&str])] = &[
+    // Terminal settings fetches the Windows ConPTY package and nothing else.
+    ("app.lingxia.terminal-settings", &["api.nuget.org"]),
+];
+
+fn declared_network(appid: &str) -> Option<Vec<String>> {
+    if let Some((_, hosts)) = SYSTEM_NETWORK.iter().find(|(id, _)| *id == appid) {
+        return Some(hosts.iter().map(|host| host.to_string()).collect());
+    }
+    lingxia_host_config::guest_network(appid).map(<[String]>::to_vec)
+}
+
+/// An lxapp the registry leaves unconstrained reaches only the hosts declared for it (by
+/// the framework for its own lxapps, by the product for a bundled guest); a registry grant
+/// that names hosts stands.
+fn with_declared_network(
+    appid: &str,
+    permissions: Option<LxAppPermissions>,
+) -> Option<LxAppPermissions> {
+    apply_declared(declared_network(appid).as_deref(), permissions)
+}
+
+fn apply_declared(
+    declared: Option<&[String]>,
+    permissions: Option<LxAppPermissions>,
+) -> Option<LxAppPermissions> {
+    let Some(declared) = declared else {
+        return permissions;
+    };
+    match permissions {
+        Some(permissions) if permissions.network.is_some() => Some(permissions),
+        other => Some(
+            other
+                .unwrap_or_else(LxAppPermissions::all)
+                .with_network(declared),
+        ),
+    }
 }
 
 /// A grant the registry did return but we cannot read is the one answer that
@@ -224,6 +268,45 @@ fn approve(permissions: LxAppPermissions) -> Result<HostGrant, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_declared_guest_network_narrows_only_what_the_registry_leaves_open() {
+        let declared = ["api.example.com".to_string()];
+        let narrowed = grant_from(apply_declared(Some(&declared), None));
+        assert!(
+            narrowed
+                .network
+                .is_domain_allowed_in("api.example.com", false)
+        );
+        assert!(
+            !narrowed
+                .network
+                .is_domain_allowed_in("other.example.com", false)
+        );
+        assert!(narrowed.allows_privilege("downloads"));
+
+        let registry = Some(LxAppPermissions::network(["registry.example.com"]));
+        let kept = grant_from(apply_declared(Some(&declared), registry));
+        assert!(
+            kept.network
+                .is_domain_allowed_in("registry.example.com", false)
+        );
+        assert!(!kept.network.is_domain_allowed_in("api.example.com", false));
+
+        let open = grant_from(apply_declared(None, None));
+        assert!(
+            open.network
+                .is_domain_allowed_in("anything.example.com", false)
+        );
+    }
+
+    #[test]
+    fn terminal_settings_reaches_only_the_conpty_package_host() {
+        let grant = grant_from(with_declared_network("app.lingxia.terminal-settings", None));
+        assert!(grant.network.is_domain_allowed_in("api.nuget.org", false));
+        assert!(!grant.network.is_domain_allowed_in("www.nuget.org", false));
+        assert!(!grant.network.is_domain_allowed_in("example.com", false));
+    }
 
     fn grant(domains: &[&str]) -> LxAppPermissions {
         LxAppPermissions::network(domains.iter().copied())

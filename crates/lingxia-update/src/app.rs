@@ -414,6 +414,7 @@ mod tests {
             update_channels: Default::default(),
             update_check_interval_secs: None,
             store_listing_ids: Default::default(),
+            guest_network: Default::default(),
         };
         lingxia_host_config::set_app_config(config).expect("install host verify config");
     }

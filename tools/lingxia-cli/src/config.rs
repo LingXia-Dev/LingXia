@@ -426,6 +426,17 @@ pub struct ResourceBundleConfig {
     pub package: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    /// What the product lets this guest do; absent leaves it to the registry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permissions: Option<BundlePermissions>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct BundlePermissions {
+    /// The only hosts the guest may reach (`api.example.com`, `*.example.com`). Loopback
+    /// addresses count only in a `lingxia dev` session.
+    pub network: Vec<String>,
 }
 
 #[derive(
@@ -2306,6 +2317,7 @@ impl LingXiaConfig {
                     path: Some(home_app_id.to_string()),
                     package: None,
                     version: None,
+                    permissions: None,
                 }],
             }),
             splash: None,
@@ -2577,6 +2589,19 @@ impl LingXiaConfig {
                     return Err(anyhow!(
                         "resources.bundles[{app_id}].version must not be empty"
                     ));
+                }
+                if let Some(permissions) = &bundle.permissions {
+                    let hosts = &permissions.network;
+                    if hosts.iter().any(|host| host.trim().is_empty()) {
+                        return Err(anyhow!(
+                            "resources.bundles[{app_id}].permissions.network has an empty host"
+                        ));
+                    }
+                    if hosts.len() > 1 && hosts.iter().any(|host| host == "*") {
+                        return Err(anyhow!(
+                            "resources.bundles[{app_id}].permissions.network: `*` cannot be combined with other hosts"
+                        ));
+                    }
                 }
             }
         }
@@ -3740,6 +3765,7 @@ route: /wrong
                 path: Some("./my-browser-shell-webui".to_string()),
                 package: None,
                 version: None,
+                permissions: None,
             });
 
         let err = config
@@ -3766,6 +3792,7 @@ route: /wrong
                 path: Some("terminal-settings".to_string()),
                 package: None,
                 version: None,
+                permissions: None,
             });
         let msg = config.validate().unwrap_err().to_string();
         assert!(msg.contains("terminal.settings.path"), "{msg}");

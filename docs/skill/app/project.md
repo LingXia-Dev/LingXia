@@ -18,8 +18,8 @@ workspace (`native/` and `windows/` are members; Windows dependencies use `works
 `features` lists of `lingxia` and `lingxia-control-runtime` from `lingxia.yaml`, and passes
 development and per-platform ones at build time. Never `#[cfg]` on LingXia's features.
 
-Network hosts and privileges are [host grants](../native/permissions.md), not
-yaml settings.
+Network hosts and privileges are [host grants](../native/permissions.md); the one yaml
+form is a bundled guest's `resources.bundles[].permissions.network` host list.
 
 ## Startup entry
 

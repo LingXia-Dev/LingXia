@@ -615,6 +615,7 @@ mod tests {
                     path: Some("app".to_string()),
                     package: None,
                     version: None,
+                    permissions: None,
                 }],
             }),
             splash: None,

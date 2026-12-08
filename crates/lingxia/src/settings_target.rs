@@ -575,6 +575,7 @@ mod tests {
             update_channels: Default::default(),
             update_check_interval_secs: None,
             store_listing_ids: Default::default(),
+            guest_network: Default::default(),
         }
     }
 
