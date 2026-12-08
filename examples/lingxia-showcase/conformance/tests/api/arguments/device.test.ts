@@ -22,6 +22,8 @@ argumentContracts({
   'device.onKeyUp': subscriptionRows(),
   'device.orientation.watch': subscriptionRows(),
   'device.timeZone.watch': subscriptionRows(),
+  'device.hourCycle.watch': subscriptionRows(),
+  'device.screen.watch': subscriptionRows(),
   'device.permission.get': [
     ['no name', [], 'E_INVALID_ARG'],
     ['number name', [1], 'E_INVALID_ARG'],
