@@ -423,15 +423,7 @@ pub fn get_current_lxapp() -> (String, String, u64) {
 
 /// Move an opened lxapp to the top of the runtime navigation stack.
 pub fn mark_lxapp_active(appid: &str) -> bool {
-    let Some(manager) = super::runtime_registry::get_lxapps_manager() else {
-        return false;
-    };
-    if !manager.lxapps.contains_key(appid) {
-        return false;
-    }
-    manager.remove_from_stack(appid);
-    manager.push_lxapp_stack(appid.to_string());
-    true
+    super::runtime_registry::get_lxapps_manager().is_some_and(|manager| manager.make_current(appid))
 }
 
 pub fn notify_lxapp_host_visibility(

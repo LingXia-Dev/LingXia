@@ -1170,6 +1170,16 @@ impl LxApps {
         }
     }
 
+    /// Move an opened lxapp to the top of the navigation stack.
+    pub(crate) fn make_current(&self, appid: &str) -> bool {
+        if !self.lxapps.contains_key(appid) {
+            return false;
+        }
+        self.remove_from_stack(appid);
+        self.push_lxapp_stack(appid.to_string());
+        true
+    }
+
     /// Remove a specific app from the navigation stack
     pub(crate) fn remove_from_stack(&self, appid: &str) {
         if let Ok(mut stack) = self.lxapp_stack.lock() {
@@ -4886,7 +4896,7 @@ impl LxApp {
             // Activate the main in the graph before the host shows it: the row
             // must exist before the webview covers the previous main.
             if !is_panel && contract.runtime_activates_main != MainActivation::Never {
-                self.set_active_main_in_graph();
+                self.switch_main_to_this(stored.open_mode);
             }
             self.platform.show_lxapp(ShowLxApp {
                 appid: self.appid.clone(),
@@ -5117,7 +5127,7 @@ impl LxApp {
             MainActivation::Always => true,
         };
         if !is_panel && activate {
-            self.set_active_main_in_graph();
+            self.switch_main_to_this(startup_options.open_mode);
         }
 
         if matches!(
