@@ -425,8 +425,8 @@ rong::js_api! {
     status: 'canceled';
     /** The banner's replace key. */
     id: string;
-    /** Closed by the person, by `durationMs`, or by a banner with the same `id`. */
-    reason: 'dismissed' | 'timeout' | 'replaced';
+    /** Closed by the person, by `dismiss(id)`, by `durationMs`, or by a banner with the same `id`. */
+    reason: Extract<CloseReason, 'user' | 'api' | 'timeout' | 'replaced'>;
 }"###;
 
         /// Product-drawn desktop banner, top-right. Not an OS notification and
@@ -459,7 +459,7 @@ rong::js_api! {
      */
     show(options: BannerOptions): Promise<BannerResult>;
     /**
-     * Close the banner under `id`; it resolves `dismissed`. Unknown ids are fine.
+     * Close the banner under `id`; its `show` resolves `canceled` with reason `api`. Unknown ids are fine.
      * @throws {E_INVALID_ARG} An empty `id`.
      * @supports host.banner
      * @throws {E_NOT_SUPPORTED} Off the desktop.
@@ -1368,10 +1368,10 @@ rong::js_api! {
      */
     closeButton?: boolean;
     /**
-     * Whether a tap outside closes it.
-     * @default 'tapOutside' for floats, 'manual' for windows
+     * What closes it besides its own controls: `tapOutside`, or `none`.
+     * @default 'tapOutside' for floats, 'none' for windows
      */
-    dismiss?: 'tapOutside' | 'manual';
+    dismiss?: 'tapOutside' | 'none';
     /**
      * Block interaction with content below.
      * @default false
@@ -1414,9 +1414,9 @@ rong::js_api! {
 }"###;
 
         /// A pushed or surface page's outcome. `canceled` means it left without a
-        /// result: `user` (Back, a dismiss, a close), `opener` (the opener went
-        /// away, or a newer result promise replaced this one), `reclaimed` (a
-        /// hidden surface page unloaded under memory pressure), `app_closed`.
+        /// result: `user` (Back, a dismiss), `api` (closed by code, or `close()` before it
+        /// opened), `opener` (the opener went away, or a newer result promise replaced this
+        /// one), `reclaimed` (a hidden surface page unloaded under memory pressure), `app_closed`.
         type PageResult = r###"
     | {
         /** The page gave a result. */
@@ -1427,8 +1427,8 @@ rong::js_api! {
     | {
         /** It left without a result. */
         status: 'canceled';
-        /** Who ended it: the person, the opener, memory pressure, or the app closing. */
-        reason: 'user' | 'opener' | 'reclaimed' | 'app_closed';
+        /** Who ended it: the person, code, the opener, memory pressure, or the app closing. */
+        reason: Extract<CloseReason, 'user' | 'api' | 'opener' | 'reclaimed' | 'app_closed'>;
     }"###;
 
         /// A page's params, keyed by name.
@@ -1439,7 +1439,7 @@ rong::js_api! {
         type PageQueryValue = r###"JsonValue | undefined"###;
 
         /// What a preview does when an item ends: wait, go to the next, or loop.
-        type PreviewMediaAdvance = r###"'manual' | 'next' | 'loop'"###;
+        type PreviewMediaAdvance = r###"'wait' | 'next' | 'loop'"###;
 
         /// One change-stream event / the `current` snapshot.
         type PreviewMediaChange = r###"{
@@ -1449,12 +1449,13 @@ rong::js_api! {
     source: PreviewMediaShownSource;
 }"###;
 
-        /// Why a media preview closed.
-        type PreviewMediaCloseReason = r###"'manual' | 'completed' | 'interrupted' | 'error'"###;
+        /// Why a media preview closed: the person, the last item ending, the system taking the
+        /// screen, or playback failing.
+        type PreviewMediaCloseReason = r###"Extract<CloseReason, 'user' | 'completed' | 'interrupted' | 'failed'>"###;
 
         /// A media session. `presented` tells a rendered first frame from a
         /// session that ended before one. `completed` reports closure;
-        /// native playback errors may report reason `error`, while request failures reject.
+        /// native playback errors may report reason `failed`, while request failures reject.
         type PreviewMediaHandle = r###"{
     /** `true` once the first item is on screen; `false` when the session ended first. */
     readonly presented: Promise<boolean>;
@@ -1502,11 +1503,11 @@ rong::js_api! {
     /**
      * Auto behavior for the preview session.
      *
-     * - `manual`: never auto-advance
+     * - `wait`: never auto-advance
      * - `next`: advance to the next item; if already on the last item, close the session
      * - `loop`: advance to the next item; if already on the last item, wrap to the first item
      *
-     * Default: `manual`
+     * Default: `wait`
      */
     advance?: PreviewMediaAdvance;
     /**
@@ -1539,11 +1540,11 @@ rong::js_api! {
     /**
      * Auto behavior for the preview session.
      *
-     * - `manual`: never auto-advance
+     * - `wait`: never auto-advance
      * - `next`: advance to the next item; if already on the last item, close the session
      * - `loop`: advance to the next item; if already on the last item, wrap to the first item
      *
-     * Default: `manual`
+     * Default: `wait`
      */
     advance?: PreviewMediaAdvance;
     /**
@@ -1586,7 +1587,7 @@ rong::js_api! {
     objectFit?: MediaObjectFit;
     /**
      * Display duration in milliseconds.
-     * Effective when preview `advance` is not `manual`.
+     * Effective when preview `advance` is not `wait`.
      */
     durationMs?: number;
 }"###;
@@ -1706,12 +1707,11 @@ true
         /// What the share sheet reported.
         type ShareResult = r###"{
     /**
-     * What the share sheet reported. Not part of the `canceled` family: some
-     * platforms only observe that the system UI opened and closed, so the
-     * unknown case is stated rather than hidden in a missing boolean that
-     * every call site would read as "not shared".
+     * `completed` when shared, `user` when the person closed the sheet without sharing, and
+     * `unknown` where the platform only sees the sheet open and close. Not part of the
+     * `canceled` family, so "cannot tell" is never read as "not shared".
      */
-    outcome: 'completed' | 'dismissed' | 'unknown';
+    outcome: Extract<CloseReason, 'completed' | 'user' | 'unknown'>;
 }"###;
 
         /// The title and text every share may carry.
@@ -2218,16 +2218,36 @@ true
     }): Promise<void>;
 }"###;
 
-        /// Why a surface closed.
-        type SurfaceCloseReason = r###"'user' | 'programmatic' | 'owner_closed' | 'app_closed' | 'failed'
-/** A sheet another lxapp took the place of: a new sheet, or one opened full screen. */
+        /// Why something closed: one vocabulary, and each close takes the words that apply.
+        type CloseReason = r###"
+/** The person closed it. */
+ | 'user'
+/** Code closed it, by `close()`. */
+ | 'api'
+/** The lxapp or page that opened it went away. */
+ | 'opener'
+/** Its lxapp closed. */
+ | 'app_closed'
+/** Another took its place: a new sheet or banner, or one opened full screen. */
  | 'replaced'
 /**
  * The host unloaded a hidden surface's page under memory pressure.
  * Treat as a normal close: the page instance is gone; further send /
  * show / hide calls will fail. The opener may immediately reopen if needed.
  */
- | 'reclaimed' | 'unknown'"###;
+ | 'reclaimed'
+/** Its time ran out. */
+ | 'timeout'
+/** It ran to its end. */
+ | 'completed'
+/** The system took the screen. */
+ | 'interrupted'
+/** It failed, or never opened. */
+ | 'failed'
+ | 'unknown'"###;
+
+        /// Why a surface closed.
+        type SurfaceCloseReason = r###"Extract<CloseReason, 'user' | 'api' | 'opener' | 'app_closed' | 'replaced' | 'reclaimed' | 'failed' | 'unknown'>"###;
 
         /// `page.env`: the size class Logic acts on. Pixels and insets stay in
         /// the View's `env`.

@@ -9,7 +9,10 @@ use lingxia_service::navigation::{
     self, NavigationError, NavigationRequest, NavigationSource, NavigationTarget,
 };
 use lxapp::LxApp;
-use rong::{FromJSObject, HostError, JSContext, JSFunc, JSObject, JSResult, JSValue};
+use rong::{FromJSObject, HostError, JSContext, JSContextService, JSFunc, JSObject, JSResult, JSValue};
+use std::cell::RefCell;
+use std::collections::HashSet;
+use std::rc::Rc;
 use std::sync::Arc;
 
 const MAX_ID_CHARS: usize = 64;
@@ -17,6 +20,22 @@ const MAX_ACTIONS: usize = 2;
 /// A notification banner has a button, so it would otherwise wait for one.
 const NOTIFICATION_TIMEOUT_MS: u64 = 8_000;
 const NOTIFICATION_OPEN: &str = "open";
+
+/// The platform reports one `Dismissed` whoever closed the banner; ids this context passed to
+/// `dismiss` are told apart as closed by code.
+#[derive(Clone, Default)]
+struct DismissedByCode(Rc<RefCell<HashSet<String>>>);
+
+impl JSContextService for DismissedByCode {}
+
+fn dismissed_by_code(ctx: &JSContext) -> DismissedByCode {
+    if let Some(ids) = ctx.get_service::<DismissedByCode>() {
+        return ids.clone();
+    }
+    let ids = DismissedByCode::default();
+    ctx.set_service(ids.clone());
+    ids
+}
 
 #[derive(Debug, Clone, Default, FromJSObject)]
 #[ts_skip]
@@ -218,6 +237,7 @@ async fn dismiss(ctx: JSContext, id: JSValue) -> JSResult<()> {
         })?;
     crate::capability::require(&ctx, "host.banner")?;
     let runtime = invocation.lxapp().platform.clone();
+    dismissed_by_code(&ctx).0.borrow_mut().insert(id.clone());
     let id = AttentionScope::of(&invocation).platform_id(&id);
     let turn = call_order::take();
     turn.run(async { runtime.require_desktop("banner")?.dismiss_banner(&id) })
@@ -450,6 +470,7 @@ fn validate_id(id: &str) -> JSResult<String> {
 fn encode_outcome(ctx: &JSContext, id: &str, outcome: DesktopBannerOutcome) -> JSResult<JSObject> {
     let result = JSObject::new(ctx);
     result.set("id", id)?;
+    let by_code = dismissed_by_code(ctx).0.borrow_mut().remove(id);
     match outcome {
         DesktopBannerOutcome::Action { action, .. } => {
             result.set("status", "ok")?;
@@ -457,7 +478,12 @@ fn encode_outcome(ctx: &JSContext, id: &str, outcome: DesktopBannerOutcome) -> J
         }
         other => {
             result.set("status", "canceled")?;
-            result.set("reason", other.reason().unwrap_or("dismissed"))?;
+            let reason = match other.reason() {
+                Some("dismissed") | None if by_code => "api",
+                Some("dismissed") | None => "user",
+                Some(reason) => reason,
+            };
+            result.set("reason", reason)?;
         }
     }
     Ok(result)

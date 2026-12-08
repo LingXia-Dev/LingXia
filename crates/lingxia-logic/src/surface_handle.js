@@ -121,7 +121,7 @@
     const backing = state.backing;
     if (backing) {
       return Promise.resolve(backing.close()).then(() => {
-        if (backing.alive === false) end(state, "programmatic");
+        if (backing.alive === false) end(state, "api");
       });
     }
     state.canceled = true;
@@ -142,7 +142,7 @@
         },
         (error) => {
           if (state.everOpened || state.opened !== request) return;
-          end(state, isAbort(error) ? "programmatic" : "failed");
+          end(state, isAbort(error) ? "api" : "failed");
           if (!isAbort(error)) report("the surface did not open", error);
         },
       ),

@@ -210,7 +210,7 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
             Some(end) => end.map_err(js_error).and_then(|raw| {
                 let index = clamp_item_index(raw.last_index, completed_metas.len());
                 let result = JSObject::new(&completed_ctx);
-                result.set("reason", raw.reason)?;
+                result.set("reason", preview_close_reason(&raw.reason))?;
                 result.set("index", index)?;
                 result.set(
                     "source",
@@ -574,12 +574,21 @@ fn parse_media_source(
     Ok((item, meta))
 }
 
+/// The platforms say `manual` for the person closing it and `error` for a playback failure.
+fn preview_close_reason(raw: &str) -> &str {
+    match raw {
+        "manual" => "user",
+        "error" => "failed",
+        other => other,
+    }
+}
+
 fn parse_advance(value: Option<String>) -> JSResult<PreviewMediaAdvance> {
     let Some(raw) = value else {
         return Ok(PreviewMediaAdvance::Manual);
     };
     match raw.trim().to_ascii_lowercase().as_str() {
-        "" | "manual" => Ok(PreviewMediaAdvance::Manual),
+        "" | "wait" => Ok(PreviewMediaAdvance::Manual),
         "next" => Ok(PreviewMediaAdvance::Next),
         "loop" => Ok(PreviewMediaAdvance::Loop),
         _ => Err(js_invalid_parameter_error(format!(

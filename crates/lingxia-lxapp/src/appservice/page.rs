@@ -1883,6 +1883,7 @@ impl PageSvc {
     pub(crate) fn settle_result(&self, ctx: &JSContext) {
         use crate::page::runtime::CloseReason;
         let reason = match self.page.take_leave_reason() {
+            Some(CloseReason::Programmatic) => "api",
             Some(CloseReason::OwnerClosed) => "opener",
             Some(CloseReason::Reclaimed) => "reclaimed",
             Some(CloseReason::AppClosed) => "app_closed",

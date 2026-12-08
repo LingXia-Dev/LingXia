@@ -1442,7 +1442,7 @@ fn owned_browser_tab_handle(
                     .close_tab(&tab_id)
                     .await
                     .map_err(|err| surface_error(SurfaceErrorCode::Failed, err))?;
-                finish_owned_browser_tab_close(&target, &handlers, "programmatic")?;
+                finish_owned_browser_tab_close(&target, &handlers, "api")?;
                 if let Some(off) = native_unsub.borrow_mut().take() {
                     off.unsubscribe();
                 }
@@ -1511,10 +1511,10 @@ fn owned_browser_tab_handle(
         finish_owned_browser_tab_close(
             &watched_handle,
             &watched_handlers,
-            payload
-                .get::<_, String>("reason")
-                .as_deref()
-                .unwrap_or("user"),
+            &normalize_close_reason(
+                &watched_id,
+                Some(payload.get::<_, String>("reason").as_deref().unwrap_or("user")),
+            ),
         )?;
         if let Some(off) = watched_unsub.borrow_mut().take() {
             off.unsubscribe();
@@ -2230,10 +2230,11 @@ fn lxapp_handle_live_region(
 }
 
 fn emit_lxapp_handle_close(handle: &JSObject, reason: &str) -> JSResult<()> {
+    let id = handle.borrow::<JSSurface>()?.id.borrow().clone();
     emit_close(
         handle,
         &JSSurfaceClosed {
-            reason: reason.to_string(),
+            reason: normalize_close_reason(&id, Some(reason)),
         },
     )
 }
@@ -2395,7 +2396,7 @@ fn managed_surface_handle(
                     emit_close(
                         &handle,
                         &JSSurfaceClosed {
-                            reason: normalize_close_reason(&id, Some("programmatic")),
+                            reason: normalize_close_reason(&id, Some("api")),
                         },
                     )?;
                 }
@@ -3424,12 +3425,12 @@ pub(crate) fn parse_surface_interaction(
     let dismiss = match read_optional_string(&interaction, "dismiss")?
         .as_deref()
         .unwrap_or(if kind == SurfaceKind::Window {
-            "manual"
+            "none"
         } else {
             "tapOutside"
         }) {
         "tapOutside" => lxapp::lingxia_surface::FloatDismiss::TapOutside,
-        "manual" => lxapp::lingxia_surface::FloatDismiss::Manual,
+        "none" => lxapp::lingxia_surface::FloatDismiss::Manual,
         "tap_outside" => {
             return Err(surface_error(
                 SurfaceErrorCode::InvalidArg,
@@ -3791,11 +3792,13 @@ fn get_property(obj: &JSObject, field: &str) -> Option<JSValue> {
         .filter(|value| !value.is_undefined() && !value.is_null())
 }
 
+/// A close reason in the words lxapp code reads: the host and shell say `programmatic` for a
+/// close by code and `owner_closed` for one by the opener.
 fn normalize_close_reason(surface_id: &str, reason: Option<&str>) -> String {
     match reason.map(str::trim).filter(|value| !value.is_empty()) {
         Some("user") => "user".to_string(),
-        Some("programmatic") => "programmatic".to_string(),
-        Some("owner_closed") => "owner_closed".to_string(),
+        Some("api") | Some("programmatic") => "api".to_string(),
+        Some("opener") | Some("owner_closed") => "opener".to_string(),
         Some("app_closed") => "app_closed".to_string(),
         Some("reclaimed") => "reclaimed".to_string(),
         Some("replaced") => "replaced".to_string(),

@@ -144,6 +144,7 @@
     "ShareTextOptions",
     "Storage",
     "StorageInfo",
+    "CloseReason",
     "SurfaceCloseReason",
     "SurfaceClosedEvent",
     "SurfaceEdge",

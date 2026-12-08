@@ -313,7 +313,7 @@ impl From<ShareOutcome> for JSShareResult {
         Self {
             outcome: match value {
                 ShareOutcome::Completed => "completed",
-                ShareOutcome::Dismissed => "dismissed",
+                ShareOutcome::Dismissed => "user",
                 ShareOutcome::Unknown => "unknown",
             }
             .to_string(),
