@@ -172,6 +172,7 @@ export function Ordered() {
 | `isDisabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the add button; a row's own control takes the row's: to focus it from code, as a Popover's `initialFocus`. |
 | `rowKeys` (required) | `readonly string[]` |  | One stable key per row, in order: an id, never the row's place. The app owns the rows. |
 | `renderRow` (required) | `(index: number) => Child` |  | A row's controls, by its place from 0. Give each control its own label, hidden: "Phone 2". With `columns`, an array of one control per column. |
 | `columns` | `readonly ListInputColumn[]` |  | Fields side by side in every row, lined up down the rows under one heading each: line items, a name and a role. |

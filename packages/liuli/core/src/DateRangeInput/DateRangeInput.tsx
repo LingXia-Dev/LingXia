@@ -1,4 +1,4 @@
-import { cx, useElement, useId, useLocal, useRef, useView, type DisabledDays, type Local } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, useRef, useView, type DisabledDays, type Local, type ElementHandle } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Calendar, type CalendarDate, type CalendarRange, type CalendarWeekday } from '../Calendar/Calendar';
 import { shiftMonth, toDate } from '../Calendar/dates';
@@ -34,6 +34,8 @@ export interface DateRangePreset {
 }
 
 export type DateRangeInputProps = FieldOwnProps & DateRangeInputBinding & {
+  /** A `useElement()` handle on the button that opens the calendar: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** Turns a day into the text the field shows. By default the short month and day in the page's language, "Nov 18", with the year when it is not this one. */
   format?: (date: CalendarDate) => string;
   /** The day marked as today. By default the page's day, in its time zone. */
@@ -176,7 +178,8 @@ export function DateRangeInput(props: DateRangeInputProps) {
     </>
   );
   const dock = useClearDock(16);
-  const field = useElement();
+  const own = useElement();
+  const field = props.ref ?? own;
   const trigger = (control: FieldControl, clearable: boolean) => (
     <button
       popoverTarget={isSheet ? undefined : panelId}

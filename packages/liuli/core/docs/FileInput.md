@@ -83,6 +83,7 @@ export function Empty() {
 | `isDisabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the button that picks a file: to focus it from code, as a Popover's `initialFocus`. |
 | `files` (required) | `readonly FileInputFile[]` |  | The chosen files, in order. The app owns the list. |
 | `onPick` (required) | `() => void` |  | Opens the app\'s own picker, in Logic. Liuli cannot read files. |
 | `pickLabel` | `string` |  | The words on the button: "Choose files", "Add a photo". Defaults to "Choose files" in the page's language. |

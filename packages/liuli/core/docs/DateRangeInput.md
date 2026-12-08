@@ -127,6 +127,7 @@ export function Empty() {
 | `bind` | `Local<CalendarRange>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
 | `value` | `CalendarRange` |  | The chosen span; both ends `null` shows the placeholder. |
 | `onChange` | `((range: CalendarRange) => void)` |  | Runs with each press in the calendar: the first day alone, then the finished span. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the button that opens the calendar: to focus it from code, as a Popover's `initialFocus`. |
 | `format` | `((date: string) => string)` |  | Turns a day into the text the field shows. By default the short month and day in the page's language, "Nov 18", with the year when it is not this one. |
 | `today` | `string` |  | The day marked as today. By default the page's day, in its time zone. |
 | `placeholder` | `string` |  | Shown while no day is chosen. |

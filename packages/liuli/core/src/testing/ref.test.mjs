@@ -17,6 +17,8 @@ const controls = {
   SegmentedControl: ['<SegmentedControl label="View" items={[{ value: "a", label: "A" }]} value="a" onChange={() => {}} ref={field} />', 'radiogroup'],
   ToggleButton: ['<ToggleButton label="Bold" value={false} onChange={() => {}} ref={field} />', 'button'],
   CopyButton: ['<CopyButton text="x" ref={field} />', 'button'],
+  DateRangeInput: ['<DateRangeInput label="Stay" value={{ start: null, end: null }} onChange={() => {}} ref={field} />', 'button'],
+  FileInput: ['<FileInput label="Files" files={[]} onPick={() => {}} onRemove={() => {}} ref={field} />', 'button'],
   Composer: ['<Composer label="Message" value="" onChange={() => {}} onSend={() => {}} ref={field} />', 'textarea'],
 };
 

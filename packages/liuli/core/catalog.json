@@ -7795,6 +7795,12 @@
           "description": "Runs with each press in the calendar: the first day alone, then the finished span."
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the button that opens the calendar: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "format",
           "type": "((date: string) => string)",
           "required": false,
@@ -9693,6 +9699,12 @@
             "lg"
           ],
           "default": "'md'"
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the button that picks a file: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "files",
@@ -13116,6 +13128,12 @@
             "lg"
           ],
           "default": "'md'"
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the add button; a row's own control takes the row's: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "rowKeys",
