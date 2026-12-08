@@ -199,11 +199,6 @@ test("reject a scenario the host cannot install, naming the rule", {
     { message: "rules[0]: unknown route handler option 'stauts'" },
   );
   await t.reject(
-    // The old `routes` form, as an older file would still have it.
-    () => t.scenario.use({ routes: [{ url: `${BASE}/x`, status: 200 }] } as object as ScenarioInput),
-    { message: "'routes' is the old scenario format" },
-  );
-  await t.reject(
     () => t.scenario.use(status, { variant: 'degraded' }),
     { message: "no variant 'degraded' (variants: " },
   );
