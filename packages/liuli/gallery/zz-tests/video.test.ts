@@ -16,7 +16,8 @@ test('video player: plays, seeks by a drag, and full screen opens and closes', {
   const box = await id('scrub').boundingBox();
   if (!box) throw Error('no scrubber');
   const y = box.y + box.height / 2;
-  const finger = await view.touch([box.x + box.width * 0.2, y]);
+  // Pressed, so a desktop drags with the mouse rather than a trackpad scroll.
+  const finger = await view.touch([box.x + box.width * 0.2, y], { press: true });
   await finger.moveTo([box.x + box.width * 0.6, y], { durationMs: 300 });
   await t.attach('2-dragged.png', await view.screenshot());
   await finger.up();

@@ -1,8 +1,34 @@
 {
   "compilerOptions": {
-    "target": "ES2020", "module": "ESNext", "moduleResolution": "bundler", "jsx": "preserve",
-    "lib": ["ES2020"], "strict": true, "noEmit": true, "skipLibCheck": true, "resolveJsonModule": true, "types": [],
-    "paths": { "@lingxia/test": ["../../../lingxia-test/dist/index.d.ts"], "@lingxia/test/runner": ["../../../lingxia-test/dist/runner.d.ts"] }
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "lib": [
+      "ES2020"
+    ],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "types": [],
+    "paths": {
+      "@lingxia/test": [
+        "../../../lingxia-test/dist/index.d.ts"
+      ],
+      "@lingxia/test/runner": [
+        "../../../lingxia-test/dist/runner.d.ts"
+      ],
+      "@lingxia/view": [
+        "../../../lingxia-view/src/index.d.ts"
+      ],
+      "@lingxia/view/jsx-runtime": [
+        "../../../lingxia-view/src/jsx-runtime.d.ts"
+      ]
+    },
+    "jsxImportSource": "@lingxia/view"
   },
-  "include": ["**/*.ts"]
+  "include": [
+    "**/*.ts"
+  ]
 }

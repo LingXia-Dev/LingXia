@@ -1,5 +1,5 @@
 import { expect, test } from '@lingxia/test';
-import { reveal, tap, touchMinimum, type Box } from './finger.js';
+import { drag, isDesktop, reveal, tap, touchMinimum, type Box } from './finger.js';
 
 // Liuli's gallery on a device: every page opens, and each control answers taps and keys as its
 // accessibility pattern says. States are asserted as a screen reader hears them: checked, selected, expanded.
@@ -404,7 +404,7 @@ test('toast: Undo restores the note; tones queue and close by themselves; one wi
   await pause(6_000);
   await expect(toast).toBeVisible();
   const box = await toast.boundingBox();
-  await view.swipe({ from: [box.x + box.width / 2, box.y + box.height / 2], to: [box.x + box.width + 120, box.y + box.height / 2], durationMs: 120 });
+  await drag(view, [box.x + box.width / 2, box.y + box.height / 2], [box.x + box.width + 120, box.y + box.height / 2], 120);
   await expect(toast).toHaveCount(0);
 });
 
@@ -420,7 +420,7 @@ test('dialog at the bottom: opens as a named dialog; a row closes it; a drag dow
   await view.testId('move-open').click();
   await expect(sheet).toBeVisible();
   const box = await sheet.boundingBox();
-  await view.swipe({ from: [box.x + box.width / 2, box.y + 12], to: [box.x + box.width / 2, box.y + box.height + 200], durationMs: 200 });
+  await drag(view, [box.x + box.width / 2, box.y + 12], [box.x + box.width / 2, box.y + box.height + 200]);
   await expect(sheet).toHaveCount(0);
   await view.testId('comments-open').click();
   const comments = view.getByRole('dialog', { name: 'Comments' });
@@ -457,10 +457,13 @@ test('date input: a tap opens the picker; a filled day reaches the page; a retur
   const view = t.app.view;
   const due = view.testId('due');
   await due.click();
-  await expect(view.testId('lx-picker-cancel')).toBeVisible();
+  const picker = view.testId('lx-picker');
+  await expect(picker).toBeVisible();
   await t.attach('date-picker.png', await view.screenshot());
-  await view.testId('lx-picker-cancel').click();
-  await expect(view.testId('lx-picker-cancel')).toHaveCount(0);
+  // A phone's picker is a sheet with Cancel; a desktop's is a popover that Escape closes.
+  if (await isDesktop(t)) await picker.press('Escape');
+  else await view.testId('lx-picker-cancel').click();
+  await expect(picker).toHaveCount(0);
   await due.fill('2026-12-01');
   await expect(view.testId('due-value')).toHaveText('Due 2026-12-01');
   // A committed date clamps to min, so reach the error as a person does: a valid return, then a later leave.

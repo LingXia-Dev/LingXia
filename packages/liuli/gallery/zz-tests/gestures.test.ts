@@ -1,5 +1,5 @@
 import { expect, test } from '@lingxia/test';
-import { pause, reveal, type Box } from './finger.js';
+import { drag, pause, reveal, type Box } from './finger.js';
 
 // useGesture and usePanZoom on the Gestures page and in Lightbox. Assertions read semantics and
 // data-state, not pixels; the feel of the thresholds and the hold's tick are checked by hand.
@@ -17,12 +17,10 @@ test('a swipe steps the deck and a slow short drag does not; keys and adjust ste
   const deck = view.testId('deck');
   const box = await reveal(view, deck);
   const [x, y] = center(box);
-  if (!desktop(await os(t))) {
-    await view.swipe({ from: [x + box.width / 3, y], to: [x - box.width / 3, y], durationMs: 150 });
-    await expect(deck).toHaveAttribute('data-state', 'card=2');
-    await view.swipe({ from: [x, y], to: [x - 16, y], durationMs: 600 });
-    await expect(deck).toHaveAttribute('data-state', 'card=2');
-  }
+  await drag(view, [x + box.width / 3, y], [x - box.width / 3, y], 150);
+  await expect(deck).toHaveAttribute('data-state', 'card=2');
+  await drag(view, [x, y], [x - 16, y], 600);
+  await expect(deck).toHaveAttribute('data-state', 'card=2');
   await deck.performAction('increment');
   await expect(deck).toHaveAttribute('aria-valuetext', /, 3 of 8$/);
   await deck.performAction('decrement');
