@@ -8,9 +8,9 @@ const handlers = {
   onTap: "e => add(`tap ${e.x},${e.y}`)",
   onDoubleTap: "e => add(`double ${e.x},${e.y}`)",
   onHold: "e => add(`hold ${e.x},${e.y}`)",
-  onHoldMove: "e => add(`holdmove ${e.dx},${e.dy}`)",
-  onHoldEnd: "e => add(`holdend ${e.dx},${e.dy} ${e.canceled}`)",
-  onPan: "e => add(`pan ${e.phase} ${e.dx},${e.dy} ${e.totalX},${e.totalY}${e.velocityX === undefined ? '' : ` v${e.velocityX},${e.velocityY}`}`)",
+  onHoldMove: "e => add(`holdmove ${e.totalX},${e.totalY}`)",
+  onHoldEnd: "e => add(`holdend ${e.totalX},${e.totalY} ${e.canceled}`)",
+  onPan: "e => add(`pan ${e.phase} ${e.panX},${e.panY} ${e.totalX},${e.totalY}${e.velocityX === undefined ? '' : ` v${e.velocityX},${e.velocityY}`}`)",
   onSwipe: "e => add(`swipe ${e.direction} ${e.inline} ${e.velocity} from ${e.fromX},${e.fromY}`)",
   onAdjust: 'e => add(`adjust ${e.direction}`)',
 };

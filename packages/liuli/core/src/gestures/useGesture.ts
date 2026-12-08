@@ -10,8 +10,8 @@ export interface GesturePoint {
 
 export interface PanEvent extends GesturePoint {
   readonly phase: 'start' | 'move' | 'end' | 'cancel';
-  /** Since the previous event, as `panX`/`panY` on `PinchEvent`: add it to an offset. */
-  readonly dx: number; readonly dy: number;
+  /** Since the previous event, as on `PinchEvent`: add it to an offset. */
+  readonly panX: number; readonly panY: number;
   /** Since the pointer went down. */
   readonly totalX: number; readonly totalY: number;
   /** On `end`, points per second. */
@@ -30,8 +30,8 @@ export interface SwipeEvent extends GesturePoint {
 }
 
 export interface HoldEndEvent extends GesturePoint {
-  /** How far the pointer is from where the hold began. */
-  readonly dx: number; readonly dy: number;
+  /** How far the pointer is from where the hold began, as on `PanEvent`. */
+  readonly totalX: number; readonly totalY: number;
   /** The system or the page took the gesture: discard, do not send. */
   readonly canceled: boolean;
 }
@@ -111,9 +111,9 @@ export function useGesture(options: GestureOptions): Gesture {
   if (!enabled) return { props: {}, holding: holding.value };
 
   const holdEvent = (event: PointerInputEvent, canceled: boolean): HoldEndEvent =>
-    ({ ...pointOf(event), dx: event.x - track.current.fromX, dy: event.y - track.current.fromY, canceled });
+    ({ ...pointOf(event), totalX: event.x - track.current.fromX, totalY: event.y - track.current.fromY, canceled });
   const pan = (event: PointerInputEvent, phase: PanEvent['phase'], dx: number, dy: number) => latest.current.onPan?.({
-    ...pointOf(event), phase, dx, dy, totalX: event.x - track.current.fromX, totalY: event.y - track.current.fromY,
+    ...pointOf(event), phase, panX: dx, panY: dy, totalX: event.x - track.current.fromX, totalY: event.y - track.current.fromY,
     ...(phase === 'end' ? { velocityX: event.velocityX ?? 0, velocityY: event.velocityY ?? 0 } : {}),
   });
   const swipe = (event: PointerInputEvent) => {

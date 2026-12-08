@@ -121,7 +121,7 @@ export function usePanZoom(options: PanZoomOptions = {}): PanZoom {
     if (event.phase === 'start') return commit({ settling: false });
     if (event.phase === 'move') {
       const bound = limit(model.current.scale);
-      return commit({ x: follow(model.current.x, event.dx, bound.x), y: follow(model.current.y, event.dy, bound.y) });
+      return commit({ x: follow(model.current.x, event.panX, bound.x), y: follow(model.current.y, event.panY, bound.y) });
     }
     const center = { x: size.current.width / 2, y: size.current.height / 2 };
     settle(center, event.phase === 'end' ? [event.velocityX ?? 0, event.velocityY ?? 0] : undefined);

@@ -49,8 +49,8 @@ function HoldToRecord() {
   };
   const g = useGesture({
     onHold: start,
-    onHoldMove: e => discard.set(e.dy < -CANCEL_DISTANCE),
-    onHoldEnd: e => stop(!e.canceled && e.dy >= -CANCEL_DISTANCE),
+    onHoldMove: e => discard.set(e.totalY < -CANCEL_DISTANCE),
+    onHoldEnd: e => stop(!e.canceled && e.totalY >= -CANCEL_DISTANCE),
   });
   const label = outcome.value === 'Sent' ? t('content.gestures.sent') : outcome.value === 'Discarded' ? t('content.gestures.discarded')
     : recording.value ? (discard.value ? t('content.gestures.releaseToDiscard') : t('content.gestures.recording')) : t('content.gestures.holdToRecord');
