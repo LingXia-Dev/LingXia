@@ -46,8 +46,7 @@ rong::js_api! {
 /// App-level semantics, one level above any page/WebView capture: the image
 /// is what the user sees of the whole app — host-drawn navigation chrome,
 /// native overlays, and every composited WebView, not just this lxapp's web
-/// content. Because that view can include other lxapps' UI, the API is
-/// restricted to the Control app.
+/// content, other lxapps' UI included.
 ///
 /// @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
 /// @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.

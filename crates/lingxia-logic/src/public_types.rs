@@ -532,7 +532,7 @@ rong::js_api! {
         /// The product-wide cache a settings screen reports and clears.
         ///
         /// App-scoped, not lxapp-scoped: the figure covers every lxapp the host
-        /// has run. Control app only; a guest's call fails `E_PERMISSION_DENIED`.
+        /// has run.
         type CacheApi = r###"{
     /**
      * Bytes `clear()` would free, estimated; open lxapps' caches and the WebView cache are not counted.
@@ -540,7 +540,7 @@ rong::js_api! {
      */
     size(): Promise<number>;
     /**
-     * Clear reclaimable host caches. Control app only. Live session usercache and
+     * Clear reclaimable host caches. Live session usercache and
      * temp are preserved, including the caller's. Does not restart any lxapp.
      * Userdata, KV, Downloads, cookies, valid installs and host components survive.
      * Per-category failures are reported in `failures`.
@@ -2580,7 +2580,7 @@ true
         type TrayApi = "globalThis.TrayApi";
         /// The tray item's dropdown menu.
         type TrayMenuApi = "globalThis.TrayMenuApi";
-        /// Check for a newer host app and take over the update flow. Control app only.
+        /// Check for a newer host app and take over the update flow.
         type HostUpdateApi = "globalThis.HostUpdateApi";
         type UiApi = "globalThis.UiApi";
 

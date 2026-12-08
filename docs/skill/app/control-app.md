@@ -38,7 +38,7 @@ list, collapse, restore, move). `lx.control.update` is the product's update; you
 bundle's is `lx.app.update.onReady`.
 
 `lx.control.preferences` (language, appearance, contrast) also admits control
-surfaces.
+surfaces. `lingxia api <member>` shows who may call it (`Callers`).
 
 Open to every lxapp: everything outside `lx.control`, including the resolved
 settings (`lx.app.language`, `lx.app.appearance`), `lx.host.info`, and

@@ -204,7 +204,7 @@ fn parse_sidebar_action(item: &JSObject) -> JSResult<ParsedSidebarAction> {
 
 /// Replace every desktop sidebar action at once; `[]` clears them. A refused
 /// list leaves the previous one showing. The shell runs each action's callback
-/// and infers nothing else. Control app only; call it on every Logic launch,
+/// and infers nothing else. Call it on every Logic launch,
 /// since the list does not outlive the process.
 ///
 /// @example
@@ -241,7 +241,7 @@ fn replace_now(ctx: &JSContext, items: JSValue) -> JSResult<()> {
 
 /// Change one action's icon, label, value or disabled state at once; its
 /// callback and placement stay. A present `value` of `undefined`, `null` or `''`
-/// clears it. Control app only.
+/// clears it.
 ///
 /// @throws {E_INVALID_ARG} An empty patch or an unknown field.
 /// @throws {E_NOT_FOUND} No action with this `id`.
@@ -275,7 +275,7 @@ fn update_now(ctx: &JSContext, id: JSValue, patch: JSValue) -> JSResult<()> {
     commit_generation(ctx, |next| next.update(&id, patch), handlers)
 }
 
-/// Remove one action and its callback. Control app only.
+/// Remove one action and its callback.
 ///
 /// @throws {E_NOT_FOUND} No action with this `id`.
 fn sidebar_actions_remove(ctx: JSContext, id: JSValue) -> JSResult<Promise> {
@@ -301,9 +301,9 @@ fn settled(ctx: &JSContext, result: JSResult<()>) -> JSResult<Promise> {
 
 const SET_APP_DISPLAY: &str = "lx.control.appDisplay.update";
 
-/// Change the name and icon the host shows for the calling app. Only the
-/// Control app may call this API. Resolves once stored; the host repaints only
-/// when a value changed, so calling it on every launch is cheap.
+/// Change the name and icon the host shows for the calling app. Resolves once
+/// stored; the host repaints only when a value changed, so calling it on every
+/// launch is cheap.
 ///
 /// @throws {E_INVALID_ARG} A patch that is not an object, or an unknown field.
 /// @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
@@ -478,7 +478,7 @@ rong::js_api! {
     }
 }
 
-/// The name and icon the host shows for the calling app. Control app only.
+/// The name and icon the host shows for the calling app.
 fn app_display_namespace(ctx: &JSContext) -> JSResult<JSObject> {
     crate::namespace::child(ctx, &crate::namespace::control(ctx)?, "appDisplay")
 }
@@ -504,7 +504,7 @@ struct AppDisplay {
     icon: bool,
 }
 
-/// What this app set with `update`: its name, and whether it set an icon. Control app only.
+/// What this app set with `update`: its name, and whether it set an icon.
 ///
 /// @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
 async fn get_app_display(ctx: JSContext) -> JSResult<AppDisplay> {
@@ -521,7 +521,7 @@ async fn get_app_display(ctx: JSContext) -> JSResult<AppDisplay> {
     Ok(AppDisplay { name, icon })
 }
 
-/// Bring the product window forward without navigating. Control app only.
+/// Bring the product window forward without navigating.
 fn activate(ctx: JSContext) -> JSResult<()> {
     authorization::require(&ctx, LogicRoute::ShellActivate)?;
     lingxia_service::navigation::activate();

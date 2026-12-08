@@ -47,6 +47,14 @@ function examples(jsdoc) {
   return jsdoc.filter(tag => tag.name === "example").map(tag => exampleCode(tag.text));
 }
 
+// Who may call a member follows from where it lives: `lx.control` is the Control app's, and
+// its `preferences` also admit control surfaces. The Rust route table is asserted against it.
+function audienceOf(path) {
+  if (/^lx\.control\.preferences(\.|$)/.test(path)) return "controlAppOrSurface";
+  if (/^lx\.control(\.|$)/.test(path)) return "controlApp";
+  return "any";
+}
+
 function kindOf(member) {
   const name = member.path.split(".").pop();
   if (member.kind === "namespace") return "namespace";
@@ -147,6 +155,7 @@ export function apiCatalogue() {
       path: member.path,
       kind: kindOf(member),
       entry: member.entry ?? "global",
+      audience: audienceOf(member.path),
       summary: member.summary,
       description: member.doc,
       // `(url: never): never` overloads exist only to reject a call; they are not a way to call it.

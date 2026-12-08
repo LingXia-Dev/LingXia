@@ -4,10 +4,7 @@ use crate::authorization::{self, LogicRoute};
 use crate::i18n::{js_error, js_refused_error};
 
 /// `lx.control.cache` — the product-wide cache a settings screen reports and
-/// clears.
-///
-/// Control app only, checked per call: the figure covers every lxapp the host
-/// has run, so another lxapp is refused with `E_PERMISSION_DENIED`.
+/// clears. The figure covers every lxapp the host has run.
 pub(super) fn init(ctx: &JSContext, app: &JSObject) -> JSResult<()> {
     let cache = JSObject::new(ctx);
     cache.set("size", JSFunc::new(ctx, cache_size)?.name("size")?)?;

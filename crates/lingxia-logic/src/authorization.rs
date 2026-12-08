@@ -682,6 +682,39 @@ mod tests {
         }
     }
 
+    /// `api.json` derives each member's audience from its path; every route it publishes
+    /// must enforce exactly that audience.
+    #[test]
+    fn published_audiences_match_the_routes() {
+        let api: serde_json::Value =
+            serde_json::from_str(include_str!("../../../packages/lingxia-logic/api.json")).unwrap();
+        let published: std::collections::HashMap<&str, &str> = api["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|member| {
+                (
+                    member["path"].as_str().unwrap(),
+                    member["audience"].as_str().unwrap(),
+                )
+            })
+            .collect();
+        for route in LogicRoute::ALL {
+            let Some(&audience) = published.get(route.name()) else {
+                continue;
+            };
+            let expected = match route.audience() {
+                RouteAudience::AppSessionOnly => "any",
+                RouteAudience::ControlAppOnly => "controlApp",
+                RouteAudience::ControlAppOrSurface => "controlAppOrSurface",
+                RouteAudience::ControlSurfaceOnly
+                | RouteAudience::ControlSurfaceApp(_)
+                | RouteAudience::ControlAppOrSurfaceApp(_) => "unpublished",
+            };
+            assert_eq!(audience, expected, "{}", route.name());
+        }
+    }
+
     /// The preferences home and the control surfaces both own; a guest never reaches them.
     fn is_shared_preference_route(route: LogicRoute) -> bool {
         route.name().starts_with("lx.control.preferences.")

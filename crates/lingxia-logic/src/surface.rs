@@ -280,7 +280,7 @@ fn workspace_open_declared(
     })
 }
 
-/// Open the host's declared terminal surface (`lx.control.terminal.open`). Control app only.
+/// Open the host's declared terminal surface (`lx.control.terminal.open`).
 pub(crate) fn open_terminal(ctx: JSContext, options: Optional<JSValue>) -> JSResult<Promise> {
     let (_invocation, options) =
         authorization::require_before_decode(&ctx, LogicRoute::TerminalOpen, || Ok(options))?;
@@ -876,7 +876,7 @@ pub(crate) fn get_surface(ctx: JSContext, key: String) -> JSResult<JSValue> {
     Ok(JSValue::undefined(&ctx))
 }
 
-/// Show another lxapp in a shell slot. Control app only.
+/// Show another lxapp in a shell slot.
 ///
 /// @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app, or the app is taken down; `reason` is `'appUnderMaintenance'` or `'appSuspended'`.
 /// @throws {E_INVALID_ARG} An empty app id, an unknown option, or an unknown `placement`.
@@ -923,7 +923,7 @@ pub(crate) fn opened_app_handle(ctx: &JSContext, app_id: String) -> JSResult<JSO
 }
 
 /// The handle of an lxapp live as a surface of its own, declared or not;
-/// `undefined` when it is not. Control app only. A live lxapp has one handle: `open({ app })`,
+/// `undefined` when it is not. A live lxapp has one handle: `open({ app })`,
 /// `get({ app })` and `get({ declared })` of the declaration that shows it return the same one.
 fn surface_app(ctx: JSContext, app_id: JSValue) -> JSResult<JSValue> {
     let (invocation, app_id) =
@@ -939,7 +939,7 @@ fn surface_app(ctx: JSContext, app_id: JSValue) -> JSResult<JSValue> {
 }
 
 /// The handle of a live declared surface, or of its keyed instance, the same
-/// object on every call; `undefined` when it is not live. Control app only. A declaration
+/// object on every call; `undefined` when it is not live. A declaration
 /// that shows an lxapp answers with that app's `AppSurface`.
 fn surface_declared(ctx: JSContext, id: JSValue, key: Option<JSValue>) -> JSResult<JSValue> {
     let (invocation, (id, key)) =
@@ -999,7 +999,7 @@ fn declared_lxapp(id: &str) -> Option<String> {
         .map(|item| item.content.app_id.clone())
 }
 
-/// Open a declared surface as a keyed instance or at another placement. Control app only.
+/// Open a declared surface as a keyed instance or at another placement.
 async fn open_declared_with_placement(
     ctx: JSContext,
     id: JSValue,

@@ -92,8 +92,7 @@ rong::js_api! {
 
 /// The newer published host app version, or `null` when there is none.
 ///
-/// This host-level capability is restricted to the Control app. A successful
-/// check does **not** take over the built-in auto-flow — that is
+/// A successful check does **not** take over the built-in auto-flow — that is
 /// `claim()` or the result's `apply()`. Abort `signal` to stop waiting. Permission denial or a failed
 /// check claims nothing. Incompatible updates are hidden as
 /// `null`. Store-channel hosts still surface a newer feed version;

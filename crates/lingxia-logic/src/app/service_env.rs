@@ -41,7 +41,7 @@ struct HostServiceEnvSwitchResult {
     exit_error: Option<String>,
 }
 
-/// The running and next-launch service environments. Control app only.
+/// The running and next-launch service environments.
 fn service_env(ctx: JSContext) -> JSResult<HostServiceEnvState> {
     authorization::require(&ctx, LogicRoute::AppServiceEnv)?;
     Ok(state_from_snapshot(
@@ -50,7 +50,7 @@ fn service_env(ctx: JSContext) -> JSResult<HostServiceEnvState> {
 }
 
 /// Save `env` for next launch and request exit; nothing to do when it is
-/// already running. A dev build cannot switch. Control app only. Save failures
+/// already running. A dev build cannot switch. Save failures
 /// throw before exit. If `exitRequested` is false and `exitError` is set, ask
 /// the user to close and reopen the app.
 fn set_service_env(ctx: JSContext, env: String) -> JSResult<HostServiceEnvSwitchResult> {
@@ -105,7 +105,7 @@ fn state_from_snapshot(snapshot: ServiceEnvSnapshot) -> HostServiceEnvState {
     }
 }
 
-/// The service environment (`dev` or `prod`) the host app talks to. Control app only.
+/// The service environment (`dev` or `prod`) the host app talks to.
 fn namespace(ctx: &JSContext) -> JSResult<JSObject> {
     crate::namespace::child(ctx, &crate::namespace::control(ctx)?, "serviceEnv")
 }

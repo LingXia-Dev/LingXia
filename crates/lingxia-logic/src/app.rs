@@ -64,9 +64,6 @@ fn host_info() -> JSResult<HostInfo> {
 
 /// Exit the host app immediately without a confirmation dialog.
 ///
-/// Control app only: quitting the product is not an lxapp's decision. Other
-/// lxapps get a permission error.
-///
 /// If the user should confirm first, call `lx.ui.confirm(...)` and invoke this
 /// only after confirmation.
 fn exit_app(ctx: JSContext) -> JSResult<()> {
