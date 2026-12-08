@@ -910,19 +910,67 @@ fn window_title(hwnd: windows::Win32::Foundation::HWND) -> String {
 impl NativeWindowRaise for Platform {
     async fn bring_app_window_to_front(
         &self,
-        _window_id: Option<&str>,
-        _focus: bool,
+        window_id: Option<&str>,
+        focus: bool,
     ) -> Result<WindowInfo, Error> {
-        Err(Error::not_supported(
-            "raising an app window on Windows".to_string(),
-        ))
+        let window = self.resolve_app_window(window_id).await?;
+        raise_window(&window.id, focus)?;
+        list_app_windows()?
+            .into_iter()
+            .find(|listed| listed.id == window.id)
+            .ok_or_else(|| Error::internal(format!("window {} closed", window.id)))
     }
 
     async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
-        Err(Error::not_supported(
-            "raising an app window on Windows".to_string(),
-        ))
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible};
+
+        let window = self.resolve_app_window(None).await?;
+        let hwnd = window_handle(&window.id)?;
+        let reason = unsafe {
+            if IsIconic(HWND(hwnd as *mut c_void)).as_bool() {
+                "minimized"
+            } else if !IsWindowVisible(HWND(hwnd as *mut c_void)).as_bool() {
+                "hidden"
+            } else {
+                return Ok(None);
+            }
+        };
+        raise_window(&window.id, false)?;
+        Ok(Some(reason))
     }
+}
+
+fn window_handle(id: &str) -> Result<usize, Error> {
+    id.parse::<usize>()
+        .map_err(|_| Error::invalid_arg(format!("not a window id: {id}")))
+}
+
+/// Restore and order the window above others; `focus` also activates it.
+/// Async window calls: the window's own thread may be waiting on this one.
+fn raise_window(id: &str, focus: bool) -> Result<(), Error> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        HWND_TOP, IsIconic, SW_RESTORE, SW_SHOWNOACTIVATE, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetForegroundWindow, SetWindowPos, ShowWindowAsync,
+    };
+
+    let hwnd = HWND(window_handle(id)? as *mut c_void);
+    unsafe {
+        if IsIconic(hwnd).as_bool() {
+            let _ = ShowWindowAsync(hwnd, if focus { SW_RESTORE } else { SW_SHOWNOACTIVATE });
+        }
+        let mut flags = SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS;
+        if !focus {
+            flags |= SWP_NOACTIVATE;
+        }
+        SetWindowPos(hwnd, Some(HWND_TOP), 0, 0, 0, 0, flags)
+            .map_err(|error| Error::internal(format!("SetWindowPos failed: {error}")))?;
+        if focus {
+            let _ = SetForegroundWindow(hwnd);
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
