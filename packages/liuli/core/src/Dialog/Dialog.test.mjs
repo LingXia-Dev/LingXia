@@ -431,7 +431,7 @@ test('AlertDialog hasCancel={false}: one button acknowledges it, still read as a
     assert.equal(screen.getByTestId('ack').props.role, 'alertdialog');
     assert.equal(screen.queryAll(node => node.testId === 'ack-cancel').length, 0);
     screen.press(screen.getByTestId('ack-confirm'));
-    await turn(); await turn();
+    await screen.settle();
     assert.equal(closed, 1);
     assert.equal(warned.length, 0);
   } finally {

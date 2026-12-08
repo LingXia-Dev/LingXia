@@ -100,6 +100,41 @@ export function render() {
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('actions are served through the page bridge: useRequest loads, useAction runs, a stream yields', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-actions-'));
+  try {
+    await writeFile(join(root, 'lxapp.json'), '{}');
+    await writeFile(join(root, 'page.tsx'), `import { useAction, useRequest, useView } from '@lingxia/view';
+export function render() {
+  const { actions } = useView();
+  const load = useRequest(actions.load, { params: { id: 7 } });
+  const save = useAction(actions.save);
+  const ticks = useRequest(actions.ticks);
+  return <view>
+    <text data-testid="load">{load.status === 'done' ? String(load.value.name) : load.status}</text>
+    <text data-testid="save">{save.status === 'failed' ? save.error.code : save.status}</text>
+    <text data-testid="ticks">{ticks.status}:{String(ticks.value ?? '')}:{String(ticks.status === 'done' ? ticks.result : '')}</text>
+    <button data-testid="go" onClick={() => save.run({ text: 'x' })}>Save</button>
+  </view>;
+}
+`);
+    const saved = [];
+    const screen = await render(join(root, 'page.tsx'), { actions: {
+      load: async ({ id }) => ({ name: `item ${id}` }),
+      save: params => { saved.push(params); throw Object.assign(Error('full'), { code: 'E_STORAGE_FULL' }); },
+      async *ticks() { yield 1; yield 2; return 'end'; },
+    } });
+    await screen.settle();
+    assert.equal(textOf(screen.getByTestId('load')), 'item 7');
+    assert.equal(textOf(screen.getByTestId('ticks')), 'done:2:end');
+    screen.press(screen.getByTestId('go'));
+    await screen.settle();
+    assert.deepEqual(saved, [{ text: 'x' }], 'called as the request is taken, with a copy of the params');
+    assert.equal(textOf(screen.getByTestId('save')), 'E_STORAGE_FULL');
+    assert.throws(() => screen.rerender({ actions: {} }), /served from the first render/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('a page\'s copy lands on screen.clipboard, and its promise settles as on a device', async () => {
   const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-copy-'));
   try {

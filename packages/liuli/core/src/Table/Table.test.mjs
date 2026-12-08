@@ -368,24 +368,30 @@ const atEnd = async (screen, at = true) => {
   screen.fire(listOf(screen), 'onScrollEdge', JSON.stringify({ edge: 'end', at, reason }));
   await settle(screen);
 };
-// A loader the test holds: `loads` collects each call's signal and how to settle it.
+// A loader the test holds: `loads` collects how to settle each call; the page counts the loads it aborted.
 const loader = (hasMore = 'true') => `
   import { useLocal } from '@lingxia/view';
   import { Table } from '@liulidesign/core/Table';
   export function render({ actions }) {
-    const count = useLocal(5), shown = useLocal(true);
+    const count = useLocal(5), shown = useLocal(true), aborted = useLocal(0);
     const rows = Array.from({ length: count.value }, (_, i) => ({ id: 'r' + i, n: i }));
-    const load = ({ signal }) => new Promise((resolve, reject) => {
-      actions.track({ signal, add: n => { count.set(count.value + n); resolve(); }, fail: error => reject(error) });
-    });
+    const load = ({ signal }) => {
+      signal.addEventListener('abort', () => aborted.set(n => n + 1));
+      return actions.load({}, { signal }).then(n => count.set(latest => latest + n));
+    };
     return <page>
       <button data-testid="hide" onClick={() => shown.set(false)}>Hide</button>
+      <text data-testid="aborted">{String(aborted.value)}</text>
       {shown.value && <Table label="Rows" columns={[{ field: 'id', header: 'Id', isSortable: true }, { field: 'n', header: 'N', align: 'end' }]} rows={rows} maxHeight={600}
         hasMore={${hasMore}} onLoadMore={load} data-testid="t" />}
     </page>;
   }`;
-// The page runs in its own context: each load reaches the test's list through an action.
-const start = async (hasMore) => { globalThis.loads = []; return renderPage(loader(hasMore), { actions: { track: load => { loads.push(load); } } }); };
+// The page runs in its own context: each load reaches the test's list through an action it answers.
+const start = async (hasMore) => {
+  globalThis.loads = [];
+  return renderPage(loader(hasMore), { actions: { load: () => new Promise((resolve, reject) => { loads.push({ add: resolve, fail: reject }); }) } });
+};
+const abortedOf = screen => Number(textOf(screen.getByTestId('aborted')));
 
 test('LoadMore: reaching the end loads the next rows, until there are none', async () => {
   const screen = await renderExample('Table/Table', 'LoadMore');
@@ -466,7 +472,7 @@ test('a new order aborts the load in flight, ignores its result and asks again',
   await atEnd(screen);
   assert.equal(loads.length, 1, 'one request at a time');
   screen.press(screen.getByTestId('t-sort-id'));
-  assert.equal(loads[0].signal.aborted, true);
+  assert.equal(abortedOf(screen), 1);
   assert.equal(screen.getByTestId('t').props.ariaBusy, undefined, 'the request in flight is dropped');
   loads[0].fail(Object.assign(Error('aborted'), { name: 'LxError', code: 'E_ABORT' }));
   await settle(screen);
@@ -479,7 +485,7 @@ test('a loader that cancels itself is not a failure: no failure row, and the end
   await atEnd(screen);
   loads[0].fail(Object.assign(Error('canceled'), { name: 'LxError', code: 'E_ABORT' }));
   await settle(screen);
-  assert.equal(loads[0].signal.aborted, false);
+  assert.equal(abortedOf(screen), 0);
   assert.equal(screen.getByTestId('t').props.ariaBusy, undefined);
   await atEnd(screen);
   assert.equal(loads.length, 2, 'idle again, not failed');
@@ -489,7 +495,8 @@ test('leaving the page aborts the load in flight, and its late result is ignored
   const screen = await start();
   await atEnd(screen);
   screen.press(screen.getByTestId('hide'));
-  assert.equal(loads[0].signal.aborted, true);
+  await settle(screen);
+  assert.equal(abortedOf(screen), 1, 'unmounting aborts it');
   loads[0].add(5);
   await settle(screen);
   assert.throws(() => screen.getByTestId('t'));

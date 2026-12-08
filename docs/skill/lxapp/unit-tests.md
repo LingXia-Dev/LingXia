@@ -59,8 +59,9 @@ handler directly: gesture arbitration is native.
 - `render(page, { now })` pins the clock `useNow` and event `timeStamp`s read; only
   `screen.advance(ms)` moves it, running each `useTimer`/`useEvery` at its own
   time.
-- `render(page, { channels: { feed(channel, params) { … } } })` serves a page's
-  `useChannel`; `await screen.settle()` after a step lets the frames run.
+- `render(page, { actions: { load: async params => … }, channels: { feed(channel, params) { … } } })`
+  serves the page's actions (`async function*` streams) and `useChannel`; `await screen.settle()`
+  after a step lets the answers and frames run.
 - `screen.lastRender()` gives `{ nodes, components }`: wire nodes sent and
   component functions called, reused subtrees not counted; bound it to pin a
   list's cost.

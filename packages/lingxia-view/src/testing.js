@@ -170,8 +170,8 @@ function screen(host, view, resolved) {
   // The page's shown time, which timers count on; it moves only by `advance`.
   let shownTime = 0;
   const clipboard = [];
-  const bridge = served ? serveChannels(host, served, clipboard) : serveCopies(host, clipboard);
-  if (served) current = { ...current, actions: { ...current.actions, ...bridge.actions }, channels: bridge.channels };
+  const bridge = serveBridge(host, rest.actions, served, clipboard);
+  current = { ...current, actions: bridge.actions, channels: bridge.channels };
   // With `points`, every node's props read in points, as the built-in pack resolves them.
   const read = () => {
     host.__lingxiaSetNow?.(clock);
@@ -323,7 +323,7 @@ function screen(host, view, resolved) {
     },
     get now() { return clock; },
     rerender(next = {}) {
-      if (next.channels) throw Error('rerender: channels are served from the first render');
+      if (next.channels || next.actions) throw Error('rerender: actions and channels are served from the first render');
       const { now: moved, ...view } = next;
       if (typeof moved === 'number') clock = moved;
       next = view;
@@ -357,54 +357,71 @@ function answersCopy(message, clipboard, receive) {
   return true;
 }
 
-// A page rendered without channels: its copies are answered, the rest kept for `takeRequests`.
-function serveCopies(host, clipboard) {
-  const receive = frame => {
-    host.__lingxiaFrame = JSON.stringify(frame);
-    try { runInContext('__lingxiaReceiveActionResponse(JSON.parse(__lingxiaFrame))', host); } finally { delete host.__lingxiaFrame; }
-  };
-  const unanswered = [];
-  let handled = 0;
-  return {
-    count: () => handled,
-    take: () => unanswered.splice(0),
-    pump() {
-      for (let messages; (messages = host.__lingxiaTakeViewEvents()).length;) for (const message of messages) {
-        handled++;
-        if (!answersCopy(message, clipboard, receive)) unanswered.push(JSON.parse(JSON.stringify(message)));
-      }
-    },
-  };
-}
+const isStream = fn => fn?.[Symbol.toStringTag] === 'AsyncGeneratorFunction';
+const wireError = error => ({ code: typeof error?.code === 'string' ? error.code : 'E_INTERNAL', message: String(error?.message ?? error),
+  ...(error?.data !== undefined ? { data: JSON.parse(JSON.stringify(error.data)) } : {}), ...(typeof error?.reason === 'string' ? { reason: error.reason } : {}) });
 
-// Plays Logic's side of the page's channels: each name opens through the page's own bridge, as on a device.
-function serveChannels(host, served, clipboard) {
-  const names = Object.keys(served);
-  for (const name of names) if (typeof served[name] !== 'function') throw Error(`render: channels.${name} must be a function (channel, params) => void`);
-  host.__lingxiaConfigureActions({ __names: names, __modes: Object.fromEntries(names.map(name => [name, 'call'])) });
+// Plays Logic's side of the page bridge, as on a device: each action and channel is in the page's
+// action catalog, so `useRequest`, `useAction` and `useChannel` take them. A unary action is called
+// as its request is taken (a plain return value answers at once); an `async function*` streams its
+// yields and answers with its return value. Copies land on the clipboard; the rest wait for `takeRequests`.
+function serveBridge(host, actions = {}, channels = {}, clipboard) {
+  for (const [kind, table] of [['actions', actions], ['channels', channels]])
+    for (const name of Object.keys(table)) if (typeof table[name] !== 'function') throw Error(`render: ${kind}.${name} must be a function`);
+  const both = Object.keys(actions).filter(name => Object.hasOwn(channels, name));
+  if (both.length) throw Error(`render: ${both.join(', ')} is both an action and a channel`);
+  const names = [...Object.keys(actions), ...Object.keys(channels)];
+  host.__lingxiaConfigureActions({ __names: names, __modes: Object.fromEntries(names.map(name => [name, isStream(actions[name]) ? 'stream' : 'call'])) });
   const made = runInContext('__lingxiaCreateView({}, {})', host);
   // Frames are parsed inside the page's realm, as the bridge hands them over.
   const receive = frame => {
     host.__lingxiaFrame = JSON.stringify(frame);
     try { runInContext('__lingxiaReceiveActionResponse(JSON.parse(__lingxiaFrame))', host); } finally { delete host.__lingxiaFrame; }
   };
-  const open = new Map(), unanswered = [];
+  const copy = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+  const open = new Map(), running = new Map(), unanswered = [];
   let handled = 0;
+  const answer = (id, settled) => { if (running.delete(id)) receive({ v: 2, kind: 'res', id, ...settled }); };
+  const call = message => {
+    let result;
+    try { result = actions[message.method](copy(message.params)); } catch (error) { return receive({ v: 2, kind: 'res', id: message.id, ok: false, error: wireError(error) }); }
+    if (typeof result?.then !== 'function') return receive({ v: 2, kind: 'res', id: message.id, ok: true, result: copy(result) });
+    running.set(message.id, {});
+    result.then(value => answer(message.id, { ok: true, result: copy(value) }), error => answer(message.id, { ok: false, error: wireError(error) }));
+  };
+  const stream = async message => {
+    const items = actions[message.method](copy(message.params));
+    running.set(message.id, items);
+    try {
+      for (let seq = 0; ; seq++) {
+        const next = await items.next();
+        if (!running.has(message.id)) return;
+        if (next.done) return answer(message.id, { ok: true, result: copy(next.value) });
+        receive({ v: 2, kind: 'event', id: message.id, seq, payload: copy(next.value) });
+      }
+    } catch (error) { answer(message.id, { ok: false, error: wireError(error) }); }
+  };
   return {
-    actions: Object.fromEntries(names.map(name => [name, made.actions[name]])),
+    actions: made.actions,
     channels: made.channels,
-    count: () => handled,
+    // Work still in flight counts, so `settle` waits for a pending action or stream to answer.
+    count: () => handled + running.size,
     take: () => unanswered.splice(0),
     pump() {
       for (let messages; (messages = host.__lingxiaTakeViewEvents()).length;) for (const message of messages) {
         handled++;
-        const copy = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
-        if (message.kind === 'ch.open') {
+        if (message.kind === 'req' && Object.hasOwn(actions, message.method)) {
+          if (isStream(actions[message.method])) stream(message); else call(message);
+        } else if (message.kind === 'cancel' && running.has(message.id)) {
+          const items = running.get(message.id);
+          running.delete(message.id);
+          items.return?.(undefined);
+        } else if (message.kind === 'ch.open') {
           const listeners = { data: new Set(), close: new Set() };
           let seq = 0;
           open.set(message.id, listeners);
           receive({ v: 2, kind: 'ch.ack', id: message.id, ok: true });
-          served[message.topic]({
+          channels[message.topic]({
             send(payload) { if (open.has(message.id)) receive({ v: 2, kind: 'ch.data', id: message.id, seq: seq++, payload: copy(payload) }); },
             close(error) {
               if (!open.delete(message.id)) return;
