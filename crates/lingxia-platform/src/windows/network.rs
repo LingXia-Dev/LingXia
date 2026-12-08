@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
-use crate::traits::network::Network;
+use crate::traits::network::NativeNetwork;
 use lingxia_messaging::invoke_callback;
 use serde::Serialize;
 use windows::Networking::Connectivity::{
@@ -205,7 +205,7 @@ fn current_network_info_json() -> Result<String, Error> {
         .map_err(|err| Error::internal(format!("serialize network info: {err}")))
 }
 
-impl Network for Platform {
+impl NativeNetwork for Platform {
     async fn get_network_info(&self) -> Result<String, Error> {
         current_network_info_json()
     }
@@ -246,7 +246,7 @@ impl Network for Platform {
         Ok(())
     }
 
-    fn remove_network_change_listener(&self, callback_id: u64) -> Result<(), Error> {
+    fn remove_network_change_listener(callback_id: u64) -> Result<(), Error> {
         let token = {
             let mut listeners = network_listeners()
                 .lock()

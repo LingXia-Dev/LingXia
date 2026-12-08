@@ -41,7 +41,7 @@ use crate::traits::media_runtime::{
     MediaTools, VideoInfo, VideoThumbnail,
 };
 use crate::traits::mouse::{AppMouse, AppMouseRequest, AppMouseResult};
-use crate::traits::network::Network;
+use crate::traits::network::NativeNetwork;
 use crate::traits::pull_to_refresh::PullToRefresh;
 use crate::traits::screenshot::{AppScreenshot, WindowInfo};
 use crate::traits::secure_store::SecureStore;
@@ -54,7 +54,7 @@ use crate::traits::ui::{
 };
 use crate::traits::update::UpdateService;
 use crate::traits::video_player::{VideoPlayerCommand, VideoPlayerHandle, VideoPlayerManager};
-use crate::traits::wifi::{Wifi, WifiConnectRequest, WifiGetConnectedRequest};
+use crate::traits::wifi::{NativeWifi, WifiConnectRequest, WifiGetConnectedRequest};
 use crate::{AssetFileEntry, DeviceInfo, ScreenInfo};
 use async_trait::async_trait;
 use lingxia_error::Error;
@@ -450,7 +450,7 @@ impl SecureStore for FakePlatform {
     }
 }
 
-impl Network for FakePlatform {
+impl NativeNetwork for FakePlatform {
     fn get_network_info(&self) -> impl Future<Output = Result<String, Error>> + Send {
         let result = self.other("get_network_info");
         async move {
@@ -463,8 +463,9 @@ impl Network for FakePlatform {
         self.other("add_network_change_listener")
     }
 
-    fn remove_network_change_listener(&self, _callback_id: u64) -> Result<(), Error> {
-        self.other("remove_network_change_listener")
+    // Removal needs no answer: the fake starts nothing.
+    fn remove_network_change_listener(_callback_id: u64) -> Result<(), Error> {
+        Ok(())
     }
 }
 
@@ -556,7 +557,7 @@ impl UpdateService for FakePlatform {
     }
 }
 
-impl Wifi for FakePlatform {
+impl NativeWifi for FakePlatform {
     fn start_wifi(&self, _callback_id: u64) -> Result<(), Error> {
         self.other("start_wifi")
     }
@@ -582,8 +583,8 @@ impl Wifi for FakePlatform {
         self.other("add_wifi_state_listener")
     }
 
-    fn remove_wifi_state_listener(&self, _callback_id: u64) -> Result<(), Error> {
-        self.other("remove_wifi_state_listener")
+    fn remove_wifi_state_listener(_callback_id: u64) -> Result<(), Error> {
+        Ok(())
     }
 }
 

@@ -16,7 +16,7 @@
 use lingxia_platform::ScreenInfo;
 use lingxia_platform::traits::device::Device;
 use lingxia_platform::traits::location::Location;
-use lingxia_platform::traits::wifi::Wifi;
+use lingxia_platform::traits::connectivity::Connectivity;
 use serde::Serialize;
 
 /// Static device identity reported by the host platform.
@@ -80,7 +80,7 @@ pub fn make_phone_call(number: &str) -> crate::Result<()> {
 /// Reports coarse Wi-Fi and location system toggles.
 pub fn system_settings() -> crate::Result<SystemSettings> {
     let runtime = crate::runtime::platform()?;
-    let wifi_enabled = runtime.is_wifi_enabled()?;
+    let wifi_enabled = runtime.wifi_enabled()?;
     let location_enabled = runtime.location_services_enabled()?;
     Ok(SystemSettings {
         wifi_enabled,

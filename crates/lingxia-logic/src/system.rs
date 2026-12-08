@@ -2,7 +2,7 @@
 
 use crate::i18n::host_error;
 use lingxia_platform::traits::location::Location;
-use lingxia_platform::traits::wifi::Wifi;
+use lingxia_platform::traits::connectivity::Connectivity;
 use lxapp::LxApp;
 use rong::{IntoJSObject, JSContext, JSResult};
 
@@ -26,7 +26,7 @@ fn get_system_setting(ctx: JSContext) -> JSResult<SystemSettingInfo> {
         .map_err(|e| host_error(&e))?;
     let wifi_enabled = lxapp
         .runtime
-        .is_wifi_enabled()
+        .wifi_enabled()
         .map_err(|e| host_error(&e))?;
 
     Ok(SystemSettingInfo {

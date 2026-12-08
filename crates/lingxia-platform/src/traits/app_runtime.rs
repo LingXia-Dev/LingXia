@@ -11,12 +11,11 @@ use super::file::Files;
 use super::location::Location;
 use super::media_interaction::MediaPicker;
 use super::media_runtime::MediaTools;
-use super::network::Network;
+use super::connectivity::Connectivity;
 use super::secure_store::SecureStore;
 use super::share::Share;
 use super::ui::{Appearance, LaunchFace, SurfacePresenter, UIUpdate};
 use super::update::UpdateService;
-use super::wifi::Wifi;
 use lingxia_error::Error;
 
 /// The envelope an activation token travels in when the OS gives us one
@@ -425,7 +424,7 @@ pub trait AppRuntime:
     + LaunchFace
     + MediaPicker
     + MediaTools
-    + Network
+    + Connectivity
     + SurfacePresenter
     + Clipboard
     + Device
@@ -437,7 +436,6 @@ pub trait AppRuntime:
     + UIUpdate
     + UpdateService
     + super::update::StoreUpdate
-    + Wifi
     + 'static
 {
     /// Reads an asset file as a streaming reader.

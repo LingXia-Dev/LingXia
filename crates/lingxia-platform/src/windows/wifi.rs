@@ -4,7 +4,7 @@ use std::ptr::null_mut;
 use std::sync::{Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
-use crate::traits::wifi::{Wifi, WifiConnectRequest, WifiGetConnectedRequest};
+use crate::traits::wifi::{NativeWifi, WifiConnectRequest, WifiGetConnectedRequest};
 use lingxia_messaging::invoke_callback;
 use serde::Serialize;
 use windows::Foundation::IPropertyValue;
@@ -690,7 +690,7 @@ fn invoke_success(callback_id: u64, payload: impl Into<String>) -> Result<(), Er
     Ok(())
 }
 
-impl Wifi for Platform {
+impl NativeWifi for Platform {
     fn start_wifi(&self, callback_id: u64) -> Result<(), Error> {
         invoke_success(callback_id, "{}")
     }
@@ -748,7 +748,7 @@ impl Wifi for Platform {
         Ok(())
     }
 
-    fn remove_wifi_state_listener(&self, callback_id: u64) -> Result<(), Error> {
+    fn remove_wifi_state_listener(callback_id: u64) -> Result<(), Error> {
         let token = {
             let mut listeners = wifi_listeners()
                 .lock()

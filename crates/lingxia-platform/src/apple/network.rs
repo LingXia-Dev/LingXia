@@ -1,4 +1,4 @@
-use crate::traits::network::Network;
+use crate::traits::network::NativeNetwork;
 
 use super::Platform;
 
@@ -6,7 +6,7 @@ use super::Platform;
 use super::ffi;
 use lingxia_error::Error;
 
-impl Network for Platform {
+impl NativeNetwork for Platform {
     async fn get_network_info(&self) -> Result<String, Error> {
         #[cfg(any(target_os = "ios", target_os = "macos"))]
         {
@@ -39,7 +39,7 @@ impl Network for Platform {
         }
     }
 
-    fn remove_network_change_listener(&self, callback_id: u64) -> Result<(), Error> {
+    fn remove_network_change_listener(callback_id: u64) -> Result<(), Error> {
         #[cfg(any(target_os = "ios", target_os = "macos"))]
         {
             ffi::remove_network_change_listener(callback_id);

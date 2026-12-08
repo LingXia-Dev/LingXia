@@ -30,7 +30,7 @@ use crate::traits::media_runtime::{
     MediaTools, VideoInfo, VideoThumbnail,
 };
 use crate::traits::mouse::{AppMouse, AppMouseRequest, AppMouseResult};
-use crate::traits::network::Network;
+use crate::traits::network::NativeNetwork;
 use crate::traits::pull_to_refresh::PullToRefresh;
 use crate::traits::screenshot::{AppScreenshot, WindowInfo};
 use crate::traits::secure_store::SecureStore;
@@ -43,7 +43,7 @@ use crate::traits::ui::{
 };
 use crate::traits::update::UpdateService;
 use crate::traits::video_player::{VideoPlayerHandle, VideoPlayerManager};
-use crate::traits::wifi::{Wifi, WifiConnectRequest, WifiGetConnectedRequest};
+use crate::traits::wifi::{NativeWifi, WifiConnectRequest, WifiGetConnectedRequest};
 use crate::{AssetFileEntry, DeviceInfo, ScreenInfo};
 use async_trait::async_trait;
 use lingxia_error::Error;
@@ -142,7 +142,7 @@ impl SecureStore for Platform {
     }
 }
 
-impl Network for Platform {
+impl NativeNetwork for Platform {
     fn get_network_info(&self) -> impl Future<Output = Result<String, Error>> + Send {
         async { not_supported("get_network_info") }
     }
@@ -151,7 +151,7 @@ impl Network for Platform {
         not_supported("network listener")
     }
 
-    fn remove_network_change_listener(&self, _callback_id: u64) -> Result<(), Error> {
+    fn remove_network_change_listener(_callback_id: u64) -> Result<(), Error> {
         not_supported("network listener")
     }
 }
@@ -226,7 +226,7 @@ impl UpdateService for Platform {
     }
 }
 
-impl Wifi for Platform {
+impl NativeWifi for Platform {
     fn start_wifi(&self, _callback_id: u64) -> Result<(), Error> {
         not_supported("wifi")
     }
@@ -251,7 +251,7 @@ impl Wifi for Platform {
         not_supported("wifi listener")
     }
 
-    fn remove_wifi_state_listener(&self, _callback_id: u64) -> Result<(), Error> {
+    fn remove_wifi_state_listener(_callback_id: u64) -> Result<(), Error> {
         not_supported("wifi listener")
     }
 }

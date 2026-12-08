@@ -32,7 +32,10 @@ pub struct WifiGetConnectedRequest {
     pub callback_id: u64,
 }
 
-pub trait Wifi: Send + Sync + 'static {
+/// The native half of [`super::connectivity::Connectivity`]: each platform's
+/// callback-id calls. Callers use `Connectivity`.
+#[doc(hidden)]
+pub trait NativeWifi: Send + Sync + 'static {
     /// Initialize Wi-Fi module (wx.startWifi).
     ///
     /// # Platform Requirements
@@ -89,5 +92,5 @@ pub trait Wifi: Send + Sync + 'static {
     /// # Multi-LxApp Support
     /// - Removes the specific callback_id from the listener set
     /// - Last listener stops system WiFi state monitoring
-    fn remove_wifi_state_listener(&self, callback_id: u64) -> Result<(), Error>;
+    fn remove_wifi_state_listener(callback_id: u64) -> Result<(), Error>;
 }

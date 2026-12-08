@@ -12,6 +12,7 @@ pub mod audio;
 pub mod capabilities;
 pub mod choice;
 pub mod clipboard;
+pub mod connectivity;
 pub mod device;
 pub mod file;
 pub mod gesture;
@@ -49,7 +50,7 @@ pub mod prelude {
     pub use super::media_interaction::MediaPicker;
     pub use super::media_runtime::MediaTools;
     pub use super::mouse::{AppMouse, AppMouseAction, AppMouseButton, AppMouseRequest};
-    pub use super::network::Network;
+    pub use super::connectivity::Connectivity;
     pub use super::permissions::Permissions;
     pub use super::pull_to_refresh::PullToRefresh;
     pub use super::screenshot::AppScreenshot;
@@ -58,5 +59,4 @@ pub mod prelude {
     pub use super::ui::{Appearance, LaunchFace, SurfacePresenter, UIUpdate};
     pub use super::update::{StoreUpdate, UpdateService};
     pub use super::video_player::{VideoPlayerHandle, VideoPlayerManager};
-    pub use super::wifi::Wifi;
 }
