@@ -1,4 +1,4 @@
-import { cx, errorText, useEnv, useLocal, useRef, useTimer, type PointerInputEvent, type ClickEvent, type Video, type VectorPath } from '@lingxia/view';
+import { cx, errorText, useEnv, useLocal, useRef, useTimer, type ClickEvent, type Video, type VectorPath } from '@lingxia/view';
 import { useGesture } from '../gestures/useGesture';
 import { zone } from '../gestures/zone';
 import { liuliText } from '../i18n/text';
@@ -51,8 +51,6 @@ const SHOWN_MS = 3000;
 const SKIP_SECONDS = 10;
 // The rate a hold plays at, under `maxRate`.
 const HOLD_RATE = 2;
-// A click this soon after a touch went down is that touch's, which the gesture already answered.
-const TOUCH_CLICK_MS = 1500;
 // Drags whose seek has begun, and drags the player has reached: a held position shows until then.
 const seen = new WeakSet<object>();
 const reached = new WeakSet<object>();
@@ -202,7 +200,6 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
     void player.setPlaybackRate(boost.value);
     boost.set(null);
   };
-  const lastTouch = useRef(-Infinity);
   // Touch over the picture: a tap waits out the double-tap window, a double tap skips, a hold plays fast.
   const gesture = useGesture({
     axis: 'none',
@@ -217,10 +214,7 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
     },
     onHoldEnd: endBoost,
   });
-  const onGesture = gesture.props.onPointer;
-  const surfaceGesture = onGesture
-    ? { ...gesture.props, onPointer: (event: PointerInputEvent) => { if (event.phase === 'down') lastTouch.current = event.timeStamp; onGesture(event); } }
-    : {};
+  const surfaceGesture = gesture.props;
   const seek = {
     'data-testid': id('scrub'), 'aria-label': say.seek, 'aria-valuetext': valueText,
     min: 0, max: known ? duration : 1, step: 0.1, value: at, disabled: !known || seekMode === 'none', onChange: scrub,
@@ -275,8 +269,8 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
   // only the large play shows.
   const up = !fresh && (pinned || precise || awake.running);
   const tapPicture = () => { if (up && playing) awake.cancel(); else show(); };
-  // Keyboard activation; a touch's own click is the gesture's tap, already answered.
-  const pressPicture = (event: ClickEvent) => { if (event.timeStamp - lastTouch.current >= TOUCH_CLICK_MS) tapPicture(); };
+  // A key or a screen reader presses the picture; a pointer's click is the gesture's tap, already answered.
+  const pressPicture = (event: ClickEvent) => { if (event.source === 'keyboard' || event.source === 'assistive') tapPicture(); };
   const isToggle = !precise && !fresh;
 
   const time = live

@@ -250,12 +250,14 @@ test('Standard on touch: a hold plays at 2x with a badge, and the release brings
   assert.deepEqual(screen.ops.slice(-1), ['rate 1.25']);
 });
 
-test('Standard on touch: the picture is a keyboard\'s Show controls button, and a lone click toggles at once', async () => {
+test('Standard on touch: the picture is a keyboard\'s Show controls button; a touch\'s own click is left to its tap', async () => {
   const screen = await playing();
   const surface = () => screen.getByTestId('standard-controls-surface');
   screen.advance(3000);
   assert.deepEqual([surface().props.ariaHidden, surface().props.ariaLabel], [undefined, 'Show controls']);
-  screen.press(surface());
+  screen.press(surface(), { source: 'touch' });
+  assert.equal(surface().props.ariaLabel, 'Show controls', 'the gesture answers a touch');
+  screen.press(surface(), { source: 'keyboard' });
   assert.equal(screen.getByTestId('standard-controls-chrome').props.opacity, 1);
   assert.equal(surface().props.ariaLabel, 'Hide controls');
 });
