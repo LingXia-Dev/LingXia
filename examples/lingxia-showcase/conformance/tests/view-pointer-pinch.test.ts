@@ -108,7 +108,7 @@ test('the wheel box takes the wheel and ends after the last notch', {
 }, async (t) => {
   const view = t.app.view;
   const state = view.testId('lab-wheel-state');
-  await view.wheel(view.testId('lab-wheel-box'), { dy: 96 });
+  await view.wheel(view.testId('lab-wheel-box'), { deltaY: 96 });
   await expect(state).toHaveAttribute('data-state', 'moved=96 last=end');
 });
 
@@ -118,7 +118,7 @@ test('Ctrl + wheel zooms the stage in when rolled away from the user', {
   if (!desktop(await os(t))) t.skip('needs a mouse');
   const view = t.app.view;
   const state = view.testId('lab-pinch-state');
-  await view.wheel(view.testId('lab-pinch-stage'), { dy: -48, ctrl: true });
+  await view.wheel(view.testId('lab-pinch-stage'), { deltaY: -48, ctrlKey: true });
   await expect.poll(async () => zoomOf(await state.getAttribute('data-state'), 2)).toBe(1.2);
   await expect(state).toHaveAttribute('data-state', /last=end mouse/);
 });

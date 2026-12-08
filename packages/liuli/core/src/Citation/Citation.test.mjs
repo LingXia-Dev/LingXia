@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { textOf } from '@lingxia/view/testing';
+import { textOf } from '@lingxia/view/testing/wire';
 import { renderExample, renderPage } from '../testing/harness.mjs';
 
 test('Answer: each mark reads its number and is described by its source\'s card; a pill names its source and opens it', async () => {

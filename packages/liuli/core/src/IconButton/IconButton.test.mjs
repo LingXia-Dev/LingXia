@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { textOf } from '@lingxia/view/testing';
+import { textOf } from '@lingxia/view/testing/wire';
 import { described, renderExample, renderPage, isSpinner } from '../testing/harness.mjs';
 
 const icon = node => node.children.find(child => child.tag === 'vector');

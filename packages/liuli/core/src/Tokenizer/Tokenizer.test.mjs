@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { textOf } from '@lingxia/view/testing';
+import { textOf } from '@lingxia/view/testing/wire';
 import { renderExample } from '../testing/harness.mjs';
 
 const tokens = (screen, id) => screen.queryAll(node => node.testId?.startsWith(`${id}-token-`) && !node.testId.endsWith('-remove')).map(textOf);

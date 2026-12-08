@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { render } from '@lingxia/view/testing';
+import { render } from '@lingxia/view/testing/wire';
 
 async function withPage(source, run) {
   const root = await mkdtemp(join(tmpdir(), 'lingxia-view-paste-'));

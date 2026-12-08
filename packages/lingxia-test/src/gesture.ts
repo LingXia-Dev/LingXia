@@ -231,11 +231,13 @@ export class Gestures {
         ? (([x, y]) => [rect.left + x, rect.top + y] as Point)(checkPoint(options.at, "pinch at"))
         : [area.left + area.width / 2, area.top + area.height / 2];
       const fromSpan = pinchSpan(area);
+      const pan: Point = [options.panX ?? 0, options.panY ?? 0];
+      if (!pan.every((v) => typeof v === "number" && Number.isFinite(v))) throw new TypeError("pinch panX and panY must be finite numbers");
       const input = options.input ?? this.pinchInput();
       const result = await this.perform("pinch", {
         shape: {
           kind: "pinch", centre, fromSpan, toSpan: fromSpan * scale,
-          pan: options.pan !== undefined ? checkPoint(options.pan, "pinch pan") : [0, 0],
+          pan,
           durationMs: positive(options.durationMs, 300, "durationMs"),
         },
         input,
@@ -248,9 +250,9 @@ export class Gestures {
 
   wheel(locator: Locator, options: WheelOptions = {}): Promise<GestureTrace> {
     return this.scope.act("gesture.wheel", locator instanceof PageLocator ? locator.describe() : "", async () => {
-      const delta: Point = [options.dx ?? 0, options.dy ?? 0];
-      if (!delta.every((v) => typeof v === "number" && Number.isFinite(v))) throw new TypeError("wheel dx and dy must be finite numbers");
-      if (delta[0] === 0 && delta[1] === 0) throw new TypeError("wheel needs a non-zero dx or dy");
+      const delta: Point = [options.deltaX ?? 0, options.deltaY ?? 0];
+      if (!delta.every((v) => typeof v === "number" && Number.isFinite(v))) throw new TypeError("wheel deltaX and deltaY must be finite numbers");
+      if (delta[0] === 0 && delta[1] === 0) throw new TypeError("wheel needs a non-zero deltaX or deltaY");
       const { rect, point } = await settledBox(this.scope, locator, "wheel");
       const at: Point = options.at !== undefined
         ? (([x, y]) => [rect.left + x, rect.top + y] as Point)(checkPoint(options.at, "wheel at"))
@@ -259,7 +261,7 @@ export class Gestures {
       const input = options.input ?? "mouse";
       if (input !== "mouse" && input !== "trackpad") throw new TypeError("wheel input must be mouse or trackpad");
       const result = await this.perform("wheel", {
-        shape: { kind: "wheel", at, delta, ctrl: options.ctrl ?? false, phased: input === "trackpad" },
+        shape: { kind: "wheel", at, delta, ctrl: options.ctrlKey ?? false, phased: input === "trackpad" },
         input,
       });
       await sleep(WHEEL_END_MS);

@@ -51,7 +51,7 @@ test('pulling the list refreshes it once', { start: { page: 'feed' } }, async (t
 ```
 
 - `t.app.view.tap(locator | [x, y])` is a real OS tap at a locator's settled
-  centre. `t.app.view.pinch(locator, { scale })` and `.wheel(locator, { dy })`
+  centre. `t.app.view.pinch(locator, { scale })` and `.wheel(locator, { deltaY })`
   resolve after the page heard `end`.
 - `t.app.view.touch(at, { press? })` holds a pointer for mid-gesture checks
   (`.moveTo`, `.hold`, `.up`, `.cancel`). On desktop it defaults to trackpad

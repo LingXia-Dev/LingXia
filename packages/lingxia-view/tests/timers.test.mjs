@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decode } from './support/wire.mjs';
 import { h, prepare, commit, reset, dispatch, useLocal, useTimer, useEvery, runTimers, timerDue, takeHandlerFailure, hasLocalUpdates } from '../src/internal.js';
-import { render as renderPage, textOf } from '@lingxia/view/testing';
+import { render as renderPage, textOf } from '@lingxia/view/testing/wire';
 
 let reported;
 beforeEach(() => { reported = []; globalThis.__lingxiaTimersDue = due => reported.push(due); reset(); reported = []; });

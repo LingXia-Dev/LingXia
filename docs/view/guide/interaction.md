@@ -296,9 +296,9 @@ with `onWheel` the arrows and Page Up/Down pan it. Screen readers get the two zo
 pan with their scroll actions. Switch, voice and one-handed users still need visible zoom
 buttons: always show them.
 
-In a Node test, `screen.pinch(node, { x, y, width, height, scale })` and
-`screen.wheel(node, { x, y, width, height, deltaY })` deliver events; a device spec drives
-`t.app.view.pinch(locator, { scale })` and `t.app.view.wheel(locator, { dy, ctrl? })`, which
+In a Node test, `screen.pinch(element, { x, y, width, height, scale })` and
+`screen.wheel(element, { x, y, width, height, deltaY })` deliver events; a device spec drives
+`t.app.view.pinch(locator, { scale })` and `t.app.view.wheel(locator, { deltaY, ctrlKey? })`, which
 resolve after the page heard `end`.
 
 ## Dragging an element

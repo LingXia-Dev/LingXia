@@ -1,4 +1,9 @@
-import type { HapticKind, PageChannel } from "./index.js";
+/**
+ * The View test host at the wire: decoded nodes with their props by wire field name, raw dispatch
+ * and untyped events. Unstable, for the engine and component libraries; an lxapp's tests use
+ * `@lingxia/view/testing`.
+ */
+import type { HapticKind, PageChannel } from "../index.js";
 
 /** A decoded wire node: the element, its test id, own text and the props it sent, by field name. */
 export interface WireNode {

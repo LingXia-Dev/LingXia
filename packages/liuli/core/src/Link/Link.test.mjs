@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { renderExample } from '../testing/harness.mjs';
-import { textOf } from '@lingxia/view/testing';
+import { textOf } from '@lingxia/view/testing/wire';
 
 test('InSentence: links are runs of their sentence, underlined in the accent colour, and call the app', async () => {
   const screen = await renderExample('Link/Link', 'InSentence');

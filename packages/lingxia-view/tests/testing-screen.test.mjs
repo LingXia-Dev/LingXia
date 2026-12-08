@@ -1,0 +1,144 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { render } from '@lingxia/view/testing';
+
+async function withPage(source, run, view = {}) {
+  const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-screen-'));
+  try {
+    await writeFile(join(root, 'lxapp.json'), '{}');
+    await writeFile(join(root, 'page.tsx'), source);
+    await run(await render(join(root, 'page.tsx'), view));
+  } finally { await rm(root, { recursive: true, force: true }); }
+}
+
+const form = `import { useLocal } from '@lingxia/view';
+export function render() {
+  const name = useLocal('');
+  const sent = useLocal('');
+  const agree = useLocal(false);
+  const plan = useLocal('monthly');
+  const volume = useLocal(20);
+  const tab = useLocal('a');
+  const open = useLocal(false);
+  return <page>
+    <text role="heading" aria-level={2}>Sign up</text>
+    <input aria-label="Name" placeholder="Ada" bind={name} onSubmit={event => sent.set(event.value)} />
+    <text data-testid="sent">Sent: {sent.value}</text>
+    <checkbox aria-label="Agree" value={agree.value} onChange={agree.set} />
+    <switch aria-label="Alerts" value={false} onChange={() => {}} disabled />
+    <select aria-label="Plan" value={plan.value} onChange={plan.set} options={[{ value: 'monthly', label: 'Monthly' }, { value: 'yearly', label: 'Yearly' }]} />
+    <slider aria-label="Volume" value={volume.value} min={0} max={100} step={10} onChange={volume.set} />
+    <view role="tablist" aria-label="Sections">
+      <button role="tab" aria-selected={tab.value === 'a'} onClick={() => tab.set('a')}>First</button>
+      <button role="tab" aria-selected={tab.value === 'b'} onClick={() => tab.set('b')}>Second</button>
+    </view>
+    <button aria-expanded={open.value} onClick={() => open.set(!open.value)}><text>More</text><text>options</text></button>
+    <button aria-label="Close" onClick={() => {}}><image src="x.png" alt="" /></button>
+    <view aria-hidden><button onClick={() => {}}>Ghost</button></view>
+    <image src="cat.png" alt="A cat" />
+    <button data-testid="send" onClick={() => sent.set(name.value)}>Send</button>
+  </page>;
+}
+`;
+
+test('elements are found by role and accessible name, as the engine names them', () => withPage(form, screen => {
+  const heading = screen.getByRole('heading');
+  assert.deepEqual({ role: heading.role, name: heading.name, text: heading.text }, { role: 'heading', name: 'Sign up', text: 'Sign up' });
+  assert.equal(screen.getByRole('textbox', { name: 'Name' }).value, '');
+  assert.equal(screen.getByRole('checkbox', { name: 'Agree' }).checked, false);
+  assert.equal(screen.getByRole('switch', { name: 'Alerts' }).disabled, true);
+  assert.equal(screen.getByRole('combobox', { name: 'Plan' }).value, 'monthly');
+  assert.equal(screen.getByRole('slider', { name: 'Volume' }).value, 20);
+  assert.equal(screen.getByRole('tablist').name, 'Sections');
+  assert.equal(screen.getByRole('tab', { selected: true }).name, 'First');
+  assert.equal(screen.getByRole('tab', { selected: false }).name, 'Second');
+  // A button is named by the text inside it, in order; an icon button by its label.
+  assert.equal(screen.getByRole('button', { name: 'More options' }).expanded, false);
+  assert.ok(screen.getByRole('button', { name: /^Clo/ }));
+  assert.equal(screen.getByRole('img').name, 'A cat', 'a decorative image and the button it sits in are not an img');
+  assert.equal(screen.queryByRole('button', { name: 'Ghost' }), null, 'an aria-hidden subtree is left out');
+  assert.deepEqual(screen.getAllByRole('button').map(button => button.name), ['More options', 'Close', 'Send'], 'a tab is not a button');
+  assert.equal(screen.getByTestId('send').role, 'button');
+  assert.equal(screen.getByText('Send').testId, 'send', 'the innermost element holding the text');
+  assert.equal(screen.queryByText('Nowhere'), null);
+  assert.equal(screen.queryAllByRole('dialog').length, 0);
+}));
+
+test('a failed query lists what is on screen; several matches name each', () => withPage(form, screen => {
+  assert.throws(() => screen.getByRole('button', { name: 'Save' }), /no element with role button named "Save"; on screen: heading "Sign up", textbox "Name", .*button "Send" \[data-testid="send"\]/);
+  assert.throws(() => screen.getByRole('tab'), /2 elements with role tab:\n {2}tab "First"\n {2}tab "Second"/);
+  assert.throws(() => screen.getByRole('textbox', { label: 'Name' }), /getByRole takes name and selected, not label/);
+  assert.throws(() => screen.getByTestId('missing'), /no element with data-testid="missing"; on screen: sent, send/);
+}));
+
+test('elements read the current render: each verb acts as the person would and the fields follow', () => withPage(form, screen => {
+  const name = screen.getByRole('textbox', { name: 'Name' });
+  screen.type(name, 'Ad');
+  screen.type(name, 'a');
+  assert.equal(name.value, 'Ada', 'type appends, one change per character');
+  screen.fill(name, 'Grace');
+  assert.equal(name.value, 'Grace', 'fill replaces');
+  screen.press(name, 'Enter');
+  assert.equal(screen.getByTestId('sent').text, 'Sent: Grace', 'Enter submits an input with no keys');
+
+  const agree = screen.getByRole('checkbox', { name: 'Agree' });
+  screen.click(agree);
+  assert.equal(agree.checked, true, 'a click flips a checkbox');
+  screen.press(agree, ' ');
+  assert.equal(agree.checked, false, 'Space flips it back');
+  screen.toggle(agree, true);
+  assert.equal(agree.checked, true);
+  assert.throws(() => screen.click(screen.getByRole('switch')), /click: switch "Alerts" is disabled/);
+
+  const plan = screen.getByRole('combobox', { name: 'Plan' });
+  screen.selectOption(plan, 'Yearly');
+  assert.equal(plan.value, 'yearly', 'by label when no value matches');
+  assert.throws(() => screen.selectOption(plan, 'weekly'), /has no option "weekly"; options: "monthly", "yearly"/);
+
+  screen.slide(screen.getByRole('slider'), 47);
+  assert.equal(screen.getByRole('slider').value, 50);
+
+  screen.click(screen.getByRole('tab', { name: 'Second' }));
+  assert.equal(screen.getByRole('tab', { selected: true }).name, 'Second');
+  const more = screen.getByRole('button', { name: 'More options' });
+  screen.click(screen.getByText('options'));
+  assert.equal(more.expanded, true, 'a click on the text inside a button presses the button');
+  screen.press(more, 'Enter');
+  assert.equal(more.expanded, false, 'Enter presses a button');
+  assert.throws(() => screen.press(more, 'x'), /press: button "More options" takes no "x"/);
+  assert.throws(() => screen.fill(more, 'x'), /fill: button "More options" is not a text field/);
+}));
+
+test('an element whose place changed throws instead of acting on another one', () => withPage(`import { useLocal } from '@lingxia/view';
+export function render() {
+  const shown = useLocal(true);
+  return <view>
+    {shown.value ? <text data-testid="note">Note</text> : null}
+    <button onClick={() => shown.set(false)}>Hide</button>
+  </view>;
+}
+`, screen => {
+  const note = screen.getByTestId('note');
+  screen.click(screen.getByRole('button', { name: 'Hide' }));
+  assert.throws(() => note.text, /the <text> data-testid="note" found earlier is no longer on screen; query it again/);
+}));
+
+test('the screen exposes no wire node or field name', () => withPage(form, screen => {
+  const element = screen.getByTestId('send');
+  assert.deepEqual(Object.keys(element), ['role', 'name', 'text', 'value', 'checked', 'disabled', 'expanded', 'selected', 'testId']);
+  for (const key of ['root', 'nodes', 'host', 'wire', 'fire', 'queryAll', 'video', 'webview', 'key', 'select', 'lastRender'])
+    assert.equal(key in screen, false, key);
+}));
+
+test('getByRole takes exactly the roles of @lingxia/test\'s LocatorRole', () => withPage('export function render() { return <view />; }', screen => {
+  const source = readFileSync(new URL('../../lingxia-test/src/types.ts', import.meta.url), 'utf8');
+  const union = source.match(/export type LocatorRole =([^;]+);/)[1];
+  const locatorRoles = [...union.matchAll(/"([a-z]+)"/g)].map(match => match[1]).sort();
+  const known = (() => { try { screen.getByRole('nope'); } catch (error) { return error.message; } })()
+    .match(/known: (.*)$/)[1].split(', ').sort();
+  assert.deepEqual(known, locatorRoles);
+}));

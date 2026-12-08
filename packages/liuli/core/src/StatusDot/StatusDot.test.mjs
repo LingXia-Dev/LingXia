@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { textOf } from '@lingxia/view/testing';
+import { textOf } from '@lingxia/view/testing/wire';
 import { renderExample } from '../testing/harness.mjs';
 
 test('Services: the word is read and the dot is not; the dot takes the mark colour, neutral a ring', async () => {

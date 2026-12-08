@@ -1,5 +1,5 @@
 // Renders a compiled page in Node through the globals the native session calls, so a test runs the
-// runtime copy a device runs. No layout or semantics: roles and names come from the native projection.
+// runtime copy a device runs. No layout. Unstable: `../testing/index.js` is the authors' entry.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
@@ -7,9 +7,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
-import { viewAbi, viewContract, tags, field, state as stateIds } from './generated/wire.js';
-import { scales, scaleDefaults, scaledFields, limits } from './generated/contract.js';
-import { fieldFor } from './generated/testing.js';
+import { viewAbi, viewContract, tags, field, state as stateIds } from '../generated/wire.js';
+import { scales, scaleDefaults, scaledFields, limits } from '../generated/contract.js';
+import { fieldFor } from '../generated/testing.js';
 
 const tagNames = Object.fromEntries(Object.entries(tags).map(([name, id]) => [id, name]));
 const fieldNames = Object.fromEntries(Object.entries(field).map(([name, id]) => [id, name]));
@@ -18,7 +18,7 @@ const stateNames = Object.fromEntries(Object.entries(stateIds).map(([name, id]) 
 const wired = (node, prop) => fieldFor[node.tag]?.[prop] ?? prop;
 // Fields the runtime sets for the host, not an authored prop; checked here so a renamed one fails at load.
 for (const name of ['onSelect', 'onVideoEvent', 'onWebEvent', 'onDragEvent', 'onDropOver', 'onReorder', 'onSelectionChange', 'onLayout', 'checked', 'repeat'])
-  if (!Object.hasOwn(field, name)) throw Error(`@lingxia/view/testing: the wire has no ${name}`);
+  if (!Object.hasOwn(field, name)) throw Error(`@lingxia/view/testing/wire: the wire has no ${name}`);
 
 // A `[slot, times, plus]` step reference, as theme-scaled lengths, durations and easings reach the wire.
 const isStep = value => Array.isArray(value) && value.length === 3 && Number.isInteger(value[0]) && scales[value[0]] !== undefined
@@ -133,14 +133,14 @@ function viewPackageDigest() {
       else if (/\.(m?js|css|json)$/.test(entry.name)) hash.update(path).update(readFileSync(path));
     }
   };
-  for (const part of ['compiler', 'src']) walk(fileURLToPath(new URL(`../${part}`, import.meta.url)));
+  for (const part of ['compiler', 'src']) walk(fileURLToPath(new URL(`../../${part}`, import.meta.url)));
   return packageDigest = hash.digest('hex');
 }
 
 const digestOf = path => { try { return createHash('sha256').update(readFileSync(path)).digest('hex'); } catch { return null; } };
 
 async function built(root, entry, messages) {
-  const { buildPages } = await import('../compiler/index.mjs');
+  const { buildPages } = await import('../../compiler/index.mjs');
   const cached = process.env.LINGXIA_VIEW_TEST_CACHE !== 'off';
   const key = createHash('sha256').update(JSON.stringify([viewPackageDigest(), entry, messages && relative(root, messages)])).digest('hex').slice(0, 32);
   const dir = join(root, '.lingxia/cache/view-test'), record = join(dir, `${key}.json`);

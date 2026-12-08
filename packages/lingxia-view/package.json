@@ -26,8 +26,12 @@
     },
     "./internal": "./src/internal.js",
     "./testing": {
-      "types": "./src/testing.d.ts",
-      "default": "./src/testing.js"
+      "types": "./src/testing/index.d.ts",
+      "default": "./src/testing/index.js"
+    },
+    "./testing/wire": {
+      "types": "./src/testing/wire.d.ts",
+      "default": "./src/testing/wire.js"
     },
     "./compiler": "./compiler/index.mjs",
     "./theme": {
@@ -49,5 +53,13 @@
   },
   "lingxia": {
     "messages": "./messages/en.json"
+  },
+  "peerDependencies": {
+    "@lingxia/test": "~0.32.0"
+  },
+  "peerDependenciesMeta": {
+    "@lingxia/test": {
+      "optional": true
+    }
   }
 }

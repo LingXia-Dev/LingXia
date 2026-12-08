@@ -90,16 +90,16 @@ test('outside the fields a step family lists, a step takes the built-in pack val
   assert.equal(rules['border-[length:var(--spacing)]'].style.borderTopWidth, 4);
 });
 
-test('@lingxia/view/testing points() resolves steps under the built-in pack, at any depth', async () => {
-  const { points } = await import('@lingxia/view/testing');
+test('@lingxia/view/testing/wire points() resolves steps under the built-in pack, at any depth', async () => {
+  const { points } = await import('@lingxia/view/testing/wire');
   assert.deepEqual(points({ paddingTop: step('space', 4), gap: [step('space', 2), 2], fontSize: step('text.sm'), easing: step('ease.exit'), width: step('em') }),
     { paddingTop: 16, gap: [8, 2], fontSize: 13, easing: [0.4, 0, 1, 1], width: step('em') });
   // Three numbers on a field that takes no step are its own values, not a step.
   assert.deepEqual(points({ listItemKeys: [1, 2, 3], pressedStyle: { paddingTop: step('space', 2) } }), { listItemKeys: [1, 2, 3], pressedStyle: { paddingTop: 8 } });
 });
 
-test('@lingxia/view/testing render(..., { points: true }) reads every node in points, after a press too', async () => {
-  const { render } = await import('@lingxia/view/testing');
+test('@lingxia/view/testing/wire render(..., { points: true }) reads every node in points, after a press too', async () => {
+  const { render } = await import('@lingxia/view/testing/wire');
   const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
   const { tmpdir } = await import('node:os');
   const { join } = await import('node:path');

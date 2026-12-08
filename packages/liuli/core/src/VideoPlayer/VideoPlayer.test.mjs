@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { textOf } from '@lingxia/view/testing';
+import { textOf } from '@lingxia/view/testing/wire';
 import { renderExample, renderPage } from '../testing/harness.mjs';
 
 test('Standard: the video is named, its controls follow it, and a large play waits for the first play', async () => {

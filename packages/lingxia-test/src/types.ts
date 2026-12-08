@@ -738,8 +738,9 @@ export interface PinchOptions {
   scale: number;
   /** The centre, in points from the top-left of the locator's box (default: its visible centre). */
   at?: readonly [number, number];
-  /** How far the centre moves during the pinch, in points (default none). */
-  pan?: readonly [number, number];
+  /** How far the centre moves across and down during the pinch, in points (default none), as `PinchEvent.panX`/`panY`. */
+  panX?: number;
+  panY?: number;
   /** Default 300 ms. */
   durationMs?: number;
   /** `touch` moves two fingers, `trackpad` sends the system's magnify (Ctrl + wheel on Windows),
@@ -748,13 +749,13 @@ export interface PinchOptions {
 }
 
 export interface WheelOptions {
-  /** Points to scroll, positive toward the right and the bottom; a notch is 48. */
-  dx?: number;
-  dy?: number;
+  /** Points to scroll, positive toward the right and the bottom, as `WheelEvent.deltaX`/`deltaY`; a notch is 48. */
+  deltaX?: number;
+  deltaY?: number;
   /** Where the cursor rests, in points from the top-left of the locator's box (default: its centre). */
   at?: readonly [number, number];
   /** Hold Ctrl: over an `onPinch` element this zooms instead. */
-  ctrl?: boolean;
+  ctrlKey?: boolean;
   /** `mouse` (default) turns notches; `trackpad` sends a phased two-finger scroll. */
   input?: "mouse" | "trackpad";
 }

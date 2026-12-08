@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { render } from '@lingxia/view/testing';
+import { render } from '@lingxia/view/testing/wire';
 import { galleryMessages } from './gallery-messages.mjs';
 
 // `npm run test:pages`, out of `npm test` for its minutes: every gallery page opens in both forms.

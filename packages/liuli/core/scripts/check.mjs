@@ -129,10 +129,10 @@ for (const path of files) {
   if (role === 'examples') answers(file, report);
 
   const visit = node => {
-    // Imports: the public `@lingxia/view` entry, its testing entry in tests, and files inside the package.
+    // Imports: the public `@lingxia/view` entry, its wire testing entry in tests, and files inside the package.
     if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
       const spec = node.moduleSpecifier.text;
-      if (spec.startsWith('@lingxia/view/') && !(role === 'test' && spec === '@lingxia/view/testing'))
+      if (spec.startsWith('@lingxia/view/') && !(role === 'test' && spec === '@lingxia/view/testing/wire'))
         report(node, 'import', `${spec} is not public to components; import from @lingxia/view`);
       if (spec.startsWith('.') && relative(core, resolve(dirname(path), spec)).startsWith('..'))
         report(node, 'import', `${spec} reaches outside the package`);

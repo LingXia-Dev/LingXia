@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { h, prepare, commit, dispatch, reset } from '../src/internal.js';
-import { render as renderPage, textOf } from '@lingxia/view/testing';
+import { render as renderPage, textOf } from '@lingxia/view/testing/wire';
 import { decode } from './support/wire.mjs';
 
 const render = view => { const out = decode(prepare(view, { env: {} })); commit(); return out; };

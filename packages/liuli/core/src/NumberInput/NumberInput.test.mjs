@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { textOf } from '@lingxia/view/testing';
+import { textOf } from '@lingxia/view/testing/wire';
 import { described, renderExample, renderPage } from '../testing/harness.mjs';
 
 const value = (screen, id) => screen.getByTestId(id).props.inputValue;

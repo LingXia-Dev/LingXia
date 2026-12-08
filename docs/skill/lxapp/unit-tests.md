@@ -2,8 +2,8 @@
 
 [`lxdev test`](./testing.md) is for behaviour that needs the app running. Pure
 helpers are plain TypeScript: test them with a Node runner (`node --test`,
-vitest). A page's Logic and a GPU View component also run in Node; roles,
-names, layout and real input need a device. Options and results are documented
+vitest). A page's Logic and a GPU View component also run in Node; layout
+and real input need a device. Options and results are documented
 on the `@lingxia/logic/testing` and `@lingxia/view/testing` declarations.
 
 Name tests `*.test.ts`: `node --experimental-strip-types --test` runs them on
@@ -43,23 +43,24 @@ await notes.unmount();
 ## GPU View: `render`
 
 ```js
-import { render, textOf } from '@lingxia/view/testing';
+import { render } from '@lingxia/view/testing';
 
 const screen = await render('tests/counter.page.tsx', { data: { label: 'Taps' } });
-screen.press(screen.getByTestId('inc'));   // fires onClick, re-renders
-assert.equal(textOf(screen.getByTestId('value')), 'Taps: 1');
+screen.click(screen.getByRole('button', { name: 'Add' }));   // onClick, re-renders
+assert.equal(screen.getByTestId('value').text, 'Taps: 1');
+screen.fill(screen.getByRole('textbox', { name: 'Note' }), 'hi');
 ```
 
 `render(page, view)` compiles the page and runs it on the real View runtime,
-with a phone `env` you can override. Query by test id, text or the props you
-wrote; every element event has a screen method (`press`, `type`, `toggle`,
-`select`, `slide`, `escape`, `pointer`, `pinch`, `wheel`, …), which calls the
-handler directly: gesture arbitration is native. Event fields are the handler's:
-`press(node, { detail: 2, shiftKey: true })`, `wheel(node, { …, deltaY })`, `pinch(node, { …, panX })`.
+with a phone `env` you can override. Find elements with `getByRole(role, { name, selected })`,
+`getByText`, `getByTestId` (`queryBy*` → null, `getAllBy*`): roles and names are the
+screen reader's, as `t.app.view.getByRole` sees them. An element reads `role`, `name`, `text`,
+`value`, `checked`, `disabled`, `expanded`, `selected` from the current render.
+Verbs are the device tests': `click`, `fill` (replace), `type` (per character), `press(el, key)`,
+`selectOption`; plus `toggle`, `slide`, `submit`, `focus`, `paste`, `pointer`, `pinch`, `wheel`,
+`escape`, …, which call the handler directly: gesture arbitration is native. Event fields are the
+handler's: `click(el, { detail: 2, shiftKey: true })`, `wheel(el, { …, deltaY })`, `pinch(el, { …, panX })`.
 
-- Theme steps (`p-4`, `text-sm`) reach the wire as `[slot, times, plus]`;
-  `points(props)`, or `render(page, view, { points: true })` for every node,
-  resolves them to numbers under the built-in pack.
 - Compiled pages are cached in `.lingxia/cache/view-test`, rebuilt when a file they read
   changes; `LINGXIA_VIEW_TEST_CACHE=off` builds every time.
 - A page using `t` reads the project's `.lingxia/i18n/build`; run `lingxia gen` first
@@ -70,10 +71,7 @@ handler directly: gesture arbitration is native. Event fields are the handler's:
 - `render(page, { actions: { load: async params => … }, channels: { feed(channel, params) { … } } })`
   serves the page's actions (`async function*` streams) and `useChannel`; `await screen.settle()`
   after a step lets the answers and frames run.
-- `screen.lastRender()` gives `{ nodes, components }`: wire nodes sent and
-  component functions called, reused subtrees not counted; bound it to pin a
-  list's cost.
-- `screen.hold(node, ms)` holds a `<button repeat>`: a press, one every 100 ms
+- `screen.hold(el, ms)` holds a `<button repeat>`: a press, one every 100 ms
   for `ms` on the same clock, then the release.
 
 ## WebView View: `mockView`

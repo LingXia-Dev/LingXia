@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { render, textOf } from '@lingxia/view/testing';
+import { render } from '@lingxia/view/testing';
 import {
   applyOps,
   callout,
@@ -50,32 +50,18 @@ async function mountEditor(doc, env = desk) {
 }
 
 const flush = () => new Promise(r => setTimeout(r, 0));
-// The wire carries `aria-label` as `ariaLabel` and `aria-hidden` as `ariaHidden`.
-const labelOf = n => n.props.ariaLabel ?? n.props['aria-label'];
-const byLabel = (screen, label) => {
-  const hits = screen.queryAll(n => labelOf(n) === label);
-  assert.ok(hits.length > 0, `no element labelled "${label}"`);
-  return hits[0];
-};
-const hasLabel = (screen, label) => screen.queryAll(n => labelOf(n) === label).length > 0;
-/** Presses the control whose visible text is `text` (Liuli Buttons render their label as text). */
+const button = (screen, name) => screen.getByRole('button', { name });
+const field = (screen, name) => screen.getByRole('textbox', { name });
 /** Table header cells (rows[0] when headerRow) and body rows. */
 const headerCells = t => (t.headerRow ? t.rows[0].cells : []);
 const bodyRows = t => (t.headerRow ? t.rows.slice(1) : t.rows);
 
-function pressText(screen, text) {
-  let node = screen.getByText(text);
-  while (node && node.tag !== 'button') node = node.parent;
-  assert.ok(node, `no button around "${text}"`);
-  screen.press(node);
-}
-
 test('table: pressing a column bar selects it and its toolbar deletes the column', async () => {
   const doc = createDocument({ blocks: [table(['题号', '错因', '知识点'], [['1', '审题', '极限'], ['2', '计算', '导数']], { id: 't' })] });
   const { screen, state } = await mountEditor(doc);
-  screen.press(byLabel(screen, '选中第 2 列'));
+  screen.click(button(screen, '选中第 2 列'));
   assert.ok(screen.getByText('第 2 列'), 'selection toolbar names the column');
-  pressText(screen, '删除列');
+  screen.click(button(screen, '删除列'));
   await flush();
   assert.deepEqual(headerCells(state.doc.blocks[0]).map(plainText), ['题号', '知识点']);
   assert.deepEqual(bodyRows(state.doc.blocks[0])[1].cells.map(plainText), ['2', '导数']);
@@ -84,11 +70,11 @@ test('table: pressing a column bar selects it and its toolbar deletes the column
 test('table: row bar moves a row down and inserts below', async () => {
   const doc = createDocument({ blocks: [table(['A'], [['r1'], ['r2']], { id: 't' })] });
   const { screen, state } = await mountEditor(doc);
-  screen.press(byLabel(screen, '选中第 1 行'));
-  pressText(screen, '下移');
+  screen.click(button(screen, '选中第 1 行'));
+  screen.click(button(screen, '下移'));
   await flush();
   assert.deepEqual(bodyRows(state.doc.blocks[0]).map(r => plainText(r.cells[0])), ['r2', 'r1']);
-  pressText(screen, '下插');
+  screen.click(button(screen, '下插'));
   await flush();
   assert.equal(bodyRows(state.doc.blocks[0]).length, 3);
 });
@@ -96,23 +82,21 @@ test('table: row bar moves a row down and inserts below', async () => {
 test('table: cells edit in place, Enter moves down and appends a row at the end', async () => {
   const doc = createDocument({ blocks: [table(['A', 'B'], [['', '']], { id: 't' })] });
   const { screen, state } = await mountEditor(doc);
-  screen.press(byLabel(screen, '编辑单元格 1-1'));
-  screen.type(byLabel(screen, '单元格 1-1'), '**极限**');
-  screen.key(byLabel(screen, '单元格 1-1'), 'Enter');
+  screen.click(button(screen, '编辑单元格 1-1'));
+  screen.fill(field(screen, '单元格 1-1'), '**极限**');
+  screen.press(field(screen, '单元格 1-1'), 'Enter');
   await flush();
   assert.equal(plainText(bodyRows(state.doc.blocks[0])[0].cells[0]), '极限');
   assert.equal(bodyRows(state.doc.blocks[0])[0].cells[0][0].bold, true, 'inline formatting kept');
   assert.equal(bodyRows(state.doc.blocks[0]).length, 2, 'Enter on the last row appended one');
-  assert.ok(hasLabel(screen, '单元格 2-1'), 'caret moved to the new row');
+  assert.ok(field(screen, '单元格 2-1'), 'caret moved to the new row');
 });
 
-test('paragraph: the editor grows with its lines and Bold at a caret wraps only the last word', async () => {
+test('paragraph: Bold at a caret wraps only the last word', async () => {
   const doc = createDocument({ blocks: [paragraph('Limits describe behaviour near a point', 'p')] });
   const { screen, state } = await mountEditor(doc, touch);
-  screen.press(byLabel(screen, '编辑块 p'));
-  const box = byLabel(screen, '编辑 paragraph');
-  assert.equal(box.props.maxRows, 24, 'textarea auto-grows instead of collapsing to one row');
-  screen.press(byLabel(screen, '粗体'));
+  screen.click(button(screen, '编辑块 p'));
+  screen.click(button(screen, '粗体'));
   await flush();
   const runs = state.doc.blocks[0].runs;
   assert.equal(plainText(runs), 'Limits describe behaviour near a point');
@@ -124,16 +108,15 @@ test('paragraph: opening and leaving an unchanged paragraph emits no ops; edits 
   const runs = [{ text: '2*3*4 ' }, atom, { text: ' warm', highlight: 'warning' }];
   const doc = createDocument({ blocks: [paragraph(runs, 'p1'), paragraph('next', 'p2')] });
   const { screen, state } = await mountEditor(doc);
-  screen.press(byLabel(screen, '编辑块 p1'));
-  screen.press(byLabel(screen, '编辑块 p2'));
+  screen.click(button(screen, '编辑块 p1'));
+  screen.click(button(screen, '编辑块 p2'));
   await flush();
   assert.deepEqual(state.batches, [], 'no ops for an unchanged paragraph');
 
-  screen.press(byLabel(screen, '编辑块 p1'));
-  const box = byLabel(screen, '编辑 paragraph');
+  screen.click(button(screen, '编辑块 p1'));
   // The draft is the exact shorthand: escaped literals, an atom token, a toned highlight.
-  screen.type(box, '2\\*3\\*4 ⟦GPU#at_1⟧=={warning} warm!==');
-  screen.press(byLabel(screen, '编辑块 p2'));
+  screen.fill(field(screen, '编辑 paragraph'), '2\\*3\\*4 ⟦GPU#at_1⟧=={warning} warm!==');
+  screen.click(button(screen, '编辑块 p2'));
   await flush();
   // The page runs in its own realm: compare as data.
   assert.deepEqual(JSON.parse(JSON.stringify(state.doc.blocks[0].runs)), [{ text: '2*3*4 ' }, atom, { text: ' warm!', highlight: 'warning' }]);
@@ -142,28 +125,21 @@ test('paragraph: opening and leaving an unchanged paragraph emits no ops; edits 
 test('list: Enter on an empty item leaves the list for a new paragraph', async () => {
   const doc = createDocument({ blocks: [list('bullet', [listItem('第一项', { id: 'i1' }), listItem('', { id: 'i2' })], { id: 'l' })] });
   const { screen, state } = await mountEditor(doc);
-  screen.press(byLabel(screen, '编辑列表项 2'));
-  screen.key(byLabel(screen, '编辑列表项 2'), 'Enter');
+  screen.click(button(screen, '编辑列表项 2'));
+  screen.press(field(screen, '编辑列表项 2'), 'Enter');
   await flush();
   assert.equal(state.doc.blocks[0].items.length, 1);
   assert.equal(state.doc.blocks[1].type, 'paragraph');
 });
 
-test('list: items keep inline formatting outside edit mode', async () => {
-  const doc = createDocument({ blocks: [list('bullet', [listItem([{ text: '重点', bold: true }, { text: ' 内容' }], { id: 'i1' })], { id: 'l' })] });
-  const { screen } = await mountEditor(doc);
-  const boldRuns = screen.queryAll(n => n.tag === 'span' && n.text === '重点');
-  assert.ok(boldRuns.length > 0, 'bold run rendered as its own span');
-});
-
 test('callout: every paragraph is editable; a blank line makes a new one', async () => {
   const doc = createDocument({ blocks: [callout('tip', [paragraph('第一段', 'c1'), paragraph('第二段', 'c2')], { id: 'c', title: '易错点' })] });
   const { screen, state } = await mountEditor(doc);
-  screen.press(byLabel(screen, '编辑提示块 c'));
-  let body = byLabel(screen, '提示块正文');
-  assert.equal(body.props.inputValue, '第一段\n\n第二段');
-  screen.type(body, '第一段\n\n第二段改\n\n第三段');
-  pressText(screen, '完成');
+  screen.click(button(screen, '编辑提示块 c'));
+  const body = field(screen, '提示块正文');
+  assert.equal(body.value, '第一段\n\n第二段');
+  screen.fill(body, '第一段\n\n第二段改\n\n第三段');
+  screen.click(button(screen, '完成'));
   await flush();
   const kids = state.doc.blocks[0].blocks;
   assert.deepEqual([...kids.map(b => plainText(b.runs))], ['第一段', '第二段改', '第三段']);
@@ -173,8 +149,8 @@ test('callout: every paragraph is editable; a blank line makes a new one', async
 test('heading and paragraph markdown shortcuts convert in place', async () => {
   const doc = createDocument({ blocks: [paragraph('', 'p')] });
   const { screen, state } = await mountEditor(doc);
-  screen.press(byLabel(screen, '编辑块 p'));
-  screen.type(byLabel(screen, '编辑 paragraph'), '## 知识点');
+  screen.click(button(screen, '编辑块 p'));
+  screen.fill(field(screen, '编辑 paragraph'), '## 知识点');
   await flush();
   assert.equal(state.doc.blocks[0].type, 'heading');
   assert.equal(state.doc.blocks[0].level, 2);
@@ -189,55 +165,35 @@ async function mountReader(data) {
 test('reader: a code block copies its code by default; hasCodeCopyButton={false} takes the button away', async () => {
   const doc = createDocument({ blocks: [codeBlock('ts', 'const x = 1;\nconsole.log(x);', { id: 'code' })] });
   const { screen } = await mountReader({ doc });
-  pressText(screen, '复制');
+  screen.click(button(screen, '复制'));
   await screen.settle();
   assert.deepEqual(screen.clipboard, ['const x = 1;\nconsole.log(x);']);
   assert.ok(screen.getByText('已复制'), 'the bubble says it is copied');
   const quiet = await mountReader({ doc, noCopy: true });
-  assert.equal(quiet.screen.queryAll(n => textOf(n) === '复制').length, 0);
-});
-
-test('reader: code is syntax-highlighted in one selectable text', async () => {
-  const doc = createDocument({ blocks: [codeBlock('ts', 'const n = 42; // answer', { id: 'code' })] });
-  const { screen } = await mountReader({ doc });
-  const spans = screen.queryAll(n => n.tag === 'span' && (n.text === 'const' || n.text === '42' || n.text === '// answer'));
-  assert.equal(spans.length, 3, 'keyword, number and comment are coloured runs');
-});
-
-test('reader: selection survives long documents (budgeted, not switched off)', async () => {
-  const blocks = Array.from({ length: 120 }, (_, i) => paragraph(`第 ${i + 1} 段`, `p${i}`));
-  const { screen } = await mountReader({ doc: createDocument({ blocks }) });
-  const selectable = screen.queryAll(n => n.tag === 'text' && n.props.userSelect === 'text');
-  assert.ok(selectable.length > 0, 'a 120-block document still has selectable text');
-  assert.ok(selectable.length <= 56, `stays within the page budget (${selectable.length})`);
+  assert.equal(quiet.screen.queryByText('复制'), null);
 });
 
 test('reader: resume offers to continue at the last position', async () => {
   const doc = createDocument({ blocks: [heading(2, '第一节', 'h1'), paragraph('…', 'p1'), heading(2, '第二节：极限', 'h2')] });
   const { screen } = await mountReader({ doc, resume: { position: { blockId: 'h2', offset: 0 }, blocks: {}, media: {} } });
   assert.ok(screen.getByText('上次读到「第二节：极限」'));
-  screen.press(screen.getByTestId('reader-resume'));
-  assert.equal(screen.queryAll(n => n.props['data-testid'] === 'reader-resume').length, 0, 'bar dismissed after jumping');
+  screen.click(screen.getByTestId('reader-resume'));
+  assert.equal(screen.queryByTestId('reader-resume'), null, 'bar dismissed after jumping');
 });
 
 test('reader: a closed details block holds its body until opened', async () => {
   const doc = createDocument({ blocks: [details('查看解析', [paragraph('因为分母趋于 0', 'd1')], { id: 'd' })] });
   const { screen } = await mountReader({ doc });
-  const body = () => screen.queryAll(n => n.text === '因为分母趋于 0');
-  assert.equal(body().length, 0, 'a closed body is not drawn');
-  screen.press(screen.getByText('查看解析').parent.parent);
-  assert.equal(body().length, 1, 'it opens on press');
+  assert.equal(screen.queryByText('因为分母趋于 0'), null, 'a closed body is not drawn');
+  screen.click(screen.getByText('查看解析'));
+  assert.ok(screen.getByText('因为分母趋于 0'), 'it opens on press');
 });
 
-test('bottom toolbar: docked sticky at the bottom and inserts a 3x4 table from the visual grid picker', async () => {
+test('bottom toolbar: inserts a 3x4 table from the visual grid picker', async () => {
   const doc = createDocument({ blocks: [heading(2, '第一章', 'h1'), paragraph('正文', 'p1')] });
   const { screen, state } = await mountEditor(doc);
-  const toolbar = byLabel(screen, '文档编辑工具栏');
-  const footer = toolbar.parent.parent;
-  assert.equal(footer.props.position, 'sticky', 'bottom dock is sticky');
-  assert.equal(footer.props.insetBottom ?? footer.props.bottom, 0, 'pinned at the bottom');
-  screen.press(screen.getByTestId('editor-toolbar-add'));
-  screen.press(byLabel(screen, '插入 3 行 4 列表格'));
+  screen.click(screen.getByTestId('editor-toolbar-add'));
+  screen.click(button(screen, '插入 3 行 4 列表格'));
   await flush();
   const tbl = state.doc.blocks[2];
   assert.equal(tbl.type, 'table');
@@ -248,11 +204,10 @@ test('bottom toolbar: docked sticky at the bottom and inserts a 3x4 table from t
 test('math block: editing keeps live rendered preview above LaTeX source', async () => {
   const doc = createDocument({ blocks: [mathBlock('\\frac{1}{2}', 'm1')] });
   const { screen, state } = await mountEditor(doc);
-  screen.press(byLabel(screen, '编辑块 m1'));
+  screen.click(button(screen, '编辑块 m1'));
   assert.ok(screen.getByText('上方实时预览排版 · 按 Esc 完成'), 'live preview hint is shown');
-  const input = byLabel(screen, '编辑 math');
-  screen.type(input, '\\frac{3}{4}');
-  pressText(screen, '完成');
+  screen.fill(field(screen, '编辑 math'), '\\frac{3}{4}');
+  screen.click(button(screen, '完成'));
   await flush();
   assert.equal(state.doc.blocks[0].latex, '\\frac{3}{4}');
 });

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { h, prepare, commit, dispatch, useElement, reset } from '../src/internal.js';
 import { hasLocalUpdates } from '../src/runtime/hooks.js';
-import { render as renderPage, textOf } from '@lingxia/view/testing';
+import { render as renderPage, textOf } from '@lingxia/view/testing/wire';
 import { decode } from './support/wire.mjs';
 
 const render = view => { const out = decode(prepare(view, { env: {} })); commit(); return out; };
