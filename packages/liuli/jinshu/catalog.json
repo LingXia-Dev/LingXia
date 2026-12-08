@@ -903,11 +903,15 @@
           "default": "true"
         },
         {
-          "name": "fullWidth",
-          "type": "boolean",
+          "name": "contentWidth",
+          "type": "JinshuViewContentWidth",
           "required": false,
-          "description": "Fills its container instead of a 65-character reading measure.",
-          "default": "false"
+          "description": "`prose` keeps the blocks to a 65-character reading measure; `full` fills the container.",
+          "values": [
+            "prose",
+            "full"
+          ],
+          "default": "'prose'"
         },
         {
           "name": "scrollable",

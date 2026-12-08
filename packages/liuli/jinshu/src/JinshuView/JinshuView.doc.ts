@@ -16,7 +16,7 @@ export const doc: ComponentDoc = {
   propsType: 'JinshuViewProps',
   recipe: { map: 'jinshuViewRecipe', parts: 'jinshuViewParts' },
   anatomy: [
-    { part: 'root', required: true, description: 'The column of blocks, a 65-character reading measure unless `fullWidth`; with `scrollable`, a list that scrolls itself, the measure on each row.' },
+    { part: 'root', required: true, description: 'The column of blocks, a 65-character reading measure unless `contentWidth` is `full`; with `scrollable`, a list that scrolls itself, the measure on each row.' },
     { part: 'resume', required: false, description: 'With `resume`: the bar above the document naming where the reader stopped, with Continue and Start over.' },
     { part: 'agentBar', required: false, description: 'On a live `channel`: an agent\'s latest change, by name and count, with View, which steps through the changed blocks, and Dismiss; held at the top while reading. Changed blocks carry a bar at their start edge.' },
     { part: 'activity', required: false, description: 'On a live `channel`: a mark above the block an agent is writing in, or under the agent bar for the whole document.' },

@@ -218,7 +218,7 @@ export function WithOutline() {
 | `onCopyCode` | `((code: string, details: { readonly blockId: string; }) => void)` |  | A code block's code was copied, with its block's id in `details`: for counting, not for copying. |
 | `userSelect` | `JinshuViewUserSelect` | `'text'` | `text` lets people select and copy the text, up to the page's budget of selectable nodes; `none` turns it off. |
 | `hasTitle` | `boolean` | `true` | Shows the document's title above its blocks. |
-| `fullWidth` | `boolean` | `false` | Fills its container instead of a 65-character reading measure. |
+| `contentWidth` | `JinshuViewContentWidth` | `'prose'` | `prose` keeps the blocks to a 65-character reading measure; `full` fills the container. |
 | `scrollable` | `boolean` | `false` | Scrolls itself and builds only the blocks near the screen, for documents of hundreds of blocks. Give it a bounded height (`grow basis-0 min-h-0` in a column) in place of a `<scroll>` around it; it hears its own scroll, so `nav` needs no `onVisibleChange` given anywhere. Text selection reaches only the blocks built. |
 | `fallback` | `Child` |  | Drawn in place of the document when it is unavailable. Defaults to one line in the page's language. |
 | `className` | `string` |  |  |
@@ -228,7 +228,7 @@ export function WithOutline() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| root | `<view>` | yes | The column of blocks, a 65-character reading measure unless `fullWidth`; with `scrollable`, a list that scrolls itself, the measure on each row. |
+| root | `<view>` | yes | The column of blocks, a 65-character reading measure unless `contentWidth` is `full`; with `scrollable`, a list that scrolls itself, the measure on each row. |
 | resume | `<view>` | no | With `resume`: the bar above the document naming where the reader stopped, with Continue and Start over. |
 | agentBar | `<view>` | no | On a live `channel`: an agent's latest change, by name and count, with View, which steps through the changed blocks, and Dismiss; held at the top while reading. Changed blocks carry a bar at their start edge. |
 | activity | `<view>` | no | On a live `channel`: a mark above the block an agent is writing in, or under the agent bar for the whole document. |

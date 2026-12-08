@@ -51,6 +51,7 @@ export type { OutlineItem } from '../schema/types';
 export type JinshuViewUserSelect = 'text' | 'none';
 
 export type JinshuViewFileAction = 'open' | 'download';
+export type JinshuViewContentWidth = 'prose' | 'full';
 
 export interface JinshuViewProps {
   /** The document, held by the page: `null` says it is unavailable, `undefined` that it is still loading. Leave it out to read a live `channel`. */
@@ -93,8 +94,8 @@ export interface JinshuViewProps {
   readonly userSelect?: JinshuViewUserSelect;
   /** Shows the document's title above its blocks. @default true */
   readonly hasTitle?: boolean;
-  /** Fills its container instead of a 65-character reading measure. @default false */
-  readonly fullWidth?: boolean;
+  /** `prose` keeps the blocks to a 65-character reading measure; `full` fills the container. @default 'prose' */
+  readonly contentWidth?: JinshuViewContentWidth;
   /**
    * Scrolls itself and builds only the blocks near the screen, for documents of hundreds of blocks. Give it a bounded
    * height (`grow basis-0 min-h-0` in a column) in place of a `<scroll>` around it; it hears its own scroll, so `nav`
@@ -244,7 +245,7 @@ function ControlledJinshuView({
   onCopyCode,
   userSelect = 'text',
   hasTitle = true,
-  fullWidth = false,
+  contentWidth = 'prose',
   scrollable = false,
   fallback,
   className,
@@ -272,7 +273,7 @@ function ControlledJinshuView({
 
   if (doc === undefined) {
     return (
-      <view data-testid={testId} className={cx(fullWidth ? r.root.wide : r.root.base, className)}>
+      <view data-testid={testId} className={cx(contentWidth === 'full' ? r.root.wide : r.root.base, className)}>
         <JinshuSkeleton />
       </view>
     );
@@ -280,7 +281,7 @@ function ControlledJinshuView({
 
   if (doc === null) {
     return (
-      <view data-testid={testId} className={cx(fullWidth ? r.root.wide : r.root.base, className)}>
+      <view data-testid={testId} className={cx(contentWidth === 'full' ? r.root.wide : r.root.base, className)}>
         {fallback ?? <text className={r.unavailable.base}>{jinshuText('@jinshu.view.unavailable')}</text>}
       </view>
     );
@@ -537,7 +538,7 @@ function ControlledJinshuView({
       const index = top ? doc.blocks.findIndex(b => b.id === top) : -1;
       live.jump = { key, anchor: index >= 0 ? { index: index + 1, align: 'start', seq } : live.jump?.anchor };
     }
-    const measure = fullWidth ? r.rows.wide : r.rows.measure;
+    const measure = contentWidth === 'full' ? r.rows.wide : r.rows.measure;
     const indexOf = new Map(doc.blocks.map((b, idx) => [b.id, idx]));
     return (
       <view data-testid={testId} className={cx(r.root.scrollable, className)}>
@@ -569,7 +570,7 @@ function ControlledJinshuView({
   }
 
   return (
-    <view data-testid={testId} className={cx(fullWidth ? r.root.wide : r.root.base, className)}>
+    <view data-testid={testId} className={cx(contentWidth === 'full' ? r.root.wide : r.root.base, className)}>
       {title}
       {agentHeader}
       {resumeBar}
