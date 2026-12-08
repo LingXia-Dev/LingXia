@@ -9,7 +9,7 @@ const opening = Array.from({ length: 24 }, (_, index) => ({ id: `m${index + 1}`,
 export function Follow() {
   const messages = useLocal(opening);
   const list = messages.value;
-  const scroll = useFollowLatest(list.length);
+  const scroll = useFollowLatest(list, message => message.id);
   const arrive = () => messages.set([...list, { id: `m${list.length + 1}`, mine: false, text: `New message ${list.length + 1}` }]);
   return (
     <view className="gap-3">

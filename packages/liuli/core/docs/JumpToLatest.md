@@ -8,7 +8,7 @@ Back to the newest message. Status: preview.
 import { useFollowLatest, JumpToLatest } from '@liulidesign/core/JumpToLatest';
 ```
 
-`useFollowLatest(count)` keeps a growing List, such as a conversation or a log, on its newest row as rows arrive while the reader is there, and holds it still while they read further up. JumpToLatest shows only while they are up: a round button at the end corner over the bottom of the conversation that goes back to the newest message, with the count of messages that arrived meanwhile on its corner. Pass the hook's `anchor` and `onScrollEdge` to the List, and put the button after the List in the box that holds both.
+`useFollowLatest(items, getKey)` keeps a growing List, such as a conversation or a log, on its newest row as rows arrive while the reader is there, and holds it still while they read further up. JumpToLatest shows only while they are up: a round button at the end corner over the bottom of the conversation that goes back to the newest message, with the count of messages that arrived meanwhile on its corner. Pass the hook's `anchor` and `onScrollEdge` to the List, and put the button after the List in the box that holds both.
 
 ## Examples
 
@@ -26,7 +26,7 @@ const opening = Array.from({ length: 24 }, (_, index) => ({ id: `m${index + 1}`,
 export function Follow() {
   const messages = useLocal(opening);
   const list = messages.value;
-  const scroll = useFollowLatest(list.length);
+  const scroll = useFollowLatest(list, message => message.id);
   const arrive = () => messages.set([...list, { id: `m${list.length + 1}`, mine: false, text: `New message ${list.length + 1}` }]);
   return (
     <view className="gap-3">

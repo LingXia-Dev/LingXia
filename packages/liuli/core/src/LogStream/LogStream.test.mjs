@@ -82,6 +82,25 @@ test('Live: pause holds new lines back and says how many wait; resuming shows th
   assert.equal(lines(screen).length, 32);
 });
 
+test('paused, the log holds its lines while the oldest are dropped, and still counts the new ones', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { LogStream } from '@liulidesign/core/LogStream';
+    const line = n => ({ id: 'l' + n, time: 0, level: 'info', text: 'line ' + n });
+    export function render() {
+      const items = useLocal([1, 2, 3].map(line));
+      const next = useLocal(4);
+      // A capped log: each new line drops the oldest.
+      const write = () => { items.set([...items.value.slice(1), line(next.value)]); next.set(next.value + 1); };
+      return <page><button data-testid="write" onClick={write}>Write</button><LogStream label="Build" items={items.value} hasTimestamps={false} data-testid="build" /></page>;
+    }`);
+  screen.press(screen.getByTestId('build-pause'));
+  screen.press(screen.getByTestId('write'));
+  screen.press(screen.getByTestId('write'));
+  assert.deepEqual(lines(screen), ['l3']);
+  assert.equal(screen.getByTestId('build-pause').props.ariaLabel, 'Resume the log, 2 new lines');
+});
+
 test('Plain and Empty: no toolbar or times when turned off; an empty log says so, in the page language', async () => {
   const plain = await renderExample('LogStream/LogStream', 'Plain');
   assert.throws(() => plain.getByTestId('install-levels'));

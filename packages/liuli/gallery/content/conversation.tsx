@@ -30,7 +30,7 @@ export function Content() {
   const draft = useLocal('');
   const last = useLocal<MessageKey | ''>('');
   const list = entries.value;
-  const scroll = useFollowLatest(list.length);
+  const scroll = useFollowLatest(list, entry => entry.id);
   // On a phone the page gives it its height, less the keyboard; beside the gallery's sidebar it sits in a scroll and brings its own.
   const isWide = useView().env.sizeClass === 'regular';
   // A bubble joins the one beside it when the same person wrote both.

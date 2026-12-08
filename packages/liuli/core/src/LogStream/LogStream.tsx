@@ -88,13 +88,16 @@ export function LogStream({ items, label, hasTimestamps = true, hasToolbar = tru
   const { env } = useView();
   const levels = useLocal<readonly string[]>(allLevels);
   const query = useLocal('');
-  const pausedAt = useLocal<number | null>(null);
-  const held = pausedAt.value === null ? items : items.slice(0, pausedAt.value);
+  // Paused, the log holds through the last line shown, by id, so lines dropped from the start do not shift it;
+  // '' is a pause of an empty log. Once that line itself is dropped, there is nothing left to hold.
+  const pausedAt = useLocal<string | null>(null);
+  const pausedIndex = pausedAt.value === null ? -1 : items.findIndex(entry => entry.id === pausedAt.value);
+  const held = pausedAt.value === '' ? [] : pausedIndex < 0 ? items : items.slice(0, pausedIndex + 1);
   const needle = query.value.trim();
   const lower = needle.toLowerCase();
   const shown = held.filter(entry => levels.value.includes(entry.level) && (lower === '' || ansiText(entry.text).toLowerCase().includes(lower)));
-  const scroll = useFollowLatest(shown.length);
-  const waiting = pausedAt.value === null ? 0 : items.length - pausedAt.value;
+  const scroll = useFollowLatest(shown, entry => entry.id);
+  const waiting = items.length - held.length;
   const clock = hasTimestamps ? clockOf(env.language, env.timeZone) : null;
   const timeOf = (time: number) => `${clock!.format(time)}.${String(((time % 1000) + 1000) % 1000).padStart(3, '0')}`;
   const sub = (part: string) => (testId ? `${testId}-${part}` : undefined);
@@ -145,7 +148,7 @@ export function LogStream({ items, label, hasTimestamps = true, hasToolbar = tru
             pressedIcon="play"
             size="sm"
             value={pausedAt.value !== null}
-            onChange={isPaused => pausedAt.set(isPaused ? items.length : null)}
+            onChange={isPaused => pausedAt.set(isPaused ? items[items.length - 1]?.id ?? '' : null)}
             data-testid={sub('pause')}
           />
         </view>
