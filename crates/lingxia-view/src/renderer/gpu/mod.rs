@@ -134,7 +134,10 @@ impl Context {
             Err(_) => return,
         };
         for device in devices {
-            let _ = device.poll(wgpu::PollType::Poll);
+            let _ = device.poll(wgpu::PollType::Wait {
+                submission_index: None,
+                timeout: Some(std::time::Duration::from_millis(100)),
+            });
         }
     }
 
