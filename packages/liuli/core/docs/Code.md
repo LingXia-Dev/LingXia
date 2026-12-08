@@ -253,7 +253,7 @@ export function InSentence() {
 | `action` | `Child` |  | At the end of the title's line, before the copy button: a Button or IconButton the app draws. |
 | `maxHeight` | `number` |  | The code area's tallest height, in points; longer code scrolls inside it, under the title's line. |
 | `collapsedLines` | `number` |  | Shows only the first lines of longer code, with a button under them that shows the rest and folds it again. Code at most two lines longer is shown whole: a button would hide less than it takes. Copying gets the whole code. |
-| `isSelectable` | `boolean` | `true` | Lets the code be selected. |
+| `userSelect` | `CodeBlockUserSelect` | `'text'` | `text` lets people select and copy the code; `none` leaves it to the copy button. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 

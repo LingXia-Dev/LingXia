@@ -48,6 +48,9 @@ export { useJinshuNav, type JinshuNavHandle, type JinshuNavState } from '../inte
 export { extractOutline } from '../schema/helpers';
 export type { OutlineItem } from '../schema/types';
 
+/** Whether the text can be selected. */
+export type JinshuViewUserSelect = 'text' | 'none';
+
 export interface JinshuViewProps {
   /** The document, held by the page: `null` says it is unavailable, `undefined` that it is still loading. Leave it out to read a live `channel`. */
   readonly doc?: JinshuDocument | null;
@@ -85,8 +88,8 @@ export interface JinshuViewProps {
   readonly isCodeCopyable?: boolean;
   /** A code block's code was copied: for counting, not for copying. */
   readonly onCopyCode?: (code: string, blockId: string) => void;
-  /** Text can be selected and copied, up to the page's budget of selectable nodes. @default true */
-  readonly isSelectable?: boolean;
+  /** `text` lets people select and copy the text, up to the page's budget of selectable nodes; `none` turns it off. @default 'text' */
+  readonly userSelect?: JinshuViewUserSelect;
   /** Shows the document's title above its blocks. @default true */
   readonly hasTitle?: boolean;
   /** Fills its container instead of a 65-character reading measure. @default false */
@@ -238,7 +241,7 @@ function ControlledJinshuView({
   onFileAction,
   isCodeCopyable = true,
   onCopyCode,
-  isSelectable = true,
+  userSelect = 'text',
   hasTitle = true,
   isFullWidth = false,
   isScrollable = false,
@@ -411,7 +414,7 @@ function ControlledJinshuView({
     mediaPolicy,
     customBlocks,
     customInlines,
-    isSelectable,
+    isSelectable: userSelect === 'text',
     isCodeCopyable,
     resumeMedia,
     players: live.players,
@@ -496,7 +499,7 @@ function ControlledJinshuView({
 
   // Each block's share of the selection budget, in document order.
   const allowedAt = doc.blocks.map(block => {
-    const allowed = isSelectable ? selectLeft : 0;
+    const allowed = userSelect === 'text' ? selectLeft : 0;
     selectLeft = Math.max(0, selectLeft - selectCost(block));
     return allowed;
   });

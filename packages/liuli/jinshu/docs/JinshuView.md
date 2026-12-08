@@ -216,7 +216,7 @@ export function WithOutline() {
 | `onFileAction` | `((info: { readonly blockId: string; readonly src: string; readonly action: "open" \| "download"; }) => void)` |  | A file's Open or Download was pressed; the app opens it in the system viewer (`lx.openFile`) or saves it. Without it, the buttons do nothing. |
 | `isCodeCopyable` | `boolean` | `true` | A Copy button on each code block that puts its code on the clipboard. |
 | `onCopyCode` | `((code: string, blockId: string) => void)` |  | A code block's code was copied: for counting, not for copying. |
-| `isSelectable` | `boolean` | `true` | Text can be selected and copied, up to the page's budget of selectable nodes. |
+| `userSelect` | `JinshuViewUserSelect` | `'text'` | `text` lets people select and copy the text, up to the page's budget of selectable nodes; `none` turns it off. |
 | `hasTitle` | `boolean` | `true` | Shows the document's title above its blocks. |
 | `isFullWidth` | `boolean` | `false` | Fills its container instead of a 65-character reading measure. |
 | `isScrollable` | `boolean` | `false` | Scrolls itself and builds only the blocks near the screen, for documents of hundreds of blocks. Give it a bounded height (`grow basis-0 min-h-0` in a column) in place of a `<scroll>` around it; it hears its own scroll, so `nav` needs no `onVisibleChange` given anywhere. Text selection reaches only the blocks built. |

@@ -128,7 +128,7 @@ export function Specimen() {
   return (
     <JinshuView
       doc={createDocument({ title: 'Limits', blocks: [paragraph('Where a function heads.', 'sp'), callout('tip', [paragraph('Sketch it first.', 'sc')], { id: 'sk' })] })}
-      isSelectable={false}
+      userSelect="none"
       className="w-40"
     />
   );

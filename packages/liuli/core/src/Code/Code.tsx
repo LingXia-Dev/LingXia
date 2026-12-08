@@ -20,6 +20,9 @@ export function Code({ text, 'data-testid': testId, ...attributes }: CodeProps) 
 }
 
 /** Wrapped code has no line columns: numbers, signs and marks are one line high, and a wrapped line is several. */
+/** Whether the code can be selected. */
+export type CodeBlockUserSelect = 'text' | 'none';
+
 export type CodeBlockLayout =
   | {
       /** Numbers each line in a gutter before the code. @default false */
@@ -83,8 +86,8 @@ export type CodeBlockProps = CodeBlockLayout & {
    * Code at most two lines longer is shown whole: a button would hide less than it takes. Copying gets the whole code.
    */
   collapsedLines?: number;
-  /** Lets the code be selected. @default true */
-  isSelectable?: boolean;
+  /** `text` lets people select and copy the code; `none` leaves it to the copy button. @default 'text' */
+  userSelect?: CodeBlockUserSelect;
   className?: string;
   'data-testid'?: string;
 };
@@ -160,7 +163,7 @@ export function CodeBlock(props: CodeBlockProps) {
     action,
     maxHeight,
     collapsedLines,
-    isSelectable = true,
+    userSelect = 'text',
     className,
     'data-testid': testId, ...rest
   } = props;
@@ -185,7 +188,7 @@ export function CodeBlock(props: CodeBlockProps) {
   const kinds: LineKind[] = rows.map(row => (row.line === undefined ? 'header' : allKinds?.[row.line] ?? 'context'));
   const isMarked = (row: Row) => row.line !== undefined && marked.has(first + row.line);
   const isLined = hasLineNumbers || isDiff || rows.some(isMarked);
-  const text = cx(r.text.base, isWrapped && !isLined ? r.text.wrapped : r.text.unwrapped, isSelectable && r.text.selectable);
+  const text = cx(r.text.base, isWrapped && !isLined ? r.text.wrapped : r.text.unwrapped, userSelect === 'text' && r.text.selectable);
   // A diff's header lines are not code: they are left out of the grammar's reading and drawn quiet.
   const read = all.map((line, index) => (allKinds?.[index] === 'header' ? '' : isDiff ? line.slice(1) : line));
   const colored = linesOf(highlight(read.join('\n'), language), all.length);

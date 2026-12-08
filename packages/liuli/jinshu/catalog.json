@@ -877,11 +877,15 @@
           "description": "A code block's code was copied: for counting, not for copying."
         },
         {
-          "name": "isSelectable",
-          "type": "boolean",
+          "name": "userSelect",
+          "type": "JinshuViewUserSelect",
           "required": false,
-          "description": "Text can be selected and copied, up to the page's budget of selectable nodes.",
-          "default": "true"
+          "description": "`text` lets people select and copy the text, up to the page's budget of selectable nodes; `none` turns it off.",
+          "values": [
+            "text",
+            "none"
+          ],
+          "default": "'text'"
         },
         {
           "name": "hasTitle",

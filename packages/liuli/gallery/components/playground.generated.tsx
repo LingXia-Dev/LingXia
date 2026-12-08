@@ -1408,9 +1408,13 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "number"
       },
       {
-        "name": "isSelectable",
+        "name": "userSelect",
         "required": false,
-        "kind": "boolean"
+        "kind": "choice",
+        "options": [
+          "none",
+          "text"
+        ]
       }
     ],
     "fixed": [],
@@ -3365,9 +3369,13 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "text"
       },
       {
-        "name": "isSelectable",
+        "name": "userSelect",
         "required": false,
-        "kind": "boolean"
+        "kind": "choice",
+        "options": [
+          "none",
+          "text"
+        ]
       },
       {
         "name": "isCodeCopyable",

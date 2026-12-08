@@ -7,6 +7,8 @@ import { parseMarkdown, plainText, type MarkdownBlock, type MarkdownRun } from '
 import { dataOf } from '../internal/data';
 
 export type MarkdownSize = 'sm' | 'md';
+/** Whether the text can be selected. */
+export type MarkdownUserSelect = 'text' | 'none';
 
 export interface MarkdownProps {
   /** The Markdown text: headings, paragraphs, emphasis, links, lists with tasks, quotes, code, rules, tables and footnotes. */
@@ -19,8 +21,8 @@ export interface MarkdownProps {
   taskDoneLabel?: string;
   /** What a screen reader hears for an empty task's mark. Defaults to "Not done" in the page's language. */
   taskOpenLabel?: string;
-  /** Lets people select and copy the text. @default true */
-  isSelectable?: boolean;
+  /** `text` lets people select and copy the text; `none` for text that is pressed, not read. @default 'text' */
+  userSelect?: MarkdownUserSelect;
   /** A copy button on each code block, as CodeBlock draws it, under a header with the fence's language. @default true */
   isCodeCopyable?: boolean;
   /** `sm` for a comment or a card. @default 'md' */
@@ -37,7 +39,7 @@ const tick = [{ d: 'M3.5 8.5l3 3 6-7', fill: 'none', stroke: 'currentColor', str
 
 /** Markdown drawn as Liuli text: for a message, a note, a help page. It shows text; it does not edit it. */
 export function Markdown({
-  source, onLinkClick, topHeadingLevel = 2, taskDoneLabel = liuliText('@liuli.markdown.taskDone'), taskOpenLabel = liuliText('@liuli.markdown.taskOpen'), isSelectable = true, isCodeCopyable = true, size = 'md', className, 'data-testid': testId, ...attributes
+  source, onLinkClick, topHeadingLevel = 2, taskDoneLabel = liuliText('@liuli.markdown.taskDone'), taskOpenLabel = liuliText('@liuli.markdown.taskOpen'), userSelect = 'text', isCodeCopyable = true, size = 'md', className, 'data-testid': testId, ...attributes
 }: MarkdownProps) {
   // Parsed once per source, so a render that leaves the text alone skips the parse.
   const parsed = useRef<{ source: string; result: ReturnType<typeof parseMarkdown> } | null>(null);
@@ -83,7 +85,7 @@ export function Markdown({
           title={language}
           label={language ?? liuliText('@liuli.code')}
           isCopyable={isCodeCopyable}
-          isSelectable={isSelectable}
+          userSelect={userSelect}
           data-testid={testId && `${testId}-code-${key}`}
         />
       );
@@ -121,7 +123,7 @@ export function Markdown({
   };
 
   return (
-    <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.size[size], isSelectable && r.root.selectable, className)}>
+    <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.size[size], userSelect === 'text' && r.root.selectable, className)}>
       {blocks.map((each, index) => block(each, String(index)))}
       {notes.length > 0 && (
         // The notes close the text, after a short hairline, numbered as their references are.

@@ -5068,11 +5068,15 @@
           "description": "Shows only the first lines of longer code, with a button under them that shows the rest and folds it again. Code at most two lines longer is shown whole: a button would hide less than it takes. Copying gets the whole code."
         },
         {
-          "name": "isSelectable",
-          "type": "boolean",
+          "name": "userSelect",
+          "type": "CodeBlockUserSelect",
           "required": false,
-          "description": "Lets the code be selected.",
-          "default": "true"
+          "description": "`text` lets people select and copy the code; `none` leaves it to the copy button.",
+          "values": [
+            "none",
+            "text"
+          ],
+          "default": "'text'"
         },
         {
           "name": "className",
@@ -13662,11 +13666,15 @@
           "description": "What a screen reader hears for an empty task's mark. Defaults to \"Not done\" in the page's language."
         },
         {
-          "name": "isSelectable",
-          "type": "boolean",
+          "name": "userSelect",
+          "type": "MarkdownUserSelect",
           "required": false,
-          "description": "Lets people select and copy the text.",
-          "default": "true"
+          "description": "`text` lets people select and copy the text; `none` for text that is pressed, not read.",
+          "values": [
+            "none",
+            "text"
+          ],
+          "default": "'text'"
         },
         {
           "name": "isCodeCopyable",

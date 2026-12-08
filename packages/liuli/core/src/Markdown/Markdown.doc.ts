@@ -13,7 +13,7 @@ export const doc: ComponentDoc = {
   propsType: 'MarkdownProps',
   recipe: { map: 'markdownRecipe', parts: 'markdownParts' },
   anatomy: [
-    { part: 'root', required: true, description: 'The blocks in a column; the text can be selected unless `isSelectable` is off.' },
+    { part: 'root', required: true, description: 'The blocks in a column; the text can be selected unless `userSelect` is `none`.' },
     { part: 'heading', required: false, description: 'A heading, read as one; `#` is at `topHeadingLevel` and each further `#` one level down.' },
     { part: 'paragraph', required: false, description: 'A paragraph of runs. A line end in the source is a space; two spaces before it break the line.' },
     { part: 'run', required: false, description: 'Bold, italic, struck or code text inside a paragraph.' },
