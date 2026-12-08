@@ -18,10 +18,12 @@ lingxia new my-terminal -t native-app --main terminal --control native -y
 ```
 
 - `lingxia new .` needs an empty directory or a fresh repository.
-- An lxapp's pages are a GPU View unless you pick React or HTML at the prompt;
-  `-y` takes the GPU View. A GPU lxapp depends on Liuli (`@liulidesign/core`),
+- An lxapp's pages are a GPU View unless you pick React or HTML at the prompt
+  or with `--framework react|html`; `-y` takes the GPU View.
+  A GPU lxapp depends on Liuli (`@liulidesign/core`),
   has a `theme.json` and declares `en` with its `i18n/en.json`; the starter page
   is built from Liuli parts and worded from that catalogue.
+- `--no-app-service` scaffolds a host whose lxapp has no JS Logic.
 - `--main terminal|browser` is macOS/Windows only and defaults to native
   control; native control with an lxapp main is rejected.
 - `--template <name> -- <args>` scaffolds from an installed template provider,

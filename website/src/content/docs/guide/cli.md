@@ -51,7 +51,7 @@ lingxia new my-terminal -t native-app --main terminal --control native -y
 lingxia new my-browser -t native-app -p windows --main browser --control lxapp -y
 ```
 
-`--main` and `--control` apply only to native hosts. See [What you build](../what-you-build/) and [Native host apps](../native-host-apps/).
+`--main` and `--control` apply only to native hosts. `--framework react|html` picks a WebView lxapp instead of the GPU View, and `--no-app-service` gives a host lxapp no JS Logic. See [What you build](../what-you-build/) and [Native host apps](../native-host-apps/).
 
 ## What to read next
 

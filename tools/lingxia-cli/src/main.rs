@@ -357,6 +357,14 @@ enum Commands {
         #[arg(long, value_name = "MODE")]
         control: Option<String>,
 
+        /// Page framework of the lxapp: gpu (default), react, html
+        #[arg(long, value_parser = ["gpu", "react", "html"])]
+        framework: Option<String>,
+
+        /// Host app without the JS Logic runtime (`features.appService: false`)
+        #[arg(long)]
+        no_app_service: bool,
+
         /// Path to app icon (PNG, recommended 1024x1024)
         #[arg(long)]
         icon: Option<String>,
@@ -1103,6 +1111,8 @@ fn run() -> Result<()> {
             languages,
             main,
             control,
+            framework,
+            no_app_service,
             icon,
             template,
             yes,
@@ -1117,6 +1127,8 @@ fn run() -> Result<()> {
                 languages,
                 main,
                 control,
+                framework,
+                no_app_service,
                 icon,
                 template,
                 template_args,
@@ -1750,6 +1762,30 @@ mod cli_tests {
         };
         assert_eq!(main.as_deref(), Some("terminal"));
         assert_eq!(control.as_deref(), Some("native"));
+    }
+
+    #[test]
+    fn new_takes_the_framework_and_app_service_without_prompts() {
+        let cli = Cli::try_parse_from([
+            "lingxia",
+            "new",
+            "demo",
+            "--framework",
+            "react",
+            "--no-app-service",
+        ])
+        .unwrap();
+        let Commands::New {
+            framework,
+            no_app_service,
+            ..
+        } = cli.command
+        else {
+            panic!("expected new command");
+        };
+        assert_eq!(framework.as_deref(), Some("react"));
+        assert!(no_app_service);
+        assert!(Cli::try_parse_from(["lingxia", "new", "demo", "--framework", "vue"]).is_err());
     }
 
     #[test]

@@ -51,7 +51,7 @@ lingxia new my-terminal -t native-app --main terminal --control native -y
 lingxia new my-browser -t native-app -p windows --main browser --control lxapp -y
 ```
 
-`--main` 和 `--control` 只适用于原生宿主。见 [构建形态](../what-you-build/) 和 [原生宿主应用](../native-host-apps/)。
+`--main` 和 `--control` 只适用于原生宿主。`--framework react|html` 选用 WebView 页面而不是 GPU View，`--no-app-service` 让宿主里的 lxapp 不带 JS 逻辑。见 [构建形态](../what-you-build/) 和 [原生宿主应用](../native-host-apps/)。
 
 ## 接下来读什么
 

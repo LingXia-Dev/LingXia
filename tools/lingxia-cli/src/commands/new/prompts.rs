@@ -209,12 +209,15 @@ pub(super) fn gather_lxapp_dir_name(yes: bool) -> Result<String> {
     Ok(name.trim().to_string())
 }
 
-pub(super) fn gather_lxapp_framework(yes: bool) -> Result<String> {
+pub(super) fn gather_lxapp_framework(value: Option<String>, yes: bool) -> Result<String> {
     const FRAMEWORKS: [(&str, &str); 3] = [
         ("gpu", "GPU View (recommended)"),
         ("react", "React in a WebView"),
         ("html", "HTML in a WebView"),
     ];
+    if let Some(value) = value {
+        return Ok(value);
+    }
     if yes {
         return Ok(FRAMEWORKS[0].0.to_string());
     }
@@ -354,6 +357,12 @@ fn normalize_platforms(input: Vec<String>) -> Result<Vec<Platform>> {
 mod tests {
     #[test]
     fn a_non_interactive_lxapp_gets_a_gpu_view() {
-        assert_eq!(super::gather_lxapp_framework(true).unwrap(), "gpu");
+        assert_eq!(super::gather_lxapp_framework(None, true).unwrap(), "gpu");
+    }
+
+    #[test]
+    fn a_framework_flag_wins_over_the_default() {
+        let framework = super::gather_lxapp_framework(Some("html".into()), true).unwrap();
+        assert_eq!(framework, "html");
     }
 }
