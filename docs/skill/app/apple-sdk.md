@@ -27,7 +27,6 @@ rewrite it. Keep:
 
 `quickStart()` loads the bundled `app.json` and `ui.json`, starts the runtime,
 creates the shell, and opens the launch `main` surface.
-`quickStart(configuration:)` is not a way to configure product UI.
 
 ## Advanced embedding
 
