@@ -2,7 +2,7 @@
   const pageDefinitions = new Map();
   // A page used at the wrong time fails as any `lx` call does: an LxError a caller branches on.
   function invalidState(message, reason) {
-    const LxError = globalThis[Symbol.for("lingxia.LxError")] || Error;
+    const LxError = globalThis[Symbol.for("lingxia.LxError")];
     const error = new LxError(message);
     error.code = "E_INVALID_STATE";
     if (reason) error.reason = reason;

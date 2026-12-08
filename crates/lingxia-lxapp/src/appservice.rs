@@ -9,7 +9,7 @@ mod js_tree;
 mod js_worker_pool;
 
 #[cfg(feature = "js-appservice")]
-pub use js_runtime::{PageSvc, register_logic_visibility_observer};
+pub use js_runtime::{PageSvc, lx_error_classes, register_logic_visibility_observer};
 
 #[cfg(all(test, feature = "js-appservice"))]
 pub(crate) use js_runtime::ServiceMessage;

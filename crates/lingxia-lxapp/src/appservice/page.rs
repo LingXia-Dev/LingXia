@@ -248,7 +248,7 @@ impl Drop for ChannelTurn {
 /// A page channel over the raw one `create_channel_context` builds: every `onData` handler hears
 /// each payload, `closed` settles once, and `send` after the close throws synchronously.
 const PAGE_CHANNEL_JS: &str = r#"((raw) => {
-  const LxError = globalThis[Symbol.for('lingxia.LxError')] || Error;
+  const LxError = globalThis[Symbol.for('lingxia.LxError')];
   // Built as the host builds its errors: the fields are set after, so no code check runs.
   const lxError = (failure) => {
     const error = new LxError(String(failure.message ?? failure.code));
@@ -2383,6 +2383,14 @@ fn settles_at_close(event: PageLifecycleEvent) -> bool {
 mod tests {
     use super::*;
 
+    /// `Page.js` as the Logic worker runs it: after the runtime's `LxError`, with `page_svc`
+    /// standing in for the Rust `PageSvc` class.
+    fn load_page_js(ctx: &JSContext, page_svc: &str) -> JSResult<()> {
+        crate::appservice::lx_error_classes(ctx, true)?;
+        ctx.eval::<()>(Source::from_bytes(page_svc.to_string()))?;
+        ctx.eval::<()>(Source::from_bytes(include_str!("scripts/Page.js")))
+    }
+
     /// `this.signal` is the page's lifetime: live until the runtime retires
     /// the page, aborted then, and not something a page config can replace.
     #[tokio::test(flavor = "current_thread")]
@@ -2401,10 +2409,10 @@ mod tests {
         rong_modules::init(&ctx, ["timer", "event", "exception", "abort", "console"])
             .expect("Logic modules");
         // A stand-in for the Rust `PageSvc` class: `Page.js` only constructs it.
-        ctx.eval::<()>(Source::from_bytes(
+        load_page_js(
+            &ctx,
             "globalThis.PageSvc = class { constructor() {} _setData() {} };",
-        ))?;
-        ctx.eval::<()>(Source::from_bytes(include_str!("scripts/Page.js")))?;
+        )?;
         capture_real_timers(&ctx)?;
         let result: String = ctx.eval_async(Source::from_bytes(
             r#"
@@ -2457,9 +2465,7 @@ mod tests {
         use rong::{JSEngine, RongJS};
         let runtime = RongJS::runtime();
         let ctx = runtime.context();
-        ctx.eval::<()>(Source::from_bytes(
-            "globalThis[Symbol.for('lingxia.LxError')] = class LxError extends Error {};",
-        ))?;
+        crate::appservice::lx_error_classes(&ctx, true)?;
         let wrap: JSFunc = ctx.eval(Source::from_bytes(PAGE_CHANNEL_JS))?;
         ctx.global().set("wrap", wrap)?;
         let result: String = ctx
@@ -2528,10 +2534,10 @@ mod tests {
         let ctx = runtime.context();
         rong_modules::init(&ctx, ["timer", "event", "exception", "abort", "console"])
             .expect("Logic modules");
-        ctx.eval::<()>(Source::from_bytes(
+        load_page_js(
+            &ctx,
             "globalThis.PageSvc = class { constructor() {} _setData() {} };",
-        ))?;
-        ctx.eval::<()>(Source::from_bytes(include_str!("scripts/Page.js")))?;
+        )?;
         capture_real_timers(&ctx)?;
         let result: String = ctx
             .eval_async(Source::from_bytes(
@@ -2596,10 +2602,10 @@ mod tests {
         let ctx = runtime.context();
         rong_modules::init(&ctx, ["timer", "event", "exception", "abort", "console"])
             .expect("Logic modules");
-        ctx.eval::<()>(Source::from_bytes(
+        load_page_js(
+            &ctx,
             "globalThis.PageSvc = class { constructor() {} _setData() {} };",
-        ))?;
-        ctx.eval::<()>(Source::from_bytes(include_str!("scripts/Page.js")))?;
+        )?;
         capture_real_timers(&ctx)?;
         let result: String = ctx
             .eval_async(Source::from_bytes(
@@ -2647,10 +2653,10 @@ mod tests {
         use rong::{JSEngine, RongJS};
         let runtime = RongJS::runtime();
         let ctx = runtime.context();
-        ctx.eval::<()>(Source::from_bytes(
+        load_page_js(
+            &ctx,
             "globalThis.PageSvc = class { constructor() {} _setData(ops, done) { globalThis.__delivered = ops; done(); } };",
-        ))?;
-        ctx.eval::<()>(Source::from_bytes(include_str!("scripts/Page.js")))?;
+        )?;
         // Everything a page needs but the timer module: its timers are stubs.
         rong_modules::init(&ctx, ["event", "exception", "abort", "console"])
             .expect("Logic modules");
@@ -2696,10 +2702,10 @@ mod tests {
         let sent = |gpu: bool| -> JSResult<i32> {
             let runtime = RongJS::runtime();
             let ctx = runtime.context();
-            ctx.eval::<()>(Source::from_bytes(
+            load_page_js(
+                &ctx,
                 "globalThis.__sent = 0; globalThis.PageSvc = class { constructor() {} _setData(ops, done) { __sent++; done(); } };",
-            ))?;
-            ctx.eval::<()>(Source::from_bytes(include_str!("scripts/Page.js")))?;
+            )?;
             rong_modules::init(&ctx, ["event", "exception", "abort", "console"])
                 .expect("Logic modules");
             // A clock the test advances: timers fire once their due time passes.
@@ -2744,10 +2750,10 @@ mod tests {
         let ctx = runtime.context();
         rong_modules::init(&ctx, ["event", "exception", "abort", "console"])
             .expect("Logic modules");
-        ctx.eval::<()>(Source::from_bytes(
+        load_page_js(
+            &ctx,
             "globalThis.PageSvc = class { constructor() {} _setData() {} };",
-        ))?;
-        ctx.eval::<()>(Source::from_bytes(include_str!("scripts/Page.js")))?;
+        )?;
         let routes: String = ctx.eval(Source::from_bytes(
             r#"
             ["pages/ui/index.tsx", "pages/ui/index.js", "pages/ui/index"].map((path, i) => {

@@ -377,7 +377,7 @@ async fn open_channel(
 }
 
 const CHANNEL_WRAPPER_JS: &str = r#"(function(doSend, doClose, pullNext) {
-  const LxError = globalThis[Symbol.for('lingxia.LxError')] || Error;
+  const LxError = globalThis[Symbol.for('lingxia.LxError')];
   // Built as the host builds its errors: the fields are set after, so no code check runs.
   const lxError = (failure) => {
     const error = new LxError(String(failure.message || failure.code));

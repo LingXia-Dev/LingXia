@@ -29,6 +29,10 @@ mod intl;
 #[path = "event_bus.rs"]
 pub(crate) mod event_bus;
 
+#[path = "lx_error.rs"]
+mod lx_error;
+pub use lx_error::lx_error_classes;
+
 #[path = "page.rs"]
 mod page;
 use crate::lifecycle::PageLifecycleEvent;

@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { LxError } from '../dist/error.js';
 
 const source = readFileSync(new URL('../../../crates/lingxia-lxapp/src/appservice/scripts/Page.js', import.meta.url), 'utf8');
 const context = vm.createContext({ setTimeout, clearTimeout, console, AbortController, AbortSignal });
+// The page runtime raises the class `mount` registers, as the Logic runtime registers its own.
+vm.runInContext('(C) => Object.defineProperty(globalThis, Symbol.for("lingxia.LxError"), { value: C })', context)(LxError);
 vm.runInContext(`
 globalThis.acks = [];
 globalThis.PageSvc = class {
@@ -52,7 +55,7 @@ run('acks[acks.length - 1].ack("deferred")');
 await run('deferred');
 run('globalThis.unloaded = page.flush(); unloaded.catch(() => {}); page._cancelPendingSetData();');
 await assert.rejects(run('unloaded'), /unloaded/);
-await assert.rejects(run('page.flush()'), /unloaded/);
+await assert.rejects(run('page.flush()'), (e) => e instanceof LxError && e.code === 'E_INVALID_STATE' && e.reason === 'pageUnloaded' && /unloaded/.test(e.message));
 assert.throws(() => run(`__registerPage('bad', { flush() {} }); __LX_CREATE_PAGE__('bad');`), /under actions/);
 
 // `this.signal` lives as long as the page: aborted when the runtime retires it.
