@@ -21,6 +21,17 @@ test('a swipe steps the deck and a slow short drag does not; keys and adjust ste
   await expect(deck).toHaveAttribute('data-state', 'card=2');
   await drag(view, [x, y], [x - 16, y], 600);
   await expect(deck).toHaveAttribute('data-state', 'card=2');
+  if (desktop(await os(t))) {
+    // A two-finger trackpad swipe steps it once; a swipe up over it still scrolls the page.
+    await view.swipe({ from: [x + box.width / 3, y], to: [x - box.width / 3, y], durationMs: 150 });
+    await expect(deck).toHaveAttribute('data-state', 'card=3');
+    await view.swipe({ from: [x - box.width / 3, y], to: [x + box.width / 3, y], durationMs: 150 });
+    await expect(deck).toHaveAttribute('data-state', 'card=2');
+    const before = (await deck.boundingBox()).y;
+    await view.swipe({ from: [x, y], to: [x, y - 120], durationMs: 200 });
+    await expect.poll(async () => (await deck.boundingBox()).y).toBeLessThan(before);
+    await reveal(view, deck);
+  }
   await deck.performAction('increment');
   await expect(deck).toHaveAttribute('aria-valuetext', /, 3 of 8$/);
   await deck.performAction('decrement');

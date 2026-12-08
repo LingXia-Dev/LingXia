@@ -197,3 +197,19 @@ test('zoomAbout: the point at the fraction stays, and the range stays inside the
   assert.equal(zoomAbout(1, 0.5, 2, 2), 0.5);
   assert.equal(zoomAbout(0.5, 0.5, 2, 1), 0, 'back to whole');
 });
+
+test('trackpad: a sideways swipe is one swipe, judged when the fingers lift; a short one or the glide is none', async () => {
+  const { screen, log } = await surface(['onSwipe'], { axis: 'x' });
+  const wheel = (phase, deltaX, timeStamp, momentum = false) =>
+    screen.wheel(screen.getByTestId('surface'), { phase, x: 100, y: 100, ...box, deltaX, timeStamp, momentum });
+  // Fingers move the content left 60 points and lift at 120 ms, 500 points a second: a swipe pushing it left.
+  wheel('start', 20, 0); wheel('move', 20, 50); wheel('move', 20, 100);
+  wheel('move', 30, 120, true); wheel('move', 30, 140, true); wheel('end', 0, 300, true);
+  assert.deepEqual(log(), ['swipe left start 500 from 100,100']);
+  // A nudge of 10 points ending without a glide is no swipe.
+  wheel('start', 5, 1000); wheel('move', 5, 1050); wheel('end', 0, 1200);
+  assert.equal(log().length, 1);
+  // Nothing without onSwipe, nor on axis none.
+  const plain = await surface(['onTap']);
+  assert.equal(plain.screen.getByTestId('surface').props.onWheel, undefined);
+});

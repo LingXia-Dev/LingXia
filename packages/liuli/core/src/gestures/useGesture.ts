@@ -1,4 +1,4 @@
-import { useEnv, useLocal, useRef, useTimer, type AdjustEvent, type PointerInputEvent } from '@lingxia/view';
+import { useEnv, useLocal, useRef, useTimer, type AdjustEvent, type PointerInputEvent, type WheelInputEvent } from '@lingxia/view';
 import { DOUBLE_TAP_WAIT, PAN_START, SWIPE_AXIS_RATIO, SWIPE_DISTANCE, SWIPE_FAR, SWIPE_VELOCITY } from './constants';
 
 /** Where and what: points in the element's content box, as on `PointerInputEvent`. */
@@ -50,7 +50,7 @@ export interface GestureOptions {
   onHoldEnd?: (event: HoldEndEvent) => void;
   /** A one-pointer drag on a kept axis. Not with `axis: 'none'`. */
   onPan?: (event: PanEvent) => void;
-  /** A release with enough speed or distance. Not with `axis: 'none'`. */
+  /** A release with enough speed or distance, or a trackpad swipe as far: once per swipe. Not with `axis: 'none'`. */
   onSwipe?: (event: SwipeEvent) => void;
   /** Arrow keys on the axis and a screen reader's adjust actions: `increment` forward, `decrement` back. Needs `aria-valuenow` on the element. */
   onAdjust?: (event: AdjustEvent) => void;
@@ -62,6 +62,7 @@ export interface GestureOptions {
 export interface GestureBindings {
   onPointer?: (event: PointerInputEvent) => void;
   onAdjust?: (event: AdjustEvent) => void;
+  onWheel?: (event: WheelInputEvent) => void;
   pointerAxis?: GestureAxis;
   /** @default false */
   pointerHold?: boolean;
@@ -104,6 +105,7 @@ export function useGesture(options: GestureOptions): Gesture {
   latest.current = options;
   const track = useRef<Track>({ phase: 'idle', fromX: 0, fromY: 0, lastX: 0, lastY: 0 });
   const holding = useLocal(false);
+  const wheel = useRef({ x: 0, y: 0, from: 0, judged: false });
   const wait = useTimer();
   const env = useEnv();
   const direction = env.direction;
@@ -124,6 +126,23 @@ export function useGesture(options: GestureOptions): Gesture {
     const inline = found.direction === 'up' || found.direction === 'down' ? null
       : (found.direction === 'right') === (direction !== 'rtl') ? 'end' : 'start';
     on({ ...pointOf(event), ...found, inline, fromX, fromY });
+  };
+  // A trackpad swipe arrives as wheel events: one swipe per gesture, judged on the fingers' own
+  // travel when they lift (the glide starts) or the gesture ends.
+  const onWheel = (event: WheelInputEvent) => {
+    const w = wheel.current;
+    if (event.phase === 'start') Object.assign(w, { x: 0, y: 0, from: event.timeStamp, judged: false });
+    if (w.judged) return;
+    if (!event.momentum) { w.x -= event.deltaX; w.y -= event.deltaY; }
+    if (!event.momentum && event.phase !== 'end') return;
+    w.judged = true;
+    const on = latest.current.onSwipe;
+    const seconds = Math.max((event.timeStamp - w.from) / 1000, 0.001);
+    const found = on && swipeOf(axis, w.x, w.y, w.x / seconds, w.y / seconds);
+    if (!on || !found) return;
+    const inline = found.direction === 'up' || found.direction === 'down' ? null
+      : (found.direction === 'right') === (direction !== 'rtl') ? 'end' : 'start';
+    on({ x: event.x, y: event.y, width: event.width, height: event.height, pointerType: 'mouse', timeStamp: event.timeStamp, ...found, inline, fromX: event.x, fromY: event.y });
   };
   const tap = (event: PointerInputEvent) => {
     const { onTap, onDoubleTap } = latest.current;
@@ -198,6 +217,7 @@ export function useGesture(options: GestureOptions): Gesture {
 
   const props: GestureBindings = { onPointer, pointerAxis: axis };
   if (onAdjust) props.onAdjust = event => latest.current.onAdjust?.(event);
+  if (options.onSwipe && axis !== 'none') props.onWheel = onWheel;
   // Only a hold callback asks for the hold, so an element without one keeps the plain arbitration.
   if (onHold || onHoldMove || onHoldEnd) props.pointerHold = true;
   return { props, holding: holding.value };

@@ -406,6 +406,14 @@ test('toast: Undo restores the note; tones queue and close by themselves; one wi
   const box = await toast.boundingBox();
   await drag(view, [box.x + box.width / 2, box.y + box.height / 2], [box.x + box.width + 120, box.y + box.height / 2], 120);
   await expect(toast).toHaveCount(0);
+  if (await isDesktop(t)) {
+    // A two-finger swipe on a trackpad throws it off too.
+    await view.testId('show-success').click();
+    await expect(toast).toBeVisible();
+    const again = await toast.boundingBox();
+    await view.swipe({ from: [again.x + again.width / 2, again.y + again.height / 2], to: [again.x + again.width + 120, again.y + again.height / 2], durationMs: 150 });
+    await expect(toast).toHaveCount(0);
+  }
 });
 
 test('dialog at the bottom: opens as a named dialog; a row closes it; a drag down dismisses it', { start: { page: 'dialog' }, timeout: 90_000 }, async (t) => {
@@ -422,6 +430,14 @@ test('dialog at the bottom: opens as a named dialog; a row closes it; a drag dow
   const box = await sheet.boundingBox();
   await drag(view, [box.x + box.width / 2, box.y + 12], [box.x + box.width / 2, box.y + box.height + 200]);
   await expect(sheet).toHaveCount(0);
+  if (await isDesktop(t)) {
+    // A two-finger swipe down on a trackpad dismisses it too.
+    await view.testId('move-open').click();
+    await expect(sheet).toBeVisible();
+    const again = await sheet.boundingBox();
+    await view.swipe({ from: [again.x + again.width / 2, again.y + 40], to: [again.x + again.width / 2, again.y + again.height + 200], durationMs: 200 });
+    await expect(sheet).toHaveCount(0);
+  }
   await view.testId('comments-open').click();
   const comments = view.getByRole('dialog', { name: 'Comments' });
   await expect(comments).toBeVisible();
