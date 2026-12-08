@@ -90,10 +90,15 @@ const tagShape = {
   see: text => text.length > 0,
   deprecated: () => true,
 };
-// The error helpers name codes because codes are their subject; an entry point's doc carries its
-// worked example.
-const namesCodes = new Set(["LxError", "LxError.name", "isLxError"]);
+// The error helpers and the automation code list name codes because codes are their subject; an
+// entry point's doc carries its worked example.
+const namesCodes = new Set(["LxError", "LxError.name", "isLxError", "AUTOMATION_ERROR_CODES"]);
 const longDoc = new Set(["LxError", "definePage"]);
+// An automation driver's `E_NOT_SUPPORTED` is a page or a build that cannot do the call, which no
+// `lx.supports` key names.
+const inAutomation = item => (item.source?.file ?? "").startsWith("src/automation/");
+// `appIncompatible` is the target package refused by this runtime, not a host capability.
+const hostLacks = tag => tag.name === "throws" && /^\{?E_NOT_SUPPORTED\b/.test(tag.text.trim()) && !/'appIncompatible'/.test(tag.text);
 function checkDoc(path, item) {
   const jsdoc = item.jsdoc ?? [];
   for (const tag of jsdoc) {
@@ -101,7 +106,7 @@ function checkDoc(path, item) {
     if (!shape || !shape(tag.text.trim())) find("tag-vocabulary", `${path}:@${tag.name}`);
   }
   const keys = jsdoc.filter(tag => tag.name === "supports").map(tag => tag.text.trim());
-  if (jsdoc.some(tag => tag.name === "throws" && /^\{?E_NOT_SUPPORTED\b/.test(tag.text.trim())) && !keys.length) find("supports-key", path);
+  if (jsdoc.some(hostLacks) && !keys.length && !inAutomation(item)) find("supports-key", path);
   for (const key of keys) if (!featureKeys.has(key)) find("supports-key", `${path}:${key}`);
   if (/\bE_[A-Z_]+/.test(item.doc) && !item.tags.includes("throws") && !namesCodes.has(path)) find("tags", path);
   if (/lx\.supports\(/.test(item.doc) && !item.tags.includes("supports")) find("tags", path);
@@ -175,21 +180,16 @@ const viewTwinFields = new Set([
   "PageFramePacing.inputToPresent.count",
 ]);
 
-// The automation drivers are held to the shape rules; their docs are not yet complete enough
-// for the doc rules (summaries, `@throws` per call), which stay off for them.
-const inAutomation = item => (item.source?.file ?? "").startsWith("src/automation/");
-
 function checkMember(member) {
   const name = member.path.split(".").pop();
-  const docs = !inAutomation(member);
   // An `App` hook is a callback the app supplies, and a class prototype repeats its interface.
   if (member.path.includes(".prototype.")) return;
   const hook = member.path.startsWith("App.");
-  if (docs && !member.summary) find("summary", member.path);
-  if (docs) checkDoc(member.path, member);
+  if (!member.summary) find("summary", member.path);
+  checkDoc(member.path, member);
   // Overloads are documented one by one, so each is held to the limit on its own.
   const written = member.signatures?.length > 1 ? member.signatures : [member];
-  if (docs && !longDoc.has(member.path) && written.some(doc => doc.doc.split("\n").length + doc.tags.length > 12)) find("doc-length", member.path);
+  if (!longDoc.has(member.path) && written.some(doc => doc.doc.split("\n").length + doc.tags.length > 12)) find("doc-length", member.path);
   // Outside `lx` an optional value is data (`page.opener` when nothing opened the page).
   if (member.optional && !hook && (member.path.startsWith("lx.") || member.kind === "method")) find("required-member", member.path);
   const keys = (member.jsdoc ?? []).filter(tag => tag.name === "supports").map(tag => tag.text.trim());
@@ -199,10 +199,10 @@ function checkMember(member) {
     if (key.split(".")[0] !== namespace && !(allowed && key.startsWith(allowed))) find("supports-root", `${member.path}:${key}`);
   }
   if (member.kind !== "method") return;
-  const settles = docs && member.signatures.some(signature => settlesAsync(signature.returns));
+  const settles = member.signatures.some(signature => settlesAsync(signature.returns));
   if (settles && !member.tags.includes("throws") && !/\bNever rejects\b/.test(member.doc)) find("throws", member.path);
   // Each overload is its own contract: one that settles names what it rejects with.
-  if (docs && member.signatures.length > 1) {
+  if (member.signatures.length > 1) {
     member.signatures.forEach((signature, index) => {
       if (settlesAsync(signature.returns) && !signature.tags.includes("throws") && !/\bNever rejects\b/.test(signature.doc)) {
         find("throws", `${member.path}#${index + 1}`);
@@ -237,10 +237,8 @@ function checkFields(type, fields) {
   for (const field of fields) {
     if (isGuard(field)) continue;
     const path = `${type}.${field.name}`;
-    if (!inAutomation(field)) {
-      if (!field.summary) find("summary", path);
-      checkDoc(path, field);
-    }
+    if (!field.summary) find("summary", path);
+    checkDoc(path, field);
     const webName = (field.name === "body" && fetchTwin(fields)) || viewTwinFields.has(path);
     const method = /^\(.*\) => /.test(field.type);
     if (!method && ((staleFieldName.test(field.name) && !webName) || /^is[A-Z]/.test(field.name) || (field.name === "style" && /^"/.test(field.type)))) find("field-name", path);
@@ -262,9 +260,9 @@ for (const [type, fields] of types) checkFields(type, fields);
 for (const [type, fields] of full.types) if (!types.has(type)) checkFields(type, fields);
 const named = [...full.typeInfo].filter(([name]) => !/[.(]/.test(name)).concat([...full.aliases]);
 for (const [name, info] of named) {
-  if (!info.summary && !inAutomation(info)) find("type-summary", name);
+  if (!info.summary) find("type-summary", name);
   if (/^Get[A-Z]/.test(name)) find("no-get-read", name);
-  if (jargon.test(info.doc ?? "") && !inAutomation(info)) find("jargon", name);
+  if (jargon.test(info.doc ?? "")) find("jargon", name);
 }
 for (const namespace of members.filter(member => member.path.split(".").length === 2)) {
   const under = members.filter(member => member.path === namespace.path || member.path.startsWith(`${namespace.path}.`));
