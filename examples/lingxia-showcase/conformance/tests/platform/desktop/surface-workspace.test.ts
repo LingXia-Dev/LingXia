@@ -2955,6 +2955,8 @@ test('keeps an aside lxapp page stack and its floats inside the aside', {
       nativeWindowExtent(platform, host, 1_000),
       nativeWindowExtent(platform, host, 640),
     );
+    // The Chat input is found by its label; a main left on a page that says "Message" would match.
+    await app.nav.go({ tab: 'home' });
     await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
       await lx.control.workspace.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' }).opened;
     });
@@ -3014,9 +3016,8 @@ test('keeps an aside lxapp page stack and its floats inside the aside', {
     };
 
     // An aside page gets the same navigation bar a main page has, sized to
-    // the aside, while Back or Home has somewhere to go. Chat is not the app's
-    // initial page, so its root already offers Home and has the bar: a push
-    // keeps the page where it is and adds Back.
+    // the aside, while Back or Home has somewhere to go. Chat hides its Home
+    // button, so the bar is folded away at the stack root.
     const navbarHeight = nativeWindowExtent(platform, host, 38);
     const slop = nativeWindowExtent(platform, host, 4);
     const rootTop = await waitForValue(
@@ -3029,11 +3030,11 @@ test('keeps an aside lxapp page stack and its floats inside the aside', {
       ))).toBeFalsy();
     }
     const feedback = await pushFeedback('navbar back');
-    // One page deeper the bar appears: the page moves down by its height.
+    // One page deeper the bar appears with Back: the page moves down by its height.
     const pushedTop = await waitForValue(async () => {
       const top = await asidePageTop(t, platform, desktop, host!, 'feedback', 'Help us improve');
-      return top && Math.abs(top.top - rootTop.top) <= slop ? top : undefined;
-    }, 'aside page under the same navigation bar after navigateTo');
+      return top && Math.abs(top.top - (rootTop.top + navbarHeight)) <= slop ? top : undefined;
+    }, 'aside page under the navigation bar after navigateTo');
     if (platform === 'macos') {
       const title = await waitForValue(async () => {
         const node = await exactHostAxNode(desktop, host!, 'statictext', 'Feedback');
