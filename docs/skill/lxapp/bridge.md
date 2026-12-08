@@ -136,7 +136,8 @@ with one shape, `LxError` (`{ code, message, reason?, data? }`), in a GPU or a W
 `code` and `reason`, never on `message` (English, for a log).
 
 In an action, stream or channel handler, `throw new LxError(message, { code: 'E_NOT_FOUND', data })`
-reaches the View with that `code` and `data`; any other throw arrives as `E_INTERNAL`.
+reaches the View with that `code` and `data`; a rethrown `AbortError`/`TimeoutError` (a `fetch` with a
+`signal`) arrives as `E_ABORT`/`E_TIMEOUT`; any other throw arrives as `E_INTERNAL`.
 A page narrows a caught rejection with `isLxError(e, 'E_NOT_FOUND')` (from `@lingxia/view`, or
 `@lingxia/webview/react`), never `instanceof`.
 

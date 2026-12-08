@@ -239,8 +239,10 @@ in Logic for all writes up to that revision.
 
 A call's own failure carries an `E_*` code from `lingxia-error` (`E_TIMEOUT` when it timed out,
 `E_ABORT` when canceled, `E_INTERNAL` for an unexpected failure). A Logic handler's throw keeps
-its `code`, `reason` and `data` only when it is an instance of the runtime's `LxError` class; any
-other value, an object with its own `code` field included, crosses as `E_INTERNAL`. The `BRIDGE_*`
+its `code`, `reason` and `data` only when it is an instance of the runtime's `LxError` class. A
+rethrown Web abort (an error named `AbortError` or `TimeoutError`, as `fetch` rejects with) crosses
+as `E_ABORT` or `E_TIMEOUT`. Any other value, an object with its own `code` field included, crosses
+as `E_INTERNAL`. The `BRIDGE_*`
 codes are transport-only and MUST NOT be removed or redefined:
 
 | Code | Meaning |

@@ -370,6 +370,13 @@ pub(crate) fn thrown_error(ctx: &JSContext, error: RongJSError) -> lingxia_error
                         _ => error,
                     };
                 }
+                // A rethrown Web abort (`fetch` with a signal) is still the caller's cancel or
+                // deadline, not a framework bug.
+                match name.as_str() {
+                    "AbortError" => return lingxia_error::Error::aborted(message),
+                    "TimeoutError" => return lingxia_error::Error::timeout(message),
+                    _ => {}
+                }
                 return lingxia_error::Error::internal(match code {
                     Some(code) => format!("{name} ({code}): {message}"),
                     None => format!("{name}: {message}"),
@@ -2364,6 +2371,54 @@ mod eval_script_shape_tests {
         assert_eq!(lx.message(), "Wi-Fi is off");
         assert_eq!(lx.data(), Some(&serde_json::json!({ "ssid": "home" })));
         assert_eq!(plain.code(), "E_INTERNAL");
+    }
+
+    /// A rethrown Web `AbortError` or `TimeoutError` keeps its meaning; another Web error is
+    /// `E_INTERNAL`.
+    #[test]
+    fn a_rethrown_web_abort_keeps_its_meaning() {
+        use rong::{Rong, RongJS};
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let codes = rt.block_on(async {
+            let pool = Rong::<RongJS>::builder()
+                .shared()
+                .workers(1)
+                .build()
+                .unwrap();
+            let worker = pool.worker(0).unwrap();
+            let handle = worker
+                .spawn(
+                    async move |js_runtime, _receiver| -> rong::JSResult<Vec<String>> {
+                        let ctx = js_runtime.context();
+                        ctx.eval::<()>(rong::Source::from_bytes(LX_ERROR_CLASS))?;
+                        let mut codes = Vec::new();
+                        for name in ["AbortError", "TimeoutError", "TypeError"] {
+                            let script = format!(
+                                "(async () => {{ const e = new Error('fetch ended'); \
+                                 e.name = '{name}'; throw e; }})()"
+                            );
+                            let super::EvalError::Thrown(error) =
+                                super::eval_logic_script_inner(&ctx, &script, false)
+                                    .await
+                                    .unwrap_err()
+                            else {
+                                panic!("the script's throw must be reported as thrown");
+                            };
+                            codes.push(error.code().to_string());
+                        }
+                        Ok(codes)
+                    },
+                )
+                .await
+                .unwrap();
+            let codes = handle.join().await.unwrap();
+            pool.shutdown().unwrap();
+            codes
+        });
+        assert_eq!(codes, ["E_ABORT", "E_TIMEOUT", "E_INTERNAL"]);
     }
 }
 
