@@ -36,6 +36,12 @@ media) plus standalone opt-in traits (input/gesture, screenshot, video player).
 - **Callers own what absence means**: a caller for which a missing piece of chrome is harmless
   (shell sidebar and Pins on a host without a sidebar, native video player events) matches
   `NOT_SUPPORTED` itself; JS-facing chrome is gated by `lx.supports` first.
+- **The fake platform**: `fake::FakePlatform` is a sixth implementation that records every call
+  (`calls()`, `take_calls()`) and can be scripted to fail (`fail(method, err)`). The `fake` feature
+  makes `lingxia_platform::Platform` the fake; it is enabled only from `[dev-dependencies]`
+  (`check-crate-layers` enforces it) and a release build refuses it. Host entry points construct
+  `lingxia_platform::os::Platform` and convert with `Platform::from`, so they also compile when
+  feature unification turns the fake on.
 - **Runtime capability probing**: OS-version-dependent or policy-dependent capabilities (such as
   macOS autostart or Android badge surfaces) are probed explicitly rather than inferred solely from
   target OS.

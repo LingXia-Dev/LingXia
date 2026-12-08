@@ -4766,7 +4766,7 @@ mod tests {
 
     #[test]
     fn a_programmatic_close_forgets_the_apps_window_surface() {
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let root = tempfile::tempdir().unwrap();
         let platform = Arc::new(
             Platform::new(

@@ -166,7 +166,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_lingxiaInit<'a>(
         );
 
         let platform = unsafe {
-            lingxia_platform::Platform::from_java(
+            lingxia_platform::os::Platform::from_java(
                 env,
                 asset_manager.as_raw(),
                 application_context.as_raw(),
@@ -216,7 +216,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_prepareDevBundles<'a>(
         #[cfg(feature = "devtool")]
         {
             let platform = unsafe {
-                lingxia_platform::Platform::from_java(
+                lingxia_platform::os::Platform::from_java(
                     env,
                     asset_manager.as_raw(),
                     application_context.as_raw(),

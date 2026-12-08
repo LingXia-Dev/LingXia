@@ -278,8 +278,9 @@ fn start_host_audio(runtime: &std::sync::Arc<lingxia_platform::Platform>) -> boo
 /// Common initialization after Platform is created.
 /// Registers built-in runtime and initializes the lxapp system.
 pub(crate) fn init_with_platform(
-    platform: lingxia_platform::Platform,
+    platform: impl Into<lingxia_platform::Platform>,
 ) -> crate::Result<crate::RuntimeInfo> {
+    let platform: lingxia_platform::Platform = platform.into();
     use lingxia_platform::traits::app_runtime::AppRuntime;
 
     // Origin for cold-start timing (the splash minimum hold measures from here).

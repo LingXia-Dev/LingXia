@@ -5804,7 +5804,7 @@ mod delayed_destroy_tests {
     #[test]
     fn native_close_recall_does_not_duplicate_the_landing_page() {
         use crate::delegate::LxAppDelegate;
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let appid = format!("app.lingxia.close-recall.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
@@ -5853,7 +5853,7 @@ mod delayed_destroy_tests {
     #[test]
     fn a_reopen_of_a_live_lxapp_hands_its_logic_the_new_query_and_keeps_its_page() {
         use crate::delegate::LxAppDelegate;
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let appid = format!("app.lingxia.reopen-query.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
@@ -5918,7 +5918,7 @@ mod delayed_destroy_tests {
     #[test]
     fn a_host_that_cannot_move_a_live_lxapp_refuses_before_changing_anything() {
         use lingxia_platform::traits::app_runtime::{LxAppOpenMode, LxAppRegionMoves};
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let appid = format!("app.lingxia.region-move.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
@@ -5968,7 +5968,7 @@ mod delayed_destroy_tests {
 
     #[test]
     fn a_host_close_landing_on_a_quick_reopen_is_ignored_but_a_failed_first_open_releases() {
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let appid = format!("app.lingxia.close-echo.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
@@ -5995,7 +5995,7 @@ mod delayed_destroy_tests {
 
     #[test]
     fn capsule_closed_app_is_recallable_but_retired_app_gets_a_new_session() {
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let appid = format!("app.lingxia.retirement.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
@@ -7503,7 +7503,7 @@ mod manifest_reload_tests {
 
     #[test]
     fn back_and_home_follow_the_stack_through_reloads_restarts_and_appearance() {
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let appid = format!("app.lingxia.stack-chrome.{}", Uuid::new_v4());
@@ -7634,7 +7634,7 @@ mod manifest_reload_tests {
 
     #[test]
     fn plugin_flow_enforces_single_open_isolates_nav_current_and_cancels_cleanly() {
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let temp = tempfile::tempdir().unwrap();
         let host_root = temp.path().join("host");
         let plugin_root = temp.path().join("plugin-pay");

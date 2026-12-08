@@ -134,7 +134,7 @@ pub fn lingxia_init(
     lingxia_platform::traits::screenshot::set_surface_frames(lingxia_view_harmony::frame);
 
     // Create Platform instance
-    let platform = match lingxia_platform::Platform::new(
+    let platform = match lingxia_platform::os::Platform::new(
         data_dir.to_string(),
         cache_dir.to_string(),
         env,

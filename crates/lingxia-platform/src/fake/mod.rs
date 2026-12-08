@@ -1,0 +1,1224 @@
+//! A platform for runtime tests: it records every call it receives and answers
+//! with a success, a scripted failure, or — where no answer is sensible — a
+//! not-supported error naming the method. Clones share one record.
+
+#![allow(clippy::manual_async_fn)]
+
+use std::collections::HashMap;
+use std::future::Future;
+use std::io::{Cursor, Read};
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use crate::traits::PlatformFuture;
+use crate::traits::app_runtime::{
+    AnimationType, AppRuntime, DesktopBannerOutcome, DesktopBannerPending, DesktopBannerShow,
+    DesktopBannerSource, LocalNotificationShow, LocalNotificationStatus, LxAppOpenMode,
+    LxAppRegionMoves, OpenUrlRequest, OpenUrlResult, OpenUrlTarget, ShowLxApp,
+};
+use crate::traits::audio::{AudioBackend, AudioDeviceCapabilities};
+use crate::traits::clipboard::{
+    ClipboardContents, ClipboardReadRequest, ClipboardService, ClipboardTypes, ClipboardWrite,
+};
+use crate::traits::device::{Device, DeviceHardware};
+use crate::traits::file::{
+    FileDialogResult, FileService, OpenFileRequest, PickDirectoryRequest, PickFileRequest,
+    RevealInFileManagerRequest,
+};
+use crate::traits::gesture::{
+    AppGesture, AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureInput,
+    GestureTarget, HostCapability, PullRefreshIndicator, WindowFrame,
+};
+use crate::traits::keyboard::{AppKeyboard, AppKeyboardRequest, AppKeyboardResult};
+use crate::traits::location::{Location, LocationRequestConfig};
+use crate::traits::media_interaction::{
+    MediaInteraction, MediaKind, PickMediaRequest, PreviewMediaRequest, SaveMediaRequest,
+    ScanCodeRequest,
+};
+use crate::traits::media_runtime::{
+    CompressImageRequest, CompressVideoRequest, ExtractVideoThumbnailRequest, ImageInfo,
+    MediaRuntime, VideoInfo, VideoThumbnail,
+};
+use crate::traits::mouse::{AppMouse, AppMouseRequest, AppMouseResult};
+use crate::traits::network::Network;
+use crate::traits::pull_to_refresh::PullToRefresh;
+use crate::traits::screenshot::{AppScreenshot, WindowInfo};
+use crate::traits::secure_store::SecureStore;
+use crate::traits::share::{ShareRequest, ShareResult, ShareService};
+use crate::traits::stream_decoder::{VideoStreamDecoderHandle, VideoStreamDecoderManager};
+use crate::traits::ui::{
+    Appearance, LaunchFace, LaunchHandoff, ManagedSurfaceFuture,
+    ManagedSurfaceProviderDestroyRequest, ManagedSurfaceProviderRequest, SurfacePresenter,
+    SurfaceRequest, UIUpdate,
+};
+use crate::traits::update::UpdateService;
+use crate::traits::video_player::{VideoPlayerCommand, VideoPlayerHandle, VideoPlayerManager};
+use crate::traits::wifi::{Wifi, WifiConnectRequest, WifiGetConnectedRequest};
+use crate::{AssetFileEntry, DeviceInfo, ScreenInfo};
+use async_trait::async_trait;
+use lingxia_error::Error;
+
+/// One call the fake received, in the order received. Presentation and chrome
+/// calls carry their arguments; the rest are named by `Other`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Call {
+    ShowApp {
+        app: String,
+        page: String,
+        mode: LxAppOpenMode,
+    },
+    HideApp {
+        app: String,
+        session: u64,
+    },
+    Navigate {
+        app: String,
+        page: String,
+        animation: AnimationType,
+    },
+    PresentLayout {
+        window: String,
+    },
+    PresentSurface {
+        app: String,
+        id: String,
+    },
+    CloseSurface {
+        app: String,
+        id: String,
+        reason: String,
+    },
+    ShowSurface {
+        app: String,
+        id: String,
+    },
+    HideSurface {
+        app: String,
+        id: String,
+    },
+    UpdateNavbar {
+        app: String,
+    },
+    UpdateTabbar {
+        app: String,
+    },
+    UpdateOrientation {
+        app: String,
+    },
+    ApplyPageChrome {
+        app: String,
+        revision: u64,
+    },
+    ApplyAppearance {
+        app: String,
+        dark: bool,
+    },
+    ClearAppearance {
+        app: String,
+    },
+    SetHostColorMode {
+        dark: Option<bool>,
+    },
+    LiftLaunchFace(LaunchHandoff),
+    OpenUrl {
+        url: String,
+        target: OpenUrlTarget,
+    },
+    PlayerCommand {
+        component: String,
+        command: VideoPlayerCommand,
+    },
+    Other {
+        method: &'static str,
+    },
+}
+
+impl Call {
+    /// The trait method that produced this call.
+    pub fn method(&self) -> &'static str {
+        match self {
+            Self::ShowApp { .. } => "show_lxapp",
+            Self::HideApp { .. } => "hide_lxapp",
+            Self::Navigate { .. } => "navigate",
+            Self::PresentLayout { .. } => "present_layout",
+            Self::PresentSurface { .. } => "present_surface",
+            Self::CloseSurface { .. } => "close_surface",
+            Self::ShowSurface { .. } => "show_surface",
+            Self::HideSurface { .. } => "hide_surface",
+            Self::UpdateNavbar { .. } => "update_navbar_ui",
+            Self::UpdateTabbar { .. } => "update_tabbar_ui",
+            Self::UpdateOrientation { .. } => "update_orientation_ui",
+            Self::ApplyPageChrome { .. } => "apply_page_chrome_revision",
+            Self::ApplyAppearance { .. } => "apply_lxapp_appearance",
+            Self::ClearAppearance { .. } => "clear_lxapp_appearance",
+            Self::SetHostColorMode { .. } => "set_host_color_mode",
+            Self::LiftLaunchFace(_) => "lift_launch_face",
+            Self::OpenUrl { .. } => "open_url",
+            Self::PlayerCommand { .. } => "dispatch",
+            Self::Other { method } => method,
+        }
+    }
+}
+
+#[derive(Default)]
+struct State {
+    calls: Vec<Call>,
+    failures: HashMap<&'static str, Error>,
+    assets: HashMap<String, Vec<u8>>,
+    secure: HashMap<String, Vec<u8>>,
+    dark: bool,
+}
+
+/// The test platform. Construct it like the OS platform; inspect it with
+/// [`FakePlatform::calls`], script it with [`FakePlatform::fail`].
+#[derive(Clone)]
+pub struct FakePlatform {
+    data_dir: PathBuf,
+    cache_dir: PathBuf,
+    locale: String,
+    state: Arc<Mutex<State>>,
+}
+
+impl Default for FakePlatform {
+    fn default() -> Self {
+        let base = std::env::temp_dir().join(format!("lingxia-fake-{}", std::process::id()));
+        Self::with_dirs(base.join("data"), base.join("cache"), "en-US")
+    }
+}
+
+impl std::fmt::Debug for FakePlatform {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FakePlatform")
+            .field("data_dir", &self.data_dir)
+            .field("cache_dir", &self.cache_dir)
+            .finish_non_exhaustive()
+    }
+}
+
+impl FakePlatform {
+    /// Same shape as the Apple and unsupported OS constructors, so test code
+    /// written against either keeps compiling.
+    pub fn new(
+        data_dir: impl Into<PathBuf>,
+        cache_dir: impl Into<PathBuf>,
+        locale: impl Into<String>,
+    ) -> Result<Self, Error> {
+        Ok(Self::with_dirs(data_dir, cache_dir, locale))
+    }
+
+    pub fn with_dirs(
+        data_dir: impl Into<PathBuf>,
+        cache_dir: impl Into<PathBuf>,
+        locale: impl Into<String>,
+    ) -> Self {
+        Self {
+            data_dir: data_dir.into(),
+            cache_dir: cache_dir.into(),
+            locale: locale.into(),
+            state: Arc::default(),
+        }
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    /// Every call so far, in order.
+    pub fn calls(&self) -> Vec<Call> {
+        self.state().calls.clone()
+    }
+
+    /// Every call so far, clearing the record.
+    pub fn take_calls(&self) -> Vec<Call> {
+        std::mem::take(&mut self.state().calls)
+    }
+
+    /// The calls to one trait method, in order.
+    pub fn calls_to(&self, method: &str) -> Vec<Call> {
+        self.state()
+            .calls
+            .iter()
+            .filter(|call| call.method() == method)
+            .cloned()
+            .collect()
+    }
+
+    /// Make every later call to `method` fail with `error` until [`Self::succeed`].
+    pub fn fail(&self, method: &'static str, error: Error) {
+        self.state().failures.insert(method, error);
+    }
+
+    pub fn succeed(&self, method: &'static str) {
+        self.state().failures.remove(method);
+    }
+
+    /// An asset `read_asset` and `asset_dir_iter` will find.
+    pub fn put_asset(&self, path: impl Into<String>, bytes: impl Into<Vec<u8>>) {
+        self.state().assets.insert(path.into(), bytes.into());
+    }
+
+    /// The scheme `host_appearance_dark` reports.
+    pub fn set_system_dark(&self, dark: bool) {
+        self.state().dark = dark;
+    }
+
+    /// Record `call`; a scripted failure for its method is returned instead of
+    /// letting the call succeed.
+    fn record(&self, call: Call) -> Result<(), Error> {
+        let mut state = self.state();
+        let failure = state.failures.get(call.method()).cloned();
+        state.calls.push(call);
+        failure.map_or(Ok(()), Err)
+    }
+
+    fn other(&self, method: &'static str) -> Result<(), Error> {
+        self.record(Call::Other { method })
+    }
+
+    /// For methods whose answer is a value no default can stand for.
+    fn unanswered<T>(&self, method: &'static str) -> Result<T, Error> {
+        self.other(method)?;
+        Err(Error::not_supported(format!(
+            "FakePlatform has no answer for {method}"
+        )))
+    }
+}
+
+/// With `fake` on, the OS value is dropped: the whole build runs on the fake.
+impl From<crate::os::Platform> for FakePlatform {
+    fn from(_: crate::os::Platform) -> Self {
+        log::error!("lingxia-platform `fake` is on: the OS platform is replaced by FakePlatform");
+        Self::default()
+    }
+}
+
+impl Device for FakePlatform {
+    fn device_info(&self) -> DeviceInfo {
+        DeviceInfo {
+            brand: "fake".to_string(),
+            model: "fake".to_string(),
+            market_name: "Fake".to_string(),
+            os_name: "Fake".to_string(),
+            os_version: "1.0".to_string(),
+        }
+    }
+
+    fn screen_info(&self) -> ScreenInfo {
+        ScreenInfo {
+            width: 390.0,
+            height: 844.0,
+            scale: 3.0,
+        }
+    }
+
+    fn vibrate(&self, _long: bool) -> Result<(), Error> {
+        self.other("vibrate")
+    }
+
+    fn make_phone_call(&self, _phone_number: &str) -> Result<(), Error> {
+        self.other("make_phone_call")
+    }
+}
+
+impl DeviceHardware for FakePlatform {
+    fn get_memory_info(&self) -> Result<u64, Error> {
+        self.other("get_memory_info")?;
+        Ok(8 << 30)
+    }
+
+    fn get_cpu_count(&self) -> usize {
+        4
+    }
+
+    fn get_storage_total_bytes(&self) -> Result<u64, Error> {
+        self.other("get_storage_total_bytes")?;
+        Ok(128 << 30)
+    }
+}
+
+impl SecureStore for FakePlatform {
+    fn read(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
+        self.other("secure_store_read")?;
+        Ok(self.state().secure.get(key).cloned())
+    }
+
+    fn contains(&self, key: &str) -> Result<bool, Error> {
+        self.other("secure_store_contains")?;
+        Ok(self.state().secure.contains_key(key))
+    }
+
+    fn write(&self, key: &str, value: &[u8]) -> Result<(), Error> {
+        self.other("secure_store_write")?;
+        self.state().secure.insert(key.to_string(), value.to_vec());
+        Ok(())
+    }
+
+    fn delete(&self, key: &str) -> Result<(), Error> {
+        self.other("secure_store_delete")?;
+        self.state().secure.remove(key);
+        Ok(())
+    }
+}
+
+impl Network for FakePlatform {
+    fn get_network_info(&self) -> impl Future<Output = Result<String, Error>> + Send {
+        let result = self.other("get_network_info");
+        async move {
+            result?;
+            Ok(r#"{"isConnected":true,"networkType":"wifi"}"#.to_string())
+        }
+    }
+
+    fn add_network_change_listener(&self, _callback_id: u64) -> Result<(), Error> {
+        self.other("add_network_change_listener")
+    }
+
+    fn remove_network_change_listener(&self, _callback_id: u64) -> Result<(), Error> {
+        self.other("remove_network_change_listener")
+    }
+}
+
+impl SurfacePresenter for FakePlatform {
+    fn present_layout(
+        &self,
+        window_id: &str,
+        _plan: &lingxia_surface::LayoutPresentationPlan,
+    ) -> Result<(), Error> {
+        self.record(Call::PresentLayout {
+            window: window_id.to_string(),
+        })
+    }
+
+    fn present_surface(&self, request: SurfaceRequest) -> Result<(), Error> {
+        self.record(Call::PresentSurface {
+            app: request.app_id,
+            id: request.id,
+        })
+    }
+
+    fn close_surface(&self, app_id: &str, id: &str, reason: &str) -> Result<(), Error> {
+        self.record(Call::CloseSurface {
+            app: app_id.to_string(),
+            id: id.to_string(),
+            reason: reason.to_string(),
+        })
+    }
+
+    fn show_surface(&self, app_id: &str, id: &str) -> Result<(), Error> {
+        self.record(Call::ShowSurface {
+            app: app_id.to_string(),
+            id: id.to_string(),
+        })
+    }
+
+    fn hide_surface(&self, app_id: &str, id: &str) -> Result<(), Error> {
+        self.record(Call::HideSurface {
+            app: app_id.to_string(),
+            id: id.to_string(),
+        })
+    }
+
+    fn ensure_managed_surface_provider(
+        &self,
+        _request: ManagedSurfaceProviderRequest,
+    ) -> ManagedSurfaceFuture {
+        let result = self.other("ensure_managed_surface_provider");
+        Box::pin(async move { result })
+    }
+
+    fn destroy_managed_surface_provider(
+        &self,
+        _request: ManagedSurfaceProviderDestroyRequest,
+    ) -> ManagedSurfaceFuture {
+        let result = self.other("destroy_managed_surface_provider");
+        Box::pin(async move { result })
+    }
+}
+
+impl UpdateService for FakePlatform {
+    fn self_update_supported(&self) -> bool {
+        false
+    }
+
+    fn installed_from_store(&self) -> bool {
+        false
+    }
+
+    fn open_update_store(&self, _update_info_json: &str) -> Result<bool, Error> {
+        self.other("open_update_store")?;
+        Ok(true)
+    }
+
+    fn present_store_update(&self, _update_info_json: &str) -> Result<bool, Error> {
+        self.other("present_store_update")?;
+        Ok(true)
+    }
+
+    fn install_update(&self, _package_path: &Path, _info_json: &str) -> Result<(), Error> {
+        self.other("install_update")
+    }
+}
+
+impl Wifi for FakePlatform {
+    fn start_wifi(&self, _callback_id: u64) -> Result<(), Error> {
+        self.other("start_wifi")
+    }
+
+    fn connect_wifi(&self, _request: WifiConnectRequest) -> Result<(), Error> {
+        self.other("connect_wifi")
+    }
+
+    fn get_wifi_list(&self, _callback_id: u64) -> Result<(), Error> {
+        self.other("get_wifi_list")
+    }
+
+    fn get_connected_wifi(&self, _request: WifiGetConnectedRequest) -> Result<(), Error> {
+        self.other("get_connected_wifi")
+    }
+
+    fn is_wifi_enabled(&self) -> Result<bool, Error> {
+        self.other("is_wifi_enabled")?;
+        Ok(true)
+    }
+
+    fn add_wifi_state_listener(&self, _callback_id: u64) -> Result<(), Error> {
+        self.other("add_wifi_state_listener")
+    }
+
+    fn remove_wifi_state_listener(&self, _callback_id: u64) -> Result<(), Error> {
+        self.other("remove_wifi_state_listener")
+    }
+}
+
+impl AudioBackend for FakePlatform {
+    fn audio_capabilities(&self) -> AudioDeviceCapabilities {
+        AudioDeviceCapabilities {
+            earpiece: false,
+            proximity: false,
+        }
+    }
+
+    fn audio_attach(&self, _event_callback_id: u64) -> Result<(), Error> {
+        self.other("audio_attach")
+    }
+
+    fn audio_send(&self, _command_json: &str) -> Result<(), Error> {
+        self.other("audio_send")
+    }
+}
+
+#[async_trait]
+impl AppScreenshot for FakePlatform {
+    async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, Error> {
+        self.other("list_app_windows")?;
+        Ok(vec![WindowInfo {
+            id: "main".to_string(),
+            title: String::new(),
+            focused: true,
+            main: true,
+            visible: true,
+            width: 390,
+            height: 844,
+        }])
+    }
+
+    async fn resolve_app_window(&self, window_id: Option<&str>) -> Result<WindowInfo, Error> {
+        crate::traits::screenshot::pick_app_window(self.list_app_windows().await?, window_id)
+    }
+
+    async fn take_app_screenshot(&self, _window_id: Option<&str>) -> Result<Vec<u8>, Error> {
+        self.unanswered("take_app_screenshot")
+    }
+
+    async fn bring_app_window_to_front(
+        &self,
+        window_id: Option<&str>,
+        _focus: bool,
+    ) -> Result<WindowInfo, Error> {
+        self.other("bring_app_window_to_front")?;
+        self.resolve_app_window(window_id).await
+    }
+
+    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
+        self.other("raise_app_window_if_hidden")?;
+        Ok(None)
+    }
+}
+
+#[async_trait]
+impl AppMouse for FakePlatform {
+    async fn perform_app_mouse(&self, _request: AppMouseRequest) -> Result<AppMouseResult, Error> {
+        self.unanswered("perform_app_mouse")
+    }
+}
+
+#[async_trait]
+impl AppKeyboard for FakePlatform {
+    async fn perform_app_keyboard(
+        &self,
+        _request: AppKeyboardRequest,
+    ) -> Result<AppKeyboardResult, Error> {
+        self.unanswered("perform_app_keyboard")
+    }
+}
+
+#[async_trait]
+impl AppGesture for FakePlatform {
+    fn gesture_inputs(&self) -> Vec<GestureInput> {
+        Vec::new()
+    }
+
+    fn webview_page_gestures(&self) -> bool {
+        false
+    }
+
+    fn host_capabilities(&self) -> Vec<HostCapability> {
+        Vec::new()
+    }
+
+    async fn perform_app_gesture(
+        &self,
+        _request: AppGestureRequest,
+    ) -> Result<AppGestureResult, Error> {
+        self.unanswered("perform_app_gesture")
+    }
+
+    async fn gesture_viewport(&self, _target: GestureTarget) -> Result<[f64; 4], Error> {
+        self.other("gesture_viewport")?;
+        Ok([0.0, 0.0, 390.0, 844.0])
+    }
+
+    async fn gesture_window_frame(&self, _target: GestureTarget) -> Result<WindowFrame, Error> {
+        self.other("gesture_window_frame")?;
+        Ok(WindowFrame {
+            window_id: "main".to_string(),
+            origin: [0.0, 0.0],
+            scale: [1.0, 1.0],
+        })
+    }
+
+    async fn orient_window(&self, landscape: bool) -> Result<[f64; 2], Error> {
+        self.other("orient_window")?;
+        Ok(if landscape {
+            [844.0, 390.0]
+        } else {
+            [390.0, 844.0]
+        })
+    }
+
+    async fn chrome_elements(&self, _scope: Option<String>) -> Result<Vec<ChromeElement>, Error> {
+        self.other("chrome_elements")?;
+        Ok(Vec::new())
+    }
+
+    async fn pull_refresh_indicator(
+        &self,
+        _app_id: &str,
+        _webtag: &str,
+    ) -> Result<Option<PullRefreshIndicator>, Error> {
+        self.other("pull_refresh_indicator")?;
+        Ok(None)
+    }
+
+    async fn perform_edge_back(
+        &self,
+        _window_id: Option<String>,
+        _edge: FlingDirection,
+    ) -> Result<AppGestureResult, Error> {
+        self.unanswered("perform_edge_back")
+    }
+}
+
+impl FileService for FakePlatform {
+    fn review_file(
+        &self,
+        _request: OpenFileRequest,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        let result = self.other("review_file");
+        async move { result }
+    }
+
+    fn open_external(
+        &self,
+        _request: OpenFileRequest,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        let result = self.other("open_file_external");
+        async move { result }
+    }
+
+    fn reveal_in_file_manager(
+        &self,
+        _request: RevealInFileManagerRequest,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        let result = self.other("reveal_in_file_manager");
+        async move { result }
+    }
+
+    fn pick_file(
+        &self,
+        _request: PickFileRequest,
+    ) -> impl Future<Output = Result<FileDialogResult, Error>> + Send {
+        let result = self.other("pick_file");
+        async move { result.map(|()| FileDialogResult::canceled()) }
+    }
+
+    fn pick_directory(
+        &self,
+        _request: PickDirectoryRequest,
+    ) -> impl Future<Output = Result<FileDialogResult, Error>> + Send {
+        let result = self.other("pick_directory");
+        async move { result.map(|()| FileDialogResult::canceled()) }
+    }
+}
+
+impl Location for FakePlatform {
+    fn is_location_enabled(&self) -> Result<bool, Error> {
+        self.other("is_location_enabled")?;
+        Ok(true)
+    }
+
+    fn request_location(
+        &self,
+        _config: LocationRequestConfig,
+    ) -> impl Future<Output = Result<String, Error>> + Send {
+        let result = self.unanswered("request_location");
+        async move { result }
+    }
+}
+
+impl MediaInteraction for FakePlatform {
+    fn preview_media(&self, _request: PreviewMediaRequest) -> Result<(), Error> {
+        self.other("preview_media")
+    }
+
+    fn cancel_preview(&self, _callback_id: u64) -> Result<(), Error> {
+        self.other("cancel_preview")
+    }
+
+    fn pick_media(
+        &self,
+        _request: PickMediaRequest,
+    ) -> impl Future<Output = Result<String, Error>> + Send {
+        let result = self.unanswered("pick_media");
+        async move { result }
+    }
+
+    fn scan_code(
+        &self,
+        _request: ScanCodeRequest,
+    ) -> impl Future<Output = Result<String, Error>> + Send {
+        let result = self.unanswered("scan_code");
+        async move { result }
+    }
+
+    fn save_image_to_photos_album(
+        &self,
+        _request: SaveMediaRequest,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        let result = self.other("save_image_to_photos_album");
+        async move { result }
+    }
+
+    fn save_video_to_photos_album(
+        &self,
+        _request: SaveMediaRequest,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        let result = self.other("save_video_to_photos_album");
+        async move { result }
+    }
+}
+
+impl MediaRuntime for FakePlatform {
+    fn copy_album_media_to_file(
+        &self,
+        _uri: &str,
+        _dest_path: &Path,
+        _kind: MediaKind,
+    ) -> Result<(), Error> {
+        self.unanswered("copy_album_media_to_file")
+    }
+
+    fn get_image_info(&self, _uri: &str) -> Result<ImageInfo, Error> {
+        self.unanswered("get_image_info")
+    }
+
+    fn compress_image(&self, _request: &CompressImageRequest) -> Result<PathBuf, Error> {
+        self.unanswered("compress_image")
+    }
+
+    fn compress_video(&self, _request: &CompressVideoRequest) -> Result<(), Error> {
+        self.unanswered("compress_video")
+    }
+
+    fn cancel_compress_video(&self, _callback_id: u64) -> Result<(), Error> {
+        self.other("cancel_compress_video")
+    }
+
+    fn get_video_info(&self, _uri: &str) -> Result<VideoInfo, Error> {
+        self.unanswered("get_video_info")
+    }
+
+    fn extract_video_thumbnail(
+        &self,
+        _request: &ExtractVideoThumbnailRequest,
+    ) -> Result<VideoThumbnail, Error> {
+        self.unanswered("extract_video_thumbnail")
+    }
+}
+
+impl ClipboardService for FakePlatform {
+    fn clipboard_write(
+        &self,
+        _item: ClipboardWrite,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        let result = self.other("clipboard_write");
+        async move { result }
+    }
+
+    fn clipboard_read(
+        &self,
+        _request: ClipboardReadRequest,
+    ) -> impl Future<Output = Result<ClipboardContents, Error>> + Send {
+        let result = self.other("clipboard_read");
+        async move { result.map(|()| ClipboardContents::default()) }
+    }
+
+    fn clipboard_clear(&self) -> impl Future<Output = Result<(), Error>> + Send {
+        let result = self.other("clipboard_clear");
+        async move { result }
+    }
+
+    fn clipboard_types(&self) -> impl Future<Output = Result<ClipboardTypes, Error>> + Send {
+        let result = self.other("clipboard_types");
+        async move {
+            result.map(|()| ClipboardTypes {
+                canceled: false,
+                kinds: Vec::new(),
+            })
+        }
+    }
+}
+
+impl ShareService for FakePlatform {
+    fn share(
+        &self,
+        _request: ShareRequest,
+    ) -> impl Future<Output = Result<ShareResult, Error>> + Send {
+        let result = self.other("share");
+        async move { result.map(|()| ShareResult { completed: None }) }
+    }
+}
+
+impl Appearance for FakePlatform {
+    fn host_appearance_dark(&self) -> bool {
+        self.state().dark
+    }
+
+    fn apply_lxapp_appearance(&self, appid: &str, dark: bool) -> Result<(), Error> {
+        self.record(Call::ApplyAppearance {
+            app: appid.to_string(),
+            dark,
+        })
+    }
+
+    fn clear_lxapp_appearance(&self, appid: &str) {
+        let _ = self.record(Call::ClearAppearance {
+            app: appid.to_string(),
+        });
+    }
+
+    fn set_host_color_mode(&self, dark: Option<bool>) {
+        let _ = self.record(Call::SetHostColorMode { dark });
+    }
+}
+
+impl LaunchFace for FakePlatform {
+    fn lift_launch_face(&self, handoff: LaunchHandoff) {
+        let _ = self.record(Call::LiftLaunchFace(handoff));
+    }
+}
+
+impl UIUpdate for FakePlatform {
+    fn update_navbar_ui(&self, appid: String) -> Result<(), Error> {
+        self.record(Call::UpdateNavbar { app: appid })
+    }
+
+    fn update_tabbar_ui(&self, appid: String) -> Result<(), Error> {
+        self.record(Call::UpdateTabbar { app: appid })
+    }
+
+    fn update_tabbar_ui_async(
+        &self,
+        appid: String,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        let result = self.update_tabbar_ui(appid);
+        async move { result }
+    }
+
+    fn update_orientation_ui(&self, appid: String) -> Result<(), Error> {
+        self.record(Call::UpdateOrientation { app: appid })
+    }
+
+    fn measure_page_chrome_capsule(
+        &self,
+        _appid: String,
+    ) -> impl Future<Output = Result<Option<String>, Error>> + Send {
+        let result = self.other("measure_page_chrome_capsule");
+        async move { result.map(|()| None) }
+    }
+
+    fn measure_page_chrome_tabbar_inset(
+        &self,
+        _appid: String,
+    ) -> impl Future<Output = Result<Option<f64>, Error>> + Send {
+        let result = self.other("measure_page_chrome_tabbar_inset");
+        async move { result.map(|()| None) }
+    }
+
+    fn apply_page_chrome_revision(
+        &self,
+        appid: String,
+        revision: u64,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        let result = self.record(Call::ApplyPageChrome {
+            app: appid,
+            revision,
+        });
+        async move { result }
+    }
+}
+
+impl PullToRefresh for FakePlatform {
+    fn start_pull_down_refresh(&self, _app_id: &str, _webtag: &str) -> Result<(), Error> {
+        self.other("start_pull_down_refresh")
+    }
+
+    fn stop_pull_down_refresh(&self, _app_id: &str, _webtag: &str) -> Result<(), Error> {
+        self.other("stop_pull_down_refresh")
+    }
+}
+
+struct FakePlayer {
+    platform: FakePlatform,
+    component: String,
+}
+
+impl VideoPlayerHandle for FakePlayer {
+    fn dispatch(&self, command: VideoPlayerCommand) -> Result<(), Error> {
+        self.platform.record(Call::PlayerCommand {
+            component: self.component.clone(),
+            command,
+        })
+    }
+}
+
+impl VideoPlayerManager for FakePlatform {
+    fn bind_player(&self, component_id: &str) -> Result<Box<dyn VideoPlayerHandle>, Error> {
+        self.other("bind_player")?;
+        Ok(Box::new(FakePlayer {
+            platform: self.clone(),
+            component: component_id.to_string(),
+        }))
+    }
+
+    fn set_player_callback(&self, _component_id: &str, _callback_id: u64) -> Result<(), Error> {
+        self.other("set_player_callback")
+    }
+}
+
+impl VideoStreamDecoderManager for FakePlatform {
+    fn create_stream_decoder(
+        &self,
+        _component_id: &str,
+    ) -> Result<Box<dyn VideoStreamDecoderHandle>, Error> {
+        self.unanswered("create_stream_decoder")
+    }
+}
+
+impl AppRuntime for FakePlatform {
+    fn read_asset<'a>(&'a self, path: &str) -> Result<Box<dyn Read + 'a>, Error> {
+        match self.state().assets.get(path) {
+            Some(bytes) => Ok(Box::new(Cursor::new(bytes.clone()))),
+            None => Err(Error::not_found(path.to_string())),
+        }
+    }
+
+    fn asset_dir_iter<'a>(
+        &'a self,
+        asset_dir: &str,
+    ) -> Box<dyn Iterator<Item = Result<AssetFileEntry<'a>, Error>> + 'a> {
+        let prefix = format!("{}/", asset_dir.trim_end_matches('/'));
+        let mut entries: Vec<(String, Vec<u8>)> = self
+            .state()
+            .assets
+            .iter()
+            .filter_map(|(path, bytes)| {
+                path.strip_prefix(&prefix)
+                    .map(|rest| (rest.to_string(), bytes.clone()))
+            })
+            .collect();
+        entries.sort_by(|a, b| a.0.cmp(&b.0));
+        Box::new(entries.into_iter().map(|(path, bytes)| {
+            Ok(AssetFileEntry {
+                path,
+                reader: Box::new(Cursor::new(bytes)) as Box<dyn Read>,
+            })
+        }))
+    }
+
+    fn app_data_dir(&self) -> PathBuf {
+        self.data_dir.clone()
+    }
+
+    fn app_cache_dir(&self) -> PathBuf {
+        self.cache_dir.clone()
+    }
+
+    fn get_app_identifier(&self) -> Result<String, Error> {
+        Ok("app.lingxia.fake".to_string())
+    }
+
+    fn get_system_locale(&self) -> &str {
+        &self.locale
+    }
+
+    fn preferred_languages(&self) -> Vec<String> {
+        vec![self.locale.clone()]
+    }
+
+    fn show_lxapp(&self, request: ShowLxApp) -> Result<(), Error> {
+        self.record(Call::ShowApp {
+            app: request.appid,
+            page: request.webtag,
+            mode: request.open_mode,
+        })
+    }
+
+    fn hide_lxapp(&self, appid: String, session_id: u64) -> Result<(), Error> {
+        self.record(Call::HideApp {
+            app: appid,
+            session: session_id,
+        })
+    }
+
+    fn exit(&self) -> Result<(), Error> {
+        self.other("exit")
+    }
+
+    fn navigate(
+        &self,
+        appid: String,
+        webtag: String,
+        animation_type: AnimationType,
+    ) -> Result<(), Error> {
+        self.record(Call::Navigate {
+            app: appid,
+            page: webtag,
+            animation: animation_type,
+        })
+    }
+
+    fn open_url(&self, req: OpenUrlRequest) -> Result<OpenUrlResult, Error> {
+        self.record(Call::OpenUrl {
+            url: req.url,
+            target: req.target,
+        })?;
+        Ok(OpenUrlResult::default())
+    }
+
+    fn request_lxapp_main_activation(&self, _appid: &str) {
+        let _ = self.other("request_lxapp_main_activation");
+    }
+
+    fn lxapp_region_moves(&self) -> LxAppRegionMoves {
+        LxAppRegionMoves::FromPlan
+    }
+
+    // Not called: region moves are `FromPlan`.
+    fn move_lxapp_region(&self, _appid: &str, _to_main: bool, _edge: &str) -> bool {
+        false
+    }
+
+    fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
+        self.other("set_tray_badge")?;
+        Ok(true)
+    }
+
+    fn set_tray_icon(&self, _icon: &str) -> Result<(), Error> {
+        self.other("set_tray_icon")
+    }
+
+    fn set_tray_title(&self, _text: &str) -> Result<(), Error> {
+        self.other("set_tray_title")
+    }
+
+    fn set_tray_menu(&self, _items_json: &str) -> Result<(), Error> {
+        self.other("set_tray_menu")
+    }
+
+    fn set_tray_visible(&self, _visible: bool) -> Result<(), Error> {
+        self.other("set_tray_visible")
+    }
+
+    fn set_tray_click_intercept(&self, _intercept: bool) -> Result<(), Error> {
+        self.other("set_tray_click_intercept")
+    }
+
+    fn set_shell_sidebar_actions(
+        &self,
+        _items: &[lingxia_shell::ResolvedShellSidebarAction],
+    ) -> Result<(), Error> {
+        self.other("set_shell_sidebar_actions")
+    }
+
+    fn set_shell_pins(&self, _items: &[lingxia_shell::ShellPin]) -> Result<(), Error> {
+        self.other("set_shell_pins")
+    }
+
+    fn set_control_session_indicator(&self, _active: bool) -> Result<(), Error> {
+        self.other("set_control_session_indicator")
+    }
+
+    fn set_app_badge(&self, _text: &str) -> Result<bool, Error> {
+        self.other("set_app_badge")?;
+        Ok(true)
+    }
+
+    fn autostart_is_enabled(&self) -> Result<bool, Error> {
+        self.other("autostart_is_enabled")?;
+        Ok(false)
+    }
+
+    fn autostart_set_enabled(&self, _enabled: bool) -> Result<(), Error> {
+        self.other("autostart_set_enabled")
+    }
+
+    fn notification_permission(&self) -> Result<String, Error> {
+        self.other("notification_permission")?;
+        Ok("granted".to_string())
+    }
+
+    fn notification_request_permission(&self) -> Result<String, Error> {
+        self.other("notification_request_permission")?;
+        Ok("granted".to_string())
+    }
+
+    fn device_permission(&self, _name: &str) -> Result<String, Error> {
+        self.other("device_permission")?;
+        Ok("granted".to_string())
+    }
+
+    fn device_request_permission(&self, _name: &str) -> Result<String, Error> {
+        self.other("device_request_permission")?;
+        Ok("granted".to_string())
+    }
+
+    fn notification_show(
+        &self,
+        request: &LocalNotificationShow,
+    ) -> Result<LocalNotificationStatus, Error> {
+        self.other("notification_show")?;
+        Ok(if request.deliver_at_ms.is_some() {
+            LocalNotificationStatus::Scheduled
+        } else {
+            LocalNotificationStatus::Posted
+        })
+    }
+
+    fn notification_cancel(&self, _id: &str) -> Result<(), Error> {
+        self.other("notification_cancel")
+    }
+
+    fn notification_cancel_all(&self) -> Result<(), Error> {
+        self.other("notification_cancel_all")
+    }
+
+    fn banner_show(&self, request: &DesktopBannerShow) -> Result<DesktopBannerOutcome, Error> {
+        self.other("banner_show")?;
+        Ok(DesktopBannerOutcome::Dismissed {
+            id: request.id.clone(),
+        })
+    }
+
+    fn banner_enqueue(&self, _request: &DesktopBannerShow) -> Result<DesktopBannerPending, Error> {
+        self.unanswered("banner_enqueue")
+    }
+
+    fn banner_enqueue_from(
+        &self,
+        _request: &DesktopBannerShow,
+        _source: &DesktopBannerSource,
+    ) -> Result<DesktopBannerPending, Error> {
+        self.unanswered("banner_enqueue_from")
+    }
+
+    fn banner_dismiss(&self, _id: &str) -> Result<(), Error> {
+        self.other("banner_dismiss")
+    }
+
+    fn close_browser_tab(&self, _tab_id: &str) -> Result<(), Error> {
+        self.other("close_browser_tab")
+    }
+
+    fn open_external(&self, req: OpenUrlRequest) -> PlatformFuture {
+        let result = self.record(Call::OpenUrl {
+            url: req.url,
+            target: req.target,
+        });
+        Box::pin(async move { result })
+    }
+
+    fn activate_browser_tab(&self, _tab_id: String) -> PlatformFuture {
+        let result = self.other("activate_browser_tab");
+        Box::pin(async move { result })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn records_in_order_and_fails_on_script() {
+        let fake = FakePlatform::default();
+        let clone = fake.clone();
+        clone.update_navbar_ui("a".into()).unwrap();
+        fake.fail("navigate", Error::internal("boom"));
+        assert!(
+            fake.navigate("a".into(), "a/p".into(), AnimationType::None)
+                .is_err()
+        );
+        assert_eq!(
+            fake.take_calls(),
+            [
+                Call::UpdateNavbar { app: "a".into() },
+                Call::Navigate {
+                    app: "a".into(),
+                    page: "a/p".into(),
+                    animation: AnimationType::None,
+                },
+            ]
+        );
+        assert!(fake.calls().is_empty());
+    }
+
+    #[test]
+    fn assets_come_from_the_in_memory_map() {
+        let fake = FakePlatform::default();
+        fake.put_asset("lxapps/a/lxapp.json", b"{}".to_vec());
+        let mut text = String::new();
+        fake.read_asset("lxapps/a/lxapp.json")
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
+        assert_eq!(text, "{}");
+        let listed: Vec<String> = fake
+            .asset_dir_iter("lxapps")
+            .map(|entry| entry.unwrap().path)
+            .collect();
+        assert_eq!(listed, ["a/lxapp.json"]);
+        assert!(fake.read_asset("missing").is_err());
+    }
+}

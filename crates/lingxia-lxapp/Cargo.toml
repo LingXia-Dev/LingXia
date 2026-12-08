@@ -126,7 +126,9 @@ rong_http = { workspace = true, default-features = false, features = ["tls-aws-l
 rong_rt = { workspace = true, default-features = false, features = ["tls-aws-lc"] }
 
 [dev-dependencies]
-lingxia-platform = { workspace = true, features = ["testing"] }
+# Tests run the runtime against the recording fake, on every host; `testing`
+# links the Swift host stubs on Apple.
+lingxia-platform = { workspace = true, features = ["fake", "testing"] }
 tempfile = "3"
 lingxia-webview = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["test-util"] }

@@ -296,8 +296,8 @@ pub(crate) fn prepare_host_app_config(
 /// The dev server is a network hop (adb reverse, Wi-Fi), so the platform
 /// shell calls this on a background thread before init: init then adopts the
 /// outcome without fetching on its own (UI) thread.
-pub fn prepare_dev_bundles(platform: lingxia_platform::Platform) {
-    let runtime = std::sync::Arc::new(platform);
+pub fn prepare_dev_bundles(platform: impl Into<lingxia_platform::Platform>) {
+    let runtime = std::sync::Arc::new(platform.into());
     let Some(config) = prepare_host_app_config(&runtime, crate::bootstrap::load_bundled_app_config)
     else {
         return;

@@ -10,46 +10,6 @@ use std::io::Read;
 #[path = "../tests/support/apple_host_stubs.rs"]
 pub mod apple_host_stubs;
 
-/// For a Rust test: lifecycle calls (navigate, bar updates, close) succeed with no native UI on
-/// this thread until the guard drops.
-#[cfg(all(feature = "testing", target_vendor = "apple"))]
-#[doc(hidden)]
-pub fn headless_lifecycle() -> impl Drop {
-    apple_host_stubs::headless_lifecycle()
-}
-
-/// For a Rust test: lifecycle calls (navigate, bar updates, close) succeed with no native UI on
-/// this thread until the guard drops.
-#[cfg(all(
-    feature = "testing",
-    not(any(
-        target_os = "android",
-        target_os = "ios",
-        target_os = "macos",
-        target_os = "windows",
-        target_env = "ohos"
-    ))
-))]
-#[doc(hidden)]
-pub fn headless_lifecycle() -> impl Drop {
-    unsupported::headless_lifecycle()
-}
-
-/// A no-op here: these hosts' tests drive their own platform.
-#[cfg(all(
-    feature = "testing",
-    not(target_vendor = "apple"),
-    any(target_os = "android", target_os = "windows", target_env = "ohos")
-))]
-#[doc(hidden)]
-pub fn headless_lifecycle() -> impl Drop {
-    struct Noop;
-    impl Drop for Noop {
-        fn drop(&mut self) {}
-    }
-    Noop
-}
-
 /// Asset file entry with reader for streaming content
 pub struct AssetFileEntry<'a> {
     pub path: String,
@@ -277,9 +237,8 @@ pub fn autostart_supported() -> bool {
 
 #[cfg(target_os = "android")]
 pub use android::{
-    CachedClass, Platform, get_android_id, get_api_level, get_system_property,
-    has_telephony_feature, init_cached_class, initialize_jni, read_external_storage_text,
-    write_external_storage_text,
+    CachedClass, get_android_id, get_api_level, get_system_property, has_telephony_feature,
+    init_cached_class, initialize_jni, read_external_storage_text, write_external_storage_text,
 };
 
 pub use control_session::{
@@ -287,18 +246,15 @@ pub use control_session::{
 };
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
-pub use apple::Platform;
-#[cfg(any(target_os = "ios", target_os = "macos"))]
 pub use apple::apply_staged_macos_update;
-
-#[cfg(target_env = "ohos")]
-pub use harmony::Platform;
 
 #[cfg(target_os = "windows")]
 pub use windows::close_windows_url_surface_for_browser_tab;
 #[cfg(target_os = "windows")]
+pub use windows::{WindowsChromeProvider, set_windows_chrome_provider};
+#[cfg(target_os = "windows")]
 pub use windows::{
-    Platform, WindowsMediaPreviewCancel, WindowsMediaPreviewOpen, WindowsUrlSurfaceWebTag,
+    WindowsMediaPreviewCancel, WindowsMediaPreviewOpen, WindowsUrlSurfaceWebTag,
     WindowsVideoCommandDispatcher, apply_staged_windows_update, ensure_toast_activator,
     install_windows_aside_panel_bridge, register_windows_media_preview_host,
     register_windows_video_command_dispatcher, remove_toast_registration,
@@ -319,17 +275,37 @@ pub use windows::{
     set_windows_ui_update_async_handler, set_windows_ui_update_handler,
     set_windows_url_surface_handler, sync_windows_ui,
 };
-#[cfg(target_os = "windows")]
-pub use windows::{WindowsChromeProvider, set_windows_chrome_provider};
 
-#[cfg(not(any(
-    target_os = "android",
-    target_os = "ios",
-    target_os = "macos",
-    target_os = "windows",
-    target_env = "ohos"
-)))]
-pub use unsupported::Platform;
+/// This target's OS platform. Host entry points construct it and convert with
+/// `Platform::from`, so they also type-check when `fake` replaces `Platform`.
+pub mod os {
+    #[cfg(target_os = "android")]
+    pub use crate::android::Platform;
+    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    pub use crate::apple::Platform;
+    #[cfg(target_env = "ohos")]
+    pub use crate::harmony::Platform;
+    #[cfg(not(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows",
+        target_env = "ohos"
+    )))]
+    pub use crate::unsupported::Platform;
+    #[cfg(target_os = "windows")]
+    pub use crate::windows::Platform;
+}
+
+#[cfg(all(feature = "fake", not(debug_assertions)))]
+compile_error!("lingxia-platform `fake` is for test builds; a release build must not enable it");
+
+#[cfg(feature = "fake")]
+pub mod fake;
+#[cfg(feature = "fake")]
+pub use fake::FakePlatform as Platform;
+#[cfg(not(feature = "fake"))]
+pub use os::Platform;
 
 pub mod error;
 pub use error::*;

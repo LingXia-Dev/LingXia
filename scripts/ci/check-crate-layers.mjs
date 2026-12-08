@@ -83,6 +83,14 @@ export function checkLayers(metadata) {
   const crates = metadata.packages.filter((pkg) =>
     pkg.manifest_path.replaceAll("\\", "/").includes("/crates/"),
   );
+  for (const pkg of metadata.packages) {
+    for (const dep of pkg.dependencies) {
+      if (dep.kind === "dev" || dep.name !== "lingxia-platform") continue;
+      if ((dep.features ?? []).includes("fake")) {
+        problems.push(`${pkg.name} enables lingxia-platform/fake outside [dev-dependencies]`);
+      }
+    }
+  }
   for (const pkg of crates) {
     const name = shortName(pkg.name);
     if (TOOLING.has(name)) continue;

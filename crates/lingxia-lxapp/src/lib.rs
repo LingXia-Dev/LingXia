@@ -40,11 +40,10 @@ pub mod terminal_automation;
 #[cfg(feature = "test-utils")]
 mod test_authority_harness;
 
-/// A headless host for a lifecycle test: navigation, bar updates and close succeed, and page
-/// WebViews stay requested, with no native UI on this thread until the guard drops.
+/// Page WebViews stay requested with no native UI on this thread until the guard drops; the
+/// fake platform answers the rest of a lifecycle test.
 #[cfg(test)]
-pub(crate) fn headless_lifecycle() -> impl Sized {
-    let platform = lingxia_platform::headless_lifecycle();
+pub(crate) fn headless_webviews() -> impl Sized {
     #[cfg(not(any(
         target_os = "android",
         target_os = "ios",
@@ -52,7 +51,7 @@ pub(crate) fn headless_lifecycle() -> impl Sized {
         target_os = "windows",
         target_env = "ohos"
     )))]
-    return (platform, lingxia_webview::headless_creation());
+    return lingxia_webview::headless_creation();
     #[cfg(any(
         target_os = "android",
         target_os = "ios",
@@ -60,7 +59,7 @@ pub(crate) fn headless_lifecycle() -> impl Sized {
         target_os = "windows",
         target_env = "ohos"
     ))]
-    platform
+    {}
 }
 #[cfg(all(feature = "test-utils", feature = "js-appservice"))]
 pub mod test_context;

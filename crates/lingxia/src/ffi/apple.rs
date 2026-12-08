@@ -1091,7 +1091,7 @@ pub fn lingxia_prepare_dev_bundles(data_dir: &str, cache_dir: &str, languages: &
     #[cfg(feature = "devtool")]
     {
         crate::logging::init();
-        match lingxia_platform::Platform::new(
+        match lingxia_platform::os::Platform::new(
             data_dir.to_string(),
             cache_dir.to_string(),
             languages.to_string(),
@@ -1161,7 +1161,7 @@ pub fn lingxia_init(data_dir: &str, cache_dir: &str, languages: &str) -> bridge:
         cache_dir
     );
 
-    let platform = match lingxia_platform::Platform::new(
+    let platform = match lingxia_platform::os::Platform::new(
         data_dir.to_string(),
         cache_dir.to_string(),
         languages.to_string(),

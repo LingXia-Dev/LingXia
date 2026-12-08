@@ -206,7 +206,7 @@ mod tests {
 
     #[tokio::test]
     async fn admission_is_closed_without_polling_a_drain() {
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let manager = manager();
         let id = format!("app.block-only.{}", uuid::Uuid::new_v4());
         register_synthetic_lxapp(&id);
@@ -226,7 +226,7 @@ mod tests {
 
     #[tokio::test]
     async fn cancelled_shutdown_and_timeout_keep_removed_instances_and_admission_closed() {
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let manager = manager();
         let id = format!("app.shutdown.{}", uuid::Uuid::new_v4());
         let keep = format!("app.preserved.{}", uuid::Uuid::new_v4());
@@ -283,7 +283,7 @@ mod tests {
 
     #[tokio::test]
     async fn drain_drops_closed_apps_from_the_window_switcher() {
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let manager = manager();
         let keep = format!("app.switcher-keep.{}", uuid::Uuid::new_v4());
         let id = format!("app.switcher-drain.{}", uuid::Uuid::new_v4());
@@ -318,7 +318,7 @@ mod tests {
 
     #[tokio::test]
     async fn shutdown_waits_for_admitted_creation_before_taking_its_snapshot() {
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let manager = manager();
         let id = format!("app.admitted.{}", uuid::Uuid::new_v4());
         register_synthetic_lxapp(&id);

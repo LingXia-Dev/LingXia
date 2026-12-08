@@ -94,7 +94,7 @@ fn valid_command_name(name: &str) -> bool {
 pub fn run_if_invoked() -> Option<i32> {
     crate::host_addon::run_install_product_cli(&mut ProductCli::new());
     use lingxia_platform::traits::app_runtime::AppRuntime;
-    let platform = lingxia_platform::Platform::from_env().ok()?;
+    let platform = lingxia_platform::os::Platform::from_env().ok()?;
     lingxia_control_commands::entry::run_if_invoked(&platform.app_data_dir())
 }
 
