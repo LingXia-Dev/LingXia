@@ -5051,8 +5051,13 @@ surfaces:
             }),
             ..lxapp_decl("home", SurfaceRole::Float)
         }];
-        let err = surfaces_to_ui(&float, false, false).unwrap_err().to_string();
-        assert!(err.contains("guests is only valid on a main or aside"), "{err}");
+        let err = surfaces_to_ui(&float, false, false)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("guests is only valid on a main or aside"),
+            "{err}"
+        );
     }
 
     #[test]

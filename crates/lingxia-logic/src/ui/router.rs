@@ -787,7 +787,9 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
                     NavTarget::App(_) => {
                         "; open a sheet with lx.nav.open({ app }, { placement: 'sheet' })"
                     }
-                    NavTarget::Url(_) => "; open an aside or keep a handle with lx.nav.open({ url }, options)",
+                    NavTarget::Url(_) => {
+                        "; open an aside or keep a handle with lx.nav.open({ url }, options)"
+                    }
                     _ => "",
                 };
                 return Err(js_invalid(format!(

@@ -262,7 +262,11 @@ fn init_workspace(ctx: &JSContext) -> JSResult<()> {
 
 /// `lx.control.workspace.open(target, options)`: another lxapp into the main area or an
 /// aside. The handle comes back at once; `opened` settles once the app shows.
-fn workspace_open(ctx: JSContext, target: JSValue, options: Optional<JSValue>) -> JSResult<JSObject> {
+fn workspace_open(
+    ctx: JSContext,
+    target: JSValue,
+    options: Optional<JSValue>,
+) -> JSResult<JSObject> {
     open_app(&ctx, target, options.0)
 }
 
@@ -385,7 +389,9 @@ fn workspace_move(ctx: JSContext, id: String, options: JSValue) -> JSResult<Prom
             if !matches!(to.as_str(), "main" | "aside") {
                 return Err(surface_error(
                     SurfaceErrorCode::InvalidArg,
-                    format!("lx.control.workspace.move options.to must be 'main' | 'aside'; got {to:?}"),
+                    format!(
+                        "lx.control.workspace.move options.to must be 'main' | 'aside'; got {to:?}"
+                    ),
                 ));
             }
             Ok((id, to))
@@ -808,7 +814,11 @@ async fn call_control(surface: &JSObject, name: &str) -> JSResult<()> {
 /// The handle comes back at once; a refusal from the host rejects its `opened`.
 ///
 /// @throws {E_INVALID_ARG} A URL the in-app browser does not take, an unknown option, or an `edge` without `placement: 'aside'`.
-pub(crate) fn open_url(ctx: &JSContext, url: String, options: Option<JSObject>) -> JSResult<JSObject> {
+pub(crate) fn open_url(
+    ctx: &JSContext,
+    url: String,
+    options: Option<JSObject>,
+) -> JSResult<JSObject> {
     let options = options.unwrap_or_else(|| JSObject::new(ctx));
     reject_unknown_options(&options, &["placement", "edge", "size", "key"], URL_API)?;
     let lxapp = LxApp::from_ctx(ctx)?;
@@ -1172,7 +1182,9 @@ async fn open_declared_with_placement(
         || {
             let id = shell_string_argument(id, "lx.control.workspace.openDeclared id")?;
             let options = options
-                .map(|value| shell_object_argument(value, "lx.control.workspace.openDeclared options"))
+                .map(|value| {
+                    shell_object_argument(value, "lx.control.workspace.openDeclared options")
+                })
                 .transpose()?
                 .unwrap_or_else(|| JSObject::new(&ctx));
             Ok((id, options))
@@ -1292,7 +1304,8 @@ fn reject_unknown_options(options: &JSObject, allowed: &[&str], api: &str) -> JS
                     .to_string()
             }
             (PAGE_API | URL_API, "appId") => {
-                "another lxapp opens with lx.control.workspace.open({ app }, { placement })".to_string()
+                "another lxapp opens with lx.control.workspace.open({ app }, { placement })"
+                    .to_string()
             }
             (PAGE_API | APP_API, "params" | "page" | "channel" | "version") => {
                 format!("{key} belongs in the target, beside what it opens")
@@ -1539,7 +1552,12 @@ fn owned_browser_tab_handle(
             &watched_handlers,
             &normalize_close_reason(
                 &watched_id,
-                Some(payload.get::<_, String>("reason").as_deref().unwrap_or("user")),
+                Some(
+                    payload
+                        .get::<_, String>("reason")
+                        .as_deref()
+                        .unwrap_or("user"),
+                ),
             ),
         )?;
         if let Some(off) = watched_unsub.borrow_mut().take() {

@@ -71,7 +71,10 @@ const NAMES: [&str; 5] = [
 ];
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
-    install(ctx, lxapp::is_dev_session() || lingxia_host_config::runner_active())
+    install(
+        ctx,
+        lxapp::is_dev_session() || lingxia_host_config::runner_active(),
+    )
 }
 
 fn install(ctx: &JSContext, check_codes: bool) -> JSResult<()> {
@@ -132,8 +135,14 @@ mod tests {
     #[test]
     fn a_dev_session_refuses_a_code_outside_the_grammar() {
         for (check, expected) in [
-            (true, "OUT_OF_STOCK E_IO E_INVALID_ARG E_INVALID_ARG E_INVALID_ARG E_INVALID_ARG"),
-            (false, "OUT_OF_STOCK E_IO E_FOO VIEW_X out_of_stock undefined"),
+            (
+                true,
+                "OUT_OF_STOCK E_IO E_INVALID_ARG E_INVALID_ARG E_INVALID_ARG E_INVALID_ARG",
+            ),
+            (
+                false,
+                "OUT_OF_STOCK E_IO E_FOO VIEW_X out_of_stock undefined",
+            ),
         ] {
             let runtime = <rong::RongJS as JSEngine>::runtime();
             let ctx = runtime.context();

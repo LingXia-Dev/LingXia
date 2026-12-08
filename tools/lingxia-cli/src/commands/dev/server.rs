@@ -3240,7 +3240,9 @@ fn resolve_lxapp_dir(project_root: &Path, requested_appid: Option<&str>) -> Resu
             .home_app_id
             .as_deref()
             .ok_or_else(|| {
-                anyhow!("this host has no local control lxapp; rebuilding requires app.controlAppId")
+                anyhow!(
+                    "this host has no local control lxapp; rebuilding requires app.controlAppId"
+                )
             })?,
     };
     let path = config

@@ -329,7 +329,11 @@ pub struct AppConfig {
 
     /// Declared surfaces `lingxia.yaml` lets any lxapp open (`guests: true`), by id; the
     /// Control app opens every declared surface. Filled from `ui.json`.
-    #[serde(rename = "guestSurfaces", default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        rename = "guestSurfaces",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub guest_surfaces: Vec<String>,
 
     /// Ed25519 public keys that may verify in-app update envelopes.

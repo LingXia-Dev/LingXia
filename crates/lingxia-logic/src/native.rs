@@ -199,17 +199,18 @@ fn stream(
         }
     })?;
 
-    let signal_rejection =
-        JSFunc::new(&ctx, |ctx: JSContext, signal: JSObject| -> JSResult<JSValue> {
+    let signal_rejection = JSFunc::new(
+        &ctx,
+        |ctx: JSContext, signal: JSObject| -> JSResult<JSValue> {
             Ok(crate::task_object::signal_abort_error(&ctx, &signal).into_catch_value(&ctx))
-        })?;
+        },
+    )?;
     let helper: JSFunc = ctx.eval(Source::from_bytes(TASK_WRAPPER_JS))?;
     let opts_val = match options.0 {
         Some(o) => o.into_js_value(),
         None => JSValue::undefined(&ctx),
     };
-    let task: JSObject =
-        helper.call(None, (next_fn, cancel_fn, opts_val, signal_rejection))?;
+    let task: JSObject = helper.call(None, (next_fn, cancel_fn, opts_val, signal_rejection))?;
     Ok(task)
 }
 

@@ -2317,7 +2317,8 @@ mod eval_script_shape_tests {
     }
 
     /// The runtime's `LxError` class, as the Logic runtime registers it.
-    const LX_ERROR_CLASS: &str = "globalThis[Symbol.for('lingxia.LxError')] = class LxError extends Error {};";
+    const LX_ERROR_CLASS: &str =
+        "globalThis[Symbol.for('lingxia.LxError')] = class LxError extends Error {};";
 
     /// An `LxError` reaches the eval caller with its code and data; another object with a `code`
     /// is `E_INTERNAL`.

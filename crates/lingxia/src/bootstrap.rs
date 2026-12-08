@@ -588,7 +588,10 @@ mod tests {
                   "content": { "kind": "lxapp", "appId": "chat" } }
             ]
         });
-        assert_eq!(guest_surfaces_from_ui_config(&ui), vec!["terminal".to_string()]);
+        assert_eq!(
+            guest_surfaces_from_ui_config(&ui),
+            vec!["terminal".to_string()]
+        );
         assert!(guest_surfaces_from_ui_config(&serde_json::json!({})).is_empty());
     }
 

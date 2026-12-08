@@ -319,7 +319,12 @@ rong::js_api! {
 }
 
 fn unsupported_autostart(ctx: &JSContext, control: &JSObject) -> JSResult<()> {
-    crate::capability::unsupported_namespace(ctx, control, "lx.control.autostart", "control.autostart")?;
+    crate::capability::unsupported_namespace(
+        ctx,
+        control,
+        "lx.control.autostart",
+        "control.autostart",
+    )?;
     Ok(())
 }
 

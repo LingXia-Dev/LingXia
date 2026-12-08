@@ -298,7 +298,9 @@ pub fn try_pick_media(
         )));
     }
     if answer.cancel {
-        return Some(Err(crate::error::user_dismissed(format!("{kind} canceled"))));
+        return Some(Err(crate::error::user_dismissed(format!(
+            "{kind} canceled"
+        ))));
     }
     let media_ext = if request.mode == PickMediaMode::Videos {
         "mp4"

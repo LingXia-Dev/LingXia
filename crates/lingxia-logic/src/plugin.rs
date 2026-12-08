@@ -43,7 +43,9 @@ fn plugin_open_target(target: JSValue) -> JSResult<(String, Option<JSObject>)> {
     let target = target
         .into_object()
         .filter(|object| !object.is_array())
-        .ok_or_else(|| js_invalid_parameter_error("lx.plugin.open target must be { page, params? }"))?;
+        .ok_or_else(|| {
+            js_invalid_parameter_error("lx.plugin.open target must be { page, params? }")
+        })?;
     for key in target
         .keys_as::<String>()
         .map_err(|e| js_invalid_parameter_error(e.to_string()))?
@@ -66,7 +68,9 @@ fn plugin_open_target(target: JSValue) -> JSResult<(String, Option<JSObject>)> {
         .map(|v| {
             v.into_object()
                 .filter(|object| !object.is_array())
-                .ok_or_else(|| js_invalid_parameter_error("lx.plugin.open params must be a plain object"))
+                .ok_or_else(|| {
+                    js_invalid_parameter_error("lx.plugin.open params must be a plain object")
+                })
         })
         .transpose()?;
     Ok((page, params))

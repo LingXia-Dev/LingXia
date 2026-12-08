@@ -382,26 +382,29 @@ fn relay_result(
         })?
     };
     let relayed = result.clone();
-    let rejected = JSFunc::new(ctx, move |ctx: JSContext, reason: JSValue| -> JSResult<()> {
-        let caller_abort = requested.get()
-            && reason
-                .clone()
-                .into_object()
-                .and_then(|error| error.get::<_, String>("code").ok())
-                .is_some_and(|code| code == rong::error::E_ABORT);
-        let reason = match &signal {
-            Some((signal, by_signal)) if caller_abort && by_signal.get() => {
-                signal_abort_error(&ctx, signal).into_catch_value(&ctx)
+    let rejected = JSFunc::new(
+        ctx,
+        move |ctx: JSContext, reason: JSValue| -> JSResult<()> {
+            let caller_abort = requested.get()
+                && reason
+                    .clone()
+                    .into_object()
+                    .and_then(|error| error.get::<_, String>("code").ok())
+                    .is_some_and(|code| code == rong::error::E_ABORT);
+            let reason = match &signal {
+                Some((signal, by_signal)) if caller_abort && by_signal.get() => {
+                    signal_abort_error(&ctx, signal).into_catch_value(&ctx)
+                }
+                _ => reason,
+            };
+            reject.call::<_, ()>(None, (reason,))?;
+            // Marked in the same turn, so the rejection is never seen as unhandled.
+            if caller_abort {
+                ignore_rejection(&relayed)?;
             }
-            _ => reason,
-        };
-        reject.call::<_, ()>(None, (reason,))?;
-        // Marked in the same turn, so the rejection is never seen as unhandled.
-        if caller_abort {
-            ignore_rejection(&relayed)?;
-        }
-        release()
-    })?;
+            release()
+        },
+    )?;
     platform
         .then()?
         .call::<_, JSObject>(Some(platform.into_object()), (fulfilled, rejected))?;
@@ -668,7 +671,11 @@ mod tests {
             let Some((answer, reported)) = unhandled_after(&runtime, &ctx, script) else {
                 return;
             };
-            assert_eq!((answer.as_str(), reported.as_str()), (expected, "[]"), "{script}");
+            assert_eq!(
+                (answer.as_str(), reported.as_str()),
+                (expected, "[]"),
+                "{script}"
+            );
         }
     }
 

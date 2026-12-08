@@ -9,7 +9,9 @@ use lingxia_service::navigation::{
     self, NavigationError, NavigationRequest, NavigationSource, NavigationTarget,
 };
 use lxapp::LxApp;
-use rong::{FromJSObject, HostError, JSContext, JSContextService, JSFunc, JSObject, JSResult, JSValue};
+use rong::{
+    FromJSObject, HostError, JSContext, JSContextService, JSFunc, JSObject, JSResult, JSValue,
+};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
