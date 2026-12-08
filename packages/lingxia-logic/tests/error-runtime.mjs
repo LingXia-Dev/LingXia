@@ -23,4 +23,10 @@ assert.equal(isLxError(built, "E_NOT_FOUND"), false);
 assert.equal("reason" in new LxError("x", { code: "E_IO" }), false, "an absent field stays absent");
 assert.equal(isLxError(new LxError("as the host builds it")), true, "an instance is an lx error before its fields are set");
 assert.equal(built.name, "LxError");
+
+// A code outside the grammar is refused at the `new`, which TS alone cannot do.
+assert.equal(new LxError("x", { code: "OUT_OF_STOCK" }).code, "OUT_OF_STOCK");
+for (const code of ["E_OUT_OF_STOCK", "VIEW_BROKEN", "BRIDGE_X", "out_of_stock", "OUT__OF", undefined]) {
+  assert.throws(() => new LxError("x", { code }), (e) => e instanceof LxError && e.code === "E_INVALID_ARG" && e.data.path === "code", String(code));
+}
 console.log("lx error guard passed.");

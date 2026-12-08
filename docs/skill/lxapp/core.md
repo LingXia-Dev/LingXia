@@ -165,7 +165,8 @@ try {
 ```
 
 `E_*` codes are LingXia's; an app's own code (`throw new LxError(message, { code: 'OUT_OF_STOCK' })`)
-is upper snake case without `E_`, `BRIDGE_` or `VIEW_`. Where `code` alone
+is upper snake case without `E_`, `BRIDGE_` or `VIEW_`; under `lingxia dev` any other code
+makes the `new` throw `E_INVALID_ARG`. Only an `LxError` keeps its code across the bridge. Where `code` alone
 does not say why, `e.reason` does (`'hostUpgradeRequired'`, `'stackFull'`, …): one `LxErrorReason` union, never `data`; each reason comes with one code, so `isLxError(e, code)` narrows `e.reason` to that code's reasons.
 
 ## Logic and native APIs

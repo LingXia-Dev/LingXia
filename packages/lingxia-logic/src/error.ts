@@ -100,6 +100,15 @@ export const LxError: LxErrorConstructor =
   ((globalThis as Record<symbol, unknown>)[Symbol.for('lingxia.LxError')] as LxErrorConstructor | undefined) ??
   standaloneLxError();
 
+const FRAMEWORK_CODES: ReadonlySet<unknown> = new Set(LX_ERROR_CODES);
+
+/** Whether `code` is a framework code or fits the app-code grammar, which TS cannot state in full. */
+function throwableCode(code: unknown): boolean {
+  return FRAMEWORK_CODES.has(code) ||
+    (typeof code === 'string' && /^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/.test(code) && !/^(E|BRIDGE|VIEW)_/.test(code));
+}
+
+// Outside the Logic runtime (Node tests, mocks) the class checks every code it is given.
 function standaloneLxError(): LxErrorConstructor {
   class LxError extends Error {
     // The host builds its errors as `new LxError(message)` and sets the fields after, so the
@@ -107,6 +116,15 @@ function standaloneLxError(): LxErrorConstructor {
     constructor(message: string, options?: LxErrorOptions) {
       super(message);
       if (!options) return;
+      if (!throwableCode(options.code)) {
+        const got = typeof options.code === 'string' ? options.code : typeof options.code;
+        const refusal = new LxError(`'${got}' is not an error code: use an E_ code LingXia defines, or the app's own in upper snake case without E_, BRIDGE_ or VIEW_`);
+        Object.assign(refusal, {
+          code: 'E_INVALID_ARG',
+          data: { argument: 2, path: 'code', expected: 'an LxErrorCode or an AppErrorCode', got },
+        });
+        throw refusal;
+      }
       const self = this as unknown as Record<string, unknown>;
       self.code = options.code;
       if (options.reason !== undefined) self.reason = options.reason;
