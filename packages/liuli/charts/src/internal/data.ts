@@ -138,8 +138,8 @@ export interface ChartFacts {
   series: readonly ChartSeriesFacts[];
   /** A scatter's two axes, and which way the points lean: up when y grows with x. */
   axes?: { x: ChartAxisFacts; y: ChartAxisFacts; trend: 'up' | 'down' | 'flat' };
-  /** A flow chart's flows: how many, all that enters, and the largest. `count` is its stages. */
-  flows?: { links: number; total: string; largest: { from: string; to: string; text: string } };
+  /** A flow chart's flows: how many, all that enters, and the largest. `count` is its stages. No total when some flows run in a loop that nothing enters. */
+  flows?: { links: number; total?: string; largest: { from: string; to: string; text: string } };
   /** A funnel's ends, the share of the first that reaches the last, and the largest drop between two stages. */
   stages?: { first: string; last: string; kept: string; drop?: { after: string; share: string } };
   /** A waterfall's end, and its largest rise and fall. `count` is its steps. */

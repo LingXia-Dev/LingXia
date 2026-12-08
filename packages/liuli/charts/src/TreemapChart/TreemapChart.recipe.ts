@@ -28,8 +28,11 @@ export const treemapChartRecipe = {
   name: {
     base: 'text-caption text-text truncate',
     chosen: 'font-semibold',
+    /** Cut or past the tile's foot: kept laid out, unseen. */
+    unfit: 'opacity-0',
   },
   amount: {
     base: 'text-caption text-muted tabular-nums truncate',
+    unfit: 'opacity-0',
   },
 } as const;
