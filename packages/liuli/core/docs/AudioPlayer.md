@@ -39,7 +39,7 @@ export function Playing() {
       onNext={() => actions.audioNext()}
       onSkipTo={index => actions.audioSkipTo({ index })}
       onRateChange={rate => actions.audioRate({ rate })}
-      onRepeatChange={mode => actions.audioRepeat({ mode })}
+      onRepeatChange={repeat => actions.audioRepeat({ mode: repeat })}
       data-testid="playing"
     />
   );
@@ -141,7 +141,7 @@ export function Failed() {
 | `onSkipTo` | `((index: number) => void)` |  | Makes the list's rows play their track; shows the list when the queue has more than one. |
 | `onRateChange` | `((rate: number) => void)` |  | Shows the speed, which steps through `rates`. |
 | `rates` | `readonly number[]` | `[1, 1.25, 1.5, 2]` |  |
-| `onRepeatChange` | `((mode: "off" \| "one" \| "all") => void)` |  | Shows Repeat, which steps off, all, one. |
+| `onRepeatChange` | `((repeat: AudioPlayerRepeat) => void)` |  | Shows Repeat, which steps off, all, one. |
 | `chapters` | `readonly AudioChapter[]` | `[]` | Shown under the scrubber as a list; the one playing is named under the title. |
 | `onRetry` | `(() => void)` |  | Shows Retry beside a failure. |
 | `variant` | `AudioPlayerVariant` | `'full'` |  |

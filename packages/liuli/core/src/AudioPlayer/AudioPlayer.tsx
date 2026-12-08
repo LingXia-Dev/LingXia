@@ -65,7 +65,7 @@ export interface AudioPlayerProps {
   /** @default [1, 1.25, 1.5, 2] */
   rates?: readonly number[];
   /** Shows Repeat, which steps off, all, one. */
-  onRepeatChange?: (mode: 'off' | 'one' | 'all') => void;
+  onRepeatChange?: (repeat: AudioPlayerRepeat) => void;
   /** Shown under the scrubber as a list; the one playing is named under the title. @default [] */
   chapters?: readonly AudioChapter[];
   /** Shows Retry beside a failure. */

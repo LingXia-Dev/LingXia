@@ -310,7 +310,7 @@
         },
         {
           "name": "onRepeatChange",
-          "type": "((mode: \"off\" | \"one\" | \"all\") => void)",
+          "type": "((repeat: AudioPlayerRepeat) => void)",
           "required": false,
           "description": "Shows Repeat, which steps off, all, one."
         },
@@ -553,7 +553,7 @@
         {
           "name": "Playing",
           "title": "Real music from lx.audio: three public-domain piano pieces",
-          "source": "import { useView, type View } from '@lingxia/view';\nimport { AudioPlayer, type AudioPlayerStatus } from '@liulidesign/core/AudioPlayer';\n\ntype Playing = {\n  audioPlay(): Promise<void>; audioPause(): Promise<void>; audioSeek(p: { positionMs: number }): Promise<void>;\n  audioNext(): Promise<void>; audioPrevious(): Promise<void>; audioSkipTo(p: { index: number }): Promise<void>;\n  audioRate(p: { rate: number }): Promise<void>; audioRepeat(p: { mode: 'off' | 'one' | 'all' }): Promise<void>;\n};\nconst idle: AudioPlayerStatus = { playback: 'idle', positionMs: 0, durationMs: null };\n\n/** Real music: the gallery's Logic plays three public-domain piano pieces with `lx.audio`, and the page follows `player.state`. */\nexport function Playing() {\n  const { data, actions } = useView() as View<Playing, { audio?: AudioPlayerStatus }>;\n  return (\n    <AudioPlayer\n      label=\"Three piano pieces\"\n      state={data.audio ?? idle}\n      onPlay={() => actions.audioPlay()}\n      onPause={() => actions.audioPause()}\n      seekAction={positionMs => actions.audioSeek({ positionMs })}\n      onPrevious={() => actions.audioPrevious()}\n      onNext={() => actions.audioNext()}\n      onSkipTo={index => actions.audioSkipTo({ index })}\n      onRateChange={rate => actions.audioRate({ rate })}\n      onRepeatChange={mode => actions.audioRepeat({ mode })}\n      data-testid=\"playing\"\n    />\n  );\n}"
+          "source": "import { useView, type View } from '@lingxia/view';\nimport { AudioPlayer, type AudioPlayerStatus } from '@liulidesign/core/AudioPlayer';\n\ntype Playing = {\n  audioPlay(): Promise<void>; audioPause(): Promise<void>; audioSeek(p: { positionMs: number }): Promise<void>;\n  audioNext(): Promise<void>; audioPrevious(): Promise<void>; audioSkipTo(p: { index: number }): Promise<void>;\n  audioRate(p: { rate: number }): Promise<void>; audioRepeat(p: { mode: 'off' | 'one' | 'all' }): Promise<void>;\n};\nconst idle: AudioPlayerStatus = { playback: 'idle', positionMs: 0, durationMs: null };\n\n/** Real music: the gallery's Logic plays three public-domain piano pieces with `lx.audio`, and the page follows `player.state`. */\nexport function Playing() {\n  const { data, actions } = useView() as View<Playing, { audio?: AudioPlayerStatus }>;\n  return (\n    <AudioPlayer\n      label=\"Three piano pieces\"\n      state={data.audio ?? idle}\n      onPlay={() => actions.audioPlay()}\n      onPause={() => actions.audioPause()}\n      seekAction={positionMs => actions.audioSeek({ positionMs })}\n      onPrevious={() => actions.audioPrevious()}\n      onNext={() => actions.audioNext()}\n      onSkipTo={index => actions.audioSkipTo({ index })}\n      onRateChange={rate => actions.audioRate({ rate })}\n      onRepeatChange={repeat => actions.audioRepeat({ mode: repeat })}\n      data-testid=\"playing\"\n    />\n  );\n}"
         },
         {
           "name": "Podcast",

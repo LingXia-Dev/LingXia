@@ -39,7 +39,7 @@ export function Playing() {
       onNext={() => actions.audioNext()}
       onSkipTo={index => actions.audioSkipTo({ index })}
       onRateChange={rate => actions.audioRate({ rate })}
-      onRepeatChange={mode => actions.audioRepeat({ mode })}
+      onRepeatChange={repeat => actions.audioRepeat({ mode: repeat })}
       data-testid="playing"
     />
   );
