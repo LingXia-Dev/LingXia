@@ -38,7 +38,7 @@ test('a compiled page renders, takes presses and re-renders with its local state
   assert.ok(Array.isArray(screen.wire()));
 }));
 
-test('a page using t renders the catalogue text when given the compiled messages', async () => {
+test('a page using t renders the catalogue text: the project\'s compiled messages by default, or the ones given', async () => {
   const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-messages-'));
   try {
     await writeFile(join(root, 'lxapp.json'), '{}');
@@ -53,11 +53,14 @@ export function render() { return <text data-testid="title">{t('cart.title')}</t
 export const languages = { 'en-US': { 'cart.title': () => 'Your cart' } };
 export const formatter = () => ({ j: parts => parts.join('') });
 `);
-    for (const messages of ['.lingxia/i18n/build', '.lingxia/i18n/build/c0ffee/index.js']) {
+    for (const messages of [undefined, '.lingxia/i18n/build', '.lingxia/i18n/build/c0ffee/index.js']) {
       const screen = await render(join(root, 'page.tsx'), {}, { messages });
       assert.equal(textOf(screen.getByTestId('title')), 'Your cart', messages);
     }
-    await assert.rejects(render(join(root, 'page.tsx')), /VIEW_I18N/);
+    await assert.rejects(render(join(root, 'page.tsx'), {}, { messages: null }), /VIEW_I18N/);
+    await rm(join(root, '.lingxia'), { recursive: true });
+    await mkdir(join(root, 'i18n'));
+    await assert.rejects(render(join(root, 'page.tsx')), /has i18n\/ but no compiled catalogue; run lingxia gen first/);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

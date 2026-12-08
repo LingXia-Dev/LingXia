@@ -144,7 +144,8 @@ export function defaultEnv(overrides?: Record<string, unknown>): Record<string, 
 /**
  * Builds a GPU page with the View compiler and renders it in Node. With `points`, every node's props
  * read in points under the built-in pack (see `points`), across re-renders. `messages` is what `t`
- * reads: a compiled i18n `index.js`, or `.lingxia/i18n/build` after `lingxia build`.
+ * reads: a compiled i18n `index.js`, or a `.lingxia/i18n/build`; by default the project's, once
+ * `lingxia gen` wrote it (a project with `i18n/` and none throws); `null` for none.
  */
 export function render(page: string, view?: ViewInput, options?: { root?: string; points?: boolean; messages?: string | null }): Promise<Screen>;
 export function installHost(source: string): Host;

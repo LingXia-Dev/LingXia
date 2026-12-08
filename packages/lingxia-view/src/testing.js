@@ -99,12 +99,14 @@ export const textOf = node => (node.text ?? '') + node.children.map(textOf).join
  * Builds `page` with the View compiler and renders it. `root` is the project the page belongs to,
  * by default the nearest directory above it with a package.json or lxapp.json. `messages` is what
  * the page's `t` reads (relative to `root`): a compiled `index.js`, or a build's `.lingxia/i18n/build`,
- * whose `current` names its copy. Without it `t` has no catalogue.
+ * whose `current` names its copy. By default the project's `.lingxia/i18n/build`, when `lingxia gen`
+ * wrote one; `null` renders with no catalogue.
  */
-export async function render(page, view = {}, { root, points: resolved = false, messages = null } = {}) {
+export async function render(page, view = {}, { root, points: resolved = false, messages } = {}) {
   const { buildPages } = await import('../compiler/index.mjs');
   const file = resolve(page);
   root = resolve(root ?? projectOf(file));
+  messages = messages === undefined ? projectMessages(root) : messages;
   const entry = relative(root, file);
   const out = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-'));
   try {
@@ -119,6 +121,14 @@ function compiledIndex(root, messages) {
   const path = resolve(root, messages);
   if (!statSync(path).isDirectory()) return path;
   return join(path, readFileSync(join(path, 'current'), 'utf8').trim(), 'index.js');
+}
+
+// The catalogue `lingxia gen` compiles from the project's `i18n/`; never compiled here.
+function projectMessages(root) {
+  const build = join(root, '.lingxia/i18n/build');
+  if (existsSync(join(build, 'current'))) return build;
+  if (existsSync(join(root, 'i18n'))) throw Error(`render: ${root} has i18n/ but no compiled catalogue; run lingxia gen first, or pass { messages: null }`);
+  return null;
 }
 
 function projectOf(file) {
