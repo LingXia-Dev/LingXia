@@ -480,11 +480,17 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
     let Some(view_key) = chord.or_else(|| view_key(code, unicode, shift)) else {
         return;
     };
-    // Ctrl+Home and Ctrl+End reach a grid's ends.
-    let view_key = match view_key {
-        Key::Home if ctrl => Key::ModHome,
-        Key::End if ctrl => Key::ModEnd,
-        key => key,
+    // Ctrl+Home and Ctrl+End reach a grid's ends; the arrow and Enter chords are the page's.
+    let view_key = match (view_key, ctrl, shift, alt) {
+        (Key::Home, true, ..) => Key::ModHome,
+        (Key::End, true, ..) => Key::ModEnd,
+        (Key::Up, true, true, false) => Key::ModShiftUp,
+        (Key::Down, true, true, false) => Key::ModShiftDown,
+        (Key::Up, false, false, true) => Key::AltUp,
+        (Key::Down, false, false, true) => Key::AltDown,
+        (Key::Activate, true, false, false) => Key::ModEnter,
+        (Key::Activate, true, true, false) => Key::ModShiftEnter,
+        (key, ..) => key,
     };
     // An open editor takes typing through the input method; Tab still moves focus. A key the
     // editor's `keys` list, or a chord the page binds, goes to the page first.
@@ -492,7 +498,15 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
         let offered = match view_key {
             Key::Tab if ctrl || alt => None,
             Key::Tab if shift => Some(Key::ShiftTab),
-            Key::Mod(_) | Key::ModShift(_) => Some(view_key),
+            Key::Activate if shift && !ctrl && !alt => Some(Key::ShiftEnter),
+            Key::Mod(_)
+            | Key::ModShift(_)
+            | Key::ModShiftUp
+            | Key::ModShiftDown
+            | Key::AltUp
+            | Key::AltDown
+            | Key::ModEnter
+            | Key::ModShiftEnter => Some(view_key),
             _ if shift || ctrl || alt => None,
             key => Some(key),
         };

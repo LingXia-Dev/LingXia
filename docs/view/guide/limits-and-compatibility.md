@@ -69,3 +69,6 @@ is in effect. The CPU path draws the same frames.
 ## Platform status
 
 Native pages render on Android, iOS, macOS, HarmonyOS and Windows.
+
+Known gap, a defect to fix rather than a rule to write against: a paste carries files on Android,
+macOS (pictures and files) and iOS (pictures); on Windows and HarmonyOS `PasteEvent.files` is empty.

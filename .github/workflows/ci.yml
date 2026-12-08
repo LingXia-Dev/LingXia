@@ -1762,6 +1762,9 @@ jobs:
       - name: Check generated View contract artifacts
         run: node contracts/view/generate.mjs --check
 
+      - name: Check View contract style
+        run: node contracts/view/check-style.mjs
+
       - name: Check the built window feedback page
         run: node crates/lingxia/feedback/build.mjs --check
 

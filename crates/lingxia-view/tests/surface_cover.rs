@@ -2,6 +2,8 @@
 //! backend, and draws again when it returns.
 #![cfg(all(feature = "gpu", target_os = "macos"))]
 
+#[path = "support/module.rs"]
+mod module;
 use lingxia_view::ViewSession;
 use lingxia_view::renderer::gpu::{MetalLayer, SurfaceSource};
 use lingxia_view::renderer::surfaces;
@@ -66,9 +68,8 @@ fn a_covered_page_parks_its_metal_surface_and_draws_again() {
     if unsafe { MTLCreateSystemDefaultDevice() }.is_null() {
         return;
     }
-    let module = format!(
-        "// LingXia View module; {{\"viewAbi\":4,\"minField\":0,\"requiredFeatures\":[\"script-modules\"],\"compiler\":\"test\"}}\n(function (require, module, exports, __lx_abort, __lx_load) {{\"use strict\";\n{}\nfunction render(){{return h('view',{{style:{{flexGrow:1,backgroundColor:'#3b82f6'}}}})}}\n__lingxiaPublish(render);\n}})",
-        include_str!("../src/session/tests/runtime.js")
+    let module = module::view_module(
+        "function render(){return h('view',{style:{flexGrow:1,backgroundColor:'#3b82f6'}})}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let layer = send0(unsafe { objc_getClass(c"CAMetalLayer".as_ptr()) }, c"new");

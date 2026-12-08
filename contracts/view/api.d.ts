@@ -1,7 +1,9 @@
 // Hook, component and data types of the authoring API. The generator appends
 // element props and the CSS-named Style from schema.json.
 
+/** What a component may render as a child: elements, text, numbers, and arrays of them; booleans and nullish render nothing. */
 export type Child = JSX.Element | string | number | boolean | null | undefined | readonly Child[];
+/** What `<text>` takes as plain text: strings and numbers, and arrays of them; booleans and nullish render nothing. */
 export type TextChild = string | number | boolean | null | undefined | readonly TextChild[];
 /** Text content of `<text>` and `<span>`: strings, `<span>` and `<link>` runs, and a message's `t.rich` runs. */
 export type RunChild = TextChild | JSX.Element | MessageRuns | readonly RunChild[];
@@ -9,13 +11,17 @@ export type RunChild = TextChild | JSX.Element | MessageRuns | readonly RunChild
 export interface MessageRuns { readonly __runs: unique symbol }
 /** A tag's contents in `t.rich`: its text and the runs of tags inside it, for the `<span>` or `<link>` it returns. */
 export type TagContents = string | JSX.Element | readonly TagContents[];
+/** What a component returns: one element, or nothing. */
 export type ComponentResult = JSX.Element | null | undefined | boolean;
+/** A function component: props in, an element out. */
 export type Component<P = {}> = (props: P) => ComponentResult;
+/** The props a component takes: `ComponentProps<typeof Card>`. */
 export type ComponentProps<C> = C extends (props: infer P) => unknown ? P : never;
 /** A day of the week, 1 = Monday … 7 = Sunday, as Temporal and ISO 8601; `Date.getDay()` counts 0 = Sunday. */
 export type Weekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 /** Groups children without a box: `<>…</>`, or `<Fragment key>` to move a group together in a keyed list. */
 export declare function Fragment(props: { key?: string | number; children?: Child }): JSX.Element;
+/** `children` flattened to a list: nested arrays spread, booleans and nullish dropped. */
 export declare function childrenToArray(children: Child): readonly Exclude<Child, readonly Child[] | boolean | null | undefined>[];
 /** What `child` is: an intrinsic tag name, the component it renders, `Fragment`, or undefined for text, null, booleans and arrays. Compare a component by identity: `elementType(c) === Button`. */
 export declare function elementType(child: Child): string | Component<any> | undefined;
@@ -32,9 +38,16 @@ export declare function cloneElement<P = Record<string, unknown>>(
 export type DataAttributes = { [key: `data-${Lowercase<string>}`]: string | number | boolean | null | undefined };
 /** Props every element accepts; `style` is narrowed per element. */
 export interface Props extends DataAttributes {
-  style?: Style; className?: string; key?: string | number; "data-testid"?: string;
+  style?: Style;
+  /** Tailwind utilities; join conditional ones with `cx`. */
+  className?: string;
+  /** Tells siblings apart across renders, so a moved child keeps its state. */
+  key?: string | number;
+  /** The id a test finds the element by; the page never reads it. */
+  "data-testid"?: string;
   /** The inline direction of a subtree; otherwise it follows `env.direction`. `"auto"` takes the first strong character. */
-  dir?: "ltr" | "rtl" | "auto"; children?: Child;
+  dir?: "ltr" | "rtl" | "auto";
+  children?: Child;
   /** The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so
    * `lingxia check` asks for no catalogue key. Build-time only: the page never receives it. */
   translate?: "no";
@@ -51,10 +64,18 @@ export interface Props extends DataAttributes {
   "aria-hidden"?: boolean;
   /** Announce changes; `alert` is assertive and `status` polite unless set. */
   "aria-live"?: "off" | "polite" | "assertive";
-  /** States assistive input announces; leave one out when the element has no such state. */
-  "aria-pressed"?: boolean; "aria-selected"?: boolean; "aria-expanded"?: boolean; "aria-busy"?: boolean;
-  /** A field's error and required states; the error text belongs in `aria-describedby`. */
-  "aria-invalid"?: boolean; "aria-required"?: boolean;
+  /** A toggle button's state; leave it out on a button that does not toggle. */
+  "aria-pressed"?: boolean;
+  /** The selected item of a tab list, list box or grid; leave it out where nothing selects. */
+  "aria-selected"?: boolean;
+  /** Whether what this control opens or discloses shows; leave it out on a control that opens nothing. */
+  "aria-expanded"?: boolean;
+  /** The element is still loading or updating; assistive tech waits to read it. */
+  "aria-busy"?: boolean;
+  /** A field's error state; the error text belongs in `aria-describedby`. */
+  "aria-invalid"?: boolean;
+  /** A field that must be filled in. */
+  "aria-required"?: boolean;
   /** Ids of elements (1..8, space-separated) whose text is read after the name, as a hint or error. */
   "aria-describedby"?: string;
   /** `-1` makes a non-interactive element programmatically focusable without entering the Tab order. */
@@ -65,9 +86,11 @@ export interface Props extends DataAttributes {
    */
   ref?: ElementHandle;
 }
+/** The props of an element that takes no children. */
 export type LeafProps = Omit<Props, "children"> & { children?: never };
 
 
+/** `T` as the View receives it: deeply read-only, so a render never changes what Logic sent. */
 export type ReadonlyData<T> = T extends object ? ReadonlyObject<T> : T;
 // A branded primitive (`string & {}`) extends `object` and stays itself. A separate alias keeps
 // `ReadonlyData` covariant, so a `Local<'a' | 'b'>` still binds where a `Local<string>` is taken.
@@ -141,6 +164,7 @@ export type ViewActions<A, E = LxError> = { readonly [K in keyof A]:
   : A[K] extends (...args: infer P) => unknown
     ? (P extends [] | [unknown?] | [any, ChannelEndpoint<any, any>] ? A[K] & ActionFailure<E> : never)
   : A[K] };
+/** What `useView()` gives a page: its Logic `data`, its `actions`, and `env`. */
 export interface PageView<A = Readonly<Record<string, (payload?: unknown) => Promise<unknown>>>, D = Record<string, unknown>, E = LxError> {
   readonly data: ReadonlyData<D>; readonly actions: ViewActions<A, E>; readonly channels: Channels; readonly env: Env;
 }
@@ -373,7 +397,7 @@ export type ActionResource<P extends unknown[], R, E = LxError> = (
    * `{ ok: true, value }`, or `{ ok: false, error }`: the action's error, which `error` also shows; or
    * `E_ABORT` when canceled, while `status` is `canceled` and `error` stays null; or `E_TIMEOUT`, a
    * failure, when the signal was an `AbortSignal.timeout`.
-   * A press handler by itself. Unmounting cancels the call in flight.
+   * A press handler by itself. Unmounting cancels the call in flight; a call after it resolves `E_ABORT`.
    */
   run: Callable<P, Promise<ActionOutcome<R, E>>>;
   /** Cancels the call in flight: Logic is told, and `status` is `canceled`. */
@@ -420,6 +444,7 @@ type ChannelDataOptions<P, T> = undefined extends P
 export declare function useChannel<P, T, S, E = LxError>(action: ((params: P, channel: ChannelEndpoint<T, S>) => unknown) & ActionFailure<E>, ...options: ChannelDataOptions<P, T>): WithoutValue<ChannelResource<T, S, E>>;
 export declare function useChannel<P, T, S, E = LxError>(action: ((params: P, channel: ChannelEndpoint<T, S>) => unknown) & ActionFailure<E>, ...options: ChannelOptions<P>): ChannelResource<T, S, E>;
 
+/** Why a `<video>` failed. */
 export type VideoErrorCode = "VIDEO_SOURCE" | "VIDEO_NOT_GRANTED" | "VIDEO_NETWORK" | "VIDEO_NOT_FOUND" | "VIDEO_FORMAT" | "VIDEO_DECODE" | "VIDEO_DECODERS" | "VIDEO_NO_PLAYER" | "VIDEO_UNSUPPORTED";
 /** When the host took the event, in epoch ms (the base of `Date.now()`). */
 export interface TimeStamped { readonly timeStamp: number }
@@ -439,16 +464,19 @@ export interface PageTurnEvent extends TimeStamped { readonly direction: "previo
 export interface TextSubmitEvent extends TimeStamped { readonly value: string }
 /** A slider's thumb taken or let go. */
 export interface PressChangeEvent extends TimeStamped { readonly pressed: boolean }
-/** A drag let go: the snap point it heads for and its speed in points per second. */
+/** A drag let go: the snap point it heads for and its speed in px per second. */
 export interface DragEndEvent extends TimeStamped { readonly index: number; readonly velocity: number }
 /** A child of an `onReorder` element dropped at another place: its place before (`from`) and the place it asks for (`to`), both among the children as they were (on a `<List>`, among its items). */
 export interface ReorderEvent extends TimeStamped { readonly from: number; readonly to: number }
 /** Says what to do in `message`; `recoverable` errors resume with `retry()`. */
 export interface VideoError { readonly code: VideoErrorCode; readonly message: string; readonly recoverable: boolean }
+/** Why an `<image>` failed. */
 export type ImageErrorCode = "IMAGE_SOURCE" | "IMAGE_NOT_FOUND" | "IMAGE_NETWORK" | "IMAGE_TOO_LARGE" | "IMAGE_FORMAT" | "IMAGE_DECODE";
 /** Why an `<image>` did not load; `IMAGE_FORMAT` names the formats it takes. A changed `retryKey` loads it again. */
 export interface ImageError { readonly code: ImageErrorCode; readonly message: string }
+/** Why a `<webview>` failed. */
 export type WebViewErrorCode = "WEBVIEW_SOURCE" | "WEBVIEW_NOT_GRANTED" | "WEBVIEW_NETWORK" | "WEBVIEW_CRASHED" | "WEBVIEW_UNSUPPORTED" | "WEBVIEW_MESSAGE_DROPPED";
+/** Why a `<webview>` did not load or stopped; `message` says what to do. */
 export interface WebViewError { readonly code: WebViewErrorCode; readonly message: string }
 /** A top-level document finished loading; an in-page navigation reports too. */
 export interface WebViewLoadEvent extends TimeStamped { readonly url: string; readonly title: string }
@@ -467,7 +495,9 @@ export interface WebView {
   requestFullscreen(): Promise<void>;
   exitFullscreen(): Promise<void>;
 }
+/** A web document this page owns, for one or more `<webview webView>` to show. */
 export declare function useWebView(): WebView;
+/** A video's size and length, once it has loaded enough to know them. */
 export interface VideoMetadata { readonly duration: number | null; readonly videoWidth: number; readonly videoHeight: number; readonly live: boolean }
 /** One quality of a `sources` video: `label` is what `setQuality` and `quality` name. */
 export interface VideoSource { readonly src: string; readonly label: string }
@@ -475,6 +505,7 @@ export interface VideoSource { readonly src: string; readonly label: string }
 export type VideoSourceProps = { src: string; sources?: never } | { sources: readonly VideoSource[]; src?: never } | { src?: never; sources?: never };
 /** `quality` is the label now on screen; `auto` while the player picks it. */
 export interface VideoQualityChangeEvent extends TimeStamped { readonly quality: string; readonly auto: boolean }
+/** A player paused: by the person (`user`), by `pause()` (`api`), or or by the system: the page hidden or parked, an interruption, another player taking its place. */
 export interface VideoPauseEvent extends TimeStamped { readonly reason: "user" | "api" | "hidden" | "interrupted" | "replaced" | "parked" }
 /** A page's player: pass it as `player` to each `<video>` that shows it. Reading a field re-renders on its change. */
 export interface Video {
@@ -497,6 +528,7 @@ export interface Video {
   /** One player at a time; back or `exitFullscreen()` leaves. */
   requestFullscreen(): Promise<void>; exitFullscreen(): Promise<void>;
 }
+/** A player this page owns, for one or more `<video player>` to show. */
 export declare function useVideo(): Video;
 
 /** Where a `<link to>` goes: a target of `lx.nav.go`, or `{ back: n }`. Logic navigates. */
@@ -516,7 +548,9 @@ export type LinkPageTarget<N extends LinkPageName = LinkPageName> = N extends un
 export type LinkOpenPageName<N extends LinkPageName = LinkPageName> = N extends unknown ? ({} extends LinkParams<N> ? N : never) : never;
 /** This lxapp's page names, tab roots excepted; any string before the project's registry is generated. */
 export type LinkPageName = keyof LxAppPages extends never ? string : Exclude<keyof LxAppPages, keyof LxAppTabs> & string;
+/** This lxapp's tab root pages; any string before the project's registry is generated. */
 export type LinkTabName = keyof LxAppPages extends never ? string : keyof LxAppTabs & string;
+/** The params page `N` takes, as its Logic declares them. */
 export type LinkParams<N> = N extends keyof LxAppPageTypes
   ? LxAppPageTypes[N] extends { readonly __lxPage: { readonly params: infer T } } ? Readonly<T> : Readonly<Record<string, unknown>>
   : Readonly<Record<string, unknown>>;
@@ -537,7 +571,7 @@ export interface ContextMenuEvent extends TimeStamped {
 }
 
 /**
- * Where a pointer is over an `onPointer` element: points from the top-left of its content box
+ * Where a pointer is over an `onPointer` element: px from the top-left of its content box
  * (`width` x `height`), not clamped to it and not mirrored in a right-to-left layout. `hover` and
  * `leave` come from a mouse with no button down; `cancel` when a scroll, a pinch or a long press for a
  * menu takes the gesture. With `pointerHold`, `hold` comes at the down point once the pointer rests
@@ -568,7 +602,7 @@ export interface PointerInputEvent extends TimeStamped {
    * the same place within 300 ms; a third starts again at 1.
    */
   readonly taps?: number;
-  /** On `up` after a drag: the release speed in points per second, when it was moving. */
+  /** On `up` after a drag: the release speed in px per second, when it was moving. */
   readonly velocityX?: number;
   readonly velocityY?: number;
   /** Modifier keys held; absent when none is. `meta` is Command on Apple. */
@@ -590,7 +624,7 @@ export interface PointerSample extends TimeStamped {
 /**
  * A zoom gesture on an `onPinch` element: two or more fingers, a trackpad pinch, Ctrl + wheel
  * (Cmd + wheel on Apple), the `+` and `-` keys, or a screen reader's zoom actions. Every source
- * sends `start`, any number of `move`, then `end` or `cancel`. Positions are points in the
+ * sends `start`, any number of `move`, then `end` or `cancel`. Positions are px in the
  * element's content box.
  */
 export interface PinchEvent extends TimeStamped {
@@ -605,13 +639,13 @@ export interface PinchEvent extends TimeStamped {
    */
   readonly scale: number;
   /**
-   * How far the centre moved since the previous event, in points, positive toward the bottom
+   * How far the centre moved since the previous event, in px, positive toward the bottom
    * and the right: add it to a pan. (A `WheelInputEvent`'s `dx` is a scroll distance, so a wheel pan
    * subtracts it.)
    */
   readonly dx: number; readonly dy: number;
   readonly pointer: "touch" | "trackpad" | "mouse" | "keyboard";
-  /** On `end` after fingers: the centre's release speed in points per second, when it was moving. */
+  /** On `end` after fingers: the centre's release speed in px per second, when it was moving. */
   readonly velocityX?: number;
   readonly velocityY?: number;
 }
@@ -621,7 +655,7 @@ export interface WheelInputEvent extends TimeStamped {
   readonly phase: "start" | "move" | "end";
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
   /**
-   * How far a scroll would move, in points: positive toward the bottom and the right, with the
+   * How far a scroll would move, in px: positive toward the bottom and the right, with the
    * system's scroll direction already applied and never mirrored. A wheel notch is 48. Shift
    * turns a plain wheel sideways. 0 on an axis `pointerAxis` does not keep.
    */
@@ -650,8 +684,7 @@ export interface AdjustEvent extends TimeStamped { readonly direction: "incremen
 export type EditorKeyName = EditingKeyName | KeyCommandName;
 /**
  * A key an editor's `keys` take besides every `useKeyCommand` chord. Left out, Shift+Enter breaks a
- * line in a `<textarea>` even when `Enter` is listed: list it only to take it. Apple and Android
- * keyboards and automation send `Shift+Enter`; Windows and HarmonyOS do not yet.
+ * line in a `<textarea>` even when `Enter` is listed: list it only to take it.
  */
 export type EditingKeyName =
   | "ArrowUp" | "ArrowDown" | "Enter" | "Shift+Enter" | "Escape" | "Home" | "End" | "PageUp" | "PageDown"
@@ -662,9 +695,10 @@ export type KeyLetter =
   | "R" | "S" | "T" | "U" | "V" | "W" | "X" | "Y" | "Z";
 /** The arrow chords an editor's `keys` and `useKeyCommand` take: `Mod+Shift+` or `Alt+` with Up or Down. */
 export type ArrowChord = "Mod+Shift+ArrowUp" | "Mod+Shift+ArrowDown" | "Alt+ArrowUp" | "Alt+ArrowDown";
+/** An editor's `keys`: a handler per key it takes from the editor. */
 export type EditorKeys = Partial<Record<EditorKeyName, () => boolean | void>>;
 /**
- * An element's laid-out content box, inside its padding and border, in points, and the widths
+ * An element's laid-out content box, inside its padding and border, in px, and the widths
  * its content would take at its narrowest (`minContentWidth`: every line broken, as CSS
  * `min-content`) and with no line broken (`maxContentWidth`, as `max-content`). `truncated`:
  * the text it lays out (a `<text>`, a `<button>`'s label) shows less than all of itself, cut with an
@@ -675,11 +709,11 @@ export interface BoxSize {
   readonly minContentWidth: number; readonly maxContentWidth: number;
   readonly truncated: boolean;
 }
-/** A box in logical pixels: a caret, a selection line, the host's capsule. */
+/** A box in px: a caret, a selection line, the host's capsule. */
 export interface Rect { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 /**
  * An editor's selection: UTF-16 offsets into its value (`start <= end`; equal for a caret), and where
- * it shows, in page points: `caret` (null while scrolled out of view) and a rect per selected line.
+ * it shows, in page px: `caret` (null while scrolled out of view) and a rect per selected line.
  * `line` is the laid-out line the caret is on, from 0, of `lineCount` (wrapped lines count): ArrowUp
  * leaves a block from line 0, ArrowDown from `lineCount - 1`; both are absent while the editor is scrolled out.
  * Offsets count hidden shorthand; `caret`, `rects`, `line` and `lineCount` describe what is drawn,
@@ -716,8 +750,7 @@ export interface CloseRequestEvent extends CancelableEvent {
 /**
  * A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files,
  * as copies in the lxapp's temp storage; `omitted` names a flavour the platform left out (too large,
- * or files it could not copy). macOS pastes pictures and files, iOS pictures; elsewhere `files` is
- * empty for now. A picture that comes with text is pasted as the text.
+ * or files it could not copy). A picture that comes with text is pasted as the text.
  */
 export interface PasteEvent extends CancelableEvent {
   readonly text: string;
@@ -756,6 +789,7 @@ export interface Timer {
   /** True from `after` until it fires or is cancelled; read in render, the component re-renders on change. */
   readonly running: boolean;
 }
+/** A one-shot timer this component owns. */
 export declare function useTimer(): Timer;
 /**
  * Calls `fn` every `ms` (100 to ten minutes) while the component is rendered, the page shows and
@@ -830,7 +864,9 @@ export declare function haptic(): void;
  */
 export declare function copy(text: string): Promise<void>;
 
+/** What the person did to leave: Back, or Home. */
 export type LeaveReason = "back" | "home";
+/** A `useConfirmLeave` guard: which leave is waiting for an answer, and the calls that answer it. */
 export interface LeaveGuard {
   readonly leaving: LeaveReason | null; readonly requests: number; readonly error: LxError | null;
   answer(leave: boolean): void; request(reason: LeaveReason): void;
@@ -841,7 +877,7 @@ export interface LeaveGuard {
  */
 export declare function useConfirmLeave(options?: { enabled?: boolean }): LeaveGuard;
 
-/** Logical edge insets (in logical dp/pt). `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL. */
+/** Logical edge insets, px. `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL. */
 export interface Edges {
   readonly top: number;
   readonly right: number;
@@ -851,7 +887,7 @@ export interface Edges {
   readonly inlineEnd: number;
 }
 
-/** Physical display hinge/crease intersecting the page canvas, in page-local logical coordinates. */
+/** Physical display hinge/crease intersecting the page, in page px. */
 export interface HingeRect extends Rect {
   readonly orientation: "vertical" | "horizontal";
   readonly posture: "flat" | "half-opened";
@@ -872,8 +908,7 @@ export type KeyCommandKey =
   | "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "/" | "," | ".";
 /**
  * A page key command's chord; `Mod` is ⌘ on Apple and Ctrl elsewhere, `Alt` is ⌥ on Apple. With Shift, C and V
- * bind too: plain ⌘C and ⌘V stay with editing. Apple and Android keyboards and automation send the arrow
- * chords and `Mod+Enter`; Windows and HarmonyOS do not yet.
+ * bind too: plain ⌘C and ⌘V stay with editing.
  */
 export type KeyCommandName = `Mod+${KeyCommandKey}` | `Mod+Shift+${KeyCommandKey | "C" | "V"}` | ArrowChord;
 /** A chord as this platform shows it, for `<Kbd>`: `keys` `["⌘", "K"]` or `["Ctrl", "K"]`, `label` "Command K" or "Control K"; an arrow is `↑`, "Up Arrow". */
@@ -916,7 +951,9 @@ export type ClassValue = string | number | false | null | undefined | readonly C
 /** Joins class text, as `clsx`. The build checks every class it can see in the arguments. */
 export declare function cx(...values: ClassValue[]): string;
 
+/** A long list that builds only the rows on screen: `items`, `getKey` and `renderItem`. */
 export declare function List<T>(props: DataListProps<T>): JSX.Element;
+/** One shadow of `boxShadow`, as CSS `box-shadow` takes it. */
 export interface BoxShadow { offsetX?: number; offsetY?: number; blur?: number; spread?: number; color?: Color }
 /** Strokes around the box (`outer`, after an `offset` gap) and inside its border (`inner`); they never take layout space. */
 export interface Ring {
@@ -932,6 +969,7 @@ export type BackgroundGradient =
   | { kind: "conic"; from?: number; at?: readonly [number, number]; colorSpace?: "srgb" | "oklab"; stops: ReadonlyArray<GradientStop> };
 /** A vector paint: a colour, `none`, or `url(#id)` naming one of the vector's `gradients`. */
 export type VectorPaint = Color | "none" | `url(#${string})`;
+/** One path of a `<vector>`, as an SVG `<path>` takes it. */
 export interface VectorPath {
   /** Pairs this path with the previous source's path of the same key for `transition-[d]`; unkeyed paths pair by position. */
   key?: string;
@@ -977,7 +1015,7 @@ export declare class ImageData {
   readonly data: Uint8ClampedArray;
   readonly colorSpace: "srgb";
 }
-/** `toImage`'s options: `scale` pixels a point (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1. */
+/** `toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1. */
 export interface CanvasImageOptions { scale?: number; type?: "png" | "jpeg"; quality?: number }
 /** The path-building calls a context and a `Path2D` share. */
 export interface CanvasPathMethods {
@@ -1023,6 +1061,7 @@ export interface TextMetrics {
   readonly emHeightAscent: number; readonly emHeightDescent: number;
   readonly hangingBaseline: number; readonly alphabeticBaseline: number; readonly ideographicBaseline: number;
 }
+/** How a drawing combines with what is under it, as the canvas `globalCompositeOperation` takes it. */
 export type CanvasCompositeOperation = "source-over" | "source-in" | "source-out" | "source-atop" | "destination-over"
   | "destination-in" | "destination-out" | "destination-atop" | "lighter" | "copy" | "xor" | "multiply" | "screen"
   | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference"
@@ -1035,7 +1074,7 @@ export type CanvasCompositeOperation = "source-over" | "source-in" | "source-out
  * `lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.
  * A call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a colour
  * or font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates
- * are points from the content box's top-left. Each callback starts from the default state; no
+ * are px from the content box's top-left. Each callback starts from the default state; no
  * pixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).
  */
 export interface CanvasContext extends CanvasPathMethods {
@@ -1046,7 +1085,7 @@ export interface CanvasContext extends CanvasPathMethods {
   /** `src` is a source string, as `drawImage` takes; a pattern exists at once and draws once its image has loaded. */
   createPattern(src: string, repetition: "repeat" | "repeat-x" | "repeat-y" | "no-repeat" | "" | null): CanvasPattern;
   /**
-   * Drawn under fills, strokes, text and images: a colour, offset in canvas points whatever the
+   * Drawn under fills, strokes, text and images: a colour, offset in canvas px whatever the
    * transform, blurred by `shadowBlur` (a deviation of half of it). A transparent colour, or no
    * offset and no blur, draws none.
    */
@@ -1058,7 +1097,7 @@ export interface CanvasContext extends CanvasPathMethods {
   filter: string;
   createImageData(width: number, height: number): ImageData; createImageData(imageData: ImageData): ImageData;
   /**
-   * Replaces the pixels of a rectangle, one a point from `(dx, dy)`, ignoring the transform,
+   * Replaces the pixels of a rectangle, one per px from `(dx, dy)`, ignoring the transform,
    * alpha, compositing, shadow, filter and clips. A drawing sends at most `canvasPixelBytes`.
    */
   putImageData(imageData: ImageData, dx: number, dy: number): void;
@@ -1082,7 +1121,7 @@ export interface CanvasContext extends CanvasPathMethods {
   fill(fillRule?: "nonzero" | "evenodd"): void; fill(path: Path2D, fillRule?: "nonzero" | "evenodd"): void;
   stroke(path?: Path2D): void;
   clip(fillRule?: "nonzero" | "evenodd"): void; clip(path: Path2D, fillRule?: "nonzero" | "evenodd"): void;
-  /** Hit tests in JS: `(x, y)` is in canvas points, untransformed; the path follows the current transform. */
+  /** Hit tests in JS: `(x, y)` is in canvas px, untransformed; the path follows the current transform. */
   isPointInPath(x: number, y: number, fillRule?: "nonzero" | "evenodd"): boolean;
   isPointInPath(path: Path2D, x: number, y: number, fillRule?: "nonzero" | "evenodd"): boolean;
   /** As the current line width, caps, joins, miter limit and dashes would stroke it. */
@@ -1145,7 +1184,7 @@ export interface CanvasContext extends CanvasPathMethods {
   /** Strokes one polyline through each `[x, y]` pair of `xy` in one command, as `stroke` would. */
   lines(xy: ArrayLike<number>): void;
 }
-/** A canvas's content box in points. */
+/** A canvas's content box in px. */
 export interface CanvasSize { readonly width: number; readonly height: number }
 /**
  * One `onFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame,
@@ -1176,6 +1215,7 @@ export interface Canvas extends ElementMembers {
    */
   toImage(options?: CanvasImageOptions): Promise<string>;
 }
+/** This component's `<canvas>` handle, to give as its `ref`. */
 export declare function useCanvas(): Canvas;
 /** React's `{ current }`: one per component instance, kept across renders; setting it never renders. */
 export declare function useRef<T>(initial: T): { current: T };

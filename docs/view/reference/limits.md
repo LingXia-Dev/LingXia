@@ -34,7 +34,7 @@ Page-wide bounds the runtime and the native decoder both enforce. Exceeding one 
 | `canvasMarks` | 65536 | Dots and rectangles the `points` and `rects` calls of one drawing add. |
 | `canvasStyleBytes` | 4096 (4 KiB) | Distinct colours one drawing names, as UTF-8. |
 | `canvasWork` | 524288 | Numbers all canvases of one frame draw; a drawing past it waits for the next frame. |
-| `canvasSegments` | 4194304 | Line segments one `<canvas>` drawing flattens into, estimated at 4 pixels per point before the renderer does it. |
+| `canvasSegments` | 4194304 | Line segments one `<canvas>` drawing flattens into, estimated at 4 device pixels per px before the renderer does it. |
 | `canvasTextBytes` | 65536 (64 KiB) | Text one `<canvas>` drawing writes with `fillText` and `strokeText`, font families included, as UTF-8. |
 | `canvasPixelBytes` | 16777216 (16 MiB) | Pixel bytes one `<canvas>` drawing puts with `putImageData` (4 a pixel), and the most one `ImageData` holds. |
 | `dataAttributeBytes` | 65536 (64 KiB) | `data-*` props of a page, as UTF-8 JSON; automation reads them, nothing draws them. |
@@ -43,8 +43,8 @@ Page-wide bounds the runtime and the native decoder both enforce. Exceeding one 
 | `dragSnapPoints` | 8 | Snap points one `drag` element declares in `dragSnapPoints`. |
 | `webMessageBytes` | 65536 (64 KiB) | One `window.lingxia.postMessage` payload of a `<webview>` page, as UTF-8 JSON; past it the call throws in the web page. |
 | `webMessageQueue` | 64 | Queued (`{ queue: true }`) messages of one `<webview>` waiting for `onMessage`; past it the oldest is dropped and `onError` reports `WEBVIEW_MESSAGE_DROPPED` once. |
-| `styleNumber` | 16384 | Largest length in points a style takes (sizes, spacing, insets, translations, line heights; negative where the style allows it); past it the render fails with `VIEW_STYLE_VALUE`. |
-| `lineHeightMultiplier` | 4 | Largest unitless `lineHeight`, a multiple of the font size; a larger number is almost always meant as points, so it fails (build and render) and names `"<n>px"` or a `leading-*` class. |
+| `styleNumber` | 16384 | Largest length in px a style takes (sizes, spacing, insets, translations, line heights; negative where the style allows it); past it the render fails with `VIEW_STYLE_VALUE`. |
+| `lineHeightMultiplier` | 4 | Largest unitless `lineHeight`, a multiple of the font size; a larger number is almost always meant as px, so it fails (build and render) and names `"<n>px"` or a `leading-*` class. |
 | `timerMs` | 600000 | Longest `useTimer` `after` or `useEvery` interval, in milliseconds (ten minutes); a longer wait is a deadline: keep the time and read `useNow`, or wait in Logic. |
 | `everyMs` | 100 | Shortest `useEvery` interval, and the least wait of an `after` started from a timer callback, in milliseconds; faster repetition is motion (`onFrame`, `animate-*`). |
 | `timers` | 64 | Timers pending at once on a page, `useEvery` included; the next `after` or `useEvery` throws `VIEW_TIMER`. |

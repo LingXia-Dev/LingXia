@@ -21,6 +21,12 @@ the code and reference generator (Rust, JS, Java, Swift and ArkTS outputs, plus
 `docs/view/reference` and [view-engine-limits.md](view-engine-limits.md)).
 The contract generator's `--check` mode and the contract tests fail on drift
 in either direction.
+`check-style.mjs` holds the published contract (`api.json`, the declarations,
+the hints, the View docs) to the house rules of the View API review: summaries,
+one doc comment per declaration, `px` as the only length word, `…Ms`
+durations, one-parameter `void` handlers, hint targets that exist. Findings that
+predate a rule sit in `style-baseline.json`; CI fails on a new one and on a
+baseline entry that no longer fires.
 
 The `@lingxia/view` package:
 

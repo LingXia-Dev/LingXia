@@ -160,7 +160,7 @@ pub mod env {
 ${fields.map(field => field.replace(/^/gm, '    ')).join('\n')}
     }
 
-    /// Top, right, bottom and left, logical pixels.
+    /// Top, right, bottom and left, in px.
     #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
     pub struct Edges {
         pub top: f64,
@@ -788,7 +788,7 @@ function authoring(source, api) {
     const runOnly = table.run[name] ? common.filter(prop => !table.run[name].includes(prop) && prop !== 'style' && prop !== 'children') : [];
     // A role the rules keep off this element fails in tsc, not at render.
     const allowed = schema.options.role.filter(role => rolesOn(schema, table, name).includes(role)), narrowed = allowed.length < schema.options.role.length && !runOnly.includes('role');
-    if (narrowed) lines.push(`/** The roles a \`<${name}>\` takes; reference/elements.md says where the others go. */`,
+    if (narrowed) lines.push(`/** The roles a \`<${name}>\` takes; \`lingxia api role\` says where the others go. */`,
       `export type ${type}Role = ${allowed.length ? allowed.map(entry => JSON.stringify(entry)).join(' | ') : 'never'};`);
     const role = narrowed ? `role?: ${type}Role; ` : '';
     // An element's own prop of a common name (`<canvas ref>`) replaces the common one.
@@ -858,7 +858,7 @@ export type Color = ColorRole | \`\${ColorRole}/\${number}\` | AppColor | NamedC
 export type GenericFamily = ${genericFamilies.map(name => JSON.stringify(name)).join(' | ')};
 /** 1 to 1000, a keyword, or \`bolder\`/\`lighter\` than the parent. */
 export type FontWeight = number | "normal" | "bold" | "bolder" | "lighter";
-/** Logical pixels, a length (\`em\` and \`%\` of the parent's size), or an absolute or relative keyword. */
+/** A number of px, a length (\`em\` and \`%\` of the parent's size), or an absolute or relative keyword. */
 export type FontSize = number | \`\${number}\${"px" | "pt" | "em" | "rem" | "%"}\` | "xx-small" | "x-small" | "small" | "medium" | "large" | "x-large" | "xx-large" | "xxx-large" | "smaller" | "larger";
 
 /** CSS-named style; each element accepts the subset its \`*Style\` type lists. */

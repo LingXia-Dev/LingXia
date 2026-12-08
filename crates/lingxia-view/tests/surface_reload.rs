@@ -2,6 +2,8 @@
 //! capture the new frames, not the last one of the page as it was.
 #![cfg(all(feature = "gpu", target_os = "macos"))]
 
+#[path = "support/module.rs"]
+mod module;
 use lingxia_view::ViewSession;
 use lingxia_view::renderer::gpu::{MetalLayer, SurfaceSource};
 use lingxia_view::renderer::surfaces;
@@ -46,10 +48,9 @@ fn pixel(id: u64) -> [u8; 4] {
 }
 
 fn page(colour: &str) -> ViewSession {
-    ViewSession::new(&format!(
-        "// LingXia View module; {{\"viewAbi\":4,\"minField\":0,\"requiredFeatures\":[\"script-modules\"],\"compiler\":\"test\"}}\n(function (require, module, exports, __lx_abort, __lx_load) {{\"use strict\";\n{}\nfunction render(){{return h('view',{{style:{{flexGrow:1,backgroundColor:'{colour}'}}}})}}\n__lingxiaPublish(render);\n}})",
-        include_str!("../src/session/tests/runtime.js")
-    ))
+    ViewSession::new(&module::view_module(&format!(
+        "function render(){{return h('view',{{style:{{flexGrow:1,backgroundColor:'{colour}'}}}})}}"
+    )))
     .unwrap()
 }
 

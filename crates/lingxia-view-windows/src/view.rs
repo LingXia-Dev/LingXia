@@ -41,7 +41,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_IME_STARTCOMPOSITION, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN,
     WM_LBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_PAINT, WM_POINTERCAPTURECHANGED,
     WM_POINTERDOWN, WM_POINTERUP, WM_POINTERUPDATE, WM_RBUTTONUP, WM_SETCURSOR, WM_SETFOCUS,
-    WM_SIZE, WM_TIMER, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_POPUP, WS_VISIBLE,
+    WM_SIZE, WM_SYSKEYDOWN, WM_TIMER, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_POPUP, WS_VISIBLE,
 };
 use windows::core::w;
 
@@ -661,25 +661,42 @@ fn handle(
                 crate::ime::KeyUse::Character => return Some(LRESULT(0)),
                 crate::ime::KeyUse::Page => {}
             }
-            let code = match VIRTUAL_KEY(wparam.0 as u16) {
-                VK_TAB => 0,
-                VK_UP => 1,
-                VK_DOWN => 2,
-                VK_LEFT => 3,
-                VK_RIGHT => 4,
-                VK_HOME => 5,
-                VK_END => 6,
-                VK_RETURN => 7,
-                VK_ESCAPE => 8,
-                VK_PRIOR => 9,
-                VK_NEXT => 10,
-                VK_SPACE => 11,
-                VK_BACK => 12,
-                vk => chord_code(vk.0)?,
+            let vk = wparam.0 as u16;
+            let code = match named_chord(vk) {
+                Some(code) => code,
+                None => match VIRTUAL_KEY(vk) {
+                    VK_TAB => 0,
+                    VK_UP => 1,
+                    VK_DOWN => 2,
+                    VK_LEFT => 3,
+                    VK_RIGHT => 4,
+                    VK_HOME => 5,
+                    VK_END => 6,
+                    VK_RETURN => 7,
+                    VK_ESCAPE => 8,
+                    VK_PRIOR => 9,
+                    VK_NEXT => 10,
+                    VK_SPACE => 11,
+                    VK_BACK => 12,
+                    vk => chord_code(vk.0)?,
+                },
             };
             let handled = key(page, code, lparam);
             page.input.borrow_mut().swallow_char = handled;
             handled.then_some(LRESULT(0))
+        }
+        // Alt chords arrive as system keys: Alt+Up/Down are the page's, the rest the system's.
+        WM_SYSKEYDOWN => {
+            let code = named_chord(wparam.0 as u16)?;
+            let repeating = lparam.0 & (1 << 30) != 0;
+            if host.adapter().ime.connected()
+                && !page.host().input_blocked()
+                && Key::from_code(code)
+                    .is_some_and(|chord| host.editor_key_repeating(chord, Some(repeating)))
+            {
+                return Some(LRESULT(0));
+            }
+            key(page, code, lparam).then_some(LRESULT(0))
         }
         WM_CHAR => {
             if std::mem::take(&mut page.input.borrow_mut().swallow_char) {
@@ -910,7 +927,8 @@ fn key(page: &Page, code: i64, lparam: LPARAM) -> bool {
     let Some(key) = Key::from_code(code) else {
         return false;
     };
-    if held(VK_MENU) || page.host().input_blocked() {
+    let alt_chord = matches!(key, Key::AltUp | Key::AltDown);
+    if (held(VK_MENU) && !alt_chord) || page.host().input_blocked() {
         return false;
     }
     // Ctrl+Home and Ctrl+End reach a grid's ends, a chord a page key command binds reaches it;
@@ -918,7 +936,15 @@ fn key(page: &Page, code: i64, lparam: LPARAM) -> bool {
     let key = match (key, held(VK_CONTROL)) {
         (Key::Home, true) => Key::ModHome,
         (Key::End, true) => Key::ModEnd,
-        (key @ (Key::Mod(_) | Key::ModShift(_)), true) => key,
+        (
+            key @ (Key::Mod(_)
+            | Key::ModShift(_)
+            | Key::ModShiftUp
+            | Key::ModShiftDown
+            | Key::ModEnter
+            | Key::ModShiftEnter),
+            true,
+        ) => key,
         (_, true) => return false,
         (key, false) => key,
     };
@@ -946,8 +972,25 @@ fn chord_code(vk: u16) -> Option<i64> {
     Some(base + i64::from(u32::from(character.to_ascii_uppercase())))
 }
 
+/// Ctrl+Shift+Up/Down, Alt+Up/Down, Ctrl+Enter and Ctrl+Shift+Enter, as the core numbers them.
+fn named_chord(vk: u16) -> Option<i64> {
+    let (ctrl, shift, alt) = (held(VK_CONTROL), held(VK_SHIFT), held(VK_MENU));
+    match (VIRTUAL_KEY(vk), ctrl, shift, alt) {
+        (VK_UP, true, true, false) => Some(17),
+        (VK_DOWN, true, true, false) => Some(18),
+        (VK_UP, false, false, true) => Some(19),
+        (VK_DOWN, false, false, true) => Some(20),
+        (VK_RETURN, true, false, false) => Some(22),
+        (VK_RETURN, true, true, false) => Some(23),
+        _ => None,
+    }
+}
+
 /// A key an editor's `keys` map may list, or a chord the page binds, as the core numbers it.
 fn editor_code(vk: u16) -> Option<i64> {
+    if let Some(code) = named_chord(vk) {
+        return Some(code);
+    }
     if held(VK_MENU) {
         return None;
     }
@@ -956,6 +999,7 @@ fn editor_code(vk: u16) -> Option<i64> {
     match VIRTUAL_KEY(vk) {
         VK_TAB if !ctrl => Some(if shift { 13 } else { 0 }),
         _ if ctrl => chord_code(vk),
+        VK_RETURN if shift => Some(21),
         _ if shift => None,
         VK_UP => Some(1),
         VK_DOWN => Some(2),

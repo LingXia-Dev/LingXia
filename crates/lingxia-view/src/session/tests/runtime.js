@@ -589,7 +589,7 @@
         else if (iterator) {
           const size = JSON.stringify(value).length * 2;
           if (queue2.length >= 256 || bytes + size > 1048576) {
-            cancel(error("VIEW_LIMIT", "Stream consumer queue exceeded"));
+            cancel(error("E_QUOTA", "The page read the stream too slowly: 256 items or 1 MiB were waiting", void 0, "messageBacklogFull"));
             return;
           }
           queue2.push({ value, bytes: size });
@@ -688,7 +688,7 @@
         else if (iterator || !listeners.data.size) {
           const size = JSON.stringify(value).length * 2;
           if (queue2.length >= 256 || bytes + size > 1048576) {
-            const limit = error("VIEW_LIMIT", "Channel consumer queue exceeded");
+            const limit = error("E_QUOTA", "The page read the channel too slowly: 256 messages or 1 MiB were waiting", void 0, "messageBacklogFull");
             close(limit, limit);
             return;
           }
@@ -2365,7 +2365,7 @@
   // src/style/hints.js
   function lineHeightProblem(value) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (typeof value !== "number" || !(value > limits.lineHeightMultiplier)) return void 0;
-    return `VIEW_STYLE_VALUE: lineHeight ${value} is a multiple of the font size (${value}\xD7), not points; write "${value}px", or a leading-* class`;
+    return `VIEW_STYLE_VALUE: lineHeight ${value} is a multiple of the font size (${value}\xD7), not a length; write "${value}px", or a leading-* class`;
   }
   var container = /* @__PURE__ */ new Set([
     "alignItems",
@@ -5023,7 +5023,7 @@
       }
     };
   }
-  var unmounted = (report2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze({ ok: false, error: resourceError(Error("VIEW_ACTION: the component is no longer mounted"), report2) })};
+  var unmounted = (report2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return Object.freeze({ ok: false, error: resourceError(bridgeError("E_ABORT", "The component is no longer mounted"), report2) })};
   function actionResource(state2, report2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     let definition, mounted = false, ticket = 0, stream, call2, snapshot = state2.value;
     const update = (patch) => {if(__lx_load(__lx_abort,0))throw __lx_abort;

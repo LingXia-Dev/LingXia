@@ -127,6 +127,7 @@ test('component member expressions are not intrinsic tags; fragments and DOM glo
 test('HTML tags, other frameworks\' prop names and a row scroll get the View way to write them', () => {
   flags('export function render(){return <div><p>x</p></div>}', /VIEW_TAG: unsupported tag <div>; use <view>/);
   flags('export function render(){return <view><h2>x</h2></view>}', /VIEW_TAG: unsupported tag <h2>; use <text role="heading" aria-level=\{2\}>/);
+  flags('export function render(){return <view><a>x</a></view>}', /VIEW_TAG: unsupported tag <a>; use <button to> for a block that navigates, or <link> inside <text>/);
   flags('export function render(){return <view><img/></view>}', /VIEW_TAG: unsupported tag <img>; use <image>/);
   flags('export function render(){return <button onclick={() => {}}>Go</button>}', /VIEW_PROP: onclick is not a property of <button>; write onClick/);
   flags('export function render(){return <button onPress={() => {}}>Go</button>}', /VIEW_PROP: onPress is not a property of <button>; write onClick/);
@@ -284,7 +285,7 @@ test('a unitless lineHeight past the multiplier cap fails the build with both fi
   clean('const a = <text style={{lineHeight: 1.5}}>x</text>;');
   clean('const a = <text style={{lineHeight: "24px"}}>x</text>;');
   assert.deepEqual(audit('const a = <text style={{lineHeight: 24}}>x</text>;', 'page.tsx'),
-    ['page.tsx:1:25: VIEW_STYLE_VALUE: lineHeight 24 is a multiple of the font size (24×), not points; write "24px", or a leading-* class']);
+    ['page.tsx:1:25: VIEW_STYLE_VALUE: lineHeight 24 is a multiple of the font size (24×), not a length; write "24px", or a leading-* class']);
   assert.deepEqual(audit('const a = <view style={{flexGrow: 20000, width: -1, flexBasis: 16385, padding: -1, marginTop: -20000}} />;', 'page.tsx'), [
     'page.tsx:1:25: VIEW_STYLE_VALUE: flexGrow takes a number from 0 to 16384; got 20000',
     'page.tsx:1:42: VIEW_STYLE_VALUE: width takes a number from 0 to 16384; got -1',

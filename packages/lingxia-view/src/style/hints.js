@@ -1,9 +1,9 @@
 import { elements, blocks, limits, style } from '../generated/contract.js';
 
-/** A unitless lineHeight past the multiplier cap: almost always points written without a unit. */
+/** A unitless lineHeight past the multiplier cap: almost always px written without a unit. */
 export function lineHeightProblem(value) {
   if (typeof value !== 'number' || !(value > limits.lineHeightMultiplier)) return undefined;
-  return `VIEW_STYLE_VALUE: lineHeight ${value} is a multiple of the font size (${value}×), not points; write "${value}px", or a leading-* class`;
+  return `VIEW_STYLE_VALUE: lineHeight ${value} is a multiple of the font size (${value}×), not a length; write "${value}px", or a leading-* class`;
 }
 
 const unsignedStyleNumber = new Set(['dimension', 'length', 'number', 'basis']);

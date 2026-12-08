@@ -1,0 +1,33 @@
+{
+  "summary": [
+    "Channels"
+  ],
+  "one-doc-block": [],
+  "doc-refs": [],
+  "length-unit": [
+    "docs/view/guide/interaction.md: \"of points\" ×1",
+    "docs/view/notes/overlays-and-gestures.md: \"of points\" ×1"
+  ],
+  "hint-contract": [],
+  "ms-suffix": [
+    "CanvasFrame.delta",
+    "CanvasFrame.time",
+    "prop anchor.duration",
+    "prop closeAfter",
+    "prop closeDelay",
+    "prop openDelay"
+  ],
+  "handler-shape": [
+    "prop onFrame",
+    "prop onScrollEdge"
+  ],
+  "env-required": [
+    "Env.renderer"
+  ],
+  "hook-shape": [],
+  "boolean-position": [],
+  "status-values": [],
+  "literal-case": [
+    "HingeRect.posture: \"half-opened\""
+  ]
+}
