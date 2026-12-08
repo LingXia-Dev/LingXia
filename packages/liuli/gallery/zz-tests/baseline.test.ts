@@ -79,8 +79,15 @@ for (const page of pages) {
       const top = view.testId('page-start');
       if (!last && (await top.count()) > 0) {
         await top.scrollIntoView();
-        const [box, viewport] = [await top.boundingBox(), await view.viewport()];
-        if (!box || box.y < viewport.top) throw Error(`${page} (${theme}): the page is not at its top`);
+        // The scroll lands over frames; wait for it as for a list's end.
+        let atTop = false;
+        for (let tries = 0; tries < 20 && !atTop; tries += 1) {
+          await view.settled();
+          const [box, viewport] = [await top.boundingBox().catch(() => null), await view.viewport()];
+          atTop = box !== null && box.y >= viewport.top;
+          if (!atTop) await pause(100);
+        }
+        if (!atTop) throw Error(`${page} (${theme}): the page is not at its top (${JSON.stringify([await top.boundingBox().catch(() => null), await view.viewport()])})`);
       }
       await pause(400);
       const shot = await settled(view);
