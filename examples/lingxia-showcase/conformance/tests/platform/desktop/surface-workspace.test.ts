@@ -3293,9 +3293,16 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
     );
     expect(mainBefore.rect.x + mainBefore.rect.w <= chatInput.rect.x).toBeTruthy();
     const slop = nativeWindowExtent('macos', host, 2);
-    const expectMainFrame = async (phase: string) => {
+    const sameFrame = (rect: { x: number; w: number }) => (
+      Math.abs(rect.x - mainBefore.rect.x) <= slop && Math.abs(rect.w - mainBefore.rect.w) <= slop
+    );
+    const expectMainFrame = async (phase: string, regrows = false) => {
+      // A collapsed aside gave the main its width; coming back, the aside takes it back.
       const area = await waitForValue(
-        () => mainWebArea(desktop, host!),
+        async () => {
+          const area = await mainWebArea(desktop, host!);
+          return area && (!regrows || sameFrame(area.rect)) ? area : undefined;
+        },
         `main page web area (${phase})`,
       );
       // The main keeps the frame it has beside the docked aside: a maximize
@@ -3325,7 +3332,7 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
       }, `Chat over the main (${phase})`);
       await expectMainFrame(`maximized (${phase})`);
     };
-    const expectRestored = async (phase: string) => {
+    const expectRestored = async (phase: string, regrows = false) => {
       await waitForValue(async () => {
         const layout = await app.surfaceLayout();
         const slot = chatAsideSlot(layout);
@@ -3336,7 +3343,7 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
       }, `Chat aside back in its dock (${phase})`);
       const input = await waitForChatInput(desktop, host!, `Chat input after ${phase}`);
       expect(inRightAside(host!, input.rect)).toBeTruthy();
-      await expectMainFrame(`after ${phase}`);
+      await expectMainFrame(`after ${phase}`, regrows);
     };
 
     // A sidebar tab of the main is an intent to see main: the aside goes back
@@ -3423,7 +3430,7 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
       'restore handle of the collapsed aside',
     );
     await desktop.ax.invoke({ window: host.id, match: `id:${handle.id}` });
-    await expectRestored('the restore handle');
+    await expectRestored('the restore handle', true);
   } catch (error) {
     await attachDesktopFailure(t, 'aside-maximize', desktop, host);
     throw error;
