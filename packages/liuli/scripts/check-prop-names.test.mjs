@@ -81,6 +81,8 @@ export function Widget({ wrapped = true, loop = false }: WidgetProps): Child { r
   loop?: boolean;
   /** @default false */
   mirrored?: boolean;
+  /** Unlike Widget's, unwrapped. @default false */
+  wrapped?: boolean;
 }
 export function Other({ mirrored = true }: OtherProps): string { return String(mirrored); }`,
 };

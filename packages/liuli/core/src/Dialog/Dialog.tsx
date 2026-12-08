@@ -100,7 +100,7 @@ export type DialogProps = DialogOwnProps & (
       /**
        * `false` leaves the page in use around the sheet: no scrim, taps outside reach the page, and Escape and back
        * do not close it. For results over a map, or a player under the page. It still drags between its detents, and
-       * off screen per `dismissOn`. @default true
+       * off screen per `dismissOn`. Unlike Popover's, on unless turned off: a sheet holds the page. @default true
        */
       modal?: boolean;
       size?: never;

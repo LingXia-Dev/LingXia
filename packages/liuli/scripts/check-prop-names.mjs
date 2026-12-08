@@ -140,7 +140,7 @@ export const clauses = {
   defaultDoc: 'rule 2: every optional boolean has @default, or says what unset means',
   defaultTrue: 'rule 2: default true only for has<Part>, default<X>, or a listed exception',
   defaultCode: 'rule 2: @default matches the default the code writes',
-  defaultSame: 'rule 2: one name has one default across Liuli',
+  defaultSame: 'rule 2: one name, one default across Liuli, unless the component\'s doc states the exception ("Unlike …")',
   tense: 'rule 5: events are bare present tense, never past or -ing',
   direction: 'rule 11: directions are start/end, never left/right',
   kebab: 'rule 11: multi-word values are kebab-case',
@@ -452,7 +452,8 @@ export function checkNames({ dirs = ['core', 'charts', 'jinshu'].map(name => joi
       if (tag === undefined && codes && [...codes].includes('true') && optional)
         report('defaultCode', node, owner, name, `${name}: the code defaults it to true without @default true`);
       const effective = tag !== undefined ? (/^true$/.test(tag) ? 'true' : /^false$/.test(tag) ? 'false' : undefined) : codes?.size === 1 && /^(?:true|false)$/.test([...codes][0]) ? [...codes][0] : optional ? 'false' : undefined;
-      if (effective && optional && !/^default[A-Z]/.test(name) && name !== 'modal') {
+      // A doc that states the exception ("Unlike Popover's, …") keeps that default out of the comparison.
+      if (effective && optional && !/^default[A-Z]/.test(name) && !/\bunlike\b/i.test(text)) {
         if (!defaultsByName.has(name)) defaultsByName.set(name, []);
         defaultsByName.get(name).push({ value: effective, node, owner });
       }
