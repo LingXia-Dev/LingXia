@@ -209,4 +209,29 @@ try {
   Intl.DateTimeFormat = RealDateTimeFormat;
 }
 
+// The root `format` follows `lx`: the app's language (a Live), the device's zone, and its clock
+// once the host reports one; before that, the language's own clock.
+{
+  const { format } = await import('../format.js');
+  const live = value => ({ get: () => value, watch: () => () => {} });
+  const de = { language: 'de', timeZone: 'Europe/Berlin', hourCycle: 'h23' };
+  globalThis.lx = { app: { language: live('de') }, device: { timeZone: live('Europe/Berlin') } };
+  try {
+    assert.equal(format.number(1234567.5), formatter(de).number(1234567.5));
+    assert.notEqual(format.number(1234567.5), formatter({ ...de, language: 'en-US' }).number(1234567.5));
+    assert.equal(format.date(instant, 'long'), formatter(de).date(instant, 'long'));
+
+    const us = { language: 'en-US', timeZone: 'America/New_York' };
+    globalThis.lx = { app: { language: live(us.language) }, device: { timeZone: live(us.timeZone) } };
+    assert.equal(format.date(instant, 'time'), formatter({ ...us, hourCycle: 'h12' }).date(instant, 'time'));
+    assert.match(plain(format.date(instant, 'time')), /PM/);
+
+    globalThis.lx.device.hourCycle = live('h23');
+    assert.equal(format.date(instant, 'time'), formatter({ ...us, hourCycle: 'h23' }).date(instant, 'time'));
+    assert.doesNotMatch(plain(format.date(instant, 'time')), /PM/);
+  } finally {
+    delete globalThis.lx;
+  }
+}
+
 console.log('format runtime: ok');
