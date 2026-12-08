@@ -72,9 +72,10 @@ lingxia dev stop
 **A successful build is not done.** Done means you watched the change work:
 
 1. Navigate to it (`lxdev app nav go ...`) and use it
-   (`lxdev page click '[data-testid="save"]'`, `lxdev page type`). A new control gets clicked.
-2. Assert the effect: the page's accessibility tree via `lxdev page tree` or
-   `lxdev page find ROLE --name NAME`, Logic state via `lxdev app eval`. A WebView page also takes
+   (`lxdev page click '[data-testid="save"]'` or `--ref eN`, `lxdev page type`). A new control
+   gets clicked.
+2. Assert the effect: the page outline via `lxdev page snapshot` (`--role R --name N` to narrow,
+   `--since-last` for what changed), Logic state via `lxdev app eval`. A WebView page also takes
    `lxdev page eval` (DOM). Screenshot (`lxdev page screenshot`) only visual changes.
 3. Check `lxdev logs` for new errors.
 

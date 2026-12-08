@@ -45,6 +45,10 @@ flowchart LR
   - **No bridge on tab documents**: browser tabs never install the LingXia bridge. History
     recording skips ephemeral, standalone, `url_callback`, and load-error documents (tracked via
     explicit error-page flags rather than URL matching).
+- **Page script**: snapshots, refs, actionability and synthesized input run in the document as
+  `lingxia_webview::page_script`, shared with lxapp page WebViews (`lxdev page snapshot`). Refs
+  are numbered past every earlier document of the same tab (or page instance), so a ref never names
+  an element of a later document; a change to the script's ops changes both hosts.
 - **Downloads**: owned by `lingxia-transfer` as browser-owned downloads. Any change to the
   browser download network policy pauses all active browser downloads under the same lock that
   guards task network capture so downloads cannot leak over direct connections.

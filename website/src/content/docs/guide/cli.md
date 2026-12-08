@@ -19,7 +19,7 @@ lingxia --help
 lingxia new --help
 lxdev --help
 lxdev page --help
-lxdev page find --help
+lxdev page snapshot --help
 ```
 
 `lxdev <family> <command> --help` is the version-matched reference for the session you are in. This site does not duplicate those flags.

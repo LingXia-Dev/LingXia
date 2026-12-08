@@ -19,7 +19,7 @@ lingxia --help
 lingxia new --help
 lxdev --help
 lxdev page --help
-lxdev page find --help
+lxdev page snapshot --help
 ```
 
 `lxdev <命令族> <命令> --help` 给出与当前会话版本匹配的参考。本站不重复这些参数。

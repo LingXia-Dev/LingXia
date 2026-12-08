@@ -88,8 +88,8 @@ lingxia dev
 
 ```bash
 lxdev status                            # 正在运行的会话
-lxdev page tree                         # 当前页面的无障碍树
-lxdev page click '[data-testid="home-greet"]'
+lxdev page snapshot                     # 当前页面的大纲，每个节点一个 ref
+lxdev page click --ref e3               # 或用选择器：'[data-testid="home-greet"]'
 lxdev logs -f                           # 跟随原生、视图与逻辑日志
 lxdev test                              # 在运行中的应用里执行 tests/
 ```

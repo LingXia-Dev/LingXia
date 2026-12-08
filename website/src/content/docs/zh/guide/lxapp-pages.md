@@ -95,7 +95,7 @@ export function render({ data, actions }: View) {
 
 ## 无障碍是构建的一部分
 
-GPU 页面的无障碍树来自它的元素：按钮以其文字命名，输入框和滑块需要 `aria-label`，图片需要 `alt`。控件没有名称时，构建会以 `VIEW_A11Y` 失败。读屏软件读的、`lxdev page tree` 和测试查询的，都是这同一棵树。
+GPU 页面的无障碍树来自它的元素：按钮以其文字命名，输入框和滑块需要 `aria-label`，图片需要 `alt`。控件没有名称时，构建会以 `VIEW_A11Y` 失败。读屏软件读的、`lxdev page snapshot` 和测试查询的，都是这同一棵树。
 
 ## 按可用空间调整
 
