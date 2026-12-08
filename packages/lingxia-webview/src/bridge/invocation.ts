@@ -95,7 +95,8 @@ type CodeOf<E> = unknown extends E ? string : E extends { readonly code: infer K
 export function isLxError<E = unknown, C extends CodeOf<E> = CodeOf<E>>(error: E, code?: C): error is E & LxError<C> {
   if (!error || typeof error !== "object") return false;
   const candidate = error as { code?: unknown; message?: unknown };
-  if (typeof candidate.code !== "string" || candidate.code.trim() === "") return false;
+  // The same structural test as `@lingxia/logic/error`, which this bundle does not depend on.
+  if (typeof candidate.code !== "string" || !/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/.test(candidate.code)) return false;
   if (typeof candidate.message !== "string") return false;
   return code === undefined || candidate.code === code;
 }

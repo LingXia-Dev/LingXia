@@ -3,7 +3,8 @@
 
 use rong::{JSContext, JSFunc, JSObject, JSResult, Source};
 
-/// The subclasses keep the built-in `name` an author already logs; they are internal.
+/// Every `lx` error is named `LxError`, except `AbortError` and `TimeoutError`, the names
+/// other code checks to recognise a cancel or a timeout. The subclasses are internal.
 const CLASSES: &str = r#"(() => {
   // The host builds its errors as `new LxError(message)` and sets the fields after, so the
   // options are optional here though the published type requires them.
@@ -17,6 +18,7 @@ const CLASSES: &str = r#"(() => {
       if ('cause' in options) this.cause = options.cause;
     }
   }
+  Object.defineProperty(LxError.prototype, 'name', { value: 'LxError', writable: true, configurable: true });
   const kind = (name) => {
     const C = class extends LxError {};
     Object.defineProperty(C, 'name', { value: `Lx${name}` });
@@ -24,10 +26,21 @@ const CLASSES: &str = r#"(() => {
     return C;
   };
   Object.defineProperty(globalThis, Symbol.for('lingxia.LxError'), { value: LxError });
+  // `fetch` is the Web's, not an `lx` call: a network failure rejects with a `TypeError`, the
+  // `LxError` behind it as its `cause`.
+  const nativeFetch = globalThis.fetch;
+  if (typeof nativeFetch === 'function') {
+    globalThis.fetch = function fetch(input, init) {
+      return nativeFetch.apply(this, arguments).catch((error) => {
+        throw error instanceof LxError && error.name === 'LxError' ? new TypeError(error.message, { cause: error }) : error;
+      });
+    };
+  }
   return {
     Error: LxError,
-    TypeError: kind('TypeError'),
-    RangeError: kind('RangeError'),
+    // An argument refusal is raised by its JS kind; it is an `LxError` like any other.
+    TypeError: LxError,
+    RangeError: LxError,
     AbortError: kind('AbortError'),
     TimeoutError: kind('TimeoutError'),
   };
@@ -88,7 +101,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             seen,
-            "true E_INVALID_ARG TypeError number | true E_NOT_FOUND Error undefined | true E_ABORT AbortError undefined"
+            "true E_INVALID_ARG LxError number | true E_NOT_FOUND LxError undefined | true E_ABORT AbortError undefined"
         );
     }
 

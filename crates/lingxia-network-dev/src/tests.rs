@@ -1333,6 +1333,8 @@ ${{error && error.stack}}` }});
 
     #[test]
     fn unwatched_calls_reach_the_natives_and_wrapping_is_idempotent() {
+        // Another test's run turns interception on process-wide.
+        let _serial = serial();
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()

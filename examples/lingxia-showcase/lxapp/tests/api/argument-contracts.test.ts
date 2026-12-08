@@ -187,7 +187,7 @@ test('raise every lx failure as an LxError, refusals included', {
       reasoned: await shape(() => pageNative?.startRefresh('no-such-page')),
     };
   });
-  expect(seen.refusal).toBe('true E_INVALID_ARG TypeError number -');
+  expect(seen.refusal).toBe('true E_INVALID_ARG LxError number -');
   expect(seen.abort).toBe('true E_ABORT AbortError undefined -');
   expect(seen.reasoned).toBe('true E_INVALID_STATE Error undefined pageUnloaded');
 });

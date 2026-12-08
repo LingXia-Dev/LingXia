@@ -35,11 +35,12 @@ test("route Logic fetch to a faked error and a transport failure", {
     const slowStarted = Date.now();
     const slow = await fetch(`${base}/slow`);
     const slowElapsed = Date.now() - slowStarted;
-    let failure: { name: string; message: string } | null = null;
+    let failure: { name: string; message: string; cause?: string } | null = null;
     try {
       await fetch(`${base}/clients`);
     } catch (error) {
-      failure = { name: (error as Error).name, message: (error as Error).message };
+      const { name, message, cause } = error as Error & { cause?: { code?: string } };
+      failure = { name, message, cause: cause?.code };
     }
     return {
       status: patched.status,
@@ -55,7 +56,7 @@ test("route Logic fetch to a faked error and a transport failure", {
   expect(result.status).toBe(501);
   expect(result.contentType).toBe('application/json');
   expect(result.body.error).toBe('not_implemented');
-  expect(result.failure).toEqual({ name: 'TypeError', message: 'fetch failed' });
+  expect(result.failure).toEqual({ name: 'TypeError', message: 'fetch failed', cause: 'E_IO' });
   expect(result.iconBytes).toEqual([137, 80, 78, 71]);
   expect(result.slowStatus).toBe(202);
   expect(result.slowElapsed >= 150).toBeTruthy();

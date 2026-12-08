@@ -83,11 +83,14 @@ pub fn read(item: &ItemEnum) -> syn::Result<Vec<NativeErrorVariant>> {
         let code = serde
             .rename
             .unwrap_or_else(|| rule.apply(&syn::ext::IdentExt::unraw(&variant.ident).to_string()));
-        if code.starts_with("E_") {
+        if let Some(prefix) = ["E_", "BRIDGE_", "VIEW_"]
+            .into_iter()
+            .find(|prefix| code.starts_with(prefix))
+        {
             return Err(syn::Error::new(
                 variant.ident.span(),
                 format!(
-                    "`{code}`: codes starting with `E_` belong to the framework; rename the variant"
+                    "`{code}`: codes starting with `{prefix}` belong to the framework; rename the variant"
                 ),
             ));
         }

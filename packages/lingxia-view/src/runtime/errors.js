@@ -21,12 +21,7 @@ export function bridgeError(code, message, data, reason) {
   return error;
 }
 
-/** Whether `error` is an `LxError`, with `code` when given. */
-export function isLxError(error, code) {
-  if (!error || typeof error !== 'object') return false;
-  if (typeof error.code !== 'string' || error.code === '' || typeof error.message !== 'string') return false;
-  return code === undefined || error.code === code;
-}
+export { isLxError } from '@lingxia/logic/error';
 
 /**
  * The `LxError` a hook shows. A failure the View raised itself (`VIEW_*`, or no code) is

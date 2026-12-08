@@ -136,8 +136,8 @@ lx.ui.toast(scan.value)                    // narrowed: the payload is present
 ```
 
 Everything an `lx` call throws or rejects with is an `LxError`, argument refusals included
-(`E_INVALID_ARG`, named `TypeError`, the argument in `data`); an `lx` call never throws a bare
-`TypeError`. `message` is English for a log and is never shown. Show a failure by handing it to the
+(`E_INVALID_ARG`, the argument in `data`); an `lx` call never throws a bare `TypeError`. Global `fetch` is the Web's: a network failure rejects with a `TypeError` whose `cause` is the `LxError`. Its `name`
+is `'LxError'`, or `'AbortError'`/`'TimeoutError'` for `E_ABORT`/`E_TIMEOUT`. `message` is English for a log and is never shown. Show a failure by handing it to the
 toast, which words it by `code` in the app's language and shows nothing for `E_ABORT` (a caller's
 own cancel; a `signal` timeout is `E_TIMEOUT` and is shown):
 
@@ -153,17 +153,18 @@ A View's toaster takes the same: `useToast().show(e, { fallback })` (Liuli). `lx
 a dialog with the same words. Branch on `code` (and `reason`) only to act differently:
 
 ```ts
-import { LxError, lx } from '@lingxia/logic'
+import { isLxError, lx } from '@lingxia/logic'
 
 try {
   await lx.media.saveToLibrary(path)
 } catch (e) {
-  if (e instanceof LxError && e.code === 'E_PERMISSION_DENIED') return lx.ui.toast('Allow photo access in Settings')
+  if (isLxError(e, 'E_PERMISSION_DENIED')) return lx.ui.toast('Allow photo access in Settings')
   lx.ui.toast(e)
 }
 ```
 
-`isLxError(e, 'E_PERMISSION_DENIED')` does the same check for an error from another context or a mock. Where `code` alone
+`E_*` codes are LingXia's; an app's own code (`throw new LxError(message, { code: 'OUT_OF_STOCK' })`)
+is upper snake case without `E_`, `BRIDGE_` or `VIEW_`. Where `code` alone
 does not say why, `e.reason` does (`'hostUpgradeRequired'`, `'stackFull'`, …): one `LxErrorReason` union, never `data`; each reason comes with one code, so `isLxError(e, code)` narrows `e.reason` to that code's reasons.
 
 ## Logic and native APIs

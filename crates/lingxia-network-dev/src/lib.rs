@@ -1313,8 +1313,17 @@ const FETCH_INTERCEPTOR: &str = r#"(function (originalFetch, host) {
       }, hit.delay);
     });
   };
+  // A routed or mocked failure rejects as the Web's `fetch` does: a `TypeError`, with the
+  // `LxError` behind it as its `cause`.
+  const webFailure = function (error) {
+    return error instanceof Error && error.name === 'LxError' ? new TypeError(error.message, { cause: error }) : error;
+  };
   const fetch = function fetch(input, init) {
+    // Unwatched, the call is the native's own: its promise, untouched.
     if (!active()) return originalFetch.apply(this, arguments);
+    return route.apply(this, arguments).then(undefined, function (error) { throw webFailure(error); });
+  };
+  const route = function (input, init) {
     const self = this;
     const args = arguments;
     let method, url, request;

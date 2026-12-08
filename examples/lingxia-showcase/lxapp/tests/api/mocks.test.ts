@@ -55,12 +55,12 @@ test("answer the selected calls from mocks/ handlers, with a scenario state on t
       await fetch(base + '/broken');
       return 'resolved';
     } catch (error) {
-      const failure = error as Error & { data?: { detail?: string } };
-      return `${failure.name}: ${failure.message} — ${failure.data?.detail ?? ''}`;
+      const failure = error as Error & { cause?: { code?: string; data?: { detail?: string } } };
+      return `${failure.name}: ${failure.message} — ${failure.cause?.code} ${failure.cause?.data?.detail ?? ''}`;
     }
   }, BASE);
   expect(broken).toBe(
-    `TypeError: fetch failed — mock handler 'GET ${BASE}/broken' threw: the handler broke`,
+    `TypeError: fetch failed — E_IO mock handler 'GET ${BASE}/broken' threw: the handler broke`,
   );
 });
 

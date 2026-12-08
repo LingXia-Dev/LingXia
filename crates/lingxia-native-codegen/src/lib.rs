@@ -3490,6 +3490,10 @@ mod tests {
                 "belong to the framework",
             ),
             (
+                "#[serde(tag = \"code\")] enum E { #[serde(rename = \"VIEW_GONE\")] Gone }",
+                "`VIEW_` belong to the framework",
+            ),
+            (
                 "#[serde(tag = \"code\")] enum E { #[native_error(internal)] Db(DbError) }",
                 "add `#[serde(skip)]`",
             ),

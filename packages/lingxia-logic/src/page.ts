@@ -294,7 +294,7 @@ export interface PageDefinition<Data = unknown, Actions = unknown, Params = unkn
  */
 export type PageError<Errors = {}> =
   | { [C in keyof Errors & string]: DeclaredFailure<C, Errors[C]> }[keyof Errors & string]
-  | { [C in Exclude<LxErrorCode, keyof Errors>]: FailureShape<C> & { readonly data?: unknown } }[Exclude<LxErrorCode, keyof Errors>];
+  | { [C in LxErrorCode]: FailureShape<C> & { readonly data?: unknown } }[LxErrorCode];
 
 interface FailureShape<C extends string> {
   readonly code: C;
@@ -305,10 +305,15 @@ interface FailureShape<C extends string> {
 type DeclaredFailure<C extends string, D> = FailureShape<C> &
   ([D] extends [undefined | void] ? { readonly data?: undefined } : { readonly data: D });
 
+/** The keys of a page's error map that are not app codes. */
+type NotAppCode<Errors> =
+  | Exclude<keyof Errors, string>
+  | { [K in keyof Errors & string]: [AppErrorCode<K>] extends [never] ? K : never }[keyof Errors & string];
+
 /** The page's error map, as a type error when a key is not an app code. */
-type ErrorCodesOnly<Errors> = [Exclude<keyof Errors, AppErrorCode>] extends [never]
+type ErrorCodesOnly<Errors> = [NotAppCode<Errors>] extends [never]
   ? unknown
-  : { 'LingXia type error': `'${Exclude<keyof Errors, AppErrorCode> & string}' is not an error code: write E_ and upper snake case` };
+  : { 'LingXia type error': `'${NotAppCode<Errors> & string}' is not an app error code: write upper snake case without E_, BRIDGE_ or VIEW_` };
 
 /**
  * The Logic end of a channel a View opens with `useChannel`: an action
@@ -355,8 +360,8 @@ interface PageDeclarations<Data, Params, Result, Messages, Follow, Errors> {
   /** What the page sends its opener. */
   messages?: Declared<Messages>;
   /**
-   * The app codes its actions throw, each with its `data`: `type<{ E_OUT_OF_STOCK: { sku: string } }>()`.
-   * The View's `isLxError(error, 'E_OUT_OF_STOCK')` then types `data`; throw them as `new LxError(…)`.
+   * The app codes its actions throw, each with its `data`: `type<{ OUT_OF_STOCK: { sku: string } }>()`.
+   * The View's `isLxError(error, 'OUT_OF_STOCK')` then types `data`; throw them as `new LxError(…)`.
    */
   errors?: Declared<Errors> & ErrorCodesOnly<NoInfer<Errors>>;
   /** The initial data, JSON only. */

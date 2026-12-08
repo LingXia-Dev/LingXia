@@ -137,7 +137,7 @@ test.fail('known quota failure', { expected: { message: /quota/ } }, async () =>
 // @ts-expect-error `expected` belongs to test.fail only.
 test('plain spec', { expected: { code: 'E_TIMEOUT' } }, async () => {});
 // @ts-expect-error An app code is accepted only once the app declares it in `AppErrorCodes`.
-test.fail('app code', { expected: { code: 'E_QUOTA' } }, async () => {});
+test.fail('app code', { expected: { code: 'OVER_QUOTA' } }, async () => {});
 // @ts-expect-error A removed code does not compile: a driver timeout is `E_TIMEOUT`.
 test.fail('removed code', { expected: { code: 'E_EVAL_TIMEOUT' } }, async () => {});
 

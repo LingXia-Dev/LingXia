@@ -71,17 +71,17 @@ test("actions keep their kind: sync returns, async resolves, an async generator 
 
 test("a page that declares errors mounts, and an action throws its app code with data", async () => {
   const shop = definePage({
-    errors: type<{ E_OUT_OF_STOCK: { sku: string } }>(),
+    errors: type<{ OUT_OF_STOCK: { sku: string } }>(),
     actions: {
       async buy(sku: string) {
-        throw new LxError("out of stock", { code: "E_OUT_OF_STOCK", data: { sku } });
+        throw new LxError("out of stock", { code: "OUT_OF_STOCK", data: { sku } });
       },
     },
   });
   const mounted = await mount(shop, { lx: createLxMock() });
   try {
-    await assert.rejects(mounted.actions.buy("tea"), (error: LxError<"E_OUT_OF_STOCK", { sku: string }>) =>
-      error instanceof LxError && error.code === "E_OUT_OF_STOCK" && error.data?.sku === "tea");
+    await assert.rejects(mounted.actions.buy("tea"), (error: LxError<"OUT_OF_STOCK", { sku: string }>) =>
+      error instanceof LxError && error.code === "OUT_OF_STOCK" && error.data?.sku === "tea");
   } finally {
     await mounted.unmount();
   }

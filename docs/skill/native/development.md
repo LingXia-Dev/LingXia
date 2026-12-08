@@ -145,7 +145,7 @@ async fn delete_note(id: i64) -> Result<(), NotesError> {
 ```
 
 Fields arrive as `data`; a `#[native_error(internal)]` variant is sent as
-`E_INTERNAL`; a code starting with `E_` is a compile error. The client exports `NotesError` as a
+`E_INTERNAL`; a code starting with `E_`, `BRIDGE_` or `VIEW_` is a compile error. The client exports `NotesError` as a
 union, and its `isLxError(e, "NOT_FOUND")` narrows `e.data` to `{ id: number }`.
 `message` is English for developers: show users text chosen by `code`.
 

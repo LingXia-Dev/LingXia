@@ -64,7 +64,7 @@ export type TestErrorCode =
  *
  * ```ts
  * declare module '@lingxia/test' {
- *   interface AppErrorCodes { E_QUOTA: true }
+ *   interface AppErrorCodes { OVER_QUOTA: true }
  * }
  * ```
  *

@@ -77,7 +77,7 @@ everything once before pushing.
   outside the watched project.
 - Rejections carry stable `TestErrorCode`s (`E_TIMEOUT`, `E_ELEMENT_NOT_FOUND`,
   `E_EVAL_SCRIPT`, …). Declare the app's own codes to expect them:
-  `declare module '@lingxia/test' { interface AppErrorCodes { E_QUOTA: true } }`.
+  `declare module '@lingxia/test' { interface AppErrorCodes { OVER_QUOTA: true } }`.
 - Unattended: `lingxia dev --background`, run, always `lingxia dev stop`; name
   sessions (`--name`) when several share a checkout.
 
