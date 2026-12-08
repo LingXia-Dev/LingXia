@@ -58,7 +58,7 @@ On a GPU page a selector matches test ids, roles, labels and `data-*` props. A G
 | `status` | the running sessions; `--check`: readiness of session, host and app |
 | `logs` | combined native, View, Logic and automation logs (`-f` follows) |
 | `app` | lxapp lifecycle, navigation by page name, Logic `eval` |
-| `page` | the current page, GPU View or WebView: `tree`, `find`, `query`, `click`, `fill`, `type`, `press`, `scroll`, `wait`, `screenshot`; `frame` and `hud` for GPU frame pacing |
+| `page` | the current page, GPU View or WebView: `tree`, `find`, `query`, `click`, `fill`, `select-option`, `type`, `press`, `scroll`, `wait`, `screenshot`; `frame` and `hud` for GPU frame pacing |
 | `test` | `@lingxia/test` cases in the running app |
 | `mock` / `network` | who answers the app's calls (mocks, real backend, a scenario); what Logic fetched and who answered |
 | `host` | the host's windows, chrome (tab bar, navigation bar), toasts and dialogs, real OS gestures, app links |

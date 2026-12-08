@@ -58,7 +58,7 @@ lingxia dev stop
 | `status` | 正在运行的会话；`--check`：会话、宿主与应用是否就绪 |
 | `logs` | 合并后的原生、视图、逻辑与自动化日志（`-f` 持续跟随） |
 | `app` | lxapp 生命周期、按页面名导航、逻辑 `eval` |
-| `page` | 当前页面，GPU View 或 WebView：`tree`、`find`、`query`、`click`、`fill`、`type`、`press`、`scroll`、`wait`、`screenshot`；GPU 帧节奏用 `frame` 和 `hud` |
+| `page` | 当前页面，GPU View 或 WebView：`tree`、`find`、`query`、`click`、`fill`、`select-option`、`type`、`press`、`scroll`、`wait`、`screenshot`；GPU 帧节奏用 `frame` 和 `hud` |
 | `test` | 在运行中的应用里执行 `@lingxia/test` 用例 |
 | `mock` / `network` | 应用的请求由谁应答（mock、真实后端、某个场景）；逻辑请求了什么、由谁应答 |
 | `host` | 宿主窗口、系统界面（标签栏、导航栏）、toast 与对话框、真实的系统手势、App Link |

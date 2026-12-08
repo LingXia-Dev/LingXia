@@ -440,6 +440,7 @@ pub mod methods {
         pub const CLICK: &str = "lxapp.page.click";
         pub const TYPE: &str = "lxapp.page.type";
         pub const FILL: &str = "lxapp.page.fill";
+        pub const SELECT_OPTION: &str = "lxapp.page.select_option";
         pub const PRESS: &str = "lxapp.page.press";
         pub const SCROLL: &str = "lxapp.page.scroll";
         pub const SCROLL_TO: &str = "lxapp.page.scroll_to";

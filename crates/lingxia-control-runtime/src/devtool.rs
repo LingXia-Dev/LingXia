@@ -892,6 +892,18 @@ pub(crate) async fn lxapp_dev_page_fill(
     auto::page_fill(&app, page_name, selector, index, text).await
 }
 
+/// Chooses an option of the matching `<select>` by value, else by label.
+pub(crate) async fn lxapp_dev_page_select_option(
+    appid: Option<&str>,
+    page_name: Option<&str>,
+    selector: &str,
+    index: Option<usize>,
+    value: &str,
+) -> Result<(), String> {
+    let app = auto::resolve_lxapp(appid.unwrap_or("current"))?;
+    auto::page_select_option(&app, page_name, selector, index, value).await
+}
+
 /// Sends a key press to the target page WebView.
 pub(crate) async fn lxapp_dev_page_press(
     appid: Option<&str>,

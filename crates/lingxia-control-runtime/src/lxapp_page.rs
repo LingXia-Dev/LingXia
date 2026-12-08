@@ -196,6 +196,19 @@ fn handle_lxapp_page_command_impl(
             ))?;
             Ok(Some(page_action_response("fill", info)))
         }
+        methods::lxapp_page::SELECT_OPTION => {
+            let args: SelectOptionArgs = parse_args(handler, args)?;
+            let info =
+                crate::devtool::lxapp_dev_page_info(args.appid.as_deref(), args.page.as_deref())?;
+            run_async(crate::devtool::lxapp_dev_page_select_option(
+                Some(&info.appid),
+                Some(&info.instance_id),
+                &args.selector,
+                args.index,
+                &args.value,
+            ))?;
+            Ok(Some(page_action_response("select_option", info)))
+        }
         methods::lxapp_page::PRESS => {
             let args: PressArgs = parse_args(handler, args)?;
             if args.feedback {
@@ -454,6 +467,18 @@ struct TextActionArgs {
     index: Option<usize>,
     #[serde(default)]
     feedback: bool,
+}
+
+#[derive(Deserialize)]
+struct SelectOptionArgs {
+    #[serde(default)]
+    appid: Option<String>,
+    #[serde(default)]
+    page: Option<String>,
+    selector: String,
+    value: String,
+    #[serde(default)]
+    index: Option<usize>,
 }
 
 #[derive(Deserialize)]

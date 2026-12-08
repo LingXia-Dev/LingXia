@@ -431,6 +431,27 @@ pub enum PageCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Choose an option of a select by value, else by label (GPU View or WebView)
+    SelectOption {
+        /// Selector of the select
+        #[arg(value_name = "SELECTOR")]
+        selector: String,
+        /// The option's value or label
+        #[arg(value_name = "VALUE", allow_hyphen_values = true)]
+        value: String,
+        /// Use the nth matching element
+        #[arg(long)]
+        index: Option<usize>,
+        /// Page name or runtime instance id; defaults to current page
+        #[arg(long)]
+        page: Option<String>,
+        /// LxApp context; defaults to current
+        #[arg(long, default_value = "current")]
+        app: String,
+        /// Print JSON output
+        #[arg(long)]
+        json: bool,
+    },
     /// Press a key in the page (GPU View or WebView)
     Press {
         /// Key to press, e.g. Enter or a
@@ -896,6 +917,27 @@ pub fn execute_page(ws_url: &str, options: PageOptions) -> Result<()> {
             )?;
             print_optional_json(data, json)?;
         }
+        PageCommand::SelectOption {
+            selector,
+            value,
+            index,
+            page,
+            app,
+            json,
+        } => {
+            let data = client::execute_command(
+                ws_url,
+                methods::lxapp_page::SELECT_OPTION,
+                Some(json!({
+                    "appid": app,
+                    "page": page,
+                    "selector": selector,
+                    "value": value,
+                    "index": index,
+                })),
+            )?;
+            print_optional_json(data, json)?;
+        }
         PageCommand::Press {
             key,
             selector,
@@ -1259,6 +1301,18 @@ mod tests {
             command,
             PageCommand::Type { selector, text, .. } if selector == "input" && text == "-typed"
         ));
+    }
+
+    #[test]
+    fn page_select_option_takes_a_selector_and_a_value() {
+        let command =
+            parse_page_cli(&["select-option", "[data-testid=size]", "-1", "--index", "2"]).unwrap();
+        assert!(matches!(
+            command,
+            PageCommand::SelectOption { selector, value, index: Some(2), .. }
+                if selector == "[data-testid=size]" && value == "-1"
+        ));
+        assert!(parse_page_cli(&["select-option", "select"]).is_err());
     }
 
     fn page_command(argv: &[&str]) -> PageCommand {
