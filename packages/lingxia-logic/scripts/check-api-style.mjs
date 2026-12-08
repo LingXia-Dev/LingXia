@@ -14,36 +14,41 @@ const onlyArg = process.argv.find(arg => arg.startsWith("--only="));
 const only = onlyArg ? new Set(onlyArg.slice("--only=".length).split(",")) : null;
 
 const rules = {
-  "no-get-read": "a read is named for what it returns, without a `get` prefix",
+  "no-get-read": "a read, and a type, is named for what it returns, without a `get` prefix",
   "subscription-shape": "`watch*` and `on<Event>` return their unsubscribe and take `options?: SignalOptions` last",
-  "field-name": "one name per concept: `path` (not `uri`, `filePath`, `tempFilePath`, `outputPath`), `icon` (not `iconPath`), `size` (not `fileSize`, `sizeBytes`, `currentSize`), `…Ms` / `…At` (not `…Seconds`, `…Time`, a bare `duration`, `timeout`, `delay` or `interval`), `type` for MIME (not `mimeType`, `fileType`), `message` (not `body`, `content`), `tone` (not a `style` literal), `appId` (not `appid`), `version` (not `targetVersion`), and none of the mini-program names (`count`, `redDot`, `formData`, `statusCode`, `scene`, `referrerInfo`, `isHighAccuracy`, `coordinateSystem`, `rotate`, `showMenu`, `mask`)",
+  "field-name": "a boolean is a bare adjective (`connected`), not `is…`; one name per concept: `path` (not `uri`, `filePath`, `tempFilePath`, `outputPath`), `icon` (not `iconPath`), `size` (not `fileSize`, `sizeBytes`, `currentSize`), `…Ms` / `…At` (not `…Seconds`, `…Time`, a bare `duration`, `timeout`, `delay` or `interval`), `type` for MIME (not `mimeType`, `fileType`), `message` (not `body`, `content`), `tone` (not a `style` literal), `appId` (not `appid`), `version` (not `targetVersion`), and none of the mini-program names (`count`, `redDot`, `formData`, `statusCode`, `scene`, `referrerInfo`, `isHighAccuracy`, `coordinateSystem`, `rotate`, `showMenu`, `mask`)",
   "status-values": "a string `status` field is only `ok` or `canceled`; an HTTP `status` number is exempt",
   "readonly-array-param": "an array parameter is `readonly`",
   "required-member": "an API member is never optional; a missing capability rejects `E_NOT_SUPPORTED`",
   "summary": "every member and every option or result field has a one-sentence summary",
-  "error-code": "a `@throws` code is a member of `LX_ERROR_CODES` in src/error.ts",
+  "error-code": "a `@throws` code is a member of `LX_ERROR_CODES` in src/error.ts, and never `E_INTERNAL`: that is a framework bug, not a contract",
   "tags": "an error code, a `lx.supports` key or a default named in prose is written as `@throws {E_…}`, `@supports key` or `@default value`",
   "doc-length": "a member's doc is at most 12 lines; details go on its option and result fields",
   "jargon": "a summary says what the member does, without its own path or internal terms",
   "argument-shape": "a member takes `(subject?, options?)`: at most one positional subject (a callback for `watch`/`on<Event>`), then one `options` or `patch` object last; no boolean flag argument",
   "literal-case": "a string literal is camelCase; HTTP methods, MIME-like paths and the Web `BarcodeDetector` format names (`qr_code`) are exempt",
   "readonly-array-field": "an array field of an option or result type is `readonly`",
-  "url-type": "a `url` parameter or field accepts `string | URL`",
+  "url-type": "a `url` parameter or option field accepts `string | URL`; a `url` a result reports is a `string`, as `Response.url` is",
   "supports-key": "a member that can reject `E_NOT_SUPPORTED` names its `@supports` key, and every key is one `lx.supports` answers (crates/lingxia-logic/src/features.json)",
   "throws": "a member returning a Promise or a task names what it rejects with as `@throws {E_…}`, or says it never rejects",
   "type-summary": "every named type has a one-sentence summary",
   "namespace-example": "every top-level `lx` namespace has an `@example` on one of its calls",
   "spelling": "American spelling in the published declarations: `canceled`, `canceling` (not `cancelled`, `cancelling`)",
+  "readonly-array-return": "an array a call returns is `readonly`",
+  "supports-root": "a `@supports` key's root is the namespace of the member it guards (`lx.control.tray.update` → `control.…`), unless the member is in the designed exception list",
+  "live-shape": "a value that changes is a `Live<T>`: no `current` or `get` beside an `onChange`, and an `on<Event>` neither fires once nor replays (that is a Promise or a `Live`)",
+  "handle-return": "a call whose result needs a listener or a cancel before it finishes returns the handle or `Task` at once, not a Promise of one",
+  "sync-void": "a method returning `void` is a fire-and-forget call on the allowlist; anything the host decides returns a Promise",
   "tag-vocabulary": "tags are `@throws {E_…} when`, `@default value`, `@platform <iOS|Android|HarmonyOS|macOS|Windows>[, …]: text` (one tag per platform group), `@permission name`, `@supports key`, `@example` with a fenced block, `@param`, `@see` or `@deprecated`",
 };
 
 const { members, types } = catalogue();
 // The whole authored surface (page API, `App`, error helpers), for summaries only.
-const full = catalogue({ entries: true });
+const full = catalogue({ entries: true, authored: true });
 const featureKeys = new Set(JSON.parse(readFileSync(resolve(packageDir, "../../crates/lingxia-logic/src/features.json"), "utf8")).map(entry => entry.key));
 const findings = [];
 const find = (rule, path) => findings.push(`${rule} ${path}`);
-const proseDefault = /(^|[.;:(]\s*)Default\b|\(default\b|\bdefaults? (to|is)\b|\bby default\b/;
+const proseDefault = /(^|[.;:(]\s*)Default\b|\(default\b|\bdefaults? (to|is)\b|\bby default\b/m;
 const jargon = /^`?lx\.[\w.]+\(|\b(Rong|js_api|LogicRoute|native-assigned|appservice|bizCode|generation-scoped|event bus)\b/;
 // Drop every `readonly` array or tuple first, so a nested mutable one still shows.
 function withoutReadonly(type) {
@@ -66,7 +71,9 @@ function withoutReadonly(type) {
   }
   return out;
 }
-const isMutableArray = type => /\[\]|(?<!Readonly)Array<|^\[|[|(] *\[/.test(withoutReadonly(type));
+// A conditional type (`[T] extends [JsonData<T>] ? …`) is a type-level guard, and `DeepReadonly` makes
+// its argument readonly whatever it spells: neither is an array a caller hands over.
+const isMutableArray = type => !/ extends |^DeepReadonly</.test(type) && /\[\]|(?<!Readonly)Array<|^\[|[|(] *\[/.test(withoutReadonly(type));
 const isBareUrl = type => type === "string" || type === "string | undefined";
 const PLATFORM = "(?:iOS|Android|HarmonyOS|macOS|Windows)";
 const platformTag = new RegExp(`^${PLATFORM}(?:, ${PLATFORM})*(?: [^:]+)?: \\S`);
@@ -82,6 +89,10 @@ const tagShape = {
   see: text => text.length > 0,
   deprecated: () => true,
 };
+// The error helpers name codes because codes are their subject; an entry point's doc carries its
+// worked example.
+const namesCodes = new Set(["LxError", "LxError.name", "isLxError"]);
+const longDoc = new Set(["LxError", "definePage"]);
 function checkDoc(path, item) {
   const jsdoc = item.jsdoc ?? [];
   for (const tag of jsdoc) {
@@ -91,7 +102,7 @@ function checkDoc(path, item) {
   const keys = jsdoc.filter(tag => tag.name === "supports").map(tag => tag.text.trim());
   if (jsdoc.some(tag => tag.name === "throws" && /^\{?E_NOT_SUPPORTED\b/.test(tag.text.trim())) && !keys.length) find("supports-key", path);
   for (const key of keys) if (!featureKeys.has(key)) find("supports-key", `${path}:${key}`);
-  if (/\bE_[A-Z_]+/.test(item.doc) && !item.tags.includes("throws")) find("tags", path);
+  if (/\bE_[A-Z_]+/.test(item.doc) && !item.tags.includes("throws") && !namesCodes.has(path)) find("tags", path);
   if (/lx\.supports\(/.test(item.doc) && !item.tags.includes("supports")) find("tags", path);
   if (proseDefault.test(item.doc) && !item.tags.includes("default")) find("tags", path);
   if (jargon.test(item.summary)) find("jargon", path);
@@ -120,23 +131,82 @@ const staleFieldName = new RegExp("^(" + [
 // Brands and exclusivity guards (`page?: never`) are not fields a person reads.
 const isGuard = field => field.name.startsWith("__@") || field.type === "undefined" || field.type === "never";
 
-for (const member of members) {
+// A key's root is the namespace it guards; these members are guarded by a key from elsewhere,
+// because the capability they need belongs to another subject.
+const supportsRootExceptions = new Map([
+  // Asking for notification permission needs the host to post notifications at all.
+  ["lx.device.permission.get", "host.notification"],
+  ["lx.device.permission.request", "host.notification"],
+  // `lx.nav.open` places a page in a window or an app as a sheet; the keys name the placement.
+  ["lx.nav.open", "nav."],
+  // Picking reads the camera and the file system the `pick.*` keys answer for.
+  ["lx.media.pick", "pick."],
+]);
+// The fire-and-forget calls: nothing to wait for, and the outcome is Logic's or moot.
+const syncVoid = new Set([
+  "lx.device.haptics",
+  // The product exits or restarts: nobody is left to hear a result.
+  "lx.control.exit", "lx.app.update.apply",
+  // Settings of a host-drawn object; its next draw shows them.
+  "lx.app.moreActions.replace", "lx.control.tray.update", "lx.control.tray.menu.replace",
+  "lx.control.activate", "lx.control.update.claim",
+]);
+// Helpers whose shape is the one a reader expects of them: a predicate, a timer, a combinator.
+const argumentShapeExceptions = new Set(["isLxError", "page.after", "page.every", "derive", "defineStore"]);
+// The one call that resolves a handle, because the host says which kind it is.
+const handleReturnExceptions = new Set(["lx.control.workspace.openDeclared"]);
+const settlesAsync = returns => /^Promise<|^\w*Task\b/.test(returns);
+// `fetch`'s request fields keep their Web names on a type that is a projection of it.
+const fetchTwin = fields => fields.some(field => field.name === "method") && fields.some(field => field.name === "headers");
+
+// The automation drivers are held to the shape rules; their docs are not yet complete enough
+// for the doc rules (summaries, `@throws` per call), which stay off for them.
+const inAutomation = item => (item.source?.file ?? "").startsWith("src/automation/");
+
+function checkMember(member) {
   const name = member.path.split(".").pop();
-  if (!member.summary) find("summary", member.path);
-  checkDoc(member.path, member);
-  if (member.doc.split("\n").length + member.tags.length > 12) find("doc-length", member.path);
-  if (member.optional) find("required-member", member.path);
-  if (member.kind !== "method") continue;
-  const settles = member.signatures.some(signature => /^Promise<|^\w*Task\b/.test(signature.returns));
+  const docs = !inAutomation(member);
+  // An `App` hook is a callback the app supplies, and a class prototype repeats its interface.
+  if (member.path.includes(".prototype.")) return;
+  const hook = member.path.startsWith("App.");
+  if (docs && !member.summary) find("summary", member.path);
+  if (docs) checkDoc(member.path, member);
+  // Overloads are documented one by one, so each is held to the limit on its own.
+  const written = member.signatures?.length > 1 ? member.signatures : [member];
+  if (docs && !longDoc.has(member.path) && written.some(doc => doc.doc.split("\n").length + doc.tags.length > 12)) find("doc-length", member.path);
+  // Outside `lx` an optional value is data (`page.opener` when nothing opened the page).
+  if (member.optional && !hook && (member.path.startsWith("lx.") || member.kind === "method")) find("required-member", member.path);
+  const keys = (member.jsdoc ?? []).filter(tag => tag.name === "supports").map(tag => tag.text.trim());
+  const namespace = member.path.startsWith("lx.") ? member.path.split(".")[1] : null;
+  for (const key of namespace ? keys : []) {
+    const allowed = supportsRootExceptions.get(member.path);
+    if (key.split(".")[0] !== namespace && !(allowed && key.startsWith(allowed))) find("supports-root", `${member.path}:${key}`);
+  }
+  if (member.kind !== "method") return;
+  const settles = docs && member.signatures.some(signature => settlesAsync(signature.returns));
   if (settles && !member.tags.includes("throws") && !/\bNever rejects\b/.test(member.doc)) find("throws", member.path);
+  // Each overload is its own contract: one that settles names what it rejects with.
+  if (docs && member.signatures.length > 1) {
+    member.signatures.forEach((signature, index) => {
+      if (settlesAsync(signature.returns) && !signature.tags.includes("throws") && !/\bNever rejects\b/.test(signature.doc)) {
+        find("throws", `${member.path}#${index + 1}`);
+      }
+    });
+  }
   if (/^get[A-Z]/.test(name)) find("no-get-read", member.path);
-  if (member.signatures.some(signature => shapeOf(signature)?.fits === false)) find("argument-shape", member.path);
-  if (/^(watch\w*|on[A-Z]\w*)$/.test(name)) {
+  if (!argumentShapeExceptions.has(member.path) && member.signatures.some(signature => shapeOf(signature)?.fits === false)) find("argument-shape", member.path);
+  if (/^(watch\w*|on[A-Z]\w*)$/.test(name) && !hook) {
     const shaped = member.signatures.every(signature =>
       signature.returns === "() => void" && /SignalOptions/.test(signature.parameters.at(-1)?.type ?? ""));
     if (!shaped) find("subscription-shape", member.path);
   }
+  if (/^on[A-Z]/.test(name) && !hook && /\b(once|replays?|replayed|the current value)\b/i.test(member.doc)) find("live-shape", member.path);
+  if (!handleReturnExceptions.has(member.path) && member.signatures.some(signature =>
+    signature.resolves.some(field => /^on[A-Z]/.test(field) || field === "cancel" || field === "close"))) find("handle-return", member.path);
+  if (member.path.startsWith("lx.") && member.signatures.some(signature => signature.returns === "void") &&
+    !/^(watch\w*|on[A-Z]\w*)$/.test(name) && !syncVoid.has(member.path)) find("sync-void", member.path);
   for (const signature of member.signatures) {
+    if (isMutableArray(signature.returns.replace(/^Promise<(.*)>$/, "$1"))) find("readonly-array-return", member.path);
     for (const parameter of signature.parameters) {
       if (isMutableArray(parameter.type))
         find("readonly-array-param", `${member.path}(${parameter.name})`);
@@ -144,15 +214,22 @@ for (const member of members) {
     }
   }
 }
-for (const [type, fields] of types) {
+function checkFields(type, fields) {
+  const names = new Set(fields.map(field => field.name));
+  // `current`/`get` beside `onChange` is a value that changes, written the long way.
+  if (names.has("onChange") && (names.has("current") || names.has("get"))) find("live-shape", type);
   for (const field of fields) {
     if (isGuard(field)) continue;
     const path = `${type}.${field.name}`;
-    if (!field.summary) find("summary", path);
-    checkDoc(path, field);
-    if (staleFieldName.test(field.name) || (field.name === "style" && /^"/.test(field.type))) find("field-name", path);
-    if (isMutableArray(field.type)) find("readonly-array-field", path);
-    if (field.name === "url" && isBareUrl(field.type)) find("url-type", path);
+    if (!inAutomation(field)) {
+      if (!field.summary) find("summary", path);
+      checkDoc(path, field);
+    }
+    const webName = field.name === "body" && fetchTwin(fields);
+    const method = /^\(.*\) => /.test(field.type);
+    if (!method && ((staleFieldName.test(field.name) && !webName) || /^is[A-Z]/.test(field.name) || (field.name === "style" && /^"/.test(field.type)))) find("field-name", path);
+    if (!method && isMutableArray(field.type)) find("readonly-array-field", path);
+    if (field.name === "url" && isBareUrl(field.type) && full.inputs.has(type)) find("url-type", path);
     if (field.name === "status" && field.type !== "number") {
       const values = [...field.type.matchAll(/"([^"]+)"/g)].map(([, value]) => value);
       if (values.some(value => value !== "ok" && value !== "canceled")) find("status-values", path);
@@ -160,14 +237,19 @@ for (const [type, fields] of types) {
   }
 }
 
+// The same rules over `lx` and the rest of the authored surface: the page API, stores, plugins
+// and the automation drivers.
 const known = new Set(members.map(member => member.path));
-for (const member of full.members) if (!known.has(member.path) && !member.summary) find("summary", member.path);
-for (const [type, fields] of full.types) {
-  if (types.has(type)) continue;
-  for (const field of fields) if (!isGuard(field) && !field.summary) find("summary", `${type}.${field.name}`);
-}
+for (const member of members) checkMember(member);
+for (const member of full.members) if (!known.has(member.path)) { known.add(member.path); checkMember(member); }
+for (const [type, fields] of types) checkFields(type, fields);
+for (const [type, fields] of full.types) if (!types.has(type)) checkFields(type, fields);
 const named = [...full.typeInfo].filter(([name]) => !/[.(]/.test(name)).concat([...full.aliases]);
-for (const [name, info] of named) if (!info.summary) find("type-summary", name);
+for (const [name, info] of named) {
+  if (!info.summary && !inAutomation(info)) find("type-summary", name);
+  if (/^Get[A-Z]/.test(name)) find("no-get-read", name);
+  if (jargon.test(info.doc ?? "") && !inAutomation(info)) find("jargon", name);
+}
 for (const namespace of members.filter(member => member.path.split(".").length === 2)) {
   const under = members.filter(member => member.path === namespace.path || member.path.startsWith(`${namespace.path}.`));
   if (!under.some(member => member.tags.includes("example"))) find("namespace-example", namespace.path);
@@ -175,9 +257,12 @@ for (const namespace of members.filter(member => member.path.split(".").length =
 
 // A `@throws` code must be one `LxErrorCode` names, or `e.code === …` on it would not type-check.
 const declaredCodes = new Set(readFileSync(resolve(packageDir, "src/error.ts"), "utf8").match(/LX_ERROR_CODES = \[([^]*?)\]/)[1].match(/E_[A-Z_]+/g));
-for (const file of ["src/generated/logic.ts", "src/page.ts", "src/index.ts"]) {
+// The automation drivers add their own codes for test tooling.
+const automationCodes = new Set(readFileSync(resolve(packageDir, "src/automation/index.ts"), "utf8").match(/AUTOMATION_ERROR_CODES = \[([^]*?)\] as const/)[1].match(/E_[A-Z_]+/g));
+for (const file of ["src/generated/logic.ts", "src/page.ts", "src/index.ts", "src/store.ts", "src/plugin.ts", "src/automation/index.ts"]) {
   for (const [, code] of readFileSync(resolve(packageDir, file), "utf8").matchAll(/@throws \{(E_[A-Z_]+)\}/g)) {
-    if (!declaredCodes.has(code)) find("error-code", `${file}:${code}`);
+    const allowed = file.includes("automation") ? automationCodes.has(code) || declaredCodes.has(code) : declaredCodes.has(code);
+    if (!allowed || code === "E_INTERNAL") find("error-code", `${file}:${code}`);
   }
 }
 

@@ -644,18 +644,55 @@ declare global {
      * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`, on `result`.
      */
     download(url: string | URL, options: DownloadsDownloadOptions): DownloadTask<DownloadsDownloadResult>;
-    /** Download to a durable path under `lx://userdata`, named by `to`. */
+    /**
+     * Download to a durable path under `lx://userdata`, named by `to`.
+     * @throws {E_INVALID_ARG} A URL that is not absolute http(s), malformed options, or a `to` already in use.
+     * @throws {E_ALREADY_EXISTS} A file already at `to`.
+     * @throws {E_ABORT} On `result`: `cancel()` was called or `signal` was aborted.
+     * @throws {E_NETWORK} On `result`: an error status (`reason` `'serverErrorStatus'`) or no answer (`'connectionFailed'`).
+     * @throws {E_TIMEOUT} On `result`: the server stopped answering, or the `signal`'s time ran out.
+     * @throws {E_QUOTA} On `result`: over a storage limit LingXia keeps (`reason` `'storageQuotaExceeded'`).
+     * @throws {E_IO} On `result`: the device is full (`reason` `'storageFull'`).
+     */
     download(
       url: string | URL,
       options: AppDownloadOptions & { to: string },
     ): DownloadTask<AppPersistedDownloadResult>;
-    /** Download to a temporary file this lxapp owns. */
+    /**
+     * Download to a temporary file this lxapp owns.
+     * @throws {E_INVALID_ARG} A URL that is not absolute http(s), or malformed options.
+     * @throws {E_ABORT} On `result`: `cancel()` was called or `signal` was aborted.
+     * @throws {E_NETWORK} On `result`: an error status (`reason` `'serverErrorStatus'`) or no answer (`'connectionFailed'`).
+     * @throws {E_TIMEOUT} On `result`: the server stopped answering, or the `signal`'s time ran out.
+     * @throws {E_QUOTA} On `result`: over a storage limit LingXia keeps (`reason` `'storageQuotaExceeded'`).
+     * @throws {E_IO} On `result`: the device is full (`reason` `'storageFull'`).
+     */
     download(
       url: string | URL,
       options?: AppDownloadOptions & { to?: undefined },
     ): DownloadTask<AppTempDownloadResult>;
-    /** Download where `to` says, when it is not known until run time. */
+    /**
+     * Download where `to` says, when it is not known until run time.
+     * @throws {E_INVALID_ARG} A URL that is not absolute http(s), malformed options, or a `to` already in use.
+     * @throws {E_ALREADY_EXISTS} A file already at `to`.
+     * @throws {E_ABORT} On `result`: `cancel()` was called or `signal` was aborted.
+     * @throws {E_NETWORK} On `result`: an error status (`reason` `'serverErrorStatus'`) or no answer (`'connectionFailed'`).
+     * @throws {E_TIMEOUT} On `result`: the server stopped answering, or the `signal`'s time ran out.
+     * @throws {E_QUOTA} On `result`: over a storage limit LingXia keeps (`reason` `'storageQuotaExceeded'`).
+     * @throws {E_IO} On `result`: the device is full (`reason` `'storageFull'`).
+     */
     download(url: string | URL, options?: AppDownloadOptions): DownloadTask<AppDownloadResult>;
+    /**
+     * Download where `to` says, `'downloads'` included, when it is not known until run time.
+     * @throws {E_INVALID_ARG} A URL that is not absolute http(s), malformed options, or a `to` already in use.
+     * @throws {E_PERMISSION_DENIED} `to: 'downloads'` without the host's Downloads grant.
+     * @throws {E_ALREADY_EXISTS} A file already at `to`.
+     * @throws {E_ABORT} On `result`: `cancel()` was called or `signal` was aborted.
+     * @throws {E_NETWORK} On `result`: an error status (`reason` `'serverErrorStatus'`) or no answer (`'connectionFailed'`).
+     * @throws {E_TIMEOUT} On `result`: the server stopped answering, or the `signal`'s time ran out.
+     * @throws {E_QUOTA} On `result`: over a storage limit LingXia keeps (`reason` `'storageQuotaExceeded'`).
+     * @throws {E_IO} On `result`: the device is full (`reason` `'storageFull'`).
+     */
     download(url: string | URL, options?: DownloadOptions): DownloadTask<DownloadResult>;
   }
 
