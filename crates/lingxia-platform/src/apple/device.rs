@@ -500,19 +500,15 @@ unsafe fn main_dispatch_queue() -> DispatchQueue {
 }
 
 impl SecureStore for Platform {
-    fn contains(&self, key: &str) -> Result<bool, Error> {
-        Ok(self.read(key)?.is_some())
-    }
-
-    fn read(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
+    fn secure_read(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
         keychain_read(key)
     }
 
-    fn write(&self, key: &str, value: &[u8]) -> Result<(), Error> {
+    fn secure_write(&self, key: &str, value: &[u8]) -> Result<(), Error> {
         keychain_write(key, value)
     }
 
-    fn delete(&self, key: &str) -> Result<(), Error> {
+    fn secure_delete(&self, key: &str) -> Result<(), Error> {
         keychain_delete(key)
     }
 }

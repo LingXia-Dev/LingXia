@@ -81,7 +81,7 @@ pub fn make_phone_call(number: &str) -> crate::Result<()> {
 pub fn system_settings() -> crate::Result<SystemSettings> {
     let runtime = crate::runtime::platform()?;
     let wifi_enabled = runtime.is_wifi_enabled()?;
-    let location_enabled = runtime.is_location_enabled()?;
+    let location_enabled = runtime.location_services_enabled()?;
     Ok(SystemSettings {
         wifi_enabled,
         location_enabled,

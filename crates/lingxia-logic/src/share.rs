@@ -1,7 +1,5 @@
 use crate::i18n::{js_error, js_error_from_business_code_with_detail, js_invalid_parameter_error};
-use lingxia_platform::traits::share::{
-    ShareRequest, ShareResult as PlatformShareResult, ShareService,
-};
+use lingxia_platform::traits::share::{Share, ShareOutcome, ShareRequest};
 use lxapp::LxApp;
 use rong::{IntoJSObject, JSArray, JSContext, JSObject, JSResult, JSValue};
 use serde_json::Value;
@@ -308,16 +306,13 @@ pub(crate) fn is_platform_file_reference(path: &str) -> bool {
     )
 }
 
-impl From<PlatformShareResult> for JSShareResult {
-    fn from(value: PlatformShareResult) -> Self {
-        // The platform layer is already three-state; say so at the boundary
-        // instead of collapsing "we cannot tell" into a missing flag that
-        // every call site reads as "not shared".
+impl From<ShareOutcome> for JSShareResult {
+    fn from(value: ShareOutcome) -> Self {
         Self {
-            outcome: match value.completed {
-                Some(true) => "completed",
-                Some(false) => "dismissed",
-                None => "unknown",
+            outcome: match value {
+                ShareOutcome::Completed => "completed",
+                ShareOutcome::Dismissed => "dismissed",
+                ShareOutcome::Unknown => "unknown",
             }
             .to_string(),
         }

@@ -844,11 +844,11 @@ impl AppRuntime for Platform {
     }
 }
 
-impl crate::traits::share::ShareService for Platform {
+impl crate::traits::share::Share for Platform {
     async fn share(
         &self,
         request: crate::traits::share::ShareRequest,
-    ) -> Result<crate::traits::share::ShareResult, Error> {
+    ) -> Result<crate::traits::share::ShareOutcome, Error> {
         let files_json = serde_json::to_string(&request.files)
             .map_err(|e| Error::internal(format!("Failed to serialize share files: {e}")))?;
 
@@ -869,18 +869,18 @@ impl crate::traits::share::ShareService for Platform {
                     "share permission denied",
                 ));
             }
-            return Ok(crate::traits::share::ShareResult {
-                completed: Some(!answer.cancel),
-            });
+            return Ok(crate::traits::share::ShareOutcome::from_completed(Some(
+                !answer.cancel,
+            )));
         }
 
         let payload =
             crate::rt::native_call(|callback_id| share_impl(&request, &files_json, callback_id))
                 .await?;
         if payload.trim().is_empty() {
-            return Ok(crate::traits::share::ShareResult { completed: None });
+            return Ok(crate::traits::share::ShareOutcome::Unknown);
         }
-        serde_json::from_str(&payload)
+        crate::traits::share::ShareOutcome::from_native(&payload)
             .map_err(|e| Error::internal(format!("Failed to parse share result: {e}")))
     }
 }

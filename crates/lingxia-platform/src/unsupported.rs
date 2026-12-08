@@ -12,7 +12,7 @@ use crate::traits::app_runtime::{
 };
 use crate::traits::audio::{AudioBackend, AudioDeviceCapabilities};
 use crate::traits::clipboard::{
-    ClipboardContents, ClipboardReadRequest, ClipboardService, ClipboardTypes, ClipboardWrite,
+    Clipboard, ClipboardContents, ClipboardKind, ClipboardRead, ClipboardWrite,
 };
 use crate::traits::device::{Device, DeviceHardware};
 use crate::traits::file::{Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath};
@@ -21,7 +21,7 @@ use crate::traits::gesture::{
     GestureTarget, HostCapability, PullRefreshIndicator, WindowFrame,
 };
 use crate::traits::keyboard::{AppKeyboard, AppKeyboardRequest, AppKeyboardResult};
-use crate::traits::location::{Location, LocationRequestConfig};
+use crate::traits::location::{Location, LocationRequest, Position};
 use crate::traits::media_interaction::{
     MediaInteraction, PickMediaRequest, PreviewMediaRequest, SaveMediaRequest, ScanCodeRequest,
 };
@@ -34,7 +34,7 @@ use crate::traits::network::Network;
 use crate::traits::pull_to_refresh::PullToRefresh;
 use crate::traits::screenshot::{AppScreenshot, WindowInfo};
 use crate::traits::secure_store::SecureStore;
-use crate::traits::share::{ShareRequest, ShareResult, ShareService};
+use crate::traits::share::{Share, ShareOutcome, ShareRequest};
 use crate::traits::stream_decoder::{VideoStreamDecoderHandle, VideoStreamDecoderManager};
 use crate::traits::ui::{
     Appearance, LaunchFace, LaunchHandoff, ManagedSurfaceFuture,
@@ -129,19 +129,15 @@ impl DeviceHardware for Platform {
 }
 
 impl SecureStore for Platform {
-    fn read(&self, _key: &str) -> Result<Option<Vec<u8>>, Error> {
+    fn secure_read(&self, _key: &str) -> Result<Option<Vec<u8>>, Error> {
         not_supported("secure store")
     }
 
-    fn contains(&self, _key: &str) -> Result<bool, Error> {
+    fn secure_write(&self, _key: &str, _value: &[u8]) -> Result<(), Error> {
         not_supported("secure store")
     }
 
-    fn write(&self, _key: &str, _value: &[u8]) -> Result<(), Error> {
-        not_supported("secure store")
-    }
-
-    fn delete(&self, _key: &str) -> Result<(), Error> {
+    fn secure_delete(&self, _key: &str) -> Result<(), Error> {
         not_supported("secure store")
     }
 }
@@ -402,15 +398,15 @@ impl Files for Platform {
 }
 
 impl Location for Platform {
-    fn is_location_enabled(&self) -> Result<bool, Error> {
-        not_supported("is_location_enabled")
+    fn location_services_enabled(&self) -> Result<bool, Error> {
+        not_supported("location_services_enabled")
     }
 
-    fn request_location(
+    fn current_location(
         &self,
-        _config: LocationRequestConfig,
-    ) -> impl Future<Output = Result<String, Error>> + Send {
-        async { not_supported("request_location") }
+        _config: LocationRequest,
+    ) -> impl Future<Output = Result<Position, Error>> + Send {
+        async { not_supported("current_location") }
     }
 }
 
@@ -490,35 +486,39 @@ impl MediaRuntime for Platform {
     }
 }
 
-impl ClipboardService for Platform {
-    fn clipboard_write(
+impl Clipboard for Platform {
+    fn write_clipboard(
         &self,
         _item: ClipboardWrite,
     ) -> impl Future<Output = Result<(), Error>> + Send {
         async { not_supported("clipboard.write") }
     }
 
-    fn clipboard_read(
+    fn read_clipboard(
         &self,
-        _request: ClipboardReadRequest,
-    ) -> impl Future<Output = Result<ClipboardContents, Error>> + Send {
+        _request: ClipboardRead,
+    ) -> impl Future<Output = Result<crate::traits::UserChoice<ClipboardContents>, Error>> + Send
+    {
         async { not_supported("clipboard.read") }
     }
 
-    fn clipboard_clear(&self) -> impl Future<Output = Result<(), Error>> + Send {
+    fn clear_clipboard(&self) -> impl Future<Output = Result<(), Error>> + Send {
         async { not_supported("clipboard.clear") }
     }
 
-    fn clipboard_types(&self) -> impl Future<Output = Result<ClipboardTypes, Error>> + Send {
+    fn clipboard_kinds(
+        &self,
+    ) -> impl Future<Output = Result<crate::traits::UserChoice<Vec<ClipboardKind>>, Error>> + Send
+    {
         async { not_supported("clipboard.types") }
     }
 }
 
-impl ShareService for Platform {
+impl Share for Platform {
     fn share(
         &self,
         _request: ShareRequest,
-    ) -> impl Future<Output = Result<ShareResult, Error>> + Send {
+    ) -> impl Future<Output = Result<ShareOutcome, Error>> + Send {
         async { not_supported("share") }
     }
 }

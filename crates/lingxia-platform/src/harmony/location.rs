@@ -191,7 +191,7 @@ unsafe extern "C" fn handle_location_update(location: *mut Location_Info, user_d
 }
 
 impl Location for Platform {
-    fn is_location_enabled(&self) -> Result<bool, Error> {
+    fn location_services_enabled(&self) -> Result<bool, Error> {
         let mut enabled = false;
         let result = unsafe { OH_Location_IsLocatingEnabled(&mut enabled as *mut bool) };
         if result == LOCATION_SUCCESS {
@@ -204,10 +204,10 @@ impl Location for Platform {
         }
     }
 
-    async fn request_location(
+    async fn current_location(
         &self,
-        config: crate::traits::location::LocationRequestConfig,
-    ) -> Result<String, Error> {
+        config: crate::traits::location::LocationRequest,
+    ) -> Result<crate::traits::location::Position, Error> {
         let platform = self.clone();
         crate::rt::native_call(|callback_id| {
             let request_config = config.clone();
@@ -251,6 +251,7 @@ impl Location for Platform {
             platform.start_locating(callback_id, request_config)
         })
         .await
+        .and_then(|json| crate::traits::location::Position::from_native(&json))
     }
 }
 
@@ -258,7 +259,7 @@ impl Platform {
     fn start_locating(
         &self,
         callback_id: u64,
-        config: crate::traits::location::LocationRequestConfig,
+        config: crate::traits::location::LocationRequest,
     ) -> Result<(), Error> {
         unsafe {
             let request_config = OH_Location_CreateRequestConfig();

@@ -22,7 +22,7 @@ use crate::traits::capabilities::{
     Os, PermissionKinds, PickerCapabilities,
 };
 use crate::traits::clipboard::{
-    ClipboardContents, ClipboardReadRequest, ClipboardService, ClipboardTypes, ClipboardWrite,
+    Clipboard, ClipboardContents, ClipboardKind, ClipboardRead, ClipboardWrite,
 };
 use crate::traits::device::{Device, DeviceHardware};
 use crate::traits::file::{Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath};
@@ -31,7 +31,7 @@ use crate::traits::gesture::{
     GestureTarget, HostCapability, PullRefreshIndicator, WindowFrame,
 };
 use crate::traits::keyboard::{AppKeyboard, AppKeyboardRequest, AppKeyboardResult};
-use crate::traits::location::{Location, LocationRequestConfig};
+use crate::traits::location::{Location, LocationRequest, Position};
 use crate::traits::media_interaction::{
     MediaInteraction, MediaKind, PickMediaRequest, PreviewMediaRequest, SaveMediaRequest,
     ScanCodeRequest,
@@ -45,7 +45,7 @@ use crate::traits::network::Network;
 use crate::traits::pull_to_refresh::PullToRefresh;
 use crate::traits::screenshot::{AppScreenshot, WindowInfo};
 use crate::traits::secure_store::SecureStore;
-use crate::traits::share::{ShareRequest, ShareResult, ShareService};
+use crate::traits::share::{Share, ShareOutcome, ShareRequest};
 use crate::traits::stream_decoder::{VideoStreamDecoderHandle, VideoStreamDecoderManager};
 use crate::traits::ui::{
     Appearance, LaunchFace, LaunchHandoff, ManagedSurfaceFuture,
@@ -432,23 +432,18 @@ impl DeviceHardware for FakePlatform {
 }
 
 impl SecureStore for FakePlatform {
-    fn read(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
+    fn secure_read(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
         self.other("secure_store_read")?;
         Ok(self.state().secure.get(key).cloned())
     }
 
-    fn contains(&self, key: &str) -> Result<bool, Error> {
-        self.other("secure_store_contains")?;
-        Ok(self.state().secure.contains_key(key))
-    }
-
-    fn write(&self, key: &str, value: &[u8]) -> Result<(), Error> {
+    fn secure_write(&self, key: &str, value: &[u8]) -> Result<(), Error> {
         self.other("secure_store_write")?;
         self.state().secure.insert(key.to_string(), value.to_vec());
         Ok(())
     }
 
-    fn delete(&self, key: &str) -> Result<(), Error> {
+    fn secure_delete(&self, key: &str) -> Result<(), Error> {
         self.other("secure_store_delete")?;
         self.state().secure.remove(key);
         Ok(())
@@ -764,16 +759,16 @@ impl Files for FakePlatform {
 }
 
 impl Location for FakePlatform {
-    fn is_location_enabled(&self) -> Result<bool, Error> {
-        self.other("is_location_enabled")?;
+    fn location_services_enabled(&self) -> Result<bool, Error> {
+        self.other("location_services_enabled")?;
         Ok(true)
     }
 
-    fn request_location(
+    fn current_location(
         &self,
-        _config: LocationRequestConfig,
-    ) -> impl Future<Output = Result<String, Error>> + Send {
-        let result = self.unanswered("request_location");
+        _config: LocationRequest,
+    ) -> impl Future<Output = Result<Position, Error>> + Send {
+        let result = self.unanswered("current_location");
         async move { result }
     }
 }
@@ -858,8 +853,8 @@ impl MediaRuntime for FakePlatform {
     }
 }
 
-impl ClipboardService for FakePlatform {
-    fn clipboard_write(
+impl Clipboard for FakePlatform {
+    fn write_clipboard(
         &self,
         _item: ClipboardWrite,
     ) -> impl Future<Output = Result<(), Error>> + Send {
@@ -867,37 +862,36 @@ impl ClipboardService for FakePlatform {
         async move { result }
     }
 
-    fn clipboard_read(
+    fn read_clipboard(
         &self,
-        _request: ClipboardReadRequest,
-    ) -> impl Future<Output = Result<ClipboardContents, Error>> + Send {
+        _request: ClipboardRead,
+    ) -> impl Future<Output = Result<crate::traits::UserChoice<ClipboardContents>, Error>> + Send
+    {
         let result = self.other("clipboard_read");
-        async move { result.map(|()| ClipboardContents::default()) }
+        async move { result.map(|()| crate::traits::UserChoice::Chosen(ClipboardContents::default())) }
     }
 
-    fn clipboard_clear(&self) -> impl Future<Output = Result<(), Error>> + Send {
+    fn clear_clipboard(&self) -> impl Future<Output = Result<(), Error>> + Send {
         let result = self.other("clipboard_clear");
         async move { result }
     }
 
-    fn clipboard_types(&self) -> impl Future<Output = Result<ClipboardTypes, Error>> + Send {
+    fn clipboard_kinds(
+        &self,
+    ) -> impl Future<Output = Result<crate::traits::UserChoice<Vec<ClipboardKind>>, Error>> + Send
+    {
         let result = self.other("clipboard_types");
-        async move {
-            result.map(|()| ClipboardTypes {
-                canceled: false,
-                kinds: Vec::new(),
-            })
-        }
+        async move { result.map(|()| crate::traits::UserChoice::Chosen(Vec::new())) }
     }
 }
 
-impl ShareService for FakePlatform {
+impl Share for FakePlatform {
     fn share(
         &self,
         _request: ShareRequest,
-    ) -> impl Future<Output = Result<ShareResult, Error>> + Send {
+    ) -> impl Future<Output = Result<ShareOutcome, Error>> + Send {
         let result = self.other("share");
-        async move { result.map(|()| ShareResult { completed: None }) }
+        async move { result.map(|()| ShareOutcome::Unknown) }
     }
 }
 

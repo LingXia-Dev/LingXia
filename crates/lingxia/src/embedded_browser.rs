@@ -202,7 +202,7 @@ pub async fn download_action(id: &str, action: DownloadAction) -> crate::Result<
         if record.status != lingxia_transfer::DownloadStatus::Completed {
             return Err(crate::Error::invalid_arg("download is not complete"));
         }
-        use lingxia_platform::traits::share::{ShareRequest, ShareService};
+        use lingxia_platform::traits::share::{Share, ShareRequest};
         runtime
             .share(ShareRequest {
                 title: Some(record.file_name),

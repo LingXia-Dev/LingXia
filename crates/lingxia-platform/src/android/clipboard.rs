@@ -1,9 +1,9 @@
 use jni::objects::{JClass, JObject, JString, JValue};
 use jni::{jni_sig, jni_str};
 
+use crate::traits::UserChoice;
 use crate::traits::clipboard::{
-    ClipboardContents, ClipboardKind, ClipboardReadRequest, ClipboardService, ClipboardTypes,
-    ClipboardWrite, parse_native_reply,
+    Clipboard, ClipboardContents, ClipboardKind, ClipboardRead, ClipboardWrite, parse_native_reply,
 };
 
 use super::{Platform, with_env};
@@ -83,8 +83,8 @@ fn call_clear_or_types(clear: bool) -> Result<String, Error> {
     .map_err(|e| Error::internal(format!("Failed to call Android clipboard: {e}")))
 }
 
-impl ClipboardService for Platform {
-    async fn clipboard_write(&self, item: ClipboardWrite) -> Result<(), Error> {
+impl Clipboard for Platform {
+    async fn write_clipboard(&self, item: ClipboardWrite) -> Result<(), Error> {
         let payload = match &item {
             ClipboardWrite::Text(text) => call_write_or_read(true, "text", text)?,
             ClipboardWrite::Image { path } => call_write_or_read(true, "image", path)?,
@@ -92,21 +92,21 @@ impl ClipboardService for Platform {
         parse_native_reply(&payload)?.into_unit()
     }
 
-    async fn clipboard_read(
+    async fn read_clipboard(
         &self,
-        request: ClipboardReadRequest,
-    ) -> Result<ClipboardContents, Error> {
+        request: ClipboardRead,
+    ) -> Result<UserChoice<ClipboardContents>, Error> {
         let kind = request.kind.map(ClipboardKind::as_str).unwrap_or("");
         let dest = request.image_output_path.as_deref().unwrap_or("");
         let payload = call_write_or_read(false, kind, dest)?;
         parse_native_reply(&payload)?.into_contents()
     }
 
-    async fn clipboard_clear(&self) -> Result<(), Error> {
+    async fn clear_clipboard(&self) -> Result<(), Error> {
         parse_native_reply(&call_clear_or_types(true)?)?.into_unit()
     }
 
-    async fn clipboard_types(&self) -> Result<ClipboardTypes, Error> {
-        parse_native_reply(&call_clear_or_types(false)?)?.into_types()
+    async fn clipboard_kinds(&self) -> Result<UserChoice<Vec<ClipboardKind>>, Error> {
+        parse_native_reply(&call_clear_or_types(false)?)?.into_kinds()
     }
 }

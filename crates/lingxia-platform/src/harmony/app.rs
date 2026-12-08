@@ -803,11 +803,11 @@ impl AppRuntime for Platform {
     }
 }
 
-impl crate::traits::share::ShareService for Platform {
+impl crate::traits::share::Share for Platform {
     async fn share(
         &self,
         request: crate::traits::share::ShareRequest,
-    ) -> Result<crate::traits::share::ShareResult, Error> {
+    ) -> Result<crate::traits::share::ShareOutcome, Error> {
         #[cfg(feature = "dev")]
         if let Some(result) = crate::system_answer::try_share(&request) {
             return result;
@@ -831,9 +831,9 @@ impl crate::traits::share::ShareService for Platform {
         })
         .await?;
         if payload.trim().is_empty() {
-            return Ok(crate::traits::share::ShareResult { completed: None });
+            return Ok(crate::traits::share::ShareOutcome::Unknown);
         }
-        serde_json::from_str(&payload)
+        crate::traits::share::ShareOutcome::from_native(&payload)
             .map_err(|e| Error::internal(format!("Failed to parse share result: {e}")))
     }
 }

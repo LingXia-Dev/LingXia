@@ -18,7 +18,7 @@ use windows::Foundation::IReference;
 use windows::Win32::Foundation::E_ACCESSDENIED;
 
 use super::Platform;
-use crate::traits::location::{Location, LocationRequestConfig};
+use crate::traits::location::{Location, LocationRequest, Position};
 use lingxia_error::Error;
 
 // Business error codes shared with the other backends (see apple/location.rs).
@@ -27,7 +27,7 @@ const CODE_SERVICES_DISABLED: u32 = 4001;
 const CODE_TIMEOUT: u32 = 5002;
 
 impl Location for Platform {
-    fn is_location_enabled(&self) -> Result<bool, Error> {
+    fn location_services_enabled(&self) -> Result<bool, Error> {
         let geolocator = Geolocator::new()
             .map_err(|err| Error::internal(format!("failed to create Geolocator: {err}")))?;
         let status = geolocator
@@ -39,12 +39,12 @@ impl Location for Platform {
         Ok(status != PositionStatus::Disabled && status != PositionStatus::NotAvailable)
     }
 
-    fn request_location(
+    fn current_location(
         &self,
-        config: LocationRequestConfig,
-    ) -> impl Future<Output = Result<String, Error>> + Send {
+        config: LocationRequest,
+    ) -> impl Future<Output = Result<Position, Error>> + Send {
         async move {
-            match config.high_accuracy_expire_time {
+            let json = match config.high_accuracy_expire_time {
                 Some(timeout_ms) if timeout_ms > 0 => tokio::time::timeout(
                     Duration::from_millis(u64::from(timeout_ms)),
                     request_location_once(config),
@@ -52,12 +52,13 @@ impl Location for Platform {
                 .await
                 .map_err(|_| Error::business(CODE_TIMEOUT, "location request timed out"))?,
                 _ => request_location_once(config).await,
-            }
+            }?;
+            Position::from_native(&json)
         }
     }
 }
 
-async fn request_location_once(config: LocationRequestConfig) -> Result<String, Error> {
+async fn request_location_once(config: LocationRequest) -> Result<String, Error> {
     // For unpackaged desktop apps RequestAccessAsync cannot show a consent
     // prompt; it reflects the system-wide location privacy switch. A hard
     // Denied is authoritative, but transient failures fall through to the

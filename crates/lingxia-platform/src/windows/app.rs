@@ -13,7 +13,7 @@ use crate::traits::app_runtime::{
     AnimationType, AppRuntime, DesktopBannerOutcome, DesktopBannerShow, LocalNotificationShow,
     LxAppOpenMode, OpenUrlRequest, OpenUrlResult, ShowLxApp,
 };
-use crate::traits::share::{ShareRequest, ShareResult, ShareService};
+use crate::traits::share::{Share, ShareOutcome, ShareRequest};
 use crate::traits::stream_decoder::{VideoStreamDecoderHandle, VideoStreamDecoderManager};
 use lingxia_error::Error;
 
@@ -822,14 +822,14 @@ impl crate::traits::ui::SurfacePresenter for Platform {
         surface::destroy_managed_surface_provider(request)
     }
 }
-impl ShareService for Platform {
+impl Share for Platform {
     // Stubbed: the Windows share sheet (DataTransferManager) must be obtained
     // through IDataTransferManagerInterop with an owning HWND, and the
     // platform layer deliberately has no access to shell window handles.
     fn share(
         &self,
         request: ShareRequest,
-    ) -> impl Future<Output = Result<ShareResult, Error>> + Send {
+    ) -> impl Future<Output = Result<ShareOutcome, Error>> + Send {
         #[cfg(feature = "dev")]
         let answered = crate::system_answer::try_share(&request);
         #[cfg(not(feature = "dev"))]

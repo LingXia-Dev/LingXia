@@ -1,9 +1,8 @@
-use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
-use lingxia_platform::traits::location::{Location, LocationRequestConfig};
+use crate::i18n::{js_error, js_invalid_parameter_error};
+use lingxia_platform::traits::location::{Location, LocationRequest, Position};
 use lxapp::LxApp;
 use rong::function::Optional;
-use rong::{FromJSObject, IntoJSObject, JSContext, JSObject, JSResult, RongJSError};
-use serde_json::Value;
+use rong::{FromJSObject, IntoJSObject, JSContext, JSObject, JSResult};
 
 /// Coordinate conversion: WGS84 to GCJ02 (Mars coordinate system)
 /// Reference: https://github.com/wandergis/coordtransform
@@ -97,33 +96,18 @@ pub struct LocationInfo {
     horizontal_accuracy: Option<f64>,
 }
 
-fn parse_location_payload(data: &str) -> Result<LocationInfo, RongJSError> {
-    let parsed: Value = serde_json::from_str(data)
-        .map_err(|e| js_internal_error(format!("device.location invalid payload: {}", e)))?;
-
-    let latitude = parsed
-        .get("latitude")
-        .and_then(Value::as_f64)
-        .ok_or_else(|| js_internal_error("device.location payload missing numeric `latitude`"))?;
-    let longitude = parsed
-        .get("longitude")
-        .and_then(Value::as_f64)
-        .ok_or_else(|| js_internal_error("device.location payload missing numeric `longitude`"))?;
-    let speed = parsed.get("speed").and_then(Value::as_f64);
-    let accuracy = parsed.get("accuracy").and_then(Value::as_f64);
-    let altitude = parsed.get("altitude").and_then(Value::as_f64);
-    let vertical_accuracy = parsed.get("vertical_accuracy").and_then(Value::as_f64);
-    let horizontal_accuracy = parsed.get("horizontal_accuracy").and_then(Value::as_f64);
-
-    Ok(LocationInfo {
-        latitude,
-        longitude,
-        speed,
-        accuracy,
-        altitude,
-        vertical_accuracy,
-        horizontal_accuracy,
-    })
+impl From<Position> for LocationInfo {
+    fn from(position: Position) -> Self {
+        Self {
+            latitude: position.latitude,
+            longitude: position.longitude,
+            speed: position.speed,
+            accuracy: position.accuracy,
+            altitude: position.altitude,
+            vertical_accuracy: position.vertical_accuracy,
+            horizontal_accuracy: position.horizontal_accuracy,
+        }
+    }
 }
 
 /// The device's position, in WGS-84 unless `coordinates` says otherwise.
@@ -168,7 +152,7 @@ async fn get_location(
             "device.location accuracy must be 'balanced' or 'high': {accuracy}"
         )));
     }
-    let config = LocationRequestConfig {
+    let config = LocationRequest {
         is_high_accuracy: accuracy == "high",
         high_accuracy_expire_time: None,
         include_altitude: true,
@@ -177,13 +161,13 @@ async fn get_location(
     let request = async {
         lxapp
             .runtime
-            .request_location(config)
+            .current_location(config)
             .await
             .map_err(js_error)
     };
     match crate::task_object::abortable(&ctx, signal, request).await {
         Ok(data) => {
-            let mut location = parse_location_payload(&data)?;
+            let mut location = LocationInfo::from(data);
 
             // If GCJ02 coordinate system is requested, perform coordinate conversion
             if requested_type == "gcj02" {

@@ -2,7 +2,7 @@ use super::ffi;
 use crate::AssetFileEntry;
 use crate::traits::app_runtime::AppRuntime;
 use crate::traits::app_runtime::ShowLxApp;
-use crate::traits::share::{ShareRequest, ShareResult, ShareService};
+use crate::traits::share::{Share, ShareOutcome, ShareRequest};
 use lingxia_error::Error;
 #[cfg(target_os = "macos")]
 use std::fs;
@@ -508,8 +508,8 @@ impl AppRuntime for Platform {
     }
 }
 
-impl ShareService for Platform {
-    async fn share(&self, request: ShareRequest) -> Result<ShareResult, Error> {
+impl Share for Platform {
+    async fn share(&self, request: ShareRequest) -> Result<ShareOutcome, Error> {
         #[cfg(feature = "dev")]
         if let Some(result) = crate::system_answer::try_share(&request) {
             return result;
@@ -532,7 +532,7 @@ impl ShareService for Platform {
         })
         .await?;
 
-        serde_json::from_str(&data)
+        ShareOutcome::from_native(&data)
             .map_err(|e| Error::internal(format!("share returned invalid payload: {}", e)))
     }
 }

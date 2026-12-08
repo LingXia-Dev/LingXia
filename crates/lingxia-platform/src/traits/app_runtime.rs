@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use crate::AssetFileEntry;
 
 use super::PlatformFuture;
-use super::clipboard::ClipboardService;
+use super::clipboard::Clipboard;
 use super::device::{Device, DeviceHardware};
 use super::file::Files;
 use super::location::Location;
@@ -12,7 +12,7 @@ use super::media_interaction::MediaInteraction;
 use super::media_runtime::MediaRuntime;
 use super::network::Network;
 use super::secure_store::SecureStore;
-use super::share::ShareService;
+use super::share::Share;
 use super::ui::{Appearance, LaunchFace, SurfacePresenter, UIUpdate};
 use super::update::UpdateService;
 use super::wifi::Wifi;
@@ -388,11 +388,11 @@ pub trait AppRuntime:
     + MediaRuntime
     + Network
     + SurfacePresenter
-    + ClipboardService
+    + Clipboard
     + Device
     + DeviceHardware
     + SecureStore
-    + ShareService
+    + Share
     + Files
     + Location
     + UIUpdate

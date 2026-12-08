@@ -22,7 +22,7 @@ fn get_system_setting(ctx: JSContext) -> JSResult<SystemSettingInfo> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let location_enabled = lxapp
         .runtime
-        .is_location_enabled()
+        .location_services_enabled()
         .map_err(|e| host_error(&e))?;
     let wifi_enabled = lxapp
         .runtime

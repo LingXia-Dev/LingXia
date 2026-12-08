@@ -222,10 +222,10 @@ pub fn try_open_file(
     Some(Ok(()))
 }
 
-/// Platform-edge hook for `share` (`ShareService::share`).
+/// Platform-edge hook for `share` (`Share::share`).
 pub fn try_share(
     request: &crate::traits::share::ShareRequest,
-) -> Option<Result<crate::traits::share::ShareResult, lingxia_error::Error>> {
+) -> Option<Result<crate::traits::share::ShareOutcome, lingxia_error::Error>> {
     let answer = take("share")?;
     record(
         "share",
@@ -242,9 +242,9 @@ pub fn try_share(
             "share permission denied",
         )));
     }
-    Some(Ok(crate::traits::share::ShareResult {
-        completed: Some(!answer.cancel),
-    }))
+    Some(Ok(crate::traits::share::ShareOutcome::from_completed(
+        Some(!answer.cancel),
+    )))
 }
 
 /// Platform-edge hook for `pick.media` and `pick.capture` (`MediaService::pick_media`).

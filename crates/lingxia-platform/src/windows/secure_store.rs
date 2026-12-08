@@ -36,11 +36,7 @@ impl Platform {
 }
 
 impl SecureStore for Platform {
-    fn contains(&self, key: &str) -> Result<bool, Error> {
-        Ok(self.read(key)?.is_some())
-    }
-
-    fn read(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
+    fn secure_read(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
         let target = self.credential_target(key)?;
         let mut credential: *mut CREDENTIALW = std::ptr::null_mut();
         let result = unsafe { CredReadW(&target, CRED_TYPE_GENERIC, None, &mut credential) };
@@ -68,7 +64,7 @@ impl SecureStore for Platform {
         }
     }
 
-    fn write(&self, key: &str, value: &[u8]) -> Result<(), Error> {
+    fn secure_write(&self, key: &str, value: &[u8]) -> Result<(), Error> {
         if value.len() > CRED_MAX_CREDENTIAL_BLOB_SIZE as usize {
             return Err(Error::invalid_arg(format!(
                 "secure store value exceeds the Credential Manager blob limit \
@@ -93,7 +89,7 @@ impl SecureStore for Platform {
             .map_err(|err| Error::internal(format!("CredWriteW failed for key {key}: {err}")))
     }
 
-    fn delete(&self, key: &str) -> Result<(), Error> {
+    fn secure_delete(&self, key: &str) -> Result<(), Error> {
         let target = self.credential_target(key)?;
         match unsafe { CredDeleteW(&target, CRED_TYPE_GENERIC, None) } {
             Ok(()) => Ok(()),

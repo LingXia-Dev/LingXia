@@ -2,8 +2,9 @@ use crate::dismissal::{canceled, completed};
 use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
 use crate::share::is_platform_file_reference;
 use lingxia_error::Error;
+use lingxia_platform::traits::UserChoice;
 use lingxia_platform::traits::clipboard::{
-    ClipboardContents, ClipboardKind, ClipboardReadRequest, ClipboardService, ClipboardWrite,
+    Clipboard, ClipboardContents, ClipboardKind, ClipboardRead, ClipboardWrite,
 };
 use lxapp::LxApp;
 use rong::function::Optional;
@@ -50,10 +51,9 @@ async fn write_text(ctx: JSContext, text: String) -> JSResult<()> {
 ///
 /// @throws {E_PERMISSION_DENIED} macOS set to never allow, or HarmonyOS without `ohos.permission.READ_PASTEBOARD`.
 async fn read_text(ctx: JSContext) -> JSResult<JSObject> {
-    let contents = read_contents(&ctx, Some(ClipboardKind::Text)).await?;
-    if contents.canceled {
+    let UserChoice::Chosen(contents) = read_contents(&ctx, Some(ClipboardKind::Text)).await? else {
         return canceled(&ctx);
-    }
+    };
     let result = completed(&ctx)?;
     if let Some(text) = contents.text {
         result.set("text", text)?;
@@ -93,7 +93,7 @@ async fn clear(ctx: JSContext) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     lxapp
         .runtime
-        .clipboard_clear()
+        .clear_clipboard()
         .await
         .map_err(map_platform_error)
 }
@@ -111,18 +111,18 @@ async fn types(ctx: JSContext) -> JSResult<rong::JSArray> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let peeked = lxapp
         .runtime
-        .clipboard_types()
+        .clipboard_kinds()
         .await
         .map_err(map_platform_error)?;
     // Every host peeks without a prompt; one that claims a dismissal here has
     // failed, and must not read as an empty clipboard.
-    if peeked.canceled {
+    let UserChoice::Chosen(kinds) = peeked else {
         return Err(js_error(Error::internal(
             "clipboard host reported dismissal for a type peek",
         )));
-    }
+    };
     let list = rong::JSArray::new(&ctx)?;
-    for kind in peeked.kinds {
+    for kind in kinds {
         list.push(kind.as_str())?;
     }
     Ok(list)
@@ -132,7 +132,7 @@ async fn write_item(ctx: &JSContext, item: ClipboardWrite) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(ctx)?;
     lxapp
         .runtime
-        .clipboard_write(item)
+        .write_clipboard(item)
         .await
         .map_err(map_platform_error)
 }
@@ -140,7 +140,7 @@ async fn write_item(ctx: &JSContext, item: ClipboardWrite) -> JSResult<()> {
 async fn read_contents(
     ctx: &JSContext,
     kind: Option<ClipboardKind>,
-) -> JSResult<ClipboardContents> {
+) -> JSResult<UserChoice<ClipboardContents>> {
     let lxapp = LxApp::from_ctx(ctx)?;
     let image_output_path = if kind != Some(ClipboardKind::Text) {
         Some(allocate_image_output(&lxapp.temp_dir)?)
@@ -149,7 +149,7 @@ async fn read_contents(
     };
     match lxapp
         .runtime
-        .clipboard_read(ClipboardReadRequest {
+        .read_clipboard(ClipboardRead {
             kind,
             image_output_path,
         })
@@ -157,16 +157,19 @@ async fn read_contents(
     {
         Ok(contents) => Ok(contents),
         Err(error) if lingxia_platform::error::is_user_dismissed(&error) => {
-            Ok(ClipboardContents::canceled())
+            Ok(UserChoice::Dismissed)
         }
         Err(error) => Err(map_platform_error(error)),
     }
 }
 
-fn contents_to_read_result(ctx: &JSContext, contents: ClipboardContents) -> JSResult<JSObject> {
-    if contents.canceled {
+fn contents_to_read_result(
+    ctx: &JSContext,
+    contents: UserChoice<ClipboardContents>,
+) -> JSResult<JSObject> {
+    let UserChoice::Chosen(contents) = contents else {
         return canceled(ctx);
-    }
+    };
     let result = completed(ctx)?;
     let items = rong::JSArray::new(ctx)?;
     if let Some(text) = contents.text {

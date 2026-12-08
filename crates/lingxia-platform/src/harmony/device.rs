@@ -352,11 +352,7 @@ impl Device for Platform {
 }
 
 impl SecureStore for Platform {
-    fn contains(&self, key: &str) -> Result<bool, Error> {
-        Ok(self.read(key)?.is_some())
-    }
-
-    fn read(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
+    fn secure_read(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
         let alias_attr = asset_attr_bytes(ASSET_TAG_ALIAS, key.as_bytes());
         let return_type_attr = asset_attr_u32(ASSET_TAG_RETURN_TYPE, ASSET_RETURN_ALL);
         let query = [alias_attr, return_type_attr];
@@ -402,7 +398,7 @@ impl SecureStore for Platform {
         Ok(Some(data.to_vec()))
     }
 
-    fn write(&self, key: &str, value: &[u8]) -> Result<(), Error> {
+    fn secure_write(&self, key: &str, value: &[u8]) -> Result<(), Error> {
         let query = [asset_attr_bytes(ASSET_TAG_ALIAS, key.as_bytes())];
         let mut used_non_persistent_mode = false;
         let success_with_warning = |used_non_persistent_mode: bool| {
@@ -481,7 +477,7 @@ impl SecureStore for Platform {
         )))
     }
 
-    fn delete(&self, key: &str) -> Result<(), Error> {
+    fn secure_delete(&self, key: &str) -> Result<(), Error> {
         let query = [asset_attr_bytes(ASSET_TAG_ALIAS, key.as_bytes())];
         let code = unsafe { OH_Asset_Remove(query.as_ptr(), query.len() as u32) };
         if code == ASSET_SUCCESS || code == ASSET_NOT_FOUND {

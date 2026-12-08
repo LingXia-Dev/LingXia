@@ -38,7 +38,7 @@ pub mod prelude {
     pub use super::app_runtime::AppRuntime;
     pub use super::audio::AudioBackend;
     pub use super::capabilities::HostCapabilities;
-    pub use super::clipboard::ClipboardService;
+    pub use super::clipboard::Clipboard;
     pub use super::device::{Device, DeviceHardware};
     pub use super::file::Files;
     pub use super::gesture::AppGesture;
@@ -54,7 +54,7 @@ pub mod prelude {
     pub use super::pull_to_refresh::PullToRefresh;
     pub use super::screenshot::AppScreenshot;
     pub use super::secure_store::SecureStore;
-    pub use super::share::ShareService;
+    pub use super::share::Share;
     pub use super::ui::{Appearance, LaunchFace, SurfacePresenter, UIUpdate};
     pub use super::update::UpdateService;
     pub use super::video_player::{VideoPlayerHandle, VideoPlayerManager};
