@@ -45,6 +45,28 @@ fn a_swapped_module_keeps_local_state_and_a_broken_one_rolls_back() {
 }
 
 #[test]
+fn a_ref_holding_a_map_swaps_in_place_and_starts_again() {
+    // A Map cache read during render: through JSON it arrived as `{}` and the render threw.
+    let module = |label: &str| {
+        module(label).replace(
+            "const n=useLocal(0);",
+            "const n=useLocal(0);const seen=useRef(new Map());seen.current.set('k',(seen.current.get('k')??0)+1);",
+        )
+    };
+    let mut page = ViewSession::new(&module("Count")).unwrap();
+    let first = page.layout(200, 200, 1.0).unwrap();
+    let handle = (first.nodes.iter())
+        .find(|n| n.test_id == "b")
+        .unwrap()
+        .on_click
+        .unwrap();
+    assert!(page.click(page.generation(), handle).unwrap());
+    assert_eq!(text(&mut page), "Count 1");
+    page.swap_module(&module("Total")).unwrap();
+    assert_eq!(text(&mut page), "Total 1", "swapped in place, locals kept");
+}
+
+#[test]
 fn a_swapped_module_drives_the_pages_own_players() {
     let mut page = ViewSession::new(&module("Count")).unwrap();
     page.swap_module(&module("Total")).unwrap();

@@ -12380,13 +12380,30 @@
         locals.push([key, page.updates.has(cell) ? page.updates.get(cell) : cell.value]);
         continue;
       }
-      try {
-        const text = JSON.stringify(cell.ref.current);
-        if (text !== void 0) locals.push([key, JSON.parse(text)]);
-      } catch {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      }
+      const held3 = notData(cell.ref.current, "current", /* @__PURE__ */ new Set());
+      if (held3 === null) locals.push([key, cell.ref.current]);
+      else console.warn(`VIEW_SWAP: useRef in ${JSON.parse(key)[0] || "the page"} holds ${held3}; it starts again from its initial value`);
     }
     return JSON.stringify(locals);
+  }
+  function notData(value, path, seen) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (value === null || typeof value === "string" || typeof value === "boolean") return null;
+    if (typeof value === "number") return Number.isFinite(value) ? null : `${value} at ${path}`;
+    if (typeof value !== "object") return `${typeof value === "function" ? "a function" : typeof value} at ${path}`;
+    if (seen.has(value)) return `a cycle at ${path}`;
+    const proto = Object.getPrototypeOf(value), array = Array.isArray(value);
+    if (array ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) return `a ${proto?.constructor?.name || "non-plain object"} at ${path}`;
+    if (Object.getOwnPropertySymbols(value).length) return `a symbol key at ${path}`;
+    seen.add(value);
+    const keys2 = array ? Array.from(value.keys()) : Object.keys(value);
+    for (const key of keys2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      const inner = array ? `${path}[${key}]` : `${path}.${key}`;
+      if (!array && Object.getOwnPropertyDescriptor(value, key).get) return `a getter at ${inner}`;
+      const found = notData(value[key], inner, seen);
+      if (found !== null) return found;
+    }
+    seen.delete(value);
+    return null;
   }
   function importState(text) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     for (const [key, value] of JSON.parse(text)) {if(__lx_load(__lx_abort,0))throw __lx_abort;page.locals.set(key, { value: immutable(value, 0, true), imported: true });}

@@ -32,20 +32,38 @@ test('useRef keeps one box per component instance across renders, and setting it
   assert.throws(() => useRef(0), /VIEW_SCOPE: useRef outside render/);
 });
 
-test('a ref holding data carries over a hot swap; one holding anything else starts again', () => {
+test('a ref holding data carries over a hot swap; one holding anything else starts again and says why', () => {
   reset();
   enableHotSwap();
-  let data, fn;
-  const view = () => { data = useRef({ count: 0 }); fn = useRef(null); return h('page', {}); };
+  class Cache { constructor() { this.hits = 0; } }
+  const refs = {};
+  const view = () => {
+    refs.data = useRef({ count: 0 }); refs.fn = useRef(null); refs.map = useRef(new Map());
+    refs.instance = useRef(new Cache()); refs.nested = useRef({ list: [1] });
+    return h('page', {});
+  };
   render(view);
-  data.current = { count: 3 };
-  fn.current = () => 1;
-  const state = globalThis.__lingxiaExportState();
+  refs.data.current = { count: 3, tags: ['a'], none: null };
+  refs.fn.current = () => 1;
+  refs.map.current.set('a', 1);
+  refs.instance.current.hits = 5;
+  refs.nested.current = { list: [1, undefined] };
+  const warned = [], warn = console.warn;
+  console.warn = message => warned.push(message);
+  let state;
+  try { state = globalThis.__lingxiaExportState(); } finally { console.warn = warn; }
   reset();
   globalThis.__lingxiaImportState(state);
   render(view);
-  assert.deepEqual(data.current, { count: 3 });
-  data.current.count++;
-  assert.equal(data.current.count, 4, 'the carried value is the ref\'s own, not frozen');
-  assert.equal(fn.current, null);
+  assert.deepEqual(refs.data.current, { count: 3, tags: ['a'], none: null });
+  refs.data.current.count++;
+  assert.equal(refs.data.current.count, 4, 'the carried value is the ref\'s own, not frozen');
+  // Through JSON a Map would arrive as {} and a class instance as a plain object.
+  assert.equal(refs.fn.current, null);
+  assert.ok(refs.map.current instanceof Map && refs.map.current.size === 0);
+  assert.ok(refs.instance.current instanceof Cache && refs.instance.current.hits === 0);
+  assert.deepEqual(refs.nested.current, { list: [1] });
+  assert.equal(warned.length, 4, warned.join('\n'));
+  for (const [i, what] of ['a function at current', 'a Map at current', 'a Cache at current', 'undefined at current.list[1]'].entries())
+    assert.match(warned[i], new RegExp(`^VIEW_SWAP: useRef in .+ holds ${what.replace(/[[\]]/g, '\\$&')}; it starts again from its initial value$`));
 });
