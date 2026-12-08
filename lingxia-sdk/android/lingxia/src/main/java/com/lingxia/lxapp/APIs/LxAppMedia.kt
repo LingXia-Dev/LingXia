@@ -30,6 +30,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.DefaultVideoFrameProcessor
 import androidx.media3.effect.Presentation
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.transformer.Composition
@@ -42,6 +43,7 @@ import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import androidx.media3.transformer.VideoEncoderSettings
 import com.lingxia.lxapp.APIs.media.ImageOps
+import com.lingxia.lxapp.APIs.media.SharedDisplayGlObjects
 import com.lingxia.lxapp.APIs.media.MediaPickerFragment
 import com.lingxia.lxapp.APIs.media.MediaPreviewFragment
 import com.lingxia.lxapp.APIs.media.PreviewMediaPayload
@@ -80,6 +82,11 @@ internal object LxAppMedia {
         val videoCodec: String?,
         val hasAudio: Boolean,
         val audioCodec: String?,
+        val width: Int = 0,
+        val height: Int = 0,
+        val durationMs: Long = 0L,
+        val rotation: Int? = null,
+        val fps: Double? = null,
     )
 
     @JvmStatic
@@ -291,39 +298,33 @@ internal object LxAppMedia {
 
         val retriever = MediaMetadataRetriever()
         return try {
-            try {
+            // Some vendor retrievers (HiSilicon TVs) cannot open any file; the in-process extractor still reads the tracks.
+            val read = try {
                 retriever.setDataSource(sourceFile.absolutePath)
+                true
             } catch (e: RuntimeException) {
-                return invalidData("Not a video: ${e.message ?: "unreadable"}").toString()
+                LxLog.w(TAG, "Metadata retriever refused ${sourceFile.absolutePath}: ${e.message}")
+                false
             }
-
-            val width = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
-                ?.toIntOrNull() ?: 0
-            val height =
-                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
-                    ?.toIntOrNull() ?: 0
-            val durationMs =
-                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
-                    ?.toLongOrNull() ?: 0L
-            val rotation =
-                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
-                    ?.toIntOrNull()
-            val bitrate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)
-                ?.toLongOrNull()
-            val fps = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)
-                    ?.toDoubleOrNull()
-            } else {
-                null
-            }
-            val mimeType = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_MIMETYPE)
-                ?: inferVideoMimeType(sourceFile)
+            fun meta(key: Int): String? = if (read) retriever.extractMetadata(key) else null
             val tracks = readVideoTrackMetadata(sourceFile)
+
+            val width = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)?.toIntOrNull() ?: tracks.width
+            val height = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: tracks.height
             if (width == 0 && height == 0) {
                 return invalidData("Not a video: no video track").toString()
             }
-            val retrieverHasAudio = retriever
-                .extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)
+            val durationMs = meta(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: tracks.durationMs
+            val rotation = meta(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)?.toIntOrNull() ?: tracks.rotation
+            val bitrate = meta(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toLongOrNull()
+            val captured = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                meta(MediaMetadataRetriever.METADATA_KEY_CAPTURE_FRAMERATE)?.toDoubleOrNull()
+            } else {
+                null
+            }
+            val fps = captured ?: tracks.fps
+            val mimeType = meta(MediaMetadataRetriever.METADATA_KEY_MIMETYPE) ?: inferVideoMimeType(sourceFile)
+            val retrieverHasAudio = meta(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)
                 .equals("yes", ignoreCase = true)
 
             JSONObject().apply {
@@ -364,20 +365,33 @@ internal object LxAppMedia {
         val extractor = MediaExtractor()
         return try {
             extractor.setDataSource(sourceFile.absolutePath)
-            var videoCodec: String? = null
+            var video: MediaFormat? = null
             var audioCodec: String? = null
             var hasAudio = false
             for (index in 0 until extractor.trackCount) {
-                val mime = extractor.getTrackFormat(index).getString(MediaFormat.KEY_MIME)
+                val format = extractor.getTrackFormat(index)
+                val mime = format.getString(MediaFormat.KEY_MIME)
                 when {
-                    mime?.startsWith("video/") == true && videoCodec == null -> videoCodec = mime
+                    mime?.startsWith("video/") == true && video == null -> video = format
                     mime?.startsWith("audio/") == true -> {
                         hasAudio = true
                         if (audioCodec == null) audioCodec = mime
                     }
                 }
             }
-            VideoTrackMetadata(videoCodec, hasAudio, audioCodec)
+            fun int(key: String): Int? = video?.takeIf { it.containsKey(key) }?.getInteger(key)
+            VideoTrackMetadata(
+                videoCodec = video?.getString(MediaFormat.KEY_MIME),
+                hasAudio = hasAudio,
+                audioCodec = audioCodec,
+                width = int(MediaFormat.KEY_WIDTH) ?: 0,
+                height = int(MediaFormat.KEY_HEIGHT) ?: 0,
+                durationMs = video?.takeIf { it.containsKey(MediaFormat.KEY_DURATION) }
+                    ?.getLong(MediaFormat.KEY_DURATION)?.div(1000) ?: 0L,
+                // KEY_ROTATION's value, readable before API 23 by its string.
+                rotation = int("rotation-degrees"),
+                fps = int(MediaFormat.KEY_FRAME_RATE)?.toDouble(),
+            )
         } catch (e: Exception) {
             LxLog.w(
                 TAG,
@@ -917,6 +931,11 @@ internal object LxAppMedia {
                 val transformerBuilder = Transformer.Builder(context)
                     .setVideoMimeType(MimeTypes.VIDEO_H264)
                     .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                    .setVideoFrameProcessorFactory(
+                        DefaultVideoFrameProcessor.Factory.Builder()
+                            .setGlObjectsProvider(SharedDisplayGlObjects())
+                            .build()
+                    )
                 if (targetBitrate != null) {
                     val videoEncoderSettings = VideoEncoderSettings.Builder()
                         .setBitrate(targetBitrate)
@@ -945,6 +964,7 @@ internal object LxAppMedia {
                             exportException: ExportException
                         ) {
                             outputFile.delete()
+                            LxLog.w(TAG, "compressVideo export failed: ${exportException.errorCodeName}", exportException)
                             if (activeCompressJobs.remove(callbackId) == null) {
                                 return
                             }
