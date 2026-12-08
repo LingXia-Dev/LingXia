@@ -12,6 +12,8 @@ import type { View } from './$types';
 type Pane = Pick<View, 'data' | 'actions'>;
 type Failure = { readonly code: string } | null;
 const shown = (value: unknown) => (value === undefined || value === null || value === '' ? '--' : String(value));
+const navTitle = (title: View['data']['navTitle']) =>
+  title === null ? t('title.ui') : typeof title === 'string' ? title : t(title.message);
 
 export function render({ data, actions }: View) {
   const type = data.currentType;
@@ -25,7 +27,7 @@ export function render({ data, actions }: View) {
 /** The demo page frame, carrying the instance tag the lifecycle specs read. */
 function UiPage({ data, error, children }: { data: View['data']; error?: Failure; children: Child }) {
   return (
-    <page title={data.navTitle ?? t('title.ui')} data-testid="ui-page" data-instance-tag={String(data.instanceTag)} className="bg-canvas text-text">
+    <page title={navTitle(data.navTitle)} data-testid="ui-page" data-instance-tag={String(data.instanceTag)} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
           <Banner error={error} data-testid="ui-chrome-error" />
@@ -290,7 +292,7 @@ function Navigation({ data, actions }: Pane) {
   const push = useAction(actions.demoNavigateTo);
   const events = data.events;
   return (
-    <page data-testid="ui-page" title={data.navTitle ?? t('title.ui')} data-instance-tag={String(data.instanceTag)} className="bg-canvas text-text">
+    <page data-testid="ui-page" title={navTitle(data.navTitle)} data-instance-tag={String(data.instanceTag)} className="bg-canvas text-text">
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
           <Banner error={push.error} fallback={t('ui.stackFull')} data-testid="ui-chrome-error" />

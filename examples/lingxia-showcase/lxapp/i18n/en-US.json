@@ -5479,6 +5479,34 @@
     "defaultMessage": "module scope",
     "description": "Text on the ui page."
   },
+  "ui.navTitle.navigation": {
+    "defaultMessage": "Navigation Demo",
+    "description": "Navigation bar title of the ui page's navigation demo."
+  },
+  "ui.navTitle.toast": {
+    "defaultMessage": "Toast Demo",
+    "description": "Navigation bar title of the ui page's toast demo."
+  },
+  "ui.navTitle.actionsheet": {
+    "defaultMessage": "Action Sheet Demo",
+    "description": "Navigation bar title of the ui page's actionsheet demo."
+  },
+  "ui.navTitle.modal": {
+    "defaultMessage": "Modal Demo",
+    "description": "Navigation bar title of the ui page's modal demo."
+  },
+  "ui.navTitle.navbar": {
+    "defaultMessage": "Navigation Bar Demo",
+    "description": "Navigation bar title of the ui page's navbar demo."
+  },
+  "ui.navTitle.tabbar": {
+    "defaultMessage": "Tab Bar Demo",
+    "description": "Navigation bar title of the ui page's tabbar demo."
+  },
+  "ui.navTitle.appearance": {
+    "defaultMessage": "Appearance Demo",
+    "description": "Navigation bar title of the ui page's appearance demo."
+  },
   "ui.navigationbarApis": {
     "defaultMessage": "NavigationBar APIs",
     "description": "Text on the ui page."

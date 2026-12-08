@@ -4109,6 +4109,27 @@
   "ui.moduleScope": {
     "defaultMessage": "模块作用域"
   },
+  "ui.navTitle.navigation": {
+    "defaultMessage": "导航演示"
+  },
+  "ui.navTitle.toast": {
+    "defaultMessage": "轻提示演示"
+  },
+  "ui.navTitle.actionsheet": {
+    "defaultMessage": "操作菜单演示"
+  },
+  "ui.navTitle.modal": {
+    "defaultMessage": "对话框演示"
+  },
+  "ui.navTitle.navbar": {
+    "defaultMessage": "导航栏演示"
+  },
+  "ui.navTitle.tabbar": {
+    "defaultMessage": "标签栏演示"
+  },
+  "ui.navTitle.appearance": {
+    "defaultMessage": "外观演示"
+  },
   "ui.navigationbarApis": {
     "defaultMessage": "导航栏 API"
   },

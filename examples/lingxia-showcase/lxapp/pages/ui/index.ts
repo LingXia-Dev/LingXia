@@ -42,15 +42,17 @@ const DEMO_PAGE_SURFACE_KEY = 'surface-demo-page';
 const ASIDE_URLS = ['https://www.deepseek.com/', 'https://cn.bing.com/', 'https://opensource.adobe.com/'];
 const TOAST_STYLES = { default: 'ui.toast.default', success: 'ui.toast.success', danger: 'ui.toast.danger', loading: 'ui.toast.loading' } as const satisfies Record<ToastStyle, string>;
 const TOAST_POSITIONS = { top: 'ui.toast.top', center: 'ui.toast.center', bottom: 'ui.toast.bottom' } as const satisfies Record<ToastPosition, string>;
-const NAV_TITLES: Record<Demo, string> = {
-  navigation: 'Navigation Demo',
-  toast: 'Toast Demo',
-  actionsheet: 'Action Sheet Demo',
-  modal: 'Modal Demo',
-  navbar: 'Navigation Bar Demo',
-  tabbar: 'Tab Bar Demo',
-  appearance: 'Appearance Demo',
-};
+const NAV_TITLES = {
+  navigation: 'ui.navTitle.navigation',
+  toast: 'ui.navTitle.toast',
+  actionsheet: 'ui.navTitle.actionsheet',
+  modal: 'ui.navTitle.modal',
+  navbar: 'ui.navTitle.navbar',
+  tabbar: 'ui.navTitle.tabbar',
+  appearance: 'ui.navTitle.appearance',
+} as const satisfies Record<Demo, string>;
+/** A title typed into the navbar demo, or a demo's title as a key the View words. */
+type NavTitle = string | { message: (typeof NAV_TITLES)[Demo] };
 type ToastWord = (typeof TOAST_STYLES)[ToastStyle] | (typeof TOAST_POSITIONS)[ToastPosition];
 const LAST_INSTANCE_TAG_KEY = 'lifecycle:lastInstanceTag';
 const MAX_EVENTS = 8;
@@ -61,7 +63,7 @@ let moduleCounter = 0;
 export default definePage({
   data: {
     currentType: 'navigation' as Demo,
-    navTitle: null as string | null,
+    navTitle: null as NavTitle | null,
     instanceTag: '',
     previousInstanceTag: '',
     logicCounter: 0,
@@ -151,7 +153,7 @@ export default definePage({
         const demo = typeof type === 'string' && DEMOS.includes(type) ? (type as Demo) : 'navigation';
         // A fresh tag per entry shows that leaving ends the instance; storage keeps the previous one.
         const tag = Math.random().toString(16).slice(2, 6).toUpperCase();
-        page.set({ currentType: demo, navTitle: NAV_TITLES[demo], instanceTag: tag, moduleCounter });
+        page.set({ currentType: demo, navTitle: { message: NAV_TITLES[demo] }, instanceTag: tag, moduleCounter });
         syncAppearance();
         record('onLoad');
         const previous = await lx.storage.get(LAST_INSTANCE_TAG_KEY);
