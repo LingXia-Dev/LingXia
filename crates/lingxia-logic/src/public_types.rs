@@ -1206,10 +1206,10 @@ rong::js_api! {
         type HostEnv = r###"'dev' | 'prod'"###;
 
         /// A step of applying a host app update: downloading or installing.
-        type HostAppUpdateApplyStage = r###"'download' | 'install'"###;
+        type ControlUpdateApplyStage = r###"'download' | 'install'"###;
 
         /// A newer published host app version.
-        type HostAppUpdateInfo = r###"{
+        type ControlUpdateInfo = r###"{
     /** The newer version. */
     version: string;
     /** Package size in bytes, when the feed names it. */
@@ -1228,7 +1228,7 @@ rong::js_api! {
      *
      * `apply()` is single-use for this update object. It also claims custom
      * host updates for the rest of this process, same as
-     * {@link HostUpdateApi.claim}.
+     * {@link ControlUpdateApi.claim}.
      *
      * Await `task.result` when progress is not needed, or iterate the task
      * to render it.
@@ -1237,18 +1237,18 @@ rong::js_api! {
      * platform store listing (no package is downloaded) and resolves
      * `storeOpened`; whether the user then updates is not reported.
      */
-    apply(): HostAppUpdateTask;
+    apply(): ControlUpdateTask;
 }"###;
 
         /// What applying a host app update did.
-        type HostAppUpdateResult = r###"{
+        type ControlUpdateResult = r###"{
     /** `storeOpened` via `store`: the listing opened, nothing was installed. */
     state: 'installRequested' | 'storeOpened';
 }"###;
 
         /// Handle returned by `apply()`. Its progress is the package download;
         /// `total` is present when the update named its size.
-        type HostAppUpdateTask = r###"Task<HostAppUpdateResult>"###;
+        type ControlUpdateTask = r###"Task<ControlUpdateResult>"###;
 
         /// A hardware key press or release.
         type KeyEvent = r###"{
@@ -2566,7 +2566,7 @@ true
         /// The tray item's dropdown menu.
         type TrayMenuApi = "globalThis.TrayMenuApi";
         /// Check for a newer host app and take over the update flow.
-        type HostUpdateApi = "globalThis.HostUpdateApi";
+        type ControlUpdateApi = "globalThis.ControlUpdateApi";
         type UiApi = "globalThis.UiApi";
 
         /// Runtime actions in the desktop sidebar's header or footer. The shell

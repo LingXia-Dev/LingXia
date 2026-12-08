@@ -514,7 +514,7 @@ declare global {
      * Newer product versions: `check()` finds one, `claim()` takes over the
      * built-in auto-flow.
      */
-    readonly update: HostUpdateApi;
+    readonly update: ControlUpdateApi;
 
     /** The service environment the product talks to, now and after its next launch. */
     readonly serviceEnv: ServiceEnvApi;

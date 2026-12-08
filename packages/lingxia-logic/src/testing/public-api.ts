@@ -51,8 +51,8 @@ import type {
   ClipboardApi,
   FileSystemApi,
   HostApi,
-  HostAppUpdateInfo,
-  HostAppUpdateTask,
+  ControlUpdateInfo,
+  ControlUpdateTask,
   LxFile,
   UiApi,
   NavApi,
@@ -74,7 +74,7 @@ import type {
   TabBarApi,
   TrayApi,
   TrayMenuApi,
-  HostUpdateApi,
+  ControlUpdateApi,
   LxAppUpdateApi,
   MoreActionsApi,
   LxAppApi,
@@ -143,7 +143,7 @@ const LIVE_API = ['get', 'watch'] as const;
 // The lxapp follows what it renders in; only the Control app's `lx.control.preferences` sets it.
 const APP_FOLLOW_API = LIVE_API;
 const PREFERENCE_API = ['get', 'set', 'watch'] as const;
-const HOST_UPDATE_API = ['check', 'claim'] as const;
+const CONTROL_UPDATE_API = ['check', 'claim'] as const;
 const TAB_BAR_API = ['update'] as const;
 const UI_API = ['actionSheet', 'alert', 'confirm', 'toast'] as const;
 const PICK_API = ['capture', 'code', 'directory', 'file', 'files', 'media'] as const;
@@ -463,7 +463,7 @@ export const LX_RUNTIME_SURFACES = [
     name: 'lx.control.update',
     layer: 'logic',
     expression: 'lx.control.update',
-    members: HOST_UPDATE_API,
+    members: CONTROL_UPDATE_API,
   },
   {
     name: 'lx.control.autostart',
@@ -770,8 +770,8 @@ export const LX_RUNTIME_SHAPE_NAMES = LX_RUNTIME_CAPABILITY_NAMES.map((name) => 
 const DOWNLOAD_TASK_API = ["result", "pause", "resume", "cancel"] as const;
 const UPLOAD_TASK_API = ["result", "cancel"] as const;
 const COMPRESS_VIDEO_TASK_API = ["result", "cancel"] as const;
-const HOST_UPDATE_INFO_API = ['apply', 'releaseNotes', 'size', 'version', 'via'] as const;
-const HOST_UPDATE_TASK_API = ["result"] as const;
+const CONTROL_UPDATE_INFO_API = ['apply', 'releaseNotes', 'size', 'version', 'via'] as const;
+const CONTROL_UPDATE_TASK_API = ["result"] as const;
 const PREVIEW_MEDIA_API = ['current', 'opened', 'result'] as const;
 const PAGE_SURFACE_API = [
   'alive',
@@ -864,20 +864,20 @@ export const LX_RETURNED_OBJECT_SURFACES = [
     factory: 'lx.media.compressVideo',
   },
   {
-    name: 'HostAppUpdateInfo',
-    members: HOST_UPDATE_INFO_API,
+    name: 'ControlUpdateInfo',
+    members: CONTROL_UPDATE_INFO_API,
     properties: ['via', 'releaseNotes', 'size', 'version'],
     optionalProperties: ['releaseNotes', 'size'],
     fixture: 'external-service',
     factory: 'lx.control.update.check()',
   },
   {
-    name: 'HostAppUpdateTask',
-    members: HOST_UPDATE_TASK_API,
+    name: 'ControlUpdateTask',
+    members: CONTROL_UPDATE_TASK_API,
     properties: ['result'],
     optionalProperties: [],
     fixture: 'external-service',
-    factory: 'HostAppUpdateInfo.apply',
+    factory: 'ControlUpdateInfo.apply',
   },
   {
     name: 'PreviewMediaHandle',
@@ -984,7 +984,7 @@ export type LxApiManifestGate = [
   AssertTrue<Exact<DeviceApi['hourCycle'], typeof LIVE_API>>,
   AssertTrue<Exact<TrayApi, typeof TRAY_API>>,
   AssertTrue<Exact<TrayMenuApi, typeof TRAY_MENU_API>>,
-  AssertTrue<Exact<HostUpdateApi, typeof HOST_UPDATE_API>>,
+  AssertTrue<Exact<ControlUpdateApi, typeof CONTROL_UPDATE_API>>,
   AssertTrue<Exact<LxAppUpdateApi, typeof APP_UPDATE_API>>,
   AssertTrue<Exact<MoreActionsApi, typeof MORE_ACTIONS_API>>,
   AssertTrue<Exact<NetworkApi['status'], typeof LIVE_API>>,
@@ -1032,8 +1032,8 @@ export type LxApiManifestGate = [
   AssertTrue<Exact<DownloadTask, typeof DOWNLOAD_TASK_API>>,
   AssertTrue<Exact<UploadTask, typeof UPLOAD_TASK_API>>,
   AssertTrue<Exact<CompressVideoTask, typeof COMPRESS_VIDEO_TASK_API>>,
-  AssertTrue<Exact<HostAppUpdateInfo, typeof HOST_UPDATE_INFO_API>>,
-  AssertTrue<Exact<HostAppUpdateTask, typeof HOST_UPDATE_TASK_API>>,
+  AssertTrue<Exact<ControlUpdateInfo, typeof CONTROL_UPDATE_INFO_API>>,
+  AssertTrue<Exact<ControlUpdateTask, typeof CONTROL_UPDATE_TASK_API>>,
   AssertTrue<Exact<PreviewMediaHandle, typeof PREVIEW_MEDIA_API>>,
   AssertTrue<Exact<WorkspaceApi, typeof WORKSPACE_API>>,
   AssertTrue<Exact<PageSurface, typeof PAGE_SURFACE_API>>,
@@ -1052,7 +1052,7 @@ type RuntimeSurfaceTypes = {
   'lx.host.banner': BannerApi;
   'lx.host.notification': NotificationApi;
   'lx.control': ControlApi;
-  'lx.control.update': HostUpdateApi;
+  'lx.control.update': ControlUpdateApi;
   'lx.control.autostart': AutostartApi;
   'lx.control.cache': CacheApi;
   'lx.control.preferences': ControlPreferencesApi;

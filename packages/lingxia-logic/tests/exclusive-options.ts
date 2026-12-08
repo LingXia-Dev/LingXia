@@ -10,8 +10,8 @@ import type {
   TransferProgress,
   UploadResult,
   CompressVideoResult,
-  HostAppUpdateTask,
-  HostAppUpdateResult,
+  ControlUpdateTask,
+  ControlUpdateResult,
   DownloadTask,
   DownloadsDownloadResult,
 } from "../src/index.js";
@@ -181,13 +181,13 @@ async function uploadAnswers(options: UploadOptions): Promise<void> {
   void answer.statusCode;
 }
 
-async function otherTasks(clip: string, update: HostAppUpdateTask): Promise<void> {
+async function otherTasks(clip: string, update: ControlUpdateTask): Promise<void> {
   const compress = lx.media.compressVideo(clip);
   for await (const { fraction } of compress) void fraction;
   const compressed: CompressVideoResult = await compress.result;
   void compressed;
   for await (const { loaded } of update) void loaded;
-  const applied: HostAppUpdateResult = await update.result;
+  const applied: ControlUpdateResult = await update.result;
   void applied;
   // @ts-expect-error an update cannot be paused
   void update.pause;

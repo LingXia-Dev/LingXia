@@ -75,16 +75,16 @@ fn update_namespace(ctx: &JSContext) -> JSResult<JSObject> {
 rong::js_api! {
     fn register_api(ctx) {
         namespace ControlApi = crate::namespace::control(ctx)?;
-        const update: "HostUpdateApi" = update_namespace(ctx)?;
+        const update: "ControlUpdateApi" = update_namespace(ctx)?;
     }
 }
 
 rong::js_api! {
     fn register_update_api(ctx) {
-        namespace HostUpdateApi = update_namespace(ctx)?;
+        namespace ControlUpdateApi = update_namespace(ctx)?;
         fn check(
             ts_params = "options?: SignalOptions",
-            ts_return = "Promise<HostAppUpdateInfo | null>"
+            ts_return = "Promise<ControlUpdateInfo | null>"
         ) = check_app_update;
         fn claim(ts_return = "void") = claim_custom_update;
     }
