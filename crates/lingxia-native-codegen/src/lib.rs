@@ -414,6 +414,7 @@ pub fn build() {
     let extension = extension::read_manifest(&cargo_toml)
         .unwrap_or_else(|err| panic!("LingXia native extension: {err:#}"));
     let version = std::env::var("CARGO_PKG_VERSION").expect("run from a build script");
+    let routes = scan_dir(&src).unwrap_or_else(|err| panic!("LingXia native routes: {err:#}"));
     if let Some(manifest) = &extension {
         if !declares_routes(&src.join("lib.rs")).unwrap_or(false) {
             panic!(
@@ -421,7 +422,11 @@ pub fn build() {
                 manifest.id
             );
         }
-        for line in extension::metadata_lines(manifest, &version) {
+        if let Err(err) = check_extension_namespace(&routes, &manifest.id) {
+            panic!("LingXia native extension: {err:#}");
+        }
+        let names: Vec<String> = routes.routes.iter().map(|r| r.route.clone()).collect();
+        for line in extension::metadata_lines(manifest, &version, &names) {
             println!("{line}");
         }
     }
@@ -436,6 +441,7 @@ pub fn build() {
     let workspace_toml = workspace.as_ref().map(|(_, toml)| toml.as_str());
     if let Err(err) = rust_registry(
         &src,
+        &routes,
         &cargo_toml,
         workspace_toml,
         extension.as_ref(),
@@ -472,6 +478,7 @@ fn builds_cdylib(cargo_toml: &str) -> bool {
 /// `vars` and the crate's `Cargo.toml`. A `routes!()` crate links none.
 fn rust_registry(
     src: &Path,
+    routes: &NativeManifest,
     cargo_toml: &str,
     workspace_toml: Option<&str>,
     extension: Option<&extension::ExtensionManifest>,
@@ -479,18 +486,37 @@ fn rust_registry(
     vars: impl IntoIterator<Item = (String, String)>,
 ) -> Result<String> {
     let mut registry = render_rust_module(
-        &scan_dir(src)?,
+        routes,
         extension.map(|manifest| (manifest.id.as_str(), manifest.access)),
     )?;
     let links = !declares_routes(&src.join("lib.rs")).unwrap_or(false);
+    let own_routes: Vec<String> = routes.routes.iter().map(|r| r.route.clone()).collect();
     registry.push_str(&extension::install_chain(
         links,
         vars,
         cargo_toml,
         workspace_toml,
         extension.map(|manifest| (manifest.id.as_str(), version)),
+        &own_routes,
     )?);
     Ok(registry)
+}
+
+/// Every route of extension `id` lives under its namespace, so two extensions collide only
+/// when their ids end in the same label, and a route names its extension.
+fn check_extension_namespace(routes: &NativeManifest, id: &str) -> Result<()> {
+    let namespace = extension::route_namespace(id);
+    for r in &routes.routes {
+        if r.route.split('.').next() != Some(namespace) {
+            bail!(
+                "{}: route `{}` of native extension `{id}` must be under `{namespace}.`, the \
+                 last label of its id",
+                r.loc.display(),
+                r.route
+            );
+        }
+    }
+    Ok(())
 }
 
 /// The nearest enclosing `Cargo.toml` with a `[workspace]` table, for inherited dependencies.
@@ -3899,6 +3925,14 @@ mod tests {
                 ".in_extension(\"com.foo.scanner\", ::lingxia::host::ExtensionAccess::Granted)"
             ),
             "{tagged}"
+        );
+        assert!(check_extension_namespace(&manifest, "com.foo.scan").is_ok());
+        let err = check_extension_namespace(&manifest, "com.foo.reader")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("route `scan.start`") && err.contains("under `reader.`"),
+            "{err}"
         );
     }
 

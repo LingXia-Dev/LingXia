@@ -20,7 +20,8 @@ lingxia = { version = "…", default-features = false }
 lingxia-native-codegen = "…"         # build.rs: lingxia_native_codegen::build()
 ```
 
-`src/lib.rs` needs `lingxia::routes!()`. A host links the extension by adding it to its host
+`src/lib.rs` needs `lingxia::routes!()`. Every route is under the id's last label:
+`scanner.scan`, not `scan.start`. A host links the extension by adding it to its host
 crate's `[dependencies]` (a `[workspace.dependencies]` rename works) — no `host!` listing. Only
 a direct dependency links; one reached through another crate is reported and left out.
 Only an lxapp a host project bundles gets a client for an extension's routes; a standalone
@@ -101,5 +102,7 @@ registry grant. `lingxia::extension_platform::handle` stands in for the platform
 | two `lingxia` crates in this host's dependency graph | Give the extension the host's `lingxia` (a `[patch]` for another source) |
 | two crates … claim native extension `id` | Depend on one of them |
 | `links = "<id>"` missing or different | Set it to the id |
+| route `x.y` of native extension `com.foo.scanner` must be under `scanner.` | Rename the route |
+| route `scanner.scan` is defined by both … | Depend on one of the two extensions, or rename the host's own route |
 | route `x.y` takes `Ext<T>` but this crate declares no `[package.metadata.lingxia.extension]` | Declare the extension, or keep the state elsewhere |
 | lxapp.json nativeExtensions: … is not `major.minor` | Write `"1.4"` |

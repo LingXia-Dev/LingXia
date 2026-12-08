@@ -14,8 +14,12 @@ requires in `nativeExtensions`.
 ## 2. Registration
 
 - The extension's build script reads `[package.metadata.lingxia.extension]` and prints
-  `cargo::metadata=lingxia_extension_{id,version,lib,package}`. Cargo forwards it only to
-  direct dependents, as `DEP_<LINKS>_LINGXIA_EXTENSION_*`, so `links` must equal the id.
+  `cargo::metadata=lingxia_extension_{id,version,lib,package,routes}`. Cargo forwards it only
+  to direct dependents, as `DEP_<LINKS>_LINGXIA_EXTENSION_*`, so `links` must equal the id.
+- Every route of an extension lives under the last label of its id (`scanner.*` for
+  `com.foo.scanner`); its build refuses another. A host's build script refuses a route two
+  linked extensions, or one and the host itself, define, naming both: the registry would
+  otherwise panic at startup, and a host cannot rename a dependency's route.
 - A dependent's build script turns those into `__lingxia_extensions::{install, LINKED}`. It
   resolves renamed dependencies from the dependent's `Cargo.toml` and, for `workspace = true`,
   the workspace root's `[workspace.dependencies]`; the crate path is the dependency key. An
@@ -108,4 +112,5 @@ ignore the field, so the CLI raises such a package's `minRuntime` to 0.32 and sa
 - Only direct dependencies link. The CLI reports an extension reached transitively and names
   the dependency that pulls it in.
 - An extension's routes are never listed in `host!`; listing is for plain route crates.
+- An extension's routes are under the last label of its id.
 - The id is the privilege class verbatim; renaming an id is a new extension.

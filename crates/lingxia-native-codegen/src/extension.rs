@@ -8,6 +8,8 @@ const ID_KEY: &str = "LINGXIA_EXTENSION_ID";
 const VERSION_KEY: &str = "LINGXIA_EXTENSION_VERSION";
 const LIB_KEY: &str = "LINGXIA_EXTENSION_LIB";
 const PACKAGE_KEY: &str = "LINGXIA_EXTENSION_PACKAGE";
+/// Its route names, comma-separated, so the host's build script finds two that collide.
+const ROUTES_KEY: &str = "LINGXIA_EXTENSION_ROUTES";
 
 /// `[package.metadata.lingxia.extension]` and what Cargo says about the same crate.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +42,12 @@ impl Access {
             Self::Granted => "Granted",
         }
     }
+}
+
+/// The namespace every route of extension `id` lives under: its last label, so the route
+/// `scanner.scan` is `com.foo.scanner`'s.
+pub fn route_namespace(id: &str) -> &str {
+    id.rsplit('.').next().unwrap_or(id)
 }
 
 /// The extension manifest in a crate's `Cargo.toml`; `None` when it declares none. Fails when
@@ -152,12 +160,18 @@ pub fn meets(version: &str, (major, minor): (u32, u32)) -> bool {
 }
 
 /// The `cargo::metadata` lines an extension's build script prints for its dependents.
-pub(crate) fn metadata_lines(manifest: &ExtensionManifest, version: &str) -> Vec<String> {
+pub(crate) fn metadata_lines(
+    manifest: &ExtensionManifest,
+    version: &str,
+    routes: &[String],
+) -> Vec<String> {
+    let routes = routes.join(",");
     [
         (ID_KEY, manifest.id.as_str()),
         (VERSION_KEY, version),
         (LIB_KEY, manifest.lib.as_str()),
         (PACKAGE_KEY, manifest.package.as_str()),
+        (ROUTES_KEY, routes.as_str()),
     ]
     .into_iter()
     .map(|(key, value)| format!("cargo::metadata={}={value}", key.to_ascii_lowercase()))
@@ -171,6 +185,7 @@ pub(crate) struct LinkedExtension {
     pub(crate) version: String,
     /// The name the host crate reaches it by: its lib name, or the host's rename.
     pub(crate) krate: String,
+    pub(crate) routes: Vec<String>,
 }
 
 /// The extensions among a crate's direct dependencies, by id: Cargo passes an extension's
@@ -201,10 +216,23 @@ pub(crate) fn linked_extensions(
             Some((key, _)) => key.replace('-', "_"),
             None => field(LIB_KEY)?,
         };
+        // An extension built by an older codegen publishes no routes; the runtime still
+        // refuses a duplicate when it registers them.
+        let routes = vars
+            .get(&format!("DEP_{prefix}_{ROUTES_KEY}"))
+            .map(|routes| {
+                routes
+                    .split(',')
+                    .filter(|route| !route.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default();
         linked.push(LinkedExtension {
             id: id.clone(),
             version: field(VERSION_KEY)?,
             krate,
+            routes,
         });
     }
     linked.sort_by(|a, b| a.id.cmp(&b.id));
@@ -252,20 +280,47 @@ fn dependency_renames(
 /// `LINKED` is their `(id, version)` table, plus the crate's own if it is extension `own`.
 /// The install chain a crate's registry ends with: a host crate (`links`) installs the
 /// extensions among its direct dependencies; a `routes!()` crate links none, so an extension
-/// reached through another is never linked.
+/// reached through another is never linked. A host fails when two of them, or one and the
+/// host's `own_routes`, define one route.
 pub(crate) fn install_chain(
     links: bool,
     vars: impl IntoIterator<Item = (String, String)>,
     cargo_toml: &str,
     workspace_toml: Option<&str>,
     own: Option<(&str, &str)>,
+    own_routes: &[String],
 ) -> Result<String> {
     let linked = if links {
         linked_extensions(vars, cargo_toml, workspace_toml)?
     } else {
         Vec::new()
     };
+    if links {
+        refuse_route_collisions(&linked, own_routes)?;
+    }
     Ok(render_chain(&linked, own))
+}
+
+/// The runtime refuses a route registered twice when the host starts; this names the two
+/// owners at build time instead.
+fn refuse_route_collisions(linked: &[LinkedExtension], own_routes: &[String]) -> Result<()> {
+    let mut owners: std::collections::HashMap<&str, String> = own_routes
+        .iter()
+        .map(|route| (route.as_str(), "this crate".to_string()))
+        .collect();
+    for ext in linked {
+        let owner = format!("native extension `{}` (crate `{}`)", ext.id, ext.krate);
+        for route in &ext.routes {
+            if let Some(first) = owners.insert(route, owner.clone()) {
+                bail!(
+                    "route `{route}` is defined by both {first} and {owner}; a host links one \
+                     of two extensions whose ids end in the same label, and its own routes stay \
+                     out of an extension's namespace"
+                );
+            }
+        }
+    }
+    Ok(())
 }
 
 pub(crate) fn render_chain(linked: &[LinkedExtension], own: Option<(&str, &str)>) -> String {
@@ -372,8 +427,17 @@ mod tests {
 
     /// What one extension's build script prints, as its dependent's build script sees it.
     fn published(manifest: &ExtensionManifest, version: &str) -> Vec<(String, String)> {
+        published_with_routes(manifest, version, &[])
+    }
+
+    fn published_with_routes(
+        manifest: &ExtensionManifest,
+        version: &str,
+        routes: &[&str],
+    ) -> Vec<(String, String)> {
         let links = manifest.id.to_ascii_uppercase().replace('-', "_");
-        metadata_lines(manifest, version)
+        let routes: Vec<String> = routes.iter().map(|route| route.to_string()).collect();
+        metadata_lines(manifest, version, &routes)
             .into_iter()
             .map(|line| {
                 let (key, value) = line
@@ -429,9 +493,9 @@ mod tests {
         let vars = published(&extension("com.bar.pay", "bar-pay"), "0.4.1");
         let depends = "[package]\nname = \"a\"\n[dependencies]\nbar-pay = \"0.4\"\n";
         let own = Some(("com.foo.a", "1.0.0"));
-        let routes_crate = install_chain(false, vars.clone(), depends, None, own).unwrap();
+        let routes_crate = install_chain(false, vars.clone(), depends, None, own, &[]).unwrap();
         assert_eq!(routes_crate, render_chain(&[], own));
-        let host = install_chain(true, vars, depends, None, None).unwrap();
+        let host = install_chain(true, vars, depends, None, None, &[]).unwrap();
         assert!(
             host.contains("::bar_pay::__lingxia_install_routes();"),
             "{host}"
@@ -498,5 +562,47 @@ mod tests {
         );
         let err = declared("access = \"deny\"\n").unwrap_err().to_string();
         assert!(err.contains("\"granted\""), "{err}");
+    }
+
+    #[test]
+    fn a_route_two_linked_crates_define_names_both() {
+        let mut vars = published_with_routes(
+            &extension("com.a.scanner", "a-scanner"),
+            "1.0.0",
+            &["scanner.scan", "scanner.stop"],
+        );
+        vars.extend(published_with_routes(
+            &extension("com.b.scanner", "b-scanner"),
+            "1.0.0",
+            &["scanner.scan"],
+        ));
+        let host = "[package]\nname = \"host\"\n";
+        let err = install_chain(true, vars.clone(), host, None, None, &[])
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("`scanner.scan`")
+                && err.contains("`com.a.scanner`")
+                && err.contains("`com.b.scanner`"),
+            "{err}"
+        );
+
+        let one = published_with_routes(
+            &extension("com.a.scanner", "a-scanner"),
+            "1.0.0",
+            &["scanner.scan"],
+        );
+        let own = ["scanner.scan".to_string()];
+        let err = install_chain(true, one.clone(), host, None, None, &own)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("this crate"), "{err}");
+        assert!(install_chain(true, one, host, None, None, &[]).is_ok());
+    }
+
+    #[test]
+    fn an_extensions_namespace_is_its_ids_last_label() {
+        assert_eq!(route_namespace("com.foo.scanner"), "scanner");
+        assert_eq!(route_namespace("io.lab-7.bar-pay"), "bar-pay");
     }
 }
