@@ -109,7 +109,7 @@ export function VideoPlayer({
     <Controls video={player} labels={labels} variant={place} seekMode={seekMode} maxRate={maxRate} isFull={isFull} testId={id} />;
   const video = (
     <video
-      ref={player}
+      player={player}
       {...attributes}
       id={id}
       poster={poster}
@@ -127,13 +127,13 @@ export function VideoPlayer({
     <dialog
       open
       closedBy="closerequest"
-      onClose={() => { void player.exitFullscreen(); }}
+      onOpenChange={() => { void player.exitFullscreen(); }}
       aria-label={labels.fullscreen}
       data-testid={controlsId && `${controlsId}-fullscreen-view`}
       className={c.fullscreen.panel}
     >
       <view className={c.fullscreen.stage}>
-        <video ref={player} poster={poster} aria-label={label} className={c.fullscreen.video} />
+        <video player={player} poster={poster} aria-label={label} className={c.fullscreen.video} />
         {captions(r.captions.overlay, testId && `${testId}-full-captions`)}
         {controls('overlay', true, controlsId && `${controlsId}-full`)}
       </view>

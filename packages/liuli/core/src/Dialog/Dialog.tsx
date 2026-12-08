@@ -235,7 +235,7 @@ function panel(props: DialogProps, isAlert: boolean) {
   return (
     <dialog
       open={isOpen}
-      onClose={close}
+      onOpenChange={close}
       closedBy={closedBy[dismissOn]}
       role={isAlert ? 'alertdialog' : undefined}
       aria-label={label}

@@ -1,4 +1,4 @@
-import { cx, useBox, type VectorPath } from '@lingxia/view';
+import { cx, useElement, type VectorPath } from '@lingxia/view';
 import { bars, box, closed, domain, dot, reach, runs, scaleY, thin, traced, type ChartCurve, type Point } from '../internal/geometry';
 import { remember } from '../internal/memo';
 import { sparklineRecipe as r } from './Sparkline.recipe';
@@ -82,11 +82,11 @@ export function Sparkline({
     return paths;
   });
   // A drawing is cut at its viewBox, so a line's reaches half a dot past the data: the stroke and the end dot are whole.
-  const plot = useBox();
+  const plot = useElement();
   const frame = variant === 'bar' ? [0, 0, box, box] as const
-    : reach(plot.value?.width ?? 96, plot.value?.height ?? heights[size], inset, variant === 'area' ? 0 : inset);
+    : reach(plot.box?.width ?? 96, plot.box?.height ?? heights[size], inset, variant === 'area' ? 0 : inset);
   return (
-    <view box={plot} role="img" aria-label={label} data-testid={testId} className={cx(r.root.base, r.root.size[size], className)}>
+    <view ref={plot} role="img" aria-label={label} data-testid={testId} className={cx(r.root.base, r.root.size[size], className)}>
       {/* A vector needs a path; with nothing to draw, the box keeps its place and its name. */}
       {paths.length > 0 && <vector aria-hidden paths={paths} viewBox={frame} className={r.plot.base} />}
     </view>

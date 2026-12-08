@@ -34,12 +34,12 @@ export function ToastFace({ message, tone = 'neutral', action, isBusy = false, o
   const { row, action: actionBox, isStacked: isUnder } = useStackedAction(action !== undefined);
   const words = <text className={isUnder ? r.message.under : r.message.base}>{message}</text>;
   const follow = action !== undefined && (
-    <view box={actionBox} className={r.action.base}>
+    <view ref={actionBox} className={r.action.base}>
       <Button label={action.label} onClick={action.onClick} variant="link" size="sm" data-testid={testId && `${testId}-action`} />
     </view>
   );
   return (
-    <view box={action !== undefined ? row : undefined} data-testid={testId} {...dataOf(attributes)} aria-busy={isBusy || undefined} className={cx(r.toast.base, onDismiss === undefined && r.toast.plain, className)}>
+    <view ref={action !== undefined ? row : undefined} data-testid={testId} {...dataOf(attributes)} aria-busy={isBusy || undefined} className={cx(r.toast.base, onDismiss === undefined && r.toast.plain, className)}>
       {(isBusy || glyph) && (
         // One slot for the glyph and the spinner, on the message's first line.
         <FirstLine strut={r.message.type}>

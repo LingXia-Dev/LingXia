@@ -67,7 +67,7 @@ export const doc: ComponentDoc = {
       today: 'It slides to the chosen tab and takes that tab\'s width at once.',
     },
     {
-      missing: 'Fitted tabs on a host built before `useBox`.',
+      missing: 'Fitted tabs on a host built before `useElement().box`.',
       needs: 'a newer host',
       today: 'The tabs are drawn and work; the indicator is not shown, and the chosen tab is told by its darker label.',
     },

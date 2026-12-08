@@ -54,7 +54,7 @@ export function InfoTip({ label, content, placement = 'top', size = 'md', isOpen
         id={id}
         role="tooltip"
         open={isOpen}
-        onToggle={toggle}
+        onOpenChange={toggle}
         data-testid={testId && `${testId}-panel`}
         style={{ positionArea: areas[placement] }}
         className={cx(r.bubble.base, r.bubble.offset[placement])}

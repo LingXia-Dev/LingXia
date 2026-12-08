@@ -592,7 +592,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | --- | --- | --- |
 | Ticks between zero and the top of the scale. | nothing from the View | Each value over its bar up to eight bars, the top of the scale beyond; category labels are fitted. |
 | A tooltip by the bar. | nothing from the View | The value is over the bar, or in the readout above the plot, where a finger does not cover it. |
-| Fitted labels and scrubbing on a host built before `useBox` and `onPointer`. | a newer host | All category labels up to seven bars, the first and last beyond; a press on a bar. |
+| Fitted labels and scrubbing on a host built before `useElement().box` and `onPointer`. | a newer host | All category labels up to seven bars, the first and last beyond; a press on a bar. |
 | Series told apart without colour. | pattern fills | Position within the group, the legend's order, and each bar's spoken name. |
 
 ## Limits

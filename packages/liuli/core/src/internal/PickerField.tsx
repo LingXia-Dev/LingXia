@@ -104,7 +104,7 @@ export function PickerField(props: PickerFieldProps) {
         return (
           <view className={cx(r.box.base, r.box.size[size], status && r.box.status[status.type], isDisabled && r.box.disabled, controlClassName)}>
             <Glyph name={icon} side={pickerMark} className={r.icon.base} />
-            <input value={value ?? ''} onInput={next => set(next === '' ? null : next)} {...shared} />
+            <input value={value ?? ''} onChange={next => set(next === '' ? null : next)} {...shared} />
             {clearsGroup ? clearsGroup.isShown && (
               <ClearButton label={clearsGroup.label} clearLabel={clearLabel} onClear={clearsGroup.onClear} field={field} testId={clearsGroup.testId} className={r.clear.base} iconClassName={r.clear.icon} />
             ) : hasClear && value !== null && !isDisabled && (

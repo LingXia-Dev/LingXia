@@ -1,4 +1,4 @@
-import { SizeClassScope, cx, useBox, useView, type Child, type Local } from '@lingxia/view';
+import { SizeClassScope, cx, useElement, useView, type Child, type Local } from '@lingxia/view';
 import { Dialog } from '../Dialog/Dialog';
 import { dataOf } from '../internal/data';
 import { contentHinge } from '../internal/hinge';
@@ -71,7 +71,7 @@ export function Split(props: SplitProps) {
   const attributes = dataOf(rest);
   const { env } = useView();
   const { hinge, width: viewportWidth, height: contentHeight } = contentHinge(env);
-  const root = useBox();
+  const root = useElement();
   const line = (state: 'rest' | 'hover' | 'held') => cx(r.handleLine.base, r.handleLine.state[state]);
   const verticalHinge = hinge && hinge.orientation === 'vertical' ? hinge : null;
   const resize = usePaneResize({
@@ -79,7 +79,7 @@ export function Split(props: SplitProps) {
     width: paneWidth,
     min: minPaneWidth,
     max: maxPaneWidth,
-    total: root.value?.width,
+    total: root.box?.width,
     side: 'end',
     label: asideLabel,
     classes: { handle: r.handle.base, line: { rest: line('rest'), hover: line('hover'), held: line('held') } },
@@ -175,7 +175,7 @@ export function Split(props: SplitProps) {
   const asideScope: 'compact' | 'regular' = resolvedAsideWidth >= 600 ? 'regular' : 'compact';
 
   return (
-    <view box={root} data-testid={testId} {...attributes} className={cx(r.root.base, r.root.row, className)}>
+    <view ref={root} data-testid={testId} {...attributes} className={cx(r.root.base, r.root.row, className)}>
       <SizeClassScope value={primaryScope}>
         <view data-testid={testId && `${testId}-primary`} className={r.primary.base}>
           {children}

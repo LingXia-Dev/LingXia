@@ -1,4 +1,4 @@
-import { createContext, cx, elementType, useBox, useContext, useId, useLocal, useRef, useView, type Child, type LinkTarget, type Local, type PressEvent, type JSX } from '@lingxia/view';
+import { createContext, cx, elementType, useElement, useContext, useId, useLocal, useRef, useView, type Child, type LinkTarget, type Local, type PressEvent, type JSX } from '@lingxia/view';
 import type { ButtonSize } from '../Button/Button';
 import type { IconRef } from '../Icon/Icon';
 import type { MenuAlignment, MenuCheckboxData, MenuEntry, MenuItemData, MenuItemVariant, MenuPlacement, MenuRadioData } from '../Menu/Menu';
@@ -164,9 +164,9 @@ export function AnchoredMenu({ trigger, size, isOpen, placement, alignment, labe
         // Opened from code it has no invoker to sit against, so it names its trigger.
         anchor={isOpen !== undefined && carriesId(trigger) ? triggerId : undefined}
         // A menu that closes forgets which submenu it was showing.
-        onToggle={next => { if (!next) drill.reset(); onOpenChange?.(next); }}
+        onOpenChange={next => { if (!next) drill.reset(); onOpenChange?.(next); }}
         // Escape or back inside a submenu that took the panel goes up one level; from the top it closes the menu.
-        onCloseRequest={() => { if (!drill.isDrilled) return true; drill.back(); return false; }}
+        onCloseRequest={event => { if (drill.isDrilled) { event.preventDefault(); drill.back(); } }}
         data-testid={testId && `${testId}-panel`}
         style={{ positionArea: areas[placement][alignment] }}
         className={cx(r.menu.base, r.menu.panel, r.menu.offset[placement], isCompact && r.menu.drill, panelClassName)}
@@ -198,8 +198,8 @@ export function PointMenu({ target, isDisabled, className, label, entries, onOpe
   const seen = useLocal(false);
   // At a point: opening toward the inline end (leftward in RTL), kept inside the page by the menu's
   // measured width (its 192 pt minimum until measured), and opening upward in the lower part of it.
-  const box = useBox();
-  const width = box.value?.width ?? 192;
+  const box = useElement();
+  const width = box.box?.width ?? 192;
   const isUpward = at !== null && at.y > env.viewport.height * 0.6;
   const fromStart = at === null ? 0 : env.direction === 'rtl' ? env.viewport.width - at.x : at.x;
   const place = at === null || isDocked
@@ -210,7 +210,7 @@ export function PointMenu({ target, isDisabled, className, label, entries, onOpe
       };
   return (
     <>
-      <view onContextMenu={isDisabled ? undefined : event => { const next = { x: event.x, y: event.y, pointer: event.pointer }; if (ask.value === null) onOpenChange?.(true); shown.set(next); ask.set(next); }} data-testid={testId} {...data} className={cx(r.target.base, className)}>
+      <view onContextMenu={isDisabled ? undefined : event => { const next = { x: event.pageX, y: event.pageY, pointer: event.pointer }; if (ask.value === null) onOpenChange?.(true); shown.set(next); ask.set(next); }} data-testid={testId} {...data} className={cx(r.target.base, className)}>
         {target}
       </view>
       <popover
@@ -219,10 +219,10 @@ export function PointMenu({ target, isDisabled, className, label, entries, onOpe
         aria-label={drill.name}
         open={ask.value !== null}
         // A menu that closes forgets which submenu it was showing; Escape or back inside one goes up a level.
-        onToggle={isOpen => { if (!isOpen) { ask.set(null); drill.reset(); onOpenChange?.(false); } }}
-        onCloseRequest={() => { if (!drill.isDrilled) return true; drill.back(); return false; }}
+        onOpenChange={isOpen => { if (!isOpen) { ask.set(null); drill.reset(); onOpenChange?.(false); } }}
+        onCloseRequest={event => { if (drill.isDrilled) { event.preventDefault(); drill.back(); } }}
         data-testid={testId && `${testId}-panel`}
-        box={box}
+        ref={box}
         style={place}
         className={cx(r.menu.base, isDocked ? r.menu.docked : cx(r.menu.panel, r.menu.point, r.menu.from[isUpward ? 'above' : 'below']), panelClassName)}
       >
@@ -366,7 +366,7 @@ export function ActionRow(props: {
     className: cx(r.item.base, r.item.size[size]),
   } as const;
   // A link row takes no press of its own: the engine closes a menu when one of its items is chosen.
-  if (props.to !== undefined) return <link {...shared} to={props.to}>{content}</link>;
+  if (props.to !== undefined) return <button {...shared} to={props.to}>{content}</button>;
   if (props.isRepeatable || keepOpen) return <button {...shared} keepOpen onClick={props.onClick}>{content}</button>;
   return <button {...shared} onClick={props.onClick}>{content}</button>;
 }

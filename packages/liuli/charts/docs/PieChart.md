@@ -223,6 +223,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
 | Choosing a slice by pressing it. | pointer coordinates on an element (`onPointer`) | The legend rows are the buttons. |
-| Labels on or beside slices. | a laid-out box's size, readable in render (`useBox`) | The legend names every part. |
+| Labels on or beside slices. | a laid-out box's size, readable in render (`useElement().box`) | The legend names every part. |
 
 Related: Chart, BarChart.

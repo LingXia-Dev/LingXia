@@ -1,4 +1,4 @@
-import { childrenToArray, cx, useBox, useLocal, type Child, type Local } from '@lingxia/view';
+import { childrenToArray, cx, useElement, useLocal, type Child, type Local } from '@lingxia/view';
 import { IconButton } from '../IconButton/IconButton';
 import { liuliText } from '../i18n/text';
 import { PageControl } from '../PageControl/PageControl';
@@ -60,10 +60,10 @@ export function Carousel({
   const follow = onChange !== undefined ? { snapIndex: value ?? 0, onSnapChange: onChange } : { snapBind: cell };
   const dotsFollow = onChange !== undefined ? { value: value ?? 0, onChange } : { bind: cell };
   const pages = childrenToArray(children);
-  const box = useBox();
+  const box = useElement();
   const isRail = itemWidth !== undefined;
   // On a rail the last stops share one end; the furthest a page can go is the one that brings the end into view.
-  const room = box.value?.width;
+  const room = box.box?.width;
   const last = isRail && room !== undefined
     ? Math.min(pages.length - 1, Math.max(0, Math.ceil((pages.length * (itemWidth + railGap) - railGap - room) / (itemWidth + railGap))))
     : pages.length - 1;
@@ -92,7 +92,7 @@ export function Carousel({
   return (
     <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
       <view className={r.frame.base}>
-        <scroll box={box} {...follow} className={r.scroll.base}>
+        <scroll ref={box} {...follow} className={r.scroll.base}>
           <view role="list" aria-label={label} className={cx(r.track.base, isRail && r.track.rail)}>
             {pages.map((content, index) => (
               <view key={`page-${index}`} role="listitem" style={isRail ? { width: itemWidth } : undefined} className={cx(r.page.base, !isRail && r.page.full)}>

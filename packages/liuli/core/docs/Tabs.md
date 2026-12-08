@@ -158,6 +158,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
 | An indicator that changes width as it slides between fitted tabs. | a transition on a box's width | It slides to the chosen tab and takes that tab's width at once. |
-| Fitted tabs on a host built before `useBox`. | a newer host | The tabs are drawn and work; the indicator is not shown, and the chosen tab is told by its darker label. |
+| Fitted tabs on a host built before `useElement().box`. | a newer host | The tabs are drawn and work; the indicator is not shown, and the chosen tab is told by its darker label. |
 
 Related: SegmentedControl, Button, Menu.

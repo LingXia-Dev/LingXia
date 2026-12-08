@@ -531,9 +531,9 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
 | A tooltip beside the chosen point. | nothing from the View | A rule and dots on the chosen row, and its values in the readout line above the plot, where a finger does not cover them. |
-| Fitted labels and scrubbing on a host built before `useBox` and `onPointer`. | a newer host | The first and last category; `value` set by the app. |
+| Fitted labels and scrubbing on a host built before `useElement().box` and `onPointer`. | a newer host | The first and last category; `value` set by the app. |
 | A window to zoom and pan a long series. | pointer coordinates on an element (`onPointer`) | Pass the rows of the period to show. |
-| Marker shapes per series. | a laid-out box's size, readable in render (`useBox`) | Dashes; a shape drawn in a stretched drawing would be distorted. |
+| Marker shapes per series. | a laid-out box's size, readable in render (`useElement().box`) | Dashes; a shape drawn in a stretched drawing would be distorted. |
 
 ## Limits
 

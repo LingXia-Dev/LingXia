@@ -82,7 +82,7 @@ test('gallery home: a table of contents in three groups, each row with its icon,
   assert.deepEqual(lists.map(list => list.props.ariaLabel), ['Foundations', 'Components', 'Patterns']);
   assert.deepEqual(lists.map(list => list.children.length), [1, categoryPages.length - 2, 1]);
   const row = screen.getByTestId('open-category-inputs');
-  assert.equal(row.tag, 'link-box', 'a phone row links to its page');
+  assert.deepEqual([row.tag, row.props.link], ['button', 1], 'a phone row links to its page');
   const [slot, text, count, chevron] = row.children;
   const icon = slot.children[1];
   assert.deepEqual([icon.props.width, icon.props.background], [32, 'accent-soft'], 'one tint for every row');

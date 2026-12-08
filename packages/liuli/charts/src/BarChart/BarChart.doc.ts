@@ -108,7 +108,7 @@ export const doc: ComponentDoc = {
   gaps: [
     { missing: 'Ticks between zero and the top of the scale.', needs: 'nothing from the View', today: 'Each value over its bar up to eight bars, the top of the scale beyond; category labels are fitted.' },
     { missing: 'A tooltip by the bar.', needs: 'nothing from the View', today: 'The value is over the bar, or in the readout above the plot, where a finger does not cover it.' },
-    { missing: 'Fitted labels and scrubbing on a host built before `useBox` and `onPointer`.', needs: 'a newer host', today: 'All category labels up to seven bars, the first and last beyond; a press on a bar.' },
+    { missing: 'Fitted labels and scrubbing on a host built before `useElement().box` and `onPointer`.', needs: 'a newer host', today: 'All category labels up to seven bars, the first and last beyond; a press on a bar.' },
     { missing: 'Series told apart without colour.', needs: 'pattern fills', today: 'Position within the group, the legend\'s order, and each bar\'s spoken name.' },
   ],
   limits: [

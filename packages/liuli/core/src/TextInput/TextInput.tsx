@@ -131,7 +131,7 @@ export function TextInput(props: TextInputProps) {
           {props.bind ? (
             <input
               bind={props.bind}
-              onInput={onText && (value => onText(value, false))}
+              onChange={onText && (value => onText(value, false))}
               aria-label={control['aria-label']}
               aria-describedby={describedBy(prefix !== undefined && prefixId, suffix !== undefined && suffixId, control['aria-describedby'])}
               aria-invalid={control['aria-invalid']}
@@ -159,7 +159,7 @@ export function TextInput(props: TextInputProps) {
           ) : (
             <input
               value={props.value}
-              onInput={onText ? value => { props.onChange(value); onText(value, false); } : props.onChange}
+              onChange={onText ? value => { props.onChange(value); onText(value, false); } : props.onChange}
               aria-label={control['aria-label']}
               aria-describedby={describedBy(prefix !== undefined && prefixId, suffix !== undefined && suffixId, control['aria-describedby'])}
               aria-invalid={control['aria-invalid']}

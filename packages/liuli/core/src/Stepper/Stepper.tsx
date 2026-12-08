@@ -1,4 +1,4 @@
-import { cx, useBox, type Child, type Local } from '@lingxia/view';
+import { cx, useElement, type Child, type Local } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { Glyph } from '../internal/Glyph';
 import { stepperRecipe as r } from './Stepper.recipe';
@@ -64,14 +64,14 @@ export function Stepper({ label, steps, bind, value: own, doneLabel, upcomingLab
   // Bound, a finished step is a button that goes back to it.
   const onStepClick = bind ? (index: number) => bind.set(index) : ownChange;
   const isRow = orientation === 'horizontal';
-  const box = useBox();
+  const box = useElement();
   const stateOf = (index: number): StepState => (steps[index]?.isInvalid ? 'error' : index < current ? 'done' : index === current ? 'current' : 'upcoming');
   // The step in progress is marked current, which readers say themselves, so it has no word of its own.
   const stateName = (state: StepState) => (state === 'done' ? doneLabel ?? liuliText('@liuli.step.done')
     : state === 'upcoming' ? upcomingLabel ?? liuliText('@liuli.step.upcoming')
       : state === 'error' ? errorLabel ?? liuliText('@liuli.step.error') : undefined);
   const optionalName = liuliText('@liuli.step.optional');
-  const width = box.value?.width;
+  const width = box.box?.width;
   if (isRow && width !== undefined && width < steps.length * stepFrom) {
     // Past the last step, the last one stays named, ticked.
     const at = Math.min(current, steps.length - 1);
@@ -79,7 +79,7 @@ export function Stepper({ label, steps, bind, value: own, doneLabel, upcomingLab
     const state = stateOf(at);
     const name = [label, liuliText('@liuli.stepOf', { step: at + 1, count: steps.length }), step.label, step.isOptional && optionalName, stateName(state)].filter(Boolean).join(', ');
     return (
-      <view box={box} aria-label={name} aria-current={at === current ? 'step' : undefined} data-testid={testId} {...dataOf(attributes)} className={cx(r.compact.base, className)}>
+      <view ref={box} aria-label={name} aria-current={at === current ? 'step' : undefined} data-testid={testId} {...dataOf(attributes)} className={cx(r.compact.base, className)}>
         <view className={r.compact.row}>
           <text className={cx(r.label.base, r.label.state[state], r.compact.label)}>{step.label}</text>
           {step.isOptional && <text className={r.optional.base}>{optionalName}</text>}
@@ -94,7 +94,7 @@ export function Stepper({ label, steps, bind, value: own, doneLabel, upcomingLab
     );
   }
   return (
-    <view box={box} role="list" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.orientation[orientation], className)}>
+    <view ref={box} role="list" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.orientation[orientation], className)}>
       {steps.map((step, index) => {
         const progress = index < current ? 'done' : index === current ? 'current' : 'upcoming';
         const state = stateOf(index);

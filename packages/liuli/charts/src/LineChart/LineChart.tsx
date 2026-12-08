@@ -1,4 +1,4 @@
-import { cx, useBox, useLocal, useView, type Child, type AdjustEvent, type PointerInputEvent, type VectorPath, type Local } from '@lingxia/view';
+import { cx, useElement, useLocal, useView, type Child, type AdjustEvent, type PointerInputEvent, type VectorPath, type Local } from '@lingxia/view';
 import { Chart, ChartLegend, ChartReadout, type ChartLegendPosition, type ChartField, type ChartRecord, type ChartReference, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, errorOf, keysOf, withError, numberOf, numberIn, referenceEnds, scaleFormat, referenceTop, roleOf, seriesFacts, seriesOf, textOf, type ChartColor, type ChartNaming } from '../internal/data';
 import { pressed, pressedIndex, pressedKey, scrubbing } from '../internal/gesture';
@@ -291,13 +291,13 @@ export function LineChart<Row extends ChartRecord<Row>>({
 
   // A drawing is cut at its viewBox, so the viewBox reaches half a marker past the data on each
   // side that has one: a dot on the first, last, highest or lowest value is whole.
-  const plot = useBox();
-  const frame = reach(plot.value?.width ?? 300, plot.value?.height ?? heights[size], edge, isArea ? 0 : edge);
+  const plot = useElement();
+  const frame = reach(plot.box?.width ?? 300, plot.box?.height ?? heights[size], edge, isArea ? 0 : edge);
   const foot = isArea ? 0 : edge;
-  const height = (value: number) => edge + (scaleY(value, range) / box) * ((plot.value?.height ?? 0) - edge - foot);
+  const height = (value: number) => edge + (scaleY(value, range) / box) * ((plot.box?.height ?? 0) - edge - foot);
   // What a reference label keeps clear of: each line's last point, and the box of every segment it draws,
   // so a label never sits on the line it names, as a highest or lowest mark's would.
-  const laid = plot.value;
+  const laid = plot.box;
   const across = (index: number) => (data.length > 1 ? edge + (places ? places[index] : index / (data.length - 1)) * (laid!.width - edge * 2) : laid!.width / 2);
   const taken = laid ? drawnColumns.flatMap(column => {
     const last = column.reduce((found, value, index) => (Number.isFinite(value) ? index : found), -1);
@@ -352,7 +352,7 @@ export function LineChart<Row extends ChartRecord<Row>>({
 
   // A line draws in along its length; a fill cannot follow it, so fills, and the dots that end the
   // lines, wait in their own layers and fade in as the line arrives.
-  const drawn = laidOutOnce(data, `line:${label}`, plot.value !== null);
+  const drawn = laidOutOnce(data, `line:${label}`, plot.box !== null);
   const under = paths.filter(path => path.key?.endsWith('-area'));
   const lines = paths.filter(path => path.key?.endsWith('-line'));
   const over = [...errorBars, ...paths.filter(path => path.key?.endsWith('-alone') || path.key?.endsWith('-end'))];
@@ -475,7 +475,7 @@ export function LineChart<Row extends ChartRecord<Row>>({
             {rungs(tick => <text className={cx(r.scaleLabel.base, r.scaleLabel.level)}>{tick.text}</text>)}
           </view>
         )}
-        <view box={plot} className={r.plot.base}>
+        <view ref={plot} className={r.plot.base}>
           {scale
             // A hairline on each tick; the one the values stand on is firmer.
             ? <view aria-hidden className={cx(r.grid.base, r.inset.base, !isArea && r.inset.open)}>{rungs(tick => <view className={tick.value === range[0] ? r.rule.foot : r.rule.line} />)}</view>

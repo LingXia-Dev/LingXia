@@ -147,7 +147,7 @@ export function NumberInput(props: NumberInputProps) {
           <input
             dir="ltr"
             value={shown}
-            onInput={input}
+            onChange={input}
             onFocus={() => { isEditing.set(true); hasLeft.set(false); onFocus?.(); }}
             onBlur={settle}
             keys={isDisabled ? undefined : keys}

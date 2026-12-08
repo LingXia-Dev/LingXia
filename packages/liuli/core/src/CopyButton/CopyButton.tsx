@@ -59,7 +59,7 @@ export function CopyButton({ text, label, size = 'sm', variant, onCopy, classNam
         id={id} mode="manual"
         open={isOpen.value}
         closeAfter={shownFor}
-        onToggle={open => { if (!open) isOpen.set(false); }}
+        onOpenChange={open => { if (!open) isOpen.set(false); }}
         anchor={`${id}-anchor`}
         role="status"
         style={{ positionArea: 'top' }}

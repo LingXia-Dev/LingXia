@@ -1,4 +1,4 @@
-import { t, useBox, useLocal, useView, type MessageKey } from '@lingxia/view';
+import { t, useElement, useLocal, useView, type MessageKey } from '@lingxia/view';
 import { BarChart } from '@liulidesign/charts/BarChart';
 import { LineChart } from '@liulidesign/charts/LineChart';
 import { Sparkline } from '@liulidesign/charts/Sparkline';
@@ -62,8 +62,8 @@ function change(now: number, was: number, unit: 'percent' | 'points' = 'percent'
 
 export function Content() {
   const { env } = useView();
-  const frame = useBox();
-  const figure = useBox();
+  const frame = useElement();
+  const figure = useElement();
   const period = useLocal<Period>('week');
   const day = useLocal<string | null>(null);
   const label = (at: number) => period.value === 'week' ? t('content.dashboard.weekday', { day: weekdays[at] })
@@ -80,17 +80,17 @@ export function Content() {
   const words = (name: string, by: ReturnType<typeof change>) => t('content.dashboard.deltaWords', { name, direction: by.deltaDirection, change: by.text, versus: t(versus[period.value]) });
   const [revenueName, ordersName, basketName, refundsName] = [t('content.dashboard.revenue'), t('content.dashboard.orders'), t('content.dashboard.averageOrder'), t('content.dashboard.refundRate')];
   const over = (name: string) => t('content.dashboard.overThePeriod', { name });
-  const width = frame.value?.width ?? (env.sizeClass === 'regular' ? 900 : 328);
+  const width = frame.box?.width ?? (env.sizeClass === 'regular' ? 900 : 328);
   const isWide = width >= 640;
   // A tile holds its figure whole: the widest, measured in the Stat's type, plus the card's padding and border.
   const figures = [euros(revenue), grouped(orders), `€${grouped(revenue / orders, 2)}`, `${refundRate.toFixed(1)}%`];
-  const tile = (figure.value?.width ?? 0) + 26;
+  const tile = (figure.box?.width ?? 0) + 26;
   const perRow = isWide && width >= tile * 4 + 36 ? 4 : width >= tile * 2 + 12 ? 2 : 1;
   // Each tile shows its trend, so its sparkline fits its own range: an area would be measured from zero.
   const spark = (values: readonly number[], label: string) => <Sparkline values={values} curve="smooth" hasEndDot label={label} />;
 
   return (
-    <view box={frame} className="gap-5">
+    <view ref={frame} className="gap-5">
       <view className="gap-3">
         <view className="flex-row items-end justify-between gap-3">
           <view className="gap-0.5">
@@ -157,7 +157,7 @@ export function Content() {
         />
       </Card>
       <view aria-hidden className="absolute size-0 overflow-hidden opacity-0 flex-row">
-        <text box={figure} className="shrink-0 whitespace-nowrap text-title font-semibold tracking-tight tabular-nums">{figures.reduce((most, each) => (each.length > most.length ? each : most))}</text>
+        <text ref={figure} className="shrink-0 whitespace-nowrap text-title font-semibold tracking-tight tabular-nums">{figures.reduce((most, each) => (each.length > most.length ? each : most))}</text>
       </view>
     </view>
   );

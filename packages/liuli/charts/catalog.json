@@ -626,7 +626,7 @@
           "today": "The value is over the bar, or in the readout above the plot, where a finger does not cover it."
         },
         {
-          "missing": "Fitted labels and scrubbing on a host built before `useBox` and `onPointer`.",
+          "missing": "Fitted labels and scrubbing on a host built before `useElement().box` and `onPointer`.",
           "needs": "a newer host",
           "today": "All category labels up to seven bars, the first and last beyond; a press on a bar."
         },
@@ -3548,7 +3548,7 @@
           "today": "A rule and dots on the chosen row, and its values in the readout line above the plot, where a finger does not cover them."
         },
         {
-          "missing": "Fitted labels and scrubbing on a host built before `useBox` and `onPointer`.",
+          "missing": "Fitted labels and scrubbing on a host built before `useElement().box` and `onPointer`.",
           "needs": "a newer host",
           "today": "The first and last category; `value` set by the app."
         },
@@ -3559,7 +3559,7 @@
         },
         {
           "missing": "Marker shapes per series.",
-          "needs": "a laid-out box's size, readable in render (`useBox`)",
+          "needs": "a laid-out box's size, readable in render (`useElement().box`)",
           "today": "Dashes; a shape drawn in a stretched drawing would be distorted."
         }
       ],
@@ -4055,7 +4055,7 @@
         },
         {
           "missing": "Labels on or beside slices.",
-          "needs": "a laid-out box's size, readable in render (`useBox`)",
+          "needs": "a laid-out box's size, readable in render (`useElement().box`)",
           "today": "The legend names every part."
         }
       ],

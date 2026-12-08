@@ -30,10 +30,10 @@ test('Deep: past four levels the middle ones fold into a named menu; the first a
   assert.deepEqual(['deep-clients', 'deep-northwind', 'deep-2026'].map(id => screen.getByTestId(id).props.ariaLabel ?? textOf(screen.getByTestId(id))), ['Clients', 'Northwind', '2026']);
 });
 
-test('Pages: a level with to is a block link to its page; the current level is text', async () => {
+test('Pages: a level with to is a link button to its page; the current level is text', async () => {
   const screen = await renderExample('Breadcrumb/Breadcrumb', 'Pages');
-  assert.equal(screen.getByTestId('pages-home').tag, 'link-box');
-  assert.equal(screen.getByTestId('pages-settings').tag, 'link-box');
+  assert.deepEqual([screen.getByTestId('pages-home').tag, screen.getByTestId('pages-home').props.link], ['button', 1]);
+  assert.deepEqual([screen.getByTestId('pages-settings').tag, screen.getByTestId('pages-settings').props.link], ['button', 1]);
   assert.equal(screen.getByTestId('pages-privacy').tag, 'text');
 });
 
@@ -49,7 +49,7 @@ test('to: a deep trail folds by itself, into a menu named More levels; a folded 
   assert.equal(screen.getByTestId('t-more').props.ariaLabel, 'More levels');
   screen.press(screen.getByTestId('t-more'));
   const folded = screen.getByTestId('t-c');
-  assert.equal(folded.tag, 'link-box');
+  assert.deepEqual([folded.tag, folded.props.link], ['button', 1]);
   assert.equal(folded.props.role, 'menuitem');
 });
 

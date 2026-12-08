@@ -1,4 +1,4 @@
-import { cx, useBox, useLocal, useView, type Local } from '@lingxia/view';
+import { cx, useElement, useLocal, useView, type Local } from '@lingxia/view';
 import { textInputRecipe as t } from '../TextInput/TextInput.recipe';
 import { liuliText } from '../i18n/text';
 import { IconButton } from '../IconButton/IconButton';
@@ -87,8 +87,8 @@ export function Pagination({
   const current = pageCount === undefined ? Math.max(1, page) : Math.min(Math.max(1, page), Math.max(1, pageCount));
   const last = pageCount ?? current;
   // The numbers are shown only where they fit: first with fewer neighbours, then as the position.
-  const box = useBox();
-  const room = box.value?.width ?? Infinity;
+  const box = useElement();
+  const room = box.box?.width ?? Infinity;
   const fits = (around: number) => arrows + pagesShown(current, last, around).reduce<number>((sum, each) => sum + (each === null ? gapWidth : pageWidth) + between, 0) <= room;
   const around = fits(siblings) ? siblings : 0;
   const isCompact = wantsCompact || !fits(around);
@@ -123,7 +123,7 @@ export function Pagination({
             <input
               dir="ltr"
               value={draft.value ?? String(current)}
-              onInput={draft.set}
+              onChange={draft.set}
               onSubmit={go}
               onBlur={go}
               inputMode="numeric"
@@ -159,7 +159,7 @@ export function Pagination({
     </>
   );
   if (!pageSizes?.length) {
-    return <view box={box} role="group" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>{controls}</view>;
+    return <view ref={box} role="group" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>{controls}</view>;
   }
   // A new size keeps the first item of this page in view.
   const resize = (next: string | null) => {
@@ -180,7 +180,7 @@ export function Pagination({
         className={r.size.base}
         data-testid={testId && `${testId}-size`}
       />
-      <view box={box} className={r.controls.base}>{controls}</view>
+      <view ref={box} className={r.controls.base}>{controls}</view>
     </view>
   );
 }

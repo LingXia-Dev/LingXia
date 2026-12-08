@@ -1,4 +1,4 @@
-import { childrenToArray, createContext, cx, haptic, useBox, useContext, useId, useLocal, type Child, type ReorderEvent } from '@lingxia/view';
+import { childrenToArray, createContext, cx, haptic, useElement, useContext, useId, useLocal, type Child, type ReorderEvent } from '@lingxia/view';
 import { useDensity, type Density } from '../density';
 import type { IconRef } from '../Icon/Icon';
 import { describedBy } from '../internal/describedBy';
@@ -139,17 +139,17 @@ export function Item(props: ItemProps) {
   if (pressable && (holdsControl(labelEnd) || holdsControl(endContent))) warnOnce(`Item "${typeof label === 'string' ? label : ''}": a control in labelEnd or endContent of a pressable row cannot be reached; use endAction for one button, or make the row not pressable`);
   const isSelected = props.isSelected ?? false;
   // labelEnd stays beside a name that fits whole, or that keeps at least half the line; a name left less is cut to a few letters, so labelEnd goes under it.
-  const labelLine = useBox();
-  const labelEndBox = useBox();
-  const nameBox = useBox();
-  const room = labelLine.value !== null && labelEndBox.value !== null ? labelLine.value.width - labelEndBox.value.width - 8 : null;
-  const stacked = room !== null && nameBox.value !== null && nameBox.value.maxContentWidth > room && room < labelLine.value!.width / 2;
-  const name = <text dir={dataDirection(label)} box={labelEnd !== undefined ? nameBox : undefined} className={cx(r.label.base, r.label.variant[variant], isSelected && r.label.selected, labelEnd !== undefined && r.label.beside, stacked && r.label.stacked)}>{label}</text>;
+  const labelLine = useElement();
+  const labelEndBox = useElement();
+  const nameBox = useElement();
+  const room = labelLine.box !== null && labelEndBox.box !== null ? labelLine.box.width - labelEndBox.box.width - 8 : null;
+  const stacked = room !== null && nameBox.box !== null && nameBox.box.maxContentWidth > room && room < labelLine.box!.width / 2;
+  const name = <text dir={dataDirection(label)} ref={labelEnd !== undefined ? nameBox : undefined} className={cx(r.label.base, r.label.variant[variant], isSelected && r.label.selected, labelEnd !== undefined && r.label.beside, stacked && r.label.stacked)}>{label}</text>;
   const tile = useTextGrowth(32, tileGrowth);
   // Leading content centres on a row of one or two lines, and on the first line of a taller one; the chevron stays centred.
-  const line = useBox();
-  const textBox = useBox();
-  const tall = line.value !== null && textBox.value !== null && textBox.value.height > line.value.height * 2 + 1;
+  const line = useElement();
+  const textBox = useElement();
+  const tall = line.box !== null && textBox.box !== null && textBox.box.height > line.box.height * 2 + 1;
   const strut = cx(r.label.base, r.label.variant[variant]);
   // At large text a trailing detail squeezes the name and description: it goes under them; a control stays at the end.
   const isLarge = useLargeText();
@@ -167,11 +167,11 @@ export function Item(props: ItemProps) {
           <view className={r.start.base}>{startContent}</view>
         </FirstLine>
       )}
-      <view box={textBox} className={r.text.base}>
+      <view ref={textBox} className={r.text.base}>
         {labelEnd === undefined ? name : (
-          <view box={labelLine} className={cx(r.labelLine.base, stacked && r.labelLine.stacked)}>
+          <view ref={labelLine} className={cx(r.labelLine.base, stacked && r.labelLine.stacked)}>
             {name}
-            <view box={labelEndBox} id={pressable ? besideId : undefined} aria-hidden={pressable || undefined} className={r.labelEnd.base}>{labelEnd}</view>
+            <view ref={labelEndBox} id={pressable ? besideId : undefined} aria-hidden={pressable || undefined} className={r.labelEnd.base}>{labelEnd}</view>
           </view>
         )}
         {help !== undefined && (typeof help === 'string'
@@ -204,7 +204,7 @@ export function Item(props: ItemProps) {
   const actions = swipeActions?.slice(0, maxSwipeActions) ?? [];
   const pressedClasses = cx(root, r.root.pressable, isSelected ? r.root.selected : r.root.idle, actions.length === 0 && className);
   const row = !pressable ? <view data-testid={testId} {...dataOf(props)} className={cx(root, actions.length === 0 && className)}>{content}</view> : props.to !== undefined ? (
-    <link
+    <button
       to={props.to}
       aria-label={label}
       aria-describedby={describedBy(labelEnd !== undefined && besideId, help !== undefined && descriptionId, endContent !== undefined && valueId)}
@@ -214,7 +214,7 @@ export function Item(props: ItemProps) {
       className={pressedClasses}
     >
       {content}
-    </link>
+    </button>
   ) : (
     <button
       aria-label={label}

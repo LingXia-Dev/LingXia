@@ -102,7 +102,7 @@ export function WebView({
   return (
     <view className={cx(r.root.base, className)}>
       <webview
-        ref={session}
+        webView={session}
         src={src}
         aria-label={label}
         onLoad={onLoad}
@@ -126,7 +126,7 @@ export function WebView({
         <dialog
           open
           closedBy={closedBy[dismissOn]}
-          onClose={() => setOpen(false)}
+          onOpenChange={() => setOpen(false)}
           aria-label={label}
           data-testid={testId && `${testId}-sheet`}
           className={cx(r.panel.base, r.panel.mode[panelMode])}
@@ -143,7 +143,7 @@ export function WebView({
             </button>
           </view>
           <webview
-            ref={session}
+            webView={session}
             aria-label={label}
             data-testid={testId && `${testId}-expanded`}
             className={r.stage.base}

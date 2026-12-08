@@ -313,7 +313,7 @@ test('RowMenu: with a mouse each row still ends in a tighter button for its acti
   const screen = await renderExample('Table/Table', 'RowMenu', { env: { pointer: 'fine' } });
   assert.equal(screen.queryAll(node => node.props.ariaLabel?.startsWith?.('Actions for')).length, 4, 'a keyboard and a screen reader reach each menu');
   assert.equal(slotWidth(screen.getByTestId('row-menu-INV-1042-more')), 36, 'its room is tighter with a mouse');
-  screen.fire(screen.getByTestId('row-menu-INV-1043-menu'), 'onContextMenu', JSON.stringify({ x: 120, y: 200, pointer: 'mouse' }));
+  screen.fire(screen.getByTestId('row-menu-INV-1043-menu'), 'onContextMenu', JSON.stringify({ pageX: 120, pageY: 200, pointer: 'mouse' }));
   await new Promise(resolve => setImmediate(resolve));
   const download = screen.queryAll(node => node.props.role === 'menuitem' && node.props.ariaLabel === 'Download PDF')[0];
   screen.press(download);

@@ -167,7 +167,7 @@ export function CommandPalette({
           placeholder={placeholder}
           autoFocus={!isInline}
           enterKeyHint="go"
-          onInput={text => { query.set(text); active.set(-1); report(text); }}
+          onChange={text => { query.set(text); active.set(-1); report(text); }}
           // Closed from outside, the query went with the closed site, unheard: focus on the next opening says so.
           onFocus={() => report(query.value)}
           keys={keys}
@@ -231,7 +231,7 @@ export function CommandPalette({
     {shortcuts}
     <dialog
       open={isOpen}
-      onClose={close}
+      onOpenChange={close}
       closedBy="any"
       aria-label={label}
       data-testid={testId} {...dataOf(attributes)}

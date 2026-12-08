@@ -1,4 +1,4 @@
-import { cx, type Box, type Child } from '@lingxia/view';
+import { cx, type Child, type ElementHandle } from '@lingxia/view';
 import { firstLineRecipe as r } from './firstLine.recipe';
 
 /**
@@ -7,14 +7,14 @@ import { firstLineRecipe as r } from './firstLine.recipe';
  * aligns with the text's top instead, so it never rises above it. `box` measures one line.
  */
 export function FirstLine({ strut, box, isCentred = false, className, children, ...rest }: {
-  strut: string; box?: Box;
+  strut: string; box?: ElementHandle;
   /** Centre on the whole text instead, as a short row does. */
   isCentred?: boolean;
   className?: string; children: Child; 'aria-hidden'?: boolean;
 }) {
   return (
     <view aria-hidden={rest['aria-hidden']} className={cx(r.root.base, r.root.along[isCentred ? 'centre' : 'first'], className)}>
-      <text box={box} aria-hidden className={cx(strut, r.strut)}>{'\u200B'}</text>
+      <text ref={box} aria-hidden className={cx(strut, r.strut)}>{'\u200B'}</text>
       {children}
     </view>
   );

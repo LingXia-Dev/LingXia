@@ -14,7 +14,7 @@ const opened = ['ActionSheet', 'CommandPalette', 'Dialog', 'Lightbox', 'Menu', '
 const unseen = {};
 // Components with no playground entry, given here directly.
 const direct = {
-  Link: `import { Link } from ${JSON.stringify(`${core}Link/Link`)};\nconst subject = (props: any) => <Link label="Terms" onClick={() => {}} {...props} />;`,
+  Link: `import { Link } from ${JSON.stringify(`${core}Link/Link`)};\nconst subject = (props: any) => <text><Link label="Terms" onClick={() => {}} {...props} /></text>;`,
   Tour: `import { Tour } from ${JSON.stringify(`${core}Tour/Tour`)};\nconst subject = (props: any) => <view><view data-testid="target"><text>New</text></view><Tour steps={[{ target: 'target', targetLabel: 'The New button', title: 'New', description: 'Starts a note.' }]} value={0} onChange={() => {}} {...props} /></view>;`,
   VideoPlayer: `import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from ${JSON.stringify(`${core}VideoPlayer/VideoPlayer`)};\nconst subject = (props: any) => <VideoPlayer ref={useVideo()} label="Clip" src="clip.mp4" {...props} />;`,
   WebView: `import { WebView } from ${JSON.stringify(`${core}WebView/WebView`)};\nconst subject = (props: any) => <WebView src="public/web/map.html" label="Map" {...props} />;`,

@@ -1,4 +1,4 @@
-import { cx, errorText, isLxError, List, useBox, useContext, useLocal, useAbortSignal, useRef, useView, type AdjustEvent, type Child, type Local, type LxError, type PointerInputEvent, type ReorderEvent, type TimeStamped } from '@lingxia/view';
+import { cx, errorText, isLxError, List, useElement, useContext, useLocal, useAbortSignal, useRef, useView, type AdjustEvent, type Child, type Local, type LxError, type PointerInputEvent, type ReorderEvent, type TimeStamped } from '@lingxia/view';
 import { Button } from '../Button/Button';
 import { Checkbox } from '../Checkbox/Checkbox';
 import { checkboxRecipe } from '../Checkbox/Checkbox.recipe';
@@ -367,11 +367,11 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const layer = useContext(LayerContext);
   // At accessibility text sizes a record's figure goes under its name, so a name never breaks inside a word.
   const isLarge = useLargeText();
-  const box = useBox();
-  const measured = useBox();
+  const box = useElement();
+  const measured = useElement();
   // The lead cell as drawn: its checkbox grows with the text and its target with a finger.
-  const selectCell = useBox();
-  const char = measured.value ? measured.value.width / sample.length : 8;
+  const selectCell = useElement();
+  const char = measured.box ? measured.box.width / sample.length : 8;
   // A number column's longest value or heading, set in the cells' type and measured.
   const figureBoxes = useBoxes();
   // A resizable column's heading as drawn: where a drag of a share starts from.
@@ -384,7 +384,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const leadWidth = hasLead ? (isMulti ? selectWidth : 0) + (hasDisclosure ? disclosureWidth + (isMulti ? 4 : gap) : 0) : 0;
   // Until the table is measured, a phone is taken to be 328 points wide inside its page's margins.
   const isStacked = layout === 'stacked'
-    || (layout === 'auto' && isCramped(columns, (box.value?.width ?? (env.sizeClass === 'compact' ? 328 : 720)) - leadWidth - (hasMoreButton ? moreWidth[pointer] : 0) - gripWidth, char, longest, widest));
+    || (layout === 'auto' && isCramped(columns, (box.box?.width ?? (env.sizeClass === 'compact' ? 328 : 720)) - leadWidth - (hasMoreButton ? moreWidth[pointer] : 0) - gripWidth, char, longest, widest));
   // Stacked, the first field heads the record, the last number sits at the end of its line, the rest follow.
   const lead = columns[0];
   const figure = [...columns].reverse().find(column => column !== lead && column.align === 'end');
@@ -392,7 +392,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   // Every row is a grid of the same tracks, none sized by its content, so the columns line up.
   // Scrolling, an `fr` column shares what is left over its floor, and the table is as wide as the floors.
   const isScroll = layout === 'scroll';
-  const boxWidth = box.value?.width ?? (env.sizeClass === 'compact' ? 328 : 720);
+  const boxWidth = box.box?.width ?? (env.sizeClass === 'compact' ? 328 : 720);
   const floorOf = (column: TableColumn, at: number) => {
     if (typeof column.width === 'number') return column.width;
     if (column.minWidth !== undefined) return Math.ceil(column.minWidth);
@@ -403,7 +403,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const tracks = { gridTemplateColumns: columns.map((column, at) => (isScroll && typeof column.width !== 'number' ? `minmax(${floorOf(column, at)}px,${column.width ?? '1fr'})` : track(column))).join(' ') };
   // Inside the root's hairline border; the row's checkbox grows with the text, about two characters wide.
   // A box is its content's; the cell's own start inset is outside it.
-  const selectDrawn = selectCell.value ? selectCell.value.width + inset : undefined;
+  const selectDrawn = selectCell.box ? selectCell.box.width + inset : undefined;
   const leadGuess = inset + (isMulti ? 2 * char : 0) + (hasDisclosure ? disclosureWidth : 0) + (isMulti && hasDisclosure ? 4 : 0);
   const scrollWidth = Math.max(boxWidth - 2, columns.reduce((sum, column, at) => sum + floorOf(column, at), 0) + gap * (columns.length - 1) + inset * 2
     + (hasLead ? (selectDrawn ?? leadGuess) + gap - inset : 0) + (hasMoreButton ? moreWidth[pointer] : 0) + gripWidth);
@@ -476,7 +476,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   };
   const leadSpacer = hasDisclosure && <view className={r.disclosure.slot} />;
   const selectAll = hasLead && (
-    <view box={selectCell} className={cx(r.select.base, selectHeld)}>
+    <view ref={selectCell} className={cx(r.select.base, selectHeld)}>
       {leadSpacer}
       {isMulti && <Checkbox label={liuliText('@liuli.table.selectAll')} isLabelHidden size="sm" value={allKeys.length > 0 && shownChecked === allKeys.length}
         isIndeterminate={shownChecked > 0} isDisabled={isLoading || allKeys.length === 0} onChange={isOn => onCheckedRowsChange?.(isOn ? [...checkedElsewhere, ...allKeys] : checkedElsewhere)} data-testid={testId && `${testId}-select-all`} />}
@@ -777,7 +777,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   );
 
   return (
-    <view box={box} role="grid" aria-label={label} aria-busy={isLoading || more.value === 'loading' || undefined} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.layer[layer], className)}>
+    <view ref={box} role="grid" aria-label={label} aria-busy={isLoading || more.value === 'loading' || undefined} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.layer[layer], className)}>
       {/* Stacked, every field is beside its own heading or needs none. */}
       {isScroll
         ? <>{toolbar}<scroll className={r.scroll.base}><view style={{ width: scrollWidth }} className={r.scroll.content}>{hasSummary ? <view className={edge}>{header}{summaries}</view> : header}{content}</view></scroll></>
@@ -802,7 +802,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
         </view>
       )}
       <view aria-hidden className={r.measure.base}>
-        <text box={measured} className={r.measure.sample}>{sample}</text>
+        <text ref={measured} className={r.measure.sample}>{sample}</text>
         {columns.map(column => isFigure(column) && <text key={column.field} onLayout={figureBoxes.of(column.field).report} className={r.measure.sample}>{longestText(column)}</text>)}
       </view>
     </view>
@@ -829,14 +829,14 @@ function ColumnEdge({ header, width, min, max, onResize, testId }: {
     const { phase } = event;
     if (phase === 'hover') return isOver.value ? undefined : isOver.set(true);
     if (phase === 'leave') return isOver.set(false);
-    if (phase === 'down') return grab.set({ x: event.x, width });
+    if (phase === 'down') return grab.set({ x: event.pageX, width });
     const from = grab.value;
     if (!from) return;
-    if (phase === 'move') return onResize(fitted(from.width + outward * (event.x - from.x)), false);
+    if (phase === 'move') return onResize(fitted(from.width + outward * (event.pageX - from.x)), false);
     grab.set(null);
     // A cancelled drag puts the column back; a release keeps it where the pointer let go.
     if (phase === 'cancel') return onResize(from.width, false);
-    if (phase === 'up') onResize(fitted(from.width + outward * (event.x - from.x)), true);
+    if (phase === 'up') onResize(fitted(from.width + outward * (event.pageX - from.x)), true);
   };
   const onAdjust = ({ direction }: AdjustEvent) => onResize(fitted(width + (direction === 'increment' ? resizeStep : -resizeStep)), true);
   return (

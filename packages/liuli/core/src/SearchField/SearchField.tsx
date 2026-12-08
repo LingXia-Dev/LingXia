@@ -326,7 +326,7 @@ function Filtered(props: FilteredProps) {
             enterKeyHint="search"
             autoFocus={hasAutoFocus || undefined}
             disabled={isDisabled}
-            onInput={next => { active.set(-1); dismissed.set(false); setQuery(next); }}
+            onChange={next => { active.set(-1); dismissed.set(false); setQuery(next); }}
             onSubmit={() => onSubmit?.(query)}
             keys={{
               ArrowDown: () => { if (offered.length === 0) return false; active.set((at + 1) % offered.length); return true; },
@@ -354,7 +354,7 @@ function Filtered(props: FilteredProps) {
         )}
       </Field>
       {/* A manual popover takes no focus, so the text keeps the keys while the matches show. */}
-      <popover id={`${baseId}-matches`} mode="manual" anchor={boxId} open={offered.length > 0} onToggle={isOpen => { if (!isOpen) active.set(-1); }} data-testid={id('panel')} className={r.matches.base}>
+      <popover id={`${baseId}-matches`} mode="manual" anchor={boxId} open={offered.length > 0} onOpenChange={isOpen => { if (!isOpen) active.set(-1); }} data-testid={id('panel')} className={r.matches.base}>
         <LayerContext.Provider value="overlay">
         <view id={listId} role="listbox" aria-label={liuliText('@liuli.filter.matches')} className={r.matches.list}>
           {offered.map((row, index) => (

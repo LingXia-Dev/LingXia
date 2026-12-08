@@ -2237,14 +2237,14 @@ function DocumentEditor(props: JinshuEditorProps) {
             aria-label={jinshuText('@jinshu.editor.link.text')}
             value={linkLabel.value}
             placeholder={jinshuText('@jinshu.editor.link.textPlaceholder')}
-            onInput={v => linkLabel.set(v)}
+            onChange={v => linkLabel.set(v)}
             className={e.link.text}
           />
           <input
             aria-label={jinshuText('@jinshu.editor.link.address')}
             value={linkHref.value}
             placeholder={jinshuText('@jinshu.editor.link.addressPlaceholder')}
-            onInput={v => linkHref.set(v)}
+            onChange={v => linkHref.set(v)}
             className={e.link.href}
           />
           {outlineHeadings.length > 0 && (
@@ -2314,7 +2314,7 @@ function DocumentEditor(props: JinshuEditorProps) {
             rows={2}
             maxRows={5}
             placeholder={jinshuText('@jinshu.editor.math.sourcePlaceholder', { example: '\\frac{a}{b}' })}
-            onInput={v => mathDraft.set(v)}
+            onChange={v => mathDraft.set(v)}
             className={e.math.source}
           />
           <view className={e.math.actions}>
@@ -2505,7 +2505,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                   value={findQuery.value}
                   placeholder={jinshuText('@jinshu.editor.find.placeholder')}
                   autoFocus
-                  onInput={v => {
+                  onChange={v => {
                     findQuery.set(v);
                     restartFind(v, { matchCase: matchCase.value, regex: findRegex.value });
                   }}
@@ -2516,7 +2516,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                   aria-label={jinshuText('@jinshu.editor.find.replaceWith')}
                   value={replaceQuery.value}
                   placeholder={jinshuText('@jinshu.editor.find.replaceWith')}
-                  onInput={v => replaceQuery.set(v)}
+                  onChange={v => replaceQuery.set(v)}
                   keys={{ Enter: runReplaceOne, Escape: () => showFind.set(false) }}
                   className={e.findBar.field}
                 />
@@ -2731,7 +2731,7 @@ function DocumentEditor(props: JinshuEditorProps) {
             autoFocus
             rows={16}
             maxRows={80}
-            onInput={text => source.set({ ...sourceState, text, warnings: undefined, refused: undefined })}
+            onChange={text => source.set({ ...sourceState, text, warnings: undefined, refused: undefined })}
             keys={{ Escape: () => { leaveSource(); return true; } }}
             className={e.source.field}
           />
@@ -2748,7 +2748,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                 value={titleDraft.value}
                 autoFocus
                 placeholder={jinshuText('@jinshu.editor.title.untitled')}
-                onInput={v => titleDraft.set(v)}
+                onChange={v => titleDraft.set(v)}
                 onBlur={() => {
                   editingTitle.set(false);
                   if (titleDraft.value !== (doc.title ?? '')) {
@@ -2943,7 +2943,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                             rows={1}
                             maxRows={6}
                             placeholder={jinshuText('@jinshu.editor.math.editPlaceholder', { example: '\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}' })}
-                            onInput={val => {
+                            onChange={val => {
                               draftText.set(val);
                               if (liveState.autoSave) sendMsg({ t: 'typing' });
                             }}
@@ -2979,7 +2979,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                         rows={1}
                         maxRows={24}
                         placeholder={block.type === 'paragraph' ? jinshuText('@jinshu.editor.text.placeholder') : jinshuText('@jinshu.editor.heading.placeholder')}
-                        onInput={val => handleLiveInput(block, val)}
+                        onChange={val => handleLiveInput(block, val)}
                         onPaste={event => handlePaste(block, event)}
                         onSelectionChange={sel => {
                           noteSelection(draftText.value, sel);

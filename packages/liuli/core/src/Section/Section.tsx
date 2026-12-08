@@ -26,15 +26,15 @@ export function Section({ title, description, action, headingLevel = 2, children
   const { row, action: actionBox, isStacked } = useStackedAction(action !== undefined);
   return (
     <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
-      <view box={action !== undefined ? row : undefined} className={isStacked ? r.header.stacked : r.header.base}>
+      <view ref={action !== undefined ? row : undefined} className={isStacked ? r.header.stacked : r.header.base}>
         <view className={isStacked ? r.heading.stacked : r.heading.base}>
           <text role="heading" aria-level={headingLevel} className={cx(r.title.base, r.title.level[headingLevel])}>{title}</text>
           {description !== undefined && <text className={r.description.base}>{description}</text>}
         </view>
-        {isStacked ? <ActionEdge.Provider value="start"><view box={actionBox} className={r.action.stacked}>{action}</view></ActionEdge.Provider> : action !== undefined && (
+        {isStacked ? <ActionEdge.Provider value="start"><view ref={actionBox} className={r.action.stacked}>{action}</view></ActionEdge.Provider> : action !== undefined && (
           <view className={r.action.base}>
             <text aria-hidden className={cx(r.title.base, r.title.level[headingLevel], firstLineRecipe.strut)}>{'\u200B'}</text>
-            <view box={actionBox} className={r.actionControls.base}>{action}</view>
+            <view ref={actionBox} className={r.actionControls.base}>{action}</view>
           </view>
         )}
       </view>

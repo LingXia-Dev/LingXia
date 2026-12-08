@@ -1,4 +1,4 @@
-import { cx, reveal, useBox, useElement, useId, useLocal, useRef, useView, type Child, type Local } from '@lingxia/view';
+import { cx, reveal, useElement, useId, useLocal, useRef, useView, type Child, type Local } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps, type FieldSize } from '../Field/Field';
@@ -226,7 +226,7 @@ function ComboboxTypeahead({
 }: TypeaheadProps) {
   const id = useId();
   const [boxId, listId, panelId] = [`${id}-box`, `${id}-list`, `${id}-panel`];
-  const box = useBox();
+  const box = useElement();
   const field = useElement();
   const open = useLocal(false);
   // What was typed since the list opened; `null` while the box still shows the choice, when the list shows every option.
@@ -266,7 +266,7 @@ function ComboboxTypeahead({
   };
   return (
     <>
-      <view id={boxId} box={box} className={cx(r.trigger.base, r.trigger.size[size], r.trigger.editable, statusType && r.trigger.status[statusType], isDisabled && r.trigger.disabled)}>
+      <view id={boxId} ref={box} className={cx(r.trigger.base, r.trigger.size[size], r.trigger.editable, statusType && r.trigger.status[statusType], isDisabled && r.trigger.disabled)}>
         <input
           role="combobox"
           aria-autocomplete="list"
@@ -279,7 +279,7 @@ function ComboboxTypeahead({
           aria-required={control['aria-required']}
           value={query.value ?? chosen?.label ?? ''}
           placeholder={placeholder}
-          onInput={text => { query.set(text); open.set(true); active.set(-1); onQueryChange?.(text); }}
+          onChange={text => { query.set(text); open.set(true); active.set(-1); onQueryChange?.(text); }}
           onFocus={() => open.set(true)}
           // Leaving with the text emptied clears the choice; anything else typed and not chosen is dropped.
           onBlur={() => { if (query.value !== null && query.value.trim() === '' && current !== null) onChange(null); close(); onBlur?.(); }}
@@ -299,10 +299,10 @@ function ComboboxTypeahead({
         id={panelId} mode="manual"
         anchor={boxId}
         open={isShowing}
-        onToggle={value => { if (!value) close(); }}
+        onOpenChange={value => { if (!value) close(); }}
         data-testid={testId && `${testId}-panel`}
         className={r.popover.typeahead}
-        style={box.value ? { width: box.value.width + boxEdges } : undefined}
+        style={box.box ? { width: box.box.width + boxEdges } : undefined}
       >
         <LayerContext.Provider value="overlay">
           <scroll className={r.list.popover}>
@@ -417,7 +417,7 @@ export function Combobox(props: ComboboxProps) {
           )}
           <dialog
             open={open.value}
-            onClose={leave}
+            onOpenChange={leave}
             closedBy="any"
             aria-label={label}
             data-testid={testId && `${testId}-panel`}

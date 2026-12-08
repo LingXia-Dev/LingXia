@@ -94,7 +94,7 @@ export function Lightbox({ isOpen, onOpenChange, label, items, isAutoPlay = fals
   return (
     <dialog
       open={isOpen}
-      onClose={close}
+      onOpenChange={close}
       closedBy="closerequest"
       aria-label={label}
       data-testid={testId} {...dataOf(attributes)}

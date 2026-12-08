@@ -187,9 +187,9 @@ test('tonal: a soft ink fill with no edge or shadow, firmer pressed; disabled ke
   assert.equal(disabled.getByTestId('off').props.background, 'text/6');
 });
 
-test('ToPage: with to the button is one block link, named by its label, that a press opens', async () => {
+test('ToPage: with to the button is one link button, named by its label, that a press opens', async () => {
   const link = (await renderExample('Button/Button', 'ToPage')).getByTestId('to-settings');
-  assert.equal(link.tag, 'link-box');
+  assert.deepEqual([link.tag, link.props.link], ['button', 1]);
   assert.equal(link.props.ariaLabel, 'Open settings');
   assert.equal(typeof link.props.onClick, 'number');
 });

@@ -44,15 +44,15 @@ export function usePaneResize(options: {
     const { phase } = event;
     if (phase === 'hover') return isOver.value ? undefined : isOver.set(true);
     if (phase === 'leave') return isOver.set(false);
-    if (phase === 'down') return grab.set({ x: event.x, width: current });
+    if (phase === 'down') return grab.set({ x: event.pageX, width: current });
     const from = grab.value;
     if (!from) return;
-    if (phase === 'move') return dragged.set(fitted(from.width + outward * (event.x - from.x)));
+    if (phase === 'move') return dragged.set(fitted(from.width + outward * (event.pageX - from.x)));
     grab.set(null);
     // A cancelled drag puts the pane back; a release keeps it where the pointer let go.
     if (phase === 'cancel') return dragged.set(from.width);
     if (phase === 'up') {
-      const next = fitted(from.width + outward * (event.x - from.x));
+      const next = fitted(from.width + outward * (event.pageX - from.x));
       dragged.set(next);
       onWidthChange?.(next);
     }

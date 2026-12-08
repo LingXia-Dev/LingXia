@@ -1,4 +1,4 @@
-import { cx, useBox, useId, useLocal, useRef, useView, type DisabledDays, type FocusChangeEvent } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, useRef, useView, type DisabledDays, type FocusChangeEvent } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -92,7 +92,7 @@ function DateAndTime(props: DateInputProps & { hasTime: true }) {
   const left = onBlur && ((event: FocusChangeEvent) => { if (!inside(event)) onBlur(); });
   const size = useControlSize(ownSize);
   const { env } = useView();
-  const [groupBox, dateBox, timeBox] = [useBox(), useBox(), useBox()];
+  const [groupBox, dateBox, timeBox] = [useElement(), useElement(), useElement()];
   // Each part's mark grows with the text, so the room it takes does too.
   const partChrome = partFrame + (useTextGrowth(pickerMark, glyphGrowth)?.width ?? pickerMark);
   const whole = props.bind ? props.bind.value : props.value;
@@ -111,8 +111,8 @@ function DateAndTime(props: DateInputProps & { hasTime: true }) {
   const shownDate = isDraft ? draft.value.date : wholeDate;
   const shownTime = isDraft ? draft.value.time : wholeTime;
   const showClear = hasClear && (shownDate !== null || shownTime !== null) && !isDisabled;
-  const isStacked = groupBox.value !== null && dateBox.value !== null && timeBox.value !== null
-    && dateBox.value.width + timeBox.value.width + partChrome * 2 + partGap + (showClear ? clearRoom : 0) > groupBox.value.width;
+  const isStacked = groupBox.box !== null && dateBox.box !== null && timeBox.box !== null
+    && dateBox.box.width + timeBox.box.width + partChrome * 2 + partGap + (showClear ? clearRoom : 0) > groupBox.box.width;
   const emit = (nextDate: string | null, nextTime: string | null) => {
     const next = nextDate !== null && nextTime !== null ? `${nextDate}T${nextTime}` : null;
     draft.set({ date: nextDate, time: nextTime, sent: next, outside: seen.current.outside });
@@ -164,7 +164,7 @@ function DateAndTime(props: DateInputProps & { hasTime: true }) {
       className={className}
     >
       {control => (
-        <view box={groupBox} role="group" aria-label={control['aria-label']} aria-describedby={control['aria-describedby']} data-testid={testId} {...dataOf(props)} className={r.group.base}>
+        <view ref={groupBox} role="group" aria-label={control['aria-label']} aria-describedby={control['aria-describedby']} data-testid={testId} {...dataOf(props)} className={r.group.base}>
           <PickerField
             type="date"
             icon="calendar"
@@ -188,8 +188,8 @@ function DateAndTime(props: DateInputProps & { hasTime: true }) {
           />
           {timePart(cx(hasClear ? r.clearable.time : r.time.base, isStacked && r.stacked))}
           <view aria-hidden className={r.measure.base}>
-            <text box={dateBox} className={cx(r.measure.sample, r.measure.size[size])}>{longDate}</text>
-            <text box={timeBox} className={cx(r.measure.sample, r.measure.size[size])}>{longTime[env.hourCycle]}</text>
+            <text ref={dateBox} className={cx(r.measure.sample, r.measure.size[size])}>{longDate}</text>
+            <text ref={timeBox} className={cx(r.measure.sample, r.measure.size[size])}>{longTime[env.hourCycle]}</text>
           </view>
         </view>
       )}

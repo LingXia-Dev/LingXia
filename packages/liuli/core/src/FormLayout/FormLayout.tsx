@@ -1,4 +1,4 @@
-import { createContext, cx, useBox, useContext, type Child } from '@lingxia/view';
+import { createContext, cx, useElement, useContext, type Child } from '@lingxia/view';
 import { FormFields, type FieldLabelPosition, type FieldMarks } from '../Field/Field';
 import { formLayoutRecipe as r } from './FormLayout.recipe';
 import { dataOf } from '../internal/data';
@@ -27,16 +27,16 @@ const besideFrom = 480;
 
 /** A form's fields at one rhythm: a column on a phone, two where the form is wide enough. */
 export function FormLayout({ children, columns = 1, labels = 'above', marks = 'required', actions, className, 'data-testid': testId, ...attributes }: FormLayoutProps) {
-  const box = useBox();
+  const box = useElement();
   // Until it is measured the form is one column: right on a phone, and it never jumps narrower.
-  const width = box.value?.width ?? 0;
+  const width = box.box?.width ?? 0;
   const shown = columns === 2 && width >= wideFrom ? 2 : 1;
   // Measured too: until then labels sit above, as they will on a phone.
   const position = labels === 'beside' && width / shown >= besideFrom ? 'beside' : 'above';
   return (
     <FormFields.Provider value={{ labels: position, marks }}>
     <Columns.Provider value={shown}>
-      <view box={box} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
+      <view ref={box} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
         <view className={cx(r.fields.base, r.fields.columns[shown])}>{children}</view>
         {actions !== undefined && <view className={r.actions.base}>{actions}</view>}
       </view>

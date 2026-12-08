@@ -70,10 +70,10 @@ test('Floating: the raised surface under the raised shadow, with a fainter edge'
   assert.equal(wire(card.props.boxShadow)[1].blur, 24);
 });
 
-test('ToPage: the card is one block link, and the Like button inside it keeps its own press', async () => {
+test('ToPage: the card is one link button, and the Like button inside it keeps its own press', async () => {
   const screen = await renderExample('Card/Card', 'ToPage');
   const card = screen.getByTestId('to-page');
-  assert.equal(card.tag, 'link-box');
+  assert.deepEqual([card.tag, card.props.link], ['button', 1]);
   assert.equal(card.props.ariaLabel, 'Spring launch, 12 tasks');
   assert.equal(screen.getByTestId('to-page-like').tag, 'button');
   screen.press(screen.getByTestId('to-page-like'));

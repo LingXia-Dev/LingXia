@@ -224,7 +224,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
           {isSheet ? (
             <dialog
               open={open.value}
-              onClose={() => open.set(false)}
+              onOpenChange={() => open.set(false)}
               closedBy="any"
               aria-label={label}
               data-testid={testId && `${testId}-panel`}
@@ -243,7 +243,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
             </dialog>
           ) : (
             // A dialog popover takes focus on opening, so the calendar is reached from the keyboard.
-            <popover id={panelId} role="dialog" aria-label={label} open={open.value} onToggle={open.set} data-testid={testId && `${testId}-panel`} className={cx(r.popover.base, isPair ? r.popover.pair : r.popover.single)}>
+            <popover id={panelId} role="dialog" aria-label={label} open={open.value} onOpenChange={open.set} data-testid={testId && `${testId}-panel`} className={cx(r.popover.base, isPair ? r.popover.pair : r.popover.single)}>
               {calendar}
             </popover>
           )}

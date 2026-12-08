@@ -193,7 +193,7 @@ function Shown({ entry, regionId, position, inset, dismissLabel, duration, toast
   const close = () => toaster.dismiss(entry.id);
   const run = actions.get(entry.id);
   // The host counts only while nothing holds the toast (a press, a resting pointer, focus inside)
-  // and closes it through onToggle; a toast with an action, or busy, waits to be closed or replaced.
+  // and closes it through onOpenChange; a toast with an action, or busy, waits to be closed or replaced.
   const isTouch = useView().env.pointer !== 'fine';
   const closeAfter = entry.action !== null || entry.isBusy ? undefined : Math.min(60000, Math.max(1, Math.round(entry.duration ?? duration)));
   return (
@@ -201,7 +201,7 @@ function Shown({ entry, regionId, position, inset, dismissLabel, duration, toast
       id={`${regionId}-${entry.seq}`} mode="manual"
       open
       closeAfter={closeAfter}
-      onToggle={open => { if (!open) close(); }}
+      onOpenChange={open => { if (!open) close(); }}
       style={inset && edges(inset)}
       className={cx(r.region.base, r.region.position[position], r.region.width[isTouch ? 'touch' : 'pointer'])}
     >
