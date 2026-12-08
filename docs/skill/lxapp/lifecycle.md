@@ -86,8 +86,8 @@ Every `onShow` / `onHide` receives `{ source, reason }`:
   onto the sidebar, clicking its Pin, or `lx.nav.go({ app: id }, { placement })` naming
   the other role moves the live lxapp: no `onLaunch`, page stack and state
   kept; the previous main gets `onHide` (`switch_away`). Desktop only: mobile
-  hosts reject with `E_NOT_SUPPORTED`, the root main with `E_SURFACE_ROLE_LOCKED`,
-  and an app already open in the other role with `E_SURFACE_CONFLICT`.
+  hosts reject with `E_NOT_SUPPORTED`; the root main and an app already open in
+  the other role with `E_INVALID_STATE` (`rootSurfaceLocked`, `appOpenInOtherRole`).
 - **`onLaunch` may pick the first page.** Return a page or tab target (local
   decisions only); with a cold link's `onOpen` it holds the launch screen at
   most 1.5 s, then the start page opens and a late target is navigated to.

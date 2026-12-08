@@ -356,8 +356,7 @@ declare global {
      * Control app only.
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app, or the app is taken down (`reason` is `'appUnderMaintenance'` or `'appSuspended'`).
      * @throws {E_NOT_FOUND} An lxapp that cannot be installed.
-     * @throws {E_SURFACE_ROLE_LOCKED} The root main surface asked to change role.
-     * @throws {E_SURFACE_CONFLICT} The lxapp is already open in the other role; `reason` is `'appOpenInOtherRole'`.
+     * @throws {E_INVALID_STATE} The root main surface asked to change role (`reason` `'rootSurfaceLocked'`), or the lxapp is already open in the other role (`'appOpenInOtherRole'`).
      */
     go(target: AppTarget, options: OpenAppOptions): Promise<AppSurface>;
     /** Open another lxapp in the main area. */
@@ -375,7 +374,7 @@ declare global {
      * ```
      * @supports nav.appSheet
      * @throws {E_INVALID_ARG} `size.height` outside `'40%'` to `'90%'`, or an option a sheet does not take.
-     * @throws {E_SURFACE_CONFLICT} On a host with sheets, the lxapp is already open in the main area or an aside; close it first.
+     * @throws {E_INVALID_STATE} On a host with sheets, the lxapp is already open in the main area or an aside; close it first: `reason` `'appOpenInOtherRole'`.
      */
     go(target: AppTarget, options: OpenAppSheetOptions): Promise<SheetSurface>;
     /** Open a URL in the in-app browser, as a main tab or docked beside the main area. */
@@ -802,7 +801,8 @@ export type Storage<S extends object = Record<string, JsonValue>> = {
   get<K extends StorageKey<S>, T>(key: K, options: StorageGetOptions<T>): Promise<T | undefined>;
   /**
    * Stores a JSON value under `key`, replacing any value there.
-   * @throws {E_OUT_OF_RANGE} The key is over 1 KiB, the value over 5 MiB, or the store would pass 20 MiB.
+   * @throws {E_INVALID_ARG} The key is over 1 KiB, or the value is over 5 MiB or not JSON.
+   * @throws {E_QUOTA} The store would pass 20 MiB: `reason` `'storageQuotaExceeded'`.
    * @throws {E_INVALID_STATE} The host configured no store for this lxapp.
    * @throws {E_IO} The database could not be read or written; a full device is `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
    */

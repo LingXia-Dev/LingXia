@@ -973,7 +973,7 @@ test('refuse to move the root main out of main', {
   });
 
   expect(result.ok).toBeFalsy();
-  expect(result.code).toBe('E_SURFACE_ROLE_LOCKED');
+  expect(result.code).toBe('E_INVALID_STATE');
 });
 
 test('read the page size class and release its watcher', {

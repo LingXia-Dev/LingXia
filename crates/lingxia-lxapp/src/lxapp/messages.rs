@@ -83,10 +83,7 @@ impl LxApp {
         args: &serde_json::Value,
     ) -> Result<String, lingxia_error::Error> {
         let locked = self.locked_plugin(plugin_id).ok_or_else(|| {
-            lingxia_error::Error::new(
-                lingxia_error::code::CAPABILITY_MISSING,
-                plugin_id.to_string(),
-            )
+            lingxia_error::Error::not_found(format!("plugin '{plugin_id}' is not declared"))
         })?;
         let source = locked.manifest.languages.first().cloned().ok_or_else(|| {
             lingxia_error::Error::not_supported(format!(

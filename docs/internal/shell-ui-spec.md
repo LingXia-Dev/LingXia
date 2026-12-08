@@ -167,15 +167,15 @@ created -> visible <-> hidden -> closed
   messages.
 - `close()` destroys the instance and releases its runtime id; repeating it is
   idempotent. After `closed`, `show()`, `hide()` and messaging fail with
-  `E_SURFACE_CLOSED`.
+  `E_INVALID_STATE` (`surfaceClosed`).
 
 Mains:
 
 - `show()` selects the main.
 - The shell hides the previous main when the user switches. A main handle
-  cannot be hidden explicitly: `hide()` fails with `E_SURFACE_ROLE_LOCKED`, so
-  a main is always selected.
-- `close()` on the stable root fails with `E_SURFACE_ROLE_LOCKED`.
+  cannot be hidden explicitly: `hide()` fails with `E_INVALID_STATE`
+  (`rootSurfaceLocked`), so a main is always selected.
+- `close()` on the stable root fails with `E_INVALID_STATE` (`rootSurfaceLocked`).
 - Closing another main removes its switcher item and destroys its provider
   instance; closing the selected one selects an adjacent main. A product host
   never has zero mains.
@@ -232,17 +232,16 @@ covers several causes. Names are those of `@lingxia/logic`.
 
 | Code | `reason` | When |
 |---|---|---|
-| `E_INVALID_ARG` | — | A malformed option, an unknown `placement` or one the target does not take, a surface option without a `placement`, `edge` without an aside, a bad size, a URL that is not `https:` or an allowed `file:`, a malformed sidebar-action generation (§11.6) |
+| `E_INVALID_ARG` | — | A malformed option, an unknown `placement` or one the target does not take, a surface option without a `placement`, `edge` without an aside, a bad size, a URL that is not `https:` or an allowed `file:`, a malformed sidebar-action generation (§11.6), a `key` on a declaration whose provider has no keyed instances |
 | `E_INVALID_ARG` | `tabAlreadyOpen`, `stackFull` | `lx.nav.go` to a tab already on the stack, or onto a stack of ten pages |
 | `E_PERMISSION_DENIED` | — | A composition call from an lxapp other than the Control app; a URL whose domain the lxapp's security policy does not allow |
 | `E_PERMISSION_DENIED` | `appUnderMaintenance`, `appSuspended` | The operator has taken the target lxapp down |
 | `E_NOT_FOUND` | — | No such declaration, page, tab or sidebar action |
 | `E_NOT_SUPPORTED` | `placementUnsupported` | The host cannot realize the placement: a window on a host without windows, or moving a live lxapp on a host that cannot |
-| `E_CAPABILITY_MISSING` | — | A `key` on a declaration whose provider has no keyed instances |
-| `E_SURFACE_CONFLICT` | `appOpenInOtherRole` | The lxapp is live in the other role and cannot move there: it is on another channel |
-| `E_SURFACE_CONFLICT` | — | The lxapp is live only inside another surface's app navigation; `lx.nav.go({ app })` to an lxapp docked as an aside |
-| `E_SURFACE_ROLE_LOCKED` | — | Hiding a main; closing the stable root; moving the root out of main |
-| `E_SURFACE_CLOSED` | — | Any call on a closed handle |
+| `E_INVALID_STATE` | `appOpenInOtherRole` | The lxapp is live in another role and cannot move there: on another channel, only inside another surface's app navigation, or `lx.nav.go({ app })` to an lxapp docked as an aside |
+| `E_INVALID_STATE` | `rootSurfaceLocked` | Hiding a main; closing the stable root; moving the root out of main |
+| `E_INVALID_STATE` | `surfaceClosed` | Any call on a closed handle |
+| `E_INVALID_STATE` | — | Another open or move of the same lxapp is in flight |
 | `E_INVALID_STATE` | `tabBarNotDeclared` | `lx.app.tabBar.update` in an lxapp without a tab bar |
 | `E_INTERNAL` | — | The host failed to open what it accepted |
 
@@ -280,7 +279,7 @@ slot). Triggers:
   item of its own (its own item re-hosts the live page first);
 - `lx.nav.go({ app }, { placement: 'aside' })` or `lx.host.workspace.openDeclared(id, { placement: 'aside' })`.
 
-The stable root never moves; asking fails with `E_SURFACE_ROLE_LOCKED`.
+The stable root never moves; asking fails with `E_INVALID_STATE` (`rootSurfaceLocked`).
 URL-callback and ephemeral browser tabs belong to their opener and cannot be
 moved.
 
@@ -294,9 +293,9 @@ moved.
 - A notification or menu target naming an lxapp docked as an aside shows that
   aside and delivers `page` / `params` as App `onShow`; it does not fail for
   want of the main.
-- An lxapp live only inside another surface's app navigation cannot move:
-  `E_SURFACE_CONFLICT`. An lxapp live on another channel than the one asked
-  for: `E_SURFACE_CONFLICT` with `appOpenInOtherRole`.
+- An lxapp live only inside another surface's app navigation, or on another
+  channel than the one asked for, cannot move: `E_INVALID_STATE` with
+  `appOpenInOtherRole`.
 - A host that cannot move a live lxapp refuses before any state changes:
   `E_NOT_SUPPORTED` with `placementUnsupported`.
 
@@ -1034,18 +1033,18 @@ There is no `sidebar:` field. Sidebar entries come only from
 |---|---|---|---|
 | `lx.nav.open({ page, params? }, { placement, … })` | any lxapp | Its own page as a float or window; returns the handle at once, `opened` settles when shown | `E_INVALID_ARG`, `E_NOT_FOUND`, `E_NOT_SUPPORTED` (`placementUnsupported`) |
 | `lx.nav.go({ url }, options?)` | any lxapp | A browser tab in main (default) or the side panel | `E_INVALID_ARG`, `E_PERMISSION_DENIED` (domain), `E_INTERNAL` |
-| `lx.nav.go({ app, page?, params?, channel?, version? }, { placement })` | Control app | Opens, focuses or moves another lxapp in main or aside | `E_INVALID_ARG`, `E_PERMISSION_DENIED` (+ `appUnderMaintenance` / `appSuspended`), `E_SURFACE_ROLE_LOCKED`, `E_SURFACE_CONFLICT` (+ `appOpenInOtherRole`) |
-| `lx.host.workspace.openDeclared(id, options?)` | any lxapp; options Control app | Opens a declaration with its own placement, or a keyed instance or another role | `E_NOT_FOUND`, `E_PERMISSION_DENIED`, `E_SURFACE_ROLE_LOCKED`, `E_CAPABILITY_MISSING` |
+| `lx.nav.go({ app, page?, params?, channel?, version? }, { placement })` | Control app | Opens, focuses or moves another lxapp in main or aside | `E_INVALID_ARG`, `E_PERMISSION_DENIED` (+ `appUnderMaintenance` / `appSuspended`), `E_INVALID_STATE` (+ `rootSurfaceLocked` / `appOpenInOtherRole`) |
+| `lx.host.workspace.openDeclared(id, options?)` | any lxapp; options Control app | Opens a declaration with its own placement, or a keyed instance or another role | `E_NOT_FOUND`, `E_PERMISSION_DENIED`, `E_INVALID_STATE` (+ `rootSurfaceLocked`), `E_NOT_SUPPORTED` |
 | `lx.host.terminal.open(options?)` | Control app | The terminal declaration, keyed per workspace | as `openDeclared` |
 | `lx.nav.surface(key)` | any lxapp | Its own live page or URL tab by key | — |
 | `lx.host.workspace.get({ app })` | Control app | The live lxapp's handle | — |
 | `lx.host.workspace.get({ declared, key? })` | Control app | The live declaration's handle | — |
-| `lx.host.workspace.list()` / `move(app, placement)` | Control app | The live surfaces; move an lxapp between main and aside | `E_INVALID_ARG`, `E_SURFACE_ROLE_LOCKED` |
+| `lx.host.workspace.list()` / `move(app, placement)` | Control app | The live surfaces; move an lxapp between main and aside | `E_INVALID_ARG`, `E_INVALID_STATE` (+ `rootSurfaceLocked`) |
 | `lx.host.workspace.collapse(slot?)` / `restore(slot?)` | Control app | Collapse or show the `panel` (default) or `native` aside slot | `E_INVALID_ARG` |
 | `lx.shell.activate()` | Control app | Brings the product window forward without navigating | — |
 | `lx.shell.sidebarActions.replace / update / remove` | Control app | §11.6 | `E_INVALID_ARG`, `E_NOT_FOUND` |
 | `lx.shell.appDisplay.update(patch)` | Control app | The name and icon the shell shows for the app | `E_INVALID_ARG` |
-| `lx.nav.go({ app, page?, params?, channel?, version? })` without options | any lxapp | App navigation inside the current surface (§11.3) | `E_SURFACE_CONFLICT` |
+| `lx.nav.go({ app, page?, params?, channel?, version? })` without options | any lxapp | App navigation inside the current surface (§11.3) | `E_INVALID_STATE` (+ `appOpenInOtherRole`) |
 | `lx.nav.leaveApp()` | any lxapp | Back to the lxapp that opened this one | `E_INTERNAL` |
 | `lx.app.tabBar.update(patch)` | any lxapp | Its own tab bar (§6.1) | `E_INVALID_ARG`, `E_INVALID_STATE` (`tabBarNotDeclared`) |
 
@@ -1108,7 +1107,7 @@ A surface opened as main is a parallel workspace with its own runtime id, item,
 role and handle. App navigation is sequential inside the selected surface and
 never creates or moves a shell item; the app on top of the stack changes, the
 surface does not. Navigating to the lxapp already running is a no-op.
-Navigating to an lxapp docked as an aside fails with `E_SURFACE_CONFLICT` rather
+Navigating to an lxapp docked as an aside fails with `E_INVALID_STATE` (`appOpenInOtherRole`) rather
 than moving or cloning it.
 
 ### 11.4 Handles and messaging

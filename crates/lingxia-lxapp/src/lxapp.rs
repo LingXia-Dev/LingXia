@@ -3117,10 +3117,9 @@ impl LxApp {
     pub(crate) fn read_gpu_module(&self, path: &str) -> Result<String, lingxia_error::Error> {
         if let Some((plugin_id, rel_path)) = crate::plugin::parse_plugin_page_path(path) {
             if !self.is_plugin_id_declared(&plugin_id) {
-                return Err(lingxia_error::Error::new(
-                    lingxia_error::code::CAPABILITY_MISSING,
-                    plugin_id,
-                ));
+                return Err(lingxia_error::Error::not_found(format!(
+                    "plugin '{plugin_id}' is not declared in lxapp.json"
+                )));
             }
             let locked = self.locked_plugin(&plugin_id).ok_or_else(|| {
                 lingxia_error::Error::not_found(format!("GPU plugin not loaded: {plugin_id}"))
@@ -3312,10 +3311,9 @@ impl LxApp {
         }
         if let Some((plugin_id, rel_path)) = crate::plugin::parse_plugin_page_path(relative_path) {
             if !self.is_plugin_id_declared(&plugin_id) {
-                return Err(lingxia_error::Error::new(
-                    lingxia_error::code::CAPABILITY_MISSING,
-                    plugin_id,
-                ));
+                return Err(lingxia_error::Error::not_found(format!(
+                    "plugin '{plugin_id}' is not declared in lxapp.json"
+                )));
             }
             let locked = self.locked_plugin(&plugin_id).ok_or_else(|| {
                 lingxia_error::Error::not_found(format!("Plugin not loaded: {plugin_id}"))
@@ -5160,15 +5158,13 @@ impl LxApp {
                 Ok(true)
             }
             Some(current) if current == requested => Ok(false),
-            Some(current) => Err(lingxia_error::Error::new(
-                lingxia_error::code::SURFACE_CONFLICT,
-                format!(
-                    "lxapp '{}' is already open as {}; close it before opening as {}",
-                    self.appid,
-                    current.as_str(),
-                    requested.as_str()
-                ),
-            )),
+            Some(current) => Err(lingxia_error::Error::invalid_state(format!(
+                "lxapp '{}' is already open as {}; close it before opening as {}",
+                self.appid,
+                current.as_str(),
+                requested.as_str()
+            ))
+            .with_reason("appOpenInOtherRole")),
         }
     }
 
@@ -5934,7 +5930,7 @@ mod delayed_destroy_tests {
             let _open = app.presentation_open_lock.lock().unwrap();
             assert!(matches!(
                 app.demote_main_to_aside(""),
-                Err(error) if error.is(lingxia_error::code::SURFACE_CONFLICT)
+                Err(error) if error.is(lingxia_error::code::INVALID_STATE)
             ));
         }
         assert_eq!(app.current_open_region(), Some(LxAppOpenRegion::Main));

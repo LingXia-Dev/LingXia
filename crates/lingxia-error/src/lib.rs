@@ -13,7 +13,6 @@ pub type Result<T, E = Error> = std::result::Result<T, E>;
 pub mod code {
     pub const ABORT: &str = "E_ABORT";
     pub const ALREADY_EXISTS: &str = "E_ALREADY_EXISTS";
-    pub const CAPABILITY_MISSING: &str = "E_CAPABILITY_MISSING";
     pub const INTERNAL: &str = "E_INTERNAL";
     pub const INVALID_ARG: &str = "E_INVALID_ARG";
     pub const INVALID_DATA: &str = "E_INVALID_DATA";
@@ -22,21 +21,14 @@ pub mod code {
     pub const NETWORK: &str = "E_NETWORK";
     pub const NOT_FOUND: &str = "E_NOT_FOUND";
     pub const NOT_SUPPORTED: &str = "E_NOT_SUPPORTED";
-    pub const OUT_OF_RANGE: &str = "E_OUT_OF_RANGE";
     pub const PERMISSION_DENIED: &str = "E_PERMISSION_DENIED";
     pub const QUOTA: &str = "E_QUOTA";
-    pub const STREAM: &str = "E_STREAM";
-    pub const SURFACE_CLOSED: &str = "E_SURFACE_CLOSED";
-    pub const SURFACE_CONFLICT: &str = "E_SURFACE_CONFLICT";
-    pub const SURFACE_ROLE_LOCKED: &str = "E_SURFACE_ROLE_LOCKED";
     pub const TIMEOUT: &str = "E_TIMEOUT";
-    pub const TYPE: &str = "E_TYPE";
 
     /// Every framework code; `LX_ERROR_CODES` in `@lingxia/logic` is the same list.
-    pub const ALL: [&str; 20] = [
+    pub const ALL: [&str; 13] = [
         ABORT,
         ALREADY_EXISTS,
-        CAPABILITY_MISSING,
         INTERNAL,
         INVALID_ARG,
         INVALID_DATA,
@@ -45,15 +37,9 @@ pub mod code {
         NETWORK,
         NOT_FOUND,
         NOT_SUPPORTED,
-        OUT_OF_RANGE,
         PERMISSION_DENIED,
         QUOTA,
-        STREAM,
-        SURFACE_CLOSED,
-        SURFACE_CONFLICT,
-        SURFACE_ROLE_LOCKED,
         TIMEOUT,
-        TYPE,
     ];
 }
 

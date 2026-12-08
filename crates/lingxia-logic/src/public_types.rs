@@ -1290,7 +1290,9 @@ rong::js_api! {
         /// - `wifiDisabled` with `E_INVALID_STATE`
         /// - `wifiNetworkNotFound` with `E_NOT_FOUND`
         /// - `placementUnsupported` with `E_NOT_SUPPORTED`
-        /// - `appOpenInOtherRole` with `E_SURFACE_CONFLICT`
+        /// - `appOpenInOtherRole` with `E_INVALID_STATE`
+        /// - `rootSurfaceLocked` with `E_INVALID_STATE`
+        /// - `surfaceClosed` with `E_INVALID_STATE`
         /// - `appUnderMaintenance` with `E_PERMISSION_DENIED`
         /// - `appSuspended` with `E_PERMISSION_DENIED`
         /// - `tabAlreadyOpen` with `E_INVALID_ARG`
@@ -1308,7 +1310,7 @@ rong::js_api! {
         /// - `audioNotLoaded` with `E_INVALID_STATE`
         /// - `storageQuotaExceeded` with `E_QUOTA`
         /// - `storageFull` with `E_IO`
-        type LxErrorReason = r###"'noAppForUrl' | 'userCanceled' | 'userDeclined' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiPromptUnanswered' | 'wifiConnectionDeclined' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'appUnderMaintenance' | 'appSuspended' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'storageQuotaExceeded' | 'storageFull'"###;
+        type LxErrorReason = r###"'noAppForUrl' | 'userCanceled' | 'userDeclined' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiPromptUnanswered' | 'wifiConnectionDeclined' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'storageQuotaExceeded' | 'storageFull'"###;
 
         /// `data` of an `E_QUOTA` `storageQuotaExceeded` error: the limit a write would pass.
         type StorageQuotaErrorData = r###"{
@@ -2426,8 +2428,8 @@ true
      * resolves to that app's `AppSurface`; narrow on `kind`.
      * @throws {E_NOT_FOUND} `lingxia.yaml` declares no such surface.
      * @throws {E_PERMISSION_DENIED} Options from an lxapp other than the Control app.
-     * @throws {E_SURFACE_ROLE_LOCKED} The root main surface asked to change role.
-     * @throws {E_CAPABILITY_MISSING} A `key` on a declaration whose provider cannot make instances.
+     * @throws {E_INVALID_STATE} The root main surface asked to change role: `reason` `'rootSurfaceLocked'`.
+     * @throws {E_INVALID_ARG} A `key` on a declaration whose provider cannot make instances.
      */
     openDeclared(id: string, options?: OpenDeclaredOptions): Promise<DeclaredSurface | AppSurface>;
     /** Look up a live surface by `{ app }`, `{ declared, key? }`, or `{ key }`. */
@@ -2451,7 +2453,7 @@ true
      * Move a live surface between `'main'` and `'aside'`.
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
      * @throws {E_INVALID_ARG} An empty id or unknown target placement.
-     * @throws {E_SURFACE_ROLE_LOCKED} The stable root main surface asked to move out of main.
+     * @throws {E_INVALID_STATE} The stable root main surface asked to move out of main: `reason` `'rootSurfaceLocked'`.
      */
     move(id: string, to: 'main' | 'aside'): Promise<void>;
 }"###;
@@ -2946,7 +2948,7 @@ true
      * @throws {E_NOT_FOUND} No file at the local `lx://` path, or the server answered 404.
      * @throws {E_PERMISSION_DENIED} Remote host is not allowed by the network policy.
      * @throws {E_NETWORK} The remote fetch failed.
-     * @throws {E_OUT_OF_RANGE} Sound exceeds the 10 MiB cap.
+     * @throws {E_INVALID_ARG} Sound exceeds the 10 MiB cap.
      * @throws {E_QUOTA} Staging the sound would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
      * @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
      * @throws {E_INVALID_DATA} Decoding failed.

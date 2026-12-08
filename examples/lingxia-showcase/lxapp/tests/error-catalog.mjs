@@ -4,10 +4,9 @@ export const families = [
   {
     family: 'LxErrorCode', layer: 'normalization',
     owner: 'packages/lingxia-logic/tests/error-runtime.mjs',
-    codes: ['E_ABORT', 'E_ALREADY_EXISTS', 'E_CAPABILITY_MISSING', 'E_INTERNAL', 'E_INVALID_ARG',
-      'E_INVALID_DATA', 'E_INVALID_STATE', 'E_IO', 'E_NETWORK', 'E_NOT_FOUND', 'E_NOT_SUPPORTED',
-      'E_OUT_OF_RANGE', 'E_PERMISSION_DENIED', 'E_QUOTA', 'E_STREAM', 'E_SURFACE_CLOSED',
-      'E_SURFACE_CONFLICT', 'E_SURFACE_ROLE_LOCKED', 'E_TIMEOUT', 'E_TYPE'],
+    codes: ['E_ABORT', 'E_ALREADY_EXISTS', 'E_INTERNAL', 'E_INVALID_ARG', 'E_INVALID_DATA',
+      'E_INVALID_STATE', 'E_IO', 'E_NETWORK', 'E_NOT_FOUND', 'E_NOT_SUPPORTED',
+      'E_PERMISSION_DENIED', 'E_QUOTA', 'E_TIMEOUT'],
     remaining: 'Native production of every code needs individual API, permission, network, and host-version fixtures.',
   },
   {
@@ -19,7 +18,8 @@ export const families = [
       'networkUnavailable', 'serverErrorStatus', 'connectionFailed', 'deviceUnsupported',
       'hostUpgradeRequired', 'wifiSystemError', 'wifiPasswordWrong', 'wifiTimedOut', 'wifiUnsupported',
       'wifiPermissionDenied', 'wifiPromptUnanswered', 'wifiConnectionDeclined', 'wifiDisabled',
-      'wifiNetworkNotFound', 'placementUnsupported', 'appOpenInOtherRole', 'appUnderMaintenance',
+      'wifiNetworkNotFound', 'placementUnsupported', 'appOpenInOtherRole', 'rootSurfaceLocked', 'surfaceClosed',
+      'appUnderMaintenance',
       'appSuspended', 'tabAlreadyOpen', 'stackFull', 'revisionOutdated', 'appClosed', 'pageUnloaded',
       'tabBarNotDeclared', 'directoryNotEmpty', 'appIncompatible', 'audioFormatUnsupported',
       'audioOutputUnsupported', 'audioDisposed', 'audioInterrupted', 'audioNotLoaded', 'storageQuotaExceeded',

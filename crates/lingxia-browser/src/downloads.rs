@@ -175,12 +175,12 @@ fn map_lxapp_error_to_downloads(err: impl Into<lingxia_error::Error>) -> transfe
     use lingxia_error::code;
     let err = err.into();
     let message = err.message().to_string();
-    match err.code() {
-        code::INVALID_ARG | code::SURFACE_CONFLICT => {
+    match (err.code(), err.reason()) {
+        (code::INVALID_ARG, _) | (code::INVALID_STATE, Some("appOpenInOtherRole")) => {
             transfer::DownloadsError::InvalidParameter(message)
         }
-        code::NOT_FOUND => transfer::DownloadsError::ResourceNotFound(message),
-        code::NOT_SUPPORTED | code::SURFACE_ROLE_LOCKED => {
+        (code::NOT_FOUND, _) => transfer::DownloadsError::ResourceNotFound(message),
+        (code::NOT_SUPPORTED, _) | (code::INVALID_STATE, Some("rootSurfaceLocked")) => {
             transfer::DownloadsError::UnsupportedOperation(message)
         }
         _ => transfer::DownloadsError::Runtime(message),

@@ -121,13 +121,10 @@ fn scoped_key(plugin_id: Option<&str>, key: &str) -> JSResult<String> {
         ));
     }
     if key.len() > STORAGE_MAX_KEY_BYTES as usize {
-        // Same code the storage module gives; its own limit is raised to fit the plugin prefix.
-        return Err(rong::HostError::new(
-            rong::error::E_OUT_OF_RANGE,
-            format!("storage key exceeds {STORAGE_MAX_KEY_BYTES} bytes"),
-        )
-        .with_name("RangeError")
-        .into());
+        // Checked here: the storage module's own limit is raised to fit the plugin prefix.
+        return Err(js_invalid_parameter_error(format!(
+            "storage key exceeds {STORAGE_MAX_KEY_BYTES} bytes"
+        )));
     }
     match plugin_id {
         Some(pid) => Ok(format!("{}{key}", plugin_prefix(pid))),
@@ -187,6 +184,39 @@ async fn storage_set_scoped(
         set.call(Some(native), (key.clone(), value.clone()))
     })
     .await
+    .map_err(|error| storage_set_error(&ctx, error))
+}
+
+/// The storage module gives every limit one range code; only the whole store passing its size
+/// is LingXia's quota, the rest is the value the caller passed.
+fn storage_set_error(ctx: &JSContext, error: rong::RongJSError) -> rong::RongJSError {
+    match refusal(ctx, &error) {
+        Some((code, message))
+            if code == rong::error::E_OUT_OF_RANGE && message.starts_with("Storage size") =>
+        {
+            rong::HostError::new(lingxia_error::code::QUOTA, message)
+                .with_reason("storageQuotaExceeded")
+                .into()
+        }
+        Some((code, message))
+            if code == rong::error::E_OUT_OF_RANGE || code == rong::error::E_TYPE =>
+        {
+            js_invalid_parameter_error(&message)
+        }
+        _ => error,
+    }
+}
+
+/// The storage module's code and message for a refusal: its promise rejects with a thrown
+/// error, not a host error.
+fn refusal(ctx: &JSContext, error: &rong::RongJSError) -> Option<(String, String)> {
+    if let Some(host) = error.as_host_error() {
+        return Some((host.code.to_string(), host.message.clone()));
+    }
+    let thrown = error.thrown_value(ctx)?.into_object()?;
+    let code = thrown.get::<_, String>("code").ok()?;
+    let message = thrown.get::<_, String>("message").unwrap_or_default();
+    Some((code, message))
 }
 
 async fn storage_has_scoped(

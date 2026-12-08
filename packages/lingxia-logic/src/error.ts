@@ -4,7 +4,6 @@ import type { LxErrorReason } from './generated/logic.js';
 export const LX_ERROR_CODES = [
   'E_ABORT',
   'E_ALREADY_EXISTS',
-  'E_CAPABILITY_MISSING',
   'E_INTERNAL',
   'E_INVALID_ARG',
   'E_INVALID_DATA',
@@ -13,15 +12,9 @@ export const LX_ERROR_CODES = [
   'E_NETWORK',
   'E_NOT_FOUND',
   'E_NOT_SUPPORTED',
-  'E_OUT_OF_RANGE',
   'E_PERMISSION_DENIED',
   'E_QUOTA',
-  'E_STREAM',
-  'E_SURFACE_CLOSED',
-  'E_SURFACE_CONFLICT',
-  'E_SURFACE_ROLE_LOCKED',
   'E_TIMEOUT',
-  'E_TYPE',
 ] as const;
 
 /** A closed union, so a mistyped literal in `error.code === …` is a type error. */

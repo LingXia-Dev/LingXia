@@ -153,17 +153,12 @@ rong::js_api! {
 /// as the View's `errorText`, for `lx.ui.toast(e)` and `lx.ui.alert({ error })`.
 fn error_word(code: &str) -> Option<&'static str> {
     Some(match code {
-        "E_NETWORK" | "VIDEO_NETWORK" | "WEBVIEW_NETWORK" => "network",
+        "E_NETWORK" | "WEBVIEW_NETWORK" | "IMAGE_NETWORK" => "network",
         "E_TIMEOUT" => "timeout",
-        "E_PERMISSION_DENIED" | "VIDEO_NOT_GRANTED" | "WEBVIEW_NOT_GRANTED" => "permission",
-        "E_NOT_SUPPORTED"
-        | "E_CAPABILITY_MISSING"
-        | "VIDEO_UNSUPPORTED"
-        | "VIDEO_NO_PLAYER"
-        | "VIDEO_DECODERS"
-        | "WEBVIEW_UNSUPPORTED" => "unsupported",
-        "E_NOT_FOUND" | "VIDEO_NOT_FOUND" => "notFound",
-        "E_QUOTA" => "limit",
+        "E_PERMISSION_DENIED" | "WEBVIEW_NOT_GRANTED" => "permission",
+        "E_NOT_SUPPORTED" | "WEBVIEW_UNSUPPORTED" | "IMAGE_FORMAT" => "unsupported",
+        "E_NOT_FOUND" | "IMAGE_NOT_FOUND" => "notFound",
+        "E_QUOTA" | "IMAGE_TOO_LARGE" => "limit",
         _ => return None,
     })
 }
@@ -211,8 +206,8 @@ mod tests {
         for (code, word) in [
             ("E_NETWORK", "network"),
             ("WEBVIEW_NOT_GRANTED", "permission"),
-            ("E_CAPABILITY_MISSING", "unsupported"),
-            ("VIDEO_NOT_FOUND", "notFound"),
+            ("E_NOT_SUPPORTED", "unsupported"),
+            ("IMAGE_NOT_FOUND", "notFound"),
             ("E_QUOTA", "limit"),
         ] {
             assert_eq!(super::error_word(code), Some(word));

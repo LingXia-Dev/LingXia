@@ -258,10 +258,10 @@ impl WindowSurfaceController {
                     if manager.graph().is_root_main(&surface.id)
                         && role != lingxia_surface::Role::Main
                     {
-                        return Err(lingxia_error::Error::new(
-                            lingxia_error::code::SURFACE_ROLE_LOCKED,
+                        return Err(lingxia_error::Error::invalid_state(
                             "the stable root main surface cannot change role",
-                        ));
+                        )
+                        .with_reason("rootSurfaceLocked"));
                     }
                     surface.role = role;
                     if surface.role != lingxia_surface::Role::Aside {
@@ -648,10 +648,10 @@ impl WindowSurfaceController {
             )
         };
         if is_root_main && role.is_some_and(|role| role != lingxia_surface::Role::Main) {
-            return Err(lingxia_error::Error::new(
-                lingxia_error::code::SURFACE_ROLE_LOCKED,
+            return Err(lingxia_error::Error::invalid_state(
                 "the stable root main surface cannot change role",
-            ));
+            )
+            .with_reason("rootSurfaceLocked"));
         }
         let effective_role = role.or(current_role);
         if parsed_edge.is_some()
@@ -729,10 +729,10 @@ impl WindowSurfaceController {
                 self.commit();
             }
             lingxia_surface::CloseOutcome::RejectedRoot { .. } => {
-                return Err(lingxia_error::Error::new(
-                    lingxia_error::code::SURFACE_ROLE_LOCKED,
+                return Err(lingxia_error::Error::invalid_state(
                     "the stable root main surface cannot be closed",
-                ));
+                )
+                .with_reason("rootSurfaceLocked"));
             }
             lingxia_surface::CloseOutcome::NotFound => {
                 return Err(lingxia_error::Error::invalid_arg(format!(
@@ -2324,10 +2324,10 @@ impl LxApp {
             return Ok(());
         }
         if controller.is_root_main(id) {
-            return Err(lingxia_error::Error::new(
-                lingxia_error::code::SURFACE_ROLE_LOCKED,
-                format!("root main surface '{id}' cannot be closed"),
-            ));
+            return Err(lingxia_error::Error::invalid_state(format!(
+                "root main surface '{id}' cannot be closed"
+            ))
+            .with_reason("rootSurfaceLocked"));
         }
 
         let platform_owner_appid = surface_owner_appid(id).unwrap_or_else(|| self.appid.clone());
@@ -2737,23 +2737,21 @@ impl LxApp {
         match region {
             LxAppOpenRegion::Aside => {
                 if controller.is_root_main(&self.appid) {
-                    return Err(lingxia_error::Error::new(
-                        lingxia_error::code::SURFACE_ROLE_LOCKED,
+                    return Err(lingxia_error::Error::invalid_state(
                         "the stable root main surface cannot change role",
-                    ));
+                    )
+                    .with_reason("rootSurfaceLocked"));
                 }
                 if controller.managed_surface_role(&self.appid) != Some(SurfaceRole::Main) {
                     // A shell with mains that does not list this app shows it
                     // inside another surface's app navigation.
                     return Err(
                         if controller.switcher_snapshot().root_surface_id.is_some() {
-                            lingxia_error::Error::new(
-                                lingxia_error::code::SURFACE_CONFLICT,
-                                format!(
-                                    "lxapp '{}' is open only inside another surface's app navigation",
-                                    self.appid
-                                ),
-                            )
+                            lingxia_error::Error::invalid_state(format!(
+                                "lxapp '{}' is open only inside another surface's app navigation",
+                                self.appid
+                            ))
+                            .with_reason("appOpenInOtherRole")
                         } else {
                             lingxia_error::Error::not_supported(
                                 "this host cannot move a live lxapp out of main",
@@ -2804,8 +2802,7 @@ impl LxApp {
         match self.presentation_open_lock.try_lock() {
             Ok(guard) => Ok(guard),
             Err(std::sync::TryLockError::Poisoned(poisoned)) => Ok(poisoned.into_inner()),
-            Err(std::sync::TryLockError::WouldBlock) => Err(lingxia_error::Error::new(
-                lingxia_error::code::SURFACE_CONFLICT,
+            Err(std::sync::TryLockError::WouldBlock) => Err(lingxia_error::Error::invalid_state(
                 format!("lxapp '{}' is being opened or moved", self.appid),
             )),
         }
@@ -2902,10 +2899,10 @@ impl LxApp {
             )));
         }
         if controller.is_root_main(&self.appid) {
-            return Err(lingxia_error::Error::new(
-                lingxia_error::code::SURFACE_ROLE_LOCKED,
+            return Err(lingxia_error::Error::invalid_state(
                 "the stable root main surface cannot change role",
-            ));
+            )
+            .with_reason("rootSurfaceLocked"));
         }
         let previous_startup = {
             let mut state = self.state.lock().unwrap_or_else(|err| err.into_inner());

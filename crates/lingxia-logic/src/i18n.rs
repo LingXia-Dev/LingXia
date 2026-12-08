@@ -48,7 +48,9 @@ pub fn business_message(code: u32) -> String {
 /// these after the business-code rows.
 pub(crate) const STATE_REASONS: &[(&str, &str)] = &[
     ("placementUnsupported", rong::error::E_NOT_SUPPORTED),
-    ("appOpenInOtherRole", "E_SURFACE_CONFLICT"),
+    ("appOpenInOtherRole", rong::error::E_INVALID_STATE),
+    ("rootSurfaceLocked", rong::error::E_INVALID_STATE),
+    ("surfaceClosed", rong::error::E_INVALID_STATE),
     ("appUnderMaintenance", rong::error::E_PERMISSION_DENIED),
     ("appSuspended", rong::error::E_PERMISSION_DENIED),
     ("tabAlreadyOpen", rong::error::E_INVALID_ARG),

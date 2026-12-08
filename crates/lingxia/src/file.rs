@@ -373,7 +373,7 @@ fn map_download_error(failure: lingxia_transfer::user_cache::DownloadFailure) ->
         }
         // Past a size bound the request set; no LingXia quota is involved.
         lingxia_transfer::user_cache::DownloadFailureKind::TooLarge => {
-            crate::Error::new(lingxia_error::code::OUT_OF_RANGE, failure.error)
+            crate::Error::invalid_data(failure.error)
         }
         lingxia_transfer::user_cache::DownloadFailureKind::Internal => {
             crate::Error::internal(failure.error)

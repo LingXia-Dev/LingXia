@@ -311,7 +311,7 @@ test("clear, prefix-list, missing vs null, and persist storage across reLaunch",
     }
   }, namespace);
   expect(oversized.ok).toBeFalsy();
-  expect(oversized.code).toBe('E_OUT_OF_RANGE');
+  expect(oversized.code).toBe('E_INVALID_ARG');
   const leftover = await app.logic.eval(async ({ lx }, namespace) => await lx.storage.get(namespace + '-big'), namespace);
   expect(leftover == null).toBeTruthy();
 });

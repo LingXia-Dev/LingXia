@@ -883,8 +883,7 @@ pub(crate) fn get_surface(ctx: JSContext, key: String) -> JSResult<JSValue> {
 /// @throws {E_INVALID_ARG} An empty app id, an unknown option, or an unknown `placement`.
 /// @throws {E_NOT_FOUND} The app is not installed and no update provider can install it.
 /// @throws {E_NOT_SUPPORTED} The app's package is built for an older runtime line, or has a manifest this runtime refuses, and must be republished; `reason` is `'appIncompatible'`.
-/// @throws {E_SURFACE_ROLE_LOCKED} The app is the root main surface and cannot change role.
-/// @throws {E_SURFACE_CONFLICT} The app is already open in the other role; `reason` is `'appOpenInOtherRole'`.
+/// @throws {E_INVALID_STATE} The app is the root main surface and cannot change role (`reason` `'rootSurfaceLocked'`), or is already open in the other role (`'appOpenInOtherRole'`).
 pub(crate) async fn open_app(
     ctx: JSContext,
     target: JSObject,
@@ -1688,7 +1687,7 @@ async fn open_declared_surface_spec(
     // composition, so they stay under the Control app's single-writer role.
     if key.is_some() && declared_app_id.is_some() {
         return Err(surface_error(
-            SurfaceErrorCode::CapabilityMissing,
+            SurfaceErrorCode::InvalidArg,
             "key is supported only for declared native surfaces",
         ));
     }
@@ -3059,8 +3058,12 @@ fn surface_code_for(error: &lingxia_error::Error) -> SurfaceErrorCode {
         code::INVALID_ARG => SurfaceErrorCode::InvalidArg,
         code::NOT_FOUND => SurfaceErrorCode::NotDeclared,
         code::NOT_SUPPORTED => SurfaceErrorCode::UnsupportedPlacement,
-        code::SURFACE_CONFLICT => SurfaceErrorCode::AlreadyOpenOtherRole,
-        code::SURFACE_ROLE_LOCKED => SurfaceErrorCode::RoleLocked,
+        code::INVALID_STATE => match error.reason() {
+            Some("appOpenInOtherRole") => SurfaceErrorCode::AlreadyOpenOtherRole,
+            Some("rootSurfaceLocked") => SurfaceErrorCode::RoleLocked,
+            Some("surfaceClosed") => SurfaceErrorCode::Closed,
+            _ => SurfaceErrorCode::Busy,
+        },
         _ => SurfaceErrorCode::Failed,
     }
 }
@@ -3758,8 +3761,7 @@ fn surface_role_label(role: lingxia_surface::Role) -> &'static str {
     }
 }
 
-/// Why a surface operation was refused: each has its own `error.code`, and the two whose code
-/// other refusals share add a `reason`.
+/// Why a surface operation was refused: each has its own `error.code` and `reason` pair.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SurfaceErrorCode {
     UnsupportedPlacement,
@@ -3769,7 +3771,8 @@ pub(crate) enum SurfaceErrorCode {
     AlreadyOpenOtherRole,
     RoleLocked,
     Closed,
-    CapabilityMissing,
+    /// Another open or move of the same app is in flight.
+    Busy,
     Failed,
 }
 
@@ -3779,23 +3782,21 @@ impl SurfaceErrorCode {
         match self {
             Self::UnsupportedPlacement => Some("placementUnsupported"),
             Self::AlreadyOpenOtherRole => Some("appOpenInOtherRole"),
+            Self::RoleLocked => Some("rootSurfaceLocked"),
+            Self::Closed => Some("surfaceClosed"),
             _ => None,
         }
     }
 
-    /// The transport-level `error.code`. Distinct per refusal a caller acts
-    /// on differently, so `error.code` alone tells them apart.
     const fn host_code(self) -> &'static str {
         match self {
             Self::UnsupportedPlacement => rong::error::E_NOT_SUPPORTED,
             Self::Denied => rong::error::E_PERMISSION_DENIED,
             Self::NotDeclared => rong::error::E_NOT_FOUND,
             Self::InvalidArg => rong::error::E_INVALID_ARG,
-            // Documented in the shell UI spec and asserted by hosts.
-            Self::AlreadyOpenOtherRole => "E_SURFACE_CONFLICT",
-            Self::RoleLocked => "E_SURFACE_ROLE_LOCKED",
-            Self::Closed => "E_SURFACE_CLOSED",
-            Self::CapabilityMissing => "E_CAPABILITY_MISSING",
+            Self::AlreadyOpenOtherRole | Self::RoleLocked | Self::Closed | Self::Busy => {
+                rong::error::E_INVALID_STATE
+            }
             Self::Failed => rong::error::E_INTERNAL,
         }
     }
@@ -3908,7 +3909,7 @@ mod tests {
     }
 
     #[test]
-    fn error_code_alone_tells_role_capability_and_lookup_failures_apart() {
+    fn code_and_reason_tell_every_surface_refusal_apart() {
         let codes = [
             SurfaceErrorCode::UnsupportedPlacement,
             SurfaceErrorCode::Denied,
@@ -3917,12 +3918,17 @@ mod tests {
             SurfaceErrorCode::AlreadyOpenOtherRole,
             SurfaceErrorCode::RoleLocked,
             SurfaceErrorCode::Closed,
-            SurfaceErrorCode::CapabilityMissing,
+            SurfaceErrorCode::Busy,
             SurfaceErrorCode::Failed,
         ];
-        let host: std::collections::HashSet<_> =
-            codes.iter().map(|code| code.host_code()).collect();
-        assert_eq!(host.len(), codes.len());
+        let pairs: std::collections::HashSet<_> = codes
+            .iter()
+            .map(|code| (code.host_code(), code.reason()))
+            .collect();
+        assert_eq!(pairs.len(), codes.len());
+        for code in codes {
+            assert!(lingxia_error::code::ALL.contains(&code.host_code()));
+        }
     }
 
     #[test]
@@ -3936,10 +3942,9 @@ mod tests {
             SurfaceErrorCode::InvalidArg
         );
         assert_eq!(
-            surface_code_for(&lingxia_error::Error::new(
-                lingxia_error::code::SURFACE_ROLE_LOCKED,
-                "root"
-            )),
+            surface_code_for(
+                &lingxia_error::Error::invalid_state("root").with_reason("rootSurfaceLocked")
+            ),
             SurfaceErrorCode::RoleLocked
         );
         assert_eq!(

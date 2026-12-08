@@ -273,9 +273,8 @@ pub(crate) async fn open_app_sheet(
 
 /// Open another lxapp, optionally at one of its pages.
 ///
-/// Navigating to the lxapp already running is a no-op. Rejects with
-/// `E_SURFACE_CONFLICT` when the target is currently docked as an aside —
-/// close that aside before opening it as a main.
+/// Navigating to the lxapp already running is a no-op. Rejects `E_INVALID_STATE`
+/// (`appOpenInOtherRole`) when the target is open in another region; close it first.
 pub(crate) async fn navigate_to_app(ctx: JSContext, options: NavigateToAppOptions) -> JSResult<()> {
     let invocation = authorization::invocation_from_context(&ctx)?;
     let lxapp = invocation.lxapp();
@@ -291,32 +290,35 @@ pub(crate) async fn navigate_to_app(ctx: JSContext, options: NavigateToAppOption
     match (options.sheet.is_some(), lxapp::open_region(&options.appid)) {
         (false, Some(lxapp::LxAppOpenRegion::Aside)) => {
             return Err(rong::HostError::new(
-                "E_SURFACE_CONFLICT",
+                rong::error::E_INVALID_STATE,
                 format!(
                     "lxapp '{}' is already open as an aside; close it before navigating to it as a main",
                     options.appid
                 ),
             )
+            .with_reason("appOpenInOtherRole")
             .into());
         }
         (false, Some(lxapp::LxAppOpenRegion::Sheet)) => {
             return Err(rong::HostError::new(
-                "E_SURFACE_CONFLICT",
+                rong::error::E_INVALID_STATE,
                 format!(
                     "lxapp '{}' is already open as a sheet; close it before navigating to it as a main",
                     options.appid
                 ),
             )
+            .with_reason("appOpenInOtherRole")
             .into());
         }
         (true, Some(lxapp::LxAppOpenRegion::Main | lxapp::LxAppOpenRegion::Aside)) => {
             return Err(rong::HostError::new(
-                "E_SURFACE_CONFLICT",
+                rong::error::E_INVALID_STATE,
                 format!(
                     "lxapp '{}' is already open; close it before opening it as a sheet",
                     options.appid
                 ),
             )
+            .with_reason("appOpenInOtherRole")
             .into());
         }
         _ => {}

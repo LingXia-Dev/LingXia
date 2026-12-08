@@ -259,8 +259,7 @@ fn watch_notes(
 `page.native.notes.watch(onEvent, { signal: page.signal })` returns a stop
 function. When the stream ends or fails, the client calls the route again
 (after 1 s, doubling to 15 s), so end the stream to resync. `E_NOT_FOUND`,
-`E_PERMISSION_DENIED`, `E_INVALID_ARG`, `E_NOT_SUPPORTED` and
-`E_CAPABILITY_MISSING` stop it.
+`E_PERMISSION_DENIED`, `E_INVALID_ARG` and `E_NOT_SUPPORTED` stop it.
 
 ### Channels
 
