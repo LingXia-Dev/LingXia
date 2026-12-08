@@ -5,7 +5,7 @@ import { LxError } from "@lingxia/logic/error";
 export let lx = globalThis.lx;
 const pluginMocks = new Map();
 
-export function setLx(value) {
+function setLx(value) {
   lx = value;
   // A persisted store reaches lx.storage through the global, as in the Logic runtime.
   globalThis.lx = value;
@@ -13,7 +13,7 @@ export function setLx(value) {
 export { format } from "./format.js";
 export { packageText } from "./package-text.js";
 
-export function setPluginMock(alias, handlers) {
+function setPluginMock(alias, handlers) {
   if (typeof alias !== "string" || !alias.trim()) {
     throw new TypeError("setPluginMock(alias, handlers) requires a non-empty plugin alias");
   }
@@ -45,9 +45,12 @@ export function setPluginMock(alias, handlers) {
   pluginMocks.set(alias, proxy);
 }
 
-export function clearPluginMocks() {
+function clearPluginMocks() {
   pluginMocks.clear();
 }
+
+// `@lingxia/logic/testing` takes these from the registry, so the root exports only what Logic imports.
+globalThis[Symbol.for("lingxia.logic.testHooks")] = Object.freeze({ setLx, setPluginMock, clearPluginMocks });
 
 export async function requirePlugin(alias) {
   if (pluginMocks.has(alias)) {

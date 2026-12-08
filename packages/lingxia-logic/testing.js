@@ -1,9 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
 import { LxError } from "@lingxia/logic/error";
-import { lx as importedLx, setLx, setPluginMock, clearPluginMocks } from "./node.js";
+import { lx as importedLx } from "./node.js";
 
-export { setLx, setPluginMock, clearPluginMocks } from "./node.js";
+// Read right after node.js ran, so they are this copy's even if another copy loads later.
+const { setLx, setPluginMock, clearPluginMocks } = globalThis[Symbol.for("lingxia.logic.testHooks")];
+export { setLx, setPluginMock, clearPluginMocks };
 export { createLxMock } from "./dist/testing/mock.js";
 
 // The page runtime the Logic worker runs, copied in by `npm run build`.
