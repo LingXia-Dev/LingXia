@@ -34,7 +34,7 @@ const shownFor = 1500;
 export function CopyButton({ ref, text, label, size = 'sm', variant, onCopy, className, 'data-testid': testId, ...attributes }: CopyButtonProps) {
   const id = useId();
   const outcome = useLocal<'copied' | 'failed' | null>(null);
-  const isOpen = useLocal(false);
+  const shown = useLocal(false);
   const press = async () => {
     const value = typeof text === 'function' ? text() : text;
     try {
@@ -45,9 +45,9 @@ export function CopyButton({ ref, text, label, size = 'sm', variant, onCopy, cla
       outcome.set('failed');
       reportFailure('CopyButton', label ?? liuliText('@liuli.copy'), error);
     }
-    isOpen.set(true);
+    shown.set(true);
   };
-  const isCopied = outcome.value === 'copied' && isOpen.value;
+  const isCopied = outcome.value === 'copied' && shown.value;
   const name = label ?? (isCopied ? liuliText('@liuli.copied') : liuliText('@liuli.copy'));
   const icon = isCopied ? 'check' : 'copy';
   return (
@@ -59,9 +59,9 @@ export function CopyButton({ ref, text, label, size = 'sm', variant, onCopy, cla
       </view>
       <popover
         id={id} mode="manual"
-        open={isOpen.value}
+        open={shown.value}
         closeAfter={shownFor}
-        onOpenChange={open => { if (!open) isOpen.set(false); }}
+        onOpenChange={open => { if (!open) shown.set(false); }}
         anchor={`${id}-anchor`}
         role="status"
         style={{ positionArea: 'top' }}

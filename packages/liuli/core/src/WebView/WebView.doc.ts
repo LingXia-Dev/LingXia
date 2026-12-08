@@ -27,7 +27,7 @@ export const doc: ComponentDoc = {
     description: [],
     states: [],
     keyboard: [
-      { keys: 'Escape', effect: 'Closes the expanded sheet or full-screen dialog when `dismissOn` is `any` or `closeRequest`' },
+      { keys: 'Escape', effect: 'Closes the expanded sheet or full-screen dialog when `dismissOn` is `any` or `close-request`' },
     ],
     contrast: [
       { what: 'expand button', pair: ['on-media', 'media'], minimum: '4.5:1' },

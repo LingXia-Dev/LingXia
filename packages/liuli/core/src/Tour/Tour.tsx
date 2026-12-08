@@ -45,8 +45,8 @@ export type TourProps = TourBinding & {
   skipLabel?: string;
   /** "Done": on the last step. Defaults to "Done" in the page's language. */
   doneLabel?: string;
-  /** Where the tour is, written by the app: `(step, count) => \`${step + 1} of ${count}\``. Defaults to "2 of 5" in the page's language. */
-  stepLabel?: (step: number, count: number) => string;
+  /** Where the tour is, written by the app: `(index, count) => \`${index + 1} of ${count}\``, `index` counting from 0. Defaults to "2 of 5" in the page's language. */
+  stepLabel?: (index: number, count: number) => string;
   /**
    * Dims the page but a hole around the target, which follows it as it moves or scrolls; presses inside the hole
    * still reach the target, presses on the dimmed rest do nothing. For a step that must be seen before anything else is touched. @default false
@@ -62,7 +62,7 @@ const sides = ['bottom', 'top', 'end', 'start'] as const satisfies readonly Tour
 const spotlightPadding = 6;
 
 /** A few callouts, one at a time, each pointing at something on the page. */
-export function Tour({ steps, bind, value: own, onChange: ownChange, onFinish, nextLabel = liuliText('@liuli.next'), backLabel = liuliText('@liuli.back'), skipLabel = liuliText('@liuli.skip'), doneLabel = liuliText('@liuli.done'), stepLabel = (step: number, count: number) => liuliText('@liuli.stepOf', { step: step + 1, count }), hasSpotlight = false, 'data-testid': testId, ...attributes }: TourProps) {
+export function Tour({ steps, bind, value: own, onChange: ownChange, onFinish, nextLabel = liuliText('@liuli.next'), backLabel = liuliText('@liuli.back'), skipLabel = liuliText('@liuli.skip'), doneLabel = liuliText('@liuli.done'), stepLabel = (index: number, count: number) => liuliText('@liuli.stepOf', { step: index + 1, count }), hasSpotlight = false, 'data-testid': testId, ...attributes }: TourProps) {
   const step = bind ? bind.value : own;
   const onStepChange = (next: number | null) => bind ? bind.set(next) : ownChange?.(next);
   const id = useId();
@@ -89,7 +89,7 @@ export function Tour({ steps, bind, value: own, onChange: ownChange, onFinish, n
       anchor={current?.target ?? steps[0]?.target}
       spotlight={hasSpotlight ? spotlightPadding : undefined}
       open={current !== undefined}
-      onOpenChange={isOpen => { if (!isOpen) passOver(); }}
+      onOpenChange={open => { if (!open) passOver(); }}
       // Escape, back or a screen reader's dismiss ends the tour, as Skip does.
       closedBy="closerequest"
       onCloseRequest={event => { event.preventDefault(); go(null); }}
@@ -100,7 +100,7 @@ export function Tour({ steps, bind, value: own, onChange: ownChange, onFinish, n
       style={{ positionArea: areas[placement] }}
       className={r.callout.base}
     >
-      {/* One caret per edge, on the target's centre line; each shows only on the side the callout ended on. */}
+      {/* One caret per edge, on the target's center line; each shows only on the side the callout ended on. */}
       {sides.map(side => <view key={side} aria-hidden className={cx(r.caret.base, r.caret.side[side])} data-testid={testId && `${testId}-caret-${side}`} />)}
       {current !== undefined && at !== null && (
         <>

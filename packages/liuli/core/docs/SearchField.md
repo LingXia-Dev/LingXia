@@ -30,7 +30,7 @@ export function Notes() {
     <view className="gap-3">
       <SearchField
         label="Search notes"
-        isLabelHidden
+        labelHidden
         placeholder="Search notes"
         bind={query}
         resultsLabel={text === '' ? undefined : found.length === 0 ? 'No notes match' : `${found.length} of ${notes.length} notes`}
@@ -52,7 +52,7 @@ import { SearchField } from '@liulidesign/core/SearchField';
 
 /** While a search runs elsewhere, the magnifier gives way to a spinner. */
 export function Loading() {
-  return <Held value="lamp">{(query, set) => <SearchField label="Search the catalogue" isLabelHidden placeholder="Search the catalogue" value={query} onChange={set} isLoading resultsLabel="Searching" data-testid="catalogue" />}</Held>;
+  return <Held value="lamp">{(query, set) => <SearchField label="Search the catalogue" labelHidden placeholder="Search the catalogue" value={query} onChange={set} loading resultsLabel="Searching" data-testid="catalogue" />}</Held>;
 }
 ```
 
@@ -79,9 +79,9 @@ export function Sizes() {
   const query = useLocal('');
   return (
     <view className="gap-3">
-      <SearchField label="Search, small" isLabelHidden placeholder="Small" clearLabel="Clear" size="sm" bind={query} data-testid="small" />
-      <SearchField label="Search, medium" isLabelHidden placeholder="Medium" clearLabel="Clear" bind={query} />
-      <SearchField label="Search, large" isLabelHidden placeholder="Large" clearLabel="Clear" size="lg" bind={query} data-testid="large" />
+      <SearchField label="Search, small" labelHidden placeholder="Small" clearLabel="Clear" size="sm" bind={query} data-testid="small" />
+      <SearchField label="Search, medium" labelHidden placeholder="Medium" clearLabel="Clear" bind={query} />
+      <SearchField label="Search, large" labelHidden placeholder="Large" clearLabel="Clear" size="lg" bind={query} data-testid="large" />
     </view>
   );
 }
@@ -118,8 +118,8 @@ export function Orders() {
   const found = orders.filter(order => filters.value.every(filter => matches(order, filter)) && (typed === '' || `${order.id} ${order.customer}`.toLowerCase().includes(typed)));
   return (
     <view className="self-stretch gap-3">
-      <SearchField label="Search orders" isLabelHidden placeholder="Search orders" bind={query} filters={{ fields, bind: filters }}
-        resultsLabel={found.length === 0 ? 'No orders match' : `${found.length} of ${orders.length} orders`} isResultsLabelHidden data-testid="orders" />
+      <SearchField label="Search orders" labelHidden placeholder="Search orders" bind={query} filters={{ fields, bind: filters }}
+        resultsLabel={found.length === 0 ? 'No orders match' : `${found.length} of ${orders.length} orders`} resultsLabelHidden data-testid="orders" />
       <view role="list" aria-label="Orders found" className="gap-1">
         {found.map(order => <text key={order.id} role="listitem" className="text-footnote text-text">{`${order.id} · ${order.customer} · ${order.total}`}</text>)}
         {found.length === 0 && <text className="text-footnote text-muted">No orders match</text>}
@@ -146,7 +146,7 @@ const fields: SearchFilterField[] = [
 export function FiltersEmpty() {
   const filters = useLocal<readonly SearchFilter[]>([]);
   const query = useLocal('');
-  return <SearchField label="Search people" isLabelHidden placeholder="Search people" bind={query} filters={{ fields: fields.slice(0, 2), bind: filters }} data-testid="people" />;
+  return <SearchField label="Search people" labelHidden placeholder="Search people" bind={query} filters={{ fields: fields.slice(0, 2), bind: filters }} data-testid="people" />;
 }
 ```
 
@@ -158,22 +158,22 @@ export function FiltersEmpty() {
 | `value` | `string` |  | The search text; pass `onChange` with it. |
 | `onChange` | `((value: string) => void)` |  | Runs with each change of the text. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`. |
-| `label` (required) | `string` |  | The accessible name: what is searched ("Search notes"), drawn above the field unless `isLabelHidden`. |
-| `isLabelHidden` | `boolean` | `false` | Reads the label without drawing it: a search field at the top of a list is usually named by its place and placeholder alone. |
+| `label` (required) | `string` |  | The accessible name: what is searched ("Search notes"), drawn above the field unless `labelHidden`. |
+| `labelHidden` | `boolean` | `false` | Reads the label without drawing it: a search field at the top of a list is usually named by its place and placeholder alone. |
 | `placeholder` | `string` |  | A hint shown while empty: "Search notes". |
 | `description` | `string` |  | Help text under the field, read as its description: what can be searched. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. |
 | `clearLabel` | `string` |  | The clear button's accessible name: "Clear search". The button shows while there is text, or a filter, which it clears too. Defaults to "Clear search" in the page's language. |
 | `filters` | `SearchFilters` |  | Narrows by fields as well as text: each filter a token, "Status is Open", added from a menu and edited in a small panel. Typed text that matches a choice offers it as a filter, three to a field. |
 | `resultsLabel` | `string` |  | What the search found, as the app words it: "12 notes", "No notes match". Announced when it changes. |
-| `isResultsLabelHidden` | `boolean` | `false` | Keeps `resultsLabel` for assistive tech only, when the list under the field already shows it. |
-| `isLoading` | `boolean` | `false` | Shows a spinner in place of the magnifier while a search runs. |
+| `resultsLabelHidden` | `boolean` | `false` | Keeps `resultsLabel` for assistive tech only, when the list under the field already shows it. |
+| `loading` | `boolean` | `false` | Shows a spinner in place of the magnifier while a search runs. |
 | `onSubmit` | `((value: string) => void)` |  | Runs on the keyboard's search key, or Enter. |
 | `onSearch` | `((value: string) => void)` |  | Runs once typing pauses for `searchDelay`, and at once on submit or clear: the moment to fetch results. Not with `filters`, whose changes come through `onChange`. |
 | `searchDelay` | `number` | `300` | The pause, in ms, before `onSearch` runs. |
-| `hasAutoFocus` | `boolean` | `false` | Focus it when it first appears. |
+| `autoFocus` | `boolean` | `false` | Focus it when it first appears. |
 | `size` | `FieldSize` | `'md'` |  |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the editor. With `filters`: the box is `<id>-box`, a filter `<id>-filter-<index>`, the menu button `<id>-add`, a field in it `<id>-field-<field>`, the editor `<id>-editor`, its Apply and Remove `<id>-apply` and `<id>-remove`, the matches `<id>-panel`, a match `<id>-match-<field>-<value>` and a field's More row `<id>-more-<field>`. |
 
@@ -202,7 +202,7 @@ export function FiltersEmpty() {
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
 | root | `<view>` | yes | The column: the field, then the results line. It is reported busy while loading. |
-| spinner | `<view>` | no | Takes the magnifier's place while `isLoading`. |
+| spinner | `<view>` | no | Takes the magnifier's place while `loading`. |
 | results | `<text>` | yes | `resultsLabel`: drawn under the field, or kept for assistive tech only; a status region, always mounted. |
 | box | `<view>` | no | With `filters`, the search: a group named by `label` holding the filters, the text, the clear button and the filter button. |
 | editor | `<input>` | no | With `filters`, the free text; Backspace in it, empty, takes the last filter back. |
@@ -221,7 +221,7 @@ export function FiltersEmpty() {
 - Pattern: textbox.
 - Name: label.
 - Description: none.
-- States: busy (from isLoading); disabled (from isDisabled).
+- States: busy (from loading); disabled (from disabled).
 - Enter, or the keyboard's search key: Runs `onSubmit` with the text.
 - Tab: Moves from the text to the clear button while there is text.
 - Up, Down, Enter: With `filters`, moves through the matches and adds one, while focus stays in the text.
@@ -247,7 +247,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 - Do: Filter as the person types when the list is on the device; use `onSubmit` when a search costs a request.
 - Do: Always pass `resultsLabel` once there is text, including when nothing matches.
-- Do: Hide the results line with `isResultsLabelHidden` only when the list under the field already shows the count.
+- Do: Hide the results line with `resultsLabelHidden` only when the list under the field already shows the count.
 - Do: Keep the field where it is while results change, so typing is never interrupted.
 - Do: With `filters`, offer the few fields people filter by most; put the rest in a page of its own.
 - Do: To move focus to this field from code — after a failed submit, say — call `focus()` on the cell it is bound to: `query.focus()`.

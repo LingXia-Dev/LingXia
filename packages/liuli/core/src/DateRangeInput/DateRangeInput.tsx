@@ -77,7 +77,7 @@ function shortDay(date: CalendarDate, today: CalendarDate, language: string): st
 /** A span of days in a form: a field that opens a calendar and closes once both ends are chosen. */
 export function DateRangeInput(props: DateRangeInputProps) {
   const {
-    label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
+    label, labelHidden, description, status, required, hasRequiredMark, optionalLabel, info, disabled = false, disabledMessage, size: ownSize,
     format: givenFormat, today: givenToday, placeholder, hasClear = false, clearLabel, min, max, disabledDays, minRangeSpan, maxRangeSpan, firstWeekday, hasCloseButton = false, closeLabel = liuliText('@liuli.close'), presets = [], className, 'data-testid': testId,
   } = props;
   const range = props.bind ? props.bind.value : props.value;
@@ -91,9 +91,9 @@ export function DateRangeInput(props: DateRangeInputProps) {
   const open = useLocal(false);
   const id = useId();
   const [panelId, valueId] = [`${id}-panel`, `${id}-value`];
-  const isEmpty = range.start === null;
+  const empty = range.start === null;
   // A span in progress shows its start and an open end.
-  const shown = isEmpty ? placeholder ?? '' : `${format(range.start!)} – ${range.end === null ? '' : format(range.end)}`;
+  const shown = empty ? placeholder ?? '' : `${format(range.start!)} – ${range.end === null ? '' : format(range.end)}`;
   const choose = (next: CalendarRange) => {
     onRangeChange(next);
     if (next.end !== null) open.set(false);
@@ -127,7 +127,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
               aria-pressed={isPreset(preset)}
               onClick={() => choose(preset.range)}
               data-testid={testId && `${testId}-preset-${preset.label}`}
-              className={cx(r.preset.base, isPreset(preset) && r.preset.chosen)}
+              className={cx(r.preset.base, isPreset(preset) && r.preset.selected)}
             >
               <text className={r.preset.label}>{preset.label}</text>
             </button>
@@ -193,21 +193,21 @@ export function DateRangeInput(props: DateRangeInputProps) {
       data-testid={testId} {...dataOf(props)}
       className={cx(c.trigger.base, c.trigger.size[size], c.trigger.pressable, status && c.trigger.status[status.type])}
     >
-      <text id={valueId} className={cx(isEmpty ? c.value.placeholder : c.value.base, c.value.size[size], r.value.base, isDisabled && c.value.disabled, clearable && c.clear.lane)}>{shown}</text>
+      <text id={valueId} className={cx(empty ? c.value.placeholder : c.value.base, c.value.size[size], r.value.base, disabled && c.value.disabled, clearable && c.clear.lane)}>{shown}</text>
       <Glyph name="calendar" side={16} className={r.icon.base} />
     </button>
   );
   return (
     <Field
       label={label}
-      isLabelHidden={isLabelHidden}
+      labelHidden={labelHidden}
       description={description}
       status={status}
-      isRequired={isRequired}
+      required={required}
       hasRequiredMark={hasRequiredMark}
       optionalLabel={optionalLabel}
       info={info}
-      isDisabled={isDisabled}
+      disabled={disabled}
       disabledMessage={disabledMessage}
       size={size}
       className={className}
@@ -217,7 +217,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
           {!hasClear ? trigger(control, false) : (
             <view className={c.clear.wrap}>
               {trigger(control, true)}
-              {!isEmpty && !isDisabled && (
+              {!empty && !disabled && (
                 <view className={cx(c.clear.dock, !dock && c.clear.dockEnd.calendar)} style={dock}>
                   <ClearButton label={label} clearLabel={clearLabel} onClear={() => onRangeChange({ start: null, end: null })} field={field} testId={testId} className={c.clear.base} iconClassName={c.clear.icon} />
                 </view>

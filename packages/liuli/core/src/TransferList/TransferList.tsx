@@ -13,7 +13,7 @@ export interface TransferListItem {
   /** A second line under the label. */
   description?: string;
   /** Stays on its side, checked or not. @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
 }
 
 export type TransferListBinding =
@@ -40,10 +40,10 @@ export type TransferListProps = TransferListBinding & {
   sourceLabel?: string;
   /** The pane of chosen items. Defaults to "Chosen" in the page's language. */
   targetLabel?: string;
-  /** A search over each pane's labels. @default true */
+  /** A search over each pane's labels, for long lists. @default false */
   hasSearch?: boolean;
   /** Disables both panes and the moves. @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
   className?: string;
   /** On the root; the panes' lists are `<testid>-source` and `<testid>-target` (a box `<testid>-source-<value>`), their searches `-source-search` and `-target-search`, the moves `-add` and `-remove`. */
   'data-testid'?: string;
@@ -56,12 +56,12 @@ interface PaneProps {
   ticks: Local<readonly string[]>;
   query: LocalText;
   hasSearch: boolean;
-  isDisabled: boolean;
+  disabled: boolean;
   isWide: boolean;
   testId: string | undefined;
 }
 
-function Pane({ side, title, items, ticks, query, hasSearch, isDisabled, isWide, testId }: PaneProps) {
+function Pane({ side, title, items, ticks, query, hasSearch, disabled, isWide, testId }: PaneProps) {
   const needle = query.value.trim().toLowerCase();
   const shown = needle === '' ? items : items.filter(item => item.label.toLowerCase().includes(needle));
   const hidden = ticks.value.filter(value => !shown.some(item => item.value === value));
@@ -78,10 +78,10 @@ function Pane({ side, title, items, ticks, query, hasSearch, isDisabled, isWide,
       {hasSearch && (
         <SearchField
           label={liuliText('@liuli.transfer.search', { list: title })}
-          isLabelHidden
+          labelHidden
           bind={query}
           size="sm"
-          isDisabled={isDisabled}
+          disabled={disabled}
           className={r.search.base}
           data-testid={id && `${id}-search`}
         />
@@ -92,7 +92,7 @@ function Pane({ side, title, items, ticks, query, hasSearch, isDisabled, isWide,
         ) : (
           <CheckboxList
             label={title}
-            isLabelHidden
+            labelHidden
             items={shown}
             // Checks on items a search hides stay checked; "Select all" reaches only what is shown.
             value={ticks.value.filter(value => !hidden.includes(value))}
@@ -100,7 +100,7 @@ function Pane({ side, title, items, ticks, query, hasSearch, isDisabled, isWide,
             hasSelectAll
             variant="divided"
             size="sm"
-            isDisabled={isDisabled}
+            disabled={disabled}
             className={r.list.base}
             data-testid={id}
           />
@@ -115,7 +115,7 @@ function Pane({ side, title, items, ticks, query, hasSearch, isDisabled, isWide,
  * pane has its own search and select-all; checks hidden by a search are kept and move too.
  */
 export function TransferList(props: TransferListProps) {
-  const { label, items, sourceLabel, targetLabel, hasSearch = true, isDisabled = false, className, 'data-testid': testId } = props;
+  const { label, items, sourceLabel, targetLabel, hasSearch = false, disabled = false, className, 'data-testid': testId } = props;
   const isWide = useView().env.sizeClass === 'regular';
   const chosen = props.bind ? props.bind.value : props.value;
   const sourceChecked = useLocal<readonly string[]>([]);
@@ -125,7 +125,7 @@ export function TransferList(props: TransferListProps) {
   const source = items.filter(item => !chosen.includes(item.value));
   const target = items.filter(item => chosen.includes(item.value));
   // A check on an item that has since moved or gone does not count.
-  const movable = (list: readonly TransferListItem[], checked: readonly string[]) => list.filter(item => !item.isDisabled && checked.includes(item.value)).map(item => item.value);
+  const movable = (list: readonly TransferListItem[], checked: readonly string[]) => list.filter(item => !item.disabled && checked.includes(item.value)).map(item => item.value);
   const adding = movable(source, sourceChecked.value);
   const removing = movable(target, targetChecked.value);
   const commit = (next: readonly string[]) => {
@@ -134,7 +134,7 @@ export function TransferList(props: TransferListProps) {
     else props.onChange(ordered);
   };
   const [sourceTitle, targetTitle] = [sourceLabel ?? liuliText('@liuli.transfer.source'), targetLabel ?? liuliText('@liuli.transfer.target')];
-  const pane = { hasSearch, isDisabled, isWide, testId };
+  const pane = { hasSearch, disabled, isWide, testId };
   return (
     <view role="group" aria-label={label} className={cx(r.root.base, isWide && r.root.wide, className)} data-testid={testId} {...dataOf(props)}>
       <Pane side="source" title={sourceTitle} items={source} ticks={sourceChecked} query={sourceQuery} {...pane} />
@@ -144,7 +144,7 @@ export function TransferList(props: TransferListProps) {
           icon={isWide ? 'arrow-end' : 'arrow-down'}
           variant="secondary"
           size="sm"
-          isDisabled={isDisabled || adding.length === 0}
+          disabled={disabled || adding.length === 0}
           onClick={() => { commit([...chosen, ...adding]); sourceChecked.set([]); }}
           data-testid={testId && `${testId}-add`}
         />
@@ -153,7 +153,7 @@ export function TransferList(props: TransferListProps) {
           icon={isWide ? 'arrow-start' : 'arrow-up'}
           variant="secondary"
           size="sm"
-          isDisabled={isDisabled || removing.length === 0}
+          disabled={disabled || removing.length === 0}
           onClick={() => { commit(chosen.filter(value => !removing.includes(value))); targetChecked.set([]); }}
           data-testid={testId && `${testId}-remove`}
         />

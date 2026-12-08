@@ -84,7 +84,7 @@ export function Single() {
 | `onHiddenSeriesChange` | `((fields: readonly string[]) => void)` |  | Makes each legend entry a button that shows or hides its series. |
 | `defaultHiddenSeries` | `readonly string[]` |  | The series hidden at first when the chart keeps them itself: give this instead of `hiddenSeries`; the legend entries then toggle them. |
 | `size` | `ChartSize` | `'md'` |  |
-| `isLoading` | `boolean` | `false` |  |
+| `loading` | `boolean` | `false` |  |
 | `error` | `string` |  |  |
 | `emptyLabel` | `string` |  | What to say when no spoke has a number. Defaults to "No data" in the page's language. |
 | `emptyHint` | `string` |  | A second, quieter line under `emptyLabel`: what to do next. |
@@ -115,7 +115,7 @@ export function Single() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: pressed (from value); busy (from isLoading).
+- States: pressed (from value); busy (from loading).
 - Tab: Moves through the spokes in the reading list, and the legend entries when they can be pressed.
 - Enter or Space: Chooses the spoke, or lets it go; shows or hides a series.
 - The spokes are read in order as a list, each with every series' value; a spoke without a number reads as a dash.

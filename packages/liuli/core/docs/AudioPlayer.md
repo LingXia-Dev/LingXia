@@ -152,9 +152,9 @@ export function Failed() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `playback` (required) | `"disposed" \| "ended" \| "failed" \| "idle" \| "loading" \| "paused" \| "playing" \| "stopped"` |  |  |
-| `buffering` | `boolean` |  |  |
-| `seeking` | `boolean` |  |  |
+| `playback` (required) | `AudioPlayerPlayback` |  |  |
+| `buffering` | `boolean` | `false` |  |
+| `seeking` | `boolean` | `false` |  |
 | `positionMs` (required) | `number` |  |  |
 | `durationMs` (required) | `number \| null` |  | `null` while unknown or live. |
 | `bufferedMs` | `number` |  |  |
@@ -162,7 +162,7 @@ export function Failed() {
 | `index` | `number \| null` |  |  |
 | `item` | `AudioTrack \| null` |  |  |
 | `playbackRate` | `number` |  |  |
-| `repeat` | `"all" \| "off" \| "one"` |  |  |
+| `repeat` | `AudioPlayerRepeat` |  |  |
 | `error` | `{ message?: string \| undefined; } \| null` |  |  |
 
 ## AudioTrack props

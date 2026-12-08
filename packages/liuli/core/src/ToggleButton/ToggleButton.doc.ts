@@ -16,7 +16,7 @@ export const doc: ComponentDoc = {
   anatomy: [
     { part: 'root', required: true, description: 'The pressable box: a secondary button while off, the soft accent fill and an accent hairline while on.' },
     { part: 'glyph', required: false, description: 'The icon before the label, or alone in a square; `pressedIcon` while on.' },
-    { part: 'label', required: false, description: 'The text and the name; the same on and off. Not drawn with `isLabelHidden`, but still the name.' },
+    { part: 'label', required: false, description: 'The text and the name; the same on and off. Not drawn with `labelHidden`, but still the name.' },
   ],
   accessibility: {
     pattern: 'toggleButton',
@@ -24,7 +24,7 @@ export const doc: ComponentDoc = {
     description: [],
     states: [
       { state: 'pressed', from: 'value or bind' },
-      { state: 'disabled', from: 'isDisabled' },
+      { state: 'disabled', from: 'disabled' },
     ],
     keyboard: [
       { keys: 'Enter, Space', effect: 'Turns it on or off.' },

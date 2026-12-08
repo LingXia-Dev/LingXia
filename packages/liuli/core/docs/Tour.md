@@ -40,7 +40,7 @@ export function Welcome() {
           <view className="flex-row flex-wrap items-center gap-2">
             <view id="tour-new"><Button label="New note" variant="primary" startIcon="add" onClick={() => say('Created a note')} /></view>
             <view id="tour-search" className="grow basis-40 min-w-0">
-              <SearchField label="Search notes" isLabelHidden bind={query} placeholder="Search" clearLabel="Clear" />
+              <SearchField label="Search notes" labelHidden bind={query} placeholder="Search" clearLabel="Clear" />
             </view>
           </view>
           <view className="flex-row items-center justify-between gap-3">
@@ -111,7 +111,7 @@ export function Spotlight() {
 | `backLabel` | `string` |  | "Back". Defaults to "Back" in the page's language. |
 | `skipLabel` | `string` |  | "Skip": ends the tour from any step but the last. Defaults to "Skip" in the page's language. |
 | `doneLabel` | `string` |  | "Done": on the last step. Defaults to "Done" in the page's language. |
-| `stepLabel` | `((step: number, count: number) => string)` |  | Where the tour is, written by the app: `(step, count) => \`${step + 1} of ${count}\``. Defaults to "2 of 5" in the page's language. |
+| `stepLabel` | `((index: number, count: number) => string)` |  | Where the tour is, written by the app: `(index, count) => \`${index + 1} of ${count}\``, `index` counting from 0. Defaults to "2 of 5" in the page's language. |
 | `hasSpotlight` | `boolean` | `false` | Dims the page but a hole around the target, which follows it as it moves or scrolls; presses inside the hole still reach the target, presses on the dimmed rest do nothing. For a step that must be seen before anything else is touched. |
 | `data-testid` | `string` |  | On the callout. |
 

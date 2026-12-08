@@ -13,7 +13,7 @@ export function render({
         <JinshuView
           doc={data.doc}
           resume={data.resume}
-          isCodeCopyable={!data.noCopy}
+          hasCodeCopyButton={!data.noCopy}
           data-testid="reader"
         />
       </scroll>

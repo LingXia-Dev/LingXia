@@ -19,7 +19,7 @@ export function Bound() {
       enterKeyHint="next"
       description="We send the receipt here."
       status={invalid ? { type: 'error', message: 'Add the part after @, such as example.com.' } : undefined}
-      isRequired
+      required
       data-testid="email"
     />
   );
@@ -33,7 +33,7 @@ export function Search() {
       value={query.value}
       onChange={next => query.set(next)}
       label="Search notes"
-      isLabelHidden
+      labelHidden
       placeholder="Search notes"
       startIcon="search"
       enterKeyHint="search"
@@ -46,12 +46,12 @@ export function Search() {
 
 export function Disabled() {
   const code = useLocal('LX-2041');
-  return <TextInput bind={code} label="Invite code" isDisabled disabledMessage="Codes are fixed once sent." data-testid="code" />;
+  return <TextInput bind={code} label="Invite code" disabled disabledMessage="Codes are fixed once sent." data-testid="code" />;
 }
 
 /** The home tile. */
 export function Specimen() {
-  return <TextInput value="Ana Lima" onChange={unused} label="Name" isLabelHidden size="sm" className="w-28" />;
+  return <TextInput value="Ana Lima" onChange={unused} label="Name" labelHidden size="sm" className="w-28" />;
 }
 
 export function Plain() {
@@ -83,7 +83,7 @@ export function StateInvalid() {
 }
 
 export function StateDisabled() {
-  return <TextInput value="LX-2041" onChange={unused} label="Code" isDisabled />;
+  return <TextInput value="LX-2041" onChange={unused} label="Code" disabled />;
 }
 
 /** Fixed text beside the value says its unit or its start, so the person types only what changes. */
@@ -103,12 +103,12 @@ export function Adornments() {
 /** The app is checking what was typed; the field stays editable. */
 export function Checking() {
   const handle = useLocal('ana');
-  return <TextInput bind={handle} label="Username" prefix="@" description="Checking it is free." isLoading autoCapitalize="none" data-testid="handle" />;
+  return <TextInput bind={handle} label="Username" prefix="@" description="Checking it is free." loading autoCapitalize="none" data-testid="handle" />;
 }
 
 /** A value to read and copy, not to change. */
 export function ReadOnly() {
-  return <TextInput value="C-204188" onChange={unused} label="Customer ID" description="Set when the account was opened." isReadOnly data-testid="iban" />;
+  return <TextInput value="C-204188" onChange={unused} label="Customer ID" description="Set when the account was opened." readOnly data-testid="iban" />;
 }
 
 /** Signing in: the password hides what is typed until its button shows it, and a failed sign-in moves focus back to it. */
@@ -159,7 +159,7 @@ export function ShareLink() {
       onChange={unused}
       label="Link"
       description={copied.value ? 'Copied.' : 'Anyone with the link can read the note.'}
-      isReadOnly
+      readOnly
       endContent={<IconButton icon="copy" label="Copy link" size="sm" variant="ghost" onClick={() => copied.set(true)} data-testid="copy-link" />}
       data-testid="share-link"
     />
@@ -184,8 +184,8 @@ export function Rename() {
       value={draft.value}
       onChange={value => draft.set(value)}
       label="Project name"
-      isLabelHidden
-      hasAutoFocus
+      labelHidden
+      autoFocus
       enterKeyHint="done"
       onSubmit={keep}
       onBlur={keep}

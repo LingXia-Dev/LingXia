@@ -38,8 +38,8 @@ export function Phones() {
       renderRow={index => (
         // At large text the kind keeps its words whole and the number wraps under it.
         <view className="flex-row flex-wrap gap-2">
-          <Select label={`Kind of phone ${index + 1}`} isLabelHidden items={kinds} value={phones.value[index].kind} onChange={kind => change(index, { kind: kind ?? undefined })} className="min-w-28" />
-          <TextInput label={`Phone ${index + 1}`} isLabelHidden type="tel" placeholder="Number" value={phones.value[index].number} onChange={number => change(index, { number })} className="grow basis-32" data-testid={`phone-${index + 1}`} />
+          <Select label={`Kind of phone ${index + 1}`} labelHidden items={kinds} value={phones.value[index].kind} onChange={kind => change(index, { kind: kind ?? undefined })} className="min-w-28" />
+          <TextInput label={`Phone ${index + 1}`} labelHidden type="tel" placeholder="Number" value={phones.value[index].number} onChange={number => change(index, { number })} className="grow basis-32" data-testid={`phone-${index + 1}`} />
         </view>
       )}
       onAdd={() => { phones.set([...phones.value, { id: `p${next.value}`, kind: 'mobile', number: '' }]); next.set(next.value + 1); }}
@@ -75,9 +75,9 @@ export function LineItems() {
       columns={[{ label: 'Item', grow: 3 }, { label: 'Qty' }, { label: 'Price', grow: 1.5 }]}
       rowKeys={lines.value.map(line => line.id)}
       renderRow={index => [
-        <TextInput key="item" label={`Item ${index + 1}`} isLabelHidden value={lines.value[index].item} onChange={item => change(index, { item })} data-testid={`item-${index + 1}`} />,
-        <TextInput key="quantity" label={`Quantity ${index + 1}`} isLabelHidden type="number" value={lines.value[index].quantity} onChange={quantity => change(index, { quantity })} />,
-        <TextInput key="price" label={`Price ${index + 1}`} isLabelHidden type="number" value={lines.value[index].price} onChange={price => change(index, { price })} />,
+        <TextInput key="item" label={`Item ${index + 1}`} labelHidden value={lines.value[index].item} onChange={item => change(index, { item })} data-testid={`item-${index + 1}`} />,
+        <TextInput key="quantity" label={`Quantity ${index + 1}`} labelHidden type="number" value={lines.value[index].quantity} onChange={quantity => change(index, { quantity })} />,
+        <TextInput key="price" label={`Price ${index + 1}`} labelHidden type="number" value={lines.value[index].price} onChange={price => change(index, { price })} />,
       ]}
       onAdd={() => { lines.set([...lines.value, { id: `i${next.value}`, item: '', quantity: '1', price: '' }]); next.set(next.value + 1); }}
       addLabel="Add an item"
@@ -104,11 +104,11 @@ export function Links() {
   return (
     <ListInput
       label="Links"
-      isRequired
+      required
       status={links.value.length === 0 ? { type: 'error', message: 'Add at least one link.' } : undefined}
       rowKeys={links.value.map(link => link.id)}
       renderRow={index => (
-        <TextInput label={`Link ${index + 1}`} isLabelHidden type="text" autoCapitalize="none" placeholder="https://" value={links.value[index].url} onChange={url => links.set(links.value.map((link, at) => (at === index ? { ...link, url } : link)))} />
+        <TextInput label={`Link ${index + 1}`} labelHidden type="text" autoCapitalize="none" placeholder="https://" value={links.value[index].url} onChange={url => links.set(links.value.map((link, at) => (at === index ? { ...link, url } : link)))} />
       )}
       onAdd={() => { links.set([...links.value, { id: `l${next.value}`, url: '' }]); next.set(next.value + 1); }}
       addLabel="Add a link"
@@ -142,7 +142,7 @@ export function Ordered() {
       description="Drag a stop by its grip, or use the arrow keys on it."
       rowKeys={stops.value.map(stop => stop.id)}
       renderRow={index => (
-        <TextInput label={`Stop ${index + 1}`} isLabelHidden value={stops.value[index].place} onChange={place => stops.set(stops.value.map((stop, at) => (at === index ? { ...stop, place } : stop)))} data-testid={`stop-${stops.value[index].id}`} />
+        <TextInput label={`Stop ${index + 1}`} labelHidden value={stops.value[index].place} onChange={place => stops.set(stops.value.map((stop, at) => (at === index ? { ...stop, place } : stop)))} data-testid={`stop-${stops.value[index].id}`} />
       )}
       onAdd={() => { stops.set([...stops.value, { id: `s${next.value}`, place: '' }]); next.set(next.value + 1); }}
       addLabel="Add a stop"
@@ -162,14 +162,14 @@ export function Ordered() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The visible label and the control's accessible name. |
-| `isLabelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
+| `labelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
-| `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
+| `required` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
 | `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
 | `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
 | `ref` | `ElementHandle` |  | A `useElement()` handle on the add button; a row's own control takes the row's: to focus it from code, as a Popover's `initialFocus`. |
@@ -211,7 +211,7 @@ export function Ordered() {
 - Pattern: none.
 - Name: label.
 - Description: description, then status.
-- States: disabled (from isDisabled; the add button at `max`, the remove buttons at `min`).
+- States: disabled (from disabled; the add button at `max`, the remove buttons at `min`).
 - Tab: Through each row's controls and its remove button, then to the add button.
 - Enter or Space: Removes the row, or adds one.
 - Arrow Up or Down, Home, End: On a row's grip, with `onReorder`: moves the row a place, or to the first or last.

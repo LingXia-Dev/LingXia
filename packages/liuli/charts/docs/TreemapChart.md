@@ -78,7 +78,7 @@ export function Sales() {
 | `defaultValue` | `string \| null` |  |  |
 | `bind` | `Local<string \| null>` |  |  |
 | `size` | `ChartSize` | `'md'` |  |
-| `isLoading` | `boolean` | `false` |  |
+| `loading` | `boolean` | `false` |  |
 | `error` | `string` |  |  |
 | `emptyLabel` | `string` |  |  |
 | `emptyHint` | `string` |  |  |
@@ -109,7 +109,7 @@ export function Sales() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: pressed (from value); busy (from isLoading).
+- States: pressed (from value); busy (from loading).
 - Tab: Moves through the tiles, largest first within each group.
 - Enter or Space: Chooses the tile, or lets it go.
 - Every tile is read with its share of the whole, even when too small to name itself.

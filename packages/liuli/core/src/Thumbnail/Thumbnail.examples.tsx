@@ -57,7 +57,7 @@ export function Strip() {
     <Held value={1}>
       {(shown, show) => (
         <view className="flex-row gap-3 p-1">
-          {photos.slice(0, 4).map(([n, alt], index) => <Thumbnail key={alt} src={photo(n)} alt={alt} size="sm" isSelected={index === shown} onClick={() => show(index)} data-testid={`strip-${index}`} />)}
+          {photos.slice(0, 4).map(([n, alt], index) => <Thumbnail key={alt} src={photo(n)} alt={alt} size="sm" selected={index === shown} onClick={() => show(index)} data-testid={`strip-${index}`} />)}
         </view>
       )}
     </Held>
@@ -87,7 +87,7 @@ export function Attachments() {
             src={photo(n)}
             alt={alt}
             size="md"
-            isLoading={index === 2}
+            loading={index === 2}
             onRemove={() => attached.set(attached.value.filter(each => each !== index))}
             data-testid={`attached-${index}`}
           />

@@ -24,7 +24,7 @@ export function render({ data, actions }: View) {
   return (
     <page title={t('__KEY__.title', { name: data.contact })}>
       <view className="flex-row items-center gap-3 px-4 py-3 border-b border-line bg-surface">
-        <Avatar name={data.contact} size="sm" isDecorative />
+        <Avatar name={data.contact} size="sm" decorative />
         <view className="grow basis-0 min-w-0 gap-0.5">
           <text role="heading" aria-level={1} className="text-body font-medium text-text">{data.contact}</text>
           <StatusDot label={t('__KEY__.online')} tone="success" size="sm" />
@@ -48,10 +48,10 @@ export function render({ data, actions }: View) {
                 <MessageBubble
                   side={message.mine ? 'end' : 'start'}
                   text={message.text}
-                  avatar={!message.mine && endsRun ? <Avatar name={data.contact} size="sm" isDecorative /> : undefined}
+                  avatar={!message.mine && endsRun ? <Avatar name={data.contact} size="sm" decorative /> : undefined}
                   hasAvatarSpace={!message.mine}
-                  isJoinedBefore={!startsRun}
-                  isJoinedAfter={!endsRun}
+                  joinedBefore={!startsRun}
+                  joinedAfter={!endsRun}
                   meta={endsRun ? format.date(message.at, 'time') : undefined}
                   className={endsRun ? 'pb-2' : 'pb-0.5'}
                   data-testid={`__PAGE__-message-${message.id}`}

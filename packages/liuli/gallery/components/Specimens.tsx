@@ -100,7 +100,7 @@ export function PlaygroundSpecimen() {
 export function SignInSpecimen() {
   return (
     <view className="w-full gap-2">
-      <TextInput value="ana@example.com" onChange={unused} label="Email" isLabelHidden size="sm" />
+      <TextInput value="ana@example.com" onChange={unused} label="Email" labelHidden size="sm" />
       <Button label="Sign in" variant="primary" size="sm" width="fill" onClick={unused} />
     </view>
   );
@@ -117,7 +117,7 @@ export function SettingsSpecimen() {
 export function ListAndDetailSpecimen() {
   return (
     <ItemList className="w-full">
-      <Item label="Two more seats" description="Ana Lima" isSelected onClick={unused} />
+      <Item label="Two more seats" description="Ana Lima" selected onClick={unused} />
     </ItemList>
   );
 }

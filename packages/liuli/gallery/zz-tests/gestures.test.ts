@@ -6,7 +6,7 @@ import { pause, reveal, type Box } from './finger.js';
 const os = (t: { app: { logic: { eval<T>(fn: (scope: { lx: any }) => T): Promise<T> } } }) =>
   t.app.logic.eval(({ lx }) => String(lx.host.info.os || '').toLowerCase());
 const desktop = (name: string) => name === 'macos' || name === 'windows';
-const centre = (box: Box): [number, number] => [box.x + box.width / 2, box.y + box.height / 2];
+const center = (box: Box): [number, number] => [box.x + box.width / 2, box.y + box.height / 2];
 // Past every platform's long-press time.
 const HOLD_MS = 900;
 
@@ -16,7 +16,7 @@ test('a swipe steps the deck and a slow short drag does not; keys and adjust ste
   const view = t.app.view;
   const deck = view.testId('deck');
   const box = await reveal(view, deck);
-  const [x, y] = centre(box);
+  const [x, y] = center(box);
   if (!desktop(await os(t))) {
     await view.swipe({ from: [x + box.width / 3, y], to: [x - box.width / 3, y], durationMs: 150 });
     await expect(deck).toHaveAttribute('data-state', 'card=2');
@@ -36,7 +36,7 @@ test('a held record button records without clicking; the release sends, a press 
 }, async (t) => {
   const view = t.app.view;
   const record = view.testId('record');
-  const at = centre(await reveal(view, record));
+  const at = center(await reveal(view, record));
   const finger = await view.touch(at, { press: true });
   await finger.hold(HOLD_MS);
   await expect(record).toHaveAttribute('aria-pressed', 'true');
@@ -55,7 +55,7 @@ test('a held record button slid up discards, and the page under it does not scro
   const view = t.app.view;
   const record = view.testId('record');
   const before = await reveal(view, record);
-  const [x, y] = centre(before);
+  const [x, y] = center(before);
   const finger = await view.touch([x, y], { press: true });
   await finger.hold(HOLD_MS);
   await finger.moveTo([x, y - 120], { durationMs: 300 });
@@ -71,7 +71,7 @@ test('in the feed a swipe pages, a hold does not, a tap pauses and a double tap 
   const view = t.app.view;
   const first = view.testId('feed-0');
   const box = await reveal(view, view.testId('feed'));
-  const [x, y] = centre(box);
+  const [x, y] = center(box);
   const held = await view.touch([x, y], { press: true });
   await held.hold(HOLD_MS);
   await expect(first).toHaveAttribute('data-state', /fast=true/);
@@ -118,7 +118,7 @@ test('Lightbox: a pinch zooms the picture in view, the pager does not page while
   await view.pinch(stage, { scale: 2, durationMs: 400 });
   await expect(view.getByRole('button', { name: 'Zoom out' })).toBeVisible();
   const box = await stage.boundingBox();
-  const [x, y] = centre(box);
+  const [x, y] = center(box);
   await view.swipe({ from: [x - box.width / 4, y], to: [x + box.width / 3, y], durationMs: 150 });
   await expect(stage).toHaveAttribute('aria-label', 'The bay at sunrise');
   await view.getByRole('button', { name: 'Zoom out' }).click();

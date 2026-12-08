@@ -28,7 +28,7 @@ export function Basic() {
     <view className="gap-3">
       <Button label="Photo options" width="content" onClick={() => open.set(true)} data-testid="photo-open" />
       <text role="status" className="text-footnote text-muted" data-testid="photo-done">{done.value}</text>
-      <ActionSheet isOpen={open.value} onOpenChange={next => open.set(next)} label="This photo"
+      <ActionSheet open={open.value} onOpenChange={next => open.set(next)} label="This photo"
         items={[
           { label: 'Share', icon: 'share', onClick: act('Shared'), 'data-testid': 'photo-share' },
           { label: 'Duplicate', icon: 'copy', onClick: act('Duplicated'), 'data-testid': 'photo-duplicate' },
@@ -57,7 +57,7 @@ export function WithMessage() {
     <view className="gap-3">
       <Button label="Close draft" width="content" onClick={() => open.set(true)} data-testid="draft-open" />
       <text role="status" className="text-footnote text-muted" data-testid="draft-done">{done.value}</text>
-      <ActionSheet isOpen={open.value} onOpenChange={next => open.set(next)} label="Close this draft?"
+      <ActionSheet open={open.value} onOpenChange={next => open.set(next)} label="Close this draft?"
         description="Unsaved changes are lost if you discard it."
         items={[
           { label: 'Save draft', onClick: () => done.set('Draft saved'), 'data-testid': 'draft-save' },
@@ -84,7 +84,7 @@ export function Untitled() {
   return (
     <view className="gap-3">
       <Button label={sort.value} endIcon="chevron-down" width="content" onClick={() => open.set(true)} data-testid="order-open" />
-      <ActionSheet isOpen={open.value} onOpenChange={next => open.set(next)} label="Order" isLabelHidden
+      <ActionSheet open={open.value} onOpenChange={next => open.set(next)} label="Order" labelHidden
         items={['Newest first', 'Oldest first', 'By name'].map(name => ({ label: name, onClick: () => sort.set(name), 'data-testid': `order-${name}` }))}
         data-testid="order"
       />
@@ -97,10 +97,10 @@ export function Untitled() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `isOpen` (required) | `boolean` |  | Whether it is shown. |
-| `onOpenChange` (required) | `(isOpen: boolean) => void` |  | Called with `false` on Cancel, Escape, back, a tap outside or a drag off, and when an action is chosen. |
+| `open` (required) | `boolean` |  | Whether it is shown. |
+| `onOpenChange` (required) | `(open: boolean) => void` |  | Called with `false` on Cancel, Escape, back, a tap outside or a drag off, and when an action is chosen. |
 | `label` (required) | `string` |  | The title, and the sheet's accessible name: what the actions act on ("This photo"). |
-| `isLabelHidden` | `boolean` | `false` | Keeps `label` as the name without drawing it. |
+| `labelHidden` | `boolean` | `false` | Keeps `label` as the name without drawing it. |
 | `description` | `string` |  | One or two sentences under the title, read as the sheet's description. |
 | `items` (required) | `readonly ActionSheetItem[]` |  | The actions, in order. |
 | `cancelLabel` | `string` |  | Names the cancel row. Defaults to "Cancel" in the page's language. |
@@ -112,7 +112,7 @@ export function Untitled() {
 | --- | --- | --- | --- |
 | panel | `<dialog>` | yes | The dialog: on the bottom edge on a phone, rounded at the top; in the middle when wider. |
 | grabber | `<view>` | no | On a phone, the handle at the top edge; decoration, hidden from assistive tech. |
-| header | `<view>` | no | The title (`label`, unless `isLabelHidden`) and `description`, in footnote type above the rows. |
+| header | `<view>` | no | The title (`label`, unless `labelHidden`) and `description`, in footnote type above the rows. |
 | actions | `<view>` | yes | The rows, in order; each a button with an optional icon. With any icon, every row keeps the icon's space, so the labels line up. |
 | cancel | `<view>` | yes | Cancel, under a hairline, apart from the actions. |
 
@@ -128,7 +128,7 @@ export function Untitled() {
 - Pattern: dialog.
 - Name: label.
 - Description: description.
-- States: modal (from isOpen); disabled (from items[].isDisabled).
+- States: modal (from open); disabled (from items[].disabled).
 - Tab, Shift+Tab: Moves between the rows and Cancel; focus stays in the sheet..
 - Enter, Space: Chooses the focused row: the sheet closes and its action runs..
 - Escape: onOpenChange(false): cancels..

@@ -124,7 +124,7 @@ export function render({ data, actions }: View) {
               title={t('system.productCache')}
               description={t('system.reclaimableProductCacheHome')}
               action={
-                <Button variant="primary" size="sm" data-testid="system-cache-clear" isDisabled={cacheClear.pending || data.cacheControlOnly} onClick={cacheClear.run} label={cacheClear.pending ? t('system.clearing') : t('system.clear')} />
+                <Button variant="primary" size="sm" data-testid="system-cache-clear" disabled={cacheClear.pending || data.cacheControlOnly} onClick={cacheClear.run} label={cacheClear.pending ? t('system.clearing') : t('system.clear')} />
               }
             >
               <MetadataList label={t('system.productCache')} data-testid="system-cache" items={[
@@ -134,7 +134,7 @@ export function render({ data, actions }: View) {
               ]} />
               {cacheFailure ? <Banner tone="danger" data-testid="system-cache-error" title={cacheFailure} /> : null}
               <text className="text-xs text-muted">{t('system.runningAppsKeepTheir')}</text>
-              <Button size="sm" data-testid="system-cache-refresh" isDisabled={cacheClear.pending} onClick={cacheRead.run} label={t('system.reReadSize')} />
+              <Button size="sm" data-testid="system-cache-refresh" disabled={cacheClear.pending} onClick={cacheRead.run} label={t('system.reReadSize')} />
             </Section>
           )}
           {type === 'notification' && (
@@ -190,12 +190,12 @@ export function render({ data, actions }: View) {
               />
               {!!data.bannerSupported && (
                 <view className="grid gap-2 grid-cols-3">
-                  <Button variant="primary" size="sm" data-testid="system-banner-toast" isDisabled={data.bannerBusy} onClick={() => bannerShow.run({ kind: 'toast', background: background.value })} label={t('system.toast')} />
-                  <Button variant="primary" size="sm" data-testid="system-banner-prompt" isDisabled={data.bannerBusy} onClick={() => bannerShow.run({ kind: 'prompt', background: background.value })} label={t('system.prompt')} />
+                  <Button variant="primary" size="sm" data-testid="system-banner-toast" disabled={data.bannerBusy} onClick={() => bannerShow.run({ kind: 'toast', background: background.value })} label={t('system.toast')} />
+                  <Button variant="primary" size="sm" data-testid="system-banner-prompt" disabled={data.bannerBusy} onClick={() => bannerShow.run({ kind: 'prompt', background: background.value })} label={t('system.prompt')} />
                   <Button
                     size="sm"
                     data-testid="system-banner-dismiss"
-                    isDisabled={!data.bannerBusy}
+                    disabled={!data.bannerBusy}
                     onClick={bannerDismiss.run}
                     label={t('system.dismiss')}
                   />

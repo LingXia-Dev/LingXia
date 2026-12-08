@@ -124,7 +124,7 @@ export function PageSize() {
       <Pagination
         label="Invoice pages"
         value={page.value}
-        totalItems={240}
+        itemCount={240}
         pageSize={size.value}
         pageSizes={[10, 20, 50]}
         pageSizeLabel="Rows per page"
@@ -147,16 +147,16 @@ export function PageSize() {
 | `value` | `number` |  | The current page, from 1. |
 | `onChange` | `((page: number) => void)` |  | Runs with the page chosen. |
 | `label` (required) | `string` |  | Names the control for assistive tech: "Pages", "Results pages". |
-| `pageCount` | `number` |  | How many pages there are. Without it or `totalItems` the count is unknown and `hasMore` says whether there is a next page. |
-| `totalItems` | `number` |  | How many items there are, when the pages are counted from it and `pageSize`. |
+| `pageCount` | `number` |  | How many pages there are. Without it or `itemCount` the count is unknown and `hasMore` says whether there is a next page. |
+| `itemCount` | `number` |  | How many items there are, when the pages are counted from it and `pageSize`. |
 | `hasMore` | `boolean` | `false` | With no count, as with a cursor: whether a page follows this one. |
 | `pageLabel` | `((page: number) => string)` |  | A page button's accessible name: `page => \`Page ${page}\``. Defaults to "Page 2" in the page's language. |
 | `previousLabel` | `string` |  |  |
 | `nextLabel` | `string` |  |  |
 | `siblings` | `number` | `1` | How many pages to show on each side of the current one. |
-| `variant` | `"auto" \| "compact" \| "input" \| "pages"` | `'auto'` | `compact` shows the two arrows around "3 / 12"; `auto` uses it where the pointer is a finger. Page numbers that do not fit their row give way to it. `input` makes the page a box to type into, for a long set read out of order; it needs a count. |
+| `variant` | `PaginationVariant` | `'auto'` | `compact` shows the two arrows around "3 / 12"; `auto` uses it where the pointer is a finger. Page numbers that do not fit their row give way to it. `input` makes the page a box to type into, for a long set read out of order; it needs a count. |
 | `positionLabel` | `((page: number, pageCount: number \| undefined) => string)` |  | The text between the arrows, read as the position: with `compact`, and wherever the count is unknown. By default "3 / 12", or "3". |
-| `pageSize` | `number` | `20` | Items to a page, with `totalItems` and the page-size choice. |
+| `pageSize` | `number` | `20` | Items to a page, with `itemCount` and the page-size choice. |
 | `pageSizes` | `readonly number[]` |  | The page sizes to choose between; with them a choice shows before the arrows. |
 | `onPageSizeChange` | `((pageSize: number) => void)` |  | Runs with the size chosen, then `onChange` with the page that keeps the first item of this one in view. |
 | `pageSizeLabel` | `string` |  | The page-size choice's accessible name: "Rows per page". Defaults to "Items per page" in the page's language. |

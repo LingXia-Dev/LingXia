@@ -27,21 +27,21 @@ describe('diffDocuments moves', () => {
   });
 });
 
-describe('jinshu_edit update attrs schema', () => {
-  const attrs = () => {
+describe('jinshu_edit update attributes schema', () => {
+  const attributes = () => {
     const update = exportAiSchema().operationsSchema.items.oneOf.find(s => s.properties?.op?.const === 'update');
-    return update.properties.attrs.properties;
+    return update.properties.attributes.properties;
   };
   const accepts = (schema, kind) => (schema.anyOf ?? [schema]).some(s => (kind === 'null' ? s.type === 'null' : s.type === kind));
 
   it('a field name several block types share takes each of their types', () => {
-    const title = attrs().title;
+    const title = attributes().title;
     assert.ok(accepts(title, 'string'), 'audio title is a string');
     assert.ok(accepts(title, 'array'), 'callout title is inlines');
   });
 
   it('an optional field accepts null, which removes it', () => {
-    const { caption, alt } = attrs();
+    const { caption, alt } = attributes();
     assert.ok(accepts(caption, 'null'));
     assert.ok(accepts(alt, 'null'));
   });
@@ -54,8 +54,8 @@ describe('applyOps returns its ops with the ids it minted', () => {
     const cases = [
       [{ op: 'insert', at: { end: 'doc' }, markup: '<p>New</p><list><li>x</li></list>' }],
       [{ op: 'replace', id: 'p1', blocks: [{ type: 'paragraph', runs: [{ text: 'A' }] }, { type: 'quote', blocks: [{ type: 'paragraph', runs: [] }] }] }],
-      [{ op: 'tableRow', id: 't', action: 'insert' }],
-      [{ op: 'setType', id: 'p1', type: 'callout' }],
+      [{ op: 'table-row', id: 't', action: 'insert' }],
+      [{ op: 'set-type', id: 'p1', type: 'callout' }],
       [{ op: 'rewrite', markup: '<doc title="New"><p>One</p><p>Fresh</p></doc>' }],
     ];
     for (const ops of cases) {

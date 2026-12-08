@@ -56,7 +56,7 @@ import { Slider } from '@liulidesign/core/Slider';
 
 /** Disabled with a reason: it takes the description's place while disabled. */
 export function DisabledWithReason() {
-  return <Slider value={30} onChange={unused} label="Download quality" description="Higher uses more storage." isDisabled disabledMessage="Connect to Wi-Fi to change the quality." data-testid="quality" />;
+  return <Slider value={30} onChange={unused} label="Download quality" description="Higher uses more storage." disabled disabledMessage="Connect to Wi-Fi to change the quality." data-testid="quality" />;
 }
 ```
 
@@ -201,7 +201,7 @@ export function Position() {
   return (
     <view className="gap-1">
       <text className="text-body font-medium text-text">Interview with the architect</text>
-      <Slider bind={at} label="Position" isLabelHidden valueLabel={`${time(at.value)} of 3:10`} hasValueBubble max={190} bufferedValue={132} size="sm" data-testid="position" />
+      <Slider bind={at} label="Position" labelHidden valueLabel={`${time(at.value)} of 3:10`} hasValueBubble max={190} bufferedValue={132} size="sm" data-testid="position" />
     </view>
   );
 }
@@ -228,12 +228,12 @@ export function Sizes() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The visible label and the control's accessible name. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
-| `isLabelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
+| `required` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
+| `labelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
-| `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
 | `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
 | `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
@@ -251,7 +251,7 @@ export function Sizes() {
 | `step` | `number` | `1` | The value snaps to it. |
 | `marks` | `readonly SliderMark[]` |  | Ticks under the track, with optional labels, in ascending order: the ends of the scale, or each step of a short one. |
 | `size` | `SliderSize` | `'md'` | `sm` for dense rows and media controls. |
-| `orientation` | `"horizontal" \| "vertical"` | `'horizontal'` | `vertical` runs up from `min` at the bottom, as a level or a fader: 160 tall (128 at `sm`), with no marks or bubble; a range's bottom thumb comes first. |
+| `orientation` | `SliderOrientation` | `'horizontal'` | `vertical` runs up from `min` at the bottom, as a level or a fader: 160 tall (128 at `sm`), with no marks or bubble; a range's bottom thumb comes first. |
 | `variant` | `SliderVariant` | `'standalone'` | `row` sits in a list group among `Item` rows: the row's padding, the Item label style, the value at the end in muted. |
 | `ref` | `ElementHandle` |  | A `useElement()` handle attached to the slider: to focus it, as a Popover's `initialFocus`. |
 | `className` | `string` |  |  |
@@ -264,7 +264,7 @@ export function Sizes() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| label | `<text>` | yes | The visible label; visually hidden with `isLabelHidden`, still the name. |
+| label | `<text>` | yes | The visible label; visually hidden with `labelHidden`, still the name. |
 | value | `<text>` | no | The value in words, from `valueLabel`; read as the slider's value. |
 | control | `<slider>` | yes | The slider primitive: track, range, the optional secondary range, the thumb, and the accessible node. |
 | description | `<text>` | no | Help text, read as the description. |
@@ -281,7 +281,7 @@ export function Sizes() {
 - Pattern: slider.
 - Name: label.
 - Description: description, then disabledMessage, in its place while disabled.
-- States: disabled (from isDisabled).
+- States: disabled (from disabled).
 - Left / Down, Right / Up: One step down or up..
 - Home, End: The minimum or the maximum..
 - Press target: sm 32 px, md 40 px.

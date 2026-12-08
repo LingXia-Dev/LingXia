@@ -51,7 +51,7 @@ function Rows({ rows, selected, onChoose }: { readonly rows: readonly DocRow[]; 
             description={meta(row)}
             startIcon={KIND_ICON[row.kind] ?? 'document'}
             endContent={<RowEnd row={row} />}
-            isSelected={selected === undefined ? undefined : selected === row.key}
+            selected={selected === undefined ? undefined : selected === row.key}
             hasChevron={selected === undefined}
             onClick={() => onChoose(row.key)}
             data-testid={`doc-${row.key}`}

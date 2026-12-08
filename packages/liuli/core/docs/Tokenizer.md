@@ -89,7 +89,7 @@ export function Empty() {
       bind={words}
       label="Keywords"
       placeholder="Words a search should match"
-      isRequired
+      required
       status={words.value.length === 0 ? { type: 'error', message: 'Add at least one keyword.' } : undefined}
       data-testid="keywords"
     />
@@ -102,14 +102,14 @@ export function Empty() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The visible label and the control's accessible name. |
-| `isLabelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
+| `labelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
-| `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
+| `required` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
 | `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
 | `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
 | `bind` | `Local<readonly string[]>` |  | A View-local cell holding the entries; use it or `value` with `onChange`. |
@@ -120,7 +120,7 @@ export function Empty() {
 | `validate` | `((text: string) => string \| undefined)` |  | Checks an entry before it becomes a token: return the reason it is refused, shown as the field's error, and the text stays in the editor to be corrected: `text => text.includes('@') ? undefined : 'Not an email address'`. |
 | `suggestions` | `readonly string[]` |  | Entries offered under the editor while typing, narrowed to those holding the text; the arrow keys move through them and Return takes one. Text that is none of them is offered as a new entry. |
 | `onQueryChange` | `((query: string) => void)` |  | Runs as the text changes, for suggestions looked up elsewhere; `suggestions` are then shown as given. |
-| `isLoading` | `boolean` | `false` | Shows a spinner in place of the suggestions while they are looked up. |
+| `loading` | `boolean` | `false` | Shows a spinner in place of the suggestions while they are looked up. |
 | `maxEntries` | `number` |  | The most entries it takes; one more is refused with the reason as the field's error. |
 | `hasClear` | `boolean` | `false` | A button that removes every entry, shown while there is one. |
 | `clearLabel` | `string` |  | Names the clear button. Defaults to "Clear" and the field's label, in the page's language. |
@@ -149,7 +149,7 @@ export function Empty() {
 - Pattern: none.
 - Name: label.
 - Description: description, then status.
-- States: disabled (from isDisabled); invalid (from status, or an entry validate refused).
+- States: disabled (from disabled); invalid (from status, or an entry validate refused).
 - Enter: Turns the typed text, or the suggestion the arrows are on, into a token.
 - Up and Down: Move through the suggestions while focus stays in the text.
 - Backspace: In the empty editor, removes the last token.

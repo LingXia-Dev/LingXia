@@ -25,7 +25,7 @@ export const doc: ComponentDoc = {
     { part: 'changeHeader', required: false, description: 'The change\'s kind and the block\'s type.' },
     { part: 'words', required: false, description: 'A modified block\'s text with removed words struck through and inserted words tinted.' },
     { part: 'sides', required: false, description: 'A heavily modified block, before then after, each labelled.' },
-    { part: 'attrs', required: false, description: 'Attribute changes that have no text: a callout\'s tone, an image\'s size.' },
+    { part: 'attributes', required: false, description: 'Attribute changes that have no text: a callout\'s tone, an image\'s size.' },
     { part: 'empty', required: false, description: 'One line when the versions are the same.' },
   ],
   accessibility: {

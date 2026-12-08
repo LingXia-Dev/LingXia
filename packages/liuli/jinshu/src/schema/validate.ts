@@ -93,17 +93,17 @@ export function checkFieldValue(value: unknown, spec: FieldSpec, options?: Check
       return value === true ? null : `${name} must be true or omitted`;
     case 'object':
       return isRecord(value) ? null : `${name} must be an object`;
-    case 'numberList':
-    case 'integerList':
-    case 'enumList': {
+    case 'number-list':
+    case 'integer-list':
+    case 'enum-list': {
       if (!Array.isArray(value)) return `${name} must be an array`;
       for (const v of value) {
-        if (spec.type === 'enumList') {
+        if (spec.type === 'enum-list') {
           if (!inEnum(v)) return `${name} entries must be one of ${enumText()}`;
           continue;
         }
         if (typeof v !== 'number' || !Number.isFinite(v)) return `${name} entries must be numbers`;
-        if (spec.type === 'integerList' && !Number.isInteger(v)) return `${name} entries must be integers`;
+        if (spec.type === 'integer-list' && !Number.isInteger(v)) return `${name} entries must be integers`;
         if (spec.min !== undefined && v < spec.min) return `${name} entries must be >= ${spec.min}`;
         if (spec.positive && v <= 0) return `${name} entries must be > 0`;
       }
@@ -159,7 +159,10 @@ function runMarksKey(run: Rec): string {
 }
 
 /** Canonicalizes an `Inline[]` list. Unknown shapes are kept for validation to report. */
-export function normalizeInlines(inlines: readonly Inline[], options?: { inHeading?: boolean }): Inline[] {
+export function normalizeInlines(inlines: readonly Inline[], options?: {
+  /** @default false */
+  inHeading?: boolean;
+}): Inline[] {
   if (!Array.isArray(inlines)) return inlines as Inline[];
   const inHeading = options?.inHeading === true;
   const out: Inline[] = [];
@@ -215,12 +218,12 @@ export function normalizeInlines(inlines: readonly Inline[], options?: { inHeadi
   return out;
 }
 
-function safeFallback(spec: BlockSpec<any> | InlineSpec<any>, attrs: unknown, current: unknown): string | undefined {
+function safeFallback(spec: BlockSpec<any> | InlineSpec<any>, attributes: unknown, current: unknown): string | undefined {
   try {
-    const text = spec.fallbackText(attrs as Rec);
+    const text = spec.fallbackText(attributes as Rec);
     if (typeof text === 'string') return text;
   } catch {
-    // An app's fallbackText throwing on malformed attrs must not break normalize; validation reports the attrs.
+    // An app's fallbackText throwing on malformed attributes must not break normalize; validation reports the attributes.
   }
   return typeof current === 'string' ? current : undefined;
 }
@@ -243,7 +246,7 @@ function normalizeBlock(block: JinshuBlock, registry: JinshuRegistry): JinshuBlo
     raw = { ...raw };
     if (raw.version === undefined) raw.version = 1;
     const spec = registry.blocks.get(blockType);
-    const fallback = spec ? safeFallback(spec, raw.attrs, raw.fallback) : raw.fallback;
+    const fallback = spec ? safeFallback(spec, raw.attributes, raw.fallback) : raw.fallback;
     raw.fallback = typeof fallback === 'string' ? fallback : `[${blockType}]`;
   } else {
     return { ...raw } as unknown as JinshuBlock;
@@ -422,10 +425,10 @@ function migrateBlock(block: JinshuBlock, registry: JinshuRegistry): JinshuBlock
     const from = typeof raw.version === 'number' ? raw.version : 1;
     if (spec && from < spec.version && spec.migrate) {
       try {
-        next.attrs = spec.migrate(raw.attrs, from);
+        next.attributes = spec.migrate(raw.attributes, from);
         next.version = spec.version;
       } catch {
-        // Leave the block at its old version; validation reports the attrs.
+        // Leave the block at its old version; validation reports the attributes.
       }
     }
   }
@@ -489,10 +492,10 @@ export function migrateDocument(doc: JinshuDocument, registry: JinshuRegistry = 
         const from = typeof atom.version === 'number' ? atom.version : 1;
         if (!spec?.migrate || from >= spec.version) continue;
         try {
-          atom.attrs = spec.migrate(atom.attrs, from);
+          atom.attributes = spec.migrate(atom.attributes, from);
           atom.version = spec.version;
         } catch {
-          // Left at its old version; validation reports the attrs.
+          // Left at its old version; validation reports the attributes.
         }
       }
     },
@@ -776,8 +779,8 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
         }
         registerId(raw.id, `Inline atom (${String(raw.inline)})`);
         const spec = typeof raw.inline === 'string' ? registry.inlines.get(raw.inline) : undefined;
-        if (spec && isRecord(raw.attrs)) {
-          for (const err of validateJsonSchema(raw.attrs, spec.attrsSchema)) error(`Inline ${raw.inline}: ${err}`, blockId);
+        if (spec && isRecord(raw.attributes)) {
+          for (const err of validateJsonSchema(raw.attributes, spec.attributesSchema)) error(`Inline ${raw.inline}: ${err}`, blockId);
         }
         if (spec && typeof raw.version === 'number' && raw.version > spec.version) {
           warn(`Inline ${raw.inline} version ${raw.version} is newer than the registered ${spec.version}; read-only here.`, blockId, 'VERSION');
@@ -994,8 +997,8 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
     const hasRuns = Array.isArray(raw.runs) && raw.runs.length > 0;
     const hasBlocks = Array.isArray(raw.blocks) && raw.blocks.length > 0;
     if (spec) {
-      if (isRecord(raw.attrs)) {
-        for (const err of validateJsonSchema(raw.attrs, spec.attrsSchema)) error(`${ext.type}: ${err}`, id);
+      if (isRecord(raw.attributes)) {
+        for (const err of validateJsonSchema(raw.attributes, spec.attributesSchema)) error(`${ext.type}: ${err}`, id);
       }
       const version = typeof raw.version === 'number' ? raw.version : 1;
       if (version > spec.version) {

@@ -81,9 +81,9 @@ test('disabled: a neutral fill with muted text for every variant, never a faded 
     import { Button } from '@liulidesign/core/Button';
     export function render() {
       return <page>
-        <Button label="A" variant="primary" isDisabled data-testid="primary" />
-        <Button label="B" variant="destructive" isDisabled data-testid="destructive" />
-        <Button label="C" isDisabled data-testid="secondary" />
+        <Button label="A" variant="primary" disabled data-testid="primary" />
+        <Button label="B" variant="destructive" disabled data-testid="destructive" />
+        <Button label="C" disabled data-testid="secondary" />
         <Button label="D" variant="primary" data-testid="enabled" />
       </page>;
     }
@@ -167,7 +167,7 @@ test('secondary: the page\'s surface on a page, the overlay\'s in a dialog\'s fo
     import { Dialog } from '@liulidesign/core/Dialog';
     export function render() { return <page>
       <Button label="Share" data-testid="page" />
-      <Dialog isOpen onOpenChange={() => {}} label="Share" actions={<><Button label="Cancel" data-testid="footer" /><Button label="Send" variant="primary" data-testid="primary" /></>} />
+      <Dialog open onOpenChange={() => {}} label="Share" actions={<><Button label="Cancel" data-testid="footer" /><Button label="Send" variant="primary" data-testid="primary" /></>} />
     </page>; }`);
   assert.equal(screen.getByTestId('page').props.background, 'surface');
   assert.equal(screen.getByTestId('footer').props.background, 'surface-overlay');
@@ -182,7 +182,7 @@ test('tonal: a soft ink fill with no edge or shadow, firmer pressed; disabled ke
   assert.equal(tonal.props.boxShadow, undefined);
   const disabled = await renderPage(`
     import { Button } from '@liulidesign/core/Button';
-    export function render() { return <page><Button label="Turn off" variant="tonal" isDisabled data-testid="off" /></page>; }
+    export function render() { return <page><Button label="Turn off" variant="tonal" disabled data-testid="off" /></page>; }
   `);
   assert.equal(disabled.getByTestId('off').props.background, 'text/6');
 });
@@ -224,15 +224,15 @@ test('clickAction: a rejection is logged with the component and label, and the b
   assert.deepEqual(['publish', 'refresh'].map(id => screen.getByTestId(id).props.ariaBusy), [undefined, undefined]);
 });
 
-test('isFocusKept: a format bar button, an icon button or a toggle, leaves the editor editing', async () => {
+test('keepFocus: a format bar button, an icon button or a toggle, leaves the editor editing', async () => {
   const screen = await renderPage(`
     import { Button } from '@liulidesign/core/Button';
     import { IconButton } from '@liulidesign/core/IconButton';
     import { ToggleButton } from '@liulidesign/core/ToggleButton';
     export function render() { return <page>
       <Button label="Plain" onClick={() => {}} data-testid="plain" />
-      <IconButton label="Link" icon="link" isFocusKept onClick={() => {}} data-testid="icon" />
-      <ToggleButton label="Bold" icon="bold" isLabelHidden isFocusKept value={false} onChange={() => {}} data-testid="toggle" />
+      <IconButton label="Link" icon="link" keepFocus onClick={() => {}} data-testid="icon" />
+      <ToggleButton label="Bold" icon="bold" labelHidden keepFocus value={false} onChange={() => {}} data-testid="toggle" />
     </page>; }`);
   assert.ok(!screen.getByTestId('plain').props.keepFocus, 'a button takes focus as usual');
   assert.equal(screen.getByTestId('icon').props.keepFocus, 1);

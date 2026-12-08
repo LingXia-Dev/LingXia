@@ -172,17 +172,17 @@ test('SortControlled: the page holds the order; the table sorts by it and asks f
   assert.deepEqual(order(screen, 'sort-controlled'), ['INV-1044', 'INV-1042', 'INV-1043', 'INV-1046', 'INV-1045']);
 });
 
-test('defaultSort starts the headings\' order; isPresorted shows the order and keeps the rows as given', async () => {
+test('defaultSort starts the headings\' order; presorted shows the order and keeps the rows as given', async () => {
   const page = props => `
     import { Table } from '@liulidesign/core/Table';
     const rows = [{ id: 'b', n: 2 }, { id: 'a', n: 1 }, { id: 'c', n: 3 }];
     export function render() {
-      return <page><Table label="T" data-testid="t" layout="columns" keyField="id" rows={rows} columns={[{ field: 'n', header: 'N', isSortable: true }]} ${props} /></page>;
+      return <page><Table label="T" data-testid="t" layout="columns" keyField="id" rows={rows} columns={[{ field: 'n', header: 'N', sortable: true }]} ${props} /></page>;
     }`;
   const own = await renderPage(page(`defaultSort={{ field: 'n', direction: 'descending' }}`));
   assert.deepEqual(order(own, 't'), ['c', 'b', 'a']);
   assert.equal(own.getByTestId('t-sort-n').props.ariaSort, 'descending');
-  const server = await renderPage(page(`sort={{ field: 'n', direction: 'ascending' }} isPresorted`));
+  const server = await renderPage(page(`sort={{ field: 'n', direction: 'ascending' }} presorted`));
   assert.deepEqual(order(server, 't'), ['b', 'a', 'c'], 'the server\'s order, untouched');
   assert.equal(server.getByTestId('t-sort-n').props.ariaSort, 'ascending');
 });
@@ -193,8 +193,8 @@ test('text sorts as the language does: case aside and numbers inside it by value
     const rows = [{ name: 'item 10', rank: 'b' }, { name: 'Item 9', rank: 'c' }, { name: 'apple', rank: 'a' }];
     export function render() {
       return <page><Table label="Things" data-testid="t" layout="columns" columns={[
-        { field: 'name', header: 'Name', isSortable: true },
-        { field: 'rank', header: 'Rank', isSortable: true, compare: (a, b) => (a.rank < b.rank ? 1 : a.rank > b.rank ? -1 : 0) },
+        { field: 'name', header: 'Name', sortable: true },
+        { field: 'rank', header: 'Rank', sortable: true, compare: (a, b) => (a.rank < b.rank ? 1 : a.rank > b.rank ? -1 : 0) },
       ]} rows={rows} keyField="name" /></page>;
     }
   `);
@@ -382,7 +382,7 @@ const loader = (hasMore = 'true') => `
     return <page>
       <button data-testid="hide" onClick={() => shown.set(false)}>Hide</button>
       <text data-testid="aborted">{String(aborted.value)}</text>
-      {shown.value && <Table label="Rows" columns={[{ field: 'id', header: 'Id', isSortable: true }, { field: 'n', header: 'N', align: 'end' }]} rows={rows} maxHeight={600}
+      {shown.value && <Table label="Rows" columns={[{ field: 'id', header: 'Id', sortable: true }, { field: 'n', header: 'N', align: 'end' }]} rows={rows} maxHeight={600}
         hasMore={${hasMore}} loadMoreAction={load} data-testid="t" />}
     </page>;
   }`;
@@ -638,7 +638,7 @@ test('a sorted Table draws no grips', async () => {
   const screen = await renderPage(`
     import { Table } from '@liulidesign/core/Table';
     export function render() {
-      return <page><Table label="T" columns={[{ field: 'a', header: 'A', isSortable: true }]} rows={[{ a: 'x' }, { a: 'y' }]} onReorder={() => {}} sort={{ field: "a", direction: "ascending" }} /></page>;
+      return <page><Table label="T" columns={[{ field: 'a', header: 'A', sortable: true }]} rows={[{ a: 'x' }, { a: 'y' }]} onReorder={() => {}} sort={{ field: "a", direction: "ascending" }} /></page>;
     }`);
   assert.equal(screen.queryAll(node => node.props.reorderHandle).length, 0);
 });
@@ -826,7 +826,7 @@ test('rowChildren loading: a closed row asks nothing; open, a loading line asks 
       const kids = useLocal({ a: 'loading', c: [] });
       return <page>
         <Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={rows} rowChildren={row => (kids.value[row.id] === 'failed' ? { error: 'Offline', onRetry: () => kids.set({ ...kids.value, a: 'loading' }) } : kids.value[row.id])}
-          onRowChildrenNeeded={row => actions.ask(row.id)} />
+          onLoadRowChildren={row => actions.ask(row.id)} />
         <button aria-label="Fail" translate="no" data-testid="fail" onClick={() => kids.set({ ...kids.value, a: 'failed' })} />
         <button aria-label="Arrive" translate="no" data-testid="arrive" onClick={() => kids.set({ ...kids.value, a: [{ id: 'a1' }] })} />
       </page>;
@@ -910,7 +910,7 @@ test('hiddenColumns: the last column shown cannot be hidden; a row keeps its key
   const screen = await renderPage(`
     import { Table } from '@liulidesign/core/Table';
     export function render() {
-      return <page><Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id', isHideable: true }, { field: 'n', header: 'N', isHideable: true }]} rows={[{ id: 'a', n: 1 }]} /></page>;
+      return <page><Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id', hideable: true }, { field: 'n', header: 'N', hideable: true }]} rows={[{ id: 'a', n: 1 }]} /></page>;
     }`);
   screen.press(screen.getByTestId('t-columns'));
   screen.press(screen.getByTestId('t-column-id'));
@@ -972,7 +972,7 @@ test('a dragged width holds until the page gives the column a new width', async 
       const width = useLocal(112);
       return <page>
         <Table label="T" data-testid="t" layout="columns" keyField="id" rows={[{ id: 'a', n: 1 }]}
-          columns={[{ field: 'id', header: 'Id' }, { field: 'n', header: 'N', width: width.value, isResizable: true }]} />
+          columns={[{ field: 'id', header: 'Id' }, { field: 'n', header: 'N', width: width.value, resizable: true }]} />
         <button data-testid="reset" onClick={() => width.set(width.value === 112 ? 96 : 112)}><text>Reset</text></button>
       </page>;
     }`, { env: { sizeClass: 'regular', viewport: { width: 1024, height: 768 } } });

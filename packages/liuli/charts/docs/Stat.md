@@ -142,7 +142,7 @@ export function Dashboard() {
 | `description` | `string` |  | A short note after the change: "vs last month". |
 | `chart` | `Child` |  | A small chart under the figure, usually a Sparkline. |
 | `size` | `StatSize` | `'md'` | The figure's size: title or display type. |
-| `isLoading` | `boolean` | `false` | Stands skeletons in for the figure and the change, and leaves out the chart; the group is reported busy. |
+| `loading` | `boolean` | `false` | Stands skeletons in for the figure and the change, and leaves out the chart; the group is reported busy. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the group. |
 
@@ -174,7 +174,7 @@ export function Dashboard() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: busy (from isLoading).
+- States: busy (from loading).
 - A group named by `label`, read in order: the figure, the change, the note, then the chart by its own label.
 - The arrow is hidden. With `deltaLabel` the drawn change is hidden too and the words are read: "Up 12.4% from last month". Without it only `delta` is read, which loses the direction.
 - Direction is drawn as an arrow and tone as colour, so the change never depends on colour alone.
@@ -204,7 +204,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Don't: Put a unit or a sign in `label`; it names the measure.
 - Don't: Show more than one figure in a Stat; use one Stat each.
 - Don't: Use the `sm` figure alone on a page; it is for cards two to a row.
-- Don't: Leave a figure blank while it loads; set `isLoading`.
+- Don't: Leave a figure blank while it loads; set `loading`.
 
 ## Not yet
 

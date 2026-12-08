@@ -114,7 +114,7 @@ list of flat runs whose marks are keys (`{ text, bold: true, link }`), never a n
 createJinshuSource({
   key: 'notes',
   format: 'markdown',
-  initialText: '# Notes\n\nFirst line.\n',
+  defaultText: '# Notes\n\nFirst line.\n',
   load: () => api.load('notes'),                              // { text, version } or { doc, version }
   save: (doc, baseVersion, file) => api.save('notes', file.text, baseVersion),
 });
@@ -217,10 +217,10 @@ import { createRegistry, defineBlock } from '@liulidesign/jinshu/schema';
 const quiz = defineBlock<{ question: string; options: string[]; answerIndex: number }>({
   type: 'x-school-quiz',
   version: 1,
-  attrsSchema: { type: 'object', required: ['question', 'options', 'answerIndex'], properties: { /* … */ } },
+  attributesSchema: { type: 'object', required: ['question', 'options', 'answerIndex'], properties: { /* … */ } },
   content: 'none',
   aiDescription: 'A single-choice question with one correct answer.',
-  fallbackText: attrs => attrs.question,
+  fallbackText: attributes => attributes.question,
 });
 
 createJinshuSource({ key, registry: createRegistry({ blocks: [quiz] }) });

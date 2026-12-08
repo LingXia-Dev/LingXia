@@ -14,7 +14,7 @@ export const doc: ComponentDoc = {
   recipe: { map: 'fieldRecipe', parts: 'fieldParts' },
   anatomy: [
     { part: 'label', required: true, description: 'The visible label; hidden from assistive tech because the control carries the same text as its name.' },
-    { part: 'required', required: false, description: 'An asterisk after the label when `isRequired`.' },
+    { part: 'required', required: false, description: 'An asterisk after the label when `required`.' },
     { part: 'description', required: false, description: 'Help text, or `disabledMessage` while disabled.' },
     { part: 'status', required: true, description: 'A polite live region, always mounted; it shows an icon and the message when `status` has one.' },
   ],
@@ -23,9 +23,9 @@ export const doc: ComponentDoc = {
     name: 'label',
     description: ['description, or disabledMessage while disabled', 'the status message'],
     states: [
-      { state: 'disabled', from: 'isDisabled' },
+      { state: 'disabled', from: 'disabled' },
       { state: 'invalid', from: "status.type === 'error'" },
-      { state: 'required', from: 'isRequired' },
+      { state: 'required', from: 'required' },
     ],
     keyboard: [],
     contrast: [

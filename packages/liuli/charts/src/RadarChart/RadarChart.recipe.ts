@@ -27,7 +27,7 @@ export const radarChartRecipe = {
   },
   axisLabel: {
     base: 'absolute max-w-24 text-center text-caption text-muted',
-    chosen: 'text-text font-semibold',
+    selected: 'text-text font-semibold',
   },
   reading: {
     base: 'sr-only',

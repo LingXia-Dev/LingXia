@@ -48,6 +48,8 @@ export type CalendarSelection =
       onChange: (range: CalendarRange) => void;
     };
 
+export type CalendarMonthButtons = 'both' | 'previous' | 'next';
+
 export type CalendarProps = CalendarSelection & {
   /** Names the calendar for assistive tech: "Due date", "Stay". */
   label: string;
@@ -62,7 +64,7 @@ export type CalendarProps = CalendarSelection & {
   /** The day marked as today, and the month shown when nothing is chosen. By default the page's day, in its time zone. */
   today?: CalendarDate;
   /** Which month buttons it shows; paired months show previous on the first and next on the second, and both still page by keyboard. @default 'both' */
-  monthButtons?: 'both' | 'previous' | 'next';
+  monthButtons?: CalendarMonthButtons;
   /** The week's first day, 1 is Monday to 7 is Sunday, for a week that is the app's own (a school timetable). @default the user's first weekday */
   firstWeekday?: CalendarWeekday;
   /** Shows each week's ISO 8601 number before it, for plans counted in weeks. @default false */
@@ -149,7 +151,7 @@ export function Calendar(props: CalendarProps) {
     const days = Math.abs(dayNumber(date) - pending) + 1;
     return (minRangeSpan !== undefined && days < minRangeSpan) || (maxRangeSpan !== undefined && days > maxRangeSpan);
   };
-  const isOff = (date: CalendarDate) => (min !== undefined && date < min) || (max !== undefined && date > max) || isRuledOut(date) || isTooShortOrLong(date);
+  const hidden = (date: CalendarDate) => (min !== undefined && date < min) || (max !== undefined && date > max) || isRuledOut(date) || isTooShortOrLong(date);
   const [previous, following] = [shiftMonth(year, month, -1), shiftMonth(year, month, 1)];
   // A month wholly outside the range is not paged to, by the buttons or by a swipe or key on the grid.
   const [hasPrevious, hasNext] = [min === undefined || toDate(previous[0], previous[1], 31) >= min, max === undefined || toDate(following[0], following[1], 1) <= max];
@@ -175,27 +177,27 @@ export function Calendar(props: CalendarProps) {
         <view className={r.header.base}>
           {titleButton}
           <view className={r.spacer.base} />
-          <IconButton label={liuliText('@liuli.calendar.previousYear')} icon="chevron-start" size="sm" isDisabled={!hasPreviousYear} onClick={() => pickYear.set(shownYear - 1)} data-testid={testId && `${testId}-previous`} />
-          <IconButton label={liuliText('@liuli.calendar.nextYear')} icon="chevron-end" size="sm" isDisabled={!hasNextYear} onClick={() => pickYear.set(shownYear + 1)} data-testid={testId && `${testId}-next`} />
+          <IconButton label={liuliText('@liuli.calendar.previousYear')} icon="chevron-start" size="sm" disabled={!hasPreviousYear} onClick={() => pickYear.set(shownYear - 1)} data-testid={testId && `${testId}-previous`} />
+          <IconButton label={liuliText('@liuli.calendar.nextYear')} icon="chevron-end" size="sm" disabled={!hasNextYear} onClick={() => pickYear.set(shownYear + 1)} data-testid={testId && `${testId}-next`} />
         </view>
         <view role="grid" aria-label={String(shownYear)} onPage={({ direction }) => { if (direction === 'next' ? hasNextYear : hasPreviousYear) pickYear.set(shownYear + (direction === 'next' ? 1 : -1)); }} className={r.monthGrid.base}>
           {[0, 1, 2, 3].map(row => (
             <view key={String(row)} role="row" className={r.monthRow.base}>
               {months.slice(row * 3, row * 3 + 3).map(m => {
                 const key = toDate(shownYear, m, 1).slice(0, 7);
-                const isChosen = key === shown;
+                const selected = key === shown;
                 return (
                   <button
                     key={key}
                     role="gridcell"
                     aria-label={liuliText('@liuli.calendar.title', { monthName: monthName(m), year: String(shownYear) })}
-                    aria-selected={isChosen}
+                    aria-selected={selected}
                     disabled={isMonthOff(shownYear, m)}
                     onClick={() => { show(key); picking.set(false); }}
                     data-testid={testId && `${testId}-${key}`}
-                    className={cx(r.month.base, isChosen ? r.month.chosen : r.month.idle, !isChosen && key === thisMonth && r.month.current)}
+                    className={cx(r.month.base, selected ? r.month.selected : r.month.idle, !selected && key === thisMonth && r.month.current)}
                   >
-                    <text className={cx(r.monthLabel.base, isChosen && r.monthLabel.chosen)}>{monthName(m)}</text>
+                    <text className={cx(r.monthLabel.base, selected && r.monthLabel.selected)}>{monthName(m)}</text>
                   </button>
                 );
               })}
@@ -210,7 +212,7 @@ export function Calendar(props: CalendarProps) {
       label={liuliText('@liuli.calendar.previousMonth')}
       icon="chevron-start"
       size="sm"
-      isDisabled={!hasPrevious}
+      disabled={!hasPrevious}
       onClick={() => go(-1)}
       data-testid={testId && `${testId}-previous`}
     />
@@ -228,7 +230,7 @@ export function Calendar(props: CalendarProps) {
             label={liuliText('@liuli.calendar.nextMonth')}
             icon="chevron-end"
             size="sm"
-            isDisabled={!hasNext}
+            disabled={!hasNext}
             onClick={() => go(1)}
             data-testid={testId && `${testId}-next`}
           />
@@ -247,25 +249,25 @@ export function Calendar(props: CalendarProps) {
               const date = toDate(year, month, day);
               const isStart = date === start;
               const isEnd = date === end;
-              const isChosen = isStart || isEnd;
+              const selected = isStart || isEnd;
               const isSpan = start !== null && end !== null && start !== end;
               const isBetween = isSpan && date > start && date < end;
               return (
                 <view key={date} className={cx(r.slot.base, isBetween && r.slot.between)}>
-                  {isSpan && isChosen && <view aria-hidden className={cx(r.band.base, isStart ? r.band.start : r.band.end)} />}
+                  {isSpan && selected && <view aria-hidden className={cx(r.band.base, isStart ? r.band.start : r.band.end)} />}
                   <button
                     role="gridcell"
                     aria-label={liuliText('@liuli.calendar.day', {
                       weekdayName: weekdayName(weekdayOf(year, month, day)), day, monthName: monthName(month), year: String(year),
                     })}
                     aria-current={date === now ? 'date' : undefined}
-                    aria-selected={isChosen || isBetween}
-                    disabled={isOff(date)}
+                    aria-selected={selected || isBetween}
+                    disabled={hidden(date)}
                     onClick={() => press(date)}
                     data-testid={testId && `${testId}-${date}`}
-                    className={cx(r.day.base, isChosen ? r.day.chosen : r.day.idle, !isChosen && date === now && r.day.today)}
+                    className={cx(r.day.base, selected ? r.day.selected : r.day.idle, !selected && date === now && r.day.today)}
                   >
-                    <text className={cx(r.dayLabel.base, isChosen && r.dayLabel.chosen)}>{String(day)}</text>
+                    <text className={cx(r.dayLabel.base, selected && r.dayLabel.selected)}>{String(day)}</text>
                   </button>
                 </view>
               );

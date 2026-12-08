@@ -96,7 +96,7 @@ strict profile: CommonMark with GFM tables, task lists, strikethrough and autoli
 blocks, and the alert syntax `> [!NOTE]` for callouts. Jinshu adds no syntax of its own, so any
 Markdown tool reads the file the same way. A Markdown file has no title: a leading `# Title` is a
 heading block, marks kept, and `documentTitle(doc)` names the document from it; an import into JSON may
-promote it with `title: 'leadingHeading'`. Front matter is kept verbatim in `meta.frontMatter`, and raw HTML stays as literal text with a warning. The
+promote it with `title: 'leading-heading'`. Front matter is kept verbatim in `meta.frontMatter`, and raw HTML stays as literal text with a warning. The
 generated reference lists what the profile holds and what each block loses.
 
 The file has no ids. Reading derives each id from the block's content, and, given the previous
@@ -176,7 +176,7 @@ Each accept or reject is recorded with a revision, and `jinshu_read({ since })` 
 ### Templates
 
 A template is a document with named slots: `inline` (fill text), `blocks` (fill a container's children,
-with `maxBlocks`) or `attrs` (set fields, such as a video's `src`). With a template, agents can change slot
+with `maxBlocks`) or `attributes` (set fields, such as a video's `src`). With a template, agents can change slot
 blocks only; ops elsewhere are refused with the reason.
 
 ### Agents
@@ -265,7 +265,7 @@ showing the local file, such as a replacement undone during the upload, is left 
 A read-only page passes the document as data: `<JinshuView doc={doc} />`. Once a draft, an agent or an
 editor is involved, the page passes the source's channel action instead (`channel` and `docKey`, or
 `JinshuProvider` for several components), and the source serves snapshots, block changes, suggestions,
-streams, history, upload progress and where saving stands (`saveState`) over it, so an editor on the
+streams, history, upload progress and where saving stands (`save-state`) over it, so an editor on the
 channel needs no flags from the page; `bindJinshuPage` also puts `dirty` and `saveStatus` in the page's
 data for the page's own chrome. "Save and leave" puts open fields into the document and leaves only once
 that save lands; a conflict or failure stays on the page. A reopened channel sends the revision it has; the source answers with the changes

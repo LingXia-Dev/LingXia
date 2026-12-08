@@ -35,7 +35,7 @@ const draft = createDocument({
 /** The editor on a document the page holds: each edit comes back as ops the page applies. */
 export function Draft() {
   const doc = useLocal(draft);
-  return <JinshuEditor doc={doc.value} onOps={ops => doc.set(applyOps(doc.value, ops).doc)} hasConfirmLeave={false} data-testid="draft" />;
+  return <JinshuEditor doc={doc.value} onOps={ops => doc.set(applyOps(doc.value, ops).doc)} confirmLeave={false} data-testid="draft" />;
 }
 ```
 
@@ -62,7 +62,7 @@ export function AskAgent() {
         doc={doc.value}
         onOps={ops => doc.set(applyOps(doc.value, ops).doc)}
         onAskAgent={ids => asked.set(ids.join(', '))}
-        hasConfirmLeave={false}
+        confirmLeave={false}
         data-testid="ask-agent"
       />
       {asked.value !== '' && <text className="text-footnote text-muted">{`Handed to the assistant: ${asked.value}`}</text>}
@@ -91,7 +91,7 @@ const draft = createDocument({
 
 /** Read-only: the document with no editing chrome. */
 export function ReadOnly() {
-  return <JinshuEditor doc={draft} isReadOnly data-testid="read-only" />;
+  return <JinshuEditor doc={draft} readOnly data-testid="read-only" />;
 }
 ```
 
@@ -103,14 +103,14 @@ export function ReadOnly() {
 | `docKey` | `string` |  | Which document `channel` serves. |
 | `doc` | `JinshuDocument` |  | The document, held by the page, when there is no `channel`; each edit comes back through `onOps`. |
 | `onOps` | `((ops: readonly AnyJinshuOp[]) => void)` |  | The ops of each edit to `doc`, for the page to apply with `applyOps`. |
-| `isReadOnly` | `boolean` |  | Read-only: hides editing chrome, keeps selection and copy. |
+| `readOnly` | `boolean` | `false` | Read-only: hides editing chrome, keeps selection and copy. |
 | `toolbar` | `JinshuEditorToolbar` | `'sticky'` | `sticky` pins the bottom formatting bar and any open top search or review bar while scrolling; `inline` lets them scroll with the document. |
-| `isTypewriter` | `boolean` |  | Typewriter scrolling: while a text block is edited, the caret's line stays at the middle of the scroll. |
-| `isFocusMode` | `boolean` |  | Focus mode: while a block is edited, every other block is dimmed. |
+| `typewriterMode` | `boolean` | `false` | Typewriter scrolling: while a text block is edited, the caret's line stays at the middle of the scroll. |
+| `focusMode` | `boolean` | `false` | Focus mode: while a block is edited, every other block is dimmed. |
 | `toolbarActions` | `Child` |  | Extra quiet action(s) beside the status controls at the end of the bottom bar. |
 | `onAskAgent` | `((blockIds: readonly string[]) => void)` |  | Hands blocks to the app's agent as context; offered in each block's menu when set. |
-| `hasConfirmLeave` | `boolean` | `true` | Confirm before leaving (`useConfirmLeave`) while the draft has unsaved changes. |
-| `saveStatus` | `"dirty" \| "failed" \| "saved" \| "saving"` |  | Where saving stands; on a live `channel` the source sends it. The toolbar shows it, with Save or Retry; anything but `saved` keeps the leave guard up. |
+| `confirmLeave` | `boolean` | `true` | Confirm before leaving (`useConfirmLeave`) while the draft has unsaved changes. |
+| `saveStatus` | `JinshuEditorSaveStatus` |  | Where saving stands; on a live `channel` the source sends it. The toolbar shows it, with Save or Retry; anything but `saved` keeps the leave guard up. |
 | `saveAction` | `(() => void \| Promise<unknown>)` |  | Saves a page-held `doc`: the toolbar's Save and the leave dialog's Save and leave call it. Return a promise to leave only once it resolves; a rejection stays. Without it (and without a `channel`) no Save is offered. |
 | `nav` | `JinshuNavHandle` |  | From `useJinshuNav()`, shared with an `Outline` that lists its headings. Give `nav.onVisibleChange` to the `<scroll>` holding the editor and an agent change's View hides while the change is on screen. |
 | `openAt` | `string` |  | A top-level block to open at, once: where an agent's change landed (a tool result's `page`). |
@@ -118,10 +118,10 @@ export function ReadOnly() {
 | `filePolicy` | `FilePolicy` |  | As on JinshuView. |
 | `mediaPolicy` | `MediaPolicy` |  | As on JinshuView. |
 | `resolveSrc` | `((src: string) => string)` |  | As on JinshuView. |
-| `customBlocks` | `Readonly<Record<string, CustomBlockRenderer>>` |  | Renderers for the app's own block types, keyed by `x-scope-name`; they edit through their attrs. |
+| `customBlocks` | `Readonly<Record<string, CustomBlockRenderer>>` |  | Renderers for the app's own block types, keyed by `x-scope-name`; they edit through their attributes. |
 | `customInlines` | `Readonly<Record<string, InlineAtomRenderer>>` |  | Renderers for the app's own inline atoms, keyed by `x-scope-name`. |
 | `onLinkClick` | `((href: string, details: { readonly blockId: string; }) => void)` |  | As on JinshuView. |
-| `onFileAction` | `((info: { readonly blockId: string; readonly src: string; readonly action: "open" \| "download"; }) => void)` |  | As on JinshuView. |
+| `onFileAction` | `((info: { readonly blockId: string; readonly src: string; readonly action: JinshuEditorFileAction; }) => void)` |  | As on JinshuView. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
@@ -209,7 +209,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Set `onAskAgent` to offer "Ask the agent" in each block's menu, and open the app's own conversation with those blocks.
 - Do: Give the source `media.pick` to offer images, video, audio and files; without it, the editor offers none.
 - Do: Set `saveMode: 'auto'` on the source to save 1.5 s after the person stops editing, and at once when the page hides or the editor closes; an agent's edit alone never saves.
-- Do: Offer writing focus with `isTypewriter` (the caret's line stays at the middle of the scroll) and `isFocusMode` (every block but the edited one dims); hiding the app's own chrome stays the app's.
+- Do: Offer writing focus with `typewriterMode` (the caret's line stays at the middle of the scroll) and `focusMode` (every block but the edited one dims); hiding the app's own chrome stays the app's.
 - Don't: Apply an agent's edit in the page; it goes through the source so the change bar, undo and history see it.
 - Don't: Turn off the leave guard on a page that holds unsaved work.
 
@@ -224,7 +224,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - History, saving, the change bar, the review queue and the activity mark need a live `channel`; a page-held `doc` has none of them.
 - `openAt` brings the block to the nearest edge of the scroll, not to its top.
 - A table's header row scrolls with the page; it does not stay pinned.
-- `isTypewriter` centres the caret's line in paragraph and heading fields; in lists, quotes, tables and the other block editors the scroll follows the caret only as far as it must.
+- `typewriterMode` centres the caret's line in paragraph and heading fields; in lists, quotes, tables and the other block editors the scroll follows the caret only as far as it must.
 - Find counts and steps through at most 999 matches; Replace all replaces every one.
 
 Related: JinshuView, JinshuDiff, Outline.

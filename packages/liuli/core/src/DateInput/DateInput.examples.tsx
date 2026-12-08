@@ -84,7 +84,7 @@ export function StateInvalid() {
 }
 
 export function StateDisabled() {
-  return <DateInput label="Start" value="2026-01-04" onChange={unused} isDisabled />;
+  return <DateInput label="Start" value="2026-01-04" onChange={unused} disabled />;
 }
 
 /** A day that can be taken back: the clear button empties the field. */
@@ -114,7 +114,7 @@ export function Required() {
       label="Starts"
       dateLabel="Start date"
       timeLabel="Start time"
-      isRequired
+      required
       min="2026-11-15T08:00"
       status={starts.value === null ? { type: 'error', message: 'Choose a day and a time.' } : undefined}
       data-testid="starts"
@@ -123,7 +123,7 @@ export function Required() {
 }
 
 export function StateDisabledWithTime() {
-  return <DateInput hasTime value="2026-11-20T09:00" onChange={unused} label="Published" dateLabel="Publish date" timeLabel="Publish time" isDisabled disabledMessage="Set when it was published." />;
+  return <DateInput hasTime value="2026-11-20T09:00" onChange={unused} label="Published" dateLabel="Publish date" timeLabel="Publish time" disabled disabledMessage="Set when it was published." />;
 }
 
 /** In a narrow place, such as a side panel, the time goes under the date and both fill the width. */
@@ -144,5 +144,5 @@ export function ClearableWithTime() {
 
 /** The home tile. */
 export function Specimen() {
-  return <DateInput label="Due date" isLabelHidden value="2026-12-18" onChange={unused} size="sm" className="w-32" />;
+  return <DateInput label="Due date" labelHidden value="2026-12-18" onChange={unused} size="sm" className="w-32" />;
 }

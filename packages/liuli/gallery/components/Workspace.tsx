@@ -51,7 +51,7 @@ export function Workspace({ page, onSelect }: WorkspaceProps) {
       {/* Test probe: the workspace is the regular form; see GalleryPage. */}
       <view aria-hidden data-testid="form-regular" className="absolute start-0 top-0 size-px" />
       <view aria-hidden data-testid={`page-appearance-${env.appearance}`} className="absolute start-0 top-0 size-px" />
-      <ListDetail value={current} onChange={next => next !== null && select(next)} listLabel={t('workspace.list')} contentWidth="prose" isListCollapsible data-testid="gallery">
+      <ListDetail value={current} onChange={next => next !== null && select(next)} listLabel={t('workspace.list')} contentWidth="prose" collapsible data-testid="gallery">
         <ListDetail.List>
           <view className="gap-0.5 px-3 pt-1">
             <view translate="no" className="flex-row items-baseline gap-2">

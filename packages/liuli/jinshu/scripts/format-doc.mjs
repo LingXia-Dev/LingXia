@@ -31,9 +31,9 @@ const typeNames = {
   boolean: 'boolean',
   true: '`true`',
   object: 'object',
-  numberList: 'number[]',
-  integerList: 'integer[]',
-  enumList: 'list',
+  'number-list': 'number[]',
+  'integer-list': 'integer[]',
+  'enum-list': 'list',
   inlines: 'Inline[]',
   blocks: 'Block[]',
   items: 'ListItem[]',
@@ -158,7 +158,7 @@ ${blockSections.join('\n\n')}
 
 ### Custom blocks (\`x-<scope>-<name>\`)
 
-Registered with \`defineBlock\`; \`attrs\` is checked against the block's own schema.
+Registered with \`defineBlock\`; \`attributes\` is checked against the block's own schema.
 
 ${table(own(EXTENSION_BLOCK_FIELDS))}
 

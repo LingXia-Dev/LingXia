@@ -50,7 +50,7 @@ const translucentInk = /^(?:[a-z-]+:)*text-[a-z][a-z0-9-]*\/\d+$/;
 // The names every icon set answers to; an icon asked for by another name would have nothing to draw.
 const iconNames = new Set(Object.keys(JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../icons/icons.json'), 'utf8')).icons));
 const iconProps = new Set(['startIcon', 'endIcon']);
-const replacedProps = new Set(['disabled', 'checked', 'open', 'onPress', 'onClose', 'onValueChange', 'style']);
+const replacedProps = new Set(['checked', 'onPress', 'onClose', 'onValueChange', 'style']);
 
 // Colours are theme roles and fonts the theme's steps, so every part follows every pack; an app may use any CSS colour, Liuli may not.
 const namedColors = new Set(Object.keys((await import('../../../lingxia-view/src/style/css-color.js')).namedColors));
@@ -65,7 +65,7 @@ const nameOf = node => node && (ts.isIdentifier(node) || ts.isStringLiteral(node
 // without one. `Said`, `Held` and `unused` in src/example.tsx are the ways to answer.
 const pressed = new Set(['Button', 'IconButton', 'Link']);
 // `to` answers by going to its page.
-const answering = new Set(['onClick', 'clickAction', 'to', 'isDisabled', 'isLoading']);
+const answering = new Set(['onClick', 'clickAction', 'to', 'disabled', 'loading']);
 // An overlay's trigger answers a press by opening it.
 const overlays = new Set(['Popover', 'Tooltip', 'Menu']);
 const fixtureOf = node => {
@@ -319,13 +319,10 @@ function checkProps(node, report) {
   for (const member of members) {
     if (!ts.isPropertySignature(member) || !member.name) continue;
     const name = member.name.getText().replace(/^['"]|['"]$/g, '');
-    if (replacedProps.has(name)) report(member, 'props', `${name} is the primitive's name; Liuli uses is*/on*Change forms`);
+    if (replacedProps.has(name)) report(member, 'props', `${name}: Liuli uses value and on*Change forms`);
     if (/^(left|right)[A-Z]/.test(name)) report(member, 'props', `${name}: use start/end`);
     // `ref` is the View's element handle; a player or a session goes by its own name (`player`, `webView`).
     if (name === 'ref' && member.type?.getText() !== 'ElementHandle') report(member, 'props', 'ref is an ElementHandle from useElement(); name another handle for what it is');
-    // `value` is the one changing value's name whatever its type, a checked item's or a toggle's too.
-    if (member.type?.kind === ts.SyntaxKind.BooleanKeyword && name !== 'value' && !/^(is|has)[A-Z]/.test(name))
-      report(member, 'props', `${name}: a boolean prop is named is* or has*`);
   }
 }
 

@@ -91,7 +91,7 @@ export function checkMarkdownProfile(doc: JinshuDocument): Problem[] {
       const meta = doc.meta;
       const ok = isRec(meta) && Object.keys(meta).every(k => k === 'frontMatter') && (meta.frontMatter === undefined || typeof meta.frontMatter === 'string');
       if (!ok) error('Markdown keeps only meta.frontMatter (the front matter block); other meta is lost.', { field: 'meta' });
-      else if (typeof meta.frontMatter === 'string' && /(^|\n)(?:---|\.\.\.)[ \t]*(\n|$)/.test(meta.frontMatter)) error('Front matter cannot contain a "---" or "..." line.', { rule: 'frontMatterLine' });
+      else if (typeof meta.frontMatter === 'string' && /(^|\n)(?:---|\.\.\.)[ \t]*(\n|$)/.test(meta.frontMatter)) error('Front matter cannot contain a "---" or "..." line.', { rule: 'front-matter-line' });
     } else error(`Markdown cannot hold the document's "${key}".`, { field: key });
   }
 
@@ -100,14 +100,14 @@ export function checkMarkdownProfile(doc: JinshuDocument): Problem[] {
     for (const item of list as Inline[]) {
       const kind = inlineKind(item);
       if (kind === 'atom') error('Markdown cannot hold inline atoms; they are written as their fallback text.', { mark: 'atom' }, id);
-      else if (kind === 'break' && where === 'cell') error('A Markdown table cell cannot hold a line break.', { rule: 'cellBreak' }, id);
+      else if (kind === 'break' && where === 'cell') error('A Markdown table cell cannot hold a line break.', { rule: 'cell-break' }, id);
       else if (kind === 'math' && !mathWritable((item as { math: string }).math, 'markdown')) {
-        error('Inline math in Markdown must be one line with no "$" and no space at either end.', { rule: 'inlineMath' }, id);
+        error('Inline math in Markdown must be one line with no "$" and no space at either end.', { rule: 'inline-math' }, id);
       } else if (kind === 'text') {
         const run = item as unknown as Rec;
         for (const mark of ['underline', 'highlight', 'script'] as const) if (run[mark] !== undefined) error(`Markdown cannot hold ${mark}.`, { mark }, id);
         if (where === 'cell' && run.code === true && typeof run.text === 'string' && run.text.includes('\\|')) {
-          error('Code in a Markdown table cell cannot hold a backslash before a pipe.', { rule: 'cellCodePipe' }, id);
+          error('Code in a Markdown table cell cannot hold a backslash before a pipe.', { rule: 'cell-code-pipe' }, id);
         }
       }
     }
@@ -144,27 +144,27 @@ export function checkMarkdownProfile(doc: JinshuDocument): Problem[] {
           blocks(b.blocks);
           break;
         case 'code':
-          if (typeof b.language !== 'string' || !/^[^\s`]+$/.test(b.language)) error('A Markdown code language is one word without backticks.', { rule: 'codeLanguage' }, id);
+          if (typeof b.language !== 'string' || !/^[^\s`]+$/.test(b.language)) error('A Markdown code language is one word without backticks.', { rule: 'code-language' }, id);
           break;
         case 'image':
-          if (typeof b.alt === 'string' && /[\r\n]/.test(b.alt)) error('A Markdown image alt is one line.', { rule: 'imageLine' }, id);
-          if (typeof b.src === 'string' && /[\r\n]/.test(b.src)) error('A Markdown image source is one line.', { rule: 'imageLine' }, id);
+          if (typeof b.alt === 'string' && /[\r\n]/.test(b.alt)) error('A Markdown image alt is one line.', { rule: 'image-line' }, id);
+          if (typeof b.src === 'string' && /[\r\n]/.test(b.src)) error('A Markdown image source is one line.', { rule: 'image-line' }, id);
           break;
         case 'list':
-          if (typeof b.start === 'number' && b.start > 999_999_999) error('A Markdown list starts at 999999999 or less.', { rule: 'listStart' }, id);
+          if (typeof b.start === 'number' && b.start > 999_999_999) error('A Markdown list starts at 999999999 or less.', { rule: 'list-start' }, id);
           if (Array.isArray(b.items)) {
             for (const item of b.items) {
               if (!isRec(item)) continue;
               const itemId = typeof item.id === 'string' ? item.id : id;
               fields(item, MARKDOWN_ITEM_FIELDS, 'a list item', 'list', itemId);
-              if (item.checked === true && b.style !== 'task') error('Only a task list item can be checked in Markdown.', { rule: 'checkedItem' }, itemId);
+              if (item.checked === true && b.style !== 'task') error('Only a task list item can be checked in Markdown.', { rule: 'checked-item' }, itemId);
               inlines(item.runs, itemId, 'text');
               blocks(item.blocks);
             }
           }
           break;
         case 'table':
-          if (b.headerRow !== true) error('A Markdown table needs a header row; its first row becomes one.', { rule: 'tableHeader' }, id);
+          if (b.headerRow !== true) error('A Markdown table needs a header row; its first row becomes one.', { rule: 'table-header' }, id);
           if (Array.isArray(b.rows)) {
             for (const row of b.rows) {
               if (!isRec(row)) continue;

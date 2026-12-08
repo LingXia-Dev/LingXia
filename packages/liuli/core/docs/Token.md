@@ -47,7 +47,7 @@ export function Filters() {
   return (
     <TokenList label="Filters">
       {['Unread', 'Shared', 'With photos', 'Archived'].map(name => (
-        <Token key={name} label={name} isSelected={on.value.includes(name)} onClick={() => toggle(name)} data-testid={`filter-${name.toLowerCase().replace(' ', '-')}`} />
+        <Token key={name} label={name} selected={on.value.includes(name)} onClick={() => toggle(name)} data-testid={`filter-${name.toLowerCase().replace(' ', '-')}`} />
       ))}
     </TokenList>
   );
@@ -117,9 +117,9 @@ export function Sizes() {
 | `startIcon` | `IconRef` |  | An icon before the label, by name or as a definition. |
 | `hue` | `Hue` |  | A category's colour, one of the theme's eight hues: the pill takes the hue's soft fill, with a dot (or the icon) in the hue. |
 | `onClick` | `(() => void)` |  | Makes the label a button: opens the thing, or toggles a filter. |
-| `isSelected` | `boolean` | `false` | Marks a pressable token as on, for a filter that is applied. |
+| `selected` | `boolean` | `false` | Marks a pressable token as on, for a filter that is applied. |
 | `size` | `TokenSize` | `'md'` |  |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the token; the remove button gets `<testid>-remove`. |
 
@@ -146,7 +146,7 @@ export function Sizes() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: pressed (from isSelected, on a pressable token); disabled (from isDisabled).
+- States: pressed (from selected, on a pressable token); disabled (from disabled).
 - Tab: To a pressable token, and to each remove button.
 - Enter or Space: Presses the token, or removes it.
 - Press target: sm 24 px, md 32 px.

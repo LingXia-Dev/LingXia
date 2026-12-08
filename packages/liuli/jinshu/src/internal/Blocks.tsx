@@ -34,10 +34,12 @@ import { renderInlineRuns, type InlineAtomRenderer } from './InlineRuns';
 import { MathFormulaView } from './MathView';
 import { renderHighlightedCodeLine } from './codeHighlight';
 import { jinshuText } from '../i18n/text';
-import { blockElementId } from './nav';
+import { blockElementId } from '../nav';
 import { jinshuViewRecipe as r } from '../JinshuView/JinshuView.recipe';
 
-export type CustomBlockRenderer = (props: BlockProps<any>) => Child;
+import type { CustomBlockRenderer } from '../renderers';
+
+export type { CustomBlockRenderer };
 
 export interface ResumeMedia {
   readonly src: string;
@@ -75,12 +77,12 @@ export interface BlockRenderContext {
   readonly onFileAction?: (info: { readonly blockId: string; readonly src: string; readonly action: 'open' | 'download' }) => void;
   readonly onOpenImage?: (blockId: string) => void;
   /** The reader's code blocks carry Copy; the editor's and a diff's do not. */
-  readonly isCodeCopyable?: boolean;
+  readonly hasCodeCopyButton?: boolean;
   readonly onCopyCode?: (code: string, details: { readonly blockId: string }) => void;
   readonly onEmitBlockEvent?: (blockId: string, type: string, data: unknown) => void;
   readonly onPlayedSegment?: (blockId: string, src: string, range: [number, number], durationMs: number, rate: number, ended?: true, at?: number) => void;
   readonly onToggleTask?: (blockId: string, itemId: string, checked: boolean) => void;
-  readonly onUpdateCustomAttrs?: (blockId: string, attrs: Record<string, unknown>) => void;
+  readonly onUpdateCustomAttributes?: (blockId: string, attributes: Record<string, unknown>) => void;
   readonly highlightedBlockIds?: ReadonlySet<string>;
   /** Blocks an agent changed, marked at their start edge. */
   readonly agentChangedBlockIds?: ReadonlySet<string>;
@@ -255,7 +257,7 @@ function JinshuCodeBlockView({ block, ctx }: { block: CodeBlock; ctx: BlockRende
       testId={testId}
       isSelectable={takeSelect(ctx)}
       action={
-        ctx.isCodeCopyable && (
+        ctx.hasCodeCopyButton && (
           <CopyButton
             text={block.code}
             label={jinshuText('@jinshu.view.code.copy')}
@@ -356,7 +358,7 @@ function JinshuImageBlockView({ block, ctx }: { block: ImageBlock; ctx: BlockRen
       )}
       {!ctx.onOpenImage && ctx.mode !== 'edit' && (
         <Lightbox
-          isOpen={lightboxOpen.value}
+          open={lightboxOpen.value}
           onOpenChange={open => lightboxOpen.set(open)}
           label={block.alt || jinshuText('@jinshu.view.image.preview')}
           items={[{ src: resolved, alt: block.alt ?? '', caption: captionText }]}
@@ -459,7 +461,7 @@ function ChapterRow({
             label={`${formatTimeMs(ch.atMs)} ${ch.title}`}
             size="sm"
             variant={isCurrent ? 'tonal' : 'ghost'}
-            isDisabled={blocked}
+            disabled={blocked}
             disabledMessage={jinshuText('@jinshu.view.media.notPlayedYet')}
             onClick={() => {
               void player.seek(ch.atMs / 1000);
@@ -612,7 +614,7 @@ function JinshuDetailsView({ block, ctx }: { block: DetailsBlock; ctx: BlockRend
   const forceOpen = containsBlockId(block.blocks, ctx.targetBlockId);
   return (
     <view id={blockDomId(block.id, ctx)} data-testid={blockTestId(block.id, ctx)}>
-      <Details label={plainText(block.summary) || jinshuText('@jinshu.view.details')} isOpen={open.value || forceOpen} onOpenChange={next => open.set(next)}>
+      <Details label={plainText(block.summary) || jinshuText('@jinshu.view.details')} open={open.value || forceOpen} onOpenChange={next => open.set(next)}>
         <view className={r.details.body}>{block.blocks.map((child, idx) => renderBlock(child, idx > 0 ? block.blocks[idx - 1].type : null, ctx))}</view>
       </Details>
     </view>
@@ -931,7 +933,7 @@ export function renderBlock(
                 block: ext as any,
                 mode: ctx.mode,
                 emit: (type, data) => ctx.onEmitBlockEvent?.(ext.id, type, data),
-                onUpdateAttrs: attrs => ctx.onUpdateCustomAttrs?.(ext.id, attrs),
+                onUpdateAttributes: attributes => ctx.onUpdateCustomAttributes?.(ext.id, attributes),
               })}
             </view>
           );

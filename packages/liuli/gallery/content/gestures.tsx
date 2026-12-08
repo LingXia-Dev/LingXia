@@ -26,8 +26,8 @@ function Deck() {
         <text className="text-footnote text-on-accent-soft">{t('content.gestures.indexOf', { index: at.value + 1, total: cards.length })}</text>
       </view>
       <view className="flex-row justify-between">
-        <IconButton label={t('content.gestures.previous')} icon="chevron-start" isDisabled={at.value === 0} onClick={() => go(-1)} data-testid="deck-previous" />
-        <IconButton label={t('content.gestures.next')} icon="chevron-end" isDisabled={at.value === cards.length - 1} onClick={() => go(1)} data-testid="deck-next" />
+        <IconButton label={t('content.gestures.previous')} icon="chevron-start" disabled={at.value === 0} onClick={() => go(-1)} data-testid="deck-previous" />
+        <IconButton label={t('content.gestures.next')} icon="chevron-end" disabled={at.value === cards.length - 1} onClick={() => go(1)} data-testid="deck-next" />
       </view>
     </view>
   );
@@ -50,7 +50,7 @@ function HoldToRecord() {
   const g = useGesture({
     onHold: start,
     onHoldMove: e => discard.set(e.dy < -CANCEL_DISTANCE),
-    onHoldEnd: e => stop(!e.cancelled && e.dy >= -CANCEL_DISTANCE),
+    onHoldEnd: e => stop(!e.canceled && e.dy >= -CANCEL_DISTANCE),
   });
   const label = outcome.value === 'Sent' ? t('content.gestures.sent') : outcome.value === 'Discarded' ? t('content.gestures.discarded')
     : recording.value ? (discard.value ? t('content.gestures.releaseToDiscard') : t('content.gestures.recording')) : t('content.gestures.holdToRecord');
@@ -112,9 +112,9 @@ function Picture() {
           className={z.settling ? 'size-full object-contain transition-transform duration-slow ease-standard' : 'size-full object-contain'} />
       </view>
       <view className="flex-row justify-end gap-1">
-        <IconButton label={t('content.gestures.zoomOut')} icon="zoom-out" isDisabled={!z.zoomed} onClick={() => z.zoomBy(0.5)} data-testid="picture-out" />
-        <IconButton label={t('content.gestures.zoomIn')} icon="zoom-in" isDisabled={z.scale >= 4} onClick={() => z.zoomBy(2)} data-testid="picture-in" />
-        <Button label={t('content.gestures.whole')} size="sm" width="content" isDisabled={!z.zoomed} onClick={() => z.reset()} data-testid="picture-reset" />
+        <IconButton label={t('content.gestures.zoomOut')} icon="zoom-out" disabled={!z.zoomed} onClick={() => z.zoomBy(0.5)} data-testid="picture-out" />
+        <IconButton label={t('content.gestures.zoomIn')} icon="zoom-in" disabled={z.scale >= 4} onClick={() => z.zoomBy(2)} data-testid="picture-in" />
+        <Button label={t('content.gestures.whole')} size="sm" width="content" disabled={!z.zoomed} onClick={() => z.reset()} data-testid="picture-reset" />
       </view>
     </view>
   );

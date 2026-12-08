@@ -14,7 +14,7 @@ export function Basic() {
     <view className="gap-3">
       <Button label="Photo options" width="content" onClick={() => open.set(true)} data-testid="photo-open" />
       <text role="status" className="text-footnote text-muted" data-testid="photo-done">{done.value}</text>
-      <ActionSheet isOpen={open.value} onOpenChange={next => open.set(next)} label="This photo"
+      <ActionSheet open={open.value} onOpenChange={next => open.set(next)} label="This photo"
         items={[
           { label: 'Share', icon: 'share', onClick: act('Shared'), 'data-testid': 'photo-share' },
           { label: 'Duplicate', icon: 'copy', onClick: act('Duplicated'), 'data-testid': 'photo-duplicate' },
@@ -35,7 +35,7 @@ export function WithMessage() {
     <view className="gap-3">
       <Button label="Close draft" width="content" onClick={() => open.set(true)} data-testid="draft-open" />
       <text role="status" className="text-footnote text-muted" data-testid="draft-done">{done.value}</text>
-      <ActionSheet isOpen={open.value} onOpenChange={next => open.set(next)} label="Close this draft?"
+      <ActionSheet open={open.value} onOpenChange={next => open.set(next)} label="Close this draft?"
         description="Unsaved changes are lost if you discard it."
         items={[
           { label: 'Save draft', onClick: () => done.set('Draft saved'), 'data-testid': 'draft-save' },
@@ -54,7 +54,7 @@ export function Untitled() {
   return (
     <view className="gap-3">
       <Button label={sort.value} endIcon="chevron-down" width="content" onClick={() => open.set(true)} data-testid="order-open" />
-      <ActionSheet isOpen={open.value} onOpenChange={next => open.set(next)} label="Order" isLabelHidden
+      <ActionSheet open={open.value} onOpenChange={next => open.set(next)} label="Order" labelHidden
         items={['Newest first', 'Oldest first', 'By name'].map(name => ({ label: name, onClick: () => sort.set(name), 'data-testid': `order-${name}` }))}
         data-testid="order"
       />

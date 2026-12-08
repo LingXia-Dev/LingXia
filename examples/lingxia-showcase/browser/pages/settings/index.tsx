@@ -177,7 +177,7 @@ function Settings({ data, actions }: View) {
                     <Button
                       label={t('settings.privacy.clearCurrentSite')}
                       variant="secondary"
-                      isDisabled={!siteCache.value && !siteData.value}
+                      disabled={!siteCache.value && !siteData.value}
                       disabledMessage={t('privacy.clear.nothingSelected')}
                       clickAction={() => clearSite.run({ cache: siteCache.value, siteData: siteData.value })}
                     />
@@ -226,7 +226,7 @@ function Settings({ data, actions }: View) {
         </view>
       </scroll>
       <ClearDataDialog
-        isOpen={clearing.value}
+        open={clearing.value}
         onOpenChange={(next) => clearing.set(next)}
         onClear={(input) => run(clearBrowsingData.run(input))}
       />
@@ -257,7 +257,7 @@ function ProxySection({ proxy, listFailure, now, actions }: {
   const saveServer = useAction(actions.saveProxyServer);
   const saveAutoSwitch = useAction(actions.saveAutoSwitch);
   const refreshRules = useAction(actions.refreshRules);
-  const isBusy = setMode.pending || saveServer.pending || refreshRules.pending;
+  const loading = setMode.pending || saveServer.pending || refreshRules.pending;
 
   const shownRules = rules.value ?? proxy.autoSwitchRules;
   const shownUrl = listUrl.value ?? proxy.gfwlistSourceUrl;
@@ -303,10 +303,10 @@ function ProxySection({ proxy, listFailure, now, actions }: {
       >
         <RadioGroup
           label={t('settings.proxy.mode')}
-          isLabelHidden
+          labelHidden
           variant="card"
           value={proxy.mode}
-          isDisabled={isBusy}
+          disabled={loading}
           onChange={(mode) => { void setMode.run({ mode: mode as Proxy['mode'] }); }}
           items={PROXY_MODES.map(([value, hint, label]) => ({ value, label: t(label), description: t(`settings.proxy.mode.${hint}`) }))}
           data-testid="settings-proxy-mode"
@@ -326,11 +326,11 @@ function ProxySection({ proxy, listFailure, now, actions }: {
                   <TextInput
                     translate="no"
                     label={t('settings.proxy.rules.pattern')}
-                    isLabelHidden
+                    labelHidden
                     placeholder="example.com"
                     value={rule.pattern}
                     autoCapitalize="none"
-                    hasSpellCheck={false}
+                    spellCheck={false}
                     onChange={(pattern) => { void editRules(shownRules.map((r, i) => (i === index ? { ...r, pattern } : r))); }}
                     className="grow basis-0 min-w-0"
                   />
@@ -379,7 +379,7 @@ function ProxySection({ proxy, listFailure, now, actions }: {
               value={shownUrl}
               type="text"
               autoCapitalize="none"
-              hasSpellCheck={false}
+              spellCheck={false}
               onChange={(url) => { void editRules(shownRules, url); }}
               data-testid="settings-proxy-list-url"
             />
@@ -397,7 +397,7 @@ function ProxySection({ proxy, listFailure, now, actions }: {
               <Button
                 label={t('settings.proxy.list.download')}
                 variant="secondary"
-                isDisabled={isBusy && !refreshRules.pending}
+                disabled={loading && !refreshRules.pending}
                 clickAction={() => refreshRules.run({ url: shownUrl })}
                 data-testid="settings-proxy-list-download"
               />
@@ -463,7 +463,7 @@ function ProxySection({ proxy, listFailure, now, actions }: {
           <Button
             label={t('settings.proxy.saveServer')}
             variant={isServerDirty ? 'primary' : 'secondary'}
-            isDisabled={isBusy && !saveServer.pending}
+            disabled={loading && !saveServer.pending}
             clickAction={saveServerFields}
             data-testid="settings-proxy-save-server"
           />

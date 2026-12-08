@@ -10,7 +10,7 @@ export const doc: ComponentDoc = {
     'NavList is the column of places beside a workspace: mailboxes, projects, the pages of a document. ' +
     'Rows sit in sections; a section with a title opens and closes from its heading and remembers it. ' +
     'The current row sits on an accent wash and is read as selected. ' +
-    'With `isRail` it folds to a rail of icons, each named by its label, which shows beside it on hover and keyboard focus; `header` and `footer` stay put while the rows scroll.',
+    'With `rail` it folds to a rail of icons, each named by its label, which shows beside it on hover and keyboard focus; `header` and `footer` stay put while the rows scroll.',
   keywords: ['nav list', 'navigation list', 'sidebar', 'side bar', 'source list', 'outline', 'menu', 'table of contents', 'tree'],
   propsType: 'NavListProps',
   recipe: { map: 'navListRecipe', parts: 'navListParts' },
@@ -31,7 +31,7 @@ export const doc: ComponentDoc = {
     states: [
       { state: 'selected', from: 'value or bind' },
       { state: 'expanded', from: 'sections, open as `defaultOpenSections` lists them, then by a press on the heading' },
-      { state: 'disabled', from: 'items[].isDisabled' },
+      { state: 'disabled', from: 'items[].disabled' },
     ],
     keyboard: [
       { keys: 'Tab', effect: 'Into the list, on the current row; again, out of it.' },

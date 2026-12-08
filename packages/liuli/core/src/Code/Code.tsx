@@ -23,6 +23,8 @@ export function Code({ text, 'data-testid': testId, ...attributes }: CodeProps) 
 /** Whether the code can be selected. */
 export type CodeBlockUserSelect = 'text' | 'none';
 
+export type CodeBlockDiffLayout = 'unified' | 'split';
+
 export type CodeBlockLayout =
   | {
       /** Numbers each line in a gutter before the code. @default false */
@@ -36,7 +38,7 @@ export type CodeBlockLayout =
        * `--- `/`+++ ` pair just before one names the files. The sign sits in its own column; a copy and the
        * app's action still get the whole text, signs included. @default false
        */
-      isDiff?: boolean;
+      diff?: boolean;
       /**
        * In a diff, the unchanged lines kept beside each change; a longer unchanged run folds into a row that shows it
        * when pressed. A run is folded only when that hides at least three lines. @default 3
@@ -47,16 +49,16 @@ export type CodeBlockLayout =
        * headers, a removed line facing the line that replaced it. Split is drawn on a wide screen; a phone shows
        * the unified diff. @default 'unified'
        */
-      diffLayout?: 'unified' | 'split';
+      diffLayout?: CodeBlockDiffLayout;
       /** Long lines wrap at the block's width instead of scrolling sideways. @default false */
-      isWrapped?: false;
+      wrapped?: false;
     }
   | {
-      isWrapped: true;
+      wrapped: true;
       hasLineNumbers?: never;
       startLineNumber?: never;
       highlightLines?: never;
-      isDiff?: never;
+      diff?: never;
       contextLines?: never;
       diffLayout?: never;
     };
@@ -74,7 +76,7 @@ export type CodeBlockProps = CodeBlockLayout & {
    */
   language?: string;
   /** A copy button at the end of the title's line that puts the code on the clipboard, signs and all in a diff. @default true */
-  isCopyable?: boolean;
+  hasCopyButton?: boolean;
   /** Runs after a copy, with the code: to count copies, not to copy. */
   onCopy?: (code: string) => void;
   /** At the end of the title's line, before the copy button: a Button or IconButton the app draws. */
@@ -158,7 +160,7 @@ export function CodeBlock(props: CodeBlockProps) {
     label,
     title,
     language,
-    isCopyable = true,
+    hasCopyButton = true,
     onCopy,
     action,
     maxHeight,
@@ -167,17 +169,17 @@ export function CodeBlock(props: CodeBlockProps) {
     className,
     'data-testid': testId, ...rest
   } = props;
-  const { hasLineNumbers = false, startLineNumber = 1, highlightLines, isDiff = false, contextLines = 3, diffLayout = 'unified', isWrapped = false, ...attributes } = rest;
+  const { hasLineNumbers = false, startLineNumber = 1, highlightLines, diff = false, contextLines = 3, diffLayout = 'unified', wrapped = false, ...attributes } = rest;
   const isWide = useView().env.sizeClass === 'regular';
-  const isSplit = isDiff && diffLayout === 'split' && isWide;
+  const isSplit = diff && diffLayout === 'split' && isWide;
   const all = code.split('\n');
   const opened = useLocal<readonly number[]>([]);
-  const allKinds = isDiff ? diffKinds(all) : undefined;
+  const allKinds = diff ? diffKinds(all) : undefined;
   const allRows: Row[] = allKinds ? diffRows(allKinds, Math.max(0, Math.floor(contextLines)), opened.value) : all.map((_, line) => ({ line }));
   const shownLines = Math.max(1, Math.floor(collapsedLines ?? Infinity));
   const isFoldable = allRows.length > shownLines + 2;
-  const isOpen = useLocal(false);
-  const isFolded = isFoldable && !isOpen.value;
+  const open = useLocal(false);
+  const isFolded = isFoldable && !open.value;
   // Folded, the lines below are not drawn at all; the grammar still reads the whole code, so a fold mid-string colours right.
   const rows = isFolded ? allRows.slice(0, shownLines) : allRows;
   const first = Math.max(1, Math.floor(startLineNumber));
@@ -187,10 +189,10 @@ export function CodeBlock(props: CodeBlockProps) {
   // A folded run is tinted as a hunk's header is: not code.
   const kinds: LineKind[] = rows.map(row => (row.line === undefined ? 'header' : allKinds?.[row.line] ?? 'context'));
   const isMarked = (row: Row) => row.line !== undefined && marked.has(first + row.line);
-  const isLined = hasLineNumbers || isDiff || rows.some(isMarked);
-  const text = cx(r.text.base, isWrapped && !isLined ? r.text.wrapped : r.text.unwrapped, userSelect === 'text' && r.text.selectable);
+  const isLined = hasLineNumbers || diff || rows.some(isMarked);
+  const text = cx(r.text.base, wrapped && !isLined ? r.text.wrapped : r.text.unwrapped, userSelect === 'text' && r.text.selectable);
   // A diff's header lines are not code: they are left out of the grammar's reading and drawn quiet.
-  const read = all.map((line, index) => (allKinds?.[index] === 'header' ? '' : isDiff ? line.slice(1) : line));
+  const read = all.map((line, index) => (allKinds?.[index] === 'header' ? '' : diff ? line.slice(1) : line));
   const colored = linesOf(highlight(read.join('\n'), language), all.length);
   const codeLines: Run[][] = rows.map((row, index) => {
     const end = index < rows.length - 1 ? '\n' : '';
@@ -264,8 +266,8 @@ export function CodeBlock(props: CodeBlockProps) {
           ))}
         </view>
         {hasLineNumbers && codeColumn(r.gutter.base, marks((_, line) => `${first + line}`), true)}
-        {isDiff && codeColumn(cx(r.signs.base, hasLineNumbers && r.signs.numbered), marks(kind => signs[kind]))}
-        {codeColumn(cx(text, r.text.lined, isDiff ? r.text.afterSign : r.text.start), codeLines)}
+        {diff && codeColumn(cx(r.signs.base, hasLineNumbers && r.signs.numbered), marks(kind => signs[kind]))}
+        {codeColumn(cx(text, r.text.lined, diff ? r.text.afterSign : r.text.start), codeLines)}
         {rows.some(row => row.line === undefined) && (
           // Over the code, a folded run's row is the button that shows it; the other rows let presses and selection through.
           <view className={r.runs.base}>
@@ -274,7 +276,7 @@ export function CodeBlock(props: CodeBlockProps) {
         )}
       </view>
     </scroll>
-  ) : isWrapped ? (
+  ) : wrapped ? (
     <view className={r.wrap.base}>{codeColumn(text, codeLines)}</view>
   ) : (
     <scroll className={cx(r.scroll.base, under && r.scroll.more[under])} {...sideways}>
@@ -283,11 +285,11 @@ export function CodeBlock(props: CodeBlockProps) {
   );
   return (
     <view role="group" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.block.base, className)}>
-      {(title !== undefined || action !== undefined || isCopyable) && (
+      {(title !== undefined || action !== undefined || hasCopyButton) && (
         <view className={r.header.base}>
           <text className={r.title.base}>{title ?? ''}</text>
           {action}
-          {isCopyable && <CopyButton text={code} onCopy={onCopy} data-testid={testId && `${testId}-copy`} />}
+          {hasCopyButton && <CopyButton text={code} onCopy={onCopy} data-testid={testId && `${testId}-copy`} />}
         </view>
       )}
       {maxHeight === undefined ? body : (
@@ -295,9 +297,9 @@ export function CodeBlock(props: CodeBlockProps) {
       )}
       {isFoldable && (
         <view className={r.fold.base}>
-          <button aria-expanded={isOpen.value} onClick={() => isOpen.set(!isOpen.value)} data-testid={testId && `${testId}-more`} className={r.more.base}>
-            <text className={r.moreLabel.base}>{isOpen.value ? liuliText('@liuli.showFewer') : liuliText('@liuli.code.showLines', { count: all.length })}</text>
-            <Glyph name={isOpen.value ? 'chevron-up' : 'chevron-down'} side={16} className={r.moreIcon.base} />
+          <button aria-expanded={open.value} onClick={() => open.set(!open.value)} data-testid={testId && `${testId}-more`} className={r.more.base}>
+            <text className={r.moreLabel.base}>{open.value ? liuliText('@liuli.showFewer') : liuliText('@liuli.code.showLines', { count: all.length })}</text>
+            <Glyph name={open.value ? 'chevron-up' : 'chevron-down'} side={16} className={r.moreIcon.base} />
           </button>
         </view>
       )}

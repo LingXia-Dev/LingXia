@@ -628,7 +628,7 @@ function renderMathNodes(nodes: readonly MathNode[], keyPrefix: string, compact 
           );
         const scriptPart = (ns: readonly MathNode[], suffix: string) =>
           isFlat(ns) ? <text className={scriptCls}>{toPlainScript(ns)}</text> : renderMathNodes(ns, `${key}-${suffix}`, true, true);
-        const rowAlign = node.sup && !node.sub ? m.script.raised : node.sub && !node.sup ? m.script.lowered : m.script.centred;
+        const rowAlign = node.sup && !node.sub ? m.script.raised : node.sub && !node.sup ? m.script.lowered : m.script.centered;
         return (
           <view key={key} className={cx(m.script.base, rowAlign)}>
             {renderMathNodes([node.base], `${key}-b`, compact, tight)}

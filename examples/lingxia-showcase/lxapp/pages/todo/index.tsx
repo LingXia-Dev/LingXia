@@ -129,11 +129,11 @@ export function render({ data, actions, env }: View) {
               label={t('todo.filter')}
               size="sm"
               value={filter}
-              items={filters.map(filter => ({ ...filter, label: t(filter.label), isDisabled: blocked }))}
+              items={filters.map(filter => ({ ...filter, label: t(filter.label), disabled: blocked }))}
               onChange={value => actions.setFilter({ filter: value })}
             />
             {completed > 0 && (
-              <Button variant="ghost" data-testid="todo-clear-completed" label={t('todo.clearCompleted')} isDisabled={blocked} onClick={actions.clearCompleted} />
+              <Button variant="ghost" data-testid="todo-clear-completed" label={t('todo.clearCompleted')} disabled={blocked} onClick={actions.clearCompleted} />
             )}
           </view>
         )}

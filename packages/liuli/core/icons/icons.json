@@ -104,7 +104,7 @@
     },
     "sidebar": {
       "lucide": "panel-left",
-      "isMirrored": true,
+      "rtlMirrored": true,
       "keywords": [
         "panel",
         "navigation",
@@ -121,25 +121,25 @@
     },
     "send": {
       "lucide": "send",
-      "isMirrored": true
+      "rtlMirrored": true
     },
     "save": {
       "lucide": "save"
     },
     "undo": {
       "lucide": "undo-2",
-      "isMirrored": true
+      "rtlMirrored": true
     },
     "redo": {
       "lucide": "redo-2",
-      "isMirrored": true
+      "rtlMirrored": true
     },
     "link": {
       "lucide": "link"
     },
     "external-link": {
       "lucide": "external-link",
-      "isMirrored": true
+      "rtlMirrored": true
     },
     "attach": {
       "lucide": "paperclip",
@@ -153,7 +153,7 @@
     },
     "sign-in": {
       "lucide": "log-in",
-      "isMirrored": true,
+      "rtlMirrored": true,
       "keywords": [
         "login",
         "enter"
@@ -161,7 +161,7 @@
     },
     "sign-out": {
       "lucide": "log-out",
-      "isMirrored": true,
+      "rtlMirrored": true,
       "keywords": [
         "logout",
         "exit"
@@ -175,11 +175,11 @@
     },
     "chevron-start": {
       "lucide": "chevron-left",
-      "isMirrored": true
+      "rtlMirrored": true
     },
     "chevron-end": {
       "lucide": "chevron-right",
-      "isMirrored": true
+      "rtlMirrored": true
     },
     "arrow-up": {
       "lucide": "arrow-up"
@@ -189,11 +189,11 @@
     },
     "arrow-start": {
       "lucide": "arrow-left",
-      "isMirrored": true
+      "rtlMirrored": true
     },
     "arrow-end": {
       "lucide": "arrow-right",
-      "isMirrored": true
+      "rtlMirrored": true
     },
     "home": {
       "lucide": "house",
@@ -401,7 +401,7 @@
     },
     "list": {
       "lucide": "list",
-      "isMirrored": true
+      "rtlMirrored": true
     },
     "grid": {
       "lucide": "layout-grid"
@@ -449,7 +449,7 @@
     },
     "checklist": {
       "lucide": "list-checks",
-      "isMirrored": true
+      "rtlMirrored": true
     },
     "compass": {
       "lucide": "compass"
@@ -459,7 +459,7 @@
     },
     "rows": {
       "lucide": "layout-list",
-      "isMirrored": true
+      "rtlMirrored": true
     },
     "template": {
       "lucide": "layout-template"
@@ -475,11 +475,11 @@
     },
     "reply": {
       "lucide": "reply",
-      "isMirrored": true
+      "rtlMirrored": true
     },
     "forward": {
       "lucide": "forward",
-      "isMirrored": true
+      "rtlMirrored": true
     },
     "history": {
       "lucide": "history"
@@ -577,14 +577,14 @@
     },
     "align-start": {
       "lucide": "text-align-start",
-      "isMirrored": true
+      "rtlMirrored": true
     },
     "align-center": {
       "lucide": "text-align-center"
     },
     "align-end": {
       "lucide": "text-align-end",
-      "isMirrored": true
+      "rtlMirrored": true
     },
     "grip": {
       "lucide": "grip-vertical",

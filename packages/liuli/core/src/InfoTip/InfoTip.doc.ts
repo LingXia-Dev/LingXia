@@ -22,7 +22,7 @@ export const doc: ComponentDoc = {
     pattern: 'button',
     name: 'label',
     description: ['the note, while open'],
-    states: [{ state: 'expanded', from: 'isOpen, or a press' }],
+    states: [{ state: 'expanded', from: 'open, or a press' }],
     keyboard: [
       { keys: 'Enter, Space', effect: 'Opens or closes the note; focus alone does not open it.' },
       { keys: 'Escape', effect: 'Closes it.' },
@@ -66,7 +66,7 @@ export const doc: ComponentDoc = {
       today: 'The pressed and open pictures are still drawings.',
     },
   ],
-  playground: { props: { isOpen: false, label: 'About seats', content: 'A seat is one person who can edit. People who only read are free.' } },
+  playground: { props: { open: false, label: 'About seats', content: 'A seat is one person who can edit. People who only read are free.' } },
   related: ['Tooltip', 'Menu', 'Dialog'],
   gallery: {
     specimen: 'Specimen',

@@ -7,7 +7,7 @@ import type { quizBlock } from '../shared/quiz-block';
 export function QuizBlockView({ block, emit }: BlockProps<typeof quizBlock>) {
   const chosen = useLocal<number | null>(null);
   const isAnswered = chosen.value !== null;
-  const isCorrect = chosen.value === block.attrs.answerIndex;
+  const isCorrect = chosen.value === block.attributes.answerIndex;
 
   return (
     <view className="rounded-container border border-line bg-surface p-4 gap-3">
@@ -17,11 +17,11 @@ export function QuizBlockView({ block, emit }: BlockProps<typeof quizBlock>) {
           <Badge label={isCorrect ? '回答正确' : '再想想'} tone={isCorrect ? 'success' : 'danger'} size="sm" />
         )}
       </view>
-      <text className="text-body font-medium text-text">{block.attrs.question}</text>
+      <text className="text-body font-medium text-text">{block.attributes.question}</text>
       <view className="gap-2">
-        {block.attrs.options.map((opt, idx) => {
+        {block.attributes.options.map((opt, idx) => {
           const picked = chosen.value === idx;
-          const correctOpt = isAnswered && idx === block.attrs.answerIndex;
+          const correctOpt = isAnswered && idx === block.attributes.answerIndex;
           return (
             <button
               key={`${block.id}-opt-${idx}`}
@@ -29,7 +29,7 @@ export function QuizBlockView({ block, emit }: BlockProps<typeof quizBlock>) {
                 chosen.set(idx);
                 emit('quiz-answer', {
                   selectedIndex: idx,
-                  correct: idx === block.attrs.answerIndex,
+                  correct: idx === block.attributes.answerIndex,
                 });
               }}
               className={cx(
@@ -48,7 +48,7 @@ export function QuizBlockView({ block, emit }: BlockProps<typeof quizBlock>) {
       </view>
       {isAnswered && (
         <view className="rounded-control bg-info-soft p-3">
-          <text className="text-footnote text-text">{block.attrs.explanation}</text>
+          <text className="text-footnote text-text">{block.attributes.explanation}</text>
         </view>
       )}
     </view>

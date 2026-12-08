@@ -14,9 +14,9 @@ export type FieldType =
   /** A flag that is either `true` or absent (inline marks, `headerRow`). */
   | 'true'
   | 'object'
-  | 'numberList'
-  | 'integerList'
-  | 'enumList'
+  | 'number-list'
+  | 'integer-list'
+  | 'enum-list'
   | 'inlines'
   | 'blocks'
   | 'items'
@@ -29,21 +29,23 @@ export type FieldType =
 export interface FieldSpec {
   readonly name: string;
   readonly type: FieldType;
-  /** Allowed values (for `enumList`: allowed element values). */
+  /** Allowed values (for `enum-list`: allowed element values). */
   readonly enum?: readonly (string | number)[];
+  /** @default false */
   readonly required?: boolean;
   /** Canonical form omits an optional field equal to its default. */
   readonly default?: unknown;
   /** Lower bound for numbers and list elements (inclusive). */
   readonly min?: number;
-  /** Numbers (and list elements) must be > 0. */
+  /** Numbers (and list elements) must be > 0. @default false */
   readonly positive?: boolean;
+  /** @default false */
   readonly nonEmpty?: boolean;
-  /** Optional strings normally drop `''`; this keeps it (alt="" marks a decorative image). */
+  /** Optional strings normally drop `''`; this keeps it (alt="" marks a decorative image). @default false */
   readonly keepEmpty?: boolean;
   /** URL-like string checked by `validateSrc` or `validateLink`. */
   readonly url?: 'src' | 'link';
-  /** Content or identity: cannot be set through `update` (use replace / text ops). */
+  /** Content or identity: cannot be set through `update` (use replace / text ops). @default false */
   readonly structural?: boolean;
   /** Where markup carries it when not an attribute: in the tag name, or as the element's text content. */
   readonly markup?: 'tag' | 'content';
@@ -90,21 +92,21 @@ export const BLOCK_FIELDS: Readonly<Record<BuiltinBlockType, readonly FieldSpec[
     { name: 'language', type: 'string', required: true, default: 'text' },
     { name: 'code', type: 'string', required: true, markup: 'content' },
     { name: 'filename', type: 'string' },
-    { name: 'highlightLines', type: 'integerList', min: 1 },
+    { name: 'highlightLines', type: 'integer-list', min: 1 },
   ],
   math: [id, type, { name: 'latex', type: 'string', required: true, markup: 'content' }],
   table: [
     id,
     type,
-    { name: 'align', type: 'enumList', enum: ['start', 'center', 'end'] },
-    { name: 'widths', type: 'numberList', positive: true },
+    { name: 'align', type: 'enum-list', enum: ['start', 'center', 'end'] },
+    { name: 'widths', type: 'number-list', positive: true },
     { name: 'headerRow', type: 'true' },
     { name: 'rows', type: 'rows', required: true, structural: true },
   ],
   columns: [
     id,
     type,
-    { name: 'widths', type: 'numberList', positive: true },
+    { name: 'widths', type: 'number-list', positive: true },
     { name: 'columns', type: 'columns', required: true, structural: true },
   ],
   divider: [id, type],
@@ -116,7 +118,7 @@ export const BLOCK_FIELDS: Readonly<Record<BuiltinBlockType, readonly FieldSpec[
     { name: 'width', type: 'integer', min: 1 },
     { name: 'height', type: 'integer', min: 1 },
     caption,
-    { name: 'size', type: 'string', enum: ['small', 'medium', 'full'], default: 'full' },
+    { name: 'size', type: 'string', enum: ['sm', 'md', 'full'], default: 'full' },
   ],
   video: [
     id,
@@ -157,7 +159,7 @@ export const EXTENSION_BLOCK_FIELDS: readonly FieldSpec[] = [
   id,
   type,
   { name: 'version', type: 'integer', min: 1, required: true, default: 1 },
-  { name: 'attrs', type: 'object', required: true },
+  { name: 'attributes', type: 'object', required: true },
   { name: 'fallback', type: 'string' },
   { name: 'runs', type: 'inlines', structural: true },
   { name: 'blocks', type: 'blocks', structural: true },
@@ -215,7 +217,7 @@ export const INLINE_FIELDS: Readonly<Record<InlineKind, readonly FieldSpec[]>> =
     { name: 'id', type: 'id', required: true },
     { name: 'inline', type: 'string', required: true, markup: 'tag' },
     { name: 'version', type: 'integer', min: 1, required: true, default: 1 },
-    { name: 'attrs', type: 'object', required: true },
+    { name: 'attributes', type: 'object', required: true },
     { name: 'fallback', type: 'string', required: true },
   ],
 };
@@ -228,13 +230,13 @@ export const ATTR_FIELD_TYPES: ReadonlySet<FieldType> = new Set<FieldType>([
   'number',
   'boolean',
   'true',
-  'numberList',
-  'integerList',
-  'enumList',
+  'number-list',
+  'integer-list',
+  'enum-list',
 ]);
 
 /** Fields written as markup attributes, in table order. */
-export function attrFields(fields: readonly FieldSpec[]): FieldSpec[] {
+export function attributeFields(fields: readonly FieldSpec[]): FieldSpec[] {
   return fields.filter(f => ATTR_FIELD_TYPES.has(f.type) && f.markup === undefined);
 }
 

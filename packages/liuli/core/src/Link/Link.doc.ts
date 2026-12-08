@@ -18,7 +18,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: [],
-    states: [{ state: 'disabled', from: 'isDisabled' }],
+    states: [{ state: 'disabled', from: 'disabled' }],
     keyboard: [
       { keys: 'Tab', effect: 'Moves to the link' },
       { keys: 'Enter', effect: 'Follows it' },

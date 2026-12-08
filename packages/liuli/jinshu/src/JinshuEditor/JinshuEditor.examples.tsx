@@ -23,7 +23,7 @@ const notes = createDocument({
 /** The editor on a document the page holds: each edit comes back as ops the page applies. */
 export function Draft() {
   const doc = useLocal(draft);
-  return <JinshuEditor doc={doc.value} onOps={ops => doc.set(applyOps(doc.value, ops).doc)} hasConfirmLeave={false} data-testid="draft" />;
+  return <JinshuEditor doc={doc.value} onOps={ops => doc.set(applyOps(doc.value, ops).doc)} confirmLeave={false} data-testid="draft" />;
 }
 
 /** Each block's menu offers to hand it to the app's agent; the app opens its own conversation with it. */
@@ -36,7 +36,7 @@ export function AskAgent() {
         doc={doc.value}
         onOps={ops => doc.set(applyOps(doc.value, ops).doc)}
         onAskAgent={ids => asked.set(ids.join(', '))}
-        hasConfirmLeave={false}
+        confirmLeave={false}
         data-testid="ask-agent"
       />
       {asked.value !== '' && <text className="text-footnote text-muted">{`Handed to the assistant: ${asked.value}`}</text>}
@@ -46,7 +46,7 @@ export function AskAgent() {
 
 /** Read-only: the document with no editing chrome. */
 export function ReadOnly() {
-  return <JinshuEditor doc={draft} isReadOnly data-testid="read-only" />;
+  return <JinshuEditor doc={draft} readOnly data-testid="read-only" />;
 }
 
 /** The home tile. */

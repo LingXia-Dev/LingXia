@@ -44,8 +44,8 @@ export function render({ data, actions }: View) {
   const status = (index: number, message: string | undefined) =>
     tried.value.includes(index) && message !== undefined ? { type: 'error' as const, message } : undefined;
   const steps = [
-    { id: 'company', label: t('__KEY__.stepCompany'), isInvalid: tried.value.includes(0) && !isValid(0) },
-    { id: 'plan', label: t('__KEY__.stepPlan'), isInvalid: tried.value.includes(1) && !isValid(1) },
+    { id: 'company', label: t('__KEY__.stepCompany'), invalid: tried.value.includes(0) && !isValid(0) },
+    { id: 'plan', label: t('__KEY__.stepPlan'), invalid: tried.value.includes(1) && !isValid(1) },
     { id: 'review', label: t('__KEY__.stepReview') },
   ];
   const last = steps.length - 1;
@@ -84,8 +84,8 @@ export function render({ data, actions }: View) {
 
           {step.value === 0 ? (
             <FormLayout>
-              <TextInput bind={company} label={t('__KEY__.company')} isRequired status={status(0, errors[0].company)} data-testid="__PAGE__-company" />
-              <TextInput bind={email} label={t('__KEY__.email')} type="email" autoComplete="email" autoCapitalize="none" isRequired status={status(0, errors[0].email)} data-testid="__PAGE__-email" />
+              <TextInput bind={company} label={t('__KEY__.company')} required status={status(0, errors[0].company)} data-testid="__PAGE__-company" />
+              <TextInput bind={email} label={t('__KEY__.email')} type="email" autoComplete="email" autoCapitalize="none" required status={status(0, errors[0].email)} data-testid="__PAGE__-email" />
             </FormLayout>
           ) : step.value === 1 ? (
             <FormLayout>
@@ -100,7 +100,7 @@ export function render({ data, actions }: View) {
                 ]}
                 data-testid="__PAGE__-plan"
               />
-              <TextInput bind={seats} label={t('__KEY__.seats')} type="number" inputMode="numeric" isRequired status={status(1, errors[1].seats)} data-testid="__PAGE__-seats" />
+              <TextInput bind={seats} label={t('__KEY__.seats')} type="number" inputMode="numeric" required status={status(1, errors[1].seats)} data-testid="__PAGE__-seats" />
             </FormLayout>
           ) : (
             <view className="gap-4">
@@ -114,7 +114,7 @@ export function render({ data, actions }: View) {
                 ]}
                 data-testid="__PAGE__-review"
               />
-              <Checkbox bind={terms} label={t('__KEY__.terms')} isRequired status={status(2, errors[2].terms)} data-testid="__PAGE__-terms" />
+              <Checkbox bind={terms} label={t('__KEY__.terms')} required status={status(2, errors[2].terms)} data-testid="__PAGE__-terms" />
             </view>
           )}
 

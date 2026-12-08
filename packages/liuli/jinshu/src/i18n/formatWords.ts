@@ -2,6 +2,9 @@ import type { Problem } from '../schema/types.ts';
 
 type Words = (key: `@jinshu.${string}`, args?: Readonly<Record<string, unknown>>) => string;
 
+// Catalogue select arms are identifiers, so a kebab-case rule picks its arm in camelCase.
+const ruleArm = (rule: string) => rule.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+
 const blockName = (type: string, word: Words) => word('@jinshu.blockType', { type: type.startsWith('x-') ? 'custom' : type, level: '' }).trim();
 
 /**
@@ -14,7 +17,7 @@ export function formatWordsWith(problems: readonly Problem[], word: Words): stri
     const s = p.subject;
     if (p.code !== 'FORMAT' || !s) continue;
     let text: string;
-    if ('rule' in s) text = word('@jinshu.format.rule', { rule: s.rule });
+    if ('rule' in s) text = word('@jinshu.format.rule', { rule: ruleArm(s.rule) });
     else if ('mark' in s) text = word('@jinshu.format.mark', { mark: s.mark });
     else if ('field' in s) {
       if (s.field === 'id' && s.block === undefined) continue;

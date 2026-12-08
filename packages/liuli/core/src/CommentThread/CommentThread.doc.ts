@@ -26,7 +26,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: [],
-    states: [{ state: 'pressed', from: 'CommentPin isChosen' }],
+    states: [{ state: 'pressed', from: 'CommentPin selected' }],
     keyboard: [
       { keys: 'Tab', effect: 'To each comment\'s actions, Resolve, then the reply field and its send button' },
       { keys: 'Enter or Space on Resolve or Reopen', effect: 'Runs onResolvedChange; focus moves to the button that takes its place' },

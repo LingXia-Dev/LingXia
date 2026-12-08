@@ -97,7 +97,7 @@ test('a count of no pages still shows one page, never page 0', async () => {
 test('without pageSizeLabel the page-size choice is named in the page\'s language, never blank', async () => {
   const screen = await renderPage(`
     import { Pagination } from '@liulidesign/core/Pagination';
-    export function render() { return <page><Pagination label="Pages" value={1} onChange={() => {}} totalItems={100} pageSizes={[10, 20]} pageSize={20} data-testid="pages" /></page>; }`);
+    export function render() { return <page><Pagination label="Pages" value={1} onChange={() => {}} itemCount={100} pageSizes={[10, 20]} pageSize={20} data-testid="pages" /></page>; }`);
   assert.equal(screen.getByTestId('pages-size').props.ariaLabel, 'Items per page');
 });
 

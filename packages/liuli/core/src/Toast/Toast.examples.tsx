@@ -71,10 +71,10 @@ function Uploader() {
     const next = Math.min(done.value + 1, 3);
     done.set(next);
     toast.show(next < 3
-      ? { id: 'upload', message: `Uploading photos: ${next} of 3 done`, isBusy: true }
+      ? { id: 'upload', message: `Uploading photos: ${next} of 3 done`, loading: true }
       : { id: 'upload', message: 'All 3 photos uploaded', tone: 'success' });
   };
-  return <Button label="Upload a photo" onClick={upload} isDisabled={done.value >= 3} data-testid="upload" />;
+  return <Button label="Upload a photo" onClick={upload} disabled={done.value >= 3} data-testid="upload" />;
 }
 
 /** A progress message updated in place by its id, rather than queued behind itself: busy, so it stays, until the last update says it is done. */
@@ -98,7 +98,7 @@ export function Faces() {
         <view className="gap-8 pb-8">
           <ToastFace message="Note moved to Travel" onDismiss={() => say('Dismissed')} />
           <ToastFace message="Changes saved" tone="success" onDismiss={() => say('Dismissed')} />
-          <ToastFace message="Exporting 24 notes" isBusy onDismiss={() => say('Dismissed')} />
+          <ToastFace message="Exporting 24 notes" loading onDismiss={() => say('Dismissed')} />
           <ToastFace message={'"Q3 plan" archived'} action={{ label: 'Undo', onClick: () => say('Undid the archive') }} onDismiss={() => say('Dismissed')} />
           <ToastFace message="Could not save the note" tone="danger" action={{ label: 'Retry', onClick: () => say('Retried') }} onDismiss={() => say('Dismissed')} />
         </view>

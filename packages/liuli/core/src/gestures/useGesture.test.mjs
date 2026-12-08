@@ -9,7 +9,7 @@ const handlers = {
   onDoubleTap: "e => add(`double ${e.x},${e.y}`)",
   onHold: "e => add(`hold ${e.x},${e.y}`)",
   onHoldMove: "e => add(`holdmove ${e.dx},${e.dy}`)",
-  onHoldEnd: "e => add(`holdend ${e.dx},${e.dy} ${e.cancelled}`)",
+  onHoldEnd: "e => add(`holdend ${e.dx},${e.dy} ${e.canceled}`)",
   onPan: "e => add(`pan ${e.phase} ${e.dx},${e.dy} ${e.totalX},${e.totalY}${e.velocityX === undefined ? '' : ` v${e.velocityX},${e.velocityY}`}`)",
   onSwipe: "e => add(`swipe ${e.direction} ${e.inline} ${e.velocity} from ${e.fromX},${e.fromY}`)",
   onAdjust: 'e => add(`adjust ${e.direction}`)',
@@ -107,7 +107,7 @@ test('hold: moves report from the hold point, the release is no tap or swipe, an
   assert.equal(holding(), 'idle');
 });
 
-test('hold: a cancel ends it cancelled; a cancel before the hold reports nothing', async () => {
+test('hold: a cancel ends it canceled; a cancel before the hold reports nothing', async () => {
   const { send, log, holding } = await surface(['onHold', 'onHoldEnd', 'onTap']);
   send('down', 10, 10);
   send('cancel', 10, 10);

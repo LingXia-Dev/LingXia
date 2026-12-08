@@ -1,7 +1,8 @@
 import { cx, useElement, useId, useLocal, type Child, type DropEvent, type LocalText, type PasteEvent, type ElementHandle } from '@lingxia/view';
-import { attachOf, type AttachEvent } from '../internal/attach';
+import { attachOf, type AttachEvent } from '../attach';
 
 export type { AttachEvent };
+export type { AttachReason } from '../attach';
 import { liuliText } from '../i18n/text';
 import { Dialog } from '../Dialog/Dialog';
 import { IconButton } from '../IconButton/IconButton';
@@ -59,15 +60,15 @@ export interface ComposerTrigger {
   /** The suggestions, matched by label against what was typed after the trigger; or a function of that text, for a list the app narrows itself. */
   items: readonly ComposerSuggestion[] | ((query: string) => readonly ComposerSuggestion[]);
   /** Runs after a suggestion goes into the draft. */
-  onChoose?: (suggestion: ComposerSuggestion) => void;
+  onSelect?: (suggestion: ComposerSuggestion) => void;
 }
 
 /** Dictation the app runs: the composer draws its button and names it for its state. */
 export interface ComposerDictation {
   /** While true the button is lit and named "Stop dictation"; the app writes what it hears into the draft. */
-  isListening: boolean;
+  listening: boolean;
   /** Runs with `true` to start listening, `false` to stop. */
-  onListeningChange: (isListening: boolean) => void;
+  onListeningChange: (listening: boolean) => void;
 }
 
 export type ComposerProps = ComposerBinding & ComposerStop & {
@@ -87,7 +88,7 @@ export type ComposerProps = ComposerBinding & ComposerStop & {
   /** The send button\'s name: "Send". Defaults to "Send" in the page's language. */
   sendLabel?: string;
   /** The send button shows a spinner and takes no press, or becomes the stop button with `onStop`; the draft stays editable. @default false */
-  isSending?: boolean;
+  sending?: boolean;
   /** Before the text, or under it at the start once the draft takes more than a line: an IconButton that attaches a file or a picture. */
   startContent?: Child;
   /** Before the send button: IconButtons for a model or the mode to send in. */
@@ -99,7 +100,7 @@ export type ComposerProps = ComposerBinding & ComposerStop & {
   /** A pasted picture or copied files, and files dragged onto the composer from the desktop, as copies in the app's temp storage (`lx://temp/…`): the app attaches them. The surface lights while a drag is over it; a paste that brings files inserts no text. */
   onAttach?: (event: AttachEvent) => void;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
   /** Why it is disabled, shown under the field: "Only members can reply." */
   disabledMessage?: string;
   className?: string;
@@ -138,7 +139,7 @@ function suggestionsFor(trigger: ComposerTrigger, query: string): readonly Compo
 
 /** Where a message is written and sent: one surface holding the text, which grows to five lines, and its buttons. */
 export function Composer(props: ComposerProps) {
-  const { label, placeholder, onSubmit, longPasteLength = 1000, sendLabel = liuliText('@liuli.send'), isSending = false, onStop, stopLabel = liuliText('@liuli.stop'), startContent, endContent, dictation, attachments, onAttach, isDisabled = false, disabledMessage, className, 'data-testid': testId } = props;
+  const { label, placeholder, onSubmit, longPasteLength = 1000, sendLabel = liuliText('@liuli.send'), sending = false, onStop, stopLabel = liuliText('@liuli.stop'), startContent, endContent, dictation, attachments, onAttach, disabled = false, disabledMessage, className, 'data-testid': testId } = props;
   // A list without the cell could not put its choice at the caret.
   if (props.triggers !== undefined && !props.bind) warnOnce('Composer: `triggers` take `bind`; with `value` they are left off');
   const triggers = props.bind ? props.triggers : undefined;
@@ -146,9 +147,9 @@ export function Composer(props: ComposerProps) {
   const text = draft.trim();
   const pasted = useLocal<readonly string[]>([]);
   const previewed = useLocal<number | null>(null);
-  const isEmpty = text === '' && pasted.value.length === 0;
+  const empty = text === '' && pasted.value.length === 0;
   const send = () => {
-    if (isEmpty || isSending || isDisabled) return;
+    if (empty || sending || disabled) return;
     onSubmit({ text, pasted: pasted.value });
     pasted.set([]);
   };
@@ -162,9 +163,9 @@ export function Composer(props: ComposerProps) {
     event.preventDefault();
     pasted.set([...pasted.value, event.text]);
   };
-  const isStoppable = isSending && onStop !== undefined && !isDisabled;
+  const isStoppable = sending && onStop !== undefined && !disabled;
   const over = useLocal(false);
-  const drops = onAttach !== undefined && !isDisabled ? {
+  const drops = onAttach !== undefined && !disabled ? {
     onDropOver: (event: { over: boolean }) => over.set(event.over),
     onDrop: (event: DropEvent) => { over.set(false); onAttach(attachOf(event, 'drop')); },
   } : {};
@@ -178,7 +179,7 @@ export function Composer(props: ComposerProps) {
   // The trigger the person closed with Escape, by where it starts, so it stays closed until they leave it.
   const dismissed = useLocal<number | null>(null);
   const active = useLocal(0);
-  const found = triggers !== undefined && caret.value !== null && !isDisabled ? triggerAt(draft, Math.min(caret.value, draft.length), triggers) : null;
+  const found = triggers !== undefined && caret.value !== null && !disabled ? triggerAt(draft, Math.min(caret.value, draft.length), triggers) : null;
   const suggestions = found !== null && found.start !== dismissed.value ? suggestionsFor(found.trigger, found.query) : [];
   const isSuggesting = found !== null && suggestions.length > 0;
   const at = Math.min(active.value, suggestions.length - 1);
@@ -190,7 +191,7 @@ export function Composer(props: ComposerProps) {
     props.bind?.replaceRange(found.start, to, text);
     caret.set(found.start + text.length);
     active.set(0);
-    found.trigger.onChoose?.(suggestion);
+    found.trigger.onSelect?.(suggestion);
   };
   const keys = isSuggesting ? {
     ArrowDown: () => active.set((at + 1) % suggestions.length),
@@ -217,7 +218,7 @@ export function Composer(props: ComposerProps) {
     enterKeyHint: 'send' as const,
     onSubmit: send,
     onPaste: paste,
-    disabled: isDisabled,
+    disabled: disabled,
     ...(triggers !== undefined ? {
       onSelectionChange: (selection: { start: number; end: number }) => {
         caret.set(selection.start === selection.end ? selection.start : null);
@@ -236,8 +237,8 @@ export function Composer(props: ComposerProps) {
       label={isStoppable ? stopLabel : sendLabel}
       icon={isStoppable ? 'stop' : 'send'}
       variant="primary"
-      isDisabled={isDisabled || (isEmpty && !isSending)}
-      isLoading={isSending && !isStoppable}
+      disabled={disabled || (empty && !sending)}
+      loading={sending && !isStoppable}
       onClick={isStoppable ? onStop : send}
       className={classes}
       data-testid={testId && `${testId}-send`}
@@ -245,7 +246,7 @@ export function Composer(props: ComposerProps) {
   );
   return (
     <view className={cx(r.root.base, className)}>
-      <view ref={surface} {...drops} className={cx(r.surface.base, isDisabled && r.surface.disabled, over.value && onAttach !== undefined && !isDisabled && r.surface.over)}>
+      <view ref={surface} {...drops} className={cx(r.surface.base, disabled && r.surface.disabled, over.value && onAttach !== undefined && !disabled && r.surface.over)}>
         {hasAttachments && (
           <view className={r.attachments.base}>
             {pasted.value.map((block, index) => (
@@ -270,12 +271,12 @@ export function Composer(props: ComposerProps) {
             {endContent}
             {dictation && (
               <IconButton
-                label={liuliText(dictation.isListening ? '@liuli.composer.stopDictation' : '@liuli.composer.dictate')}
+                label={liuliText(dictation.listening ? '@liuli.composer.stopDictation' : '@liuli.composer.dictate')}
                 icon="microphone"
                 variant="ghost"
-                isDisabled={isDisabled}
-                onClick={() => dictation.onListeningChange(!dictation.isListening)}
-                className={cx(r.dictate.base, dictation.isListening && r.dictate.listening)}
+                disabled={disabled}
+                onClick={() => dictation.onListeningChange(!dictation.listening)}
+                className={cx(r.dictate.base, dictation.listening && r.dictate.listening)}
                 data-testid={testId && `${testId}-dictate`}
               />
             )}
@@ -287,9 +288,9 @@ export function Composer(props: ComposerProps) {
           <text ref={line} className={r.measure.line}>{draft.split('\n', 1)[0].slice(0, longest)}</text>
         </view>
       </view>
-      {isDisabled && disabledMessage !== undefined && <text className={r.reason.base}>{disabledMessage}</text>}
+      {disabled && disabledMessage !== undefined && <text className={r.reason.base}>{disabledMessage}</text>}
       <Dialog
-        isOpen={previewed.value !== null && pasted.value[previewed.value] !== undefined}
+        open={previewed.value !== null && pasted.value[previewed.value] !== undefined}
         onOpenChange={open => { if (!open) previewed.set(null); }}
         label={liuliText('@liuli.composer.pastedTitle')}
         hasCloseButton

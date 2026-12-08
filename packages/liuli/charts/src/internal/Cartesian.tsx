@@ -1,8 +1,7 @@
 import { cx, dateParts, fromDateParts, type Child } from '@lingxia/view';
 import { niceTicks } from './geometry';
 
-/** How values map to a scale: evenly, by powers of ten, or as instants on round calendar units. */
-export type CartesianKind = 'linear' | 'log' | 'time';
+import type { ChartScale } from '../data';
 
 /** A numeric axis: round ticks over the range that holds `values`, or over `bounds` when given. */
 export interface CartesianAxis {
@@ -22,7 +21,7 @@ export interface CartesianAxisOptions {
   /** The share of the plot left on either side of the data, so a mark on the edge of the range is drawn whole. @default 0.04 */
   pad?: number;
   /** @default 'linear' */
-  kind?: CartesianKind;
+  kind?: ChartScale;
   /** A time axis's zone: its days and months start at midnight there. */
   timeZone?: string;
 }
@@ -164,7 +163,7 @@ export interface CartesianLabel {
   share: number;
   text: string;
   /** A category's name, centred under its slot; a tick's label leans in at the plot's ends. */
-  isCentred?: boolean;
+  isCentered?: boolean;
 }
 
 // More x labels than this crowd a phone's width; past it every second or third is written, each line still drawn.
@@ -248,7 +247,7 @@ export function CartesianXAxis({ y, end, labels, title }: { y: CartesianScale; e
         <view className={r.xTrack}>
           {labels.map((label, index) => {
             // Centred under its place; one near an end of the plot starts or ends there instead.
-            const lean = label.isCentred ? '-50%' : label.share < 0.08 ? '0%' : label.share > 0.92 ? '-100%' : '-50%';
+            const lean = label.isCentered ? '-50%' : label.share < 0.08 ? '0%' : label.share > 0.92 ? '-100%' : '-50%';
             return <text key={`x${index}`} className={cx(r.tick, r.xTick)} style={{ left: percent(label.share), translate: [lean, 0] }}>{label.text}</text>;
           })}
         </view>

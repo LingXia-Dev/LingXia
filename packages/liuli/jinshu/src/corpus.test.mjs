@@ -70,7 +70,7 @@ describe('corpus: valid documents', () => {
           const md = read(mdPath);
           const written = documentToMarkdown(doc);
           // A title goes out as the leading heading, with a warning, and comes back only when asked for.
-          const title = doc.title !== undefined ? { title: 'leadingHeading' } : {};
+          const title = doc.title !== undefined ? { title: 'leading-heading' } : {};
           assert.deepEqual(written.problems.map(p => [p.severity, p.subject?.field]), doc.title !== undefined ? [['warning', 'title']] : []);
           assert.equal(written.text, md);
           // With the previous version every id survives; without it, only ids differ.

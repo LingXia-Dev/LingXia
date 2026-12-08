@@ -43,7 +43,7 @@ import { atomsIn, inlinesToShorthand, shorthandToInlines } from './JinshuEditor/
 const quiz = defineBlock({
   type: 'x-demo-quiz',
   version: 2,
-  attrsSchema: {
+  attributesSchema: {
     type: 'object',
     required: ['question'],
     properties: { question: { type: 'string', minLength: 1 }, answerIndex: { type: 'integer', minimum: 0 } },
@@ -51,12 +51,12 @@ const quiz = defineBlock({
   },
   content: 'none',
   aiDescription: 'Quiz.',
-  fallbackText: attrs => `[Quiz] ${attrs.question}`,
+  fallbackText: attributes => `[Quiz] ${attributes.question}`,
 });
 const aside = defineBlock({
   type: 'x-demo-aside',
   version: 1,
-  attrsSchema: { type: 'object' },
+  attributesSchema: { type: 'object' },
   content: { blocks: 'paragraph+' },
   aiDescription: 'Aside.',
   fallbackText: () => '[Aside]',
@@ -64,9 +64,9 @@ const aside = defineBlock({
 const term = defineInline({
   inline: 'x-demo-term',
   version: 1,
-  attrsSchema: { type: 'object', properties: { key: { type: 'string' } } },
+  attributesSchema: { type: 'object', properties: { key: { type: 'string' } } },
   aiDescription: 'Glossary term.',
-  fallbackText: attrs => String(attrs.key),
+  fallbackText: attributes => String(attributes.key),
 });
 const registry = createRegistry({ blocks: [quiz, aside], inlines: [term] });
 
@@ -148,7 +148,7 @@ export function kitchenSinkDoc() {
       table(null, [tableRow(['only'], 'r9')], { id: 't2' }),
       columns([{ id: 'col1', blocks: [paragraph('L', 'cp1')] }, { id: 'col2', blocks: [paragraph('R', 'cp2')] }], { id: 'cols', widths: [1, 2] }),
       divider('hr1'),
-      image('./img.png', { id: 'img1', alt: 'Alt "x"', width: 480, height: 270, size: 'medium', caption: [run('cap '), run('b', { bold: true })] }),
+      image('./img.png', { id: 'img1', alt: 'Alt "x"', width: 480, height: 270, size: 'md', caption: [run('cap '), run('b', { bold: true })] }),
       video('https://cdn.example.com/v.mp4', {
         id: 'v1',
         poster: './poster.png',
@@ -182,7 +182,7 @@ describe('Markup is lossless', () => {
     const markup = toAgentView(doc, { registry, maxChars: Infinity });
     assert.deepEqual(docFromMarkup(markup), doc);
     // Canonical spellings: same names and units as the JSON fields.
-    for (const piece of ['durationMs="125400"', 'width="480"', 'widths="2,1"', 'align="start,center"', 'highlightLines="1,2"', 'language="python"', 'defaultOpen="true"', '<chapter atMs="3200">', '<track src="./zh.vtt" lang="zh-CN" label="中文"/>', '<track lang="en" label="English">WEBVTT\n\n00:00.000 --&gt; 00:02.500\nWhere &lt;i&gt;f&lt;/i&gt; heads &amp; stays</track>', 'seek="played-only" maxRate="1.5"', '<tr id="r1">', 'headerRow="true"', '<attrs>', 'sizeBytes="123456"', 'pageCount="12"']) {
+    for (const piece of ['durationMs="125400"', 'width="480"', 'widths="2,1"', 'align="start,center"', 'highlightLines="1,2"', 'language="python"', 'defaultOpen="true"', '<chapter atMs="3200">', '<track src="./zh.vtt" lang="zh-CN" label="中文"/>', '<track lang="en" label="English">WEBVTT\n\n00:00.000 --&gt; 00:02.500\nWhere &lt;i&gt;f&lt;/i&gt; heads &amp; stays</track>', 'seek="played-only" maxRate="1.5"', '<tr id="r1">', 'headerRow="true"', '<attributes>', 'sizeBytes="123456"', 'pageCount="12"']) {
       assert.ok(markup.includes(piece), `markup has ${piece}`);
     }
   });
@@ -210,7 +210,7 @@ describe('Forward compatibility', () => {
         { id: 'l', type: 'list', style: 'bullet', items: [{ id: 'li', runs: [], futureItem: 2 }] },
         { id: 'c', type: 'columns', columns: [{ id: 'c1', blocks: [paragraph('x', 'cx1')], w: 1 }, { id: 'c2', blocks: [paragraph('y', 'cx2')] }] },
         { id: 't', type: 'table', rows: [{ id: 'r', cells: [[]], futureRow: 3 }] },
-        { id: 'x', type: 'x-a-b', version: 1, attrs: {}, fallback: 'f', futureExt: 4 },
+        { id: 'x', type: 'x-a-b', version: 1, attributes: {}, fallback: 'f', futureExt: 4 },
         { id: 'v', type: 'video', src: 'a.mp4', chapters: [{ atMs: 1, title: 't', futureChapter: 5 }] },
       ],
     };
@@ -240,14 +240,14 @@ describe('Forward compatibility', () => {
   });
 
   it('has no legacy spellings: old shapes are simply invalid, and an invalid stored draft is discarded', async () => {
-    const old = { version: 1, blocks: [{ id: 't', type: 'table', header: [[{ text: 'A' }]], rows: [[[{ text: '1' }]]] }, { id: 'x', type: 'x-a-b', v: 2, attrs: {}, fallback: 'f' }] };
+    const old = { version: 1, blocks: [{ id: 't', type: 'table', header: [[{ text: 'A' }]], rows: [[[{ text: '1' }]]] }, { id: 'x', type: 'x-a-b', v: 2, attributes: {}, fallback: 'f' }] };
     const problems = checkDocument(normalizeDocument(old));
     assert.ok(errors(problems).some(p => p.message.includes('row')), 'old table rows are invalid');
     assert.ok(problems.some(p => p.message.includes('"header"')), 'old header key is unknown');
     assert.equal(normalizeDocument(old).blocks[1].v, 2, 'v is an unknown key, not version');
     const map = new Map([['jinshu:draft:k', { doc: old }]]);
     const storage = { get: async k => map.get(k), set: async (k, v) => map.set(k, v), remove: async k => map.delete(k) };
-    const source = createJinshuSource({ key: 'k', storage, initialDoc: createDocument({ blocks: [paragraph('x', 'p')] }) });
+    const source = createJinshuSource({ key: 'k', storage, defaultDoc: createDocument({ blocks: [paragraph('x', 'p')] }) });
     assert.equal(await source.restoreDraft(), false);
     assert.equal(map.has('jinshu:draft:k'), false);
   });
@@ -314,22 +314,22 @@ describe('applyOps is constrained and never throws', () => {
 
   it('validates update values before normalizing', () => {
     const doc = base();
-    const r1 = applyOps(doc, [{ op: 'update', id: 'h', attrs: { level: 9 } }], registry);
+    const r1 = applyOps(doc, [{ op: 'update', id: 'h', attributes: { level: 9 } }], registry);
     assert.equal(r1.doc, doc);
     assert.equal(r1.problems[0].code, 'INVALID');
-    const r2 = applyOps(doc, [{ op: 'update', id: 'img', attrs: { caption: 'text' } }], registry);
+    const r2 = applyOps(doc, [{ op: 'update', id: 'img', attributes: { caption: 'text' } }], registry);
     assert.equal(r2.problems[0].code, 'INVALID');
-    const r3 = applyOps(doc, [{ op: 'update', id: 'img', attrs: { colour: 'red' } }], registry);
+    const r3 = applyOps(doc, [{ op: 'update', id: 'img', attributes: { colour: 'red' } }], registry);
     assert.equal(r3.problems[0].code, 'UNKNOWN_FIELD');
     for (const key of ['runs', 'type', 'id', 'rows']) {
-      const r = applyOps(doc, [{ op: 'update', id: key === 'rows' ? 't' : 'p', attrs: { [key]: [] } }], registry);
+      const r = applyOps(doc, [{ op: 'update', id: key === 'rows' ? 't' : 'p', attributes: { [key]: [] } }], registry);
       assert.equal(r.problems[0].code, 'UNKNOWN_FIELD', key);
     }
-    const r4 = applyOps(doc, [{ op: 'update', id: 'x', attrs: { bogus: 1 } }], registry);
+    const r4 = applyOps(doc, [{ op: 'update', id: 'x', attributes: { bogus: 1 } }], registry);
     assert.equal(r4.problems[0].code, 'UNKNOWN_FIELD');
-    const ok = applyOps(doc, [{ op: 'update', id: 'img', attrs: { size: 'small', caption: [run('c')] } }, { op: 'update', id: 'la', attrs: { checked: true } }], registry);
+    const ok = applyOps(doc, [{ op: 'update', id: 'img', attributes: { size: 'sm', caption: [run('c')] } }, { op: 'update', id: 'la', attributes: { checked: true } }], registry);
     assert.deepEqual(errors(ok.problems), []);
-    assert.equal(ok.doc.blocks[2].size, 'small');
+    assert.equal(ok.doc.blocks[2].size, 'sm');
     assert.equal(ok.doc.blocks[4].items[0].checked, true);
     assert.equal('checked' in ok.doc.blocks[4].items[1], false, 'checked:false is omitted');
   });
@@ -338,11 +338,11 @@ describe('applyOps is constrained and never throws', () => {
     const doc = base();
     const junk = [null, 1, 'x', {}, { op: 'nope' }, { op: 'insert' }, { op: 'insert', at: 5, markup: '<p>x</p>' }, { op: 'insert', at: { end: 'doc' }, blocks: [null] },
       { op: 'insert', at: { end: 'doc' }, blocks: [{ type: 'table', rows: 'x' }] }, { op: 'replace', id: 'p', markup: 42 }, { op: 'edit', id: 'p' },
-      { op: 'edit', id: 'p', find: 'Hello', replace: null }, { op: 'update', id: 'p' }, { op: 'update', id: 'img', attrs: { caption: 'text' } },
-      { op: 'update', id: 'img', attrs: { caption: [null, 5] } }, { op: 'tableRow', id: 't', action: 'insert', cells: 'x' }, { op: 'tableRow', id: 't', action: 'warp' },
-      { op: 'tableCol', id: 't', action: 'insert', index: 'a' }, { op: 'move', id: 'p' }, { op: 'setMeta', title: 5 }, { op: 'rewrite' },
+      { op: 'edit', id: 'p', find: 'Hello', replace: null }, { op: 'update', id: 'p' }, { op: 'update', id: 'img', attributes: { caption: 'text' } },
+      { op: 'update', id: 'img', attributes: { caption: [null, 5] } }, { op: 'table-row', id: 't', action: 'insert', cells: 'x' }, { op: 'table-row', id: 't', action: 'warp' },
+      { op: 'table-column', id: 't', action: 'insert', index: 'a' }, { op: 'move', id: 'p' }, { op: 'set-meta', title: 5 }, { op: 'rewrite' },
       { op: 'text', target: null }, { op: 'text', target: { blockId: 'p' }, from: 0, to: 1, insert: 'x' }, { op: 'mark', target: { blockId: 'p' }, from: 0, to: 2, add: { bold: 'yes' } },
-      { op: 'split', id: 'p', at: 'x' }, { op: 'setType', id: 'p', type: 'weird' }, { op: 'update', id: 'h', attrs: { level: '2' } }];
+      { op: 'split', id: 'p', at: 'x' }, { op: 'set-type', id: 'p', type: 'weird' }, { op: 'update', id: 'h', attributes: { level: '2' } }];
     for (const op of junk) {
       let res;
       assert.doesNotThrow(() => { res = applyOps(doc, [op], registry); }, JSON.stringify(op));
@@ -355,14 +355,14 @@ describe('applyOps is constrained and never throws', () => {
 
   it('addresses table rows by id', () => {
     const doc = base();
-    const ins = applyOps(doc, [{ op: 'tableRow', id: 't', action: 'insert', rowId: 'rn', after: 'r1', cells: [[run('n')]] }], registry);
+    const ins = applyOps(doc, [{ op: 'table-row', id: 't', action: 'insert', rowId: 'rn', after: 'r1', cells: [[run('n')]] }], registry);
     assert.deepEqual(errors(ins.problems), []);
     assert.deepEqual(ins.doc.blocks[3].rows.map(r => r.id), ['r0', 'r1', 'rn', 'r2']);
-    const mv = applyOps(ins.doc, [{ op: 'tableRow', id: 't', action: 'move', rowId: 'r2', before: 'r1' }], registry);
+    const mv = applyOps(ins.doc, [{ op: 'table-row', id: 't', action: 'move', rowId: 'r2', before: 'r1' }], registry);
     assert.deepEqual(mv.doc.blocks[3].rows.map(r => r.id), ['r0', 'r2', 'r1', 'rn']);
-    const del = applyOps(mv.doc, [{ op: 'tableRow', id: 't', action: 'delete', rowId: 'r1' }], registry);
+    const del = applyOps(mv.doc, [{ op: 'table-row', id: 't', action: 'delete', rowId: 'r1' }], registry);
     assert.deepEqual(del.doc.blocks[3].rows.map(r => r.id), ['r0', 'r2', 'rn']);
-    assert.equal(applyOps(doc, [{ op: 'tableRow', id: 't', action: 'delete', rowId: 'zz' }], registry).problems[0].code, 'NOT_FOUND');
+    assert.equal(applyOps(doc, [{ op: 'table-row', id: 't', action: 'delete', rowId: 'zz' }], registry).problems[0].code, 'NOT_FOUND');
     const cell = applyOps(doc, [{ op: 'edit', id: 't', field: { cell: ['r2', 1] }, find: '4', replace: '44' }], registry);
     assert.equal(plainText(cell.doc.blocks[3].rows[2].cells[1]), '44');
   });
@@ -379,7 +379,7 @@ describe('applyOps is constrained and never throws', () => {
     assert.equal(applyOps(doc, [{ op: 'edit', id: 'p', find: '<b>bold', replace: 'x' }], registry).problems[0].code, 'NO_MATCH');
   });
 
-  it('setType only converts without loss', () => {
+  it('set-type only converts without loss', () => {
     const doc = createDocument({
       blocks: [
         list('bullet', [listItem('a', { id: 'a' }), listItem('b', { id: 'b' })], { id: 'l2' }),
@@ -397,16 +397,16 @@ describe('applyOps is constrained and never throws', () => {
       assert.equal(res.problems[0].code, 'INVALID');
       assert.match(res.problems[0].message, word);
     };
-    lost({ op: 'setType', id: 'l2', type: 'paragraph' }, /list item/);
-    lost({ op: 'setType', id: 'cm', type: 'paragraph' }, /line breaks/);
-    lost({ op: 'setType', id: 'img', type: 'paragraph' }, /image/);
-    lost({ op: 'setType', id: 'pb', type: 'heading', level: 2 }, /bold/);
-    lost({ op: 'setType', id: 'pb', type: 'code' }, /formatting/);
+    lost({ op: 'set-type', id: 'l2', type: 'paragraph' }, /list item/);
+    lost({ op: 'set-type', id: 'cm', type: 'paragraph' }, /line breaks/);
+    lost({ op: 'set-type', id: 'img', type: 'paragraph' }, /image/);
+    lost({ op: 'set-type', id: 'pb', type: 'heading', level: 2 }, /bold/);
+    lost({ op: 'set-type', id: 'pb', type: 'code' }, /formatting/);
     const ok = applyOps(doc, [
-      { op: 'setType', id: 'l1', type: 'paragraph' },
-      { op: 'setType', id: 'cs', type: 'paragraph' },
-      { op: 'setType', id: 'pp', type: 'heading', level: 3 },
-      { op: 'setType', id: 'l2', type: 'list', style: 'ordered' },
+      { op: 'set-type', id: 'l1', type: 'paragraph' },
+      { op: 'set-type', id: 'cs', type: 'paragraph' },
+      { op: 'set-type', id: 'pp', type: 'heading', level: 3 },
+      { op: 'set-type', id: 'l2', type: 'list', style: 'ordered' },
     ]);
     assert.deepEqual(errors(ok.problems), []);
     assert.deepEqual(ok.doc.blocks[1], { id: 'l1', type: 'paragraph', runs: [{ text: 'one', bold: true }] });
@@ -417,14 +417,14 @@ describe('applyOps is constrained and never throws', () => {
 });
 
 describe('Inline atoms have identity', () => {
-  it('gives atoms unique ids and keeps attrs when markup echoes one by id', () => {
+  it('gives atoms unique ids and keeps attributes when markup echoes one by id', () => {
     const atom = inlineAtom('x-demo-term', { key: 'GPU' }, 'GPU', { id: 'at_g' });
     const doc = normalizeDocument(createDocument({ blocks: [paragraph([run('see '), atom], 'p'), paragraph([{ ...atom }], 'q')] }), registry);
     assert.equal(doc.blocks[0].runs[1].id, 'at_g');
     assert.notEqual(doc.blocks[1].runs[0].id, 'at_g', 'a repeated atom id is replaced');
     const res = applyOps(doc, [{ op: 'replace', id: 'p', markup: '<p>now <x-demo-term id="at_g"/></p>' }], registry);
     assert.deepEqual(errors(res.problems), []);
-    assert.deepEqual(res.doc.blocks[0].runs[1], { id: 'at_g', inline: 'x-demo-term', version: 1, attrs: { key: 'GPU' }, fallback: 'GPU' });
+    assert.deepEqual(res.doc.blocks[0].runs[1], { id: 'at_g', inline: 'x-demo-term', version: 1, attributes: { key: 'GPU' }, fallback: 'GPU' });
   });
 });
 
@@ -486,7 +486,7 @@ describe('Editor shorthand round-trips exactly', () => {
 
 describe('Agent tools', () => {
   it('jinshu_edit without base is a validation error, and operationsSchema is a per-op oneOf', async () => {
-    const source = createJinshuSource({ key: 'd', initialDoc: createDocument({ blocks: [paragraph('x', 'p')] }) });
+    const source = createJinshuSource({ key: 'd', defaultDoc: createDocument({ blocks: [paragraph('x', 'p')] }) });
     const res = await toolsOver({ d: source }).call('jinshu_edit', { doc: 'd', ops: [{ op: 'delete', id: 'p' }] });
     assert.equal(res.code, 'INVALID');
     assert.equal(source.getState().revision, 1);

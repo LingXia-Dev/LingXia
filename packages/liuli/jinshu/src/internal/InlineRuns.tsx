@@ -5,7 +5,9 @@ import type { Inline, InlineAtom, InlineMath, InlineRun } from '../schema/types'
 import { formatInlineLatex } from './MathView';
 import { jinshuViewRecipe as r } from '../JinshuView/JinshuView.recipe';
 
-export type InlineAtomRenderer = (props: { readonly atom: InlineAtom }) => RunChild;
+import type { InlineAtomRenderer } from '../renderers';
+
+export type { InlineAtomRenderer };
 
 export interface InlineRunsOptions {
   readonly blockId: string;

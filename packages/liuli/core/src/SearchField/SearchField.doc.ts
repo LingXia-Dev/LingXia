@@ -17,7 +17,7 @@ export const doc: ComponentDoc = {
   recipe: { map: 'searchFieldRecipe', parts: 'searchFieldParts' },
   anatomy: [
     { part: 'root', required: true, description: 'The column: the field, then the results line. It is reported busy while loading.' },
-    { part: 'spinner', required: false, description: 'Takes the magnifier\'s place while `isLoading`.' },
+    { part: 'spinner', required: false, description: 'Takes the magnifier\'s place while `loading`.' },
     { part: 'results', required: true, description: '`resultsLabel`: drawn under the field, or kept for assistive tech only; a status region, always mounted.' },
     { part: 'box', required: false, description: 'With `filters`, the search: a group named by `label` holding the filters, the text, the clear button and the filter button.' },
     { part: 'editor', required: false, description: 'With `filters`, the free text; Backspace in it, empty, takes the last filter back.' },
@@ -28,7 +28,7 @@ export const doc: ComponentDoc = {
     pattern: 'textbox',
     name: 'label',
     description: [],
-    states: [{ state: 'busy', from: 'isLoading' }, { state: 'disabled', from: 'isDisabled' }],
+    states: [{ state: 'busy', from: 'loading' }, { state: 'disabled', from: 'disabled' }],
     keyboard: [
       { keys: 'Enter, or the keyboard\'s search key', effect: 'Runs `onSubmit` with the text' },
       { keys: 'Tab', effect: 'Moves from the text to the clear button while there is text' },
@@ -55,7 +55,7 @@ export const doc: ComponentDoc = {
     do: [
       'Filter as the person types when the list is on the device; use `onSubmit` when a search costs a request.',
       'Always pass `resultsLabel` once there is text, including when nothing matches.',
-      'Hide the results line with `isResultsLabelHidden` only when the list under the field already shows the count.',
+      'Hide the results line with `resultsLabelHidden` only when the list under the field already shows the count.',
       'Keep the field where it is while results change, so typing is never interrupted.',
       'With `filters`, offer the few fields people filter by most; put the rest in a page of its own.',
       'To move focus to this field from code — after a failed submit, say — call `focus()` on the cell it is bound to: `query.focus()`.',

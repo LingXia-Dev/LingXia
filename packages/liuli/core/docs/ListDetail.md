@@ -8,7 +8,7 @@ A list and the detail of the row chosen in it: side by side on a wide screen, on
 import { ListDetailList, ListDetailDetail, ListDetail } from '@liulidesign/core/ListDetail';
 ```
 
-ListDetail lays out a list and the record chosen in it from one tree, driven by one value: the chosen row's id. On a wide screen the list sits at the start, `paneWidth` wide, and the detail beside it, capped so lines stay readable; at a fold that crosses the page the list takes the start leaf and the detail the other. On a phone the list fills the screen; choosing a row opens its detail over it, under a way back, and Back returns to the list where it was scrolled. Each pane scrolls on its own, and the detail starts at its top for each new choice. A deep link that sets the value opens the record directly. With `isResizable` the list's edge drags, or steps with the arrow keys, between `minPaneWidth` and `maxPaneWidth`, and `onPaneWidthChange` reports where it ended.
+ListDetail lays out a list and the record chosen in it from one tree, driven by one value: the chosen row's id. On a wide screen the list sits at the start, `paneWidth` wide, and the detail beside it, capped so lines stay readable; at a fold that crosses the page the list takes the start leaf and the detail the other. On a phone the list fills the screen; choosing a row opens its detail over it, under a way back, and Back returns to the list where it was scrolled. Each pane scrolls on its own, and the detail starts at its top for each new choice. A deep link that sets the value opens the record directly. With `resizable` the list's edge drags, or steps with the arrow keys, between `minPaneWidth` and `maxPaneWidth`, and `onPaneWidthChange` reports where it ended.
 
 ## Examples
 
@@ -44,7 +44,7 @@ export function Orders() {
                 key={order.id}
                 label={order.title}
                 description={order.summary}
-                isSelected={selected.value === order.id}
+                selected={selected.value === order.id}
                 onClick={() => selected.set(order.id)}
                 data-testid={`order-${order.id}`}
               />
@@ -54,7 +54,7 @@ export function Orders() {
         <ListDetail.Detail
           title={current?.title}
           placeholder={<EmptyState title="Choose an order" description="Its delivery and payment show here." />}
-          actions={<Button label={isShipped ? 'Shipped' : 'Mark as shipped'} variant="primary" isDisabled={isShipped} onClick={() => current && shipped.set([...shipped.value, current.id])} data-testid="ship" />}
+          actions={<Button label={isShipped ? 'Shipped' : 'Mark as shipped'} variant="primary" disabled={isShipped} onClick={() => current && shipped.set([...shipped.value, current.id])} data-testid="ship" />}
         >
           {current && (
             <view className="gap-2" data-testid="order-detail">
@@ -100,11 +100,11 @@ export function Workspace() {
   return (
     // A window's worth of page: in an app it fills the page itself.
     <view className="h-90 overflow-hidden rounded-container border border-line">
-      <ListDetail value={current.value} onChange={next => current.set(next)} listLabel="Mail" paneWidth={200} isResizable minPaneWidth={160} maxPaneWidth={320} contentWidth="prose" isListCollapsible data-testid="workspace">
+      <ListDetail value={current.value} onChange={next => current.set(next)} listLabel="Mail" paneWidth={200} resizable minPaneWidth={160} maxPaneWidth={320} contentWidth="prose" collapsible data-testid="workspace">
         <ListDetail.List>
           <NavList label="Mailboxes" sections={sections} value={current.value ?? ''} onChange={next => current.set(next)} data-testid="workspace-nav" />
         </ListDetail.List>
-        <ListDetail.Detail title={title} actions={<Button label={isArchived ? 'Archived' : 'Archive all'} isDisabled={isArchived} onClick={() => current.value !== null && archived.set([...archived.value, current.value])} data-testid="archive" />}>
+        <ListDetail.Detail title={title} actions={<Button label={isArchived ? 'Archived' : 'Archive all'} disabled={isArchived} onClick={() => current.value !== null && archived.set([...archived.value, current.value])} data-testid="archive" />}>
           <text role="heading" aria-level={1} className="text-title font-semibold text-text" data-testid="workspace-title">{title}</text>
           <text className="text-body text-muted">Each pane scrolls on its own. Beside the list the detail keeps a gutter from it; on a phone it takes the screen.</text>
         </ListDetail.Detail>
@@ -122,13 +122,13 @@ export function Workspace() {
 | `value` | `string \| null` |  | The chosen row's id, held by the caller: in Logic state, or from a deep link. `null` while none is. |
 | `onChange` | `((value: string \| null) => void)` |  | Runs with `null` when Back or the back button leaves the detail on a phone. |
 | `listLabel` (required) | `string` |  | Names the list pane: what it lists, "Orders". It is also the back button's label on a phone. |
-| `paneWidth` | `number` | `360` | The list's width in pt beside the detail, when no fold crosses the page; with `isResizable`, where it starts. |
-| `isResizable` | `boolean` | `false` | The list's edge can be dragged, or stepped with the arrow keys, to widen or narrow it beside the detail, which keeps at least 320 pt. Not on a phone or at a fold. |
+| `paneWidth` | `number` | `360` | The list's width in pt beside the detail, when no fold crosses the page; with `resizable`, where it starts. |
+| `resizable` | `boolean` | `false` | The list's edge can be dragged, or stepped with the arrow keys, to widen or narrow it beside the detail, which keeps at least 320 pt. Not on a phone or at a fold. |
 | `minPaneWidth` | `number` | `240` | The narrowest the list is dragged to. |
 | `maxPaneWidth` | `number` | `480` | The widest the list is dragged to. |
 | `onPaneWidthChange` | `((width: number) => void)` |  | Runs with the list's width when a drag or a key step ends: to keep it for the next visit. |
 | `contentWidth` | `ListDetailContentWidth` | `'wide'` | How wide the detail may grow; past it the surplus falls on the far side. |
-| `isListCollapsible` | `boolean` | `false` | On a wide screen, a sidebar button at the list's top end hides it, giving the detail the window; the button then stands at the detail's top start and brings it back. A phone shows one pane at a time already. |
+| `collapsible` | `boolean` | `false` | On a wide screen, a sidebar button at the list's top end hides it, giving the detail the window; the button then stands at the detail's top start and brings it back. A phone shows one pane at a time already. |
 | `children` | `Child` |  | `<ListDetail.List>` and `<ListDetail.Detail>`. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the root; the panes get `<testid>-list` and `<testid>-detail`, the back button `<testid>-back`, the sidebar button `<testid>-sidebar`, the actions `<testid>-actions`. |
@@ -165,7 +165,7 @@ export function Workspace() {
 | detailInner | `<view>` | yes | The detail's padding and cap, held to the start of its pane. |
 | placeholder | `<view>` | no | Wide screen, nothing chosen: what choosing a row will show. |
 | actions | `<view>` | no | With `actions`: a row under the detail's scroll, behind a hairline, that stays in view. |
-| handle | `<view>` | no | With `isResizable`: a strip over the list's hairline, named "Resize" and the list, that a drag or the arrow keys move. |
+| handle | `<view>` | no | With `resizable`: a strip over the list's hairline, named "Resize" and the list, that a drag or the arrow keys move. |
 | handleLine | `<view>` | no | The edge drawn while a pointer is over the strip, in the accent while held. |
 
 ## What an app may override
@@ -184,7 +184,7 @@ export function Workspace() {
 - Description: none.
 - Arrow keys on the edge: Widen or narrow the list by 16 pt.
 - Each pane is a group named by its label, so a screen reader can move between them; the detail's name follows the chosen record.
-- The chosen row says so itself: pass `isSelected` to its Item.
+- The chosen row says so itself: pass `selected` to its Item.
 - On a phone Back leaves the detail for the list, as the back button does; it is taken only with `bind`, or `value` with `onChange`.
 
 | Contrast | Pair | Minimum | Light | Dark |

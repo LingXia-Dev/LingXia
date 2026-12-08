@@ -552,10 +552,10 @@ function scanInline(source: string, options: InlineParseOptions): PNode[] {
     const href = dest.trim();
     const problem = opener.image ? validateSrc(href) : validateLink(href);
     if (problem !== null) {
-      options.warn?.(`${opener.image ? 'Image' : 'Link'} "${sourceText}": "${dest}" is not a ${opener.image ? 'source' : 'link'} Jinshu can keep; kept as text.`, 'linkAsText');
+      options.warn?.(`${opener.image ? 'Image' : 'Link'} "${sourceText}": "${dest}" is not a ${opener.image ? 'source' : 'link'} Jinshu can keep; kept as text.`, 'link-as-text');
       return -1;
     }
-    if (title !== undefined) options.warn?.(`${opener.image ? 'Image' : 'Link'} "${sourceText}": its title "${title}" is dropped.`, 'linkTitle');
+    if (title !== undefined) options.warn?.(`${opener.image ? 'Image' : 'Link'} "${sourceText}": its title "${title}" is dropped.`, 'link-title');
     flush();
     processEmphasis(opener.delimBottom);
     if (opener.image) {
@@ -749,7 +749,7 @@ function scanInline(source: string, options: InlineParseOptions): PNode[] {
         if (validateLink(href) === null) {
           nodes[pushText(m[1], { link: href }, [{ text: '<', shorthand: true }, { text: m[1] }, { text: '>', shorthand: true }])].whole = true;
         } else {
-          options.warn?.(`Link "${m[0]}" is not a link Jinshu can keep; kept as text.`, 'linkAsText');
+          options.warn?.(`Link "${m[0]}" is not a link Jinshu can keep; kept as text.`, 'link-as-text');
           addText(m[0]);
         }
         pos += m[0].length;
@@ -757,7 +757,7 @@ function scanInline(source: string, options: InlineParseOptions): PNode[] {
       }
       const html = HTML_TAG_RE.exec(rest);
       if (html) {
-        options.warn?.(`Raw HTML "${html[0].length > 40 ? `${html[0].slice(0, 40)}…` : html[0]}" is kept as text.`, 'rawHtml');
+        options.warn?.(`Raw HTML "${html[0].length > 40 ? `${html[0].slice(0, 40)}…` : html[0]}" is kept as text.`, 'raw-html');
         addText(html[0]);
         pos += html[0].length;
         continue;
@@ -1007,7 +1007,7 @@ function imagesAsText(items: readonly (Inline | InlineImage)[]): Inline[] {
 /** @internal Parses inline text and canonicalizes it; images become their source text. */
 export function parseInlines(source: string, options: InlineParseOptions): Inline[] {
   const items = parseInlineNodes(source, options);
-  if (options.warn && items.some(i => 'image' in i)) options.warn('An image inside text is kept as its Markdown source.', 'inlineImage');
+  if (options.warn && items.some(i => 'image' in i)) options.warn('An image inside text is kept as its Markdown source.', 'inline-image');
   return normalizeInlines(imagesAsText(items), { inHeading: options.inHeading });
 }
 
@@ -1562,7 +1562,12 @@ export function inlinesToShorthand(inlines: readonly Inline[], options?: { reado
  */
 export function shorthandToInlines(
   source: string,
-  options?: { readonly inHeading?: boolean; readonly existingAtoms?: readonly InlineAtom[]; readonly dialect?: InlineDialect },
+  options?: {
+    /** @default false */
+    readonly inHeading?: boolean;
+    readonly existingAtoms?: readonly InlineAtom[];
+    readonly dialect?: InlineDialect;
+  },
 ): Inline[] {
   return parseInlines(source, {
     dialect: options?.dialect ?? 'jinshu',

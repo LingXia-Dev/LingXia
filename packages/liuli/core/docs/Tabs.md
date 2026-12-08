@@ -52,8 +52,8 @@ const boxes = [
   { value: 'sent', label: 'Sent', icon: 'send' },
 ] as const;
 const layouts = [
-  { value: 'list', label: 'List', icon: 'list', isLabelHidden: true },
-  { value: 'grid', label: 'Grid', icon: 'grid', isLabelHidden: true },
+  { value: 'list', label: 'List', icon: 'list', labelHidden: true },
+  { value: 'grid', label: 'Grid', icon: 'grid', labelHidden: true },
 ] as const;
 
 /** Tabs that lead with an icon, one with a count read as part of its name; and icon-only tabs, still named by their labels. */
@@ -130,7 +130,7 @@ export function Fitted() {
 - Pattern: tabs.
 - Name: label.
 - Description: none.
-- States: selected (from value or bind); disabled (from items[].isDisabled).
+- States: selected (from value or bind); disabled (from items[].disabled).
 - Tab: Into the row, on the chosen tab; again, on to the panel..
 - Left, Right: The previous or next tab, chosen on arrival; wraps at the ends..
 - Home, End: The first or last tab..

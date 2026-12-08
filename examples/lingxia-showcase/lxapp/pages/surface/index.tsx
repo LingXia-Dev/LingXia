@@ -59,7 +59,7 @@ export function render({ data, actions }: View) {
           {data.hasOpener ? (
             <Section title={t('surface.message')} description={t('surface.messageLine')}>
               <TextInput data-testid="surface-message" label={t('surface.messageToParentPage')} bind={message} placeholder={t('surface.messageToParentPage')} />
-              <Button variant="primary" data-testid="surface-send-message" label={t('surface.sendThenClose')} isDisabled={!message.value.trim()} clickAction={send} />
+              <Button variant="primary" data-testid="surface-send-message" label={t('surface.sendThenClose')} disabled={!message.value.trim()} clickAction={send} />
             </Section>
           ) : null}
           {data.placement !== 'page' ? (

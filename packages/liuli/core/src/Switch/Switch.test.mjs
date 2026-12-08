@@ -152,8 +152,8 @@ test('label hidden: the mark and the row\'s line go with the next change', async
       const a = useLocal(false);
       const b = useLocal(false);
       return <page>
-        <Switch label="Pin" isLabelHidden bind={a} changeAction={action} data-testid="alone" />
-        <Item label="Back up" endContent={<Switch label="Back up" isLabelHidden bind={b} changeAction={action} data-testid="inrow" />} />
+        <Switch label="Pin" labelHidden bind={a} changeAction={action} data-testid="alone" />
+        <Item label="Back up" endContent={<Switch label="Back up" labelHidden bind={b} changeAction={action} data-testid="inrow" />} />
         <button data-testid="heal" onClick={() => { fail = false; }}>Heal</button>
       </page>;
     }
@@ -192,7 +192,7 @@ test('a compact DensityProvider makes the switch small unless it names a size; a
               <Switch label="Named" value={false} onChange={() => {}} size="md" data-testid="named" />
             </view>
           </DensityProvider>
-          <Switch label="Locked" description="Sync between devices." value={false} onChange={() => {}} isDisabled disabledMessage="Sign in to sync." data-testid="locked" />
+          <Switch label="Locked" description="Sync between devices." value={false} onChange={() => {}} disabled disabledMessage="Sign in to sync." data-testid="locked" />
         </page>
       );
     }`);
@@ -203,7 +203,7 @@ test('a compact DensityProvider makes the switch small unless it names a size; a
   assert.deepEqual(described(screen, screen.getByTestId('locked')), ['Sign in to sync.']);
 });
 
-test('isReadOnly: shows its state and takes focus, but a press does not change it; the row does not light under a pointer', async () => {
+test('readOnly: shows its state and takes focus, but a press does not change it; the row does not light under a pointer', async () => {
   const screen = await renderPage(`
     import { useLocal } from '@lingxia/view';
     import { Switch } from '@liulidesign/core/Switch';
@@ -212,7 +212,7 @@ test('isReadOnly: shows its state and takes focus, but a press does not change i
       const changes = useLocal(0);
       return (
         <page>
-          <Switch label="Managed by your school" variant="row" isReadOnly value={on.value} onChange={next => { on.set(next); changes.set(changes.value + 1); }} data-testid="locked" />
+          <Switch label="Managed by your school" variant="row" readOnly value={on.value} onChange={next => { on.set(next); changes.set(changes.value + 1); }} data-testid="locked" />
           <Switch label="Sync" variant="row" value={on.value} onChange={next => on.set(next)} data-testid="free" />
           <text data-testid="changes">{String(changes.value)}</text>
         </page>

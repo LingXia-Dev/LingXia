@@ -120,7 +120,7 @@ export function InARow() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `tone` | `"neutral" \| BadgeStatusTone` | `'neutral'` | What the badge marks; `neutral` comes soft only. |
-| `emphasis` | `"soft" \| "solid"` | `'soft'` | `solid` for a badge that must stand out; at most one per view. |
+| `emphasis` | `BadgeEmphasis` | `'soft'` | `solid` for a badge that must stand out; at most one per view. |
 | `hue` | `Hue` |  | A category's colour, one of the theme's eight hues: a dot in the hue on its soft fill. For kinds of things (a project, a label), never a status. |
 | `label` (required) | `string` |  | The text, read as it is shown. Say the status in words: "Overdue", not a colour. |
 | `size` | `BadgeSize` | `'md'` |  |

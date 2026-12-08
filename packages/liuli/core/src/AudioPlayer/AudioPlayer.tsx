@@ -13,10 +13,15 @@ export interface AudioTrack {
   artwork?: string;
 }
 
+export type AudioPlayerPlayback = 'idle' | 'loading' | 'paused' | 'playing' | 'stopped' | 'ended' | 'failed' | 'disposed';
+export type AudioPlayerRepeat = 'off' | 'one' | 'all';
+
 /** What the player draws: the fields of `lx.audio`'s `AudioPlayerState` it reads, so `player.state` passes as is. */
 export interface AudioPlayerStatus {
-  playback: 'idle' | 'loading' | 'paused' | 'playing' | 'stopped' | 'ended' | 'failed' | 'disposed';
+  playback: AudioPlayerPlayback;
+  /** @default false */
   buffering?: boolean;
+  /** @default false */
   seeking?: boolean;
   positionMs: number;
   /** `null` while unknown or live. */
@@ -26,7 +31,7 @@ export interface AudioPlayerStatus {
   index?: number | null;
   item?: AudioTrack | null;
   playbackRate?: number;
-  repeat?: 'off' | 'one' | 'all';
+  repeat?: AudioPlayerRepeat;
   error?: { message?: string } | null;
 }
 

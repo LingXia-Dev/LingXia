@@ -16,16 +16,16 @@ const CALL_TONE = { ok: 'success', 'pending-review': 'info', error: 'danger', ru
 const CALL_WORD = { ok: '成功', 'pending-review': '等你审阅', error: '失败', running: '进行中' } as const;
 const titleOf = (id: ScenarioId) => SCENARIOS.find(s => s.id === id)?.title ?? id;
 
-function Call({ call, isOpen, onToggle }: { readonly call: CallLog; readonly isOpen: boolean; readonly onToggle: () => void }) {
+function Call({ call, isExpanded, onToggle }: { readonly call: CallLog; readonly isExpanded: boolean; readonly onToggle: () => void }) {
   return (
     <view className="gap-1.5">
       <view className="flex-row items-center gap-2">
         <StatusDot tone={CALL_TONE[call.status]} label={CALL_WORD[call.status]} size="sm" />
         <text className="shrink-0 text-caption font-mono font-medium text-text">{call.name}</text>
         <text className="grow min-w-0 text-caption font-mono text-muted truncate">{call.args}</text>
-        {call.result && <IconButton label={isOpen ? '收起结果' : '展开结果'} icon={isOpen ? 'chevron-up' : 'chevron-down'} size="sm" onClick={onToggle} />}
+        {call.result && <IconButton label={isExpanded ? '收起结果' : '展开结果'} icon={isExpanded ? 'chevron-up' : 'chevron-down'} size="sm" onClick={onToggle} />}
       </view>
-      {isOpen && call.result && (
+      {isExpanded && call.result && (
         <scroll className="max-h-40 rounded-control bg-surface-sunken">
           <text className="p-2.5 text-caption font-mono leading-relaxed text-text whitespace-pre-wrap select-text">{call.result}</text>
         </scroll>
@@ -38,7 +38,7 @@ function Call({ call, isOpen, onToggle }: { readonly call: CallLog; readonly isO
 function LatestRun({ run, onOpenPage }: { readonly run: RunLog; readonly onOpenPage: AgentDrillProps['onOpenPage'] }) {
   // Results fold so the scenarios stay in view; a read's markup is the point, so it shows open.
   const open = useLocal<string>('');
-  const isOpen = (i: number) =>
+  const isExpanded = (i: number) =>
     open.value.startsWith(`${run.id}:`) ? open.value === `${run.id}:${i}` : run.scenario === 'read' && i === run.calls.length - 1;
   return (
     <view className="gap-2.5" data-testid="drill-latest">
@@ -47,7 +47,7 @@ function LatestRun({ run, onOpenPage }: { readonly run: RunLog; readonly onOpenP
         <text className="text-footnote font-semibold text-text">{titleOf(run.scenario)}</text>
       </view>
       {run.calls.map((call, i) => (
-        <Call key={`${run.id}-${i}`} call={call} isOpen={isOpen(i)} onToggle={() => open.set(isOpen(i) ? `${run.id}:none` : `${run.id}:${i}`)} />
+        <Call key={`${run.id}-${i}`} call={call} isExpanded={isExpanded(i)} onToggle={() => open.set(isExpanded(i) ? `${run.id}:none` : `${run.id}:${i}`)} />
       ))}
       {run.outcome && <text className={cx('text-footnote', run.status === 'failed' ? 'text-warning' : 'text-text')}>{run.outcome}</text>}
       {run.page && (
@@ -73,7 +73,7 @@ export function AgentDrill({ runs, onRun, onOpenPage, onClose }: AgentDrillProps
         label={s.title}
         description={s.watch}
         startIcon="play"
-        isDisabled={running.has(s.id)}
+        disabled={running.has(s.id)}
         endContent={running.has(s.id) ? <StatusDot tone="neutral" label="进行中" size="sm" /> : undefined}
         onClick={() => onRun(s.id)}
         data-testid={`drill-${s.id}`}

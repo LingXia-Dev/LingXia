@@ -1,5 +1,6 @@
 import { cx, useElement, type VectorPath } from '@lingxia/view';
-import { bars, box, closed, domain, dot, reach, runs, scaleY, thin, traced, type ChartCurve, type Point } from '../internal/geometry';
+import { bars, box, closed, domain, dot, reach, runs, scaleY, thin, traced, type Point } from '../internal/geometry';
+import type { ChartCurve } from '../data';
 import { remember } from '../internal/memo';
 import { sparklineRecipe as r } from './Sparkline.recipe';
 

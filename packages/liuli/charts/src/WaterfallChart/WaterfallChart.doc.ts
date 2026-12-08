@@ -10,7 +10,7 @@ export const doc: ComponentDoc = {
     'WaterfallChart breaks a total into the steps that make it: revenue less costs down to profit, members won and lost by month. ' +
     'Each change is a bar floating from the total before it, up in one mark colour and down in the other; a dashed step joins it to the next bar at the total between them. ' +
     'Rows whose keys are in `totals` are drawn from zero in the totals\' colour: one with a number sets the running total, a starting amount; one without shows the total so far. ' +
-    'Rises are green and falls red by default, the other way round in Chinese, Japanese and Korean pages; `risingTone` sets it. With `onChange` a tap chooses a step and reads its change and the total after it.',
+    'Rises are green and falls red by default, the other way round in Chinese, Japanese and Korean pages; `rising` sets it. With `onChange` a tap chooses a step and reads its change and the total after it.',
   keywords: ['waterfall chart', 'bridge chart', 'profit and loss', 'breakdown', 'running total', 'variance', 'chart', 'graph'],
   propsType: 'WaterfallChartProps',
   recipe: { map: 'waterfallChartRecipe', parts: 'waterfallChartParts' },
@@ -23,7 +23,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: [],
-    states: [{ state: 'pressed', from: 'value' }, { state: 'busy', from: 'isLoading' }],
+    states: [{ state: 'pressed', from: 'value' }, { state: 'busy', from: 'loading' }],
     keyboard: [
       { keys: 'Tab', effect: 'Moves through the steps in the reading list' },
       { keys: 'Enter or Space', effect: 'Chooses the step, or lets it go' },

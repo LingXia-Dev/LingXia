@@ -22,7 +22,7 @@ interface ListDetailState {
   hingeGapWidth: number;
   contentWidth: ListDetailContentWidth;
   /** Wide screen: whether the list can be hidden, and whether it is. */
-  isCollapsible: boolean;
+  collapsible: boolean;
   isCollapsed: boolean;
   toggleList: () => void;
   testId?: string;
@@ -67,13 +67,13 @@ export type ListDetailSelection =
 export type ListDetailProps = ListDetailSelection & {
   /** Names the list pane: what it lists, "Orders". It is also the back button's label on a phone. */
   listLabel: string;
-  /** The list's width in pt beside the detail, when no fold crosses the page; with `isResizable`, where it starts. @default 360 */
+  /** The list's width in pt beside the detail, when no fold crosses the page; with `resizable`, where it starts. @default 360 */
   paneWidth?: number;
   /**
    * The list's edge can be dragged, or stepped with the arrow keys, to widen or narrow it beside the
    * detail, which keeps at least 320 pt. Not on a phone or at a fold. @default false
    */
-  isResizable?: boolean;
+  resizable?: boolean;
   /** The narrowest the list is dragged to. @default 240 */
   minPaneWidth?: number;
   /** The widest the list is dragged to. @default 480 */
@@ -86,7 +86,7 @@ export type ListDetailProps = ListDetailSelection & {
    * On a wide screen, a sidebar button at the list's top end hides it, giving the detail the window; the
    * button then stands at the detail's top start and brings it back. A phone shows one pane at a time already. @default false
    */
-  isListCollapsible?: boolean;
+  collapsible?: boolean;
   /** `<ListDetail.List>` and `<ListDetail.Detail>`. */
   children?: Child;
   className?: string;
@@ -133,7 +133,7 @@ export function ListDetailList({ children, className }: ListDetailListProps) {
       <scroll className={r.scroll.base}>
         <view className={cx(r.listInner.base, ctx.isCompact ? r.listInner.compact : r.listInner.regular)}>{children}</view>
       </scroll>
-      {!ctx.isCompact && ctx.isCollapsible && !ctx.isCollapsed && <SidebarButton className={r.sidebar.inList} />}
+      {!ctx.isCompact && ctx.collapsible && !ctx.isCollapsed && <SidebarButton className={r.sidebar.inList} />}
       {ctx.handle}
     </view>
   );
@@ -175,13 +175,13 @@ export function ListDetailDetail({ title, placeholder, actions, children, classN
       >
         {hasSelection ? (
           <scroll key={ctx.selected ?? ''} className={r.scroll.base}>
-            <view className={cx(r.detailInner.base, r.detailInner.regular, ctx.isCollapsible && ctx.isCollapsed && r.detailInner.collapsible, r.detailInner.width[ctx.contentWidth])}>{children}</view>
+            <view className={cx(r.detailInner.base, r.detailInner.regular, ctx.collapsible && ctx.isCollapsed && r.detailInner.collapsible, r.detailInner.width[ctx.contentWidth])}>{children}</view>
           </scroll>
         ) : (
           <view className={r.placeholder.base}>{placeholder ?? null}</view>
         )}
         {actionRow}
-        {ctx.isCollapsible && ctx.isCollapsed && <SidebarButton className={r.sidebar.inDetail} />}
+        {ctx.collapsible && ctx.isCollapsed && <SidebarButton className={r.sidebar.inDetail} />}
       </view>
     </SizeClassScope>
   );
@@ -195,7 +195,7 @@ export function ListDetailDetail({ title, placeholder, actions, children, classN
  */
 export function ListDetail(props: ListDetailProps) {
   const {
-    listLabel, paneWidth = 360, contentWidth = 'wide', isListCollapsible = false, isResizable = false, minPaneWidth = 240, maxPaneWidth = 480, onPaneWidthChange,
+    listLabel, paneWidth = 360, contentWidth = 'wide', collapsible = false, resizable = false, minPaneWidth = 240, maxPaneWidth = 480, onPaneWidthChange,
     children, className, 'data-testid': testId, ...rest
   } = props;
   const { env } = useView();
@@ -212,8 +212,8 @@ export function ListDetail(props: ListDetailProps) {
     else if (isControlled) props.onChange(null);
   };
   const isCompact = env.sizeClass !== 'regular';
-  const isCollapsible = isListCollapsible && !isCompact;
-  const isCollapsed = isCollapsible && listCollapsed.value;
+  const canCollapse = collapsible && !isCompact;
+  const isCollapsed = canCollapse && listCollapsed.value;
   useBackHandler(clearSelection, { enabled: isCompact && selected !== null && canGoBack });
 
   const { hinge, width: pageWidth } = contentHinge(env);
@@ -222,7 +222,7 @@ export function ListDetail(props: ListDetailProps) {
   const root = useElement();
   const line = (state: 'rest' | 'hover' | 'held') => cx(r.handleLine.base, r.handleLine.state[state]);
   const resize = usePaneResize({
-    isEnabled: isResizable && !isCompact && !isCollapsed && !verticalHinge,
+    isEnabled: resizable && !isCompact && !isCollapsed && !verticalHinge,
     width: paneWidth,
     min: minPaneWidth,
     max: maxPaneWidth,
@@ -240,7 +240,7 @@ export function ListDetail(props: ListDetailProps) {
 
   return (
     <ListDetailContext.Provider
-      value={{ isCompact, selected, clearSelection, canGoBack, wentBack: wentBack.value, listLabel, paneWidth: resolvedListWidth, handle: resize.handle, hingeGapWidth, contentWidth, isCollapsible, isCollapsed, toggleList: () => listCollapsed.set(!listCollapsed.value), testId }}
+      value={{ isCompact, selected, clearSelection, canGoBack, wentBack: wentBack.value, listLabel, paneWidth: resolvedListWidth, handle: resize.handle, hingeGapWidth, contentWidth, collapsible: canCollapse, isCollapsed, toggleList: () => listCollapsed.set(!listCollapsed.value), testId }}
     >
       <view ref={root} data-testid={testId} {...dataOf(rest)} className={cx(r.root.base, isCompact ? r.root.compact : r.root.regular, className)}>
         {children}

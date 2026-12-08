@@ -1,7 +1,7 @@
 import { cx, useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { Chart, ChartReadout, type ChartColor, type ChartLegendPosition, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
-import { colorOf, numberIn, numberOf, roleOf, seriesFacts, textOf, type ChartNaming } from '../internal/data';
+import { colorOf, numberIn, numberOf, roleOf, seriesFacts, textOf, type ChartNaming } from '../data';
 import { summarize as summarizeFacts } from '../summary';
 import { heatmapRecipe as r } from './Heatmap.recipe';
 
@@ -51,7 +51,7 @@ export type HeatmapProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming 
   /** @default 'md' */
   size?: ChartSize;
   /** @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   error?: string;
   /** What to say when no cell has a number. Defaults to "No data" in the page's language. */
   emptyLabel?: string;
@@ -96,7 +96,7 @@ const isoOf = (at: number) => civil(at).map((part, index) => String(part).padSta
 export function Heatmap<Row extends ChartRecord<Row>>(props: HeatmapProps<Row>) {
   const {
     rows, valueField, label: ownLabel, title, description, formatValue: format, summarize, steps: stepCount = 5, color = 1, legendPosition = 'bottom',
-    value, onChange, defaultValue, bind, size = 'md', isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
+    value, onChange, defaultValue, bind, size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
   } = props;
   const label = (ownLabel ?? title) as string;
   const own = useLocal<string | null>(defaultValue ?? null);
@@ -192,14 +192,14 @@ export function Heatmap<Row extends ChartRecord<Row>>(props: HeatmapProps<Row>) 
       title={title}
       description={description}
       summary={(summarize ?? summarizeFacts)({ kind: 'heatmap', count: cells.length, series: facts ? [facts] : [] })}
-      size={isLoading || error !== undefined ? size : 'fit'}
-      isLoading={isLoading}
+      size={loading || error !== undefined ? size : 'content'}
+      loading={loading}
       plotShape="block"
       error={error}
       onRetry={onRetry}
       retryLabel={retryLabel}
       emptyHint={emptyHint}
-      isEmpty={cells.length === 0}
+      empty={cells.length === 0}
       emptyLabel={emptyLabel}
       className={className}
       data-testid={testId}
@@ -219,7 +219,7 @@ export function Heatmap<Row extends ChartRecord<Row>>(props: HeatmapProps<Row>) 
         </view>
         <view className={cx(r.body.base, r.body.size[size])}>
           <view className={r.columnNames.base}>
-            {columnNames.map((name, index) => <text key={`column-${index}`} className={cx(r.columnName.base, !isCalendar && r.columnName.centred)}>{name}</text>)}
+            {columnNames.map((name, index) => <text key={`column-${index}`} className={cx(r.columnName.base, !isCalendar && r.columnName.centered)}>{name}</text>)}
           </view>
           <view className={r.cells.base} style={{ aspectRatio: Math.max(1, columns) / Math.max(1, rowCount) }}>
             <vector {...pointer} paths={paths} viewBox={[0, 0, Math.max(1, columns) * unit, Math.max(1, rowCount) * unit]} className={r.drawing.base}

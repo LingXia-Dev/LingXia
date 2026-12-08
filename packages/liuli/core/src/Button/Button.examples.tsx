@@ -53,7 +53,7 @@ export function DisabledWithReason() {
             label="Continue"
             variant="primary"
             width="fill"
-            isDisabled={!agreed.value}
+            disabled={!agreed.value}
             disabledMessage="Accept the terms first"
             onClick={() => say('Continued')}
             data-testid="continue"
@@ -100,15 +100,15 @@ export function StateDefault() {
 }
 
 export function StateDisabled() {
-  return <Button label="Continue" variant="primary" width="content" isDisabled disabledMessage="Accept the terms first" />;
+  return <Button label="Continue" variant="primary" width="content" disabled disabledMessage="Accept the terms first" />;
 }
 
 export function StateBusy() {
-  return <Button label="Publishing" variant="primary" width="content" isLoading />;
+  return <Button label="Publishing" variant="primary" width="content" loading />;
 }
 
 export function StateSecondaryDisabled() {
-  return <Button label="Preview" width="content" isDisabled />;
+  return <Button label="Preview" width="content" disabled />;
 }
 
 export function VariantsEveryday() {
@@ -190,7 +190,7 @@ export function VariantTonal() {
               <text className="text-body">Your photos are syncing.</text>
               <view className="flex-row flex-wrap gap-2">
                 <Button label="Pause sync" variant="tonal" startIcon="pause" onClick={() => say('Paused sync')} />
-                <Button label="Sync now" variant="tonal" isDisabled disabledMessage="Already syncing" />
+                <Button label="Sync now" variant="tonal" disabled disabledMessage="Already syncing" />
               </view>
             </view>
           </Card>

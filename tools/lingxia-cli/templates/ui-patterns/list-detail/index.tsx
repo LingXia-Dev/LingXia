@@ -35,23 +35,23 @@ export function render({ data, actions }: View) {
           <view className="gap-3">
             <SearchField
               label={t('__KEY__.search')}
-              isLabelHidden
+              labelHidden
               bind={query}
               placeholder={t('__KEY__.search')}
               resultsLabel={t('__KEY__.results', { shown: shown.length, total: data.requests.length })}
-              isResultsLabelHidden
+              resultsLabelHidden
               data-testid="__PAGE__-search"
             />
             {shown.length > 0 ? (
-              <ItemList label={t('__KEY__.title')} isFlush={isWide}>
+              <ItemList label={t('__KEY__.title')} flush={isWide}>
                 {shown.map(request => (
                   <Item
                     key={request.id}
                     label={request.subject}
                     description={request.from}
-                    startContent={<Avatar name={request.from} size="sm" isDecorative />}
+                    startContent={<Avatar name={request.from} size="sm" decorative />}
                     endContent={<Badge label={statusLabel(request)} tone={tones[request.status]} size="sm" />}
-                    isSelected={isWide ? request.id === current?.id : undefined}
+                    selected={isWide ? request.id === current?.id : undefined}
                     onClick={() => open.set(request.id)}
                     data-testid={`__PAGE__-row-${request.id}`}
                   />
@@ -67,8 +67,8 @@ export function render({ data, actions }: View) {
           placeholder={<EmptyState title={t('__KEY__.noneOpen')} description={t('__KEY__.noneOpenHelp')} />}
           actions={current ? (
             <>
-              <Button label={t('__KEY__.approve')} variant="primary" isDisabled={current.status === 'approved'} clickAction={() => actions.decide({ id: current.id, status: 'approved' })} data-testid="__PAGE__-approve" />
-              <Button label={t('__KEY__.askQuestion')} isDisabled={current.status !== 'submitted'} clickAction={() => actions.decide({ id: current.id, status: 'review' })} data-testid="__PAGE__-ask" />
+              <Button label={t('__KEY__.approve')} variant="primary" disabled={current.status === 'approved'} clickAction={() => actions.decide({ id: current.id, status: 'approved' })} data-testid="__PAGE__-approve" />
+              <Button label={t('__KEY__.askQuestion')} disabled={current.status !== 'submitted'} clickAction={() => actions.decide({ id: current.id, status: 'review' })} data-testid="__PAGE__-ask" />
             </>
           ) : undefined}
         >
@@ -78,7 +78,7 @@ export function render({ data, actions }: View) {
                 <Badge label={statusLabel(current)} tone={tones[current.status]} data-testid="__PAGE__-status" />
                 <text role="heading" aria-level={2} className="text-title font-semibold tracking-tight text-text">{current.subject}</text>
                 <view className="flex-row items-center gap-3">
-                  <Avatar name={current.from} isDecorative />
+                  <Avatar name={current.from} decorative />
                   <text className="text-body font-medium text-text">{current.from}</text>
                 </view>
               </view>

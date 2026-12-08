@@ -10,6 +10,8 @@ export type BadgeStatusTone = 'accent' | 'info' | 'success' | 'warning' | 'dange
 export type BadgeTone = 'neutral' | BadgeStatusTone;
 export type BadgeSize = 'sm' | 'md';
 
+export type BadgeEmphasis = 'soft' | 'solid';
+
 /** Neutral is soft only; the other tones also come solid. A hue is a category, not a status, and takes no tone. */
 export type BadgeLook =
   | {
@@ -21,7 +23,7 @@ export type BadgeLook =
   | {
       tone: BadgeStatusTone;
       /** `solid` for a badge that must stand out; at most one per view. @default 'soft' */
-      emphasis?: 'soft' | 'solid';
+      emphasis?: BadgeEmphasis;
       hue?: never;
     }
   | {

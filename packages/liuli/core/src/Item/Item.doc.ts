@@ -38,7 +38,7 @@ export const doc: ComponentDoc = {
     pattern: 'button',
     name: 'label',
     description: ['description, or disabledMessage while disabled', 'then the text of endContent, on a pressable row'],
-    states: [{ state: 'disabled', from: 'isDisabled' }, { state: 'selected', from: 'isSelected' }],
+    states: [{ state: 'disabled', from: 'disabled' }, { state: 'selected', from: 'selected' }],
     keyboard: [
       { keys: 'Left and Right', effect: 'On a row with `swipeActions`: opens and closes the row; Tab then reaches the actions' },
       { keys: 'Arrow Up or Down, Home, End', effect: 'On a row\'s grip in an ItemList with `onReorder`: moves the row a place, or to the first or last' },
@@ -65,7 +65,7 @@ export const doc: ComponentDoc = {
       'A row with `swipeActions` is read as an adjustable named by its label that offers each action by its label; while it is closed the action buttons are out of the reading order. The actions never depend on the drag: a screen reader runs them from the row, and a keyboard opens the row with the arrow keys.',
       'An ItemList\'s `title` names the list and is not read a second time; pass `label` as well to name the list differently.',
       'In an ItemList with `onReorder` each row ends in a grip read as a button named by `reorderLabel`; a reader moves the row with its move earlier and move later actions, a keyboard with the arrows, Home and End on the grip, and each move is announced with the row\'s new place.',
-      'A row with `isSelected` is read as selected, and one with `isSelected={false}` as not selected; a row without the prop has no selected state.',
+      'A row with `selected` is read as selected, and one with `selected={false}` as not selected; a row without the prop has no selected state.',
     ],
   },
   guidance: {
@@ -80,7 +80,7 @@ export const doc: ComponentDoc = {
       'Keep swipe actions to the two or three a person repeats down a list, the destructive one last; offer the same actions on the page the row opens.',
       'Use `compact` where the list is long and read with a mouse; keep `comfortable` on a phone.',
       'With `onReorder`, apply the move to your data and pass `rowKeys` in the new order; the list does not reorder its rows itself.',
-      'Mark the current choice with `isSelected` and pass `isSelected={false}` on the other rows of the same list.',
+      'Mark the current choice with `selected` and pass `selected={false}` on the other rows of the same list.',
     ],
     dont: [
       'Put a button or other control in `endContent` of a row with `onClick`; the View refuses a button inside a button.',

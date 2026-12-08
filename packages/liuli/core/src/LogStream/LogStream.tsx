@@ -140,10 +140,10 @@ export function LogStream({ items, label, hasTimestamps = true, hasToolbar = tru
               />
             ))}
           </ButtonGroup>
-          <SearchField label={liuliText('@liuli.log.search')} isLabelHidden bind={query} size="sm" className={r.search.base} data-testid={sub('search')} />
+          <SearchField label={liuliText('@liuli.log.search')} labelHidden bind={query} size="sm" className={r.search.base} data-testid={sub('search')} />
           <ToggleButton
             label={pausedAt.value === null ? liuliText('@liuli.log.pause') : liuliText('@liuli.log.resume', { count: waiting })}
-            isLabelHidden
+            labelHidden
             icon="pause"
             pressedIcon="play"
             size="sm"

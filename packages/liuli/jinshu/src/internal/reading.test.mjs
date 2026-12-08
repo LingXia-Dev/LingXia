@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { newReadingState, readVisibility } from './reading.ts';
-import { revealTargetId } from './nav.ts';
+import { revealTargetId } from '../nav.ts';
 import { createDocument, heading, inlineAtom, list, listItem, paragraph, run, table } from '../schema/index.ts';
 
 const doc = createDocument({ blocks: [heading(2, 'A', 'h1'), paragraph('One.', 'p1'), heading(2, 'B', 'h2'), paragraph('Two.', 'p2')] });

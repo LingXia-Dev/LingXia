@@ -66,7 +66,7 @@ export interface TableColumn<Row = TableRow> {
   /** Draws the cell in place of its text: a Badge, an Avatar. The text is still what is read. */
   renderCell?: (row: Row) => Child;
   /** Its heading orders the rows by it, ascending, then descending on a second press. @default false */
-  isSortable?: boolean;
+  sortable?: boolean;
   /**
    * Orders two rows for this column, ascending; by default numbers by value and text as the reader's
    * language sorts it, numbers inside text by value, with empty values last either way.
@@ -75,10 +75,12 @@ export interface TableColumn<Row = TableRow> {
   /** A line for the whole column under its heading, staying with it: a total, an average. Runs with every row. */
   summary?: (rows: readonly Row[]) => string;
   /** Listed in the Columns menu over the headings, which shows or hides it. @default false */
-  isHideable?: boolean;
+  hideable?: boolean;
   /** Its heading's end edge is dragged, or stepped with the arrow keys, to widen or narrow it; a share becomes points. Not stacked. @default false */
-  isResizable?: boolean;
+  resizable?: boolean;
 }
+
+export type TableBulkActionVariant = 'default' | 'destructive';
 
 /** An action on the checked rows, in the bar that shows while any are checked. */
 export interface TableBulkAction {
@@ -86,11 +88,11 @@ export interface TableBulkAction {
   label: string;
   icon?: IconRef;
   /** `destructive` for an action that loses data. @default 'default' */
-  variant?: 'default' | 'destructive';
+  variant?: TableBulkActionVariant;
   /** Runs with the keys checked, in the rows' order. */
   onClick: (keys: readonly string[]) => void;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
 }
 
 export type TableBinding =
@@ -139,7 +141,7 @@ export type TableExpansion<Row> =
        */
       renderRowDetail?: (row: Row) => Child | null;
       rowChildren?: never;
-      onRowChildrenNeeded?: never;
+      onLoadRowChildren?: never;
     }
   | {
       renderRowDetail?: never;
@@ -151,7 +153,7 @@ export type TableExpansion<Row> =
        */
       rowChildren: (row: Row) => TableRowChildren<Row>;
       /** Runs once each time an open row's loading line appears, to fetch its rows. */
-      onRowChildrenNeeded?: (row: Row) => void;
+      onLoadRowChildren?: (row: Row) => void;
     };
 
 export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & TableExpansion<Row> & {
@@ -176,9 +178,9 @@ export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & TableExp
   /** The words on the retry button. Defaults to "Try again" in the page's language. */
   retryLabel?: string;
   /** Draws placeholder rows under the headings, in place of `rows`, while they load. @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   /**
-   * The order the rows are shown in, `null` for `rows` as given; the table sorts `rows` by it unless `isPresorted`.
+   * The order the rows are shown in, `null` for `rows` as given; the table sorts `rows` by it unless `presorted`.
    * Leave it out to let the headings own it, starting from `defaultSort`.
    */
   sort?: NoInfer<TableSort<Row>> | null;
@@ -187,7 +189,7 @@ export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & TableExp
   /** Runs when a heading asks for another order: ascending, descending, then `null`, as given. */
   onSortChange?: (sort: NoInfer<TableSort<Row>> | null) => void;
   /** `rows` arrive already in `sort`'s order (a server sorted them): the headings show the order and the table keeps the rows as given. @default false */
-  isPresorted?: boolean;
+  presorted?: boolean;
   /** The rows checked, by key. @default [] */
   checkedRows?: readonly string[];
   /**
@@ -270,7 +272,7 @@ function isCramped(columns: readonly TableColumn[], width: number, char: number,
   });
 }
 
-const isEmpty = (value: TableValue) => value === null || value === undefined || value === '';
+const empty = (value: TableValue) => value === null || value === undefined || value === '';
 // `useAction`'s `run` resolves its failure rather than rejecting.
 const isFailedOutcome = (value: unknown): value is { ok: false; error: unknown } =>
   typeof value === 'object' && value !== null && (value as { ok?: unknown }).ok === false && 'error' in value;
@@ -287,13 +289,13 @@ const compareValues = (a: TableValue, b: TableValue, language: string) => (typeo
 
 /** `rows` in `sort`'s order, stable, with empty values last both ways; as given while nothing sorts them. */
 function sorted(rows: readonly TableRow[], columns: readonly TableColumn[], sort: TableSort | null | undefined, language: string): readonly TableRow[] {
-  const column = sort ? columns.find(each => each.field === sort.field && each.isSortable) : undefined;
+  const column = sort ? columns.find(each => each.field === sort.field && each.sortable) : undefined;
   if (!sort || !column) return rows;
   const way = sort.direction === 'ascending' ? 1 : -1;
   const order = (a: TableRow, b: TableRow) => {
     if (column.compare) return way * column.compare(a, b);
     const [x, y] = [a[column.field], b[column.field]];
-    if (isEmpty(x) || isEmpty(y)) return Number(isEmpty(x)) - Number(isEmpty(y));
+    if (empty(x) || empty(y)) return Number(empty(x)) - Number(empty(y));
     return way * compareValues(x, y, language);
   };
   return rows.map((row, at) => ({ row, at })).sort((a, b) => order(a.row, b.row) || a.at - b.at).map(each => each.row);
@@ -310,15 +312,15 @@ const track = (column: TableColumn) => (typeof column.width === 'number' ? `${co
 
 /** One line of the body: a record at its level, a group's heading, or what stands for an open row's rows not here. */
 type Line =
-  | { kind: 'row'; row: TableRow; key: string; depth: number; isBranch: boolean; isBusy: boolean }
+  | { kind: 'row'; row: TableRow; key: string; depth: number; isBranch: boolean; loading: boolean }
   | { kind: 'pending'; key: string; row: TableRow; rowKey: string; depth: number; failure: TableRowsFailure | undefined }
   | { kind: 'group'; key: string; name: string; count: number };
 
 /** Records in rows and fields in columns, under headings that stay in view. Typed by the rows: a column names a field the rows have. */
 export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps<Row>) {
   const {
-  label, columns: allColumns, rows, keyField, layout = 'auto', density: ownDensity, maxHeight, bind, onChange: ownChange, value: own, emptyLabel, emptyHint, error, onRetry, retryLabel = liuliText('@liuli.tryAgain'), isLoading = false, sort: ownSort, defaultSort = null, onSortChange, isPresorted = false, checkedRows = [], onCheckedRowsChange, rowMenu, onReorder: ownReorder, reorderLabel = (index: number) => liuliText('@liuli.reorderItem', { number: index + 1 }), loadMoreAction, hasMore = false,
-  renderRowDetail, rowChildren, onRowChildrenNeeded, openRows, defaultOpenRows = [], onOpenRowsChange, groupBy, hiddenColumns, onHiddenColumnsChange, bulkActions, onColumnWidthChange, className, 'data-testid': testId, ...attributes
+  label, columns: allColumns, rows, keyField, layout = 'auto', density: ownDensity, maxHeight, bind, onChange: ownChange, value: own, emptyLabel, emptyHint, error, onRetry, retryLabel = liuliText('@liuli.tryAgain'), loading = false, sort: ownSort, defaultSort = null, onSortChange, presorted = false, checkedRows = [], onCheckedRowsChange, rowMenu, onReorder: ownReorder, reorderLabel = (index: number) => liuliText('@liuli.reorderItem', { number: index + 1 }), loadMoreAction, hasMore = false,
+  renderRowDetail, rowChildren, onLoadRowChildren, openRows, defaultOpenRows = [], onOpenRowsChange, groupBy, hiddenColumns, onHiddenColumnsChange, bulkActions, onColumnWidthChange, className, 'data-testid': testId, ...attributes
 } = props as unknown as TableProps;
   // The types refuse both; an untyped caller is told once, and the table carries on.
   if (loadMoreAction && maxHeight === undefined) warnOnce(`Table "${label}": loadMoreAction needs maxHeight; without it the end is never reached, so page with Pagination`);
@@ -353,7 +355,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
     if (more.value !== 'idle') { more.set('idle'); failure.set(null); }
     onSortChange?.(next);
   };
-  const isSortable = columns.some(column => column.isSortable);
+  const sortable = columns.some(column => column.sortable);
   const isMulti = onCheckedRowsChange !== undefined;
   const isTree = rowChildren !== undefined;
   const hasDisclosure = renderRowDetail !== undefined || isTree;
@@ -366,7 +368,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const moreSlot = cx(r.more.base, r.more.pointer[pointer]);
   // A sorted order is not the rows' own, and a group or a level is not a place in `rows`: none reorders.
   const isReorderable = ownReorder !== undefined && !isTree && groupBy === undefined
-    && !allColumns.some(column => column.isSortable && column.field === sort?.field);
+    && !allColumns.some(column => column.sortable && column.field === sort?.field);
   if (ownReorder && (isTree || groupBy !== undefined)) {
     warnOnce(`Table "${label}": onReorder draws no grips with rowChildren or groupBy`);
   }
@@ -431,8 +433,8 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const keyOf = (row: TableRow, index: number) => String(row[keyField] ?? index);
   const sides = hasLead ? r.inset.afterSelect : r.inset.full;
   const line = cx(r.row.base, sides, r.row.density[density]);
-  if (isPresorted && allColumns.some(column => column.compare)) warnOnce(`Table "${label}": isPresorted keeps the rows as given, so column.compare is not used`);
-  const order = (list: readonly TableRow[]) => (isPresorted ? list : sorted(list, allColumns, sort, env.language));
+  if (presorted && allColumns.some(column => column.compare)) warnOnce(`Table "${label}": presorted keeps the rows as given, so column.compare is not used`);
+  const order = (list: readonly TableRow[]) => (presorted ? list : sorted(list, allColumns, sort, env.language));
   const ordered = order(rows);
   // Groups keep the order of their first row as given, whatever the sort; the sort orders the rows inside each.
   const groups = groupBy === undefined ? undefined : (() => {
@@ -452,15 +454,15 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
       allKeys.push(key);
       const given = rowChildren?.(row);
       const children = Array.isArray(given) ? (given as readonly TableRow[]) : [];
-      const isOpen = isShown && expanded.has(key);
+      const open = isShown && expanded.has(key);
       const isWaiting = given !== undefined && !Array.isArray(given);
-      if (isShown) lines.push({ kind: 'row', row, key, depth, isBranch: given !== undefined, isBusy: isOpen && given === 'loading' });
-      if (isOpen && isWaiting) {
+      if (isShown) lines.push({ kind: 'row', row, key, depth, isBranch: given !== undefined, loading: open && given === 'loading' });
+      if (open && isWaiting) {
         const failure = given === 'loading' ? undefined : (given as TableRowsFailure);
         lines.push({ kind: 'pending', key: `lx-${failure ? 'failed' : 'loading'}-${key}`, row, rowKey: key, depth: depth + 1, failure });
       }
       // Levels deeper than a row reads are not walked.
-      if (children.length > 0 && depth < 32) walk(order(children), depth + 1, isOpen);
+      if (children.length > 0 && depth < 32) walk(order(children), depth + 1, open);
     }
   };
   if (groups) {
@@ -493,13 +495,13 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const selectAll = hasLead && (
     <view ref={selectCell} className={cx(r.select.base, selectHeld)}>
       {leadSpacer}
-      {isMulti && <Checkbox label={liuliText('@liuli.table.selectAll')} isLabelHidden size="sm" value={allKeys.length > 0 && shownChecked === allKeys.length}
-        isIndeterminate={shownChecked > 0} isDisabled={isLoading || allKeys.length === 0} onChange={isOn => onCheckedRowsChange?.(isOn ? [...checkedElsewhere, ...allKeys] : checkedElsewhere)} data-testid={testId && `${testId}-select-all`} />}
+      {isMulti && <Checkbox label={liuliText('@liuli.table.selectAll')} labelHidden size="sm" value={allKeys.length > 0 && shownChecked === allKeys.length}
+        indeterminate={shownChecked > 0} disabled={loading || allKeys.length === 0} onChange={isOn => onCheckedRowsChange?.(isOn ? [...checkedElsewhere, ...allKeys] : checkedElsewhere)} data-testid={testId && `${testId}-select-all`} />}
     </view>
   );
 
   // Dragging a column's edge: a share becomes points, keeping the other columns readable beside it.
-  const resizing = columns.some(column => column.isResizable) && !isStacked;
+  const resizing = columns.some(column => column.resizable) && !isStacked;
   const fixedOthers = (field: string) => columns.reduce((sum, column) => sum + (column.field !== field && typeof column.width === 'number' ? column.width : 0), 0);
   const sharesOthers = (field: string) => columns.filter(column => column.field !== field && typeof column.width !== 'number').length;
   const boundsOf = (column: TableColumn) => {
@@ -518,7 +520,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
     const align = column.align ?? 'start';
     // Each cell is read with its heading, so a heading that only names its column is not read on its own.
     const direction = directionOf(column);
-    let own = !column.isSortable
+    let own = !column.sortable
       ? <text key={column.field} aria-hidden className={cx(r.heading.base, r.heading.align[align])}>{column.header}</text>
       : (
         <button key={column.field} role="columnheader" aria-label={column.header} aria-sort={direction} onClick={() => setSort(nextSort(column.field, sort))} data-testid={testId && `${testId}-sort-${column.field}`} className={cx(r.sortHeading.base, r.sortHeading.align[align])}>
@@ -526,7 +528,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
           <Glyph name={direction === 'descending' ? 'arrow-down' : direction === 'ascending' ? 'arrow-up' : 'sort'} className={cx(r.sortMark.base, direction ? r.sortMark.on : r.sortMark.off)} />
         </button>
       );
-    if (column.isResizable && resizing) {
+    if (column.resizable && resizing) {
       const { min, max } = boundsOf(column);
       const width = typeof column.width === 'number' ? column.width : Math.round(headingBoxes.of(column.field).value?.width ?? min);
       own = (
@@ -545,7 +547,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const edge = cx(r.header.line, r.header.layer[layer], isSticky && r.header.sticky);
 
   // Over the headings: the checked rows' count and actions while any are checked, and the Columns menu.
-  const hideable = allColumns.filter(column => column.isHideable);
+  const hideable = allColumns.filter(column => column.hideable);
   const setHidden = (field: string, isShown: boolean) => {
     const next = allColumns.filter(column => (column.field === field ? !isShown : hidden.has(column.field))).map(column => column.field);
     if (hiddenColumns === undefined) localHidden.set(next);
@@ -558,21 +560,21 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
       label: column.header,
       value: !hidden.has(column.field),
       // The last column shown cannot go.
-      isDisabled: !hidden.has(column.field) && visible.length === 1,
+      disabled: !hidden.has(column.field) && visible.length === 1,
       onChange: (isShown: boolean) => setHidden(column.field, isShown),
       'data-testid': testId && `${testId}-column-${column.field}`,
     }))}>
       <Button variant="ghost" size="sm" startIcon="sliders" label={liuliText('@liuli.table.columns')} data-testid={testId && `${testId}-columns`} />
     </Menu>
   );
-  const isBulk = isMulti && bulkActions !== undefined && bulkActions.length > 0 && checkedRows.length > 0 && !isLoading;
+  const isBulk = isMulti && bulkActions !== undefined && bulkActions.length > 0 && checkedRows.length > 0 && !loading;
   const toolbar = (isBulk || columnMenu) && (
     <view className={cx(r.toolbar.base, r.inset.full)}>
       {isBulk && (
         <view role="toolbar" aria-label={liuliText('@liuli.table.bulkActions')} data-testid={testId && `${testId}-bulk`} className={r.toolbar.bulk}>
           <text role="status" className={r.toolbar.count}>{liuliText('@liuli.table.checkedCount', { count: checkedRows.length })}</text>
           {bulkActions.map(action => (
-            <Button key={action.label} size="sm" variant={action.variant === 'destructive' ? 'destructive' : 'tonal'} startIcon={action.icon} label={action.label} isDisabled={action.isDisabled}
+            <Button key={action.label} size="sm" variant={action.variant === 'destructive' ? 'destructive' : 'tonal'} startIcon={action.icon} label={action.label} disabled={action.disabled}
               onClick={() => action.onClick([...checkedRows])} data-testid={testId && `${testId}-bulk-${action.label}`} />
           ))}
           <IconButton size="sm" icon="close" label={liuliText('@liuli.table.clearChecked')} onClick={() => onCheckedRowsChange?.([])} data-testid={testId && `${testId}-bulk-clear`} />
@@ -583,7 +585,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   );
   const hasTop = hasSummary || Boolean(toolbar);
   const headings = (
-    <view aria-hidden={(!isSortable && !resizing) || undefined} style={tracks} className={cx(r.header.base, isSplit ? r.header.grow : !hasTop && edge, r.header.density[density], sides)}>
+    <view aria-hidden={(!sortable && !resizing) || undefined} style={tracks} className={cx(r.header.base, isSplit ? r.header.grow : !hasTop && edge, r.header.density[density], sides)}>
       {columns.map(heading)}
     </view>
   );
@@ -617,17 +619,17 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
       )
   );
   // Stacked there are no headings to press: a menu picks the column, a button beside it turns the order round.
-  const sortable = columns.filter(column => column.isSortable);
-  const active = sortable.find(column => column.field === sort?.field);
-  const sortBar = (isSortable || isMulti) && (
+  const sortableColumns = columns.filter(column => column.sortable);
+  const active = sortableColumns.find(column => column.field === sort?.field);
+  const sortBar = (sortable || isMulti) && (
     <view className={cx(r.sortBar.base, isMulti ? r.inset.select : r.inset.full)}>
       {isMulti && selectAll}
-      {isSortable && <view role="group" aria-label={liuliText('@liuli.sort')} className={r.sortGroup.base}>
+      {sortable && <view role="group" aria-label={liuliText('@liuli.sort')} className={r.sortGroup.base}>
       <Menu label={liuliText('@liuli.sort')} items={[{
         type: 'radio',
         value: active?.field ?? '',
         onChange: field => setSort(field ? { field, direction: sort?.direction ?? 'ascending' } : null),
-        options: [{ value: '', label: liuliText('@liuli.sortNone') }, ...sortable.map(column => ({ value: column.field, label: column.header }))],
+        options: [{ value: '', label: liuliText('@liuli.sortNone') }, ...sortableColumns.map(column => ({ value: column.field, label: column.header }))],
       }]}>
         <Button variant="ghost" size="sm" edge="start" startIcon="sort" endIcon="chevron-down" label={active?.header ?? liuliText('@liuli.sort')} data-testid={testId && `${testId}-sort`} />
       </Menu>
@@ -642,8 +644,8 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   );
 
   // The rows' handlers as stand-ins for the newest: an inline handler leaves the rows reusable.
-  const newest = useRef({ onRowClick, toggle, expand, onRowChildrenNeeded });
-  newest.current = { onRowClick, toggle, expand, onRowChildrenNeeded };
+  const newest = useRef({ onRowClick, toggle, expand, onLoadRowChildren });
+  newest.current = { onRowClick, toggle, expand, onLoadRowChildren };
   const rowHandlers = useRef({
     click: (key: string) => newest.current.onRowClick?.(key),
     check: (key: string, isOn: boolean) => newest.current.toggle(key, isOn),
@@ -670,7 +672,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
       const ask = () => {
         if (asked.has(each.key)) return;
         asked.add(each.key);
-        newest.current.onRowChildrenNeeded?.(parent);
+        newest.current.onLoadRowChildren?.(parent);
       };
       const id = testId && `${testId}-${rowKey}-${failure ? 'failed' : 'loading'}`;
       return (
@@ -690,13 +692,13 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
         </view>
       );
     }
-    const { row, key, depth, isBranch, isBusy } = each;
+    const { row, key, depth, isBranch, loading } = each;
     const isExpanded = expanded.has(key);
     const detail = isTree ? null : renderRowDetail?.(row) ?? null;
     return (
-      <TableRowView key={key} row={row} rowKey={key} columns={columns} look={look} isSelected={selectedKey === key} isChecked={isMulti && checked.has(key)}
+      <TableRowView key={key} row={row} rowKey={key} columns={columns} look={look} selected={selectedKey === key} isChecked={isMulti && checked.has(key)}
         items={rowMenu ? steadyEntries(key, rowMenu(row)) : []} hasMoreButton={hasMoreButton} gripLabel={onReorder && reorderLabel(index)} handlers={rowHandlers}
-        depth={depth} disclosure={isTree ? (isBranch ? 'children' : 'none') : detail !== null ? 'detail' : 'none'} isExpanded={isExpanded} isBusy={isBusy} detail={isExpanded ? detail : null} />
+        depth={depth} disclosure={isTree ? (isBranch ? 'children' : 'none') : detail !== null ? 'detail' : 'none'} isExpanded={isExpanded} loading={loading} detail={isExpanded ? detail : null} />
     );
   };
 
@@ -770,8 +772,8 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
 
   const content = (
     <>
-      {isLoading && <SkeletonGroup label={liuliText('@liuli.loadingNamed', { name: label })} className={cx(r.body.base, r.loading.group)}>{placeholders}</SkeletonGroup>}
-      {!isLoading && error === undefined && rows.length > 0 && (maxHeight === undefined
+      {loading && <SkeletonGroup label={liuliText('@liuli.loadingNamed', { name: label })} className={cx(r.body.base, r.loading.group)}>{placeholders}</SkeletonGroup>}
+      {!loading && error === undefined && rows.length > 0 && (maxHeight === undefined
         ? <view onReorder={onReorder} className={r.body.base}>{lines.map(lineAt)}</view>
         // Capped, only the rows near the screen are built, so a long table scrolls as lightly as a short one.
         : <List
@@ -792,13 +794,13 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   );
 
   return (
-    <view ref={box} role="grid" aria-label={label} aria-busy={isLoading || more.value === 'loading' || undefined} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.layer[layer], className)}>
+    <view ref={box} role="grid" aria-label={label} aria-busy={loading || more.value === 'loading' || undefined} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.layer[layer], className)}>
       {/* Stacked, every field is beside its own heading or needs none. */}
       {isScroll
         ? <>{toolbar}<scroll className={r.scroll.base}><view style={{ width: scrollWidth }} className={r.scroll.content}>{hasSummary ? <view className={edge}>{header}{summaries}</view> : header}{content}</view></scroll></>
         : <>{isStacked ? <>{toolbar}{sortBar}{summaries}</> : hasTop ? <view className={edge}>{toolbar}{header}{summaries}</view> : header}{content}</>}
       {reorderStatus}
-      {!isLoading && error !== undefined && (
+      {!loading && error !== undefined && (
         // A mark and a way on, so a failure reads as a state the table is in, not as no rows.
         <view className={r.failed.base}>
           <Glyph name="error" side={20} className={r.failed.icon} />
@@ -810,7 +812,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
           )}
         </view>
       )}
-      {!isLoading && error === undefined && rows.length === 0 && emptyLabel !== undefined && (
+      {!loading && error === undefined && rows.length === 0 && emptyLabel !== undefined && (
         <view className={r.empty.base}>
           <text className={r.empty.label}>{emptyLabel}</text>
           {emptyHint !== undefined && <text className={r.empty.hint}>{emptyHint}</text>}
@@ -882,12 +884,12 @@ interface RowLook {
 }
 
 /** One row: a component of its own, so a table that renders again reuses the rows whose data and state stand. */
-function TableRowView({ row, rowKey: key, columns, look, isSelected, isChecked, items, hasMoreButton, gripLabel, handlers, depth, disclosure, isExpanded, isBusy, detail }: {
+function TableRowView({ row, rowKey: key, columns, look, selected, isChecked, items, hasMoreButton, gripLabel, handlers, depth, disclosure, isExpanded, loading, detail }: {
   row: TableRow;
   rowKey: string;
   columns: readonly TableColumn[];
   look: RowLook;
-  isSelected: boolean;
+  selected: boolean;
   isChecked: boolean;
   items: readonly MenuEntry[];
   hasMoreButton: boolean;
@@ -900,13 +902,13 @@ function TableRowView({ row, rowKey: key, columns, look, isSelected, isChecked, 
   disclosure: 'detail' | 'children' | 'none';
   isExpanded: boolean;
   /** Open while its rows load. */
-  isBusy: boolean;
+  loading: boolean;
   /** Drawn under the row while it is expanded. */
   detail: Child | null;
 }) {
   const { isStacked, tracks, pin, density, isSplit, isMulti, hasLead, hasDisclosure, isTree, isPressable, pointer, testId, detailWidth } = look;
   // Held cells are opaque, so the columns scrolling under them do not show through.
-  const heldTint = isSelected || isChecked ? r.pin.selected : pin?.layer;
+  const heldTint = selected || isChecked ? r.pin.selected : pin?.layer;
   const firstHeld = pin && cx(pin.first, heldTint);
   const lead = columns[0];
   const figure = [...columns].reverse().find(column => column !== lead && column.align === 'end');
@@ -955,8 +957,8 @@ function TableRowView({ row, rowKey: key, columns, look, isSelected, isChecked, 
   const body = isPressable
     ? (
       // One cell spanning the row, read as its fields in order: a grid's row holds cells, not a bare button.
-      <button role="gridcell" aria-label={columns.map(column => `${column.header}: ${textOf(row, column)}`).join(', ')} aria-selected={isSelected} onClick={() => handlers.click(key)} data-testid={rowId}
-        {...shape} className={cx(shape.className, grows, r.row.pressable, isSelected ? r.row.selected : r.row.idle)}>
+      <button role="gridcell" aria-label={columns.map(column => `${column.header}: ${textOf(row, column)}`).join(', ')} aria-selected={selected} onClick={() => handlers.click(key)} data-testid={rowId}
+        {...shape} className={cx(shape.className, grows, r.row.pressable, selected ? r.row.selected : r.row.idle)}>
         {cells(false)}
       </button>
     )
@@ -971,12 +973,12 @@ function TableRowView({ row, rowKey: key, columns, look, isSelected, isChecked, 
       </button>
     );
   const own = (
-    <view key={key} role="row" aria-level={isTree ? depth : undefined} aria-busy={isBusy || undefined} className={cx(isSplit ? r.selectable.base : r.rowgroup.base, isChecked && r.selectable.checked)}>
+    <view key={key} role="row" aria-level={isTree ? depth : undefined} aria-busy={loading || undefined} className={cx(isSplit ? r.selectable.base : r.rowgroup.base, isChecked && r.selectable.checked)}>
       {hasLead && (
         <view className={cx(r.select.base, pin && cx(pin.select, heldTint))}>
           {hasDisclosure && toggle}
           {isMulti && (
-            <Checkbox label={liuliText('@liuli.selectRow', { row: name })} isLabelHidden size="sm" value={isChecked}
+            <Checkbox label={liuliText('@liuli.selectRow', { row: name })} labelHidden size="sm" value={isChecked}
               onChange={isOn => handlers.check(key, isOn)} data-testid={rowId && `${rowId}-select`} />
           )}
         </view>

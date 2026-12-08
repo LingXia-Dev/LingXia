@@ -21,13 +21,13 @@ export function render({ data, actions }: View) {
           <view className="gap-3">
             <Button label={t('__KEY__.new')} startIcon="add" width="fill" clickAction={create} data-testid="__PAGE__-new" />
             {data.docs.length > 0 ? (
-              <ItemList label={t('__KEY__.title')} isFlush={isWide}>
+              <ItemList label={t('__KEY__.title')} flush={isWide}>
                 {data.docs.map(doc => (
                   <Item
                     key={doc.id}
                     label={doc.title}
                     description={t('__KEY__.edited', { when: format.date(doc.updated, 'monthDayTime') })}
-                    isSelected={isWide ? doc.id === current?.id : undefined}
+                    selected={isWide ? doc.id === current?.id : undefined}
                     onClick={() => open.set(doc.id)}
                     data-testid={`__PAGE__-row-${doc.id}`}
                   />

@@ -131,7 +131,7 @@ function Scan({ actions }: { actions: Actions }) {
         <Button
           variant="primary"
           data-testid="media-startScan"
-          isDisabled={scan.pending}
+          disabled={scan.pending}
           onClick={() => scan.run({ onlyFromCamera: cameraOnly.value, format: codeFormat.value === 'all' ? undefined : codeFormat.value })}
           label={scan.pending ? t('media.scanning') : t('media.startScan')}
         />
@@ -147,8 +147,8 @@ function SaveToAlbum({ actions }: { actions: Actions }) {
     <Shell intro={t('media.captureIntro')}>
       <Section title={t('media.capture')} description={t('media.capturePhotoOrVideo')}>
         <view className="grid gap-3 grid-cols-2">
-          <Button variant="primary" data-testid="media-captureImageForAlbum" isDisabled={save.pending} onClick={() => save.run('image')} label={save.pending ? t('media.saving') : t('media.captureImage')} />
-          <Button variant="secondary" data-testid="media-captureVideoForAlbum" isDisabled={save.pending} onClick={() => save.run('video')} label={save.pending ? t('media.saving') : t('media.captureVideo')} />
+          <Button variant="primary" data-testid="media-captureImageForAlbum" disabled={save.pending} onClick={() => save.run('image')} label={save.pending ? t('media.saving') : t('media.captureImage')} />
+          <Button variant="secondary" data-testid="media-captureVideoForAlbum" disabled={save.pending} onClick={() => save.run('video')} label={save.pending ? t('media.saving') : t('media.captureVideo')} />
         </view>
         <Banner error={save.error} fallback={t('media.saveImageFailed')} />
       </Section>
@@ -167,7 +167,7 @@ function ImageTools({ actions }: { actions: Actions }) {
   const result = compress.value;
   return (
     <Shell intro={t('media.lxMediaImageinfoAnd')}>
-      <Button variant="primary" data-testid="media-pickImageForInfo" isDisabled={info.pending} onClick={info.run} label={info.pending ? t('media.gettingInfo') : t('media.pickImage')} />
+      <Button variant="primary" data-testid="media-pickImageForInfo" disabled={info.pending} onClick={info.run} label={info.pending ? t('media.gettingInfo') : t('media.pickImage')} />
       <Banner error={info.error} fallback={t('media.imageInfoFailed')} data-testid="media-imageInfoError" />
       {source && (
         <view className="gap-4">
@@ -192,7 +192,7 @@ function ImageTools({ actions }: { actions: Actions }) {
             <Button
               variant="primary"
               data-testid="media-compressSelectedImage"
-              isDisabled={compress.pending}
+              disabled={compress.pending}
               onClick={() => compress.run({ path: source.path, quality: Number.parseInt(quality.value, 10) || 80, maxWidth: positive(width.value), maxHeight: positive(height.value) })}
               label={compress.pending ? t('media.compressing') : t('media.compressImage')}
             />
@@ -251,7 +251,7 @@ function VideoTools({ actions }: { actions: Actions }) {
   };
   return (
     <Shell intro={t('media.lxMediaVideoinfoLx')}>
-      <Button variant="primary" data-testid="media-pickVideoForTools" isDisabled={info.pending || thumbnail.pending} onClick={info.run} label={video ? t('media.pickAnother') : t('media.pickVideo')} />
+      <Button variant="primary" data-testid="media-pickVideoForTools" disabled={info.pending || thumbnail.pending} onClick={info.run} label={video ? t('media.pickAnother') : t('media.pickVideo')} />
       <Banner error={info.error} fallback={t('media.videoInfoFailed')} data-testid="media-videoInfoError" />
       {video && (
         <Facts
@@ -285,7 +285,7 @@ function VideoTools({ actions }: { actions: Actions }) {
           <Button
             variant="primary"
             data-testid="media-createVideoThumbnail"
-            isDisabled={thumbnail.pending}
+            disabled={thumbnail.pending}
             onClick={() => thumbnail.run({
               path: video.path,
               options: {
@@ -328,7 +328,7 @@ function VideoTools({ actions }: { actions: Actions }) {
             <TextInput data-testid="media-videoCompressFps" label="FPS" bind={fps} type="number" placeholder="30" />
             <TextInput data-testid="media-videoCompressResolution" label={t('media.resolutionRatio')} bind={resolution} type="number" placeholder="0.8" />
           </view>
-          <Button variant="primary" data-testid="media-compressSelectedVideo" isDisabled={compress.pending} onClick={() => compress.run({ path: video.path, options: compressOptions() })} label={compress.status === 'streaming' ? t('media.compressingPercent', { progress }) : compress.pending ? t('media.compressing') : t('media.compressVideo')} />
+          <Button variant="primary" data-testid="media-compressSelectedVideo" disabled={compress.pending} onClick={() => compress.run({ path: video.path, options: compressOptions() })} label={compress.status === 'streaming' ? t('media.compressingPercent', { progress }) : compress.pending ? t('media.compressing') : t('media.compressVideo')} />
           {compress.pending && (
             <view className="gap-3">
               <view data-testid="media-compression-progress" className="flex-row h-2 rounded-full bg-surface-sunken">
@@ -505,7 +505,7 @@ function Gallery({ actions, video }: { actions: Actions; video: boolean }) {
         </view>
         <text className="text-[11px] text-muted">{t('media.nextAdvancesAndFinishes')}</text>
         {!video && <TextInput data-testid="media-previewImageDurationMs" label={t('media.imageDurationMs')} bind={imageDuration} type="number" />}
-        <Button variant="primary" data-testid="media-previewSelectedMedia" isDisabled={!items.value.length || preview.pending} onClick={show} label={t('media.previewSelection')} />
+        <Button variant="primary" data-testid="media-previewSelectedMedia" disabled={!items.value.length || preview.pending} onClick={show} label={t('media.previewSelection')} />
         {preview.pending && (
           <Button variant="destructive" size="sm" data-testid="media-cancelPreviewSession" clickAction={actions.cancelPreview} label={t('media.cancelActivePreview')} />
         )}

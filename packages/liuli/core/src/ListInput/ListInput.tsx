@@ -54,8 +54,8 @@ export type ListInputProps = FieldOwnProps & {
 /** A field made of rows the user adds and removes: phone numbers, links, line items. */
 export function ListInput(props: ListInputProps) {
   const { rowKeys, renderRow, columns, onAdd, addLabel = liuliText('@liuli.add'), onRemove, removeLabel = (index: number) => liuliText('@liuli.removeItem', { number: index + 1 }), max, min = 0, onReorder: ownReorder, reorderLabel = (index: number) => liuliText('@liuli.reorderItem', { number: index + 1 }), className, 'data-testid': testId, ...field } = props;
-  const { isDisabled = false } = field;
-  const { onReorder, status } = useReorder(rowKeys.length, isDisabled ? undefined : ownReorder);
+  const { disabled = false } = field;
+  const { onReorder, status } = useReorder(rowKeys.length, disabled ? undefined : ownReorder);
   const isFull = max !== undefined && rowKeys.length >= max;
   // A removed row takes its focused button with it: focus goes to the next row's remove button, else the
   // previous one's, else Add (also when the rows left are at `min` and cannot be removed). It moves only
@@ -90,7 +90,7 @@ export function ListInput(props: ListInputProps) {
         removers={removers}
         rowKey={key}
         label={removeLabel(index)}
-        isDisabled={isDisabled || rowKeys.length <= min}
+        disabled={disabled || rowKeys.length <= min}
         onClick={() => remove(index)}
         testId={testId && `${testId}-remove-${key}`}
       />
@@ -124,7 +124,7 @@ export function ListInput(props: ListInputProps) {
             </view>
           )}
           <view className={r.add.base}>
-            <Button ref={add} label={addLabel} startIcon="add" size="sm" width="content" isDisabled={isDisabled || isFull} onClick={onAdd} data-testid={testId && `${testId}-add`} />
+            <Button ref={add} label={addLabel} startIcon="add" size="sm" width="content" disabled={disabled || isFull} onClick={onAdd} data-testid={testId && `${testId}-add`} />
           </view>
           {status}
         </view>
@@ -134,15 +134,15 @@ export function ListInput(props: ListInputProps) {
 }
 
 /** A row's remove button, its handle kept by row key so a removal can hand focus to a neighbour. */
-function RemoveButton({ removers, rowKey, label, isDisabled, onClick, testId }: {
+function RemoveButton({ removers, rowKey, label, disabled, onClick, testId }: {
   removers: Map<string, ElementHandle>;
   rowKey: string;
   label: string;
-  isDisabled: boolean;
+  disabled: boolean;
   onClick: () => void;
   testId?: string;
 }) {
   const handle = useElement();
   removers.set(rowKey, handle);
-  return <IconButton ref={handle} label={label} icon="close" variant="ghost" isDisabled={isDisabled} onClick={onClick} data-testid={testId} />;
+  return <IconButton ref={handle} label={label} icon="close" variant="ghost" disabled={disabled} onClick={onClick} data-testid={testId} />;
 }

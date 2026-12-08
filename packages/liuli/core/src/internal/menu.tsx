@@ -89,7 +89,7 @@ interface PanelProps {
   /** The rows as data, drawn only while open; or `rows` composed by the caller (a ButtonGroup's overflow). */
   entries?: readonly MenuEntry[];
   rows?: Child;
-  onOpenChange?: (isOpen: boolean) => void;
+  onOpenChange?: (open: boolean) => void;
   header?: Child;
   footer?: Child;
   keepOpen?: boolean;
@@ -141,10 +141,10 @@ function MenuPanel({ size, drill, seen, title, header, footer, rows, entries, ke
 }
 
 /** A menu that opens from its trigger, under or over it. */
-export function AnchoredMenu({ trigger, size, isOpen, placement, alignment, label, rows, entries, onOpenChange, header, footer, keepOpen, panelClassName, testId, data }: PanelProps & {
+export function AnchoredMenu({ trigger, size, open, placement, alignment, label, rows, entries, onOpenChange, header, footer, keepOpen, panelClassName, testId, data }: PanelProps & {
   trigger: Child;
   size: ButtonSize;
-  isOpen?: boolean;
+  open?: boolean;
   placement: MenuPlacement;
   alignment: MenuAlignment;
 }) {
@@ -160,9 +160,9 @@ export function AnchoredMenu({ trigger, size, isOpen, placement, alignment, labe
         id={id}
         role="menu"
         aria-label={drill.name}
-        open={isOpen}
+        open={open}
         // Opened from code it has no invoker to sit against, so it names its trigger.
-        anchor={isOpen !== undefined && carriesId(trigger) ? triggerId : undefined}
+        anchor={open !== undefined && carriesId(trigger) ? triggerId : undefined}
         // A menu that closes forgets which submenu it was showing.
         onOpenChange={next => { if (!next) drill.reset(); onOpenChange?.(next); }}
         // Escape or back inside a submenu that took the panel goes up one level; from the top it closes the menu.
@@ -180,10 +180,10 @@ export function AnchoredMenu({ trigger, size, isOpen, placement, alignment, labe
 type Ask = { x: number; y: number; pointer: 'touch' | 'mouse' | 'keyboard' };
 
 /** A menu asked for on its target: at the point from a mouse or the keyboard, docked to the bottom edge from a finger. */
-export function PointMenu({ target, isDisabled, className, label, entries, onOpenChange, header, footer, keepOpen, panelClassName, testId, data }: Omit<PanelProps, 'rows' | 'entries'> & {
+export function PointMenu({ target, disabled, className, label, entries, onOpenChange, header, footer, keepOpen, panelClassName, testId, data }: Omit<PanelProps, 'rows' | 'entries'> & {
   entries: readonly MenuEntry[];
   target: Child;
-  isDisabled: boolean;
+  disabled: boolean;
   className?: string;
 }) {
   const id = useId();
@@ -210,7 +210,7 @@ export function PointMenu({ target, isDisabled, className, label, entries, onOpe
       };
   return (
     <>
-      <view onContextMenu={isDisabled ? undefined : event => { const next = { x: event.pageX, y: event.pageY, pointer: event.pointer }; if (ask.value === null) onOpenChange?.(true); shown.set(next); ask.set(next); }} data-testid={testId} {...data} className={cx(r.target.base, className)}>
+      <view onContextMenu={disabled ? undefined : event => { const next = { x: event.pageX, y: event.pageY, pointer: event.pointer }; if (ask.value === null) onOpenChange?.(true); shown.set(next); ask.set(next); }} data-testid={testId} {...data} className={cx(r.target.base, className)}>
         {target}
       </view>
       <popover
@@ -219,7 +219,7 @@ export function PointMenu({ target, isDisabled, className, label, entries, onOpe
         aria-label={drill.name}
         open={ask.value !== null}
         // A menu that closes forgets which submenu it was showing; Escape or back inside one goes up a level.
-        onOpenChange={isOpen => { if (!isOpen) { ask.set(null); drill.reset(); onOpenChange?.(false); } }}
+        onOpenChange={open => { if (!open) { ask.set(null); drill.reset(); onOpenChange?.(false); } }}
         onCloseRequest={event => { if (drill.isDrilled) { event.preventDefault(); drill.back(); } }}
         data-testid={testId && `${testId}-panel`}
         ref={box}
@@ -303,12 +303,12 @@ function entryRow(owner: string, entry: MenuEntry, key: string): Child {
 function itemRow(owner: string, item: MenuItemData, key: string): Child {
   if (item.items !== undefined) {
     return (
-      <SubmenuRow key={key} label={item.label} icon={item.icon} isDisabled={item.isDisabled} entries={item.items} testId={item['data-testid']}>
+      <SubmenuRow key={key} label={item.label} icon={item.icon} disabled={item.disabled} entries={item.items} testId={item['data-testid']}>
         {menuRows(owner, item.items)}
       </SubmenuRow>
     );
   }
-  const shared = { label: item.label, description: item.description, icon: item.icon, endContent: item.endContent, isDisabled: item.isDisabled, variant: item.variant, testId: item['data-testid'] };
+  const shared = { label: item.label, description: item.description, icon: item.icon, endContent: item.endContent, disabled: item.disabled, variant: item.variant, testId: item['data-testid'] };
   if (item.to !== undefined) return <ActionRow key={key} {...shared} to={item.to} />;
   return <ActionRow key={key} {...shared} onClick={item.onClick!} keepOpen={item.keepOpen} />;
 }
@@ -334,12 +334,12 @@ export function ActionRow(props: {
   description?: string;
   icon?: IconRef;
   endContent?: Child;
-  isDisabled?: boolean;
+  disabled?: boolean;
   variant?: MenuItemVariant;
   testId?: string;
   data?: Record<string, unknown>;
 } & ({ to: LinkTarget; onClick?: never; keepOpen?: never } | { to?: never; onClick: (event: PressEvent) => void; keepOpen?: boolean })) {
-  const { label, description, icon, endContent, isDisabled = false, variant = 'default', testId, data } = props;
+  const { label, description, icon, endContent, disabled = false, variant = 'default', testId, data } = props;
   const size = useContext(MenuSize);
   const drill = useContext(Drill);
   const menuKeepsOpen = useContext(KeepOpen);
@@ -360,7 +360,7 @@ export function ActionRow(props: {
     role: 'menuitem',
     'aria-label': label,
     'aria-describedby': description !== undefined ? descriptionId : undefined,
-    disabled: isDisabled,
+    disabled: disabled,
     'data-testid': testId,
     ...data,
     className: cx(r.item.base, r.item.size[size]),
@@ -372,10 +372,10 @@ export function ActionRow(props: {
 }
 
 /** A checkbox row; also what a ButtonGroup's overflowed ToggleButton draws. */
-export function CheckboxRow({ label, description, icon, value: isChecked, isIndeterminate = false, onChange, isDisabled = false, 'data-testid': testId }: MenuCheckboxData) {
-  const isMixed = isIndeterminate && !isChecked;
+export function CheckboxRow({ label, description, icon, value: isChecked, indeterminate = false, onChange, disabled = false, 'data-testid': testId }: MenuCheckboxData) {
+  const isMixed = indeterminate && !isChecked;
   return (
-    <CheckableRow role="menuitemcheckbox" label={label} description={description} icon={icon} isChecked={isChecked} isMixed={isMixed} isDisabled={isDisabled}
+    <CheckableRow role="menuitemcheckbox" label={label} description={description} icon={icon} isChecked={isChecked} isMixed={isMixed} disabled={disabled}
       onClick={() => onChange(isMixed || !isChecked)} testId={testId} />
   );
 }
@@ -385,7 +385,7 @@ function RadioRows({ label, value, onChange, options }: MenuRadioData) {
   return (
     <view role="group" aria-label={label} className={r.radioGroup.base}>
       {options.map(option => (
-        <CheckableRow key={option.value} role="menuitemradio" label={option.label} description={option.description} isChecked={value === option.value} isDisabled={option.isDisabled ?? false}
+        <CheckableRow key={option.value} role="menuitemradio" label={option.label} description={option.description} isChecked={value === option.value} disabled={option.disabled ?? false}
           onClick={() => { if (value !== option.value) onChange(option.value); }} testId={option['data-testid']} />
       ))}
     </view>
@@ -400,7 +400,7 @@ function CheckableRow(props: {
   icon?: IconRef;
   isChecked: boolean;
   isMixed?: boolean;
-  isDisabled: boolean;
+  disabled: boolean;
   onClick: () => void;
   testId: string | undefined;
 }) {
@@ -414,7 +414,7 @@ function CheckableRow(props: {
       aria-checked={props.isMixed ? 'mixed' : props.isChecked}
       aria-label={props.label}
       aria-describedby={props.description !== undefined ? descriptionId : undefined}
-      disabled={props.isDisabled}
+      disabled={props.disabled}
       onClick={props.onClick}
       data-testid={props.testId}
       className={cx(r.item.base, r.item.size[size])}
@@ -442,12 +442,12 @@ function GroupRow({ label, children }: { label: string; children: Child }) {
 }
 
 /** A row that opens a second menu at its side or, with no room there, takes the panel under a row back. */
-function SubmenuRow({ label, icon, children, entries, isDisabled = false, testId }: {
+function SubmenuRow({ label, icon, children, entries, disabled = false, testId }: {
   label: string;
   icon?: IconRef;
   children: Child;
   entries: readonly MenuEntry[];
-  isDisabled?: boolean;
+  disabled?: boolean;
   testId?: string;
 }) {
   const size = useContext(MenuSize)!;
@@ -490,14 +490,14 @@ function SubmenuRow({ label, icon, children, entries, isDisabled = false, testId
     if (isReplaced(drill)) return null;
     // A menu item that keeps its menu open, so the arrow keys reach it like any other row.
     return (
-      <button role="menuitem" keepOpen aria-label={label} aria-expanded={false} disabled={isDisabled} onClick={() => drill.set([...path.slice(0, depth), { id, label }])} data-testid={testId} className={cx(r.item.base, r.item.size[size])}>
+      <button role="menuitem" keepOpen aria-label={label} aria-expanded={false} disabled={disabled} onClick={() => drill.set([...path.slice(0, depth), { id, label }])} data-testid={testId} className={cx(r.item.base, r.item.size[size])}>
         {row}
       </button>
     );
   }
   return (
     <>
-      <button role="menuitem" popoverTarget={id} aria-label={label} disabled={isDisabled} data-testid={testId} className={cx(r.item.base, r.item.size[size])}>
+      <button role="menuitem" popoverTarget={id} aria-label={label} disabled={disabled} data-testid={testId} className={cx(r.item.base, r.item.size[size])}>
         {row}
       </button>
       <IconColumn.Provider value={column.value}>

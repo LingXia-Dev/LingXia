@@ -27,7 +27,7 @@ export interface CommentData {
   at: LocalDateTime;
   text: string;
   /** Changed after it was posted. @default false */
-  isEdited?: boolean;
+  edited?: boolean;
 }
 
 export interface CommentThreadProps {
@@ -38,9 +38,9 @@ export interface CommentThreadProps {
   /** The minute now, for times written as "5 minutes ago". By default the device's. */
   now?: LocalDateTime;
   /** Folds the thread to its opening comment and how many replies it has. @default false */
-  isResolved?: boolean;
+  resolved?: boolean;
   /** Gives the thread a Resolve button, and a Reopen button once resolved. */
-  onResolvedChange?: (isResolved: boolean) => void;
+  onResolvedChange?: (resolved: boolean) => void;
   /** Gives the thread a field for a reply; runs with its text, trimmed. */
   onReply?: (text: string) => void;
   /** What a comment offers its reader at the end of its line: an IconButton, or a Menu to edit or delete it. */
@@ -51,7 +51,7 @@ export interface CommentThreadProps {
 }
 
 /** A discussion on one thing: the opening comment and its replies, a field to reply, and resolving it when it is settled. */
-export function CommentThread({ label, comments, now, isResolved = false, onResolvedChange, onReply, renderActions, className, 'data-testid': testId, ...attributes }: CommentThreadProps) {
+export function CommentThread({ label, comments, now, resolved = false, onResolvedChange, onReply, renderActions, className, 'data-testid': testId, ...attributes }: CommentThreadProps) {
   const draft = useLocal('');
   // Resolve and Reopen replace each other; focus follows the press to the one that appears.
   const resolving = useHandOff();
@@ -59,12 +59,12 @@ export function CommentThread({ label, comments, now, isResolved = false, onReso
   const [first] = comments;
   if (!first) return null;
 
-  if (isResolved) {
+  if (resolved) {
     const count = comments.length - 1;
     return (
       <view role="group" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.resolved, className)}>
         <view className={r.folded.base}>
-          <Avatar name={first.author.name} src={first.author.src} hue={first.author.hue} size="sm" isDecorative />
+          <Avatar name={first.author.name} src={first.author.src} hue={first.author.hue} size="sm" decorative />
           <view className={r.summary.base}>
             <text className={r.summaryText.base}>{`${first.author.name}: ${first.text}`}</text>
             <view className={r.status.base}>
@@ -83,12 +83,12 @@ export function CommentThread({ label, comments, now, isResolved = false, onReso
       <view role="list" className={r.comments.base}>
         {comments.map((comment, index) => (
           <view key={comment.id} role="listitem" data-testid={id(`comment-${comment.id}`)} className={r.comment.base}>
-            <Avatar name={comment.author.name} src={comment.author.src} hue={comment.author.hue} size="sm" isDecorative />
+            <Avatar name={comment.author.name} src={comment.author.src} hue={comment.author.hue} size="sm" decorative />
             <view className={r.body.base}>
               <view className={r.meta.base}>
                 <text className={r.author.base}>{comment.author.name}</text>
                 <Timestamp value={comment.at} now={now} className={r.time.base} />
-                {comment.isEdited && <text className={r.time.base}>{`· ${liuliText('@liuli.comments.edited')}`}</text>}
+                {comment.edited && <text className={r.time.base}>{`· ${liuliText('@liuli.comments.edited')}`}</text>}
                 <view className={r.spacer.base} />
                 {renderActions?.(comment)}
                 {index === 0 && onResolvedChange && (
@@ -122,21 +122,21 @@ export interface CommentPinProps {
   /** How many replies the thread has, read with the pin. @default 0 */
   replies?: number;
   /** The pin of the thread open beside the picture. @default false */
-  isChosen?: boolean;
+  selected?: boolean;
   /** @default false */
-  isResolved?: boolean;
+  resolved?: boolean;
   onClick?: () => void;
   'data-testid'?: string;
 }
 
 /** A thread's place on a picture or a page, marked by the face of who opened it. Put it in a CommentLayer's `pins`. */
-export function CommentPin({ author, x, y, replies = 0, isChosen = false, isResolved = false, onClick, 'data-testid': testId }: CommentPinProps) {
+export function CommentPin({ author, x, y, replies = 0, selected = false, resolved = false, onClick, 'data-testid': testId }: CommentPinProps) {
   const name = replies > 0 ? liuliText('@liuli.comments.pinReplies', { name: author.name, count: replies }) : liuliText('@liuli.comments.pin', { name: author.name });
   // A picture is not mirrored, so its places are measured from its left in every language.
   const at = { left: `${Math.max(0, Math.min(1, x)) * 100}%` as const, top: `${Math.max(0, Math.min(1, y)) * 100}%` as const };
   return (
-    <button aria-label={name} aria-pressed={isChosen} onClick={onClick} data-testid={testId} className={cx(r.pin.base, isChosen && r.pin.chosen, isResolved && r.pin.resolved)} style={at}>
-      <Avatar name={author.name} src={author.src} hue={author.hue} size="sm" isDecorative />
+    <button aria-label={name} aria-pressed={selected} onClick={onClick} data-testid={testId} className={cx(r.pin.base, selected && r.pin.selected, resolved && r.pin.resolved)} style={at}>
+      <Avatar name={author.name} src={author.src} hue={author.hue} size="sm" decorative />
     </button>
   );
 }

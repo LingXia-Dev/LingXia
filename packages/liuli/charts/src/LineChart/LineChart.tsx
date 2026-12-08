@@ -1,8 +1,9 @@
 import { cx, useElement, useLocal, useView, type Child, type AdjustEvent, type PointerInputEvent, type VectorPath, type Local } from '@lingxia/view';
 import { Chart, ChartLegend, ChartReadout, type ChartLegendPosition, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartReference, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
-import { colorOf, errorOf, keysOf, withError, numberOf, numberIn, referenceEnds, scaleFormat, referenceTop, roleOf, seriesFacts, seriesOf, textOf, type ChartColor, type ChartNaming } from '../internal/data';
+import { colorOf, errorOf, keysOf, withError, numberOf, numberIn, referenceEnds, scaleFormat, referenceTop, roleOf, seriesFacts, seriesOf, textOf, type ChartColor, type ChartNaming } from '../data';
 import { pressed, pressedIndex, pressedKey, scrubbing } from '../internal/gesture';
-import { between, box, closed, domain, dot, indexAt, nearestAt, niceTicks, reach, runs, scaleY, thin, traced, type ChartCurve, type Point } from '../internal/geometry';
+import { between, box, closed, domain, dot, indexAt, nearestAt, niceTicks, reach, runs, scaleY, thin, traced, type Point } from '../internal/geometry';
+import type { ChartCurve } from '../data';
 import { resolveReferences, resolveSpans, resolveTrends, ReferenceLabels, ReferenceReading, referencePath, SpanLabels, spanPaths, trendPath, useReferences, zonePath } from '../internal/References';
 import { Ticks } from '../internal/Ticks';
 import { cartesianAxis } from '../internal/Cartesian';
@@ -10,8 +11,10 @@ import { laidOutOnce, remember } from '../internal/memo';
 import { lineChartRecipe as r } from './LineChart.recipe';
 import { summarize as summarizeFacts } from '../summary';
 
-export type { ChartCurve } from '../internal/geometry';
+export type { ChartCurve } from '../data';
 export type LineChartLabels = 'fit' | 'ends' | 'none';
+
+export type LineChartYScale = 'linear' | 'log';
 
 /** `Row` is the app's own record type, so `x`, `y` and `keyField` name its fields and a typo fails to compile. */
 export type LineChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming & {
@@ -51,7 +54,7 @@ export type LineChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNamin
    */
   hasScale?: boolean;
   /** `log` spaces powers of ten evenly, for values that span several of them; values at or below zero leave a gap. A stacked layout stays linear. @default 'linear' */
-  yScale?: 'linear' | 'log';
+  yScale?: LineChartYScale;
   /** Writes the latest value at the end of the line. One series only. @default false */
   hasEndLabel?: boolean;
   /**
@@ -105,7 +108,7 @@ export type LineChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNamin
   /** @default 'md' */
   size?: ChartSize;
   /** @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   error?: string;
   /** What to say when no row has a number. Defaults to "No data" in the page's language. */
   emptyLabel?: string;
@@ -159,7 +162,7 @@ export interface LineChartBand<Row = ChartRow> {
 export function LineChart<Row extends ChartRecord<Row>>({
   rows, x, y, keyField, label: ownLabel, title, description, formatValue: format, formatScale: givenScale, summarize, curve = 'straight', hasArea = false, band, xValueField, layout = 'overlaid',
   hasScale, yScale = 'linear', hasEndLabel = false, hasEndDot = hasEndLabel, xLabels, legendPosition = 'bottom', legendLabel, value, onChange, defaultValue, bind, hiddenSeries: givenHidden, onHiddenSeriesChange: onHiddenChange, defaultHiddenSeries,
-  references: given = [], color, domainMin, domainMax, brush, onBrushChange, size = 'md', isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
+  references: given = [], color, domainMin, domainMax, brush, onBrushChange, size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: LineChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
   // Without `value`, a `defaultValue` makes the choice the chart's own.
@@ -428,13 +431,13 @@ export function LineChart<Row extends ChartRecord<Row>>({
       description={description}
       summary={(summarize ?? summarizeFacts)({ kind: 'line', count: data.length, series: facts })}
       size={size}
-      isLoading={isLoading}
+      loading={loading}
       plotShape="line"
       error={error}
       onRetry={onRetry}
       retryLabel={retryLabel}
       emptyHint={emptyHint}
-      isEmpty={!facts.length}
+      empty={!facts.length}
       emptyLabel={emptyLabel}
       className={className}
       data-testid={testId}
@@ -452,7 +455,7 @@ export function LineChart<Row extends ChartRecord<Row>>({
         <ChartLegend
           label={legendLabel ?? label}
           mark="line"
-          items={all.map(series => ({ key: series.field, label: series.label, color: series.color, dash: series.dash, isOff: hiddenSeries.includes(series.field) }))}
+          items={all.map(series => ({ key: series.field, label: series.label, color: series.color, dash: series.dash, hidden: hiddenSeries.includes(series.field) }))}
           pressedState="shown"
           onItemClick={onHiddenSeriesChange && (field => onHiddenSeriesChange(hiddenSeries.includes(field) ? hiddenSeries.filter(each => each !== field) : [...hiddenSeries, field]))}
           data-testid={testId === undefined ? undefined : `${testId}-legend`}

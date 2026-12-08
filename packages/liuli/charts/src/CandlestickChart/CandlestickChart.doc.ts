@@ -8,7 +8,7 @@ export const doc: ComponentDoc = {
   summary: 'Prices over time as candles: open, high, low and close',
   description:
     'CandlestickChart draws one candle per period: a body between its open and close on a wick from its low to its high, in one colour when it closed higher and the other when lower. ' +
-    'Rising periods are green and falling ones red by default, the other way round in Chinese, Japanese and Korean pages; `risingTone` sets it. ' +
+    'Rising periods are green and falling ones red by default, the other way round in Chinese, Japanese and Korean pages; `rising` sets it. ' +
     'Give `volumeField` for quiet bars along the foot on their own scale. With `onChange` a tap chooses a period and its four prices are read out.',
   keywords: ['candlestick chart', 'ohlc', 'stock chart', 'price chart', 'k line', 'finance', 'trading', 'chart', 'graph'],
   propsType: 'CandlestickChartProps',
@@ -22,7 +22,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: [],
-    states: [{ state: 'pressed', from: 'value' }, { state: 'busy', from: 'isLoading' }],
+    states: [{ state: 'pressed', from: 'value' }, { state: 'busy', from: 'loading' }],
     keyboard: [
       { keys: 'Tab', effect: 'Moves through the periods in the reading list' },
       { keys: 'Enter or Space', effect: 'Chooses the period, or lets it go' },
@@ -41,7 +41,7 @@ export const doc: ComponentDoc = {
     do: [
       'Use it for a price over periods where the spread within each period matters: shares, currencies, commodities.',
       'Pass `formatValue` with the currency.',
-      'Leave `risingTone` to the page\'s language unless the market the app serves has its own convention.',
+      'Leave `rising` to the page\'s language unless the market the app serves has its own convention.',
     ],
     dont: [
       'Use it for a single value per period; use a LineChart.',

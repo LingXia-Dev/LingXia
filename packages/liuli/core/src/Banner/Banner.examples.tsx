@@ -98,8 +98,8 @@ export function Collapsible() {
           title="Scheduled maintenance on Sunday"
           description="Sync pauses from 02:00 to 04:00 UTC. Notes you write then are kept on this device and sent when it ends."
           action={{ label: 'See the schedule', onClick: () => say('Opened the schedule') }}
-          isCollapsible
-          isDefaultOpen={false}
+          collapsible
+          defaultOpen={false}
           data-testid="maintenance"
         />
       )}

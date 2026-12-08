@@ -75,7 +75,7 @@ export function Faces() {
         <view className="gap-8 pb-8">
           <ToastFace message="Note moved to Travel" onDismiss={() => say('Dismissed')} />
           <ToastFace message="Changes saved" tone="success" onDismiss={() => say('Dismissed')} />
-          <ToastFace message="Exporting 24 notes" isBusy onDismiss={() => say('Dismissed')} />
+          <ToastFace message="Exporting 24 notes" loading onDismiss={() => say('Dismissed')} />
           <ToastFace message={'"Q3 plan" archived'} action={{ label: 'Undo', onClick: () => say('Undid the archive') }} onDismiss={() => say('Dismissed')} />
           <ToastFace message="Could not save the note" tone="danger" action={{ label: 'Retry', onClick: () => say('Retried') }} onDismiss={() => say('Dismissed')} />
         </view>
@@ -102,7 +102,7 @@ export function Faces() {
 | `message` (required) | `string` |  | What happened, in a few words: "Note archived". |
 | `tone` | `BannerTone` | `'neutral'` |  |
 | `action` | `ToastAction` |  | One follow-up; the toast closes after it runs. |
-| `isBusy` | `boolean` | `false` | Work still under way: a spinner in the tone's glyph's place, reported busy, and no closing by itself; show the result with the same `id` to replace it. |
+| `loading` | `boolean` | `false` | Work still under way: a spinner in the tone's glyph's place, reported busy, and no closing by itself; show the result with the same `id` to replace it. |
 | `id` | `string` |  | Replaces the toast with this id where it stands in the queue, instead of adding another. |
 | `duration` | `number` |  | How long it shows, in ms (1 to 60000), over the region's `duration`; a toast with an action, or busy, stays until closed or replaced. |
 
@@ -132,7 +132,7 @@ export function Faces() {
 - Pattern: none.
 - Name: none; its content is read.
 - Description: none.
-- States: busy (from isBusy).
+- States: busy (from loading).
 - Tab: Reaches the action and the dismiss button after the page..
 - Escape: Nothing on the toast; it stays with what has focus..
 - Press target: md 36 px.

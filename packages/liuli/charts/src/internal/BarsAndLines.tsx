@@ -1,8 +1,8 @@
 import { useElement, useView, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { Chart, ChartLegend, ChartReadout, type ChartLegendPosition, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, type CartesianLabel } from './Cartesian';
-import { colorOf, keysOf, numberIn, numberOf, referenceEnds, referenceTop, roleOf, scaleFormat, seriesFacts, seriesOf, textOf } from './data';
-import type { ChartLevel } from './data';
+import { colorOf, keysOf, numberIn, numberOf, referenceEnds, referenceTop, roleOf, scaleFormat, seriesFacts, seriesOf, textOf } from '../data';
+import type { ChartLevel } from '../data';
 import { box } from './geometry';
 import { ReferenceLabels, ReferenceReading, referencePath, useReferences, zonePath } from './References';
 import { summarize as summarizeFacts } from '../summary';
@@ -34,7 +34,7 @@ export interface BarsAndLinesProps {
   hiddenSeries: readonly string[];
   onHiddenSeriesChange?: (fields: readonly string[]) => void;
   size: ChartSize;
-  isLoading: boolean;
+  loading: boolean;
   error?: string;
   emptyLabel?: string;
   emptyHint?: string;
@@ -54,7 +54,7 @@ const round = (value: number) => Math.round(value * 100) / 100;
 export function BarsAndLines({
   rows: data, x, y, lines, barsLabel, linesLabel, linesScale = 'own', keyField, label, title, description, formatValue: givenBars, formatLines: givenLines, summarize,
   legendPosition = 'bottom', legendLabel, references, domainMin, domainMax, selectedKey, onSelect, hiddenSeries, onHiddenSeriesChange,
-  size, isLoading, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
+  size, loading, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: BarsAndLinesProps) {
   const r = barChartRecipe.withLines;
   const { language } = useView().env;
@@ -78,7 +78,7 @@ export function BarsAndLines({
   const end = isShared ? undefined : { axis: lineAxis, format: scaleFormat(language, lineAxis.ticks, undefined, givenLines), title: linesLabel };
   const count = data.length;
   const slot = count > 0 ? box / count : box;
-  const centre = (index: number) => (index + 0.5) * slot;
+  const center = (index: number) => (index + 0.5) * slot;
   const height = (share: number) => round((1 - share) * box);
 
   // Bars of a category side by side in the middle two thirds of its slot; the line's points at the slot's middle.
@@ -88,7 +88,7 @@ export function BarsAndLines({
     d: data.map((row, index) => {
       const amount = numberOf(row, series.field);
       if (!Number.isFinite(amount)) return '';
-      const left = round(centre(index) - slot * 0.32 + at * barWidth + barWidth * 0.08);
+      const left = round(center(index) - slot * 0.32 + at * barWidth + barWidth * 0.08);
       const [top, bottom] = [height(barAxis.share(Math.max(0, amount))), height(barAxis.share(Math.min(0, amount)))];
       return `M${left} ${bottom}V${top}H${round(left + barWidth * 0.84)}V${bottom}Z`;
     }).join('') || 'M0 0',
@@ -99,7 +99,7 @@ export function BarsAndLines({
   const chosenBars: VectorPath[] = chosen >= 0 ? shownBars.map((series, at) => {
     const amount = numberOf(data[chosen], series.field);
     if (!Number.isFinite(amount)) return { key: `chosen-${series.field}`, d: 'M0 0' };
-    const left = round(centre(chosen) - slot * 0.32 + at * barWidth + barWidth * 0.08);
+    const left = round(center(chosen) - slot * 0.32 + at * barWidth + barWidth * 0.08);
     const [top, bottom] = [height(barAxis.share(Math.max(0, amount))), height(barAxis.share(Math.min(0, amount)))];
     return { key: `chosen-${series.field}`, d: `M${left} ${bottom}V${top}H${round(left + barWidth * 0.84)}V${bottom}Z`, fill: roleOf(series.color) };
   }) : [];
@@ -107,7 +107,7 @@ export function BarsAndLines({
   const zones = references.flatMap((each, index) => (referenceEnds(each).length > 1 ? [zonePath(index, height(barAxis.share(each.value)), height(barAxis.share(each.to!)), 0, box)] : []));
   const referenceLines = references.flatMap((each, index) => referenceEnds(each).map((end, at) => referencePath(at ? index + references.length : index, height(barAxis.share(end)), 0, box)));
   const linePaths: VectorPath[] = shownLines.flatMap(series => {
-    const points = data.map((row, index) => [round(centre(index)), height(lineAxis.share(numberOf(row, series.field)))] as const);
+    const points = data.map((row, index) => [round(center(index)), height(lineAxis.share(numberOf(row, series.field)))] as const);
     const finite = data.map(row => Number.isFinite(numberOf(row, series.field)));
     let path = '';
     points.forEach(([px, py], index) => { if (finite[index]) path += `${index > 0 && finite[index - 1] ? 'L' : 'M'}${px} ${py}`; });
@@ -136,7 +136,7 @@ export function BarsAndLines({
   }).join(', ');
   const facts = shown.flatMap(series => seriesFacts(data, x, series, series.format) ?? []);
   const every = count > maxLabelled ? Math.ceil(count / maxLabelled) : 1;
-  const labels: CartesianLabel[] = data.flatMap((row, index) => (index % every === 0 ? [{ share: (index + 0.5) / count, text: textOf(row, x), isCentred: true }] : []));
+  const labels: CartesianLabel[] = data.flatMap((row, index) => (index % every === 0 ? [{ share: (index + 0.5) / count, text: textOf(row, x), isCentered: true }] : []));
   const picked = chosen >= 0 ? data[chosen] : undefined;
 
   return (
@@ -146,13 +146,13 @@ export function BarsAndLines({
       description={description}
       summary={(summarize ?? summarizeFacts)({ kind: 'bar', count, series: facts })}
       size={size}
-      isLoading={isLoading}
+      loading={loading}
       plotShape="bars"
       error={error}
       onRetry={onRetry}
       retryLabel={retryLabel}
       emptyHint={emptyHint}
-      isEmpty={!facts.length}
+      empty={!facts.length}
       emptyLabel={emptyLabel}
       className={className}
       data-testid={testId}
@@ -168,7 +168,7 @@ export function BarsAndLines({
       legend={(
         <ChartLegend
           label={legendLabel ?? label}
-          items={all.map(series => ({ key: series.field, label: series.label, color: series.color, isOff: hiddenSeries.includes(series.field) }))}
+          items={all.map(series => ({ key: series.field, label: series.label, color: series.color, hidden: hiddenSeries.includes(series.field) }))}
           pressedState="shown"
           onItemClick={onHiddenSeriesChange && (field => onHiddenSeriesChange(hiddenSeries.includes(field) ? hiddenSeries.filter(each => each !== field) : [...hiddenSeries, field]))}
           data-testid={testId === undefined ? undefined : `${testId}-legend`}

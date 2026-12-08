@@ -41,7 +41,7 @@ export function FullScreenWithActions() {
       expand="full"
       expandLabel="Expand the map"
       closeLabel="Close the map"
-      isOpen={open.value}
+      open={open.value}
       onOpenChange={next => open.set(next)}
       actions={<Button label="Confirm location" variant="primary" onClick={() => open.set(false)} data-testid="confirm" />}
       data-testid="full-web"

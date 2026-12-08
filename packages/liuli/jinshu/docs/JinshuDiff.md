@@ -126,7 +126,7 @@ export function NoChanges() {
 | changeHeader | `<view>` | no | The change's kind and the block's type. |
 | words | `<text>` | no | A modified block's text with removed words struck through and inserted words tinted. |
 | sides | `<view>` | no | A heavily modified block, before then after, each labelled. |
-| attrs | `<view>` | no | Attribute changes that have no text: a callout's tone, an image's size. |
+| attributes | `<view>` | no | Attribute changes that have no text: a callout's tone, an image's size. |
 | empty | `<text>` | no | One line when the versions are the same. |
 
 ## What an app may override

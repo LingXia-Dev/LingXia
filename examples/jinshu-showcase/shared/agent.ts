@@ -4,7 +4,7 @@ export type ScenarioId =
   | 'typos'
   | 'section'
   | 'restructure'
-  | 'attrs'
+  | 'attributes'
   | 'read'
   | 'suggest'
   | 'direct'
@@ -28,7 +28,7 @@ export const SCENARIOS: readonly Scenario[] = [
   { id: 'typos', via: 'task', title: '改错别字', watch: '改动作为建议留在原处，逐条接受或拒绝。' },
   { id: 'section', via: 'task', title: '加一节小结', watch: '先弹出宿主的同意卡；同意后写在文末，可撤销。' },
   { id: 'restructure', via: 'task', title: '调整结构', watch: '最后一节移到上一节前面；同意后整批可撤销。' },
-  { id: 'attrs', via: 'task', title: '改提示框样式', watch: '只改块的属性，文字不动；同意后可撤销。' },
+  { id: 'attributes', via: 'task', title: '改提示框样式', watch: '只改块的属性，文字不动；同意后可撤销。' },
   { id: 'read', via: 'tools', title: '读文档', watch: '读到的是带块 id 的精简标记，不是 JSON。' },
   { id: 'suggest', via: 'tools', title: '提建议', watch: '建议留在原处，等你接受或拒绝。' },
   { id: 'direct', via: 'tools', title: '直接写入', watch: '写入处有标记；整批可撤销，撤销会告诉 Agent。' },

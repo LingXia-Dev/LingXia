@@ -8,7 +8,7 @@ Where a message is written and sent. Status: preview.
 import { Composer } from '@liulidesign/core/Composer';
 ```
 
-Composer is one surface holding the text and its buttons. While the draft fits on one line it is a single row: attach, text, send. Past one line the text takes the full width, growing to five lines and then scrolling, and the buttons sit under it. The send button wakes when there is something to send. The keyboard's send key sends too; with a hardware keyboard Shift and Return add a line. The app sends the text and empties the draft. It sits at the bottom of a conversation, where the page keeps it above the keyboard. `endContent` puts the app's buttons before send, a model picker or a mode. `dictation` adds the standard microphone there, its name and look following `isListening`; the app's speech recognition writes into the draft. `triggers` open a list at the caret when a word starts with their character, `/` for commands or `@` for people: what follows narrows it, the arrow keys move through it and Return or a press puts the suggestion in the draft.
+Composer is one surface holding the text and its buttons. While the draft fits on one line it is a single row: attach, text, send. Past one line the text takes the full width, growing to five lines and then scrolling, and the buttons sit under it. The send button wakes when there is something to send. The keyboard's send key sends too; with a hardware keyboard Shift and Return add a line. The app sends the text and empties the draft. It sits at the bottom of a conversation, where the page keeps it above the keyboard. `endContent` puts the app's buttons before send, a model picker or a mode. `dictation` adds the standard microphone there, its name and look following `listening`; the app's speech recognition writes into the draft. `triggers` open a list at the caret when a word starts with their character, `/` for commands or `@` for people: what follows narrows it, the arrow keys move through it and Return or a press puts the suggestion in the draft.
 
 ## Examples
 
@@ -141,7 +141,7 @@ export function Stoppable() {
     <view className="gap-2">
       <text className="text-footnote text-muted" data-testid="stoppable-status">{isWriting.value ? 'Writing a reply…' : 'Stopped'}</text>
       <Composer bind={draft} label="Message" placeholder="Message" onSubmit={() => isWriting.set(true)}
-        isSending={isWriting.value} onStop={() => isWriting.set(false)} data-testid="stoppable" />
+        sending={isWriting.value} onStop={() => isWriting.set(false)} data-testid="stoppable" />
     </view>
   );
 }
@@ -157,7 +157,7 @@ import { Composer } from '@liulidesign/core/Composer';
 export function Triggers() {
   const draft = useLocal('');
   const said = useLocal('');
-  const isListening = useLocal(false);
+  const listening = useLocal(false);
   return (
     <view className="gap-2">
       <Composer
@@ -165,7 +165,7 @@ export function Triggers() {
         label="Message the assistant"
         placeholder="Ask anything, / for commands, @ for people"
         onSubmit={({ text }) => { said.set(`Sent "${text}"`); draft.set(''); }}
-        dictation={{ isListening: isListening.value, onListeningChange: next => { isListening.set(next); said.set(next ? 'Listening' : 'Stopped listening'); } }}
+        dictation={{ listening: listening.value, onListeningChange: next => { listening.set(next); said.set(next ? 'Listening' : 'Stopped listening'); } }}
         triggers={[
           {
             char: '/',
@@ -175,7 +175,7 @@ export function Triggers() {
               { value: 'translate', label: 'translate', description: 'Into another language' },
               { value: 'clear', label: 'clear', description: 'Start a new conversation', insert: '' },
             ],
-            onChoose: suggestion => { if (suggestion.value === 'clear') said.set('Started a new conversation'); },
+            onSelect: suggestion => { if (suggestion.value === 'clear') said.set('Started a new conversation'); },
           },
           {
             char: '@',
@@ -211,13 +211,13 @@ export function Triggers() {
 | `onSubmit` (required) | `(message: { text: string; pasted: readonly string[]; }) => void` |  | Runs with the draft, trimmed, and the long pastes held beside it, from the send button or the keyboard\'s send key. The app sends them and empties the draft; the pastes clear themselves. |
 | `longPasteLength` | `number` | `1000` | A paste at least this many characters long is held beside the draft as a block, which a press previews and a button removes. |
 | `sendLabel` | `string` |  | The send button\'s name: "Send". Defaults to "Send" in the page's language. |
-| `isSending` | `boolean` | `false` | The send button shows a spinner and takes no press, or becomes the stop button with `onStop`; the draft stays editable. |
+| `sending` | `boolean` | `false` | The send button shows a spinner and takes no press, or becomes the stop button with `onStop`; the draft stays editable. |
 | `startContent` | `Child` |  | Before the text, or under it at the start once the draft takes more than a line: an IconButton that attaches a file or a picture. |
 | `endContent` | `Child` |  | Before the send button: IconButtons for a model or the mode to send in. |
 | `dictation` | `ComposerDictation` |  | The standard dictation button, after `endContent`: a microphone that the app's speech recognition turns on and off. |
 | `attachments` | `Child` |  | What is attached, shown inside the composer over the text: Tokens or Thumbnails, each with its own way to remove it. |
 | `onAttach` | `((event: AttachEvent) => void)` |  | A pasted picture or copied files, and files dragged onto the composer from the desktop, as copies in the app's temp storage (`lx://temp/…`): the app attaches them. The surface lights while a drag is over it; a paste that brings files inserts no text. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Why it is disabled, shown under the field: "Only members can reply." |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the field; the send button gets `<testid>-send`, a trigger's list `<testid>-panel`, a suggestion `<testid>-suggestion-<value>`. |
@@ -231,7 +231,7 @@ export function Triggers() {
 | `char` (required) | `string` |  | The character that opens the list at the start of a word: `/` for commands, `@` for people. |
 | `label` (required) | `string` |  | Names the list for assistive tech: "Commands", "People". |
 | `items` (required) | `readonly ComposerSuggestion[] \| ((query: string) => readonly ComposerSuggestion[])` |  | The suggestions, matched by label against what was typed after the trigger; or a function of that text, for a list the app narrows itself. |
-| `onChoose` | `((suggestion: ComposerSuggestion) => void)` |  | Runs after a suggestion goes into the draft. |
+| `onSelect` | `((suggestion: ComposerSuggestion) => void)` |  | Runs after a suggestion goes into the draft. |
 
 ## ComposerSuggestion props
 
@@ -269,7 +269,7 @@ export function Triggers() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: disabled (from isDisabled; the send button also while the draft is empty); busy (from isSending, on the send button, unless `onStop` makes it the stop button).
+- States: disabled (from disabled; the send button also while the draft is empty); busy (from sending, on the send button, unless `onStop` makes it the stop button).
 - Return: Sends, with a hardware keyboard.
 - Shift and Return: Adds a line.
 - Tab: From the field to the end actions and the send button.

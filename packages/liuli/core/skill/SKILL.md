@@ -52,8 +52,8 @@ Common slips:
 
 - Test ids are `data-testid`, never `testId`.
 - `Button` takes `label`, not children.
-- Booleans are `is*`/`has*` (`isDisabled`, `isLoading`); values are `value` + `onChange` or `bind`;
-  overlays are `isOpen` + `onOpenChange`.
+- Booleans are `is*`/`has*` (`disabled`, `loading`); values are `value` + `onChange` or `bind`;
+  overlays are `open` + `onOpenChange`.
 - An async action goes in `clickAction` (the button shows loading until it settles); `onClick` is
   for synchronous work.
 

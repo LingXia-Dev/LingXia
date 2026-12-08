@@ -23,13 +23,15 @@ export type PaginationBinding =
       onChange: (page: number) => void;
     };
 
+export type PaginationVariant = 'auto' | 'pages' | 'compact' | 'input';
+
 export type PaginationProps = PaginationBinding & {
   /** Names the control for assistive tech: "Pages", "Results pages". */
   label: string;
-  /** How many pages there are. Without it or `totalItems` the count is unknown and `hasMore` says whether there is a next page. */
+  /** How many pages there are. Without it or `itemCount` the count is unknown and `hasMore` says whether there is a next page. */
   pageCount?: number;
   /** How many items there are, when the pages are counted from it and `pageSize`. */
-  totalItems?: number;
+  itemCount?: number;
   /** With no count, as with a cursor: whether a page follows this one. @default false */
   hasMore?: boolean;
   /** A page button's accessible name: `page => \`Page ${page}\``. Defaults to "Page 2" in the page's language. */
@@ -43,10 +45,10 @@ export type PaginationProps = PaginationBinding & {
    * their row give way to it. `input` makes the page a box to type into, for a long set read out of order; it needs a count.
    * @default 'auto'
    */
-  variant?: 'auto' | 'pages' | 'compact' | 'input';
+  variant?: PaginationVariant;
   /** The text between the arrows, read as the position: with `compact`, and wherever the count is unknown. By default "3 / 12", or "3". */
   positionLabel?: (page: number, pageCount: number | undefined) => string;
-  /** Items to a page, with `totalItems` and the page-size choice. @default 20 */
+  /** Items to a page, with `itemCount` and the page-size choice. @default 20 */
   pageSize?: number;
   /** The page sizes to choose between; with them a choice shows before the arrows. */
   pageSizes?: readonly number[];
@@ -74,7 +76,7 @@ const [arrows, pageWidth, gapWidth, between] = [88, 40, 24, 4];
 
 /** Moves through a long set a page at a time. */
 export function Pagination({
-  label, bind, value: own, pageCount: counted, totalItems, hasMore = false, onChange: ownChange, pageLabel = (page: number) => liuliText('@liuli.page', { page }), previousLabel = liuliText('@liuli.previousPage'), nextLabel = liuliText('@liuli.nextPage'), siblings = 1, variant = 'auto', positionLabel,
+  label, bind, value: own, pageCount: counted, itemCount, hasMore = false, onChange: ownChange, pageLabel = (page: number) => liuliText('@liuli.page', { page }), previousLabel = liuliText('@liuli.previousPage'), nextLabel = liuliText('@liuli.nextPage'), siblings = 1, variant = 'auto', positionLabel,
   pageSize = 20, pageSizes, onPageSizeChange, pageSizeLabel = liuliText('@liuli.pageSize'), className, 'data-testid': testId, ...attributes
 }: PaginationProps) {
   const page = bind ? bind.value : own;
@@ -82,7 +84,7 @@ export function Pagination({
   if (page < 1) warnOnce(`Pagination "${label}": pages count from 1, and it was given ${page}`);
   const onChange = (next: number) => bind ? bind.set(next) : ownChange?.(next);
   // There is always a first page, even of nothing.
-  const pageCount = counted !== undefined ? Math.max(1, Math.floor(counted) || 1) : totalItems === undefined ? undefined : Math.max(1, Math.ceil(totalItems / Math.max(1, pageSize)));
+  const pageCount = counted !== undefined ? Math.max(1, Math.floor(counted) || 1) : itemCount === undefined ? undefined : Math.max(1, Math.ceil(itemCount / Math.max(1, pageSize)));
   const { env } = useView();
   // A row of page numbers needs a pointer's precision and room; a finger gets the arrows and the position.
   // With no count there are no page numbers to show, only where the reader is.
@@ -100,7 +102,7 @@ export function Pagination({
       label={direction < 0 ? previousLabel : nextLabel}
       icon={direction < 0 ? 'chevron-start' : 'chevron-end'}
       variant="ghost"
-      isDisabled={direction < 0 ? current <= 1 : pageCount === undefined ? !hasMore : current >= pageCount}
+      disabled={direction < 0 ? current <= 1 : pageCount === undefined ? !hasMore : current >= pageCount}
       onClick={() => onChange(current + direction)}
       data-testid={testId && `${testId}-${direction < 0 ? 'previous' : 'next'}`}
     />
@@ -175,7 +177,7 @@ export function Pagination({
     <view role="group" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.sized.base, className)}>
       <Select
         label={pageSizeLabel}
-        isLabelHidden
+        labelHidden
         size="sm"
         items={pageSizes.map(size => ({ value: String(size), label: String(size) }))}
         value={String(pageSize)}

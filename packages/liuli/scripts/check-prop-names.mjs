@@ -72,7 +72,27 @@ export const defaultTrue = new Map([
 ]);
 
 // Event names that keep a native event's spelling.
-export const eventTense = new Set([]);
+export const eventTense = new Set([
+  'onBlocked', // the View <webview> element's own event, passed through
+]);
+
+// Values that name a physical direction on purpose, each beside a logical one.
+export const physical = new Map([
+  ['SwipeEvent.direction', 'a swipe is a motion on the glass; `inline` gives it as start/end'],
+]);
+
+// Values outside the shared size/tone/width words, each a different axis the prop also has to say.
+export const vocabularyExceptions = new Map([
+  ['IconProps.size', '`inline` follows the surrounding text line'],
+  ['ThumbnailProps.size', '`fill` stretches to the box, the width word'],
+  ['ChartProps.size', '`content` hugs a plot that has its own height, the width word'],
+  ['SkeletonProps.textSize', 'a text style from the type scale (body, title), not the size scale'],
+  ['ListDetailProps.contentWidth', 'a reading measure (prose, wide), not stretch or hug'],
+  ['SparklineProps.tone', '`series` takes the chart series color, as in a chart'],
+  ['SpinnerProps.tone', '`muted` and `on-media` say what surface it sits on, beside the status tones'],
+  ['PageControlProps.tone', '`on-media` says it sits on a photo or video'],
+  ['CalloutBlock.tone', '`tip` is the Markdown alert type the stored block round-trips'],
+]);
 
 // British spellings an identifier or value must not use. Explicit words only: -ise is not a pattern.
 const britishStems = {
@@ -226,7 +246,7 @@ export function checkNames({ dirs = ['core', 'charts', 'jinshu'].map(name => joi
 
   // Every symbol any public entry exports, and where.
   const exported = new Map();
-  // An exported alias of an internal alias (`type CandlestickRisingTone = ChartRisingTone`) exports its type.
+  // An exported alias of an internal alias (`type CandlestickRising = ChartRising`) exports its type.
   const exportedTypes = new Set();
   const roots = [];
   for (const { entry, file } of entries) {
@@ -323,7 +343,7 @@ export function checkNames({ dirs = ['core', 'charts', 'jinshu'].map(name => joi
 
   const checkValue = (value, node, owner) => {
     for (const word of britishIn(value)) report('british', node, owner, `'${value}'`, `'${value}': ${word} → ${british.get(word)}`);
-    if (words(value).some(word => word === 'left' || word === 'right')) report('direction', node, owner, `'${value}'`, `'${value}': use start/end`);
+    if (words(value).some(word => word === 'left' || word === 'right') && !physical.has(owner)) report('direction', node, owner, `'${value}'`, `'${value}': use start/end`);
     if (/^[A-Za-z][A-Za-z0-9]*$/.test(value) && /[a-z][A-Z]/.test(value)) report('kebab', node, owner, `'${value}'`, `'${value}' → '${value.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase()}'`);
     else if (/^[a-z0-9]+(?:_[a-z0-9]+)+$/.test(value)) report('kebab', node, owner, `'${value}'`, `'${value}' → '${value.replaceAll('_', '-')}'`);
   };
@@ -480,7 +500,7 @@ export function checkNames({ dirs = ['core', 'charts', 'jinshu'].map(name => joi
       if (vocabulary) {
         const allowed = vocabularies[(vocabulary[1] ?? vocabulary[2]).toLowerCase()];
         for (const member of type.types)
-          if (member.flags & ts.TypeFlags.StringLiteral && !allowed.has(member.value))
+          if (member.flags & ts.TypeFlags.StringLiteral && !allowed.has(member.value) && !vocabularyExceptions.has(owner))
             report('vocabulary', at && own(at.getSourceFile().fileName) ? at : from, owner, `'${member.value}'`, `'${member.value}' is not a ${(vocabulary[1] ?? vocabulary[2]).toLowerCase()} (${[...allowed].join(' ')})`);
       }
       for (const member of type.types) walk(member, owner, at && own(at.getSourceFile().fileName) ? at : from, position);

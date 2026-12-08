@@ -42,9 +42,9 @@ export function Appearance() {
 }
 
 const views = [
-  { value: 'list', label: 'List', icon: 'list', isLabelHidden: true },
-  { value: 'grid', label: 'Grid', icon: 'grid', isLabelHidden: true },
-  { value: 'rows', label: 'Compact', icon: 'rows', isLabelHidden: true },
+  { value: 'list', label: 'List', icon: 'list', labelHidden: true },
+  { value: 'grid', label: 'Grid', icon: 'grid', labelHidden: true },
+  { value: 'rows', label: 'Compact', icon: 'rows', labelHidden: true },
 ] as const;
 
 const chartKinds = [
@@ -117,7 +117,7 @@ export function StateDisabled() {
       {(quality, set) => (
         <SegmentedControl
           label="Quality"
-          items={[{ value: 'auto', label: 'Auto' }, { value: 'high', label: 'High' }, { value: 'max', label: 'Max', isDisabled: true }]}
+          items={[{ value: 'auto', label: 'Auto' }, { value: 'high', label: 'High' }, { value: 'max', label: 'Max', disabled: true }]}
           value={quality}
           onChange={set}
           size="sm"

@@ -20,7 +20,7 @@ export function Labelled() {
         {say => (
           <view className="flex-row items-center gap-1">
             {tools.map(tool => (
-              <Tooltip key={tool.name} content={tool.name} isDisabled={labels.value} data-testid={`tool-${tool.icon}`}>
+              <Tooltip key={tool.name} content={tool.name} disabled={labels.value} data-testid={`tool-${tool.icon}`}>
                 {labels.value
                   ? <Button label={tool.name} startIcon={tool.icon} variant="ghost" size="sm" onClick={() => say(tool.name)} data-testid={`tool-${tool.icon}`} />
                   : <IconButton label={tool.name} icon={tool.icon} onClick={() => say(tool.name)} data-testid={`tool-${tool.icon}`} />}

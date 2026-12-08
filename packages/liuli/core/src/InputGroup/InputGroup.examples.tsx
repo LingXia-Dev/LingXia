@@ -66,7 +66,7 @@ export function Invite() {
 /** Disabled as a whole: every control in it, with the reason in place of the help. */
 export function StateDisabled() {
   return (
-    <InputGroup label="Invite by email" isDisabled disabledMessage="Only owners can invite." data-testid="locked">
+    <InputGroup label="Invite by email" disabled disabledMessage="Only owners can invite." data-testid="locked">
       <InputGroupText>@</InputGroupText>
       <TextInput value="" onChange={unused} label="Email" placeholder="name@example.com" data-testid="locked-email" />
       <Button label="Invite" onClick={unused} data-testid="locked-send" />

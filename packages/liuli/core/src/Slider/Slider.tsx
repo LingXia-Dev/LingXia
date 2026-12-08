@@ -1,6 +1,7 @@
 import { cx, haptic, useContext, useId, useLocal, type ElementHandle, type Local } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
-import { FormFields, type FieldOwnProps } from '../Field/Field';
+import { type FieldOwnProps } from '../Field/Field';
+import { FormFields } from '../internal/formFields';
 import { fieldRecipe } from '../Field/Field.recipe';
 import { InfoTip } from '../InfoTip/InfoTip';
 import { describedBy } from '../internal/describedBy';
@@ -68,6 +69,8 @@ export interface SliderMark {
   label?: string;
 }
 
+export type SliderOrientation = 'horizontal' | 'vertical';
+
 export type SliderProps = Omit<FieldOwnProps, 'size'> & SliderBinding & {
   /**
    * The value in words, drawn at the end of the label row and read as the value: "40%",
@@ -92,7 +95,7 @@ export type SliderProps = Omit<FieldOwnProps, 'size'> & SliderBinding & {
    * `vertical` runs up from `min` at the bottom, as a level or a fader: 160 tall (128 at `sm`), with
    * no marks or bubble; a range's bottom thumb comes first. @default 'horizontal'
    */
-  orientation?: 'horizontal' | 'vertical';
+  orientation?: SliderOrientation;
   /**
    * `row` sits in a list group among `Item` rows: the row's padding, the Item label style, the
    * value at the end in muted. @default 'standalone'
@@ -108,8 +111,8 @@ export type SliderProps = Omit<FieldOwnProps, 'size'> & SliderBinding & {
 /** A value, or a range between two thumbs, picked along a track, with a label row that can show it in words. */
 export function Slider(props: SliderProps) {
   const {
-    label, isLabelHidden = false, valueLabel, bufferedValue, description, status, isRequired = false, hasRequiredMark: ownRequiredMark, optionalLabel: ownOptionalLabel, info,
-    min = 0, max = 100, step = 1, size = 'md', variant = 'standalone', marks, isDisabled = false, disabledMessage, ref, className, 'data-testid': testId,
+    label, labelHidden = false, valueLabel, bufferedValue, description, status, required = false, hasRequiredMark: ownRequiredMark, optionalLabel: ownOptionalLabel, info,
+    min = 0, max = 100, step = 1, size = 'md', variant = 'standalone', marks, disabled = false, disabledMessage, ref, className, 'data-testid': testId,
     orientation = 'horizontal',
   } = props;
   const isVertical = orientation === 'vertical';
@@ -121,18 +124,18 @@ export function Slider(props: SliderProps) {
   const hasRequiredMark = ownRequiredMark ?? form.marks === 'required';
   const optionalLabel = ownOptionalLabel ?? (form.marks === 'optional' ? liuliText('@liuli.optional') : undefined);
   const [helpId, statusId, optionalId] = [`${id}-help`, `${id}-status`, `${id}-optional`];
-  const hasOptional = optionalLabel !== undefined && !isRequired && !isLabelHidden;
-  const hasInfo = info !== undefined && !isLabelHidden;
-  const help = isDisabled && disabledMessage !== undefined ? disabledMessage : description;
+  const hasOptional = optionalLabel !== undefined && !required && !labelHidden;
+  const hasInfo = info !== undefined && !labelHidden;
+  const help = disabled && disabledMessage !== undefined ? disabledMessage : description;
   const shared = {
     'aria-label': label,
     'aria-describedby': describedBy(hasOptional && optionalId, help !== undefined && helpId, hasMessage(status) && statusId),
     'aria-invalid': status?.type === 'error' || undefined,
-    'aria-required': isRequired || undefined,
+    'aria-required': required || undefined,
     min,
     max,
     step,
-    disabled: isDisabled,
+    disabled: disabled,
     ref,
     onPressChange: props.hasValueBubble ? (event: { pressed: boolean }) => held.set(event.pressed) : undefined,
     'data-testid': testId, ...dataOf(props),
@@ -177,13 +180,13 @@ export function Slider(props: SliderProps) {
   })();
   return (
     <view className={cx(r.root.base, r.root.variant[variant], className)}>
-      {(!isLabelHidden || valueLabel !== undefined) && (
+      {(!labelHidden || valueLabel !== undefined) && (
         <view className={r.header.base}>
           {/* The slider carries the label as its name and the words as its value, so neither is read twice. */}
           <view className={fieldRecipe.labelRow.base}>
-            <text aria-hidden className={cx(r.label.base, r.label.variant[variant], isDisabled && r.label.disabled, isLabelHidden && r.label.hidden)}>
+            <text aria-hidden className={cx(r.label.base, r.label.variant[variant], disabled && r.label.disabled, labelHidden && r.label.hidden)}>
               {label}
-              {isRequired && hasRequiredMark && <span className={fieldRecipe.required.base}>{' *'}</span>}
+              {required && hasRequiredMark && <span className={fieldRecipe.required.base}>{' *'}</span>}
             </text>
             {hasOptional && <text id={optionalId} className={cx(fieldRecipe.optional.base, fieldRecipe.optional.size.md)}>{optionalLabel}</text>}
             {hasInfo && <InfoTip label={info.label} content={info.content} size="sm" className={cx(fieldRecipe.info.base, fieldRecipe.info.size.md)} />}

@@ -11,17 +11,17 @@ import { dataOf } from '../internal/data';
 const sheetPoints: readonly (number | `${number}%`)[] = [0, '100%'];
 
 /** One action in the sheet: a Menu's action row, which always runs something and closes the sheet first. */
-export type ActionSheetItem = Pick<MenuItemData, 'id' | 'label' | 'icon' | 'variant' | 'isDisabled' | 'data-testid'> & Required<Pick<MenuItemData, 'onClick'>>;
+export type ActionSheetItem = Pick<MenuItemData, 'id' | 'label' | 'icon' | 'variant' | 'disabled' | 'data-testid'> & Required<Pick<MenuItemData, 'onClick'>>;
 
 export interface ActionSheetProps {
   /** Whether it is shown. */
-  isOpen: boolean;
+  open: boolean;
   /** Called with `false` on Cancel, Escape, back, a tap outside or a drag off, and when an action is chosen. */
-  onOpenChange: (isOpen: boolean) => void;
+  onOpenChange: (open: boolean) => void;
   /** The title, and the sheet's accessible name: what the actions act on ("This photo"). */
   label: string;
   /** Keeps `label` as the name without drawing it. @default false */
-  isLabelHidden?: boolean;
+  labelHidden?: boolean;
   /** One or two sentences under the title, read as the sheet's description. */
   description?: string;
   /** The actions, in order. */
@@ -36,10 +36,10 @@ export interface ActionSheetProps {
  * edge; on a wide window a small panel in the middle. Escape, back, a tap outside and a drag off all cancel.
  */
 export function ActionSheet({
-  isOpen,
+  open,
   onOpenChange,
   label,
-  isLabelHidden = false,
+  labelHidden = false,
   description,
   items,
   cancelLabel = liuliText('@liuli.cancel'),
@@ -55,8 +55,8 @@ export function ActionSheet({
     detent.set(0);
     onOpenChange(false);
   };
-  const row = (key: string, text: string, onClick: () => void, variant: MenuItemVariant, icon: IconRef | undefined, isDisabled: boolean, id: string | undefined) => (
-    <button key={key} disabled={isDisabled} onClick={onClick} data-testid={id} className={cx(r.item.base, r.item.size[form], r.item.variant[variant])}>
+  const row = (key: string, text: string, onClick: () => void, variant: MenuItemVariant, icon: IconRef | undefined, disabled: boolean, id: string | undefined) => (
+    <button key={key} disabled={disabled} onClick={onClick} data-testid={id} className={cx(r.item.base, r.item.size[form], r.item.variant[variant])}>
       <view className={r.itemContent.base}>
         {hasIcons && (
           <FirstLine strut={r.itemLabel.type}>
@@ -70,14 +70,14 @@ export function ActionSheet({
   const content = (
     <>
       {form === 'sheet' && <view aria-hidden className={r.grabber.base} />}
-      {(!isLabelHidden || description !== undefined) && (
+      {(!labelHidden || description !== undefined) && (
         <view className={r.header.base}>
-          {!isLabelHidden && <text role="heading" aria-level={2} className={r.title.base}>{label}</text>}
+          {!labelHidden && <text role="heading" aria-level={2} className={r.title.base}>{label}</text>}
           {description !== undefined && <text id={descriptionId} className={r.description.base}>{description}</text>}
         </view>
       )}
       <view className={r.actions.base}>
-        {items.map((item, index) => row(item.id ?? String(index), item.label, () => { close(); item.onClick(); }, item.variant ?? 'default', item.icon, item.isDisabled ?? false, item['data-testid']))}
+        {items.map((item, index) => row(item.id ?? String(index), item.label, () => { close(); item.onClick(); }, item.variant ?? 'default', item.icon, item.disabled ?? false, item['data-testid']))}
       </view>
       <view className={r.cancel.base}>
         {row('cancel', cancelLabel, close, 'default', undefined, false, testId && `${testId}-cancel`)}
@@ -89,13 +89,13 @@ export function ActionSheet({
   // On a phone it follows a drag, and a drag off screen cancels it.
   return form === 'sheet'
     ? (
-      <dialog open={isOpen} onOpenChange={close} closedBy="any" aria-label={label} aria-describedby={describedBy}
+      <dialog open={open} onOpenChange={close} closedBy="any" aria-label={label} aria-describedby={describedBy}
         drag="y" dragSnapPoints={sheetPoints} snapBind={detent} data-testid={testId} {...dataOf(attributes)} className={className}>
         {content}
       </dialog>
     )
     : (
-      <dialog open={isOpen} onOpenChange={close} closedBy="any" aria-label={label} aria-describedby={describedBy}
+      <dialog open={open} onOpenChange={close} closedBy="any" aria-label={label} aria-describedby={describedBy}
         data-testid={testId} {...dataOf(attributes)} className={className}>
         {content}
       </dialog>

@@ -31,7 +31,7 @@ export const doc: ComponentDoc = {
     states: [
       { state: 'expanded', from: 'the trigger, while the menu is open (set by the View)' },
       { state: 'checked', from: "a checkbox row's value; a radio option matching its set's value" },
-      { state: 'disabled', from: "the trigger's isDisabled; a row's isDisabled" },
+      { state: 'disabled', from: "the trigger's disabled; a row's disabled" },
     ],
     keyboard: [
       { keys: 'Enter, Space on the trigger', effect: 'opens the menu on its first row' },
@@ -102,7 +102,7 @@ export const doc: ComponentDoc = {
   limits: [
     'At a point the menu is placed from the size of the page; a very long menu can still reach past its edge.',
   ],
-  playground: { props: { isOpen: false, label: 'Sort by' }, fixture: true },
+  playground: { props: { open: false, label: 'Sort by' }, fixture: true },
   related: ['Button', 'ActionSheet', 'Item', 'Popover'],
   gallery: {
     specimen: 'Specimen',

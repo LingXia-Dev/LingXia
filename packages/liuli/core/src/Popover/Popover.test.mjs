@@ -80,7 +80,7 @@ test('Anchored: with `anchor` there is no trigger; the caller opens the panel ag
 test('anchored, with no trigger, the panel carries the popover\'s data-* props', async () => {
   const screen = await renderPage(`
     import { Popover } from '@liulidesign/core/Popover';
-    export function render() { return <page><view id="spot" /><Popover label="Tip" anchor="spot" isOpen onOpenChange={() => {}} data-testid="tip" data-kind="hint" content={<text>Hi</text>} /></page>; }`);
+    export function render() { return <page><view id="spot" /><Popover label="Tip" anchor="spot" open onOpenChange={() => {}} data-testid="tip" data-kind="hint" content={<text>Hi</text>} /></page>; }`);
   assert.deepEqual(wire(screen.getByTestId('tip-panel').props.dataAttributes), { kind: 'hint' });
 });
 
@@ -148,13 +148,13 @@ test('openOn="interest" on a Link mid-sentence shows the panel on interest and o
   assert.equal(screen.getByTestId('when').props.ariaExpanded, 1);
 });
 
-test('openOn="interest": isDisabled leaves the words as they are, with no panel; isOpen shows it from code', async () => {
+test('openOn="interest": disabled leaves the words as they are, with no panel; open shows it from code', async () => {
   const screen = await renderPage(`
     import { Popover } from '@liulidesign/core/Popover';
     export function render() {
       return <page>
-        <Popover openOn="interest" label="About Ana" content={<text>Designer</text>} isDisabled data-testid="off"><text data-testid="ana">Ana</text></Popover>
-        <Popover openOn="interest" label="About Rui" content={<text>Engineer</text>} isOpen onOpenChange={() => {}} data-testid="on"><text>Rui</text></Popover>
+        <Popover openOn="interest" label="About Ana" content={<text>Designer</text>} disabled data-testid="off"><text data-testid="ana">Ana</text></Popover>
+        <Popover openOn="interest" label="About Rui" content={<text>Engineer</text>} open onOpenChange={() => {}} data-testid="on"><text>Rui</text></Popover>
       </page>;
     }
   `);
@@ -188,7 +188,7 @@ test('initialFocus={false}: the panel opens leaving focus where it was; a modal 
         <page>
           <Popover title="Suggestions" content={<Button label="Use" />} initialFocus={false} data-testid="quiet"><Button label="Suggest" /></Popover>
           <Popover title="Options" content={<Button label="Apply" />} data-testid="plain"><Button label="Options" /></Popover>
-          <Popover title="Rename" content={<Button label="Save" />} initialFocus={false} isModal data-testid="modal"><Button label="Rename" /></Popover>
+          <Popover title="Rename" content={<Button label="Save" />} initialFocus={false} modal data-testid="modal"><Button label="Rename" /></Popover>
         </page>
       );
     }

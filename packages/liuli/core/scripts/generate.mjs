@@ -176,7 +176,7 @@ const propsTypes = new Map();
 const folders = new Map();
 const componentOf = entry => propsTypes.get(entry.name).replace(/Props$/, '');
 // A state prop the playground keeps for the component, through the handler that reports it.
-const bindings = [['value', 'onChange'], ['isOpen', 'onOpenChange']];
+const bindings = [['value', 'onChange'], ['open', 'onOpenChange']];
 /** The keys of what `playground()` in a component's examples file returns: the props that are not plain values. */
 function fixtureKeys(name) {
   const file = program.getSourceFile(join(src, name, `${name}.examples.tsx`));
@@ -208,7 +208,7 @@ function playgroundModule(entries) {
     const covered = new Set([...(fixed ?? []), ...Object.keys(binds), ...Object.values(binds)]);
     for (const prop of entry.props)
       if (prop.required && !covered.has(prop.name) && !playgroundControl(entry, prop)) problems.push(`${doc}: playground: ${prop.name} is required and not a plain value; return it from the examples file's \`playground()\``);
-    // A bound `value` is edited on the component itself; `isOpen` keeps its switch, which opens an overlay.
+    // A bound `value` is edited on the component itself; `open` keeps its switch, which opens an overlay.
     const controls = entry.props.filter(prop => !(fixed ?? []).includes(prop.name) && !(prop.name === 'value' && binds.value)).map(prop => playgroundControl(entry, prop)).filter(Boolean);
     for (const [name, value] of Object.entries(entry.playground.props)) {
       const control = controls.find(each => each.name === name);
@@ -223,7 +223,7 @@ function playgroundModule(entries) {
       if (prop && !(state in entry.playground.props) && !(fixed ?? []).includes(state)) problems.push(`${doc}: playground: ${state} is kept through ${binds[state]} and needs a starting value`);
     }
     const { opener } = entry.playground;
-    if (opener !== undefined && binds.isOpen === undefined) problems.push(`${doc}: playground: opener is set, but ${entry.name} keeps no isOpen through onOpenChange`);
+    if (opener !== undefined && binds.open === undefined) problems.push(`${doc}: playground: opener is set, but ${entry.name} keeps no open through onOpenChange`);
     return { name: entry.name, component: componentOf(entry), defaults: entry.playground.props, controls, fixed: fixed ?? [], binds, ...(opener === undefined ? {} : { opener }) };
   });
   return [

@@ -22,7 +22,7 @@ import {
   video,
   type JinshuDocument,
 } from '@liulidesign/jinshu/schema';
-import { quizBlock, type QuizAttrs } from '../shared/quiz-block';
+import { quizBlock, type QuizAttributes } from '../shared/quiz-block';
 
 
 export const demoRegistry = createRegistry({ blocks: [quizBlock] });
@@ -104,7 +104,7 @@ export const lessonDoc: JinshuDocument = createDocument({
       { id: 'b_details1' },
     ),
     heading(2, '三、出门前', 'b_h_media'),
-    image('public/photos/photo-3.png', { id: 'b_img3', width: 480, height: 360, alt: '黄昏的山丘，天空泛紫', size: 'medium', caption: '黄昏：蓝调时刻的过渡' }),
+    image('public/photos/photo-3.png', { id: 'b_img3', width: 480, height: 360, alt: '黄昏的山丘，天空泛紫', size: 'md', caption: '黄昏：蓝调时刻的过渡' }),
     list(
       'task',
       [
@@ -131,7 +131,7 @@ export const lessonDoc: JinshuDocument = createDocument({
         options: ['自动白平衡', '日光（约 5500 K）', '钨丝灯（约 3200 K）'],
         answerIndex: 1,
         explanation: '日光白平衡按正午的光来还原，傍晚的暖光会如实留下来；自动和钨丝灯都会把橙色校正掉。',
-      } satisfies QuizAttrs,
+      } satisfies QuizAttributes,
       '[测验] 傍晚的白平衡',
       { id: 'b_quiz1' },
     ),

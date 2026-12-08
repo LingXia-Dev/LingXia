@@ -105,8 +105,8 @@ export function Specimen() {
 export function StateUnselected() {
   return (
     <Held value={false}>
-      {(isSelected, select) => (
-        <ClickableCard label="Monthly" isSelected={isSelected} onClick={() => select(!isSelected)} padding="sm">
+      {(selected, select) => (
+        <ClickableCard label="Monthly" selected={selected} onClick={() => select(!selected)} padding="sm">
           <text className="text-body font-medium text-text">Monthly</text>
         </ClickableCard>
       )}
@@ -117,8 +117,8 @@ export function StateUnselected() {
 export function StateSelected() {
   return (
     <Held value={true}>
-      {(isSelected, select) => (
-        <ClickableCard label="Yearly" isSelected={isSelected} onClick={() => select(!isSelected)} padding="sm">
+      {(selected, select) => (
+        <ClickableCard label="Yearly" selected={selected} onClick={() => select(!selected)} padding="sm">
           <text className="text-body font-medium text-text">Yearly</text>
         </ClickableCard>
       )}
@@ -128,7 +128,7 @@ export function StateSelected() {
 
 export function StateDisabled() {
   return (
-    <ClickableCard label="Lifetime" isDisabled onClick={unused} padding="sm">
+    <ClickableCard label="Lifetime" disabled onClick={unused} padding="sm">
       <text className="text-body font-medium text-text">Lifetime</text>
     </ClickableCard>
   );

@@ -27,7 +27,7 @@ export function render({ data, actions }: View) {
                 label={current.title}
                 src={current.src}
                 poster={current.poster}
-                isAutoPlay={index > 0}
+                autoPlay={index > 0}
                 onEnded={() => { void actions.markWatched({ id: current.id }); }}
                 data-testid="__PAGE__-player"
               />
@@ -48,7 +48,7 @@ export function render({ data, actions }: View) {
                   key={episode.id}
                   label={episode.title}
                   description={formatTimer(episode.duration)}
-                  isSelected={episode.id === current?.id}
+                  selected={episode.id === current?.id}
                   endContent={data.watched.includes(episode.id) ? <Badge label={t('__KEY__.watched')} tone="success" size="sm" /> : undefined}
                   onClick={() => playing.set(episode.id)}
                   data-testid={`__PAGE__-episode-${episode.id}`}

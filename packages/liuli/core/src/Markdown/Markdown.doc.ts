@@ -22,7 +22,7 @@ export const doc: ComponentDoc = {
     { part: 'marker', required: false, description: 'An item\'s bullet or number, hidden from assistive tech, which counts the items itself.' },
     { part: 'task', required: false, description: 'A task item\'s mark, empty or ticked. It shows the state; it cannot be pressed.' },
     { part: 'quote', required: false, description: 'A quotation, set off by a rule at its start edge.' },
-    { part: 'code', required: false, description: 'A fenced code block drawn as a CodeBlock: coloured and titled by the fence\'s language, long lines scrolling sideways, with a copy button unless `isCodeCopyable` is false.' },
+    { part: 'code', required: false, description: 'A fenced code block drawn as a CodeBlock: coloured and titled by the fence\'s language, long lines scrolling sideways, with a copy button unless `hasCodeCopyButton` is false.' },
     { part: 'rule', required: false, description: 'A hairline between sections.' },
   ],
   accessibility: {

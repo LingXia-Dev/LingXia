@@ -71,8 +71,8 @@ export function render({ actions }: View) {
               </text>
             )}
           </Card>
-          <Button variant="primary" data-testid="location-get" isDisabled={get.pending} onClick={locate} label={get.pending ? t('location.getting') : t('location.get')} />
-          <Button data-testid="location-clear" isDisabled={get.pending} onClick={() => cleared.set(true)} label={t('location.clear')} />
+          <Button variant="primary" data-testid="location-get" disabled={get.pending} onClick={locate} label={get.pending ? t('location.getting') : t('location.get')} />
+          <Button data-testid="location-clear" disabled={get.pending} onClick={() => cleared.set(true)} label={t('location.clear')} />
         </view>
       </scroll>
     </page>

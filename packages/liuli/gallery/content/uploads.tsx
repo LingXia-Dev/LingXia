@@ -61,10 +61,10 @@ export function Content() {
                 />
                 {!photosDone && (
                   <>
-                    <Progress label="Site photos.zip" isLabelHidden value={sent.value} max={182} data-testid="photos" />
+                    <Progress label="Site photos.zip" labelHidden value={sent.value} max={182} data-testid="photos" />
                     <view className="flex-row justify-end gap-2">
                       <Button label={paused.value ? t('content.uploads.resume') : t('content.uploads.pause')} size="sm" variant="ghost" onClick={() => paused.set(!paused.value)} data-testid="pause" />
-                      <Button label={t('content.uploads.sendMore')} size="sm" isDisabled={paused.value} onClick={() => sent.set(Math.min(182, sent.value + 22))} data-testid="send-more" />
+                      <Button label={t('content.uploads.sendMore')} size="sm" disabled={paused.value} onClick={() => sent.set(Math.min(182, sent.value + 22))} data-testid="send-more" />
                     </view>
                   </>
                 )}
@@ -77,7 +77,7 @@ export function Content() {
               <view className="gap-3">
                 <Heading name="Interview.mov" detail="1.4 GB" />
                 <view className="flex-row items-center gap-2">
-                  <Spinner label={t('content.uploads.waiting')} isLabelHidden size="sm" />
+                  <Spinner label={t('content.uploads.waiting')} labelHidden size="sm" />
                   <text className="text-footnote text-muted">{t('content.uploads.waitingForWifi')}</text>
                 </view>
               </view>
@@ -93,7 +93,7 @@ export function Content() {
                   status={retried.value ? undefined : <Badge label={t('content.uploads.failed')} tone="danger" size="sm" />}
                 />
                 {retried.value ? (
-                  <Progress label="Budget 2026.xlsx" isLabelHidden data-testid="budget" />
+                  <Progress label="Budget 2026.xlsx" labelHidden data-testid="budget" />
                 ) : (
                   <view className="flex-row justify-end">
                     <Button label={t('content.uploads.retry')} size="sm" onClick={() => retried.set(true)} data-testid="retry" />

@@ -40,7 +40,7 @@ export const doc: ComponentDoc = {
       { what: 'panel edge', pair: ['line-strong', 'surface'], minimum: '3:1' },
     ],
     notes: [
-      'The panel is a dialog named by `title`, else `label`; it is not modal, so the page stays readable around it. With `isModal`, Tab and a screen reader stay inside it until it closes.',
+      'The panel is a dialog named by `title`, else `label`; it is not modal, so the page stays readable around it. With `modal`, Tab and a screen reader stay inside it until it closes.',
       'The trigger reports expanded while the panel is open.',
       'With `openOn="interest"` focus does not move into the panel, so it holds nothing that needs focus.',
       'A tap outside closes the panel and reaches nothing else, as with any light-dismiss popover.',
@@ -81,7 +81,7 @@ export const doc: ComponentDoc = {
       today: 'Above or below the trigger, lined up with its start, centre or end.',
     },
   ],
-  playground: { props: { isOpen: false, title: 'Show in the list' }, fixture: true },
+  playground: { props: { open: false, title: 'Show in the list' }, fixture: true },
   related: ['Menu', 'InfoTip', 'Tooltip', 'Dialog'],
   gallery: {
     specimen: 'Specimen',

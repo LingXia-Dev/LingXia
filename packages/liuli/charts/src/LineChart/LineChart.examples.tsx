@@ -256,7 +256,7 @@ export function Sizes() {
 }
 
 export function StateLoading() {
-  return <LineChart rows={[]} x="week" y="kg" label="Weight by week" title="Weight" size="sm" isLoading data-testid="loading" />;
+  return <LineChart rows={[]} x="week" y="kg" label="Weight by week" title="Weight" size="sm" loading data-testid="loading" />;
 }
 
 export function StateEmpty() {

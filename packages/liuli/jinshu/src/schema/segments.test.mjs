@@ -119,7 +119,7 @@ describe('sourceSegments', () => {
     assert.equal(show(sourceSegments('m $x^2$ n')), 'm |[$]x^2[$]| n');
     assert.equal(show(sourceSegments('=={warning}hot==')), '[=={warning}]hot[==]');
     assert.deepEqual(marksOf(sourceSegments('=={warning}hot==')), [{ highlight: 'warning' }]);
-    const atom = { id: 'at1', inline: 'x-demo-term', version: 1, attrs: {}, fallback: 'GPU' };
+    const atom = { id: 'at1', inline: 'x-demo-term', version: 1, attributes: {}, fallback: 'GPU' };
     assert.equal(show(sourceSegments('see ⟦GPU#at1⟧', 'jinshu', { existingAtoms: [atom] })), 'see |[⟦]GPU[#at1⟧]');
     assert.equal(show(sourceSegments('a\nb')), 'a\nb');
     assert.equal(show(sourceSegments('<https://x.y>', 'markdown')), '[<]https://x.y[>]');
@@ -144,7 +144,7 @@ describe('sourceSegments', () => {
   });
 
   it('reads 4000 random strings as the codec does', () => {
-    const atom = { id: 'id', inline: 'x-demo-term', version: 1, attrs: {}, fallback: 'x' };
+    const atom = { id: 'id', inline: 'x-demo-term', version: 1, attributes: {}, fallback: 'x' };
     const alphabet = ['**', '*', '_', '__', '~', '~~', '++', '==', '=={tone}', '=={danger}', '^', '`', '``', '$', '$$', '\\', '\\*', '[', ']', '](', '](https://x.y)', '(', ')', '![', '<', '>', '<https://a.b>', '⟦x#id⟧', '⟦', '⟧', '#', '\n', ' ', ' ', 'a', 'b', 'word', '中', '文', '😀', '.', '{', '}', 'www.x.com'];
     const rand = rng(20261206);
     for (let i = 0; i < 4000; i++) {
@@ -167,7 +167,7 @@ describe('sourceMarks', () => {
     assert.deepEqual(groups('see [docs](https://x.y) end'), ['[docs](https://x.y)']);
     assert.deepEqual(groups('x \\* y \\\\'), ['\\*', '\\\\']);
     assert.deepEqual(groups('`c` $x^2$ =={warning}hot== ~~s~~'), ['`c`', '$x^2$', '=={warning}hot==', '~~s~~']);
-    const atom = { id: 'at1', inline: 'x-demo-term', version: 1, attrs: {}, fallback: 'GPU' };
+    const atom = { id: 'at1', inline: 'x-demo-term', version: 1, attributes: {}, fallback: 'GPU' };
     assert.deepEqual(groups('see ⟦GPU#at1⟧⟦GPU#at1⟧', 'jinshu', [atom]), ['⟦GPU#at1⟧', '⟦GPU#at1⟧']);
     assert.deepEqual(groups('<https://x.y>', 'markdown'), ['<https://x.y>']);
     assert.deepEqual(groups('a ** b [x]('), []);

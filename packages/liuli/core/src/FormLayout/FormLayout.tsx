@@ -1,5 +1,6 @@
 import { createContext, cx, useElement, useContext, type Child } from '@lingxia/view';
-import { FormFields, type FieldLabelPosition, type FieldMarks } from '../Field/Field';
+import type { FieldLabelPosition, FieldMarks } from '../Field/Field';
+import { FormFields } from '../internal/formFields';
 import { formLayoutRecipe as r } from './FormLayout.recipe';
 import { dataOf } from '../internal/data';
 

@@ -136,11 +136,11 @@ export function inlineMath(latex: string): InlineMath {
 
 export function inlineAtom(
   inline: `x-${string}-${string}`,
-  attrs: Readonly<Record<string, unknown>>,
+  attributes: Readonly<Record<string, unknown>>,
   fallback: string,
   options?: { id?: string; version?: number },
 ): InlineAtom {
-  return { id: options?.id ?? newBlockId('at'), inline, version: options?.version ?? 1, attrs, fallback };
+  return { id: options?.id ?? newBlockId('at'), inline, version: options?.version ?? 1, attributes, fallback };
 }
 
 export function paragraph(content: string | readonly Inline[] = [], id = newBlockId('p')): ParagraphBlock {
@@ -173,7 +173,11 @@ export function callout(
 export function details(
   summary: string | readonly Inline[],
   blocks: readonly JinshuBlock[],
-  options?: { defaultOpen?: boolean; id?: string },
+  options?: {
+    /** @default false */
+    defaultOpen?: boolean;
+    id?: string;
+  },
 ): DetailsBlock {
   return {
     id: options?.id ?? newBlockId('d'),
@@ -186,7 +190,12 @@ export function details(
 
 export function listItem(
   content: string | readonly Inline[],
-  options?: { id?: string; checked?: boolean; blocks?: readonly JinshuBlock[] },
+  options?: {
+    id?: string;
+    /** @default false */
+    checked?: boolean;
+    blocks?: readonly JinshuBlock[];
+  },
 ): ListItem {
   return {
     id: options?.id ?? newBlockId('li'),
@@ -259,14 +268,14 @@ export function tableColumnCount(block: TableBlock): number {
 }
 
 export function columns(
-  cols: readonly (readonly JinshuBlock[] | ColumnItem)[],
+  items: readonly (readonly JinshuBlock[] | ColumnItem)[],
   options?: { widths?: readonly number[]; id?: string },
 ): ColumnsBlock {
   return {
     id: options?.id ?? newBlockId('cols'),
     type: 'columns',
     ...(options?.widths ? { widths: options.widths } : {}),
-    columns: cols.map(c => (Array.isArray(c) ? { id: newBlockId('col'), blocks: c } : (c as ColumnItem))),
+    columns: items.map(c => (Array.isArray(c) ? { id: newBlockId('col'), blocks: c } : (c as ColumnItem))),
   };
 }
 
@@ -367,7 +376,7 @@ export function fileBlock(
 
 export function customBlock(
   type: `x-${string}-${string}`,
-  attrs: Readonly<Record<string, unknown>>,
+  attributes: Readonly<Record<string, unknown>>,
   fallback: string,
   options?: { version?: number; runs?: readonly Inline[]; blocks?: readonly JinshuBlock[]; id?: string },
 ): ExtensionBlock {
@@ -375,7 +384,7 @@ export function customBlock(
     id: options?.id ?? newBlockId('x'),
     type,
     version: options?.version ?? 1,
-    attrs,
+    attributes,
     fallback,
     ...(options?.runs ? { runs: options.runs } : {}),
     ...(options?.blocks ? { blocks: options.blocks } : {}),

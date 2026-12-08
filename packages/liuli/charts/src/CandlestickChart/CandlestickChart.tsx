@@ -2,13 +2,13 @@ import { useLocal, useView, type Local, type PointerInputEvent, type VectorPath 
 import { liuliText } from '@liulidesign/core/internal/text';
 import { Chart, ChartReadout, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, type CartesianAxis, type CartesianLabel } from '../internal/Cartesian';
-import { keysOf, numberIn, numberOf, risingRoles, scaleFormat, seriesFacts, textOf, type ChartRisingTone, type ChartNaming } from '../internal/data';
+import { keysOf, numberIn, numberOf, risingRoles, scaleFormat, seriesFacts, textOf, type ChartRising, type ChartNaming } from '../data';
 import { box } from '../internal/geometry';
 import { summarize as summarizeFacts } from '../summary';
 import { candlestickChartRecipe as r } from './CandlestickChart.recipe';
 
 /** Which colour a rising period takes: green, as in most markets, or red, as in China, Japan and Korea. */
-export type CandlestickRisingTone = ChartRisingTone;
+export type CandlestickRising = ChartRising;
 
 /** `Row` is the app's own record type, so the fields named are its own and a typo fails to compile. */
 export type CandlestickChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming & {
@@ -31,7 +31,7 @@ export type CandlestickChartProps<Row extends ChartRecord<Row> = ChartRow> = Cha
   formatVolume?: (value: number) => string;
   summarize?: ChartSummarize;
   /** By default red in Chinese, Japanese and Korean pages, green elsewhere; a falling period takes the other. */
-  risingTone?: CandlestickRisingTone;
+  rising?: CandlestickRising;
   /** The chosen period's key: its open, high, low and close are read out. */
   value?: string | null;
   /** Makes a tap choose the period under it; runs with its key, or `null` when the chosen one is tapped again. */
@@ -41,7 +41,7 @@ export type CandlestickChartProps<Row extends ChartRecord<Row> = ChartRow> = Cha
   /** @default 'md' */
   size?: ChartSize;
   /** @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   error?: string;
   emptyLabel?: string;
   emptyHint?: string;
@@ -60,8 +60,8 @@ const round = (value: number) => Math.round(value * 100) / 100;
 
 /** Each period's open, high, low and close as a candle: a body between open and close on a wick from low to high. */
 export function CandlestickChart<Row extends ChartRecord<Row>>({
-  rows, x, openField: open, highField: high, lowField: low, closeField: close, volumeField: volume, keyField, label: ownLabel, title, description, formatValue: givenFormat, formatVolume: givenVolume, summarize, risingTone,
-  value, onChange, defaultValue, bind, size = 'md', isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
+  rows, x, openField: open, highField: high, lowField: low, closeField: close, volumeField: volume, keyField, label: ownLabel, title, description, formatValue: givenFormat, formatVolume: givenVolume, summarize, rising,
+  value, onChange, defaultValue, bind, size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: CandlestickChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
   const own = useLocal<string | null>(defaultValue ?? null);
@@ -72,7 +72,7 @@ export function CandlestickChart<Row extends ChartRecord<Row>>({
   const data = rows as readonly ChartRow[];
   const keys = keysOf(data, keyField ?? x);
   const formatValue = givenFormat ?? numberIn(language);
-  const [upRole, downRole] = risingRoles(language, risingTone);
+  const [upRole, downRole] = risingRoles(language, rising);
 
   const candles = data.map(row => ({ open: numberOf(row, open), high: numberOf(row, high), low: numberOf(row, low), close: numberOf(row, close), volume: volume ? numberOf(row, volume) : NaN }));
   const whole = candles.map(candle => [candle.open, candle.high, candle.low, candle.close].every(Number.isFinite));
@@ -86,7 +86,7 @@ export function CandlestickChart<Row extends ChartRecord<Row>>({
   const scale = { axis: price, format: scaleFormat(language, price.ticks, undefined, givenFormat) };
   const count = data.length;
   const slot = count > 0 ? box / count : box;
-  const centre = (index: number) => round((index + 0.5) * slot);
+  const center = (index: number) => round((index + 0.5) * slot);
   const yOf = (amount: number) => round((1 - price.share(amount)) * box);
   const bodyHalf = Math.min(slot * 0.34, slot / 2 - 0.2);
   const chosen = keys.indexOf(selectedKey ?? '');
@@ -97,11 +97,11 @@ export function CandlestickChart<Row extends ChartRecord<Row>>({
     // A body never thinner than a hairline, so an unchanged period still shows its level.
     const flat = bottom - top < 0.4 ? 0.2 : 0;
     return {
-      wick: `M${centre(index)} ${yOf(h)}V${yOf(l)}`,
-      body: `M${round(centre(index) - bodyHalf)} ${round(top - flat)}H${round(centre(index) + bodyHalf)}V${round(bottom + flat)}H${round(centre(index) - bodyHalf)}Z`,
+      wick: `M${center(index)} ${yOf(h)}V${yOf(l)}`,
+      body: `M${round(center(index) - bodyHalf)} ${round(top - flat)}H${round(center(index) + bodyHalf)}V${round(bottom + flat)}H${round(center(index) - bodyHalf)}Z`,
     };
   };
-  const rising = data.map((_, index) => whole[index] && candles[index].close >= candles[index].open);
+  const risen = data.map((_, index) => whole[index] && candles[index].close >= candles[index].open);
   const falling = data.map((_, index) => whole[index] && candles[index].close < candles[index].open);
   const group = (which: readonly boolean[], role: typeof upRole | typeof downRole, name: string): VectorPath[] => {
     const indices = which.flatMap((is, index) => (is ? [index] : []));
@@ -116,12 +116,12 @@ export function CandlestickChart<Row extends ChartRecord<Row>>({
     d: candles.map((each, index) => {
       if (!Number.isFinite(each.volume)) return '';
       const top = round(box - (each.volume / largestVolume) * volumeShare * box * 0.9);
-      return `M${round(centre(index) - bodyHalf)} ${box}V${top}H${round(centre(index) + bodyHalf)}V${box}Z`;
+      return `M${round(center(index) - bodyHalf)} ${box}V${top}H${round(center(index) + bodyHalf)}V${box}Z`;
     }).join('') || 'M0 0',
     fill: 'text-muted/25',
   }] : [];
-  const mark: VectorPath[] = chosen >= 0 ? [{ key: 'chosen', d: `M${centre(chosen)} 0V${box}`, stroke: 'text-muted', strokeWidth: 1, strokeDasharray: [3, 3], fill: 'none', vectorEffect: 'non-scaling-stroke' }] : [];
-  const paths = [...volumePath, ...mark, ...group(rising, upRole, 'up'), ...group(falling, downRole, 'down')];
+  const mark: VectorPath[] = chosen >= 0 ? [{ key: 'chosen', d: `M${center(chosen)} 0V${box}`, stroke: 'text-muted', strokeWidth: 1, strokeDasharray: [3, 3], fill: 'none', vectorEffect: 'non-scaling-stroke' }] : [];
+  const paths = [...volumePath, ...mark, ...group(risen, upRole, 'up'), ...group(falling, downRole, 'down')];
 
   const pointer = onSelect ? {
     pointerAxis: 'x' as const,
@@ -141,7 +141,7 @@ export function CandlestickChart<Row extends ChartRecord<Row>>({
     ].join(', ');
   };
   const every = count > maxLabelled ? Math.ceil(count / maxLabelled) : 1;
-  const labels: CartesianLabel[] = data.flatMap((row, index) => (index % every === 0 ? [{ share: (index + 0.5) / count, text: textOf(row, x), isCentred: true }] : []));
+  const labels: CartesianLabel[] = data.flatMap((row, index) => (index % every === 0 ? [{ share: (index + 0.5) / count, text: textOf(row, x), isCentered: true }] : []));
   const facts = seriesFacts(data, x, { field: close as string, label: '' }, formatValue);
   const picked = chosen >= 0 && whole[chosen] ? candles[chosen] : undefined;
 
@@ -152,13 +152,13 @@ export function CandlestickChart<Row extends ChartRecord<Row>>({
       description={description}
       summary={(summarize ?? summarizeFacts)({ kind: 'line', count, series: facts ? [facts] : [] })}
       size={size}
-      isLoading={isLoading}
+      loading={loading}
       plotShape="bars"
       error={error}
       onRetry={onRetry}
       retryLabel={retryLabel}
       emptyHint={emptyHint}
-      isEmpty={!whole.some(Boolean)}
+      empty={!whole.some(Boolean)}
       emptyLabel={emptyLabel}
       className={className}
       data-testid={testId}

@@ -21,7 +21,7 @@ export const doc: ComponentDoc = {
     pattern: 'button',
     name: 'label',
     description: ['disabledMessage, while disabled'],
-    states: [{ state: 'disabled', from: 'isDisabled' }, { state: 'busy', from: 'isLoading, or a pending clickAction' }],
+    states: [{ state: 'disabled', from: 'disabled' }, { state: 'busy', from: 'loading, or a pending clickAction' }],
     keyboard: [],
     target: { sm: 32, md: 40, lg: 48 },
     contrast: [

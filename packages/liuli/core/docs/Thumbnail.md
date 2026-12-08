@@ -115,7 +115,7 @@ export function Strip() {
     <Held value={1}>
       {(shown, show) => (
         <view className="flex-row gap-3 p-1">
-          {photos.slice(0, 4).map(([n, alt], index) => <Thumbnail key={alt} src={photo(n)} alt={alt} size="sm" isSelected={index === shown} onClick={() => show(index)} data-testid={`strip-${index}`} />)}
+          {photos.slice(0, 4).map(([n, alt], index) => <Thumbnail key={alt} src={photo(n)} alt={alt} size="sm" selected={index === shown} onClick={() => show(index)} data-testid={`strip-${index}`} />)}
         </view>
       )}
     </Held>
@@ -152,7 +152,7 @@ export function Attachments() {
             src={photo(n)}
             alt={alt}
             size="md"
-            isLoading={index === 2}
+            loading={index === 2}
             onRemove={() => attached.set(attached.value.filter(each => each !== index))}
             data-testid={`attached-${index}`}
           />
@@ -172,10 +172,10 @@ export function Attachments() {
 | `size` | `ThumbnailSize` | `'md'` | 48, 72 or 96 px wide; `fill` takes the width it is given, as in a grid. |
 | `ratio` | `ThumbnailRatio` | `'square'` | 1:1, 4:3 or 16:9; the picture is cropped to fill it. |
 | `onClick` | `(() => void)` |  | Makes it a button: opens the picture, usually in a Lightbox. |
-| `isSelected` | `boolean` | `false` | Marks it as the one in view among several. |
+| `selected` | `boolean` | `false` | Marks it as the one in view among several. |
 | `onRemove` | `(() => void)` |  | Adds a remove button in its top corner, as for an attachment that can be taken back. |
 | `removeLabel` | `string` |  | The remove button's name. Defaults to "Remove <alt>" in the page's language. |
-| `isLoading` | `boolean` | `false` | Covers it with a spinner while what it stands for is still on its way, such as an upload. |
+| `loading` | `boolean` | `false` | Covers it with a spinner while what it stands for is still on its way, such as an upload. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 

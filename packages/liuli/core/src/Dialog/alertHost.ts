@@ -9,7 +9,7 @@ export interface ConfirmOptions {
   /** Names the action by its outcome ("Delete"). */
   confirmLabel: string;
   /** Draws the action in the danger colour. @default false */
-  isDestructive?: boolean;
+  destructive?: boolean;
   /** Names the cancel button. Defaults to "Cancel" in the page's language. */
   cancelLabel?: string;
   /** Runs on confirm with the button loading; a failure stays in the dialog to try again, and the promise resolves only on success or cancel. */

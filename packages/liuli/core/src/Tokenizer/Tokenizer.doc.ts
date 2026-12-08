@@ -20,7 +20,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: ['description', 'status'],
-    states: [{ state: 'disabled', from: 'isDisabled' }, { state: 'invalid', from: 'status, or an entry validate refused' }],
+    states: [{ state: 'disabled', from: 'disabled' }, { state: 'invalid', from: 'status, or an entry validate refused' }],
     keyboard: [
       { keys: 'Enter', effect: 'Turns the typed text, or the suggestion the arrows are on, into a token' },
       { keys: 'Up and Down', effect: 'Move through the suggestions while focus stays in the text' },

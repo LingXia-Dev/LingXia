@@ -28,16 +28,16 @@ describe('schema and validation rules', () => {
     const chip = defineInline({
       inline: 'x-acme-chip',
       version: 2,
-      attrsSchema: { type: 'object', properties: { label: { type: 'string' } }, required: ['label'] },
-      migrate: (attrs, from) => (from === 1 ? { label: String(attrs.name) } : attrs),
+      attributesSchema: { type: 'object', properties: { label: { type: 'string' } }, required: ['label'] },
+      migrate: (attributes, from) => (from === 1 ? { label: String(attributes.name) } : attributes),
       aiDescription: 'A chip.',
-      fallbackText: attrs => attrs.label,
+      fallbackText: attributes => attributes.label,
     });
     const registry = createRegistry({ inlines: [chip] });
-    const old = createDocument({ blocks: [{ ...paragraph('', 'p'), runs: [{ inline: 'x-acme-chip', id: 'at1', version: 1, attrs: { name: 'Ana' } }] }] });
+    const old = createDocument({ blocks: [{ ...paragraph('', 'p'), runs: [{ inline: 'x-acme-chip', id: 'at1', version: 1, attributes: { name: 'Ana' } }] }] });
     const atom = migrateDocument(old, registry).blocks[0].runs[0];
-    assert.deepEqual([atom.version, atom.attrs], [2, { label: 'Ana' }]);
-    assert.deepEqual(old.blocks[0].runs[0].attrs, { name: 'Ana' }, 'the caller\'s document is left as it was');
+    assert.deepEqual([atom.version, atom.attributes], [2, { label: 'Ana' }]);
+    assert.deepEqual(old.blocks[0].runs[0].attributes, { name: 'Ana' }, 'the caller\'s document is left as it was');
   });
 
   it('a schema-valued additionalProperties checks the extra keys; inherited names are not properties', () => {

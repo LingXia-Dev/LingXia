@@ -47,7 +47,7 @@ export function Attached() {
   return (
     <Said>
       {say => (
-        <ButtonGroup label="History" isAttached data-testid="history">
+        <ButtonGroup label="History" attached data-testid="history">
           <Button label="Undo" startIcon="undo" onClick={() => say('Undid the last change')} data-testid="undo" />
           <Button label="Redo" startIcon="redo" onClick={() => say('Redid the last change')} data-testid="redo" />
           <Button label="Reset" onClick={() => say('Reset')} data-testid="reset" />
@@ -69,7 +69,7 @@ export function IconsAttached() {
   return (
     <Said>
       {say => (
-        <ButtonGroup label="Zoom" isAttached variant="secondary" data-testid="zoom">
+        <ButtonGroup label="Zoom" attached variant="secondary" data-testid="zoom">
           <IconButton label="Zoom out" icon="remove" onClick={() => say('Zoomed out')} data-testid="zoom-out" />
           <IconButton label="Zoom in" icon="add" onClick={() => say('Zoomed in')} />
           <IconButton label="Fit to screen" icon="expand" onClick={() => say('Fitted to the screen')} />
@@ -92,12 +92,12 @@ export function Sizes() {
     <Said>
       {say => (
         <view className="gap-4">
-          <ButtonGroup label="Small" isAttached size="sm" data-testid="small">
+          <ButtonGroup label="Small" attached size="sm" data-testid="small">
             <Button label="Day" onClick={() => say('Showed the day')} data-testid="small-day" />
             <Button label="Week" onClick={() => say('Showed the week')} />
             <Button label="Month" onClick={() => say('Showed the month')} />
           </ButtonGroup>
-          <ButtonGroup label="Large" isAttached size="lg">
+          <ButtonGroup label="Large" attached size="lg">
             <Button label="Day" onClick={() => say('Showed the day')} data-testid="large-day" />
             <Button label="Week" onClick={() => say('Showed the week')} />
             <Button label="Month" onClick={() => say('Showed the month')} />
@@ -148,7 +148,7 @@ export function Overflow() {
   return (
     <Said>
       {say => (
-        <ButtonGroup label="Text style" isAttached overflow="menu" data-testid="style">
+        <ButtonGroup label="Text style" attached overflow="menu" data-testid="style">
           <Button label="Bold" startIcon="bold" onClick={() => say('Bold')} data-testid="bold" />
           <Button label="Italic" startIcon="italic" onClick={() => say('Italic')} />
           <Button label="Underline" startIcon="underline" onClick={() => say('Underline')} />
@@ -174,7 +174,7 @@ export function Vertical() {
   return (
     <Said>
       {say => (
-        <ButtonGroup label="Arrange" orientation="vertical" isAttached data-testid="arrange">
+        <ButtonGroup label="Arrange" orientation="vertical" attached data-testid="arrange">
           <Button label="Bring to front" startIcon="arrow-up" onClick={() => say('Brought to front')} data-testid="front" />
           <Button label="Send back" startIcon="arrow-down" onClick={() => say('Sent back')} data-testid="back" />
           <Button label="Group" onClick={() => say('Grouped')} data-testid="group" />
@@ -191,12 +191,12 @@ export function Vertical() {
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | What the buttons have in common, read once as the group's name: "Text style". |
 | `children` (required) | `Child` |  | Button, IconButton and ToggleButton elements; in a group that is not attached, ButtonGroupDivider and ButtonGroupSpacer between them. |
-| `isAttached` | `boolean` | `false` | Joins the buttons edge to edge, for actions of one kind. A row too long for one line comes apart and wraps, each button whole, as apart ones do. |
+| `attached` | `boolean` | `false` | Joins the buttons edge to edge, for actions of one kind. A row too long for one line comes apart and wraps, each button whole, as apart ones do. |
 | `size` | `ButtonSize` |  | The size of every button that sets none. |
 | `variant` | `ButtonVariant` |  | The variant of every button that sets none. |
-| `orientation` | `"horizontal" \| "vertical"` | `'horizontal'` | `vertical` stacks the buttons, each as wide as the widest; Up and Down move between them as Left and Right do. |
-| `overflow` | `"menu" \| "wrap"` | `'wrap'` | What a row too long for one line does. `wrap` breaks it onto more lines, each button whole; `menu` keeps one line and moves buttons, from the end, into a More menu, each a row of it. Not in a vertical group. |
-| `isDisabled` | `boolean` | `false` | Disables every button in the group. |
+| `orientation` | `ButtonGroupOrientation` | `'horizontal'` | `vertical` stacks the buttons, each as wide as the widest; Up and Down move between them as Left and Right do. |
+| `overflow` | `ButtonGroupOverflow` | `'wrap'` | What a row too long for one line does. `wrap` breaks it onto more lines, each button whole; `menu` keeps one line and moves buttons, from the end, into a More menu, each a row of it. Not in a vertical group. |
+| `disabled` | `boolean` | `false` | Disables every button in the group. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
@@ -220,7 +220,7 @@ export function Vertical() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: disabled (from isDisabled, on every button).
+- States: disabled (from disabled, on every button).
 - Tab: Enters the group on one button and leaves it.
 - Left, Right: Move focus between the buttons without pressing them.
 - Enter or Space: Presses the focused button.

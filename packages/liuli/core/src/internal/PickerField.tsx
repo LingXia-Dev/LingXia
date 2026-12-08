@@ -58,7 +58,7 @@ export const pickerMark = 16;
 /** A Field around the View's date or time input, which opens the View's own picker. */
 export function PickerField(props: PickerFieldProps) {
   const {
-    label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
+    label, labelHidden, description, status, required, hasRequiredMark, optionalLabel, info, disabled = false, disabledMessage, size: ownSize,
     type, icon, recipe: r, placeholder, min, max, step, disabledDays, onFocus, onBlur, id, hasClear = false, clearLabel, clearsGroup, className, controlClassName, 'data-testid': testId,
   } = props;
   const value = props.bind ? props.bind.value : props.value;
@@ -70,14 +70,14 @@ export function PickerField(props: PickerFieldProps) {
   return (
     <Field
       label={label}
-      isLabelHidden={isLabelHidden}
+      labelHidden={labelHidden}
       description={description}
       status={status}
-      isRequired={isRequired}
+      required={required}
       hasRequiredMark={hasRequiredMark}
       optionalLabel={optionalLabel}
       info={info}
-      isDisabled={isDisabled}
+      disabled={disabled}
       disabledMessage={disabledMessage}
       size={size}
       className={className}
@@ -104,12 +104,12 @@ export function PickerField(props: PickerFieldProps) {
           className: inputClass,
         };
         return (
-          <view className={cx(r.box.base, r.box.size[size], status && r.box.status[status.type], isDisabled && r.box.disabled, controlClassName)}>
+          <view className={cx(r.box.base, r.box.size[size], status && r.box.status[status.type], disabled && r.box.disabled, controlClassName)}>
             <Glyph name={icon} side={pickerMark} className={r.icon.base} />
             <input value={value ?? ''} onChange={next => set(next === '' ? null : next)} {...shared} />
             {clearsGroup ? clearsGroup.isShown && (
               <ClearButton label={clearsGroup.label} clearLabel={clearLabel} onClear={clearsGroup.onClear} field={field} testId={clearsGroup.testId} className={r.clear.base} iconClassName={r.clear.icon} />
-            ) : hasClear && value !== null && !isDisabled && (
+            ) : hasClear && value !== null && !disabled && (
               <ClearButton label={label} clearLabel={clearLabel} onClear={() => set(null)} field={field} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
             )}
           </view>

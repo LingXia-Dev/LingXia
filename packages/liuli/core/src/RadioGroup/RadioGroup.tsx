@@ -19,7 +19,7 @@ export interface RadioOption<V extends string = string> {
   /** Trailing content at the end of the label's line: a price, a size, a count. Never shrinks, and is read after the label. */
   endContent?: Child;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
 }
 
 export type RadioGroupBinding<V extends string = string> =
@@ -49,7 +49,7 @@ export type RadioGroupProps<V extends string = string> = FieldOwnProps & RadioGr
   /** `horizontal` sets two or three short options side by side; they wrap when the line is full. Not with `variant="divided"`. @default 'vertical' */
   orientation?: RadioGroupOrientation;
   /** Shows the choice and takes focus, but neither a press nor an arrow changes it. @default false */
-  isReadOnly?: boolean;
+  readOnly?: boolean;
   className?: string;
   /** On the group; each option gets `<testid>-<value>`. */
   'data-testid'?: string;
@@ -60,7 +60,7 @@ export type RadioGroupProps<V extends string = string> = FieldOwnProps & RadioGr
  * radio named by its label. One Tab stop: arrows move between options and choose on arrival.
  */
 export function RadioGroup<V extends string = string>(props: RadioGroupProps<V>) {
-  const { items, variant = 'list', size: ownSize, isDisabled = false, isReadOnly = false, status, className, orientation = 'vertical', 'data-testid': testId } = props;
+  const { items, variant = 'list', size: ownSize, disabled = false, readOnly = false, status, className, orientation = 'vertical', 'data-testid': testId } = props;
   if (variant === 'divided' && orientation === 'horizontal') throw Error(`RadioGroup "${props.label}": divided rows stack; leave orientation vertical`);
   const size = useControlSize(ownSize);
   const id = useId();
@@ -89,7 +89,7 @@ export function RadioGroup<V extends string = string>(props: RadioGroupProps<V>)
         >
           {items.map(option => {
             const isChecked = option.value === chosen;
-            const off = isDisabled || option.isDisabled === true;
+            const off = disabled || option.disabled === true;
             const helpId = `${id}-${option.value}-help`;
             const endId = `${id}-${option.value}-end`;
             return (
@@ -101,9 +101,9 @@ export function RadioGroup<V extends string = string>(props: RadioGroupProps<V>)
                 aria-label={option.label}
                 aria-describedby={describedBy(option.endContent !== undefined && endId, option.description !== undefined && helpId)}
                 disabled={off}
-                readOnly={isReadOnly || undefined}
+                readOnly={readOnly || undefined}
                 data-testid={testId && `${testId}-${option.value}`}
-                onClick={() => { if (!isReadOnly) choose(option.value); }}
+                onClick={() => { if (!readOnly) choose(option.value); }}
                 className={cx(r.option.base, r.option.variant[variant], variant === 'card' && r.option.card[isChecked && !off ? 'on' : 'off'])}
               >
                 <view aria-hidden className={r.line.base}>

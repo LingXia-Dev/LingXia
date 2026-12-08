@@ -66,7 +66,7 @@ interface ProgressBarProps {
   /** @default 'bar' */
   shape?: 'bar';
   /** Hides the label row; `label` stays the name. @default false */
-  isLabelHidden?: boolean;
+  labelHidden?: boolean;
   /** The track's thickness; a ring is 24, 48 or 80 px. @default 'md' */
   size?: ProgressBarSize;
   /** Fixed points on a bar with a known amount, in increasing order; they show whether the fill has passed them or not. */
@@ -76,7 +76,7 @@ interface ProgressBarProps {
 interface ProgressRingProps {
   /** A ring: for a tile, a row or a button where a bar has no room. */
   shape: 'ring';
-  isLabelHidden?: never;
+  labelHidden?: never;
   /** 24, 48 or 80 px; `sm` has no room for words. */
   size?: ProgressRingSize;
   marks?: never;
@@ -100,7 +100,7 @@ export function Progress(props: ProgressProps) {
 
 function Bar({
   label,
-  isLabelHidden = false,
+  labelHidden = false,
   value,
   max: ownMax = 100,
   progress,
@@ -132,7 +132,7 @@ function Bar({
   });
   return (
     <view className={cx(r.root.base, className)}>
-      {!isLabelHidden && (
+      {!labelHidden && (
         // The bar carries the label and the value, so the row is not read again.
         <view aria-hidden className={r.header.base}>
           <text className={r.label.base}>{label}</text>
@@ -236,10 +236,10 @@ function Ring({ label, value, max: ownMax = 100, progress, valueLabel, size = 'm
 }
 
 export interface SpinnerProps {
-  /** The accessible name: what is loading, drawn under the ring unless `isLabelHidden`. */
+  /** The accessible name: what is loading, drawn under the ring unless `labelHidden`. */
   label: string;
   /** Draws the ring alone, the label read only: for a spinner inside a control or a row. Leave the label shown for a page, a panel or a list that has room to say what. @default false */
-  isLabelHidden?: boolean;
+  labelHidden?: boolean;
   /** 16, 24, 32 or 48 px; `xl` for a whole page or a media frame that is loading. @default 'md' */
   size?: SpinnerSize;
   /** @default 'accent' */
@@ -249,12 +249,12 @@ export interface SpinnerProps {
 }
 
 /** A spinning arc for a wait whose length is unknown. */
-export function Spinner({ label, isLabelHidden = false, size = 'md', tone = 'accent', className, 'data-testid': testId, ...attributes }: SpinnerProps) {
+export function Spinner({ label, labelHidden = false, size = 'md', tone = 'accent', className, 'data-testid': testId, ...attributes }: SpinnerProps) {
   return (
-    <view role="progressbar" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(!isLabelHidden && r.loading.base, className)}>
+    <view role="progressbar" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(!labelHidden && r.loading.base, className)}>
       <SpinnerMark ring={tone === 'on-media' ? 'on-media/30' : undefined} className={cx(r.spinner.base, r.spinner.tone[tone], r.spinner.size[size])} />
       {/* Read once, as the name; the drawn words are for the eye. */}
-      {!isLabelHidden && <text aria-hidden className={cx(r.loading.label, r.loading.tone[tone])}>{label}</text>}
+      {!labelHidden && <text aria-hidden className={cx(r.loading.label, r.loading.tone[tone])}>{label}</text>}
     </view>
   );
 }

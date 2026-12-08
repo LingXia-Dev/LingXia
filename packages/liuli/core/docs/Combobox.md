@@ -72,7 +72,7 @@ const people = [
   { value: 'ana', label: 'Ana Lee', description: 'Design' },
   { value: 'ben', label: 'Ben Okafor', description: 'Engineering' },
   { value: 'chloe', label: 'Chloé Martin', description: 'Engineering' },
-  { value: 'dev', label: 'Dev Patel', description: 'On leave until June', isDisabled: true },
+  { value: 'dev', label: 'Dev Patel', description: 'On leave until June', disabled: true },
   { value: 'emi', label: 'Emi Sato', description: 'Research' },
 ];
 
@@ -198,7 +198,7 @@ export function Shipping() {
   const saved = useLocal('');
   return (
     <view className="gap-4">
-      <Combobox label="Ship to" bind={country} items={countries} searchLabel="Search countries" noMatchesLabel="No country matches" isRequired data-testid="ship-to" />
+      <Combobox label="Ship to" bind={country} items={countries} searchLabel="Search countries" noMatchesLabel="No country matches" required data-testid="ship-to" />
       <Button label="Save address" variant="primary" width="content" onClick={() => saved.set(country.value ?? '')} data-testid="save-address" />
       {saved.value !== '' && <text role="status" data-testid="saved" className="text-footnote text-muted">{`Saved: ${saved.value}`}</text>}
     </view>
@@ -211,14 +211,14 @@ export function Shipping() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The visible label and the control's accessible name. |
-| `isLabelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
+| `labelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
-| `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
+| `required` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
 | `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
 | `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
 | `bind` | `Local<string \| null>` |  | A View-local cell the combobox reads and writes; use it or `value` with `onChange`. |
@@ -236,7 +236,7 @@ export function Shipping() {
 | `hasCloseButton` | `boolean` | `false` | Shows a close button in the sheet a finger gets; without it the sheet closes by a tap outside, a drag or Back. |
 | `closeLabel` | `string` |  | Names the close button. Defaults to "Close" in the page's language. |
 | `onQueryChange` | `((query: string) => void)` |  | Runs with each change of the search text. With it the list shows `items` as given, so the app does the matching: by its own rule, or by asking a server. |
-| `isLoading` | `boolean` | `false` | Shows a spinner in place of the list while the app fetches options. |
+| `loading` | `boolean` | `false` | Shows a spinner in place of the list while the app fetches options. |
 | `onBlur` | `(() => void)` |  | Runs when the person leaves the field: the editor loses focus, or the sheet a finger gets closes. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the trigger; the search field is `<id>-search`, an option `<id>-<value>`. |
@@ -268,7 +268,7 @@ export function Shipping() {
 - Pattern: button.
 - Name: label.
 - Description: the chosen option, then description, then status message.
-- States: expanded (from the open panel or sheet); selected (from value, on the chosen option); disabled (from isDisabled); modal (from the sheet on touch).
+- States: expanded (from the open panel or sheet); selected (from value, on the chosen option); disabled (from disabled); modal (from the sheet on touch).
 - Typing: In the field: opens the list and narrows it.
 - Down and Up: Open the list, and move through the options that can be chosen; focus stays in the text.
 - Home and End: With the list open: the first and last option.
@@ -300,7 +300,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Use it from about fifteen options up; below that a Select is quicker.
 - Do: Order options as people expect to find them: by name, or most used first.
 - Do: Write `noMatchesLabel` for what was searched: "No country matches".
-- Do: Use `onQueryChange` to match more than the label (a code, an email) or to fetch options; show `isLoading` while fetching.
+- Do: Use `onQueryChange` to match more than the label (a code, an email) or to fetch options; show `loading` while fetching.
 - Don't: Use it for free text with suggestions; the field only ever holds one of its options.
 - Don't: Put actions in the list; an option chooses, nothing else.
 - Don't: Load thousands of options into it; fetch by what was typed.

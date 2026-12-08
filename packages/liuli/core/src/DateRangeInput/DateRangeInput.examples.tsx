@@ -28,7 +28,7 @@ export function Empty() {
     <DateRangeInput
       label="Time off"
       placeholder="First and last day"
-      isRequired
+      required
       bind={leave}
       today={today}
       data-testid="leave"
@@ -45,7 +45,7 @@ export function StateInvalid() {
 }
 
 export function StateDisabled() {
-  return <DateRangeInput label="Stay" value={set} onChange={unused} today={today} isDisabled data-testid="disabled" />;
+  return <DateRangeInput label="Stay" value={set} onChange={unused} today={today} disabled data-testid="disabled" />;
 }
 
 /** A span that can be taken back: the clear button empties it. */
@@ -76,7 +76,7 @@ export function Presets() {
 
 /** The home tile. */
 export function Specimen() {
-  return <DateRangeInput label="Stay" isLabelHidden size="sm" value={set} onChange={unused} today={today} className="w-36" />;
+  return <DateRangeInput label="Stay" labelHidden size="sm" value={set} onChange={unused} today={today} className="w-36" />;
 }
 
 /** The playground's props that are not plain values. */

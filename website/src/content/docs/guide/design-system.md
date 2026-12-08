@@ -33,7 +33,7 @@ export function render({ actions }: View) {
   return (
     <page className="p-4 gap-3">
       <TextInput bind={name} label="Name" />
-      <Button label="Save" variant="primary" isDisabled={!name.value}
+      <Button label="Save" variant="primary" disabled={!name.value}
         onClick={() => actions.save({ name: name.value })} />
     </page>
   );

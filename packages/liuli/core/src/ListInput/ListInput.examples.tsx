@@ -24,8 +24,8 @@ export function Phones() {
       renderRow={index => (
         // At large text the kind keeps its words whole and the number wraps under it.
         <view className="flex-row flex-wrap gap-2">
-          <Select label={`Kind of phone ${index + 1}`} isLabelHidden items={kinds} value={phones.value[index].kind} onChange={kind => change(index, { kind: kind ?? undefined })} className="min-w-28" />
-          <TextInput label={`Phone ${index + 1}`} isLabelHidden type="tel" placeholder="Number" value={phones.value[index].number} onChange={number => change(index, { number })} className="grow basis-32" data-testid={`phone-${index + 1}`} />
+          <Select label={`Kind of phone ${index + 1}`} labelHidden items={kinds} value={phones.value[index].kind} onChange={kind => change(index, { kind: kind ?? undefined })} className="min-w-28" />
+          <TextInput label={`Phone ${index + 1}`} labelHidden type="tel" placeholder="Number" value={phones.value[index].number} onChange={number => change(index, { number })} className="grow basis-32" data-testid={`phone-${index + 1}`} />
         </view>
       )}
       onAdd={() => { phones.set([...phones.value, { id: `p${next.value}`, kind: 'mobile', number: '' }]); next.set(next.value + 1); }}
@@ -55,9 +55,9 @@ export function LineItems() {
       columns={[{ label: 'Item', grow: 3 }, { label: 'Qty' }, { label: 'Price', grow: 1.5 }]}
       rowKeys={lines.value.map(line => line.id)}
       renderRow={index => [
-        <TextInput key="item" label={`Item ${index + 1}`} isLabelHidden value={lines.value[index].item} onChange={item => change(index, { item })} data-testid={`item-${index + 1}`} />,
-        <TextInput key="quantity" label={`Quantity ${index + 1}`} isLabelHidden type="number" value={lines.value[index].quantity} onChange={quantity => change(index, { quantity })} />,
-        <TextInput key="price" label={`Price ${index + 1}`} isLabelHidden type="number" value={lines.value[index].price} onChange={price => change(index, { price })} />,
+        <TextInput key="item" label={`Item ${index + 1}`} labelHidden value={lines.value[index].item} onChange={item => change(index, { item })} data-testid={`item-${index + 1}`} />,
+        <TextInput key="quantity" label={`Quantity ${index + 1}`} labelHidden type="number" value={lines.value[index].quantity} onChange={quantity => change(index, { quantity })} />,
+        <TextInput key="price" label={`Price ${index + 1}`} labelHidden type="number" value={lines.value[index].price} onChange={price => change(index, { price })} />,
       ]}
       onAdd={() => { lines.set([...lines.value, { id: `i${next.value}`, item: '', quantity: '1', price: '' }]); next.set(next.value + 1); }}
       addLabel="Add an item"
@@ -76,11 +76,11 @@ export function Links() {
   return (
     <ListInput
       label="Links"
-      isRequired
+      required
       status={links.value.length === 0 ? { type: 'error', message: 'Add at least one link.' } : undefined}
       rowKeys={links.value.map(link => link.id)}
       renderRow={index => (
-        <TextInput label={`Link ${index + 1}`} isLabelHidden type="text" autoCapitalize="none" placeholder="https://" value={links.value[index].url} onChange={url => links.set(links.value.map((link, at) => (at === index ? { ...link, url } : link)))} />
+        <TextInput label={`Link ${index + 1}`} labelHidden type="text" autoCapitalize="none" placeholder="https://" value={links.value[index].url} onChange={url => links.set(links.value.map((link, at) => (at === index ? { ...link, url } : link)))} />
       )}
       onAdd={() => { links.set([...links.value, { id: `l${next.value}`, url: '' }]); next.set(next.value + 1); }}
       addLabel="Add a link"
@@ -105,7 +105,7 @@ export function Ordered() {
       description="Drag a stop by its grip, or use the arrow keys on it."
       rowKeys={stops.value.map(stop => stop.id)}
       renderRow={index => (
-        <TextInput label={`Stop ${index + 1}`} isLabelHidden value={stops.value[index].place} onChange={place => stops.set(stops.value.map((stop, at) => (at === index ? { ...stop, place } : stop)))} data-testid={`stop-${stops.value[index].id}`} />
+        <TextInput label={`Stop ${index + 1}`} labelHidden value={stops.value[index].place} onChange={place => stops.set(stops.value.map((stop, at) => (at === index ? { ...stop, place } : stop)))} data-testid={`stop-${stops.value[index].id}`} />
       )}
       onAdd={() => { stops.set([...stops.value, { id: `s${next.value}`, place: '' }]); next.set(next.value + 1); }}
       addLabel="Add a stop"
@@ -123,10 +123,10 @@ export function StateDisabled() {
   return (
     <ListInput
       label="Phone numbers"
-      isDisabled
+      disabled
       disabledMessage="Ask an admin to change these."
       rowKeys={['p1']}
-      renderRow={() => <TextInput label="Phone 1" isLabelHidden isDisabled value="+351 912 345 678" onChange={unused} />}
+      renderRow={() => <TextInput label="Phone 1" labelHidden disabled value="+351 912 345 678" onChange={unused} />}
       onAdd={unused}
       addLabel="Add a phone number"
       onRemove={unused}
@@ -156,7 +156,7 @@ export function Specimen() {
 export function playground() {
   return {
     rowKeys: ['p1', 'p2'],
-    renderRow: (index: number) => <TextInput label={`Phone ${index + 1}`} isLabelHidden type="tel" placeholder="Number" value="" onChange={unused} />,
+    renderRow: (index: number) => <TextInput label={`Phone ${index + 1}`} labelHidden type="tel" placeholder="Number" value="" onChange={unused} />,
     onAdd: unused,
     onRemove: unused,
     removeLabel: (index: number) => `Remove phone ${index + 1}`,

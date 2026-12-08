@@ -125,8 +125,8 @@ function Bookmarks({ data, actions }: View) {
       { label: t('bookmarks.edit'), icon: 'edit', onClick: () => openEdit(entry) },
       { label: pinned ? t('bookmarks.unpin') : t('bookmarks.pin'), icon: pinIcon, onClick: () => { void setPinned.run({ id: entry.id, pinned: !pinned }); } },
       ...(canReorder ? [
-        { label: t('bookmarks.moveUp'), icon: 'arrow-up', isDisabled: index === 0, onClick: () => { void shiftBookmark.run({ id: entry.id, delta: -1 }); } },
-        { label: t('bookmarks.moveDown'), icon: 'arrow-down', isDisabled: index === visible.length - 1, onClick: () => { void shiftBookmark.run({ id: entry.id, delta: 1 }); } },
+        { label: t('bookmarks.moveUp'), icon: 'arrow-up', disabled: index === 0, onClick: () => { void shiftBookmark.run({ id: entry.id, delta: -1 }); } },
+        { label: t('bookmarks.moveDown'), icon: 'arrow-down', disabled: index === visible.length - 1, onClick: () => { void shiftBookmark.run({ id: entry.id, delta: 1 }); } },
       ] satisfies MenuEntry[] : []),
       { type: 'divider' },
       { label: t('common.delete'), icon: 'delete', variant: 'destructive', onClick: () => { void removeBookmark.run({ id: entry.id }); } },
@@ -156,8 +156,8 @@ function Bookmarks({ data, actions }: View) {
 
   const groupMenu: MenuEntry[] = selectedGroup ? [
     { label: t('bookmarks.renameGroup'), icon: 'edit', onClick: () => { groupName.set(selectedGroup.name); dialog.set('renameGroup'); } },
-    { label: t('bookmarks.moveGroupUp'), icon: 'arrow-up', isDisabled: groupIndex <= 0, onClick: () => { void shiftGroup.run({ id: selectedGroup.id, delta: -1 }); } },
-    { label: t('bookmarks.moveGroupDown'), icon: 'arrow-down', isDisabled: groupIndex >= data.groups.length - 1, onClick: () => { void shiftGroup.run({ id: selectedGroup.id, delta: 1 }); } },
+    { label: t('bookmarks.moveGroupUp'), icon: 'arrow-up', disabled: groupIndex <= 0, onClick: () => { void shiftGroup.run({ id: selectedGroup.id, delta: -1 }); } },
+    { label: t('bookmarks.moveGroupDown'), icon: 'arrow-down', disabled: groupIndex >= data.groups.length - 1, onClick: () => { void shiftGroup.run({ id: selectedGroup.id, delta: 1 }); } },
     { type: 'divider' },
     { label: t('bookmarks.deleteGroup'), icon: 'delete', variant: 'destructive', onClick: () => dialog.set('deleteGroup') },
   ] : [];
@@ -211,7 +211,7 @@ function Bookmarks({ data, actions }: View) {
               <IconButton label={t('bookmarks.more')} icon="more" size="sm" edge="end" data-testid="bookmarks-more" />
             </Menu>
           </view>
-          <SearchField label={t('bookmarks.search')} isLabelHidden placeholder={t('bookmarks.search')} bind={query} data-testid="bookmarks-search" />
+          <SearchField label={t('bookmarks.search')} labelHidden placeholder={t('bookmarks.search')} bind={query} data-testid="bookmarks-search" />
           {data.selectedGroupId === PINNED ? (
             <view className="flex-row items-center gap-2 text-muted" data-testid="bookmarks-pin-hint">
               <Icon icon={pinnedIcon} size="sm" />
@@ -240,7 +240,7 @@ function Bookmarks({ data, actions }: View) {
       </view>
 
       <Dialog
-        isOpen={dialog.value === 'add'}
+        open={dialog.value === 'add'}
         onOpenChange={(open) => { if (!open) close(); }}
         label={t('bookmarks.add')}
         size="sm"
@@ -251,7 +251,7 @@ function Bookmarks({ data, actions }: View) {
             <Button
               label={t('common.save')}
               variant="primary"
-              isDisabled={!formUrl.value.trim()}
+              disabled={!formUrl.value.trim()}
               clickAction={async () => {
                 settle(await addBookmark.run({ title: formTitle.value, url: formUrl.value, groupId: data.selectedGroupId }));
               }}
@@ -261,14 +261,14 @@ function Bookmarks({ data, actions }: View) {
         }
       >
         <view className="gap-4">
-          <TextInput translate="no" label={t('bookmarks.url')} bind={formUrl} type="text" inputMode="text" autoCapitalize="none" placeholder="https://" hasAutoFocus isRequired />
+          <TextInput translate="no" label={t('bookmarks.url')} bind={formUrl} type="text" inputMode="text" autoCapitalize="none" placeholder="https://" autoFocus required />
           <TextInput label={t('bookmarks.name')} bind={formTitle} optionalLabel={t('common.optional')} />
           {problemLine}
         </view>
       </Dialog>
 
       <Dialog
-        isOpen={editing !== undefined}
+        open={editing !== undefined}
         onOpenChange={(open) => { if (!open) close(); }}
         label={t('bookmarks.edit')}
         description={editing?.url}
@@ -304,7 +304,7 @@ function Bookmarks({ data, actions }: View) {
       </Dialog>
 
       <Dialog
-        isOpen={dialog.value === 'group' || dialog.value === 'renameGroup'}
+        open={dialog.value === 'group' || dialog.value === 'renameGroup'}
         onOpenChange={(open) => { if (!open) close(); }}
         label={dialog.value === 'group' ? t('bookmarks.newGroup') : t('bookmarks.renameGroup')}
         size="sm"
@@ -314,7 +314,7 @@ function Bookmarks({ data, actions }: View) {
             <Button
               label={t('common.save')}
               variant="primary"
-              isDisabled={!groupName.value.trim()}
+              disabled={!groupName.value.trim()}
               clickAction={async () => {
                 settle(dialog.value === 'group' || !selectedGroup
                   ? await createGroup.run({ name: groupName.value })
@@ -326,19 +326,19 @@ function Bookmarks({ data, actions }: View) {
         }
       >
         <view className="gap-4">
-          <TextInput label={t('bookmarks.groupName')} bind={groupName} hasAutoFocus />
+          <TextInput label={t('bookmarks.groupName')} bind={groupName} autoFocus />
           {problemLine}
         </view>
       </Dialog>
 
       <AlertDialog
-        isOpen={dialog.value === 'deleteGroup' && selectedGroup !== undefined}
+        open={dialog.value === 'deleteGroup' && selectedGroup !== undefined}
         onOpenChange={(open) => { if (!open) close(); }}
         label={t('bookmarks.deleteGroupConfirm', { name: selectedGroup?.name ?? '' })}
         description={t('bookmarks.deleteGroupHint')}
         confirmLabel={t('bookmarks.deleteGroup')}
         confirmAction={async () => { if (selectedGroup) await deleteGroup.run({ id: selectedGroup.id }); }}
-        isDestructive
+        destructive
         cancelLabel={t('common.cancel')}
       />
     </view>

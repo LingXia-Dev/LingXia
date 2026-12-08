@@ -60,8 +60,8 @@ export function NeedsAttention() {
   const at = useLocal(3);
   const steps = [
     { id: 'cart', label: 'Cart', description: 'Three items' },
-    { id: 'address', label: 'Address', description: 'Sent to the courier', isDisabled: true },
-    { id: 'payment', label: 'Payment', description: 'The bank declined the card', isInvalid: true },
+    { id: 'address', label: 'Address', description: 'Sent to the courier', disabled: true },
+    { id: 'payment', label: 'Payment', description: 'The bank declined the card', invalid: true },
     { id: 'review', label: 'Review', description: 'Check and place the order' },
   ];
   return <Stepper label="Checkout steps" steps={steps} bind={at} data-testid="attention" />;
@@ -81,7 +81,7 @@ export function Setup() {
   const steps = [
     { id: 'account', label: 'Create the account', endContent: minutes(1) },
     { id: 'bank', label: 'Connect a bank', description: 'Read-only, to match payments', endContent: minutes(3) },
-    { id: 'team', label: 'Invite the team', isOptional: true, endContent: minutes(2) },
+    { id: 'team', label: 'Invite the team', optional: true, endContent: minutes(2) },
     { id: 'invoice', label: 'Send a first invoice', endContent: minutes(2) },
   ];
   return <Stepper label="Setup steps" steps={steps} bind={at} data-testid="setup" />;
@@ -101,7 +101,7 @@ export function Narrow() {
   const steps = [
     { id: 'cart', label: 'Cart' },
     { id: 'address', label: 'Delivery address' },
-    { id: 'gift', label: 'Gift wrap', isOptional: true },
+    { id: 'gift', label: 'Gift wrap', optional: true },
     { id: 'payment', label: 'Payment' },
   ];
   return (
@@ -138,9 +138,9 @@ export function Narrow() {
 | `id` (required) | `string` |  | Identifies the step: its test id is `<testid>-<id>`. |
 | `label` (required) | `string` |  |  |
 | `description` | `string` |  | A second line; vertical only. |
-| `isInvalid` | `boolean` | `false` | Marks a step with a problem to fix, such as a rejected payment: a danger mark in place of its number or tick, read as needing attention. |
-| `isDisabled` | `boolean` | `false` | A finished step that cannot be gone back to: it stays a plain step, not a button. |
-| `isOptional` | `boolean` | `false` | A step that may be skipped: "Optional" under its label, in the page's language, and read with it. |
+| `invalid` | `boolean` | `false` | Marks a step with a problem to fix, such as a rejected payment: a danger mark in place of its number or tick, read as needing attention. |
+| `disabled` | `boolean` | `false` | A finished step that cannot be gone back to: it stays a plain step, not a button. |
+| `optional` | `boolean` | `false` | A step that may be skipped: "Optional" under its label, in the page's language, and read with it. |
 | `endContent` | `Child` |  | Something at the end of the step's row, such as a time estimate or an edit button; vertical only. |
 
 ## Anatomy
@@ -193,7 +193,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Use it when the steps are known up front and done in order.
 - Do: Use `vertical` on a phone and wherever steps have descriptions; `horizontal` for up to four short labels on a wide form.
 - Do: Name steps by what is done in them: "Address", not "Step 2".
-- Do: Mark a step that may be skipped `isOptional`, rather than writing "(optional)" in its label.
+- Do: Mark a step that may be skipped `optional`, rather than writing "(optional)" in its label.
 - Do: Set `current` to the number of steps when the task is finished, so every step is ticked.
 - Don't: Use it to move between pages that can be visited in any order; that is Tabs.
 - Don't: Let a step ahead be pressed; validate the current step, then move on.

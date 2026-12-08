@@ -248,7 +248,7 @@
   "scripts": {
     "test": "node --test \"src/**/*.test.mjs\"",
     "test:pages": "node --test src/testing/gallery-pages.mjs",
-    "check": "node scripts/icons.mjs --check && node scripts/check.mjs && node scripts/generate.mjs --check && tsc --noEmit -p tsconfig.json && npm run test:pages",
+    "check": "node scripts/icons.mjs --check && node scripts/check.mjs && node scripts/generate.mjs --check && tsc --noEmit -p tsconfig.json && npm run test:pages && npm run check:names",
     "check:names": "node ../scripts/check-prop-names.mjs",
     "generate": "node scripts/icons.mjs && node scripts/generate.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json"

@@ -38,7 +38,7 @@ export function FromGrid() {
         ))}
       </view>
       <Lightbox
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Photos of the house"
         items={photos}
@@ -78,7 +78,7 @@ export function WithVideo() {
   return (
     <view className="items-start">
       <Thumbnail src={photo(1)} alt="The trip, three items" size="lg" ratio="landscape" onClick={() => open.set(true)} data-testid="trip-open" />
-      <Lightbox isOpen={open.value} onOpenChange={next => open.set(next)} label="The trip" items={items} hasZoom data-testid="trip" />
+      <Lightbox open={open.value} onOpenChange={next => open.set(next)} label="The trip" items={items} hasZoom data-testid="trip" />
     </view>
   );
 }
@@ -99,7 +99,7 @@ export function Single() {
   return (
     <view className="items-start">
       <Thumbnail src={photo(5)} alt="Dunes at noon" size="lg" ratio="landscape" onClick={() => open.set(true)} data-testid="one-open" />
-      <Lightbox isOpen={open.value} onOpenChange={next => open.set(next)} label="Dunes at noon" items={[{ src: photo(5), alt: 'Dunes at noon' }]} itemLabel={() => ''} data-testid="one" />
+      <Lightbox open={open.value} onOpenChange={next => open.set(next)} label="Dunes at noon" items={[{ src: photo(5), alt: 'Dunes at noon' }]} itemLabel={() => ''} data-testid="one" />
     </view>
   );
 }
@@ -112,11 +112,11 @@ export function Single() {
 | `bind` | `Local<number>` |  | A View-local cell holding which picture is in view, from 0. Set it before opening to start there. |
 | `value` | `number` |  | The picture in view, from 0, held by the caller: in Logic state, or to open at the one pressed. |
 | `onChange` | `((picture: number) => void)` |  | Runs with the picture a swipe or a dot moves to. |
-| `isOpen` (required) | `boolean` |  | Whether it is shown. A closed lightbox renders nothing. |
-| `onOpenChange` (required) | `(isOpen: boolean) => void` |  | Called with `false` on a close request: Escape, back, the close button, a swipe down. |
+| `open` (required) | `boolean` |  | Whether it is shown. A closed lightbox renders nothing. |
+| `onOpenChange` (required) | `(open: boolean) => void` |  | Called with `false` on a close request: Escape, back, the close button, a swipe down. |
 | `label` (required) | `string` |  | The lightbox's accessible name: "Photos of the house". |
 | `items` (required) | `readonly LightboxItem[]` |  | Pictures and videos, one at a time. |
-| `isAutoPlay` | `boolean` | `false` | A video plays as it comes into view. Every video pauses when it leaves the view or the lightbox closes. |
+| `autoPlay` | `boolean` | `false` | A video plays as it comes into view. Every video pauses when it leaves the view or the lightbox closes. |
 | `closeLabel` | `string` |  | The close button's name: "Close". Defaults to "Close" in the page's language. |
 | `itemLabel` | `((index: number, count: number) => string)` |  | Where the viewer is, written by the app, from index 0: `(index, count) => \`${index + 1} of ${count}\``. Shown at the top, and each dot's name. Defaults to "2 of 5" in the page's language. |
 | `hasZoom` | `boolean` | `false` | On a picture, pinch, a double tap or the bar's button enlarges it, up to four times, and a drag moves it around. Swiping between pictures waits until it is shown whole again. |

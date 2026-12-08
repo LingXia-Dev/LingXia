@@ -7,7 +7,7 @@ import {
   LIST_ITEM_FIELDS,
   SUBTITLE_FIELDS,
   TABLE_ROW_FIELDS,
-  attrFields,
+  attributeFields,
   isBuiltinBlockType,
   type FieldSpec,
 } from './fields.ts';
@@ -36,7 +36,7 @@ function escapeText(text: string): string {
     .replace(/>/g, '&gt;');
 }
 
-function escapeAttr(text: string): string {
+function escapeAttribute(text: string): string {
   return escapeText(text).replace(/"/g, '&quot;');
 }
 
@@ -66,18 +66,18 @@ function longestBacktickRun(code: string): number {
 // Field attributes: same name and unit as the JSON field
 // ============================================================================
 
-function formatAttrValue(value: unknown): string {
+function formatAttributeValue(value: unknown): string {
   if (Array.isArray(value)) return value.map(v => String(v)).join(',');
   return String(value);
 }
 
 /** `name="value"` for every attribute-typed field present, in field-table order. */
-function fieldAttrs(raw: Rec, fields: readonly FieldSpec[]): string {
+function fieldAttributes(raw: Rec, fields: readonly FieldSpec[]): string {
   let out = '';
-  for (const f of attrFields(fields)) {
+  for (const f of attributeFields(fields)) {
     const v = raw[f.name];
     if (v === undefined) continue;
-    out += ` ${f.name}="${escapeAttr(formatAttrValue(v))}"`;
+    out += ` ${f.name}="${escapeAttribute(formatAttributeValue(v))}"`;
   }
   return out;
 }
@@ -98,13 +98,13 @@ function parseScalar(raw: string, spec: FieldSpec): unknown {
 }
 
 /** Reads attribute-typed fields from markup attributes. Bad values pass through for validation to report. */
-function readFieldAttrs(attrs: Record<string, string>, fields: readonly FieldSpec[], out: Rec): void {
-  for (const f of attrFields(fields)) {
-    const raw = attrs[f.name];
+function readFieldAttributes(attributes: Record<string, string>, fields: readonly FieldSpec[], out: Rec): void {
+  for (const f of attributeFields(fields)) {
+    const raw = attributes[f.name];
     if (raw === undefined) continue;
-    if (f.type === 'numberList' || f.type === 'integerList' || f.type === 'enumList') {
+    if (f.type === 'number-list' || f.type === 'integer-list' || f.type === 'enum-list') {
       const parts = raw.split(',').map(p => p.trim()).filter(p => p.length > 0);
-      out[f.name] = f.type === 'enumList' ? parts : parts.map(p => parseScalar(p, { ...f, type: 'number' }));
+      out[f.name] = f.type === 'enum-list' ? parts : parts.map(p => parseScalar(p, { ...f, type: 'number' }));
     } else {
       out[f.name] = parseScalar(raw, f);
     }
@@ -120,17 +120,17 @@ function jsonChild(tag: string, value: unknown, indent: string): string {
 // ============================================================================
 
 function trackToMarkup(track: Rec, indent: string): string {
-  const attrs = fieldAttrs(track, SUBTITLE_FIELDS);
-  return typeof track.vtt === 'string' && track.vtt !== '' ? `${indent}<track${attrs}>${escapeText(track.vtt)}</track>` : `${indent}<track${attrs}/>`;
+  const attributes = fieldAttributes(track, SUBTITLE_FIELDS);
+  return typeof track.vtt === 'string' && track.vtt !== '' ? `${indent}<track${attributes}>${escapeText(track.vtt)}</track>` : `${indent}<track${attributes}/>`;
 }
 
 function atomToMarkup(atom: InlineAtom): string {
   const raw = atom as unknown as Rec;
-  const attrs = fieldAttrs({ ...raw, version: raw.version === 1 ? undefined : raw.version }, INLINE_FIELDS.atom);
-  const hasAttrs = isRecord(atom.attrs) && Object.keys(atom.attrs).length > 0;
-  return hasAttrs
-    ? `<${atom.inline}${attrs}><attrs>${escapeText(JSON.stringify(atom.attrs))}</attrs></${atom.inline}>`
-    : `<${atom.inline}${attrs}/>`;
+  const attributes = fieldAttributes({ ...raw, version: raw.version === 1 ? undefined : raw.version }, INLINE_FIELDS.atom);
+  const hasAttributes = isRecord(atom.attributes) && Object.keys(atom.attributes).length > 0;
+  return hasAttributes
+    ? `<${atom.inline}${attributes}><attributes>${escapeText(JSON.stringify(atom.attributes))}</attributes></${atom.inline}>`
+    : `<${atom.inline}${attributes}/>`;
 }
 
 /** Serializes `Inline[]` to Jinshu Markup in canonical nesting order: a > mark > b > i > u > s > sub/sup > code. */
@@ -159,10 +159,10 @@ export function inlinesToMarkup(inlines: readonly Inline[]): string {
         if (run.italic) piece = `<i>${piece}</i>`;
         if (run.bold) piece = `<b>${piece}</b>`;
         if (run.highlight) {
-          const tone = run.highlight === 'accent' ? '' : ` tone="${escapeAttr(String(run.highlight))}"`;
+          const tone = run.highlight === 'accent' ? '' : ` tone="${escapeAttribute(String(run.highlight))}"`;
           piece = `<mark${tone}>${piece}</mark>`;
         }
-        if (run.link) piece = `<a href="${escapeAttr(run.link)}">${piece}</a>`;
+        if (run.link) piece = `<a href="${escapeAttribute(run.link)}">${piece}</a>`;
         out += piece;
         break;
       }
@@ -181,7 +181,7 @@ function wrap(indent: string, open: string, close: string, parts: readonly strin
 
 function chapterParts(chapters: unknown, indent: string): string[] {
   if (!Array.isArray(chapters)) return [];
-  return chapters.map(ch => `${indent}<chapter${fieldAttrs(ch as Rec, CHAPTER_FIELDS)}>${escapeText(String((ch as Rec).title ?? ''))}</chapter>`);
+  return chapters.map(ch => `${indent}<chapter${fieldAttributes(ch as Rec, CHAPTER_FIELDS)}>${escapeText(String((ch as Rec).title ?? ''))}</chapter>`);
 }
 
 /** Serializes one block to Jinshu Markup. Lossless for every field in the field table. */
@@ -189,7 +189,10 @@ export function toBlockMarkup(
   block: JinshuBlock,
   registry: JinshuRegistry = emptyRegistry,
   indent = '',
-  options?: { includeLineNumbers?: boolean },
+  options?: {
+    /** @default false */
+    includeLineNumbers?: boolean;
+  },
 ): string {
   const raw = block as unknown as Rec;
   const inner = indent + '  ';
@@ -197,106 +200,106 @@ export function toBlockMarkup(
     if (typeof block.type !== 'string' || !block.type.startsWith('x-')) return `${indent}<!-- unsupported block "${String(block.type)}" -->`;
     const ext = block as ExtensionBlock;
     const spec = registry.blocks.get(ext.type);
-    const fallback = spec ? safeFallbackText(spec, ext.attrs, ext.fallback) : ext.fallback;
-    const attrs = fieldAttrs({ ...raw, version: raw.version === 1 ? undefined : raw.version, fallback }, EXTENSION_BLOCK_FIELDS);
-    const hasAttrs = isRecord(ext.attrs) && Object.keys(ext.attrs).length > 0;
-    const attrsEl = hasAttrs ? `<attrs>${escapeText(JSON.stringify(ext.attrs))}</attrs>` : '';
+    const fallback = spec ? safeFallbackText(spec, ext.attributes, ext.fallback) : ext.fallback;
+    const attributes = fieldAttributes({ ...raw, version: raw.version === 1 ? undefined : raw.version, fallback }, EXTENSION_BLOCK_FIELDS);
+    const hasAttributes = isRecord(ext.attributes) && Object.keys(ext.attributes).length > 0;
+    const attributesEl = hasAttributes ? `<attributes>${escapeText(JSON.stringify(ext.attributes))}</attributes>` : '';
     if (Array.isArray(ext.blocks) && ext.blocks.length > 0) {
-      const parts = [...(hasAttrs ? [`${inner}${attrsEl}`] : []), ...childBlocks(ext.blocks, registry, inner, options)];
-      return `${indent}<${ext.type}${attrs}>\n${parts.join('\n')}\n${indent}</${ext.type}>`;
+      const parts = [...(hasAttributes ? [`${inner}${attributesEl}`] : []), ...childBlocks(ext.blocks, registry, inner, options)];
+      return `${indent}<${ext.type}${attributes}>\n${parts.join('\n')}\n${indent}</${ext.type}>`;
     }
-    const body = attrsEl + (Array.isArray(ext.runs) ? inlinesToMarkup(ext.runs) : '');
-    return body ? `${indent}<${ext.type}${attrs}>${body}</${ext.type}>` : `${indent}<${ext.type}${attrs}/>`;
+    const body = attributesEl + (Array.isArray(ext.runs) ? inlinesToMarkup(ext.runs) : '');
+    return body ? `${indent}<${ext.type}${attributes}>${body}</${ext.type}>` : `${indent}<${ext.type}${attributes}/>`;
   }
 
-  const attrs = fieldAttrs(raw, BLOCK_FIELDS[block.type]);
+  const attributes = fieldAttributes(raw, BLOCK_FIELDS[block.type]);
   switch (block.type) {
     case 'paragraph':
-      return `${indent}<p${attrs}>${inlinesToMarkup(block.runs)}</p>`;
+      return `${indent}<p${attributes}>${inlinesToMarkup(block.runs)}</p>`;
     case 'heading':
-      return `${indent}<h${block.level}${attrs}>${inlinesToMarkup(block.runs)}</h${block.level}>`;
+      return `${indent}<h${block.level}${attributes}>${inlinesToMarkup(block.runs)}</h${block.level}>`;
     case 'quote':
-      return wrap(indent, `<quote${attrs}>`, '</quote>', childBlocks(block.blocks, registry, inner, options));
+      return wrap(indent, `<quote${attributes}>`, '</quote>', childBlocks(block.blocks, registry, inner, options));
     case 'callout':
-      return wrap(indent, `<callout${attrs}>`, '</callout>', [
+      return wrap(indent, `<callout${attributes}>`, '</callout>', [
         ...(Array.isArray(block.title) && block.title.length > 0 ? [`${inner}<title>${inlinesToMarkup(block.title)}</title>`] : []),
         ...childBlocks(block.blocks, registry, inner, options),
       ]);
     case 'details':
-      return wrap(indent, `<details${attrs}>`, '</details>', [
+      return wrap(indent, `<details${attributes}>`, '</details>', [
         `${inner}<summary>${inlinesToMarkup(block.summary)}</summary>`,
         ...childBlocks(block.blocks, registry, inner, options),
       ]);
     case 'list': {
       const items = (Array.isArray(block.items) ? block.items : []).map(item => {
-        const liAttrs = fieldAttrs(item as unknown as Rec, LIST_ITEM_FIELDS);
+        const liAttributes = fieldAttributes(item as unknown as Rec, LIST_ITEM_FIELDS);
         if (!Array.isArray(item.blocks) || item.blocks.length === 0) {
-          return `${inner}<li${liAttrs}>${inlinesToMarkup(item.runs)}</li>`;
+          return `${inner}<li${liAttributes}>${inlinesToMarkup(item.runs)}</li>`;
         }
         const parts: string[] = [];
         if (Array.isArray(item.runs) && item.runs.length > 0) parts.push(`${inner}  <p>${inlinesToMarkup(item.runs)}</p>`);
         parts.push(...childBlocks(item.blocks, registry, inner + '  ', options));
-        return `${inner}<li${liAttrs}>\n${parts.join('\n')}\n${inner}</li>`;
+        return `${inner}<li${liAttributes}>\n${parts.join('\n')}\n${inner}</li>`;
       });
-      return wrap(indent, `<list${attrs}>`, '</list>', items);
+      return wrap(indent, `<list${attributes}>`, '</list>', items);
     }
     case 'code': {
       const code = String(block.code ?? '');
-      if (code.length === 0) return `${indent}<code${attrs}/>`;
+      if (code.length === 0) return `${indent}<code${attributes}/>`;
       const fence = '`'.repeat(Math.max(3, longestBacktickRun(code) + 1));
       const body = options?.includeLineNumbers
         ? code.split('\n').map((line, i) => `L${i + 1}: ${line}`).join('\n')
         : code;
-      return `${indent}<code${attrs}>\n${fence}\n${body}\n${fence}\n${indent}</code>`;
+      return `${indent}<code${attributes}>\n${fence}\n${body}\n${fence}\n${indent}</code>`;
     }
     case 'math':
-      return `${indent}<math${attrs}>${escapeText(String(block.latex ?? ''))}</math>`;
+      return `${indent}<math${attributes}>${escapeText(String(block.latex ?? ''))}</math>`;
     case 'table': {
       const rows = (Array.isArray(block.rows) ? block.rows : []).map((row, r) => {
         const cellTag = r === 0 && block.headerRow ? 'th' : 'td';
         const cells = (Array.isArray(row.cells) ? row.cells : []).map((c: readonly Inline[]) => `<${cellTag}>${inlinesToMarkup(c)}</${cellTag}>`).join('');
-        return `${inner}<tr${fieldAttrs(row as unknown as Rec, TABLE_ROW_FIELDS)}>${cells}</tr>`;
+        return `${inner}<tr${fieldAttributes(row as unknown as Rec, TABLE_ROW_FIELDS)}>${cells}</tr>`;
       });
-      return wrap(indent, `<table${attrs}>`, '</table>', rows);
+      return wrap(indent, `<table${attributes}>`, '</table>', rows);
     }
     case 'columns': {
       const cols = (Array.isArray(block.columns) ? block.columns : []).map(col =>
-        wrap(inner, `<col id="${escapeAttr(String(col.id))}">`, '</col>', childBlocks(col.blocks, registry, inner + '  ', options)),
+        wrap(inner, `<col id="${escapeAttribute(String(col.id))}">`, '</col>', childBlocks(col.blocks, registry, inner + '  ', options)),
       );
-      return wrap(indent, `<columns${attrs}>`, '</columns>', cols);
+      return wrap(indent, `<columns${attributes}>`, '</columns>', cols);
     }
     case 'divider':
-      return `${indent}<divider${attrs}/>`;
+      return `${indent}<divider${attributes}/>`;
     case 'image':
-      return wrap(indent, `<image${attrs}>`, '</image>',
+      return wrap(indent, `<image${attributes}>`, '</image>',
         Array.isArray(block.caption) && block.caption.length > 0 ? [`${inner}<caption>${inlinesToMarkup(block.caption)}</caption>`] : []);
     case 'video':
-      return wrap(indent, `<video${attrs}>`, '</video>', [
+      return wrap(indent, `<video${attributes}>`, '</video>', [
         ...(Array.isArray(block.caption) && block.caption.length > 0 ? [`${inner}<caption>${inlinesToMarkup(block.caption)}</caption>`] : []),
         ...chapterParts(block.chapters, inner),
         ...(Array.isArray(block.subtitles) ? block.subtitles.map(t => trackToMarkup(t as unknown as Rec, inner)) : []),
       ]);
     case 'audio':
-      return wrap(indent, `<audio${attrs}>`, '</audio>', [
+      return wrap(indent, `<audio${attributes}>`, '</audio>', [
         ...chapterParts(block.chapters, inner),
         ...childBlocks(block.transcript, registry, inner, options),
       ]);
     case 'file':
-      return `${indent}<file${attrs}/>`;
+      return `${indent}<file${attributes}/>`;
   }
   return '';
 }
 
-function safeFallbackText(spec: { fallbackText: (attrs: any) => string }, attrs: unknown, current: string): string {
+function safeFallbackText(spec: { fallbackText: (attributes: any) => string }, attributes: unknown, current: string): string {
   try {
-    const text = spec.fallbackText(attrs);
+    const text = spec.fallbackText(attributes);
     return typeof text === 'string' ? text : current;
   } catch {
     return current;
   }
 }
 
-/** Every inline atom in the document by id, so markup that echoes `<x-… id>` keeps the atom's attrs. */
+/** Every inline atom in the document by id, so markup that echoes `<x-… id>` keeps the atom's attributes. */
 export function collectAtoms(blocks: readonly JinshuBlock[]): Map<string, InlineAtom> {
   const out = new Map<string, InlineAtom>();
   const visitInlines = (list: unknown) => {
@@ -331,20 +334,22 @@ export function collectAtoms(blocks: readonly JinshuBlock[]): Map<string, Inline
 
 export interface AgentViewOptions {
   readonly registry?: JinshuRegistry;
+  /** @default false */
   readonly outline?: boolean;
   readonly range?: { readonly from?: string; readonly to?: string };
   readonly search?: string;
   readonly maxChars?: number;
+  /** @default false */
   readonly includeLineNumbers?: boolean;
 }
 
 /** Document-level attributes and `<meta>` for the `<doc>` wrapper, or `null` when there is nothing to carry. */
 function docWrapper(doc: JinshuDocument): { open: string; meta?: string } | null {
   const raw = doc as unknown as Rec;
-  const attrs = fieldAttrs({ ...raw, version: raw.version === 1 ? undefined : raw.version, title: raw.title === '' ? undefined : raw.title }, DOC_FIELDS);
+  const attributes = fieldAttributes({ ...raw, version: raw.version === 1 ? undefined : raw.version, title: raw.title === '' ? undefined : raw.title }, DOC_FIELDS);
   const hasMeta = isRecord(raw.meta) && Object.keys(raw.meta).length > 0;
-  if (!attrs && !hasMeta) return null;
-  return { open: `<doc${attrs}>`, ...(hasMeta ? { meta: jsonChild('meta', raw.meta, '') } : {}) };
+  if (!attributes && !hasMeta) return null;
+  return { open: `<doc${attributes}>`, ...(hasMeta ? { meta: jsonChild('meta', raw.meta, '') } : {}) };
 }
 
 /** Renders a `JinshuDocument` into Jinshu Markup for AI agents; lossless for the whole document. */
@@ -410,7 +415,7 @@ export function toAgentView(doc: JinshuDocument, options?: AgentViewOptions): st
 interface XmlNode {
   readonly kind: 'element' | 'text';
   readonly tag?: string;
-  readonly attrs?: Record<string, string>;
+  readonly attributes?: Record<string, string>;
   readonly children?: XmlNode[];
   readonly text?: string;
   readonly rawBody?: string;
@@ -509,20 +514,20 @@ class XmlParser {
       return null;
     }
     const tag = rawTag.toLowerCase();
-    const attrs: Record<string, string> = {};
+    const attributes: Record<string, string> = {};
 
     while (!this.eof()) {
       this.skipWs();
       if (this.src.startsWith('/>', this.pos)) {
         this.pos += 2;
-        return { kind: 'element', tag, attrs, children: [] };
+        return { kind: 'element', tag, attributes, children: [] };
       }
       if (this.peek() === '>') {
         this.pos += 1;
         break;
       }
-      const attrName = this.readTagName();
-      if (!attrName) {
+      const attributeName = this.readTagName();
+      if (!attributeName) {
         this.problems.push({ code: 'PARSE', severity: 'error', message: `Malformed attribute in <${tag}>.` });
         const gt = this.src.indexOf('>', this.pos);
         this.pos = gt >= 0 ? gt + 1 : this.src.length;
@@ -530,14 +535,14 @@ class XmlParser {
       }
       this.skipWs();
       if (this.peek() !== '=') {
-        this.problems.push({ code: 'PARSE', severity: 'error', message: `Attribute "${attrName}" in <${tag}> must have a double-quoted value.` });
+        this.problems.push({ code: 'PARSE', severity: 'error', message: `Attribute "${attributeName}" in <${tag}> must have a double-quoted value.` });
         continue;
       }
       this.pos += 1;
       this.skipWs();
       const quote = this.peek();
       if (quote !== '"') {
-        this.problems.push({ code: 'PARSE', severity: 'error', message: `Attribute "${attrName}" in <${tag}> must be double-quoted.` });
+        this.problems.push({ code: 'PARSE', severity: 'error', message: `Attribute "${attributeName}" in <${tag}> must be double-quoted.` });
         const gt = this.src.indexOf('>', this.pos);
         this.pos = gt >= 0 ? gt + 1 : this.src.length;
         return null;
@@ -546,18 +551,18 @@ class XmlParser {
       const valStart = this.pos;
       const valEnd = this.src.indexOf('"', valStart);
       if (valEnd < 0) {
-        this.problems.push({ code: 'PARSE', severity: 'error', message: `Unclosed attribute quote for "${attrName}" in <${tag}>.` });
+        this.problems.push({ code: 'PARSE', severity: 'error', message: `Unclosed attribute quote for "${attributeName}" in <${tag}>.` });
         this.pos = this.src.length;
         return null;
       }
-      attrs[attrName] = unescapeXml(this.src.slice(valStart, valEnd));
+      attributes[attributeName] = unescapeXml(this.src.slice(valStart, valEnd));
       this.pos = valEnd + 1;
     }
 
-    // Special raw-body parsing for fenced block `<code>` (distinguished by `lang` or `id` attr or fenced body)
-    if (tag === 'code' && (['id', 'language', 'filename', 'highlightLines'].some(k => k in attrs) || this.looksLikeFencedCode())) {
+    // Special raw-body parsing for fenced block `<code>` (distinguished by `lang` or `id` attribute or fenced body)
+    if (tag === 'code' && (['id', 'language', 'filename', 'highlightLines'].some(k => k in attributes) || this.looksLikeFencedCode())) {
       const rawBody = this.readCodeBlockBody();
-      return { kind: 'element', tag, attrs, rawBody };
+      return { kind: 'element', tag, attributes, rawBody };
     }
 
     if (this.depth >= MAX_MARKUP_DEPTH) {
@@ -569,7 +574,7 @@ class XmlParser {
     this.depth += 1;
     const children = this.parseNodes(tag);
     this.depth -= 1;
-    return { kind: 'element', tag, attrs, children };
+    return { kind: 'element', tag, attributes, children };
   }
 
   private looksLikeFencedCode(): boolean {
@@ -628,7 +633,7 @@ const BLOCK_TAGS = new Set([
 function isBlockNode(node: XmlNode): boolean {
   if (node.kind !== 'element' || !node.tag) return false;
   if (BLOCK_TAGS.has(node.tag)) return true;
-  return (node.tag === 'code' && node.rawBody !== undefined) || (node.tag === 'math' && node.attrs?.id !== undefined);
+  return (node.tag === 'code' && node.rawBody !== undefined) || (node.tag === 'math' && node.attributes?.id !== undefined);
 }
 
 interface ParseContext {
@@ -657,18 +662,18 @@ function parseJsonChild(node: XmlNode, ctx: ParseContext, ownerId?: string): Rec
 }
 
 function nodeToAtom(node: XmlNode, ctx: ParseContext): Inline {
-  const attrs = node.attrs ?? {};
-  const lookupId = attrs.id;
+  const attributes = node.attributes ?? {};
+  const lookupId = attributes.id;
   const existing = lookupId !== undefined ? ctx.existingAtoms?.get(lookupId) : undefined;
   const fields: Rec = {};
-  readFieldAttrs(attrs, INLINE_FIELDS.atom, fields);
-  const attrsNode = (node.children ?? []).find(c => c.kind === 'element' && c.tag === 'attrs');
-  const parsedAttrs = attrsNode ? parseJsonChild(attrsNode, ctx) : undefined;
+  readFieldAttributes(attributes, INLINE_FIELDS.atom, fields);
+  const attributesNode = (node.children ?? []).find(c => c.kind === 'element' && c.tag === 'attributes');
+  const parsedAttributes = attributesNode ? parseJsonChild(attributesNode, ctx) : undefined;
   return {
     ...(lookupId !== undefined ? { id: lookupId } : {}),
     inline: node.tag as `x-${string}-${string}`,
     version: (fields.version as number | undefined) ?? existing?.version ?? 1,
-    attrs: parsedAttrs ?? existing?.attrs ?? {},
+    attributes: parsedAttributes ?? existing?.attributes ?? {},
     fallback: (fields.fallback as string | undefined) ?? existing?.fallback ?? `[${node.tag}]`,
   } as InlineAtom;
 }
@@ -689,7 +694,7 @@ function nodesToInlines(
       continue;
     }
     const tag = node.tag!;
-    const attrs = node.attrs ?? {};
+    const attributes = node.attributes ?? {};
     const children = node.children ?? [];
 
     if (tag === 'br') {
@@ -712,9 +717,9 @@ function nodesToInlines(
     } else if (tag === 'sup') {
       nested(children, { ...marks, script: 'super' });
     } else if (tag === 'mark') {
-      nested(children, { ...marks, highlight: (attrs.tone || 'accent') as InlineRun['highlight'] });
+      nested(children, { ...marks, highlight: (attributes.tone || 'accent') as InlineRun['highlight'] });
     } else if (tag === 'a') {
-      const href = attrs.href;
+      const href = attributes.href;
       const linkError = href ? validateLink(href, ctx.check) : null;
       if (!href) {
         ctx.problems.push({ code: 'PARSE', severity: 'error', message: '<a> tag requires an href attribute.' });
@@ -749,14 +754,14 @@ function childBlocksOf(nodes: readonly XmlNode[], ctx: ParseContext): JinshuBloc
 
 function parseChapter(node: XmlNode): Rec {
   const out: Rec = {};
-  readFieldAttrs(node.attrs ?? {}, CHAPTER_FIELDS, out);
+  readFieldAttributes(node.attributes ?? {}, CHAPTER_FIELDS, out);
   out.title = textOf(node.children ?? []);
   return out;
 }
 
 function parseTrack(node: XmlNode): Rec {
   const out: Rec = {};
-  readFieldAttrs(node.attrs ?? {}, SUBTITLE_FIELDS, out);
+  readFieldAttributes(node.attributes ?? {}, SUBTITLE_FIELDS, out);
   const vtt = textOf(node.children ?? []).replace(/\r\n?/g, '\n');
   if (vtt !== '') out.vtt = vtt;
   return out;
@@ -771,10 +776,10 @@ const TAG_TYPES: Readonly<Record<string, string>> = {
 function nodeToBlock(node: XmlNode, ctx: ParseContext): JinshuBlock | null {
   if (node.kind !== 'element' || !node.tag) return null;
   const tag = node.tag;
-  const attrs = node.attrs ?? {};
+  const attributes = node.attributes ?? {};
   const children = node.children ?? [];
   const { problems } = ctx;
-  const id = attrs.id || newBlockId(tag.slice(0, 4));
+  const id = attributes.id || newBlockId(tag.slice(0, 4));
   const inlines = (nodes: readonly XmlNode[], inHeading = false) => nodesToInlines(nodes, {}, ctx, inHeading);
 
   const headingMatch = /^h([1-6])$/.exec(tag);
@@ -785,7 +790,7 @@ function nodeToBlock(node: XmlNode, ctx: ParseContext): JinshuBlock | null {
   }
   const out: Rec = { id, type: blockType };
   const fields = isBuiltinBlockType(blockType) ? BLOCK_FIELDS[blockType] : EXTENSION_BLOCK_FIELDS;
-  readFieldAttrs(attrs, fields, out);
+  readFieldAttributes(attributes, fields, out);
   out.id = id;
 
   switch (blockType) {
@@ -830,8 +835,8 @@ function nodeToBlock(node: XmlNode, ctx: ParseContext): JinshuBlock | null {
           continue;
         }
         const item: Rec = {};
-        readFieldAttrs(child.attrs ?? {}, LIST_ITEM_FIELDS, item);
-        item.id = child.attrs?.id || newBlockId('li');
+        readFieldAttributes(child.attributes ?? {}, LIST_ITEM_FIELDS, item);
+        item.id = child.attributes?.id || newBlockId('li');
         const liChildren = child.children ?? [];
         if (!liChildren.some(isBlockNode)) {
           item.runs = inlines(liChildren);
@@ -840,7 +845,7 @@ function nodeToBlock(node: XmlNode, ctx: ParseContext): JinshuBlock | null {
           const elems = elementNodes(liChildren);
           let startIdx = 0;
           item.runs = [];
-          if (elems.length > 0 && elems[0].tag === 'p' && !elems[0].attrs?.id) {
+          if (elems.length > 0 && elems[0].tag === 'p' && !elems[0].attributes?.id) {
             item.runs = inlines(elems[0].children ?? []);
             startIdx = 1;
           }
@@ -865,7 +870,7 @@ function nodeToBlock(node: XmlNode, ctx: ParseContext): JinshuBlock | null {
       const readRow = (tr: XmlNode) => {
         const cellNodes = elementNodes(tr.children ?? []).filter(c => c.tag === 'td' || c.tag === 'th');
         if (rows.length === 0 && cellNodes.length > 0 && cellNodes.every(c => c.tag === 'th')) headerFromMarkup = true;
-        rows.push({ id: tr.attrs?.id || newBlockId('r'), cells: cellNodes.map(c => inlines(c.children ?? [])) });
+        rows.push({ id: tr.attributes?.id || newBlockId('r'), cells: cellNodes.map(c => inlines(c.children ?? [])) });
       };
       for (const section of elementNodes(children)) {
         if (section.tag === 'tr') readRow(section);
@@ -881,7 +886,7 @@ function nodeToBlock(node: XmlNode, ctx: ParseContext): JinshuBlock | null {
     case 'columns':
       out.columns = elementNodes(children)
         .filter(c => c.tag === 'col')
-        .map(c => ({ id: c.attrs?.id || newBlockId('col'), blocks: childBlocksOf(c.children ?? [], ctx) }));
+        .map(c => ({ id: c.attributes?.id || newBlockId('col'), blocks: childBlocksOf(c.children ?? [], ctx) }));
       break;
     case 'divider':
     case 'file':
@@ -909,13 +914,13 @@ function nodeToBlock(node: XmlNode, ctx: ParseContext): JinshuBlock | null {
       break;
     }
     default: {
-      // Extension block: `<attrs>` JSON child, then inline or block content.
+      // Extension block: `<attributes>` JSON child, then inline or block content.
       const spec = ctx.registry.blocks.get(blockType);
-      const attrsNode = elementNodes(children).find(c => c.tag === 'attrs');
-      out.attrs = (attrsNode ? parseJsonChild(attrsNode, ctx, id) : undefined) ?? {};
+      const attributesNode = elementNodes(children).find(c => c.tag === 'attributes');
+      out.attributes = (attributesNode ? parseJsonChild(attributesNode, ctx, id) : undefined) ?? {};
       if (out.version === undefined) out.version = spec?.version ?? 1;
       if (out.fallback === undefined) out.fallback = `[${blockType}]`;
-      const rest = children.filter(c => c !== attrsNode);
+      const rest = children.filter(c => c !== attributesNode);
       const hasText = rest.some(c => c.kind === 'text' && (c.text ?? '').trim().length > 0);
       const elems = elementNodes(rest);
       const asBlocks = spec
@@ -958,7 +963,7 @@ export function parseAgentMarkup(
   const docFields: Rec = {};
 
   if (rootElements.length === 1 && rootElements[0].tag === 'doc') {
-    readFieldAttrs(rootElements[0].attrs ?? {}, DOC_FIELDS, docFields);
+    readFieldAttributes(rootElements[0].attributes ?? {}, DOC_FIELDS, docFields);
     rootElements = elementNodes(rootElements[0].children ?? []);
     const metaNode = rootElements.find(n => n.tag === 'meta');
     if (metaNode) {
@@ -988,7 +993,13 @@ export function parseAgentMarkup(
 /** Parses an inline Jinshu Markup fragment (used by `edit` op). Rejects block tags. */
 export function parseInlineMarkup(
   markup: string,
-  options?: { readonly existingAtoms?: ReadonlyMap<string, InlineAtom>; readonly inHeading?: boolean; readonly registry?: JinshuRegistry; readonly check?: CheckOptions },
+  options?: {
+    readonly existingAtoms?: ReadonlyMap<string, InlineAtom>;
+    /** @default false */
+    readonly inHeading?: boolean;
+    readonly registry?: JinshuRegistry;
+    readonly check?: CheckOptions;
+  },
 ): { readonly runs: readonly Inline[]; readonly problems: readonly Problem[] } {
   const normalized = String(markup ?? '').replace(/\r\n?/g, '\n');
   const parser = new XmlParser(normalized);

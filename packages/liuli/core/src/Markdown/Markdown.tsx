@@ -24,7 +24,7 @@ export interface MarkdownProps {
   /** `text` lets people select and copy the text; `none` for text that is pressed, not read. @default 'text' */
   userSelect?: MarkdownUserSelect;
   /** A copy button on each code block, as CodeBlock draws it, under a header with the fence's language. @default true */
-  isCodeCopyable?: boolean;
+  hasCodeCopyButton?: boolean;
   /** `sm` for a comment or a card. @default 'md' */
   size?: MarkdownSize;
   className?: string;
@@ -39,7 +39,7 @@ const tick = [{ d: 'M3.5 8.5l3 3 6-7', fill: 'none', stroke: 'currentColor', str
 
 /** Markdown drawn as Liuli text: for a message, a note, a help page. It shows text; it does not edit it. */
 export function Markdown({
-  source, onLinkClick, topHeadingLevel = 2, taskDoneLabel = liuliText('@liuli.markdown.taskDone'), taskOpenLabel = liuliText('@liuli.markdown.taskOpen'), userSelect = 'text', isCodeCopyable = true, size = 'md', className, 'data-testid': testId, ...attributes
+  source, onLinkClick, topHeadingLevel = 2, taskDoneLabel = liuliText('@liuli.markdown.taskDone'), taskOpenLabel = liuliText('@liuli.markdown.taskOpen'), userSelect = 'text', hasCodeCopyButton = true, size = 'md', className, 'data-testid': testId, ...attributes
 }: MarkdownProps) {
   // Parsed once per source, so a render that leaves the text alone skips the parse.
   const parsed = useRef<{ source: string; result: ReturnType<typeof parseMarkdown> } | null>(null);
@@ -84,7 +84,7 @@ export function Markdown({
           language={language}
           title={language}
           label={language ?? liuliText('@liuli.code')}
-          isCopyable={isCodeCopyable}
+          hasCopyButton={hasCodeCopyButton}
           userSelect={userSelect}
           data-testid={testId && `${testId}-code-${key}`}
         />

@@ -4,9 +4,9 @@ import type { PieChartVariant } from './PieChart';
 export const pieChartParts = {
   plot: 'view',
   drawing: 'vector',
-  centre: 'view',
-  centreLabel: 'text',
-  centreValue: 'text',
+  center: 'view',
+  centerLabel: 'text',
+  centerValue: 'text',
   reading: 'view',
 } as const;
 
@@ -24,7 +24,7 @@ export const pieChartRecipe = {
     // A vector keeps its own size until given one: the ring is as tall as the plot.
     size: { xs: 'size-16', sm: 'size-28', md: 'size-44', lg: 'size-60' } satisfies Record<ChartSize, string>,
   },
-  centre: {
+  center: {
     base: 'col-start-1 row-start-1 items-center',
     variant: { donut: '', pie: 'hidden' } satisfies Record<PieChartVariant, string>,
     // The hole's width at each plot height, less a margin; the smallest ring has no room for text.
@@ -32,10 +32,10 @@ export const pieChartRecipe = {
     // Words too large for the hole, under the ring.
     under: 'self-center max-w-full pt-2',
   },
-  centreLabel: {
+  centerLabel: {
     base: 'max-w-full truncate text-caption text-muted',
   },
-  centreValue: {
+  centerValue: {
     base: 'text-callout font-semibold text-text tabular-nums',
     // The figure laid out unseen at its own width, to tell whether the words fit in the hole.
     ghost: 'absolute top-0 start-0 opacity-0 whitespace-nowrap',

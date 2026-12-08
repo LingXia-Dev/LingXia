@@ -123,12 +123,12 @@ function History({ data, actions }: View) {
         <view className="flex-row items-center gap-3 px-2">
           <SearchField
             label={t('history.search')}
-            isLabelHidden
+            labelHidden
             placeholder={t('history.search')}
             value={query.value}
             onChange={(value) => { query.set(value); void search.run({ query: value }); }}
             resultsLabel={query.value.trim() ? t('history.results', { count: data.shown }) : undefined}
-            isResultsLabelHidden
+            resultsLabelHidden
             data-testid="history-search"
             className="grow basis-0 min-w-0"
           />
@@ -165,7 +165,7 @@ function History({ data, actions }: View) {
       </view>
       </view>
       <ClearDataDialog
-        isOpen={clearing.value}
+        open={clearing.value}
         onOpenChange={(next) => clearing.set(next)}
         onClear={async (input) => {
           const outcome = await clearBrowsingData.run(input);

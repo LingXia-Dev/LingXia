@@ -31,7 +31,7 @@ export function WrappedSelect() {
       label="Billing period"
       description="You can change it later."
       status={period.value ? undefined : { type: 'warning', message: 'Choose a period to see the price.' }}
-      isRequired
+      required
       data-testid="field"
     >
       {control => (
@@ -83,14 +83,14 @@ export function Info() {
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 | `label` (required) | `string` |  | The visible label and the control's accessible name. |
-| `isLabelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
+| `labelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
-| `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
+| `required` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
 | `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
 | `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
 
@@ -99,7 +99,7 @@ export function Info() {
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
 | label | `<text>` | yes | The visible label; hidden from assistive tech because the control carries the same text as its name. |
-| required | `<span>` | no | An asterisk after the label when `isRequired`. |
+| required | `<span>` | no | An asterisk after the label when `required`. |
 | description | `<text>` | no | Help text, or `disabledMessage` while disabled. |
 | status | `<view>` | yes | A polite live region, always mounted; it shows an icon and the message when `status` has one. |
 
@@ -115,7 +115,7 @@ export function Info() {
 - Pattern: none.
 - Name: label.
 - Description: description, or disabledMessage while disabled, then the status message.
-- States: disabled (from isDisabled); invalid (from status.type === 'error'); required (from isRequired).
+- States: disabled (from disabled); invalid (from status.type === 'error'); required (from required).
 - Field hands its control the name, the description ids and the states; pass each one on to the control element.
 - The status region also announces a message politely when it appears or changes.
 

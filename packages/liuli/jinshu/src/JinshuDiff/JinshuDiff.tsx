@@ -106,8 +106,8 @@ export function JinshuDiff({ a, b, diff: precomputed, mode = 'smart', className,
       <view className={r.entries.base}>
         {groups.map(group => {
           if (group.kind === 'collapsed') {
-            const isOpen = expandedGroups.value[group.key] === true;
-            if (!isOpen) {
+            const open = expandedGroups.value[group.key] === true;
+            if (!open) {
               return (
                 <button
                   key={group.key}
@@ -229,10 +229,10 @@ export function JinshuDiff({ a, b, diff: precomputed, mode = 'smart', className,
                 </view>
               )}
 
-              {entry.attrChanges.length > 0 && (
-                <view className={r.attrs.base}>
-                  {entry.attrChanges.map(ch => (
-                    <text key={ch.key} className={r.attr.base}>
+              {entry.attributeChanges.length > 0 && (
+                <view className={r.attributes.base}>
+                  {entry.attributeChanges.map(ch => (
+                    <text key={ch.key} className={r.attribute.base}>
                       {`${ch.key}: ${JSON.stringify(ch.before ?? null)} → ${JSON.stringify(ch.after ?? null)}`}
                     </text>
                   ))}

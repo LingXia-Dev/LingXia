@@ -1,5 +1,5 @@
 import { liuliText } from '@liulidesign/core/internal/text';
-import type { ChartFacts, ChartSeriesFacts } from '../internal/data';
+import type { ChartFacts, ChartSeriesFacts } from '../data';
 
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 const then = (before: string, after: string) => liuliText('@liuli.chart.summary.then', { before, after });

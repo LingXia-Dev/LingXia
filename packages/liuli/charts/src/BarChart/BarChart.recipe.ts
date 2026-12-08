@@ -96,7 +96,7 @@ export const barChartRecipe = {
     pressable: 'hover:bg-text/4 focus-visible:bg-text/7',
     head: 'flex-row items-baseline gap-3',
     name: 'grow basis-0 min-w-0 truncate text-start text-footnote text-text',
-    chosen: 'font-medium',
+    selected: 'font-medium',
     figure: 'shrink-0 text-footnote text-muted tabular-nums',
     track: 'relative self-stretch',
     // Drawn from the left; in a right-to-left page the bars run from the right.

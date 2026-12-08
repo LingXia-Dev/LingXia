@@ -35,7 +35,7 @@ export interface AvatarProps {
   /** The surface the avatar sits on; the status dot's edge takes its colour. @default 'surface', or the group's */
   surface?: AvatarGroupSurface;
   /** Hides it from assistive tech when the name is already beside it. @default false */
-  isDecorative?: boolean;
+  decorative?: boolean;
   className?: string;
   'data-testid'?: string;
 }
@@ -60,7 +60,7 @@ function useScaled(size: AvatarSize) {
 }
 
 /** A person or team as a circle: their photo, or their initials. */
-export function Avatar({ name, src, initials, hue, size, shape: ownShape, status, statusLabel, badge, surface, isDecorative = false, className, 'data-testid': testId, ...attributes }: AvatarProps) {
+export function Avatar({ name, src, initials, hue, size, shape: ownShape, status, statusLabel, badge, surface, decorative = false, className, 'data-testid': testId, ...attributes }: AvatarProps) {
   const group = useContext(InGroup);
   const actual = size ?? group?.size ?? 'md';
   const shape = ownShape ?? group?.shape ?? 'circle';
@@ -73,10 +73,10 @@ export function Avatar({ name, src, initials, hue, size, shape: ownShape, status
   const scaled = useScaled(actual);
   // Overlapped in a group, the name is a hint too; the avatar then carries the name itself.
   const hint = `${useId()}-name`;
-  const isHinted = group !== null && !isDecorative;
+  const isHinted = group !== null && !decorative;
   return (
     <view
-      aria-hidden={isDecorative || undefined}
+      aria-hidden={decorative || undefined}
       role={isHinted ? 'img' : undefined}
       aria-label={isHinted ? spoken : undefined}
       interestFor={isHinted ? hint : undefined}

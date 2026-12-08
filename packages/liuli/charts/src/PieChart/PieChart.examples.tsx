@@ -104,7 +104,7 @@ export function StateWhole() {
 }
 
 export function StateLoading() {
-  return <PieChart rows={[]} x="kind" y="gb" label="Storage by kind" title="Storage" description="By kind of file" size="sm" isLoading data-testid="loading" />;
+  return <PieChart rows={[]} x="kind" y="gb" label="Storage by kind" title="Storage" description="By kind of file" size="sm" loading data-testid="loading" />;
 }
 
 export function StateEmpty() {

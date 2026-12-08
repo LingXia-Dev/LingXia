@@ -85,7 +85,7 @@ export function Bullets() {
 | `summarize` | `ChartSummarize` |  |  |
 | `color` | `ChartColor` | `1` | The colour of the first measure; the rest take the following ones. |
 | `size` | `ChartSize` | `'md'` |  |
-| `isLoading` | `boolean` | `false` |  |
+| `loading` | `boolean` | `false` |  |
 | `error` | `string` |  |  |
 | `emptyLabel` | `string` |  |  |
 | `emptyHint` | `string` |  |  |
@@ -116,7 +116,7 @@ export function Bullets() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: busy (from isLoading).
+- States: busy (from loading).
 - Each measure is read with its value against its top and its target, so no part rests on colour.
 - Ranges step from faint to firm, so they read in grey as well as in colour.
 

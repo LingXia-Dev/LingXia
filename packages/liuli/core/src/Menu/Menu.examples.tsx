@@ -88,7 +88,7 @@ export function More() {
             alignment="end"
             items={[
               { label: 'Rename', onClick: () => say('Chose Rename') },
-              { label: 'Share', onClick: unused, isDisabled: true },
+              { label: 'Share', onClick: unused, disabled: true },
               { type: 'divider' },
               { label: 'Delete', variant: 'destructive', icon: 'delete', onClick: () => removed.set(true), 'data-testid': 'delete' },
             ]}
@@ -155,7 +155,7 @@ export function StateDisabled() {
   return (
     <view className="flex-row">
       <Menu label="Share" items={[{ label: 'Copy link', onClick: unused }]}>
-        <Button label="Share" endIcon="chevron-down" isDisabled />
+        <Button label="Share" endIcon="chevron-down" disabled />
       </Menu>
     </view>
   );
@@ -230,7 +230,7 @@ export function StateMixed() {
   return (
     <view className="flex-row">
       <Menu label="Labels" items={[
-        { type: 'checkbox', label: 'All labels', value: isAll, isIndeterminate: shown.value.length > 0, onChange: next => shown.set(next ? labels : []), 'data-testid': 'labels-all' },
+        { type: 'checkbox', label: 'All labels', value: isAll, indeterminate: shown.value.length > 0, onChange: next => shown.set(next ? labels : []), 'data-testid': 'labels-all' },
         { type: 'divider' },
         ...labels.map(label => ({
           type: 'checkbox' as const,
@@ -346,7 +346,7 @@ export function EveryRow() {
               label: 'Share',
               items: [
                 { label: 'Copy link', icon: 'link', onClick: () => say('Copied the link') },
-                { label: 'Invite someone', icon: 'share', description: 'They can edit it', onClick: unused, isDisabled: true },
+                { label: 'Invite someone', icon: 'share', description: 'They can edit it', onClick: unused, disabled: true },
               ],
             },
             { type: 'divider' },
@@ -362,13 +362,13 @@ export function EveryRow() {
 
 /** Opened from code, as a shortcut key would: the menu still sits under its trigger. */
 export function Controlled() {
-  const isOpen = useLocal(false);
+  const open = useLocal(false);
   return (
     <Said>
       {say => (
         <view className="flex-row items-center gap-3">
-          <Button label="Open the menu" variant="ghost" onClick={() => isOpen.set(true)} data-testid="controlled-open" />
-          <Menu label="Export" isOpen={isOpen.value} onOpenChange={isOpen.set} data-testid="export" items={[
+          <Button label="Open the menu" variant="ghost" onClick={() => open.set(true)} data-testid="controlled-open" />
+          <Menu label="Export" open={open.value} onOpenChange={open.set} data-testid="export" items={[
             { label: 'Export as PDF', onClick: () => say('Exported as PDF'), 'data-testid': 'export-pdf' },
             { label: 'Export as text', onClick: () => say('Exported as text') },
           ]}>
@@ -437,7 +437,7 @@ export function Context() {
 /** A context menu with a submenu and a link row; the row stays marked while its menu is up, so it is clear what the menu acts on. */
 export function ContextSubmenu() {
   const last = useLocal('');
-  const isOpen = useLocal(false);
+  const open = useLocal(false);
   return (
     <view className="gap-2">
       <ItemList label="Photos">
@@ -445,7 +445,7 @@ export function ContextSubmenu() {
           openOn="context"
           label="Dunes at noon"
           data-testid="photo-dunes"
-          onOpenChange={isOpen.set}
+          onOpenChange={open.set}
           items={[
             { label: 'Add to album', 'data-testid': 'add-album', items: [{ label: 'Holidays', onClick: () => last.set('Added to Holidays'), 'data-testid': 'album-holidays' }, { label: 'Favourites', onClick: () => last.set('Added to Favourites') }] },
             { label: 'Share', onClick: () => last.set('Shared Dunes at noon') },
@@ -454,7 +454,7 @@ export function ContextSubmenu() {
             { label: 'Delete', variant: 'destructive', onClick: () => last.set('Deleted Dunes at noon'), 'data-testid': 'photo-delete' },
           ]}
         >
-          <Item label="Dunes at noon" description="Taken in May" hasChevron onClick={() => last.set('Opened Dunes at noon')} className={isOpen.value ? 'bg-text/6' : undefined} data-testid="dunes-row" />
+          <Item label="Dunes at noon" description="Taken in May" hasChevron onClick={() => last.set('Opened Dunes at noon')} className={open.value ? 'bg-text/6' : undefined} data-testid="dunes-row" />
         </Menu>
       </ItemList>
       {last.value !== '' && <text role="status" className="text-footnote text-muted">{last.value}</text>}

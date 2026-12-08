@@ -8,7 +8,7 @@ Two lists, available and chosen, with checked items moved between them. Status: 
 import { TransferList } from '@liulidesign/core/TransferList';
 ```
 
-TransferList sets the items not chosen beside the chosen ones, each pane with its count, its own search and a box that checks every item shown. Check items in either pane and the arrow between moves them across; both panes keep the items' order. Side by side on a wide screen, stacked on a phone. Checks on items a search hides are kept and move too. A disabled item stays on its side.
+TransferList sets the items not chosen beside the chosen ones, each pane with its count, a search with `hasSearch`, and a box that checks every item shown. Check items in either pane and the arrow between moves them across; both panes keep the items' order. Side by side on a wide screen, stacked on a phone. Checks on items a search hides are kept and move too. A disabled item stays on its side.
 
 ## Examples
 
@@ -25,7 +25,7 @@ const people: TransferListItem[] = [
   { value: 'dara', label: 'Dara Novak', description: 'Research' },
   { value: 'eli', label: 'Eli Haddad', description: 'Support' },
   { value: 'fay', label: 'Fay Moreau', description: 'Design' },
-  { value: 'gus', label: 'Gus Larsen', description: 'Owner, always on the project', isDisabled: true },
+  { value: 'gus', label: 'Gus Larsen', description: 'Owner, always on the project', disabled: true },
   { value: 'hana', label: 'Hana Sato', description: 'Marketing' },
 ];
 
@@ -34,7 +34,7 @@ export function Members() {
   const members = useLocal<readonly string[]>(['chen', 'gus']);
   return (
     <view className="gap-2">
-      <TransferList label="Project members" targetLabel="On the project" items={people} bind={members} data-testid="members" />
+      <TransferList label="Project members" targetLabel="On the project" items={people} bind={members} hasSearch data-testid="members" />
       <text className="text-footnote text-muted" data-testid="said">{`On the project: ${members.value.join(', ')}`}</text>
     </view>
   );
@@ -51,7 +51,7 @@ import { TransferList } from '@liulidesign/core/TransferList';
 export function Columns() {
   const columns = useLocal<readonly string[]>(['name', 'status']);
   const items = ['Name', 'Status', 'Owner', 'Due date', 'Priority'].map(label => ({ value: label.toLowerCase().replace(' ', '-'), label }));
-  return <TransferList label="Table columns" sourceLabel="Hidden" targetLabel="Shown" items={items} bind={columns} hasSearch={false} data-testid="columns" />;
+  return <TransferList label="Table columns" sourceLabel="Hidden" targetLabel="Shown" items={items} bind={columns} data-testid="columns" />;
 }
 ```
 
@@ -66,8 +66,8 @@ export function Columns() {
 | `items` (required) | `readonly TransferListItem[]` |  | Every item, chosen or not, in the order both panes list them. |
 | `sourceLabel` | `string` |  | The pane of items not chosen. Defaults to "Available" in the page's language. |
 | `targetLabel` | `string` |  | The pane of chosen items. Defaults to "Chosen" in the page's language. |
-| `hasSearch` | `boolean` | `true` | A search over each pane's labels. |
-| `isDisabled` | `boolean` | `false` | Disables both panes and the moves. |
+| `hasSearch` | `boolean` | `false` | A search over each pane's labels, for long lists. |
+| `disabled` | `boolean` | `false` | Disables both panes and the moves. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the root; the panes' lists are `<testid>-source` and `<testid>-target` (a box `<testid>-source-<value>`), their searches `-source-search` and `-target-search`, the moves `-add` and `-remove`. |
 
@@ -80,7 +80,7 @@ export function Columns() {
 | `value` (required) | `string` |  | What `value` and `onChange` carry. |
 | `label` (required) | `string` |  |  |
 | `description` | `string` |  | A second line under the label. |
-| `isDisabled` | `boolean` | `false` | Stays on its side, checked or not. |
+| `disabled` | `boolean` | `false` | Stays on its side, checked or not. |
 
 ## Anatomy
 

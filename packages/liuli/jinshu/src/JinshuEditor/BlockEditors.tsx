@@ -380,7 +380,7 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
                 role="menuitemcheckbox"
                 aria-checked={item.checked === true}
                 aria-label={plainText(item.runs) || jinshuText('@jinshu.editor.block.taskItem')}
-                onClick={() => cb.dispatchOps([{ op: 'update', id: item.id, attrs: { checked: !(item.checked === true) }, noteWord: { key: '@jinshu.note.taskToggle' } }])}
+                onClick={() => cb.dispatchOps([{ op: 'update', id: item.id, attributes: { checked: !(item.checked === true) }, noteWord: { key: '@jinshu.note.taskToggle' } }])}
                 className={cx(r.list.checkbox, item.checked ? r.list.checkboxDone : r.list.checkboxOpen)}
               >
                 {item.checked && <vector aria-hidden paths={TICK_PATH} viewBox={[0, 0, 16, 16]} className={b.list.tick} />}
@@ -544,7 +544,7 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
               label={jinshuText('@jinshu.editor.block.listStyle', { style: st })}
               size="sm"
               variant={block.style === st ? 'tonal' : 'ghost'}
-              onClick={() => cb.dispatchOps([{ op: 'update', id: block.id, attrs: { style: st }, noteWord: { key: '@jinshu.note.listStyle' } }])}
+              onClick={() => cb.dispatchOps([{ op: 'update', id: block.id, attributes: { style: st }, noteWord: { key: '@jinshu.note.listStyle' } }])}
             />
           ))}
           <text className={b.list.styleHint}>{jinshuText('@jinshu.editor.block.listHint')}</text>
@@ -649,7 +649,7 @@ export function CalloutBlockEditor({ block, cb }: { readonly block: CalloutBlock
               label={jinshuText('@jinshu.calloutTone', { tone })}
               size="sm"
               variant={block.tone === tone ? 'tonal' : 'ghost'}
-              onClick={() => cb.dispatchOps([{ op: 'update', id: block.id, attrs: { tone } }])}
+              onClick={() => cb.dispatchOps([{ op: 'update', id: block.id, attributes: { tone } }])}
             />
           ))}
         </view>
@@ -771,7 +771,7 @@ export function DetailsBlockEditor({ block, cb }: { readonly block: DetailsBlock
     bodyDraft.settle();
   };
   // Its fields are always open, but only typed text is the person's: untouched, they follow the document.
-  cb.holdOpen?.(block.id, summaryDraft.isEdited || bodyDraft.isEdited ? commit : null, commit);
+  cb.holdOpen?.(block.id, summaryDraft.edited || bodyDraft.edited ? commit : null, commit);
 
   // The reader's geometry: the summary row with its chevron at the end; whether it starts open is a block-menu choice.
   return (
@@ -832,7 +832,7 @@ export function CodeBlockEditor({ block, cb }: { readonly block: CodeBlock; read
       {
         op: 'update',
         id: block.id,
-        attrs: {
+        attributes: {
           language: langDraft.value.trim() || 'text',
           ...(holds(cb, 'code', 'filename') ? { filename: fileDraft.value.trim() || null } : {}),
           code: codeDraft.value,
@@ -1007,15 +1007,15 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
   const setColAlign = (col: number, alignVal: TableAlign) => {
     const nextAlign: TableAlign[] = Array.from({ length: nCols }, (_, i) => block.align?.[i] ?? 'start');
     nextAlign[col] = alignVal;
-    cb.dispatchOps([{ op: 'update', id: block.id, attrs: { align: nextAlign }, noteWord: { key: '@jinshu.note.columnAlign' } }]);
+    cb.dispatchOps([{ op: 'update', id: block.id, attributes: { align: nextAlign }, noteWord: { key: '@jinshu.note.columnAlign' } }]);
   };
 
   const insertCol = (index: number) => {
-    cb.dispatchOps([{ op: 'tableCol', id: block.id, action: 'insert', index, header: [{ text: newColumnHeader }], noteWord: { key: '@jinshu.note.columnInsert' } }]);
+    cb.dispatchOps([{ op: 'table-column', id: block.id, action: 'insert', index, header: [{ text: newColumnHeader }], noteWord: { key: '@jinshu.note.columnInsert' } }]);
   };
   const insertRow = (index: number) => {
     const anchor = bodyRows[index];
-    cb.dispatchOps([{ op: 'tableRow', id: block.id, action: 'insert', ...(anchor ? { before: anchor.id } : {}), noteWord: { key: '@jinshu.note.rowInsert' } }]);
+    cb.dispatchOps([{ op: 'table-row', id: block.id, action: 'insert', ...(anchor ? { before: anchor.id } : {}), noteWord: { key: '@jinshu.note.rowInsert' } }]);
   };
 
   const lineToolbar =
@@ -1050,7 +1050,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
               size="sm"
               variant="ghost"
               onClick={() => {
-                cb.dispatchOps([{ op: 'tableCol', id: block.id, action: 'move', index: selection.index, toIndex: selection.index - 1, noteWord: { key: '@jinshu.note.columnBack' } }]);
+                cb.dispatchOps([{ op: 'table-column', id: block.id, action: 'move', index: selection.index, toIndex: selection.index - 1, noteWord: { key: '@jinshu.note.columnBack' } }]);
                 sel.set({ kind: 'col', index: selection.index - 1 });
               }}
             />
@@ -1061,7 +1061,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
               size="sm"
               variant="ghost"
               onClick={() => {
-                cb.dispatchOps([{ op: 'tableCol', id: block.id, action: 'move', index: selection.index, toIndex: selection.index + 1, noteWord: { key: '@jinshu.note.columnForward' } }]);
+                cb.dispatchOps([{ op: 'table-column', id: block.id, action: 'move', index: selection.index, toIndex: selection.index + 1, noteWord: { key: '@jinshu.note.columnForward' } }]);
                 sel.set({ kind: 'col', index: selection.index + 1 });
               }}
             />
@@ -1077,7 +1077,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
                   variant={isDanger ? 'destructive' : 'ghost'}
                   onClick={() => {
                     dangerHover.set(false);
-                    cb.dispatchOps([{ op: 'tableCol', id: block.id, action: 'delete', index: selection.index, noteWord: { key: '@jinshu.note.columnDelete' } }]);
+                    cb.dispatchOps([{ op: 'table-column', id: block.id, action: 'delete', index: selection.index, noteWord: { key: '@jinshu.note.columnDelete' } }]);
                     sel.set(null);
                   }}
                 />
@@ -1100,7 +1100,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
               size="sm"
               variant="ghost"
               onClick={() => {
-                cb.dispatchOps([{ op: 'tableRow', id: block.id, action: 'move', rowId: bodyRows[selection.index].id, before: bodyRows[selection.index - 1].id, noteWord: { key: '@jinshu.note.rowUp' } }]);
+                cb.dispatchOps([{ op: 'table-row', id: block.id, action: 'move', rowId: bodyRows[selection.index].id, before: bodyRows[selection.index - 1].id, noteWord: { key: '@jinshu.note.rowUp' } }]);
                 sel.set({ kind: 'row', index: selection.index - 1 });
               }}
             />
@@ -1111,7 +1111,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
               size="sm"
               variant="ghost"
               onClick={() => {
-                cb.dispatchOps([{ op: 'tableRow', id: block.id, action: 'move', rowId: bodyRows[selection.index].id, after: bodyRows[selection.index + 1].id, noteWord: { key: '@jinshu.note.rowDown' } }]);
+                cb.dispatchOps([{ op: 'table-row', id: block.id, action: 'move', rowId: bodyRows[selection.index].id, after: bodyRows[selection.index + 1].id, noteWord: { key: '@jinshu.note.rowDown' } }]);
                 sel.set({ kind: 'row', index: selection.index + 1 });
               }}
             />
@@ -1127,7 +1127,7 @@ export function TableBlockEditor({ block, cb }: { readonly block: TableBlock; re
                   variant={isDanger ? 'destructive' : 'ghost'}
                   onClick={() => {
                     dangerHover.set(false);
-                    cb.dispatchOps([{ op: 'tableRow', id: block.id, action: 'delete', rowId: bodyRows[selection.index].id, noteWord: { key: '@jinshu.note.rowDelete' } }]);
+                    cb.dispatchOps([{ op: 'table-row', id: block.id, action: 'delete', rowId: bodyRows[selection.index].id, noteWord: { key: '@jinshu.note.rowDelete' } }]);
                     sel.set(null);
                   }}
                 />
@@ -1397,7 +1397,7 @@ export function ColumnsBlockEditor({
     cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [{ ...rest, columns: cols }], noteWord: { key: '@jinshu.note.columnCount', args: { count } } }]);
   };
   const setWide = (index: number | null) =>
-    cb.dispatchOps([{ op: 'update', id: block.id, attrs: { widths: index === null ? null : block.columns.map((_, i) => (i === index ? 2 : 1)) }, noteWord: { key: '@jinshu.note.columnWidths' } }]);
+    cb.dispatchOps([{ op: 'update', id: block.id, attributes: { widths: index === null ? null : block.columns.map((_, i) => (i === index ? 2 : 1)) }, noteWord: { key: '@jinshu.note.columnWidths' } }]);
 
   const renderChild = (child: JinshuBlock): JSX.Element => {
     switch (child.type) {
@@ -1553,7 +1553,7 @@ export function MathBlockEditor({ block, cb, preview }: { readonly block: MathBl
   const editing = useLocal(false);
   const draft = useLocal(block.latex);
   const save = () => {
-    if (draft.value !== block.latex) cb.dispatchOps([{ op: 'update', id: block.id, attrs: { latex: draft.value } }]);
+    if (draft.value !== block.latex) cb.dispatchOps([{ op: 'update', id: block.id, attributes: { latex: draft.value } }]);
   };
   const commit = () => {
     save();
@@ -1614,13 +1614,13 @@ export function MathBlockEditor({ block, cb, preview }: { readonly block: MathBl
  * A field's draft that follows the block until the person types: a change made elsewhere meanwhile
  * shows, and leaving the field does not write the old text back over it.
  */
-function useFieldDraft(name: string, current: string): { readonly value: string; readonly isEdited: boolean; set(next: string): void; settle(): void } {
+function useFieldDraft(name: string, current: string): { readonly value: string; readonly edited: boolean; set(next: string): void; settle(): void } {
   const draft = useLocal({ seed: current, text: current });
   const { seed, text } = draft.value;
-  const isEdited = text !== seed;
+  const edited = text !== seed;
   return {
-    value: isEdited ? text : current,
-    isEdited,
+    value: edited ? text : current,
+    edited,
     set: next => draft.set({ seed: current, text: next }),
     // Once its text is sent, the field follows the document again.
     settle: () => draft.set({ seed: text, text }),
@@ -1640,7 +1640,7 @@ export function ImageBlockInspector({ block, cb }: { readonly block: ImageBlock;
       {
         op: 'update',
         id: block.id,
-        attrs: {
+        attributes: {
           // An empty alt reads back as none in Markdown, so none it is.
           alt: altDraft.value || null,
           ...(holds(cb, 'image', 'caption')
@@ -1659,13 +1659,13 @@ export function ImageBlockInspector({ block, cb }: { readonly block: ImageBlock;
       {holds(cb, 'image', 'size') && (
         <view className={b.inspector.choices}>
           <text className={b.inspector.label}>{jinshuText('@jinshu.editor.block.imageSizeLabel')}</text>
-          {(['small', 'medium', 'full'] as ImageSize[]).map(sz => (
+          {(['sm', 'md', 'full'] as ImageSize[]).map(sz => (
             <Button
               key={sz}
               label={jinshuText('@jinshu.editor.block.imageSize', { size: sz })}
               size="sm"
               variant={(block.size ?? 'full') === sz ? 'tonal' : 'ghost'}
-              onClick={() => cb.dispatchOps([{ op: 'update', id: block.id, attrs: { size: sz === 'full' ? null : sz } }])}
+              onClick={() => cb.dispatchOps([{ op: 'update', id: block.id, attributes: { size: sz === 'full' ? null : sz } }])}
             />
           ))}
         </view>
@@ -1690,13 +1690,13 @@ export function MediaBlockInspector({ block, cb }: { readonly block: VideoBlock 
 
   const commit = () => {
     if (primaryDraft.value === primary && secondaryDraft.value === secondary) return;
-    const attrs: Record<string, unknown> =
+    const attributes: Record<string, unknown> =
       block.type === 'video'
         ? { caption: primaryDraft.value.trim() ? shorthandToInlines(primaryDraft.value, cb.format, { existingAtoms: atomsIn(block.caption) }) : null }
         : block.type === 'audio'
           ? { title: primaryDraft.value.trim() || null }
           : { name: primaryDraft.value.trim() || block.name, description: secondaryDraft.value.trim() || null };
-    cb.dispatchOps([{ op: 'update', id: block.id, attrs, noteWord: { key: '@jinshu.note.mediaProps' } }]);
+    cb.dispatchOps([{ op: 'update', id: block.id, attributes, noteWord: { key: '@jinshu.note.mediaProps' } }]);
     primaryDraft.settle();
     secondaryDraft.settle();
   };
@@ -1724,7 +1724,7 @@ export function MediaBlockInspector({ block, cb }: { readonly block: VideoBlock 
                 label={jinshuText('@jinshu.editor.block.fileDisplay', { display: d })}
                 size="sm"
                 variant={(block.display ?? 'attachment') === d ? 'tonal' : 'ghost'}
-                onClick={() => cb.dispatchOps([{ op: 'update', id: block.id, attrs: { display: d === 'attachment' ? null : d } }])}
+                onClick={() => cb.dispatchOps([{ op: 'update', id: block.id, attributes: { display: d === 'attachment' ? null : d } }])}
               />
             ))}
           </view>

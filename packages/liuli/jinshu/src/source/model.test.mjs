@@ -13,7 +13,7 @@ const lesson = () => createDocument({ title: 'W', blocks: [heading(1, 'W', 'h'),
 describe('the source model', () => {
   it('a range suggestion past math counts it as one place, and keeps the replacement\'s marks', () => {
     const doc = createDocument({ blocks: [{ ...paragraph('', 'p'), runs: [{ text: 'Area ' }, inlineMath('x^2'), { text: ' is small.' }] }] });
-    const source = createJinshuSource({ key: 'r', initialDoc: doc });
+    const source = createJinshuSource({ key: 'r', defaultDoc: doc });
     const res = source.apply({ batchId: 'b', origin: AGENT, base: source.getState().revision, mode: 'suggest', ops: [{ op: 'edit', id: 'p', find: 'small', replace: '<b>large</b>' }] });
     const sug = source.getState().suggestions.find(s => s.id === res.suggestionId);
     assert.equal(sug.kind, 'range');
@@ -30,7 +30,7 @@ describe('the source model', () => {
     let most = 0;
     const source = createJinshuSource({
       key: 's',
-      initialDoc: lesson(),
+      defaultDoc: lesson(),
       save: async (_doc, base) => {
         open += 1;
         most = Math.max(most, open);
@@ -50,7 +50,7 @@ describe('the source model', () => {
   });
 
   it('forAgent({ since }) shows a top-level block when something inside it changed', () => {
-    const source = createJinshuSource({ key: 'f', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'f', defaultDoc: lesson() });
     const since = source.getState().revision;
     source.apply({ batchId: 'n', origin: HUMAN, base: since, ops: [{ op: 'edit', id: 'q1', find: 'Inner', replace: 'Nested' }] });
     assert.match(source.forAgent({ since }).view, /Nested/);
@@ -58,7 +58,7 @@ describe('the source model', () => {
 
   it('accepting an insert marks the new block, clears redo, and goes through validateBatch', () => {
     const seen = [];
-    const source = createJinshuSource({ key: 'a', initialDoc: lesson(), validateBatch: (_next, _prev, ctx) => (seen.push(ctx.origin.kind), []) });
+    const source = createJinshuSource({ key: 'a', defaultDoc: lesson(), validateBatch: (_next, _prev, ctx) => (seen.push(ctx.origin.kind), []) });
     source.apply({ batchId: 'e', origin: HUMAN, base: source.getState().revision, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'One' }] });
     source.undo(undefined, HUMAN);
     assert.equal(source.getState().canRedo, true);
@@ -74,7 +74,7 @@ describe('the source model', () => {
   it('an upload that returns extra fields still replaces the temporary path', async () => {
     const source = createJinshuSource({
       key: 'm',
-      initialDoc: lesson(),
+      defaultDoc: lesson(),
       media: {
         pick: async () => ({ file: { path: 'lx://temp/a.png', name: 'a.png', size: 10, type: 'image/png' } }),
         upload: async () => ({ src: 'https://cdn.example/a.png', etag: 'abc', url: 'https://cdn.example/a.png' }),
@@ -93,7 +93,7 @@ describe('the source model', () => {
     const uploaded = [];
     const source = createJinshuSource({
       key: 'f',
-      initialDoc: lesson(),
+      defaultDoc: lesson(),
       media: {
         pick: async () => null,
         upload: async file => (uploaded.push(file.path), { src: `https://cdn.example/${file.name}` }),
@@ -135,7 +135,7 @@ describe('the source model', () => {
   });
 
   it('a second stream is refused through its problems, not thrown', () => {
-    const source = createJinshuSource({ key: 't', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 't', defaultDoc: lesson() });
     source.stream({ at: { end: 'doc' }, origin: AGENT });
     const second = source.stream({ at: { end: 'doc' }, origin: AGENT });
     assert.equal(second.push('<p>x</p>').problems[0].code, 'REJECTED');

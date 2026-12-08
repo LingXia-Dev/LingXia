@@ -1,6 +1,6 @@
 import { cx, useElement, useLocal, useView, type Color, type Local } from '@lingxia/view';
 import { Chart, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
-import { colorOf, keysOf, numberFormat, numberIn, numberOf, roleOf, seriesFacts, textOf, type ChartNaming } from '../internal/data';
+import { colorOf, keysOf, numberFormat, numberIn, numberOf, roleOf, seriesFacts, textOf, type ChartNaming } from '../data';
 import { summarize as summarizeFacts } from '../summary';
 import { treemapChartRecipe as r } from './TreemapChart.recipe';
 
@@ -31,7 +31,7 @@ export type TreemapChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNa
   /** @default 'md' */
   size?: ChartSize;
   /** @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   error?: string;
   emptyLabel?: string;
   emptyHint?: string;
@@ -98,7 +98,7 @@ function squarify(items: readonly Item[], rect: Rect): Map<number, Rect> {
 /** Parts of a whole as tiles, each as large as its amount, in groups when there are groups. */
 export function TreemapChart<Row extends ChartRecord<Row>>({
   rows, x, y, groupField, keyField, label: ownLabel, title, description, formatValue: givenFormat, summarize, color = 1,
-  value, onChange, defaultValue, bind, size = 'md', isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
+  value, onChange, defaultValue, bind, size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: TreemapChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
   const own = useLocal<string | null>(defaultValue ?? null);
@@ -107,7 +107,7 @@ export function TreemapChart<Row extends ChartRecord<Row>>({
   const onSelect = bind ? (key: string | null) => { bind.set(key); onChange?.(key); } : isOwn ? (key: string | null) => { own.set(key); onChange?.(key); } : onChange;
   const { language } = useView().env;
   const formatValue = givenFormat ?? numberIn(language);
-  const percent = numberFormat(language, { isPercent: true, maximumFractionDigits: 0 });
+  const percent = numberFormat(language, { percent: true, maximumFractionDigits: 0 });
   const plot = useElement();
   // Each tile's name and amount as drawn, so a larger text size or another font hides what no longer fits.
   const laid = useLocal<Readonly<Record<string, Laid>>>({});
@@ -163,7 +163,7 @@ export function TreemapChart<Row extends ChartRecord<Row>>({
       ? !amountAt.truncated && inset.height >= nameAt.height + amountAt.height + tilePadHeight
       : inset.height >= amountFrom && fits(amount, inset.width));
     const body = size !== 'xs' && rect.w > 0 && [
-      <text key="name" onLayout={report(`${keys[index]}:name`)} className={cx(r.name.base, chosen === index && r.name.chosen, !isNamed && r.name.unfit)}>{name}</text>,
+      <text key="name" onLayout={report(`${keys[index]}:name`)} className={cx(r.name.base, chosen === index && r.name.selected, !isNamed && r.name.unfit)}>{name}</text>,
       <text key="amount" onLayout={report(`${keys[index]}:amount`)} className={cx(r.amount.base, !isAmount && r.amount.unfit)}>{amount}</text>,
     ];
     const fill: Color = isBack ? `${role}/10` : chosen === index ? `${role}/45` : `${role}/25`;
@@ -184,13 +184,13 @@ export function TreemapChart<Row extends ChartRecord<Row>>({
       description={description}
       summary={(summarize ?? summarizeFacts)({ kind: 'pie', count: data.length, series: facts ? [facts] : [] })}
       size={size}
-      isLoading={isLoading}
+      loading={loading}
       plotShape="block"
       error={error}
       onRetry={onRetry}
       retryLabel={retryLabel}
       emptyHint={emptyHint}
-      isEmpty={!data.length}
+      empty={!data.length}
       emptyLabel={emptyLabel}
       className={className}
       data-testid={testId}

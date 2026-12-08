@@ -1,4 +1,4 @@
 {
-  "variants": { "warnings": ["headingLevel"] },
-  "front-matter": { "warnings": ["rawHtml", "rawHtml"] }
+  "variants": { "warnings": ["heading-level"] },
+  "front-matter": { "warnings": ["raw-html", "raw-html"] }
 }

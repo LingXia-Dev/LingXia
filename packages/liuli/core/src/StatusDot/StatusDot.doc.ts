@@ -42,7 +42,7 @@ export const doc: ComponentDoc = {
       { what: 'label', pair: ['text', 'surface'], minimum: '4.5:1' },
     ],
     notes: [
-      'The word is read; the dot is not. With `isLabelHidden` the dot is an image named by the word.',
+      'The word is read; the dot is not. With `labelHidden` the dot is an image named by the word.',
       'Colour is never the only sign: the word says the status, and neutral differs by shape.',
       'It does not announce a change; say that with a Toast or a status of your own.',
     ],
@@ -69,7 +69,7 @@ export const doc: ComponentDoc = {
     'It does not pulse or blink.',
   ],
   related: ['Badge', 'Avatar', 'Banner'],
-  playground: { props: { label: 'Running', tone: 'success', size: 'md', isLabelHidden: false } },
+  playground: { props: { label: 'Running', tone: 'success', size: 'md', labelHidden: false } },
   gallery: {
     specimen: 'Specimen',
     tagline: 'A dot and a word',

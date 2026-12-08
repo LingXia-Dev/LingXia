@@ -38,7 +38,7 @@ export function Controlled() {
       value={accepted.value}
       onChange={next => accepted.set(next)}
       label="I accept the terms of service"
-      isRequired
+      required
       status={accepted.value ? undefined : { type: 'error', message: 'Accept the terms to create the account.' }}
       data-testid="terms"
     />
@@ -81,7 +81,7 @@ export function StateMixed() {
         <Checkbox
           value={state === 'on'}
           onChange={next => set(next ? 'on' : 'off')}
-          isIndeterminate={state === 'mixed'}
+          indeterminate={state === 'mixed'}
           label="All folders"
           description={state === 'mixed' ? '3 of 8 chosen' : state === 'on' ? '8 of 8 chosen' : '0 of 8 chosen'}
           data-testid="mixed"
@@ -128,14 +128,14 @@ export function Saved() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The visible label and the control's accessible name. |
-| `isLabelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
+| `labelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
-| `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
+| `required` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
 | `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
 | `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
 | `bind` | `Local<boolean>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
@@ -146,8 +146,8 @@ export function Saved() {
 | `failedMessage` | `string` |  | Said in the status line when `changeAction` fails. Defaults to a short "try again", in the page's language. |
 | `startContent` | `Child` |  | Before the label, after the mark: an icon, a logo, an avatar. Not read; the label names the option. |
 | `endContent` | `Child` |  | Trailing content at the end of the label's line: a price, a size, a count. Never shrinks, and is read after the label. |
-| `isIndeterminate` | `boolean` | `false` | Stands for a set that is partly chosen: draws a dash and is read as mixed. A press asks for all; the app clears it when the set is all or none. |
-| `isReadOnly` | `boolean` | `false` | Shows its state and takes focus, but a press does not change it: a setting the person may see but not change here. |
+| `indeterminate` | `boolean` | `false` | Stands for a set that is partly chosen: draws a dash and is read as mixed. A press asks for all; the app clears it when the set is all or none. |
+| `readOnly` | `boolean` | `false` | Shows its state and takes focus, but a press does not change it: a setting the person may see but not change here. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the checkbox. |
 
@@ -160,7 +160,7 @@ export function Saved() {
 | control | `<checkbox>` | yes | The checkbox primitive; the press target and the accessible node. |
 | box | `<view>` | yes | The square Liuli draws from the value; the primitive draws none when it has content. |
 | mark | `<vector>` | no | The check, shown while checked. |
-| label | `<text>` | yes | The choice; visually hidden with `isLabelHidden`. |
+| label | `<text>` | yes | The choice; visually hidden with `labelHidden`. |
 | description | `<text>` | no | Help text, or `disabledMessage` while disabled. |
 
 ## What an app may override
@@ -175,7 +175,7 @@ export function Saved() {
 - Pattern: checkbox.
 - Name: label.
 - Description: description, or disabledMessage while disabled, then the status message.
-- States: checked (from value or bind); disabled (from isDisabled); invalid (from status.type === 'error'); required (from isRequired).
+- States: checked (from value or bind); disabled (from disabled); invalid (from status.type === 'error'); required (from required).
 - The help text sits inside the control so a tap on it toggles, but it is read as the description, not the name.
 - The status message sits outside the control in a polite live region and is also read as the description.
 - The box is 16 to 24 px, but the press target is the whole row, label and help text included.

@@ -29,7 +29,7 @@ export function Reply() {
         value={draft.value}
         onChange={next => draft.set(next)}
         label="Reply"
-        isLabelHidden
+        labelHidden
         placeholder="Write a reply"
         rows={1}
         maxRows={5}
@@ -50,7 +50,7 @@ export function Invalid() {
     <TextArea
       bind={reason}
       label="Why are you leaving?"
-      isRequired
+      required
       status={short ? { type: 'error', message: 'Write at least 10 characters.' } : undefined}
       data-testid="reason"
     />
@@ -59,7 +59,7 @@ export function Invalid() {
 
 /** The home tile. */
 export function Specimen() {
-  return <TextArea value="Leave it by the blue door." onChange={unused} label="Note" isLabelHidden size="sm" rows={2} className="w-32" />;
+  return <TextArea value="Leave it by the blue door." onChange={unused} label="Note" labelHidden size="sm" rows={2} className="w-32" />;
 }
 
 export function Sizes() {
@@ -86,7 +86,7 @@ export function StateInvalid() {
 }
 
 export function StateDisabled() {
-  return <TextArea value="Sent on 3 May." onChange={unused} label="Message" rows={2} isDisabled />;
+  return <TextArea value="Sent on 3 May." onChange={unused} label="Message" rows={2} disabled />;
 }
 
 /** A limit the writer can see coming. */
@@ -97,7 +97,7 @@ export function Counted() {
 
 /** Terms the reader can select and copy but not change. */
 export function ReadOnly() {
-  return <TextArea value={'Returns are free within 30 days.\nItems must be unused.'} onChange={unused} label="Return policy" rows={2} isReadOnly data-testid="policy" />;
+  return <TextArea value={'Returns are free within 30 days.\nItems must be unused.'} onChange={unused} label="Return policy" rows={2} readOnly data-testid="policy" />;
 }
 
 /** The note is checked once the writer leaves it, not at every key. */

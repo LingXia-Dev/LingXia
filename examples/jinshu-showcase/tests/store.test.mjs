@@ -136,13 +136,13 @@ test('模拟 Agent: each canned task reaches the document only through the regis
   // A direct change waits for the consent card; declined, nothing changes.
   const callout = () => spec.getState().doc.blocks.find(b => b.id === 'e_c1');
   consent.answer = false;
-  await store.runScenario('attrs', 'offline-reading-spec');
+  await store.runScenario('attributes', 'offline-reading-spec');
   assert.equal(consent.asked.length, 1);
   assert.match(consent.asked[0].message, /需求草稿/);
   assert.equal(callout().tone, 'warning');
   assert.equal(lastRun().status, 'failed');
   consent.answer = true;
-  await store.runScenario('attrs', 'offline-reading-spec');
+  await store.runScenario('attributes', 'offline-reading-spec');
   assert.equal(callout().tone, 'info');
   assert.equal(lastRun().status, 'done');
 

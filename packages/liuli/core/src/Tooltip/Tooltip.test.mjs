@@ -94,14 +94,14 @@ test('Labelled: with the labels drawn the hints are off, and the buttons stay as
   assert.equal(screen.queryAll(node => node.props.role === 'tooltip').length, 0);
 });
 
-test('isOpen shows the hint from code, describing the trigger meanwhile; onOpenChange hears it close', async () => {
+test('open shows the hint from code, describing the trigger meanwhile; onOpenChange hears it close', async () => {
   const screen = await renderPage(`
     import { useLocal } from '@lingxia/view';
     import { Tooltip } from '@liulidesign/core/Tooltip';
     import { IconButton } from '@liulidesign/core/IconButton';
     function Page() {
       const open = useLocal(true);
-      return <Tooltip content="Filters" isOpen={open.value} onOpenChange={open.set} data-testid="filter"><IconButton label="Filters" icon="filter" data-testid="filter" /></Tooltip>;
+      return <Tooltip content="Filters" open={open.value} onOpenChange={open.set} data-testid="filter"><IconButton label="Filters" icon="filter" data-testid="filter" /></Tooltip>;
     }
     export function render() { return <page><Page /></page>; }
   `);

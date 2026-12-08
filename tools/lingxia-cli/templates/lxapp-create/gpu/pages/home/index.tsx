@@ -44,8 +44,8 @@ export function render({ data, actions }: View) {
               label={t('home.greet')}
               variant="primary"
               width="fill"
-              isDisabled={!trimmed}
-              isLoading={streaming}
+              disabled={!trimmed}
+              loading={streaming}
               onClick={submit}
               data-testid="home-greet"
             />
@@ -57,7 +57,7 @@ export function render({ data, actions }: View) {
         {data.greetCount > 0 ? (
           <view className="flex-row items-center justify-between gap-3">
             <text className="text-footnote text-muted">{t('home.greeted', { count: data.greetCount })}</text>
-            <Button label={t('home.reset')} variant="ghost" size="sm" isDisabled={reset.pending} onClick={() => reset.run()} data-testid="home-reset" />
+            <Button label={t('home.reset')} variant="ghost" size="sm" disabled={reset.pending} onClick={() => reset.run()} data-testid="home-reset" />
           </view>
         ) : null}
       </view>

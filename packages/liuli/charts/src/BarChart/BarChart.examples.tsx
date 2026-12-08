@@ -253,7 +253,7 @@ export function StateSelected() {
 }
 
 export function StateLoading() {
-  return <BarChart rows={[]} x="day" y="orders" label="Orders by weekday" title="Orders" size="sm" isLoading data-testid="loading" />;
+  return <BarChart rows={[]} x="day" y="orders" label="Orders by weekday" title="Orders" size="sm" loading data-testid="loading" />;
 }
 
 export function StateEmpty() {
@@ -307,7 +307,7 @@ export function WithLines() {
       lines={[{ field: 'rate', label: 'Conversion' }]}
       barsLabel="Orders"
       linesLabel="Conversion"
-      formatLines={numberFormat(language, { isPercent: true, maximumFractionDigits: 1 })}
+      formatLines={numberFormat(language, { percent: true, maximumFractionDigits: 1 })}
       label="Orders and conversion by month"
       title="Orders"
       description="First half"

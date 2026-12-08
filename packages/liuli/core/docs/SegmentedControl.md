@@ -71,9 +71,9 @@ import { useLocal } from '@lingxia/view';
 import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 
 const views = [
-  { value: 'list', label: 'List', icon: 'list', isLabelHidden: true },
-  { value: 'grid', label: 'Grid', icon: 'grid', isLabelHidden: true },
-  { value: 'rows', label: 'Compact', icon: 'rows', isLabelHidden: true },
+  { value: 'list', label: 'List', icon: 'list', labelHidden: true },
+  { value: 'grid', label: 'Grid', icon: 'grid', labelHidden: true },
+  { value: 'rows', label: 'Compact', icon: 'rows', labelHidden: true },
 ] as const;
 const chartKinds = [
   { value: 'chart', label: 'Chart', icon: 'chart' },
@@ -186,7 +186,7 @@ export function Filter() {
 - Pattern: radioGroup.
 - Name: label.
 - Description: none.
-- States: checked (from value, or bind); disabled (from options[].isDisabled).
+- States: checked (from value, or bind); disabled (from options[].disabled).
 - Tab: Into the row, on the chosen segment; again, out of it..
 - Left, Right: The previous or next segment, chosen on arrival..
 - Press target: sm 28 px, md 36 px.

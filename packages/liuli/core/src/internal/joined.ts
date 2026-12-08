@@ -10,7 +10,7 @@ export interface Joined {
   /** The group's status, edging every control that has none of its own; the message is the group's. */
   status?: 'error' | 'warning' | 'success';
   /** The whole group is disabled; each control is too. */
-  isDisabled: boolean;
+  disabled: boolean;
 }
 
 export const JoinedContext = createContext<Joined | null>(null);

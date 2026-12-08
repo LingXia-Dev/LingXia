@@ -67,7 +67,7 @@ export function FullScreenWithActions() {
       expand="full"
       expandLabel="Expand the map"
       closeLabel="Close the map"
-      isOpen={open.value}
+      open={open.value}
       onOpenChange={next => open.set(next)}
       actions={<Button label="Confirm location" variant="primary" onClick={() => open.set(false)} data-testid="confirm" />}
       data-testid="full-web"
@@ -80,11 +80,11 @@ export function FullScreenWithActions() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `expand` | `"full" \| "none" \| "sheet"` | `'none'` | Stays inline. Adds an expand button over the frame that opens the same live document in a 70% `'sheet'` or a `'full'` dialog without reloading. |
+| `expand` | `"none" \| WebViewExpand` | `'none'` | Stays inline. Adds an expand button over the frame that opens the same live document in a 70% `'sheet'` or a `'full'` dialog without reloading. |
 | `expandLabel` | `string` |  | The expand button's name: "Expand map". |
 | `closeLabel` | `string` |  | The close button's name in the expanded header: "Close map". |
-| `isOpen` | `boolean` |  | Whether the expanded sheet or dialog is open; leave it out to let the expand and close buttons own it. |
-| `onOpenChange` | `((isOpen: boolean) => void)` |  |  |
+| `open` | `boolean` |  | Whether the expanded sheet or dialog is open; unset, the expand and close buttons own it. |
+| `onOpenChange` | `((open: boolean) => void)` |  |  |
 | `dismissOn` | `DialogDismissOn` | `'any'` | Which requests close the expanded sheet or dialog (`'any'` includes a backdrop tap). |
 | `actions` | `Child` |  | Footer inside the expanded sheet or dialog, such as a confirmation bar under a map. |
 | `src` | `string` |  | Address or packaged path of the document. Optional when another `<webview>` already gave the same `webView` a source. |
@@ -121,7 +121,7 @@ export function FullScreenWithActions() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- Escape: Closes the expanded sheet or full-screen dialog when `dismissOn` is `any` or `closeRequest`.
+- Escape: Closes the expanded sheet or full-screen dialog when `dismissOn` is `any` or `close-request`.
 - Both the inline `<webview>` and the expanded dialog are named by `label`; while expanded, the page behind is inert to assistive tech.
 
 | Contrast | Pair | Minimum | Light | Dark |

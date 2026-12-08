@@ -37,23 +37,23 @@ export function render({ data, actions }: View) {
             {status}
           </text>
           <Section title={t('share.text')} description={t('share.someReceiversRejectText')}>
-            <Button variant="primary" data-testid="share-text" isDisabled={busy} onClick={() => press('shareText')} label={t('share.shareText')} />
+            <Button variant="primary" data-testid="share-text" disabled={busy} onClick={() => press('shareText')} label={t('share.shareText')} />
           </Section>
           <Section title={t('share.page')} description={t('share.shareTheCurrentPage')}>
-            <Button variant="primary" data-testid="share-page" isDisabled={busy} onClick={() => press('shareCurrentPage')} label={t('share.shareCurrentPage')} />
+            <Button variant="primary" data-testid="share-page" disabled={busy} onClick={() => press('shareCurrentPage')} label={t('share.shareCurrentPage')} />
           </Section>
           <Section title={t('share.image')} description={t('share.chooseOrCaptureAn')}>
             {path(data.selectedImagePath)}
             <view className="grid gap-3 grid-cols-2">
-              <Button data-testid="share-choose-image" isDisabled={busy} onClick={() => press('chooseImage')} label={t('share.chooseImage')} />
-              <Button variant="primary" data-testid="share-image" isDisabled={busy} onClick={() => press('shareSelectedImage')} label={t('share.shareImage')} />
+              <Button data-testid="share-choose-image" disabled={busy} onClick={() => press('chooseImage')} label={t('share.chooseImage')} />
+              <Button variant="primary" data-testid="share-image" disabled={busy} onClick={() => press('shareSelectedImage')} label={t('share.shareImage')} />
             </view>
           </Section>
           <Section title={t('share.file')} description={t('share.pickAnImagePdf')}>
             {path(data.selectedFilePath)}
             <view className="grid gap-3 grid-cols-2">
-              <Button data-testid="share-choose-file" isDisabled={busy} onClick={() => press('chooseFile')} label={t('share.chooseFile')} />
-              <Button variant="primary" data-testid="share-file" isDisabled={busy} onClick={() => press('shareSelectedFile')} label={t('share.shareFile')} />
+              <Button data-testid="share-choose-file" disabled={busy} onClick={() => press('chooseFile')} label={t('share.chooseFile')} />
+              <Button variant="primary" data-testid="share-file" disabled={busy} onClick={() => press('shareSelectedFile')} label={t('share.shareFile')} />
             </view>
           </Section>
         </view>

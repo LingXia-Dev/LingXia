@@ -57,7 +57,7 @@ export interface WidgetProps {
   loop?: boolean;
   /** Plays muted. */
   muted?: boolean;
-  onBlocked?: () => void;
+  onClosed?: () => void;
   closeLabel?: number;
   stepLabel?: (step: number) => string;
   cell?: (row: string) => Child;
@@ -135,7 +135,7 @@ test('rule 2 defaults', () => {
 });
 
 test('tense, directions, kebab values, labels and render functions', () => {
-  assert.deepEqual(names('tense'), ['onBlocked']);
+  assert.deepEqual(names('tense'), ['onClosed']);
   assert.deepEqual(names('direction'), ["'left'"]);
   assert.deepEqual(names('kebab'), ["'bottomEnd'"]);
   assert.deepEqual(names('label'), ['closeLabel']);

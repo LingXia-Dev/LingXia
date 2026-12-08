@@ -445,12 +445,12 @@ describe('Markdown ids', () => {
   });
 
   it('promotes a leading heading to the title only when asked, as plain text, saying when marks are dropped', () => {
-    const plain = markdownToDocument('# Intro\n\nx\n', { title: 'leadingHeading' });
+    const plain = markdownToDocument('# Intro\n\nx\n', { title: 'leading-heading' });
     assert.deepEqual([plain.doc.title, plain.doc.blocks.map(b => b.type), plain.problems], ['Intro', ['paragraph'], []]);
-    const marked = markdownToDocument('# *Some* title\n\nx\n', { title: 'leadingHeading' });
+    const marked = markdownToDocument('# *Some* title\n\nx\n', { title: 'leading-heading' });
     assert.equal(marked.doc.title, 'Some title');
-    assert.deepEqual(marked.problems.map(p => [p.severity, p.subject?.rule]), [['warning', 'titleMarks']]);
-    assert.equal(markdownToDocument('## Two\n', { title: 'leadingHeading' }).doc.title, undefined, 'only a level-1 heading');
+    assert.deepEqual(marked.problems.map(p => [p.severity, p.subject?.rule]), [['warning', 'title-marks']]);
+    assert.equal(markdownToDocument('## Two\n', { title: 'leading-heading' }).doc.title, undefined, 'only a level-1 heading');
   });
 
   it('round-trips exactly: Markdown → doc → Markdown, and a document in the Markdown profile → Markdown → doc', () => {

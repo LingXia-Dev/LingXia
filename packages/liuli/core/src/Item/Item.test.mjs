@@ -91,7 +91,7 @@ test('Selection: the chosen row reads as selected, the others as not, and a pres
   assert.deepEqual(selected(), [0, 0, 1]);
 });
 
-test('a row without isSelected has no selected state', async () => {
+test('a row without selected has no selected state', async () => {
   const screen = await renderExample('Item/Item', 'Navigation');
   assert.equal(screen.getByTestId('note-n1').props.ariaSelected, undefined);
 });
@@ -165,7 +165,7 @@ test('At large text: the start slot holds an avatar at its own size, never clamp
   const screen = await renderPage(`
     import { Item } from '@liulidesign/core/Item';
     import { Avatar } from '@liulidesign/core/Avatar';
-    export function render() { return <page><Item label="Ana Lima" startContent={<Avatar name="Ana Lima" isDecorative data-testid="al" />} /></page>; }
+    export function render() { return <page><Item label="Ana Lima" startContent={<Avatar name="Ana Lima" decorative data-testid="al" />} /></page>; }
   `);
   const avatar = screen.getByTestId('al');
   assert.deepEqual([avatar.props.width, avatar.props.height], [40, 40]);
@@ -179,7 +179,7 @@ test('a flush list has no border, corners or fill of its own; a list otherwise h
     export function render() {
       return <page>
         <ItemList label="Framed" data-testid="framed"><Item label="One" /></ItemList>
-        <ItemList label="Flush" isFlush data-testid="flush"><Item label="One" /></ItemList>
+        <ItemList label="Flush" flush data-testid="flush"><Item label="One" /></ItemList>
       </page>;
     }
   `);

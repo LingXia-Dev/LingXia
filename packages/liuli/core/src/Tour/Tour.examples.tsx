@@ -23,7 +23,7 @@ export function Welcome() {
           <view className="flex-row flex-wrap items-center gap-2">
             <view id="tour-new"><Button label="New note" variant="primary" startIcon="add" onClick={() => say('Created a note')} /></view>
             <view id="tour-search" className="grow basis-40 min-w-0">
-              <SearchField label="Search notes" isLabelHidden bind={query} placeholder="Search" clearLabel="Clear" />
+              <SearchField label="Search notes" labelHidden bind={query} placeholder="Search" clearLabel="Clear" />
             </view>
           </view>
           <view className="flex-row items-center justify-between gap-3">

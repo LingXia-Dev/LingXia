@@ -4,12 +4,14 @@ import type { JinshuBlock, JinshuDocument } from './types.ts';
 
 export type DiffMode = 'smart' | 'inline' | 'block';
 
+export type WordDiffKind = 'equal' | 'insert' | 'delete';
+
 export interface WordDiffSegment {
-  readonly kind: 'equal' | 'insert' | 'delete';
+  readonly kind: WordDiffKind;
   readonly text: string;
 }
 
-export interface AttrChange {
+export interface AttributeChange {
   readonly key: string;
   readonly before: unknown;
   readonly after: unknown;
@@ -19,7 +21,15 @@ export type BlockDiffEntry =
   | { readonly kind: 'unchanged'; readonly id: string; readonly block: JinshuBlock }
   | { readonly kind: 'added'; readonly id: string; readonly block: JinshuBlock; readonly toIndex: number }
   | { readonly kind: 'removed'; readonly id: string; readonly block: JinshuBlock; readonly fromIndex: number }
-  | { readonly kind: 'moved'; readonly id: string; readonly block: JinshuBlock; readonly fromIndex: number; readonly toIndex: number; readonly changed?: boolean }
+  | {
+    readonly kind: 'moved';
+    readonly id: string;
+    readonly block: JinshuBlock;
+    readonly fromIndex: number;
+    readonly toIndex: number;
+    /** @default false */
+    readonly changed?: boolean;
+  }
   | {
       readonly kind: 'modified';
       readonly id: string;
@@ -28,7 +38,7 @@ export type BlockDiffEntry =
       readonly typeChanged: boolean;
       readonly marksOnly: boolean;
       readonly wordDiff?: readonly WordDiffSegment[];
-      readonly attrChanges: readonly AttrChange[];
+      readonly attributeChanges: readonly AttributeChange[];
       readonly fullBlockReplace: boolean;
       /** Also moved, by the same measure as a `moved` entry; counted under `modified` only. */
       readonly moved?: { readonly fromIndex: number; readonly toIndex: number };
@@ -157,7 +167,7 @@ function blockPlainText(block: JinshuBlock): string | null {
   }
 }
 
-function diffAttrs(before: JinshuBlock, after: JinshuBlock): AttrChange[] {
+function diffAttributes(before: JinshuBlock, after: JinshuBlock): AttributeChange[] {
   // Content and identity fields are diffed as text or whole blocks, not as attributes.
   const skip = new Set(['id', 'type']);
   for (const f of [...(blockFields(before.type) ?? []), ...(blockFields(after.type) ?? [])]) {
@@ -166,7 +176,7 @@ function diffAttrs(before: JinshuBlock, after: JinshuBlock): AttrChange[] {
   const aObj = before as unknown as Record<string, unknown>;
   const bObj = after as unknown as Record<string, unknown>;
   const keys = new Set([...Object.keys(aObj), ...Object.keys(bObj)]);
-  const changes: AttrChange[] = [];
+  const changes: AttributeChange[] = [];
   for (const key of keys) {
     if (skip.has(key)) continue;
     if (JSON.stringify(aObj[key]) !== JSON.stringify(bObj[key])) {
@@ -197,7 +207,7 @@ function longestIncreasing(values: readonly number[]): Set<number> {
 }
 
 /**
- * Aligns two documents by stable block `id` and computes block/word/attr diffs.
+ * Aligns two documents by stable block `id` and computes block/word/attribute diffs.
  */
 export function diffDocuments(
   a: JinshuDocument,
@@ -274,14 +284,14 @@ export function diffDocuments(
     const typeChanged = aBlock.type !== bBlock.type;
     const aText = blockPlainText(aBlock);
     const bText = blockPlainText(bBlock);
-    const attrChanges = diffAttrs(aBlock, bBlock);
+    const attributeChanges = diffAttributes(aBlock, bBlock);
 
     let wordDiff: WordDiffSegment[] | undefined;
     let marksOnly = false;
     let fullBlockReplace = mode === 'block';
 
     if (aText !== null && bText !== null) {
-      if (aText === bText && !typeChanged && attrChanges.length === 0) {
+      if (aText === bText && !typeChanged && attributeChanges.length === 0) {
         marksOnly = true;
       } else if (mode !== 'block') {
         wordDiff = diffWords(aText, bText, segmenter);
@@ -305,7 +315,7 @@ export function diffDocuments(
       typeChanged,
       marksOnly,
       wordDiff,
-      attrChanges,
+      attributeChanges,
       fullBlockReplace,
       ...(isMoved ? { moved: { fromIndex: aIdx, toIndex: bIdx } } : {}),
     });

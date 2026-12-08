@@ -57,20 +57,20 @@ const statusText: Record<Request['status'], MessageKey> = {
 };
 
 /** One request, as a row of the list. */
-function Row({ request, isUnread, isSelected, onOpen }: { request: Request; isUnread: boolean; isSelected?: boolean; onOpen: () => void }) {
+function Row({ request, isUnread, selected, onOpen }: { request: Request; isUnread: boolean; selected?: boolean; onOpen: () => void }) {
   return (
     <Item
       label={request.subject}
       // An unread request says so in words, for a screen reader, and carries a dot, for the eye.
       description={t('content.listAndDetail.rowDescription', { unread: String(isUnread), from: request.from, team: request.team })}
-      startContent={<Avatar name={request.from} hue={hueFor(request.from)} size="sm" isDecorative />}
+      startContent={<Avatar name={request.from} hue={hueFor(request.from)} size="sm" decorative />}
       endContent={(
         <view className="items-end gap-1.5">
           <text className="text-footnote text-muted tabular-nums">{request.when}</text>
           <view className={isUnread ? 'size-2 rounded-full bg-accent' : 'size-2'} />
         </view>
       )}
-      isSelected={isSelected}
+      selected={selected}
       onClick={onOpen}
       data-testid={`request-${request.id}`}
     />
@@ -95,7 +95,7 @@ function Detail({ request }: { request: Request }) {
             </view>
             <text role="heading" aria-level={2} className="text-title font-semibold tracking-tight text-text">{request.subject}</text>
             <view className="flex-row items-center gap-3">
-              <Avatar name={request.from} hue={hueFor(request.from)} isDecorative />
+              <Avatar name={request.from} hue={hueFor(request.from)} decorative />
               <view className="gap-0.5">
                 <text className="text-body font-medium text-text">{request.from}</text>
                 <text className="text-footnote text-muted">{request.team}</text>
@@ -144,9 +144,9 @@ export function Content() {
 
   const list = (selected?: string) => (
     <view className="gap-3">
-      <SearchField label={t('content.listAndDetail.searchRequests')} isLabelHidden value={query.value} onChange={query.set} placeholder={t('content.listAndDetail.search')} clearLabel={t('content.listAndDetail.clear')} resultsLabel={t('content.listAndDetail.results', { shown: shown.length, total: all.length })} isResultsLabelHidden data-testid="search" />
+      <SearchField label={t('content.listAndDetail.searchRequests')} labelHidden value={query.value} onChange={query.set} placeholder={t('content.listAndDetail.search')} clearLabel={t('content.listAndDetail.clear')} resultsLabel={t('content.listAndDetail.results', { shown: shown.length, total: all.length })} resultsLabelHidden data-testid="search" />
       {shown.length > 0
-        ? <ItemList label={t('content.listAndDetail.requests')} isFlush={isWide}>{shown.map(request => <Row key={request.id} request={request} isUnread={isNew(request)} isSelected={selected === undefined ? undefined : request.id === selected} onOpen={() => show(request.id)} />)}</ItemList>
+        ? <ItemList label={t('content.listAndDetail.requests')} flush={isWide}>{shown.map(request => <Row key={request.id} request={request} isUnread={isNew(request)} selected={selected === undefined ? undefined : request.id === selected} onOpen={() => show(request.id)} />)}</ItemList>
         : <EmptyState title={t('content.listAndDetail.noMatches')} description={t('content.listAndDetail.noMatchesHint')} size="sm" />}
     </view>
   );
@@ -170,7 +170,7 @@ export function Content() {
         // The decision stays in view under a record of any length.
         actions={current ? (
           <>
-            <Button label={t('content.listAndDetail.approve')} variant="primary" isDisabled={current.status === 'Approved'} onClick={() => decide('Approved')} data-testid="approve" />
+            <Button label={t('content.listAndDetail.approve')} variant="primary" disabled={current.status === 'Approved'} onClick={() => decide('Approved')} data-testid="approve" />
             <Button label={t('content.listAndDetail.ask')} onClick={() => decide('In review')} data-testid="ask" />
           </>
         ) : undefined}

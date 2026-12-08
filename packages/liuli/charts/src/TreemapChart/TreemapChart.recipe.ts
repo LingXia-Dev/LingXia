@@ -27,7 +27,7 @@ export const treemapChartRecipe = {
   },
   name: {
     base: 'text-caption text-text truncate',
-    chosen: 'font-semibold',
+    selected: 'font-semibold',
     /** Cut or past the tile's foot: kept laid out, unseen. */
     unfit: 'opacity-0',
   },

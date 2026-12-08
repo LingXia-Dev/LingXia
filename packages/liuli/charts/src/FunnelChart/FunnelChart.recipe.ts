@@ -30,7 +30,7 @@ export const funnelChartRecipe = {
   },
   name: {
     base: 'shrink text-footnote text-text truncate',
-    chosen: 'font-semibold',
+    selected: 'font-semibold',
   },
   count: {
     base: 'text-footnote text-muted tabular-nums',

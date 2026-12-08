@@ -53,7 +53,7 @@ test('Mirrored: a directional icon carries the right-to-left flip; a search glas
   const ltr = await renderExample('Icon/Icon', 'Common');
   assert.equal(JSON.stringify(ltr.getByTestId('search').props).includes('scale'), false);
   for (const [name, entry] of Object.entries(source.icons))
-    if (/(^|-)(start|end)$|^(send|undo|redo|sign-in|sign-out|external-link|list)$/.test(name)) assert.equal(entry.isMirrored, true, `${name} points along the reading direction`);
+    if (/(^|-)(start|end)$|^(send|undo|redo|sign-in|sign-out|external-link|list)$/.test(name)) assert.equal(entry.rtlMirrored, true, `${name} points along the reading direction`);
 });
 
 test('Custom: an own definition is drawn as given; a provided set redraws the names it covers and keeps the rest', async () => {

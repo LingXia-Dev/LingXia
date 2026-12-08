@@ -131,7 +131,7 @@ export function Picture() {
 | `taskDoneLabel` | `string` |  | What a screen reader hears for a ticked task's mark. Defaults to "Done" in the page's language. |
 | `taskOpenLabel` | `string` |  | What a screen reader hears for an empty task's mark. Defaults to "Not done" in the page's language. |
 | `userSelect` | `MarkdownUserSelect` | `'text'` | `text` lets people select and copy the text; `none` for text that is pressed, not read. |
-| `isCodeCopyable` | `boolean` | `true` | A copy button on each code block, as CodeBlock draws it, under a header with the fence's language. |
+| `hasCodeCopyButton` | `boolean` | `true` | A copy button on each code block, as CodeBlock draws it, under a header with the fence's language. |
 | `size` | `MarkdownSize` | `'md'` | `sm` for a comment or a card. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
@@ -149,7 +149,7 @@ export function Picture() {
 | marker | `<text>` | no | An item's bullet or number, hidden from assistive tech, which counts the items itself. |
 | task | `<view>` | no | A task item's mark, empty or ticked. It shows the state; it cannot be pressed. |
 | quote | `<view>` | no | A quotation, set off by a rule at its start edge. |
-| code | `<?>` | no | A fenced code block drawn as a CodeBlock: coloured and titled by the fence's language, long lines scrolling sideways, with a copy button unless `isCodeCopyable` is false. |
+| code | `<?>` | no | A fenced code block drawn as a CodeBlock: coloured and titled by the fence's language, long lines scrolling sideways, with a copy button unless `hasCodeCopyButton` is false. |
 | rule | `<view>` | no | A hairline between sections. |
 
 ## What an app may override

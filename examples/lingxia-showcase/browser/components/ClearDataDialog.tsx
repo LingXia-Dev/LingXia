@@ -8,14 +8,14 @@ import type { ClearBrowsingDataInput, TimeRange } from '@lingxia/native';
 const TIME_RANGES: readonly TimeRange[] = ['lastHour', 'last24Hours', 'last7Days', 'last4Weeks', 'allTime'];
 
 export interface ClearDataDialogProps {
-  isOpen: boolean;
-  onOpenChange: (isOpen: boolean) => void;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   /** Clears what was chosen; the dialog closes once it settles. */
   onClear: (input: ClearBrowsingDataInput) => Promise<unknown>;
 }
 
 /** The browser's "Clear browsing data" form: a time range and what to clear. */
-export function ClearDataDialog({ isOpen, onOpenChange, onClear }: ClearDataDialogProps) {
+export function ClearDataDialog({ open, onOpenChange, onClear }: ClearDataDialogProps) {
   const range = useLocal<string | null>('last24Hours');
   const history = useLocal(true);
   const cache = useLocal(true);
@@ -24,7 +24,7 @@ export function ClearDataDialog({ isOpen, onOpenChange, onClear }: ClearDataDial
 
   return (
     <Dialog
-      isOpen={isOpen}
+      open={open}
       onOpenChange={onOpenChange}
       label={t('privacy.clear.title')}
       size="sm"
@@ -35,7 +35,7 @@ export function ClearDataDialog({ isOpen, onOpenChange, onClear }: ClearDataDial
           <Button
             label={t('privacy.clear.confirm')}
             variant="destructive"
-            isDisabled={nothing}
+            disabled={nothing}
             disabledMessage={t('privacy.clear.nothingSelected')}
             data-testid="clear-data-confirm"
             clickAction={async () => {

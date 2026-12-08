@@ -85,7 +85,7 @@ for (const [name, entry] of Object.entries(source.icons)) {
     `// ${generated}`,
     "import type { IconDefinition } from '../definition';",
     '',
-    `export const ${camel(name)}Icon: IconDefinition = { paths: [${paths.join(', ')}]${entry.isMirrored ? ', isMirrored: true' : ''} };`,
+    `export const ${camel(name)}Icon: IconDefinition = { paths: [${paths.join(', ')}]${entry.rtlMirrored ? ', rtlMirrored: true' : ''} };`,
     '',
   ].join('\n'));
 }

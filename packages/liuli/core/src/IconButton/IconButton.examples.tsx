@@ -55,11 +55,11 @@ export function StateDefault() {
 }
 
 export function StateBusy() {
-  return <IconButton label="Refresh" icon="refresh" variant="secondary" isLoading data-testid="busy" />;
+  return <IconButton label="Refresh" icon="refresh" variant="secondary" loading data-testid="busy" />;
 }
 
 export function StateDisabled() {
-  return <IconButton label="Refresh" icon="refresh" variant="secondary" isDisabled disabledMessage="Nothing new to load" data-testid="disabled" />;
+  return <IconButton label="Refresh" icon="refresh" variant="secondary" disabled disabledMessage="Nothing new to load" data-testid="disabled" />;
 }
 
 /** At the end of a row, an icon button acts on that row alone. */

@@ -1,6 +1,6 @@
 import { cx, useElement, useLocal, useView, type AdjustEvent, type PointerInputEvent, type VectorPath, type Local, type ColorRole } from '@lingxia/view';
 import { Chart, ChartLegend, ChartReadout, type ChartLegendPosition, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartReference, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
-import { colorOf, errorOf, keysOf, withError, numberOf, numberIn, referenceEnds, scaleFormat, referenceTop, roleOf, seriesFacts, seriesOf, textOf, type ChartColor, type ChartNaming } from '../internal/data';
+import { colorOf, errorOf, keysOf, withError, numberOf, numberIn, referenceEnds, scaleFormat, referenceTop, roleOf, seriesFacts, seriesOf, textOf, type ChartColor, type ChartNaming } from '../data';
 import { leftPressed, pressed, pressedIndex, pressedKey, scrubbing } from '../internal/gesture';
 import { box, indexAt, knockOuts, niceTicks, roundUp } from '../internal/geometry';
 import { resolveReferences, resolveSpans, resolveTrends, ReferenceLabels, ReferenceReading, referencePath, SpanLabels, spanPaths, trendPath, useReferences, zonePath } from '../internal/References';
@@ -98,7 +98,7 @@ export type BarChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming
   /** @default 'md' */
   size?: ChartSize;
   /** @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   error?: string;
   /** What to say when no row has a number. Defaults to "No data" in the page's language. */
   emptyLabel?: string;
@@ -113,6 +113,8 @@ export type BarChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming
   'data-testid'?: string;
 } & BarChartLines<Row>;
 
+export type BarChartLinesScale = 'own' | 'shared';
+
 /** Lines over standing, side-by-side bars: a rate or a second measure on its own scale at the end, or a target on the bars'. */
 export type BarChartLines<Row extends ChartRecord<Row> = ChartRow> =
   | {
@@ -126,7 +128,7 @@ export type BarChartLines<Row extends ChartRecord<Row> = ChartRow> =
       /** Lines over the bars: a field, or up to two series. The bars then take up to three series, standing and side by side. */
       lines: ChartNumberField<Row> | readonly ChartSeries<Row>[];
       /** Whether the lines read against their own scale at the end, or the bars' one, as a target does. @default 'own' */
-      linesScale?: 'own' | 'shared';
+      linesScale?: BarChartLinesScale;
       /** With `lines`, what the bars measure, over their scale at the start: "Orders". */
       barsLabel?: string;
       /** With `lines`, what the lines measure, over their scale at the end: "Conversion". */
@@ -338,7 +340,7 @@ function stackedPaths(
 export function BarChart<Row extends ChartRecord<Row>>({
   rows, x, y, lines, linesScale, barsLabel, linesLabel, formatLines, keyField, label: ownLabel, title, description, formatValue: format, formatScale: givenScale, summarize, xLabels, valueLabels = 'auto', legendPosition = 'bottom', legendLabel,
   value, onChange, defaultValue, bind, toneOf, layout = 'grouped', orientation = 'vertical', hiddenSeries: givenHidden, onHiddenSeriesChange: onHiddenChange, defaultHiddenSeries, references: given = [], color, domainMin, domainMax, size = 'md',
-  isLoading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
+  loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: BarChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
   // Without `value`, a `defaultValue` makes the choice the chart's own.
@@ -366,7 +368,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
         keyField={keyField} label={label} title={title} description={description} formatValue={format} formatLines={formatLines} summarize={summarize}
         legendPosition={legendPosition} legendLabel={legendLabel} references={references} domainMin={domainMin} domainMax={domainMax}
         selectedKey={selectedKey} onSelect={onSelect} hiddenSeries={hiddenSeries} onHiddenSeriesChange={onHiddenSeriesChange}
-        size={size} isLoading={isLoading} error={error} emptyLabel={emptyLabel} emptyHint={emptyHint} onRetry={onRetry} retryLabel={retryLabel} className={className} data-testid={testId}
+        size={size} loading={loading} error={error} emptyLabel={emptyLabel} emptyHint={emptyHint} onRetry={onRetry} retryLabel={retryLabel} className={className} data-testid={testId}
       />
     );
   }
@@ -555,17 +557,17 @@ export function BarChart<Row extends ChartRecord<Row>>({
   const legend = all.length > 1 && (
     <ChartLegend
       label={legendLabel ?? label}
-      items={all.map(series => ({ key: series.field, label: series.label, color: series.color, isOff: hiddenSeries.includes(series.field) }))}
+      items={all.map(series => ({ key: series.field, label: series.label, color: series.color, hidden: hiddenSeries.includes(series.field) }))}
       pressedState="shown"
       onItemClick={onHiddenSeriesChange && (field => onHiddenSeriesChange(hiddenSeries.includes(field) ? hiddenSeries.filter(each => each !== field) : [...hiddenSeries, field]))}
       data-testid={testId === undefined ? undefined : `${testId}-legend`}
     />
   );
   const frame = {
-    label, title, description, size, isLoading, error, onRetry, retryLabel, emptyHint, emptyLabel, className, legendPosition,
+    label, title, description, size, loading, error, onRetry, retryLabel, emptyHint, emptyLabel, className, legendPosition,
     summary: (summarize ?? summarizeFacts)({ kind: 'bar', count: data.length, series: facts }),
     plotShape: 'bars' as const,
-    isEmpty: !values.length,
+    empty: !values.length,
     'data-testid': testId,
   };
 
@@ -594,7 +596,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
       const isDimmed = chosen >= 0 && chosen !== index;
       const body = [
         <view key="head" aria-hidden className={r.lying.head}>
-          <text className={cx(r.lying.name, chosen === index && r.lying.chosen)}>{textOf(row, x)}</text>
+          <text className={cx(r.lying.name, chosen === index && r.lying.selected)}>{textOf(row, x)}</text>
           {figure !== undefined && <text className={r.lying.figure}>{figure}</text>}
         </view>,
         <view key="track" aria-hidden className={r.lying.track} style={{ height: rowTall }}>
@@ -626,7 +628,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
       );
     });
     return (
-      <Chart {...frame} size={isLoading || error !== undefined || !values.length ? size : 'fit'} legend={legend}>
+      <Chart {...frame} size={loading || error !== undefined || !values.length ? size : 'content'} legend={legend}>
         {/* The frame keeps drawn data left to right; lying bars are lines of text, so they follow the page. */}
         <view ref={plot} dir={env.direction} role={isPressable ? undefined : 'list'} aria-label={isPressable ? undefined : label} className={r.lying.lines}>{lines}</view>
         {scaled && (

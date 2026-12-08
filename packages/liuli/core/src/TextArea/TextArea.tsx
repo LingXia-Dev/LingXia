@@ -5,6 +5,10 @@ import type { TextInputBinding } from '../TextInput/TextInput';
 import { textAreaRecipe as r } from './TextArea.recipe';
 import { dataOf } from '../internal/data';
 
+export type TextAreaInputMode = 'text' | 'numeric' | 'decimal' | 'tel' | 'email';
+export type TextAreaEnterKeyHint = 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send';
+export type TextAreaAutoCapitalize = 'none' | 'sentences' | 'words' | 'characters';
+
 export type TextAreaProps = FieldOwnProps & TextInputBinding & {
   /** A `useElement()` handle on the text area: to focus it from code, as a Popover's `initialFocus`. */
   ref?: ElementHandle;
@@ -14,20 +18,20 @@ export type TextAreaProps = FieldOwnProps & TextInputBinding & {
   rows?: number;
   /** Lines it grows to as the text gets longer; then it scrolls. Never below `rows`. @default 8 */
   maxRows?: number;
-  inputMode?: 'text' | 'numeric' | 'decimal' | 'tel' | 'email';
+  inputMode?: TextAreaInputMode;
   autoComplete?: AutoComplete;
   /** The keyboard's action key. `send`, `go`, `done` and `search` make Return submit and Shift+Return add a line. */
-  enterKeyHint?: 'enter' | 'done' | 'go' | 'next' | 'previous' | 'search' | 'send';
-  autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
+  enterKeyHint?: TextAreaEnterKeyHint;
+  autoCapitalize?: TextAreaAutoCapitalize;
   /** Unset follows the platform. */
-  hasSpellCheck?: boolean;
+  spellCheck?: boolean;
   /** Focus it when it first appears. @default false */
-  hasAutoFocus?: boolean;
+  autoFocus?: boolean;
   maxLength?: number;
   /** Shows how much of `maxLength` is used, at the bottom end of the box: "118 / 280". Needs `maxLength`. @default false */
   hasCount?: boolean;
-  /** Shows the text without letting it be changed; it can still be selected, copied and focused. For a value that does not apply, use `isDisabled`. @default false */
-  isReadOnly?: boolean;
+  /** Shows the text without letting it be changed; it can still be selected, copied and focused. For a value that does not apply, use `disabled`. @default false */
+  readOnly?: boolean;
   /** The keyboard's action key, or Return when `enterKeyHint` makes it submit. */
   onSubmit?: (value: string) => void;
   /** Runs when the editor takes focus. */
@@ -45,9 +49,9 @@ export type TextAreaProps = FieldOwnProps & TextInputBinding & {
 /** A labelled editor for several lines, growing with its text up to `maxRows`. */
 export function TextArea(props: TextAreaProps) {
   const {
-    label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
-    placeholder, rows = 3, inputMode, autoComplete, enterKeyHint, autoCapitalize, hasSpellCheck,
-    hasAutoFocus = false, maxLength, hasCount = false, isReadOnly = false, onSubmit, onFocus, onBlur, className, controlClassName, 'data-testid': testId,
+    label, labelHidden, description, status, required, hasRequiredMark, optionalLabel, info, disabled = false, disabledMessage, size: ownSize,
+    placeholder, rows = 3, inputMode, autoComplete, enterKeyHint, autoCapitalize, spellCheck,
+    autoFocus = false, maxLength, hasCount = false, readOnly = false, onSubmit, onFocus, onBlur, className, controlClassName, 'data-testid': testId,
   } = props;
   const size = useControlSize(ownSize);
   // The View refuses maxRows below rows, so a tall `rows` lifts the default.
@@ -58,20 +62,20 @@ export function TextArea(props: TextAreaProps) {
   return (
     <Field
       label={label}
-      isLabelHidden={isLabelHidden}
+      labelHidden={labelHidden}
       description={description}
       status={status}
-      isRequired={isRequired}
+      required={required}
       hasRequiredMark={hasRequiredMark}
       optionalLabel={optionalLabel}
       info={info}
-      isDisabled={isDisabled}
+      disabled={disabled}
       disabledMessage={disabledMessage}
       size={size}
       className={className}
     >
       {control => (
-        <view className={cx(r.box.base, status && r.box.status[status.type], isReadOnly && r.box.readOnly, isDisabled && r.box.disabled, controlClassName)}>
+        <view className={cx(r.box.base, status && r.box.status[status.type], readOnly && r.box.readOnly, disabled && r.box.disabled, controlClassName)}>
           {props.bind ? (
             <textarea
               ref={props.ref}
@@ -88,11 +92,11 @@ export function TextArea(props: TextAreaProps) {
               autoComplete={autoComplete}
               enterKeyHint={enterKeyHint}
               autoCapitalize={autoCapitalize}
-              spellCheck={hasSpellCheck}
-              autoFocus={hasAutoFocus}
+              spellCheck={spellCheck}
+              autoFocus={autoFocus}
               maxLength={maxLength}
               disabled={control.disabled}
-              readOnly={isReadOnly || undefined}
+              readOnly={readOnly || undefined}
               onSubmit={onSubmit && (({ value }) => onSubmit(value))}
               onFocus={onFocus}
               onBlur={onBlur}
@@ -115,11 +119,11 @@ export function TextArea(props: TextAreaProps) {
               autoComplete={autoComplete}
               enterKeyHint={enterKeyHint}
               autoCapitalize={autoCapitalize}
-              spellCheck={hasSpellCheck}
-              autoFocus={hasAutoFocus}
+              spellCheck={spellCheck}
+              autoFocus={autoFocus}
               maxLength={maxLength}
               disabled={control.disabled}
-              readOnly={isReadOnly || undefined}
+              readOnly={readOnly || undefined}
               onSubmit={onSubmit && (({ value }) => onSubmit(value))}
               onFocus={onFocus}
               onBlur={onBlur}

@@ -29,7 +29,7 @@ export function render({ data, actions }: View) {
             ]} />
           </Section>
           <Section title={t('pulltorefresh.apiControls')} description={t('pulltorefresh.controlRefreshProgrammatically')}>
-            <Button variant="primary" data-testid="pull-refresh-start" isDisabled={refreshing} clickAction={actions.startRefresh} label="page.refresh()" />
+            <Button variant="primary" data-testid="pull-refresh-start" disabled={refreshing} clickAction={actions.startRefresh} label="page.refresh()" />
             <Button data-testid="pull-refresh-stop" clickAction={actions.stopRefresh} label={t('pulltorefresh.finishRefresh')} />
           </Section>
           <Section title={t('pulltorefresh.sampleRows')} description={t('pulltorefresh.scrollThePageA')}>

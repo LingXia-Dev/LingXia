@@ -47,7 +47,7 @@ export function Hues() {
 export function DotOnly() {
   return (
     <view className="flex-row items-center gap-2">
-      <StatusDot label="Online" tone="success" isLabelHidden data-testid="bare" />
+      <StatusDot label="Online" tone="success" labelHidden data-testid="bare" />
       <text className="text-body font-medium text-text">Ana Lima</text>
       <text className="text-footnote text-muted">Online</text>
     </view>
@@ -58,8 +58,8 @@ export function DotOnly() {
 export function Live() {
   return (
     <view className="gap-3">
-      <StatusDot label="Recording" tone="danger" isPulsing data-testid="recording" />
-      <StatusDot label="On a call" tone="success" isPulsing size="sm" />
+      <StatusDot label="Recording" tone="danger" pulsing data-testid="recording" />
+      <StatusDot label="On a call" tone="success" pulsing size="sm" />
     </view>
   );
 }

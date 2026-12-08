@@ -21,7 +21,7 @@ export function Divider({ orientation = 'horizontal', inset = 'none', label, cla
   if (orientation === 'vertical') return <view aria-hidden data-testid={testId} {...dataOf(attributes)} className={cx(r.line.vertical, className)} />;
   if (label === undefined) return <view aria-hidden data-testid={testId} {...dataOf(attributes)} className={cx(r.line.horizontal, r.inset[inset], className)} />;
   return (
-    <view data-testid={testId} {...dataOf(attributes)} className={cx(r.labelled.base, r.inset[inset], className)}>
+    <view data-testid={testId} {...dataOf(attributes)} className={cx(r.labeled.base, r.inset[inset], className)}>
       <view aria-hidden className={r.line.side} />
       <text className={r.label.base}>{label}</text>
       <view aria-hidden className={r.line.side} />

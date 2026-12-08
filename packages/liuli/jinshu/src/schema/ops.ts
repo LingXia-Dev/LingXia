@@ -86,9 +86,9 @@ function hydrateBlockInput(input: BlockInput, registry: JinshuRegistry): JinshuB
   }
   if (input.type.startsWith('x-')) {
     const spec = registry.blocks.get(input.type);
-    const attrs = (input as { attrs?: Record<string, unknown> }).attrs ?? {};
+    const attributes = (input as { attributes?: Record<string, unknown> }).attributes ?? {};
     raw.version = input.version ?? spec?.version ?? 1;
-    raw.attrs = attrs;
+    raw.attributes = attributes;
     raw.fallback = input.fallback ?? `[${input.type}]`;
   }
   return raw as unknown as JinshuBlock;
@@ -457,11 +457,11 @@ function getInlineField(
   return null;
 }
 
-/** Checks whether UTF-16 offset `at` splits a surrogate pair in `str`. */
-export function isSurrogateSplit(str: string, at: number): boolean {
-  if (at <= 0 || at >= str.length) return false;
-  const prev = str.charCodeAt(at - 1);
-  const next = str.charCodeAt(at);
+/** Checks whether UTF-16 offset `at` splits a surrogate pair in `text`. */
+export function isSurrogateSplit(text: string, at: number): boolean {
+  if (at <= 0 || at >= text.length) return false;
+  const prev = text.charCodeAt(at - 1);
+  const next = text.charCodeAt(at);
   return prev >= 0xd800 && prev <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
 }
 
@@ -626,7 +626,7 @@ function singleInlineContent(blk: JinshuBlock): { runs: readonly Inline[] } | { 
 }
 
 /** Type conversion, allowed only when nothing would be lost. Keeps the block id. */
-function convertBlock(blk: JinshuBlock, op: Extract<JinshuTextOp, { op: 'setType' }>, childId: string): ConvertResult {
+function convertBlock(blk: JinshuBlock, op: Extract<JinshuTextOp, { op: 'set-type' }>, childId: string): ConvertResult {
   const id = blk.id;
   // Same-family conversions keep the structure.
   if (op.type === 'list' && blk.type === 'list') {
@@ -729,9 +729,9 @@ export function applyOps(
 
 const STRUCTURAL_HINT = 'use replace (or text ops) to change content and structure';
 
-/** Checks an `update` op's attrs against the target's field table before anything is applied. */
-function checkUpdateAttrs(
-  attrs: Readonly<Record<string, unknown>>,
+/** Checks an `update` op's attributes against the target's field table before anything is applied. */
+function checkUpdateAttributes(
+  attributes: Readonly<Record<string, unknown>>,
   fields: readonly FieldSpec[],
   label: string,
   opIndex: number,
@@ -739,7 +739,7 @@ function checkUpdateAttrs(
   options: ApplyOpsOptions | undefined,
 ): Problem[] {
   const out: Problem[] = [];
-  for (const [key, value] of Object.entries(attrs)) {
+  for (const [key, value] of Object.entries(attributes)) {
     if (value === undefined) continue;
     const spec = fields.find(f => f.name === key);
     if (!spec) {
@@ -767,9 +767,9 @@ function checkUpdateAttrs(
   return out;
 }
 
-function mergeAttrs(base: Record<string, unknown>, attrs: Readonly<Record<string, unknown>>): Record<string, unknown> {
+function mergeAttributes(base: Record<string, unknown>, attributes: Readonly<Record<string, unknown>>): Record<string, unknown> {
   const next = { ...base };
-  for (const [k, v] of Object.entries(attrs)) {
+  for (const [k, v] of Object.entries(attributes)) {
     if (v === undefined) continue;
     if (v === null) delete next[k];
     else next[k] = v;
@@ -918,51 +918,51 @@ function applyOneInner(
     }
 
     case 'update': {
-      if (!isRecord(op.attrs)) return fail({ code: 'INVALID', id: op.id, message: 'update needs an "attrs" object.' });
+      if (!isRecord(op.attributes)) return fail({ code: 'INVALID', id: op.id, message: 'update needs an "attributes" object.' });
       const loc = findBlockLocation(blocks, op.id);
       if (!loc) {
         const liLoc = findListItemLocation(blocks, op.id);
         if (!liLoc) return fail({ code: 'NOT_FOUND', id: op.id, message: `Block or list item "${op.id}" not found.` });
-        const errs = checkUpdateAttrs(op.attrs, LIST_ITEM_FIELDS, 'list item', opIndex, op.id, options);
+        const errs = checkUpdateAttributes(op.attributes, LIST_ITEM_FIELDS, 'list item', opIndex, op.id, options);
         if (errs.length > 0) {
           problems.push(...errs);
           return true;
         }
-        liLoc.items[liLoc.index] = mergeAttrs(liLoc.items[liLoc.index] as unknown as Record<string, unknown>, op.attrs) as unknown as ListItem;
+        liLoc.items[liLoc.index] = mergeAttributes(liLoc.items[liLoc.index] as unknown as Record<string, unknown>, op.attributes) as unknown as ListItem;
         return false;
       }
       const blk = loc.list[loc.index];
       if (typeof blk.type === 'string' && blk.type.startsWith('x-')) {
         const ext = blk as ExtensionBlock;
         const spec = registry.blocks.get(ext.type);
-        const known = spec?.attrsSchema.properties;
-        if (known && spec?.attrsSchema.additionalProperties === false) {
-          for (const key of Object.keys(op.attrs)) {
+        const known = spec?.attributesSchema.properties;
+        if (known && spec?.attributesSchema.additionalProperties === false) {
+          for (const key of Object.keys(op.attributes)) {
             if (!(key in known)) {
               return fail({ code: 'UNKNOWN_FIELD', id: op.id, message: `${ext.type} has no attribute "${key}"; attributes: ${Object.keys(known).join(', ')}.` });
             }
           }
         }
-        const nextAttrs = mergeAttrs(isRecord(ext.attrs) ? ext.attrs : {}, op.attrs);
+        const nextAttributes = mergeAttributes(isRecord(ext.attributes) ? ext.attributes : {}, op.attributes);
         if (spec) {
-          const errs = validateJsonSchema(nextAttrs, spec.attrsSchema);
+          const errs = validateJsonSchema(nextAttributes, spec.attributesSchema);
           if (errs.length > 0) return fail({ code: 'INVALID', id: op.id, message: `${ext.type}: ${errs.join('; ')}` });
         }
-        loc.list[loc.index] = { ...ext, attrs: nextAttrs };
+        loc.list[loc.index] = { ...ext, attributes: nextAttributes };
         return false;
       }
       const fields = blockFields(blk.type);
       if (!fields) return fail({ code: 'INVALID', id: op.id, message: `Block "${op.id}" has unknown type "${String(blk.type)}".` });
-      const errs = checkUpdateAttrs(op.attrs, fields, `"${blk.type}" block`, opIndex, op.id, options);
+      const errs = checkUpdateAttributes(op.attributes, fields, `"${blk.type}" block`, opIndex, op.id, options);
       if (errs.length > 0) {
         problems.push(...errs);
         return true;
       }
-      loc.list[loc.index] = mergeAttrs(blk as unknown as Record<string, unknown>, op.attrs) as unknown as JinshuBlock;
+      loc.list[loc.index] = mergeAttributes(blk as unknown as Record<string, unknown>, op.attributes) as unknown as JinshuBlock;
       return false;
     }
 
-    case 'tableRow': {
+    case 'table-row': {
       const loc = findBlockLocation(blocks, op.id);
       if (!loc || loc.list[loc.index].type !== 'table') return fail({ code: 'NOT_FOUND', id: op.id, message: `Table block "${op.id}" not found.` });
       const tbl = loc.list[loc.index] as TableBlock;
@@ -978,7 +978,7 @@ function applyOneInner(
           return fail({ code: 'NOT_FOUND', id: op.id, message: `Row "${String(anchorId)}" not found in table "${op.id}".` });
         }
         if (op.cells !== undefined && (!Array.isArray(op.cells) || op.cells.some(c => !Array.isArray(c)))) {
-          return fail({ code: 'INVALID', id: op.id, message: 'tableRow cells must be an array of Inline[] cells.' });
+          return fail({ code: 'INVALID', id: op.id, message: 'table-row cells must be an array of Inline[] cells.' });
         }
         const newRow: TableRow = {
           id: op.rowId ?? newBlockId('r'),
@@ -994,7 +994,7 @@ function applyOneInner(
           rows.splice(from, 1);
         } else {
           if (anchorId === undefined || anchorId === op.rowId) {
-            return fail({ code: 'INVALID', id: op.id, message: 'tableRow move needs before or after naming another row.' });
+            return fail({ code: 'INVALID', id: op.id, message: 'table-row move needs before or after naming another row.' });
           }
           const [moved] = rows.splice(from, 1);
           const to = anchorIndex();
@@ -1002,13 +1002,13 @@ function applyOneInner(
           rows.splice(to, 0, moved);
         }
       } else {
-        return fail({ code: 'INVALID', id: op.id, message: `Unknown tableRow action "${String(op.action)}".` });
+        return fail({ code: 'INVALID', id: op.id, message: `Unknown table-row action "${String(op.action)}".` });
       }
       loc.list[loc.index] = { ...tbl, rows };
       return false;
     }
 
-    case 'tableCol': {
+    case 'table-column': {
       const loc = findBlockLocation(blocks, op.id);
       if (!loc || loc.list[loc.index].type !== 'table') return fail({ code: 'NOT_FOUND', id: op.id, message: `Table block "${op.id}" not found.` });
       const tbl = loc.list[loc.index] as TableBlock;
@@ -1017,7 +1017,7 @@ function applyOneInner(
       let align: TableAlign[] | undefined = tbl.align ? [...tbl.align] : undefined;
       let widths: number[] | undefined = tbl.widths ? [...tbl.widths] : undefined;
       const index = op.index;
-      if (!Number.isInteger(index)) return fail({ code: 'INVALID', id: op.id, message: 'tableCol needs an integer index.' });
+      if (!Number.isInteger(index)) return fail({ code: 'INVALID', id: op.id, message: 'table-column needs an integer index.' });
       const move = <T>(arr: T[], from: number, to: number) => {
         const [x] = arr.splice(from, 1);
         arr.splice(to, 0, x);
@@ -1046,13 +1046,13 @@ function applyOneInner(
       } else if (op.action === 'move') {
         const to = op.toIndex;
         if (to === undefined || !Number.isInteger(to) || index < 0 || index >= cols || to < 0 || to >= cols) {
-          return fail({ code: 'INVALID', id: op.id, message: `Invalid tableCol move indices (${index} -> ${String(to)}).` });
+          return fail({ code: 'INVALID', id: op.id, message: `Invalid table-column move indices (${index} -> ${String(to)}).` });
         }
         for (const row of rows) move(row.cells, index, to);
         if (align) move(align, index, to);
         if (widths) move(widths, index, to);
       } else {
-        return fail({ code: 'INVALID', id: op.id, message: `Unknown tableCol action "${String(op.action)}".` });
+        return fail({ code: 'INVALID', id: op.id, message: `Unknown table-column action "${String(op.action)}".` });
       }
       loc.list[loc.index] = { ...tbl, rows, ...(align ? { align } : {}), ...(widths ? { widths } : {}) };
       return false;
@@ -1089,11 +1089,11 @@ function applyOneInner(
       return false;
     }
 
-    case 'setMeta': {
+    case 'set-meta': {
       const mut = working as { title?: unknown; lang?: unknown; meta?: Record<string, unknown> };
-      if (op.title !== undefined && typeof op.title !== 'string') return fail({ code: 'INVALID', message: 'setMeta title must be a string.' });
-      if (op.lang !== undefined && typeof op.lang !== 'string') return fail({ code: 'INVALID', message: 'setMeta lang must be a string.' });
-      if (op.meta !== undefined && !isRecord(op.meta)) return fail({ code: 'INVALID', message: 'setMeta meta must be an object.' });
+      if (op.title !== undefined && typeof op.title !== 'string') return fail({ code: 'INVALID', message: 'set-meta title must be a string.' });
+      if (op.lang !== undefined && typeof op.lang !== 'string') return fail({ code: 'INVALID', message: 'set-meta lang must be a string.' });
+      if (op.meta !== undefined && !isRecord(op.meta)) return fail({ code: 'INVALID', message: 'set-meta meta must be an object.' });
       if (op.title !== undefined) mut.title = op.title;
       if (op.lang !== undefined) mut.lang = op.lang;
       if (op.meta !== undefined) {
@@ -1197,7 +1197,7 @@ function applyOneInner(
       }
       if (op.add !== undefined) {
         if (!isRecord(op.add)) return fail({ code: 'INVALID', id: op.target.blockId, message: 'mark add must be an object.' });
-        const errs = checkUpdateAttrs(op.add, RUN_MARK_FIELDS, 'inline run', opIndex, op.target.blockId, options);
+        const errs = checkUpdateAttributes(op.add, RUN_MARK_FIELDS, 'inline run', opIndex, op.target.blockId, options);
         if (errs.length > 0) {
           problems.push(...errs);
           return true;
@@ -1254,7 +1254,7 @@ function applyOneInner(
       return false;
     }
 
-    case 'setType': {
+    case 'set-type': {
       const loc = findBlockLocation(blocks, op.id);
       if (!loc) return fail({ code: 'NOT_FOUND', id: op.id, message: `Block "${op.id}" not found.` });
       const blk = loc.list[loc.index];

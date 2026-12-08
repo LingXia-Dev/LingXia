@@ -25,7 +25,7 @@ export const doc: ComponentDoc = {
     pattern: 'button',
     name: 'label',
     description: [],
-    states: [{ state: 'expanded', from: 'isOpen, isDefaultOpen, or the group\'s open row' }],
+    states: [{ state: 'expanded', from: 'open, defaultOpen, or the group\'s open row' }],
     keyboard: [{ keys: 'Enter, Space', effect: 'Opens or closes the row.' }],
     target: { lg: 48 },
     contrast: [{ what: 'summary text', pair: ['text', 'surface'], minimum: '4.5:1' }],
@@ -60,7 +60,7 @@ export const doc: ComponentDoc = {
       today: 'Liuli builds the same button with aria-expanded, so the chevron can sit at the end.',
     },
   ],
-  playground: { props: { isOpen: false, label: 'What counts as an active member?' }, fixture: true },
+  playground: { props: { open: false, label: 'What counts as an active member?' }, fixture: true },
   related: ['Item', 'Card'],
   gallery: {
     specimen: 'Specimen',

@@ -100,13 +100,13 @@ test('Divided: the leading icon is not read; the label stays the name', async ()
   assert.equal(icon.props.ariaHidden, 1);
 });
 
-test('isReadOnly: each radio is read-only, not disabled, and a press keeps the choice', async () => {
+test('readOnly: each radio is read-only, not disabled, and a press keeps the choice', async () => {
   const screen = await renderPage(`
     import { RadioGroup } from '@liulidesign/core/RadioGroup';
     import { useLocal } from '@lingxia/view';
     export function render() {
       const plan = useLocal('a');
-      return <page><RadioGroup label="Plan" bind={plan} isReadOnly data-testid="g"
+      return <page><RadioGroup label="Plan" bind={plan} readOnly data-testid="g"
         items={[{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }]} /><text>{'plan:' + plan.value}</text></page>;
     }`);
   const b = screen.getByTestId('g-b');

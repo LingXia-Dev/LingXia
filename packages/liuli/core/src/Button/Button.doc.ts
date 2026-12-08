@@ -16,7 +16,7 @@ export const doc: ComponentDoc = {
     { part: 'root', required: true, description: 'The pressable box: fill, border, press and hover paint.' },
     { part: 'glyph', required: false, description: '`startIcon`, replaced by the spinner while loading, and `endIcon`; from the icon set in use, hidden from assistive tech.' },
     { part: 'icon', required: false, description: 'The trailing slot that holds `endContent`.' },
-    { part: 'spinner', required: false, description: 'Spins while `isLoading` or a `clickAction` is pending.' },
+    { part: 'spinner', required: false, description: 'Spins while `loading` or a `clickAction` is pending.' },
     { part: 'label', required: true, description: 'The text; never truncated, so keep it short.' },
   ],
   accessibility: {
@@ -24,8 +24,8 @@ export const doc: ComponentDoc = {
     name: 'label',
     description: ['disabledMessage, while disabled'],
     states: [
-      { state: 'disabled', from: 'isDisabled' },
-      { state: 'busy', from: 'isLoading, or a pending clickAction' },
+      { state: 'disabled', from: 'disabled' },
+      { state: 'busy', from: 'loading, or a pending clickAction' },
     ],
     keyboard: [],
     target: { sm: 32, md: 40, lg: 48 },
@@ -86,7 +86,7 @@ export const doc: ComponentDoc = {
     },
   ],
   related: ['IconButton', 'ButtonGroup', 'Menu', 'Dialog'],
-  playground: { props: { label: 'Save changes', variant: 'primary', size: 'md', isDisabled: false, isLoading: false } },
+  playground: { props: { label: 'Save changes', variant: 'primary', size: 'md', disabled: false, loading: false } },
   gallery: {
     specimen: 'Specimen',
     tagline: 'Starts an action',

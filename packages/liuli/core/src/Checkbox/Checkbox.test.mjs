@@ -149,7 +149,7 @@ test('changeAction: a failure flips back and is said in the status line, as a de
   assert.deepEqual(described(screen, screen.getByTestId('saved')), ['Saved to your account.']);
 });
 
-test('isReadOnly: shows its state and takes focus, but a press does not change it; the box loses only its raised edge', async () => {
+test('readOnly: shows its state and takes focus, but a press does not change it; the box loses only its raised edge', async () => {
   const screen = await renderPage(`
     import { useLocal } from '@lingxia/view';
     import { Checkbox } from '@liulidesign/core/Checkbox';
@@ -159,8 +159,8 @@ test('isReadOnly: shows its state and takes focus, but a press does not change i
       const changes = useLocal(0);
       return (
         <page>
-          <Checkbox label="Included in your plan" isReadOnly value={on.value} onChange={next => { on.set(next); changes.set(changes.value + 1); }} data-testid="on" />
-          <Checkbox label="Priority support" isReadOnly value={off.value} onChange={next => { off.set(next); changes.set(changes.value + 1); }} data-testid="off" />
+          <Checkbox label="Included in your plan" readOnly value={on.value} onChange={next => { on.set(next); changes.set(changes.value + 1); }} data-testid="on" />
+          <Checkbox label="Priority support" readOnly value={off.value} onChange={next => { off.set(next); changes.set(changes.value + 1); }} data-testid="off" />
           <Checkbox label="Newsletter" value={off.value} onChange={next => off.set(next)} data-testid="free" />
           <text data-testid="changes">{String(changes.value)}</text>
         </page>
@@ -184,10 +184,10 @@ test('marks: hasRequiredMark, optionalLabel and a FormLayout\'s marks="optional"
     import { FormLayout } from '@liulidesign/core/FormLayout';
     export function render() {
       return <page>
-        <Checkbox label="Terms" isRequired hasRequiredMark={false} value={false} onChange={() => {}} data-testid="unmarked" />
+        <Checkbox label="Terms" required hasRequiredMark={false} value={false} onChange={() => {}} data-testid="unmarked" />
         <Checkbox label="Tips" optionalLabel="if you like" value={false} onChange={() => {}} data-testid="own" />
         <FormLayout marks="optional">
-          <Checkbox label="Accept" isRequired value={false} onChange={() => {}} data-testid="required" />
+          <Checkbox label="Accept" required value={false} onChange={() => {}} data-testid="required" />
           <Checkbox label="Newsletter" value={false} onChange={() => {}} data-testid="optional" />
         </FormLayout>
       </page>;

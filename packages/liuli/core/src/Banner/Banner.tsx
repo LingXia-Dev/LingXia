@@ -22,13 +22,13 @@ export type BannerDismiss =
 export type BannerCollapse =
   | {
       /** Folds the description and the action under the title, behind a chevron button. @default false */
-      isCollapsible: true;
+      collapsible: true;
       /** The chevron button's name: "Details". Read with whether it is open. Defaults to "Details" in the page's language. */
       toggleLabel?: string;
       /** Whether it starts unfolded. @default true */
-      isDefaultOpen?: boolean;
+      defaultOpen?: boolean;
     }
-  | { isCollapsible?: false; toggleLabel?: never; isDefaultOpen?: never };
+  | { collapsible?: false; toggleLabel?: never; defaultOpen?: never };
 
 export type BannerSubject =
   | {
@@ -64,14 +64,14 @@ export type BannerProps = BannerDismiss & BannerCollapse & BannerSubject & {
  * change that saved. It stays until resolved or dismissed; it is not a toast.
  */
 export function Banner(props: BannerProps) {
-  const { description, action, onDismiss, dismissLabel = liuliText('@liuli.dismiss'), isCollapsible = false, toggleLabel = liuliText('@liuli.details'), isDefaultOpen = true, className, 'data-testid': testId, ...attributes } = props;
-  const open = useLocal(isDefaultOpen);
+  const { description, action, onDismiss, dismissLabel = liuliText('@liuli.dismiss'), collapsible = false, toggleLabel = liuliText('@liuli.details'), defaultOpen = true, className, 'data-testid': testId, ...attributes } = props;
+  const open = useLocal(defaultOpen);
   const isFailure = 'error' in props;
   const title = isFailure ? errorText(props.error, props.fallback) : props.title;
   if (title === null || title === undefined) return null;
   const tone = props.tone ?? (isFailure ? 'danger' : 'info');
-  const isOpen = !isCollapsible || open.value;
-  const hasEnd = onDismiss !== undefined || isCollapsible;
+  const shown = !collapsible || open.value;
+  const hasEnd = onDismiss !== undefined || collapsible;
   return (
     <view
       role={tone === 'danger' ? 'alert' : 'status'}
@@ -81,20 +81,20 @@ export function Banner(props: BannerProps) {
       <FirstLine strut={r.title.base}><Glyph name={toneGlyph[tone]} side={20} className={cx(r.icon.base, r.icon.tone[tone])} /></FirstLine>
       <view className={r.text.base}>
         <text className={r.title.base}>{title}</text>
-        {isOpen && description !== undefined && <text className={r.description.base}>{description}</text>}
-        {isOpen && action !== undefined && (
+        {shown && description !== undefined && <text className={r.description.base}>{description}</text>}
+        {shown && action !== undefined && (
           <Button label={action.label} onClick={action.onClick} variant="link" size="sm" className={r.action.base} data-testid={testId && `${testId}-action`} />
         )}
       </view>
-      {isCollapsible && (
+      {collapsible && (
         <button
           aria-label={toggleLabel}
-          aria-expanded={isOpen}
+          aria-expanded={shown}
           onClick={() => open.set(!open.value)}
           data-testid={testId && `${testId}-toggle`}
           className={r.dismiss.base}
         >
-          <Glyph name={isOpen ? 'chevron-up' : 'chevron-down'} className={r.dismissIcon.base} />
+          <Glyph name={shown ? 'chevron-up' : 'chevron-down'} className={r.dismissIcon.base} />
         </button>
       )}
       {onDismiss !== undefined && (

@@ -139,7 +139,7 @@ test('AlertDialog: an action that fails after the dialog has gone settles quietl
       const shown = useLocal(true);
       return <page>
         <button data-testid="drop" onClick={() => shown.set(false)}><text>Drop</text></button>
-        {shown.value && <AlertDialog isOpen onOpenChange={() => {}} label="Delete?" confirmLabel="Delete" confirmAction={() => actions.publish()} data-testid="gone" />}
+        {shown.value && <AlertDialog open onOpenChange={() => {}} label="Delete?" confirmLabel="Delete" confirmAction={() => actions.publish()} data-testid="gone" />}
       </page>;
     }
   `, { actions: { publish: () => (pending = deferred()).promise } });
@@ -165,8 +165,8 @@ test('a close button carries <id>-close, over media too, and an AlertDialog keep
     export function render() {
       return (
         <page>
-          <Dialog isOpen onOpenChange={() => {}} label="Plain" hasCloseButton data-testid="plain"><text>Body</text></Dialog>
-          <AlertDialog isOpen onOpenChange={() => {}} label="Delete?" confirmLabel="Delete" confirmAction={async () => {}} data-testid="alert" data-kind="delete" />
+          <Dialog open onOpenChange={() => {}} label="Plain" hasCloseButton data-testid="plain"><text>Body</text></Dialog>
+          <AlertDialog open onOpenChange={() => {}} label="Delete?" confirmLabel="Delete" confirmAction={async () => {}} data-testid="alert" data-kind="delete" />
         </page>
       );
     }`);
@@ -184,10 +184,10 @@ test('AlertDialog: tells the author about a vague confirm, a confirm that reads 
       const run = async () => {};
       export function render() {
         return <page>
-          <AlertDialog isOpen onOpenChange={() => {}} label="Leave the draft?" confirmLabel="OK" confirmAction={run} />
-          <AlertDialog isOpen onOpenChange={() => {}} label="Stop sharing?" confirmLabel="Cancel" confirmAction={run} />
-          <AlertDialog isOpen onOpenChange={() => {}} label="Delete the folder?" confirmLabel="Delete" isDestructive confirmAction={run} />
-          <AlertDialog isOpen onOpenChange={() => {}} label="Archive the note?" description="You can find it in Archive." confirmLabel="Archive" confirmAction={run} />
+          <AlertDialog open onOpenChange={() => {}} label="Leave the draft?" confirmLabel="OK" confirmAction={run} />
+          <AlertDialog open onOpenChange={() => {}} label="Stop sharing?" confirmLabel="Cancel" confirmAction={run} />
+          <AlertDialog open onOpenChange={() => {}} label="Delete the folder?" confirmLabel="Delete" destructive confirmAction={run} />
+          <AlertDialog open onOpenChange={() => {}} label="Archive the note?" description="You can find it in Archive." confirmLabel="Archive" confirmAction={run} />
         </page>;
       }
     `);
@@ -228,10 +228,10 @@ test('Navigation: from the start edge, narrow, described by the line under its t
   assert.equal(dialogs(screen).length, 0);
 });
 
-test('a side panel with isLabelHidden keeps the label as the name without a title, the close button at the end, marked <id>-close', async () => {
+test('a side panel with labelHidden keeps the label as the name without a title, the close button at the end, marked <id>-close', async () => {
   const screen = await renderPage(`
     import { Dialog } from '@liulidesign/core/Dialog';
-    export function render() { return <page><Dialog placement="end" isOpen onOpenChange={() => {}} label="Filters" isLabelHidden data-testid="filters"><text>Body</text></Dialog></page>; }`, wide);
+    export function render() { return <page><Dialog placement="end" open onOpenChange={() => {}} label="Filters" labelHidden data-testid="filters"><text>Body</text></Dialog></page>; }`, wide);
   const panel = screen.getByTestId('filters');
   assert.equal(panel.props.ariaLabel, 'Filters');
   assert.equal(screen.queryAll(node => node.props.role === 'heading').length, 0);
@@ -294,13 +294,13 @@ test('Comments: an expandable sheet opens halfway, drags up, and reopens halfway
   assert.equal(drag(sheet(screen, 'comments')).index, 1);
 });
 
-test('initialDetent full: an expandable sheet opens at its full detent, and reopens there', async () => {
+test('defaultDetent full: an expandable sheet opens at its full detent, and reopens there', async () => {
   const screen = await renderPage(`
     import { useLocal } from '@lingxia/view';
     import { Dialog } from '@liulidesign/core/Dialog';
     export function render() {
       const open = useLocal(true);
-      return <page><button data-testid="again" onClick={() => open.set(true)}><text>Open</text></button><Dialog placement="bottom" isOpen={open.value} onOpenChange={open.set} label="Reply" detents="expandable" initialDetent="full" hasCloseButton data-testid="reply"><text>Body</text></Dialog></page>;
+      return <page><button data-testid="again" onClick={() => open.set(true)}><text>Open</text></button><Dialog placement="bottom" open={open.value} onOpenChange={open.set} label="Reply" detents="expandable" defaultDetent="full" hasCloseButton data-testid="reply"><text>Body</text></Dialog></page>;
     }
   `);
   assert.deepEqual([drag(sheet(screen, 'reply')).points, drag(sheet(screen, 'reply')).index], [[0, '45%', '100%'], 0]);
@@ -316,7 +316,7 @@ test('an expandable sheet the page closes itself reopens halfway', async () => {
     import { Dialog } from '@liulidesign/core/Dialog';
     export function render() {
       const open = useLocal(true);
-      return <page><button data-testid="again" onClick={() => open.set(true)}><text>Open</text></button><Dialog placement="bottom" isOpen={open.value} onOpenChange={open.set} label="Reply" detents="expandable" data-testid="reply"><button data-testid="done" onClick={() => open.set(false)}><text>Done</text></button></Dialog></page>;
+      return <page><button data-testid="again" onClick={() => open.set(true)}><text>Open</text></button><Dialog placement="bottom" open={open.value} onOpenChange={open.set} label="Reply" detents="expandable" data-testid="reply"><button data-testid="done" onClick={() => open.set(false)}><text>Done</text></button></Dialog></page>;
     }
   `);
   screen.drag(sheet(screen, 'reply'), { phase: 'settle', index: 0 });
@@ -410,13 +410,13 @@ test('Detents: its own heights become rest points under its highest, and it open
   assert.equal(drag(sheet(screen, 'nearby')).index, 1);
 });
 
-test('detents: a share outside (0, 0.9] or an initialDetent that is not one of them fails, naming the fix', async () => {
+test('detents: a share outside (0, 0.9] or an defaultDetent that is not one of them fails, naming the fix', async () => {
   const page = props => `
     import { Dialog } from '@liulidesign/core/Dialog';
-    export function render() { return <page><Dialog placement="bottom" isOpen onOpenChange={() => {}} label="Sheet" hasCloseButton ${props}><text>Body</text></Dialog></page>; }
+    export function render() { return <page><Dialog placement="bottom" open onOpenChange={() => {}} label="Sheet" hasCloseButton ${props}><text>Body</text></Dialog></page>; }
   `;
   await assert.rejects(renderPage(page('detents={[0.5, 1]}')), /shares of the screen height, each above 0 and at most 0.9/);
-  await assert.rejects(renderPage(page('detents={[0.3, 0.6]} initialDetent={0.5}')), /initialDetent 0.5 is not one of its detents/);
+  await assert.rejects(renderPage(page('detents={[0.3, 0.6]} defaultDetent={0.5}')), /defaultDetent 0.5 is not one of its detents/);
 });
 
 test('AlertDialog hasCancel={false}: one button acknowledges it with no action to run, still read as an alert, with no warning about its words', async () => {
@@ -427,7 +427,7 @@ test('AlertDialog hasCancel={false}: one button acknowledges it with no action t
     let closed = 0;
     const screen = await renderPage(`
       import { AlertDialog } from '@liulidesign/core/Dialog';
-      export function render({ actions }) { return <page><AlertDialog isOpen onOpenChange={actions.closed} label="Saved" confirmLabel="OK" hasCancel={false} data-testid="ack" /></page>; }`, { actions: { closed: () => { closed += 1; } } });
+      export function render({ actions }) { return <page><AlertDialog open onOpenChange={actions.closed} label="Saved" confirmLabel="OK" hasCancel={false} data-testid="ack" /></page>; }`, { actions: { closed: () => { closed += 1; } } });
     assert.equal(screen.getByTestId('ack').props.role, 'alertdialog');
     assert.equal(screen.queryAll(node => node.testId === 'ack-cancel').length, 0);
     screen.press(screen.getByTestId('ack-confirm'));
@@ -530,11 +530,11 @@ test('Beside: a non-modal sheet has no scrim, leaves the page in use, drags betw
   assert.equal(drag(sheet(screen, 'beside')).index, 1, 'it reopens at the lowest detent');
 });
 
-// With hasScrollingContent the body is a cell the content fills, not a scroll.
+// With contentScrolls the body is a cell the content fills, not a scroll.
 const bodyCell = panel => panel.children.find(node => node.props.gridTemplateRows !== undefined);
 const scrollsUnder = node => node.tag === 'scroll' || node.children.some(scrollsUnder);
 
-test('History: hasScrollingContent hands the body to the List: no scroll around it, one cell between the header and the footer that it fills', async () => {
+test('History: contentScrolls hands the body to the List: no scroll around it, one cell between the header and the footer that it fills', async () => {
   const screen = await renderExample('Dialog/Dialog', 'History', wide);
   screen.press(screen.getByTestId('history-open'));
   const panel = screen.getByTestId('history');
@@ -585,7 +585,7 @@ test('History: on a compact window the side panel comes up as a sheet that stand
   assert.equal(screen.getByTestId('history-list').parent, bodyCell(panel));
 });
 
-test('hasScrollingContent: a centred panel stands at its tallest; full screen and a sheet with detents keep their own height', async () => {
+test('contentScrolls: a centred panel stands at its tallest; full screen and a sheet with detents keep their own height', async () => {
   const screen = await renderPage(`
     import { List } from '@lingxia/view';
     import { Dialog } from '@liulidesign/core/Dialog';
@@ -593,17 +593,17 @@ test('hasScrollingContent: a centred panel stands at its tallest; full screen an
     const list = () => <List aria-label="Rows" items={rows} getKey={row => row} renderItem={row => <text>{row}</text>} />;
     export function render() {
       return <page>
-        <Dialog isOpen onOpenChange={() => {}} label="Centred" hasScrollingContent data-testid="centre">{list()}</Dialog>
-        <Dialog isOpen onOpenChange={() => {}} label="Plain" data-testid="plain"><text>Body</text></Dialog>
-        <Dialog isOpen onOpenChange={() => {}} label="Full" size="full" hasScrollingContent data-testid="full">{list()}</Dialog>
-        <Dialog placement="bottom" detents="expandable" isOpen onOpenChange={() => {}} label="Sheet" hasScrollingContent data-testid="sheet">{list()}</Dialog>
+        <Dialog open onOpenChange={() => {}} label="Centred" contentScrolls data-testid="center">{list()}</Dialog>
+        <Dialog open onOpenChange={() => {}} label="Plain" data-testid="plain"><text>Body</text></Dialog>
+        <Dialog open onOpenChange={() => {}} label="Full" size="full" contentScrolls data-testid="full">{list()}</Dialog>
+        <Dialog placement="bottom" detents="expandable" open onOpenChange={() => {}} label="Sheet" contentScrolls data-testid="sheet">{list()}</Dialog>
       </page>;
     }`, phone);
-  assert.equal(screen.getByTestId('centre').props.height, 724.2, '85 % of the 852 pt screen');
+  assert.equal(screen.getByTestId('center').props.height, 724.2, '85 % of the 852 pt screen');
   assert.equal(screen.getByTestId('plain').props.height, undefined);
   assert.deepEqual([screen.getByTestId('full').props.height, screen.getByTestId('full').props.heightPercent], [undefined, 100]);
   assert.equal(screen.getByTestId('sheet').props.height, 766.8, 'expandable: its own 90 %');
-  for (const id of ['centre', 'full', 'sheet']) {
+  for (const id of ['center', 'full', 'sheet']) {
     const panel = screen.getByTestId(id);
     assert.ok(!scrollsUnder(panel), id);
     assert.equal(bodyCell(panel).children[0].tag, 'list', id);
@@ -616,7 +616,7 @@ test('a sheet the page closes itself reopens with fresh scroll edges', async () 
     import { Dialog } from '@liulidesign/core/Dialog';
     export function render() {
       const open = useLocal(true);
-      return <page><button data-testid="again" onClick={() => open.set(true)}><text>Open</text></button><Dialog placement="bottom" isOpen={open.value} onOpenChange={open.set} label="Reply" detents="expandable" data-testid="reply"><button data-testid="done" onClick={() => open.set(false)}><text>Done</text></button></Dialog></page>;
+      return <page><button data-testid="again" onClick={() => open.set(true)}><text>Open</text></button><Dialog placement="bottom" open={open.value} onOpenChange={open.set} label="Reply" detents="expandable" data-testid="reply"><button data-testid="done" onClick={() => open.set(false)}><text>Done</text></button></Dialog></page>;
     }
   `);
   const body = () => screen.queryAll(node => node.tag === 'scroll' && node.props.onScrollEdge !== undefined)[0];
@@ -635,7 +635,7 @@ test('a non-modal sheet the page closes itself reopens at its opening detent', a
     import { Dialog } from '@liulidesign/core/Dialog';
     export function render() {
       const open = useLocal(true);
-      return <page><button data-testid="again" onClick={() => open.set(true)}><text>Open</text></button><Dialog placement="bottom" isModal={false} isOpen={open.value} onOpenChange={open.set} label="Places" detents="expandable" data-testid="beside"><button data-testid="done" onClick={() => open.set(false)}><text>Done</text></button></Dialog></page>;
+      return <page><button data-testid="again" onClick={() => open.set(true)}><text>Open</text></button><Dialog placement="bottom" modal={false} open={open.value} onOpenChange={open.set} label="Places" detents="expandable" data-testid="beside"><button data-testid="done" onClick={() => open.set(false)}><text>Done</text></button></Dialog></page>;
     }
   `, phone);
   assert.equal(drag(sheet(screen, 'beside')).index, 1);

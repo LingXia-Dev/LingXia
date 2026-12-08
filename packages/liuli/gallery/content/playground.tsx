@@ -128,7 +128,7 @@ export function Content() {
   const picker = (
     <Combobox
       label={t('content.playground.component')}
-      isLabelHidden={!isWide}
+      labelHidden={!isWide}
       bind={chosen}
       items={playgroundEntries.map(each => ({ value: each.name, label: each.name }))}
       searchLabel={t('home.search')}
@@ -141,7 +141,7 @@ export function Content() {
       {/* A vertical part (a divider, a slider) takes its height from a row. */}
       <view className={props.orientation === 'vertical' ? 'h-24 flex-row justify-center' : 'min-h-20 justify-center'} data-testid="playground-stage">
         {/* An overlay with no trigger of its own opens from the stage, as on its page. */}
-        {entry.opener !== undefined && <Button label={entry.opener} width="content" onClick={() => set('isOpen', true)} data-testid="playground-opener" />}
+        {entry.opener !== undefined && <Button label={entry.opener} width="content" onClick={() => set('open', true)} data-testid="playground-opener" />}
         <PlaygroundSubject name={entry.name} props={props} set={set} />
       </view>
     </Stage>
@@ -154,7 +154,7 @@ export function Content() {
         {/* On-off props are rows of one list, as in a settings screen, so their larger labels read as a group of their own. */}
         {flags.length > 0 && <ItemList label={t('content.playground.onOrOff')}>{flags.map(row)}</ItemList>}
         <view className="flex-row">
-          <Button label={t('content.playground.reset')} size="sm" width="content" isDisabled={edits.value[entry.name] === undefined} onClick={reset} data-testid="playground-reset" />
+          <Button label={t('content.playground.reset')} size="sm" width="content" disabled={edits.value[entry.name] === undefined} onClick={reset} data-testid="playground-reset" />
         </view>
       </view>
     </PageSection>

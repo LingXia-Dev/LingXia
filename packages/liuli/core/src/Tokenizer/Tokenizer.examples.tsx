@@ -52,7 +52,7 @@ export function Empty() {
       bind={words}
       label="Keywords"
       placeholder="Words a search should match"
-      isRequired
+      required
       status={words.value.length === 0 ? { type: 'error', message: 'Add at least one keyword.' } : undefined}
       data-testid="keywords"
     />
@@ -60,12 +60,12 @@ export function Empty() {
 }
 
 export function StateDisabled() {
-  return <Tokenizer value={['ferries', 'summer']} onChange={unused} label="Tags" isDisabled disabledMessage="Tags are set by the editor." />;
+  return <Tokenizer value={['ferries', 'summer']} onChange={unused} label="Tags" disabled disabledMessage="Tags are set by the editor." />;
 }
 
 /** The home tile. */
 export function Specimen() {
-  return <Tokenizer value={['ferries']} onChange={unused} label="Tags" isLabelHidden placeholder="Add" className="w-40" />;
+  return <Tokenizer value={['ferries']} onChange={unused} label="Tags" labelHidden placeholder="Add" className="w-40" />;
 }
 
 /** The playground's props that are not plain values. */

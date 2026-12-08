@@ -8,7 +8,7 @@ A few pages to swipe through, one at a time. Status: preview.
 import { Carousel } from '@liulidesign/core/Carousel';
 ```
 
-Carousel lays its children side by side in a scroll that stops on each one, and puts a PageControl with it: under the pages, or over their bottom edge for pictures. A swipe, a dot or the app's own button moves the page; `bind` shares it with the app. With `hasButtons` round buttons over the side edges move it too, and with `hasLoop` they go round from the last page to the first. With `itemWidth` it is a rail of cards, several in view, that stops on each.
+Carousel lays its children side by side in a scroll that stops on each one, and puts a PageControl with it: under the pages, or over their bottom edge for pictures. A swipe, a dot or the app's own button moves the page; `bind` shares it with the app. With `hasButtons` round buttons over the side edges move it too, and with `loop` they go round from the last page to the first. With `itemWidth` it is a rail of cards, several in view, that stops on each.
 
 ## Examples
 
@@ -92,7 +92,7 @@ export function Looping() {
       label="Photos of the house"
       dots="over"
       hasButtons
-      hasLoop
+      loop
       previousLabel="Previous photo"
       nextLabel="Next photo"
       itemLabel={(page, count) => `Photo ${page + 1} of ${count}`}
@@ -162,7 +162,7 @@ export function Rail() {
 | `dots` | `CarouselDots` | `'below'` | `over` lays the dots on the bottom edge of the pages, for pictures; `none` leaves paging to the swipe and the buttons. |
 | `itemWidth` | `number` |  | Each item's width in points: a rail of cards, several in view, that stops on each. Without it a page fills the carousel. |
 | `hasButtons` | `boolean` | `false` | Round buttons over the side edges that move a page; with a pointer, where a swipe is not to hand. |
-| `hasLoop` | `boolean` | `false` | With the buttons: past the last page comes the first, and before the first the last. |
+| `loop` | `boolean` | `false` | With the buttons: past the last page comes the first, and before the first the last. |
 | `previousLabel` | `string` |  | The previous button's accessible name: "Previous photo". Defaults to "Previous" in the page's language. |
 | `nextLabel` | `string` |  | The next button's accessible name: "Next photo". Defaults to "Next" in the page's language. |
 | `className` | `string` |  |  |

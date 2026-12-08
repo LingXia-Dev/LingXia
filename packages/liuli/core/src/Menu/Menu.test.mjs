@@ -329,7 +329,7 @@ test('to: a data row with both onClick and to is refused', async () => {
       import { Button } from '@liulidesign/core/Button';
       import { Menu } from '@liulidesign/core/Menu';
       export function render() {
-        return <page><Menu label="M" isOpen onOpenChange={() => {}} items={[{ label: 'Both', onClick: () => {}, to: { page: 'x' } }]}><Button label="M" /></Menu></page>;
+        return <page><Menu label="M" open onOpenChange={() => {}} items={[{ label: 'Both', onClick: () => {}, to: { page: 'x' } }]}><Button label="M" /></Menu></page>;
       }
     `),
     /takes onClick or to, not both/,
@@ -465,11 +465,11 @@ test('Controlled: opened from code, the menu names its trigger as its anchor, so
   screen.getByText('Exported as PDF');
 });
 
-test('openOn="context": the children are the target, in a plain wrapper; isDisabled stops it listening for the ask', async () => {
+test('openOn="context": the children are the target, in a plain wrapper; disabled stops it listening for the ask', async () => {
   const screen = await renderPage(`
     import { Menu } from '@liulidesign/core/Menu';
     export function render() {
-      return <page><Menu openOn="context" label="Row" items={[{ label: 'Copy', onClick: () => {} }]} isDisabled data-testid="row"><text>Row</text></Menu></page>;
+      return <page><Menu openOn="context" label="Row" items={[{ label: 'Copy', onClick: () => {} }]} disabled data-testid="row"><text>Row</text></Menu></page>;
     }
   `);
   const row = screen.getByTestId('row');

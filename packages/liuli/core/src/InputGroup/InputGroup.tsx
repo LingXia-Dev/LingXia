@@ -1,5 +1,5 @@
 import { cx, type Child, type JSX } from '@lingxia/view';
-import { ButtonGroupContext } from '../Button/Button';
+import { ButtonGroupContext } from '../internal/buttonGroup';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps, type FieldSize } from '../Field/Field';
 import { dataOf } from '../internal/data';
@@ -8,7 +8,7 @@ import { JoinedContext, joinedCorners, joinedPlace, useJoined, type JoinedEdge }
 import { inputGroupRecipe as r } from './InputGroup.recipe';
 
 /** The label, help and status of a field, for the group as a whole: "Website", "Price". Each control keeps its own name. */
-export interface InputGroupProps extends Pick<FieldOwnProps, 'label' | 'isLabelHidden' | 'description' | 'status' | 'isRequired' | 'hasRequiredMark' | 'optionalLabel' | 'info' | 'isDisabled' | 'disabledMessage'> {
+export interface InputGroupProps extends Pick<FieldOwnProps, 'label' | 'labelHidden' | 'description' | 'status' | 'required' | 'hasRequiredMark' | 'optionalLabel' | 'info' | 'disabled' | 'disabledMessage'> {
   /** TextInput, Select, Button, IconButton and InputGroupText elements, in reading order. */
   children: Child;
   /** The size of every control that sets none. By default `md`, or `sm` where the screen is compact. */
@@ -26,16 +26,16 @@ function elements(children: unknown): unknown[] {
 const edgeAt = (index: number, count: number): JoinedEdge => (count === 1 ? 'only' : index === 0 ? 'start' : index === count - 1 ? 'end' : 'middle');
 
 /** Controls that enter one value together, joined edge to edge: a field with a unit, a scheme, a currency or an action. */
-export function InputGroup({ label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, children, size: ownSize, className, 'data-testid': testId, ...attributes }: InputGroupProps) {
+export function InputGroup({ label, labelHidden, description, status, required, hasRequiredMark, optionalLabel, info, disabled = false, disabledMessage, children, size: ownSize, className, 'data-testid': testId, ...attributes }: InputGroupProps) {
   const size = useControlSize(ownSize);
   const items = elements(children);
   return (
-    <Field label={label} isLabelHidden={isLabelHidden} description={description} status={status} isRequired={isRequired} hasRequiredMark={hasRequiredMark} optionalLabel={optionalLabel} info={info} isDisabled={isDisabled} disabledMessage={disabledMessage} size={size} className={className}>
+    <Field label={label} labelHidden={labelHidden} description={description} status={status} required={required} hasRequiredMark={hasRequiredMark} optionalLabel={optionalLabel} info={info} disabled={disabled} disabledMessage={disabledMessage} size={size} className={className}>
       {control => (
-        <ButtonGroupContext.Provider value={{ isAttached: true, size, variant: 'secondary', isDisabled, isFieldEdge: true }}>
+        <ButtonGroupContext.Provider value={{ attached: true, size, variant: 'secondary', disabled, fieldEdge: true }}>
           {/* Named by the label and described by the help and status, once, as a group; the controls keep their own names. */}
           <view role="group" aria-label={control['aria-label']} aria-describedby={control['aria-describedby']} data-testid={testId} {...dataOf(attributes)} className={r.root.base}>
-            {items.map((item, index) => <JoinedContext.Provider key={String(index)} value={{ edge: edgeAt(index, items.length), size, status: status?.type, isDisabled }}>{item as JSX.Element}</JoinedContext.Provider>)}
+            {items.map((item, index) => <JoinedContext.Provider key={String(index)} value={{ edge: edgeAt(index, items.length), size, status: status?.type, disabled }}>{item as JSX.Element}</JoinedContext.Provider>)}
           </view>
         </ButtonGroupContext.Provider>
       )}
@@ -56,10 +56,10 @@ export function InputGroupText({ children, size: ownSize, className, 'data-testi
   const group = useJoined();
   const size = useControlSize(ownSize ?? group?.size);
   const edge = group?.edge ?? 'only';
-  const isDisabled = group?.isDisabled === true;
+  const disabled = group?.disabled === true;
   return (
     <view data-testid={testId} className={cx(r.text.base, r.text.size[size], edge === 'only' ? r.text.alone : joinedCorners[edge], joinedPlace[edge], className)}>
-      <text dir={dataDirection(children)} className={cx(r.textLabel.base, r.textLabel.size[size], isDisabled && r.textLabel.disabled)}>{children}</text>
+      <text dir={dataDirection(children)} className={cx(r.textLabel.base, r.textLabel.size[size], disabled && r.textLabel.disabled)}>{children}</text>
     </view>
   );
 }

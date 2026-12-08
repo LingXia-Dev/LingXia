@@ -13,20 +13,20 @@ export type SegmentedControlWidth = 'fill' | 'content';
 export type SegmentedOption<V extends string = string> = {
   /** What `value` and `onChange` carry; literal values type them: `'km' | 'mi'`. */
   value: V;
-  /** The segment's text and accessible name; with `isLabelHidden`, its name alone. */
+  /** The segment's text and accessible name; with `labelHidden`, its name alone. */
   label: string;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
 } & (
   | {
       /** An icon by name from the set, or a definition, before the label. */
       icon?: IconRef;
-      isLabelHidden?: false;
+      labelHidden?: false;
     }
   | {
       icon: IconRef;
       /** Shows the icon alone, for a view switcher; the label still names the segment. @default false */
-      isLabelHidden: true;
+      labelHidden: true;
     }
 );
 
@@ -105,7 +105,7 @@ export function SegmentedControl<V extends string = string>(props: SegmentedCont
       {index >= 0 && (
         <view aria-hidden className={r.track.base}>
           <view dir="ltr" className={r.track.inner}>
-            <view className={cx(r.thumb.base, r.thumb[flow], items.some(option => option.isLabelHidden) && r.thumb.edged)} style={thumb} />
+            <view className={cx(r.thumb.base, r.thumb[flow], items.some(option => option.labelHidden) && r.thumb.edged)} style={thumb} />
           </view>
         </view>
       )}
@@ -118,7 +118,7 @@ export function SegmentedControl<V extends string = string>(props: SegmentedCont
             aria-checked={isChecked}
             aria-label={option.label}
             data-state={isChecked ? 'on' : 'off'}
-            disabled={option.isDisabled}
+            disabled={option.disabled}
             data-testid={testId && `${testId}-${option.value}`}
             onClick={() => choose(option.value)}
             // Its content box is the whole segment: the padding sits on the content inside.
@@ -126,8 +126,8 @@ export function SegmentedControl<V extends string = string>(props: SegmentedCont
             className={cx(r.segment.base, r.segment.size[size], r.segment[flow], !isStacked && r.segment.width[width])}
           >
             <view onLayout={labelBoxes.of(at).report} aria-hidden className={cx(r.content.base, r.content.pad[size], r.content[flow])}>
-              {option.icon !== undefined && <Glyph name={option.icon} side={iconSide[size]} className={cx(r.icon.size[size], isChecked ? r.icon.chosen : r.icon.other)} />}
-              {!option.isLabelHidden && <text className={cx(r.label.base, r.label[flow], r.label.size[size], isChecked ? r.label.chosen : r.label.other)}>{option.label}</text>}
+              {option.icon !== undefined && <Glyph name={option.icon} side={iconSide[size]} className={cx(r.icon.size[size], isChecked ? r.icon.selected : r.icon.other)} />}
+              {!option.labelHidden && <text className={cx(r.label.base, r.label[flow], r.label.size[size], isChecked ? r.label.selected : r.label.other)}>{option.label}</text>}
             </view>
           </button>
         );

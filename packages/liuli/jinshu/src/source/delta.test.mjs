@@ -52,7 +52,7 @@ function page(source, role = 'editor') {
 
 describe('live document: snapshot once, then deltas', () => {
   it('an edit sends only its block, and the page keeps every other block as the same object', () => {
-    const source = createJinshuSource({ key: 'd', initialDoc: bigDoc(50) });
+    const source = createJinshuSource({ key: 'd', defaultDoc: bigDoc(50) });
     const view = page(source);
     assert.equal(view.got[0].t, 'snapshot');
     const before = view.doc;
@@ -69,7 +69,7 @@ describe('live document: snapshot once, then deltas', () => {
   });
 
   it("the editor's normalized copy keeps unchanged blocks as the same objects too", () => {
-    const source = createJinshuSource({ key: 'd', initialDoc: bigDoc(30) });
+    const source = createJinshuSource({ key: 'd', defaultDoc: bigDoc(30) });
     const view = page(source);
     const copy = receivedDocument(null, view.got[0]);
     edit(source, [{ op: 'edit', id: 'p7', find: 'Paragraph 7', replace: 'Seven' }]);
@@ -79,14 +79,14 @@ describe('live document: snapshot once, then deltas', () => {
   });
 
   it('insert, move, delete and a new title patch to the same document as Logic holds', () => {
-    const source = createJinshuSource({ key: 'd', initialDoc: bigDoc(12) });
+    const source = createJinshuSource({ key: 'd', defaultDoc: bigDoc(12) });
     const view = page(source, 'reader');
     edit(source, [{ op: 'insert', at: { after: 'p1' }, blocks: [paragraph('New one.', 'n1')] }]);
     // The new block, and at most the anchor the batch held while inserting.
     assert.deepEqual(lastDelta(view).blocks.map(b => b.id).filter(id => id !== 'p1'), ['n1']);
     edit(source, [{ op: 'move', id: 'p3', to: { before: 'h0' } }]);
     edit(source, [{ op: 'delete', id: 'p4' }]);
-    edit(source, [{ op: 'setMeta', title: 'Renamed' }]);
+    edit(source, [{ op: 'set-meta', title: 'Renamed' }]);
     const deltas = view.got.filter(m => m.t === 'delta');
     assert.equal(deltas.length, 4);
     assert.ok(deltas.slice(0, 3).every(d => d.order), 'order goes with every insert, move and delete');
@@ -97,7 +97,7 @@ describe('live document: snapshot once, then deltas', () => {
   });
 
   it('a change to every block goes as a snapshot, and a refused batch still brings one', () => {
-    const source = createJinshuSource({ key: 'd', initialDoc: bigDoc(4) });
+    const source = createJinshuSource({ key: 'd', defaultDoc: bigDoc(4) });
     const view = page(source);
     edit(source, source.getState().doc.blocks.map(b => ({ op: 'replace', id: b.id, blocks: [paragraph(`Again ${b.id}`, b.id)] })));
     assert.equal(view.got.filter(m => m.t === 'delta').length, 0);
@@ -112,7 +112,7 @@ describe('live document: snapshot once, then deltas', () => {
   });
 
   it('a page whose copy does not match the delta asks again and gets a snapshot', () => {
-    const source = createJinshuSource({ key: 'd', initialDoc: bigDoc(6) });
+    const source = createJinshuSource({ key: 'd', defaultDoc: bigDoc(6) });
     const view = page(source);
     view.revision = -1;
     edit(source, [{ op: 'edit', id: 'p1', find: 'Paragraph', replace: 'Para' }]);
@@ -126,7 +126,7 @@ describe('page cost per edit', () => {
   // One edit as the editor page pays it: the message through the bridge, the copy it patches, and the local
   // apply of the next keystroke, whose per-block checks hit for every block the edit left alone.
   function perEdit(n, mode) {
-    const source = createJinshuSource({ key: 'd', initialDoc: bigDoc(n) });
+    const source = createJinshuSource({ key: 'd', defaultDoc: bigDoc(n) });
     let doc = receivedDocument(null, JSON.parse(JSON.stringify({ t: 'snapshot', doc: source.getState().doc })));
     let revision = source.getState().revision;
     let bytes = 0;

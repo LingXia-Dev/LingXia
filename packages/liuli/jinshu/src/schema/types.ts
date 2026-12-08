@@ -51,7 +51,7 @@ export interface InlineAtom {
   readonly id: string;
   readonly inline: `x-${string}-${string}`;
   readonly version: number;
-  readonly attrs: Readonly<Record<string, unknown>>;
+  readonly attributes: Readonly<Record<string, unknown>>;
   readonly fallback: string;
 }
 
@@ -71,6 +71,7 @@ export interface BlockBase {
 
 export interface ListItem {
   readonly id: string;
+  /** @default false */
   readonly checked?: boolean;
   readonly runs: readonly Inline[];
   readonly blocks?: readonly JinshuBlock[];
@@ -105,7 +106,7 @@ export type MediaSeek = 'any' | 'played-only' | 'none';
 export type CalloutTone = 'info' | 'tip' | 'warning' | 'danger';
 export type ListStyle = 'bullet' | 'ordered' | 'task';
 export type TableAlign = 'start' | 'center' | 'end';
-export type ImageSize = 'small' | 'medium' | 'full';
+export type ImageSize = 'sm' | 'md' | 'full';
 export type FileDisplay = 'attachment' | 'inline';
 export type HeadingLevel = 1 | 2 | 3 | 4;
 
@@ -135,6 +136,7 @@ export interface CalloutBlock extends BlockBase {
 export interface DetailsBlock extends BlockBase {
   readonly type: 'details';
   readonly summary: readonly Inline[];
+  /** @default false */
   readonly defaultOpen?: boolean;
   readonly blocks: readonly JinshuBlock[];
 }
@@ -226,7 +228,7 @@ export interface FileBlock extends BlockBase {
 export interface ExtensionBlock extends BlockBase {
   readonly type: `x-${string}-${string}`;
   readonly version: number;
-  readonly attrs: Readonly<Record<string, unknown>>;
+  readonly attributes: Readonly<Record<string, unknown>>;
   readonly fallback: string;
   readonly runs?: readonly Inline[];
   readonly blocks?: readonly JinshuBlock[];
@@ -271,22 +273,22 @@ export interface JsonSchema<T = unknown> {
 export interface BlockSpec<TAttrs = Record<string, unknown>> {
   readonly type: `x-${string}-${string}`;
   readonly version: number;
-  readonly attrsSchema: JsonSchema<TAttrs>;
-  readonly migrate?: (attrs: unknown, from: number) => TAttrs;
+  readonly attributesSchema: JsonSchema<TAttrs>;
+  readonly migrate?: (attributes: unknown, from: number) => TAttrs;
   readonly content: 'none' | 'inline' | { readonly blocks: string };
   readonly aiDescription: string;
   readonly aiExample?: Readonly<Record<string, unknown>>;
-  readonly fallbackText: (attrs: TAttrs) => string;
+  readonly fallbackText: (attributes: TAttrs) => string;
 }
 
 export interface InlineSpec<TAttrs = Record<string, unknown>> {
   readonly inline: `x-${string}-${string}`;
   readonly version: number;
-  readonly attrsSchema: JsonSchema<TAttrs>;
-  readonly migrate?: (attrs: unknown, from: number) => TAttrs;
+  readonly attributesSchema: JsonSchema<TAttrs>;
+  readonly migrate?: (attributes: unknown, from: number) => TAttrs;
   readonly aiDescription: string;
   readonly aiExample?: Readonly<Record<string, unknown>>;
-  readonly fallbackText: (attrs: TAttrs) => string;
+  readonly fallbackText: (attributes: TAttrs) => string;
 }
 
 export interface JinshuRegistry {
@@ -294,13 +296,15 @@ export interface JinshuRegistry {
   readonly inlines: ReadonlyMap<string, InlineSpec<any>>;
 }
 
-export type BlockAttrsOf<TSpec> = TSpec extends BlockSpec<infer A> ? A : Record<string, unknown>;
+export type BlockAttributesOf<TSpec> = TSpec extends BlockSpec<infer A> ? A : Record<string, unknown>;
+
+export type BlockMode = 'view' | 'edit';
 
 export interface BlockProps<TSpec extends BlockSpec<any> = BlockSpec<any>> {
-  readonly block: Omit<ExtensionBlock, 'attrs'> & { readonly attrs: BlockAttrsOf<TSpec> };
+  readonly block: Omit<ExtensionBlock, 'attributes'> & { readonly attributes: BlockAttributesOf<TSpec> };
   readonly emit: (type: string, data: unknown) => void;
-  readonly mode: 'view' | 'edit';
-  readonly onUpdateAttrs?: (attrs: Partial<BlockAttrsOf<TSpec>>) => void;
+  readonly mode: BlockMode;
+  readonly onUpdateAttributes?: (attributes: Partial<BlockAttributesOf<TSpec>>) => void;
 }
 
 /** Distributive Omit preserving union variants. */
@@ -315,6 +319,7 @@ export type BlockInput = DistributiveOmit<JinshuBlock, 'id' | 'fallback' | 'vers
   readonly transcript?: readonly BlockInput[];
   readonly items?: readonly {
     readonly id?: string;
+    /** @default false */
     readonly checked?: boolean;
     readonly runs: readonly Inline[];
     readonly blocks?: readonly BlockInput[];
@@ -352,6 +357,8 @@ export type MarkupOrBlocks =
   | { readonly markup: string; readonly blocks?: never }
   | { readonly blocks: readonly BlockInput[]; readonly markup?: never };
 
+export type JinshuTableAction = 'insert' | 'delete' | 'move';
+
 export type JinshuOp = OpCommon & (
   | ({ readonly op: 'insert'; readonly at: Position } & MarkupOrBlocks)
   | ({ readonly op: 'replace'; readonly id: string } & MarkupOrBlocks)
@@ -362,23 +369,24 @@ export type JinshuOp = OpCommon & (
       readonly lineRange?: readonly [start: number, end: number];
       readonly find: string;
       readonly replace: string;
+      /** @default false */
       readonly all?: boolean;
     }
-  | { readonly op: 'update'; readonly id: string; readonly attrs: Readonly<Record<string, unknown>> }
+  | { readonly op: 'update'; readonly id: string; readonly attributes: Readonly<Record<string, unknown>> }
   | {
       /** Rows are addressed by id. insert: `rowId` names the new row, `before`/`after` anchor it (default: append). */
-      readonly op: 'tableRow';
+      readonly op: 'table-row';
       readonly id: string;
-      readonly action: 'insert' | 'delete' | 'move';
+      readonly action: JinshuTableAction;
       readonly rowId?: string;
       readonly before?: string;
       readonly after?: string;
       readonly cells?: readonly (readonly Inline[])[];
     }
   | {
-      readonly op: 'tableCol';
+      readonly op: 'table-column';
       readonly id: string;
-      readonly action: 'insert' | 'delete' | 'move';
+      readonly action: JinshuTableAction;
       readonly index: number;
       readonly toIndex?: number;
       readonly header?: readonly Inline[];
@@ -388,7 +396,7 @@ export type JinshuOp = OpCommon & (
   | { readonly op: 'delete'; readonly id: string }
   | { readonly op: 'move'; readonly id: string; readonly to: Position }
   /** `meta` is merged key by key; a key set to `null` is removed. */
-  | { readonly op: 'setMeta'; readonly title?: string; readonly lang?: string; readonly meta?: Readonly<Record<string, unknown>> }
+  | { readonly op: 'set-meta'; readonly title?: string; readonly lang?: string; readonly meta?: Readonly<Record<string, unknown>> }
   | { readonly op: 'rewrite'; readonly markup: string }
 );
 
@@ -396,6 +404,8 @@ export interface TextTarget {
   readonly blockId: string;
   readonly field?: EditField;
 }
+
+export type JinshuTextType = 'paragraph' | 'heading' | 'quote' | 'list' | 'callout' | 'code';
 
 export type JinshuTextOp = OpCommon & (
   | { readonly op: 'text'; readonly target: TextTarget; readonly from: number; readonly to: number; readonly insert: readonly Inline[] }
@@ -411,9 +421,9 @@ export type JinshuTextOp = OpCommon & (
   /** `into`, the previous sibling it folds into, is written in once applied, so a replay cannot fold elsewhere. */
   | { readonly op: 'merge'; readonly id: string; readonly into?: string }
   | {
-      readonly op: 'setType';
+      readonly op: 'set-type';
       readonly id: string;
-      readonly type: 'paragraph' | 'heading' | 'quote' | 'list' | 'callout' | 'code';
+      readonly type: JinshuTextType;
       readonly level?: HeadingLevel;
       readonly style?: ListStyle;
       readonly tone?: CalloutTone;
@@ -445,43 +455,47 @@ export type ProblemCode =
 /** A file-format rule a `FORMAT` problem is about, for words a person reads; `message` stays for agents. */
 export type FormatRule =
   // Writing: what a Markdown file cannot say.
-  | 'frontMatterLine'
-  | 'cellBreak'
-  | 'cellCodePipe'
-  | 'inlineMath'
-  | 'inlineInexact'
-  | 'codeLanguage'
-  | 'imageLine'
-  | 'listStart'
-  | 'checkedItem'
-  | 'tableHeader'
+  | 'front-matter-line'
+  | 'cell-break'
+  | 'cell-code-pipe'
+  | 'inline-math'
+  | 'inline-inexact'
+  | 'code-language'
+  | 'image-line'
+  | 'list-start'
+  | 'checked-item'
+  | 'table-header'
   // Reading: what a Markdown file said that the document keeps differently.
-  | 'inlineImage'
-  | 'linkAsText'
-  | 'linkTitle'
-  | 'emptyAlt'
-  | 'blockInList'
-  | 'headingInQuote'
-  | 'headingLevel'
-  | 'codeInfo'
-  | 'rawHtml'
-  | 'alertType'
-  | 'calloutTitle'
-  | 'titleMarks'
-  | 'listDepth'
-  | 'tableCells'
+  | 'inline-image'
+  | 'link-as-text'
+  | 'link-title'
+  | 'empty-alt'
+  | 'block-in-list'
+  | 'heading-in-quote'
+  | 'heading-level'
+  | 'code-info'
+  | 'raw-html'
+  | 'alert-type'
+  | 'callout-title'
+  | 'title-marks'
+  | 'list-depth'
+  | 'table-cells'
   | 'unreadable';
+
+export type FormatSubjectMark = InlineMarkKey | 'math' | 'atom';
 
 /** What a `FORMAT` problem is about: a block type, a mark, a field (of a block, or of the document), or a rule. */
 export type FormatSubject =
   | { readonly block: string }
-  | { readonly mark: InlineMarkKey | 'math' | 'atom' }
+  | { readonly mark: FormatSubjectMark }
   | { readonly field: string; readonly block?: string }
   | { readonly rule: FormatRule };
 
+export type ProblemSeverity = 'error' | 'warning';
+
 export interface Problem {
   readonly code: ProblemCode;
-  readonly severity: 'error' | 'warning';
+  readonly severity: ProblemSeverity;
   readonly opIndex?: number;
   readonly id?: string;
   readonly message: string;
@@ -498,6 +512,7 @@ export interface CheckOptions {
 }
 
 export interface ApplyOpsOptions extends CheckOptions {
+  /** @default false */
   readonly dryRun?: boolean;
 }
 
@@ -508,8 +523,10 @@ export interface ApplyOpsResult {
   readonly ops?: readonly AnyJinshuOp[];
 }
 
+export type OriginKind = 'human' | 'agent' | 'external';
+
 export interface Origin {
-  readonly kind: 'human' | 'agent' | 'external';
+  readonly kind: OriginKind;
   readonly id: string;
   /** The name the person knows (Codex, Kimi); without it a human origin is the person themselves. */
   readonly label?: string;
@@ -519,13 +536,18 @@ export interface Origin {
   readonly via?: string;
 }
 
+export type OpBatchMode = 'direct' | 'suggest';
+
 export interface OpBatch {
   readonly batchId: string;
   readonly origin: Origin;
   readonly base: number;
   readonly ops: readonly AnyJinshuOp[];
-  readonly mode?: 'direct' | 'suggest';
+  readonly mode?: OpBatchMode;
 }
+
+export type SuggestionStatus = 'pending' | 'stale';
+export type SuggestionDowngrade = 'focus' | 'large';
 
 export interface BlockSuggestion {
   readonly kind: 'block';
@@ -533,11 +555,11 @@ export interface BlockSuggestion {
   readonly origin: Origin;
   readonly base: number;
   readonly ops: readonly JinshuOp[];
-  readonly status: 'pending' | 'stale';
+  readonly status: SuggestionStatus;
   readonly note?: string;
   readonly noteWord?: NoteWord;
   /** Why a direct agent edit became this suggestion: it touched the block being edited, or it was too large. */
-  readonly downgraded?: 'focus' | 'large';
+  readonly downgraded?: SuggestionDowngrade;
 }
 
 export interface RangeSuggestion {
@@ -551,7 +573,7 @@ export interface RangeSuggestion {
   readonly insert: readonly Inline[];
   readonly note?: string;
   readonly noteWord?: NoteWord;
-  readonly downgraded?: 'focus' | 'large';
+  readonly downgraded?: SuggestionDowngrade;
 }
 
 export type Suggestion = BlockSuggestion | RangeSuggestion;
@@ -565,13 +587,16 @@ export interface HistoryEntry {
   readonly blockIds: readonly string[];
   readonly note?: string;
   readonly noteWord?: NoteWord;
+  /** @default false */
   readonly undone?: boolean;
 }
+
+export type ConflictKind = 'block' | 'version';
 
 export interface ConflictItem {
   readonly id: string;
   readonly blockId?: string;
-  readonly kind: 'block' | 'version';
+  readonly kind: ConflictKind;
   readonly localBlock?: JinshuBlock;
   readonly remoteBlock?: JinshuBlock;
   readonly remoteDoc?: JinshuDocument;
@@ -579,9 +604,11 @@ export interface ConflictItem {
   readonly message: string;
 }
 
+export type FilePolicyInline = 'allow' | 'never';
+
 export interface FilePolicy {
   readonly default?: FileDisplay;
-  readonly inline?: 'allow' | 'never';
+  readonly inline?: FilePolicyInline;
 }
 
 export interface MediaPolicy {
@@ -611,8 +638,9 @@ export interface OutlineItem {
 
 export interface TemplateSlot {
   readonly block: string;
-  readonly kind: 'inline' | 'blocks' | 'attrs';
+  readonly kind: 'inline' | 'blocks' | 'attributes';
   readonly description: string;
+  /** @default false */
   readonly required?: boolean;
   readonly maxBlocks?: number;
 }

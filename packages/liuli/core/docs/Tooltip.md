@@ -50,7 +50,7 @@ export function Labelled() {
         {say => (
           <view className="flex-row items-center gap-1">
             {tools.map(tool => (
-              <Tooltip key={tool.name} content={tool.name} isDisabled={labels.value} data-testid={`tool-${tool.icon}`}>
+              <Tooltip key={tool.name} content={tool.name} disabled={labels.value} data-testid={`tool-${tool.icon}`}>
                 {labels.value
                   ? <Button label={tool.name} startIcon={tool.icon} variant="ghost" size="sm" onClick={() => say(tool.name)} data-testid={`tool-${tool.icon}`} />
                   : <IconButton label={tool.name} icon={tool.icon} onClick={() => say(tool.name)} data-testid={`tool-${tool.icon}`} />}
@@ -106,9 +106,9 @@ export function InSentence() {
 | `children` (required) | `Child` |  | The trigger; any element but a Liuli button is wrapped in a plain button. An IconButton shows its label as a hint by itself. |
 | `content` (required) | `string` |  | The hint: the trigger's own name in words, a few at most. It never says what the trigger's label lacks. |
 | `placement` | `TooltipPlacement` | `'top'` | Which side of the trigger the hint opens on. |
-| `isOpen` | `boolean` |  | Shows the hint from code; with `onOpenChange` to follow interest coming and going. |
-| `onOpenChange` | `((isOpen: boolean) => void)` |  | Runs when interest shows or hides the hint. |
-| `isDisabled` | `boolean` | `false` | Leaves the trigger as it is, with no hint: a hint that says nothing new in this state. |
+| `open` | `boolean` |  | Shows the hint from code; with `onOpenChange` to follow interest coming and going. Unset, interest shows and hides it. |
+| `onOpenChange` | `((open: boolean) => void)` |  | Runs when interest shows or hides the hint. |
+| `disabled` | `boolean` | `false` | Leaves the trigger as it is, with no hint: a hint that says nothing new in this state. |
 | `openDelay` | `number` |  | Milliseconds interest must rest before the hint opens; 500 unless set. |
 | `closeDelay` | `number` |  | Milliseconds after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`. |
 | `data-testid` | `string` |  | On the trigger: the wrapper, or a Button or Link child without a test id of its own. The hint gets `<testid>-panel`. |
@@ -146,7 +146,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 ## Guidance
 
 - Do: Use a `Link` as the trigger for words in a sentence: put the overlay in the `<text>`, around the Link, and the panel opens from the linked words.
-- Do: Leave an IconButton to its own hint; wrap it only for `placement` or `isOpen`.
+- Do: Leave an IconButton to its own hint; wrap it only for `placement` or `open`.
 - Do: Keep it to a few words: "Undo", "Share".
 - Do: On a phone a tooltip does not show: what someone needs to read there goes in an `InfoTip`, which opens on a tap.
 - Don't: Put anything in a tooltip that is not already the trigger's name; it is not read on a tap, and many never see it.

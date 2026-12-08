@@ -8,7 +8,7 @@ A sidebar's list of places, in sections that open and close, with the current on
 import { NavList } from '@liulidesign/core/NavList';
 ```
 
-NavList is the column of places beside a workspace: mailboxes, projects, the pages of a document. Rows sit in sections; a section with a title opens and closes from its heading and remembers it. The current row sits on an accent wash and is read as selected. With `isRail` it folds to a rail of icons, each named by its label, which shows beside it on hover and keyboard focus; `header` and `footer` stay put while the rows scroll.
+NavList is the column of places beside a workspace: mailboxes, projects, the pages of a document. Rows sit in sections; a section with a title opens and closes from its heading and remembers it. The current row sits on an accent wash and is read as selected. With `rail` it folds to a rail of icons, each named by its label, which shows beside it on hover and keyboard focus; `header` and `footer` stay put while the rows scroll.
 
 ## Examples
 
@@ -27,7 +27,7 @@ const workspace = [
   { id: 'projects', title: 'Projects', items: [
     { value: 'launch', label: 'Spring launch' },
     { value: 'research', label: 'User research' },
-    { value: 'archive', label: 'Archive', isDisabled: true },
+    { value: 'archive', label: 'Archive', disabled: true },
   ] },
 ] as const;
 
@@ -119,13 +119,13 @@ const mailboxes = [
 /** A sidebar that folds to a rail of icons; the header and footer stay put while the rows scroll. */
 export function Rail() {
   const current = useLocal<string>('inbox');
-  const isRail = useLocal(false);
+  const rail = useLocal(false);
   const toggle = (
     <IconButton
-      label={isRail.value ? 'Show sidebar' : 'Hide sidebar'}
+      label={rail.value ? 'Show sidebar' : 'Hide sidebar'}
       icon="sidebar"
       variant="ghost"
-      onClick={() => isRail.set(!isRail.value)}
+      onClick={() => rail.set(!rail.value)}
       data-testid="rail-toggle"
     />
   );
@@ -134,8 +134,8 @@ export function Rail() {
       label="Mailboxes"
       sections={mailboxes}
       bind={current}
-      isRail={isRail.value}
-      header={isRail.value ? toggle : (
+      rail={rail.value}
+      header={rail.value ? toggle : (
         <view className="flex-row items-center gap-2 ps-3">
           <text className="grow text-callout font-semibold text-text">Mail</text>
           {toggle}
@@ -144,10 +144,10 @@ export function Rail() {
       footer={(
         <view className="flex-row items-center gap-2 px-1.5">
           <Avatar name="Ada Park" size="sm" />
-          {!isRail.value && <text className="grow truncate text-body text-text">Ada Park</text>}
+          {!rail.value && <text className="grow truncate text-body text-text">Ada Park</text>}
         </view>
       )}
-      className={isRail.value ? 'w-14 h-80' : 'w-60 h-80'}
+      className={rail.value ? 'w-14 h-80' : 'w-60 h-80'}
       data-testid="rail"
     />
   );
@@ -166,7 +166,7 @@ export function Rail() {
 | `openSections` | `readonly string[]` |  | The ids of the open sections, to hold them outside; pass `onOpenSectionsChange` with it. |
 | `onOpenSectionsChange` | `((ids: readonly string[]) => void)` |  | Runs with the open sections' ids after a heading is pressed; a section opened for the current row is among them. |
 | `defaultOpenSections` | `readonly string[]` | `every section` | Sections open at first, by id, when `openSections` is not given. |
-| `isRail` | `boolean` | `false` | A rail: each row is its icon alone, named by its label, which shows beside it on hover and keyboard focus; a count sits on the icon and section headings become hairlines, every section open. |
+| `rail` | `boolean` | `false` | A rail: each row is its icon alone, named by its label, which shows beside it on hover and keyboard focus; a count sits on the icon and section headings become hairlines, every section open. |
 | `header` | `Child` |  | Above the rows, staying put while they scroll: a workspace switcher, a search. |
 | `footer` | `Child` |  | Under the rows, staying put while they scroll: the signed-in person, settings. |
 | `className` | `string` |  | On the outermost box: the list, or the column holding the header, the rows and the footer. |
@@ -199,7 +199,7 @@ export function Rail() {
 - Pattern: tree.
 - Name: label.
 - Description: none.
-- States: selected (from value or bind); expanded (from sections, open as `defaultOpenSections` lists them, then by a press on the heading); disabled (from items[].isDisabled).
+- States: selected (from value or bind); expanded (from sections, open as `defaultOpenSections` lists them, then by a press on the heading); disabled (from items[].disabled).
 - Tab: Into the list, on the current row; again, out of it..
 - Up, Down: The previous or next row or heading..
 - Home, End: The first or last row..

@@ -88,7 +88,7 @@ export function Attached() {
 }
 
 export function StateSending() {
-  return <Composer value="On my way." onChange={unused} label="Message" onSubmit={unused} isSending data-testid="sending" />;
+  return <Composer value="On my way." onChange={unused} label="Message" onSubmit={unused} sending data-testid="sending" />;
 }
 
 /** While a reply is being written the send button stops it; the next draft can be written meanwhile. */
@@ -99,13 +99,13 @@ export function Stoppable() {
     <view className="gap-2">
       <text className="text-footnote text-muted" data-testid="stoppable-status">{isWriting.value ? 'Writing a reply…' : 'Stopped'}</text>
       <Composer bind={draft} label="Message" placeholder="Message" onSubmit={() => isWriting.set(true)}
-        isSending={isWriting.value} onStop={() => isWriting.set(false)} data-testid="stoppable" />
+        sending={isWriting.value} onStop={() => isWriting.set(false)} data-testid="stoppable" />
     </view>
   );
 }
 
 export function StateDisabled() {
-  return <Composer value="" onChange={unused} label="Message" placeholder="Message" onSubmit={unused} isDisabled disabledMessage="Only members can reply." />;
+  return <Composer value="" onChange={unused} label="Message" placeholder="Message" onSubmit={unused} disabled disabledMessage="Only members can reply." />;
 }
 
 /** The home tile. */
@@ -122,7 +122,7 @@ export function playground() {
 export function Triggers() {
   const draft = useLocal('');
   const said = useLocal('');
-  const isListening = useLocal(false);
+  const listening = useLocal(false);
   return (
     <view className="gap-2">
       <Composer
@@ -130,7 +130,7 @@ export function Triggers() {
         label="Message the assistant"
         placeholder="Ask anything, / for commands, @ for people"
         onSubmit={({ text }) => { said.set(`Sent "${text}"`); draft.set(''); }}
-        dictation={{ isListening: isListening.value, onListeningChange: next => { isListening.set(next); said.set(next ? 'Listening' : 'Stopped listening'); } }}
+        dictation={{ listening: listening.value, onListeningChange: next => { listening.set(next); said.set(next ? 'Listening' : 'Stopped listening'); } }}
         triggers={[
           {
             char: '/',
@@ -140,7 +140,7 @@ export function Triggers() {
               { value: 'translate', label: 'translate', description: 'Into another language' },
               { value: 'clear', label: 'clear', description: 'Start a new conversation', insert: '' },
             ],
-            onChoose: suggestion => { if (suggestion.value === 'clear') said.set('Started a new conversation'); },
+            onSelect: suggestion => { if (suggestion.value === 'clear') said.set('Started a new conversation'); },
           },
           {
             char: '@',

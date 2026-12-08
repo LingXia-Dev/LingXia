@@ -43,12 +43,12 @@ export function Address() {
           actions={<><Button label="Cancel" onClick={() => say('Cancelled')} /><Button label="Save address" variant="primary" onClick={() => say('Saved the address')} /></>}
           data-testid="address"
         >
-          <TextInput label="First name" bind={first} autoComplete="given-name" isRequired />
-          <TextInput label="Last name" bind={last} autoComplete="family-name" isRequired />
-          <FormSpan><TextInput label="Street and number" bind={street} isRequired data-testid="street" /></FormSpan>
-          <TextInput label="City" bind={city} isRequired />
-          <TextInput label="Postcode" bind={post} isRequired />
-          <Select label="Country" bind={country} items={countries} isRequired />
+          <TextInput label="First name" bind={first} autoComplete="given-name" required />
+          <TextInput label="Last name" bind={last} autoComplete="family-name" required />
+          <FormSpan><TextInput label="Street and number" bind={street} required data-testid="street" /></FormSpan>
+          <TextInput label="City" bind={city} required />
+          <TextInput label="Postcode" bind={post} required />
+          <Select label="Country" bind={country} items={countries} required />
           <FormSpan><TextArea label="Notes for the courier" bind={notes} /></FormSpan>
         </FormLayout>
       )}
@@ -76,7 +76,7 @@ export function Profile() {
     <Said>
       {say => (
         <FormLayout actions={<Button label="Save profile" variant="primary" onClick={() => say('Saved the profile')} />} data-testid="profile">
-          <TextInput label="Display name" bind={name} isRequired data-testid="display-name" />
+          <TextInput label="Display name" bind={name} required data-testid="display-name" />
           <TextInput label="Website" bind={site} placeholder="example.com" />
           <TextArea label="About you" bind={about} />
         </FormLayout>

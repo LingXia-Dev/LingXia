@@ -23,9 +23,9 @@ export const doc: ComponentDoc = {
     name: 'label',
     description: ['description (ClickableCard)'],
     states: [
-      { state: 'pressed', from: 'isSelected (ClickableCard alone), or the group\'s value or bind with selectionMode multiple' },
+      { state: 'pressed', from: 'selected (ClickableCard alone), or the group\'s value or bind with selectionMode multiple' },
       { state: 'checked', from: 'the group\'s value or bind (ClickableCard in a single-choice ClickableCardGroup)' },
-      { state: 'disabled', from: 'isDisabled (ClickableCard)' },
+      { state: 'disabled', from: 'disabled (ClickableCard)' },
     ],
     keyboard: [
       { keys: 'Up / Left, Down / Right', effect: 'In a ClickableCardGroup: the previous or next card, chosen on arrival.' },
@@ -46,7 +46,7 @@ export const doc: ComponentDoc = {
     do: [
       'Use a plain Card with Buttons inside when a card has actions.',
       'Give a ClickableCard a label that a listener can choose by: "Yearly, 40 a year".',
-      'Put cards that choose values in a ClickableCardGroup, not side by side with isSelected; `selectionMode="multiple"` for any number.',
+      'Put cards that choose values in a ClickableCardGroup, not side by side with selected; `selectionMode="multiple"` for any number.',
       'Keep the card variant the same for cards that sit side by side.',
     ],
     dont: [

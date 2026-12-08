@@ -37,7 +37,7 @@ export function Resizable() {
       {say => (
         <view className="h-100 overflow-hidden rounded-container border border-line">
           <Split
-            isResizable
+            resizable
             paneWidth={300}
             asideLabel="Comments"
             onPaneWidthChange={width => say(`Comments kept at ${width} pt`)}
@@ -48,7 +48,7 @@ export function Resizable() {
                   <view className="px-4 pb-3 gap-3">
                     {notes.map(each => (
                       <view key={each.name} className="flex-row gap-2">
-                        <Avatar name={each.name} size="sm" isDecorative />
+                        <Avatar name={each.name} size="sm" decorative />
                         <view className="grow basis-0 min-w-0 gap-0.5">
                           <text className="text-footnote font-medium text-text">{each.name}</text>
                           <text className="text-footnote text-muted">{each.text}</text>
@@ -116,7 +116,7 @@ export function LiveStreamSplit() {
             <scroll className="grow min-h-0">
               <view className="px-4 pb-2 gap-2">
                 {chat.map(line => (
-                  <MessageBubble key={line.name} author={line.name} avatar={<Avatar name={line.name} size="sm" isDecorative />} text={line.text} />
+                  <MessageBubble key={line.name} author={line.name} avatar={<Avatar name={line.name} size="sm" decorative />} text={line.text} />
                 ))}
               </view>
             </scroll>
@@ -185,7 +185,7 @@ export function DocumentSheetSplit() {
               <view className="px-4 pb-3 gap-4">
                 {comments.map(comment => (
                   <view key={comment.name} className="flex-row gap-3">
-                    <Avatar name={comment.name} size="sm" isDecorative />
+                    <Avatar name={comment.name} size="sm" decorative />
                     <view className="grow shrink min-w-0 gap-0.5">
                       <view className="flex-row items-baseline justify-between gap-2">
                         <text className="text-footnote font-semibold text-text">{comment.name}</text>
@@ -239,20 +239,20 @@ export function DocumentSheetSplit() {
 | --- | --- | --- | --- |
 | `compact` | `"sheet" \| "stack"` | `'stack'` | `stack` puts the aside under the main content; `sheet` puts it in a bottom sheet the page opens. |
 | `bind` | `Local<boolean>` |  | A View-local cell: whether the sheet is open. |
-| `isOpen` | `boolean` |  | Whether the sheet is open. |
-| `onOpenChange` | `((isOpen: boolean) => void)` |  | Runs with `false` when the sheet is dismissed. |
+| `open` | `boolean` |  | Whether the sheet is open. |
+| `onOpenChange` | `((open: boolean) => void)` |  | Runs with `false` when the sheet is dismissed. |
 | `children` | `Child` |  | The main content: a video, a document, a canvas. |
 | `aside` (required) | `Child` |  | The companion beside it: a live chat, comments, an inspector. |
 | `asideLabel` (required) | `string` |  | Names the companion for a screen reader in every form, beside, below or in a sheet: "Live chat", "Comments". Not drawn; start `aside` with its own heading. |
-| `paneWidth` | `number` | `320` | The aside's width in pt beside the main content, when no fold crosses the page; with `isResizable`, where it starts. |
-| `isResizable` | `boolean` | `false` | The aside's edge can be dragged, or stepped with the arrow keys, to widen or narrow it beside the main content, which keeps at least 320 pt. Not on a phone or at a fold. |
+| `paneWidth` | `number` | `320` | The aside's width in pt beside the main content, when no fold crosses the page; with `resizable`, where it starts. |
+| `resizable` | `boolean` | `false` | The aside's edge can be dragged, or stepped with the arrow keys, to widen or narrow it beside the main content, which keeps at least 320 pt. Not on a phone or at a fold. |
 | `minPaneWidth` | `number` | `240` | The narrowest the aside is dragged to. |
 | `maxPaneWidth` | `number` | `480` | The widest the aside is dragged to. |
 | `onPaneWidthChange` | `((width: number) => void)` |  | Runs with the aside's width when a drag or a key step ends: to keep it for the next visit. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the root; the panes get `<testid>-primary` and `<testid>-aside`, the sheet `<testid>-sheet`. |
 
-- `bind` | `isOpen` + `onOpenChange`: props from one side only.
+- `bind` | `open` + `onOpenChange`: props from one side only.
 
 ## Anatomy
 
@@ -286,7 +286,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 ## Guidance
 
 - Do: Use `compact="stack"` when both must stay in view on a phone, such as a live video above its chat.
-- Do: Use `compact="sheet"`, with `bind` or `isOpen` and `onOpenChange`, and a button that shows only on a phone, when the companion can wait (comments, filters).
+- Do: Use `compact="sheet"`, with `bind` or `open` and `onOpenChange`, and a button that shows only on a phone, when the companion can wait (comments, filters).
 - Do: Start the companion with its own heading; `asideLabel` names it for a screen reader and the opening button, and is not drawn.
 - Do: For an aside that ends in a field, such as a chat or comments with a reply: the list grows and scrolls, and the field is pinned last (`h-full` on the aside, a `grow min-h-0` scroll, then the field).
 - Do: Let it fill the page to its bottom edge and across its width: the seam is placed from those edges, so it meets the crease whatever sits above.

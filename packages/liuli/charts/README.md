@@ -92,7 +92,7 @@ default the category), which is what `value` holds. `formatValue` turns numbers 
 ## Layout of the package
 
 As in core: `src/X/` holds `X.tsx`, `X.recipe.ts`, `X.doc.ts`, `X.examples.tsx` and `X.test.mjs`.
-`src/internal/geometry.ts` turns values into path data; `src/internal/data.ts` is the row and
+`src/internal/geometry.ts` turns values into path data; `src/data.ts` is the row and
 encoding model and the facts a summary is written from.
 
 ```sh

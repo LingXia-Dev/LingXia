@@ -42,7 +42,7 @@ export type TokenizerProps = FieldOwnProps & TokenizerBinding & {
   /** Runs as the text changes, for suggestions looked up elsewhere; `suggestions` are then shown as given. */
   onQueryChange?: (query: string) => void;
   /** Shows a spinner in place of the suggestions while they are looked up. @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   /** The most entries it takes; one more is refused with the reason as the field's error. */
   maxEntries?: number;
   /** A button that removes every entry, shown while there is one. @default false */
@@ -65,8 +65,8 @@ const boxEdges = 12;
 /** Free text turned into tokens as it is typed or pasted: addresses, tags, keywords. */
 export function Tokenizer(props: TokenizerProps) {
   const {
-    label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
-    placeholder, validate, suggestions, onQueryChange, isLoading = false, maxEntries, hasClear = false, clearLabel,
+    label, labelHidden, description, status, required, hasRequiredMark, optionalLabel, info, disabled = false, disabledMessage, size: ownSize,
+    placeholder, validate, suggestions, onQueryChange, loading = false, maxEntries, hasClear = false, clearLabel,
     removeLabel = (entry: string) => liuliText('@liuli.removeNamed', { name: entry }), className, 'data-testid': testId,
   } = props;
   const id = useId();
@@ -113,7 +113,7 @@ export function Tokenizer(props: TokenizerProps) {
   const canCreate = suggestions !== undefined && typed !== '' && !offered.some(each => each.toLowerCase() === lower) && !entries.includes(typed);
   // The rows the arrow keys move through: the suggestions, then the new entry.
   const rows = [...offered, ...(canCreate ? [typed] : [])];
-  const isShowing = open.value && !isDisabled && !isFull && (isLoading || rows.length > 0);
+  const isShowing = open.value && !disabled && !isFull && (loading || rows.length > 0);
   const close = () => { open.set(false); active.set(-1); };
   const show = (index: number) => { open.set(true); active.set(index); if (index >= 0) reveal(`${listId}-${index}`); };
   const take = (text: string) => { commit(text, true); close(); onQueryChange?.(''); };
@@ -126,7 +126,7 @@ export function Tokenizer(props: TokenizerProps) {
     Enter: () => { take(isShowing && active.value >= 0 ? rows[active.value] : draft.value); return true; },
     // With nothing typed, Backspace takes the last token back; otherwise it edits the text.
     Backspace: () => {
-      if (draft.value !== '' || entries.length === 0 || isDisabled) return false;
+      if (draft.value !== '' || entries.length === 0 || disabled) return false;
       set(entries.slice(0, -1));
       return true;
     },
@@ -136,14 +136,14 @@ export function Tokenizer(props: TokenizerProps) {
   return (
     <Field
       label={label}
-      isLabelHidden={isLabelHidden}
+      labelHidden={labelHidden}
       description={description}
       status={shown}
-      isRequired={isRequired}
+      required={required}
       hasRequiredMark={hasRequiredMark}
       optionalLabel={optionalLabel}
       info={info}
-      isDisabled={isDisabled}
+      disabled={disabled}
       disabledMessage={disabledMessage}
       size={size}
       className={className}
@@ -156,14 +156,14 @@ export function Tokenizer(props: TokenizerProps) {
           role="group"
           aria-label={control['aria-label']}
           data-testid={testId && `${testId}-box`}
-          className={cx(r.box.base, r.box.size[size], shown && r.box.status[shown.type], isDisabled && r.box.disabled)}
+          className={cx(r.box.base, r.box.size[size], shown && r.box.status[shown.type], disabled && r.box.disabled)}
         >
           {entries.map((entry, index) => (
             <Token
               key={entry}
               label={entry}
               size="sm"
-              isDisabled={isDisabled}
+              disabled={disabled}
               removeLabel={removeLabel(entry)}
               onRemove={() => set(entries.filter(each => each !== entry))}
               data-testid={testId && `${testId}-token-${entry}`}
@@ -196,7 +196,7 @@ export function Tokenizer(props: TokenizerProps) {
             data-testid={testId} {...dataOf(props)}
             className={cx(r.editor.base, r.editor.size[size])}
           />
-          {hasClear && entries.length > 0 && !isDisabled && (
+          {hasClear && entries.length > 0 && !disabled && (
             <ClearButton label={label} clearLabel={clearLabel} onClear={() => { set([]); draft.set(''); refused.set(null); }} field={editor} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
           )}
         </view>
@@ -214,7 +214,7 @@ export function Tokenizer(props: TokenizerProps) {
           >
             <LayerContext.Provider value="overlay">
               <scroll className={r.list.base}>
-                {isLoading ? <SpinnerMark className={r.spinner.base} /> : (
+                {loading ? <SpinnerMark className={r.spinner.base} /> : (
                   <view id={listId} role="listbox" aria-label={label} className={r.list.box}>
                     {rows.map((row, index) => {
                       const isCreate = canCreate && index === rows.length - 1;

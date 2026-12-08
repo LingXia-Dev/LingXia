@@ -127,7 +127,7 @@ export function More() {
             alignment="end"
             items={[
               { label: 'Rename', onClick: () => say('Chose Rename') },
-              { label: 'Share', onClick: unused, isDisabled: true },
+              { label: 'Share', onClick: unused, disabled: true },
               { type: 'divider' },
               { label: 'Delete', variant: 'destructive', icon: 'delete', onClick: () => removed.set(true), 'data-testid': 'delete' },
             ]}
@@ -248,7 +248,7 @@ export function StateMixed() {
   return (
     <view className="flex-row">
       <Menu label="Labels" items={[
-        { type: 'checkbox', label: 'All labels', value: isAll, isIndeterminate: shown.value.length > 0, onChange: next => shown.set(next ? labels : []), 'data-testid': 'labels-all' },
+        { type: 'checkbox', label: 'All labels', value: isAll, indeterminate: shown.value.length > 0, onChange: next => shown.set(next ? labels : []), 'data-testid': 'labels-all' },
         { type: 'divider' },
         ...labels.map(label => ({
           type: 'checkbox' as const,
@@ -397,7 +397,7 @@ export function EveryRow() {
               label: 'Share',
               items: [
                 { label: 'Copy link', icon: 'link', onClick: () => say('Copied the link') },
-                { label: 'Invite someone', icon: 'share', description: 'They can edit it', onClick: unused, isDisabled: true },
+                { label: 'Invite someone', icon: 'share', description: 'They can edit it', onClick: unused, disabled: true },
               ],
             },
             { type: 'divider' },
@@ -422,13 +422,13 @@ import { Button } from '@liulidesign/core/Button';
 
 /** Opened from code, as a shortcut key would: the menu still sits under its trigger. */
 export function Controlled() {
-  const isOpen = useLocal(false);
+  const open = useLocal(false);
   return (
     <Said>
       {say => (
         <view className="flex-row items-center gap-3">
-          <Button label="Open the menu" variant="ghost" onClick={() => isOpen.set(true)} data-testid="controlled-open" />
-          <Menu label="Export" isOpen={isOpen.value} onOpenChange={isOpen.set} data-testid="export" items={[
+          <Button label="Open the menu" variant="ghost" onClick={() => open.set(true)} data-testid="controlled-open" />
+          <Menu label="Export" open={open.value} onOpenChange={open.set} data-testid="export" items={[
             { label: 'Export as PDF', onClick: () => say('Exported as PDF'), 'data-testid': 'export-pdf' },
             { label: 'Export as text', onClick: () => say('Exported as text') },
           ]}>
@@ -527,7 +527,7 @@ import { Item, ItemList } from '@liulidesign/core/Item';
 /** A context menu with a submenu and a link row; the row stays marked while its menu is up, so it is clear what the menu acts on. */
 export function ContextSubmenu() {
   const last = useLocal('');
-  const isOpen = useLocal(false);
+  const open = useLocal(false);
   return (
     <view className="gap-2">
       <ItemList label="Photos">
@@ -535,7 +535,7 @@ export function ContextSubmenu() {
           openOn="context"
           label="Dunes at noon"
           data-testid="photo-dunes"
-          onOpenChange={isOpen.set}
+          onOpenChange={open.set}
           items={[
             { label: 'Add to album', 'data-testid': 'add-album', items: [{ label: 'Holidays', onClick: () => last.set('Added to Holidays'), 'data-testid': 'album-holidays' }, { label: 'Favourites', onClick: () => last.set('Added to Favourites') }] },
             { label: 'Share', onClick: () => last.set('Shared Dunes at noon') },
@@ -544,7 +544,7 @@ export function ContextSubmenu() {
             { label: 'Delete', variant: 'destructive', onClick: () => last.set('Deleted Dunes at noon'), 'data-testid': 'photo-delete' },
           ]}
         >
-          <Item label="Dunes at noon" description="Taken in May" hasChevron onClick={() => last.set('Opened Dunes at noon')} className={isOpen.value ? 'bg-text/6' : undefined} data-testid="dunes-row" />
+          <Item label="Dunes at noon" description="Taken in May" hasChevron onClick={() => last.set('Opened Dunes at noon')} className={open.value ? 'bg-text/6' : undefined} data-testid="dunes-row" />
         </Menu>
       </ItemList>
       {last.value !== '' && <text role="status" className="text-footnote text-muted">{last.value}</text>}
@@ -559,7 +559,7 @@ export function ContextSubmenu() {
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | The menu's accessible name; docked from a finger, its title too. |
 | `items` (required) | `readonly MenuEntry[]` |  | The rows, in order. In a context menu the same actions must be reachable another way. |
-| `onOpenChange` | `((isOpen: boolean) => void)` |  | Runs when the menu opens and when it closes, however it closes. |
+| `onOpenChange` | `((open: boolean) => void)` |  | Runs when the menu opens and when it closes, however it closes. |
 | `header` | `Child` |  | Above the rows and not one of them: a search field, a title. Arrow keys do not reach it. |
 | `footer` | `Child` |  | Under the rows and not one of them: a note, a button that manages the list. |
 | `keepOpen` | `boolean` | `false` | Leaves the menu open after an action row runs, for a panel of repeated actions; a row's own `keepOpen` wins. Checkable rows always keep it open, and a row that goes to a page always closes it. |
@@ -568,13 +568,13 @@ export function ContextSubmenu() {
 | `openOn` | `"context" \| "press"` | `'press'` | What opens the menu. `press`: `children` is its trigger. `context`: `children` is what the menu is for, a row, a card or a picture, and a long press, a secondary click or the Menu key on it opens the menu there. |
 | `children` (required) | `Child` |  | The trigger: a Button or an IconButton, or any element, which is then wrapped in a plain button. In a context menu, the thing it is for. |
 | `size` | `ButtonSize` | `'md'` | The rows' height; match the trigger's size. A context menu sizes its rows for the pointer that asked instead. |
-| `isOpen` | `boolean` |  | Controls whether the menu is open; leave it out to let the trigger own it. Opened from code it still sits at its trigger. Not in a context menu. |
+| `open` | `boolean` |  | Controls whether the menu is open; unset, the trigger owns it. Opened from code it still sits at its trigger. Not in a context menu. |
 | `placement` | `MenuPlacement` | `'bottom'` | Which side of the trigger the menu opens on. Not in a context menu. |
 | `alignment` | `MenuAlignment` | `'start'` | Which edge of the trigger the menu lines up with. Not in a context menu. |
-| `isDisabled` | `boolean` | `false` | Stops the target asking for the menu. Only with `openOn="context"`; a trigger has its own. |
+| `disabled` | `boolean` | `false` | Stops the target asking for the menu. Only with `openOn="context"`; a trigger has its own. |
 | `className` | `string` |  | Classes for the wrapper around the target. Only with `openOn="context"`. |
 
-- `size` + `isOpen` + `placement` + `alignment` | `isDisabled` + `className`: props from one side only.
+- `size` + `open` + `placement` + `alignment` | `disabled` + `className`: props from one side only.
 
 ## MenuItemData props
 
@@ -589,7 +589,7 @@ export function ContextSubmenu() {
 | `to` | `LinkTarget` |  | Goes to a page instead of running `onClick`: `{ page, params }`, `{ tab }`, `{ back: 1 }`. Read as a menu item that is a link. Not on a submenu. |
 | `endContent` | `Child` |  | At the row's trailing edge, muted: a shortcut as a `Kbd`, or a count. Not read; name a shortcut in `description` if it matters. Not on a submenu. |
 | `items` | `readonly MenuEntry[]` |  | Makes the row a submenu of these rows, which may hold submenus of their own. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `variant` | `MenuItemVariant` | `'default'` | `destructive` draws the label and the icon in the danger role. Not on a submenu. |
 | `data-testid` | `string` |  |  |
 
@@ -603,9 +603,9 @@ export function ContextSubmenu() {
 | `description` | `string` |  | A second line, read as the row's description. |
 | `icon` | `IconRef` |  | An icon by name from the set, or a definition, before the label; hidden from assistive tech. |
 | `value` (required) | `boolean` |  |  |
-| `isIndeterminate` | `boolean` | `false` | Stands for a set that is partly on, such as "All labels": draws a dash and is read as mixed. A press asks for all. |
+| `indeterminate` | `boolean` | `false` | Stands for a set that is partly on, such as "All labels": draws a dash and is read as mixed. A press asks for all. |
 | `onChange` (required) | `(value: boolean) => void` |  | Runs with the new state. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `data-testid` | `string` |  |  |
 
 ## MenuRadioData props
@@ -625,7 +625,7 @@ export function ContextSubmenu() {
 | `value` (required) | `string` |  | What `onChange` carries. |
 | `label` (required) | `string` |  | The row's text and its accessible name. |
 | `description` | `string` |  | A second line, read as the row's description. |
-| `isDisabled` | `boolean` | `false` |  |
+| `disabled` | `boolean` | `false` |  |
 | `data-testid` | `string` |  |  |
 
 ## MenuGroupData props
@@ -662,7 +662,7 @@ export function ContextSubmenu() {
 - Pattern: menuButton.
 - Name: label.
 - Description: none.
-- States: expanded (from the trigger, while the menu is open (set by the View)); checked (from a checkbox row's value; a radio option matching its set's value); disabled (from the trigger's isDisabled; a row's isDisabled).
+- States: expanded (from the trigger, while the menu is open (set by the View)); checked (from a checkbox row's value; a radio option matching its set's value); disabled (from the trigger's disabled; a row's disabled).
 - Enter, Space on the trigger: opens the menu on its first row.
 - Menu key or Shift+F10 on a context target: opens the menu for the focused thing.
 - Up, Down: moves between rows, wrapping.

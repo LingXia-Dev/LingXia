@@ -27,7 +27,7 @@ export const doc: ComponentDoc = {
     description: [],
     states: [
       { state: 'selected', from: 'value or bind' },
-      { state: 'disabled', from: 'items[].isDisabled' },
+      { state: 'disabled', from: 'items[].disabled' },
     ],
     keyboard: [
       { keys: 'Tab', effect: 'Into the row, on the chosen tab; again, on to the panel.' },

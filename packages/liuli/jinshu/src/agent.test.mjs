@@ -27,7 +27,7 @@ function fakeChannel() {
 }
 
 describe('Agent tools: effects per call', () => {
-  const source = createJinshuSource({ key: 'w3', initialDoc: lesson(), agentSave: 'confirm' });
+  const source = createJinshuSource({ key: 'w3', defaultDoc: lesson(), agentSave: 'confirm' });
   const t = toolsOver({ w3: source });
 
   it('names the five tools with a summary, a description and a schema each', () => {
@@ -73,20 +73,20 @@ describe('Agent tools: effects per call', () => {
 
   it('save follows agentSave', async () => {
     const effectFor = async agentSave => {
-      const s = createJinshuSource({ key: 'k', initialDoc: lesson(), agentSave });
+      const s = createJinshuSource({ key: 'k', defaultDoc: lesson(), agentSave });
       return (await toolsOver({ k: s }).assess('jinshu_save', { doc: 'k' })).effect;
     };
     assert.equal(await effectFor('allow'), 'write');
     assert.equal(await effectFor('confirm'), 'read');
     assert.equal(await effectFor('deny'), 'read');
-    const denied = createJinshuSource({ key: 'k', initialDoc: lesson(), agentSave: 'deny' });
+    const denied = createJinshuSource({ key: 'k', defaultDoc: lesson(), agentSave: 'deny' });
     assert.equal((await toolsOver({ k: denied }).call('jinshu_save', { doc: 'k' })).status, 'error');
   });
 });
 
 describe('Agent tools: results', () => {
   it('a suggestion and a save request are pending-review with the page', async () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson(), agentSave: 'confirm' });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson(), agentSave: 'confirm' });
     const t = toolsOver({ w3: source });
     const sug = await t.call('jinshu_edit', { doc: 'w3', base: 1, mode: 'suggest', ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Opening' }] });
     assert.equal(sug.status, 'pending-review');
@@ -100,7 +100,7 @@ describe('Agent tools: results', () => {
   });
 
   it('a large direct edit is held as a suggestion, said why', async () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const res = await toolsOver({ w3: source }).call('jinshu_edit', {
       doc: 'w3',
       base: 1,
@@ -112,7 +112,7 @@ describe('Agent tools: results', () => {
   });
 
   it('takes the origin from the call, never the arguments', async () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const res = await toolsOver({ w3: source }).call('jinshu_edit', {
       doc: 'w3',
       base: 1,
@@ -125,7 +125,7 @@ describe('Agent tools: results', () => {
   });
 
   it('undo reaches only the calling conversation', async () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const t = toolsOver({ w3: source });
     await t.call('jinshu_edit', { doc: 'w3', base: 1, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
     const other = await t.call('jinshu_undo', { doc: 'w3' }, agentCall({ conversation: 'other' }));
@@ -137,7 +137,7 @@ describe('Agent tools: results', () => {
 
   it('list takes a query, caps rows at 20 and flags on-screen, dirty and waiting', async () => {
     const sources = {};
-    for (let i = 0; i < 25; i++) sources[`d${i}`] = createJinshuSource({ key: `d${i}`, initialDoc: createDocument({ title: `Doc ${i}`, blocks: [paragraph('x', 'p')] }) });
+    for (let i = 0; i < 25; i++) sources[`d${i}`] = createJinshuSource({ key: `d${i}`, defaultDoc: createDocument({ title: `Doc ${i}`, blocks: [paragraph('x', 'p')] }) });
     const t = toolsOver(sources);
     const all = await t.call('jinshu_list', {});
     assert.equal(all.data.documents.length, 20);
@@ -152,7 +152,7 @@ describe('Agent tools: results', () => {
 
 describe('Agent tools: jinshu_read waitMs', () => {
   it('returns at once when something changed after since', async () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     source.apply({ batchId: 'b', origin: { kind: 'human', id: 'me' }, base: 1, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Top' }] });
     const started = performance.now();
     const res = await toolsOver({ w3: source }).call('jinshu_read', { doc: 'w3', since: 1, waitMs: 20_000 });
@@ -161,7 +161,7 @@ describe('Agent tools: jinshu_read waitMs', () => {
   });
 
   it('resolves on a review outcome while waiting, with the outcome', async () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const t = toolsOver({ w3: source });
     const sug = await t.call('jinshu_edit', { doc: 'w3', base: 1, mode: 'suggest', ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Opening' }] });
     const since = source.getState().revision;
@@ -176,7 +176,7 @@ describe('Agent tools: jinshu_read waitMs', () => {
   });
 
   it('gives up after waitMs, and the caller can abort sooner', async () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const t = toolsOver({ w3: source });
     const started = performance.now();
     const res = await t.call('jinshu_read', { doc: 'w3', since: 1, waitMs: 60 });
@@ -194,7 +194,7 @@ describe('Agent tools: jinshu_read waitMs', () => {
   });
 
   it('reports a save decision and a stop as reviews', async () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson(), agentSave: 'confirm' });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson(), agentSave: 'confirm' });
     const t = toolsOver({ w3: source });
     await t.call('jinshu_save', { doc: 'w3' });
     const since = source.getState().revision;
@@ -205,7 +205,7 @@ describe('Agent tools: jinshu_read waitMs', () => {
   });
 
   it('wakes a waiting read when the person takes back a direct change, and reports it with the batch', async () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const t = toolsOver({ w3: source });
     const edit = await t.call('jinshu_edit', { doc: 'w3', base: 1, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
     const since = source.getState().revision;
@@ -225,7 +225,7 @@ describe('Agent tools: jinshu_read waitMs', () => {
       let calls = 0;
       const source = createJinshuSource({
         key: 'w3',
-        initialDoc: lesson(),
+        defaultDoc: lesson(),
         agentSave: 'allow',
         save: async () => (++calls === 1 ? { ok: false, conflict: true, remoteDoc: theirs, remoteVersion: 'v9' } : { ok: true, version: 'v10' }),
       });
@@ -245,7 +245,7 @@ describe('Agent tools: jinshu_read waitMs', () => {
   });
 
   it('does not report an agent undoing its own change', async () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const t = toolsOver({ w3: source });
     await t.call('jinshu_edit', { doc: 'w3', base: 1, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
     const since = source.getState().revision;
@@ -273,7 +273,7 @@ describe('Shared sources', () => {
   });
 
   it('a page leaving keeps the source and its draft; the next page sees what changed while away', async () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const data = {};
     let updates = 0;
     let unload;
@@ -291,7 +291,7 @@ describe('Shared sources', () => {
     assert.equal(res.status, 'ok');
     const next = fakeChannel();
     source.serve(next, { doc: 'w3', role: 'editor' });
-    const away = next.sent.find(m => m.t === 'agentBatches');
+    const away = next.sent.find(m => m.t === 'agent-batches');
     assert.equal(away.batches[0].away, true);
     assert.deepEqual(away.batches[0].blockIds, ['p2']);
     assert.equal(plainText(source.getState().doc.blocks[2].runs), 'Later paragraph.');
@@ -299,14 +299,14 @@ describe('Shared sources', () => {
   });
 
   it('the person stops an agent: its next edit is refused until it reads again', async () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const t = toolsOver({ w3: source });
     const ch = fakeChannel();
     source.serve(ch);
     await t.call('jinshu_edit', { doc: 'w3', base: 1, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
     const writing = source.getState().activities[0];
     assert.equal(writing.kind, 'writing');
-    ch.emit({ t: 'stopAgent', originId: writing.origin.id });
+    ch.emit({ t: 'stop-agent', originId: writing.origin.id });
     const refused = await t.call('jinshu_edit', { doc: 'w3', base: source.getState().revision, ops: [{ op: 'delete', id: 'p3' }] });
     assert.equal(refused.code, 'STOPPED');
     const read = await t.call('jinshu_read', { doc: 'w3' });
@@ -318,7 +318,7 @@ describe('Shared sources', () => {
 
 describe('what an agent insert touched', () => {
   it('names the added blocks, not the anchor, so the mark and an undo point at the new text', async () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const tools = toolsOver({ w3: source });
     const edit = await tools.call('jinshu_edit', { doc: 'w3', base: 1, ops: [{ op: 'insert', at: { after: 'p1' }, markup: '<p>Added.</p>' }] });
     const added = source.getState().doc.blocks[2].id;
@@ -332,7 +332,7 @@ describe('what an agent insert touched', () => {
 
 describe('what an agent insert touched, nested', () => {
   it('counts a new callout as one change, not one per paragraph inside it', async () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const tools = toolsOver({ w3: source });
     const edit = await tools.call('jinshu_edit', { doc: 'w3', base: 1, ops: [{ op: 'insert', at: { after: 'p1' }, markup: '<callout tone="info"><p>One.</p><p>Two.</p></callout>' }] });
     const callout = source.getState().doc.blocks[2].id;
@@ -347,7 +347,7 @@ describe('jinshu_undo is scoped to the calling agent', () => {
   const other = agentCall({ conversation: 'conv-2' });
 
   it("refuses a batchId of the person's edit or another agent's", async () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const t = toolsOver({ w3: source });
     const mine = source.apply({ batchId: 'h1', origin: { kind: 'human', id: 'local' }, base: 1, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Mine' }] });
     const theirs = await t.call('jinshu_edit', { doc: 'w3', base: mine.revision, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Theirs' }] }, other);
@@ -361,7 +361,7 @@ describe('jinshu_undo is scoped to the calling agent', () => {
   });
 
   it("still lets the person take back an agent's batch by id", async () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const t = toolsOver({ w3: source });
     const edit = await t.call('jinshu_edit', { doc: 'w3', base: 1, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
     assert.deepEqual(source.undo(edit.data.batchId).problems, []);
@@ -369,7 +369,7 @@ describe('jinshu_undo is scoped to the calling agent', () => {
   });
 
   it('tells an agent from an external origin that shares its id', () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const agent = { kind: 'agent', id: 'shared' };
     const external = { kind: 'external', id: 'shared' };
     source.apply({ batchId: 'e1', origin: external, base: 1, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Outside' }] });
@@ -381,7 +381,7 @@ describe('jinshu_undo is scoped to the calling agent', () => {
   });
 
   it('keeps an earlier undone batch undone when a later one is undone', () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const human = { kind: 'human', id: 'local' };
     source.apply({ batchId: 'h1', origin: human, base: 1, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Mine' }] });
     source.apply({ batchId: 'a1', origin: { kind: 'agent', id: 'dazi/conv-1' }, base: source.getState().revision, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
@@ -391,7 +391,7 @@ describe('jinshu_undo is scoped to the calling agent', () => {
   });
 
   it('redoes only what the same actor undid', () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const human = { kind: 'human', id: 'local' };
     const agent = { kind: 'agent', id: 'dazi/conv-1' };
     const intruder = { kind: 'agent', id: 'dazi/conv-2' };
@@ -409,7 +409,7 @@ describe('jinshu_undo is scoped to the calling agent', () => {
   });
 
   it('keeps a redo that fails to apply, so it can be tried again', () => {
-    const source = createJinshuSource({ key: 'w3', initialDoc: lesson() });
+    const source = createJinshuSource({ key: 'w3', defaultDoc: lesson() });
     const agent = { kind: 'agent', id: 'dazi/conv-1' };
     source.apply({ batchId: 'a1', origin: agent, base: 1, ops: [{ op: 'edit', id: 'p2', find: 'Second', replace: 'Next' }] });
     source.undo('a1', agent);

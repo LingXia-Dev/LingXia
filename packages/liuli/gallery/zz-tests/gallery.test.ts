@@ -491,8 +491,8 @@ test('playground: a changed prop redraws the component and rewrites the code', {
   await view.getByRole('textbox', { name: 'label' }).fill('Send');
   await expect(stage.getByRole('button', { name: 'Send' })).toBeAttached();
   await expect(code).toContainText('label="Send"');
-  await view.getByRole('switch', { name: 'isDisabled' }).click();
-  await expect(code).toContainText('isDisabled');
+  await view.getByRole('switch', { name: 'disabled' }).click();
+  await expect(code).toContainText('disabled');
   await t.attach('playground-button.png', await view.screenshot());
   await view.testId('playground-reset').click();
   await expect(stage.getByRole('button', { name: 'Save changes' })).toBeEnabled();
@@ -547,13 +547,13 @@ test('menu on a thing (touch): a long press docks the menu level between the edg
   // A desktop asks with a secondary click, which no spec can send; there a held touch is a press.
   await touchMinimum(t);
   const view = t.app.view;
-  const centre = (box: Box): [number, number] => [box.x + box.width / 2, box.y + box.height / 2];
+  const center = (box: Box): [number, number] => [box.x + box.width / 2, box.y + box.height / 2];
   const status = view.testId('context-last');
   // A plain tap opens the note, never the menu. The rows sit low on the page: bring them on screen for a real finger.
-  await tap(view, centre(await reveal(view, view.testId('note-coast'))));
+  await tap(view, center(await reveal(view, view.testId('note-coast'))));
   await expect(status).toHaveText('Opened Trip to the coast');
   await expect(view.testId('note-coast-panel')).toHaveCount(0);
-  const finger = await view.touch(centre(await view.testId('note-reading').boundingBox()));
+  const finger = await view.touch(center(await view.testId('note-reading').boundingBox()));
   await pause(900);
   await finger.up();
   await pause(600);
@@ -563,7 +563,7 @@ test('menu on a thing (touch): a long press docks the menu level between the edg
   if (Math.abs(before - after) > 1) throw Error(`the docked menu is ${before} from one edge and ${after} from the other`);
   await t.attach('context-menu-docked.png', await view.screenshot());
   // A real tap on an item: it must reach the item, not the layer under the menu.
-  await tap(view, centre(await view.testId('pin-reading').boundingBox()));
+  await tap(view, center(await view.testId('pin-reading').boundingBox()));
   await expect(status).toHaveText('Pinned Reading list');
   await expect(view.testId('note-reading-panel')).toHaveCount(0);
 });

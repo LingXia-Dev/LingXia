@@ -90,19 +90,19 @@ export function render({ data, actions }: View) {
           <view className="flex-row gap-2 flex-wrap">
             {order.map(key => (
               <Button key={key} data-testid={`perf-tab-${key}`} size="sm" variant={scene.value === key ? 'primary' : 'secondary'}
-                isDisabled={running.value} onClick={() => { scene.set(key); result.set(''); verdict.set(''); }}
+                disabled={running.value} onClick={() => { scene.set(key); result.set(''); verdict.set(''); }}
                 label={t(`perfLab.scene.${key}`)}
               />
             ))}
           </view>
           <Section title={t(`perfLab.scene.${scene.value}`)} description={`${t(KNOB_LABEL[spec.knob])}: ${count}`} data-testid={`perf-scene-${scene.value}`}
-            action={<Button variant="primary" data-testid="perf-run" size="sm" isDisabled={running.value} onClick={run}
+            action={<Button variant="primary" data-testid="perf-run" size="sm" disabled={running.value} onClick={run}
             label={running.value ? t('perfLab.running') : t('perfLab.runBudget')}
           />}>
             <view className="flex-row gap-2">
               {spec.counts.map(value => (
                 <Button key={String(value)} data-testid={`perf-count-${value}`} size="sm" variant={value === count ? 'primary' : 'secondary'}
-                  isDisabled={running.value} onClick={() => counts.set({ ...counts.value, [scene.value]: value })}
+                  disabled={running.value} onClick={() => counts.set({ ...counts.value, [scene.value]: value })}
                   label={String(value)}
                 />
               ))}

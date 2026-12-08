@@ -60,10 +60,10 @@ export function render({ actions }: View) {
 
           <view className={isWide ? 'grid grid-cols-2 gap-3' : 'gap-3'}>
             <Card padding="sm">
-              <Stat label={t('__KEY__.revenue')} value={money(revenue)} delta={byRevenue.delta} deltaDirection={byRevenue.direction} deltaLabel={said(t('__KEY__.revenue'), byRevenue)} description={versus} isLoading={loading} size="sm" data-testid="__PAGE__-revenue" />
+              <Stat label={t('__KEY__.revenue')} value={money(revenue)} delta={byRevenue.delta} deltaDirection={byRevenue.direction} deltaLabel={said(t('__KEY__.revenue'), byRevenue)} description={versus} loading={loading} size="sm" data-testid="__PAGE__-revenue" />
             </Card>
             <Card padding="sm">
-              <Stat label={t('__KEY__.orders')} value={format.number(orders)} delta={byOrders.delta} deltaDirection={byOrders.direction} deltaLabel={said(t('__KEY__.orders'), byOrders)} description={versus} isLoading={loading} size="sm" data-testid="__PAGE__-orders" />
+              <Stat label={t('__KEY__.orders')} value={format.number(orders)} delta={byOrders.delta} deltaDirection={byOrders.direction} deltaLabel={said(t('__KEY__.orders'), byOrders)} description={versus} loading={loading} size="sm" data-testid="__PAGE__-orders" />
             </Card>
           </view>
 
@@ -76,7 +76,7 @@ export function render({ actions }: View) {
               label={t('__KEY__.revenueByDay')}
               description={t('__KEY__.byDay')}
               formatValue={money}
-              isLoading={loading}
+              loading={loading}
               data-testid="__PAGE__-trend"
             />
           </Card>
@@ -86,7 +86,7 @@ export function render({ actions }: View) {
             <Table
               label={t('__KEY__.top')}
               keyField="product"
-              isLoading={loading}
+              loading={loading}
               columns={[
                 { field: 'product', header: t('__KEY__.product'), width: '2fr' },
                 { field: 'stock', header: t('__KEY__.stock'), cell: stockBadge },

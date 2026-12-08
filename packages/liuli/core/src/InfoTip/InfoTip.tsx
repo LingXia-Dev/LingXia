@@ -15,9 +15,9 @@ export interface InfoTipProps {
   placement?: InfoTipPlacement;
   /** @default 'md' */
   size?: InfoTipSize;
-  /** Controlled open state; pass `onOpenChange` with it. */
-  isOpen?: boolean;
-  onOpenChange?: (isOpen: boolean) => void;
+  /** Controlled open state; pass `onOpenChange` with it. Unset, it opens and closes on its own. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   className?: string;
   /** On the info button; the note gets `<testid>-panel`. */
   'data-testid'?: string;
@@ -29,11 +29,11 @@ const areas = { top: 'top', bottom: 'bottom', end: 'inline-end', start: 'inline-
  * An info button that opens a short note about what is next to it. It opens on a tap, Enter or
  * Space, not on focus or hover; Escape or a tap elsewhere closes it.
  */
-export function InfoTip({ label, content, placement = 'top', size = 'md', isOpen, onOpenChange, className, 'data-testid': testId, ...attributes }: InfoTipProps) {
+export function InfoTip({ label, content, placement = 'top', size = 'md', open, onOpenChange, className, 'data-testid': testId, ...attributes }: InfoTipProps) {
   const id = useId();
   const textId = `${id}-text`;
   const local = useLocal(false);
-  const open = isOpen ?? local.value;
+  const shown = open ?? local.value;
   const toggle = (next: boolean) => {
     local.set(next);
     onOpenChange?.(next);
@@ -43,8 +43,8 @@ export function InfoTip({ label, content, placement = 'top', size = 'md', isOpen
       <button
         popoverTarget={id}
         aria-label={label}
-        aria-describedby={open ? textId : undefined}
-        data-state={open ? 'open' : 'closed'}
+        aria-describedby={shown ? textId : undefined}
+        data-state={shown ? 'open' : 'closed'}
         data-testid={testId} {...dataOf(attributes)}
         className={cx(r.trigger.base, r.trigger.size[size], className)}
       >
@@ -53,7 +53,7 @@ export function InfoTip({ label, content, placement = 'top', size = 'md', isOpen
       <popover
         id={id}
         role="tooltip"
-        open={isOpen}
+        open={open}
         onOpenChange={toggle}
         data-testid={testId && `${testId}-panel`}
         style={{ positionArea: areas[placement] }}

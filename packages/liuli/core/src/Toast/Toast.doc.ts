@@ -31,7 +31,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: null,
     description: [],
-    states: [{ state: 'busy', from: 'isBusy' }],
+    states: [{ state: 'busy', from: 'loading' }],
     keyboard: [
       { keys: 'Tab', effect: 'Reaches the action and the dismiss button after the page.' },
       { keys: 'Escape', effect: 'Nothing on the toast; it stays with what has focus.' },

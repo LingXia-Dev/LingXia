@@ -210,16 +210,16 @@ export function WithOutline() {
 | `resolveSrc` | `((src: string) => string)` |  | Turns a block's `src` into what the page loads: a signed URL, a custom scheme. |
 | `customBlocks` | `Readonly<Record<string, CustomBlockRenderer>>` |  | Renderers for the app's own block types, keyed by `x-scope-name`. |
 | `customInlines` | `Readonly<Record<string, InlineAtomRenderer>>` |  | Renderers for the app's own inline atoms, keyed by `x-scope-name`. |
-| `hasUpdateHighlights` | `boolean` |  | Tints the blocks a live update changed, briefly. |
+| `hasUpdateHighlights` | `boolean` | `false` | Tints the blocks a live update changed, briefly. |
 | `hasAgentFeedback` | `boolean` | `true` | On a live `channel`, shows what agents do: a mark where one is writing, and a bar naming its latest change, with View and Dismiss, over the blocks it marks. |
 | `onLinkClick` | `((href: string, details: { readonly blockId: string; }) => void)` |  | Runs with a pressed link's address and, in `details`, its block's id; the app opens it. In-page links scroll on their own. |
-| `onFileAction` | `((info: { readonly blockId: string; readonly src: string; readonly action: "open" \| "download"; }) => void)` |  | A file's Open or Download was pressed; the app opens it in the system viewer (`lx.openFile`) or saves it. Without it, the buttons do nothing. |
-| `isCodeCopyable` | `boolean` | `true` | A Copy button on each code block that puts its code on the clipboard. |
+| `onFileAction` | `((info: { readonly blockId: string; readonly src: string; readonly action: JinshuViewFileAction; }) => void)` |  | A file's Open or Download was pressed; the app opens it in the system viewer (`lx.openFile`) or saves it. Without it, the buttons do nothing. |
+| `hasCodeCopyButton` | `boolean` | `true` | A Copy button on each code block that puts its code on the clipboard. |
 | `onCopyCode` | `((code: string, details: { readonly blockId: string; }) => void)` |  | A code block's code was copied, with its block's id in `details`: for counting, not for copying. |
 | `userSelect` | `JinshuViewUserSelect` | `'text'` | `text` lets people select and copy the text, up to the page's budget of selectable nodes; `none` turns it off. |
 | `hasTitle` | `boolean` | `true` | Shows the document's title above its blocks. |
-| `isFullWidth` | `boolean` | `false` | Fills its container instead of a 65-character reading measure. |
-| `isScrollable` | `boolean` | `false` | Scrolls itself and builds only the blocks near the screen, for documents of hundreds of blocks. Give it a bounded height (`grow basis-0 min-h-0` in a column) in place of a `<scroll>` around it; it hears its own scroll, so `nav` needs no `onVisibleChange` given anywhere. Text selection reaches only the blocks built. |
+| `fullWidth` | `boolean` | `false` | Fills its container instead of a 65-character reading measure. |
+| `scrollable` | `boolean` | `false` | Scrolls itself and builds only the blocks near the screen, for documents of hundreds of blocks. Give it a bounded height (`grow basis-0 min-h-0` in a column) in place of a `<scroll>` around it; it hears its own scroll, so `nav` needs no `onVisibleChange` given anywhere. Text selection reaches only the blocks built. |
 | `fallback` | `Child` |  | Drawn in place of the document when it is unavailable. Defaults to one line in the page's language. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
@@ -228,7 +228,7 @@ export function WithOutline() {
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| root | `<view>` | yes | The column of blocks, a 65-character reading measure unless `isFullWidth`; with `isScrollable`, a list that scrolls itself, the measure on each row. |
+| root | `<view>` | yes | The column of blocks, a 65-character reading measure unless `fullWidth`; with `scrollable`, a list that scrolls itself, the measure on each row. |
 | resume | `<view>` | no | With `resume`: the bar above the document naming where the reader stopped, with Continue and Start over. |
 | agentBar | `<view>` | no | On a live `channel`: an agent's latest change, by name and count, with View, which steps through the changed blocks, and Dismiss; held at the top while reading. Changed blocks carry a bar at their start edge. |
 | activity | `<view>` | no | On a live `channel`: a mark above the block an agent is writing in, or under the agent bar for the whole document. |
@@ -238,7 +238,7 @@ export function WithOutline() {
 | quote | `<view>` | no | A quotation, set in from a rule at its start edge. |
 | callout | `<view>` | no | A tinted note in one of four tones, with an optional title in the tone. |
 | list | `<view>` | no | A bulleted, numbered or task list; a task's box is checkable when the app handles it. |
-| code | `<view>` | no | Code under a header of file and language, with line numbers, highlighted lines, and Copy unless `isCodeCopyable` is false; long lines scroll sideways. |
+| code | `<view>` | no | Code under a header of file and language, with line numbers, highlighted lines, and Copy unless `hasCodeCopyButton` is false; long lines scroll sideways. |
 | math | `<view>` | no | A display formula, named by its LaTeX for assistive tech. |
 | table | `<view>` | no | A framed grid; columns are at least 9em, and a table wider than its frame scrolls sideways and fades at the edge it runs under. |
 | divider | `<view>` | no | A hairline between sections. |
@@ -292,7 +292,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Use `mediaPolicy` to keep a required video from being skipped; say so near it in the page if it matters.
 - Do: Keep what `onObserve` reports and decide completion in Logic; the reader reports facts, not grades.
 - Do: Pass `nav.onVisibleChange` from `useJinshuNav()` to the `<scroll>` holding the reader, with the same `nav` on the reader, for dwell, position and pausing media that scrolls away. A block's dwell counts while half of it, or half the screen, shows, in the page's shown time only.
-- Do: For a document of hundreds of blocks, pass `isScrollable` and bound its height instead of putting it in a `<scroll>`: only the blocks near the screen are built, and `nav` jumps, `openAt`, Continue and reading reports go through its own list.
+- Do: For a document of hundreds of blocks, pass `scrollable` and bound its height instead of putting it in a `<scroll>`: only the blocks near the screen are built, and `nav` jumps, `openAt`, Continue and reading reports go through its own list.
 - Don't: Rebuild the document in the page to change one block; send ops through the source.
 - Don't: Put interactive app content in a block as text; register it as an `x-` block with `customBlocks`.
 

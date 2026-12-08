@@ -29,7 +29,7 @@ const groups: CommandGroup[] = [
   { label: 'Actions', items: [
     { id: 'new', label: 'New note', icon: 'add', shortcut: 'Mod+Shift+N' },
     { id: 'share', label: 'Share this note', icon: 'share', keywords: ['send', 'invite'] },
-    { id: 'export', label: 'Export as PDF', icon: 'upload', isDisabled: true },
+    { id: 'export', label: 'Export as PDF', icon: 'upload', disabled: true },
   ] },
 ];
 
@@ -43,7 +43,7 @@ export function Commands() {
       <Button label="Search commands" startIcon="search" onClick={() => open.set(true)} data-testid="palette-open" />
       {ran.value !== '' && <text role="status" className="text-footnote text-muted">{`Last run: ${ran.value}`}</text>}
       <CommandPalette
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label="Search commands"
         placeholder="Type a command or a place"
@@ -75,7 +75,7 @@ const groups: CommandGroup[] = [
   { label: 'Actions', items: [
     { id: 'new', label: 'New note', icon: 'add', shortcut: 'Mod+Shift+N' },
     { id: 'share', label: 'Share this note', icon: 'share', keywords: ['send', 'invite'] },
-    { id: 'export', label: 'Export as PDF', icon: 'upload', isDisabled: true },
+    { id: 'export', label: 'Export as PDF', icon: 'upload', disabled: true },
   ] },
 ];
 const people = [
@@ -93,14 +93,14 @@ export function Inline() {
   return (
     <view className="gap-2">
       <CommandPalette
-        isInline
+        inline
         label="Find a person"
         placeholder="Name"
         groups={found.length === 0 ? [] : [{ label: 'People', items: found.map(person => ({
           id: person.id,
           label: person.name,
           description: person.role,
-          icon: <Avatar name={person.name} size="sm" isDecorative />,
+          icon: <Avatar name={person.name} size="sm" decorative />,
           endContent: person.isAway ? { content: <Badge label="Away" tone="warning" />, label: 'Away' } : undefined,
         })) }]}
         onQueryChange={text => query.set(text)}
@@ -120,15 +120,15 @@ export function Inline() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `isOpen` | `boolean` | `false` | Whether it is shown. A closed palette renders nothing, so it opens empty each time. |
-| `onOpenChange` | `((isOpen: boolean) => void)` |  | Called with `false` on a close request and after a choice. |
-| `isInline` | `boolean` | `false` | In the page instead of a dialog: a launcher or a search page. A choice runs and the palette stays. |
+| `open` | `boolean` | `false` | Whether it is shown. A closed palette renders nothing, so it opens empty each time. |
+| `onOpenChange` | `((open: boolean) => void)` |  | Called with `false` on a close request and after a choice. |
+| `inline` | `boolean` | `false` | In the page instead of a dialog: a launcher or a search page. A choice runs and the palette stays. |
 | `label` (required) | `string` |  | The palette\'s accessible name, and the search line\'s: "Search commands". |
 | `placeholder` | `string` |  |  |
 | `groups` (required) | `readonly CommandGroup[]` |  | Everything that can be chosen, in groups. Liuli filters them by what is typed, unless the app does. |
 | `onSelect` (required) | `(id: string) => void` |  | Runs with the chosen item\'s id; the palette then closes. |
 | `onQueryChange` | `((query: string) => void)` |  | Hands filtering to the app: called with the text as it is typed, and `groups` is shown as given. For results fetched from Logic. |
-| `isLoading` | `boolean` | `false` | Shows a spinner in the search line while the app fetches. |
+| `loading` | `boolean` | `false` | Shows a spinner in the search line while the app fetches. |
 | `noMatchesLabel` | `string` |  | Shown when what is typed matches nothing: "No commands match". Defaults to "No matches" in the page's language. |
 | `promptLabel` | `string` |  | Shown when nothing is typed and there is nothing to list yet: "Search people by name". Without it the space stays empty. |
 | `footer` | `Child` |  | Under the results, on a hairline: the keys that move, choose and close on a wide screen. `null` leaves it out; anything else replaces it. |
@@ -158,7 +158,7 @@ export function Inline() {
 - Pattern: dialog.
 - Name: label.
 - Description: none.
-- States: selected (from the command the arrow keys are on); disabled (from isDisabled on a command).
+- States: selected (from the command the arrow keys are on); disabled (from disabled on a command).
 - Up and Down: Move the highlight; rows that cannot be chosen are passed over.
 - Home and End: To the first and the last row.
 - Enter: Runs the highlighted row and closes.

@@ -22,7 +22,7 @@ export const doc: ComponentDoc = {
     pattern: null,
     name: 'label',
     description: [],
-    states: [{ state: 'disabled', from: 'isDisabled, on every button' }],
+    states: [{ state: 'disabled', from: 'disabled, on every button' }],
     keyboard: [
       { keys: 'Tab', effect: 'Enters the group on one button and leaves it' },
       { keys: 'Left, Right', effect: 'Move focus between the buttons without pressing them' },

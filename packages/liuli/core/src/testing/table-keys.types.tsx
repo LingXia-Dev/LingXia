@@ -12,8 +12,8 @@ const columns: readonly TableColumn<Invoice>[] = [
 export const named = [
   <Table label="Invoices" rows={invoices} columns={columns} keyField="id" />,
   <Table label="Invoices" rows={invoices} columns={[{ field: 'client', header: 'Client', format: (_, invoice) => invoice.client.toUpperCase() }]} keyField="id" />,
-  <Table label="Loading" rows={[]} columns={[{ field: 'anything', header: 'Any' }]} keyField="anything" isLoading />,
-  <Table label="Invoices" rows={invoices} columns={columns} keyField="id" sort={{ field: 'amount', direction: 'descending' }} hiddenColumns={['client']} isPresorted />,
+  <Table label="Loading" rows={[]} columns={[{ field: 'anything', header: 'Any' }]} keyField="anything" loading />,
+  <Table label="Invoices" rows={invoices} columns={columns} keyField="id" sort={{ field: 'amount', direction: 'descending' }} hiddenColumns={['client']} presorted />,
 ];
 
 export const misspelt = [
@@ -34,7 +34,7 @@ export const misspelt = [
 export const shapes = [
   <Table label="Invoices" rows={invoices} columns={columns} keyField="id" maxHeight={400} hasMore loadMoreAction={async () => {}} />,
   <Table label="Invoices" rows={invoices} columns={columns} keyField="id" renderRowDetail={() => null} />,
-  <Table label="Invoices" rows={invoices} columns={columns} keyField="id" rowChildren={() => []} onRowChildrenNeeded={() => {}} />,
+  <Table label="Invoices" rows={invoices} columns={columns} keyField="id" rowChildren={() => []} onLoadRowChildren={() => {}} />,
   // @ts-expect-error: rows loaded at the end need a height to scroll to it
   <Table label="Invoices" rows={invoices} columns={columns} keyField="id" hasMore loadMoreAction={async () => {}} />,
   // @ts-expect-error: a row expands into its details or its own rows, not both

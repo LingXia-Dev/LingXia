@@ -13,23 +13,23 @@ export type SplitCompact =
       /** `stack` puts the aside under the main content; `sheet` puts it in a bottom sheet the page opens. @default 'stack' */
       compact?: 'stack';
       bind?: never;
-      isOpen?: never;
+      open?: never;
       onOpenChange?: never;
     }
   | {
       compact: 'sheet';
       /** A View-local cell: whether the sheet is open. */
       bind: Local<boolean>;
-      isOpen?: never;
+      open?: never;
       onOpenChange?: never;
     }
   | {
       compact: 'sheet';
       bind?: never;
       /** Whether the sheet is open. */
-      isOpen: boolean;
+      open: boolean;
       /** Runs with `false` when the sheet is dismissed. */
-      onOpenChange: (isOpen: boolean) => void;
+      onOpenChange: (open: boolean) => void;
     };
 
 export type SplitProps = SplitCompact & {
@@ -39,13 +39,13 @@ export type SplitProps = SplitCompact & {
   aside: Child;
   /** Names the companion for a screen reader in every form, beside, below or in a sheet: "Live chat", "Comments". Not drawn; start `aside` with its own heading. */
   asideLabel: string;
-  /** The aside's width in pt beside the main content, when no fold crosses the page; with `isResizable`, where it starts. @default 320 */
+  /** The aside's width in pt beside the main content, when no fold crosses the page; with `resizable`, where it starts. @default 320 */
   paneWidth?: number;
   /**
    * The aside's edge can be dragged, or stepped with the arrow keys, to widen or narrow it beside
    * the main content, which keeps at least 320 pt. Not on a phone or at a fold. @default false
    */
-  isResizable?: boolean;
+  resizable?: boolean;
   /** The narrowest the aside is dragged to. @default 240 */
   minPaneWidth?: number;
   /** The widest the aside is dragged to. @default 480 */
@@ -65,7 +65,7 @@ export type SplitProps = SplitCompact & {
  */
 export function Split(props: SplitProps) {
   const {
-    children, aside, asideLabel, paneWidth = 320, isResizable = false, minPaneWidth = 240, maxPaneWidth = 480, onPaneWidthChange,
+    children, aside, asideLabel, paneWidth = 320, resizable = false, minPaneWidth = 240, maxPaneWidth = 480, onPaneWidthChange,
     compact = 'stack', className, 'data-testid': testId, ...rest
   } = props;
   const attributes = dataOf(rest);
@@ -75,7 +75,7 @@ export function Split(props: SplitProps) {
   const line = (state: 'rest' | 'hover' | 'held') => cx(r.handleLine.base, r.handleLine.state[state]);
   const verticalHinge = hinge && hinge.orientation === 'vertical' ? hinge : null;
   const resize = usePaneResize({
-    isEnabled: isResizable && !verticalHinge && env.sizeClass === 'regular',
+    isEnabled: resizable && !verticalHinge && env.sizeClass === 'regular',
     width: paneWidth,
     min: minPaneWidth,
     max: maxPaneWidth,
@@ -121,7 +121,7 @@ export function Split(props: SplitProps) {
 
   if (env.sizeClass !== 'regular') {
     if (compact === 'sheet') {
-      const sheetOpen = props.bind ? props.bind.value : props.isOpen === true;
+      const sheetOpen = props.bind ? props.bind.value : props.open === true;
       const handleOpenChange = (next: boolean) => {
         if (props.bind) props.bind.set(next);
         else props.onOpenChange?.(next);
@@ -133,12 +133,12 @@ export function Split(props: SplitProps) {
           </view>
           <Dialog
             placement="bottom"
-            isOpen={sheetOpen}
+            open={sheetOpen}
             onOpenChange={handleOpenChange}
             label={asideLabel}
-            isLabelHidden
+            labelHidden
             detents="expandable"
-            initialDetent="full"
+            defaultDetent="full"
             data-testid={testId && `${testId}-sheet`}
           >
             {aside}

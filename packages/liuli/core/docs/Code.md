@@ -8,7 +8,7 @@ Code as it was written, in a sentence or as a block. Status: preview.
 import { Code, CodeBlock } from '@liulidesign/core/Code';
 ```
 
-Code is a run inside a sentence, in the fixed-width face on a tint: a file name, a key, a value to type exactly. CodeBlock keeps lines of code as they were written: it scrolls sideways, or wraps them at its width with `isWrapped`, and it can carry a title, a copy button and one action of the app's. It can number its lines, mark some of them, show a change as a unified diff or the old file beside the new, cap its height with `maxHeight`, and colour the code by its `language`: keywords, strings, numbers, types and comments, the rest in the text colour.
+Code is a run inside a sentence, in the fixed-width face on a tint: a file name, a key, a value to type exactly. CodeBlock keeps lines of code as they were written: it scrolls sideways, or wraps them at its width with `wrapped`, and it can carry a title, a copy button and one action of the app's. It can number its lines, mark some of them, show a change as a unified diff or the old file beside the new, cap its height with `maxHeight`, and colour the code by its `language`: keywords, strings, numbers, types and comments, the rest in the text colour.
 
 ## Examples
 
@@ -87,7 +87,7 @@ const prompt = 'Summarise the note in three short bullet points, keep every date
 
 /** Prose-like text, such as a prompt, wrapped at the block's width rather than scrolled. */
 export function Wrapped() {
-  return <CodeBlock code={prompt} label="Prompt" title="Prompt" isWrapped data-testid="wrapped" />;
+  return <CodeBlock code={prompt} label="Prompt" title="Prompt" wrapped data-testid="wrapped" />;
 }
 ```
 
@@ -105,7 +105,7 @@ const response = `{
 
 /** Without a header: an example response to read, not to copy, whose long line scrolls sideways. */
 export function Plain() {
-  return <CodeBlock code={response} language="json" label="Example response" isCopyable={false} data-testid="response" />;
+  return <CodeBlock code={response} language="json" label="Example response" hasCopyButton={false} data-testid="response" />;
 }
 ```
 
@@ -142,7 +142,7 @@ const change = `--- a/cart.ts
 
 /** A change as a unified diff: each sign in its own column, added and removed lines tinted. */
 export function Diff() {
-  return <CodeBlock code={change} language="ts" label="Change to cart.ts" title="cart.ts" isDiff data-testid="diff" />;
+  return <CodeBlock code={change} language="ts" label="Change to cart.ts" title="cart.ts" diff data-testid="diff" />;
 }
 ```
 
@@ -172,7 +172,7 @@ const wholeFile = `@@ -1,18 +1,18 @@
    return sum;
  }
  
- export function isEmpty(items: readonly Item[]) {
+ export function empty(items: readonly Item[]) {
    return items.length === 0;
  }
  
@@ -183,7 +183,7 @@ const wholeFile = `@@ -1,18 +1,18 @@
 
 /** A whole file's diff: unchanged lines far from a change fold into a row that shows them. */
 export function DiffFolded() {
-  return <CodeBlock code={wholeFile} language="ts" label="Change to cart.ts" title="cart.ts" isDiff data-testid="whole-diff" />;
+  return <CodeBlock code={wholeFile} language="ts" label="Change to cart.ts" title="cart.ts" diff data-testid="whole-diff" />;
 }
 ```
 
@@ -207,14 +207,14 @@ const reworked = `--- a/cart.ts
  }
  
 @@ -60,4 +62,3 @@
- export function isEmpty(items: readonly Item[]) {
+ export function empty(items: readonly Item[]) {
 -  // An empty cart has no items.
    return items.length === 0;
  }`;
 
 /** The old file beside the new on a wide screen, each numbered from the hunk headers; a phone shows the unified diff. */
 export function DiffSplit() {
-  return <CodeBlock code={reworked} language="ts" label="Change to cart.ts" title="cart.ts" isDiff diffLayout="split" data-testid="split" />;
+  return <CodeBlock code={reworked} language="ts" label="Change to cart.ts" title="cart.ts" diff diffLayout="split" data-testid="split" />;
 }
 ```
 
@@ -240,15 +240,15 @@ export function InSentence() {
 | `hasLineNumbers` | `boolean` | `false` | Numbers each line in a gutter before the code. |
 | `startLineNumber` | `number` | `1` | The first line's number, so an excerpt shows its lines' numbers in the file. Below 1 reads as 1. |
 | `highlightLines` | `readonly number[]` |  | Lines to mark, by the numbers the gutter shows (see `startLineNumber`). A number outside the code marks nothing; in a diff an added or removed line keeps its own tint. |
-| `isDiff` | `boolean` | `false` | Reads the code as a unified diff: a line starting `+` is added and `-` removed, `@@` starts a hunk, and a `--- `/`+++ ` pair just before one names the files. The sign sits in its own column; a copy and the app's action still get the whole text, signs included. |
+| `diff` | `boolean` | `false` | Reads the code as a unified diff: a line starting `+` is added and `-` removed, `@@` starts a hunk, and a `--- `/`+++ ` pair just before one names the files. The sign sits in its own column; a copy and the app's action still get the whole text, signs included. |
 | `contextLines` | `number` | `3` | In a diff, the unchanged lines kept beside each change; a longer unchanged run folds into a row that shows it when pressed. A run is folded only when that hides at least three lines. |
-| `diffLayout` | `"split" \| "unified"` | `'unified'` | A diff as one column of changes, or `split`: the old file beside the new, each numbered from the hunk headers, a removed line facing the line that replaced it. Split is drawn on a wide screen; a phone shows the unified diff. |
-| `isWrapped` | `boolean` | `false` | Long lines wrap at the block's width instead of scrolling sideways. |
+| `diffLayout` | `CodeBlockDiffLayout` | `'unified'` | A diff as one column of changes, or `split`: the old file beside the new, each numbered from the hunk headers, a removed line facing the line that replaced it. Split is drawn on a wide screen; a phone shows the unified diff. |
+| `wrapped` | `boolean` | `false` | Long lines wrap at the block's width instead of scrolling sideways. |
 | `code` (required) | `string` |  | The code, with its own line breaks and indentation. |
 | `label` (required) | `string` |  | Names the block for assistive tech: "Shell command", "Example response". |
 | `title` | `string` |  | Shown over the code: a file name, a language. |
 | `language` | `string` |  | Colours the code by its language's grammar: `ts`, `tsx`, `js`, `json`, `css`, `html`, `xml`, `python`, `bash`, `yaml`, `toml`, `rust`, `kotlin`, `swift`, `java`, `go`, `c`, `cpp` or `sql`, by name or file extension. Any other stays plain. |
-| `isCopyable` | `boolean` | `true` | A copy button at the end of the title's line that puts the code on the clipboard, signs and all in a diff. |
+| `hasCopyButton` | `boolean` | `true` | A copy button at the end of the title's line that puts the code on the clipboard, signs and all in a diff. |
 | `onCopy` | `((code: string) => void)` |  | Runs after a copy, with the code: to count copies, not to copy. |
 | `action` | `Child` |  | At the end of the title's line, before the copy button: a Button or IconButton the app draws. |
 | `maxHeight` | `number` |  | The code area's tallest height, in points; longer code scrolls inside it, under the title's line. |
@@ -264,10 +264,10 @@ export function InSentence() {
 | inline | `<span>` | no | Code: a fixed-width run on a tint, inside a `<text>`. |
 | block | `<view>` | no | CodeBlock: a tinted box, a group named by `label`. |
 | header | `<view>` | no | The title, the action and the copy button, over a hairline. |
-| copy | `<?>` | no | A CopyButton at the end of the header, unless `isCopyable` is false: it puts the code on the clipboard and says "Copied". |
+| copy | `<?>` | no | A CopyButton at the end of the header, unless `hasCopyButton` is false: it puts the code on the clipboard and says "Copied". |
 | title | `<text>` | no | A file name or a language. |
 | scroll | `<scroll>` | no | The sideways scroll around the code. |
-| wrap | `<view>` | no | With `isWrapped`: the box the wrapped code fills, in place of the sideways scroll. |
+| wrap | `<view>` | no | With `wrapped`: the box the wrapped code fills, in place of the sideways scroll. |
 | capped | `<scroll>` | no | With `maxHeight`: the scroll up and down around the code, under the header. |
 | fold | `<view>` | no | With `collapsedLines`, under longer code: a hairline and the button that shows the rest or folds it again. |
 | tint | `<view>` | no | A row behind one line: marked, added, removed, or a diff's header. In a diff a mark tints only an unchanged line. |
@@ -318,16 +318,16 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 ## Guidance
 
 - Do: Use Code for what must be typed exactly; use plain emphasis for a term.
-- Do: Turn the copy button off (`isCopyable={false}`) only for code people read and do not paste: an example response.
+- Do: Turn the copy button off (`hasCopyButton={false}`) only for code people read and do not paste: an example response.
 - Do: Cap a long file with `maxHeight` so the page around it stays in reach; in a feed of answers, fold it with `collapsedLines` so each one is short until asked.
 - Don't: Put prose in a block to set it apart; that is a Card or a Banner.
-- Don't: Break a long line by hand to make it fit; it scrolls, or use `isWrapped` for prose-like text such as a prompt.
+- Don't: Break a long line by hand to make it fit; it scrolls, or use `wrapped` for prose-like text such as a prompt.
 - Don't: Wrap code whose line breaks carry meaning; a wrapped line reads as two.
 
 ## Limits
 
 - Colouring reads tokens, not meaning: a name is coloured as a type by its capital, and a regular expression in JavaScript is not told from division.
-- With numbers, a diff or marked lines, a line is never wrapped, even at large text; it scrolls. `isWrapped` does not go with them.
+- With numbers, a diff or marked lines, a line is never wrapped, even at large text; it scrolls. `wrapped` does not go with them.
 - Code past 64 KiB or about 800 coloured runs is several texts, one under another; a selection stays inside one of them.
 
 Related: Markdown, Kbd.

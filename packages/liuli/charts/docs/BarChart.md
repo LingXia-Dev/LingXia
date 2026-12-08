@@ -418,7 +418,7 @@ export function WithLines() {
       lines={[{ field: 'rate', label: 'Conversion' }]}
       barsLabel="Orders"
       linesLabel="Conversion"
-      formatLines={numberFormat(language, { isPercent: true, maximumFractionDigits: 1 })}
+      formatLines={numberFormat(language, { percent: true, maximumFractionDigits: 1 })}
       label="Orders and conversion by month"
       title="Orders"
       description="First half"
@@ -494,7 +494,7 @@ export function WithLinesShared() {
 | `domainMin` | `number` |  | Widens the value range downward; zero is always in range. |
 | `domainMax` | `number` |  | Widens the value range upward, so charts that are compared share a scale. |
 | `size` | `ChartSize` | `'md'` |  |
-| `isLoading` | `boolean` | `false` |  |
+| `loading` | `boolean` | `false` |  |
 | `error` | `string` |  |  |
 | `emptyLabel` | `string` |  | What to say when no row has a number. Defaults to "No data" in the page's language. |
 | `emptyHint` | `string` |  | A second, quieter line under `emptyLabel`: what to do next. |
@@ -503,7 +503,7 @@ export function WithLinesShared() {
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the chart; a bar's button is `<id>-<key>`. With `lines`, the plot is `<id>-plot` and a category's reading `<id>-category-<key>`. |
 | `lines` | `ChartNumberField<Row> \| readonly ChartSeries<Row>[]` |  | Lines over the bars: a field, or up to two series. The bars then take up to three series, standing and side by side. |
-| `linesScale` | `"own" \| "shared"` | `'own'` | Whether the lines read against their own scale at the end, or the bars' one, as a target does. |
+| `linesScale` | `BarChartLinesScale` | `'own'` | Whether the lines read against their own scale at the end, or the bars' one, as a target does. |
 | `barsLabel` | `string` |  | With `lines`, what the bars measure, over their scale at the start: "Orders". |
 | `linesLabel` | `string` |  | With `lines`, what the lines measure, over their scale at the end: "Conversion". |
 | `formatLines` | `((value: number) => string)` |  | Turns a line's number into words: a rate as a percent, say. By default the number as the page's language writes it. |
@@ -535,7 +535,7 @@ export function WithLinesShared() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: pressed (from value); busy (from isLoading).
+- States: pressed (from value); busy (from loading).
 - Tab: Moves through the categories when they can be pressed.
 - Enter or Space: Chooses the category, or lets it go.
 - Left and Right: Past 36 categories, with `onChange`, on the plot: chooses the previous or next category.

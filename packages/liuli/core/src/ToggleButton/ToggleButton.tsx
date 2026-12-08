@@ -1,5 +1,5 @@
 import { cx, useContext, type Local, type ElementHandle } from '@lingxia/view';
-import { ButtonGroupContext } from '../Button/Button';
+import { ButtonGroupContext } from '../internal/buttonGroup';
 import { buttonRecipe as b } from '../Button/Button.recipe';
 import type { IconRef } from '../Icon/Icon';
 import { useToggleFace } from '../internal/toggleFace';
@@ -20,7 +20,7 @@ export type ToggleButtonBinding =
       /** Whether it is on. */
       value: boolean;
       /** Runs with the new state on a press. */
-      onChange: (isPressed: boolean) => void;
+      onChange: (value: boolean) => void;
     };
 
 /** What a toggle shows beside or instead of its label. */
@@ -30,14 +30,16 @@ export type ToggleButtonLook =
       icon?: IconRef;
       /** The icon while on, where the icon itself shows the state: `volume` and `mute`. The fill and edge still show it too. */
       pressedIcon?: IconRef;
-      isLabelHidden?: false;
+      labelHidden?: false;
     }
   | {
       icon: IconRef;
       pressedIcon?: IconRef;
       /** Shows the icon alone, in a square, for a toolbar; the label still names it. @default false */
-      isLabelHidden: true;
+      labelHidden: true;
     };
+
+export type ToggleButtonVariant = 'secondary' | 'ghost';
 
 export type ToggleButtonProps = ToggleButtonBinding & ToggleButtonLook & {
   /** A `useElement()` handle on the button: to focus it from code, as a Popover's `initialFocus`. */
@@ -47,28 +49,28 @@ export type ToggleButtonProps = ToggleButtonBinding & ToggleButtonLook & {
   /** In a ButtonGroup the group's size, unless set here. @default 'md' */
   size?: ToggleButtonSize;
   /** `ghost` for a toolbar beside icon buttons: no edge, the fill alone shows it on. In a ghost ButtonGroup, ghost unless set here. @default 'secondary' */
-  variant?: 'secondary' | 'ghost';
+  variant?: ToggleButtonVariant;
   /** A press leaves the focused editor editing, its caret, selection and keyboard kept: for a format bar. @default false */
-  isFocusKept?: boolean;
+  keepFocus?: boolean;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
   className?: string;
   'data-testid'?: string;
 };
 
 /** A button that turns one option on or off and shows which: a filter, a view option, a toolbar's bold. */
-export function ToggleButton({ ref, label, bind, value: own, onChange: ownChange, size: ownSize, variant: ownVariant, isFocusKept, isDisabled: ownDisabled = false, icon, pressedIcon, isLabelHidden, className, 'data-testid': testId, ...attributes }: ToggleButtonProps) {
+export function ToggleButton({ ref, label, bind, value: own, onChange: ownChange, size: ownSize, variant: ownVariant, keepFocus, disabled: ownDisabled = false, icon, pressedIcon, labelHidden, className, 'data-testid': testId, ...attributes }: ToggleButtonProps) {
   const isPressed = bind ? bind.value : own;
   const onPressedChange = (next: boolean) => bind ? bind.set(next) : ownChange?.(next);
   const group = useContext(ButtonGroupContext);
-  const isDisabled = ownDisabled || group?.isDisabled === true;
+  const disabled = ownDisabled || group?.disabled === true;
   // A toggle never moves between a group's row and its menu: each place mounts its own.
-  if (group?.isInMenu) return <CheckboxRow type="checkbox" label={label} icon={icon} value={isPressed} onChange={onPressedChange} isDisabled={isDisabled} data-testid={testId} />;
+  if (group?.inMenu) return <CheckboxRow type="checkbox" label={label} icon={icon} value={isPressed} onChange={onPressedChange} disabled={disabled} data-testid={testId} />;
   const trigger = useTrigger();
   const size = ownSize ?? group?.size ?? 'md';
   const variant = ownVariant ?? (group?.variant === 'ghost' ? 'ghost' : undefined);
-  const face = useToggleFace({ label, size, variant, isOn: isPressed, icon, pressedIcon, isLabelHidden });
-  const attached = group?.isAttached && (group.isVertical ? b.root.attachedVertical : b.root.attached);
+  const face = useToggleFace({ label, size, variant, isOn: isPressed, icon, pressedIcon, labelHidden });
+  const attached = group?.attached && (group.orientation === 'vertical' ? b.root.attachedVertical : b.root.attached);
   return (
     <button
       ref={ref}
@@ -78,8 +80,8 @@ export function ToggleButton({ ref, label, bind, value: own, onChange: ownChange
       popoverTarget={trigger?.popoverTarget}
       interestFor={trigger?.interestFor}
       data-state={isPressed ? 'on' : 'off'}
-      disabled={isDisabled}
-      keepFocus={isFocusKept || undefined}
+      disabled={disabled}
+      keepFocus={keepFocus || undefined}
       {...identityOf(testId, attributes, trigger)}
       id={trigger?.id}
       onClick={() => onPressedChange(!isPressed)}

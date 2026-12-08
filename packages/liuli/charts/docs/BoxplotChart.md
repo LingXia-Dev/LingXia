@@ -70,7 +70,7 @@ export function Delivery() {
 | `defaultValue` | `string \| null` |  |  |
 | `bind` | `Local<string \| null>` |  |  |
 | `size` | `ChartSize` | `'md'` |  |
-| `isLoading` | `boolean` | `false` |  |
+| `loading` | `boolean` | `false` |  |
 | `error` | `string` |  |  |
 | `emptyLabel` | `string` |  |  |
 | `emptyHint` | `string` |  |  |
@@ -99,7 +99,7 @@ export function Delivery() {
 - Pattern: none.
 - Name: label.
 - Description: none.
-- States: pressed (from value); busy (from isLoading).
+- States: pressed (from value); busy (from loading).
 - Tab: Moves through the groups in the reading list.
 - Enter or Space: Chooses the group, or lets it go.
 - Each group is read in words, "median, middle half, range", rather than as quartile names.

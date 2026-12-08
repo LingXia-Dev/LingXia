@@ -78,12 +78,12 @@ export interface BeforeApplyContext {
   readonly doc: JinshuDocument;
 }
 
-export type BeforeApplyHook = (op: AnyJinshuOp, ctx: BeforeApplyContext) => BeforeApplyResult;
+export type BeforeApplyHook = (op: AnyJinshuOp, context: BeforeApplyContext) => BeforeApplyResult;
 
 export type ValidateBatchHook = (
   nextDoc: JinshuDocument,
-  prevDoc: JinshuDocument,
-  ctx: { readonly origin: Origin; readonly batch: OpBatch },
+  previousDoc: JinshuDocument,
+  context: { readonly origin: Origin; readonly batch: OpBatch },
 ) => readonly Problem[];
 
 /** The stored document: parsed, or the file's text in the source's `format`. */
@@ -113,10 +113,10 @@ export interface JinshuDraftStorage {
 export interface JinshuSourceOptions extends CheckOptions {
   readonly key: string;
   readonly registry?: JinshuRegistry;
-  readonly initialDoc?: JinshuDocument;
-  /** The stored file's text in `format`, instead of `initialDoc`. */
-  readonly initialText?: string;
-  readonly initialVersion?: string;
+  readonly defaultDoc?: JinshuDocument;
+  /** The stored file's text in `format`, instead of `defaultDoc`. */
+  readonly defaultText?: string;
+  readonly defaultVersion?: string;
   readonly load?: () => Promise<LoadResult>;
   /** `file` is the draft serialized in `format`: canonical JSON, or Markdown. */
   readonly save?: (doc: JinshuDocument, baseVersion: string, file: SaveFile) => Promise<SaveResult>;
@@ -130,7 +130,7 @@ export interface JinshuSourceOptions extends CheckOptions {
   readonly media?: JinshuMediaAdapter;
   readonly beforeApply?: BeforeApplyHook;
   readonly validateBatch?: ValidateBatchHook;
-  /** Prompt-injection defense: force `rewrite` or >30% deletions by agents to `suggest`. Default `true`. */
+  /** Prompt-injection defense: force `rewrite` or >30% deletions by agents to `suggest`. @default true */
   readonly guardLargeAgentEdits?: boolean;
 }
 
@@ -167,11 +167,13 @@ export type ReviewRecord =
   /** The person took back (or restored) one of an agent's direct changes; `origin` is that agent. */
   | { readonly revision: number; readonly kind: 'undone' | 'redone'; readonly origin: Origin; readonly batchId: string; readonly blockIds: readonly string[] };
 
+export type AgentActivityKind = 'reading' | 'writing';
+
 /** What an agent is doing in the document now, for the page's marker. */
 export interface AgentActivity {
   readonly id: string;
   readonly origin: Origin;
-  readonly kind: 'reading' | 'writing';
+  readonly kind: AgentActivityKind;
   /** Where; empty means the whole document. */
   readonly blockIds: readonly string[];
   /** Set while a `stream()` writes; Stop aborts it. Without it, Stop stops the origin's next edits. */
@@ -192,6 +194,7 @@ export interface ForAgentOptions {
   readonly since?: number;
   readonly range?: { readonly from?: string; readonly to?: string };
   readonly search?: string;
+  /** @default false */
   readonly outline?: boolean;
   /** The reader; a stop the person gave it is reported once and cleared. */
   readonly origin?: Origin;
@@ -237,30 +240,38 @@ export interface ChannelParams {
 
 export interface SnapshotPolicy {
   readonly filePolicy?: FilePolicy;
+  /** @default false */
   readonly hasMedia?: boolean;
-  /** Pasted and dropped files become blocks: the source uploads them, so a document never keeps a session-only path. */
+  /** Pasted and dropped files become blocks: the source uploads them, so a document never keeps a session-only path. @default false */
   readonly takesFiles?: boolean;
   readonly format?: JinshuFormat;
-  /** The source saves on its own (`saveMode: 'auto'`), so the editor shows where saving stands, not a Save button. */
+  /** The source saves on its own (`saveMode: 'auto'`), so the editor shows where saving stands, not a Save button. @default false */
   readonly autoSave?: boolean;
 }
 
-export type ChannelClientMsg =
+export type ChannelReviewAction = 'accept' | 'reject' | 'accept-all' | 'reject-all';
+export type ChannelHistoryAction = 'undo' | 'redo' | 'undo-batch';
+export type ChannelSaveAction = 'save' | 'confirm-agent-save' | 'cancel-agent-save' | 'resolve-conflict';
+export type ConflictResolution = 'mine' | 'theirs' | 'copy';
+export type ChannelMediaAction = 'pick' | 'upload' | 'files';
+export type ChannelMediaKind = 'image' | 'video' | 'audio' | 'file';
+
+export type ChannelClientMessage =
   | { readonly t: 'open'; readonly doc: string; readonly have?: number; readonly role?: ChannelRole }
   | { readonly t: 'ops'; readonly batch: OpBatch }
   | { readonly t: 'focus'; readonly blockIds: readonly string[] }
-  | { readonly t: 'review'; readonly action: 'accept' | 'reject' | 'acceptAll' | 'rejectAll'; readonly suggestionId?: string }
-  | { readonly t: 'history'; readonly action: 'undo' | 'redo' | 'undoBatch'; readonly batchId?: string }
+  | { readonly t: 'review'; readonly action: ChannelReviewAction; readonly suggestionId?: string }
+  | { readonly t: 'history'; readonly action: ChannelHistoryAction; readonly batchId?: string }
   | {
       readonly t: 'save';
-      readonly action: 'save' | 'confirmAgentSave' | 'cancelAgentSave' | 'resolveConflict';
-      readonly resolution?: 'mine' | 'theirs' | 'copy';
-      /** With `save`: answered by a `saveResult` with the same id once that save finishes. */
+      readonly action: ChannelSaveAction;
+      readonly resolution?: ConflictResolution;
+      /** With `save`: answered by a `save-result` with the same id once that save finishes. */
       readonly requestId?: string;
     }
-  | { readonly t: 'streamAbort'; readonly streamId: string }
+  | { readonly t: 'stream-abort'; readonly streamId: string }
   /** The person stops an agent writing without a stream: its next edits are refused until it reads again. */
-  | { readonly t: 'stopAgent'; readonly originId: string }
+  | { readonly t: 'stop-agent'; readonly originId: string }
   /** The person is typing in a field whose text is not in the document yet. */
   | { readonly t: 'typing' }
   /** Asks for the draft as the file `save` would write it. */
@@ -268,30 +279,32 @@ export type ChannelClientMsg =
   | {
       readonly t: 'media';
       /** `files`: pasted or dropped files, already copies in the app's temp storage, go in as media blocks. */
-      readonly action: 'pick' | 'upload' | 'files';
-      readonly kind?: 'image' | 'video' | 'audio' | 'file';
+      readonly action: ChannelMediaAction;
+      readonly kind?: ChannelMediaKind;
       readonly at?: Position;
       readonly replacingId?: string;
       readonly tempPath?: string;
       readonly files?: readonly { readonly path: string; readonly type: string; readonly name?: string; readonly size: number }[];
     };
 
-export type ChannelServerMsg =
+export type StreamStatus = 'streaming' | 'done' | 'aborted';
+
+export type ChannelServerMessage =
   | { readonly t: 'snapshot'; readonly revision: number; readonly doc: JinshuDocument; readonly policy?: SnapshotPolicy }
   /** After the first snapshot: what changed since the copy sent at `base`, patched by block id. */
   | ({ readonly t: 'delta'; readonly revision: number; readonly base: number } & DocDelta)
   | { readonly t: 'suggestions'; readonly suggestions: readonly Suggestion[] }
-  | { readonly t: 'stream'; readonly streamId: string; readonly origin: Origin; readonly at: Position; readonly blocks: readonly JinshuBlock[]; readonly status: 'streaming' | 'done' | 'aborted' }
+  | { readonly t: 'stream'; readonly streamId: string; readonly origin: Origin; readonly at: Position; readonly blocks: readonly JinshuBlock[]; readonly status: StreamStatus }
   | { readonly t: 'activity'; readonly activities: readonly AgentActivity[] }
-  | { readonly t: 'agentBatches'; readonly batches: readonly AgentBatch[] }
+  | { readonly t: 'agent-batches'; readonly batches: readonly AgentBatch[] }
   | { readonly t: 'conflicts'; readonly conflicts: readonly ConflictItem[] }
   | { readonly t: 'history'; readonly entries: readonly HistoryEntry[]; readonly canUndo: boolean; readonly canRedo: boolean }
-  | { readonly t: 'saveRequest'; readonly origin: Origin; readonly summary?: string }
+  | { readonly t: 'save-request'; readonly origin: Origin; readonly summary?: string }
   /** Where saving stands; sent on open and whenever it changes, so a page needs no flags of its own. */
-  | { readonly t: 'saveState'; readonly dirty: boolean; readonly saveStatus: JinshuSourceState['saveStatus']; readonly saveError?: string }
+  | { readonly t: 'save-state'; readonly dirty: boolean; readonly saveStatus: JinshuSourceState['saveStatus']; readonly saveError?: string }
   /** The save a `save` message with `requestId` asked for has finished; not ok on a conflict or failure. */
-  | { readonly t: 'saveResult'; readonly requestId: string; readonly ok: boolean }
-  | { readonly t: 'uploadProgress'; readonly blockId: string; readonly ratio: number }
+  | { readonly t: 'save-result'; readonly requestId: string; readonly ok: boolean }
+  | { readonly t: 'upload-progress'; readonly blockId: string; readonly ratio: number }
   | { readonly t: 'ack'; readonly revision: number; readonly batchId: string }
   | { readonly t: 'file'; readonly revision: number; readonly text: string }
   /** Auto-save is due: put the text being typed into the document. */
@@ -299,9 +312,9 @@ export type ChannelServerMsg =
   | { readonly t: 'reject'; readonly batchId: string; readonly problems: readonly Problem[]; readonly snapshot?: JinshuDocument; readonly revision?: number };
 
 export interface MinimalChannelEndpoint {
-  send(payload: ChannelServerMsg): void;
+  send(payload: ChannelServerMessage): void;
   close?(code?: string, reason?: string): void;
-  on(event: 'data', handler: (payload: ChannelClientMsg) => void): () => void;
+  on(event: 'data', handler: (payload: ChannelClientMessage) => void): () => void;
   on(event: 'close', handler: (info: { code: string; reason: string }) => void): () => void;
 }
 
@@ -324,17 +337,25 @@ export interface JinshuSource {
   /** Restores an unsaved crash-recovery draft from `options.storage` if one exists. */
   restoreDraft(): Promise<boolean>;
   apply(batch: OpBatch): { readonly revision: number; readonly batchId: string; readonly problems: readonly Problem[]; readonly suggestionId?: string };
-  undo(batchId?: string, origin?: Origin, options?: { readonly force?: boolean }): { readonly revision: number; readonly problems: readonly Problem[] };
+  undo(batchId?: string, origin?: Origin, options?: {
+    /** @default false */
+    readonly force?: boolean;
+  }): { readonly revision: number; readonly problems: readonly Problem[] };
   redo(origin?: Origin): { readonly revision: number; readonly problems: readonly Problem[] };
   acceptSuggestion(suggestionId: string, humanOrigin?: Origin): { readonly revision: number; readonly problems: readonly Problem[] };
   rejectSuggestion(suggestionId: string): { readonly revision: number; readonly problems: readonly Problem[] };
   acceptAllSuggestions(humanOrigin?: Origin): { readonly revision: number; readonly problems: readonly Problem[] };
   rejectAllSuggestions(): { readonly revision: number; readonly problems: readonly Problem[] };
   setFocus(blockIds: readonly string[]): void;
-  requestSave(origin: Origin, summary?: string): Promise<{ readonly saved: boolean; readonly pendingConfirmation?: boolean; readonly problems: readonly Problem[] }>;
+  requestSave(origin: Origin, summary?: string): Promise<{
+    readonly saved: boolean;
+    /** @default false */
+    readonly pendingConfirmation?: boolean;
+    readonly problems: readonly Problem[];
+  }>;
   confirmAgentSave(): Promise<SaveResult>;
   cancelAgentSave(): void;
-  resolveConflict(resolution: 'mine' | 'theirs' | 'copy'): Promise<SaveResult | null>;
+  resolveConflict(resolution: ConflictResolution): Promise<SaveResult | null>;
   stream(options: { readonly at: Position; readonly origin: Origin; readonly mode?: 'direct' | 'suggest' }): JinshuStream;
   forAgent(options?: ForAgentOptions): ForAgentResult;
   /** Resolves once the revision passes `since` (an edit or a review), or when `signal` aborts. */

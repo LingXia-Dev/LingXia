@@ -123,8 +123,8 @@ export function usePanZoom(options: PanZoomOptions = {}): PanZoom {
       const bound = limit(model.current.scale);
       return commit({ x: follow(model.current.x, event.dx, bound.x), y: follow(model.current.y, event.dy, bound.y) });
     }
-    const centre = { x: size.current.width / 2, y: size.current.height / 2 };
-    settle(centre, event.phase === 'end' ? [event.velocityX ?? 0, event.velocityY ?? 0] : undefined);
+    const center = { x: size.current.width / 2, y: size.current.height / 2 };
+    settle(center, event.phase === 'end' ? [event.velocityX ?? 0, event.velocityY ?? 0] : undefined);
   };
 
   const onWheel = (event: WheelInputEvent) => {

@@ -46,7 +46,7 @@ export function Selection() {
           key={box.id}
           label={box.label}
           endContent={box.count ? <text className="text-footnote text-muted">{box.count}</text> : undefined}
-          isSelected={open.value === box.id}
+          selected={open.value === box.id}
           onClick={() => open.set(box.id)}
           data-testid={`mailbox-${box.id}`}
         />
@@ -158,7 +158,7 @@ export function Disabled() {
         label="Export history"
         description="Download every change as a file"
         disabledMessage="Available once a change is saved"
-        isDisabled
+        disabled
         hasChevron
         onClick={unused}
         data-testid="export"
@@ -193,7 +193,7 @@ export function StateSelected() {
     <Said>
       {say => (
         <view className="overflow-hidden rounded-container border border-line bg-surface">
-          <Item label="Wi-Fi" description="Home" hasChevron isSelected onClick={() => say('Opened Wi-Fi')} />
+          <Item label="Wi-Fi" description="Home" hasChevron selected onClick={() => say('Opened Wi-Fi')} />
         </view>
       )}
     </Said>
@@ -203,7 +203,7 @@ export function StateSelected() {
 export function StateDisabled() {
   return (
     <view className="overflow-hidden rounded-container border border-line bg-surface">
-      <Item label="Wi-Fi" description="Off" hasChevron isDisabled onClick={unused} />
+      <Item label="Wi-Fi" description="Off" hasChevron disabled onClick={unused} />
     </view>
   );
 }
@@ -249,7 +249,7 @@ export function WithStatus() {
               label={member.name}
               labelEnd={member.tone === 'success' ? <Badge tone="success" size="sm" label={member.status} /> : <Badge size="sm" label={member.status} />}
               description={member.note}
-              startContent={<Avatar name={member.name} hue={member.hue} isDecorative />}
+              startContent={<Avatar name={member.name} hue={member.hue} decorative />}
               hasChevron
               onClick={() => say(`Opened ${member.name}`)}
               data-testid={`member-${member.id}`}
@@ -277,7 +277,7 @@ export function WithFacts() {
               key={person.id}
               label={person.name}
               description={<>{person.facts.map((fact, index) => <text key={`f${index}`}>{fact}</text>)}</>}
-              startContent={<Avatar name={person.name} hue={person.hue} isDecorative />}
+              startContent={<Avatar name={person.name} hue={person.hue} decorative />}
               hasChevron
               onClick={() => say(`Opened ${person.name}`)}
               data-testid={`person-${person.id}`}
@@ -335,9 +335,9 @@ export function RightToLeft() {
   return (
     <view dir="rtl" data-testid="rtl-family">
       <ItemList label="חברי הצוות">
-        <Item label="לנה" labelEnd={<Badge tone="success" size="sm" label="במשמרת" />} description="עד 18:00 היום" startContent={<Avatar name="Lena" hue={7} isDecorative />} hasChevron onClick={unused} />
+        <Item label="לנה" labelEnd={<Badge tone="success" size="sm" label="במשמרת" />} description="עד 18:00 היום" startContent={<Avatar name="Lena" hue={7} decorative />} hasChevron onClick={unused} />
         <Item label="הטאבלט של לנה" description="מחובר" startIcon="phone" onClick={unused} endAction={{ label: 'הסרת הטאבלט של לנה', icon: 'close', onClick: unused }} />
-        <Item label="אלכסנדרה-שרלוט מונטגומרי" labelEnd={<Badge size="sm" label="לא זמינה" />} description="חוזרת ביום שני · 3 משימות פתוחות" startContent={<Avatar name="Alexandra" hue={5} isDecorative />} hasChevron onClick={unused} />
+        <Item label="אלכסנדרה-שרלוט מונטגומרי" labelEnd={<Badge size="sm" label="לא זמינה" />} description="חוזרת ביום שני · 3 משימות פתוחות" startContent={<Avatar name="Alexandra" hue={5} decorative />} hasChevron onClick={unused} />
       </ItemList>
     </view>
   );
@@ -349,7 +349,7 @@ export function TitledLists() {
     <view className="gap-6" data-testid="titled-lists">
       <Section title="Team members" headingLevel={4}>
         <ItemList label="Team members">
-          <Item label="Lena" description="4 open tasks" startContent={<Avatar name="Lena" hue={7} isDecorative />} hasChevron onClick={unused} />
+          <Item label="Lena" description="4 open tasks" startContent={<Avatar name="Lena" hue={7} decorative />} hasChevron onClick={unused} />
         </ItemList>
       </Section>
       <ItemList title="Unclaimed tasks" description="Tasks wait here until someone on the team picks them up.">

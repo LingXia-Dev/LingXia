@@ -34,7 +34,7 @@ export function render({ data, actions }: View) {
                 key={item.id}
                 label={item.title}
                 description={item.status}
-                isSelected={selectedId === item.id}
+                selected={selectedId === item.id}
                 onClick={() => actions.selectItem({ id: item.id })}
                 data-testid={`adaptive-item-${item.id}`}
               />

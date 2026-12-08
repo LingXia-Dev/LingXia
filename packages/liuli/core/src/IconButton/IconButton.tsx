@@ -1,5 +1,6 @@
 import { cx, useContext, type ElementHandle } from '@lingxia/view';
-import { Button, ButtonGroupContext, type ButtonActions, type ButtonSize, type ButtonVariant, type ButtonEdge } from '../Button/Button';
+import { ButtonGroupContext } from '../internal/buttonGroup';
+import { Button, type ButtonActions, type ButtonSize, type ButtonVariant, type ButtonEdge } from '../Button/Button';
 import type { IconRef } from '../Icon/Icon';
 import type { Press } from '../internal/press';
 import { PASSED_WIRING, registerPressable, registerTriggerWrapper, type TriggerWiring } from '../internal/trigger';
@@ -20,11 +21,11 @@ export interface IconButtonOwnProps {
   /** A `useElement()` handle attached to the button: to bring focus back to it after an action. */
   ref?: ElementHandle;
   /** @default false */
-  isDisabled?: boolean;
+  disabled?: boolean;
   /** Why it is disabled: read as its description while disabled; not drawn. */
   disabledMessage?: string;
   /** Shows a spinner in place of the icon and ignores presses. @default false */
-  isLoading?: boolean;
+  loading?: boolean;
   /** Shows `label` as a hint while a pointer rests on it or keyboard focus is on it. @default true */
   hasTooltip?: boolean;
   className?: string;
@@ -41,10 +42,10 @@ export function IconButton({ label, icon, variant, size, hasTooltip = true, clas
   // Quiet on its own; inside a group that sets a variant, the group's.
   const button = <Button {...own} {...{ lxIconOnly: true }} label={label} startIcon={icon} variant={variant ?? (group?.variant ? undefined : 'ghost')} size={size} className={cx(r.root.base, className)} />;
   // A menu row draws its label.
-  if (group?.isInMenu) return button;
+  if (group?.inMenu) return button;
   // A Tooltip around it shows the hint instead.
   const isHinted = hasTooltip && passed?.interestFor === undefined;
-  return <Tooltip content={label} isDisabled={!isHinted} data-testid={own['data-testid']} {...{ [PASSED_WIRING]: passed }}>{button}</Tooltip>;
+  return <Tooltip content={label} disabled={!isHinted} data-testid={own['data-testid']} {...{ [PASSED_WIRING]: passed }}>{button}</Tooltip>;
 }
 registerPressable(IconButton);
 registerTriggerWrapper(IconButton);

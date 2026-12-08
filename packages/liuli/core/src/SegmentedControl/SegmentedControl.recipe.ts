@@ -56,7 +56,7 @@ export const segmentedControlRecipe = {
   /** Leading, as tall as the label's line; the thumb, not the colour, shows which is chosen. */
   icon: {
     size: { sm: 'size-4 shrink-0', md: 'size-5 shrink-0' } satisfies Record<SegmentedControlSize, string>,
-    chosen: 'text-text',
+    selected: 'text-text',
     other: 'text-muted',
   },
   /** Whole in a row; cut short only when a stacked segment, the full width, cannot hold it. */
@@ -65,7 +65,7 @@ export const segmentedControlRecipe = {
     row: 'whitespace-nowrap',
     stacked: 'truncate',
     size: { sm: 'text-footnote', md: 'text-body' } satisfies Record<SegmentedControlSize, string>,
-    chosen: 'text-text',
+    selected: 'text-text',
     other: 'text-muted',
   },
 } as const;

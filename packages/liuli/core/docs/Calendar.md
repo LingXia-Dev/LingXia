@@ -112,7 +112,7 @@ export function Booking() {
 | `max` | `string` |  |  |
 | `disabledDays` | `DisabledDays` |  | Days that cannot be chosen, besides those outside `min` and `max`: closed weekdays (1 = Monday … 7 = Sunday) and up to 366 taken dates, as on `DateInput`. For more, pass the shown months' dates, following `month` and `onMonthChange`. |
 | `today` | `string` |  | The day marked as today, and the month shown when nothing is chosen. By default the page's day, in its time zone. |
-| `monthButtons` | `"both" \| "next" \| "previous"` | `'both'` | Which month buttons it shows; paired months show previous on the first and next on the second, and both still page by keyboard. |
+| `monthButtons` | `CalendarMonthButtons` | `'both'` | Which month buttons it shows; paired months show previous on the first and next on the second, and both still page by keyboard. |
 | `firstWeekday` | `Weekday` | `the user's first weekday` | The week's first day, 1 is Monday to 7 is Sunday, for a week that is the app's own (a school timetable). |
 | `hasWeekNumbers` | `boolean` | `false` | Shows each week's ISO 8601 number before it, for plans counted in weeks. |
 | `minRangeSpan` | `number` |  | With `selection="range"`: the fewest days a span may cover, both ends counted; once a span is started, days that would make it shorter cannot be chosen. |

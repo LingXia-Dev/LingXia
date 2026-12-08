@@ -83,7 +83,7 @@ export const listDetailRecipe = {
     regular: 'ps-10 pe-8 py-3',
     compact: 'px-4 pt-3 pb-1',
   },
-  /** With `isResizable`, the list's end edge: a strip over the hairline that a drag or the arrow keys move. */
+  /** With `resizable`, the list's end edge: a strip over the hairline that a drag or the arrow keys move. */
   handle: {
     base: 'absolute inset-y-0 end-0 w-3 -me-2 items-center cursor-col-resize',
   },

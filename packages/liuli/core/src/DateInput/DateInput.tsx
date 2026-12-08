@@ -82,7 +82,7 @@ const clearRoom = 32 - 6 + 8;
 /** `hasTime`: a day and a time of day as one value, under one label. */
 function DateAndTime(props: DateInputProps & { hasTime: true }) {
   const {
-    label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
+    label, labelHidden, description, status, required, hasRequiredMark, optionalLabel, info, disabled = false, disabledMessage, size: ownSize,
     dateLabel = liuliText('@liuli.date'), timeLabel = liuliText('@liuli.time'), min, max, step, hasClear = false, clearLabel, className, 'data-testid': testId,
     onFocus, onBlur, disabledDays,
   } = props;
@@ -112,7 +112,7 @@ function DateAndTime(props: DateInputProps & { hasTime: true }) {
   const isDraft = whole === null && draft.value.sent === null && draft.value.outside === seen.current.outside;
   const shownDate = isDraft ? draft.value.date : wholeDate;
   const shownTime = isDraft ? draft.value.time : wholeTime;
-  const showClear = hasClear && (shownDate !== null || shownTime !== null) && !isDisabled;
+  const showClear = hasClear && (shownDate !== null || shownTime !== null) && !disabled;
   const isStacked = groupBox.box !== null && dateBox.box !== null && timeBox.box !== null
     && dateBox.box.width + timeBox.box.width + partChrome * 2 + partGap + (showClear ? clearRoom : 0) > groupBox.box.width;
   const emit = (nextDate: string | null, nextTime: string | null) => {
@@ -130,7 +130,7 @@ function DateAndTime(props: DateInputProps & { hasTime: true }) {
       icon="clock"
       recipe={timeInputRecipe}
       label={timeLabel}
-      isLabelHidden
+      labelHidden
       value={shownTime}
       onChange={next => emit(shownDate, next)}
       // The earliest and latest times hold on their own day only.
@@ -141,8 +141,8 @@ function DateAndTime(props: DateInputProps & { hasTime: true }) {
       onFocus={entered}
       onBlur={left}
       status={partStatus}
-      isRequired={isRequired}
-      isDisabled={isDisabled}
+      required={required}
+      disabled={disabled}
       size={size}
       clearLabel={clearLabel}
       clearsGroup={hasClear ? { isShown: showClear, label, onClear: () => emit(null, null), testId } : undefined}
@@ -153,14 +153,14 @@ function DateAndTime(props: DateInputProps & { hasTime: true }) {
   return (
     <Field
       label={label}
-      isLabelHidden={isLabelHidden}
+      labelHidden={labelHidden}
       description={description}
       status={status}
-      isRequired={isRequired}
+      required={required}
       hasRequiredMark={hasRequiredMark}
       optionalLabel={optionalLabel}
       info={info}
-      isDisabled={isDisabled}
+      disabled={disabled}
       disabledMessage={disabledMessage}
       size={size}
       className={className}
@@ -176,15 +176,15 @@ function DateAndTime(props: DateInputProps & { hasTime: true }) {
             onFocus={entered}
             onBlur={left}
             label={dateLabel}
-            isLabelHidden
+            labelHidden
             value={shownDate}
             onChange={next => emit(next, shownTime)}
             min={minDay}
             max={maxDay}
             disabledDays={disabledDays}
             status={partStatus}
-            isRequired={isRequired}
-            isDisabled={isDisabled}
+            required={required}
+            disabled={disabled}
             size={size}
             className={cx(hasClear ? r.clearable.date : r.date.base, isStacked && r.stacked)}
             data-testid={testId && `${testId}-date`}

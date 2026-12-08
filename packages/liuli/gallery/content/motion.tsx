@@ -41,7 +41,7 @@ function DialogDemo() {
     <view className="flex-row">
       <Button label={t('content.motion.openDialog')} width="content" onClick={() => open.set(true)} data-testid="open-dialog" />
       <Dialog
-        isOpen={open.value}
+        open={open.value}
         onOpenChange={next => open.set(next)}
         label={t('content.motion.turnOnBackups')}
         description={t('content.motion.backupsDescription')}

@@ -30,8 +30,8 @@ export function NeedsAttention() {
   const at = useLocal(3);
   const steps = [
     { id: 'cart', label: 'Cart', description: 'Three items' },
-    { id: 'address', label: 'Address', description: 'Sent to the courier', isDisabled: true },
-    { id: 'payment', label: 'Payment', description: 'The bank declined the card', isInvalid: true },
+    { id: 'address', label: 'Address', description: 'Sent to the courier', disabled: true },
+    { id: 'payment', label: 'Payment', description: 'The bank declined the card', invalid: true },
     { id: 'review', label: 'Review', description: 'Check and place the order' },
   ];
   return <Stepper label="Checkout steps" steps={steps} bind={at} data-testid="attention" />;
@@ -44,7 +44,7 @@ export function Setup() {
   const steps = [
     { id: 'account', label: 'Create the account', endContent: minutes(1) },
     { id: 'bank', label: 'Connect a bank', description: 'Read-only, to match payments', endContent: minutes(3) },
-    { id: 'team', label: 'Invite the team', isOptional: true, endContent: minutes(2) },
+    { id: 'team', label: 'Invite the team', optional: true, endContent: minutes(2) },
     { id: 'invoice', label: 'Send a first invoice', endContent: minutes(2) },
   ];
   return <Stepper label="Setup steps" steps={steps} bind={at} data-testid="setup" />;
@@ -56,7 +56,7 @@ export function Narrow() {
   const steps = [
     { id: 'cart', label: 'Cart' },
     { id: 'address', label: 'Delivery address' },
-    { id: 'gift', label: 'Gift wrap', isOptional: true },
+    { id: 'gift', label: 'Gift wrap', optional: true },
     { id: 'payment', label: 'Payment' },
   ];
   return (

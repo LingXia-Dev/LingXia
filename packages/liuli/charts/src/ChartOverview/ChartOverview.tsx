@@ -2,7 +2,7 @@ import { cx } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { Slider } from '@liulidesign/core/Slider';
 import type { ChartCategoryField, ChartNumberField, ChartRecord, ChartRow } from '../Chart/Chart';
-import { numberOf, textOf } from '../internal/data';
+import { numberOf, textOf } from '../data';
 import { Sparkline } from '../Sparkline/Sparkline';
 import { chartOverviewRecipe as r } from './ChartOverview.recipe';
 
@@ -47,7 +47,7 @@ export function ChartOverview<Row extends ChartRecord<Row>>({ rows, x, y, label,
       </view>
       <Slider
         label={label}
-        isLabelHidden
+        labelHidden
         valueLabel={words}
         min={0}
         max={last}

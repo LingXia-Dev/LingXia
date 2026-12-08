@@ -66,9 +66,9 @@ export function Required() {
     <Select
       bind={role}
       label="Role"
-      isRequired
+      required
       placeholder="Choose a role"
-      items={[{ value: 'viewer', label: 'Can view' }, { value: 'editor', label: 'Can edit' }, { value: 'owner', label: 'Owner', isDisabled: true }]}
+      items={[{ value: 'viewer', label: 'Can view' }, { value: 'editor', label: 'Can edit' }, { value: 'owner', label: 'Owner', disabled: true }]}
       status={tried.value && role.value === null ? { type: 'error', message: 'Choose a role for the invite.' } : undefined}
       description="Only an owner can add another owner."
       data-testid="role"
@@ -91,12 +91,12 @@ export function StateInvalid() {
 }
 
 export function StateDisabled() {
-  return <Select value="edited" onChange={unused} label="Sort by" items={sorts} isDisabled disabledMessage="Set by the folder." />;
+  return <Select value="edited" onChange={unused} label="Sort by" items={sorts} disabled disabledMessage="Set by the folder." />;
 }
 
 /** The home tile. */
 export function Specimen() {
-  return <Select value="title" onChange={unused} label="Sort by" isLabelHidden size="sm" items={sorts} className="w-32 max-w-full" />;
+  return <Select value="title" onChange={unused} label="Sort by" labelHidden size="sm" items={sorts} className="w-32 max-w-full" />;
 }
 
 /** The playground's props that are not plain values. */

@@ -1,4 +1,4 @@
-import type { ChartColor } from '../internal/data';
+import type { ChartColor } from '../data';
 import type { ChartLegendVariant, ChartPlotSize } from './Chart';
 
 export const chartParts = {
@@ -112,7 +112,7 @@ export const chartRecipe = {
   },
   plot: {
     base: 'self-stretch',
-    size: { fit: '', xs: 'h-16', sm: 'h-28', md: 'h-44', lg: 'h-60' } satisfies Record<ChartPlotSize, string>,
+    size: { content: '', xs: 'h-16', sm: 'h-28', md: 'h-44', lg: 'h-60' } satisfies Record<ChartPlotSize, string>,
     // A message taller than a small plot starts at its top; centred, it would be cut at both ends.
     state: 'items-center justify-center-safe',
   },
@@ -158,7 +158,7 @@ export const chartRecipe = {
   loadingRing: {
     base: 'self-stretch grow items-center justify-center motion-safe:animate-pulse',
     // A vector keeps its own size until given one: the plot's height.
-    size: { fit: 'size-28', xs: 'size-16', sm: 'size-28', md: 'size-44', lg: 'size-60' } satisfies Record<ChartPlotSize, string>,
+    size: { content: 'size-28', xs: 'size-16', sm: 'size-28', md: 'size-44', lg: 'size-60' } satisfies Record<ChartPlotSize, string>,
   },
   axis: {
     base: 'self-stretch -mt-1.5',

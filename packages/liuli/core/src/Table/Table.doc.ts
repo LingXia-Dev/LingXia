@@ -12,8 +12,8 @@ export const doc: ComponentDoc = {
     'With `onChange` each row is one button that opens its record. With `maxHeight` the rows scroll under the headings. ' +
     'Where the columns would be too narrow to read, as with four of them on a phone, the table stacks: each record becomes a block with its first field and its number on one line and the other fields, each beside its heading, under them. ' +
     'With `layout="scroll"` the columns keep their width instead and scroll sideways under the first, which stays. ' +
-    'A row can open in place: `renderRowDetail` draws its details under it, `rowChildren` its own rows a level in, each behind a disclosure at the row\'s start; rows fetched on open return `\'loading\'` until they arrive, and `onRowChildrenNeeded` says when to fetch. ' +
-    '`groupBy` puts the rows under group headings. Columns marked `isHideable` are listed in a Columns menu over the headings, and `isResizable` ones have an edge to drag. ' +
+    'A row can open in place: `renderRowDetail` draws its details under it, `rowChildren` its own rows a level in, each behind a disclosure at the row\'s start; rows fetched on open return `\'loading\'` until they arrive, and `onLoadRowChildren` says when to fetch. ' +
+    '`groupBy` puts the rows under group headings. Columns marked `hideable` are listed in a Columns menu over the headings, and `resizable` ones have an edge to drag. ' +
     'With `bulkActions`, checking rows shows a bar over the headings with how many are checked and what to do with them.',
   keywords: ['table', 'data table', 'grid', 'rows', 'columns', 'records', 'spreadsheet', 'data display'],
   propsType: 'TableProps',
@@ -23,11 +23,11 @@ export const doc: ComponentDoc = {
     { part: 'root', required: true, description: 'The bordered table, a grid named by `label`.' },
     { part: 'header', required: true, description: 'The row of headings; it sticks to the top of the page\'s scroll, or stays above the rows `maxHeight` scrolls.' },
     { part: 'summary', required: false, description: 'With a column `summary`: a line under the headings that stays with them, each read with its heading; stacked, a line of pairs.' },
-    { part: 'toolbar', required: false, description: 'Over the headings: with `bulkActions`, while rows are checked, a toolbar with their count, the actions and a button that clears them; with an `isHideable` column, the Columns menu at the end.' },
+    { part: 'toolbar', required: false, description: 'Over the headings: with `bulkActions`, while rows are checked, a toolbar with their count, the actions and a button that clears them; with an `hideable` column, the Columns menu at the end.' },
     { part: 'disclosure', required: false, description: 'With `renderRowDetail` or `rowChildren`: a button at the row\'s start, before its checkbox, whose chevron turns as the row expands. A row with nothing to show keeps its room.' },
     { part: 'detail', required: false, description: 'An expanded row\'s details, under it and inside the same divider, set in to where its fields start.' },
     { part: 'group', required: false, description: 'With `groupBy`: a group\'s heading row, its name and how many rows it holds, on a quiet band.' },
-    { part: 'resize', required: false, description: 'An `isResizable` heading\'s end edge, over the gap to the next column; it lights under a pointer and takes the accent while dragged.' },
+    { part: 'resize', required: false, description: 'An `resizable` heading\'s end edge, over the gap to the next column; it lights under a pointer and takes the accent while dragged.' },
     { part: 'grip', required: false, description: 'With `onReorder`: the room of the grip at each row\'s end, kept under the headings; the grip moves its row.' },
     { part: 'more', required: false, description: 'With `rowMenu`: a button at each row\'s end that opens its actions, and its room under the headings; a long press or secondary click opens the same menu.' },
     { part: 'heading', required: true, description: 'One column\'s heading, in muted footnote type; it wraps when its column is narrower.' },
@@ -84,7 +84,7 @@ export const doc: ComponentDoc = {
       'For a table compared across many columns, set `layout` to `scroll`: the first column stays while the others scroll sideways. Give a column drawn by `renderCell` a `minWidth`.',
       'At large text, leave `layout` on `auto`: the table stacks before a word breaks or a number is cut; `columns` holds and breaks words instead.',
       'Keep a row\'s details short, a few lines that belong to it; open a page or a Dialog for a whole record.',
-      'Mark as `isHideable` only the columns a reader may not need; leave the one that names the record always shown.',
+      'Mark as `hideable` only the columns a reader may not need; leave the one that names the record always shown.',
       'Keep the widths people drag to with `onColumnWidthChange` and pass them back as each column\'s `width` on the next visit.',
     ],
     dont: [

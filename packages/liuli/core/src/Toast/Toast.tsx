@@ -1,7 +1,7 @@
 import { createContext, cx, errorText, useContext, useId, useLocal, useView, type Child, type Local } from '@lingxia/view';
 import type { BannerTone } from '../Banner/Banner';
 import { ToastFace } from '../internal/ToastFace';
-import { AlertHostContext, type AlertDialogHost, type ConfirmOptions } from '../internal/alertHost';
+import { AlertHostContext, type AlertDialogHost, type ConfirmOptions } from '../Dialog/alertHost';
 import { AlertDialog } from '../Dialog/Dialog';
 import { toastRecipe as r } from './Toast.recipe';
 
@@ -22,7 +22,7 @@ export interface ToastOptions {
   /** One follow-up; the toast closes after it runs. */
   action?: ToastAction;
   /** Work still under way: a spinner in the tone's glyph's place, reported busy, and no closing by itself; show the result with the same `id` to replace it. @default false */
-  isBusy?: boolean;
+  loading?: boolean;
   /** Replaces the toast with this id where it stands in the queue, instead of adding another. */
   id?: string;
   /** How long it shows, in ms (1 to 60000), over the region's `duration`; a toast with an action, or busy, stays until closed or replaced. */
@@ -67,7 +67,7 @@ interface Entry {
   message: string;
   tone: ToastTone;
   action: string | null;
-  isBusy: boolean;
+  loading: boolean;
   duration: number | null;
 }
 
@@ -99,7 +99,7 @@ function regionFor(queue: Local<Entry[]>, seq: Local<number>, slot: Local<number
       message: options.message,
       tone: options.tone ?? 'neutral',
       action: options.action?.label ?? null,
-      isBusy: options.isBusy ?? false,
+      loading: options.loading ?? false,
       duration: options.duration ?? null,
     };
     if (options.action) actions.set(id, options.action.onClick);
@@ -137,7 +137,7 @@ function isToastOptions(value: unknown): value is ToastOptions {
 }
 
 /** The question `confirm` shows; its action and answer are kept beside it, as functions. */
-type Asked = Omit<ConfirmOptions, 'action'> & { seq: number; isOpen: boolean };
+type Asked = Omit<ConfirmOptions, 'action'> & { seq: number; open: boolean };
 
 interface Asking { seq: number; action?: () => Promise<unknown>; isConfirmed: boolean; resolve: (yes: boolean) => void }
 
@@ -151,7 +151,7 @@ function hostFor(asked: Local<Asked | null>) {
   const settle = () => {
     const done = asking;
     asking = null;
-    if (asked.value) asked.set({ ...asked.value, isOpen: false });
+    if (asked.value) asked.set({ ...asked.value, open: false });
     done?.resolve(done.isConfirmed);
   };
   const host: AlertDialogHost = {
@@ -161,7 +161,7 @@ function hostFor(asked: Local<Asked | null>) {
       seq += 1;
       return new Promise<boolean>(resolve => {
         asking = { seq, action, isConfirmed: false, resolve };
-        asked.set({ ...options, seq, isOpen: true });
+        asked.set({ ...options, seq, open: true });
       });
     },
   };
@@ -195,7 +195,7 @@ function Shown({ entry, regionId, placement, inset, dismissLabel, duration, toas
   // The host counts only while nothing holds the toast (a press, a resting pointer, focus inside)
   // and closes it through onOpenChange; a toast with an action, or busy, waits to be closed or replaced.
   const isTouch = useView().env.pointer !== 'fine';
-  const closeAfter = entry.action !== null || entry.isBusy ? undefined : Math.min(60000, Math.max(1, Math.round(entry.duration ?? duration)));
+  const closeAfter = entry.action !== null || entry.loading ? undefined : Math.min(60000, Math.max(1, Math.round(entry.duration ?? duration)));
   return (
     <popover
       id={`${regionId}-${entry.seq}`} mode="manual"
@@ -216,7 +216,7 @@ function Shown({ entry, regionId, placement, inset, dismissLabel, duration, toas
         <ToastFace
           message={entry.message}
           tone={entry.tone}
-          isBusy={entry.isBusy}
+          loading={entry.loading}
           action={entry.action !== null && run ? { label: entry.action, onClick: () => { run(); close(); } } : undefined}
           onDismiss={close}
           dismissLabel={dismissLabel}
@@ -258,12 +258,12 @@ export function ToastRegion({ placement = 'bottom-end', inset, dismissLabel, dur
       {question && (
         <AlertDialog
           key={`a${question.seq}`}
-          isOpen={question.isOpen}
+          open={question.open}
           onOpenChange={open => { if (!open && current()?.seq === question.seq) settle(); }}
           label={question.label}
           description={question.description}
           confirmLabel={question.confirmLabel}
-          isDestructive={question.isDestructive}
+          destructive={question.destructive}
           cancelLabel={question.cancelLabel}
           failedMessage={question.failedMessage}
           confirmAction={async () => {

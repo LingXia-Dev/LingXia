@@ -69,7 +69,7 @@ export function PageSize() {
       <Pagination
         label="Invoice pages"
         value={page.value}
-        totalItems={240}
+        itemCount={240}
         pageSize={size.value}
         pageSizes={[10, 20, 50]}
         pageSizeLabel="Rows per page"

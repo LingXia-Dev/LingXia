@@ -5,7 +5,7 @@ import { FileInput, type FileInputFile, type FileInputProps } from './FileInput'
 const first: FileInputFile[] = [
   { id: 'lease', name: 'Lease agreement.pdf', detail: '1.8 MB' },
   { id: 'meter', name: 'Meter reading, November.jpg', detail: 'Uploading, 64%', progress: 64 },
-  { id: 'scan', name: 'Passport scan.tiff', detail: 'Too large: 25 MB at most', isFailed: true },
+  { id: 'scan', name: 'Passport scan.tiff', detail: 'Too large: 25 MB at most', failed: true },
 ];
 
 const more: FileInputFile = { id: 'bill', name: 'Electricity bill.pdf', detail: 'Waiting to upload', progress: true };
@@ -32,7 +32,7 @@ export function Empty() {
   return (
     <FileInput
       label="Proof of address"
-      isRequired
+      required
       status={files.value.length === 0 ? { type: 'error', message: 'Add one document.' } : undefined}
       files={files.value}
       onPick={() => files.set([more])}
@@ -47,7 +47,7 @@ export function StateDisabled() {
   return (
     <FileInput
       label="Documents"
-      isDisabled
+      disabled
       disabledMessage="The request is closed."
       files={[first[0]]}
       onPick={unused}
@@ -59,7 +59,7 @@ export function StateDisabled() {
 /** The home tile. */
 export function Specimen() {
   return (
-    <FileInput label="Files" isLabelHidden files={[]} onPick={unused} onRemove={unused} className="w-36" />
+    <FileInput label="Files" labelHidden files={[]} onPick={unused} onRemove={unused} className="w-36" />
   );
 }
 

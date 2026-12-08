@@ -16,7 +16,7 @@ export const doc: ComponentDoc = {
     { part: 'control', required: true, description: 'The checkbox primitive; the press target and the accessible node.' },
     { part: 'box', required: true, description: 'The square Liuli draws from the value; the primitive draws none when it has content.' },
     { part: 'mark', required: false, description: 'The check, shown while checked.' },
-    { part: 'label', required: true, description: 'The choice; visually hidden with `isLabelHidden`.' },
+    { part: 'label', required: true, description: 'The choice; visually hidden with `labelHidden`.' },
     { part: 'description', required: false, description: 'Help text, or `disabledMessage` while disabled.' },
   ],
   accessibility: {
@@ -25,9 +25,9 @@ export const doc: ComponentDoc = {
     description: ['description, or disabledMessage while disabled', 'the status message'],
     states: [
       { state: 'checked', from: 'value or bind' },
-      { state: 'disabled', from: 'isDisabled' },
+      { state: 'disabled', from: 'disabled' },
       { state: 'invalid', from: "status.type === 'error'" },
-      { state: 'required', from: 'isRequired' },
+      { state: 'required', from: 'required' },
     ],
     keyboard: [],
     contrast: [

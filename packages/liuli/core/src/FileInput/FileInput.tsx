@@ -1,7 +1,8 @@
 import { cx, useElement, useId, useLocal, useRef, type DropEvent, type ElementHandle } from '@lingxia/view';
-import { attachOf, type AttachEvent } from '../internal/attach';
+import { attachOf, type AttachEvent } from '../attach';
 
 export type { AttachEvent };
+export type { AttachReason } from '../attach';
 import { liuliText } from '../i18n/text';
 import { Progress } from '../Progress/Progress';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -21,7 +22,7 @@ export interface FileInputFile {
   /** Sending: a ring at the end of the row. A number from 0 to 100, `true` while the amount is unknown, or the upload's streamed progress. */
   progress?: number | true | TransferProgress | null;
   /** Marks the row as failed; say why in `detail`. @default false */
-  isFailed?: boolean;
+  failed?: boolean;
 }
 
 export type FileInputProps = FieldOwnProps & {
@@ -50,9 +51,9 @@ export type FileInputProps = FieldOwnProps & {
 export function FileInput(props: FileInputProps) {
   const { files, onPick, pickLabel = liuliText('@liuli.chooseFiles'), onRemove, onAttach, removeLabel = (name: string) => liuliText('@liuli.removeNamed', { name }), progressLabel = (name: string) => liuliText('@liuli.uploadingNamed', { name }), className, 'data-testid': testId, ...field } = props;
   const hintBase = `${useId()}-name`;
-  const { status, isDisabled = false } = field;
+  const { status, disabled = false } = field;
   const over = useLocal(false);
-  const drops = onAttach !== undefined && !isDisabled;
+  const drops = onAttach !== undefined && !disabled;
   // A removed file takes its focused button with it: focus goes to the next file's remove button, else the previous
   // one's, else the picker. It moves only once the file is gone, as the field's next layout shows, since the app may
   // decline or confirm first.
@@ -99,18 +100,18 @@ export function FileInput(props: FileInputProps) {
           {files.length > 0 && (
             <view role="list" aria-label={control['aria-label']} data-testid={testId && `${testId}-files`} className={r.list.base}>
               {files.map((file, index) => (
-                <view key={file.id} role="listitem" data-testid={testId && `${testId}-${file.id}`} className={cx(r.file.base, file.isFailed && r.file.failed)}>
-                  <Glyph name={file.isFailed ? 'error' : 'file'} side={20} className={r.fileIcon.base} />
+                <view key={file.id} role="listitem" data-testid={testId && `${testId}-${file.id}`} className={cx(r.file.base, file.failed && r.file.failed)}>
+                  <Glyph name={file.failed ? 'error' : 'file'} side={20} className={r.fileIcon.base} />
                   <view className={r.fileText.base}>
                     {/* A name long enough to be cut can be read whole under a resting pointer or a long press. */}
                     <text aria-label={file.name} interestFor={file.name.length > 24 ? `${hintBase}-${index}` : undefined} className={r.name.base}>{file.name}</text>
                     {file.name.length > 24 && <HoverHint id={`${hintBase}-${index}`} text={file.name} />}
-                    {file.detail !== undefined && <text className={cx(r.detail.base, file.isFailed && r.detail.failed)}>{file.detail}</text>}
+                    {file.detail !== undefined && <text className={cx(r.detail.base, file.failed && r.detail.failed)}>{file.detail}</text>}
                   </view>
                   {file.progress !== undefined && (
                     <Progress shape="ring" label={progressLabel(file.name)} {...(typeof file.progress === 'number' ? { value: file.progress } : { progress: file.progress === true ? null : file.progress })} size="sm" />
                   )}
-                  <RemoveButton removers={removers} id={file.id} label={removeLabel(file.name)} isDisabled={isDisabled} onClick={() => remove(index)} testId={testId && `${testId}-remove-${file.id}`} />
+                  <RemoveButton removers={removers} id={file.id} label={removeLabel(file.name)} disabled={disabled} onClick={() => remove(index)} testId={testId && `${testId}-remove-${file.id}`} />
                 </view>
               ))}
             </view>
@@ -122,15 +123,15 @@ export function FileInput(props: FileInputProps) {
 }
 
 /** A file's remove button, its handle kept by file id so a removal can hand focus to a neighbour. */
-function RemoveButton({ removers, id, label, isDisabled, onClick, testId }: {
+function RemoveButton({ removers, id, label, disabled, onClick, testId }: {
   removers: Map<string, ElementHandle>;
   id: string;
   label: string;
-  isDisabled: boolean;
+  disabled: boolean;
   onClick: () => void;
   testId?: string;
 }) {
   const handle = useElement();
   removers.set(id, handle);
-  return <IconButton ref={handle} label={label} icon="close" size="sm" isDisabled={isDisabled} onClick={onClick} data-testid={testId} />;
+  return <IconButton ref={handle} label={label} icon="close" size="sm" disabled={disabled} onClick={onClick} data-testid={testId} />;
 }

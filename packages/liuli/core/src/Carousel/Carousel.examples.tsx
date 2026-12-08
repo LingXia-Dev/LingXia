@@ -55,7 +55,7 @@ export function Looping() {
       label="Photos of the house"
       dots="over"
       hasButtons
-      hasLoop
+      loop
       previousLabel="Previous photo"
       nextLabel="Next photo"
       itemLabel={(page, count) => `Photo ${page + 1} of ${count}`}
