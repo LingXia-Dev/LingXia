@@ -85,6 +85,7 @@ operations and suggestions all use this unit.
 | Paste | New ids; cut and paste within one document keeps them |
 | Change type (paragraph, heading, quote, list, callout, code) | Keeps the id; refused with `INVALID` when it would lose content, saying what |
 | Delete | The id is never reused |
+| Load | An id that breaks the pattern or repeats an earlier one gets a new one, the same on every load; the first holder keeps a repeated id and its links |
 
 Reading progress, in-page links and agent edits all point at ids, so this table is part of the format.
 

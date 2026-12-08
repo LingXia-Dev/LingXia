@@ -871,3 +871,19 @@ describe('concurrent edits: rewrite, undo, redo and nesting see each other', () 
     assert.equal(text(source, 'p').length + text(source, 'q').length, 260 - undone);
   });
 });
+
+describe('loading a document with repeated ids', () => {
+  it('serves it with each id once, so an edit to either block lands', () => {
+    const initialDoc = { version: 1, blocks: [{ id: 'p', type: 'paragraph', runs: [{ text: 'one' }] }, { id: 'p', type: 'paragraph', runs: [{ text: 'two' }] }] };
+    const source = createJinshuSource({ key: 'dup', initialDoc });
+    const { doc, problems } = source.getState();
+    assert.equal(doc.blocks[0].id, 'p');
+    assert.notEqual(doc.blocks[1].id, 'p');
+    assert.deepEqual(problems.filter(p => p.severity === 'error'), []);
+    const second = doc.blocks[1].id;
+    const res = source.apply({ batchId: 'b1', origin: { kind: 'human', id: 'me' }, base: source.getState().revision, mode: 'direct', ops: [{ op: 'edit', id: second, find: 'two', replace: 'deux' }] });
+    assert.deepEqual(res.problems.filter(p => p.severity === 'error'), []);
+    assert.equal(plainText(source.getState().doc.blocks[1].runs), 'deux');
+    assert.equal(plainText(source.getState().doc.blocks[0].runs), 'one');
+  });
+});

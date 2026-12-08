@@ -88,6 +88,31 @@ describe('ids that do not fit the pattern, and old faults in untouched blocks', 
     assert.equal(a.blocks[1].runs[0].link, `#${a.blocks[0].id}`);
   });
 
+  it('loading keeps the first holder of a repeated id and gives the later ones new ids, the same on every load', () => {
+    const raw = () => ({
+      version: 1,
+      blocks: [
+        { id: 'p1', type: 'paragraph', runs: [{ text: 'first' }] },
+        { id: 'p1', type: 'paragraph', runs: [{ text: 'second', link: '#p1' }] },
+        { id: 'l', type: 'list', style: 'bullet', items: [{ id: 'p1', runs: [{ text: 'item' }] }, { id: 'x', runs: [{ text: 'other' }] }] },
+        { id: 'x', type: 'divider' },
+      ],
+    });
+    const [a, b] = [migrateDocument(raw()), migrateDocument(raw())];
+    const ids = d => [d.blocks[0].id, d.blocks[1].id, d.blocks[2].items[0].id, d.blocks[2].items[1].id, d.blocks[3].id];
+    const got = ids(a);
+    assert.deepEqual(ids(b), got, 'deterministic');
+    assert.equal(got[0], 'p1', 'the first holder keeps it');
+    assert.equal(got[3], 'x', 'a nested first holder keeps it too');
+    assert.equal(new Set(got).size, got.length, 'no id repeats');
+    for (const id of [got[1], got[2], got[4]]) assert.match(id, /^[a-z0-9_-]{1,32}$/);
+    assert.equal(a.blocks[1].runs[0].link, '#p1', 'a link to the repeated id still points at its first holder');
+    assert.deepEqual(checkDocument(a).filter(x => x.severity === 'error'), []);
+    // An edit is still refused when it would make an id repeat.
+    const dup = applyOps(a, [{ op: 'insert', at: { after: 'p1' }, blocks: [{ id: 'x', type: 'paragraph', runs: [{ text: 'again' }] }] }]);
+    assert.ok(dup.problems.some(x => x.severity === 'error' && x.message.includes('Duplicate id')));
+  });
+
   it('an edit to one block is not refused for a fault the batch did not touch', () => {
     const doc = { version: 1, blocks: [{ id: 'Intro', type: 'paragraph', runs: [{ text: 'x' }] }, { id: 'p', type: 'paragraph', runs: [{ text: 'hello' }] }] };
     const res = applyOps(doc, [{ op: 'edit', id: 'p', find: 'hello', replace: 'bye' }]);

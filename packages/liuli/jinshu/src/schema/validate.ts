@@ -432,26 +432,30 @@ function migrateBlock(block: JinshuBlock, registry: JinshuRegistry): JinshuBlock
   return next as unknown as JinshuBlock;
 }
 
-/** Re-ids, in place, every block, item, column and row whose id breaks the pattern, and moves `#id` links with it. */
+/**
+ * Re-ids, in place, every block, item, column and row whose id breaks the pattern or repeats an earlier one,
+ * and moves `#id` links with a broken id; a repeated id's links stay with its first holder.
+ */
 function remintIds(doc: JinshuDocument): Map<string, string> {
   const renamed = new Map<string, string>();
-  const bad: { rec: Rec; prefix: string }[] = [];
+  const bad: { rec: Rec; prefix: string; repeat?: true }[] = [];
   const taken = new Set<string>();
   const note = (rec: Rec, prefix: string) => {
-    if (typeof rec.id === 'string' && ID_RE.test(rec.id)) taken.add(rec.id);
-    else bad.push({ rec, prefix });
+    if (typeof rec.id !== 'string' || !ID_RE.test(rec.id)) bad.push({ rec, prefix });
+    else if (taken.has(rec.id)) bad.push({ rec, prefix, repeat: true });
+    else taken.add(rec.id);
   };
   visitBlocks(doc.blocks, { block: b => note(b, typeof b.type === 'string' ? b.type.replace(/^x-/, '').slice(0, 4) : 'b'), nested: item => note(item, 'i') });
   if (bad.length === 0) return renamed;
-  bad.forEach(({ rec, prefix }, at) => {
-    const fitted = typeof rec.id === 'string' ? rec.id.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) : '';
+  bad.forEach(({ rec, prefix, repeat }, at) => {
+    const fitted = typeof rec.id === 'string' && !repeat ? rec.id.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) : '';
     // Derived from the old id and its place, so loading the same file twice gives the same ids.
     const derived = (salt: number) => `${prefix}-${hashString(`${String(rec.id ?? '')}\u0000${at}\u0000${salt}`)}`;
     let salt = 0;
     let next = ID_RE.test(fitted) && !taken.has(fitted) ? fitted : derived(salt);
     while (taken.has(next)) next = derived(++salt);
     taken.add(next);
-    if (typeof rec.id === 'string' && !renamed.has(rec.id)) renamed.set(rec.id, next);
+    if (typeof rec.id === 'string' && !repeat && !renamed.has(rec.id)) renamed.set(rec.id, next);
     rec.id = next;
   });
   visitBlocks(doc.blocks, {
@@ -468,7 +472,7 @@ function remintIds(doc: JinshuDocument): Map<string, string> {
 
 /**
  * Runs registered extension `migrate` functions, of blocks and inline atoms, up to their spec versions, then
- * normalizes; ids that do not match the id pattern get new ones. Never throws.
+ * normalizes; an id that breaks the id pattern or repeats an earlier one gets a new one. Never throws.
  */
 export function migrateDocument(doc: JinshuDocument, registry: JinshuRegistry = emptyRegistry): JinshuDocument {
   if (!isRecord(doc) || !Array.isArray(doc.blocks)) return normalizeDocument(doc, registry);
