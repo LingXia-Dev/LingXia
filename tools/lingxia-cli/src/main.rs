@@ -1052,29 +1052,11 @@ fn main() -> Result<()> {
 }
 
 /// A renamed command names its replacement instead of running: there are no aliases.
-fn moved_command(args: &[String]) -> Option<String> {
-    let at = args.iter().skip(1).position(|arg| !arg.starts_with('-'))? + 1;
-    let (was, now) = match args[at].as_str() {
-        "auth" => ("auth", "account"),
-        "ds" => ("ds", "account list"),
-        _ => return None,
-    };
-    let rest = args[at + 1..].join(" ");
-    Some(format!(
-        "`lingxia {was}` is now `lingxia {now}`: lingxia {}",
-        format!("{now} {rest}").trim_end()
-    ))
-}
-
 fn run() -> Result<()> {
     let raw_args: Vec<String> = std::env::args().collect();
     let cli = match Cli::try_parse_from(&raw_args) {
         Ok(cli) => cli,
         Err(err) => {
-            if let Some(hint) = moved_command(&raw_args) {
-                eprintln!("error: {hint}");
-                std::process::exit(2);
-            }
             err.print()?;
             let exit_code = match err.kind() {
                 ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => 0,
@@ -2009,27 +1991,13 @@ mod cli_tests {
     }
 
     #[test]
-    fn dev_stop_rejects_leaked_global_flags_and_dx_aliases_parse() {
+    fn dev_stop_rejects_leaked_global_flags_and_account_commands_parse() {
         assert!(Cli::try_parse_from(["lingxia", "dev", "stop", "--background"]).is_err());
         assert!(Cli::try_parse_from(["lingxia", "dev", "stop", "--name", "demo"]).is_err());
         assert!(Cli::try_parse_from(["lingxia", "dev", "listen", "--background"]).is_err());
         assert!(Cli::try_parse_from(["lingxia", "account", "forget", "-p", "windows"]).is_ok());
         assert!(Cli::try_parse_from(["lingxia", "account", "list", "apple", "teams"]).is_ok());
         assert!(Cli::try_parse_from(["lingxia", "account", "list", "harmony", "profiles"]).is_ok());
-        assert!(Cli::try_parse_from(["lingxia", "auth", "status"]).is_err());
-        assert!(Cli::try_parse_from(["lingxia", "ds", "apple", "teams"]).is_err());
-        let moved = |args: &[&str]| {
-            moved_command(&args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>())
-        };
-        assert_eq!(
-            moved(&["lingxia", "auth", "status"]).as_deref(),
-            Some("`lingxia auth` is now `lingxia account`: lingxia account status")
-        );
-        assert_eq!(
-            moved(&["lingxia", "ds", "apple", "teams"]).as_deref(),
-            Some("`lingxia ds` is now `lingxia account list`: lingxia account list apple teams")
-        );
-        assert_eq!(moved(&["lingxia", "account", "status"]), None);
         assert!(
             Cli::try_parse_from([
                 "lingxia",

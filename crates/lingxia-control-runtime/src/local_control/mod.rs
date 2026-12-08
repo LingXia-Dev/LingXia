@@ -25,7 +25,6 @@ use std::sync::{Arc, Mutex, OnceLock};
 use lingxia_control_protocol::{ControlMessage, ControlRequest, ControlResponse};
 
 mod activity;
-mod legacy;
 
 #[cfg_attr(unix, path = "unix.rs")]
 #[cfg_attr(windows, path = "windows.rs")]
@@ -90,9 +89,6 @@ pub(crate) fn install(enabled: bool) -> std::io::Result<()> {
         .ok_or_else(|| std::io::Error::other("app state directory has no parent"))?;
     let control_dir = lingxia_control_protocol::local_control::directory(app_data_dir);
     let _ = CONTROL_DIR.set(control_dir);
-    if let Err(error) = legacy::cleanup(&app_state_dir) {
-        log::warn!("legacy product launcher cleanup failed: {error}");
-    }
     show_sessions_in_shell();
     set_enabled(enabled)
 }

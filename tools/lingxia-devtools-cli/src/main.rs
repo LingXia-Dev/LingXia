@@ -181,13 +181,7 @@ fn run() -> Result<()> {
     let cwd = std::env::current_dir()?;
     let argv = test_preset::carry_last_failed(std::env::args_os().collect(), &cwd);
     let argv = test_preset::expand(argv, &cwd)?;
-    let cli = match Cli::try_parse_from(&argv) {
-        Ok(cli) => cli,
-        Err(error) => match moved_command(&argv) {
-            Some(hint) => anyhow::bail!(hint),
-            None => return Err(error.into()),
-        },
-    };
+    let cli = Cli::try_parse_from(&argv)?;
     if let Some(instance) = &cli.instance {
         // SAFETY: set before any broker connection or worker thread starts.
         unsafe {
@@ -367,54 +361,6 @@ fn dispatch_test(
             test::execute(&info, options, selection)
         }
     }
-}
-
-/// The command a pre-0.31 `lxdev` name became, spelled with the rest of `argv`: the old names
-/// are gone, not aliased, but a script or note that still uses one learns where it went.
-fn moved_command(argv: &[std::ffi::OsString]) -> Option<String> {
-    let words: Vec<String> = argv
-        .iter()
-        .skip(1)
-        .map(|word| word.to_string_lossy().into_owned())
-        .collect();
-    // Global options before the command; two take a value.
-    let mut at = 0;
-    while let Some(word) = words.get(at) {
-        match word.as_str() {
-            "--session" | "--instance" => at += 2,
-            flag if flag.starts_with('-') => at += 1,
-            _ => break,
-        }
-    }
-    let sub = words.get(at + 1).map(String::as_str);
-    // (old name, new name, where the words after the old name start)
-    let (was, now, from) = match (words.get(at)?.as_str(), sub) {
-        // `status` lists by itself; it has no `list`.
-        ("session", Some("list")) => ("session list", "status", at + 2),
-        ("session", _) => ("session", "status", at + 1),
-        ("sessions", _) => ("sessions", "status", at + 1),
-        ("doctor", _) => ("doctor", "status --check", at + 1),
-        ("app", Some("doctor")) => ("app doctor", "status --check", at + 2),
-        ("device", _) => ("device", "simulate", at + 1),
-        ("runner", _) => ("runner", "simulate", at + 1),
-        ("lxapp", Some("page")) => ("lxapp page", "page", at + 2),
-        ("lxapp", Some("pages")) => ("lxapp pages", "page list", at + 2),
-        ("lxapp", Some("aside")) => ("lxapp aside", "host aside", at + 2),
-        ("lxapp", _) => ("lxapp", "app", at + 1),
-        _ => return None,
-    };
-    // `runner set --id` was folded into `--preset`.
-    let rest = words
-        .get(from..)
-        .unwrap_or_default()
-        .iter()
-        .map(|word| if word == "--id" { "--preset" } else { word })
-        .collect::<Vec<_>>()
-        .join(" ");
-    Some(format!(
-        "`lxdev {was}` is now `lxdev {now}`: lxdev {}",
-        format!("{now} {rest}").trim_end()
-    ))
 }
 
 /// `lxdev test args [flags]` — clap already took the word `args`; parse the
@@ -805,54 +751,5 @@ mod tests {
         {
             assert!(version.contains(" ("), "{version}");
         }
-    }
-
-    #[test]
-    fn a_pre_031_command_names_where_it_went() {
-        let moved = |args: &[&str]| {
-            let argv: Vec<std::ffi::OsString> = std::iter::once("lxdev")
-                .chain(args.iter().copied())
-                .map(Into::into)
-                .collect();
-            moved_command(&argv)
-        };
-        assert_eq!(
-            moved(&["runner", "set", "--appearance", "dark"]).as_deref(),
-            Some("`lxdev runner` is now `lxdev simulate`: lxdev simulate set --appearance dark")
-        );
-        assert_eq!(
-            moved(&["--session", "h-app", "lxapp", "page", "tree"]).as_deref(),
-            Some("`lxdev lxapp page` is now `lxdev page`: lxdev page tree")
-        );
-        assert_eq!(
-            moved(&["lxapp", "eval", "1"]).as_deref(),
-            Some("`lxdev lxapp` is now `lxdev app`: lxdev app eval 1")
-        );
-        assert_eq!(
-            moved(&["runner", "set", "--id", "iphone-15"]).as_deref(),
-            Some("`lxdev runner` is now `lxdev simulate`: lxdev simulate set --preset iphone-15")
-        );
-        assert_eq!(
-            moved(&["session", "list", "--json"]).as_deref(),
-            Some("`lxdev session list` is now `lxdev status`: lxdev status --json")
-        );
-        assert_eq!(
-            moved(&["sessions"]).as_deref(),
-            Some("`lxdev sessions` is now `lxdev status`: lxdev status")
-        );
-        assert_eq!(
-            moved(&["doctor", "--json"]).as_deref(),
-            Some("`lxdev doctor` is now `lxdev status --check`: lxdev status --check --json")
-        );
-        assert_eq!(
-            moved(&["app", "doctor"]).as_deref(),
-            Some("`lxdev app doctor` is now `lxdev status --check`: lxdev status --check")
-        );
-        assert_eq!(
-            moved(&["device", "set", "--preset", "pad"]).as_deref(),
-            Some("`lxdev device` is now `lxdev simulate`: lxdev simulate set --preset pad")
-        );
-        assert_eq!(moved(&["page", "tree"]), None);
-        assert_eq!(moved(&["app", "eval", "1"]), None);
     }
 }

@@ -114,27 +114,6 @@ pub(crate) fn logic_enabled(root: &Path) -> bool {
         .is_none_or(|manifest| manifest.get("logic") != Some(&Value::Bool(false)))
 }
 
-/// A `<page>.json` beside a page's View is the old hand-written config, which nothing reads.
-pub(crate) fn reject_hand_written(root: &Path, pages: &[String]) -> Result<()> {
-    for page in pages {
-        let base = crate::lxapp::framework::page_base(page);
-        let json = format!("{base}.json");
-        if !root.join(&json).is_file() {
-            continue;
-        }
-        let view = view_file(root, page).unwrap_or_else(|| format!("{base}.tsx"));
-        let form = if view.ends_with(".html") {
-            "a <meta name=\"lingxia:…\"> tag per field in its <head>"
-        } else {
-            "`export const config = { … } satisfies PageConfig` (PageConfig from '@lingxia/logic')"
-        };
-        bail!(
-            "{json}: a page's config is written in its View now: {form} in {view}; delete {json}"
-        );
-    }
-    Ok(())
-}
-
 fn line_at(source: &str, offset: u32) -> usize {
     source[..(offset as usize).min(source.len())]
         .matches('\n')
@@ -614,18 +593,5 @@ mod tests {
         .unwrap();
         let error = write(&root, &out, &pages, false).unwrap_err().to_string();
         assert!(error.contains("\"logic\": false"), "{error}");
-    }
-
-    #[test]
-    fn a_hand_written_page_json_says_where_its_config_goes() {
-        let dir = tempfile::tempdir().unwrap();
-        fs::create_dir_all(dir.path().join("pages/home")).unwrap();
-        fs::write(dir.path().join("pages/home/index.tsx"), "").unwrap();
-        fs::write(dir.path().join("pages/home/index.json"), "{}").unwrap();
-        let error = reject_hand_written(dir.path(), &["pages/home/index.tsx".to_owned()])
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("export const config"), "{error}");
-        assert!(error.contains("delete pages/home/index.json"), "{error}");
     }
 }

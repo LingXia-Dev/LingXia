@@ -821,20 +821,6 @@
     pageDefinitions.set(pagePath, { config: definition });
   };
 
-  function removedPageRegistration(symbolName) {
-    throw new Error(
-      `${symbolName}() was removed: a page's Logic default-exports definePage({ data, setup }) from '@lingxia/logic'.`,
-    );
-  }
-
-  globalThis.Page = function () {
-    removedPageRegistration("Page");
-  };
-
-  globalThis.PageInstance = function () {
-    removedPageRegistration("PageInstance");
-  };
-
   globalThis.__LX_CREATE_PAGE__ = function (
     pagePath,
     definitionPath,

@@ -48,7 +48,6 @@ impl Project {
             let framework = detect_project_framework(project_root)?;
             let pages = resolve_lxapp_pages(project_root, &manifest, framework)?;
             let page_names = resolve_page_names(&manifest);
-            crate::lxapp::page_config::reject_hand_written(project_root, &pages)?;
             let logic_entry = resolve_logic_entry(&manifest)?;
             let version = non_empty_str(manifest.get("version"), "version in lxapp.json")?;
             let package_name = read_package_name(project_root)?;
@@ -73,7 +72,6 @@ impl Project {
             let framework = detect_project_framework(project_root)?;
             let pages = resolve_lxapp_pages(project_root, &manifest, framework)?;
             let ordered_names = resolve_page_names(&manifest);
-            crate::lxapp::page_config::reject_hand_written(project_root, &pages)?;
             let logic_entry = resolve_logic_entry(&manifest)?;
             let plugin_id =
                 non_empty_str(manifest.get("lxPluginId"), "lxPluginId in lxplugin.json")?;
