@@ -179,6 +179,12 @@ pub(crate) fn dev_messages(dir: &Path) -> Option<std::path::PathBuf> {
     i18n::compiled_messages(dir, true)
 }
 
+/// Dev sessions: rebuild only the View of these WebView pages into the session build `output`;
+/// see [`view::rebuild_pages`].
+pub(crate) fn rebuild_webview_pages(dir: &Path, output: &Path, pages: &[String]) -> Result<()> {
+    view::rebuild_pages(dir, output, pages)
+}
+
 pub fn run_in_dir_for_dev(args: &[String], cwd: &Path, output: Option<&Path>) -> Result<()> {
     build::run_for_dev(args, cwd, output)
 }

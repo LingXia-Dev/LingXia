@@ -119,6 +119,39 @@ pub fn build(
     Ok(report)
 }
 
+/// Dev sessions: rebuild the View of the WebView `pages` (`pages/x/index.tsx`) of the lxapp at
+/// `dir` into its debug session build `output`, in place. Logic, the other pages and the chunks
+/// they load are left as they are: each Vite build writes into its own scratch directory, and its
+/// chunks are content-named, so a changed chunk lands beside the old one, never over it.
+pub(crate) fn rebuild_pages(dir: &Path, output: &Path, pages: &[String]) -> Result<()> {
+    let mut project = Project::discover(dir)?;
+    project.output_dir = output.to_path_buf();
+    let gpu_record = crate::lxapp::session_inputs_record(output);
+    let options = BuildOptions {
+        dev_session: true,
+        inputs_record: Some(gpu_record.clone()),
+        messages: crate::lxapp::dev_messages(dir),
+        ..BuildOptions::parse(&["build".to_string()])?
+    };
+    project.pages.retain(|page| {
+        pages.contains(page) && !crate::lxapp::framework::is_gpu_page(&project.root, page)
+    });
+    if project.pages.is_empty() {
+        bail!("no WebView page to rebuild among {}", pages.join(", "));
+    }
+    let report = vite_pipeline::build(&project, &options, None, None)?;
+    // The other pages keep what the last full build recorded for them.
+    let record = crate::lxapp::record_beside(&gpu_record, "webview");
+    let mut inputs: std::collections::BTreeMap<String, Vec<String>> = fs::read_to_string(&record)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default();
+    inputs.extend(report.page_inputs);
+    fs::write(&record, serde_json::to_string(&inputs)?)?;
+    crate::lxapp::stamp_output_html(output)?;
+    Ok(())
+}
+
 pub fn prepare_tooling(
     project: &Project,
     options: &BuildOptions,
