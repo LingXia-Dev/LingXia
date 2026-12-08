@@ -40,9 +40,8 @@ export const MARKDOWN_MARKS: Readonly<Partial<Record<FormatMark, string>>> = {
   math: '`$latex$`',
 };
 
-/** Document fields Markdown can say: the title as a leading `# Title`, `meta.frontMatter` as front matter. */
+/** Document fields Markdown can say: `meta.frontMatter` as front matter. A leading `# Title` is a heading, never the title. */
 export const MARKDOWN_DOC_FIELDS: Readonly<Record<string, string>> = {
-  title: 'A leading `# Title` line, when it is plain text',
   meta: 'Only `meta.frontMatter`: the file\'s leading `---` block, kept verbatim',
 };
 
@@ -71,7 +70,7 @@ export function mathWritable(latex: string, dialect: 'jinshu' | 'markdown'): boo
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-/** Everything in `doc` a Markdown file cannot hold, as `FORMAT` errors. */
+/** Everything in `doc` a Markdown file cannot hold, as `FORMAT` errors; a title, which is written as a heading, as a warning. */
 export function checkMarkdownProfile(doc: JinshuDocument): Problem[] {
   const problems: Problem[] = [];
   const seen = new Set<string>();
@@ -86,7 +85,8 @@ export function checkMarkdownProfile(doc: JinshuDocument): Problem[] {
   for (const key of Object.keys(doc)) {
     if (key === 'version' || key === 'blocks' || doc[key as keyof JinshuDocument] === undefined) continue;
     if (key === 'title') {
-      if (typeof doc.title === 'string' && doc.title.includes('\n')) error('A Markdown title is one line.', { rule: 'titleLine' });
+      // A warning, as the title is still written: as a leading level-1 heading.
+      problems.push({ code: 'FORMAT', severity: 'warning', message: 'Markdown cannot hold a title; it is written as a leading level-1 heading, which reads back as a heading.', subject: { field: 'title' } });
     } else if (key === 'meta') {
       const meta = doc.meta;
       const ok = isRec(meta) && Object.keys(meta).every(k => k === 'frontMatter') && (meta.frontMatter === undefined || typeof meta.frontMatter === 'string');

@@ -2420,7 +2420,8 @@ function DocumentEditor(props: JinshuEditorProps) {
       source.set(null);
       return;
     }
-    const read = markdownToDocument(cur.text, { previous: cur.entered });
+    // A JSON document's title went out as the leading heading; it comes back as the title.
+    const read = markdownToDocument(cur.text, { previous: cur.entered, ...(docFormat === 'json' && cur.entered.title !== undefined ? { title: 'leadingHeading' as const } : {}) });
     if (read.problems.length > 0 && !acceptWarnings) {
       source.set({ ...cur, warnings: formatWordsWith(read.problems, jinshuText), warningCount: read.problems.length, refused: undefined });
       return;
@@ -2738,8 +2739,8 @@ function DocumentEditor(props: JinshuEditorProps) {
         </view>
       ) : (
         <view className={e.canvas.base}>
-          {/* Directly editable Document Title sharing the exact same gutter track as body blocks */}
-          <view className={e.row.base}>
+          {/* Directly editable Document Title sharing the exact same gutter track as body blocks; a Markdown file has none. */}
+          {docFormat !== 'markdown' && <view className={e.row.base}>
             {!readOnly && isDesktop && <view className={e.gutter.spacer} />}
             <view className={e.row.body}>
             {!readOnly && editingTitle.value ? (
@@ -2788,7 +2789,7 @@ function DocumentEditor(props: JinshuEditorProps) {
               )
             )}
             </view>
-          </view>
+          </view>}
 
           {reorderBlocks && (
             <text role="status" className={e.moved.base}>

@@ -445,7 +445,6 @@ export type ProblemCode =
 /** A file-format rule a `FORMAT` problem is about, for words a person reads; `message` stays for agents. */
 export type FormatRule =
   // Writing: what a Markdown file cannot say.
-  | 'titleLine'
   | 'frontMatterLine'
   | 'cellBreak'
   | 'cellCodePipe'
@@ -468,6 +467,7 @@ export type FormatRule =
   | 'rawHtml'
   | 'alertType'
   | 'calloutTitle'
+  | 'titleMarks'
   | 'listDepth'
   | 'tableCells'
   | 'unreadable';

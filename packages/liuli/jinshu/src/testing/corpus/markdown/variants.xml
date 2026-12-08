@@ -1,4 +1,4 @@
-<doc title="Title Line">
+<h1 id="h-hrf1gd">Title Line</h1>
 <h2 id="h-1f0m1q1">Section</h2>
 <p id="p-18jijxz">Some <i>emphasis</i>, <b>strong</b> and <code>code</code>, see <a href="https://example.com">https://example.com</a> or <a href="https://example.org">https://example.org</a>.</p>
 <h4 id="h-3zrobs">Five hashes</h4>
@@ -23,4 +23,3 @@ second line
   <tr id="r-13v1rbh"><td>1</td><td>2</td></tr>
 </table>
 <math id="m-yjp67r">e^{i\pi} + 1 = 0</math>
-</doc>

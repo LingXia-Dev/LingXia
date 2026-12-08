@@ -1,5 +1,5 @@
 import { definePage, lx, type } from '@lingxia/logic';
-import { extractOutline, type JinshuDocument, type JinshuProgress, type Observation, type OutlineItem } from '@liulidesign/jinshu/schema';
+import { documentTitle, extractOutline, type JinshuDocument, type JinshuProgress, type Observation, type OutlineItem } from '@liulidesign/jinshu/schema';
 import type { MinimalChannelEndpoint } from '@liulidesign/jinshu/source';
 import {
   getSavedDoc,
@@ -72,7 +72,7 @@ export default definePage({
         const s = source.getState();
         thisPage.update(d => {
           d.docKey = key;
-          d.title = s.doc.title ?? '';
+          d.title = documentTitle(s.doc);
           d.isCourse = isCourse(key);
           d.format = source.format;
           d.mode = mode;

@@ -1144,7 +1144,7 @@ test('source mode: deleting the front matter removes it, and replacing every blo
   await settle();
   const { doc } = source.getState();
   assert.equal(doc.meta?.frontMatter, undefined);
-  assert.deepEqual(doc.blocks.map(b => plainText(b.runs)), ['Other.']);
+  assert.deepEqual(doc.blocks.map(b => plainText(b.runs)), ['Week 3', 'Other.'], 'the leading heading is a heading');
 });
 
 test('block menu: duplicating an audio block gives its transcript new ids', async () => {

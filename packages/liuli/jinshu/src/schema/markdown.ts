@@ -6,7 +6,7 @@
  * Markdown has no ids, so reading derives them from content and, given the previous document, keeps the
  * ids of blocks that are unchanged or stand in the same place.
  */
-import { hashString, newBlockId, paragraph, walkBlocks } from './helpers.ts';
+import { hashString, newBlockId, paragraph, plainText, walkBlocks } from './helpers.ts';
 import {
   cellSource,
   headingSource,
@@ -1010,7 +1010,7 @@ const FRONT_MATTER_RE = /^---[ \t]*\n(?:(?:---|\.\.\.)[ \t]*(?:\n|$)|([\s\S]*?)\
 
 /** Lines (1-based, inclusive) a top-level part of the file came from, and how many blocks it made. */
 interface Span {
-  readonly kind: 'front' | 'title' | 'blocks';
+  readonly kind: 'front' | 'blocks';
   readonly first: number;
   readonly last: number;
   readonly count: number;
@@ -1018,7 +1018,6 @@ interface Span {
 
 interface Parsed {
   blocks: JinshuBlock[];
-  title?: string;
   frontMatter?: string;
   problems: Problem[];
   spans: Span[];
@@ -1027,7 +1026,7 @@ interface Parsed {
 function parseMarkdown(
   input: string,
   format: JinshuFormat,
-  options: { readonly whole: boolean; readonly previous?: JinshuDocument },
+  options: { readonly whole: boolean },
 ): Parsed {
   let text = String(input ?? '').replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
   const problems: Problem[] = [];
@@ -1062,29 +1061,14 @@ function parseMarkdown(
     while (last > first && blankLine(last)) last--;
     return [first, last];
   };
-  const nodes = tree.children.filter(n => !(n.type === 'paragraph' && n.empty));
-  let title: string | undefined;
-  const head = nodes[0];
-  if (options.whole && head?.type === 'heading' && head.level === 1) {
-    const runs = asText(inlineNodes(head.content, { ...ctx, warn: () => {} }, head.line), ctx, head.line);
-    const plain = runs.length === 1 && Object.keys(runs[0]).length === 1 && typeof (runs[0] as InlineRun).text === 'string';
-    const prev = options.previous;
-    // A leading plain `# X` is the title, unless the previous document had a level-1 heading there instead.
-    const keptHeading = prev !== undefined && prev.title === undefined && prev.blocks?.[0]?.type === 'heading' && (prev.blocks[0] as { level?: number }).level === 1;
-    if (plain && !keptHeading) title = (runs[0] as InlineRun).text;
-  }
   const blocks: JinshuBlock[] = [];
   tree.children.forEach((node, i) => {
     const [first, last] = spanOf(i);
-    if (title !== undefined && node === head) {
-      spans.push({ kind: 'title', first, last, count: 0 });
-      return;
-    }
     const made = node.type === 'paragraph' && node.empty ? [] : convertNode(node, ctx, { listDepth: 0 });
     blocks.push(...made);
     spans.push({ kind: 'blocks', first, last, count: made.length });
   });
-  return { blocks, title, frontMatter, problems, spans };
+  return { blocks, frontMatter, problems, spans };
 }
 
 /**
@@ -1092,20 +1076,35 @@ function parseMarkdown(
  * exactly, each saying what happened. Ids come from `previous` where a block is unchanged or stands in
  * the same place, and are otherwise derived from content. `source` lets `documentToMarkdown` keep the
  * bytes of unchanged parts. Never throws.
+ *
+ * A leading `# Heading` is a heading block, as any other. `title: 'leadingHeading'`, for a document that
+ * leaves Markdown (an import into JSON), makes it the title instead, as plain text: a warning says when
+ * its formatting is dropped.
  */
 export function markdownToDocument(
   text: string,
-  options?: { readonly registry?: JinshuRegistry; readonly previous?: JinshuDocument },
+  options?: { readonly registry?: JinshuRegistry; readonly previous?: JinshuDocument; readonly title?: 'leadingHeading' },
 ): { doc: JinshuDocument; problems: Problem[]; source: MarkdownSource } {
   const registry = options?.registry ?? emptyRegistry;
   try {
     const previous = options?.previous ? normalizeDocument(options.previous, registry) : undefined;
-    const parsed = parseMarkdown(text, 'markdown', { whole: true, previous });
+    const parsed = parseMarkdown(text, 'markdown', { whole: true });
+    let title: string | undefined;
+    const head = parsed.blocks[0];
+    if (options?.title === 'leadingHeading' && head?.type === 'heading' && head.level === 1) {
+      title = plainText(head.runs).replace(/\s+/g, ' ').trim();
+      if (head.runs.some(run => Object.keys(run).some(key => key !== 'text'))) {
+        parsed.problems.push({ code: 'FORMAT', severity: 'warning', message: 'The leading heading became the title as plain text; its formatting was dropped.', subject: { rule: 'titleMarks' } });
+      }
+      parsed.blocks.shift();
+      const at = parsed.spans.findIndex(span => span.count > 0);
+      if (at >= 0) parsed.spans.splice(at, 1);
+    }
     const blocks = parsed.blocks.length ? parsed.blocks : [paragraph([], 'p-tmp')];
     const doc = normalizeDocument(
       {
         version: JINSHU_DOC_VERSION,
-        ...(parsed.title !== undefined ? { title: parsed.title } : {}),
+        ...(title !== undefined ? { title } : {}),
         ...(parsed.frontMatter !== undefined ? { meta: { frontMatter: parsed.frontMatter } } : {}),
         blocks,
       },
@@ -1113,7 +1112,10 @@ export function markdownToDocument(
     );
     assignIds(doc.blocks as unknown as Rec[], previous?.blocks);
     const problems = [...parsed.problems];
-    for (const p of checkDocument(doc, registry, { format: 'markdown' })) if (p.severity === 'error') problems.push(p);
+    for (const p of checkDocument(doc, registry, { format: 'markdown' })) {
+      // A promoted title is for the document Markdown is imported into, which holds one.
+      if (p.severity === 'error' && !(title !== undefined && p.subject && 'field' in p.subject && p.subject.field === 'title')) problems.push(p);
+    }
     return { doc, problems, source: buildSource(String(text ?? ''), parsed, doc) };
   } catch (err) {
     return {
@@ -1318,7 +1320,6 @@ function writeList(block: ListBlock, state: WriteState, alternate: boolean): str
   return out;
 }
 
-type Part = { readonly kind: 'front' | 'title' | 'blocks'; readonly lines: readonly string[] };
 
 const frontMatterOf = (d: JinshuDocument): string | undefined => {
   const fm = (d.meta as { frontMatter?: unknown } | undefined)?.frontMatter;
@@ -1347,7 +1348,7 @@ function canonicalText(d: JinshuDocument, state: WriteState): string {
 // ============================================================================
 
 interface SourceSegment {
-  readonly kind: 'front' | 'title' | 'blocks';
+  readonly kind: 'front' | 'blocks';
   /** Offsets of the part's text in the original file, without its last line's newline. */
   readonly start: number;
   readonly end: number;
@@ -1382,7 +1383,7 @@ function buildSource(raw: string, parsed: Parsed, doc: JinshuDocument): Markdown
   let at = 0;
   for (const span of parsed.spans) {
     const ids = blocksMatch ? doc.blocks.slice(at, at + span.count).map(b => b.id) : [];
-    const value = span.kind === 'front' ? frontMatterOf(doc) : span.kind === 'title' ? doc.title : doc.blocks.slice(at, at + span.count);
+    const value = span.kind === 'front' ? frontMatterOf(doc) : doc.blocks.slice(at, at + span.count);
     at += span.count;
     if (span.count > 0 && !blocksMatch) continue;
     segments.push({ kind: span.kind, start: starts[span.first], end: ends[span.last], ids, key: contentKey(value) });
@@ -1393,9 +1394,9 @@ function buildSource(raw: string, parsed: Parsed, doc: JinshuDocument): Markdown
 type Piece = { readonly seg: number } | { readonly seg?: undefined; readonly lines: readonly string[]; readonly expect: Parsed };
 
 /** The comparable meaning of a document: what a reader of the file gets, ids aside. */
-function meaning(title: string | undefined, frontMatter: string | undefined, blocks: readonly JinshuBlock[]): string {
-  const doc = normalizeDocument({ version: JINSHU_DOC_VERSION, ...(title !== undefined ? { title } : {}), blocks: [...blocks] });
-  return JSON.stringify(stripIds([doc.title ?? null, frontMatter ?? null, doc.blocks.filter(b => !isBlank(b))]));
+function meaning(frontMatter: string | undefined, blocks: readonly JinshuBlock[]): string {
+  const doc = normalizeDocument({ version: JINSHU_DOC_VERSION, blocks: [...blocks] });
+  return JSON.stringify(stripIds([frontMatter ?? null, doc.blocks.filter(b => !isBlank(b))]));
 }
 
 // What the reader keeps as text although Markdown gives it meaning: inline images, raw HTML, footnote references.
@@ -1447,7 +1448,7 @@ function writeWithSource(d: JinshuDocument, source: MarkdownSource): string | nu
       if (i >= 0) used.add(i);
       return i;
     };
-    const canonical = (lines: readonly string[], kind: 'front' | 'title' | 'blocks') => {
+    const canonical = (lines: readonly string[], kind: 'front' | 'blocks') => {
       if (lines.length === 0) return;
       const expect = kind === 'blocks' ? parseMarkdown(lines.join('\n'), 'markdown', { whole: false }) : undefined;
       pieces.push({ lines, expect: expect ?? { blocks: [], problems: [], spans: [] } });
@@ -1457,11 +1458,8 @@ function writeWithSource(d: JinshuDocument, source: MarkdownSource): string | nu
       if (i >= 0) pieces.push({ seg: i });
       else canonical(frontLines(fm), 'front');
     }
-    if (d.title !== undefined) {
-      const i = keep('title', contentKey(d.title));
-      if (i >= 0) pieces.push({ seg: i });
-      else canonical(titleLine(d.title, scratch), 'title');
-    }
+    // A title, which Markdown cannot hold, is written as a leading heading and read back as one.
+    canonical(titleLine(d.title, scratch), 'blocks');
     const byFirstId = new Map<string, number>();
     segs.forEach((sg, n) => {
       if (sg.kind === 'blocks' && sg.ids.length && !banned.has(n)) byFirstId.set(sg.ids[0], n);
@@ -1517,10 +1515,8 @@ function writeWithSource(d: JinshuDocument, source: MarkdownSource): string | nu
         if (first >= 0) expected.push(...d.blocks.slice(first, first + segs[p.seg].ids.length));
       }
     }
-    const titleText = d.title === undefined ? undefined : parseMarkdown(titleLine(d.title, scratch).join('\n'), 'markdown', { whole: true }).title;
-    const keptTitle = pieces.some(p => p.seg !== undefined && segs[p.seg].kind === 'title');
-    const got = parseMarkdown(out, 'markdown', { whole: true, previous: d });
-    if (meaning(got.title, got.frontMatter, got.blocks) === meaning(keptTitle ? d.title : titleText, fm, expected)) return out;
+    const got = parseMarkdown(out, 'markdown', { whole: true });
+    if (meaning(got.frontMatter, got.blocks) === meaning(fm, expected)) return out;
     let more = false;
     pieces.forEach((p, i) => {
       if (p.seg !== undefined) return;

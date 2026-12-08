@@ -331,16 +331,16 @@ describe('one file format per document', () => {
       },
     });
     const state = source.getState();
-    assert.equal(state.doc.title, 'Week 3');
-    assert.deepEqual(state.doc.blocks.map(b => b.type), ['paragraph', 'list']);
+    assert.equal(state.doc.title, undefined, 'the leading heading stays a heading');
+    assert.deepEqual(state.doc.blocks.map(b => b.type), ['heading', 'paragraph', 'list']);
     const ids = state.doc.blocks.map(b => b.id);
 
     const refused = source.apply({ batchId: 'v', origin: HUMAN, base: state.revision, ops: [{ op: 'insert', at: { end: 'doc' }, markup: '<details><summary>More</summary><p>x</p></details>' }] });
     assert.ok(refused.problems.some(p => p.code === 'FORMAT' && p.severity === 'error'));
-    const marked = source.apply({ batchId: 'u', origin: HUMAN, base: state.revision, ops: [{ op: 'edit', id: ids[0], find: 'First', replace: '<u>First</u>' }] });
+    const marked = source.apply({ batchId: 'u', origin: HUMAN, base: state.revision, ops: [{ op: 'edit', id: ids[1], find: 'First', replace: '<u>First</u>' }] });
     assert.ok(marked.problems.some(p => p.code === 'FORMAT'));
 
-    source.apply({ batchId: 'e', origin: HUMAN, base: state.revision, ops: [{ op: 'edit', id: ids[0], find: 'First', replace: 'Opening' }] });
+    source.apply({ batchId: 'e', origin: HUMAN, base: state.revision, ops: [{ op: 'edit', id: ids[1], find: 'First', replace: 'Opening' }] });
     await source.save();
     assert.match(files[0], /^# Week 3\n/);
     assert.match(files[0], /Opening \*\*paragraph\*\*\./);
@@ -348,8 +348,8 @@ describe('one file format per document', () => {
     stored = `${MD}\nA new paragraph.\n`;
     await source.load();
     const after = source.getState().doc.blocks;
-    assert.equal(after.length, 3);
-    assert.equal(after[1].id, ids[1], 'the unchanged list keeps its id');
+    assert.equal(after.length, 4);
+    assert.equal(after[2].id, ids[2], 'the unchanged list keeps its id');
   });
 
   it('markdown: saving keeps the bytes of blocks that did not change, across saves', async () => {
@@ -410,10 +410,10 @@ describe('one file format per document', () => {
       initialText: MD,
       save: async () => ({ ok: false, conflict: true, remoteText: '# Theirs\n\nTheir text.\n', remoteVersion: 'v9' }),
     });
-    source.apply({ batchId: 'e', origin: HUMAN, base: 1, ops: [{ op: 'edit', id: source.getState().doc.blocks[0].id, find: 'First', replace: 'Mine' }] });
+    source.apply({ batchId: 'e', origin: HUMAN, base: 1, ops: [{ op: 'edit', id: source.getState().doc.blocks[1].id, find: 'First', replace: 'Mine' }] });
     await source.save();
     await source.resolveConflict('theirs');
-    assert.equal(source.getState().doc.title, 'Theirs');
+    assert.equal(plainText(source.getState().doc.blocks[0].runs), 'Theirs');
   });
 
   it('jinshu_read names the format, and for Markdown says what is accepted', async () => {
