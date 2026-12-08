@@ -312,10 +312,28 @@ impl NativeGesture for Platform {
         Ok([0.0, 0.0, width / scale, height / scale])
     }
 
-    async fn gesture_window_frame(&self, _target: GestureTarget) -> Result<WindowFrame, Error> {
-        Err(Error::not_supported(
-            "Windows does not map page points into a window".to_string(),
-        ))
+    // Window points are client pixels here, so a page point covers `scale` of them.
+    async fn gesture_window_frame(&self, target: GestureTarget) -> Result<WindowFrame, Error> {
+        if let GestureTarget::Page { webtag, .. } = &target {
+            let content = lingxia_windows_contract::find_webview_content_window(
+                &lingxia_surface::WebTag::from(webtag.as_str()),
+            )
+            .ok_or_else(|| Error::not_found(format!("page {webtag} has no host window")))?;
+            return Ok(WindowFrame {
+                window_id: (content.window as usize).to_string(),
+                origin: [
+                    f64::from(content.content_left),
+                    f64::from(content.content_top),
+                ],
+                scale: [content.scale, content.scale],
+            });
+        }
+        let (window, scale) = resolve(&target)?;
+        Ok(WindowFrame {
+            window_id: (window as usize).to_string(),
+            origin: [0.0, 0.0],
+            scale: [scale, scale],
+        })
     }
 
     async fn perform_edge_back(
