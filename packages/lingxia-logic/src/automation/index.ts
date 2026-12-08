@@ -3995,48 +3995,73 @@ export interface WindowRef {
   window?: HostWindowTarget;
 }
 
+/** One top-level window of the host app. */
 export interface AppWindowInfo {
+  /** Window id. */
   id: string;
+  /** Its title. */
   title?: string;
+  /** Width in points. */
   width?: number;
+  /** Height in points. */
   height?: number;
+  /** It has focus. */
   focused?: boolean;
+  /** It is the main window. */
   main?: boolean;
+  /** It is on screen. */
   visible?: boolean;
 }
 
 /** Result of a dispatched input action. */
 export interface InputResult {
+  /** The window the input went to. */
   windowId: string;
   /** The action kind that was dispatched. */
   action: string;
 }
 
+/** A mouse button. */
 export type MouseButton = 'left' | 'right' | 'middle';
 
 /** A coordinate as `[x, y]` (the `--at X,Y` flag form). */
 export type Point = [number, number];
 
+/** Options of `pointer.move`. */
 export interface PointerAtOptions extends WindowRef {
   /** Target coordinate in page (CSS) pixels. */
   at: Point;
 }
 
+/** Options of `pointer.down` and `pointer.up`. */
 export interface PointerButtonOptions extends PointerAtOptions {
+  /**
+   * The button.
+   * @default 'left'
+   */
   button?: MouseButton;
 }
 
+/** Options of `pointer.click`. */
 export interface PointerClickOptions extends PointerButtonOptions {
-  /** Number of clicks to report in the event (default 1). */
+  /**
+   * Number of clicks to report in the event.
+   * @default 1
+   */
   clickCount?: number;
 }
 
+/** Options of `pointer.drag`. */
 export interface PointerDragOptions extends WindowRef {
+  /** Start, in page pixels. */
   from: Point;
+  /** End, in page pixels. */
   to: Point;
+  /** The button. */
   button?: MouseButton;
 }
 
+/** Options of `pointer.scroll`. */
 export interface PointerScrollOptions extends PointerAtOptions {
   /** Horizontal scroll delta in page pixels. */
   dx?: number;
@@ -4046,11 +4071,35 @@ export interface PointerScrollOptions extends PointerAtOptions {
 
 /** App-window pointer input at page coordinates (`lxdev host pointer`). */
 export interface PagePointer {
+  /**
+   * Move the pointer.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   move(options: PointerAtOptions): Promise<InputResult>;
+  /**
+   * Press a button.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   down(options: PointerButtonOptions): Promise<InputResult>;
+  /**
+   * Release a button.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   up(options: PointerButtonOptions): Promise<InputResult>;
+  /**
+   * Click at a point.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   click(options: PointerClickOptions): Promise<InputResult>;
+  /**
+   * Drag from one point to another.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   drag(options: PointerDragOptions): Promise<InputResult>;
+  /**
+   * Scroll with the wheel at a point.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   scroll(options: PointerScrollOptions): Promise<InputResult>;
 }
 
@@ -4061,50 +4110,117 @@ export type GestureDirection = 'up' | 'down' | 'left' | 'right';
 
 /** A gesture path: page CSS pixels, or window points with `window`. */
 export type GestureShape =
-  | { kind: 'line'; from: Point; to: Point; durationMs: number; steps?: number; holdMs?: number }
-  | { kind: 'fling'; from: Point; direction: GestureDirection; velocity: number }
-  | { kind: 'hold'; at: Point; durationMs: number }
+  | {
+    /** A straight drag. */
+    kind: 'line';
+    /** Start. */
+    from: Point;
+    /** End. */
+    to: Point;
+    /** Milliseconds the move takes. */
+    durationMs: number;
+    /** Move events along the way. */
+    steps?: number;
+    /** Milliseconds to hold still at `to` before lifting. */
+    holdMs?: number;
+  }
+  | {
+    /** A quick flick that ends moving. */
+    kind: 'fling';
+    /** Start. */
+    from: Point;
+    /** Where the finger moves. */
+    direction: GestureDirection;
+    /** Release speed in points per second. */
+    velocity: number;
+  }
+  | {
+    /** A long press. */
+    kind: 'hold';
+    /** Where. */
+    at: Point;
+    /** Milliseconds held. */
+    durationMs: number;
+  }
   /** Two fingers `fromSpan` apart about `centre`, ending `toSpan` apart with the centre moved by `pan`. */
-  | { kind: 'pinch'; centre: Point; fromSpan: number; toSpan: number; pan?: Point; durationMs: number }
+  | {
+    /** A two-finger pinch. */
+    kind: 'pinch';
+    /** Midpoint of the fingers. */
+    centre: Point;
+    /** Distance between the fingers at the start. */
+    fromSpan: number;
+    /** Distance between the fingers at the end. */
+    toSpan: number;
+    /** How far the centre moves. */
+    pan?: Point;
+    /** Milliseconds it takes. */
+    durationMs: number;
+  }
   /** A wheel at `at` scrolling `delta` points (positive toward the right and the bottom); `phased` is a trackpad's scroll. */
-  | { kind: 'wheel'; at: Point; delta: Point; ctrl?: boolean; phased?: boolean };
+  | {
+    /** A wheel or trackpad scroll. */
+    kind: 'wheel';
+    /** Where. */
+    at: Point;
+    /** Distance scrolled. */
+    delta: Point;
+    /** Held Control: a pinch-zoom on a trackpad. */
+    ctrl?: boolean;
+    /** Sent as a trackpad's phased scroll. */
+    phased?: boolean;
+  };
 
+/** Options of `gesture.perform`. */
 export interface GestureOptions {
+  /** The path. */
   shape: GestureShape;
   /** `hold` keeps the pointer down; pass the result's `finger` to continue it. */
   end?: 'up' | 'cancel' | 'hold';
+  /** A held finger from an earlier `end: 'hold'` to continue. */
   finger?: number;
+  /** The device to imitate. */
   input?: GestureInput;
-  /** Page name or instance id (default: the current page). */
+  /** Page name or instance id; the current page when absent. */
   page?: string;
   /** Window points on the host window instead of a page. */
   window?: string | true;
 }
 
+/** What a gesture did. */
 export interface GestureResult {
+  /** The device it imitated. */
   input: GestureInput;
   /** `window`: through the platform's input dispatch; `view`: straight into the target view. */
   delivered: 'window' | 'view';
+  /** Input events sent. */
   events: number;
+  /** Milliseconds it took. */
   durationMs: number;
+  /** The held finger, with `end: 'hold'`. */
   finger?: number;
 }
 
+/** Where a pull-to-refresh is. */
 export type RefreshPhase = 'idle' | 'pulling' | 'armed' | 'refreshing' | 'ending';
 
 /** A page's pull-to-refresh indicator; `offset` in page CSS pixels. */
 export interface RefreshIndicator {
+  /** Where it is. */
   phase: RefreshPhase;
+  /** How far it is pulled, in page CSS pixels. */
   offset: number;
 }
 
 /** Host chrome a user can press, from the host's own view or accessibility tree. */
 export interface ChromeElement {
+  /** Its accessible label. */
   label: string;
   /** `bar`: the tab bar's own frame, with an empty label. */
   role: 'tab' | 'button' | 'text' | 'bar';
   /** `tabBar`, `navigationBar`, `capsule`, `sidebar` or `window`. */
   scope: string;
+  /** It is the selected tab. */
   selected: boolean;
   /** `[x, y, width, height]` in window points. */
   bounds: readonly [number, number, number, number];
@@ -4117,38 +4233,121 @@ export interface ChromeElement {
  */
 export type HostCapability = 'chrome' | 'refreshIndicator' | 'hostInput';
 
+/** Options of `orientWindow`. */
+export interface GestureOrientOptions {
+  /** The shape to turn the window to. */
+  orientation: 'landscape' | 'portrait';
+}
+
+/** The window size `orientWindow` reached, in points. */
+export interface GestureWindowSize {
+  /** Width. */
+  width: number;
+  /** Height. */
+  height: number;
+}
+
+/** Options of `chrome`. */
+export interface GestureChromeOptions {
+  /** Only this scope, such as `tabBar`. */
+  scope?: string;
+}
+
+/** Options of `refreshIndicator`. */
+export interface GesturePageOptions {
+  /** Page name or instance id; the current page when absent. */
+  page?: string;
+}
+
+/** Options of `viewport`. */
+export interface GestureViewportOptions extends GesturePageOptions {
+  /** The host window instead of a page: `true` for the app's, or a window id. */
+  window?: string | true;
+}
+
+/** The on-screen part of a page or window, in its own points. */
+export interface GestureViewport {
+  /** Left edge. */
+  left: number;
+  /** Top edge. */
+  top: number;
+  /** Width. */
+  width: number;
+  /** Height. */
+  height: number;
+}
+
+/** Options of `edgeBack`. */
+export interface GestureEdgeBackOptions {
+  /**
+   * The edge the swipe starts from.
+   * @default 'left'
+   */
+  edge?: 'left' | 'right';
+  /** Window id; the app's window when absent. */
+  window?: string;
+}
+
 /** Real pointer gestures; `E_NOT_SUPPORTED` where the host cannot inject them. */
 export interface PageGesture {
-  /** Turn the host window wider or taller than it is, as a desktop user resizes it. */
-  orientWindow(options: { orientation: 'landscape' | 'portrait' }): Promise<{ width: number; height: number }>;
-  /** Pressable host chrome, optionally in one `scope`. */
-  chrome(options?: { scope?: string }): Promise<readonly ChromeElement[]>;
+  /**
+   * Turn the host window wider or taller than it is, as a desktop user resizes it.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host window cannot be resized.
+   */
+  orientWindow(options: GestureOrientOptions): Promise<GestureWindowSize>;
+  /**
+   * Pressable host chrome, optionally in one `scope`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host cannot read its chrome.
+   */
+  chrome(options?: GestureChromeOptions): Promise<readonly ChromeElement[]>;
+  /**
+   * Perform a gesture as real input.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The host cannot inject the input.
+   */
   perform(options: GestureOptions): Promise<GestureResult>;
   /** The devices this host can imitate; empty where it cannot inject. */
   inputs(): readonly GestureInput[];
   /** Host automation beyond page gestures; empty where there is none. */
   capabilities(): readonly HostCapability[];
-  /** The on-screen part of the page (or `window`), in its own points. */
-  viewport(options?: { page?: string; window?: string | true }): Promise<{ left: number; top: number; width: number; height: number }>;
-  /** `E_NOT_SUPPORTED` when the page has no pull-to-refresh indicator. */
-  refreshIndicator(options?: { page?: string }): Promise<RefreshIndicator>;
-  /** The system back swipe; `E_NOT_SUPPORTED` where the system does not take injected input. */
-  edgeBack(options?: { edge?: 'left' | 'right'; window?: string }): Promise<Omit<GestureResult, 'finger'>>;
+  /**
+   * The on-screen part of the page (or `window`), in its own points.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
+  viewport(options?: GestureViewportOptions): Promise<GestureViewport>;
+  /**
+   * The page's pull-to-refresh indicator.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The page has no pull-to-refresh indicator.
+   */
+  refreshIndicator(options?: GesturePageOptions): Promise<RefreshIndicator>;
+  /**
+   * The system back swipe.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The system does not take injected input.
+   */
+  edgeBack(options?: GestureEdgeBackOptions): Promise<Omit<GestureResult, 'finger'>>;
 }
 
 /** Canonical cross-platform modifier vocabulary; `meta` maps to the platform
  *  meta key (Command on macOS, Windows key on Windows). */
 export type KeyModifier = 'ctrl' | 'shift' | 'alt' | 'meta';
 
+/** Options of `key.type`. */
 export interface KeyTypeOptions extends WindowRef {
+  /** Text to type. */
   text: string;
   /** One key event carrying the whole text, instead of a key per character. */
   raw?: boolean;
 }
 
+/** Options of `key.press`. */
 export interface KeyPressOptions extends WindowRef {
   /** Key name: `return`, `tab`, `escape`, `delete`, `space`, arrows. */
   key: string;
+  /** Modifiers held during the key. */
   modifiers?: readonly KeyModifier[];
 }
 
@@ -4158,8 +4357,17 @@ export interface KeyPressOptions extends WindowRef {
  * rejects: use a locator's `type` or `fill`.
  */
 export interface PageKey {
+  /**
+   * Type text into the focused control.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_NOT_SUPPORTED} The page is a GPU page; use a locator's `type` or `fill`.
+   */
   type(options: KeyTypeOptions): Promise<InputResult>;
-  /** A bare key name is `{ key }`. */
+  /**
+   * A bare key name is `{ key }`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} An unknown key name, or a chord a GPU page does not take.
+   */
   press(options: KeyPressOptions | string): Promise<InputResult>;
 }
 
@@ -4167,40 +4375,62 @@ export interface PageKey {
 
 /** A rectangle in backend-native global desktop coordinates. */
 export interface DesktopRect {
+  /** Left edge. */
   x: number;
+  /** Top edge. */
   y: number;
+  /** Width. */
   w: number;
+  /** Height. */
   h: number;
 }
 
 /** A monitor/display. */
 export interface DesktopDisplay {
+  /** Display id. */
   id: string;
+  /** It is the primary display. */
   primary: boolean;
+  /** Its full area. */
   bounds: DesktopRect;
+  /** Its area without taskbar, dock and menu bar. */
   workArea: DesktopRect;
+  /** Display DIP-to-physical scale. */
   scale: number;
+  /** Dots per inch. */
   dpi: number;
 }
 
 /** A top-level OS window. */
 export interface DesktopWindowInfo {
+  /** Window id. */
   id: string;
+  /** Its title. */
   title: string;
+  /** Owning process name. */
   process: string;
+  /** Owning process id. */
   pid: number;
+  /** Its frame. */
   bounds: DesktopRect;
+  /** The display it is on. */
   displayId: string;
   /**
    * Display DIP-to-physical scale. `bounds` are already backend-native; do not
    * multiply them by this value.
    */
   scale: number;
+  /** Dots per inch of its display. */
   dpi: number;
+  /** It is on screen. */
   visible: boolean;
+  /** It has focus. */
   focused: boolean;
+  /** It is minimized. */
   minimized: boolean;
+  /** It is maximized. */
   maximized: boolean;
+  /** It stays above other windows. */
   alwaysOnTop: boolean;
   /** Front-to-back z index (0 = frontmost). */
   z: number;
@@ -4208,76 +4438,125 @@ export interface DesktopWindowInfo {
 
 /** Generic acknowledgement for input/mutation commands. */
 export interface DesktopAck {
+  /** The command took effect. */
   ok: boolean;
+  /** The action run. */
   action: string;
 }
 
+/** OS permissions desktop automation needs. */
 export interface DesktopPermissions {
+  /** Accessibility access. */
   accessibility: boolean;
+  /** Screen recording access. */
   screenRecording: boolean;
+  /** Synthetic input access. */
   input: boolean;
 }
 
+/** What the backend can do here. */
 export interface DesktopCapabilities {
+  /** List displays. */
   displays: boolean;
+  /** List windows. */
   windows: boolean;
+  /** Capture the screen. */
   screenshot: boolean;
+  /** Capture a covered window as it is. */
   windowScreenshotOcclusionIndependent: boolean;
+  /** Read a pixel. */
   pixel: boolean;
+  /** Synthetic mouse input. */
   pointer: boolean;
+  /** Synthetic keyboard input. */
   key: boolean;
+  /** Move, resize and focus windows. */
   windowManagement: boolean;
+  /** Clipboard access. */
   clipboard: boolean;
+  /** Accessibility tree access. */
   axTree: boolean;
+  /** Text recognition. */
   ocr: boolean;
+  /** Image matching. */
   imageMatch: boolean;
 }
 
+/** What `doctor` reports. */
 export interface DesktopDoctor {
+  /** Backend name. */
   backend: string;
+  /** Operating system. */
   os: string;
+  /** Its version. */
   osVersion: string;
+  /** What the backend can do. */
   capabilities: DesktopCapabilities;
+  /** Permissions granted. */
   permissions: DesktopPermissions;
 }
 
+/** One pixel's colour. */
 export interface DesktopPixel {
+  /** X coordinate. */
   x: number;
+  /** Y coordinate. */
   y: number;
+  /** Colour as `#rrggbb`. */
   hex: string;
+  /** Red, 0 to 255. */
   r: number;
+  /** Green, 0 to 255. */
   g: number;
+  /** Blue, 0 to 255. */
   b: number;
 }
 
+/** A desktop capture. */
 export interface DesktopCapture extends Screenshot {
   /** True when the capture ignored occlusion (window PrintWindow path). */
   occlusionIndependent: boolean;
+  /** Backend that captured it. */
   backend: string;
 }
 
+/** What the clipboard holds. */
 export interface DesktopClipboardContent {
+  /** Formats on the clipboard. */
   availableFormats: readonly string[];
+  /** Its text, or `null` without any. */
   text: string | null;
 }
 
 /** A node in the native accessibility tree. */
 export interface DesktopAxNode {
+  /** Node id. */
   id: string;
+  /** Accessibility role. */
   role: string;
+  /** Accessible name. */
   name: string;
+  /** Its value. */
   value?: string;
+  /** It is enabled. */
   enabled: boolean;
+  /** It has focus. */
   focused: boolean;
+  /** Its frame. */
   rect: DesktopRect;
+  /** Child nodes. */
   children?: readonly DesktopAxNode[];
 }
 
+/** A running process. */
 export interface DesktopProcessInfo {
+  /** Process id. */
   pid: number;
+  /** Process name. */
   name: string;
 }
 
+/** Options of `snapshot`. */
 export interface DesktopSnapshotOptions {
   /** Window id from `windows()`. */
   window: string;
@@ -4287,18 +4566,26 @@ export interface DesktopSnapshotOptions {
   depth?: number;
 }
 
+/** What `snapshot` read of a window. */
 export interface DesktopSnapshot {
+  /** The window. */
   window: DesktopWindowInfo;
   /** PNG capture, or `null` when unavailable. */
-  screenshot: (Screenshot & { occlusionIndependent: boolean }) | null;
+  screenshot: (Screenshot & {
+    /** It ignored windows covering it. */
+    occlusionIndependent: boolean;
+  }) | null;
   /** AX tree, `null` when `noAx` or unavailable. */
   ax: DesktopAxNode | null;
 }
 
+/** What `app.launch` started. */
 export interface DesktopLaunchResult {
   /** Durable target pid — prefer this for follow-up quit/kill. */
   pid: number;
+  /** The launcher's pid, which may exit at once. */
   launcherPid: number;
+  /** The window it waited for, with `waitWindow`. */
   window?: DesktopWindowInfo;
 }
 
@@ -4308,9 +4595,18 @@ export interface DesktopLaunchResult {
  * exactly one window).
  */
 export type DesktopWindowSel =
-  | { window: string; match?: never }
-  | { window?: never; match: string };
+  | {
+    /** Window id from `windows()`. */
+    window: string;
+    match?: never;
+  }
+  | {
+    window?: never;
+    /** Window match query. */
+    match: string;
+  };
 
+/** Options of `windows`. */
 export interface DesktopWindowsOptions {
   /** Match query (`text | title: | class: | process: | pid:`). */
   match?: string;
@@ -4327,6 +4623,7 @@ export interface DesktopScreenshotOptions {
   region?: readonly [number, number, number, number];
 }
 
+/** A point on the desktop. */
 export interface DesktopAtOptions {
   /** Coordinate in backend-native desktop pixels. */
   at: Point;
@@ -4335,29 +4632,44 @@ export interface DesktopAtOptions {
 /** Optional background-input target: a `window` id (resolved to its owning
  *  process) or an explicit `pid`. Omit both for foreground input. */
 export interface DesktopInputTarget {
+  /** Window id; input goes to its process. */
   window?: string;
+  /** Process id to send input to. */
   pid?: number;
 }
 
+/** Options of `pointer.move`. */
 export interface DesktopPointerAtOptions extends DesktopInputTarget {
+  /** Coordinate in backend-native desktop pixels. */
   at: Point;
 }
 
+/** Options of `pointer.down` and `pointer.up`. */
 export interface DesktopPointerButtonOptions extends DesktopPointerAtOptions {
+  /** The button. */
   button?: MouseButton;
 }
 
+/** Options of `pointer.click`. */
 export interface DesktopPointerClickOptions extends DesktopPointerButtonOptions {
-  /** Clicks in the sequence, 1 to 32 (default 1). */
+  /**
+   * Clicks in the sequence, 1 to 32.
+   * @default 1
+   */
   clickCount?: number;
 }
 
+/** Options of `pointer.drag`. */
 export interface DesktopPointerDragOptions extends DesktopInputTarget {
+  /** Start, in desktop coordinates. */
   from: Point;
+  /** End, in desktop coordinates. */
   to: Point;
+  /** The button. */
   button?: MouseButton;
 }
 
+/** Options of `pointer.scroll`. */
 export interface DesktopPointerScrollOptions extends DesktopPointerAtOptions {
   /** Horizontal scroll delta in notches. */
   dx?: number;
@@ -4367,25 +4679,66 @@ export interface DesktopPointerScrollOptions extends DesktopPointerAtOptions {
 
 /** Synthetic physical mouse input at desktop coordinates. */
 export interface DesktopPointer {
+  /**
+   * Move the pointer.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   */
   move(options: DesktopPointerAtOptions): Promise<DesktopAck>;
+  /**
+   * Press a button.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   */
   down(options: DesktopPointerButtonOptions): Promise<DesktopAck>;
+  /**
+   * Release a button.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   */
   up(options: DesktopPointerButtonOptions): Promise<DesktopAck>;
+  /**
+   * Click at a point.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   */
   click(options: DesktopPointerClickOptions): Promise<DesktopAck>;
+  /**
+   * Drag from one point to another.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   */
   drag(options: DesktopPointerDragOptions): Promise<DesktopAck>;
+  /**
+   * Scroll the wheel at a point.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   */
   scroll(options: DesktopPointerScrollOptions): Promise<DesktopAck>;
 }
 
+/** Options of `key.type`. */
 export interface DesktopKeyTypeOptions extends DesktopInputTarget {
+  /** Text to type. */
   text: string;
 }
 
+/** Options of `key.press`. */
 export interface DesktopKeyPressOptions extends DesktopInputTarget {
   /** Case-insensitive named key (`Enter`, `ArrowDown`, `Down`, etc.) or one
    * printable character. */
   key: string;
+  /** Modifiers held during the key. */
   modifiers?: readonly KeyModifier[];
 }
 
+/** Options of `key.down` and `key.up`. */
 export interface DesktopKeyNameOptions extends DesktopInputTarget {
   /** Case-insensitive named key (`Enter`, `ArrowDown`, `Down`, etc.) or one
    * printable character. */
@@ -4394,63 +4747,197 @@ export interface DesktopKeyNameOptions extends DesktopInputTarget {
 
 /** Synthetic physical keyboard input. */
 export interface DesktopKey {
-  /** Type literal text into the focused control. */
+  /**
+   * Type literal text into the focused control.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   */
   type(options: DesktopKeyTypeOptions): Promise<DesktopAck>;
-  /** A bare key name is `{ key }`. */
+  /**
+   * A bare key name is `{ key }`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   */
   press(options: DesktopKeyPressOptions | string): Promise<DesktopAck>;
+  /**
+   * Press a key and keep it down.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   */
   down(options: DesktopKeyNameOptions): Promise<DesktopAck>;
+  /**
+   * Release a key.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   */
   up(options: DesktopKeyNameOptions): Promise<DesktopAck>;
 }
 
+/** Options of `window.moveTo`. */
 export type DesktopWindowMoveOptions = DesktopWindowSel & {
   /** Target position as `[x, y]` in desktop coordinates. */
   to: Point;
 };
 
+/** Options of `window.resize`. */
 export type DesktopWindowResizeOptions = DesktopWindowSel & {
+  /** New width in desktop coordinates. */
   width: number;
+  /** New height in desktop coordinates. */
   height: number;
 };
 
+/** Options of `window.moveToDisplay`. */
 export type DesktopWindowMoveDisplayOptions = DesktopWindowSel & {
   /** Display id from `displays()`. */
   display: string;
 };
 
+/** Options of `window.setAlwaysOnTop`. */
 export type DesktopWindowAlwaysOnTopOptions = DesktopWindowSel & {
+  /** Keep it on top, or stop. */
   on: boolean;
 };
 
 /** Window management; every verb resolves to the resulting window state. */
 export interface DesktopWindowDriver {
+  /**
+   * Read a window's state.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   status(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
+  /**
+   * Give a window focus.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   focus(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
+  /**
+   * Bring a window's app forward and focus the window.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   activate(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
+  /**
+   * Raise a window above the others.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   raise(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
+  /**
+   * Minimize a window.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   minimize(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
+  /**
+   * Maximize a window.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   maximize(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
+  /**
+   * Restore a minimized or maximized window.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   restore(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
-  /** Close a window. Destructive. */
+  /**
+   * Close a window. Destructive.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   close(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
+  /**
+   * Move a window.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   moveTo(options: DesktopWindowMoveOptions): Promise<DesktopWindowInfo>;
+  /**
+   * Move a window to another display.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   moveToDisplay(options: DesktopWindowMoveDisplayOptions): Promise<DesktopWindowInfo>;
+  /**
+   * Resize a window.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   resize(options: DesktopWindowResizeOptions): Promise<DesktopWindowInfo>;
+  /**
+   * Keep a window above others, or stop.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   setAlwaysOnTop(options: DesktopWindowAlwaysOnTopOptions): Promise<DesktopWindowInfo>;
 }
 
+/** Options of `clipboard.set`. */
 export interface DesktopClipboardSetOptions {
+  /** Text to put on the clipboard. */
   text: string;
 }
 
 /** System clipboard access (Unicode text). */
 export interface DesktopClipboard {
+  /**
+   * Read the clipboard.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   */
   get(): Promise<DesktopClipboardContent>;
+  /**
+   * Put text on the clipboard.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   */
   set(options: DesktopClipboardSetOptions): Promise<DesktopAck>;
+  /**
+   * Empty the clipboard.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   */
   clear(): Promise<DesktopAck>;
-  /** Paste into the focused control (Ctrl/Cmd+V). */
+  /**
+   * Paste into the focused control (Ctrl/Cmd+V).
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   */
   paste(): Promise<DesktopAck>;
 }
 
+/** Options of `ax.tree`. */
 export interface DesktopAxTreeOptions {
   /** Window id from `windows()`. */
   window: string;
@@ -4462,10 +4949,13 @@ export interface DesktopAxTreeOptions {
 
 /** Node match query: `text | name: | role: | value: | id:`. */
 export interface DesktopAxSel {
+  /** Window id from `windows()`. */
   window: string;
+  /** Node match query. */
   match: string;
 }
 
+/** Options of `ax.query`. */
 export interface DesktopAxQueryOptions extends DesktopAxSel {
   /** Return every match instead of exactly one. */
   all?: boolean;
@@ -4473,70 +4963,203 @@ export interface DesktopAxQueryOptions extends DesktopAxSel {
   index?: number;
 }
 
+/** Options of `ax.setValue`. */
 export interface DesktopAxSetValueOptions extends DesktopAxSel {
+  /** The value to set. */
   value: string;
 }
 
 /** Native accessibility tree inspection and atomic actions — never falls back
  *  to physical input silently. */
 export interface DesktopAx {
+  /**
+   * A window's accessibility tree.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_DESKTOP_NOT_FOUND} No such window.
+   */
   tree(options: DesktopAxTreeOptions): Promise<DesktopAxNode>;
+  /**
+   * Nodes the query matches.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_DESKTOP_NOT_FOUND} No such window.
+   */
   query(options: DesktopAxQueryOptions): Promise<readonly DesktopAxNode[]>;
-  /** Atomically match exactly one node and invoke it. */
+  /**
+   * Atomically match exactly one node and invoke it.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   invoke(options: DesktopAxSel): Promise<DesktopAck>;
+  /**
+   * Focus the one matching node.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   focus(options: DesktopAxSel): Promise<DesktopAck>;
+  /**
+   * Set the one matching node's value.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   setValue(options: DesktopAxSetValueOptions): Promise<DesktopAck>;
+  /**
+   * Select the one matching node.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   select(options: DesktopAxSel): Promise<DesktopAck>;
+  /**
+   * Expand the one matching node.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   expand(options: DesktopAxSel): Promise<DesktopAck>;
+  /**
+   * Collapse the one matching node.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   collapse(options: DesktopAxSel): Promise<DesktopAck>;
+  /**
+   * Scroll the one matching node into view.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   scrollIntoView(options: DesktopAxSel): Promise<DesktopAck>;
-  /** The accessible element at a screen point. */
-  hitTest(options: DesktopAtOptions & { window?: string }): Promise<DesktopAxNode>;
+  /**
+   * The accessible element at a screen point.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   */
+  hitTest(options: DesktopAtOptions & {
+    /** Only within this window. */
+    window?: string;
+  }): Promise<DesktopAxNode>;
 }
 
+/** Options of `wait.window`. */
 export interface DesktopWaitWindowOptions {
+  /** Window match query. */
   match: string;
-  /** `visible` (default) | `hidden`. */
+  /**
+   * The state to wait for.
+   * @default 'visible'
+   */
   state?: 'visible' | 'hidden';
-  /** Timeout in ms (default 5000). */
+  /**
+   * Milliseconds to wait.
+   * @default 5000
+   */
   timeoutMs?: number;
 }
 
+/** Options of `wait.ax`. */
 export interface DesktopWaitAxOptions extends DesktopAxSel {
-  /** `exists` (default) | `gone` | `enabled` | `focused`. */
+  /**
+   * The state to wait for.
+   * @default 'exists'
+   */
   state?: 'exists' | 'gone' | 'enabled' | 'focused';
+  /** Milliseconds to wait. */
   timeoutMs?: number;
 }
 
+/** Options of `wait.pixel`. */
 export interface DesktopWaitPixelOptions extends DesktopAtOptions {
   /** Expected color as `#rrggbb`. */
   color: string;
-  /** Per-channel tolerance (default 0). */
+  /**
+   * Per-channel tolerance.
+   * @default 0
+   */
   tolerance?: number;
+  /** Milliseconds to wait. */
   timeoutMs?: number;
 }
 
 /** Wait for a condition; rejects with `E_DESKTOP_TIMEOUT` when it never holds. */
 export interface DesktopWait {
+  /**
+   * Wait for a window to show or hide.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_TIMEOUT} The condition did not hold within `timeoutMs`.
+   */
   window(options: DesktopWaitWindowOptions): Promise<DesktopWindowInfo>;
+  /**
+   * Wait for an accessibility node state.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_TIMEOUT} The condition did not hold within `timeoutMs`.
+   */
   ax(options: DesktopWaitAxOptions): Promise<DesktopAck>;
+  /**
+   * Wait for a pixel to take a colour.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_TIMEOUT} The condition did not hold within `timeoutMs`.
+   */
   pixel(options: DesktopWaitPixelOptions): Promise<DesktopPixel>;
 }
 
+/** Options of `app.launch`. */
 export interface DesktopAppLaunchOptions {
   /** Path or PATH-resolved command. */
   app: string;
+  /** Arguments. */
   args?: readonly string[];
   /** Wait for a window matching this query before resolving. */
   waitWindow?: string;
+  /** Milliseconds to wait for `waitWindow`. */
   timeoutMs?: number;
 }
 
 /** Quit target — exactly one of `match` / `pid` / `window`. */
 export type DesktopAppQuitOptions = (
-  | { match: string; pid?: never; window?: never }
-  | { match?: never; pid: number; window?: never }
-  | { match?: never; pid?: never; window: string }
+  | {
+    /** Window match query. */
+    match: string;
+    pid?: never;
+    window?: never;
+  }
+  | {
+    match?: never;
+    /** Process id. */
+    pid: number;
+    window?: never;
+  }
+  | {
+    match?: never;
+    pid?: never;
+    /** Window id. */
+    window: string;
+  }
 ) & {
   /** Terminate instead of a graceful close. */
   force?: boolean;
@@ -4544,25 +5167,52 @@ export type DesktopAppQuitOptions = (
 
 /** App lifecycle. */
 export interface DesktopApp {
+  /**
+   * Start an app.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_FAILED} The app did not start.
+   * @throws {E_DESKTOP_TIMEOUT} The condition did not hold within `timeoutMs`.
+   */
   launch(options: DesktopAppLaunchOptions): Promise<DesktopLaunchResult>;
-  /** Quit an app. Destructive. */
+  /**
+   * Quit an app. Destructive.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
+   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   */
   quit(options: DesktopAppQuitOptions): Promise<DesktopAck>;
 }
 
+/** Options of `process.list`. */
 export interface DesktopProcessListOptions {
   /** Case-insensitive name substring filter. */
   filter?: string;
 }
 
+/** Options of `process.kill`. */
 export interface DesktopProcessKillOptions {
+  /** Process id. */
   pid: number;
+  /** Kill at once instead of asking it to end. */
   force?: boolean;
 }
 
 /** Process inspection/control. */
 export interface DesktopProcess {
+  /**
+   * Running processes.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   */
   list(options?: DesktopProcessListOptions): Promise<readonly DesktopProcessInfo[]>;
-  /** Terminate a process. Destructive. */
+  /**
+   * Terminate a process. Destructive.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_NOT_FOUND} No such process.
+   */
   kill(options: DesktopProcessKillOptions): Promise<DesktopAck>;
 }
 
@@ -4576,24 +5226,68 @@ export interface DesktopProcess {
  * on Windows, display points (top-left origin) on macOS.
  */
 export interface DesktopDriver {
-  /** Backend, capability, and permission report. */
+  /**
+   * Backend, capability, and permission report.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   doctor(): Promise<DesktopDoctor>;
-  /** OS-permission grants; `{ request: true }` triggers the OS prompts. */
-  permissions(options?: { request?: boolean }): Promise<DesktopPermissions>;
+  /**
+   * OS-permission grants; `{ request: true }` triggers the OS prompts.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   */
+  permissions(options?: {
+    /** Ask the OS to prompt for what is missing. */
+    request?: boolean;
+  }): Promise<DesktopPermissions>;
+  /**
+   * Every display.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   */
   displays(): Promise<readonly DesktopDisplay[]>;
+  /**
+   * Top-level windows, front to back.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   */
   windows(options?: DesktopWindowsOptions): Promise<readonly DesktopWindowInfo[]>;
-  /** Capture the screen (default), a display, a window, or a region. */
+  /**
+   * Capture the whole screen, a display, a window, or a region.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_DESKTOP_USAGE} Options that contradict or are out of range.
+   */
   screenshot(options?: DesktopScreenshotOptions): Promise<DesktopCapture>;
-  /** Read one pixel's color. */
+  /**
+   * Read one pixel's color.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   */
   pixel(options: DesktopAtOptions): Promise<DesktopPixel>;
-  /** One-shot window info + screenshot + ax tree. */
+  /**
+   * One-shot window info + screenshot + ax tree.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_DESKTOP_NOT_FOUND} No such window.
+   */
   snapshot(options: DesktopSnapshotOptions): Promise<DesktopSnapshot>;
+  /** Window management. */
   readonly window: DesktopWindowDriver;
+  /** Mouse input. */
   readonly pointer: DesktopPointer;
+  /** Keyboard input. */
   readonly key: DesktopKey;
+  /** The clipboard. */
   readonly clipboard: DesktopClipboard;
+  /** The accessibility tree. */
   readonly ax: DesktopAx;
+  /** Waits. */
   readonly wait: DesktopWait;
+  /** App lifecycle. */
   readonly app: DesktopApp;
+  /** Processes. */
   readonly process: DesktopProcess;
 }
