@@ -11,6 +11,7 @@ function charBefore(s: string, i: number): string | undefined {
 const EXT_URL_RE = /(?:https?:\/\/|www\.)[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*[^\s<]*/iy;
 const EXT_EMAIL_RE = /[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+/y;
 const EMAIL_CHAR_RE = /[A-Za-z0-9._+-]/;
+const ALNUM_RE = /[A-Za-z0-9]/;
 
 /**
  * A bare address at `pos`, as GFM's extended autolinks: `https://…`, `www.…` and e-mail addresses, without
@@ -24,14 +25,24 @@ export function scanBareLink(s: string, pos: number): { text: string; href: stri
     EXT_URL_RE.lastIndex = pos;
     const m = EXT_URL_RE.exec(s);
     if (m) {
-      let text = m[0];
+      const found = m[0];
+      let opened = 0;
+      let closed = 0;
+      for (const ch of found) { if (ch === '(') opened += 1; else if (ch === ')') closed += 1; }
+      // Trim by index with running counts: re-counting or re-slicing per step is quadratic in a run of `)`.
+      let end = found.length;
       for (;;) {
-        const before = text;
-        if (/[?!.,:*_~'"]$/.test(text)) text = text.slice(0, -1);
-        else if (text.endsWith(')') && text.split(')').length > text.split('(').length) text = text.slice(0, -1);
-        else if (/&[A-Za-z0-9]+;$/.test(text)) text = text.replace(/&[A-Za-z0-9]+;$/, '');
-        if (text === before) break;
+        const ch = found[end - 1];
+        if (`?!.,:*_~'"`.includes(ch)) end -= 1;
+        else if (ch === ')' && closed > opened) { end -= 1; closed -= 1; }
+        else if (ch === ';') {
+          let amp = end - 2;
+          while (amp >= 0 && ALNUM_RE.test(found[amp])) amp -= 1;
+          if (amp < 0 || found[amp] !== '&' || amp === end - 2) break;
+          end = amp;
+        } else break;
       }
+      const text = found.slice(0, end);
       const domain = /^(?:https?:\/\/|www\.)([A-Za-z0-9_.-]+)/i.exec(text)?.[1] ?? '';
       const segs = domain.split('.');
       if (segs.length >= 2 && !segs.slice(-2).some(seg => seg.includes('_')) && segs.every(Boolean)) {

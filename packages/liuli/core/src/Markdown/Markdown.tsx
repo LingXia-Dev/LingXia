@@ -1,4 +1,4 @@
-import { cx, useLocal, type Child } from '@lingxia/view';
+import { cx, useLocal, useRef, type Child } from '@lingxia/view';
 import { CodeBlock } from '../Code/Code';
 import { liuliText } from '../i18n/text';
 import { Table, type TableColumn } from '../Table/Table';
@@ -39,6 +39,9 @@ const tick = [{ d: 'M3.5 8.5l3 3 6-7', fill: 'none', stroke: 'currentColor', str
 export function Markdown({
   source, onLinkClick, topHeadingLevel = 2, taskDoneLabel = liuliText('@liuli.markdown.taskDone'), taskOpenLabel = liuliText('@liuli.markdown.taskOpen'), isSelectable = true, isCodeCopyable = true, size = 'md', className, 'data-testid': testId, ...attributes
 }: MarkdownProps) {
+  // Parsed once per source, so a render that leaves the text alone skips the parse.
+  const parsed = useRef<{ source: string; result: ReturnType<typeof parseMarkdown> } | null>(null);
+  const { blocks, notes } = (parsed.current?.source === source ? parsed.current : (parsed.current = { source, result: parseMarkdown(source) })).result;
   const marks = (run: MarkdownRun) => cx(run.isStrong && r.run.strong, run.isEmphasis && r.run.emphasis, run.isStruck && r.run.struck, run.isCode && r.run.code);
   // Runs of one link are gathered into it: a link is one target with one name, and links do not nest.
   const inline = (runs: readonly MarkdownRun[]): Child[] => {
@@ -117,7 +120,6 @@ export function Markdown({
     return <Table key={key} label={columns.map(column => column.header).join(', ')} columns={columns} rows={rows} keyField="row" density="compact" />;
   };
 
-  const { blocks, notes } = parseMarkdown(source);
   return (
     <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.size[size], isSelectable && r.root.selectable, className)}>
       {blocks.map((each, index) => block(each, String(index)))}

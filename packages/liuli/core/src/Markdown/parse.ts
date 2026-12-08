@@ -27,75 +27,200 @@ export type MarkdownBlock =
 
 type Marks = Omit<MarkdownRun, 'text'>;
 
-const escapable = /^\\([\\`*_{}[\]()#+\-.!~|>])/;
-const link = /^\[((?:[^[\]\\]|\\.)*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/;
-const image = /^!\[((?:[^[\]\\]|\\.)*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/;
-const autolink = /^<((?:https?:\/\/|mailto:)[^>\s]+)>/;
-const reference = /^\[\^([^\]\s]+)\]/;
+const escapable = /\\([\\`*_{}[\]()#+\-.!~|>])/y;
+// A destination may hold balanced parentheses one level deep, as `wiki/A_(b)`.
+const link = /\[((?:[^[\]\\]|\\.)*)\]\(\s*<?((?:[^()\s>]|\([^()\s>]*\))+)>?(?:\s+"[^"]*")?\s*\)/y;
+const image = /!\[((?:[^[\]\\]|\\.)*)\]\(\s*<?((?:[^()\s>]|\([^()\s>]*\))+)>?(?:\s+"[^"]*")?\s*\)/y;
+const autolink = /<((?:https?:\/\/|mailto:)[^>\s]+)>/y;
+const reference = /\[\^([^\]\s]+)\]/y;
+const brokenLine = /(?: {2,}|\\)\n/y;
 const definition = /^ {0,3}\[\^([^\]\s]+)\]:\s?(.*)$/;
 
 /** Footnotes as numbered in a document: by first reference. Shared by its blocks while it is parsed. */
 interface Notes { order: string[]; known: Set<string> }
-const wordy = /[\p{L}\p{N}]/u;
+const space = /\s/u;
+const punctuation = /[\p{P}\p{S}]/u;
+const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const letter = /[\p{L}\p{N}]/u;
+// What may open a run's text after a CJK letter, and what may end it before a letter: opening marks never end one.
+const leading = /[\p{Ps}\p{Pi}\p{S}]/u;
+const trailing = /[\p{Pe}\p{Pf}\p{Po}]/u;
+// Characters that may start something other than plain text.
+const special = /[\\`[!<*_~\n ]/;
+// A bare address starts at one of these, and never right after a letter, digit or `.+-`.
+const wordStart = /[A-Za-z0-9._+-]/;
+const midWord = /[A-Za-z0-9.+-]/;
+const wordRest = /[A-Za-z0-9.+-]+/y;
+
+const matchAt = (re: RegExp, source: string, pos: number) => { re.lastIndex = pos; return re.exec(source); };
+// Not `/ +$/`: that tries every position of a long paragraph at each line end.
+const trimSpaces = (text: string) => { let end = text.length; while (text[end - 1] === ' ') end -= 1; return text.slice(0, end); };
+
+/** A run of `*`, `_` or `~~` that may open or close marks, as CommonMark's delimiter runs. */
+interface Delimiter { index: number; char: string; length: number; rest: number; canOpen: boolean; canClose: boolean; opens: number[]; closes: number[]; prev?: Delimiter; next?: Delimiter }
+type Mark = 0 | 1 | 2; // emphasis, strong, struck
+type Piece = string | MarkdownRun[] | Delimiter;
+
+function delimiter(source: string, pos: number, length: number, index: number): Delimiter {
+  const char = source[pos];
+  const before = source[pos - 1] ?? ' ';
+  const after = source[pos + length] ?? ' ';
+  // Past CommonMark: CJK runs without spaces (`他说**“你好”**。`) and `**Note:**text` let punctuation sit inside the run.
+  const left = !space.test(after) && (!punctuation.test(after) || space.test(before) || punctuation.test(before) || (cjk.test(before) && leading.test(after)));
+  const right = !space.test(before) && (!punctuation.test(before) || space.test(after) || punctuation.test(after) || (trailing.test(before) && letter.test(after)));
+  // An underscore inside a word is part of the word.
+  const canOpen = char === '_' ? left && (!right || punctuation.test(before)) : left;
+  const canClose = char === '_' ? right && (!left || punctuation.test(after)) : right;
+  return { index, char, length, rest: length, canOpen, canClose, opens: [], closes: [] };
+}
+
+/** Pairs openers with closers in one pass, as CommonMark's "process emphasis", so a run that never closes costs nothing. */
+function pairDelimiters(first: Delimiter | undefined) {
+  // Per kind of closer, the index at or below which no opener can match it.
+  const bottom = new Map<string, number>();
+  const unlink = (each: Delimiter) => {
+    if (each.prev) each.prev.next = each.next;
+    if (each.next) each.next.prev = each.prev;
+    if (first === each) first = each.next;
+  };
+  for (let closer = first; closer;) {
+    if (!closer.canClose) { closer = closer.next; continue; }
+    const key = `${closer.char}${closer.canOpen ? 1 : 0}${closer.length % 3}`;
+    const floor = bottom.get(key) ?? -1;
+    let opener = closer.prev;
+    for (; opener && opener.index > floor; opener = opener.prev) {
+      if (opener.char !== closer.char || !opener.canOpen) continue;
+      if (closer.char === '~') break;
+      // CommonMark's rule of three: `*a**b*` is not `a` emphasised then `b`.
+      const odd = (opener.canClose || closer.canOpen) && (opener.length + closer.length) % 3 === 0 && (opener.length % 3 !== 0 || closer.length % 3 !== 0);
+      if (!odd) break;
+    }
+    if (!opener || opener.index <= floor) {
+      bottom.set(key, closer.prev?.index ?? -1);
+      const next = closer.next;
+      if (!closer.canOpen) unlink(closer);
+      closer = next;
+      continue;
+    }
+    const used = closer.char === '~' ? 2 : opener.rest >= 2 && closer.rest >= 2 ? 2 : 1;
+    const mark: Mark = closer.char === '~' ? 2 : used === 2 ? 1 : 0;
+    opener.rest -= used;
+    closer.rest -= used;
+    opener.opens.push(mark);
+    closer.closes.push(mark);
+    for (let between = opener.next; between && between !== closer; between = between.next) unlink(between);
+    if (opener.rest === 0) unlink(opener);
+    if (closer.rest === 0) { const next = closer.next; unlink(closer); closer = next; }
+  }
+}
 
 /** A paragraph's source as runs. A line end is a space; two spaces or a backslash before it is a line break. */
 export function parseInline(source: string, marks: Marks = {}, notes?: Notes): MarkdownRun[] {
-  const runs: MarkdownRun[] = [];
+  const pieces: Piece[] = [];
   let plain = '';
-  const flush = () => { if (plain) runs.push({ text: plain, ...marks }); plain = ''; };
-  const nest = (inner: string, extra: Marks) => { flush(); runs.push(...parseInline(inner, { ...marks, ...extra }, notes)); };
-  for (let at = 0; at < source.length;) {
-    const rest = source.slice(at);
-    const escaped = escapable.exec(rest);
-    if (escaped) { plain += escaped[1]; at += 2; continue; }
-    if (rest[0] === '`') {
-      const ticks = /^`+/.exec(rest)![0];
-      const end = rest.indexOf(ticks, ticks.length);
-      if (end > 0) {
-        flush();
-        runs.push({ text: rest.slice(ticks.length, end).replace(/\n/g, ' ').replace(/^ (.*) $/, '$1'), ...marks, isCode: true });
-        at += end + ticks.length;
-        continue;
-      }
-    }
-    const cited = notes && reference.exec(rest);
-    if (cited && notes.known.has(cited[1])) {
-      if (!notes.order.includes(cited[1])) notes.order.push(cited[1]);
-      flush();
-      runs.push({ text: String(notes.order.indexOf(cited[1]) + 1), ...marks, note: notes.order.indexOf(cited[1]) + 1 });
-      at += cited[0].length;
+  let last: Delimiter | undefined;
+  let first: Delimiter | undefined;
+  let count = 0;
+  const flush = () => { if (plain) pieces.push(plain); plain = ''; };
+  const push = (...runs: MarkdownRun[]) => { flush(); pieces.push(runs); };
+  // A code span with no closing fence after one position has none after any later one either.
+  const unclosed = new Map<number, number>();
+  for (let pos = 0; pos < source.length;) {
+    const char = source[pos];
+    if (!special.test(char)) {
+      // A bare address links itself, but not inside a link's own text.
+      const bare = wordStart.test(char) && !midWord.test(source[pos - 1] ?? '') && marks.href === undefined ? scanBareLink(source, pos) : null;
+      if (bare) { push({ text: bare.text, ...marks, href: bare.href }); pos += bare.text.length; continue; }
+      const word = midWord.test(char) ? matchAt(wordRest, source, pos) : null;
+      plain += word ? word[0] : char;
+      pos += word ? word[0].length : 1;
       continue;
     }
-    const pictured = image.exec(rest);
-    if (pictured) { plain += pictured[1]; at += pictured[0].length; continue; }
-    const linked = link.exec(rest);
-    if (linked) { nest(linked[1], { href: linked[2] }); at += linked[0].length; continue; }
-    const auto = autolink.exec(rest);
-    if (auto) { flush(); runs.push({ text: auto[1].replace(/^mailto:/, ''), ...marks, href: auto[1] }); at += auto[0].length; continue; }
-    const fence = /^(\*\*|__|~~|\*|_)/.exec(rest)?.[1];
-    if (fence && /\S/.test(rest[fence.length] ?? '')) {
-      // An underscore inside a word is part of the word.
-      const inWord = fence[0] === '_' && wordy.test(source[at - 1] ?? '');
-      let end = inWord ? -1 : rest.indexOf(fence, fence.length + 1);
-      while (end > 0 && (/\s/.test(rest[end - 1]) || rest[end - 1] === '\\' || (fence[0] === '_' && wordy.test(rest[end + fence.length] ?? '')) || (fence.length === 1 && rest[end + 1] === fence))) {
-        end = rest.indexOf(fence, end + (fence.length === 1 && rest[end + 1] === fence ? 2 : 1));
-      }
+    const escaped = char === '\\' && matchAt(escapable, source, pos);
+    if (escaped) { plain += escaped[1]; pos += 2; continue; }
+    if (char === '`') {
+      let ticks = 1;
+      while (source[pos + ticks] === '`') ticks += 1;
+      const from = pos + ticks;
+      const end = from < (unclosed.get(ticks) ?? Infinity) ? source.indexOf('`'.repeat(ticks), from) : -1;
       if (end > 0) {
-        nest(rest.slice(fence.length, end), fence === '~~' ? { isStruck: true } : fence.length === 2 ? { isStrong: true } : { isEmphasis: true });
-        at += end + fence.length;
+        push({ text: source.slice(pos + ticks, end).replace(/\n/g, ' ').replace(/^ (.*) $/, '$1'), ...marks, isCode: true });
+        pos = end + ticks;
         continue;
       }
+      unclosed.set(ticks, Math.min(unclosed.get(ticks) ?? Infinity, from));
+      plain += '`'.repeat(ticks);
+      pos += ticks;
+      continue;
     }
-    const broken = /^( {2,}|\\)\n/.exec(rest);
-    if (broken) { plain = plain.replace(/ +$/, '') + '\n'; at += broken[0].length; continue; }
-    if (rest[0] === '\n') { plain = plain.replace(/ +$/, '') + ' '; at += 1; continue; }
-    // A bare address links itself, but not inside a link's own text.
-    const bare = marks.href === undefined ? scanBareLink(source, at) : null;
-    if (bare) { flush(); runs.push({ text: bare.text, ...marks, href: bare.href }); at += bare.text.length; continue; }
-    plain += rest[0];
-    at += 1;
+    const cited = char === '[' && notes ? matchAt(reference, source, pos) : null;
+    if (cited && notes!.known.has(cited[1])) {
+      if (!notes!.order.includes(cited[1])) notes!.order.push(cited[1]);
+      const number = notes!.order.indexOf(cited[1]) + 1;
+      push({ text: String(number), ...marks, note: number });
+      pos += cited[0].length;
+      continue;
+    }
+    const pictured = char === '!' && matchAt(image, source, pos);
+    if (pictured) { plain += pictured[1]; pos += pictured[0].length; continue; }
+    const linked = char === '[' && matchAt(link, source, pos);
+    if (linked) { push(...parseInline(linked[1], { ...marks, href: linked[2] }, notes)); pos += linked[0].length; continue; }
+    const auto = char === '<' && matchAt(autolink, source, pos);
+    if (auto) { push({ text: auto[1].replace(/^mailto:/, ''), ...marks, href: auto[1] }); pos += auto[0].length; continue; }
+    if (char === '*' || char === '_' || char === '~') {
+      let length = 1;
+      while (source[pos + length] === char) length += 1;
+      if (char !== '~' || length === 2) {
+        flush();
+        const run = delimiter(source, pos, length, count++);
+        if (run.canOpen || run.canClose) {
+          if (last) { last.next = run; run.prev = last; } else first = run;
+          last = run;
+        }
+        pieces.push(run);
+      } else plain += source.slice(pos, pos + length);
+      pos += length;
+      continue;
+    }
+    const broken = (char === ' ' || char === '\\') && matchAt(brokenLine, source, pos);
+    if (broken) { plain = trimSpaces(plain) + '\n'; pos += broken[0].length; continue; }
+    if (char === '\n') { plain = trimSpaces(plain) + ' '; pos += 1; continue; }
+    plain += char;
+    pos += 1;
   }
   flush();
+  pairDelimiters(first);
+
+  // Walk the pieces with the marks each delimiter opens and closes; plain text under the same marks is one run.
+  const runs: MarkdownRun[] = [];
+  const depth = [0, 0, 0];
+  let text = '';
+  let shown = '';
+  let textMarks: Marks = {};
+  const state = () => `${depth[0] > 0 ? 1 : 0}${depth[1] > 0 ? 1 : 0}${depth[2] > 0 ? 1 : 0}`;
+  const flags = (): Marks => ({
+    ...(depth[1] > 0 ? { isStrong: true } : {}),
+    ...(depth[0] > 0 ? { isEmphasis: true } : {}),
+    ...(depth[2] > 0 ? { isStruck: true } : {}),
+  });
+  const emit = () => { if (text) runs.push({ text, ...textMarks }); text = ''; };
+  const add = (more: string) => {
+    if (!more) return;
+    if (state() !== shown || !text) { emit(); shown = state(); textMarks = { ...marks, ...flags() }; }
+    text += more;
+  };
+  for (const piece of pieces) {
+    if (typeof piece === 'string') { add(piece); continue; }
+    if (Array.isArray(piece)) {
+      emit();
+      for (const run of piece) runs.push({ ...run, ...flags() });
+      continue;
+    }
+    for (const mark of piece.closes) depth[mark] -= 1;
+    add(piece.char.repeat(piece.rest));
+    for (const mark of piece.opens) depth[mark] += 1;
+  }
+  emit();
   return runs;
 }
 
@@ -103,6 +228,12 @@ const heading = /^ {0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/;
 const rule = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
 const fenced = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)/;
 const marker = /^(\s*)([-*+]|\d{1,9}[.)])(\s+)(.*)$/;
+// Only a bullet or a list starting at 1, with text, may interrupt a paragraph: `1984. It was` is not a list.
+const interrupts = /^\s*(?:[-*+]|1[.)])\s+\S/;
+// Any number starts a list after a sentence when the next line is an item too: `Total\n2. two\n3. three`.
+const orderedItem = /^\s*\d{1,9}[.)]\s+\S/;
+// Quotes and lists nest at most this deep; deeper text is read as paragraphs, so a hostile source cannot exhaust the stack.
+const maxDepth = 16;
 const divider = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 
 const cells = (line: string) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map(cell => cell.trim().replace(/\\\|/g, '|'));
@@ -137,8 +268,16 @@ export function parseMarkdown(source: string): { blocks: MarkdownBlock[]; notes:
   return { blocks, notes: out };
 }
 
-function blocksOf(lines: readonly string[], notes: Notes): MarkdownBlock[] {
+function blocksOf(lines: readonly string[], notes: Notes, depth = 0): MarkdownBlock[] {
   const blocks: MarkdownBlock[] = [];
+  if (depth > maxDepth) {
+    for (let at = 0; at < lines.length; at += 1) {
+      const body: string[] = [];
+      for (; at < lines.length && lines[at].trim() !== ''; at += 1) body.push(lines[at].trim());
+      if (body.length > 0) blocks.push({ type: 'paragraph', runs: parseInline(body.join('\n'), {}, notes) });
+    }
+    return blocks;
+  }
   for (let at = 0; at < lines.length;) {
     const line = lines[at];
     if (line.trim() === '') { at += 1; continue; }
@@ -156,7 +295,7 @@ function blocksOf(lines: readonly string[], notes: Notes): MarkdownBlock[] {
     if (/^ {0,3}>/.test(line)) {
       const body: string[] = [];
       for (; at < lines.length && /^ {0,3}>/.test(lines[at]); at += 1) body.push(lines[at].replace(/^ {0,3}> ?/, ''));
-      blocks.push({ type: 'quote', blocks: blocksOf(body.join('\n').split('\n'), notes) });
+      blocks.push({ type: 'quote', blocks: blocksOf(body, notes, depth + 1) });
       continue;
     }
     const first = marker.exec(line);
@@ -177,7 +316,7 @@ function blocksOf(lines: readonly string[], notes: Notes): MarkdownBlock[] {
         }
         const task = /^\[([ xX])\]\s+/.exec(body[0]);
         if (task) body[0] = body[0].slice(task[0].length);
-        items.push({ ...(task ? { isDone: task[1] !== ' ' } : {}), blocks: blocksOf(body.join('\n').split('\n'), notes) });
+        items.push({ ...(task ? { isDone: task[1] !== ' ' } : {}), blocks: blocksOf(body, notes, depth + 1) });
         while (at < lines.length && lines[at].trim() === '' && marker.test(lines[at + 1] ?? '')) at += 1;
       }
       blocks.push({ type: 'list', isOrdered, start: isOrdered ? parseInt(first[2], 10) : 1, items });
@@ -191,14 +330,14 @@ function blocksOf(lines: readonly string[], notes: Notes): MarkdownBlock[] {
       blocks.push({ type: 'table', align, header, rows });
       continue;
     }
-    const alone = image.exec(line.trim());
+    const alone = matchAt(image, line.trim(), 0);
     if (alone && alone[0].length === line.trim().length && (lines[at + 1] ?? '').trim() === '') {
       blocks.push({ type: 'image', src: alone[2], alt: alone[1].replace(/\\(.)/g, '$1') });
       at += 1;
       continue;
     }
     const body = [line];
-    for (at += 1; at < lines.length && lines[at].trim() !== '' && !heading.test(lines[at]) && !fenced.test(lines[at]) && !rule.test(lines[at]) && !/^ {0,3}>/.test(lines[at]) && !marker.test(lines[at]); at += 1) body.push(lines[at]);
+    for (at += 1; at < lines.length && lines[at].trim() !== '' && !heading.test(lines[at]) && !fenced.test(lines[at]) && !rule.test(lines[at]) && !/^ {0,3}>/.test(lines[at]) && !interrupts.test(lines[at]) && !(orderedItem.test(lines[at]) && orderedItem.test(lines[at + 1] ?? '')); at += 1) body.push(lines[at]);
     blocks.push({ type: 'paragraph', runs: parseInline(body.map(each => each.replace(/^\s+/, '')).join('\n'), {}, notes) });
   }
   return blocks;

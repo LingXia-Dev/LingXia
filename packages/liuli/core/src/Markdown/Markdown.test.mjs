@@ -40,6 +40,61 @@ test('inline: a bare address or e-mail links itself, without trailing punctuatio
   assert.deepEqual(parseInline('(see https://x.org/wiki/A_(b))'), [{ text: '(see ' }, { text: 'https://x.org/wiki/A_(b)', href: 'https://x.org/wiki/A_(b)' }, { text: ')' }]);
 });
 
+test('inline: emphasis pairs as CommonMark does, and a link keeps balanced parentheses in its address', async () => {
+  const { parseInline } = await parser;
+  assert.deepEqual(parseInline('***x***'), [{ text: 'x', isStrong: true, isEmphasis: true }]);
+  assert.deepEqual(parseInline('***a** b*'), [{ text: 'a', isStrong: true, isEmphasis: true }, { text: ' b', isEmphasis: true }]);
+  assert.deepEqual(parseInline('2*3*4 and foo__bar__baz'), [{ text: '2' }, { text: '3', isEmphasis: true }, { text: '4 and foo__bar__baz' }]);
+  assert.deepEqual(parseInline('**unclosed and *em*'), [{ text: '**unclosed and ' }, { text: 'em', isEmphasis: true }]);
+  assert.deepEqual(parseInline('[a](http://x.com/a_(b)) after'), [{ text: 'a', href: 'http://x.com/a_(b)' }, { text: ' after' }]);
+  assert.deepEqual(parseInline('**[a](u)** `c`'), [{ text: 'a', href: 'u', isStrong: true }, { text: ' ' }, { text: 'c', isCode: true }]);
+});
+
+test('inline: Chinese runs without spaces bold through punctuation; `**Note:**text` closes; word-internal marks stay text', async () => {
+  const { parseInline } = await parser;
+  const bold = text => ({ text, isStrong: true });
+  assert.deepEqual(parseInline('**注意：**请查看'), [bold('注意：'), { text: '请查看' }]);
+  assert.deepEqual(parseInline('他说**“你好”**。'), [{ text: '他说' }, bold('“你好”'), { text: '。' }]);
+  assert.deepEqual(parseInline('这是**（括号）**内容'), [{ text: '这是' }, bold('（括号）'), { text: '内容' }]);
+  assert.deepEqual(parseInline('价格**¥100**起'), [{ text: '价格' }, bold('¥100'), { text: '起' }]);
+  assert.deepEqual(parseInline('**点击“确定”**即可'), [bold('点击“确定”'), { text: '即可' }]);
+  assert.deepEqual(parseInline('**Note:**text'), [bold('Note:'), { text: 'text' }]);
+  assert.deepEqual(parseInline('**加粗**文字'), [bold('加粗'), { text: '文字' }]);
+  assert.deepEqual(parseInline('「**粗体**」'), [{ text: '「' }, bold('粗体'), { text: '」' }]);
+  assert.deepEqual(parseInline('snake_case and __init__'), [{ text: 'snake_case and ' }, bold('init')]);
+  assert.deepEqual(parseInline('a * b * c'), [{ text: 'a * b * c' }]);
+  assert.deepEqual(parseInline('www.foo.com/bar_(baz) and first.last+tag@x.co.uk'), [
+    { text: 'www.foo.com/bar_(baz)', href: 'http://www.foo.com/bar_(baz)' }, { text: ' and ' }, { text: 'first.last+tag@x.co.uk', href: 'mailto:first.last+tag@x.co.uk' },
+  ]);
+  assert.deepEqual(parseInline('`code_with_*stars*`'), [{ text: 'code_with_*stars*', isCode: true }]);
+});
+
+test('inline: unclosed marks, code fences and trailing parentheses cost linear time', async () => {
+  const { parseMarkdown } = await parser;
+  // Quadratic scans took seconds on these; a linear pass is a few milliseconds.
+  for (const source of ['**a '.repeat(5000), '*a '.repeat(5000), '_a '.repeat(5000), '~~a '.repeat(5000), '`a ``b '.repeat(3000), ' http://a.b' + ')'.repeat(5000)]) {
+    const started = performance.now();
+    parseMarkdown(source);
+    const took = performance.now() - started;
+    assert.ok(took < 400, `${JSON.stringify(source.slice(0, 8))}… took ${took.toFixed(0)} ms`);
+  }
+});
+
+test('blocks: a list interrupts a paragraph only from 1, or with a second item under it; deep nesting reads on as text instead of overflowing', async () => {
+  const { parseMarkdown } = await parser;
+  assert.deepEqual(parseMarkdown('The year was\n1984. It was cold.').blocks, [{ type: 'paragraph', runs: [{ text: 'The year was 1984. It was cold.' }] }]);
+  assert.deepEqual(parseMarkdown('Steps:\n1. one\n2. two').blocks.map(block => block.type), ['paragraph', 'list']);
+  assert.deepEqual(parseMarkdown('Total\n2. two\n3. three').blocks.map(block => block.type), ['paragraph', 'list'], 'two numbered lines in a row are a list, whatever the first number');
+  let quote = parseMarkdown('>'.repeat(3000) + ' deep').blocks[0];
+  let depth = 0;
+  for (; quote.type === 'quote'; quote = quote.blocks[0]) depth += 1;
+  assert.ok(depth > 8 && depth < 40, `${depth} quotes`);
+  assert.equal(quote.type, 'paragraph');
+  assert.ok(quote.runs.map(run => run.text).join('').endsWith('> deep'), 'the rest stays as text');
+  const nested = parseMarkdown(Array.from({ length: 500 }, (_, i) => ' '.repeat(i * 2) + '- item').join('\n')).blocks;
+  assert.equal(nested[0].type, 'list');
+});
+
 test('blocks: headings, lists with tasks and nesting, quotes, code, rules and tables', async () => {
   const { parseMarkdown } = await parser;
   const { blocks } = parseMarkdown('# Title\n\nPara one\nstill.\n\n- a\n- [x] done\n  more\n  - nested\n- [ ] todo\n\n3. three\n4. four\n\n> quote\n> more\n\n```ts\nconst a = 1;\n\nb();\n```\n\n---\n\n| A | B |\n|---|--:|\n| 1 | **2** |\n| x \\| y | 4 |\n');
