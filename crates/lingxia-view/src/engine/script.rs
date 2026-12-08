@@ -130,7 +130,7 @@ fn function(
     source: &str,
 ) -> Result<(JSValue, super::bytecode::Key), String> {
     let manifest = super::compatibility::parse_manifest(source)?;
-    super::compatibility::script_module(manifest.as_ref())?;
+    super::compatibility::script_module(&manifest)?;
     let (value, key) = <super::Active as super::Engine>::evaluate_script(context, name, source)?;
     if !value.is_function() {
         return Err(format!(
