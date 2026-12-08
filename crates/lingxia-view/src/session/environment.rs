@@ -142,6 +142,7 @@ impl ViewSession {
                 .unwrap_or_else(|e| e.into_inner())
                 .scale = text_scale.clone();
             self.renderer.text_scale = text_scale;
+            self.renderer.clear_text_cache();
             self.retained = None;
             crate::layout::list_layout::invalidate_measurements(&mut self.lists);
             self.reveal_input = true;

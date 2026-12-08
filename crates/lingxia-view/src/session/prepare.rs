@@ -8,11 +8,14 @@ const VIEW_DATA: &str = "__lingxiaViewData";
 /// Installed once per JS context so frames call held functions instead of parsing source strings.
 const FRAME_HOOKS_SCRIPT: &str = "\
 globalThis.__lingxiaFrameInvoke = function(held, now, revision, envJson, winJson) {\
-  if (held > 0 && typeof __lingxiaWireAck === 'function') __lingxiaWireAck(held);\
-  __lingxiaSetNow(now);\
   const data = globalThis.__lingxiaViewData;\
   globalThis.__lingxiaViewData = undefined;\
+  if (held > 0 && typeof __lingxiaWireAck === 'function') __lingxiaWireAck(held);\
+  __lingxiaSetNow(now);\
   return __lingxiaPrepare(__lingxiaRender, __lingxiaCreateView(data, JSON.parse(envJson), revision), JSON.parse(winJson), true);\
+};\
+globalThis.__lingxiaClearViewData = function() {\
+  globalThis.__lingxiaViewData = undefined;\
 };\
 globalThis.__lingxiaWindowsInvoke = function(held, winJson) {\
   if (held > 0 && typeof __lingxiaWireAck === 'function') __lingxiaWireAck(held);\
@@ -88,8 +91,16 @@ impl ViewSession {
             None => false,
         };
         // A replay the isolate refused (fresh context) falls back to the whole tree; the
-        // isolate checks the revision either way.
-        if !replayed {
+        // isolate checks the revision either way. Clear any leftover staged tree on replay so
+        // an earlier failed render cannot overwrite the replayed state.
+        if replayed {
+            self.execute(|| {
+                let ctx = &self.context;
+                frame_hook(ctx, "__lingxiaClearViewData")
+                    .and_then(|func| func.call::<_, ()>(None, ()))
+                    .map_err(|e| crate::engine::js_error(ctx, e))
+            })?;
+        } else {
             let data = self
                 .state
                 .data()

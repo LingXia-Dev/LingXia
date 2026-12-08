@@ -37,8 +37,6 @@ pub(super) struct Reveal {
     window_covered: bool,
     /// Covered, yet something still reads the page: looping animations run on.
     window_watched: bool,
-    /// The surface refused a frame while covered: presents wait until the window shows.
-    covered_refused: bool,
     /// The surface went away; one coming back means the window shows again.
     surface_lost: bool,
     deadlines: u64,
@@ -191,7 +189,6 @@ impl<A: PlatformAdapter> Inner<A> {
             let was_covered = reveal.window_covered;
             reveal.window_hidden = hidden;
             reveal.window_covered = covered;
-            reveal.covered_refused = false;
             (changed, was_covered, covered && !reveal.window_watched)
         };
         if !changed {
@@ -233,11 +230,6 @@ impl<A: PlatformAdapter> Inner<A> {
     /// Readback still serves the newest prepared frame, and showing the window again presents.
     pub(super) fn presents_held(&self) -> bool {
         self.main().reveal.window_hidden
-    }
-
-    pub(super) fn covered_refusal(&self) {
-        let reveal = &mut self.main().reveal;
-        reveal.covered_refused |= reveal.window_covered;
     }
 
     /// Nobody sees or reads the page: its countdowns hold.

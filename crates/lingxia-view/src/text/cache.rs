@@ -180,6 +180,7 @@ impl TextCache {
     /// sweep, so eviction costs nothing per insert and never drops a text the page still shows.
     pub(crate) fn begin_frame(&mut self) {
         let last = self.frame;
+        let mut pruned_entries = false;
         if self.entries.len() > MAX_ENTRIES / 2 || self.text_bytes > MAX_TEXT_BYTES / 2 {
             let mut freed = 0;
             self.entries.retain(|key, entry| {
@@ -190,11 +191,12 @@ impl TextCache {
                 keep
             });
             self.text_bytes -= freed;
+            pruned_entries = true;
         }
-        if self.broken.len() > MAX_BROKEN / 2 {
+        if pruned_entries || self.broken.len() > MAX_BROKEN / 2 {
             self.broken.retain(|_, (_, used)| *used == last);
         }
-        if self.cuts.len() > MAX_BROKEN / 2 {
+        if pruned_entries || self.cuts.len() > MAX_BROKEN / 2 {
             self.cuts.retain(|_, (_, used)| *used == last);
         }
         self.frame += 1;

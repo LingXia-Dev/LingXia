@@ -260,9 +260,18 @@ function nodeStyle(tag, props, data, extra, inherited, direction, structure, eve
     return { fields: {}, states: {}, typography: inherited, author: undefined, children: undefined, every: undefined, release: undefined };
   }
   // A flat inline style (and flat inherited run style) caches with the classes, keyed by content.
+  // `display: 'contents'` bypasses the cache so `contentsRefusal` validates every element's props.
   const inline = props.style === undefined ? '' : flatStyleKey(props.style);
   const extraKey = extra === undefined ? '' : flatStyleKey(extra);
-  if (inline === null || extraKey === null || every !== undefined || (props.className !== undefined && typeof props.className !== 'string') || props[presenceStyle]) {
+  if (
+    inline === null ||
+    extraKey === null ||
+    every !== undefined ||
+    (props.className !== undefined && typeof props.className !== 'string') ||
+    props[presenceStyle] ||
+    props.style?.display === 'contents' ||
+    extra?.display === 'contents'
+  ) {
     return lowerNodeStyle(tag, props, data, extra, inherited, direction, structure, every, sizeClass, identity, modal);
   }
   const environment = envKey(envOf(render.view));
@@ -325,12 +334,17 @@ const mixedCheckbox = (tag, props) => tag === 'checkbox' && props.indeterminate 
 
 // Classes, then the parent's child rule, then inline style; `disabled:` replaces the class cascade.
 function flatStyleKey(style) {
-  if (style === null || typeof style !== 'object') return null;
+  if (style === null || typeof style !== 'object' || Array.isArray(style)) return null;
+  const proto = Object.getPrototypeOf(style);
+  if (proto !== Object.prototype && proto !== null) return null;
   let key = '';
   for (const name in style) {
+    if (!Object.prototype.hasOwnProperty.call(style, name)) continue;
     const value = style[name];
-    if (value !== undefined && typeof value !== 'string' && typeof value !== 'number') return null;
-    key += `${name}:${value};`;
+    if (value === undefined) key += `${name}:u\u0001`;
+    else if (typeof value === 'number') key += `${name}:n${value}\u0001`;
+    else if (typeof value === 'string') key += `${name}:s${JSON.stringify(value)}\u0001`;
+    else return null;
   }
   return key;
 }
@@ -1188,7 +1202,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     };
     const runOf = (child, slot, key) => {
       if (inline(child) && extra === undefined) {
-        if (depth + 1 > limits.depth) throw Error('VIEW_LIMIT: candidate too deep');
+        if (depth + 1 > limits.depth) throw Error('VIEW_LIMIT: children too deep');
         const text = String(child);
         if (overText(text)) throw textTooLong('span');
         return [{

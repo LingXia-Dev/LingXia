@@ -185,6 +185,16 @@ impl Presenter for AppleAdapter {
         })
     }
 
+    fn hold(&self, frame: Frame) {
+        #[cfg(feature = "gpu")]
+        if let Frame::Gpu {
+            surface, revision, ..
+        } = frame
+        {
+            lingxia_view::renderer::surfaces::mark_held(surface, revision);
+        }
+    }
+
     fn present(&self, frame: Frame) -> Result<bool, String> {
         match frame {
             #[cfg(feature = "gpu")]

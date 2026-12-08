@@ -639,6 +639,9 @@ pub struct Presenter {
     retained: Option<(u64, Box<crate::DisplayList>)>,
     /// The revision last shown.
     presented: Option<u64>,
+    /// The newest revision completed while presents were held; readback prefers it over an
+    /// earlier `presented` slot without triggering video rebinds.
+    held_revision: Option<u64>,
     /// When the page last drew a frame of its own; its frames carry new video frames too.
     page_drawn: Option<Instant>,
     /// How the kept frame's videos redraw as quads, for the revision it was built for.
@@ -648,13 +651,23 @@ pub struct Presenter {
     video_pipelines_started: bool,
 }
 
+#[cfg(target_vendor = "apple")]
+struct AutoreleasePool(*mut std::ffi::c_void);
+
+#[cfg(target_vendor = "apple")]
+impl Drop for AutoreleasePool {
+    fn drop(&mut self) {
+        unsafe { objc_autoreleasePoolPop(self.0) };
+    }
+}
+
 /// Commits this thread's layer changes and drains its autorelease pool on drop, actions off:
 /// on a thread with no run loop an implicit transaction or undrained pool keeps every layer and
 /// drawable it touched.
 #[must_use]
 pub struct LayerTransaction {
     #[cfg(target_vendor = "apple")]
-    pool: *mut std::ffi::c_void,
+    _pool: AutoreleasePool,
 }
 
 #[cfg(target_vendor = "apple")]
@@ -666,28 +679,31 @@ unsafe extern "C" {
 impl LayerTransaction {
     pub fn begin() -> Self {
         #[cfg(target_vendor = "apple")]
-        unsafe {
-            let pool = objc_autoreleasePoolPush();
-            let class = objc2::class!(CATransaction);
-            let _: () = objc2::msg_send![class, begin];
-            let _: () = objc2::msg_send![class, setDisableActions: true];
-            return Self { pool };
+        {
+            let _pool = AutoreleasePool(unsafe { objc_autoreleasePoolPush() });
+            unsafe {
+                let class = objc2::class!(CATransaction);
+                let _: () = objc2::msg_send![class, begin];
+                let _: () = objc2::msg_send![class, setDisableActions: true];
+            }
+            Self { _pool }
         }
         #[cfg(not(target_vendor = "apple"))]
-        Self {}
+        {
+            Self {}
+        }
     }
 }
 
 impl Drop for LayerTransaction {
     fn drop(&mut self) {
         // The flush also commits an implicit transaction this thread opened outside one of ours,
-        // which an explicit commit nested inside it would not.
+        // which an explicit commit nested inside it would not. `_pool` drops right after.
         #[cfg(target_vendor = "apple")]
         unsafe {
             let class = objc2::class!(CATransaction);
             let _: () = objc2::msg_send![class, commit];
             let _: () = objc2::msg_send![class, flush];
-            objc_autoreleasePoolPop(self.pool);
         }
     }
 }
@@ -950,6 +966,7 @@ impl Presenter {
             target: None,
             retained: None,
             presented: None,
+            held_revision: None,
             page_drawn: None,
             video_plan: None,
             video_pipelines: Default::default(),
@@ -989,6 +1006,7 @@ impl Presenter {
             target: None,
             retained: None,
             presented: None,
+            held_revision: None,
             page_drawn: None,
             video_plan: None,
             video_pipelines: Default::default(),
@@ -1003,6 +1021,7 @@ impl Presenter {
         }
         self.retained = None;
         self.presented = None;
+        self.held_revision = None;
         self.surface = None;
         self.depth = None;
         self.images.clear();
@@ -1170,6 +1189,7 @@ impl Presenter {
             self.lists = Default::default();
             self.composed = [None, None];
             self.presented = None;
+            self.held_revision = None;
             self.retained = None;
             self.video_plan = None;
         }
@@ -1609,6 +1629,7 @@ impl Presenter {
         crate::renderer::sentinel::presented(&self.adapter);
         self.keep_base = true;
         self.presented = Some(revision);
+        self.held_revision = None;
         if let Some((_, display)) = &self.retained {
             video::presented(display);
         }
@@ -1715,12 +1736,20 @@ impl Presenter {
         })
     }
 
+    /// Marks `revision` as the newest completed frame while presents are held, so `readback`
+    /// returns it instead of an earlier presented slot.
+    pub fn mark_held(&mut self, revision: u64) {
+        if self.prepared.contains(&Some(revision)) {
+            self.held_revision = Some(revision);
+        }
+    }
+
     /// The newest frame this presenter holds, shown or waiting to be, as straight-alpha RGBA rows.
     pub fn readback(&self) -> Result<Option<(u32, u32, Vec<u8>)>, String> {
         let Some(surface) = &self.surface else {
             return Ok(None);
         };
-        let Some(slot) = shown_slot(self.prepared, self.presented) else {
+        let Some(slot) = shown_slot(self.prepared, self.held_revision.or(self.presented)) else {
             return Ok(None);
         };
         let texture = match &self.composed[slot] {

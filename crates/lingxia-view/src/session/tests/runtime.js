@@ -9925,7 +9925,7 @@
     }
     const inline2 = props.style === void 0 ? "" : flatStyleKey(props.style);
     const extraKey = extra === void 0 ? "" : flatStyleKey(extra);
-    if (inline2 === null || extraKey === null || every !== void 0 || props.className !== void 0 && typeof props.className !== "string" || props[presenceStyle]) {
+    if (inline2 === null || extraKey === null || every !== void 0 || props.className !== void 0 && typeof props.className !== "string" || props[presenceStyle] || props.style?.display === "contents" || extra?.display === "contents") {
       return lowerNodeStyle(tag, props, data, extra, inherited2, direction, structure2, every, sizeClass, identity2, modal);
     }
     const environment = envKey(envOf(render.view));
@@ -9974,12 +9974,17 @@
   var stateOf = (props) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return disabledStyle(props) ? "disabled" : props.readOnly === true ? "readOnly" : ""};
   var mixedCheckbox = (tag, props) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return tag === "checkbox" && props.indeterminate === true};
   function flatStyleKey(style2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    if (style2 === null || typeof style2 !== "object") return null;
+    if (style2 === null || typeof style2 !== "object" || Array.isArray(style2)) return null;
+    const proto = Object.getPrototypeOf(style2);
+    if (proto !== Object.prototype && proto !== null) return null;
     let key = "";
     for (const name2 in style2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!Object.prototype.hasOwnProperty.call(style2, name2)) continue;
       const value = style2[name2];
-      if (value !== void 0 && typeof value !== "string" && typeof value !== "number") return null;
-      key += `${name2}:${value};`;
+      if (value === void 0) key += `${name2}:u`;
+      else if (typeof value === "number") key += `${name2}:n${value}`;
+      else if (typeof value === "string") key += `${name2}:s${JSON.stringify(value)}`;
+      else return null;
     }
     return key;
   }
@@ -10815,7 +10820,7 @@
       };
       const runOf = (child, slot2, key) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (inline(child) && extra === void 0) {
-          if (depth + 1 > limits.depth) throw Error("VIEW_LIMIT: candidate too deep");
+          if (depth + 1 > limits.depth) throw Error("VIEW_LIMIT: children too deep");
           const text = String(child);
           if (overText(text)) throw textTooLong("span");
           return [{
