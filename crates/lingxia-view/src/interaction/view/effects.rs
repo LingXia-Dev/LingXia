@@ -32,6 +32,24 @@ impl HapticKind {
     }
 }
 
+#[cfg(test)]
+#[test]
+fn haptic_kinds_are_logics() {
+    let ours = [HapticKind::Selection, HapticKind::Short, HapticKind::Long];
+    // A new variant fails to compile here until it is listed above.
+    for kind in ours {
+        match kind {
+            HapticKind::Selection | HapticKind::Short | HapticKind::Long => {}
+        }
+    }
+    let words: Vec<_> = ours.iter().map(|kind| kind.as_str()).collect();
+    assert_eq!(words, crate::protocol::HAPTIC_KINDS);
+    assert!(
+        ours.iter()
+            .all(|&kind| HapticKind::parse(kind.as_str()) == Some(kind))
+    );
+}
+
 /// Work the adapter performs with OS mechanics.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]

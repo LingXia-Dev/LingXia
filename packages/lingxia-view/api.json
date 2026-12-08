@@ -91,7 +91,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:890"
+      "source": "src/generated/authoring.d.ts:888"
     },
     {
       "path": "createContext",
@@ -145,7 +145,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:977"
+      "source": "src/generated/authoring.d.ts:975"
     },
     {
       "path": "elementKey",
@@ -298,7 +298,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:884"
+      "source": "src/generated/authoring.d.ts:882"
     },
     {
       "path": "isLxError",
@@ -360,7 +360,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:951"
+      "source": "src/generated/authoring.d.ts:949"
     },
     {
       "path": "List",
@@ -385,7 +385,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:980"
+      "source": "src/generated/authoring.d.ts:978"
     },
     {
       "path": "measureFrames",
@@ -413,7 +413,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:973"
+      "source": "src/generated/authoring.d.ts:971"
     },
     {
       "path": "packageText",
@@ -505,7 +505,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:925"
+      "source": "src/generated/authoring.d.ts:923"
     },
     {
       "path": "t",
@@ -725,7 +725,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:928"
+      "source": "src/generated/authoring.d.ts:926"
     },
     {
       "path": "useCanvas",
@@ -750,7 +750,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1244"
+      "source": "src/generated/authoring.d.ts:1242"
     },
     {
       "path": "useChannel",
@@ -834,7 +834,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:903"
+      "source": "src/generated/authoring.d.ts:901"
     },
     {
       "path": "useContext",
@@ -1001,7 +1001,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:949"
+      "source": "src/generated/authoring.d.ts:947"
     },
     {
       "path": "useLocal",
@@ -1141,7 +1141,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1246"
+      "source": "src/generated/authoring.d.ts:1244"
     },
     {
       "path": "useTimer",
@@ -1305,7 +1305,7 @@
       "summary": "HTML autocomplete tokens; Android maps them to autofill hints.",
       "description": "HTML autocomplete tokens; Android maps them to autofill hints.",
       "text": "\"off\" | \"on\" | \"username\" | \"current-password\" | \"new-password\" | \"one-time-code\" | \"email\" | \"tel\" | \"name\" | \"given-name\" | \"family-name\" | \"street-address\" | \"postal-code\" | \"country\" | \"cc-number\" | \"cc-exp\" | \"cc-csc\" | \"bday\"",
-      "source": "src/generated/authoring.d.ts:1259",
+      "source": "src/generated/authoring.d.ts:1257",
       "kind": "type",
       "fields": []
     },
@@ -1314,7 +1314,7 @@
       "summary": "Positions are fractions of the box; conic angles are degrees clockwise from the top.",
       "description": "Positions are fractions of the box; conic angles are degrees clockwise from the top.",
       "text": "| { kind?: \"linear\"; direction?: \"top\" | \"right\" | \"bottom\" | \"left\" | \"top-right\" | \"bottom-right\" | \"bottom-left\" | \"top-left\"; angle?: number; colorSpace?: \"srgb\" | \"oklab\"; stops: ReadonlyArray<GradientStop> } | { kind: \"radial\"; shape?: \"circle\" | \"ellipse\"; size?: \"closest-side\" | \"closest-corner\" | \"farthest-side\" | \"farthest-corner\"; at?: readonly [number, number]; colorSpace?: \"srgb\" | \"oklab\"; stops: ReadonlyArray<GradientStop> } | { kind: \"conic\"; from?: number; at?: readonly [number, number]; colorSpace?: \"srgb\" | \"oklab\"; stops: ReadonlyArray<GradientStop> }",
-      "source": "src/generated/authoring.d.ts:991",
+      "source": "src/generated/authoring.d.ts:989",
       "kind": "type",
       "fields": []
     },
@@ -1332,7 +1332,7 @@
       "summary": "Edges on which a direct child of `<page>` extends to the physical screen edge beneath bars and cutouts.",
       "description": "Edges on which a direct child of `<page>` extends to the physical screen edge beneath bars and cutouts.",
       "text": "boolean | \"top\" | \"bottom\" | \"horizontal\"",
-      "source": "src/generated/authoring.d.ts:922",
+      "source": "src/generated/authoring.d.ts:920",
       "kind": "type",
       "fields": []
     },
@@ -1340,7 +1340,7 @@
       "name": "BoxShadow",
       "summary": "One shadow of `boxShadow`, as CSS `box-shadow` takes it.",
       "description": "One shadow of `boxShadow`, as CSS `box-shadow` takes it.",
-      "source": "src/generated/authoring.d.ts:982",
+      "source": "src/generated/authoring.d.ts:980",
       "kind": "interface",
       "fields": [
         {
@@ -1429,7 +1429,7 @@
       "summary": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "description": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "text": "\"BRIDGE_NOT_READY\" | \"BRIDGE_PROTOCOL_MISMATCH\" | \"BRIDGE_HANDSHAKE_FAILED\" | \"BRIDGE_MALFORMED_MESSAGE\" | \"BRIDGE_METHOD_NOT_FOUND\" | \"BRIDGE_TOPIC_NOT_FOUND\" | \"BRIDGE_CAPABILITY_DENIED\" | \"BRIDGE_OUTBOX_FULL\" | \"BRIDGE_STREAM_OVERFLOW\" | \"BRIDGE_STREAM_CLOSED\" | \"BRIDGE_MESSAGE_TOO_LARGE\"",
-      "source": "src/generated/authoring.d.ts:1262",
+      "source": "src/generated/authoring.d.ts:1260",
       "kind": "type",
       "fields": []
     },
@@ -1483,7 +1483,7 @@
       "name": "Canvas",
       "summary": "A `<canvas>` handle for handlers: attach it with `ref`; it is never null.",
       "description": "A `<canvas>` handle for handlers: attach it with `ref`; it is never null.",
-      "source": "src/generated/authoring.d.ts:1220",
+      "source": "src/generated/authoring.d.ts:1218",
       "kind": "interface",
       "fields": [
         {
@@ -1535,7 +1535,7 @@
       "summary": "How a drawing combines with what is under it, as the canvas `globalCompositeOperation` takes it.",
       "description": "How a drawing combines with what is under it, as the canvas `globalCompositeOperation` takes it.",
       "text": "\"source-over\" | \"source-in\" | \"source-out\" | \"source-atop\" | \"destination-over\" | \"destination-in\" | \"destination-out\" | \"destination-atop\" | \"lighter\" | \"copy\" | \"xor\" | \"multiply\" | \"screen\" | \"overlay\" | \"darken\" | \"lighten\" | \"color-dodge\" | \"color-burn\" | \"hard-light\" | \"soft-light\" | \"difference\" | \"exclusion\" | \"hue\" | \"saturation\" | \"color\" | \"luminosity\" | \"plus-lighter\"",
-      "source": "src/generated/authoring.d.ts:1090",
+      "source": "src/generated/authoring.d.ts:1088",
       "kind": "type",
       "fields": []
     },
@@ -1543,7 +1543,7 @@
       "name": "CanvasContext",
       "summary": "The recording 2D context a canvas's `paint`, `onFrame`, `draw` and `append` hand their callback: a subset of the web's `CanvasRenderingContext2D`.",
       "description": "The recording 2D context a canvas's `paint`, `onFrame`, `draw` and `append` hand their\ncallback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the\nstandard's signature and behaviour; a missing member does not exist here. The extensions: theme\nroles and app colours as colours, `drawImage(src)` taking a source string, `points`, `rects` and\n`lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.\nA call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a colour\nor font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates\nare px from the content box's top-left. Each callback starts from the default state; no\npixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).",
-      "source": "src/generated/authoring.d.ts:1105",
+      "source": "src/generated/authoring.d.ts:1103",
       "kind": "interface",
       "fields": [
         {
@@ -2105,7 +2105,7 @@
       "name": "CanvasFrame",
       "summary": "One `onFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame, advancing only by delivered frames) and `delta` since its previous frame (0 first, at most 100).",
       "description": "One `onFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame,\nadvancing only by delivered frames) and `delta` since its previous frame (0 first, at most 100).",
-      "source": "src/generated/authoring.d.ts:1218",
+      "source": "src/generated/authoring.d.ts:1216",
       "kind": "interface",
       "fields": [
         {
@@ -2142,7 +2142,7 @@
       "name": "CanvasGradient",
       "summary": "A gradient for `fillStyle` or `strokeStyle`, interpolated in sRGB; its stops are read when a fill or stroke uses it.",
       "description": "A gradient for `fillStyle` or `strokeStyle`, interpolated in sRGB; its stops are read when a fill or stroke uses it. Up to 64 stops.",
-      "source": "src/generated/authoring.d.ts:1024",
+      "source": "src/generated/authoring.d.ts:1022",
       "kind": "interface",
       "fields": [
         {
@@ -2158,7 +2158,7 @@
       "name": "CanvasImageOptions",
       "summary": "`toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1.",
       "description": "`toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1.",
-      "source": "src/generated/authoring.d.ts:1044",
+      "source": "src/generated/authoring.d.ts:1042",
       "kind": "interface",
       "fields": [
         {
@@ -2188,7 +2188,7 @@
       "name": "CanvasMatrix",
       "summary": "The current transform as `getTransform` reads it: a `DOMMatrix`'s 2D members, frozen.",
       "description": "The current transform as `getTransform` reads it: a `DOMMatrix`'s 2D members, frozen.",
-      "source": "src/generated/authoring.d.ts:1018",
+      "source": "src/generated/authoring.d.ts:1016",
       "kind": "interface",
       "fields": [
         {
@@ -2295,7 +2295,7 @@
       "name": "CanvasPathMethods",
       "summary": "The path-building calls a context and a `Path2D` share.",
       "description": "The path-building calls a context and a `Path2D` share.",
-      "source": "src/generated/authoring.d.ts:1046",
+      "source": "src/generated/authoring.d.ts:1044",
       "kind": "interface",
       "fields": [
         {
@@ -2374,7 +2374,7 @@
       "name": "CanvasPattern",
       "summary": "`createPattern`'s image, tiled from its top-left in the user space of the fill.",
       "description": "`createPattern`'s image, tiled from its top-left in the user space of the fill. Nothing draws\nuntil the source has loaded; then the canvas repaints.",
-      "source": "src/generated/authoring.d.ts:1031",
+      "source": "src/generated/authoring.d.ts:1029",
       "kind": "interface",
       "fields": [
         {
@@ -2390,7 +2390,7 @@
       "name": "CanvasSize",
       "summary": "A canvas's content box in px.",
       "description": "A canvas's content box in px.",
-      "source": "src/generated/authoring.d.ts:1213",
+      "source": "src/generated/authoring.d.ts:1211",
       "kind": "interface",
       "fields": [
         {
@@ -2491,7 +2491,7 @@
       "name": "ChoiceOption",
       "summary": "One choice of a `<select>`.",
       "description": "One choice of a `<select>`.",
-      "source": "src/generated/authoring.d.ts:1250",
+      "source": "src/generated/authoring.d.ts:1248",
       "kind": "interface",
       "fields": [
         {
@@ -2536,7 +2536,7 @@
       "summary": "A `className` value `cx` joins: falsy parts drop out; a map keeps the keys whose value is truthy.",
       "description": "A `className` value `cx` joins: falsy parts drop out; a map keeps the keys whose value is truthy.",
       "text": "string | number | false | null | undefined | readonly ClassValue[] | { readonly [className: string]: unknown }",
-      "source": "src/generated/authoring.d.ts:975",
+      "source": "src/generated/authoring.d.ts:973",
       "kind": "type",
       "fields": []
     },
@@ -2686,7 +2686,7 @@
       "name": "DisabledDays",
       "summary": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
       "description": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
-      "source": "src/generated/authoring.d.ts:1248",
+      "source": "src/generated/authoring.d.ts:1246",
       "kind": "interface",
       "fields": [
         {
@@ -2792,7 +2792,7 @@
       "name": "Edges",
       "summary": "Logical edge insets, px. `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL.",
       "description": "Logical edge insets, px. `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL.",
-      "source": "src/generated/authoring.d.ts:906",
+      "source": "src/generated/authoring.d.ts:904",
       "kind": "interface",
       "fields": [
         {
@@ -3178,7 +3178,7 @@
       "name": "FrameStats",
       "summary": "Frames this page showed in a window.",
       "description": "Frames this page showed in a window. A frame time is the gap between two frames shown back to\nback; a frame after idle has none. `dropped` counts skipped display refreshes, `jank` frame\ntimes over twice the refresh interval. `null` where the window holds no sample.",
-      "source": "src/generated/authoring.d.ts:960",
+      "source": "src/generated/authoring.d.ts:958",
       "kind": "interface",
       "fields": [
         {
@@ -3322,7 +3322,7 @@
       "name": "GradientStop",
       "summary": "A stop colour: any colour but `currentColor`.",
       "description": "A stop colour: any colour but `currentColor`.",
-      "source": "src/generated/authoring.d.ts:989",
+      "source": "src/generated/authoring.d.ts:987",
       "kind": "interface",
       "fields": [
         {
@@ -3345,8 +3345,8 @@
       "name": "HapticKind",
       "summary": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
       "description": "A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations.",
-      "text": "'selection' | 'short' | 'long'",
-      "source": "src/generated/authoring.d.ts:876",
+      "text": "\"selection\" | \"short\" | \"long\"",
+      "source": "src/generated/authoring.d.ts:1262",
       "kind": "type",
       "fields": []
     },
@@ -3354,7 +3354,7 @@
       "name": "HingeRect",
       "summary": "Physical display hinge/crease intersecting the page, in page px.",
       "description": "Physical display hinge/crease intersecting the page, in page px.",
-      "source": "src/generated/authoring.d.ts:916",
+      "source": "src/generated/authoring.d.ts:914",
       "kind": "interface",
       "fields": [
         {
@@ -3405,7 +3405,7 @@
       "name": "ImageData",
       "summary": "The standard's `ImageData`, also a global: `width` × `height` RGBA pixels, unpremultiplied, in sRGB.",
       "description": "The standard's `ImageData`, also a global: `width` × `height` RGBA pixels, unpremultiplied, in sRGB. Past `canvasPixelBytes` it throws a RangeError, as an allocation past memory does.",
-      "source": "src/generated/authoring.d.ts:1036",
+      "source": "src/generated/authoring.d.ts:1034",
       "kind": "class",
       "fields": [
         {
@@ -3474,7 +3474,7 @@
       "name": "KeyCaps",
       "summary": "A chord as this platform shows it, for `<Kbd>`: `keys` `[\"⌘\", \"K\"]` or `[\"Ctrl\", \"K\"]`, `label` \"Command K\" or \"Control K\"; an arrow is `↑`, \"Up Arrow\".",
       "description": "A chord as this platform shows it, for `<Kbd>`: `keys` `[\"⌘\", \"K\"]` or `[\"Ctrl\", \"K\"]`, `label` \"Command K\" or \"Control K\"; an arrow is `↑`, \"Up Arrow\".",
-      "source": "src/generated/authoring.d.ts:940",
+      "source": "src/generated/authoring.d.ts:938",
       "kind": "interface",
       "fields": [
         {
@@ -3498,7 +3498,7 @@
       "summary": "A key `useKeyCommand` binds after `Mod+`; A, C, V, X, Y and Z stay with editing.",
       "description": "A key `useKeyCommand` binds after `Mod+`; A, C, V, X, Y and Z stay with editing.",
       "text": "| \"Enter\" | \"B\" | \"D\" | \"E\" | \"F\" | \"G\" | \"H\" | \"I\" | \"J\" | \"K\" | \"L\" | \"M\" | \"N\" | \"O\" | \"P\" | \"Q\" | \"R\" | \"S\" | \"T\" | \"U\" | \"W\" | \"0\" | \"1\" | \"2\" | \"3\" | \"4\" | \"5\" | \"6\" | \"7\" | \"8\" | \"9\" | \"/\" | \",\" | \".\"",
-      "source": "src/generated/authoring.d.ts:931",
+      "source": "src/generated/authoring.d.ts:929",
       "kind": "type",
       "fields": []
     },
@@ -3507,7 +3507,7 @@
       "summary": "A page key command's chord; `Mod` is ⌘ on Apple and Ctrl elsewhere, `Alt` is ⌥ on Apple.",
       "description": "A page key command's chord; `Mod` is ⌘ on Apple and Ctrl elsewhere, `Alt` is ⌥ on Apple. With Shift, C and V\nbind too: plain ⌘C and ⌘V stay with editing.",
       "text": "`Mod+${KeyCommandKey}` | `Mod+Shift+${KeyCommandKey | \"C\" | \"V\"}` | ArrowChord",
-      "source": "src/generated/authoring.d.ts:938",
+      "source": "src/generated/authoring.d.ts:936",
       "kind": "type",
       "fields": []
     },
@@ -3533,7 +3533,7 @@
       "name": "LeaveGuard",
       "summary": "A `useConfirmLeave` guard: which leave is waiting for an answer, and the calls that answer it.",
       "description": "A `useConfirmLeave` guard: which leave is waiting for an answer, and the calls that answer it.",
-      "source": "src/generated/authoring.d.ts:895",
+      "source": "src/generated/authoring.d.ts:893",
       "kind": "interface",
       "fields": [
         {
@@ -3578,7 +3578,7 @@
       "summary": "What the person did to leave: Back, or Home.",
       "description": "What the person did to leave: Back, or Home.",
       "text": "\"back\" | \"home\"",
-      "source": "src/generated/authoring.d.ts:893",
+      "source": "src/generated/authoring.d.ts:891",
       "kind": "type",
       "fields": []
     },
@@ -4090,7 +4090,7 @@
       "name": "Path2D",
       "summary": "The standard's `Path2D`, also a global: empty, a copy of another, or SVG path data (drawn up to its first error).",
       "description": "The standard's `Path2D`, also a global: empty, a copy of another, or SVG path data (drawn up to\nits first error). A drawing sends a path once and names it at each use.",
-      "source": "src/generated/authoring.d.ts:1061",
+      "source": "src/generated/authoring.d.ts:1059",
       "kind": "class",
       "fields": [
         {
@@ -4176,7 +4176,7 @@
       "name": "Percentiles",
       "summary": "Nearest-rank percentiles, in ms.",
       "description": "Nearest-rank percentiles, in ms.",
-      "source": "src/generated/authoring.d.ts:954",
+      "source": "src/generated/authoring.d.ts:952",
       "kind": "interface",
       "fields": [
         {
@@ -4806,7 +4806,7 @@
       "name": "Ring",
       "summary": "Strokes around the box (`outer`, after an `offset` gap) and inside its border (`inner`); they never take layout space.",
       "description": "Strokes around the box (`outer`, after an `offset` gap) and inside its border (`inner`); they never take layout space.",
-      "source": "src/generated/authoring.d.ts:984",
+      "source": "src/generated/authoring.d.ts:982",
       "kind": "interface",
       "fields": [
         {
@@ -4975,7 +4975,7 @@
       "name": "TextMetrics",
       "summary": "What `measureText` reads, as the standard defines each field, from the shaped line in the current font, alignment and baseline.",
       "description": "What `measureText` reads, as the standard defines each field, from the shaped line in the\ncurrent font, alignment and baseline. The em box splits the font size in the font's own\nascent-to-descent ratio; the hanging baseline is four fifths of the ascent and the ideographic\none the descent, as text draws.",
-      "source": "src/generated/authoring.d.ts:1081",
+      "source": "src/generated/authoring.d.ts:1079",
       "kind": "interface",
       "fields": [
         {
@@ -5137,7 +5137,7 @@
       "name": "VectorGradient",
       "summary": "SVG gradient; coordinates default to `objectBoundingBox` units.",
       "description": "SVG gradient; coordinates default to `objectBoundingBox` units.",
-      "source": "src/generated/authoring.d.ts:1009",
+      "source": "src/generated/authoring.d.ts:1007",
       "kind": "interface",
       "fields": [
         {
@@ -5252,7 +5252,7 @@
       "summary": "A vector paint: a colour, `none`, or `url(#id)` naming one of the vector's `gradients`.",
       "description": "A vector paint: a colour, `none`, or `url(#id)` naming one of the vector's `gradients`.",
       "text": "Color | \"none\" | `url(#${string})`",
-      "source": "src/generated/authoring.d.ts:996",
+      "source": "src/generated/authoring.d.ts:994",
       "kind": "type",
       "fields": []
     },
@@ -5260,7 +5260,7 @@
       "name": "VectorPath",
       "summary": "One path of a `<vector>`, as an SVG `<path>` takes it.",
       "description": "One path of a `<vector>`, as an SVG `<path>` takes it.",
-      "source": "src/generated/authoring.d.ts:998",
+      "source": "src/generated/authoring.d.ts:996",
       "kind": "interface",
       "fields": [
         {

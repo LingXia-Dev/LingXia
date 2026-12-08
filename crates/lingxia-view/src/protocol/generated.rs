@@ -6,6 +6,9 @@ pub const VIEW_ABI: u32 = 6;
 /// The exact View contract: a bundle loads only on a host built from the same schema.
 pub const VIEW_CONTRACT: &str = "5856031d96609544";
 
+/// `haptics(kind)`'s kinds, from Logic's `HapticKind`.
+pub const HAPTIC_KINDS: &[&str] = &["selection", "short", "long"];
+
 /// Wire tag ids.
 pub mod tag {
     pub const VIEW: usize = 0;

@@ -2,13 +2,13 @@
 // handler's change causes, or right after the handler when it changed nothing.
 import { outsideRender } from './state.js';
 import { loudFailures } from './actions.js';
+import { hapticKinds } from '../generated/contract.js';
 
-const KINDS = ['selection', 'short', 'long'];
 let due = '', turn = false, warned = false;
 
 export function haptics(kind = 'selection') {
   outsideRender('haptics');
-  if (!KINDS.includes(kind)) throw TypeError(`VIEW_HAPTIC: haptics() takes 'selection', 'short' or 'long'; got ${String(kind).slice(0, 40)}`);
+  if (!hapticKinds.includes(kind)) throw TypeError(`VIEW_HAPTIC: haptics() takes ${hapticKinds.map(k => `'${k}'`).join(', ')}; got ${String(kind).slice(0, 40)}`);
   // Only a handler's own turn has a moment to carry it: a pulse after an await or from a timer
   // would land on some later frame.
   if (turn) due = kind;

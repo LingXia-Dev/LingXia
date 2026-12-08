@@ -1,4 +1,4 @@
-import type { PageChannel } from "./index.js";
+import type { HapticKind, PageChannel } from "./index.js";
 
 /** A decoded wire node: the element, its test id, own text and the props it sent, by field name. */
 export interface WireNode {
@@ -51,7 +51,7 @@ export interface Screen {
   /** `onClick`; `at.text` is the `<text>` and offset the finger landed on, as a pointer press reports. */
   press(node: WireNode, at?: { text?: { id: string; offset: number } }): void;
   /** The pulse a handler asked for with `haptics()` since the last call, as the host would play it; `null` for none. */
-  haptics(): 'selection' | 'short' | 'long' | null;
+  haptics(): HapticKind | null;
   /** A `<button repeat>` held for `ms` past the long-press time: a press now, one every 100 ms after, then the release. */
   hold(node: WireNode, ms: number): void;
   /** An editor's `onChange`. */

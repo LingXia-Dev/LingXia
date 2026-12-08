@@ -875,8 +875,6 @@ declare global {
  * the list's `anchor`.
  */
 export declare function reveal(id: string, options?: { block?: 'nearest' | 'start' }): void;
-/** A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations. */
-export type HapticKind = 'selection' | 'short' | 'long';
 /**
  * In a handler: a haptic pulse, by default the selection tick for a value that snapped (a segment
  * chosen, a detent, a swipe that came to rest). It plays with the frame the handler's `useLocal`

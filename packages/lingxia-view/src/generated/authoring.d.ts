@@ -872,8 +872,6 @@ declare global {
  * the list's `anchor`.
  */
 export declare function reveal(id: string, options?: { block?: 'nearest' | 'start' }): void;
-/** A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations. */
-export type HapticKind = 'selection' | 'short' | 'long';
 /**
  * In a handler: a haptic pulse, by default the selection tick for a value that snapped (a segment
  * chosen, a detent, a swipe that came to rest). It plays with the frame the handler's `useLocal`
@@ -1260,6 +1258,8 @@ export type AutoComplete = "off" | "on" | "username" | "current-password" | "new
 
 /** A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it. */
 export type BridgeErrorCode = "BRIDGE_NOT_READY" | "BRIDGE_PROTOCOL_MISMATCH" | "BRIDGE_HANDSHAKE_FAILED" | "BRIDGE_MALFORMED_MESSAGE" | "BRIDGE_METHOD_NOT_FOUND" | "BRIDGE_TOPIC_NOT_FOUND" | "BRIDGE_CAPABILITY_DENIED" | "BRIDGE_OUTBOX_FULL" | "BRIDGE_STREAM_OVERFLOW" | "BRIDGE_STREAM_CLOSED" | "BRIDGE_MESSAGE_TOO_LARGE";
+/** A haptic pulse, as Logic's `lx.device.haptics` names it: `selection` is the light tick for a value that snapped; `short` and `long` are vibrations. */
+export type HapticKind = "selection" | "short" | "long";
 
 /** The page's environment (`view.env`): read-only, and a change re-renders the page. */
 export interface Env {
