@@ -109,8 +109,30 @@ scale), never which theme is active. The environment is a struct generated from 
 Runner: `lxdev device set --appearance`; tests: `view.environment({ appearance })`, which refuses
 `theme`.
 
-A pinned appearance reaches the host's own dialogs and pickers, but not the Android keyboard: the
-IME follows its own theme and an app cannot set it.
+### Page pin
+
+The one exception to host ownership: a page may pin its own `light | dark` (for a scene whose
+brightness the theme does not decide). It cannot read or change the preference, and cannot pin
+contrast: the user's contrast still picks the plain or high-contrast form of the pinned palette.
+
+- One resolver, `page_appearance(path)` (the pin, else the lxapp's resolved appearance), feeds every
+  reader of "is this page dark": `env.appearance` and the palette, navigation bar, capsule, tab bar,
+  status-bar glyphs, window floor, WebView `--lx-<role>` variables and `prefers-color-scheme`. A
+  reader that goes to the lxapp level instead shows a mismatched bar.
+- The pin is static: chrome, floor and the first View frame are in the pinned look from the first
+  frame, never one frame in the user's appearance.
+- Chrome switches with the front page, at the moment it takes its other per-page values; an
+  interactive back gesture keeps the outgoing page's chrome until it commits.
+- A host appearance change does not reach a pinned page (no `environment_changed`), but does reach
+  the pages below, so popping it never reveals a stale look.
+- Framework-drawn surfaces opened from the page (capsule menu, modal, action sheet) follow the pin;
+  system pickers follow where the platform allows a per-window style (iOS yes; Android's night mode
+  is activity-wide). The Android keyboard never does: the IME follows its own theme.
+- In `regular` layouts the status band and side column keep the sidebar colour.
+- Tests: `view.environment({ appearance })` on a pinned page is refused
+  (`VIEW_ENVIRONMENT: page pins appearance "dark"`) while its other keys apply, and the read-back
+  exposes the pin so light/dark matrices skip. `lxdev simulate set --appearance` is not refused; it
+  just does not reach the pinned page.
 
 ## Ownership
 
