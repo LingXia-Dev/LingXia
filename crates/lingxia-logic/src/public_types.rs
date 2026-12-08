@@ -1024,7 +1024,12 @@ rong::js_api! {
         /// - `storageFull` with `E_IO`
         /// - `elementNotFound` with `E_NOT_FOUND`
         /// - `automationWaitTimedOut` with `E_TIMEOUT`
-        type LxErrorReason = r###"'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut'"###;
+        /// - `evalTimedOut` with `E_TIMEOUT`
+        /// - `webviewNotReady` with `E_INVALID_STATE`
+        /// - `ambiguousTarget` with `E_INVALID_ARG`
+        /// - `staleTarget` with `E_NOT_FOUND`
+        /// - `desktopUnavailable` with `E_INVALID_STATE`
+        type LxErrorReason = r###"'noAppForUrl' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull' | 'elementNotFound' | 'automationWaitTimedOut' | 'evalTimedOut' | 'webviewNotReady' | 'ambiguousTarget' | 'staleTarget' | 'desktopUnavailable'"###;
 
         /// The reasons each code may carry, for `LxReasonOf<C>`.
         type LxReasonByCode = r###"{
@@ -1035,17 +1040,17 @@ rong::js_api! {
     /** The reasons an error with this code may carry. */
     E_INTERNAL: never;
     /** The reasons an error with this code may carry. */
-    E_INVALID_ARG: 'sourceInvalid';
+    E_INVALID_ARG: 'sourceInvalid' | 'ambiguousTarget';
     /** The reasons an error with this code may carry. */
     E_INVALID_DATA: 'videoDecodeFailed';
     /** The reasons an error with this code may carry. */
-    E_INVALID_STATE: 'locationServicesDisabled' | 'wifiDisabled' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded';
+    E_INVALID_STATE: 'locationServicesDisabled' | 'wifiDisabled' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'webviewNotReady' | 'desktopUnavailable';
     /** The reasons an error with this code may carry. */
     E_IO: 'storageFull';
     /** The reasons an error with this code may carry. */
     E_NETWORK: 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'wifiSystemError' | 'wifiPasswordWrong';
     /** The reasons an error with this code may carry. */
-    E_NOT_FOUND: 'noAppForUrl' | 'wifiNetworkNotFound' | 'elementNotFound';
+    E_NOT_FOUND: 'noAppForUrl' | 'wifiNetworkNotFound' | 'elementNotFound' | 'staleTarget';
     /** The reasons an error with this code may carry. */
     E_NOT_SUPPORTED: 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiUnsupported' | 'placementUnsupported' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'videoFormatUnsupported' | 'videoDecoderMissing' | 'videoPlayerMissing';
     /** The reasons an error with this code may carry. */
@@ -1053,7 +1058,7 @@ rong::js_api! {
     /** The reasons an error with this code may carry. */
     E_QUOTA: 'videoSessionLimit' | 'messageBacklogFull' | 'storageQuotaExceeded';
     /** The reasons an error with this code may carry. */
-    E_TIMEOUT: 'wifiTimedOut' | 'automationWaitTimedOut';
+    E_TIMEOUT: 'wifiTimedOut' | 'automationWaitTimedOut' | 'evalTimedOut';
 }"###;
 
         /// `data` of an `E_QUOTA` `storageQuotaExceeded` error: the limit a write would pass.

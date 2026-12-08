@@ -50,10 +50,10 @@ import type {
  * Every `code` a test can meet on a rejection or a failed test: the
  * automation driver codes, a broken OpenAPI contract, a fixture call that
  * ran out of time, and a runtime skip. A driver timeout reaches a test as
- * `E_TIMEOUT`, with the driver's own code in `error.cause.code`.
+ * the fixture's `E_TIMEOUT`, with the driver's error in `error.cause`.
  */
 export type TestErrorCode =
-  | Exclude<AutomationErrorCode | BrowserFailureKind, "E_EVAL_TIMEOUT" | "E_DESKTOP_TIMEOUT" | "timeout">
+  | Exclude<AutomationErrorCode | BrowserFailureKind, "timeout">
   | "E_OPENAPI_CONTRACT"
   | "E_PAGE_HEALTH"
   | "E_UNEXPECTED_ERROR"
@@ -604,7 +604,8 @@ export interface TestView {
   eval<R, A extends unknown[]>(options: EvalOptions, fn: ViewFunction<R, A>, ...args: JsonArgs<A>): Promise<Awaited<R>>;
   /**
    * The page's pixels. A `<webview>` that has not drawn its content yet fails it with
-   * `E_WEBVIEW_NOT_READY` once a short wait runs out; `allowNotReady` takes its placeholder.
+   * `E_INVALID_STATE` (`reason` `'webviewNotReady'`) once a short wait runs out; `allowNotReady`
+   * takes its placeholder.
    */
   screenshot(options?: { allowNotReady?: boolean }): Promise<Screenshot>;
   /**

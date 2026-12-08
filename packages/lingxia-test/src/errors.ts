@@ -3,8 +3,8 @@ import type { TestErrorCode } from "./types.js";
 /**
  * Every `TestErrorCode`, for code that lists or checks them at run time. The
  * driver codes mirror `AUTOMATION_ERROR_CODES` and `BROWSER_FAILURE_KINDS` in
- * `@lingxia/logic/automation`, less their timeout codes: a fixture call that
- * times out rejects with `E_TIMEOUT`.
+ * `@lingxia/logic/automation`, less the browser's `timeout`: a fixture call
+ * that times out rejects with `E_TIMEOUT`.
  */
 export const TEST_ERROR_CODES = [
   "E_AUTOMATION",
@@ -23,14 +23,10 @@ export const TEST_ERROR_CODES = [
   "E_PROFILE_NOT_ISOLATED",
   "E_CLOCK_NOT_INSTALLED",
   "E_CLOCK_INSTALLED",
-  "E_DESKTOP_USAGE",
-  "E_DESKTOP_NOT_FOUND",
-  "E_DESKTOP_AMBIGUOUS",
-  "E_DESKTOP_PERMISSION",
-  "E_DESKTOP_UNSUPPORTED",
-  "E_DESKTOP_UNAVAILABLE",
-  "E_DESKTOP_STALE",
-  "E_DESKTOP_FAILED",
+  "E_INVALID_ARG",
+  "E_INVALID_STATE",
+  "E_PERMISSION_DENIED",
+  "E_IO",
   "not_found",
   "stale_ref",
   "not_visible",

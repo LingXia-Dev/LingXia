@@ -293,9 +293,9 @@ test("an expired action budget never dispatches new work", async () => {
 
 test("desktop timeouts normalize while preserving the native cause", async () => {
   const { asFixtureTimeout } = await import("../dist/deadline.js");
-  const native = Object.assign(new Error("window wait expired"), { code: "E_DESKTOP_TIMEOUT", data: { window: "main" } });
+  const native = Object.assign(new Error("window wait expired"), { code: "E_TIMEOUT", reason: "automationWaitTimedOut", data: { window: "main" } });
   const normalized = asFixtureTimeout(native);
   assert.equal(normalized.code, "E_TIMEOUT");
   assert.equal(normalized.cause, native);
-  assert.deepEqual(normalized.data, { window: "main", driverCode: "E_DESKTOP_TIMEOUT" });
+  assert.deepEqual(normalized.data, { window: "main", driverCode: "E_TIMEOUT", driverReason: "automationWaitTimedOut" });
 });

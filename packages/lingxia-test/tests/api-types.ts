@@ -138,8 +138,6 @@ test.fail('known quota failure', { expected: { message: /quota/ } }, async () =>
 test('plain spec', { expected: { code: 'E_TIMEOUT' } }, async () => {});
 // @ts-expect-error An app code is accepted only once the app declares it in `AppErrorCodes`.
 test.fail('app code', { expected: { code: 'OVER_QUOTA' } }, async () => {});
-// @ts-expect-error A removed code does not compile: a driver timeout is `E_TIMEOUT`.
-test.fail('removed code', { expected: { code: 'E_EVAL_TIMEOUT' } }, async () => {});
 
 test('typed Logic access', async t => {
   // Function-form Logic eval: scope is typed, args are JSON, result is inferred.
@@ -325,8 +323,6 @@ test('typed Logic access', async t => {
   await expect.poll(() => 1);
   // @ts-expect-error Nor does `.not` alone.
   await expect(3).not;
-  // @ts-expect-error A removed code does not compile in `t.reject` either.
-  await t.reject(() => t.app.logic.eval(() => 1), { code: 'E_EVAL_TIMEOUT' });
 
   // Args may be missing; t.arg narrows or throws.
   const baseUrl: string = t.arg('baseUrl');
@@ -399,9 +395,6 @@ const knownCode: AutomationErrorCode = AUTOMATION_ERROR_CODES[0];
 const mistypedCode: AutomationErrorCode = 'E_PAGE_INACTIVE';
 const testCodes: readonly TestErrorCode[] = TEST_ERROR_CODES;
 const timeoutCode: 'E_TIMEOUT' = new TimeoutError('x').code;
-// @ts-expect-error A driver timeout reaches a spec as E_TIMEOUT.
-const driverTimeout: TestErrorCode = 'E_EVAL_TIMEOUT';
-void driverTimeout;
 const asTestCode: TestErrorCode = knownCode;
 const skipped: TestErrorCode = 'E_SKIPPED';
 // @ts-expect-error Test error codes are a closed union.

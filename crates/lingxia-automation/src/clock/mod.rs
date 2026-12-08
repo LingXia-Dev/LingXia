@@ -337,12 +337,7 @@ async fn call(app: &Arc<LxApp>, expression: String, timeout: Duration) -> JSResu
     );
     tokio::time::timeout(timeout, app.eval_logic(script))
         .await
-        .map_err(|_| {
-            crate::error::coded(
-                crate::error::E_EVAL_TIMEOUT,
-                "the test clock call did not settle in time",
-            )
-        })?
+        .map_err(|_| crate::error::coded(crate::error::E_TIMEOUT, "test clock eval timed out"))?
         .map_err(|err| auto_err(format!("test clock: {err}")))
 }
 

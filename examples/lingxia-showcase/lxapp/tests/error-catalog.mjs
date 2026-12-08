@@ -26,7 +26,8 @@ export const families = [
       'sourceInvalid', 'sourceNotGranted', 'videoFormatUnsupported', 'videoDecodeFailed', 'videoDecoderMissing', 'videoPlayerMissing', 'videoSessionLimit', 'messageBacklogFull',
       'storageQuotaExceeded',
       'storageFull',
-      'elementNotFound', 'automationWaitTimedOut'],
+      'elementNotFound', 'automationWaitTimedOut',
+      'evalTimedOut', 'webviewNotReady', 'ambiguousTarget', 'staleTarget', 'desktopUnavailable'],
     remaining: 'The table maps business codes to reasons; placement, takedown, package-compatibility, audio and most business failures are not induced on a device here.',
   },
   {

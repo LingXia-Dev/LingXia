@@ -360,7 +360,7 @@ test("a driver timeout reaches the spec as E_TIMEOUT, the driver's code as its c
     throw Object.assign(new Error("page did not become ready within 50ms"), { code: "E_TIMEOUT", reason: "automationWaitTimedOut", data: { page: "slow" } });
   };
   world.app.eval = async () => {
-    throw Object.assign(new Error("eval did not settle"), { code: "E_EVAL_TIMEOUT" });
+    throw Object.assign(new Error("eval did not settle"), { code: "E_TIMEOUT", reason: "evalTimedOut" });
   };
   const seen = {};
 
@@ -377,10 +377,10 @@ test("a driver timeout reaches the spec as E_TIMEOUT, the driver's code as its c
     /timed-out Logic eval may still run in the app; the next test starts from a relaunched app/.test(e.message)));
   assert.equal(seen.nav.name, "TimeoutError");
   assert.equal(seen.nav.cause.code, "E_TIMEOUT");
-  assert.deepEqual(seen.nav.data, { page: "slow", driverCode: "E_TIMEOUT" });
+  assert.deepEqual(seen.nav.data, { page: "slow", driverCode: "E_TIMEOUT", driverReason: "automationWaitTimedOut" });
   assert.match(seen.nav.message, /did not become ready/);
-  assert.equal(seen.eval.cause.code, "E_EVAL_TIMEOUT");
-  assert.deepEqual(seen.eval.data, { driverCode: "E_EVAL_TIMEOUT" });
+  assert.equal(seen.eval.cause.reason, "evalTimedOut");
+  assert.deepEqual(seen.eval.data, { driverCode: "E_TIMEOUT", driverReason: "evalTimedOut" });
 });
 
 test("a `start` spec relaunches on that page, with its query, before beforeEach, and waits for it to be ready", async () => {

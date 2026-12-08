@@ -38,12 +38,26 @@ pub(crate) const E_ACT_DROPPED: &str = "E_ACT_DROPPED";
 pub(crate) const E_TIMEOUT: &str = lingxia_error::code::TIMEOUT;
 /// The `reason` of an [`E_NOT_FOUND`] automation failure.
 pub(crate) const ELEMENT_NOT_FOUND: &str = "elementNotFound";
-/// The `reason` of an [`E_TIMEOUT`] automation failure.
+/// The `reason` of an [`E_TIMEOUT`] automation failure: a driver or desktop wait ran out.
 pub(crate) const AUTOMATION_WAIT_TIMED_OUT: &str = "automationWaitTimedOut";
+/// The `reason` of an [`E_TIMEOUT`] evaluation that did not settle within its timeout.
+pub(crate) const EVAL_TIMED_OUT: &str = "evalTimedOut";
+/// The state a page is in: a `<webview>` has not drawn yet.
+pub(crate) const E_INVALID_STATE: &str = lingxia_error::code::INVALID_STATE;
+/// The `reason` of an [`E_INVALID_STATE`] capture: a `<webview>` has not drawn yet.
+pub(crate) const WEBVIEW_NOT_READY: &str = "webviewNotReady";
+/// How the GPU page starts the message of a capture a `<webview>` has not drawn for.
+const WEBVIEW_NOT_DRAWN: &str = "webview not drawn:";
+/// The `reason` of an `E_INVALID_ARG` desktop match that resolved to more than one target.
+#[cfg(feature = "desktop")]
+pub(crate) const AMBIGUOUS_TARGET: &str = "ambiguousTarget";
+/// The `reason` of an [`E_NOT_FOUND`] desktop target whose handle expired, such as a window id.
+pub(crate) const STALE_TARGET: &str = "staleTarget";
+/// The `reason` of an [`E_INVALID_STATE`] desktop call whose backend, display or app is not there.
+#[cfg(feature = "desktop")]
+pub(crate) const DESKTOP_UNAVAILABLE: &str = "desktopUnavailable";
 /// The evaluated script threw.
 pub(crate) const E_EVAL_SCRIPT: &str = "E_EVAL_SCRIPT";
-/// The evaluation did not settle within its timeout.
-pub(crate) const E_EVAL_TIMEOUT: &str = "E_EVAL_TIMEOUT";
 /// Profile rollback outside an isolated run, or for an app it does not isolate.
 pub(crate) const E_PROFILE_NOT_ISOLATED: &str = "E_PROFILE_NOT_ISOLATED";
 /// A test clock call needs an installed clock and none is (or a reopen dropped it).
@@ -88,6 +102,8 @@ pub(crate) fn page_action_code(code: &str) -> &'static str {
 pub(crate) fn code_for(message: &str) -> &'static str {
     if message.contains("_privilege_required:") {
         E_AUTOMATION_PRIVILEGE
+    } else if message.starts_with(WEBVIEW_NOT_DRAWN) {
+        E_INVALID_STATE
     } else if message.starts_with("page is not active:")
         || (message.starts_with("page instance ")
             && message.contains("was disposed before runtime became ready"))
@@ -120,29 +136,42 @@ pub(crate) fn code_for(message: &str) -> &'static str {
     }
 }
 
-/// [`code_for`] for an evaluation: a script that threw and a WebView that
-/// gave up waiting get their own codes.
+/// [`code_for`] for an evaluation: a script that threw gets its own code, and a
+/// WebView that gave up waiting is an [`E_TIMEOUT`] with [`EVAL_TIMED_OUT`].
 pub(crate) fn eval_code_for(message: &str) -> &'static str {
     if message.starts_with("JavaScript error:") {
         E_EVAL_SCRIPT
-    } else if message == "JavaScript evaluation timed out" || message.ends_with("eval timed out") {
-        E_EVAL_TIMEOUT
+    } else if is_eval_timeout(message) {
+        E_TIMEOUT
     } else {
         code_for(message)
     }
 }
 
+/// Every evaluation timeout's message ends so, the WebView's own included.
+fn is_eval_timeout(message: &str) -> bool {
+    message == "JavaScript evaluation timed out" || message.ends_with("eval timed out")
+}
+
 /// A coded automation error. A framework code an automation failure shares with
 /// other callers carries the reason that tells them apart.
 pub(crate) fn coded(code: &'static str, message: impl Into<String>) -> HostError {
+    let message = message.into();
+    let reason = match code {
+        E_NOT_FOUND => Some(ELEMENT_NOT_FOUND),
+        E_TIMEOUT if is_eval_timeout(&message) => Some(EVAL_TIMED_OUT),
+        E_TIMEOUT => Some(AUTOMATION_WAIT_TIMED_OUT),
+        E_INVALID_STATE if message.starts_with(WEBVIEW_NOT_DRAWN) => Some(WEBVIEW_NOT_READY),
+        _ => None,
+    };
     let foreground = FOREGROUND.load(std::sync::atomic::Ordering::Relaxed);
-    let error = HostError::new(code, in_background(code, message.into(), foreground));
-    match code {
-        E_NOT_FOUND => error.with_reason(ELEMENT_NOT_FOUND),
-        E_TIMEOUT => error
-            .with_name("TimeoutError")
-            .with_reason(AUTOMATION_WAIT_TIMED_OUT),
-        _ => error,
+    let mut error = HostError::new(code, in_background(code, message, foreground));
+    if code == E_TIMEOUT {
+        error = error.with_name("TimeoutError");
+    }
+    match reason {
+        Some(reason) => error.with_reason(reason),
+        None => error,
     }
 }
 
@@ -377,6 +406,10 @@ mod tests {
             ),
             ("JavaScript error: boom", E_AUTOMATION),
             ("a tab page cannot replace a page", E_AUTOMATION),
+            (
+                "webview not drawn: <webview> web has not drawn its content yet",
+                E_INVALID_STATE,
+            ),
         ];
         for (message, code) in cases {
             assert_eq!(code_for(message), code, "{message}");
@@ -389,12 +422,21 @@ mod tests {
             eval_code_for("JavaScript error: ReferenceError: x"),
             E_EVAL_SCRIPT
         );
+        assert_eq!(eval_code_for("JavaScript evaluation timed out"), E_TIMEOUT);
+        assert_eq!(eval_code_for("page eval timed out"), E_TIMEOUT);
+        assert_eq!(eval_code_for("lxapp eval timed out"), E_TIMEOUT);
         assert_eq!(
-            eval_code_for("JavaScript evaluation timed out"),
-            E_EVAL_TIMEOUT
+            coded(E_TIMEOUT, "page eval timed out").reason(),
+            Some(EVAL_TIMED_OUT)
         );
-        assert_eq!(eval_code_for("page eval timed out"), E_EVAL_TIMEOUT);
-        assert_eq!(eval_code_for("lxapp eval timed out"), E_EVAL_TIMEOUT);
+        assert_eq!(
+            coded(E_TIMEOUT, "E_TIMEOUT: waitFor '#save' (visible)").reason(),
+            Some(AUTOMATION_WAIT_TIMED_OUT)
+        );
+        assert_eq!(
+            coded(E_INVALID_STATE, "webview not drawn: <webview> web").reason(),
+            Some(WEBVIEW_NOT_READY)
+        );
         assert_eq!(
             eval_code_for("page is not active: detail"),
             E_PAGE_NOT_ACTIVE

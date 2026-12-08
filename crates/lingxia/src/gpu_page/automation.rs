@@ -19,7 +19,7 @@ const FRAME_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
 /// How long a screenshot waits for a `<webview>` to draw before it fails, inside the 5 s
 /// action budget.
 const WEB_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
-const WEB_NOT_READY: &str = "E_WEBVIEW_NOT_READY";
+const WEB_NOT_READY: &str = "webview not drawn:";
 
 /// What answers automation requests: a GPU page's native shell, or a window overlay.
 pub(crate) trait Automated: Send + Sync + 'static {

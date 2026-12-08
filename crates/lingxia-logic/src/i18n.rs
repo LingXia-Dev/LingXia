@@ -326,11 +326,17 @@ mod tests {
         raised.extend(quoted_after(&storage, ".with_reason("));
         let automation =
             std::fs::read_to_string(root.join("../lingxia-automation/src/error.rs")).unwrap();
-        raised.extend(quoted_after(&automation, "ELEMENT_NOT_FOUND: &str ="));
-        raised.extend(quoted_after(
-            &automation,
-            "AUTOMATION_WAIT_TIMED_OUT: &str =",
-        ));
+        for name in [
+            "ELEMENT_NOT_FOUND",
+            "AUTOMATION_WAIT_TIMED_OUT",
+            "EVAL_TIMED_OUT",
+            "WEBVIEW_NOT_READY",
+            "AMBIGUOUS_TARGET",
+            "STALE_TARGET",
+            "DESKTOP_UNAVAILABLE",
+        ] {
+            raised.extend(quoted_after(&automation, &format!("{name}: &str =")));
+        }
         let update = std::fs::read_to_string(root.join("../lingxia-update/src/error.rs")).unwrap();
         raised.extend(quoted_after(&update, "APP_INCOMPATIBLE_REASON: &str ="));
         raised.extend(quoted_after(&update, ".with_reason("));

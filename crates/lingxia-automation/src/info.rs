@@ -303,7 +303,7 @@ impl JSLxAppDriver {
         };
         let value = tokio::time::timeout(timeout, evaluation)
             .await
-            .map_err(|_| crate::error::coded(crate::error::E_EVAL_TIMEOUT, "lxapp eval timed out"))?
+            .map_err(|_| crate::error::coded(crate::error::E_TIMEOUT, "lxapp eval timed out"))?
             .map_err(logic_eval_error)?;
         json_to_js(&ctx, &value)
     }

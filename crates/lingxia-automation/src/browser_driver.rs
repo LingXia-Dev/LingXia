@@ -262,7 +262,7 @@ impl JSBrowserDriver {
             lingxia_browser::evaluate_javascript(&tab, &options.js),
         )
         .await
-        .map_err(|_| crate::error::coded(crate::error::E_EVAL_TIMEOUT, "browser eval timed out"))?
+        .map_err(|_| crate::error::coded(crate::error::E_TIMEOUT, "browser eval timed out"))?
         .map_err(|err| {
             let message = err.to_string();
             crate::error::coded(crate::error::eval_code_for(&message), message)

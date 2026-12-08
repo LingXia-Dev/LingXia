@@ -329,7 +329,7 @@ test("page.data() reads the bound instance's Logic data; page.actions invoke its
 test("a caught View eval driver timeout fails its case and relaunches the next", async () => {
   const world = createWorld();
   world.app.page.eval = async () => {
-    throw Object.assign(new Error("page eval did not settle"), { code: "E_EVAL_TIMEOUT" });
+    throw Object.assign(new Error("page eval did not settle"), { code: "E_TIMEOUT", reason: "evalTimedOut" });
   };
   installFakeHost(world);
   lxTest("catches eval", { forensics: false }, async (t) => {
@@ -345,7 +345,7 @@ test("a caught View eval driver timeout fails its case and relaunches the next",
 test("a caught page.data Logic timeout fails its case and relaunches the next", async () => {
   const world = createWorld();
   world.app.eval = async () => {
-    throw Object.assign(new Error("Logic eval did not settle"), { code: "E_EVAL_TIMEOUT" });
+    throw Object.assign(new Error("Logic eval did not settle"), { code: "E_TIMEOUT", reason: "evalTimedOut" });
   };
   installFakeHost(world);
   lxTest("catches page data", { forensics: false }, async (t) => {

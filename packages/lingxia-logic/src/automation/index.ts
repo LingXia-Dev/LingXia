@@ -43,9 +43,9 @@ declare const __lx_scope__: unknown;
 
 /**
  * Stable `code`s of automation driver rejections. Anything without a more
- * specific code rejects with `E_AUTOMATION`. Desktop codes describe OS
- * automation failures. A failure the framework has a code for takes it, with
- * a `reason` where the code is shared. Match on the code, not the message.
+ * specific code rejects with `E_AUTOMATION`. A failure the framework has a
+ * code for takes it, with a `reason` where the code is shared. Match on the
+ * code, not the message.
  */
 export const AUTOMATION_ERROR_CODES = [
   /** Fallback for a failure with no more specific code. */
@@ -62,46 +62,40 @@ export const AUTOMATION_ERROR_CODES = [
   'E_PAGE_FAILED',
   /** A page action (`page.action`) rejected without a code of its own. `data: { action, cause }`. */
   'E_PAGE_ACTION',
-  /** No element matched the selector at dispatch: `reason` `'elementNotFound'`. */
+  /**
+   * No element matched the selector at dispatch: `reason` `'elementNotFound'`; no desktop window,
+   * display, process or node matched, or its handle expired: `'staleTarget'`.
+   */
   'E_NOT_FOUND',
   /** A GPU page cannot answer this selector form; the message lists the forms it can. */
   'E_SELECTOR_UNSUPPORTED',
-  /** The page cannot do this: a GPU page without the operation, a key it has no meaning for. */
+  /** The page cannot do this (a GPU page without the operation, a key it has no meaning for), or the desktop backend cannot. */
   'E_NOT_SUPPORTED',
   /** The element matched but cannot take the input (disabled, not editable, …). */
   'E_ELEMENT_NOT_INTERACTABLE',
   /** A GPU page dropped a queued act: its control or option went away before it ran, so nothing happened. */
   'E_ACT_DROPPED',
-  /** A driver wait (`waitFor`, `waitUntil: 'ready'`, …) ran out of time: `reason` `'automationWaitTimedOut'`. */
+  /**
+   * A driver or desktop wait (`waitFor`, `waitUntil: 'ready'`, …) ran out of time: `reason`
+   * `'automationWaitTimedOut'`; an evaluation that did not settle within its `timeoutMs`: `'evalTimedOut'`.
+   */
   'E_TIMEOUT',
   /** The evaluated script threw. */
   'E_EVAL_SCRIPT',
-  /** The evaluation did not settle within its `timeoutMs`. */
-  'E_EVAL_TIMEOUT',
   /** Profile rollback outside an isolated run (`lxdev test --profile`), or for an lxapp the run does not isolate. */
   'E_PROFILE_NOT_ISOLATED',
   /** A test clock call needs an installed clock and none is; an app that reopened is back on real time. */
   'E_CLOCK_NOT_INSTALLED',
   /** `clock.install()` while this lxapp's Logic already runs on a test clock. */
   'E_CLOCK_INSTALLED',
-  /** The desktop call's arguments are invalid. */
-  'E_DESKTOP_USAGE',
-  /** No window, display, process or node matched. */
-  'E_DESKTOP_NOT_FOUND',
-  /** A match query resolved to more than one target. */
-  'E_DESKTOP_AMBIGUOUS',
-  /** A desktop wait ran out of time. */
-  'E_DESKTOP_TIMEOUT',
-  /** The OS denied a permission or privilege the call needs (accessibility, screen recording). */
-  'E_DESKTOP_PERMISSION',
-  /** The capability or the backend is not there on this OS. */
-  'E_DESKTOP_UNSUPPORTED',
-  /** A backend, display or app the call needs is not available. */
-  'E_DESKTOP_UNAVAILABLE',
-  /** The target handle went stale, such as an expired window id. */
-  'E_DESKTOP_STALE',
-  /** The operation failed after its target was resolved. */
-  'E_DESKTOP_FAILED',
+  /** A call's arguments are invalid; a desktop `match` that resolved to more than one target: `reason` `'ambiguousTarget'`. */
+  'E_INVALID_ARG',
+  /** A `<webview>` has not drawn (`reason` `'webviewNotReady'`), or a desktop backend, display or app is not there (`'desktopUnavailable'`). */
+  'E_INVALID_STATE',
+  /** The OS denied a permission or privilege a desktop call needs (accessibility, screen recording). */
+  'E_PERMISSION_DENIED',
+  /** A desktop OS call failed on a resolved target: an input event, a capture, an accessibility action. */
+  'E_IO',
 ] as const;
 
 /**
@@ -1318,7 +1312,7 @@ export interface PageDriver {
   /**
    * Evaluate in the page WebView. T describes the expected JSON result; it is not runtime validation.
    * @throws {E_EVAL_SCRIPT} The script threw.
-   * @throws {E_EVAL_TIMEOUT} It did not settle within `timeoutMs`.
+   * @throws {E_TIMEOUT} It did not settle within `timeoutMs`: `reason` `'evalTimedOut'`.
    * @throws {E_PAGE_NOT_READY} The page has no WebView yet.
    */
   eval<T = unknown>(options: PageEvalOptions): Promise<T>;
@@ -1421,7 +1415,7 @@ export interface PageDriver {
   /**
    * Picture the page as a PNG.
    * @throws {E_PAGE_NOT_READY} The page has not drawn yet.
-   * @throws {E_AUTOMATION} A `<webview>` never drew and `allowNotReady` is off.
+   * @throws {E_INVALID_STATE} A `<webview>` never drew and `allowNotReady` is off: `reason` `'webviewNotReady'`.
    */
   screenshot(options?: PageScreenshotOptions): Promise<Screenshot>;
   /**
@@ -2814,7 +2808,7 @@ export interface LogicLxAppDriver {
    * runtime validation.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks `automation` for its own lxapp, or `host` for another.
    * @throws {E_EVAL_SCRIPT} The script threw.
-   * @throws {E_EVAL_TIMEOUT} It did not settle within `timeoutMs`.
+   * @throws {E_TIMEOUT} It did not settle within `timeoutMs`: `reason` `'evalTimedOut'`.
    * @throws {E_AUTOMATION} The script would evaluate in the calling Logic runtime itself.
    */
   eval<T = unknown>(options: LogicLxAppEvalOptions): Promise<T>;
@@ -4682,43 +4676,43 @@ export interface DesktopPointer {
   /**
    * Move the pointer.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
    */
   move(options: DesktopPointerAtOptions): Promise<DesktopAck>;
   /**
    * Press a button.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
    */
   down(options: DesktopPointerButtonOptions): Promise<DesktopAck>;
   /**
    * Release a button.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
    */
   up(options: DesktopPointerButtonOptions): Promise<DesktopAck>;
   /**
    * Click at a point.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
    */
   click(options: DesktopPointerClickOptions): Promise<DesktopAck>;
   /**
    * Drag from one point to another.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
    */
   drag(options: DesktopPointerDragOptions): Promise<DesktopAck>;
   /**
    * Scroll the wheel at a point.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
    */
   scroll(options: DesktopPointerScrollOptions): Promise<DesktopAck>;
 }
@@ -4750,29 +4744,29 @@ export interface DesktopKey {
   /**
    * Type literal text into the focused control.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
    */
   type(options: DesktopKeyTypeOptions): Promise<DesktopAck>;
   /**
    * A bare key name is `{ key }`.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
    */
   press(options: DesktopKeyPressOptions | string): Promise<DesktopAck>;
   /**
    * Press a key and keep it down.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
    */
   down(options: DesktopKeyNameOptions): Promise<DesktopAck>;
   /**
    * Release a key.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
    */
   up(options: DesktopKeyNameOptions): Promise<DesktopAck>;
 }
@@ -4808,97 +4802,97 @@ export interface DesktopWindowDriver {
   /**
    * Read a window's state.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   status(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
   /**
    * Give a window focus.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   focus(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
   /**
    * Bring a window's app forward and focus the window.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   activate(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
   /**
    * Raise a window above the others.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   raise(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
   /**
    * Minimize a window.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   minimize(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
   /**
    * Maximize a window.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   maximize(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
   /**
    * Restore a minimized or maximized window.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   restore(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
   /**
    * Close a window. Destructive.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   close(options: DesktopWindowSel): Promise<DesktopWindowInfo>;
   /**
    * Move a window.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   moveTo(options: DesktopWindowMoveOptions): Promise<DesktopWindowInfo>;
   /**
    * Move a window to another display.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   moveToDisplay(options: DesktopWindowMoveDisplayOptions): Promise<DesktopWindowInfo>;
   /**
    * Resize a window.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   resize(options: DesktopWindowResizeOptions): Promise<DesktopWindowInfo>;
   /**
    * Keep a window above others, or stop.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   setAlwaysOnTop(options: DesktopWindowAlwaysOnTopOptions): Promise<DesktopWindowInfo>;
 }
@@ -4914,25 +4908,25 @@ export interface DesktopClipboard {
   /**
    * Read the clipboard.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
    */
   get(): Promise<DesktopClipboardContent>;
   /**
    * Put text on the clipboard.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
    */
   set(options: DesktopClipboardSetOptions): Promise<DesktopAck>;
   /**
    * Empty the clipboard.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
    */
   clear(): Promise<DesktopAck>;
   /**
    * Paste into the focused control (Ctrl/Cmd+V).
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
    */
   paste(): Promise<DesktopAck>;
 }
@@ -4975,87 +4969,87 @@ export interface DesktopAx {
   /**
    * A window's accessibility tree.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
-   * @throws {E_DESKTOP_NOT_FOUND} No such window.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_NOT_FOUND} No such window.
    */
   tree(options: DesktopAxTreeOptions): Promise<DesktopAxNode>;
   /**
    * Nodes the query matches.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
-   * @throws {E_DESKTOP_NOT_FOUND} No such window.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_NOT_FOUND} No such window.
    */
   query(options: DesktopAxQueryOptions): Promise<readonly DesktopAxNode[]>;
   /**
    * Atomically match exactly one node and invoke it.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   invoke(options: DesktopAxSel): Promise<DesktopAck>;
   /**
    * Focus the one matching node.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   focus(options: DesktopAxSel): Promise<DesktopAck>;
   /**
    * Set the one matching node's value.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   setValue(options: DesktopAxSetValueOptions): Promise<DesktopAck>;
   /**
    * Select the one matching node.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   select(options: DesktopAxSel): Promise<DesktopAck>;
   /**
    * Expand the one matching node.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   expand(options: DesktopAxSel): Promise<DesktopAck>;
   /**
    * Collapse the one matching node.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   collapse(options: DesktopAxSel): Promise<DesktopAck>;
   /**
    * Scroll the one matching node into view.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   scrollIntoView(options: DesktopAxSel): Promise<DesktopAck>;
   /**
    * The accessible element at a screen point.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
    */
   hitTest(options: DesktopAtOptions & {
     /** Only within this window. */
@@ -5103,27 +5097,27 @@ export interface DesktopWaitPixelOptions extends DesktopAtOptions {
   timeoutMs?: number;
 }
 
-/** Wait for a condition; rejects with `E_DESKTOP_TIMEOUT` when it never holds. */
+/** Wait for a condition; rejects with `E_TIMEOUT` when it never holds. */
 export interface DesktopWait {
   /**
    * Wait for a window to show or hide.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_TIMEOUT} The condition did not hold within `timeoutMs`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_TIMEOUT} The condition did not hold within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
    */
   window(options: DesktopWaitWindowOptions): Promise<DesktopWindowInfo>;
   /**
    * Wait for an accessibility node state.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_TIMEOUT} The condition did not hold within `timeoutMs`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_TIMEOUT} The condition did not hold within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
    */
   ax(options: DesktopWaitAxOptions): Promise<DesktopAck>;
   /**
    * Wait for a pixel to take a colour.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_TIMEOUT} The condition did not hold within `timeoutMs`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_TIMEOUT} The condition did not hold within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
    */
   pixel(options: DesktopWaitPixelOptions): Promise<DesktopPixel>;
 }
@@ -5170,17 +5164,17 @@ export interface DesktopApp {
   /**
    * Start an app.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_FAILED} The app did not start.
-   * @throws {E_DESKTOP_TIMEOUT} The condition did not hold within `timeoutMs`.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_IO} The app did not start.
+   * @throws {E_TIMEOUT} The condition did not hold within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
    */
   launch(options: DesktopAppLaunchOptions): Promise<DesktopLaunchResult>;
   /**
    * Quit an app. Destructive.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_NOT_FOUND} No window or node matched.
-   * @throws {E_DESKTOP_AMBIGUOUS} `match` resolved to more than one.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_FOUND} No window or node matched.
+   * @throws {E_INVALID_ARG} `match` resolved to more than one: `reason` `'ambiguousTarget'`.
    */
   quit(options: DesktopAppQuitOptions): Promise<DesktopAck>;
 }
@@ -5204,23 +5198,22 @@ export interface DesktopProcess {
   /**
    * Running processes.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
    */
   list(options?: DesktopProcessListOptions): Promise<readonly DesktopProcessInfo[]>;
   /**
    * Terminate a process. Destructive.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_NOT_FOUND} No such process.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_FOUND} No such process.
    */
   kill(options: DesktopProcessKillOptions): Promise<DesktopAck>;
 }
 
 /**
  * Session-less local-OS desktop automation — the in-process mapping of
- * `lxdev desktop` over the same backend, DTOs, and error taxonomy
- * (errors carry stable `E_DESKTOP_<CODE>` codes). Windows and macOS;
- * other platforms reject with `E_DESKTOP_UNSUPPORTED`.
+ * `lxdev desktop` over the same backend and DTOs; its failures take framework
+ * codes. Windows and macOS; other platforms reject with `E_NOT_SUPPORTED`.
  *
  * Coordinates are backend-native global desktop coordinates: physical pixels
  * on Windows, display points (top-left origin) on macOS.
@@ -5234,7 +5227,7 @@ export interface DesktopDriver {
   /**
    * OS-permission grants; `{ request: true }` triggers the OS prompts.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
    */
   permissions(options?: {
     /** Ask the OS to prompt for what is missing. */
@@ -5243,35 +5236,35 @@ export interface DesktopDriver {
   /**
    * Every display.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
    */
   displays(): Promise<readonly DesktopDisplay[]>;
   /**
    * Top-level windows, front to back.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
    */
   windows(options?: DesktopWindowsOptions): Promise<readonly DesktopWindowInfo[]>;
   /**
    * Capture the whole screen, a display, a window, or a region.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
-   * @throws {E_DESKTOP_USAGE} Options that contradict or are out of range.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
+   * @throws {E_INVALID_ARG} Options that contradict or are out of range.
    */
   screenshot(options?: DesktopScreenshotOptions): Promise<DesktopCapture>;
   /**
    * Read one pixel's color.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_PERMISSION} The OS has not granted the permission it needs.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_PERMISSION_DENIED} The OS has not granted the permission it needs.
    */
   pixel(options: DesktopAtOptions): Promise<DesktopPixel>;
   /**
    * One-shot window info + screenshot + ax tree.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
-   * @throws {E_DESKTOP_UNSUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_DESKTOP_NOT_FOUND} No such window.
+   * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_NOT_FOUND} No such window.
    */
   snapshot(options: DesktopSnapshotOptions): Promise<DesktopSnapshot>;
   /** Window management. */

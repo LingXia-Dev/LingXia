@@ -4,8 +4,8 @@
 
 use crate::auto_err;
 use crate::error::{
-    E_EVAL_TIMEOUT, E_PAGE_NOT_ACTIVE, E_PAGE_NOT_READY, E_TIMEOUT, code_for, eval_code_for,
-    page_action_code, page_error, page_error_with,
+    E_PAGE_NOT_ACTIVE, E_PAGE_NOT_READY, E_TIMEOUT, code_for, eval_code_for, page_action_code,
+    page_error, page_error_with,
 };
 use crate::resolve::{js_object_to_json, json_to_js, upgrade_authorized};
 use base64::{Engine as _, engine::general_purpose};
@@ -592,7 +592,7 @@ impl JSPageDriver {
             page_error(
                 &app,
                 options.page.as_deref(),
-                E_EVAL_TIMEOUT,
+                E_TIMEOUT,
                 "page eval timed out",
             )
         })?

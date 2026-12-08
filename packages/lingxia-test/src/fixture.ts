@@ -856,8 +856,8 @@ export class LiveFixture implements Fixture {
       try {
         return await op();
       } catch (error) {
-        const code = error && typeof error === "object" ? (error as { code?: unknown }).code : undefined;
-        if (code === "E_EVAL_TIMEOUT" && (name === "logic.eval" || name === "page.data" || name === "view.eval")) {
+        const reason = error && typeof error === "object" ? (error as { reason?: unknown }).reason : undefined;
+        if (isDriverTimeout(error) && reason === "evalTimedOut" && (name === "logic.eval" || name === "page.data" || name === "view.eval")) {
           this.remoteTimeoutKind ??= name === "view.eval" ? "View eval" : "Logic eval";
         } else if (name === "page.action" && isDriverTimeout(error)) {
           this.remoteTimeoutKind ??= "page action";

@@ -98,6 +98,11 @@ pub const REASONS: &[(&str, &str)] = &[
     ("storageFull", code::IO),
     ("elementNotFound", code::NOT_FOUND),
     ("automationWaitTimedOut", code::TIMEOUT),
+    ("evalTimedOut", code::TIMEOUT),
+    ("webviewNotReady", code::INVALID_STATE),
+    ("ambiguousTarget", code::INVALID_ARG),
+    ("staleTarget", code::NOT_FOUND),
+    ("desktopUnavailable", code::INVALID_STATE),
 ];
 
 /// The reason a platform gives the person dismissing its UI. Never on the wire: Logic turns it
