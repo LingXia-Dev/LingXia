@@ -33,12 +33,12 @@ requires in `nativeExtensions`.
   (the facade is `links = "lingxia"`), fail resolution. The CLI's pre-build `cargo tree` names
   both cases.
 - `build()` refuses a route taking `Ext<T>` in a crate that declares no extension.
-- The merged client qualifies a DTO name two source crates define with different shapes:
-  every crate after the lxapp's own names it `<Package><Name>`, from its Cargo package name
-  (a registry or git checkout's directory carries a version), and every type in that crate
-  that names it is rewritten. Within one crate a conflict is still an error. The qualified
-  name depends on the other crates: adding an extension with its own `Options` renames an
-  existing one's, which breaks the lxapp's imports.
+- The merged client names every DTO of an extension under its namespace, PascalCased
+  (`Options` → `ScannerOptions`; a name already under it is kept), and rewrites every type in
+  that crate that names it. The name depends on that extension alone, so linking another
+  never renames it. A DTO name two other crates define with different shapes is still
+  qualified `<Package><Name>` in every crate after the lxapp's own; within one crate a
+  conflict is an error.
 
 ## 3. Authorization
 

@@ -25,8 +25,8 @@ lingxia-native-codegen = "…"         # build.rs: lingxia_native_codegen::build
 crate's `[dependencies]` (a `[workspace.dependencies]` rename works) — no `host!` listing. Only
 a direct dependency links; one reached through another crate is reported and left out.
 Only an lxapp a host project bundles gets a client for an extension's routes; a standalone
-lxapp that calls them fails `lingxia build`. A DTO name two crates define differently is
-`<Crate><Name>` in the client for every crate but the lxapp's own.
+lxapp that calls them fails `lingxia build`. The client names the extension's DTOs under its
+namespace: `Options` is `ScannerOptions`; `ScannerOptions` stays.
 
 ## State: `Ext<T>`
 

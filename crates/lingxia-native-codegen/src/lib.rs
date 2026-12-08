@@ -85,9 +85,10 @@ impl CallerClass {
 /// Writes one set of clients for every route under `sources` (each a crate's `src/`; the
 /// first is the lxapp's own crate) that `caller` may call into `dir`: the Logic client, and
 /// `view` if given. Stale clients, or all of them when there are no routes, are removed. A
-/// route name two crates both define fails with both places; a DTO name they define with
-/// different shapes is qualified by crate in every crate but the first. Returns warnings for
-/// the caller to print.
+/// route name two crates both define fails with both places. A native extension's DTOs are
+/// named under its namespace (`Scanner…` for `com.foo.scanner`), whatever else links; a DTO
+/// name two other crates define with different shapes is qualified by crate in every crate
+/// but the first. Returns warnings for the caller to print.
 pub fn generate_clients(
     sources: &[PathBuf],
     dir: &Path,
@@ -106,7 +107,13 @@ pub fn generate_clients(
             relabel(&mut crate_manifest, &format!("{name}/src/"));
         }
         external::resolve(&mut crate_manifest, src)?;
-        crates.push((src.parent().unwrap_or(src).to_path_buf(), crate_manifest));
+        let crate_dir = src.parent().unwrap_or(src);
+        if index > 0
+            && let Some(prefix) = extension_dto_prefix(crate_dir)?
+        {
+            prefix_dtos(&mut crate_manifest, &prefix);
+        }
+        crates.push((crate_dir.to_path_buf(), crate_manifest));
     }
     qualify_colliding_dtos(&mut crates)?;
     let mut manifest = NativeManifest::default();
@@ -197,6 +204,35 @@ fn qualify_colliding_dtos(crates: &mut [(PathBuf, NativeManifest)]) -> Result<()
         rename_dtos(manifest, &renames);
     }
     Ok(())
+}
+
+/// `Scanner` for extension `com.foo.scanner`; `None` for a crate that is no extension.
+fn extension_dto_prefix(crate_dir: &Path) -> Result<Option<String>> {
+    let path = crate_dir.join("Cargo.toml");
+    let Ok(text) = fs::read_to_string(&path) else {
+        return Ok(None);
+    };
+    let manifest = extension::read_manifest(&text)
+        .with_context(|| format!("read the native extension in {}", path.display()))?;
+    Ok(manifest.map(|manifest| dto_qualifier(extension::route_namespace(&manifest.id))))
+}
+
+/// Names every DTO of an extension under `prefix`, so its client names depend on that
+/// extension alone. A name already under it (`ScannerOptions`, `Scanner`) is kept.
+fn prefix_dtos(manifest: &mut NativeManifest, prefix: &str) {
+    let renames: BTreeMap<String, String> = defs(manifest)
+        .into_iter()
+        .map(|(name, _)| name)
+        .filter(|name| {
+            !name
+                .strip_prefix(prefix)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_uppercase))
+        })
+        .map(|name| (name.clone(), format!("{prefix}{name}")))
+        .collect();
+    if !renames.is_empty() {
+        rename_dtos(manifest, &renames);
+    }
 }
 
 /// The `[package] name` of the crate at `crate_dir`. A registry or git checkout's directory
@@ -3893,6 +3929,51 @@ mod tests {
         assert!(logic.contains("export interface Receipt"), "{logic}");
         assert!(!logic.contains("BarPayReceipt"), "{logic}");
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_extensions_dtos_are_named_under_its_namespace() {
+        let root = std::env::temp_dir().join(format!("lx-dto-extension-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let write = |path: &str, text: &str| {
+            let path = root.join(path);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        write(
+            "app/src/lib.rs",
+            "#[lingxia::native(\"app.ping\")]\nfn ping() -> lingxia::Result<()> { todo!() }\n",
+        );
+        write(
+            "pay/Cargo.toml",
+            "[package]\nname = \"bar-pay\"\nversion = \"1.0.0\"\nlinks = \"com.bar.pay\"\n\
+             [package.metadata.lingxia.extension]\nid = \"com.bar.pay\"\n",
+        );
+        write(
+            "pay/src/lib.rs",
+            r#"
+            #[derive(Deserialize)] pub struct Options { pub amount: u32 }
+            #[derive(Deserialize)] pub struct Order { pub options: Vec<Options> }
+            #[derive(Serialize)] pub struct PayReceipt { pub id: String }
+            #[lingxia::native("pay.start")]
+            fn start(input: Order) -> lingxia::Result<PayReceipt> { todo!() }
+            "#,
+        );
+        let out = root.join("out");
+        generate_clients(
+            &[root.join("app/src"), root.join("pay/src")],
+            &out,
+            None,
+            CallerClass::StandardApp,
+        )
+        .unwrap();
+        let logic = fs::read_to_string(out.join(LOGIC_CLIENT)).unwrap();
+        let _ = fs::remove_dir_all(&root);
+        assert!(logic.contains("export interface PayOptions"), "{logic}");
+        assert!(logic.contains("options: PayOptions[]"), "{logic}");
+        assert!(logic.contains("export interface PayOrder"), "{logic}");
+        assert!(logic.contains("export interface PayReceipt"), "{logic}");
+        assert!(!logic.contains("PayPayReceipt"), "{logic}");
     }
 
     #[test]
