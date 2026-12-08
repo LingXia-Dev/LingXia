@@ -346,6 +346,7 @@ mod interceptor {
 
     #[test]
     fn routes_fulfill_abort_and_expire_in_logic_fetch() {
+        let _serial = serial();
         install(
             "https://api.test/v1/devices/*",
             Some("PATCH"),
@@ -455,6 +456,7 @@ mod interceptor {
 
     #[test]
     fn patches_the_real_response_and_holds_a_hang_until_released() {
+        let _serial = serial();
         const APP: &str = "network-interceptor-patch";
         const OWNER: &str = "network-interceptor-patch-run";
         let base = json_server(r#"{"devices":[{"id":"d1"}],"total":1,"cursor":"x"}"#, 2);
@@ -522,6 +524,7 @@ ${{error && error.stack}}` }});
 
     #[test]
     fn records_request_and_serves_binary_and_delayed_responses() {
+        let _serial = serial();
         const APP: &str = "network-interceptor-record";
         const OWNER: &str = "network-interceptor-record-run";
         let out = eval_with_interceptor(
@@ -641,6 +644,7 @@ ${{error && error.stack}}` }});
 
     #[test]
     fn sse_routes_stream_to_fetch_and_hold_open_without_drop() {
+        let _serial = serial();
         const APP: &str = "network-interceptor-sse-fetch";
         const OWNER: &str = "network-interceptor-sse-fetch-run";
         let out = eval_with_interceptor(
@@ -750,6 +754,9 @@ ${{error && error.stack}}` }});
             assert!(routes.mocks.set(APP).unwrap().errors.is_empty());
         });
         clear_run(OWNER);
+        registry::with_registry(|routes| {
+            routes.mocks.sets.retain(|set| set.appid != APP);
+        });
     }
 
     #[test]
@@ -927,6 +934,7 @@ ${{error && error.stack}}` }});
 
     #[test]
     fn rong_sse_is_routed_and_reconnects_with_last_event_id() {
+        let _serial = serial();
         const APP: &str = "network-interceptor-rong-sse";
         const OWNER: &str = "network-interceptor-rong-sse-run";
         let real = sse_server("id: r1\ndata: from the server\n\n");
@@ -1034,6 +1042,7 @@ ${{error && error.stack}}` }});
 
     #[test]
     fn a_routed_sse_sees_method_and_body_and_fails_as_the_native_client() {
+        let _serial = serial();
         const APP: &str = "network-interceptor-sse-post";
         const OWNER: &str = "network-interceptor-sse-post-run";
         let out = eval_with_interceptor(
