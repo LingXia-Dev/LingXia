@@ -26,7 +26,7 @@ The running product enforces these. A refused namespace is final.
 
 Declaring ships the ability; the endpoint stays closed until the user turns it on. It is local to the user who launched the app, answers only while the app runs, and exposes only the declared surfaces. LingXia offers no agent-callable way to grant access — the product owns that decision and its settings UI.
 
-From `HostAddon::start_services` (under `#[cfg(feature = "control")]`), call `lingxia_control_runtime::local_control::install(enabled)` with the product's stored preference. `local_control::set_enabled` applies a change at once, and `local_control::is_enabled` reports the live state.
+Return the user's stored choice from `HostAddon::local_control_at_launch`; it defaults to `false`, and LingXia opens the endpoint at launch only when it returns `true`. `local_control::set_enabled` applies a change at once, and `local_control::is_enabled` reports the live state.
 
 `local_control::subscribe` reports each agent session as `ControlEvent`s: its start, one activity per request (reads, changes or unclassified), and its end (20 s idle, `stop_current_session()`, or access switched off). While an agent is in control the shell shows its own indicator with a Stop button; an agent must never hide or dismiss it.
 
@@ -34,7 +34,7 @@ From `HostAddon::start_services` (under `#[cfg(feature = "control")]`), call `li
 
 Agent tooling invokes the product executable as `<executable> --cli …`; there is no framework launcher. The product owns its agent skill and how the skill finds the executable — for example, a prod build may write its `current_exe()` path to a product-owned locator file, which dev builds leave alone.
 
-Add product commands in `HostAddon::install_product_cli` with `cli.command(name, about, handler)`; it runs before arguments are parsed, before UI, services or databases start. Register the matching in-app request namespace in `install_host_apis`. Both exist only with the host crate's `control` feature, which the build enables when any of the three capabilities is declared; `start_services` is too late for either.
+Add product commands in `HostAddon::install_product_cli` with `cli.command(name, about, handler)`; it runs before arguments are parsed, before UI, services or databases start. Register the matching in-app request namespace in `install_host_apis`. Write both without a `#[cfg]`: a build that declares none of the three capabilities never calls them. `start_services` is too late for either.
 
 ## Driving a shipped product
 

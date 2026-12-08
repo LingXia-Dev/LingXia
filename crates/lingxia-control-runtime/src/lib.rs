@@ -51,6 +51,37 @@ mod util;
 #[cfg(feature = "dev-bridge")]
 pub use bridge::start_dev_session_bridge_from_env;
 
+/// What this build's features turn on: the `lingxia dev` session bridge, the product's
+/// local control endpoint, or nothing. `lingxia::host!` calls it in every host.
+pub fn install_host_services() {
+    #[cfg(feature = "dev-bridge")]
+    lingxia::register_host_addon(Box::new(DevSession));
+    #[cfg(feature = "local-control")]
+    lingxia::register_host_addon(Box::new(LocalControl));
+}
+
+#[cfg(feature = "dev-bridge")]
+struct DevSession;
+
+#[cfg(feature = "dev-bridge")]
+impl lingxia::HostAddon for DevSession {
+    fn start_services(&self) {
+        start_dev_session_bridge_from_env();
+    }
+}
+
+#[cfg(feature = "local-control")]
+struct LocalControl;
+
+#[cfg(feature = "local-control")]
+impl lingxia::HostAddon for LocalControl {
+    fn start_services(&self) {
+        if let Err(error) = local_control::install(lingxia::__local_control_at_launch()) {
+            log::warn!("local control unavailable: {error}");
+        }
+    }
+}
+
 pub use extra::register_control_namespace;
 pub use lingxia_control_protocol::{
     ControlError, ControlRequest, ControlResponse, dev_session, methods,

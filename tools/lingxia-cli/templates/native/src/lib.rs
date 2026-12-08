@@ -7,15 +7,7 @@ lingxia::host!(AppHostAddon);
 
 struct AppHostAddon;
 
-impl lingxia::HostAddon for AppHostAddon {
-    fn start_services(&self) {
-        // Opens the declared agent control; pass your product's saved setting instead of `true`.
-        #[cfg(feature = "control")]
-        if let Err(error) = lingxia_control_runtime::local_control::install(true) {
-            log::warn!("local control unavailable: {error}");
-        }
-    }
-}
+impl lingxia::HostAddon for AppHostAddon {}
 
 lingxia::route_defaults!(prefix = "hello");
 

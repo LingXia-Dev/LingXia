@@ -8,22 +8,15 @@ name = "{{WINDOWS_EXECUTABLE_NAME}}"
 path = "src/main.rs"
 
 [features]
-default = ["standard"]
-standard = ["host/standard", "lingxia-windows-sdk/standard"]
-webview = ["host/webview"]
-browser-shell = ["host/browser-shell", "lingxia-windows-sdk/browser-shell"]
-terminal-runtime = ["host/terminal-runtime", "lingxia-windows-sdk/terminal-runtime"]
-# Derived from `capabilities.*Use`. The executable is also the product's
-# command line, so these have to reach the host crate that implements it.
-control = ["host/control"]
-computer-use = ["host/computer-use"]
-browser-use = ["host/browser-use"]
-devtools = ["host/devtools"]
-webview-input = ["host/webview-input", "lingxia-windows-sdk/webview-input"]
-windows-jscore = ["host/windows-jscore"]
+# The app's own features, forwarded to the host crate. LingXia's are passed by
+# `lingxia build` as `--features lingxia/<x>`: Cargo applies a `dep/feature` only to a
+# direct dependency, so this executable names the framework crates itself.
 cloud = ["host/cloud"]  # activated by `--with-provider cloud`
 
 [dependencies]
+lingxia = { workspace = true }
+lingxia-control-runtime = { workspace = true }
+lingxia-device-io = { workspace = true, optional = true }
 lingxia-windows-sdk = { workspace = true }
 host = { workspace = true }
 tinyvec = { workspace = true }

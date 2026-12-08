@@ -315,7 +315,7 @@ pub fn execute(
     }
 
     create_project(&config, &versions)?;
-    create_rust_library(&config, &versions, app_service)?;
+    create_rust_library(&config, &versions)?;
     icons::configure_and_apply_icons(&config, icon, yes, &theme)?;
     let lxapp_info = if let Some((lxapp_dir_name, lxapp_framework)) = &lxapp_options {
         Some(create_lxapp_project(
@@ -330,6 +330,8 @@ pub fn execute(
         None
     };
     generate_config_file(&config, lxapp_info.as_ref(), main, app_service)?;
+    let host = crate::config::LingXiaConfig::load(&config.target_dir)?;
+    crate::native_features::sync_manifest(&config.target_dir, &host)?;
     setup_ai_tooling(&config.target_dir);
     setup_git_repository(&config.target_dir, no_git);
 
@@ -455,7 +457,7 @@ mod native_main_scaffold_tests {
             std::fs::read_to_string(target_dir.join("windows").join("Cargo.toml")).unwrap();
         assert!(!windows_manifest.contains("LingXia-Dev/LingXia.git"));
         assert!(windows_manifest.contains("lingxia-windows-sdk = { workspace = true }"));
-        create_rust_library(&config, &versions, AppServiceMode::Disabled).unwrap();
+        create_rust_library(&config, &versions).unwrap();
         let workspace = std::fs::read_to_string(config.target_dir.join("Cargo.toml")).unwrap();
         assert!(workspace.contains("lingxia-windows-sdk = { version ="));
         generate_config_file(

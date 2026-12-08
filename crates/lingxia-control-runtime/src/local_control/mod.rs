@@ -76,13 +76,13 @@ impl Drop for MarkStoppedOnDrop {
 /// an older epoch is closed before its next request can be answered.
 static EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// Install the product's local control service in its desired startup state.
+/// Install the product's local control service in its desired startup state, from
+/// `install_host_services` when the host ships the capability.
 ///
-/// A host calls this from `start_services` when it ships the capability.
 /// Product-owned UI may later call [`set_enabled`] to apply its own access
 /// preference without a restart. LingXia neither chooses nor persists that
 /// preference and exposes no command that can grant its own access.
-pub fn install(enabled: bool) -> std::io::Result<()> {
+pub(crate) fn install(enabled: bool) -> std::io::Result<()> {
     let app_state_dir =
         lingxia::app::state_dir().map_err(|error| std::io::Error::other(error.to_string()))?;
     let app_data_dir = app_state_dir

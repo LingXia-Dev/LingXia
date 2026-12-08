@@ -97,13 +97,9 @@ impl Platform for WindowsPlatform {
         };
 
         crate::commands::rust::apply_cargo_profile(&mut command, config.profile);
-        if !config.native_default_features {
-            command.arg("--no-default-features");
-        }
-        if !config.native_features.is_empty() {
-            command
-                .arg("--features")
-                .arg(config.native_features.join(","));
+        let features = crate::native_features::cargo_features(&config.native_features, "windows");
+        if !features.is_empty() {
+            command.arg("--features").arg(features.join(","));
         }
 
         crate::commands::rust::refuse_test_features(&command)?;

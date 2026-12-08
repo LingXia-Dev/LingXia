@@ -21,6 +21,7 @@ mod host_migration;
 mod http_client;
 mod i18n;
 mod lxapp;
+mod native_features;
 mod npm;
 mod path_completion;
 mod permission_cache;

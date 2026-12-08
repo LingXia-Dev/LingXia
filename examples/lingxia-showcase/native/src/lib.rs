@@ -46,7 +46,6 @@ impl lingxia::provider::LxAppRegistryProvider for ShowcaseGuestRegistry {
 }
 
 impl lingxia::HostAddon for ExampleHostAddon {
-    #[cfg(feature = "devtools")]
     fn issue_devtools_app_resource_grants(
         &self,
         authority: &mut lingxia::NativeDevtoolsAuthority<'_>,
@@ -54,7 +53,6 @@ impl lingxia::HostAddon for ExampleHostAddon {
         authority.grant_automation();
     }
 
-    #[cfg(feature = "standard")]
     fn install_logic_extensions(&self) {
         // Cloud provider (lx.cloud/auth + update/fingerprint/push). Must register in
         // this hook — the logic context is built before `start_services`. Injected via
@@ -87,12 +85,5 @@ impl lingxia::HostAddon for ExampleHostAddon {
             })
             .param(RouteParam::string("text")),
         )
-    }
-
-    fn start_services(&self) {
-        #[cfg(feature = "control")]
-        if let Err(error) = lingxia_control_runtime::local_control::install(true) {
-            log::warn!("local control unavailable: {error}");
-        }
     }
 }

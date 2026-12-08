@@ -583,6 +583,7 @@ pub fn execute(mut options: DevExecuteOptions) -> Result<()> {
     if let Err(err) = crate::config::write_editor_schema(&project_root) {
         eprintln!("Warning: {err:#}");
     }
+    crate::native_features::sync_manifest(&project_root, &config)?;
 
     // Parse build profile (cargo-like): debug unless explicitly set to release.
     let build_profile = resolve_build_profile(options.release);

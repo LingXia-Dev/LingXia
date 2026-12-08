@@ -136,8 +136,6 @@ pub struct BuildConfig {
     pub macos_arch: Option<String>,
     /// Extra Rust features enabled for native app builds.
     pub native_features: Vec<String>,
-    /// Build native crate with Cargo default features enabled.
-    pub native_default_features: bool,
     /// Resolved environment-version context. Platform builders apply
     /// `package_id_suffix` to package/bundle IDs for side-by-side installs
     /// without source-tree mutation.

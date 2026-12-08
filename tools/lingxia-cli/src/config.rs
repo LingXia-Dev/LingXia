@@ -1996,7 +1996,7 @@ impl LingXiaConfig {
         Ok(base.to_string())
     }
 
-    fn platform_enabled(&self, platform: &str) -> bool {
+    pub(crate) fn platform_enabled(&self, platform: &str) -> bool {
         self.app.as_ref().is_some_and(|app| {
             app.platforms
                 .iter()
@@ -2214,10 +2214,6 @@ impl LingXiaConfig {
         let mut features = self.native_features_for_platform(platform);
         append_native_features(&mut features, extra_features);
         features
-    }
-
-    pub fn native_default_features_enabled(&self) -> bool {
-        self.app_service_enabled()
     }
 
     /// Load config from `lingxia.yaml` in the given directory.

@@ -73,6 +73,7 @@ harmony-capture = ["realtime-capture", "lingxia-platform/harmony-capture-provide
 webview-input = ["webview", "lingxia-webview?/webview-input"]
 
 [dependencies]
+anyhow = "1.0"
 lingxia-error = { workspace = true }
 rong_rt = { workspace = true, default-features = false }
 lxapp = { workspace = true, default-features = false }
@@ -155,7 +156,6 @@ required-features = ["testing"]
 [dev-dependencies]
 # Tests run the runtime against the recording fake, on every host.
 lingxia-platform = { workspace = true, features = ["fake"] }
-anyhow = "1.0"
 futures = { workspace = true }
 lxapp = { workspace = true, default-features = false, features = ["test-utils"] }
 tempfile = "3"

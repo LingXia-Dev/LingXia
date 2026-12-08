@@ -209,18 +209,6 @@ gradle.settingsEvaluated {{ settings ->
             .unwrap_or_default())
     }
 
-    /// Whether the host native crate forwards `android-gpu` to `lingxia`.
-    fn declares_android_gpu(manifest: &Path) -> Result<bool> {
-        let content = fs::read_to_string(manifest)
-            .with_context(|| format!("Failed to read {}", manifest.display()))?;
-        let value = toml::from_str::<toml::Value>(&content)
-            .with_context(|| format!("Failed to parse {}", manifest.display()))?;
-        Ok(value
-            .get("features")
-            .and_then(toml::Value::as_table)
-            .is_some_and(|features| features.contains_key("android-gpu")))
-    }
-
     /// Build Rust for a specific target
     fn build_rust_target(
         &self,
@@ -258,14 +246,6 @@ gradle.settingsEvaluated {{ settings ->
                 .and_then(|android| android.gpu.as_ref())
                 .is_none_or(|gpu| gpu.built_for(abi))
         });
-        if gpu && !Self::declares_android_gpu(&rust_manifest)? {
-            return Err(anyhow!(
-                "{} has no `android-gpu` feature, so this build would carry no GPU renderer. \
-                 Add `android-gpu = [\"lingxia/android-gpu\"]` under [features], or set \
-                 `android.gpu: false` in lingxia.yaml for a CPU-only build.",
-                rust_manifest.display()
-            ));
-        }
         println!(
             "  • {target}: {}",
             if gpu { "GPU renderer" } else { "CPU only" }
@@ -357,9 +337,6 @@ gradle.settingsEvaluated {{ settings ->
             None,
             config.profile,
             |cmd| {
-                if !config.native_default_features {
-                    cmd.arg("--no-default-features");
-                }
                 let mut features = config.native_features.clone();
                 if gpu {
                     features.push("android-gpu".to_string());
@@ -373,6 +350,7 @@ gradle.settingsEvaluated {{ settings ->
                         }
                     }
                 }
+                let features = crate::native_features::cargo_features(&features, "android");
                 if !features.is_empty() {
                     cmd.arg("--features").arg(features.join(","));
                 }

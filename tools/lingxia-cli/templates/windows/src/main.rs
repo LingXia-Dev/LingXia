@@ -4,7 +4,6 @@ fn main() -> lingxia_windows_sdk::Result<()> {
     host::lingxia_register_host_addon();
     // The executable is also this product's command line. Answer before any
     // runtime work, so a command never collides with an instance already open.
-    #[cfg(feature = "control")]
     if let Some(code) = host::run_cli_if_invoked() {
         std::process::exit(code);
     }

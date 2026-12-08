@@ -181,11 +181,10 @@ impl HarmonyPlatform {
             Some(&crate_name),
             config.profile,
             |cmd| {
-                if !config.native_default_features {
-                    cmd.arg("--no-default-features");
-                }
-                if !config.native_features.is_empty() {
-                    cmd.arg("--features").arg(config.native_features.join(","));
+                let features =
+                    crate::native_features::cargo_features(&config.native_features, "harmony");
+                if !features.is_empty() {
+                    cmd.arg("--features").arg(features.join(","));
                 }
 
                 let target_env = OHOS_TARGET.replace('-', "_");
