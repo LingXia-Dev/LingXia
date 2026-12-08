@@ -478,7 +478,7 @@ mod native_main_scaffold_tests {
             settings_dir.join("lxapp.json"),
             r#"{
                 "appId": "app.lingxia.terminal-settings",
-                "name": "Settings",
+                "appName": "Settings",
                 "version": "0.0.0",
                 "minRuntime": "0.32.0",
                 "logic": false

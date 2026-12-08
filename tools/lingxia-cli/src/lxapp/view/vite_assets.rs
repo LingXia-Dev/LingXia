@@ -40,6 +40,11 @@ pub(super) fn write_root_manifest(project: &Project) -> Result<()> {
             {
                 manifest.insert("renderer".to_string(), Value::String("gpu".to_string()));
             }
+            if let Some(manifest) = value.as_object_mut() {
+                // Authoring keys; the runtime's manifest refuses unknown keys.
+                manifest.remove("$schema");
+                manifest.remove("framework");
+            }
             let min_runtime = crate::versions::lxapp_min_runtime(&value)?;
             crate::versions::ensure_build_target(&min_runtime)?;
             reject_npm_ahead_of_min_runtime(&project.root, &min_runtime)?;

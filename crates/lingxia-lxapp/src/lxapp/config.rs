@@ -57,6 +57,7 @@ pub struct LxAppPageEntry {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
 #[allow(non_snake_case)]
 pub(crate) struct LxAppConfig {
     /// LingXia App ID
@@ -496,17 +497,16 @@ mod tests {
     }
 
     #[test]
-    fn accepts_omitted_security_config() {
-        let config = LxAppConfig::from_value(serde_json::json!({
+    fn an_unknown_top_level_key_is_an_error_naming_it() {
+        let err = LxAppConfig::from_value(serde_json::json!({
             "appId": "demo",
-            "appName": "Demo",
             "version": "1.0.0",
-            "pages": [{"name":"home","path":"pages/home/index"}]
+            "pages": [{"name":"home","path":"pages/home/index"}],
+            "appid": "typo"
         }))
-        .unwrap();
-
-        let value = serde_json::to_value(&config).unwrap();
-        assert!(value.get("security").is_none());
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("unknown field `appid`"), "{err}");
     }
 
     fn tabbar_config(pages: serde_json::Value, items: serde_json::Value) -> serde_json::Value {
@@ -726,6 +726,13 @@ mod schema {
             .get_mut("properties")
             .and_then(serde_json::Value::as_object_mut)
             .unwrap();
+        properties.insert(
+            "$schema".into(),
+            serde_json::json!({
+                "description": "The schema an editor checks this file against.",
+                "type": "string"
+            }),
+        );
         properties.insert(
             "entry".into(),
             serde_json::json!({

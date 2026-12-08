@@ -1,4 +1,6 @@
 {
-  "appid": "gpu-recovery-fixture",
+  "appId": "gpu-recovery-fixture",
+  "appName": "GPU Recovery Fixture",
+  "version": "1.0.0",
   "logic": false
 }

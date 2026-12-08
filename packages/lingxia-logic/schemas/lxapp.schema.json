@@ -3,6 +3,10 @@
   "title": "lxapp.json",
   "type": "object",
   "properties": {
+    "$schema": {
+      "description": "The schema an editor checks this file against.",
+      "type": "string"
+    },
     "appId": {
       "description": "LingXia App ID",
       "type": "string",
@@ -98,6 +102,7 @@
       "default": ""
     }
   },
+  "additionalProperties": false,
   "required": [
     "appId",
     "version"

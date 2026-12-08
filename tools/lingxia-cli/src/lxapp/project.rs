@@ -98,7 +98,31 @@ impl Project {
     }
 }
 
+/// Keys an author may write in `lxapp.json`; `entry`, `framework` and `$schema` stay out of the
+/// built manifest.
+const LXAPP_KEYS: &[&str] = &[
+    "$schema",
+    "appId",
+    "appName",
+    "version",
+    "minRuntime",
+    "logic",
+    "entry",
+    "framework",
+    "pages",
+    "tabBar",
+    "appearance",
+    "plugins",
+    "languages",
+    "maxTextScale",
+    "update",
+];
+
 fn validate_lxapp_manifest(manifest: &Value) -> Result<()> {
+    let object = manifest
+        .as_object()
+        .ok_or_else(|| anyhow!("lxapp.json must be a JSON object"))?;
+    reject_unknown_fields(object, LXAPP_KEYS, "lxapp.json")?;
     non_empty_str(manifest.get("appId"), "appId in lxapp.json")?;
     let version = non_empty_str(manifest.get("version"), "version in lxapp.json")?;
     Version::parse(&version).map_err(|_| {
@@ -861,6 +885,23 @@ mod tests {
             .to_string();
         assert!(error.contains("update.ask: unknown field"), "{error}");
         assert!(validate_lxapp_manifest(&manifest(serde_json::json!(false))).is_err());
+    }
+
+    #[test]
+    fn an_unknown_top_level_key_names_itself() {
+        let error = validate_lxapp_manifest(&serde_json::json!({
+            "appId": "demo", "version": "1.0.0", "appService": true
+        }))
+        .unwrap_err()
+        .to_string();
+        assert!(
+            error.contains("lxapp.json.appService: unknown field"),
+            "{error}"
+        );
+        validate_lxapp_manifest(&serde_json::json!({
+            "$schema": "./schema.json", "appId": "demo", "version": "1.0.0", "framework": "html"
+        }))
+        .unwrap();
     }
 
     #[test]

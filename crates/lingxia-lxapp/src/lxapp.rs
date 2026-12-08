@@ -7047,7 +7047,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Tab route",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [
                 {"name": "home", "path": "pages/home/index"},
                 {"name": "api", "path": "pages/api/index"},
@@ -7104,7 +7103,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Relaunch",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [
                 {"name": "home", "path": "pages/home/index"},
                 {"name": "api", "path": "pages/api/index"},
@@ -7403,7 +7401,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Reload",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [
                 {"name": "home", "path": "pages/home/index"},
                 {"name": "list", "path": "pages/list/index"}
@@ -7427,7 +7424,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Reload",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [
                 {"name": "home", "path": "pages/home/index"},
                 {"name": "list", "path": "pages/list/index"},
@@ -7466,7 +7462,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Reload",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [
                 {"name": "home", "path": "pages/home/index"},
                 {"name": "list", "path": "pages/list/index"},
@@ -7504,7 +7499,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Stack",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [
                 {"name": "home", "path": "pages/home/index"},
                 {"name": "profile", "path": "pages/profile/index"},
@@ -7586,7 +7580,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Reload",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [{"name": "home", "path": "pages/home/index"}]
             }"#,
         );
@@ -7632,7 +7625,6 @@ mod manifest_reload_tests {
               "appId": "APPID",
               "appName": "Host",
               "version": "1.0.0",
-              "security": {"network":{"trustedDomains":[]},"privileges":[]},
               "pages": [{"name": "home", "path": "pages/home/index"}],
               "plugins": {
                 "pay": {"lxPluginId": "com.example.pay", "version": "^1.0.0"}
