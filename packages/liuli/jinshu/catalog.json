@@ -315,10 +315,10 @@
           "name": "toolbar",
           "type": "JinshuEditorToolbar",
           "required": false,
-          "description": "`sticky` pins the bottom formatting bar and any open top search or review bar while scrolling; `inline` lets them scroll with the document.",
+          "description": "`sticky` pins the bottom formatting bar and any open top search or review bar while scrolling; `static` lets them scroll with the document.",
           "values": [
-            "inline",
-            "sticky"
+            "sticky",
+            "static"
           ],
           "default": "'sticky'"
         },

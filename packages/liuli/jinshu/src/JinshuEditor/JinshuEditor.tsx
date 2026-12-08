@@ -118,7 +118,7 @@ export type { CustomBlockRenderer, InlineAtomRenderer } from '../renderers';
 export type { JinshuNavHandle } from '../nav';
 
 /** Where the editor's bars sit while the document scrolls. */
-export type JinshuEditorToolbar = 'sticky' | 'inline';
+export type JinshuEditorToolbar = 'sticky' | 'static';
 
 export type JinshuEditorSaveStatus = 'saved' | 'dirty' | 'saving' | 'failed';
 export type JinshuEditorFileAction = 'open' | 'download';
@@ -134,7 +134,7 @@ export interface JinshuEditorProps {
   readonly onOps?: (ops: readonly AnyJinshuOp[]) => void;
   /** Read-only: hides editing chrome, keeps selection and copy. @default false */
   readonly readOnly?: boolean;
-  /** `sticky` pins the bottom formatting bar and any open top search or review bar while scrolling; `inline` lets them scroll with the document. @default 'sticky' */
+  /** `sticky` pins the bottom formatting bar and any open top search or review bar while scrolling; `static` lets them scroll with the document. @default 'sticky' */
   readonly toolbar?: JinshuEditorToolbar;
   /** Typewriter scrolling: while a text block is edited, the caret's line stays at the middle of the scroll. @default false */
   readonly typewriterMode?: boolean;
@@ -1068,7 +1068,7 @@ function DocumentEditor(props: JinshuEditorProps) {
   useKeyCommand('Mod+Shift+ArrowUp', () => moveCurrent(-1), { enabled: !readOnly && currentId !== null });
   useKeyCommand('Mod+Shift+ArrowDown', () => moveCurrent(1), { enabled: !readOnly && currentId !== null });
   useKeyCommand('Mod+Shift+C', () => copyCurrent(), { enabled: currentId !== null });
-  const stickyToolbar = props.toolbar !== 'inline';
+  const stickyToolbar = props.toolbar !== 'static';
   const isDesktop = env.pointer === 'fine' && env.sizeClass === 'regular';
   const isCoarse = env.pointer === 'coarse';
   // A large screen, touch or not: room for the common inserts in the bar.
