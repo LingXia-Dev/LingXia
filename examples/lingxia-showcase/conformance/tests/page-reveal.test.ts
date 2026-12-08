@@ -12,15 +12,14 @@ test('a page pushed again is not revealed on its previous frame', {
   // Without a host-side reveal the host shows the page itself; its first present still says
   // whether it showed a frame already on the surface.
   const hostReveal = ['harmony', 'android'].includes(platform);
-  let reveals = -1;
   for (let round = 0; round < 3; round++) {
-    await app.nav.go({ page: 'motion-target' });
-    // Reveal statistics outlive a reload: wait for this push's own reveal.
-    const shown = await t.waitFor(() => app.metrics({ page: 'motion-target' }), {
-      until: m => m.firstPresentAt !== null && m.reveal.count > reveals
+    const pushed = await app.nav.go({ page: 'motion-target' });
+    // Each push is a new instance with its own counters: read this push's, not the page name's.
+    const { view } = await app.page({ instanceId: pushed.instanceId! });
+    const shown = await t.waitFor(() => view.metrics(), {
+      until: m => m.firstPresentAt !== null
         && (hostReveal ? m.reveal.lastReveal !== null : m.firstPresentReason !== null),
     });
-    reveals = shown.reveal.count;
     await t.attach(`push-${round}`, {
       reveal: shown.reveal, firstPresentAt: shown.firstPresentAt, firstPresentReason: shown.firstPresentReason,
     });
