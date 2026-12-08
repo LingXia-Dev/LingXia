@@ -68,16 +68,7 @@ fn sessions() -> std::sync::MutexGuard<'static, HashMap<u64, isize>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// Registers the preview host with the platform layer. Called from
-/// `native_components::install`.
-pub(crate) fn install() {
-    lingxia_platform::register_windows_media_preview_host(
-        Arc::new(open_preview),
-        Arc::new(cancel_preview),
-    );
-}
-
-fn open_preview(request: PreviewMediaRequest) -> Result<(), String> {
+pub(crate) fn open_preview(request: PreviewMediaRequest) -> Result<(), String> {
     if request.items.is_empty() {
         return Err("previewMedia: no items".to_string());
     }
@@ -100,7 +91,7 @@ fn open_preview(request: PreviewMediaRequest) -> Result<(), String> {
     Ok(())
 }
 
-fn cancel_preview(callback_id: u64) -> Result<(), String> {
+pub(crate) fn cancel_preview(callback_id: u64) -> Result<(), String> {
     let Some(window) = sessions().get(&callback_id).copied() else {
         // Already closed; the completion callback has fired.
         return Ok(());

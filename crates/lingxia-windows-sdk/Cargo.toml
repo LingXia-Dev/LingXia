@@ -34,6 +34,7 @@ components = [
     "dep:image",
     "dep:lingxia-transfer",
     "dep:lingxia-messaging",
+    "dep:lingxia-surface",
     "dep:lxapp",
     "lxapp/webview",
     "dep:windows-core",

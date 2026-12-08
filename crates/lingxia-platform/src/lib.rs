@@ -140,29 +140,11 @@ pub use apple::apply_staged_macos_update;
 #[cfg(target_os = "windows")]
 pub use windows::close_windows_url_surface_for_browser_tab;
 #[cfg(target_os = "windows")]
-pub use windows::{WindowsChromeProvider, set_windows_chrome_provider};
-#[cfg(target_os = "windows")]
 pub use windows::{
-    WindowsMediaPreviewCancel, WindowsMediaPreviewOpen, WindowsTrayChange, WindowsUrlSurfaceWebTag,
-    WindowsVideoCommandDispatcher, apply_staged_windows_update, ensure_toast_activator,
-    install_windows_aside_panel_bridge, register_windows_media_preview_host,
-    register_windows_video_command_dispatcher, remove_toast_registration,
-    replay_windows_exclusive_update_ready, set_toast_activate_handler,
-    set_windows_activate_browser_tab_handler, set_windows_app_exit_handler,
-    set_windows_capsule_rect_provider, set_windows_close_browser_tab_handler,
-    set_windows_exclusive_update_ready_handler, set_windows_home_first_ready_handler,
-    set_windows_host_appearance_dark, set_windows_host_color_mode_handler,
-    set_windows_layout_plan_handler, set_windows_lxapp_hidden_handler,
-    set_windows_lxapp_main_activation_handler, set_windows_lxapp_region_move_handler,
-    set_windows_managed_aside_event_handler, set_windows_managed_native_surface_open_handler,
-    set_windows_managed_surface_close_handler, set_windows_managed_surface_visible_handler,
-    set_windows_open_url_handler, set_windows_page_visibility_handler,
-    set_windows_page_webview_awaiter, set_windows_pull_to_refresh_handler,
-    set_windows_shell_pins_handler, set_windows_sidebar_actions_handler,
-    set_windows_surface_closed_handler, set_windows_surface_dispose_handler,
-    set_windows_tray_change_handler, set_windows_tray_click_intercept_handler,
-    set_windows_tray_menu_handler, set_windows_ui_update_async_handler,
-    set_windows_ui_update_handler, set_windows_url_surface_handler, sync_windows_ui,
+    WindowsTrayChange, WindowsUrlSurfaceWebTag, apply_staged_windows_update,
+    ensure_toast_activator, install_windows_aside_panel_bridge, install_windows_runtime_events,
+    install_windows_shell, remove_toast_registration, replay_windows_exclusive_update_ready,
+    set_windows_host_appearance_dark, sync_windows_ui,
 };
 
 /// This target's OS platform. Host entry points construct it and convert with

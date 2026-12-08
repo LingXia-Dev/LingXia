@@ -51,6 +51,9 @@ mod advanced {
         set_windows_host_backend(Arc::new(MyHostBackend));
         // Optional SDK-managed component integrations (input/video overlays,
         // media preview, pull-to-refresh) without installing the default backend.
+        // This also installs the SDK's `WindowsShell`; without it, shell features
+        // (tray, switcher, managed panels) answer not supported, and a host may
+        // install its own with `lingxia_platform::install_windows_shell`.
         #[cfg(feature = "components")]
         lingxia_windows_sdk::install_windows_components();
         boot_and_run();

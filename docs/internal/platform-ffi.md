@@ -78,8 +78,14 @@ siblings turn the absence into `NOT_SUPPORTED`.
   before init (`disk_space`, `same_volume`) is a free function defined on every target,
   returning `None` where the OS cannot say, not a trait method.
 - **Windows layer decoupling**: because `lingxia-platform` (Layer 2) cannot depend on
-  `lingxia-windows-sdk` (Layer 6), Windows host hooks register into `lingxia-platform` and
-  `lingxia-windows-contract` during startup.
+  `lingxia-windows-sdk` (Layer 6), the SDK installs one `WindowsShell` object
+  (`install_windows_shell`, once, before the first lxapp shows) and the facade installs one
+  `WindowsRuntimeEvents` sink in `lingxia::windows::init`. The shell's parts (`tray`,
+  `switcher`, `managed_surfaces`, `native_components`, `automation`) are `Option`s that turn
+  on as each SDK tier installs. With no shell, shell-only methods return
+  `not_supported("no Windows shell is installed")` and capabilities report false; surface
+  close, dispose, visibility, URL surfaces and toast activation still work through the sink.
+  The WebView-window contract stays separate in `lingxia-windows-contract`.
 
 ---
 

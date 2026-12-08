@@ -113,6 +113,14 @@ pub(crate) use runtime::{
 };
 
 pub(crate) use chrome::{workspace_corner_radii, workspace_silhouette_rect};
+pub(crate) use runtime::{
+    apply_windows_host_color_mode, apply_windows_layout_plan, close_managed_surface_for_api,
+    handle_activate_browser_tab, handle_close_browser_tab, handle_managed_aside_event,
+    handle_open_url_request, move_lxapp_region_for_api, open_managed_native_surface_for_api,
+    request_lxapp_main_activation, request_related_shell_sync, set_managed_surface_visible_for_api,
+    set_runtime_shell_pins, set_runtime_sidebar_actions, sync_related_shell_layouts,
+    take_lxapp_main_activation,
+};
 
 #[cfg(feature = "device-frame")]
 pub(crate) fn draw_icon_from_path(

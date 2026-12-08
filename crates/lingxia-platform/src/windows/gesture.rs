@@ -13,7 +13,7 @@ use async_trait::async_trait;
 use lingxia_error::Error;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -81,18 +81,6 @@ fn touch_message() -> u32 {
 fn scroll_message() -> u32 {
     // SAFETY: a constant name.
     unsafe { RegisterWindowMessageW(w!("LingXiaViewScroll")) }
-}
-
-/// The shell's own chrome of a host window, in its client pixels.
-///
-/// With `reveal_tabs` a collapsed sidebar is asked to show its tabs; the flag returned is
-/// true while that reveal is under way, and the caller asks again once it has drawn.
-pub type WindowsChromeProvider =
-    Arc<dyn Fn(isize, bool) -> (Vec<ChromeElement>, bool) + Send + Sync>;
-static CHROME_PROVIDER: Mutex<Option<WindowsChromeProvider>> = Mutex::new(None);
-
-pub fn set_windows_chrome_provider(provider: WindowsChromeProvider) {
-    *CHROME_PROVIDER.lock().unwrap_or_else(|p| p.into_inner()) = Some(provider);
 }
 
 /// Visible push buttons under `window`, such as a failed page's recovery button.
@@ -174,11 +162,7 @@ impl NativeGesture for Platform {
     }
 
     fn host_capabilities(&self) -> Vec<HostCapability> {
-        let mut capabilities = if CHROME_PROVIDER
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .is_some()
-        {
+        let mut capabilities = if super::shell::automation().is_some() {
             vec![HostCapability::Chrome, HostCapability::HostInput]
         } else {
             Vec::new()
@@ -200,18 +184,15 @@ impl NativeGesture for Platform {
     // Bounds are host client pixels: the unit a window gesture takes here.
     async fn chrome_elements(&self, scope: Option<String>) -> Result<Vec<ChromeElement>, Error> {
         let window = resolve_screenshot_window(None)?.0 as isize;
-        let provider = CHROME_PROVIDER
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .clone();
+        let probe = super::shell::automation();
         let reveal = matches!(scope.as_deref(), Some("sidebar" | "tabBar"));
-        let mut elements = match provider {
-            Some(provider) => {
-                let (elements, opening) = provider(window, reveal);
+        let mut elements = match probe {
+            Some(probe) => {
+                let (elements, opening) = probe.chrome_elements(window, reveal);
                 if opening {
                     // The peek slides open before its rows can be pressed.
                     tokio::time::sleep(Duration::from_millis(250)).await;
-                    provider(window, reveal).0
+                    probe.chrome_elements(window, reveal).0
                 } else {
                     elements
                 }

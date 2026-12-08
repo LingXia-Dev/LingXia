@@ -22,11 +22,11 @@ use lingxia_error::Error;
 
 impl MediaPicker for Platform {
     fn start_native_preview(&self, request: PreviewMediaRequest) -> Result<(), Error> {
-        super::media_preview::open_preview(request).map_err(Error::internal)
+        super::media_preview::open_preview(request)
     }
 
     fn close_native_preview(&self, callback_id: u64) -> Result<(), Error> {
-        super::media_preview::cancel_preview(callback_id).map_err(Error::internal)
+        super::media_preview::cancel_preview(callback_id)
     }
 
     fn pick_media(

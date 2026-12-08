@@ -4,13 +4,18 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
 
 pub use lingxia_platform::os::Platform;
-pub use lingxia_platform::set_windows_app_exit_handler;
 use lingxia_platform::traits::links::{OpenUrlRequest, OpenUrlTarget};
 use lingxia_platform::traits::prelude::HostEnv;
-use lingxia_platform::traits::ui::SurfaceContent;
+use lingxia_platform::traits::ui::{SurfaceContent, SurfaceRequest};
+pub use lingxia_platform::windows::{
+    WindowsAutomationProbe, WindowsManagedSurfaces, WindowsNativeComponents, WindowsShell,
+    WindowsSwitcher, WindowsTray, install_windows_shell,
+};
+use lingxia_platform::windows::{WindowsRuntimeEvents, WindowsUrlSurfaceWebTag};
 use lingxia_webview::{
     NavigationPolicy, NewWindowPolicy, WebTag, WebViewController, WebViewDataMode,
 };
+use lxapp::LxAppDelegate;
 
 #[path = "ffi/windows/gpu_page.rs"]
 mod gpu_page;
@@ -80,14 +85,11 @@ pub fn init(platform: Platform) -> crate::Result<crate::RuntimeInfo> {
         platform.app_cache_dir().join("webview2"),
     );
     install_lifecycle_bridge();
-    install_url_surface_bridge();
+    install_runtime_events();
     install_aside_panel_bridge();
     gpu_page::install();
     #[cfg(feature = "standard")]
     overlay::install();
-    lingxia_platform::set_toast_activate_handler(|token| {
-        let _ = crate::navigation::activate_notification(token);
-    });
     refresh_windows_device_region();
     crate::init_with_platform(platform)
 }
@@ -187,72 +189,74 @@ fn install_aside_panel_bridge() {
     lingxia_platform::install_windows_aside_panel_bridge();
 }
 
-fn install_url_surface_bridge() {
-    lingxia_platform::set_windows_url_surface_handler(Arc::new(|request| {
-        let SurfaceContent::Url { url } = &request.content else {
-            return None;
-        };
-        // The data mode is orthogonal to browser behavior, so ephemeral (auth
-        // handoff) and ordinary URL surfaces share the same tab delegate and
-        // error UI.
-        let data_mode = if request.ephemeral_web_data {
-            WebViewDataMode::Ephemeral
-        } else {
-            WebViewDataMode::ProfileDefault
-        };
-        // With the browser engine compiled in, a URL surface is a
-        // standalone managed browser tab (downloads, new-window policy:
-        // a URL-callback / login tab opens the OS browser; a docked aside
-        // opens a sibling aside tab) — macOS DockedBrowser parity. Without
-        // it (plain builds), a browser-profile WebView2 renders the URL
-        // directly.
-        #[cfg(feature = "browser-runtime")]
-        if let Some(resolved) = resolve_url_surface_as_browser_tab(request, url) {
-            return Some(resolved);
+struct RuntimeEvents;
+
+impl WindowsRuntimeEvents for RuntimeEvents {
+    // Drop the graph node first (recommitting the layout plan), then resolve the
+    // JS handle so onClose fires; a kept node makes the next open merge into it.
+    fn surface_closed(&self, surface_id: &str, reason: &str) {
+        let (appid, _, _) = lxapp::get_current_lxapp();
+        if let Some(app) = lxapp::try_get(&appid) {
+            let _ = app.forget_surface_with_reason(surface_id, reason);
         }
-        // `teardown_surface` destroys this webview by its webtag, so no cleanup hook.
-        let webtag = WebTag::new(&request.app_id, url, Some(request.owner_session_id));
-        let load_url = url.clone();
-        let url_callback = request.url_callback;
-        let app_id = request.app_id.clone();
-        let session_id = request.owner_session_id;
-        let session = lingxia_webview::WebViewBuilder::browser_tab(webtag)
-            .data_mode(data_mode)
-            .on_navigation(move |request| url_surface_navigation_policy(url_callback, &request.url))
-            .on_new_window(move |url| {
-                url_surface_new_window_policy(url_callback, url, |url| {
-                    if let Some(app) = lxapp::try_get(&app_id) {
-                        lingxia_platform::traits::links::open_url_detached(
-                            app.platform.clone(),
-                            OpenUrlRequest {
-                                owner_appid: app_id.clone(),
-                                owner_session_id: session_id,
-                                url: url.to_string(),
-                                target: OpenUrlTarget::External,
-                            },
-                        );
-                    }
-                })
-            })
-            .create();
-        std::mem::drop(crate::task::spawn(async move {
-            match session.wait_ready().await {
-                Ok(webview) => {
-                    if let Err(err) = webview.load_url(&load_url) {
-                        log::error!("URL surface failed to load {load_url}: {err}");
-                    }
-                }
-                Err(err) => log::error!("URL surface webview create failed for {load_url}: {err}"),
+        #[cfg(feature = "standard")]
+        lingxia_logic::notify_surface_closed(surface_id, reason);
+        #[cfg(not(feature = "standard"))]
+        let _ = reason;
+    }
+
+    fn surface_disposed(&self, page_instance_id: &str, reason: &str) {
+        let reason = match reason.trim().to_ascii_lowercase().as_str() {
+            "user" => lxapp::CloseReason::User,
+            "owner_closed" => lxapp::CloseReason::OwnerClosed,
+            "app_closed" => lxapp::CloseReason::AppClosed,
+            "programmatic" => lxapp::CloseReason::Programmatic,
+            "reclaimed" => lxapp::CloseReason::Reclaimed,
+            _ => lxapp::CloseReason::Unknown,
+        };
+        let _ = lxapp::dispose_page_instance_by_id(page_instance_id, reason);
+    }
+
+    // A shown surface fires onShow and is not reclaimed by the dispose timer.
+    fn page_visibility(&self, page_instance_id: &str, visible: bool) -> bool {
+        let event = if visible {
+            lxapp::PageInstanceEvent::Visible
+        } else {
+            lxapp::PageInstanceEvent::Hidden {
+                reason: lxapp::CloseReason::Unknown,
             }
-        }));
-        Some(lingxia_platform::WindowsUrlSurfaceWebTag {
-            app_id: request.app_id.clone(),
-            path: url.clone(),
-            session_id: request.owner_session_id,
-            cleanup: None,
-            browser_tab_id: None,
-        })
-    }));
+        };
+        match lxapp::notify_page_instance_by_id(page_instance_id, event) {
+            Ok(()) => true,
+            Err(err) => {
+                log::debug!(
+                    "Windows surface page visibility deferred for {page_instance_id} visible={visible}: {err}"
+                );
+                false
+            }
+        }
+    }
+
+    // Without this ack, restart waits out the Closed timeout and forces a recreate.
+    fn app_hidden(&self, appid: &str, session_id: u64) {
+        if let Some(app) = lxapp::try_get(appid) {
+            app.on_lxapp_closed(session_id);
+        }
+    }
+
+    fn url_surface(&self, request: &SurfaceRequest) -> Option<WindowsUrlSurfaceWebTag> {
+        resolve_url_surface(request)
+    }
+
+    fn toast_activated(&self, token: &str) {
+        let _ = crate::navigation::activate_notification(token);
+    }
+}
+
+fn install_runtime_events() {
+    if let Err(err) = lingxia_platform::install_windows_runtime_events(Arc::new(RuntimeEvents)) {
+        log::warn!("{err}");
+    }
     // A URL aside's tab can be closed by the browser (its chrome, `lxdev
     // browser close`, the owner's handle): the surface it was shown in
     // closes with it, so the layout does not keep an aside with nothing in
@@ -261,6 +265,72 @@ fn install_url_surface_bridge() {
     lingxia_browser::set_tab_closed_handler(Arc::new(|tab_id| {
         let _ = lingxia_platform::close_windows_url_surface_for_browser_tab(tab_id);
     }));
+}
+
+fn resolve_url_surface(request: &SurfaceRequest) -> Option<WindowsUrlSurfaceWebTag> {
+    let SurfaceContent::Url { url } = &request.content else {
+        return None;
+    };
+    // The data mode is orthogonal to browser behavior, so ephemeral (auth
+    // handoff) and ordinary URL surfaces share the same tab delegate and
+    // error UI.
+    let data_mode = if request.ephemeral_web_data {
+        WebViewDataMode::Ephemeral
+    } else {
+        WebViewDataMode::ProfileDefault
+    };
+    // With the browser engine compiled in, a URL surface is a
+    // standalone managed browser tab (downloads, new-window policy:
+    // a URL-callback / login tab opens the OS browser; a docked aside
+    // opens a sibling aside tab) — macOS DockedBrowser parity. Without
+    // it (plain builds), a browser-profile WebView2 renders the URL
+    // directly.
+    #[cfg(feature = "browser-runtime")]
+    if let Some(resolved) = resolve_url_surface_as_browser_tab(request, url) {
+        return Some(resolved);
+    }
+    // `teardown_surface` destroys this webview by its webtag, so no cleanup hook.
+    let webtag = WebTag::new(&request.app_id, url, Some(request.owner_session_id));
+    let load_url = url.clone();
+    let url_callback = request.url_callback;
+    let app_id = request.app_id.clone();
+    let session_id = request.owner_session_id;
+    let session = lingxia_webview::WebViewBuilder::browser_tab(webtag)
+        .data_mode(data_mode)
+        .on_navigation(move |request| url_surface_navigation_policy(url_callback, &request.url))
+        .on_new_window(move |url| {
+            url_surface_new_window_policy(url_callback, url, |url| {
+                if let Some(app) = lxapp::try_get(&app_id) {
+                    lingxia_platform::traits::links::open_url_detached(
+                        app.platform.clone(),
+                        OpenUrlRequest {
+                            owner_appid: app_id.clone(),
+                            owner_session_id: session_id,
+                            url: url.to_string(),
+                            target: OpenUrlTarget::External,
+                        },
+                    );
+                }
+            })
+        })
+        .create();
+    std::mem::drop(crate::task::spawn(async move {
+        match session.wait_ready().await {
+            Ok(webview) => {
+                if let Err(err) = webview.load_url(&load_url) {
+                    log::error!("URL surface failed to load {load_url}: {err}");
+                }
+            }
+            Err(err) => log::error!("URL surface webview create failed for {load_url}: {err}"),
+        }
+    }));
+    Some(WindowsUrlSurfaceWebTag {
+        app_id: request.app_id.clone(),
+        path: url.clone(),
+        session_id: request.owner_session_id,
+        cleanup: None,
+        browser_tab_id: None,
+    })
 }
 
 fn url_uses_scheme(url: &str, expected: &str) -> bool {
@@ -291,9 +361,9 @@ fn url_surface_new_window_policy(
 
 #[cfg(feature = "browser-runtime")]
 fn resolve_url_surface_as_browser_tab(
-    request: &lingxia_platform::traits::ui::SurfaceRequest,
+    request: &SurfaceRequest,
     url: &str,
-) -> Option<lingxia_platform::WindowsUrlSurfaceWebTag> {
+) -> Option<WindowsUrlSurfaceWebTag> {
     // A tab moved in from the main area is shown as it is, looked up by its
     // runtime id: the core already docked it, so nothing opens or loads.
     let tab_id = match request.browser_tab_id.as_deref() {
@@ -319,7 +389,7 @@ fn resolve_url_surface_as_browser_tab(
     };
     let tab = crate::browser::tab_summary(&tab_id)?;
     let close_tab_id = tab_id.clone();
-    Some(lingxia_platform::WindowsUrlSurfaceWebTag {
+    Some(WindowsUrlSurfaceWebTag {
         app_id: crate::browser::APP_ID.to_string(),
         path: tab.path,
         session_id: tab.session_id,
