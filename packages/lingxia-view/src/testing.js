@@ -335,14 +335,15 @@ function screen(host, view, resolved) {
     focus: (node, { visible, relatedId } = {}) => fire(node, 'onFocus', editorTags.has(node.tag) || visible === true, relatedId),
     blur: (node, { visible, relatedId } = {}) => fire(node, 'onBlur', editorTags.has(node.tag) || visible === true, relatedId),
     layout: (node, { width, height, minContentWidth, maxContentWidth, truncated = false }) => json(node, 'onLayout', { width, height, minContentWidth, maxContentWidth, truncated }),
-    pointer: (node, { phase, x, y, width, height, pointerId = 0, pointer = 'touch', pressure, taps, velocityX, velocityY, shift, alt, meta, ctrl, samples, timeStamp = clock }) =>
-      json(node, 'onPointer', { phase, pointerId, x, y, width, height, pointer, pressure, taps, velocityX, velocityY, shift, alt, meta, ctrl, samples, timeStamp }),
+    // Node lays nothing out, so the page point defaults to the element's own.
+    pointer: (node, { phase, x, y, pageX = x, pageY = y, width, height, pointerId = 0, pointer = 'touch', pressure, taps, velocityX, velocityY, shift, alt, meta, ctrl, samples, timeStamp = clock }) =>
+      json(node, 'onPointer', { phase, pointerId, x, y, pageX, pageY, width, height, pointer, pressure, taps, velocityX, velocityY, shift, alt, meta, ctrl, samples, timeStamp }),
     pinch: (node, { phase = 'move', x, y, width, height, scale = 1, dx = 0, dy = 0, pointer = 'touch', velocityX, velocityY, timeStamp = clock }) =>
       json(node, 'onPinch', { phase, x, y, width, height, scale, dx, dy, pointer, velocityX, velocityY, timeStamp }),
     wheel: (node, { phase = 'move', x, y, width, height, dx = 0, dy = 0, momentum = false, shift, alt, meta, ctrl, timeStamp = clock }) =>
       json(node, 'onWheel', { phase, x, y, width, height, dx, dy, momentum, shift, alt, meta, ctrl, timeStamp }),
     // The host sends a step on the pointer handler, as a keyboard pointer with no position.
-    adjust: (node, direction) => json(node, 'onPointer', { phase: direction, x: 0, y: 0, width: 0, height: 0, pointer: 'keyboard' }),
+    adjust: (node, direction) => json(node, 'onPointer', { phase: direction, x: 0, y: 0, pageX: 0, pageY: 0, width: 0, height: 0, pointer: 'keyboard' }),
     drag: (node, event) => json(node, 'onDragEvent', event),
     reorder: (node, from, to) => json(node, 'onReorder', { from, to }),
     /** Files dragged from the desktop onto an `onDrop` view: `onDropOver` hears the drag come and go, then `onDrop` takes them. */

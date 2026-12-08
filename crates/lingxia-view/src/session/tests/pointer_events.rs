@@ -79,6 +79,20 @@ fn a_finger_reports_down_move_and_up_in_the_content_box_and_keeps_reporting_outs
 }
 
 #[test]
+fn page_coordinates_name_the_point_on_the_page_whatever_the_element() {
+    let worker = ViewWorker::spawn("test-pointer-page").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let render = pad("both", false).replace(
+        "log.set(log.value+e.phase+'@'+Math.round(e.x)+','+Math.round(e.y)+' ')",
+        "log.set(log.value+e.phase+'@'+Math.round(e.pageX)+','+Math.round(e.pageY)+' ')",
+    );
+    let host = page(&platform, &worker, &render, false);
+    step(&platform, &host, PointerPhase::Down, 45.0, 55.0);
+    step(&platform, &host, PointerPhase::Up, 5.0, 10.0);
+    assert_eq!(text(&host, "log"), "down@45,55 up@5,10 ");
+}
+
+#[test]
 fn a_button_inside_still_gets_its_click_and_the_element_hears_that_press() {
     let worker = ViewWorker::spawn("test-pointer-child").unwrap();
     let platform = Platform::new(&[&worker]);

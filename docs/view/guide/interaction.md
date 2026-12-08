@@ -115,6 +115,9 @@ that went away cancels the press.
 element, for scrubbing a chart or placing a tooltip. `event.x` and `event.y` are points from the top-left of the
 element's content box (inside its padding and border), not clamped to it and not mirrored in a
 right-to-left layout; `event.width` and `event.height` are that box, so `x / width` is a fraction.
+`event.pageX` and `event.pageY` are the point on the page, as the web's `clientX`/`clientY` (the page
+never scrolls; only a `<scroll>` does). Drag a handle that moves the element itself, such as a column
+resizer, by `pageX`: the content-box `x` shifts with every frame the element moves.
 
 | `phase` | When |
 | --- | --- |
@@ -358,8 +361,8 @@ export function render() {
 
 `onContextMenu={(event) => …}` on a `<view>`, `<button>`, `<link>` or `<text>` is called when the
 user asks for that element's menu: a finger held for half a second without moving, a secondary
-mouse click, or `locator.performAction('contextmenu')` in a spec. `event` is `{ x, y, pointer }`,
-the point in page coordinates and `"touch"`, `"mouse"` or `"keyboard"`. The innermost element with
+mouse click, or `locator.performAction('contextmenu')` in a spec. `event` is `{ pageX, pageY, pointer }`,
+the point on the page and `"touch"`, `"mouse"` or `"keyboard"`. The innermost element with
 a handler is asked, once per gesture. After a long press the same finger neither clicks, scrolls
 nor drags, and an `onPointer` element under it hears `cancel`. The engine draws nothing: open your own menu at the point.
 

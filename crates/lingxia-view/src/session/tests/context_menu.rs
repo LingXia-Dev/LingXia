@@ -3,7 +3,7 @@ use super::*;
 
 /// A scroll holding a row (a view with a button inside) and a second row that only the outer
 /// card covers; `log` spells each event as `who:pointer@x,y`.
-const PAGE: &str = "function render(){const log=useLocal('');const say=who=>e=>log.set(log.value+who+':'+e.pointer+'@'+Math.round(e.x)+','+Math.round(e.y)+' ');return h('page',{},h('scroll',{style:{height:150},'data-testid':'scroll'},h('view',{onContextMenu:say('card'),'data-testid':'card',style:{width:90,height:300}},h('view',{onContextMenu:say('row'),'data-testid':'row',style:{width:80,height:40}},h('button',{'data-testid':'open',onClick(){log.set(log.value+'click ')},style:{width:40,height:30}},'Open')),h('text',{'data-testid':'plain',style:{height:40}},'Plain'))),h('text',{'data-testid':'log'},log.value||'-'))}";
+const PAGE: &str = "function render(){const log=useLocal('');const say=who=>e=>log.set(log.value+who+':'+e.pointer+'@'+Math.round(e.pageX)+','+Math.round(e.pageY)+' ');return h('page',{},h('scroll',{style:{height:150},'data-testid':'scroll'},h('view',{onContextMenu:say('card'),'data-testid':'card',style:{width:90,height:300}},h('view',{onContextMenu:say('row'),'data-testid':'row',style:{width:80,height:40}},h('button',{'data-testid':'open',onClick(){log.set(log.value+'click ')},style:{width:40,height:30}},'Open')),h('text',{'data-testid':'plain',style:{height:40}},'Plain'))),h('text',{'data-testid':'log'},log.value||'-'))}";
 
 fn page(platform: &Platform, worker: &Arc<ViewWorker>, fine: bool) -> ViewHost<Fake> {
     let host = platform.host(worker, &source(PAGE), false);

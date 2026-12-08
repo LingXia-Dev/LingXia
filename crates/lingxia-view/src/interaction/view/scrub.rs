@@ -104,10 +104,10 @@ impl ViewInteraction {
         };
         let [_, _, width, height] = node.content_box;
         // A step has no position.
-        let [x, y] = if detail.kind.is_none() {
-            [0.0, 0.0]
+        let ([x, y], [page_x, page_y]) = if detail.kind.is_none() {
+            ([0.0, 0.0], [0.0, 0.0])
         } else {
-            node.content_point(point)
+            (node.content_point(point), point)
         };
         let Modifiers {
             shift,
@@ -120,6 +120,8 @@ impl ViewInteraction {
             pointer_id: detail.id,
             x,
             y,
+            page_x,
+            page_y,
             width,
             height,
             pointer: detail.kind.map_or("keyboard", PointerKind::name),

@@ -496,9 +496,9 @@ declare global {
 
 /** A request for an element's menu: a long press, a secondary click, or the Menu key. */
 export interface ContextMenuEvent extends TimeStamped {
-  /** The point in page coordinates; the element's centre from the keyboard. */
-  readonly x: number;
-  readonly y: number;
+  /** The point on the page, as the web's `clientX`/`clientY`; the element's centre from the keyboard. */
+  readonly pageX: number;
+  readonly pageY: number;
   readonly pointer: "touch" | "mouse" | "keyboard";
 }
 
@@ -511,15 +511,22 @@ export interface ContextMenuEvent extends TimeStamped {
  * An element hears one pointer at a time; with `multiPointer` it hears every finger on it.
  */
 export interface PointerInputEvent extends TimeStamped {
-  readonly phase: "down" | "move" | "up" | "hold" | "cancel" | "hover" | "leave";
+  /** `increment`/`decrement`: a keyboard or screen-reader step on the element, `pointer` `keyboard`. */
+  readonly phase: "down" | "move" | "up" | "hold" | "cancel" | "hover" | "leave" | "increment" | "decrement";
   /**
    * Which pointer, from its `down` to its `up` or `cancel`: 0 to 9, the lowest number free on the
    * page when it went down. 0 for `hover` and `leave`.
    */
   readonly pointerId: number;
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
-  /** A hovering pen reports `pen`; the mouse reports only while a button is down, or on hover. */
-  readonly pointer: "touch" | "mouse" | "pen";
+  /**
+   * The point on the page, as the web's `clientX`/`clientY` (the page never scrolls; only a `<scroll>`
+   * does). It stays put while the element moves under the pointer, so drag a resize handle by it. 0 on
+   * a keyboard step.
+   */
+  readonly pageX: number; readonly pageY: number;
+  /** A hovering pen reports `pen`; the mouse reports only while a button is down, or on hover. `keyboard` on a step. */
+  readonly pointer: "touch" | "mouse" | "pen" | "keyboard";
   /** Pen only: its pressure in `[0, 1]`. */
   readonly pressure?: number;
   /**
@@ -543,7 +550,7 @@ export interface PointerInputEvent extends TimeStamped {
 }
 /** One position of a coalesced `move`. */
 export interface PointerSample extends TimeStamped {
-  readonly x: number; readonly y: number;
+  readonly x: number; readonly y: number; readonly pageX: number; readonly pageY: number;
   readonly pressure?: number;
 }
 /**
