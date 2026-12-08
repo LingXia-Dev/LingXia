@@ -274,7 +274,6 @@ export interface BlockSpec<TAttrs = Record<string, unknown>> {
   readonly type: `x-${string}-${string}`;
   readonly version: number;
   readonly attributesSchema: JsonSchema<TAttrs>;
-  readonly migrate?: (attributes: unknown, from: number) => TAttrs;
   readonly content: 'none' | 'inline' | { readonly blocks: string };
   readonly aiDescription: string;
   readonly aiExample?: Readonly<Record<string, unknown>>;
@@ -285,7 +284,6 @@ export interface InlineSpec<TAttrs = Record<string, unknown>> {
   readonly inline: `x-${string}-${string}`;
   readonly version: number;
   readonly attributesSchema: JsonSchema<TAttrs>;
-  readonly migrate?: (attributes: unknown, from: number) => TAttrs;
   readonly aiDescription: string;
   readonly aiExample?: Readonly<Record<string, unknown>>;
   readonly fallbackText: (attributes: TAttrs) => string;

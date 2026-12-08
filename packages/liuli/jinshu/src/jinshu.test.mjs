@@ -29,7 +29,6 @@ import {
   listFiles,
   listItem,
   mathBlock,
-  migrateDocument,
   normalizeDocument,
   paragraph,
   parseAgentMarkup,
@@ -58,17 +57,6 @@ const quizBlock = defineBlock({
       options: { type: 'array', items: { type: 'string' } },
       answerIndex: { type: 'integer', minimum: 0 },
     },
-  },
-  migrate(attributes, from) {
-    const raw = attributes;
-    if (from === 1) {
-      return {
-        question: String(raw.q ?? ''),
-        options: Array.isArray(raw.opts) ? raw.opts : [],
-        answerIndex: Number(raw.ans ?? 0),
-      };
-    }
-    return raw;
   },
   content: 'none',
   aiDescription: 'Single-choice comprehension quiz block.',
@@ -136,21 +124,6 @@ describe('Jinshu Schema & Validation', () => {
     assert.ok(errors.some(e => e.message.includes('Duplicate id')));
     assert.ok(errors.some(e => e.message.includes('javascript:')));
     assert.ok(errors.some(e => e.message.includes('escapes root')));
-  });
-
-  it('migrates extension block v1 -> v2 and recomputes fallback', () => {
-    const v1Doc = createDocument({
-      blocks: [
-        customBlock('x-demo-quiz', { q: '2+2?', opts: ['3', '4'], ans: 1 }, 'old', { version: 1, id: 'b_q1' }),
-      ],
-    });
-    const migrated = migrateDocument(v1Doc, registry);
-    const blk = migrated.blocks[0];
-    assert.equal(blk.version, 2);
-    assert.equal('v' in blk, false);
-    assert.equal(blk.attributes.question, '2+2?');
-    assert.equal(blk.fallback, '[Quiz] 2+2?');
-    assert.equal(checkDocument(migrated, registry).filter(p => p.severity === 'error').length, 0);
   });
 });
 

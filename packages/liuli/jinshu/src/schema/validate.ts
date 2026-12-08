@@ -403,38 +403,6 @@ export function normalizeDocument(doc: JinshuDocument, registry: JinshuRegistry 
   return out as unknown as JinshuDocument;
 }
 
-function migrateBlock(block: JinshuBlock, registry: JinshuRegistry): JinshuBlock {
-  if (!isRecord(block)) return block;
-  const raw = block as unknown as Rec;
-  const fields = blockFields(raw.type);
-  // A copy even so: ids are fixed in place on what this returns.
-  if (!fields) return { ...raw } as unknown as JinshuBlock;
-  const next: Rec = { ...raw };
-  for (const f of fields) {
-    const v = raw[f.name];
-    if (!Array.isArray(v)) continue;
-    if (f.type === 'blocks') next[f.name] = v.map(b => migrateBlock(b as JinshuBlock, registry));
-    else if (f.type === 'items' || f.type === 'columns') {
-      next[f.name] = v.map(item => (isRecord(item) && Array.isArray(item.blocks)
-        ? { ...item, blocks: (item.blocks as JinshuBlock[]).map(b => migrateBlock(b, registry)) }
-        : item));
-    }
-  }
-  if (typeof raw.type === 'string' && raw.type.startsWith('x-')) {
-    const spec = registry.blocks.get(raw.type);
-    const from = typeof raw.version === 'number' ? raw.version : 1;
-    if (spec && from < spec.version && spec.migrate) {
-      try {
-        next.attributes = spec.migrate(raw.attributes, from);
-        next.version = spec.version;
-      } catch {
-        // Leave the block at its old version; validation reports the attributes.
-      }
-    }
-  }
-  return next as unknown as JinshuBlock;
-}
-
 /**
  * Re-ids, in place, every block, item, column and row whose id breaks the pattern or repeats an earlier one,
  * and moves `#id` links with a broken id; a repeated id's links stay with its first holder.
@@ -474,32 +442,15 @@ function remintIds(doc: JinshuDocument): Map<string, string> {
 }
 
 /**
- * Runs registered extension `migrate` functions, of blocks and inline atoms, up to their spec versions, then
- * normalizes; an id that breaks the id pattern or repeats an earlier one gets a new one. Never throws.
+ * Normalizes a document read from storage; an id that breaks the id pattern or repeats an earlier one gets a
+ * new one, the same on every load. Never throws.
  */
-export function migrateDocument(doc: JinshuDocument, registry: JinshuRegistry = emptyRegistry): JinshuDocument {
+export function loadDocument(doc: JinshuDocument, registry: JinshuRegistry = emptyRegistry): JinshuDocument {
   if (!isRecord(doc) || !Array.isArray(doc.blocks)) return normalizeDocument(doc, registry);
-  const out = normalizeDocument({ ...doc, blocks: doc.blocks.map(b => migrateBlock(b, registry)) }, registry);
+  // Fresh top-level copies, so the ids fixed in place below never touch blocks shared with another document.
+  const out = normalizeDocument({ ...doc, blocks: doc.blocks.map(b => (isRecord(b) ? { ...b } : b)) as JinshuBlock[] }, registry);
   const renamed = remintIds(out);
   if (renamed.size > 0) remintedIds.set(out, renamed);
-  // The normalized atoms are the document's own copies, so they are migrated in place.
-  visitBlocks(out.blocks, {
-    inlines: list => {
-      for (const item of list) {
-        if (inlineKind(item) !== 'atom') continue;
-        const atom = item as Rec;
-        const spec = typeof atom.inline === 'string' ? registry.inlines.get(atom.inline) : undefined;
-        const from = typeof atom.version === 'number' ? atom.version : 1;
-        if (!spec?.migrate || from >= spec.version) continue;
-        try {
-          atom.attributes = spec.migrate(atom.attributes, from);
-          atom.version = spec.version;
-        } catch {
-          // Left at its old version; validation reports the attributes.
-        }
-      }
-    },
-  });
   return out;
 }
 

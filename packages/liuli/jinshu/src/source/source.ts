@@ -12,7 +12,7 @@ import {
   listBlocks,
   walkBlocks,
   markdownToDocument,
-  migrateDocument,
+  loadDocument,
   newBlockId,
   normalizeDocument,
   parseAgentMarkup,
@@ -342,14 +342,14 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       return { doc: read.doc, problems: [...read.problems], source: read.source };
     }
     try {
-      return { doc: migrateDocument(JSON.parse(text) as JinshuDocument, registry), problems: [] };
+      return { doc: loadDocument(JSON.parse(text) as JinshuDocument, registry), problems: [] };
     } catch (err) {
       return { problems: [{ code: 'INVALID', severity: 'error', message: `The stored file is not JSON: ${err instanceof Error ? err.message : String(err)}` }] };
     }
   }
 
   function readStored(stored: LoadResult, previous?: JinshuDocument): { doc?: JinshuDocument; problems: Problem[]; source?: MarkdownSource } {
-    return 'text' in stored ? readText(stored.text, previous) : { doc: migrateDocument(stored.doc, registry), problems: [] };
+    return 'text' in stored ? readText(stored.text, previous) : { doc: loadDocument(stored.doc, registry), problems: [] };
   }
 
   /** The draft as the file `save` writes: canonical JSON, or Markdown. */
@@ -373,11 +373,11 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   const initial = options.defaultText !== undefined ? readText(options.defaultText) : undefined;
   if (!options.defaultDoc) markdownSource = initial?.source;
   let doc: JinshuDocument = options.defaultDoc
-    ? migrateDocument(options.defaultDoc, registry)
+    ? loadDocument(options.defaultDoc, registry)
     : initial?.doc
       ? initial.doc
       : options.template
-        ? migrateDocument(options.template.doc, registry)
+        ? loadDocument(options.template.doc, registry)
         : createDocument();
   // A template block whose id was replaced on load keeps its slot.
   const slotIds = options.template && !options.defaultDoc && !initial?.doc ? remintedIds.get(doc) : undefined;
@@ -1501,7 +1501,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     if (!versionConflict) return null;
 
     if (resolution === 'theirs' && versionConflict.remoteDoc) {
-      doc = migrateDocument(versionConflict.remoteDoc, registry);
+      doc = loadDocument(versionConflict.remoteDoc, registry);
       markdownSource = conflictSource;
       conflictSource = undefined;
       baseVersion = versionConflict.remoteVersion ?? baseVersion;
