@@ -13,7 +13,7 @@ export type ChartSize = 'xs' | 'sm' | 'md' | 'lg';
 /** `content` is for a plot of your own that has its own height, such as a single bar. */
 export type ChartPlotSize = ChartSize | 'content';
 export type ChartLegendVariant = 'inline' | 'list';
-export type ChartLegendPosition = 'top' | 'bottom' | 'none';
+export type ChartLegendPlacement = 'top' | 'bottom' | 'none';
 
 export type ChartProps = ChartNaming & {
   /** One line under the title: the period, the unit. */
@@ -29,7 +29,7 @@ export type ChartProps = ChartNaming & {
   /** A `ChartLegend`. */
   legend?: Child;
   /** @default 'bottom' */
-  legendPosition?: ChartLegendPosition;
+  legendPlacement?: ChartLegendPlacement;
   /** The plot's height: 64, 112, 176 or 240, or `content` to take the height of the plot's own content. `xs` is for a tile or a row, with nothing but the marks. @default 'md' */
   size?: ChartPlotSize;
   /** Stands a skeleton in for the plot; the chart is reported busy. @default false */
@@ -105,7 +105,7 @@ export function Chart({
   children,
   axis,
   legend,
-  legendPosition = 'bottom',
+  legendPlacement = 'bottom',
   size = 'md',
   loading = false,
   plotShape = 'block',
@@ -122,7 +122,7 @@ export function Chart({
   const isReady = !loading && error === undefined && !empty;
   // The shortest plot has room for one line: the mark sits beside the words, and nothing else is drawn.
   const isSmall = size === 'xs';
-  const hasLegend = legend !== undefined && isReady && legendPosition !== 'none';
+  const hasLegend = legend !== undefined && isReady && legendPlacement !== 'none';
   return (
     <view role="group" aria-label={label} aria-busy={loading || undefined} data-testid={testId} className={cx(r.root.base, className)}>
       {(title !== undefined || description !== undefined) && (
@@ -133,7 +133,7 @@ export function Chart({
         </view>
       )}
       {summary !== undefined && isReady && <text className={r.summary.base}>{summary}</text>}
-      {hasLegend && legendPosition === 'top' && legend}
+      {hasLegend && legendPlacement === 'top' && legend}
       {isReady && readout}
       {/* Drawn data keeps its physical order in either direction: the marks, figures, slots and axis run left to right. */}
       <view dir={isReady ? 'ltr' : undefined} className={cx(r.plot.base, r.plot.size[size], !isReady && r.plot.state)}>
@@ -164,7 +164,7 @@ export function Chart({
         {isReady && children}
       </view>
       {isReady && axis !== undefined && <view aria-hidden dir="ltr" className={r.axis.base}>{axis}</view>}
-      {hasLegend && legendPosition === 'bottom' && legend}
+      {hasLegend && legendPlacement === 'bottom' && legend}
     </view>
   );
 }

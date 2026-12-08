@@ -133,8 +133,8 @@
           "default": "'auto'"
         },
         {
-          "name": "legendPosition",
-          "type": "ChartLegendPosition",
+          "name": "legendPlacement",
+          "type": "ChartLegendPlacement",
           "required": false,
           "description": "Shown when there is more than one series.",
           "values": [
@@ -1402,8 +1402,8 @@
           "description": "A `ChartLegend`."
         },
         {
-          "name": "legendPosition",
-          "type": "ChartLegendPosition",
+          "name": "legendPlacement",
+          "type": "ChartLegendPlacement",
           "required": false,
           "description": "",
           "values": [
@@ -2766,8 +2766,8 @@
           "default": "1"
         },
         {
-          "name": "legendPosition",
-          "type": "ChartLegendPosition",
+          "name": "legendPlacement",
+          "type": "ChartLegendPlacement",
           "required": false,
           "description": "Where the key \"Less … More\", naming each shade's range, goes.",
           "values": [
@@ -3173,8 +3173,8 @@
           "description": "A numeric field, a time in milliseconds or a measure, that places each row along the plot by its value rather than one step apart, so uneven gaps show. Rows go in its order. `x` still names them."
         },
         {
-          "name": "legendPosition",
-          "type": "ChartLegendPosition",
+          "name": "legendPlacement",
+          "type": "ChartLegendPlacement",
           "required": false,
           "description": "Shown when there is more than one series.",
           "values": [
@@ -3528,7 +3528,7 @@
         {
           "name": "Selected",
           "title": "Scrubbing chooses a row",
-          "source": "import { useLocal } from '@lingxia/view';\nimport type { ChartSeries } from '@liulidesign/charts/Chart';\nimport { LineChart } from '@liulidesign/charts/LineChart';\n\nconst plans = [\n  { month: 'Jan', free: 410, team: 120, pro: 64 }, { month: 'Feb', free: 455, team: 131, pro: 71 }, { month: 'Mar', free: 440, team: 150, pro: 83 },\n  { month: 'Apr', free: 492, team: 171, pro: 88 }, { month: 'May', free: 530, team: 204, pro: 97 }, { month: 'Jun', free: 561, team: 236, pro: 121 },\n];\nconst series: readonly ChartSeries<(typeof plans)[number]>[] = [{ field: 'free', label: 'Free' }, { field: 'team', label: 'Team' }, { field: 'pro', label: 'Pro' }];\n\n/** Dragging across the plot, a mouse over it or the arrow keys choose the month the readout shows. */\nexport function Selected() {\n  const month = useLocal<string | null>('Apr');\n  return <LineChart rows={plans} x=\"month\" y={series} label=\"Accounts by plan and month\" bind={month} legendPosition=\"none\" size=\"sm\" data-testid=\"picked\" />;\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport type { ChartSeries } from '@liulidesign/charts/Chart';\nimport { LineChart } from '@liulidesign/charts/LineChart';\n\nconst plans = [\n  { month: 'Jan', free: 410, team: 120, pro: 64 }, { month: 'Feb', free: 455, team: 131, pro: 71 }, { month: 'Mar', free: 440, team: 150, pro: 83 },\n  { month: 'Apr', free: 492, team: 171, pro: 88 }, { month: 'May', free: 530, team: 204, pro: 97 }, { month: 'Jun', free: 561, team: 236, pro: 121 },\n];\nconst series: readonly ChartSeries<(typeof plans)[number]>[] = [{ field: 'free', label: 'Free' }, { field: 'team', label: 'Team' }, { field: 'pro', label: 'Pro' }];\n\n/** Dragging across the plot, a mouse over it or the arrow keys choose the month the readout shows. */\nexport function Selected() {\n  const month = useLocal<string | null>('Apr');\n  return <LineChart rows={plans} x=\"month\" y={series} label=\"Accounts by plan and month\" bind={month} legendPlacement=\"none\" size=\"sm\" data-testid=\"picked\" />;\n}"
         },
         {
           "name": "Gaps",
@@ -3785,8 +3785,8 @@
           "default": "5"
         },
         {
-          "name": "legendPosition",
-          "type": "ChartLegendPosition",
+          "name": "legendPlacement",
+          "type": "ChartLegendPlacement",
           "required": false,
           "description": "The legend lists each part with its amount and share.",
           "values": [
@@ -4216,8 +4216,8 @@
           "description": "The value at the web's rim, so charts that are compared share a scale: a score out of 10. By default a round number at or above the largest value."
         },
         {
-          "name": "legendPosition",
-          "type": "ChartLegendPosition",
+          "name": "legendPlacement",
+          "type": "ChartLegendPlacement",
           "required": false,
           "description": "With several series, the legend names each and shows or hides it.",
           "values": [
@@ -4888,8 +4888,8 @@
           "default": "'linear'"
         },
         {
-          "name": "legendPosition",
-          "type": "ChartLegendPosition",
+          "name": "legendPlacement",
+          "type": "ChartLegendPlacement",
           "required": false,
           "description": "",
           "values": [

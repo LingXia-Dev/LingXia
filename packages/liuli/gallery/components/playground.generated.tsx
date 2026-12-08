@@ -2425,7 +2425,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
     "defaults": {},
     "controls": [
       {
-        "name": "labels",
+        "name": "labelPlacement",
         "required": false,
         "kind": "choice",
         "options": [

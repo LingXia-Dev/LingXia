@@ -144,7 +144,7 @@ export function Months() {
 | `totalLabel` | `string \| null` |  | Names the total shown in a donut's hole. `null` leaves the hole empty until a part is chosen. A donut's defaults to "Total" in the page's language; a solid pie shows no total without one. |
 | `otherLabel` | `string` |  | Names one part that gathers every part after the first `maxParts`: "Other". Without it every part is drawn up to 24, and any past those are one part named "Other" in the page's language. |
 | `maxParts` | `number` | `5` | How many parts keep their own slice when `otherLabel` is set. |
-| `legendPosition` | `ChartLegendPosition` | `'bottom'` | The legend lists each part with its amount and share. |
+| `legendPlacement` | `ChartLegendPlacement` | `'bottom'` | The legend lists each part with its amount and share. |
 | `legendLabel` | `string` |  | The legend's accessible name; by default the chart's `label`. |
 | `value` | `string \| null` |  | The chosen part's key; its slice grows a little and keeps its colour, the rest step back. |
 | `onChange` | `((key: string \| null) => void)` |  | Makes each legend row a button; runs with its part's key, or `null` when the chosen one is pressed again. |

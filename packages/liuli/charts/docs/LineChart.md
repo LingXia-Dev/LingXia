@@ -375,7 +375,7 @@ const series: readonly ChartSeries<(typeof plans)[number]>[] = [{ field: 'free',
 /** Dragging across the plot, a mouse over it or the arrow keys choose the month the readout shows. */
 export function Selected() {
   const month = useLocal<string | null>('Apr');
-  return <LineChart rows={plans} x="month" y={series} label="Accounts by plan and month" bind={month} legendPosition="none" size="sm" data-testid="picked" />;
+  return <LineChart rows={plans} x="month" y={series} label="Accounts by plan and month" bind={month} legendPlacement="none" size="sm" data-testid="picked" />;
 }
 ```
 
@@ -437,7 +437,7 @@ export function LogScale() {
 | `hasEndLabel` | `boolean` | `false` | Writes the latest value at the end of the line. One series only. |
 | `xLabels` | `LineChartLabels` |  | Category labels under the plot: `fit` writes as many as fit side by side, each under its point; `ends` the first and last. By default `fit`, except at the `xs` size. |
 | `xValueField` | `ChartNumberField<Row>` |  | A numeric field, a time in milliseconds or a measure, that places each row along the plot by its value rather than one step apart, so uneven gaps show. Rows go in its order. `x` still names them. |
-| `legendPosition` | `ChartLegendPosition` | `'bottom'` | Shown when there is more than one series. |
+| `legendPlacement` | `ChartLegendPlacement` | `'bottom'` | Shown when there is more than one series. |
 | `legendLabel` | `string` |  | The legend's accessible name; by default the chart's `label`. |
 | `value` | `string \| null` |  | The row to mark with a rule and a dot on each line, and to read out above the plot. |
 | `onChange` | `((key: string \| null) => void)` |  | Makes the plot a scrubber: a finger dragged across it, a tap, a mouse moving over it and the arrow keys choose the nearest row and run this with its key; a mouse leaving runs it with `null`. |

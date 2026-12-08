@@ -74,7 +74,7 @@ export function Single() {
 | `formatValue` | `((value: number) => string)` |  | Turns a number into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). |
 | `summarize` | `ChartSummarize` |  | Writes the summary a screen reader hears from the chart's facts. By default, sentences in the page's language (`@liulidesign/charts/summary`). |
 | `domainMax` | `number` |  | The value at the web's rim, so charts that are compared share a scale: a score out of 10. By default a round number at or above the largest value. |
-| `legendPosition` | `ChartLegendPosition` | `'bottom'` | With several series, the legend names each and shows or hides it. |
+| `legendPlacement` | `ChartLegendPlacement` | `'bottom'` | With several series, the legend names each and shows or hides it. |
 | `legendLabel` | `string` |  | The legend's accessible name; by default the chart's `label`. |
 | `value` | `string \| null` |  | The chosen spoke's key; its values are read out over the web and its points marked. |
 | `onChange` | `((key: string \| null) => void)` |  | Makes a tap near a spoke choose it; runs with its key, or `null` when the chosen one is tapped again. |

@@ -141,7 +141,7 @@ export function Readout() {
 | `children` | `Child` |  | The plot: marks drawn to fill the box. |
 | `axis` | `Child` |  | What sits under the plot and belongs to it: the category labels. |
 | `legend` | `Child` |  | A `ChartLegend`. |
-| `legendPosition` | `ChartLegendPosition` | `'bottom'` |  |
+| `legendPlacement` | `ChartLegendPlacement` | `'bottom'` |  |
 | `size` | `ChartPlotSize` | `'md'` | The plot's height: 64, 112, 176 or 240, or `content` to take the height of the plot's own content. `xs` is for a tile or a row, with nothing but the marks. |
 | `loading` | `boolean` | `false` | Stands a skeleton in for the plot; the chart is reported busy. |
 | `plotShape` | `ChartPlotShape` | `'block'` | What the plot is: the loading skeleton takes its outline and the empty state its mark, so a chart with nothing to draw still looks like itself. |

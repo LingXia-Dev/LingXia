@@ -148,7 +148,7 @@ export function TimeScale() {
 | `yDomain` | `readonly [number, number]` |  | The y range drawn. By default round numbers around the data. |
 | `xScale` | `ChartScale` | `'linear'` | `log` places x by powers of ten, for values that span them; `time` reads x as instants (milliseconds since 1970) and marks round days, months or hours in the page's time zone. |
 | `yScale` | `ScatterChartYScale` | `'linear'` | `log` places y by powers of ten. |
-| `legendPosition` | `ChartLegendPosition` | `'bottom'` |  |
+| `legendPlacement` | `ChartLegendPlacement` | `'bottom'` |  |
 | `legendLabel` | `string` |  |  |
 | `value` | `string \| null` |  | The chosen point's key: it is ringed and read out. |
 | `onChange` | `((key: string \| null) => void)` |  | Makes a tap choose the nearest point; runs with its key, or `null` when the chosen one, or nothing near, is tapped. |

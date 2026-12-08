@@ -146,7 +146,7 @@ test('without a legend each part is still read with its amount and share', async
   const screen = await renderPage(`
     import { PieChart } from '@liulidesign/charts/PieChart';
     const rows = [{ k: 'Rent', v: 3 }, { k: 'Food', v: 1 }];
-    export function render() { return <page><PieChart rows={rows} x="k" y="v" label="Spending" legendPosition="none" formatShare={share => Math.round(share * 100) + '%'} /></page>; }
+    export function render() { return <page><PieChart rows={rows} x="k" y="v" label="Spending" legendPlacement="none" formatShare={share => Math.round(share * 100) + '%'} /></page>; }
   `);
   const list = screen.queryAll(node => node.props.role === 'list' && node.props.ariaLabel === 'Spending')[0];
   assert.deepEqual(list.children.map(textOf), ['Rent: 3, 75%', 'Food: 1, 25%']);
@@ -159,7 +159,7 @@ test('without a legend a chart that can choose a part offers each part to choose
     const rows = [{ k: 'Rent', v: 3 }, { k: 'Food', v: 1 }];
     export function render() {
       const chosen = useLocal<string | null>(null);
-      return <page><PieChart rows={rows} x="k" y="v" label="Spending" legendPosition="none" bind={chosen} data-testid="pie" /><text data-testid="chosen">{chosen.value ?? 'none'}</text></page>;
+      return <page><PieChart rows={rows} x="k" y="v" label="Spending" legendPlacement="none" bind={chosen} data-testid="pie" /><text data-testid="chosen">{chosen.value ?? 'none'}</text></page>;
     }
   `);
   const part = key => screen.getByTestId(`pie-part-${key}`);
@@ -199,8 +199,8 @@ test('totalLabel: a donut names its total "Total" by default; null leaves the ho
     const rows = [{ kind: 'Apps', gb: 21 }, { kind: 'Photos', gb: 9 }];
     export function render() {
       return <page>
-        <PieChart rows={rows} x="kind" y="gb" label="Storage" size="sm" legendPosition="none" data-testid="plain" />
-        <PieChart rows={rows} x="kind" y="gb" label="Storage" size="sm" legendPosition="none" totalLabel={null} data-testid="bare" />
+        <PieChart rows={rows} x="kind" y="gb" label="Storage" size="sm" legendPlacement="none" data-testid="plain" />
+        <PieChart rows={rows} x="kind" y="gb" label="Storage" size="sm" legendPlacement="none" totalLabel={null} data-testid="bare" />
       </page>;
     }
   `);

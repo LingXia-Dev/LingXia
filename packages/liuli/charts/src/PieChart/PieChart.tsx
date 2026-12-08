@@ -1,5 +1,5 @@
 import { cx, useElement, useLocal, useView, type Color, type ColorRole, type PointerInputEvent, type VectorPath, type Local } from '@lingxia/view';
-import { Chart, ChartLegend, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartLegendPosition, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartLegend, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartLegendPlacement, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { colorOf, keysOf, numberOf, numberIn, roleOf, seriesFacts, textOf, type ChartNaming } from '../data';
 import { box, circle, sector } from '../internal/geometry';
@@ -35,7 +35,7 @@ export type PieChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming
   /** How many parts keep their own slice when `otherLabel` is set. @default 5 */
   maxParts?: number;
   /** The legend lists each part with its amount and share. @default 'bottom' */
-  legendPosition?: ChartLegendPosition;
+  legendPlacement?: ChartLegendPlacement;
   /** The legend's accessible name; by default the chart's `label`. */
   legendLabel?: string;
   /** The chosen part's key; its slice grows a little and keeps its colour, the rest step back. */
@@ -79,7 +79,7 @@ export const otherKey = '__other';
 /** Parts of one whole, as a ring with the total in its hole and the parts listed under it. */
 export function PieChart<Row extends ChartRecord<Row>>({
   rows, x: name, y: value, keyField, label: ownLabel, title, description, formatValue: format, formatShare, summarize, variant = 'donut', totalLabel: ownTotalLabel,
-  otherLabel, maxParts = 5, legendPosition = 'bottom', legendLabel, value: given, onChange, defaultValue, bind, size = 'md',
+  otherLabel, maxParts = 5, legendPlacement = 'bottom', legendLabel, value: given, onChange, defaultValue, bind, size = 'md',
   loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: PieChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
@@ -178,7 +178,7 @@ export function PieChart<Row extends ChartRecord<Row>>({
       emptyLabel={emptyLabel}
       className={className}
       data-testid={testId}
-      legendPosition={legendPosition}
+      legendPlacement={legendPlacement}
       legend={(
         <ChartLegend
           label={legendLabel ?? label}
@@ -199,7 +199,7 @@ export function PieChart<Row extends ChartRecord<Row>>({
       </view>
       {isUnder && words}
       {/* Without a legend the parts are still read, each with its amount, and chosen as the legend chooses them. */}
-      {legendPosition === 'none' && (
+      {legendPlacement === 'none' && (
         <view role="list" aria-label={legendLabel ?? label} className={r.reading.base}>
           {parts.map(part => {
             const words = `${part.name}: ${formatValue(part.amount)}${formatShare ? `, ${formatShare(part.amount / total)}` : ''}`;

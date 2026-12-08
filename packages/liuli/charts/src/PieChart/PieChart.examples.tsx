@@ -89,18 +89,18 @@ export function Merged() {
 export function Sizes() {
   return (
     <view className="gap-6">
-      <PieChart rows={storage} x="kind" y="gb" label="Storage by kind, small" size="sm" formatValue={gigabytes} totalLabel="Used" legendPosition="none" />
-      <PieChart rows={storage} x="kind" y="gb" label="Storage by kind, large" size="lg" formatValue={gigabytes} totalLabel="Used" legendPosition="none" />
+      <PieChart rows={storage} x="kind" y="gb" label="Storage by kind, small" size="sm" formatValue={gigabytes} totalLabel="Used" legendPlacement="none" />
+      <PieChart rows={storage} x="kind" y="gb" label="Storage by kind, large" size="lg" formatValue={gigabytes} totalLabel="Used" legendPlacement="none" />
     </view>
   );
 }
 
 export function StateSelected() {
-  return <PieChart rows={storage} x="kind" y="gb" label="Storage by kind" size="sm" formatValue={gigabytes} totalLabel="Used" value="Apps" legendPosition="none" data-testid="selected" />;
+  return <PieChart rows={storage} x="kind" y="gb" label="Storage by kind" size="sm" formatValue={gigabytes} totalLabel="Used" value="Apps" legendPlacement="none" data-testid="selected" />;
 }
 
 export function StateWhole() {
-  return <PieChart rows={storage.slice(0, 1)} x="kind" y="gb" label="Storage by kind" size="sm" formatValue={gigabytes} totalLabel="Used" legendPosition="none" data-testid="whole" />;
+  return <PieChart rows={storage.slice(0, 1)} x="kind" y="gb" label="Storage by kind" size="sm" formatValue={gigabytes} totalLabel="Used" legendPlacement="none" data-testid="whole" />;
 }
 
 export function StateLoading() {
@@ -117,5 +117,5 @@ export function StateError() {
 
 /** The home tile. */
 export function Specimen() {
-  return <PieChart rows={storage} x="kind" y="gb" label="Storage" size="xs" legendPosition="none" className="w-28 self-center" />;
+  return <PieChart rows={storage} x="kind" y="gb" label="Storage" size="xs" legendPlacement="none" className="w-28 self-center" />;
 }

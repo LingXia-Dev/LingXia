@@ -1,6 +1,6 @@
 import { cx, useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
-import { Chart, ChartReadout, type ChartColor, type ChartLegendPosition, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartReadout, type ChartColor, type ChartLegendPlacement, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, numberIn, numberOf, roleOf, seriesFacts, textOf, type ChartNaming } from '../data';
 import { summarize as summarizeFacts } from '../summary';
 import { heatmapRecipe as r } from './Heatmap.recipe';
@@ -39,7 +39,7 @@ export type HeatmapProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming 
   /** The colour whose shades the cells take. @default 1 */
   color?: ChartColor;
   /** Where the key "Less … More", naming each shade's range, goes. @default 'bottom' */
-  legendPosition?: ChartLegendPosition;
+  legendPlacement?: ChartLegendPlacement;
   /** The chosen cell's key: `x|y` for a matrix, the day for a calendar. It is outlined and read out. */
   value?: string | null;
   /** Makes a tap on a cell choose it; runs with its key, or `null` when the chosen one is tapped again. */
@@ -95,7 +95,7 @@ const isoOf = (at: number) => civil(at).map((part, index) => String(part).padSta
 /** A number for each pair of two categories, or for each day, as cells shaded by how large it is. */
 export function Heatmap<Row extends ChartRecord<Row>>(props: HeatmapProps<Row>) {
   const {
-    rows, valueField, label: ownLabel, title, description, formatValue: format, summarize, steps: stepCount = 5, color = 1, legendPosition = 'bottom',
+    rows, valueField, label: ownLabel, title, description, formatValue: format, summarize, steps: stepCount = 5, color = 1, legendPlacement = 'bottom',
     value, onChange, defaultValue, bind, size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
   } = props;
   const label = (ownLabel ?? title) as string;
@@ -204,7 +204,7 @@ export function Heatmap<Row extends ChartRecord<Row>>(props: HeatmapProps<Row>) 
       className={className}
       data-testid={testId}
       readout={onSelect && <ChartReadout label={chosen?.name} values={chosen ? [{ text: formatValue(chosen.amount) }] : []} />}
-      legendPosition={legendPosition}
+      legendPlacement={legendPlacement}
       legend={(
         <view aria-hidden className={r.key.base}>
           <text className={r.keyLabel.base}>{liuliText('@liuli.chart.less')}</text>

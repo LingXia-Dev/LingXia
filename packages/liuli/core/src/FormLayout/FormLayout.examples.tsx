@@ -64,7 +64,7 @@ export function Settings() {
   const language = useLocal<string | null>('pt');
   const signature = useLocal('');
   return (
-    <FormLayout labels="beside" actions={<Button label="Save settings" variant="primary" onClick={unused} />} data-testid="settings">
+    <FormLayout labelPlacement="beside" actions={<Button label="Save settings" variant="primary" onClick={unused} />} data-testid="settings">
       <TextInput label="Name" bind={name} />
       <TextInput label="Email" bind={email} description="Where receipts and sign-in codes go." data-testid="settings-email" />
       <Select label="Language" bind={language} items={[{ value: 'pt', label: 'Português' }, { value: 'es', label: 'Español' }, { value: 'fr', label: 'Français' }]} />

@@ -92,7 +92,7 @@ export function Profile() {
 | --- | --- | --- | --- |
 | `children` (required) | `Child` |  | The fields, in reading order; a `FormSpan` takes a whole line. |
 | `columns` | `1 \| 2` | `1` | The most columns the fields may take, where the form is wide enough for them. |
-| `labels` | `FieldLabelPosition` | `'above'` | `beside` puts each label in a column next to its control, for a settings form on a wide screen; narrower than a field needs, labels go above. |
+| `labelPlacement` | `FieldLabelPlacement` | `'above'` | `beside` puts each label in a column next to its control, for a settings form on a wide screen; narrower than a field needs, labels go above. |
 | `marks` | `FieldMarks` | `'required'` | Which fields carry a mark: `required` draws an asterisk on the required ones; `optional` writes "optional" after the others, for a form where most fields are needed. |
 | `actions` | `Child` |  | The buttons that submit or leave the form, drawn after the fields. |
 | `className` | `string` |  |  |

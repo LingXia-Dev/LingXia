@@ -1,5 +1,5 @@
 import { cx, useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
-import { Chart, ChartLegend, ChartReadout, type ChartCategoryField, type ChartNumberField, type ChartLegendPosition, type ChartRecord, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartLegend, ChartReadout, type ChartCategoryField, type ChartNumberField, type ChartLegendPlacement, type ChartRecord, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, keysOf, numberOf, numberIn, roleOf, seriesFacts, seriesOf, textOf, type ChartNaming } from '../data';
 import { box, niceTicks } from '../internal/geometry';
 import { remember } from '../internal/memo';
@@ -24,7 +24,7 @@ export type RadarChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNami
   /** The value at the web's rim, so charts that are compared share a scale: a score out of 10. By default a round number at or above the largest value. */
   domainMax?: number;
   /** With several series, the legend names each and shows or hides it. @default 'bottom' */
-  legendPosition?: ChartLegendPosition;
+  legendPlacement?: ChartLegendPlacement;
   /** The legend's accessible name; by default the chart's `label`. */
   legendLabel?: string;
   /** The chosen spoke's key; its values are read out over the web and its points marked. */
@@ -75,7 +75,7 @@ const shape = (points: readonly (readonly [number, number])[]) => `M${points.map
 
 /** Several measures of one thing, or of a few things compared, as shapes on a web of spokes. */
 export function RadarChart<Row extends ChartRecord<Row>>({
-  rows, x: axis, y, keyField, label: ownLabel, title, description, formatValue: format, summarize, domainMax, legendPosition = 'bottom', legendLabel,
+  rows, x: axis, y, keyField, label: ownLabel, title, description, formatValue: format, summarize, domainMax, legendPlacement = 'bottom', legendLabel,
   value, onChange, defaultValue, bind, hiddenSeries: givenHidden, onHiddenSeriesChange: onHiddenChange, defaultHiddenSeries, size = 'md',
   loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: RadarChartProps<Row>) {
@@ -176,7 +176,7 @@ export function RadarChart<Row extends ChartRecord<Row>>({
           }))}
         />
       )}
-      legendPosition={legendPosition}
+      legendPlacement={legendPlacement}
       legend={all.length > 1 && (
         <ChartLegend
           label={legendLabel ?? label}

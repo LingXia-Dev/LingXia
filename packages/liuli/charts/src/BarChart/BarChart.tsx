@@ -1,5 +1,5 @@
 import { cx, useElement, useLocal, useView, type AdjustEvent, type PointerInputEvent, type VectorPath, type Local, type ColorRole } from '@lingxia/view';
-import { Chart, ChartLegend, ChartReadout, type ChartLegendPosition, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartReference, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartLegend, ChartReadout, type ChartLegendPlacement, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartReference, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, errorOf, keysOf, withError, numberOf, numberIn, referenceEnds, scaleFormat, referenceTop, roleOf, seriesFacts, seriesOf, textOf, type ChartColor, type ChartNaming } from '../data';
 import { leftPressed, pressed, pressedIndex, pressedKey, scrubbing } from '../internal/gesture';
 import { box, indexAt, knockOuts, niceTicks, roundUp } from '../internal/geometry';
@@ -52,7 +52,7 @@ export type BarChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming
    */
   valueLabels?: BarChartValueLabels;
   /** Shown when there is more than one series. @default 'bottom' */
-  legendPosition?: ChartLegendPosition;
+  legendPlacement?: ChartLegendPlacement;
   /** The legend's accessible name; by default the chart's `label`. */
   legendLabel?: string;
   /** The chosen row's key; its bars keep their colour and the rest step back. */
@@ -338,7 +338,7 @@ function stackedPaths(
 
 /** Amounts by category, as bars that stand on a zero line. */
 export function BarChart<Row extends ChartRecord<Row>>({
-  rows, x, y, lines, linesScale, barsLabel, linesLabel, formatLines, keyField, label: ownLabel, title, description, formatValue: format, formatScale: givenScale, summarize, xLabels, valueLabels = 'auto', legendPosition = 'bottom', legendLabel,
+  rows, x, y, lines, linesScale, barsLabel, linesLabel, formatLines, keyField, label: ownLabel, title, description, formatValue: format, formatScale: givenScale, summarize, xLabels, valueLabels = 'auto', legendPlacement = 'bottom', legendLabel,
   value, onChange, defaultValue, bind, toneOf, layout = 'grouped', orientation = 'vertical', hiddenSeries: givenHidden, onHiddenSeriesChange: onHiddenChange, defaultHiddenSeries, references: given = [], color, domainMin, domainMax, size = 'md',
   loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: BarChartProps<Row>) {
@@ -366,7 +366,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
       <BarsAndLines
         rows={data} x={x} y={ySeries as string | readonly ChartSeries[]} lines={lines as string | readonly ChartSeries[]} linesScale={linesScale} barsLabel={barsLabel} linesLabel={linesLabel}
         keyField={keyField} label={label} title={title} description={description} formatValue={format} formatLines={formatLines} summarize={summarize}
-        legendPosition={legendPosition} legendLabel={legendLabel} references={references} domainMin={domainMin} domainMax={domainMax}
+        legendPlacement={legendPlacement} legendLabel={legendLabel} references={references} domainMin={domainMin} domainMax={domainMax}
         selectedKey={selectedKey} onSelect={onSelect} hiddenSeries={hiddenSeries} onHiddenSeriesChange={onHiddenSeriesChange}
         size={size} loading={loading} error={error} emptyLabel={emptyLabel} emptyHint={emptyHint} onRetry={onRetry} retryLabel={retryLabel} className={className} data-testid={testId}
       />
@@ -564,7 +564,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
     />
   );
   const frame = {
-    label, title, description, size, loading, error, onRetry, retryLabel, emptyHint, emptyLabel, className, legendPosition,
+    label, title, description, size, loading, error, onRetry, retryLabel, emptyHint, emptyLabel, className, legendPlacement,
     summary: (summarize ?? summarizeFacts)({ kind: 'bar', count: data.length, series: facts }),
     plotShape: 'bars' as const,
     empty: !values.length,

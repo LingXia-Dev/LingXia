@@ -1,5 +1,5 @@
 import { useElement, useView, type PointerInputEvent, type VectorPath } from '@lingxia/view';
-import { Chart, ChartLegend, ChartReadout, type ChartLegendPosition, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartLegend, ChartReadout, type ChartLegendPlacement, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, type CartesianLabel } from './Cartesian';
 import { colorOf, keysOf, numberIn, numberOf, referenceEnds, referenceTop, roleOf, scaleFormat, seriesFacts, seriesOf, textOf } from '../data';
 import type { ChartLevel } from '../data';
@@ -24,7 +24,7 @@ export interface BarsAndLinesProps {
   formatValue?: (value: number) => string;
   formatLines?: (value: number) => string;
   summarize?: ChartSummarize;
-  legendPosition?: ChartLegendPosition;
+  legendPlacement?: ChartLegendPlacement;
   legendLabel?: string;
   references: readonly ChartLevel[];
   domainMin?: number;
@@ -53,7 +53,7 @@ const round = (value: number) => Math.round(value * 100) / 100;
 /** BarChart with `lines`: amounts as bars, a rate or a second measure as a line, on its own scale or the bars'. */
 export function BarsAndLines({
   rows: data, x, y, lines, barsLabel, linesLabel, linesScale = 'own', keyField, label, title, description, formatValue: givenBars, formatLines: givenLines, summarize,
-  legendPosition = 'bottom', legendLabel, references, domainMin, domainMax, selectedKey, onSelect, hiddenSeries, onHiddenSeriesChange,
+  legendPlacement = 'bottom', legendLabel, references, domainMin, domainMax, selectedKey, onSelect, hiddenSeries, onHiddenSeriesChange,
   size, loading, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: BarsAndLinesProps) {
   const r = barChartRecipe.withLines;
@@ -164,7 +164,7 @@ export function BarsAndLines({
           }))}
         />
       )}
-      legendPosition={legendPosition}
+      legendPlacement={legendPlacement}
       legend={(
         <ChartLegend
           label={legendLabel ?? label}

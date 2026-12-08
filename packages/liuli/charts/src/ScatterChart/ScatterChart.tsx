@@ -1,5 +1,5 @@
 import { useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
-import { Chart, ChartLegend, ChartReadout, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartLegendPosition, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartLegend, ChartReadout, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartLegendPlacement, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, numericLabels, timeTickFormat, timeValueFormat } from '../internal/Cartesian';
 import type { ChartScale } from '../data';
 import { colorOf, keysOf, numberIn, numberOf, roleOf, scaleFormat, textOf, type ChartNaming } from '../data';
@@ -47,7 +47,7 @@ export type ScatterChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNa
   /** `log` places y by powers of ten. @default 'linear' */
   yScale?: ScatterChartYScale;
   /** @default 'bottom' */
-  legendPosition?: ChartLegendPosition;
+  legendPlacement?: ChartLegendPlacement;
   legendLabel?: string;
   /** The chosen point's key: it is ringed and read out. */
   value?: string | null;
@@ -87,7 +87,7 @@ const round = (value: number) => Math.round(value * 100) / 100;
 /** Points placed by two numbers, to show how one goes with the other; in groups by colour, or as bubbles sized by a third. */
 export function ScatterChart<Row extends ChartRecord<Row>>({
   rows, x, y, xLabel, yLabel, groupField, sizeField, keyField, label: ownLabel, title, description, formatX: givenX, formatY: givenY, formatSize: givenSize, summarize,
-  xDomain, yDomain, xScale = 'linear', yScale = 'linear', legendPosition = 'bottom', legendLabel, value, onChange, defaultValue, bind, hiddenSeries: givenHidden, onHiddenSeriesChange: onHiddenChange,
+  xDomain, yDomain, xScale = 'linear', yScale = 'linear', legendPlacement = 'bottom', legendLabel, value, onChange, defaultValue, bind, hiddenSeries: givenHidden, onHiddenSeriesChange: onHiddenChange,
   defaultHiddenSeries, size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: ScatterChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
@@ -207,7 +207,7 @@ export function ScatterChart<Row extends ChartRecord<Row>>({
           ] : []}
         />
       )}
-      legendPosition={legendPosition}
+      legendPlacement={legendPlacement}
       legend={groups.length > 1 && (
         <ChartLegend
           label={legendLabel ?? label}

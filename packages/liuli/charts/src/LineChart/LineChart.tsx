@@ -1,5 +1,5 @@
 import { cx, useElement, useLocal, useView, type Child, type AdjustEvent, type PointerInputEvent, type VectorPath, type Local } from '@lingxia/view';
-import { Chart, ChartLegend, ChartReadout, type ChartLegendPosition, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartReference, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartLegend, ChartReadout, type ChartLegendPlacement, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartReference, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, errorOf, keysOf, withError, numberOf, numberIn, referenceEnds, scaleFormat, referenceTop, roleOf, seriesFacts, seriesOf, textOf, type ChartColor, type ChartNaming } from '../data';
 import { pressed, pressedIndex, pressedKey, scrubbing } from '../internal/gesture';
 import { between, box, closed, domain, dot, indexAt, nearestAt, niceTicks, reach, runs, scaleY, thin, traced, type Point } from '../internal/geometry';
@@ -68,7 +68,7 @@ export type LineChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNamin
    */
   xValueField?: ChartNumberField<Row>;
   /** Shown when there is more than one series. @default 'bottom' */
-  legendPosition?: ChartLegendPosition;
+  legendPlacement?: ChartLegendPlacement;
   /** The legend's accessible name; by default the chart's `label`. */
   legendLabel?: string;
   /** The row to mark with a rule and a dot on each line, and to read out above the plot. */
@@ -161,7 +161,7 @@ export interface LineChartBand<Row = ChartRow> {
 /** A number over time, as a line that fits its data, or as an area measured from zero. */
 export function LineChart<Row extends ChartRecord<Row>>({
   rows, x, y, keyField, label: ownLabel, title, description, formatValue: format, formatScale: givenScale, summarize, curve = 'straight', hasArea = false, band, xValueField, layout = 'overlaid',
-  hasScale, yScale = 'linear', hasEndLabel = false, hasEndDot = hasEndLabel, xLabels, legendPosition = 'bottom', legendLabel, value, onChange, defaultValue, bind, hiddenSeries: givenHidden, onHiddenSeriesChange: onHiddenChange, defaultHiddenSeries,
+  hasScale, yScale = 'linear', hasEndLabel = false, hasEndDot = hasEndLabel, xLabels, legendPlacement = 'bottom', legendLabel, value, onChange, defaultValue, bind, hiddenSeries: givenHidden, onHiddenSeriesChange: onHiddenChange, defaultHiddenSeries,
   references: given = [], color, domainMin, domainMax, brush, onBrushChange, size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: LineChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
@@ -450,7 +450,7 @@ export function LineChart<Row extends ChartRecord<Row>>({
           }))}
         />
       )}
-      legendPosition={legendPosition}
+      legendPlacement={legendPlacement}
       legend={all.length > 1 && (
         <ChartLegend
           label={legendLabel ?? label}

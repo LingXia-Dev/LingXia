@@ -11,7 +11,7 @@ import { liuliText } from '../i18n/text';
 export type FieldSize = 'sm' | 'md' | 'lg';
 export type FieldStatusType = 'error' | 'warning' | 'success';
 /** Where a field's label sits: over the control, or in a column beside it. */
-export type FieldLabelPosition = 'above' | 'beside';
+export type FieldLabelPlacement = 'above' | 'beside';
 /** Which fields a label marks: required ones with an asterisk, or the others with the word "optional". */
 export type FieldMarks = 'required' | 'optional';
 
@@ -95,7 +95,7 @@ export function Field({
 }: FieldProps) {
   const size = useControlSize(ownSize);
   const form = useContext(FormFields);
-  const isBeside = form.labels === 'beside';
+  const isBeside = form.labelPlacement === 'beside';
   const hasRequiredMark = ownRequiredMark ?? form.marks === 'required';
   const optionalLabel = ownOptionalLabel ?? (form.marks === 'optional' ? liuliText('@liuli.optional') : undefined);
   const id = useId();

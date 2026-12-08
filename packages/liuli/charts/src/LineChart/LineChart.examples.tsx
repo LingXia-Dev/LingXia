@@ -233,7 +233,7 @@ export function Stacked() {
 /** Dragging across the plot, a mouse over it or the arrow keys choose the month the readout shows. */
 export function Selected() {
   const month = useLocal<string | null>('Apr');
-  return <LineChart rows={plans} x="month" y={series} label="Accounts by plan and month" bind={month} legendPosition="none" size="sm" data-testid="picked" />;
+  return <LineChart rows={plans} x="month" y={series} label="Accounts by plan and month" bind={month} legendPlacement="none" size="sm" data-testid="picked" />;
 }
 
 const readings = [

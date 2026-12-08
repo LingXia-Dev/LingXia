@@ -66,7 +66,7 @@ export function Calendar() {
 | `summarize` | `ChartSummarize` |  | Writes the summary a screen reader hears from the chart's facts. By default, sentences in the page's language (`@liulidesign/charts/summary`). |
 | `steps` | `number` | `5` | How many shades the values are sorted into, from the lightest to the full colour. |
 | `color` | `ChartColor` | `1` | The colour whose shades the cells take. |
-| `legendPosition` | `ChartLegendPosition` | `'bottom'` | Where the key "Less … More", naming each shade's range, goes. |
+| `legendPlacement` | `ChartLegendPlacement` | `'bottom'` | Where the key "Less … More", naming each shade's range, goes. |
 | `value` | `string \| null` |  | The chosen cell's key: `x\|y` for a matrix, the day for a calendar. It is outlined and read out. |
 | `onChange` | `((key: string \| null) => void)` |  | Makes a tap on a cell choose it; runs with its key, or `null` when the chosen one is tapped again. |
 | `defaultValue` | `string \| null` |  | Where the choice starts when the chart keeps it itself: give this instead of `value`; `onChange` still hears each choice. |

@@ -9961,8 +9961,8 @@
           "default": "1"
         },
         {
-          "name": "labels",
-          "type": "FieldLabelPosition",
+          "name": "labelPlacement",
+          "type": "FieldLabelPlacement",
           "required": false,
           "description": "`beside` puts each label in a column next to its control, for a settings form on a wide screen; narrower than a field needs, labels go above.",
           "values": [
