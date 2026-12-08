@@ -2415,14 +2415,14 @@
     b: '<span className="font-bold"> inside <text>',
     em: '<span className="italic"> inside <text>',
     i: '<span className="italic"> inside <text>',
-    a: "<link>",
+    a: "<button to> for a block that navigates, or <link> inside <text>",
     img: "<image>",
     svg: "<vector>",
     hr: '<view className="h-px bg-line">',
     br: '"\\n" inside <text className="whitespace-pre-line">',
     audio: "lx.audio from Logic"
   };
-  for (let level = 1; level <= 6; level++) {if(__lx_load(__lx_abort,0))throw __lx_abort;boxes[`h${level}`] = `<text role="heading" headingLevel={${level}}>`;}
+  for (let level = 1; level <= 6; level++) {if(__lx_load(__lx_abort,0))throw __lx_abort;boxes[`h${level}`] = `<text role="heading" aria-level={${level}}>`;}
   function tagHint(tag) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     return Object.hasOwn(boxes, tag) ? `; use ${boxes[tag]}` : "";
   }
