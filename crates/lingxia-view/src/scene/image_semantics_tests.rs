@@ -2,7 +2,7 @@ use crate::{ViewSession, protocol, session::tests::source};
 use serde_json::{Value, json};
 
 #[test]
-fn alternative_text_is_image_only_bounded_and_preserves_legacy_records() {
+fn alternative_text_is_image_only_and_bounded() {
     assert_eq!(
         protocol::FIELDS[protocol::field::IMAGE_ALT],
         ("alt", "image-alt")
