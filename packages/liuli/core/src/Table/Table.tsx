@@ -59,12 +59,12 @@ export interface TableColumn<Row = TableRow> {
   align?: TableAlign;
   /** The column's width in points, or its share of what is left: `'2fr'`. @default '1fr' */
   width?: number | `${number}fr`;
-  /** With `layout="scroll"`, the narrowest an `fr` column gets before the table scrolls; by default its text's, or its widest figure. Set it for a `cell` drawn column. */
+  /** With `layout="scroll"`, the narrowest an `fr` column gets before the table scrolls; by default its text's, or its widest figure. Set it for a column drawn by `renderCell`. */
   minWidth?: number;
   /** Turns the field's value into the text shown and read. By default the value as written. */
   format?: (value: TableValue, row: Row) => string;
   /** Draws the cell in place of its text: a Badge, an Avatar. The text is still what is read. */
-  cell?: (row: Row) => Child;
+  renderCell?: (row: Row) => Child;
   /** Its heading orders the rows by it, ascending, then descending on a second press. @default false */
   isSortable?: boolean;
   /**
@@ -137,12 +137,12 @@ export type TableExpansion<Row> =
        * A row's details, drawn under it while it is expanded; a disclosure at the row's start shows and hides them.
        * A row given `null` has none.
        */
-      rowDetail?: (row: Row) => Child | null;
+      renderRowDetail?: (row: Row) => Child | null;
       rowChildren?: never;
       onRowChildrenNeeded?: never;
     }
   | {
-      rowDetail?: never;
+      renderRowDetail?: never;
       /**
        * A row's own rows: a row given any value but `undefined` is a branch with a disclosure at its start, its rows under it
        * while expanded, set in a level; `[]` is a branch with none. `'loading'` stands for rows on their way and an
@@ -318,11 +318,11 @@ type Line =
 export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps<Row>) {
   const {
   label, columns: allColumns, rows, keyField, layout = 'auto', density: ownDensity, maxHeight, bind, onChange: ownChange, value: own, emptyLabel, emptyHint, error, onRetry, retryLabel = liuliText('@liuli.tryAgain'), isLoading = false, sort: ownSort, defaultSort = null, onSortChange, isPresorted = false, checkedRows = [], onCheckedRowsChange, rowMenu, onReorder: ownReorder, reorderLabel = (index: number) => liuliText('@liuli.reorderItem', { number: index + 1 }), loadMoreAction, hasMore = false,
-  rowDetail, rowChildren, onRowChildrenNeeded, openRows, defaultOpenRows = [], onOpenRowsChange, groupBy, hiddenColumns, onHiddenColumnsChange, bulkActions, onColumnWidthChange, className, 'data-testid': testId, ...attributes
+  renderRowDetail, rowChildren, onRowChildrenNeeded, openRows, defaultOpenRows = [], onOpenRowsChange, groupBy, hiddenColumns, onHiddenColumnsChange, bulkActions, onColumnWidthChange, className, 'data-testid': testId, ...attributes
 } = props as unknown as TableProps;
   // The types refuse both; an untyped caller is told once, and the table carries on.
   if (loadMoreAction && maxHeight === undefined) warnOnce(`Table "${label}": loadMoreAction needs maxHeight; without it the end is never reached, so page with Pagination`);
-  if (rowDetail && rowChildren) warnOnce(`Table "${label}": rowDetail and rowChildren both expand a row; rowChildren wins`);
+  if (renderRowDetail && rowChildren) warnOnce(`Table "${label}": renderRowDetail and rowChildren both expand a row; rowChildren wins`);
   const selectedKey = bind ? bind.value : own;
   const localSort = useLocal<TableSort | null>(defaultSort);
   const sort = ownSort !== undefined ? ownSort : localSort.value;
@@ -356,7 +356,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const isSortable = columns.some(column => column.isSortable);
   const isMulti = onCheckedRowsChange !== undefined;
   const isTree = rowChildren !== undefined;
-  const hasDisclosure = rowDetail !== undefined || isTree;
+  const hasDisclosure = renderRowDetail !== undefined || isTree;
   // The cell before the row's grid: its disclosure, then its checkbox.
   const hasLead = isMulti || hasDisclosure;
   const { env } = useView();
@@ -393,7 +393,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const headingBoxes = useBoxes();
   const longest = (column: TableColumn) => rows.reduce((most, row) => Math.max(most, textOf(row, column).length), column.header.length);
   const longestText = (column: TableColumn) => rows.reduce((most, row) => (textOf(row, column).length > most.length ? textOf(row, column) : most), column.header);
-  const isFigure = (column: TableColumn) => column.align === 'end' && column.cell === undefined;
+  const isFigure = (column: TableColumn) => column.align === 'end' && column.renderCell === undefined;
   const widest = (column: TableColumn) => figureBoxes.of(column.field).value?.width;
   // The lead cell's share of the row, past the row's own inset it takes the place of.
   const leadWidth = hasLead ? (isMulti ? selectWidth : 0) + (hasDisclosure ? disclosureWidth + (isMulti ? 4 : gap) : 0) : 0;
@@ -692,7 +692,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
     }
     const { row, key, depth, isBranch, isBusy } = each;
     const isExpanded = expanded.has(key);
-    const detail = isTree ? null : rowDetail?.(row) ?? null;
+    const detail = isTree ? null : renderRowDetail?.(row) ?? null;
     return (
       <TableRowView key={key} row={row} rowKey={key} columns={columns} look={look} isSelected={selectedKey === key} isChecked={isMulti && checked.has(key)}
         items={rowMenu ? steadyEntries(key, rowMenu(row)) : []} hasMoreButton={hasMoreButton} gripLabel={onReorder && reorderLabel(index)} handlers={rowHandlers}
@@ -919,8 +919,8 @@ function TableRowView({ row, rowKey: key, columns, look, isSelected, isChecked, 
   const drawn = (column: TableColumn, isRead: boolean, className: string) => {
     // Stacked, the record's lines are set in instead.
     const style = column === lead && !isStacked ? indent : undefined;
-    if (column.cell) {
-      return <view aria-hidden={isRead || undefined} style={style} className={cx(r.custom.base, r.custom.align[column.align ?? 'start'])}>{column.cell(row)}</view>;
+    if (column.renderCell) {
+      return <view aria-hidden={isRead || undefined} style={style} className={cx(r.custom.base, r.custom.align[column.align ?? 'start'])}>{column.renderCell(row)}</view>;
     }
     const text = textOf(row, column);
     return <text aria-hidden={isRead || undefined} dir={dataDirection(text)} style={style} className={className}>{text}</text>;

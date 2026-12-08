@@ -48,7 +48,7 @@ export function Pressable() {
   return (
     <Table
       label="Invoices"
-      columns={[{ field: 'customer', header: 'Customer', width: '2fr' }, { field: 'status', header: 'Status', cell: status }, { field: 'amount', header: 'Amount', align: 'end', format: money }]}
+      columns={[{ field: 'customer', header: 'Customer', width: '2fr' }, { field: 'status', header: 'Status', renderCell: status }, { field: 'amount', header: 'Amount', align: 'end', format: money }]}
       rows={invoices}
       keyField="id"
       bind={open}
@@ -290,7 +290,7 @@ export function Expandable() {
       columns={columns}
       rows={invoices}
       keyField="id"
-      rowDetail={invoice => {
+      renderRowDetail={invoice => {
         const items = lines[String(invoice.id)];
         return items ? <view className="gap-1">{items.map(item => <text key={item} className="text-footnote text-muted">{item}</text>)}</view> : null;
       }}

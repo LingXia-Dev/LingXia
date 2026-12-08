@@ -702,7 +702,7 @@ test('openRows: held by the page, a press asks for the next set, in the rows\' o
     export function render({ actions }) {
       const open = useLocal(['b']);
       return <page><Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }, { id: 'b' }, { id: 'c' }]}
-        rowDetail={row => <text>{'About ' + row.id}</text>} openRows={open.value} onOpenRowsChange={keys => { actions.ask(keys); open.set(keys); }} /></page>;
+        renderRowDetail={row => <text>{'About ' + row.id}</text>} openRows={open.value} onOpenRowsChange={keys => { actions.ask(keys); open.set(keys); }} /></page>;
     }`, { actions: { ask: keys => { asked.push(keys); } } });
   assert.equal(textOf(screen.getByTestId('t-b-detail')), 'About b');
   screen.press(screen.getByTestId('t-c-expand'));
@@ -716,7 +716,7 @@ test('openRows: rows open but not shown, filtered out or on another page, stay o
     import { Table } from '@liulidesign/core/Table';
     export function render({ actions }) {
       return <page><Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'c' }, { id: 'd' }]}
-        rowDetail={row => <text>{'About ' + row.id}</text>} openRows={['a', 'c']} onOpenRowsChange={keys => actions.ask(keys)} /></page>;
+        renderRowDetail={row => <text>{'About ' + row.id}</text>} openRows={['a', 'c']} onOpenRowsChange={keys => actions.ask(keys)} /></page>;
     }`, { actions: { ask: keys => { asked.push(keys); } } });
   screen.press(screen.getByTestId('t-d-expand'));
   screen.press(screen.getByTestId('t-c-expand'));
@@ -731,7 +731,7 @@ test('defaultOpenRows: a row open on another page is still open when the rows co
       const page = useLocal(0);
       const rows = page.value === 0 ? [{ id: 'a' }, { id: 'b' }] : [{ id: 'c' }];
       return <page><button data-testid="flip" onClick={() => page.set(1 - page.value)}><text>Flip</text></button>
-        <Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={rows} rowDetail={row => <text>{'About ' + row.id}</text>} /></page>;
+        <Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={rows} renderRowDetail={row => <text>{'About ' + row.id}</text>} /></page>;
     }`);
   screen.press(screen.getByTestId('t-a-expand'));
   await screen.press(screen.getByTestId('flip'));
@@ -766,7 +766,7 @@ test('defaultOpenRows: the rows open at first, and the disclosures own them afte
     import { Table } from '@liulidesign/core/Table';
     export function render() {
       return <page><Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }, { id: 'b' }]}
-        rowDetail={row => <text>{'About ' + row.id}</text>} defaultOpenRows={['b']} /></page>;
+        renderRowDetail={row => <text>{'About ' + row.id}</text>} defaultOpenRows={['b']} /></page>;
     }`);
   assert.equal(textOf(screen.getByTestId('t-b-detail')), 'About b');
   screen.press(screen.getByTestId('t-b-expand'));
@@ -856,15 +856,15 @@ test('rowChildren loading: a closed row asks nothing; open, a loading line asks 
   assert.equal(rowOf('t-a').props.ariaBusy, undefined);
 });
 
-test('rowDetail and rowChildren together fail to type-check; untyped, rowChildren wins and a warning says so once', async () => {
+test('renderRowDetail and rowChildren together fail to type-check; untyped, rowChildren wins and a warning says so once', async () => {
   const warned = [], warn = console.warn;
   console.warn = message => warned.push(String(message));
   try {
     const screen = await renderPage(`
       import { Table } from '@liulidesign/core/Table';
-      export function render() { return <page><Table label="T" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} rowDetail={() => <text>detail</text>} rowChildren={() => []} /></page>; }`);
+      export function render() { return <page><Table label="T" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} renderRowDetail={() => <text>detail</text>} rowChildren={() => []} /></page>; }`);
     assert.equal(screen.queryAll(node => node.text === 'detail').length, 0);
-    assert.equal(warned.filter(line => /rowDetail and rowChildren/.test(line)).length, 1);
+    assert.equal(warned.filter(line => /renderRowDetail and rowChildren/.test(line)).length, 1);
   } finally {
     console.warn = warn;
   }
@@ -990,7 +990,7 @@ test('layout="scroll" with details: the disclosure is held at the start with the
     const rows = [{ id: 'a', b: 'x', c: 'y', d: 'z' }];
     export function render() {
       return <page><Table keyField="id" label="T" data-testid="t" layout="scroll" columns={['id', 'b', 'c', 'd'].map(field => ({ field, header: field, minWidth: 160 }))} rows={rows}
-        rowDetail={() => <text>More</text>} checkedRows={[]} onCheckedRowsChange={() => {}} /></page>;
+        renderRowDetail={() => <text>More</text>} checkedRows={[]} onCheckedRowsChange={() => {}} /></page>;
     }`);
   screen.layout(screen.getByTestId('t'), { width: 328, height: 400 });
   const lead = () => screen.getByTestId('t-a-expand').parent;

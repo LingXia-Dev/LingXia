@@ -44,14 +44,14 @@ export interface CommentThreadProps {
   /** Gives the thread a field for a reply; runs with its text, trimmed. */
   onReply?: (text: string) => void;
   /** What a comment offers its reader at the end of its line: an IconButton, or a Menu to edit or delete it. */
-  actions?: (comment: CommentData) => Child;
+  renderActions?: (comment: CommentData) => Child;
   className?: string;
   /** On the thread; a comment is `<id>-comment-<comment id>`, the buttons `<id>-resolve` and `<id>-reopen`, the reply field `<id>-reply`. */
   'data-testid'?: string;
 }
 
 /** A discussion on one thing: the opening comment and its replies, a field to reply, and resolving it when it is settled. */
-export function CommentThread({ label, comments, now, isResolved = false, onResolvedChange, onReply, actions, className, 'data-testid': testId, ...attributes }: CommentThreadProps) {
+export function CommentThread({ label, comments, now, isResolved = false, onResolvedChange, onReply, renderActions, className, 'data-testid': testId, ...attributes }: CommentThreadProps) {
   const draft = useLocal('');
   // Resolve and Reopen replace each other; focus follows the press to the one that appears.
   const resolving = useHandOff();
@@ -90,7 +90,7 @@ export function CommentThread({ label, comments, now, isResolved = false, onReso
                 <Timestamp value={comment.at} now={now} className={r.time.base} />
                 {comment.isEdited && <text className={r.time.base}>{`· ${liuliText('@liuli.comments.edited')}`}</text>}
                 <view className={r.spacer.base} />
-                {actions?.(comment)}
+                {renderActions?.(comment)}
                 {index === 0 && onResolvedChange && (
                   <IconButton icon="check" label={liuliText('@liuli.comments.resolve')} size="sm" ref={resolving.ref} onClick={resolving.then(() => onResolvedChange(true))} data-testid={id('resolve')} />
                 )}

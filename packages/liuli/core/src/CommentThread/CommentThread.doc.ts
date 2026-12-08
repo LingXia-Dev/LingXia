@@ -44,7 +44,7 @@ export const doc: ComponentDoc = {
   guidance: {
     do: [
       'Open the chosen pin\'s thread beside or below the picture, so the picture stays in view.',
-      'Put edit and delete for one\'s own comments in `actions`, as a Menu.',
+      'Put edit and delete for one\'s own comments in `renderActions`, as a Menu.',
     ],
     dont: [
       'Nest replies to replies: a thread is flat, as people read it.',

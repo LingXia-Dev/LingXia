@@ -28,7 +28,7 @@ export function Thread() {
           isResolved={isResolved.value}
           onResolvedChange={isResolved.set}
           onReply={text => comments.set([...comments.value, { id: `c${comments.value.length + 1}`, author: ana, at: now, text }])}
-          actions={comment => <IconButton icon="more" label={`More for ${comment.author.name}'s comment`} variant="ghost" size="sm" onClick={() => say(`Menu for ${comment.id}`)} />}
+          renderActions={comment => <IconButton icon="more" label={`More for ${comment.author.name}'s comment`} variant="ghost" size="sm" onClick={() => say(`Menu for ${comment.id}`)} />}
           data-testid="thread"
         />
       )}

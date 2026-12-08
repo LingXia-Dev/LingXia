@@ -6271,7 +6271,7 @@
           "description": "Gives the thread a field for a reply; runs with its text, trimmed."
         },
         {
-          "name": "actions",
+          "name": "renderActions",
           "type": "((comment: CommentData) => Child)",
           "required": false,
           "description": "What a comment offers its reader at the end of its line: an IconButton, or a Menu to edit or delete it."
@@ -6510,7 +6510,7 @@
         {
           "name": "Thread",
           "title": "Reply, resolve, and each comment's menu",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Said } from '../example';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { CommentThread, type CommentAuthor, type CommentData } from '@liulidesign/core/CommentThread';\n\nconst now = '2026-03-04T14:15';\nconst ana: CommentAuthor = { name: 'Ana Lima', hue: 2 };\nconst opening: CommentData[] = [\n  { id: 'c1', author: ana, at: '2026-03-04T09:40', text: 'The headline wraps to three lines on a phone. Can we shorten it to fit on two?' },\n  { id: 'c2', author: kai, at: '2026-03-04T11:05', text: 'Trying \"Plan the week together\" in the next draft.', isEdited: true },\n  { id: 'c3', author: lee, at: '2026-03-04T14:02', text: 'Works for me; keep the subtitle as it is.' },\n];\n\n/** A thread: reply in the field, resolve it once settled, and each comment's own menu at the end of its line. */\nexport function Thread() {\n  const comments = useLocal<readonly CommentData[]>(opening);\n  const isResolved = useLocal(false);\n  return (\n    <Said>\n      {say => (\n        <CommentThread\n          label=\"Comments on the headline\"\n          comments={comments.value}\n          now={now}\n          isResolved={isResolved.value}\n          onResolvedChange={isResolved.set}\n          onReply={text => comments.set([...comments.value, { id: `c${comments.value.length + 1}`, author: ana, at: now, text }])}\n          actions={comment => <IconButton icon=\"more\" label={`More for ${comment.author.name}'s comment`} variant=\"ghost\" size=\"sm\" onClick={() => say(`Menu for ${comment.id}`)} />}\n          data-testid=\"thread\"\n        />\n      )}\n    </Said>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Said } from '../example';\nimport { IconButton } from '@liulidesign/core/IconButton';\nimport { CommentThread, type CommentAuthor, type CommentData } from '@liulidesign/core/CommentThread';\n\nconst now = '2026-03-04T14:15';\nconst ana: CommentAuthor = { name: 'Ana Lima', hue: 2 };\nconst opening: CommentData[] = [\n  { id: 'c1', author: ana, at: '2026-03-04T09:40', text: 'The headline wraps to three lines on a phone. Can we shorten it to fit on two?' },\n  { id: 'c2', author: kai, at: '2026-03-04T11:05', text: 'Trying \"Plan the week together\" in the next draft.', isEdited: true },\n  { id: 'c3', author: lee, at: '2026-03-04T14:02', text: 'Works for me; keep the subtitle as it is.' },\n];\n\n/** A thread: reply in the field, resolve it once settled, and each comment's own menu at the end of its line. */\nexport function Thread() {\n  const comments = useLocal<readonly CommentData[]>(opening);\n  const isResolved = useLocal(false);\n  return (\n    <Said>\n      {say => (\n        <CommentThread\n          label=\"Comments on the headline\"\n          comments={comments.value}\n          now={now}\n          isResolved={isResolved.value}\n          onResolvedChange={isResolved.set}\n          onReply={text => comments.set([...comments.value, { id: `c${comments.value.length + 1}`, author: ana, at: now, text }])}\n          renderActions={comment => <IconButton icon=\"more\" label={`More for ${comment.author.name}'s comment`} variant=\"ghost\" size=\"sm\" onClick={() => say(`Menu for ${comment.id}`)} />}\n          data-testid=\"thread\"\n        />\n      )}\n    </Said>\n  );\n}"
         },
         {
           "name": "Resolved",
@@ -22733,7 +22733,7 @@
       "status": "preview",
       "since": "2026-11-15",
       "summary": "Records in rows and fields in columns, under headings that stay in view",
-      "description": "Table shows a set of records that share the same fields: invoices, members, files. Pass the records as `rows` and say which fields to show as `columns`; a column formats its value, sets its width and aligns numbers to the end edge so their digits line up. With `onChange` each row is one button that opens its record. With `maxHeight` the rows scroll under the headings. Where the columns would be too narrow to read, as with four of them on a phone, the table stacks: each record becomes a block with its first field and its number on one line and the other fields, each beside its heading, under them. With `layout=\"scroll\"` the columns keep their width instead and scroll sideways under the first, which stays. A row can open in place: `rowDetail` draws its details under it, `rowChildren` its own rows a level in, each behind a disclosure at the row's start; rows fetched on open return `'loading'` until they arrive, and `onRowChildrenNeeded` says when to fetch. `groupBy` puts the rows under group headings. Columns marked `isHideable` are listed in a Columns menu over the headings, and `isResizable` ones have an edge to drag. With `bulkActions`, checking rows shows a bar over the headings with how many are checked and what to do with them.",
+      "description": "Table shows a set of records that share the same fields: invoices, members, files. Pass the records as `rows` and say which fields to show as `columns`; a column formats its value, sets its width and aligns numbers to the end edge so their digits line up. With `onChange` each row is one button that opens its record. With `maxHeight` the rows scroll under the headings. Where the columns would be too narrow to read, as with four of them on a phone, the table stacks: each record becomes a block with its first field and its number on one line and the other fields, each beside its heading, under them. With `layout=\"scroll\"` the columns keep their width instead and scroll sideways under the first, which stays. A row can open in place: `renderRowDetail` draws its details under it, `rowChildren` its own rows a level in, each behind a disclosure at the row's start; rows fetched on open return `'loading'` until they arrive, and `onRowChildrenNeeded` says when to fetch. `groupBy` puts the rows under group headings. Columns marked `isHideable` are listed in a Columns menu over the headings, and `isResizable` ones have an edge to drag. With `bulkActions`, checking rows shows a bar over the headings with how many are checked and what to do with them.",
       "keywords": [
         "table",
         "data table",
@@ -22783,7 +22783,7 @@
           "description": "Caps the rows' height in points, so the end can be reached by scrolling: the rows scroll under a heading that stays. Caps the rows' height in points: the rows scroll under a heading that stays."
         },
         {
-          "name": "rowDetail",
+          "name": "renderRowDetail",
           "type": "((row: Row) => Child)",
           "required": false,
           "description": "A row's details, drawn under it while it is expanded; a disclosure at the row's start shows and hides them. A row given `null` has none."
@@ -23039,7 +23039,7 @@
             "name": "minWidth",
             "type": "number",
             "required": false,
-            "description": "With `layout=\"scroll\"`, the narrowest an `fr` column gets before the table scrolls; by default its text's, or its widest figure. Set it for a `cell` drawn column."
+            "description": "With `layout=\"scroll\"`, the narrowest an `fr` column gets before the table scrolls; by default its text's, or its widest figure. Set it for a column drawn by `renderCell`."
           },
           {
             "name": "format",
@@ -23048,7 +23048,7 @@
             "description": "Turns the field's value into the text shown and read. By default the value as written."
           },
           {
-            "name": "cell",
+            "name": "renderCell",
             "type": "((row: Row) => Child)",
             "required": false,
             "description": "Draws the cell in place of its text: a Badge, an Avatar. The text is still what is read."
@@ -23138,7 +23138,7 @@
         ],
         [
           [
-            "rowDetail"
+            "renderRowDetail"
           ],
           [
             "rowChildren",
@@ -23260,7 +23260,7 @@
           "The table is a grid named by `label`. Each cell is read with its column's heading, \"Amount: $420.50\", so the row of headings is not read on its own.",
           "With `onChange` a row is one button read as all its cells in order, and reports selected when its key is `value`.",
           "With `onReorder` each row ends in a grip read as a button named by `reorderLabel`; a reader moves the row with its move actions, a keyboard with the arrows, Home and End on the grip, and each move is announced with the row's new place. With `rowMenu` a long press opens the menu, so on touch the grip moves the row.",
-          "A cell drawn by `cell` is still read as its text, so a badge's meaning must be in the field's value or `format`.",
+          "A cell drawn by `renderCell` is still read as its text, so a badge's meaning must be in the field's value or `format`.",
           "Stacked or in columns, a record is read the same way: each field with its heading. Stacked, the heading row is not drawn, since every field is beside its own heading or leads the record.",
           "`auto` stacks when a text column would be narrower than 11 characters, or than its longest value where that is shorter, or a number column narrower than its widest value. Characters and numbers are measured at the reader's text size, so larger text stacks sooner.",
           "A comfortable row is at least 44 px tall; a `compact` row is 36 px, for tables read with a mouse.",
@@ -23279,7 +23279,7 @@
         {
           "name": "Pressable",
           "title": "Rows that open a record",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Badge } from '@liulidesign/core/Badge';\nimport { Table, type TableColumn, type TableRow } from '@liulidesign/core/Table';\n\nconst invoices = [\n  { id: 'INV-1042', customer: 'Northwind', due: '3 Nov', amount: 1280, status: 'Paid' },\n  { id: 'INV-1043', customer: 'Blue Harbor', due: '9 Nov', amount: 420.5, status: 'Due' },\n  { id: 'INV-1044', customer: 'Kestrel & Co', due: '12 Nov', amount: 96, status: 'Overdue' },\n  { id: 'INV-1045', customer: 'Lumen Studio', due: '20 Nov', amount: 3150, status: 'Due' },\n];\nconst money = (value: unknown) => `$${grouped(value, 2)}`;\nconst status = (row: TableRow) => (row.status === 'Paid' ? <Badge label=\"Paid\" tone=\"success\" size=\"sm\" />\n  : row.status === 'Overdue' ? <Badge label=\"Overdue\" tone=\"danger\" size=\"sm\" /> : <Badge label={String(row.status)} size=\"sm\" />);\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\n\n/** Each row is one button that opens its record; the open one is selected. A cell can draw a badge. */\nexport function Pressable() {\n  const open = useLocal<string | null>('INV-1043');\n  return (\n    <Table\n      label=\"Invoices\"\n      columns={[{ field: 'customer', header: 'Customer', width: '2fr' }, { field: 'status', header: 'Status', cell: status }, { field: 'amount', header: 'Amount', align: 'end', format: money }]}\n      rows={invoices}\n      keyField=\"id\"\n      bind={open}\n      data-testid=\"pressable\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Badge } from '@liulidesign/core/Badge';\nimport { Table, type TableColumn, type TableRow } from '@liulidesign/core/Table';\n\nconst invoices = [\n  { id: 'INV-1042', customer: 'Northwind', due: '3 Nov', amount: 1280, status: 'Paid' },\n  { id: 'INV-1043', customer: 'Blue Harbor', due: '9 Nov', amount: 420.5, status: 'Due' },\n  { id: 'INV-1044', customer: 'Kestrel & Co', due: '12 Nov', amount: 96, status: 'Overdue' },\n  { id: 'INV-1045', customer: 'Lumen Studio', due: '20 Nov', amount: 3150, status: 'Due' },\n];\nconst money = (value: unknown) => `$${grouped(value, 2)}`;\nconst status = (row: TableRow) => (row.status === 'Paid' ? <Badge label=\"Paid\" tone=\"success\" size=\"sm\" />\n  : row.status === 'Overdue' ? <Badge label=\"Overdue\" tone=\"danger\" size=\"sm\" /> : <Badge label={String(row.status)} size=\"sm\" />);\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\n\n/** Each row is one button that opens its record; the open one is selected. A cell can draw a badge. */\nexport function Pressable() {\n  const open = useLocal<string | null>('INV-1043');\n  return (\n    <Table\n      label=\"Invoices\"\n      columns={[{ field: 'customer', header: 'Customer', width: '2fr' }, { field: 'status', header: 'Status', renderCell: status }, { field: 'amount', header: 'Amount', align: 'end', format: money }]}\n      rows={invoices}\n      keyField=\"id\"\n      bind={open}\n      data-testid=\"pressable\"\n    />\n  );\n}"
         },
         {
           "name": "Totals",
@@ -23364,7 +23364,7 @@
         {
           "name": "Expandable",
           "title": "Rows that open in place to show their details",
-          "source": "import { Table, type TableColumn } from '@liulidesign/core/Table';\n\nconst invoices = [\n  { id: 'INV-1042', customer: 'Northwind', due: '3 Nov', amount: 1280, status: 'Paid' },\n  { id: 'INV-1043', customer: 'Blue Harbor', due: '9 Nov', amount: 420.5, status: 'Due' },\n  { id: 'INV-1044', customer: 'Kestrel & Co', due: '12 Nov', amount: 96, status: 'Overdue' },\n  { id: 'INV-1045', customer: 'Lumen Studio', due: '20 Nov', amount: 3150, status: 'Due' },\n];\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst lines: Readonly<Record<string, readonly string[]>> = {\n  'INV-1042': ['Brand workshop, 2 days', 'Travel'],\n  'INV-1043': ['Logo refresh'],\n  'INV-1045': ['Website build', 'Hosting, 12 months', 'Training session'],\n};\n\n/** A row that opens in place: its disclosure shows the invoice's lines under it. An invoice with no lines has nothing to open. */\nexport function Expandable() {\n  return (\n    <Table\n      label=\"Invoices\"\n      columns={columns}\n      rows={invoices}\n      keyField=\"id\"\n      rowDetail={invoice => {\n        const items = lines[String(invoice.id)];\n        return items ? <view className=\"gap-1\">{items.map(item => <text key={item} className=\"text-footnote text-muted\">{item}</text>)}</view> : null;\n      }}\n      data-testid=\"expandable\"\n    />\n  );\n}"
+          "source": "import { Table, type TableColumn } from '@liulidesign/core/Table';\n\nconst invoices = [\n  { id: 'INV-1042', customer: 'Northwind', due: '3 Nov', amount: 1280, status: 'Paid' },\n  { id: 'INV-1043', customer: 'Blue Harbor', due: '9 Nov', amount: 420.5, status: 'Due' },\n  { id: 'INV-1044', customer: 'Kestrel & Co', due: '12 Nov', amount: 96, status: 'Overdue' },\n  { id: 'INV-1045', customer: 'Lumen Studio', due: '20 Nov', amount: 3150, status: 'Due' },\n];\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst lines: Readonly<Record<string, readonly string[]>> = {\n  'INV-1042': ['Brand workshop, 2 days', 'Travel'],\n  'INV-1043': ['Logo refresh'],\n  'INV-1045': ['Website build', 'Hosting, 12 months', 'Training session'],\n};\n\n/** A row that opens in place: its disclosure shows the invoice's lines under it. An invoice with no lines has nothing to open. */\nexport function Expandable() {\n  return (\n    <Table\n      label=\"Invoices\"\n      columns={columns}\n      rows={invoices}\n      keyField=\"id\"\n      renderRowDetail={invoice => {\n        const items = lines[String(invoice.id)];\n        return items ? <view className=\"gap-1\">{items.map(item => <text key={item} className=\"text-footnote text-muted\">{item}</text>)}</view> : null;\n      }}\n      data-testid=\"expandable\"\n    />\n  );\n}"
         },
         {
           "name": "Tree",

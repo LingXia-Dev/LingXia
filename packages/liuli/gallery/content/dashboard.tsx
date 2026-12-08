@@ -147,7 +147,7 @@ export function Content() {
           keyField="product"
           columns={[
             { field: 'product', header: t('content.dashboard.product'), width: '2fr' },
-            { field: 'stock', header: t('content.dashboard.stock'), cell: stock },
+            { field: 'stock', header: t('content.dashboard.stock'), renderCell: stock },
             { field: 'sold', header: t('content.dashboard.sold'), align: 'end', width: 64, format: value => grouped(Number(value)) },
             { field: 'revenue', header: revenueName, align: 'end', width: 88, format: value => euros(Number(value)) },
           ]}

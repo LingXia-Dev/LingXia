@@ -42,7 +42,7 @@ export function Thread() {
           isResolved={isResolved.value}
           onResolvedChange={isResolved.set}
           onReply={text => comments.set([...comments.value, { id: `c${comments.value.length + 1}`, author: ana, at: now, text }])}
-          actions={comment => <IconButton icon="more" label={`More for ${comment.author.name}'s comment`} variant="ghost" size="sm" onClick={() => say(`Menu for ${comment.id}`)} />}
+          renderActions={comment => <IconButton icon="more" label={`More for ${comment.author.name}'s comment`} variant="ghost" size="sm" onClick={() => say(`Menu for ${comment.id}`)} />}
           data-testid="thread"
         />
       )}
@@ -124,7 +124,7 @@ export function Pins() {
 | `isResolved` | `boolean` | `false` | Folds the thread to its opening comment and how many replies it has. |
 | `onResolvedChange` | `((isResolved: boolean) => void)` |  | Gives the thread a Resolve button, and a Reopen button once resolved. |
 | `onReply` | `((text: string) => void)` |  | Gives the thread a field for a reply; runs with its text, trimmed. |
-| `actions` | `((comment: CommentData) => Child)` |  | What a comment offers its reader at the end of its line: an IconButton, or a Menu to edit or delete it. |
+| `renderActions` | `((comment: CommentData) => Child)` |  | What a comment offers its reader at the end of its line: an IconButton, or a Menu to edit or delete it. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the thread; a comment is `<id>-comment-<comment id>`, the buttons `<id>-resolve` and `<id>-reopen`, the reply field `<id>-reply`. |
 
@@ -210,7 +210,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 ## Guidance
 
 - Do: Open the chosen pin's thread beside or below the picture, so the picture stays in view.
-- Do: Put edit and delete for one's own comments in `actions`, as a Menu.
+- Do: Put edit and delete for one's own comments in `renderActions`, as a Menu.
 - Don't: Nest replies to replies: a thread is flat, as people read it.
 - Don't: Use it for a conversation with an assistant; use MessageBubble and Composer.
 

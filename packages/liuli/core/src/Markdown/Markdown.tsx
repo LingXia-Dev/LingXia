@@ -116,7 +116,7 @@ export function Markdown({
       field: `c${column}`,
       header: plainText(cell),
       align: each.align[column] === 'end' ? 'end' : 'start',
-      cell: row => <text dir="auto" className={cx(r.paragraph.base, r.cell.base)}>{inline(each.rows[Number(row.row)]?.[column] ?? [])}</text>,
+      renderCell: row => <text dir="auto" className={cx(r.paragraph.base, r.cell.base)}>{inline(each.rows[Number(row.row)]?.[column] ?? [])}</text>,
     }));
     const rows = each.rows.map((row, index) => ({ row: index, ...Object.fromEntries(each.header.map((_, column) => [`c${column}`, plainText(row[column] ?? [])])) }));
     return <Table key={key} label={columns.map(column => column.header).join(', ')} columns={columns} rows={rows} keyField="row" density="compact" />;

@@ -5,7 +5,7 @@ import { Table, type TableColumn } from '../Table/Table';
 interface Invoice { id: string; client: string; amount: number; issued: Date; tags: string[] }
 const invoices: readonly Invoice[] = [];
 const columns: readonly TableColumn<Invoice>[] = [
-  { field: 'client', header: 'Client', cell: invoice => invoice.tags.join(', ') },
+  { field: 'client', header: 'Client', renderCell: invoice => invoice.tags.join(', ') },
   { field: 'amount', header: 'Amount', align: 'end', compare: (a, b) => a.amount - b.amount },
 ];
 
@@ -33,10 +33,10 @@ export const misspelt = [
 
 export const shapes = [
   <Table label="Invoices" rows={invoices} columns={columns} keyField="id" maxHeight={400} hasMore loadMoreAction={async () => {}} />,
-  <Table label="Invoices" rows={invoices} columns={columns} keyField="id" rowDetail={() => null} />,
+  <Table label="Invoices" rows={invoices} columns={columns} keyField="id" renderRowDetail={() => null} />,
   <Table label="Invoices" rows={invoices} columns={columns} keyField="id" rowChildren={() => []} onRowChildrenNeeded={() => {}} />,
   // @ts-expect-error: rows loaded at the end need a height to scroll to it
   <Table label="Invoices" rows={invoices} columns={columns} keyField="id" hasMore loadMoreAction={async () => {}} />,
   // @ts-expect-error: a row expands into its details or its own rows, not both
-  <Table label="Invoices" rows={invoices} columns={columns} keyField="id" rowDetail={() => null} rowChildren={() => []} />,
+  <Table label="Invoices" rows={invoices} columns={columns} keyField="id" renderRowDetail={() => null} rowChildren={() => []} />,
 ];

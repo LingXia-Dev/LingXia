@@ -12,7 +12,7 @@ export const doc: ComponentDoc = {
     'With `onChange` each row is one button that opens its record. With `maxHeight` the rows scroll under the headings. ' +
     'Where the columns would be too narrow to read, as with four of them on a phone, the table stacks: each record becomes a block with its first field and its number on one line and the other fields, each beside its heading, under them. ' +
     'With `layout="scroll"` the columns keep their width instead and scroll sideways under the first, which stays. ' +
-    'A row can open in place: `rowDetail` draws its details under it, `rowChildren` its own rows a level in, each behind a disclosure at the row\'s start; rows fetched on open return `\'loading\'` until they arrive, and `onRowChildrenNeeded` says when to fetch. ' +
+    'A row can open in place: `renderRowDetail` draws its details under it, `rowChildren` its own rows a level in, each behind a disclosure at the row\'s start; rows fetched on open return `\'loading\'` until they arrive, and `onRowChildrenNeeded` says when to fetch. ' +
     '`groupBy` puts the rows under group headings. Columns marked `isHideable` are listed in a Columns menu over the headings, and `isResizable` ones have an edge to drag. ' +
     'With `bulkActions`, checking rows shows a bar over the headings with how many are checked and what to do with them.',
   keywords: ['table', 'data table', 'grid', 'rows', 'columns', 'records', 'spreadsheet', 'data display'],
@@ -24,7 +24,7 @@ export const doc: ComponentDoc = {
     { part: 'header', required: true, description: 'The row of headings; it sticks to the top of the page\'s scroll, or stays above the rows `maxHeight` scrolls.' },
     { part: 'summary', required: false, description: 'With a column `summary`: a line under the headings that stays with them, each read with its heading; stacked, a line of pairs.' },
     { part: 'toolbar', required: false, description: 'Over the headings: with `bulkActions`, while rows are checked, a toolbar with their count, the actions and a button that clears them; with an `isHideable` column, the Columns menu at the end.' },
-    { part: 'disclosure', required: false, description: 'With `rowDetail` or `rowChildren`: a button at the row\'s start, before its checkbox, whose chevron turns as the row expands. A row with nothing to show keeps its room.' },
+    { part: 'disclosure', required: false, description: 'With `renderRowDetail` or `rowChildren`: a button at the row\'s start, before its checkbox, whose chevron turns as the row expands. A row with nothing to show keeps its room.' },
     { part: 'detail', required: false, description: 'An expanded row\'s details, under it and inside the same divider, set in to where its fields start.' },
     { part: 'group', required: false, description: 'With `groupBy`: a group\'s heading row, its name and how many rows it holds, on a quiet band.' },
     { part: 'resize', required: false, description: 'An `isResizable` heading\'s end edge, over the gap to the next column; it lights under a pointer and takes the accent while dragged.' },
@@ -63,7 +63,7 @@ export const doc: ComponentDoc = {
       'The table is a grid named by `label`. Each cell is read with its column\'s heading, "Amount: $420.50", so the row of headings is not read on its own.',
       'With `onChange` a row is one button read as all its cells in order, and reports selected when its key is `value`.',
       'With `onReorder` each row ends in a grip read as a button named by `reorderLabel`; a reader moves the row with its move actions, a keyboard with the arrows, Home and End on the grip, and each move is announced with the row\'s new place. With `rowMenu` a long press opens the menu, so on touch the grip moves the row.',
-      'A cell drawn by `cell` is still read as its text, so a badge\'s meaning must be in the field\'s value or `format`.',
+      'A cell drawn by `renderCell` is still read as its text, so a badge\'s meaning must be in the field\'s value or `format`.',
       'Stacked or in columns, a record is read the same way: each field with its heading. Stacked, the heading row is not drawn, since every field is beside its own heading or leads the record.',
       '`auto` stacks when a text column would be narrower than 11 characters, or than its longest value where that is shorter, or a number column narrower than its widest value. Characters and numbers are measured at the reader\'s text size, so larger text stacks sooner.',
       'A comfortable row is at least 44 px tall; a `compact` row is 36 px, for tables read with a mouse.',
@@ -81,7 +81,7 @@ export const doc: ComponentDoc = {
       'Give a narrow, fixed-content column (a date, a count) a width in points and let the text columns share the rest.',
       'Put the field that names the record first and its most compared number last: stacked, those two share the first line.',
       'Leave `layout` on `auto`: a table whose text columns fit stays in columns on a phone, and one whose do not stacks.',
-      'For a table compared across many columns, set `layout` to `scroll`: the first column stays while the others scroll sideways. Give a column drawn by `cell` a `minWidth`.',
+      'For a table compared across many columns, set `layout` to `scroll`: the first column stays while the others scroll sideways. Give a column drawn by `renderCell` a `minWidth`.',
       'At large text, leave `layout` on `auto`: the table stacks before a word breaks or a number is cut; `columns` holds and breaks words instead.',
       'Keep a row\'s details short, a few lines that belong to it; open a page or a Dialog for a whole record.',
       'Mark as `isHideable` only the columns a reader may not need; leave the one that names the record always shown.',
@@ -90,7 +90,7 @@ export const doc: ComponentDoc = {
     dont: [
       'Use a table for layout, or for a list whose rows have one field; that is an ItemList.',
       'Pass thousands of rows; page them, or filter first.',
-      'Give both `rowDetail` and `rowChildren`; a row opens one way. Use `rowChildren` for a hierarchy and `groupBy` for a flat list sorted into kinds.',
+      'Give both `renderRowDetail` and `rowChildren`; a row opens one way. Use `rowChildren` for a hierarchy and `groupBy` for a flat list sorted into kinds.',
       'Leave a table uncapped under a sticky bar of the page\'s own: its headings stick to the top of the scroll, behind the bar. Set `maxHeight` there.',
     ],
   },
