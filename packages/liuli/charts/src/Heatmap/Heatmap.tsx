@@ -1,6 +1,6 @@
 import { cx, useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
-import { Chart, ChartReadout, type ChartColor, type ChartLegendPosition, type ChartField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartReadout, type ChartColor, type ChartLegendPosition, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, numberIn, numberOf, roleOf, seriesFacts, textOf, type ChartNaming } from '../internal/data';
 import { summarize as summarizeFacts } from '../summary';
 import { heatmapRecipe as r } from './Heatmap.recipe';
@@ -8,9 +8,9 @@ import { heatmapRecipe as r } from './Heatmap.recipe';
 export type HeatmapLayout<Row> =
   | {
       /** The field that names each column: an hour, a week. Columns run in the order their names first appear. */
-      x: ChartField<Row>;
+      x: ChartCategoryField<Row>;
       /** The field that names each row of cells: a weekday, a team. Rows run in the order their names first appear. */
-      y: ChartField<Row>;
+      y: ChartCategoryField<Row>;
       dateField?: never;
     }
   | {
@@ -18,7 +18,7 @@ export type HeatmapLayout<Row> =
        * Lays the cells out as a calendar of days: the field holds a day as `YYYY-MM-DD`; each column is a week starting on
        * the user's first weekday, each row a weekday, from the first day given to the last.
        */
-      dateField: ChartField<Row>;
+      dateField: ChartCategoryField<Row>;
       x?: never;
       y?: never;
     };
@@ -28,7 +28,7 @@ export type HeatmapProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming 
   /** One row per cell; a cell without a row, or without a number, is drawn empty. */
   rows: readonly Row[];
   /** The field that holds each cell's number. */
-  valueField: ChartField<Row>;
+  valueField: ChartNumberField<Row>;
   description?: string;
   /** Turns a number into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). */
   formatValue?: (value: number) => string;

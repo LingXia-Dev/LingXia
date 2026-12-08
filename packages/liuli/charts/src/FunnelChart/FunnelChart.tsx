@@ -1,6 +1,6 @@
 import { cx, useElement, useLocal, useView, type Local } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
-import { Chart, type ChartColor, type ChartField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { keysOf, numberFormat, numberIn, numberOf, roleOf, textOf, type ChartNaming } from '../internal/data';
 import { summarize as summarizeFacts } from '../summary';
 import { funnelChartRecipe as r } from './FunnelChart.recipe';
@@ -10,11 +10,11 @@ export type FunnelChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNam
   /** One row per stage, in order: visits, sign-ups, purchases. */
   rows: readonly Row[];
   /** The field that names each stage. */
-  x: ChartField<Row>;
+  x: ChartCategoryField<Row>;
   /** The field of each stage's count. */
-  y: ChartField<Row>;
+  y: ChartNumberField<Row>;
   /** The key field for `value`. By default `x`. */
-  keyField?: ChartField<Row>;
+  keyField?: ChartCategoryField<Row>;
   description?: string;
   /** Turns a count into words. By default the number as the page's language writes it. */
   formatValue?: (value: number) => string;

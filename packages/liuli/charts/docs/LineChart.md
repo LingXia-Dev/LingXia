@@ -198,14 +198,14 @@ const checkups = [
   { date: '9 Mar', day: 67, kg: 72.6 }, { date: '20 May', day: 139, kg: 71.4 }, { date: '1 Sep', day: 243, kg: 70.2 },
 ];
 
-/** Readings taken on uneven days: `xValue` places each by its day, so a long gap between visits shows as one. */
+/** Readings taken on uneven days: `xValueField` places each by its day, so a long gap between visits shows as one. */
 export function Spaced() {
   const visit = useLocal<string | null>(null);
   return (
     <LineChart
       rows={checkups}
       x="date"
-      xValue="day"
+      xValueField="day"
       y="kg"
       label="Weight at each check-up this year"
       title="Weight"
@@ -244,7 +244,7 @@ export function Band() {
       rows={forecast}
       x="day"
       y={[{ field: 'mean', label: 'Mean' }]}
-      band={{ low: 'low', high: 'high', label: 'Range' }}
+      band={{ lowField: 'low', highField: 'high', label: 'Range' }}
       curve="smooth"
       label="Temperature this week, mean and daily range"
       title="Temperature"
@@ -419,9 +419,9 @@ export function LogScale() {
 | `title` | `string` |  | The heading above the plot, and the chart's accessible name unless `label` says more. |
 | `label` | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Defaults to `title`. |
 | `rows` (required) | `readonly Row[]` |  | The rows, one per point in time, oldest first. |
-| `x` (required) | `ChartField<Row>` |  | The field that names each point: "month". |
-| `y` (required) | `ChartField<Row> \| readonly ChartSeries<Row>[]` |  | The field that holds the number, or up to five series drawn as separate lines. A row without a number is a gap. |
-| `keyField` | `ChartField<Row>` |  | The field that identifies a row across updates and in `value`. By default `x`. |
+| `x` (required) | `ChartCategoryField<Row>` |  | The field that names each point: "month". |
+| `y` (required) | `ChartNumberField<Row> \| readonly ChartSeries<Row>[]` |  | The field that holds the number, or up to five series drawn as separate lines. A row without a number is a gap. |
+| `keyField` | `ChartCategoryField<Row>` |  | The field that identifies a row across updates and in `value`. By default `x`. |
 | `color` | `ChartColor` | `1` | The colour of a single `y` field; a series list gives each series its own. |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns a number into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). |
@@ -436,7 +436,7 @@ export function LogScale() {
 | `yScale` | `"linear" \| "log"` | `'linear'` | `log` spaces powers of ten evenly, for values that span several of them; values at or below zero leave a gap. A stacked layout stays linear. |
 | `hasEndLabel` | `boolean` | `false` | Writes the latest value at the end of the line. One series only. |
 | `xLabels` | `LineChartLabels` |  | Category labels under the plot: `fit` writes as many as fit side by side, each under its point; `ends` the first and last. By default `fit`, except at the `xs` size. |
-| `xValue` | `ChartField<Row>` |  | A numeric field, a time in milliseconds or a measure, that places each row along the plot by its value rather than one step apart, so uneven gaps show. Rows go in its order. `x` still names them. |
+| `xValueField` | `ChartNumberField<Row>` |  | A numeric field, a time in milliseconds or a measure, that places each row along the plot by its value rather than one step apart, so uneven gaps show. Rows go in its order. `x` still names them. |
 | `legendPosition` | `ChartLegendPosition` | `'bottom'` | Shown when there is more than one series. |
 | `legendLabel` | `string` |  | The legend's accessible name; by default the chart's `label`. |
 | `value` | `string \| null` |  | The row to mark with a rule and a dot on each line, and to read out above the plot. |

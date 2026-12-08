@@ -50,8 +50,8 @@ export function Zoom() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `rows` (required) | `readonly Row[]` |  | Every row, of which the chart beside it shows a window. |
-| `x` (required) | `ChartField<Row>` |  | The field that names each row; the window's ends are read by it. |
-| `y` (required) | `ChartField<Row>` |  | The field drawn small. |
+| `x` (required) | `ChartCategoryField<Row>` |  | The field that names each row; the window's ends are read by it. |
+| `y` (required) | `ChartNumberField<Row>` |  | The field drawn small. |
 | `label` (required) | `string` |  | Names the range for assistive tech: "Days shown". |
 | `value` (required) | `readonly [number, number]` |  | The first and last row the chart shows, by index. |
 | `onChange` (required) | `(value: readonly [number, number]) => void` |  | Runs as the window is dragged; the app shows `rows.slice(from, to + 1)`. |

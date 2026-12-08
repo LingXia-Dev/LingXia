@@ -1,5 +1,5 @@
 import { cx, useElement, useLocal, useView, type Color, type ColorRole, type PointerInputEvent, type VectorPath, type Local } from '@lingxia/view';
-import { Chart, ChartLegend, type ChartColor, type ChartField, type ChartLegendPosition, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartLegend, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartLegendPosition, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { colorOf, keysOf, numberOf, numberIn, roleOf, seriesFacts, textOf, type ChartNaming } from '../internal/data';
 import { box, circle, sector } from '../internal/geometry';
@@ -14,11 +14,11 @@ export type PieChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming
   /** The rows, one per part, in the order drawn clockwise from the top. Parts without a positive number are left out. */
   rows: readonly Row[];
   /** The field that names each part: "category". */
-  x: ChartField<Row>;
+  x: ChartCategoryField<Row>;
   /** The field that holds each part's amount. */
-  y: ChartField<Row>;
+  y: ChartNumberField<Row>;
   /** The field that identifies a row across updates and in `value`. By default `x`. */
-  keyField?: ChartField<Row>;
+  keyField?: ChartCategoryField<Row>;
   description?: string;
   /** Turns an amount into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). */
   formatValue?: (value: number) => string;

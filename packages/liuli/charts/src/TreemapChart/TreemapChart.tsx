@@ -1,5 +1,5 @@
 import { cx, useElement, useLocal, useView, type Color, type Local } from '@lingxia/view';
-import { Chart, type ChartColor, type ChartField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, keysOf, numberFormat, numberIn, numberOf, roleOf, seriesFacts, textOf, type ChartNaming } from '../internal/data';
 import { summarize as summarizeFacts } from '../summary';
 import { treemapChartRecipe as r } from './TreemapChart.recipe';
@@ -9,13 +9,13 @@ export type TreemapChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNa
   /** One row per part: a folder's size, a product's sales. */
   rows: readonly Row[];
   /** The field that names each part. */
-  x: ChartField<Row>;
+  x: ChartCategoryField<Row>;
   /** The field of each part's amount. */
-  y: ChartField<Row>;
+  y: ChartNumberField<Row>;
   /** The field that puts parts in groups: each group a region of its own colour, named in its corner. */
-  groupField?: ChartField<Row>;
+  groupField?: ChartCategoryField<Row>;
   /** The key field for `value`. By default `x`. */
-  keyField?: ChartField<Row>;
+  keyField?: ChartCategoryField<Row>;
   description?: string;
   /** Turns an amount into words: "2.4 GB". By default the number as the page's language writes it. */
   formatValue?: (value: number) => string;

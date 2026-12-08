@@ -70,9 +70,9 @@ export function Budget() {
 | `title` | `string` |  | The heading above the plot, and the chart's accessible name unless `label` says more. |
 | `label` | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Defaults to `title`. |
 | `rows` (required) | `readonly Row[]` |  | One row per flow: where it comes from, where it goes, and how much. |
-| `sourceField` (required) | `ChartField<Row>` |  |  |
-| `targetField` (required) | `ChartField<Row>` |  |  |
-| `valueField` (required) | `ChartField<Row>` |  |  |
+| `sourceField` (required) | `ChartCategoryField<Row>` |  |  |
+| `targetField` (required) | `ChartCategoryField<Row>` |  |  |
+| `valueField` (required) | `ChartNumberField<Row>` |  |  |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns an amount into words: a currency, say. By default the number as the page's language writes it. |
 | `summarize` | `ChartSummarize` |  |  |

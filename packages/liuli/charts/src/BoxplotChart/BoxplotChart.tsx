@@ -1,6 +1,6 @@
 import { useLocal, useView, type Color, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
-import { Chart, ChartReadout, type ChartColor, type ChartField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartReadout, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, type CartesianLabel } from '../internal/Cartesian';
 import { numberIn, numberOf, roleOf, scaleFormat, textOf, type ChartNaming } from '../internal/data';
 import { box as unit, dot } from '../internal/geometry';
@@ -12,9 +12,9 @@ export type BoxplotChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNa
   /** One row per observation: a request's latency, a delivery's days. */
   rows: readonly Row[];
   /** The field that names each observation's group; groups are drawn in the order they first appear. */
-  x: ChartField<Row>;
+  x: ChartCategoryField<Row>;
   /** The field of each observation's value. */
-  y: ChartField<Row>;
+  y: ChartNumberField<Row>;
   description?: string;
   /** Turns a value into words: "120 ms". By default the number as the page's language writes it. */
   formatValue?: (value: number) => string;

@@ -1,6 +1,6 @@
 import { useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
-import { Chart, ChartReadout, type ChartColor, type ChartField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartReadout, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, type CartesianLabel } from '../internal/Cartesian';
 import { keysOf, numberIn, numberOf, risingRoles, roleOf, scaleFormat, textOf, type ChartRisingTone, type ChartNaming } from '../internal/data';
 import { box } from '../internal/geometry';
@@ -12,13 +12,13 @@ export type WaterfallChartProps<Row extends ChartRecord<Row> = ChartRow> = Chart
   /** One row per step, in order: a starting amount, each change, and any totals between. */
   rows: readonly Row[];
   /** The field that names each step. */
-  x: ChartField<Row>;
+  x: ChartCategoryField<Row>;
   /** The field of each step's change: up when positive, down when negative. A total with a number sets the running total, a starting amount; without one it shows the total so far. */
-  y: ChartField<Row>;
+  y: ChartNumberField<Row>;
   /** The keys of the rows drawn from zero in the totals' colour: a starting amount, "Gross profit", "Net". @default [] */
   totals?: readonly string[];
   /** The key field for `totals` and `value`. By default `x`. */
-  keyField?: ChartField<Row>;
+  keyField?: ChartCategoryField<Row>;
   description?: string;
   /** Turns an amount into words: a currency, say. By default the number as the page's language writes it. */
   formatValue?: (value: number) => string;

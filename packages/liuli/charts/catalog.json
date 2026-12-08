@@ -50,19 +50,19 @@
         },
         {
           "name": "x",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": true,
           "description": "The field that names each category: \"month\"."
         },
         {
           "name": "y",
-          "type": "readonly ChartSeries<Row>[] | ChartField<Row>",
+          "type": "readonly ChartSeries<Row>[] | ChartNumberField<Row>",
           "required": true,
           "description": "The field that holds the number, or several series to draw side by side in each category."
         },
         {
           "name": "keyField",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": false,
           "description": "The field that identifies a row across updates and in `value`. By default `x`."
         },
@@ -304,7 +304,7 @@
         },
         {
           "name": "lines",
-          "type": "ChartField<Row> | readonly ChartSeries<Row>[]",
+          "type": "ChartNumberField<Row> | readonly ChartSeries<Row>[]",
           "required": false,
           "description": "Lines over the bars: a field, or up to two series. The bars then take up to three series, standing and side by side."
         },
@@ -779,13 +779,13 @@
         },
         {
           "name": "x",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": true,
           "description": "The field that names each observation's group; groups are drawn in the order they first appear."
         },
         {
           "name": "y",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": true,
           "description": "The field of each observation's value."
         },
@@ -1056,43 +1056,43 @@
         },
         {
           "name": "x",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": true,
           "description": "The field that names each period, along the bottom: a date."
         },
         {
           "name": "openField",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": true,
           "description": ""
         },
         {
           "name": "highField",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": true,
           "description": ""
         },
         {
           "name": "lowField",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": true,
           "description": ""
         },
         {
           "name": "closeField",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": true,
           "description": ""
         },
         {
           "name": "volumeField",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": false,
           "description": "The field of each period's volume, drawn as bars along the bottom on their own scale."
         },
         {
           "name": "keyField",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": false,
           "description": "The key field for `value`. By default `x`."
         },
@@ -1923,13 +1923,13 @@
         },
         {
           "name": "x",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": true,
           "description": "The field that names each row; the window's ends are read by it."
         },
         {
           "name": "y",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": true,
           "description": "The field drawn small."
         },
@@ -2089,19 +2089,19 @@
         },
         {
           "name": "x",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": true,
           "description": "The field that names each stage."
         },
         {
           "name": "y",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": true,
           "description": "The field of each stage's count."
         },
         {
           "name": "keyField",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": false,
           "description": "The key field for `value`. By default `x`."
         },
@@ -2389,19 +2389,19 @@
         },
         {
           "name": "x",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": true,
           "description": "The field that names each measure."
         },
         {
           "name": "y",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": true,
           "description": "The field of each measure's value."
         },
         {
           "name": "maxField",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": false,
           "description": "The field of each measure's own top of scale; without it, `max`."
         },
@@ -2414,7 +2414,7 @@
         },
         {
           "name": "targetField",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": false,
           "description": "The field of each measure's target, drawn as a tick."
         },
@@ -2695,19 +2695,19 @@
         },
         {
           "name": "x",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": false,
           "description": "The field that names each column: an hour, a week. Columns run in the order their names first appear."
         },
         {
           "name": "y",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": false,
           "description": "The field that names each row of cells: a weekday, a team. Rows run in the order their names first appear."
         },
         {
           "name": "dateField",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": false,
           "description": "Lays the cells out as a calendar of days: the field holds a day as `YYYY-MM-DD`; each column is a week starting on the user's first weekday, each row a weekday, from the first day given to the last."
         },
@@ -2719,7 +2719,7 @@
         },
         {
           "name": "valueField",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": true,
           "description": "The field that holds each cell's number."
         },
@@ -3031,19 +3031,19 @@
         },
         {
           "name": "x",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": true,
           "description": "The field that names each point: \"month\"."
         },
         {
           "name": "y",
-          "type": "ChartField<Row> | readonly ChartSeries<Row>[]",
+          "type": "ChartNumberField<Row> | readonly ChartSeries<Row>[]",
           "required": true,
           "description": "The field that holds the number, or up to five series drawn as separate lines. A row without a number is a gap."
         },
         {
           "name": "keyField",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": false,
           "description": "The field that identifies a row across updates and in `value`. By default `x`."
         },
@@ -3167,8 +3167,8 @@
           ]
         },
         {
-          "name": "xValue",
-          "type": "ChartField<Row>",
+          "name": "xValueField",
+          "type": "ChartNumberField<Row>",
           "required": false,
           "description": "A numeric field, a time in milliseconds or a measure, that places each row along the plot by its value rather than one step apart, so uneven gaps show. Rows go in its order. `x` still names them."
         },
@@ -3503,12 +3503,12 @@
         {
           "name": "Spaced",
           "title": "Readings placed by their day",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { LineChart } from '@liulidesign/charts/LineChart';\n\nconst kilos = (value: number) => `${value.toFixed(1)} kg`;\nconst visits = Array.from({ length: 30 }, (_, index) => ({ day: `${index + 1} Sep`, visits: Math.round(1800 + index * 46 + ((index * 53) % 17) * 38 - (index % 7 > 4 ? 520 : 0)) }));\nconst day = [\n  { hour: '00:00', c: 11.2 }, { hour: '02:00', c: 10.4 }, { hour: '04:00', c: 9.8 }, { hour: '06:00', c: 10.1 }, { hour: '08:00', c: 12.6 },\n  { hour: '10:00', c: 15.9 }, { hour: '12:00', c: 18.7 }, { hour: '14:00', c: 20.3 }, { hour: '16:00', c: 19.6 }, { hour: '18:00', c: 17.0 },\n  { hour: '20:00', c: 14.4 }, { hour: '22:00', c: 12.5 },\n];\nconst checkups = [\n  { date: '3 Jan', day: 2, kg: 74.8 }, { date: '17 Jan', day: 16, kg: 74.1 }, { date: '2 Mar', day: 60, kg: 72.9 },\n  { date: '9 Mar', day: 67, kg: 72.6 }, { date: '20 May', day: 139, kg: 71.4 }, { date: '1 Sep', day: 243, kg: 70.2 },\n];\n\n/** Readings taken on uneven days: `xValue` places each by its day, so a long gap between visits shows as one. */\nexport function Spaced() {\n  const visit = useLocal<string | null>(null);\n  return (\n    <LineChart\n      rows={checkups}\n      x=\"date\"\n      xValue=\"day\"\n      y=\"kg\"\n      label=\"Weight at each check-up this year\"\n      title=\"Weight\"\n      description=\"At each check-up\"\n      formatValue={kilos}\n      bind={visit}\n      data-testid=\"spaced\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { LineChart } from '@liulidesign/charts/LineChart';\n\nconst kilos = (value: number) => `${value.toFixed(1)} kg`;\nconst visits = Array.from({ length: 30 }, (_, index) => ({ day: `${index + 1} Sep`, visits: Math.round(1800 + index * 46 + ((index * 53) % 17) * 38 - (index % 7 > 4 ? 520 : 0)) }));\nconst day = [\n  { hour: '00:00', c: 11.2 }, { hour: '02:00', c: 10.4 }, { hour: '04:00', c: 9.8 }, { hour: '06:00', c: 10.1 }, { hour: '08:00', c: 12.6 },\n  { hour: '10:00', c: 15.9 }, { hour: '12:00', c: 18.7 }, { hour: '14:00', c: 20.3 }, { hour: '16:00', c: 19.6 }, { hour: '18:00', c: 17.0 },\n  { hour: '20:00', c: 14.4 }, { hour: '22:00', c: 12.5 },\n];\nconst checkups = [\n  { date: '3 Jan', day: 2, kg: 74.8 }, { date: '17 Jan', day: 16, kg: 74.1 }, { date: '2 Mar', day: 60, kg: 72.9 },\n  { date: '9 Mar', day: 67, kg: 72.6 }, { date: '20 May', day: 139, kg: 71.4 }, { date: '1 Sep', day: 243, kg: 70.2 },\n];\n\n/** Readings taken on uneven days: `xValueField` places each by its day, so a long gap between visits shows as one. */\nexport function Spaced() {\n  const visit = useLocal<string | null>(null);\n  return (\n    <LineChart\n      rows={checkups}\n      x=\"date\"\n      xValueField=\"day\"\n      y=\"kg\"\n      label=\"Weight at each check-up this year\"\n      title=\"Weight\"\n      description=\"At each check-up\"\n      formatValue={kilos}\n      bind={visit}\n      data-testid=\"spaced\"\n    />\n  );\n}"
         },
         {
           "name": "Band",
           "title": "Each day's range shaded behind its mean",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { LineChart } from '@liulidesign/charts/LineChart';\n\nconst day = [\n  { hour: '00:00', c: 11.2 }, { hour: '02:00', c: 10.4 }, { hour: '04:00', c: 9.8 }, { hour: '06:00', c: 10.1 }, { hour: '08:00', c: 12.6 },\n  { hour: '10:00', c: 15.9 }, { hour: '12:00', c: 18.7 }, { hour: '14:00', c: 20.3 }, { hour: '16:00', c: 19.6 }, { hour: '18:00', c: 17.0 },\n  { hour: '20:00', c: 14.4 }, { hour: '22:00', c: 12.5 },\n];\nconst degrees = (value: number) => `${value.toFixed(1)}°`;\nconst forecast = [\n  { day: 'Mon', low: 6, mean: 10.5, high: 14 }, { day: 'Tue', low: 7, mean: 11.4, high: 16 }, { day: 'Wed', low: 9, mean: 13.8, high: 19 },\n  { day: 'Thu', low: 8, mean: 12.1, high: 17 }, { day: 'Fri', low: 5, mean: 8.6, high: 12 }, { day: 'Sat', low: 4, mean: 8.9, high: 13 },\n  { day: 'Sun', low: 6, mean: 11.2, high: 15 },\n];\n\n/** A band behind the line shades each day's range, low to high; a chosen day reads both. */\nexport function Band() {\n  const day = useLocal<string | null>(null);\n  return (\n    <LineChart\n      rows={forecast}\n      x=\"day\"\n      y={[{ field: 'mean', label: 'Mean' }]}\n      band={{ low: 'low', high: 'high', label: 'Range' }}\n      curve=\"smooth\"\n      label=\"Temperature this week, mean and daily range\"\n      title=\"Temperature\"\n      description=\"This week\"\n      formatValue={degrees}\n      bind={day}\n      data-testid=\"forecast\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { LineChart } from '@liulidesign/charts/LineChart';\n\nconst day = [\n  { hour: '00:00', c: 11.2 }, { hour: '02:00', c: 10.4 }, { hour: '04:00', c: 9.8 }, { hour: '06:00', c: 10.1 }, { hour: '08:00', c: 12.6 },\n  { hour: '10:00', c: 15.9 }, { hour: '12:00', c: 18.7 }, { hour: '14:00', c: 20.3 }, { hour: '16:00', c: 19.6 }, { hour: '18:00', c: 17.0 },\n  { hour: '20:00', c: 14.4 }, { hour: '22:00', c: 12.5 },\n];\nconst degrees = (value: number) => `${value.toFixed(1)}°`;\nconst forecast = [\n  { day: 'Mon', low: 6, mean: 10.5, high: 14 }, { day: 'Tue', low: 7, mean: 11.4, high: 16 }, { day: 'Wed', low: 9, mean: 13.8, high: 19 },\n  { day: 'Thu', low: 8, mean: 12.1, high: 17 }, { day: 'Fri', low: 5, mean: 8.6, high: 12 }, { day: 'Sat', low: 4, mean: 8.9, high: 13 },\n  { day: 'Sun', low: 6, mean: 11.2, high: 15 },\n];\n\n/** A band behind the line shades each day's range, low to high; a chosen day reads both. */\nexport function Band() {\n  const day = useLocal<string | null>(null);\n  return (\n    <LineChart\n      rows={forecast}\n      x=\"day\"\n      y={[{ field: 'mean', label: 'Mean' }]}\n      band={{ lowField: 'low', highField: 'high', label: 'Range' }}\n      curve=\"smooth\"\n      label=\"Temperature this week, mean and daily range\"\n      title=\"Temperature\"\n      description=\"This week\"\n      formatValue={degrees}\n      bind={day}\n      data-testid=\"forecast\"\n    />\n  );\n}"
         },
         {
           "name": "Zone",
@@ -3714,19 +3714,19 @@
         },
         {
           "name": "x",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": true,
           "description": "The field that names each part: \"category\"."
         },
         {
           "name": "y",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": true,
           "description": "The field that holds each part's amount."
         },
         {
           "name": "keyField",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": false,
           "description": "The field that identifies a row across updates and in `value`. By default `x`."
         },
@@ -4175,19 +4175,19 @@
         },
         {
           "name": "x",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": true,
           "description": "The field that names each spoke: \"skill\". Keep the names short; they sit round the web."
         },
         {
           "name": "y",
-          "type": "ChartField<Row> | readonly ChartSeries<Row>[]",
+          "type": "ChartNumberField<Row> | readonly ChartSeries<Row>[]",
           "required": true,
           "description": "The field that holds each spoke's number, or up to four series drawn as shapes over each other."
         },
         {
           "name": "keyField",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": false,
           "description": "The field that identifies a row in `value`. By default `x`."
         },
@@ -4500,19 +4500,19 @@
         },
         {
           "name": "sourceField",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": true,
           "description": ""
         },
         {
           "name": "targetField",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": true,
           "description": ""
         },
         {
           "name": "valueField",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": true,
           "description": ""
         },
@@ -4782,13 +4782,13 @@
         },
         {
           "name": "x",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": true,
           "description": "The field read across: \"height\"."
         },
         {
           "name": "y",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": true,
           "description": "The field read up: \"weight\"."
         },
@@ -4806,19 +4806,19 @@
         },
         {
           "name": "groupField",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": false,
           "description": "The field that puts each point in a group, drawn in its own colour, up to eight; the legend names each and shows or hides it."
         },
         {
           "name": "sizeField",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": false,
           "description": "The field that sizes each point by area, as a bubble."
         },
         {
           "name": "keyField",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": false,
           "description": "The field that names a point in its reading and readout, and identifies it in `value`. By default its place in `rows`."
         },
@@ -5817,25 +5817,25 @@
         },
         {
           "name": "x",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": true,
           "description": "The field that names each part."
         },
         {
           "name": "y",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": true,
           "description": "The field of each part's amount."
         },
         {
           "name": "groupField",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": false,
           "description": "The field that puts parts in groups: each group a region of its own colour, named in its corner."
         },
         {
           "name": "keyField",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": false,
           "description": "The key field for `value`. By default `x`."
         },
@@ -6108,13 +6108,13 @@
         },
         {
           "name": "x",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": true,
           "description": "The field that names each step."
         },
         {
           "name": "y",
-          "type": "ChartField<Row>",
+          "type": "ChartNumberField<Row>",
           "required": true,
           "description": "The field of each step's change: up when positive, down when negative. A total with a number sets the running total, a starting amount; without one it shows the total so far."
         },
@@ -6127,7 +6127,7 @@
         },
         {
           "name": "keyField",
-          "type": "ChartField<Row>",
+          "type": "ChartCategoryField<Row>",
           "required": false,
           "description": "The key field for `totals` and `value`. By default `x`."
         },

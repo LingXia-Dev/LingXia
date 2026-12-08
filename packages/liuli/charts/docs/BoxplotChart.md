@@ -59,8 +59,8 @@ export function Delivery() {
 | `title` | `string` |  | The heading above the plot, and the chart's accessible name unless `label` says more. |
 | `label` | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Defaults to `title`. |
 | `rows` (required) | `readonly Row[]` |  | One row per observation: a request's latency, a delivery's days. |
-| `x` (required) | `ChartField<Row>` |  | The field that names each observation's group; groups are drawn in the order they first appear. |
-| `y` (required) | `ChartField<Row>` |  | The field of each observation's value. |
+| `x` (required) | `ChartCategoryField<Row>` |  | The field that names each observation's group; groups are drawn in the order they first appear. |
+| `y` (required) | `ChartNumberField<Row>` |  | The field of each observation's value. |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns a value into words: "120 ms". By default the number as the page's language writes it. |
 | `summarize` | `ChartSummarize` |  |  |

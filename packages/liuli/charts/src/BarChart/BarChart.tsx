@@ -1,5 +1,5 @@
 import { cx, useElement, useLocal, useView, type AdjustEvent, type PointerInputEvent, type VectorPath, type Local, type ColorRole } from '@lingxia/view';
-import { Chart, ChartLegend, ChartReadout, type ChartLegendPosition, type ChartField, type ChartRecord, type ChartReference, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartLegend, ChartReadout, type ChartLegendPosition, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartReference, type ChartRow, type ChartSeries, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, errorOf, keysOf, withError, numberOf, numberIn, referenceEnds, scaleFormat, referenceTop, roleOf, seriesFacts, seriesOf, textOf, type ChartColor, type ChartNaming } from '../internal/data';
 import { leftPressed, pressed, pressedIndex, pressedKey, scrubbing } from '../internal/gesture';
 import { box, indexAt, knockOuts, niceTicks, roundUp } from '../internal/geometry';
@@ -26,11 +26,11 @@ export type BarChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming
   /** The rows, one per category, in the order drawn. */
   rows: readonly Row[];
   /** The field that names each category: "month". */
-  x: ChartField<Row>;
+  x: ChartCategoryField<Row>;
   /** The field that holds the number, or several series to draw side by side in each category. */
-  y: ChartField<Row> | readonly ChartSeries<Row>[];
+  y: ChartNumberField<Row> | readonly ChartSeries<Row>[];
   /** The field that identifies a row across updates and in `value`. By default `x`. */
-  keyField?: ChartField<Row>;
+  keyField?: ChartCategoryField<Row>;
   /** The colour of a single `y` field; a series list gives each series its own. @default 1 */
   color?: ChartColor;
   description?: string;
@@ -124,7 +124,7 @@ export type BarChartLines<Row extends ChartRecord<Row> = ChartRow> =
     }
   | {
       /** Lines over the bars: a field, or up to two series. The bars then take up to three series, standing and side by side. */
-      lines: ChartField<Row> | readonly ChartSeries<Row>[];
+      lines: ChartNumberField<Row> | readonly ChartSeries<Row>[];
       /** Whether the lines read against their own scale at the end, or the bars' one, as a target does. @default 'own' */
       linesScale?: 'own' | 'shared';
       /** With `lines`, what the bars measure, over their scale at the start: "Orders". */

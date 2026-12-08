@@ -67,9 +67,9 @@ export function Single() {
 | `title` | `string` |  | The heading above the plot, and the chart's accessible name unless `label` says more. |
 | `label` | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Defaults to `title`. |
 | `rows` (required) | `readonly Row[]` |  | The rows, one per spoke, laid clockwise from the top: three to twelve read well. |
-| `x` (required) | `ChartField<Row>` |  | The field that names each spoke: "skill". Keep the names short; they sit round the web. |
-| `y` (required) | `ChartField<Row> \| readonly ChartSeries<Row>[]` |  | The field that holds each spoke's number, or up to four series drawn as shapes over each other. |
-| `keyField` | `ChartField<Row>` |  | The field that identifies a row in `value`. By default `x`. |
+| `x` (required) | `ChartCategoryField<Row>` |  | The field that names each spoke: "skill". Keep the names short; they sit round the web. |
+| `y` (required) | `ChartNumberField<Row> \| readonly ChartSeries<Row>[]` |  | The field that holds each spoke's number, or up to four series drawn as shapes over each other. |
+| `keyField` | `ChartCategoryField<Row>` |  | The field that identifies a row in `value`. By default `x`. |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns a number into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). |
 | `summarize` | `ChartSummarize` |  | Writes the summary a screen reader hears from the chart's facts. By default, sentences in the page's language (`@liulidesign/charts/summary`). |

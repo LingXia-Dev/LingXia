@@ -132,13 +132,13 @@ export function TimeScale() {
 | `title` | `string` |  | The heading above the plot, and the chart's accessible name unless `label` says more. |
 | `label` | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Defaults to `title`. |
 | `rows` (required) | `readonly Row[]` |  | One row per point. A row without a number on both axes is left out. |
-| `x` (required) | `ChartField<Row>` |  | The field read across: "height". |
-| `y` (required) | `ChartField<Row>` |  | The field read up: "weight". |
+| `x` (required) | `ChartNumberField<Row>` |  | The field read across: "height". |
+| `y` (required) | `ChartNumberField<Row>` |  | The field read up: "weight". |
 | `xLabel` | `string` |  | What the x axis measures, under it: "Height (cm)". |
 | `yLabel` | `string` |  | What the y axis measures, over it: "Weight (kg)". |
-| `groupField` | `ChartField<Row>` |  | The field that puts each point in a group, drawn in its own colour, up to eight; the legend names each and shows or hides it. |
-| `sizeField` | `ChartField<Row>` |  | The field that sizes each point by area, as a bubble. |
-| `keyField` | `ChartField<Row>` |  | The field that names a point in its reading and readout, and identifies it in `value`. By default its place in `rows`. |
+| `groupField` | `ChartCategoryField<Row>` |  | The field that puts each point in a group, drawn in its own colour, up to eight; the legend names each and shows or hides it. |
+| `sizeField` | `ChartNumberField<Row>` |  | The field that sizes each point by area, as a bubble. |
+| `keyField` | `ChartCategoryField<Row>` |  | The field that names a point in its reading and readout, and identifies it in `value`. By default its place in `rows`. |
 | `description` | `string` |  |  |
 | `formatX` | `((value: number) => string)` |  | Turns an x number into words. By default the number as the page's language writes it, compact on the scale from ten thousand. |
 | `formatY` | `((value: number) => string)` |  | Turns a y number into words. By default the number as the page's language writes it, compact on the scale from ten thousand. |

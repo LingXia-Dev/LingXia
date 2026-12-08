@@ -1,7 +1,7 @@
 import { cx, useElement, useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
 import { warnOnce } from '@liulidesign/core/internal/warn';
-import { Chart, ChartReadout, type ChartColor, type ChartField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, ChartReadout, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, numberIn, numberOf, roleOf, textOf, type ChartNaming } from '../internal/data';
 import { summarize as summarizeFacts } from '../summary';
 import { sankeyChartRecipe as r } from './SankeyChart.recipe';
@@ -10,9 +10,9 @@ import { sankeyChartRecipe as r } from './SankeyChart.recipe';
 export type SankeyChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming & {
   /** One row per flow: where it comes from, where it goes, and how much. */
   rows: readonly Row[];
-  sourceField: ChartField<Row>;
-  targetField: ChartField<Row>;
-  valueField: ChartField<Row>;
+  sourceField: ChartCategoryField<Row>;
+  targetField: ChartCategoryField<Row>;
+  valueField: ChartNumberField<Row>;
   description?: string;
   /** Turns an amount into words: a currency, say. By default the number as the page's language writes it. */
   formatValue?: (value: number) => string;

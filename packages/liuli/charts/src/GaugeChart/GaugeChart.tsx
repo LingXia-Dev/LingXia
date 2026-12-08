@@ -1,6 +1,6 @@
 import { cx, useView, type VectorPath } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
-import { Chart, type ChartColor, type ChartField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
+import { Chart, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, keysOf, numberIn, numberOf, roleOf, textOf, type ChartNaming } from '../internal/data';
 import { summarize as summarizeFacts } from '../summary';
 import { gaugeChartRecipe as r } from './GaugeChart.recipe';
@@ -13,15 +13,15 @@ export type GaugeChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNami
   /** One row per measure. A gauge draws the first; rings up to four. */
   rows: readonly Row[];
   /** The field that names each measure. */
-  x: ChartField<Row>;
+  x: ChartCategoryField<Row>;
   /** The field of each measure's value. */
-  y: ChartField<Row>;
+  y: ChartNumberField<Row>;
   /** The field of each measure's own top of scale; without it, `max`. */
-  maxField?: ChartField<Row>;
+  maxField?: ChartNumberField<Row>;
   /** The top of every scale without its own. @default 100 */
   max?: number;
   /** The field of each measure's target, drawn as a tick. */
-  targetField?: ChartField<Row>;
+  targetField?: ChartNumberField<Row>;
   /** Levels that split the scale into ranges, shaded from faint to firm under the value: "poor", "fair", "good". @default [] */
   ranges?: readonly number[];
   /** @default 'gauge' */

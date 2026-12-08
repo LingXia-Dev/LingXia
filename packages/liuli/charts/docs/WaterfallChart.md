@@ -68,10 +68,10 @@ export function Members() {
 | `title` | `string` |  | The heading above the plot, and the chart's accessible name unless `label` says more. |
 | `label` | `string` |  | The chart's accessible name: what it shows ("Revenue by month"). Defaults to `title`. |
 | `rows` (required) | `readonly Row[]` |  | One row per step, in order: a starting amount, each change, and any totals between. |
-| `x` (required) | `ChartField<Row>` |  | The field that names each step. |
-| `y` (required) | `ChartField<Row>` |  | The field of each step's change: up when positive, down when negative. A total with a number sets the running total, a starting amount; without one it shows the total so far. |
+| `x` (required) | `ChartCategoryField<Row>` |  | The field that names each step. |
+| `y` (required) | `ChartNumberField<Row>` |  | The field of each step's change: up when positive, down when negative. A total with a number sets the running total, a starting amount; without one it shows the total so far. |
 | `totals` | `readonly string[]` | `[]` | The keys of the rows drawn from zero in the totals' colour: a starting amount, "Gross profit", "Net". |
-| `keyField` | `ChartField<Row>` |  | The key field for `totals` and `value`. By default `x`. |
+| `keyField` | `ChartCategoryField<Row>` |  | The key field for `totals` and `value`. By default `x`. |
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns an amount into words: a currency, say. By default the number as the page's language writes it. |
 | `summarize` | `ChartSummarize` |  |  |
