@@ -49,11 +49,11 @@ Children: any elements and text. `dragSnapPoints`, `snapBind`, `snapIndex`, `onS
 | `multiPointer` | `boolean` |  | With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. |
 | `pointerHold` | `boolean` |  | With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. |
 | `onPinch` | `(event: PinchEvent) => void` |  | Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. |
-| `onWheel` | `(event: WheelInputEvent) => void` |  | Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page. |
+| `onWheel` | `(event: WheelInputEvent) => void` |  | Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. |
 | `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
 | `drag` | `"x" \| "y"` |  | Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. |
-| `dragSnapPoints` | `` readonly (number \| `${number}%`)[] `` |  | Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. |
+| `dragSnapPoints` | `` readonly (number \| `${number}%`)[] `` |  | Up to 8 offsets, in px or percents of its size, a drag comes to rest at. |
 | `snapBind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point it rests on. |
 | `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. |
 | `onSnapChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
@@ -88,7 +88,7 @@ Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; w
 | `closeDelay` | `number` |  | On a `<popover mode="hint">`: milliseconds (0..10000) after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`. |
 | `autoFocus` | `boolean` |  | `false` on a `role="dialog"` popover: opening it leaves keyboard focus where it is, for a panel that follows typing or a pointer. Tab reaches the panel after the page's own controls, and closing it returns focus to its invoker only when focus was inside it. Otherwise a popover with role `dialog` or `menu` moves focus to its first control as it opens, and any other takes none. Refused on a modal popover, a menu and a hint. |
 | `anchor` | `string` |  | The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. While that element is not on the page the popover closes, and `onOpenChange(false)` hears it. |
-| `spotlight` | `number` |  | Dims the page behind the popover except a hole this many points (0..64) around its anchor, with corners that follow the anchor's own. The hole follows the anchor as layout moves and scrolls it (not through a transform), and presses inside it reach the page; presses on the dimmed rest do not. `backdrop:` classes style the dimming. |
+| `spotlight` | `number` |  | Dims the page behind the popover except a hole this many px (0..64) around its anchor, with corners that follow the anchor's own. The hole follows the anchor as layout moves and scrolls it (not through a transform), and presses inside it reach the page; presses on the dimmed rest do not. `backdrop:` classes style the dimming. |
 | `onCloseRequest` | `(event: CloseRequestEvent) => void` |  | Called when Escape, back, a screen reader, a tap outside or a backdrop, or a sheet dragged off asks it to close, before it does; `event.reason` says which, and `event.preventDefault()` keeps it open. |
 | `closedBy` | `"closerequest" \| "none"` |  | On a `mode="manual"` popover: `closerequest` lets Escape, back and a screen reader's dismiss close it, through `onCloseRequest`; `none` (default) leaves it to your code. A toast (`closeAfter`) never takes them. |
 | `aria-modal` | `boolean` |  | On a popover with `role="dialog"`: modal like a `<dialog>`. Tab stays inside, the rest of the page leaves accessibility, and the page shows over the host's bars; without it the popover dialog is non-modal. |
@@ -103,7 +103,7 @@ Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; w
 | `onPointerLeave` | `(event: TimeStamped) => void` |  | Called when that pointer leaves it. |
 | `onAdjust` | `(event: AdjustEvent) => void` |  | Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop. |
 | `drag` | `"x" \| "y"` |  | Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. |
-| `dragSnapPoints` | `` readonly (number \| `${number}%`)[] `` |  | Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. |
+| `dragSnapPoints` | `` readonly (number \| `${number}%`)[] `` |  | Up to 8 offsets, in px or percents of its size, a drag comes to rest at. |
 | `snapBind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point it rests on. |
 | `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. |
 | `onSnapChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
@@ -163,7 +163,7 @@ Children: text, or noninteractive content elements (a composed control). `dragSn
 | `aria-disabled` | `boolean` |  | Looks and reads disabled and ignores presses (`onClick`, `to`, `popoverTarget`, `onContextMenu`), but keeps its Tab stop, `onFocus`/`onBlur` and `interestFor`; for a disabled control that explains itself. |
 | `keepOpen` | `boolean` |  | On a menu item: run `onClick` and leave the menu open. |
 | `drag` | `"x" \| "y"` |  | Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. |
-| `dragSnapPoints` | `` readonly (number \| `${number}%`)[] `` |  | Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. |
+| `dragSnapPoints` | `` readonly (number \| `${number}%`)[] `` |  | Up to 8 offsets, in px or percents of its size, a drag comes to rest at. |
 | `snapBind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point it rests on. |
 | `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. |
 | `onSnapChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
@@ -221,7 +221,7 @@ Children: none.
 | --- | --- | --- | --- |
 | `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `bleed` | `BleedEdge` |  | On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. |
-| `src` | `string` | yes | The picture: a package path, an `lx://` file, or a URL on an allowed host; PNG, JPEG, WebP, GIF or SVG. Unsized on an axis, the image takes the picture's size there, one picture pixel per point (size a 2× asset yourself); sized on one axis, the other keeps the picture's shape. An axis held by both insets is sized by them, so `absolute inset-0` fills its box. With one axis sized and `aspect-*` set, the box is final before the picture loads. Until then an unsized image is its placeholder's size, or empty; a failed one is empty. Unlike CSS, a column does not stretch it across: it keeps its picture's width unless it is `self-stretch`. |
+| `src` | `string` | yes | The picture: a package path, an `lx://` file, or a URL on an allowed host; PNG, JPEG, WebP, GIF or SVG. Unsized on an axis, the image takes the picture's size there, one picture pixel per px (size a 2× asset yourself); sized on one axis, the other keeps the picture's shape. An axis held by both insets is sized by them, so `absolute inset-0` fills its box. With one axis sized and `aspect-*` set, the box is final before the picture loads. Until then an unsized image is its placeholder's size, or empty; a failed one is empty. Unlike CSS, a column does not stretch it across: it keeps its picture's width unless it is `self-stretch`. |
 | `placeholder` | `string` |  | A picture shown until `src` has loaded, and if it fails. An unsized image takes its size only until `src` settles: a failed one is then empty, so size the image to keep the placeholder showing. |
 | `alt` | `string` |  | What the image shows, spoken by a screen reader; empty for a decorative image. |
 | `retryKey` | `string` |  | Change it to load the same `src` again after an error. |
@@ -248,7 +248,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `readOnly` | `boolean` |  | The text can be selected and copied but not changed. |
 | `onFocus` | `(event: FocusChangeEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
 | `onBlur` | `(event: FocusChangeEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |
-| `onSelectionChange` | `(event: EditorSelection & TimeStamped) => void` |  | Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page points. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell. |
+| `onSelectionChange` | `(event: EditorSelection & TimeStamped) => void` |  | Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page px. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell. |
 | `onPaste` | `(event: PasteEvent) => void` |  | Called when the user pastes, before anything is inserted: `text` raw, `html` as the source app wrote it (unsanitised; absent for a plain paste or a secure editor). Call `event.preventDefault()` synchronously to insert your own result, usually with `replaceRange(selection.start, selection.end, …)`; otherwise the plain text is inserted, a single-line editor taking newlines as spaces. A pasted picture or copied files arrive in `files`, copies in the lxapp's temp storage (`lx://temp/…`); a plain paste and a secure editor carry none. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
 | `placeholder` | `string` |  | Shown while the value is empty. |
@@ -282,7 +282,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `readOnly` | `boolean` |  | The text can be selected and copied but not changed. |
 | `onFocus` | `(event: FocusChangeEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
 | `onBlur` | `(event: FocusChangeEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |
-| `onSelectionChange` | `(event: EditorSelection & TimeStamped) => void` |  | Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page points. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell. |
+| `onSelectionChange` | `(event: EditorSelection & TimeStamped) => void` |  | Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page px. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell. |
 | `onPaste` | `(event: PasteEvent) => void` |  | Called when the user pastes, before anything is inserted: `text` raw, `html` as the source app wrote it (unsanitised; absent for a plain paste or a secure editor). Call `event.preventDefault()` synchronously to insert your own result, usually with `replaceRange(selection.start, selection.end, …)`; otherwise the plain text is inserted, a single-line editor taking newlines as spaces. A pasted picture or copied files arrive in `files`, copies in the lxapp's temp storage (`lx://temp/…`); a plain paste and a secure editor carry none. |
 | `rows` | `number` |  | Lines it shows when empty; it grows with its text up to `maxRows`. |
 | `maxRows` | `number` |  | Lines it grows to before it scrolls. |
@@ -371,7 +371,7 @@ Open: `open` with `onOpenChange`, or `bind={local}` with a boolean `useLocal`; i
 | `closedBy` | `"any" \| "closerequest" \| "none"` |  | The close requests it takes: `closerequest` (default) Escape and back, `any` also a backdrop tap, `none` none. |
 | `aria-label` | `string` | yes | The accessible name, spoken in place of its text. |
 | `drag` | `"x" \| "y"` |  | Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. |
-| `dragSnapPoints` | `` readonly (number \| `${number}%`)[] `` |  | Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. |
+| `dragSnapPoints` | `` readonly (number \| `${number}%`)[] `` |  | Up to 8 offsets, in px or percents of its size, a drag comes to rest at. |
 | `snapBind` | `Local<number>` |  | A number `useLocal` cell holding the index of the snap point it rests on. |
 | `snapIndex` | `number` |  | The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. |
 | `onSnapChange` | `(index: number) => void` |  | Called with the snap point index it came to rest at after a drag or swipe. |
@@ -390,7 +390,7 @@ Children: none. `multiPointer`, `pointerHold` need `onPointer`: the build refuse
 | `multiPointer` | `boolean` |  | With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. |
 | `pointerHold` | `boolean` |  | With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. |
 | `onPinch` | `(event: PinchEvent) => void` |  | Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. |
-| `onWheel` | `(event: WheelInputEvent) => void` |  | Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page. |
+| `onWheel` | `(event: WheelInputEvent) => void` |  | Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. |
 | `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `paths` | `ReadonlyArray<VectorPath>` | yes | The shapes to draw: SVG path data with a fill and a stroke each. |
 | `gradients` | `Readonly<Record<string, VectorGradient>>` |  | Up to 8 named gradients the paths use as `fill: 'url(#id)'`. |
@@ -508,7 +508,7 @@ Children: none. `multiPointer`, `pointerHold` need `onPointer`: the build refuse
 | `multiPointer` | `boolean` |  | With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. |
 | `pointerHold` | `boolean` |  | With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. |
 | `onPinch` | `(event: PinchEvent) => void` |  | Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. |
-| `onWheel` | `(event: WheelInputEvent) => void` |  | Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page. |
+| `onWheel` | `(event: WheelInputEvent) => void` |  | Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. |
 | `onLayout` | `(event: BoxSize & TimeStamped) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `paint` | `(ctx: CanvasContext, size: CanvasSize) => void` |  | Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. |
 | `onFrame` | `(ctx: CanvasContext, frame: CanvasFrame) => void` |  | Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. |

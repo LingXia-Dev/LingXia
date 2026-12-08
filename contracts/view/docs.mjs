@@ -136,7 +136,7 @@ function styles(schema) {
   const out = [header, '# Style properties', '',
     'CSS-named keys of the `style` prop and the targets of every utility. A key is accepted only by the',
     'elements listed; anything else fails the build with `VIEW_STYLE` (inline) or `VIEW_CLASS_ELEMENT` (utility).',
-    'Numbers are logical pixels. **Paint** keys are the only ones `focus:`, `active:` and `hover:` may change.', '',
+    'Numbers are px. **Paint** keys are the only ones `focus:`, `active:` and `hover:` may change.', '',
     table(['Key', 'Type', 'CSS', 'Paint', 'Accepted by', 'Notes'], Object.entries(schema.style).filter(([, entry]) => !entry.internal).map(([key, entry]) => {
       const by = names.filter(name => accepted[name].includes(key));
       return [code(key), code(entry.type), [entry.css ?? []].flat().map(code).join(', '), entry.paint ? 'yes' : '',
@@ -402,7 +402,7 @@ const limitNotes = {
   canvasWork: 'Numbers all canvases of one frame draw; a drawing past it waits for the next frame.',
   canvasTextBytes: 'Text one `<canvas>` drawing writes with `fillText` and `strokeText`, font families included, as UTF-8.',
   canvasPixelBytes: 'Pixel bytes one `<canvas>` drawing puts with `putImageData` (4 a pixel), and the most one `ImageData` holds.',
-  canvasSegments: 'Line segments one `<canvas>` drawing flattens into, estimated at 4 pixels per point before the renderer does it.',
+  canvasSegments: 'Line segments one `<canvas>` drawing flattens into, estimated at 4 device pixels per px before the renderer does it.',
   shadowMaskBytes: 'Blurred shadow masks one frame rasterizes; a mask past what is left is drawn at a coarser scale, never refused.',
   compositeFrames: 'Frame-sized working surfaces nested opacity, clip and backdrop layers may hold at once (at least 64 MiB); past it the deepest groups flatten.',
   leaseFrames: 'Frame-sized GPU textures a page may hold at once across prepared frames and kept animation layers (at least 64 MiB, under `compositeBytes`); past it the frame draws without the kept layer.',
@@ -414,8 +414,8 @@ const limitNotes = {
   topLayer: 'Dialogs and popovers open at once; a further one stays closed (`VIEW_BUDGET`) and fires no `onOpenChange`.',
   dataAttributeBytes: '`data-*` props of a page, as UTF-8 JSON; automation reads them, nothing draws them.',
   webMessageBytes: 'One `window.lingxia.postMessage` payload of a `<webview>` page, as UTF-8 JSON; past it the call throws in the web page.',
-  lineHeightMultiplier: 'Largest unitless `lineHeight`, a multiple of the font size; a larger number is almost always meant as points, so it fails (build and render) and names `"<n>px"` or a `leading-*` class.',
-  styleNumber: 'Largest length in points a style takes (sizes, spacing, insets, translations, line heights; negative where the style allows it); past it the render fails with `VIEW_STYLE_VALUE`.',
+  lineHeightMultiplier: 'Largest unitless `lineHeight`, a multiple of the font size; a larger number is almost always meant as px, so it fails (build and render) and names `"<n>px"` or a `leading-*` class.',
+  styleNumber: 'Largest length in px a style takes (sizes, spacing, insets, translations, line heights; negative where the style allows it); past it the render fails with `VIEW_STYLE_VALUE`.',
   webMessageQueue: 'Queued (`{ queue: true }`) messages of one `<webview>` waiting for `onMessage`; past it the oldest is dropped and `onError` reports `WEBVIEW_MESSAGE_DROPPED` once.',
   timerMs: 'Longest `useTimer` `after` or `useEvery` interval, in milliseconds (ten minutes); a longer wait is a deadline: keep the time and read `useNow`, or wait in Logic.',
   everyMs: 'Shortest `useEvery` interval, and the least wait of an `after` started from a timer callback, in milliseconds; faster repetition is motion (`onFrame`, `animate-*`).',

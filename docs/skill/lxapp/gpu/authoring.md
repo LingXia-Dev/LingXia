@@ -85,7 +85,7 @@ Drag, swipe rows, sheet detents and scroll snap: [Drag and snap](./styling-motio
 
 - `onPointer` observes (buttons inside still click) and keeps one finger per element (`multiPointer` for all). `pointerAxis="x"` leaves vertical movement to the page's scroll. There are no swipe handlers; drag between elements is only `onReorder`.
 - Give every gesture a non-gesture path: a hold also gets a click toggle, an `onPointer` surface `aria-actions` buttons, a custom slider `onAdjust` with `aria-value*`.
-- On phones a finger reaches a control smaller than 44 pt (Android 48 dp) within that size around it; layout and automation keep the real box. `touch-target-none` opts out.
+- On phones a finger reaches a control smaller than 44 px (48 px on Android) within that size around it; layout and automation keep the real box. `touch-target-none` opts out.
 - `onReorder`: apply `from`/`to` to your data and render the new order, children keyed by data, or the rows snap back; don't give the children `transition-layout`.
 
 ## Text, links and accessibility

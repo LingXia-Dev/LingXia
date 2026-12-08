@@ -461,7 +461,7 @@ export interface PageTurnEvent extends TimeStamped { readonly direction: "previo
 export interface TextSubmitEvent extends TimeStamped { readonly value: string }
 /** A slider's thumb taken or let go. */
 export interface PressChangeEvent extends TimeStamped { readonly pressed: boolean }
-/** A drag let go: the snap point it heads for and its speed in points per second. */
+/** A drag let go: the snap point it heads for and its speed in px per second. */
 export interface DragEndEvent extends TimeStamped { readonly index: number; readonly velocity: number }
 /** A child of an `onReorder` element dropped at another place: its place before (`from`) and the place it asks for (`to`), both among the children as they were (on a `<List>`, among its items). */
 export interface ReorderEvent extends TimeStamped { readonly from: number; readonly to: number }
@@ -568,7 +568,7 @@ export interface ContextMenuEvent extends TimeStamped {
 }
 
 /**
- * Where a pointer is over an `onPointer` element: points from the top-left of its content box
+ * Where a pointer is over an `onPointer` element: px from the top-left of its content box
  * (`width` x `height`), not clamped to it and not mirrored in a right-to-left layout. `hover` and
  * `leave` come from a mouse with no button down; `cancel` when a scroll, a pinch or a long press for a
  * menu takes the gesture. With `pointerHold`, `hold` comes at the down point once the pointer rests
@@ -599,7 +599,7 @@ export interface PointerInputEvent extends TimeStamped {
    * the same place within 300 ms; a third starts again at 1.
    */
   readonly taps?: number;
-  /** On `up` after a drag: the release speed in points per second, when it was moving. */
+  /** On `up` after a drag: the release speed in px per second, when it was moving. */
   readonly velocityX?: number;
   readonly velocityY?: number;
   /** Modifier keys held; absent when none is. `meta` is Command on Apple. */
@@ -621,7 +621,7 @@ export interface PointerSample extends TimeStamped {
 /**
  * A zoom gesture on an `onPinch` element: two or more fingers, a trackpad pinch, Ctrl + wheel
  * (Cmd + wheel on Apple), the `+` and `-` keys, or a screen reader's zoom actions. Every source
- * sends `start`, any number of `move`, then `end` or `cancel`. Positions are points in the
+ * sends `start`, any number of `move`, then `end` or `cancel`. Positions are px in the
  * element's content box.
  */
 export interface PinchEvent extends TimeStamped {
@@ -636,13 +636,13 @@ export interface PinchEvent extends TimeStamped {
    */
   readonly scale: number;
   /**
-   * How far the centre moved since the previous event, in points, positive toward the bottom
+   * How far the centre moved since the previous event, in px, positive toward the bottom
    * and the right: add it to a pan. (A `WheelInputEvent`'s `dx` is a scroll distance, so a wheel pan
    * subtracts it.)
    */
   readonly dx: number; readonly dy: number;
   readonly pointer: "touch" | "trackpad" | "mouse" | "keyboard";
-  /** On `end` after fingers: the centre's release speed in points per second, when it was moving. */
+  /** On `end` after fingers: the centre's release speed in px per second, when it was moving. */
   readonly velocityX?: number;
   readonly velocityY?: number;
 }
@@ -652,7 +652,7 @@ export interface WheelInputEvent extends TimeStamped {
   readonly phase: "start" | "move" | "end";
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
   /**
-   * How far a scroll would move, in points: positive toward the bottom and the right, with the
+   * How far a scroll would move, in px: positive toward the bottom and the right, with the
    * system's scroll direction already applied and never mirrored. A wheel notch is 48. Shift
    * turns a plain wheel sideways. 0 on an axis `pointerAxis` does not keep.
    */
@@ -695,7 +695,7 @@ export type ArrowChord = "Mod+Shift+ArrowUp" | "Mod+Shift+ArrowDown" | "Alt+Arro
 /** An editor's `keys`: a handler per key it takes from the editor. */
 export type EditorKeys = Partial<Record<EditorKeyName, () => boolean | void>>;
 /**
- * An element's laid-out content box, inside its padding and border, in points, and the widths
+ * An element's laid-out content box, inside its padding and border, in px, and the widths
  * its content would take at its narrowest (`minContentWidth`: every line broken, as CSS
  * `min-content`) and with no line broken (`maxContentWidth`, as `max-content`). `truncated`:
  * the text it lays out (a `<text>`, a `<button>`'s label) shows less than all of itself, cut with an
@@ -706,11 +706,11 @@ export interface BoxSize {
   readonly minContentWidth: number; readonly maxContentWidth: number;
   readonly truncated: boolean;
 }
-/** A box in logical pixels: a caret, a selection line, the host's capsule. */
+/** A box in px: a caret, a selection line, the host's capsule. */
 export interface Rect { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 /**
  * An editor's selection: UTF-16 offsets into its value (`start <= end`; equal for a caret), and where
- * it shows, in page points: `caret` (null while scrolled out of view) and a rect per selected line.
+ * it shows, in page px: `caret` (null while scrolled out of view) and a rect per selected line.
  * `line` is the laid-out line the caret is on, from 0, of `lineCount` (wrapped lines count): ArrowUp
  * leaves a block from line 0, ArrowDown from `lineCount - 1`; both are absent while the editor is scrolled out.
  * Offsets count hidden shorthand; `caret`, `rects`, `line` and `lineCount` describe what is drawn,
@@ -874,7 +874,7 @@ export interface LeaveGuard {
  */
 export declare function useConfirmLeave(options?: { enabled?: boolean }): LeaveGuard;
 
-/** Logical edge insets (in logical dp/pt). `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL. */
+/** Logical edge insets, px. `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL. */
 export interface Edges {
   readonly top: number;
   readonly right: number;
@@ -884,7 +884,7 @@ export interface Edges {
   readonly inlineEnd: number;
 }
 
-/** Physical display hinge/crease intersecting the page canvas, in page-local logical coordinates. */
+/** Physical display hinge/crease intersecting the page, in page px. */
 export interface HingeRect extends Rect {
   readonly orientation: "vertical" | "horizontal";
   readonly posture: "flat" | "half-opened";
@@ -1012,7 +1012,7 @@ export declare class ImageData {
   readonly data: Uint8ClampedArray;
   readonly colorSpace: "srgb";
 }
-/** `toImage`'s options: `scale` pixels a point (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1. */
+/** `toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1. */
 export interface CanvasImageOptions { scale?: number; type?: "png" | "jpeg"; quality?: number }
 /** The path-building calls a context and a `Path2D` share. */
 export interface CanvasPathMethods {
@@ -1071,7 +1071,7 @@ export type CanvasCompositeOperation = "source-over" | "source-in" | "source-out
  * `lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.
  * A call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a colour
  * or font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates
- * are points from the content box's top-left. Each callback starts from the default state; no
+ * are px from the content box's top-left. Each callback starts from the default state; no
  * pixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).
  */
 export interface CanvasContext extends CanvasPathMethods {
@@ -1082,7 +1082,7 @@ export interface CanvasContext extends CanvasPathMethods {
   /** `src` is a source string, as `drawImage` takes; a pattern exists at once and draws once its image has loaded. */
   createPattern(src: string, repetition: "repeat" | "repeat-x" | "repeat-y" | "no-repeat" | "" | null): CanvasPattern;
   /**
-   * Drawn under fills, strokes, text and images: a colour, offset in canvas points whatever the
+   * Drawn under fills, strokes, text and images: a colour, offset in canvas px whatever the
    * transform, blurred by `shadowBlur` (a deviation of half of it). A transparent colour, or no
    * offset and no blur, draws none.
    */
@@ -1094,7 +1094,7 @@ export interface CanvasContext extends CanvasPathMethods {
   filter: string;
   createImageData(width: number, height: number): ImageData; createImageData(imageData: ImageData): ImageData;
   /**
-   * Replaces the pixels of a rectangle, one a point from `(dx, dy)`, ignoring the transform,
+   * Replaces the pixels of a rectangle, one per px from `(dx, dy)`, ignoring the transform,
    * alpha, compositing, shadow, filter and clips. A drawing sends at most `canvasPixelBytes`.
    */
   putImageData(imageData: ImageData, dx: number, dy: number): void;
@@ -1118,7 +1118,7 @@ export interface CanvasContext extends CanvasPathMethods {
   fill(fillRule?: "nonzero" | "evenodd"): void; fill(path: Path2D, fillRule?: "nonzero" | "evenodd"): void;
   stroke(path?: Path2D): void;
   clip(fillRule?: "nonzero" | "evenodd"): void; clip(path: Path2D, fillRule?: "nonzero" | "evenodd"): void;
-  /** Hit tests in JS: `(x, y)` is in canvas points, untransformed; the path follows the current transform. */
+  /** Hit tests in JS: `(x, y)` is in canvas px, untransformed; the path follows the current transform. */
   isPointInPath(x: number, y: number, fillRule?: "nonzero" | "evenodd"): boolean;
   isPointInPath(path: Path2D, x: number, y: number, fillRule?: "nonzero" | "evenodd"): boolean;
   /** As the current line width, caps, joins, miter limit and dashes would stroke it. */
@@ -1181,7 +1181,7 @@ export interface CanvasContext extends CanvasPathMethods {
   /** Strokes one polyline through each `[x, y]` pair of `xy` in one command, as `stroke` would. */
   lines(xy: ArrayLike<number>): void;
 }
-/** A canvas's content box in points. */
+/** A canvas's content box in px. */
 export interface CanvasSize { readonly width: number; readonly height: number }
 /**
  * One `onFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame,
@@ -1237,21 +1237,21 @@ export type BridgeErrorCode = "BRIDGE_NOT_READY" | "BRIDGE_PROTOCOL_MISMATCH" | 
 export interface Env {
   /** The effective appearance: the lxapp's fixed one, else the user's preference, else the product default, else the system. */
   readonly appearance: "light" | "dark";
-  /** The page surface in logical pixels. */
+  /** The page surface, px. */
   readonly viewport: Readonly<{ width: number; height: number }>;
-  /** System bars and host chrome over the surface, logical pixels. */
+  /** System bars and host chrome over the surface, px. */
   readonly insets: Readonly<Edges>;
-  /** The system bars alone (status bar, cutout, home indicator), as CSS `env(safe-area-inset-*)`; a dialog covering host chrome pads by these, logical pixels. */
+  /** The system bars alone (status bar, cutout, home indicator), as CSS `env(safe-area-inset-*)`; a dialog covering host chrome pads by these, px. */
   readonly safeArea: Readonly<Edges>;
-  /** Physical display hinge/crease intersecting this page canvas in local logical pixels; null when absent. */
+  /** Physical display hinge/crease intersecting this page, in page px; null when absent. */
   readonly hinge: Readonly<HingeRect> | null;
-  /** The on-screen keyboard's height over the page, logical pixels; 0 while it is hidden. `<page>` already pads by it. */
+  /** The on-screen keyboard's height over the page, px; 0 while it is hidden. `<page>` already pads by it. */
   readonly keyboard: Readonly<{ height: number }>;
-  /** The host's capsule (the ··· and close control) where it floats over the page, in page coordinates, logical pixels; `null` when the host shows none or it sits in a nav bar. The same box Web pages read as `--lx-page-chrome-capsule-*`. */
+  /** The host's capsule (the ··· and close control) where it floats over the page, in page px; `null` when the host shows none or it sits in a nav bar. The same box Web pages read as `--lx-page-chrome-capsule-*`. */
   readonly capsule: Rect | null;
   /** `fine` pointers (mouse, trackpad) hover; `coarse` ones (touch) do not. */
   readonly pointer: "fine" | "coarse";
-  /** `compact` below 600 logical pixels of page width, else `regular`, with 24 pixels of hysteresis: compact holds until 624, regular until below 576. Near the edge it can disagree with `min-[600px]:`; use `sizeClass` for structure and `min-[…]:` for spacing and type. */
+  /** `compact` below 600 px of page width, else `regular`, with 24 px of hysteresis: compact holds until 624, regular until below 576. Near the edge it can disagree with `min-[600px]:`; use `sizeClass` for structure and `min-[…]:` for spacing and type. */
   readonly sizeClass: "compact" | "regular";
   /** The language the page's text is in: the host's display language narrowed to the `languages` its lxapp.json lists. `t`, built-in words, direction and glyph forms follow it. */
   readonly language: string;
@@ -1298,14 +1298,14 @@ export type Color = ColorRole | `${ColorRole}/${number}` | AppColor | NamedColor
 export type GenericFamily = "serif" | "sans-serif" | "monospace" | "cursive" | "fantasy" | "system-ui" | "ui-serif" | "ui-sans-serif" | "ui-monospace" | "ui-rounded" | "emoji" | "math" | "fangsong";
 /** 1 to 1000, a keyword, or `bolder`/`lighter` than the parent. */
 export type FontWeight = number | "normal" | "bold" | "bolder" | "lighter";
-/** Logical pixels, a length (`em` and `%` of the parent's size), or an absolute or relative keyword. */
+/** A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword. */
 export type FontSize = number | `${number}${"px" | "pt" | "em" | "rem" | "%"}` | "xx-small" | "x-small" | "small" | "medium" | "large" | "x-large" | "xx-large" | "xxx-large" | "smaller" | "larger";
 
 /** CSS-named style; each element accepts the subset its `*Style` type lists. */
 export interface Style {
-  /** Width in logical pixels, a percent of the parent, a viewport unit, `ch`, or an intrinsic size. */
+  /** Width in px, a percent of the parent, a viewport unit, `ch`, or an intrinsic size. */
   width?: number | `${number}%` | `${number}vw` | `${number}vh` | `${number}ch` | "auto" | "fit-content" | "max-content" | "min-content";
-  /** Height in logical pixels, a percent of the parent, a viewport unit, or an intrinsic size. */
+  /** Height in px, a percent of the parent, a viewport unit, or an intrinsic size. */
   height?: number | `${number}%` | `${number}vw` | `${number}vh` | "auto" | "fit-content" | "max-content" | "min-content";
   /** The smallest width layout may give it. */
   minWidth?: number | `${number}%` | `${number}vw` | `${number}vh` | `${number}ch` | "fit-content" | "max-content" | "min-content";
@@ -1439,7 +1439,7 @@ export interface Style {
   ring?: Ring | "none";
   /** Filter applied to what is behind it, such as `blur(12px)` for frosted glass. */
   backdropFilter?: string;
-  /** Moves it without changing layout, in pixels or percents of its own size. */
+  /** Moves it without changing layout, in px or percents of its own size. */
   translate?: number | `${number}%` | readonly [number | `${number}%`, number | `${number}%`];
   /** Rotation in degrees around `transformOrigin`, without changing layout. */
   rotate?: number;
@@ -1503,7 +1503,7 @@ export interface Style {
   color?: Color;
   /** The CSS `font` shorthand, as in `'600 15px/1.4 Inter, sans-serif'`; it resets the longhands it covers. */
   font?: string;
-  /** Font size in logical pixels, `px`, `pt`, `rem`, `em` or `%` of the parent's size, or a keyword such as `large`; scaled by the system text size; inherited. */
+  /** Font size as a number of px, `px`, `pt`, `rem`, `em` or `%` of the parent's size, or a keyword such as `large`; scaled by the system text size; inherited. */
   fontSize?: FontSize;
   /** Caps system text scaling (`1` = `text-scale-none`); for text in a graphic or fixed-size control only; inherited. */
   textScaleMax?: number;
@@ -1519,7 +1519,7 @@ export interface Style {
   fontVariantCaps?: "normal" | "small-caps" | "all-small-caps";
   /** Line height as a multiple of the font size, `normal`, or a length (`em` and `%` of its own font size); inherited. */
   lineHeight?: number | "normal" | `${number}${"px" | "em" | "rem" | "%"}`;
-  /** Extra space between letters, in pixels or `em`; inherited. */
+  /** Extra space between letters, in px or `em`; inherited. */
   letterSpacing?: number | `${number}em`;
   /** Numeric glyph variants such as `tabular-nums`; inherited. */
   fontVariantNumeric?: string;
@@ -1571,9 +1571,9 @@ export interface Style {
 export namespace StyleGroup {
   /** Size, margin, position, placement as an item, opacity, background, border, shadow, filters and transforms. */
   export interface Box {
-    /** Width in logical pixels, a percent of the parent, a viewport unit, `ch`, or an intrinsic size. */
+    /** Width in px, a percent of the parent, a viewport unit, `ch`, or an intrinsic size. */
     width?: number | `${number}%` | `${number}vw` | `${number}vh` | `${number}ch` | "auto" | "fit-content" | "max-content" | "min-content";
-    /** Height in logical pixels, a percent of the parent, a viewport unit, or an intrinsic size. */
+    /** Height in px, a percent of the parent, a viewport unit, or an intrinsic size. */
     height?: number | `${number}%` | `${number}vw` | `${number}vh` | "auto" | "fit-content" | "max-content" | "min-content";
     /** The smallest width layout may give it. */
     minWidth?: number | `${number}%` | `${number}vw` | `${number}vh` | `${number}ch` | "fit-content" | "max-content" | "min-content";
@@ -1707,7 +1707,7 @@ export namespace StyleGroup {
     ring?: Ring | "none";
     /** Filter applied to what is behind it, such as `blur(12px)` for frosted glass. */
     backdropFilter?: string;
-    /** Moves it without changing layout, in pixels or percents of its own size. */
+    /** Moves it without changing layout, in px or percents of its own size. */
     translate?: number | `${number}%` | readonly [number | `${number}%`, number | `${number}%`];
     /** Rotation in degrees around `transformOrigin`, without changing layout. */
     rotate?: number;
@@ -1779,7 +1779,7 @@ export namespace StyleGroup {
     color?: Color;
     /** The CSS `font` shorthand, as in `'600 15px/1.4 Inter, sans-serif'`; it resets the longhands it covers. */
     font?: string;
-    /** Font size in logical pixels, `px`, `pt`, `rem`, `em` or `%` of the parent's size, or a keyword such as `large`; scaled by the system text size; inherited. */
+    /** Font size as a number of px, `px`, `pt`, `rem`, `em` or `%` of the parent's size, or a keyword such as `large`; scaled by the system text size; inherited. */
     fontSize?: FontSize;
     /** Caps system text scaling (`1` = `text-scale-none`); for text in a graphic or fixed-size control only; inherited. */
     textScaleMax?: number;
@@ -1795,7 +1795,7 @@ export namespace StyleGroup {
     fontVariantCaps?: "normal" | "small-caps" | "all-small-caps";
     /** Line height as a multiple of the font size, `normal`, or a length (`em` and `%` of its own font size); inherited. */
     lineHeight?: number | "normal" | `${number}${"px" | "em" | "rem" | "%"}`;
-    /** Extra space between letters, in pixels or `em`; inherited. */
+    /** Extra space between letters, in px or `em`; inherited. */
     letterSpacing?: number | `${number}em`;
     /** Numeric glyph variants such as `tabular-nums`; inherited. */
     fontVariantNumeric?: string;
@@ -1889,7 +1889,7 @@ export namespace StyleGroup {
     color?: Color;
     /** The CSS `font` shorthand, as in `'600 15px/1.4 Inter, sans-serif'`; it resets the longhands it covers. */
     font?: string;
-    /** Font size in logical pixels, `px`, `pt`, `rem`, `em` or `%` of the parent's size, or a keyword such as `large`; scaled by the system text size; inherited. */
+    /** Font size as a number of px, `px`, `pt`, `rem`, `em` or `%` of the parent's size, or a keyword such as `large`; scaled by the system text size; inherited. */
     fontSize?: FontSize;
     /** Caps system text scaling (`1` = `text-scale-none`); for text in a graphic or fixed-size control only; inherited. */
     textScaleMax?: number;
@@ -1903,7 +1903,7 @@ export namespace StyleGroup {
     fontStretch?: "ultra-condensed" | "extra-condensed" | "condensed" | "semi-condensed" | "normal" | "semi-expanded" | "expanded" | "extra-expanded" | "ultra-expanded" | `${number}%`;
     /** Small capitals from the font's own glyphs; inherited. */
     fontVariantCaps?: "normal" | "small-caps" | "all-small-caps";
-    /** Extra space between letters, in pixels or `em`; inherited. */
+    /** Extra space between letters, in px or `em`; inherited. */
     letterSpacing?: number | `${number}em`;
     /** Underline or strike-through. */
     textDecorationLine?: "none" | "line-through" | "underline";
@@ -1935,7 +1935,7 @@ export type ViewProps = Omit<Props, "style" | "children" | "role"> & { role?: Vi
   /** With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. */ multiPointer?: boolean;
   /** With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. */ pointerHold?: boolean;
   /** Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. */ onPinch?: (event: PinchEvent) => void;
-  /** Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page. */ onWheel?: (event: WheelInputEvent) => void;
+  /** Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. */ onWheel?: (event: WheelInputEvent) => void;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Ids of buttons (space-separated) a screen reader offers as this element's actions: a swipe row's, or an onPointer surface's. */ "aria-actions"?: string;
@@ -1952,14 +1952,14 @@ export type ViewProps = Omit<Props, "style" | "children" | "role"> & { role?: Vi
   /** With `onDrop`: called with `over: true` when a file drag enters it and `over: false` when it leaves or drops, so the page can style the target. A drop target nested in another takes the drag from it. */ onDropOver?: (event: DropOverEvent) => void;
 } & ({ 
   /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag: "x" | "y"; 
-  /** Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[]; 
+  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[]; 
   /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: Local<number>; 
   /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: number; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: (index: number) => void; 
   /** Called when a drag starts. */ onDragStart?: (event: TimeStamped) => void; 
   /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: (event: DragEndEvent) => void; } | { 
   /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: undefined; 
-  /** Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never; 
+  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never; 
   /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
   /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; 
@@ -1986,7 +1986,7 @@ export type PopoverProps = Omit<Props, "style" | "children" | "role"> & { role?:
   /** On a `<popover mode="hint">`: milliseconds (0..10000) after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`. */ closeDelay?: number;
   /** `false` on a `role="dialog"` popover: opening it leaves keyboard focus where it is, for a panel that follows typing or a pointer. Tab reaches the panel after the page's own controls, and closing it returns focus to its invoker only when focus was inside it. Otherwise a popover with role `dialog` or `menu` moves focus to its first control as it opens, and any other takes none. Refused on a modal popover, a menu and a hint. */ autoFocus?: boolean;
   /** The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. While that element is not on the page the popover closes, and `onOpenChange(false)` hears it. */ anchor?: string;
-  /** Dims the page behind the popover except a hole this many points (0..64) around its anchor, with corners that follow the anchor's own. The hole follows the anchor as layout moves and scrolls it (not through a transform), and presses inside it reach the page; presses on the dimmed rest do not. `backdrop:` classes style the dimming. */ spotlight?: number;
+  /** Dims the page behind the popover except a hole this many px (0..64) around its anchor, with corners that follow the anchor's own. The hole follows the anchor as layout moves and scrolls it (not through a transform), and presses inside it reach the page; presses on the dimmed rest do not. `backdrop:` classes style the dimming. */ spotlight?: number;
   /** Called when Escape, back, a screen reader, a tap outside or a backdrop, or a sheet dragged off asks it to close, before it does; `event.reason` says which, and `event.preventDefault()` keeps it open. */ onCloseRequest?: (event: CloseRequestEvent) => void;
   /** On a `mode="manual"` popover: `closerequest` lets Escape, back and a screen reader's dismiss close it, through `onCloseRequest`; `none` (default) leaves it to your code. A toast (`closeAfter`) never takes them. */ closedBy?: "closerequest" | "none";
   /** On a popover with `role="dialog"`: modal like a `<dialog>`. Tab stays inside, the rest of the page leaves accessibility, and the page shows over the host's bars; without it the popover dialog is non-modal. */ "aria-modal"?: boolean;
@@ -2002,14 +2002,14 @@ export type PopoverProps = Omit<Props, "style" | "children" | "role"> & { role?:
   /** Takes one step, up or down, from an arrow key on the element's axis or a screen reader's adjust; with `aria-valuenow`, the element is a keyboard stop. */ onAdjust?: (event: AdjustEvent) => void;
 } & ({ 
   /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag: "x" | "y"; 
-  /** Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[]; 
+  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[]; 
   /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: Local<number>; 
   /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: number; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: (index: number) => void; 
   /** Called when a drag starts. */ onDragStart?: (event: TimeStamped) => void; 
   /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: (event: DragEndEvent) => void; } | { 
   /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: undefined; 
-  /** Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never; 
+  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never; 
   /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
   /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; 
@@ -2078,14 +2078,14 @@ export type ButtonProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** Held, it presses again and again, as a held key repeats: once the press is held for the system's long-press time, then every 100 ms until it lifts or slides off, and that release presses nothing more. A held Enter or Space repeats at the keyboard's own rate. For a stepper's minus and plus. */ repeat?: boolean;
 } & ({ 
   /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag: "x" | "y"; 
-  /** Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[]; 
+  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[]; 
   /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: Local<number>; 
   /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: number; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: (index: number) => void; 
   /** Called when a drag starts. */ onDragStart?: (event: TimeStamped) => void; 
   /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: (event: DragEndEvent) => void; } | { 
   /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: undefined; 
-  /** Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never; 
+  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never; 
   /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
   /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; 
@@ -2163,7 +2163,7 @@ export type ImageRole = never;
 export type ImageProps = Omit<Props, "style" | "children" | "role"> & { role?: ImageRole; style?: ImageStyle; children?: never;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
   /** On a direct child of `<page>`: extend under the safe-area insets to the screen edge, on every side or the named ones. */ bleed?: BleedEdge;
-  /** The picture: a package path, an `lx://` file, or a URL on an allowed host; PNG, JPEG, WebP, GIF or SVG. Unsized on an axis, the image takes the picture's size there, one picture pixel per point (size a 2× asset yourself); sized on one axis, the other keeps the picture's shape. An axis held by both insets is sized by them, so `absolute inset-0` fills its box. With one axis sized and `aspect-*` set, the box is final before the picture loads. Until then an unsized image is its placeholder's size, or empty; a failed one is empty. Unlike CSS, a column does not stretch it across: it keeps its picture's width unless it is `self-stretch`. */ src: string;
+  /** The picture: a package path, an `lx://` file, or a URL on an allowed host; PNG, JPEG, WebP, GIF or SVG. Unsized on an axis, the image takes the picture's size there, one picture pixel per px (size a 2× asset yourself); sized on one axis, the other keeps the picture's shape. An axis held by both insets is sized by them, so `absolute inset-0` fills its box. With one axis sized and `aspect-*` set, the box is final before the picture loads. Until then an unsized image is its placeholder's size, or empty; a failed one is empty. Unlike CSS, a column does not stretch it across: it keeps its picture's width unless it is `self-stretch`. */ src: string;
   /** A picture shown until `src` has loaded, and if it fails. An unsized image takes its size only until `src` settles: a failed one is then empty, so size the image to keep the placeholder showing. */ placeholder?: string;
   /** What the image shows, spoken by a screen reader; empty for a decorative image. */ alt?: string;
   /** Change it to load the same `src` again after an error. */ retryKey?: string;
@@ -2188,7 +2188,7 @@ export type InputProps = Omit<Props, "style" | "children" | "role"> & { role?: I
   /** The text can be selected and copied but not changed. */ readOnly?: boolean;
   /** Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. */ onFocus?: (event: FocusChangeEvent) => void;
   /** Called when focus leaves it; `focusVisible` is how it showed while it was there. */ onBlur?: (event: FocusChangeEvent) => void;
-  /** Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page points. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell. */ onSelectionChange?: (event: EditorSelection & TimeStamped) => void;
+  /** Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page px. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell. */ onSelectionChange?: (event: EditorSelection & TimeStamped) => void;
   /** Called when the user pastes, before anything is inserted: `text` raw, `html` as the source app wrote it (unsanitised; absent for a plain paste or a secure editor). Call `event.preventDefault()` synchronously to insert your own result, usually with `replaceRange(selection.start, selection.end, …)`; otherwise the plain text is inserted, a single-line editor taking newlines as spaces. A pasted picture or copied files arrive in `files`, copies in the lxapp's temp storage (`lx://temp/…`); a plain paste and a secure editor carry none. */ onPaste?: (event: PasteEvent) => void;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Shown while the value is empty. */ placeholder?: string;
@@ -2220,7 +2220,7 @@ export type TextareaProps = Omit<Props, "style" | "children" | "role"> & { role?
   /** The text can be selected and copied but not changed. */ readOnly?: boolean;
   /** Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. */ onFocus?: (event: FocusChangeEvent) => void;
   /** Called when focus leaves it; `focusVisible` is how it showed while it was there. */ onBlur?: (event: FocusChangeEvent) => void;
-  /** Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page points. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell. */ onSelectionChange?: (event: EditorSelection & TimeStamped) => void;
+  /** Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page px. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell. */ onSelectionChange?: (event: EditorSelection & TimeStamped) => void;
   /** Called when the user pastes, before anything is inserted: `text` raw, `html` as the source app wrote it (unsanitised; absent for a plain paste or a secure editor). Call `event.preventDefault()` synchronously to insert your own result, usually with `replaceRange(selection.start, selection.end, …)`; otherwise the plain text is inserted, a single-line editor taking newlines as spaces. A pasted picture or copied files arrive in `files`, copies in the lxapp's temp storage (`lx://temp/…`); a plain paste and a secure editor carry none. */ onPaste?: (event: PasteEvent) => void;
   /** Lines it shows when empty; it grows with its text up to `maxRows`. */ rows?: number;
   /** Lines it grows to before it scrolls. */ maxRows?: number;
@@ -2284,14 +2284,14 @@ export type DialogProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** The accessible name, spoken in place of its text. */ "aria-label": string;
 } & ({ 
   /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag: "x" | "y"; 
-  /** Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[]; 
+  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: readonly (number | `${number}%`)[]; 
   /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: Local<number>; 
   /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: number; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: (index: number) => void; 
   /** Called when a drag starts. */ onDragStart?: (event: TimeStamped) => void; 
   /** Called when a drag is released, with the snap index it heads for and its velocity. */ onDragEnd?: (event: DragEndEvent) => void; } | { 
   /** Lets the finger move it and its subtree along one axis, between its `dragSnapPoints`. */ drag?: undefined; 
-  /** Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never; 
+  /** Up to 8 offsets, in px or percents of its size, a drag comes to rest at. */ dragSnapPoints?: never; 
   /** A number `useLocal` cell holding the index of the snap point it rests on. */ snapBind?: never; 
   /** The index of the snap point it rests on, with `onSnapChange`; not with `snapBind`. */ snapIndex?: never; 
   /** Called with the snap point index it came to rest at after a drag or swipe. */ onSnapChange?: never; 
@@ -2316,7 +2316,7 @@ export type VectorProps = Omit<Props, "style" | "children" | "role"> & { role?: 
   /** With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. */ multiPointer?: boolean;
   /** With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. */ pointerHold?: boolean;
   /** Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. */ onPinch?: (event: PinchEvent) => void;
-  /** Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page. */ onWheel?: (event: WheelInputEvent) => void;
+  /** Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. */ onWheel?: (event: WheelInputEvent) => void;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
   /** The shapes to draw: SVG path data with a fill and a stroke each. */ paths: ReadonlyArray<VectorPath>;
   /** Up to 8 named gradients the paths use as `fill: 'url(#id)'`. */ gradients?: Readonly<Record<string, VectorGradient>>;
@@ -2415,7 +2415,7 @@ export type CanvasProps = Omit<Props, "style" | "children" | "role" | "ref"> & {
   /** With `onPointer`: every finger on the element is reported, told apart by `id`. Cannot be combined with `onPinch`. */ multiPointer?: boolean;
   /** With `onPointer`: a pointer resting on the element for the system's long-press time sends `hold`; the press under it does not click, and the gesture is the element's on both axes. Cannot be combined with `onContextMenu`. */ pointerHold?: boolean;
   /** Takes zoom gestures: two or more fingers, a trackpad pinch, Ctrl + wheel, the `+` and `-` keys and a screen reader's zoom actions, all as one `PinchEvent`. `scale` is the factor since the previous event. Needs `aria-label`. */ onPinch?: (event: PinchEvent) => void;
-  /** Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page. */ onWheel?: (event: WheelInputEvent) => void;
+  /** Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page. */ onWheel?: (event: WheelInputEvent) => void;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;
   /** Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. */ paint?: (ctx: CanvasContext, size: CanvasSize) => void;
   /** Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. */ onFrame?: (ctx: CanvasContext, frame: CanvasFrame) => void;

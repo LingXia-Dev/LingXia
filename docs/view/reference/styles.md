@@ -4,12 +4,12 @@ _Generated from the View schema (`schema.json`) and the compiler; do not edit._
 
 CSS-named keys of the `style` prop and the targets of every utility. A key is accepted only by the
 elements listed; anything else fails the build with `VIEW_STYLE` (inline) or `VIEW_CLASS_ELEMENT` (utility).
-Numbers are logical pixels. **Paint** keys are the only ones `focus:`, `active:` and `hover:` may change.
+Numbers are px. **Paint** keys are the only ones `focus:`, `active:` and `hover:` may change.
 
 | Key | Type | CSS | Paint | Accepted by | Notes |
 | --- | --- | --- | --- | --- | --- |
-| `width` | `` number \| `${number}%` \| `${number}vw` \| `${number}vh` \| `${number}ch` \| "auto" \| "fit-content" \| "max-content" \| "min-content" `` | `width` |  | all but `<span>` `<link>` | Width in logical pixels, a percent of the parent, a viewport unit, `ch`, or an intrinsic size. |
-| `height` | `` number \| `${number}%` \| `${number}vw` \| `${number}vh` \| "auto" \| "fit-content" \| "max-content" \| "min-content" `` | `height` |  | all but `<span>` `<link>` | Height in logical pixels, a percent of the parent, a viewport unit, or an intrinsic size. |
+| `width` | `` number \| `${number}%` \| `${number}vw` \| `${number}vh` \| `${number}ch` \| "auto" \| "fit-content" \| "max-content" \| "min-content" `` | `width` |  | all but `<span>` `<link>` | Width in px, a percent of the parent, a viewport unit, `ch`, or an intrinsic size. |
+| `height` | `` number \| `${number}%` \| `${number}vw` \| `${number}vh` \| "auto" \| "fit-content" \| "max-content" \| "min-content" `` | `height` |  | all but `<span>` `<link>` | Height in px, a percent of the parent, a viewport unit, or an intrinsic size. |
 | `minWidth` | `` number \| `${number}%` \| `${number}vw` \| `${number}vh` \| `${number}ch` \| "fit-content" \| "max-content" \| "min-content" `` | `min-width` |  | all but `<span>` `<link>` | The smallest width layout may give it. |
 | `minHeight` | `` number \| `${number}%` \| `${number}vw` \| `${number}vh` \| "fit-content" \| "max-content" \| "min-content" `` | `min-height` |  | all but `<span>` `<link>` | The smallest height layout may give it. |
 | `maxWidth` | `` number \| `${number}%` \| `${number}vw` \| `${number}vh` \| `${number}ch` \| "fit-content" \| "max-content" \| "min-content" `` | `max-width` |  | all but `<span>` `<link>` | The largest width layout may give it. |
@@ -76,7 +76,7 @@ Numbers are logical pixels. **Paint** keys are the only ones `focus:`, `active:`
 | `boxShadow` | `ReadonlyArray<BoxShadow> \| "none"` |  | yes | all but `<span>` `<link>` | Shadows painted outside the border box, up to the first listed on top. |
 | `ring` | `Ring \| "none"` |  | yes | all but `<span>` `<link>` | A focus-style outline: an outer ring with an optional gap, and an inner ring. |
 | `backdropFilter` | `string` |  |  | all but `<span>` `<link>` | Filter applied to what is behind it, such as `blur(12px)` for frosted glass. |
-| `translate` | `` number \| `${number}%` \| readonly [number \| `${number}%`, number \| `${number}%`] `` |  | yes | all but `<span>` `<link>` | Moves it without changing layout, in pixels or percents of its own size. |
+| `translate` | `` number \| `${number}%` \| readonly [number \| `${number}%`, number \| `${number}%`] `` |  | yes | all but `<span>` `<link>` | Moves it without changing layout, in px or percents of its own size. |
 | `rotate` | `number` |  | yes | all but `<span>` `<link>` | Rotation in degrees around `transformOrigin`, without changing layout. |
 | `scale` | `number \| readonly [number, number]` |  | yes | all but `<span>` `<link>` | Scale, uniform or `[x, y]`, around `transformOrigin`, without changing layout. |
 | `transformOrigin` | `readonly [number, number]` |  | yes | all but `<span>` `<link>` | The point `rotate` and `scale` turn around, as fractions `[x, y]` of its box. |
@@ -108,7 +108,7 @@ Numbers are logical pixels. **Paint** keys are the only ones `focus:`, `active:`
 | `justifyItems` | `"start" \| "center" \| "end" \| "stretch" \| "baseline" \| "safe center" \| "safe end"` | `justify-items` |  | `<view>` `<popover>` `<page>` `<button>` `<dialog>` | Inline alignment of every grid item in its cell. |
 | `color` | `Color` | `color` | yes | all but `<image>` `<video>` `<webview>` | Text and icon colour; inherited. |
 | `font` | `string` | `font` |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | The CSS `font` shorthand, as in `'600 15px/1.4 Inter, sans-serif'`; it resets the longhands it covers. |
-| `fontSize` | `FontSize` | `font-size` |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | Font size in logical pixels, `px`, `pt`, `rem`, `em` or `%` of the parent's size, or a keyword such as `large`; scaled by the system text size; inherited. |
+| `fontSize` | `FontSize` | `font-size` |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | Font size as a number of px, `px`, `pt`, `rem`, `em` or `%` of the parent's size, or a keyword such as `large`; scaled by the system text size; inherited. |
 | `textScaleMax` | `number` |  |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | Caps system text scaling (`1` = `text-scale-none`); for text in a graphic or fixed-size control only; inherited. |
 | `fontWeight` | `FontWeight` | `font-weight` |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | Font weight, 1..1000, `normal`, `bold`, or `bolder`/`lighter` than the parent; inherited. |
 | `fontFamily` | `GenericFamily \| (string & {})` | `font-family` |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | A CSS family list of up to four faces the app declares and generics; `sans-serif`, `serif` and `monospace` are the theme's faces, `system-ui` and `ui-*` the platform's; inherited. |
@@ -116,7 +116,7 @@ Numbers are logical pixels. **Paint** keys are the only ones `focus:`, `active:`
 | `fontStretch` | `` "ultra-condensed" \| "extra-condensed" \| "condensed" \| "semi-condensed" \| "normal" \| "semi-expanded" \| "expanded" \| "extra-expanded" \| "ultra-expanded" \| `${number}%` `` | `font-stretch` |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | Width of the face, 50% to 200%, where the font has widths; inherited. |
 | `fontVariantCaps` | `"normal" \| "small-caps" \| "all-small-caps"` | `font-variant-caps` |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | Small capitals from the font's own glyphs; inherited. |
 | `lineHeight` | `` number \| "normal" \| `${number}${"px" \| "em" \| "rem" \| "%"}` `` | `line-height` |  | all but `<image>` `<slider>` `<vector>` `<span>` `<link>` `<video>` `<webview>` `<canvas>` | Line height as a multiple of the font size, `normal`, or a length (`em` and `%` of its own font size); inherited. |
-| `letterSpacing` | `` number \| `${number}em` `` | `letter-spacing` |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | Extra space between letters, in pixels or `em`; inherited. |
+| `letterSpacing` | `` number \| `${number}em` `` | `letter-spacing` |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | Extra space between letters, in px or `em`; inherited. |
 | `fontVariantNumeric` | `string` |  |  | all but `<image>` `<slider>` `<vector>` `<video>` `<webview>` `<canvas>` | Numeric glyph variants such as `tabular-nums`; inherited. |
 | `userSelect` | `"none" \| "text" \| "all"` | `user-select` |  | all but `<image>` `<slider>` `<vector>` `<span>` `<link>` `<video>` `<webview>` `<canvas>` | Whether its text can be selected and copied; inherited. |
 | `textAlign` | `"start" \| "end" \| "left" \| "center" \| "right" \| "justify"` | `text-align` |  | all but `<image>` `<slider>` `<vector>` `<span>` `<link>` `<video>` `<webview>` `<canvas>` | Horizontal alignment of lines; `start` and `end` follow the text direction. |

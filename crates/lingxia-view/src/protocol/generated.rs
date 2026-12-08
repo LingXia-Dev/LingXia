@@ -839,17 +839,17 @@ pub mod env {
     pub struct Environment {
         /// The effective appearance: the lxapp's fixed one, else the user's preference, else the product default, else the system.
         pub appearance: Appearance,
-        /// System bars and host chrome over the surface, logical pixels.
+        /// System bars and host chrome over the surface, px.
         pub insets: Edges,
-        /// The system bars alone (status bar, cutout, home indicator), as CSS `env(safe-area-inset-*)`; a dialog covering host chrome pads by these, logical pixels.
+        /// The system bars alone (status bar, cutout, home indicator), as CSS `env(safe-area-inset-*)`; a dialog covering host chrome pads by these, px.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub safe_area: Option<Edges>,
-        /// Physical display hinge/crease intersecting this page canvas in local logical pixels; null when absent.
+        /// Physical display hinge/crease intersecting this page, in page px; null when absent.
         #[serde(default)]
         pub hinge: Option<Hinge>,
-        /// The on-screen keyboard's height over the page, logical pixels; 0 while it is hidden. `<page>` already pads by it.
+        /// The on-screen keyboard's height over the page, px; 0 while it is hidden. `<page>` already pads by it.
         pub keyboard: Keyboard,
-        /// The host's capsule (the ··· and close control) where it floats over the page, in page coordinates, logical pixels; `null` when the host shows none or it sits in a nav bar. The same box Web pages read as `--lx-page-chrome-capsule-*`.
+        /// The host's capsule (the ··· and close control) where it floats over the page, in page px; `null` when the host shows none or it sits in a nav bar. The same box Web pages read as `--lx-page-chrome-capsule-*`.
         #[serde(default)]
         pub capsule: Option<Capsule>,
         /// `fine` pointers (mouse, trackpad) hover; `coarse` ones (touch) do not.
@@ -857,7 +857,7 @@ pub mod env {
         pub pointer: Pointer,
         /// The host OS, for the platform's touch target; the page never sees it. Logic reads it as `lx.host.info.os`, and the machine as `lx.host.info.formFactor`.
         pub os: Os,
-        /// `compact` below 600 logical pixels of page width, else `regular`, with 24 pixels of hysteresis: compact holds until 624, regular until below 576. Near the edge it can disagree with `min-[600px]:`; use `sizeClass` for structure and `min-[…]:` for spacing and type.
+        /// `compact` below 600 px of page width, else `regular`, with 24 px of hysteresis: compact holds until 624, regular until below 576. Near the edge it can disagree with `min-[600px]:`; use `sizeClass` for structure and `min-[…]:` for spacing and type.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub size_class: Option<SizeClass>,
         /// The language the page's text is in: the host's display language narrowed to the `languages` its lxapp.json lists. `t`, built-in words, direction and glyph forms follow it.
@@ -891,12 +891,12 @@ pub mod env {
         /// The resolved theme: `{ revision, colors }`, one #rrggbbaa per role slot; the page never sees it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub palette: Option<serde_json::Value>,
-        /// The resolved pack scales: `{ revision, values }`, one value per scale slot (points, ms for durations, a timing function for easings); the page never sees it.
+        /// The resolved pack scales: `{ revision, values }`, one value per scale slot (px, ms for durations, a timing function for easings); the page never sees it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub scales: Option<serde_json::Value>,
     }
 
-    /// Top, right, bottom and left, logical pixels.
+    /// Top, right, bottom and left, in px.
     #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
     pub struct Edges {
         pub top: f64,

@@ -1373,8 +1373,8 @@
     },
     {
       "name": "BoxSize",
-      "summary": "An element's laid-out content box, inside its padding and border, in points, and the widths its content would take at its narrowest (`minContentWidth`: every line broken, as CSS `min-content`) and with no line broken (`maxContentWidth`, as `max-content`). `truncated`: the text it lays out (a `<text>`, a `<button>`'s label) shows less than all of itself, cut with an ellipsis or at its `line-clamp`; show the whole text another way (a hint) only then.",
-      "description": "An element's laid-out content box, inside its padding and border, in points, and the widths\nits content would take at its narrowest (`minContentWidth`: every line broken, as CSS\n`min-content`) and with no line broken (`maxContentWidth`, as `max-content`). `truncated`:\nthe text it lays out (a `<text>`, a `<button>`'s label) shows less than all of itself, cut with an\nellipsis or at its `line-clamp`; show the whole text another way (a hint) only then.",
+      "summary": "An element's laid-out content box, inside its padding and border, in px, and the widths its content would take at its narrowest (`minContentWidth`: every line broken, as CSS `min-content`) and with no line broken (`maxContentWidth`, as `max-content`). `truncated`: the text it lays out (a `<text>`, a `<button>`'s label) shows less than all of itself, cut with an ellipsis or at its `line-clamp`; show the whole text another way (a hint) only then.",
+      "description": "An element's laid-out content box, inside its padding and border, in px, and the widths\nits content would take at its narrowest (`minContentWidth`: every line broken, as CSS\n`min-content`) and with no line broken (`maxContentWidth`, as `max-content`). `truncated`:\nthe text it lays out (a `<text>`, a `<button>`'s label) shows less than all of itself, cut with an\nellipsis or at its `line-clamp`; show the whole text another way (a hint) only then.",
       "source": "src/generated/authoring.d.ts:704",
       "kind": "interface",
       "fields": [
@@ -1533,7 +1533,7 @@
     {
       "name": "CanvasContext",
       "summary": "The recording 2D context a canvas's `paint`, `onFrame`, `draw` and `append` hand their callback: a subset of the web's `CanvasRenderingContext2D`.",
-      "description": "The recording 2D context a canvas's `paint`, `onFrame`, `draw` and `append` hand their\ncallback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the\nstandard's signature and behaviour; a missing member does not exist here. The extensions: theme\nroles and app colours as colours, `drawImage(src)` taking a source string, `points`, `rects` and\n`lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.\nA call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a colour\nor font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates\nare points from the content box's top-left. Each callback starts from the default state; no\npixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).",
+      "description": "The recording 2D context a canvas's `paint`, `onFrame`, `draw` and `append` hand their\ncallback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the\nstandard's signature and behaviour; a missing member does not exist here. The extensions: theme\nroles and app colours as colours, `drawImage(src)` taking a source string, `points`, `rects` and\n`lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.\nA call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a colour\nor font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates\nare px from the content box's top-left. Each callback starts from the default state; no\npixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).",
       "source": "src/generated/authoring.d.ts:1077",
       "kind": "interface",
       "fields": [
@@ -1583,8 +1583,8 @@
           "name": "shadowColor",
           "type": "Color",
           "required": true,
-          "summary": "Drawn under fills, strokes, text and images: a colour, offset in canvas points whatever the transform, blurred by `shadowBlur` (a deviation of half of it).",
-          "description": "Drawn under fills, strokes, text and images: a colour, offset in canvas points whatever the\ntransform, blurred by `shadowBlur` (a deviation of half of it). A transparent colour, or no\noffset and no blur, draws none."
+          "summary": "Drawn under fills, strokes, text and images: a colour, offset in canvas px whatever the transform, blurred by `shadowBlur` (a deviation of half of it).",
+          "description": "Drawn under fills, strokes, text and images: a colour, offset in canvas px whatever the\ntransform, blurred by `shadowBlur` (a deviation of half of it). A transparent colour, or no\noffset and no blur, draws none."
         },
         {
           "name": "shadowBlur",
@@ -1632,8 +1632,8 @@
           "name": "putImageData",
           "type": "(imageData: ImageData, dx: number, dy: number) => void",
           "required": true,
-          "summary": "Replaces the pixels of a rectangle, one a point from `(dx, dy)`, ignoring the transform, alpha, compositing, shadow, filter and clips.",
-          "description": "Replaces the pixels of a rectangle, one a point from `(dx, dy)`, ignoring the transform,\nalpha, compositing, shadow, filter and clips. A drawing sends at most `canvasPixelBytes`."
+          "summary": "Replaces the pixels of a rectangle, one per px from `(dx, dy)`, ignoring the transform, alpha, compositing, shadow, filter and clips.",
+          "description": "Replaces the pixels of a rectangle, one per px from `(dx, dy)`, ignoring the transform,\nalpha, compositing, shadow, filter and clips. A drawing sends at most `canvasPixelBytes`."
         },
         {
           "name": "putImageData",
@@ -1814,8 +1814,8 @@
           "name": "isPointInPath",
           "type": "(x: number, y: number, fillRule?: \"nonzero\" | \"evenodd\") => boolean",
           "required": true,
-          "summary": "Hit tests in JS: `(x, y)` is in canvas points, untransformed; the path follows the current transform.",
-          "description": "Hit tests in JS: `(x, y)` is in canvas points, untransformed; the path follows the current transform."
+          "summary": "Hit tests in JS: `(x, y)` is in canvas px, untransformed; the path follows the current transform.",
+          "description": "Hit tests in JS: `(x, y)` is in canvas px, untransformed; the path follows the current transform."
         },
         {
           "name": "isPointInPath",
@@ -2147,8 +2147,8 @@
     },
     {
       "name": "CanvasImageOptions",
-      "summary": "`toImage`'s options: `scale` pixels a point (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1.",
-      "description": "`toImage`'s options: `scale` pixels a point (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1.",
+      "summary": "`toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1.",
+      "description": "`toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1.",
       "source": "src/generated/authoring.d.ts:1016",
       "kind": "interface",
       "fields": [
@@ -2379,8 +2379,8 @@
     },
     {
       "name": "CanvasSize",
-      "summary": "A canvas's content box in points.",
-      "description": "A canvas's content box in points.",
+      "summary": "A canvas's content box in px.",
+      "description": "A canvas's content box in px.",
       "source": "src/generated/authoring.d.ts:1185",
       "kind": "interface",
       "fields": [
@@ -2742,8 +2742,8 @@
     },
     {
       "name": "DragEndEvent",
-      "summary": "A drag let go: the snap point it heads for and its speed in points per second.",
-      "description": "A drag let go: the snap point it heads for and its speed in points per second.",
+      "summary": "A drag let go: the snap point it heads for and its speed in px per second.",
+      "description": "A drag let go: the snap point it heads for and its speed in px per second.",
       "source": "src/generated/authoring.d.ts:465",
       "kind": "interface",
       "fields": [
@@ -2825,8 +2825,8 @@
     },
     {
       "name": "Edges",
-      "summary": "Logical edge insets (in logical dp/pt). `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL.",
-      "description": "Logical edge insets (in logical dp/pt). `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL.",
+      "summary": "Logical edge insets, px. `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL.",
+      "description": "Logical edge insets, px. `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL.",
       "source": "src/generated/authoring.d.ts:878",
       "kind": "interface",
       "fields": [
@@ -2903,8 +2903,8 @@
     },
     {
       "name": "EditorSelection",
-      "summary": "An editor's selection: UTF-16 offsets into its value (`start <= end`; equal for a caret), and where it shows, in page points: `caret` (null while scrolled out of view) and a rect per selected line. `line` is the laid-out line the caret is on, from 0, of `lineCount` (wrapped lines count): ArrowUp leaves a block from line 0, ArrowDown from `lineCount - 1`; both are absent while the editor is scrolled out.",
-      "description": "An editor's selection: UTF-16 offsets into its value (`start <= end`; equal for a caret), and where\nit shows, in page points: `caret` (null while scrolled out of view) and a rect per selected line.\n`line` is the laid-out line the caret is on, from 0, of `lineCount` (wrapped lines count): ArrowUp\nleaves a block from line 0, ArrowDown from `lineCount - 1`; both are absent while the editor is scrolled out.\nOffsets count hidden shorthand; `caret`, `rects`, `line` and `lineCount` describe what is drawn,\nafter the shorthand this selection reveals.",
+      "summary": "An editor's selection: UTF-16 offsets into its value (`start <= end`; equal for a caret), and where it shows, in page px: `caret` (null while scrolled out of view) and a rect per selected line. `line` is the laid-out line the caret is on, from 0, of `lineCount` (wrapped lines count): ArrowUp leaves a block from line 0, ArrowDown from `lineCount - 1`; both are absent while the editor is scrolled out.",
+      "description": "An editor's selection: UTF-16 offsets into its value (`start <= end`; equal for a caret), and where\nit shows, in page px: `caret` (null while scrolled out of view) and a rect per selected line.\n`line` is the laid-out line the caret is on, from 0, of `lineCount` (wrapped lines count): ArrowUp\nleaves a block from line 0, ArrowDown from `lineCount - 1`; both are absent while the editor is scrolled out.\nOffsets count hidden shorthand; `caret`, `rects`, `line` and `lineCount` describe what is drawn,\nafter the shorthand this selection reveals.",
       "source": "src/generated/authoring.d.ts:719",
       "kind": "interface",
       "fields": [
@@ -3030,43 +3030,43 @@
           "name": "viewport",
           "type": "Readonly<{ width: number; height: number }>",
           "required": true,
-          "summary": "The page surface in logical pixels.",
-          "description": "The page surface in logical pixels."
+          "summary": "The page surface, px.",
+          "description": "The page surface, px."
         },
         {
           "name": "insets",
           "type": "Readonly<Edges>",
           "required": true,
-          "summary": "System bars and host chrome over the surface, logical pixels.",
-          "description": "System bars and host chrome over the surface, logical pixels."
+          "summary": "System bars and host chrome over the surface, px.",
+          "description": "System bars and host chrome over the surface, px."
         },
         {
           "name": "safeArea",
           "type": "Readonly<Edges>",
           "required": true,
-          "summary": "The system bars alone (status bar, cutout, home indicator), as CSS `env(safe-area-inset-*)`; a dialog covering host chrome pads by these, logical pixels.",
-          "description": "The system bars alone (status bar, cutout, home indicator), as CSS `env(safe-area-inset-*)`; a dialog covering host chrome pads by these, logical pixels."
+          "summary": "The system bars alone (status bar, cutout, home indicator), as CSS `env(safe-area-inset-*)`; a dialog covering host chrome pads by these, px.",
+          "description": "The system bars alone (status bar, cutout, home indicator), as CSS `env(safe-area-inset-*)`; a dialog covering host chrome pads by these, px."
         },
         {
           "name": "hinge",
           "type": "Readonly<HingeRect> | null",
           "required": true,
-          "summary": "Physical display hinge/crease intersecting this page canvas in local logical pixels; null when absent.",
-          "description": "Physical display hinge/crease intersecting this page canvas in local logical pixels; null when absent."
+          "summary": "Physical display hinge/crease intersecting this page, in page px; null when absent.",
+          "description": "Physical display hinge/crease intersecting this page, in page px; null when absent."
         },
         {
           "name": "keyboard",
           "type": "Readonly<{ height: number }>",
           "required": true,
-          "summary": "The on-screen keyboard's height over the page, logical pixels; 0 while it is hidden. `<page>` already pads by it.",
-          "description": "The on-screen keyboard's height over the page, logical pixels; 0 while it is hidden. `<page>` already pads by it."
+          "summary": "The on-screen keyboard's height over the page, px; 0 while it is hidden. `<page>` already pads by it.",
+          "description": "The on-screen keyboard's height over the page, px; 0 while it is hidden. `<page>` already pads by it."
         },
         {
           "name": "capsule",
           "type": "Rect | null",
           "required": true,
-          "summary": "The host's capsule (the ··· and close control) where it floats over the page, in page coordinates, logical pixels; `null` when the host shows none or it sits in a nav bar.",
-          "description": "The host's capsule (the ··· and close control) where it floats over the page, in page coordinates, logical pixels; `null` when the host shows none or it sits in a nav bar. The same box Web pages read as `--lx-page-chrome-capsule-*`."
+          "summary": "The host's capsule (the ··· and close control) where it floats over the page, in page px; `null` when the host shows none or it sits in a nav bar.",
+          "description": "The host's capsule (the ··· and close control) where it floats over the page, in page px; `null` when the host shows none or it sits in a nav bar. The same box Web pages read as `--lx-page-chrome-capsule-*`."
         },
         {
           "name": "pointer",
@@ -3079,8 +3079,8 @@
           "name": "sizeClass",
           "type": "\"compact\" | \"regular\"",
           "required": true,
-          "summary": "`compact` below 600 logical pixels of page width, else `regular`, with 24 pixels of hysteresis: compact holds until 624, regular until below 576.",
-          "description": "`compact` below 600 logical pixels of page width, else `regular`, with 24 pixels of hysteresis: compact holds until 624, regular until below 576. Near the edge it can disagree with `min-[600px]:`; use `sizeClass` for structure and `min-[…]:` for spacing and type."
+          "summary": "`compact` below 600 px of page width, else `regular`, with 24 px of hysteresis: compact holds until 624, regular until below 576.",
+          "description": "`compact` below 600 px of page width, else `regular`, with 24 px of hysteresis: compact holds until 624, regular until below 576. Near the edge it can disagree with `min-[600px]:`; use `sizeClass` for structure and `min-[…]:` for spacing and type."
         },
         {
           "name": "language",
@@ -3193,8 +3193,8 @@
     },
     {
       "name": "FontSize",
-      "summary": "Logical pixels, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
-      "description": "Logical pixels, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
+      "summary": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
+      "description": "A number of px, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "text": "number | `${number}${\"px\" | \"pt\" | \"em\" | \"rem\" | \"%\"}` | \"xx-small\" | \"x-small\" | \"small\" | \"medium\" | \"large\" | \"x-large\" | \"xx-large\" | \"xxx-large\" | \"smaller\" | \"larger\"",
       "source": "src/generated/authoring.d.ts:1302",
       "kind": "type",
@@ -3378,8 +3378,8 @@
     },
     {
       "name": "HingeRect",
-      "summary": "Physical display hinge/crease intersecting the page canvas, in page-local logical coordinates.",
-      "description": "Physical display hinge/crease intersecting the page canvas, in page-local logical coordinates.",
+      "summary": "Physical display hinge/crease intersecting the page, in page px.",
+      "description": "Physical display hinge/crease intersecting the page, in page px.",
       "source": "src/generated/authoring.d.ts:888",
       "kind": "interface",
       "fields": [
@@ -4164,7 +4164,7 @@
     {
       "name": "PinchEvent",
       "summary": "A zoom gesture on an `onPinch` element: two or more fingers, a trackpad pinch, Ctrl + wheel (Cmd + wheel on Apple), the `+` and `-` keys, or a screen reader's zoom actions.",
-      "description": "A zoom gesture on an `onPinch` element: two or more fingers, a trackpad pinch, Ctrl + wheel\n(Cmd + wheel on Apple), the `+` and `-` keys, or a screen reader's zoom actions. Every source\nsends `start`, any number of `move`, then `end` or `cancel`. Positions are points in the\nelement's content box.",
+      "description": "A zoom gesture on an `onPinch` element: two or more fingers, a trackpad pinch, Ctrl + wheel\n(Cmd + wheel on Apple), the `+` and `-` keys, or a screen reader's zoom actions. Every source\nsends `start`, any number of `move`, then `end` or `cancel`. Positions are px in the\nelement's content box.",
       "source": "src/generated/authoring.d.ts:627",
       "kind": "interface",
       "fields": [
@@ -4214,8 +4214,8 @@
           "name": "dx",
           "type": "number",
           "required": true,
-          "summary": "How far the centre moved since the previous event, in points, positive toward the bottom and the right: add it to a pan. (A `WheelInputEvent`'s `dx` is a scroll distance, so a wheel pan subtracts it.)",
-          "description": "How far the centre moved since the previous event, in points, positive toward the bottom\nand the right: add it to a pan. (A `WheelInputEvent`'s `dx` is a scroll distance, so a wheel pan\nsubtracts it.)"
+          "summary": "How far the centre moved since the previous event, in px, positive toward the bottom and the right: add it to a pan. (A `WheelInputEvent`'s `dx` is a scroll distance, so a wheel pan subtracts it.)",
+          "description": "How far the centre moved since the previous event, in px, positive toward the bottom\nand the right: add it to a pan. (A `WheelInputEvent`'s `dx` is a scroll distance, so a wheel pan\nsubtracts it.)"
         },
         {
           "name": "dy",
@@ -4235,8 +4235,8 @@
           "name": "velocityX",
           "type": "number",
           "required": false,
-          "summary": "On `end` after fingers: the centre's release speed in points per second, when it was moving.",
-          "description": "On `end` after fingers: the centre's release speed in points per second, when it was moving."
+          "summary": "On `end` after fingers: the centre's release speed in px per second, when it was moving.",
+          "description": "On `end` after fingers: the centre's release speed in px per second, when it was moving."
         },
         {
           "name": "velocityY",
@@ -4256,8 +4256,8 @@
     },
     {
       "name": "PointerInputEvent",
-      "summary": "Where a pointer is over an `onPointer` element: points from the top-left of its content box (`width` x `height`), not clamped to it and not mirrored in a right-to-left layout. `hover` and `leave` come from a mouse with no button down; `cancel` when a scroll, a pinch or a long press for a menu takes the gesture.",
-      "description": "Where a pointer is over an `onPointer` element: points from the top-left of its content box\n(`width` x `height`), not clamped to it and not mirrored in a right-to-left layout. `hover` and\n`leave` come from a mouse with no button down; `cancel` when a scroll, a pinch or a long press for a\nmenu takes the gesture. With `pointerHold`, `hold` comes at the down point once the pointer rests\nfor the system's long-press time; then `move`s and an `up` without `taps`, or `cancel`.\nAn element hears one pointer at a time; with `multiPointer` it hears every finger on it.",
+      "summary": "Where a pointer is over an `onPointer` element: px from the top-left of its content box (`width` x `height`), not clamped to it and not mirrored in a right-to-left layout. `hover` and `leave` come from a mouse with no button down; `cancel` when a scroll, a pinch or a long press for a menu takes the gesture.",
+      "description": "Where a pointer is over an `onPointer` element: px from the top-left of its content box\n(`width` x `height`), not clamped to it and not mirrored in a right-to-left layout. `hover` and\n`leave` come from a mouse with no button down; `cancel` when a scroll, a pinch or a long press for a\nmenu takes the gesture. With `pointerHold`, `hold` comes at the down point once the pointer rests\nfor the system's long-press time; then `move`s and an `up` without `taps`, or `cancel`.\nAn element hears one pointer at a time; with `multiPointer` it hears every finger on it.",
       "source": "src/generated/authoring.d.ts:578",
       "kind": "interface",
       "fields": [
@@ -4342,8 +4342,8 @@
           "name": "velocityX",
           "type": "number",
           "required": false,
-          "summary": "On `up` after a drag: the release speed in points per second, when it was moving.",
-          "description": "On `up` after a drag: the release speed in points per second, when it was moving."
+          "summary": "On `up` after a drag: the release speed in px per second, when it was moving.",
+          "description": "On `up` after a drag: the release speed in px per second, when it was moving."
         },
         {
           "name": "velocityY",
@@ -4662,8 +4662,8 @@
     },
     {
       "name": "Rect",
-      "summary": "A box in logical pixels: a caret, a selection line, the host's capsule.",
-      "description": "A box in logical pixels: a caret, a selection line, the host's capsule.",
+      "summary": "A box in px: a caret, a selection line, the host's capsule.",
+      "description": "A box in px: a caret, a selection line, the host's capsule.",
       "source": "src/generated/authoring.d.ts:710",
       "kind": "interface",
       "fields": [
@@ -5971,8 +5971,8 @@
           "name": "dx",
           "type": "number",
           "required": true,
-          "summary": "How far a scroll would move, in points: positive toward the bottom and the right, with the system's scroll direction already applied and never mirrored.",
-          "description": "How far a scroll would move, in points: positive toward the bottom and the right, with the\nsystem's scroll direction already applied and never mirrored. A wheel notch is 48. Shift\nturns a plain wheel sideways. 0 on an axis `pointerAxis` does not keep."
+          "summary": "How far a scroll would move, in px: positive toward the bottom and the right, with the system's scroll direction already applied and never mirrored.",
+          "description": "How far a scroll would move, in px: positive toward the bottom and the right, with the\nsystem's scroll direction already applied and never mirrored. A wheel notch is 48. Shift\nturns a plain wheel sideways. 0 on an axis `pointerAxis` does not keep."
         },
         {
           "name": "dy",
@@ -6125,7 +6125,7 @@
           "name": "onWheel",
           "type": "(event: WheelInputEvent) => void",
           "required": false,
-          "doc": "Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page."
+          "doc": "Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page."
         },
         {
           "name": "onLayout",
@@ -6149,7 +6149,7 @@
           "name": "dragSnapPoints",
           "type": "readonly (number | `${number}%`)[]",
           "required": false,
-          "doc": "Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at."
+          "doc": "Up to 8 offsets, in px or percents of its size, a drag comes to rest at."
         },
         {
           "name": "snapBind",
@@ -6324,7 +6324,7 @@
           "name": "spotlight",
           "type": "number",
           "required": false,
-          "doc": "Dims the page behind the popover except a hole this many points (0..64) around its anchor, with corners that follow the anchor's own. The hole follows the anchor as layout moves and scrolls it (not through a transform), and presses inside it reach the page; presses on the dimmed rest do not. `backdrop:` classes style the dimming."
+          "doc": "Dims the page behind the popover except a hole this many px (0..64) around its anchor, with corners that follow the anchor's own. The hole follows the anchor as layout moves and scrolls it (not through a transform), and presses inside it reach the page; presses on the dimmed rest do not. `backdrop:` classes style the dimming."
         },
         {
           "name": "onCloseRequest",
@@ -6414,7 +6414,7 @@
           "name": "dragSnapPoints",
           "type": "readonly (number | `${number}%`)[]",
           "required": false,
-          "doc": "Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at."
+          "doc": "Up to 8 offsets, in px or percents of its size, a drag comes to rest at."
         },
         {
           "name": "snapBind",
@@ -6701,7 +6701,7 @@
           "name": "dragSnapPoints",
           "type": "readonly (number | `${number}%`)[]",
           "required": false,
-          "doc": "Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at."
+          "doc": "Up to 8 offsets, in px or percents of its size, a drag comes to rest at."
         },
         {
           "name": "snapBind",
@@ -6953,7 +6953,7 @@
           "name": "src",
           "type": "string",
           "required": true,
-          "doc": "The picture: a package path, an `lx://` file, or a URL on an allowed host; PNG, JPEG, WebP, GIF or SVG. Unsized on an axis, the image takes the picture's size there, one picture pixel per point (size a 2× asset yourself); sized on one axis, the other keeps the picture's shape. An axis held by both insets is sized by them, so `absolute inset-0` fills its box. With one axis sized and `aspect-*` set, the box is final before the picture loads. Until then an unsized image is its placeholder's size, or empty; a failed one is empty. Unlike CSS, a column does not stretch it across: it keeps its picture's width unless it is `self-stretch`."
+          "doc": "The picture: a package path, an `lx://` file, or a URL on an allowed host; PNG, JPEG, WebP, GIF or SVG. Unsized on an axis, the image takes the picture's size there, one picture pixel per px (size a 2× asset yourself); sized on one axis, the other keeps the picture's shape. An axis held by both insets is sized by them, so `absolute inset-0` fills its box. With one axis sized and `aspect-*` set, the box is final before the picture loads. Until then an unsized image is its placeholder's size, or empty; a failed one is empty. Unlike CSS, a column does not stretch it across: it keeps its picture's width unless it is `self-stretch`."
         },
         {
           "name": "placeholder",
@@ -7099,7 +7099,7 @@
           "name": "onSelectionChange",
           "type": "(event: EditorSelection & TimeStamped) => void",
           "required": false,
-          "doc": "Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page points. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell."
+          "doc": "Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page px. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell."
         },
         {
           "name": "onPaste",
@@ -7289,7 +7289,7 @@
           "name": "onSelectionChange",
           "type": "(event: EditorSelection & TimeStamped) => void",
           "required": false,
-          "doc": "Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page points. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell."
+          "doc": "Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page px. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell."
         },
         {
           "name": "onPaste",
@@ -7699,7 +7699,7 @@
           "name": "dragSnapPoints",
           "type": "readonly (number | `${number}%`)[]",
           "required": false,
-          "doc": "Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at."
+          "doc": "Up to 8 offsets, in px or percents of its size, a drag comes to rest at."
         },
         {
           "name": "snapBind",
@@ -7790,7 +7790,7 @@
           "name": "onWheel",
           "type": "(event: WheelInputEvent) => void",
           "required": false,
-          "doc": "Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page."
+          "doc": "Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page."
         },
         {
           "name": "onLayout",
@@ -8303,7 +8303,7 @@
           "name": "onWheel",
           "type": "(event: WheelInputEvent) => void",
           "required": false,
-          "doc": "Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page."
+          "doc": "Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page."
         },
         {
           "name": "onLayout",
@@ -8841,7 +8841,7 @@
         {
           "type": "(event: WheelInputEvent) => void",
           "required": false,
-          "doc": "Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in points. `undefined` gives the wheel back to the page.",
+          "doc": "Takes a mouse wheel and a trackpad's two-finger scroll over the element instead of the scroll around it, in px. `undefined` gives the wheel back to the page.",
           "elements": [
             "view",
             "vector",
@@ -8942,7 +8942,7 @@
         {
           "type": "readonly (number | `${number}%`)[]",
           "required": false,
-          "doc": "Up to 8 offsets, in pixels or percents of its size, a drag comes to rest at.",
+          "doc": "Up to 8 offsets, in px or percents of its size, a drag comes to rest at.",
           "elements": [
             "view",
             "popover",
@@ -9399,7 +9399,7 @@
         {
           "type": "number",
           "required": false,
-          "doc": "Dims the page behind the popover except a hole this many points (0..64) around its anchor, with corners that follow the anchor's own. The hole follows the anchor as layout moves and scrolls it (not through a transform), and presses inside it reach the page; presses on the dimmed rest do not. `backdrop:` classes style the dimming.",
+          "doc": "Dims the page behind the popover except a hole this many px (0..64) around its anchor, with corners that follow the anchor's own. The hole follows the anchor as layout moves and scrolls it (not through a transform), and presses inside it reach the page; presses on the dimmed rest do not. `backdrop:` classes style the dimming.",
           "elements": [
             "popover"
           ]
@@ -9822,7 +9822,7 @@
         {
           "type": "string",
           "required": true,
-          "doc": "The picture: a package path, an `lx://` file, or a URL on an allowed host; PNG, JPEG, WebP, GIF or SVG. Unsized on an axis, the image takes the picture's size there, one picture pixel per point (size a 2× asset yourself); sized on one axis, the other keeps the picture's shape. An axis held by both insets is sized by them, so `absolute inset-0` fills its box. With one axis sized and `aspect-*` set, the box is final before the picture loads. Until then an unsized image is its placeholder's size, or empty; a failed one is empty. Unlike CSS, a column does not stretch it across: it keeps its picture's width unless it is `self-stretch`.",
+          "doc": "The picture: a package path, an `lx://` file, or a URL on an allowed host; PNG, JPEG, WebP, GIF or SVG. Unsized on an axis, the image takes the picture's size there, one picture pixel per px (size a 2× asset yourself); sized on one axis, the other keeps the picture's shape. An axis held by both insets is sized by them, so `absolute inset-0` fills its box. With one axis sized and `aspect-*` set, the box is final before the picture loads. Until then an unsized image is its placeholder's size, or empty; a failed one is empty. Unlike CSS, a column does not stretch it across: it keeps its picture's width unless it is `self-stretch`.",
           "elements": [
             "image"
           ]
@@ -10132,7 +10132,7 @@
         {
           "type": "(event: EditorSelection & TimeStamped) => void",
           "required": false,
-          "doc": "Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page points. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell.",
+          "doc": "Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page px. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell.",
           "elements": [
             "input",
             "textarea"
@@ -12005,7 +12005,7 @@
       "css": [
         "width"
       ],
-      "doc": "Width in logical pixels, a percent of the parent, a viewport unit, `ch`, or an intrinsic size.",
+      "doc": "Width in px, a percent of the parent, a viewport unit, `ch`, or an intrinsic size.",
       "elements": [
         "view",
         "popover",
@@ -12040,7 +12040,7 @@
       "css": [
         "height"
       ],
-      "doc": "Height in logical pixels, a percent of the parent, a viewport unit, or an intrinsic size.",
+      "doc": "Height in px, a percent of the parent, a viewport unit, or an intrinsic size.",
       "elements": [
         "view",
         "popover",
@@ -14285,7 +14285,7 @@
       "kind": "style",
       "type": "number | `${number}%` | readonly [number | `${number}%`, number | `${number}%`]",
       "css": [],
-      "doc": "Moves it without changing layout, in pixels or percents of its own size.",
+      "doc": "Moves it without changing layout, in px or percents of its own size.",
       "paint": true,
       "elements": [
         "view",
@@ -15138,7 +15138,7 @@
       "css": [
         "font-size"
       ],
-      "doc": "Font size in logical pixels, `px`, `pt`, `rem`, `em` or `%` of the parent's size, or a keyword such as `large`; scaled by the system text size; inherited.",
+      "doc": "Font size as a number of px, `px`, `pt`, `rem`, `em` or `%` of the parent's size, or a keyword such as `large`; scaled by the system text size; inherited.",
       "elements": [
         "view",
         "popover",
@@ -15366,7 +15366,7 @@
       "css": [
         "letter-spacing"
       ],
-      "doc": "Extra space between letters, in pixels or `em`; inherited.",
+      "doc": "Extra space between letters, in px or `em`; inherited.",
       "elements": [
         "view",
         "popover",

@@ -464,7 +464,7 @@ export interface PageTurnEvent extends TimeStamped { readonly direction: "previo
 export interface TextSubmitEvent extends TimeStamped { readonly value: string }
 /** A slider's thumb taken or let go. */
 export interface PressChangeEvent extends TimeStamped { readonly pressed: boolean }
-/** A drag let go: the snap point it heads for and its speed in points per second. */
+/** A drag let go: the snap point it heads for and its speed in px per second. */
 export interface DragEndEvent extends TimeStamped { readonly index: number; readonly velocity: number }
 /** A child of an `onReorder` element dropped at another place: its place before (`from`) and the place it asks for (`to`), both among the children as they were (on a `<List>`, among its items). */
 export interface ReorderEvent extends TimeStamped { readonly from: number; readonly to: number }
@@ -571,7 +571,7 @@ export interface ContextMenuEvent extends TimeStamped {
 }
 
 /**
- * Where a pointer is over an `onPointer` element: points from the top-left of its content box
+ * Where a pointer is over an `onPointer` element: px from the top-left of its content box
  * (`width` x `height`), not clamped to it and not mirrored in a right-to-left layout. `hover` and
  * `leave` come from a mouse with no button down; `cancel` when a scroll, a pinch or a long press for a
  * menu takes the gesture. With `pointerHold`, `hold` comes at the down point once the pointer rests
@@ -602,7 +602,7 @@ export interface PointerInputEvent extends TimeStamped {
    * the same place within 300 ms; a third starts again at 1.
    */
   readonly taps?: number;
-  /** On `up` after a drag: the release speed in points per second, when it was moving. */
+  /** On `up` after a drag: the release speed in px per second, when it was moving. */
   readonly velocityX?: number;
   readonly velocityY?: number;
   /** Modifier keys held; absent when none is. `meta` is Command on Apple. */
@@ -624,7 +624,7 @@ export interface PointerSample extends TimeStamped {
 /**
  * A zoom gesture on an `onPinch` element: two or more fingers, a trackpad pinch, Ctrl + wheel
  * (Cmd + wheel on Apple), the `+` and `-` keys, or a screen reader's zoom actions. Every source
- * sends `start`, any number of `move`, then `end` or `cancel`. Positions are points in the
+ * sends `start`, any number of `move`, then `end` or `cancel`. Positions are px in the
  * element's content box.
  */
 export interface PinchEvent extends TimeStamped {
@@ -639,13 +639,13 @@ export interface PinchEvent extends TimeStamped {
    */
   readonly scale: number;
   /**
-   * How far the centre moved since the previous event, in points, positive toward the bottom
+   * How far the centre moved since the previous event, in px, positive toward the bottom
    * and the right: add it to a pan. (A `WheelInputEvent`'s `dx` is a scroll distance, so a wheel pan
    * subtracts it.)
    */
   readonly dx: number; readonly dy: number;
   readonly pointer: "touch" | "trackpad" | "mouse" | "keyboard";
-  /** On `end` after fingers: the centre's release speed in points per second, when it was moving. */
+  /** On `end` after fingers: the centre's release speed in px per second, when it was moving. */
   readonly velocityX?: number;
   readonly velocityY?: number;
 }
@@ -655,7 +655,7 @@ export interface WheelInputEvent extends TimeStamped {
   readonly phase: "start" | "move" | "end";
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
   /**
-   * How far a scroll would move, in points: positive toward the bottom and the right, with the
+   * How far a scroll would move, in px: positive toward the bottom and the right, with the
    * system's scroll direction already applied and never mirrored. A wheel notch is 48. Shift
    * turns a plain wheel sideways. 0 on an axis `pointerAxis` does not keep.
    */
@@ -698,7 +698,7 @@ export type ArrowChord = "Mod+Shift+ArrowUp" | "Mod+Shift+ArrowDown" | "Alt+Arro
 /** An editor's `keys`: a handler per key it takes from the editor. */
 export type EditorKeys = Partial<Record<EditorKeyName, () => boolean | void>>;
 /**
- * An element's laid-out content box, inside its padding and border, in points, and the widths
+ * An element's laid-out content box, inside its padding and border, in px, and the widths
  * its content would take at its narrowest (`minContentWidth`: every line broken, as CSS
  * `min-content`) and with no line broken (`maxContentWidth`, as `max-content`). `truncated`:
  * the text it lays out (a `<text>`, a `<button>`'s label) shows less than all of itself, cut with an
@@ -709,11 +709,11 @@ export interface BoxSize {
   readonly minContentWidth: number; readonly maxContentWidth: number;
   readonly truncated: boolean;
 }
-/** A box in logical pixels: a caret, a selection line, the host's capsule. */
+/** A box in px: a caret, a selection line, the host's capsule. */
 export interface Rect { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 /**
  * An editor's selection: UTF-16 offsets into its value (`start <= end`; equal for a caret), and where
- * it shows, in page points: `caret` (null while scrolled out of view) and a rect per selected line.
+ * it shows, in page px: `caret` (null while scrolled out of view) and a rect per selected line.
  * `line` is the laid-out line the caret is on, from 0, of `lineCount` (wrapped lines count): ArrowUp
  * leaves a block from line 0, ArrowDown from `lineCount - 1`; both are absent while the editor is scrolled out.
  * Offsets count hidden shorthand; `caret`, `rects`, `line` and `lineCount` describe what is drawn,
@@ -877,7 +877,7 @@ export interface LeaveGuard {
  */
 export declare function useConfirmLeave(options?: { enabled?: boolean }): LeaveGuard;
 
-/** Logical edge insets (in logical dp/pt). `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL. */
+/** Logical edge insets, px. `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL. */
 export interface Edges {
   readonly top: number;
   readonly right: number;
@@ -887,7 +887,7 @@ export interface Edges {
   readonly inlineEnd: number;
 }
 
-/** Physical display hinge/crease intersecting the page canvas, in page-local logical coordinates. */
+/** Physical display hinge/crease intersecting the page, in page px. */
 export interface HingeRect extends Rect {
   readonly orientation: "vertical" | "horizontal";
   readonly posture: "flat" | "half-opened";
@@ -1015,7 +1015,7 @@ export declare class ImageData {
   readonly data: Uint8ClampedArray;
   readonly colorSpace: "srgb";
 }
-/** `toImage`'s options: `scale` pixels a point (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1. */
+/** `toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1. */
 export interface CanvasImageOptions { scale?: number; type?: "png" | "jpeg"; quality?: number }
 /** The path-building calls a context and a `Path2D` share. */
 export interface CanvasPathMethods {
@@ -1074,7 +1074,7 @@ export type CanvasCompositeOperation = "source-over" | "source-in" | "source-out
  * `lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.
  * A call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a colour
  * or font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates
- * are points from the content box's top-left. Each callback starts from the default state; no
+ * are px from the content box's top-left. Each callback starts from the default state; no
  * pixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).
  */
 export interface CanvasContext extends CanvasPathMethods {
@@ -1085,7 +1085,7 @@ export interface CanvasContext extends CanvasPathMethods {
   /** `src` is a source string, as `drawImage` takes; a pattern exists at once and draws once its image has loaded. */
   createPattern(src: string, repetition: "repeat" | "repeat-x" | "repeat-y" | "no-repeat" | "" | null): CanvasPattern;
   /**
-   * Drawn under fills, strokes, text and images: a colour, offset in canvas points whatever the
+   * Drawn under fills, strokes, text and images: a colour, offset in canvas px whatever the
    * transform, blurred by `shadowBlur` (a deviation of half of it). A transparent colour, or no
    * offset and no blur, draws none.
    */
@@ -1097,7 +1097,7 @@ export interface CanvasContext extends CanvasPathMethods {
   filter: string;
   createImageData(width: number, height: number): ImageData; createImageData(imageData: ImageData): ImageData;
   /**
-   * Replaces the pixels of a rectangle, one a point from `(dx, dy)`, ignoring the transform,
+   * Replaces the pixels of a rectangle, one per px from `(dx, dy)`, ignoring the transform,
    * alpha, compositing, shadow, filter and clips. A drawing sends at most `canvasPixelBytes`.
    */
   putImageData(imageData: ImageData, dx: number, dy: number): void;
@@ -1121,7 +1121,7 @@ export interface CanvasContext extends CanvasPathMethods {
   fill(fillRule?: "nonzero" | "evenodd"): void; fill(path: Path2D, fillRule?: "nonzero" | "evenodd"): void;
   stroke(path?: Path2D): void;
   clip(fillRule?: "nonzero" | "evenodd"): void; clip(path: Path2D, fillRule?: "nonzero" | "evenodd"): void;
-  /** Hit tests in JS: `(x, y)` is in canvas points, untransformed; the path follows the current transform. */
+  /** Hit tests in JS: `(x, y)` is in canvas px, untransformed; the path follows the current transform. */
   isPointInPath(x: number, y: number, fillRule?: "nonzero" | "evenodd"): boolean;
   isPointInPath(path: Path2D, x: number, y: number, fillRule?: "nonzero" | "evenodd"): boolean;
   /** As the current line width, caps, joins, miter limit and dashes would stroke it. */
@@ -1184,7 +1184,7 @@ export interface CanvasContext extends CanvasPathMethods {
   /** Strokes one polyline through each `[x, y]` pair of `xy` in one command, as `stroke` would. */
   lines(xy: ArrayLike<number>): void;
 }
-/** A canvas's content box in points. */
+/** A canvas's content box in px. */
 export interface CanvasSize { readonly width: number; readonly height: number }
 /**
  * One `onFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame,

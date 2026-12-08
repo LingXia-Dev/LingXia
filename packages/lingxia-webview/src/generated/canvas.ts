@@ -43,7 +43,7 @@ export declare class ImageData {
   readonly data: Uint8ClampedArray;
   readonly colorSpace: "srgb";
 }
-/** `toImage`'s options: `scale` pixels a point (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1. */
+/** `toImage`'s options: `scale` device pixels per px (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1. */
 export interface CanvasImageOptions { scale?: number; type?: "png" | "jpeg"; quality?: number }
 /** The path-building calls a context and a `Path2D` share. */
 export interface CanvasPathMethods {
@@ -102,7 +102,7 @@ export type CanvasCompositeOperation = "source-over" | "source-in" | "source-out
  * `lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.
  * A call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a colour
  * or font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates
- * are points from the content box's top-left. Each callback starts from the default state; no
+ * are px from the content box's top-left. Each callback starts from the default state; no
  * pixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).
  */
 export interface CanvasContext extends CanvasPathMethods {
@@ -113,7 +113,7 @@ export interface CanvasContext extends CanvasPathMethods {
   /** `src` is a source string, as `drawImage` takes; a pattern exists at once and draws once its image has loaded. */
   createPattern(src: string, repetition: "repeat" | "repeat-x" | "repeat-y" | "no-repeat" | "" | null): CanvasPattern;
   /**
-   * Drawn under fills, strokes, text and images: a colour, offset in canvas points whatever the
+   * Drawn under fills, strokes, text and images: a colour, offset in canvas px whatever the
    * transform, blurred by `shadowBlur` (a deviation of half of it). A transparent colour, or no
    * offset and no blur, draws none.
    */
@@ -125,7 +125,7 @@ export interface CanvasContext extends CanvasPathMethods {
   filter: string;
   createImageData(width: number, height: number): ImageData; createImageData(imageData: ImageData): ImageData;
   /**
-   * Replaces the pixels of a rectangle, one a point from `(dx, dy)`, ignoring the transform,
+   * Replaces the pixels of a rectangle, one per px from `(dx, dy)`, ignoring the transform,
    * alpha, compositing, shadow, filter and clips. A drawing sends at most `canvasPixelBytes`.
    */
   putImageData(imageData: ImageData, dx: number, dy: number): void;
@@ -149,7 +149,7 @@ export interface CanvasContext extends CanvasPathMethods {
   fill(fillRule?: "nonzero" | "evenodd"): void; fill(path: Path2D, fillRule?: "nonzero" | "evenodd"): void;
   stroke(path?: Path2D): void;
   clip(fillRule?: "nonzero" | "evenodd"): void; clip(path: Path2D, fillRule?: "nonzero" | "evenodd"): void;
-  /** Hit tests in JS: `(x, y)` is in canvas points, untransformed; the path follows the current transform. */
+  /** Hit tests in JS: `(x, y)` is in canvas px, untransformed; the path follows the current transform. */
   isPointInPath(x: number, y: number, fillRule?: "nonzero" | "evenodd"): boolean;
   isPointInPath(path: Path2D, x: number, y: number, fillRule?: "nonzero" | "evenodd"): boolean;
   /** As the current line width, caps, joins, miter limit and dashes would stroke it. */
@@ -212,7 +212,7 @@ export interface CanvasContext extends CanvasPathMethods {
   /** Strokes one polyline through each `[x, y]` pair of `xy` in one command, as `stroke` would. */
   lines(xy: ArrayLike<number>): void;
 }
-/** A canvas's content box in points. */
+/** A canvas's content box in px. */
 export interface CanvasSize { readonly width: number; readonly height: number }
 /**
  * One `onFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame,

@@ -160,7 +160,7 @@ pub mod env {
 ${fields.map(field => field.replace(/^/gm, '    ')).join('\n')}
     }
 
-    /// Top, right, bottom and left, logical pixels.
+    /// Top, right, bottom and left, in px.
     #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
     pub struct Edges {
         pub top: f64,
@@ -858,7 +858,7 @@ export type Color = ColorRole | \`\${ColorRole}/\${number}\` | AppColor | NamedC
 export type GenericFamily = ${genericFamilies.map(name => JSON.stringify(name)).join(' | ')};
 /** 1 to 1000, a keyword, or \`bolder\`/\`lighter\` than the parent. */
 export type FontWeight = number | "normal" | "bold" | "bolder" | "lighter";
-/** Logical pixels, a length (\`em\` and \`%\` of the parent's size), or an absolute or relative keyword. */
+/** A number of px, a length (\`em\` and \`%\` of the parent's size), or an absolute or relative keyword. */
 export type FontSize = number | \`\${number}\${"px" | "pt" | "em" | "rem" | "%"}\` | "xx-small" | "x-small" | "small" | "medium" | "large" | "x-large" | "xx-large" | "xxx-large" | "smaller" | "larger";
 
 /** CSS-named style; each element accepts the subset its \`*Style\` type lists. */
