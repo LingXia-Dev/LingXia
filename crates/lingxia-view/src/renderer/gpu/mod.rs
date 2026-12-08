@@ -645,20 +645,33 @@ pub struct Presenter {
     video_pipelines_started: bool,
 }
 
-/// Commits this thread's layer changes on drop, actions off: on a thread with no run loop an
-/// implicit transaction never commits and keeps every layer and drawable it touched.
+/// Commits this thread's layer changes and drains its autorelease pool on drop, actions off:
+/// on a thread with no run loop an implicit transaction or undrained pool keeps every layer and
+/// drawable it touched.
 #[must_use]
-pub struct LayerTransaction(());
+pub struct LayerTransaction {
+    #[cfg(target_vendor = "apple")]
+    pool: *mut std::ffi::c_void,
+}
+
+#[cfg(target_vendor = "apple")]
+unsafe extern "C" {
+    fn objc_autoreleasePoolPush() -> *mut std::ffi::c_void;
+    fn objc_autoreleasePoolPop(pool: *mut std::ffi::c_void);
+}
 
 impl LayerTransaction {
     pub fn begin() -> Self {
         #[cfg(target_vendor = "apple")]
         unsafe {
+            let pool = objc_autoreleasePoolPush();
             let class = objc2::class!(CATransaction);
             let _: () = objc2::msg_send![class, begin];
             let _: () = objc2::msg_send![class, setDisableActions: true];
+            return Self { pool };
         }
-        Self(())
+        #[cfg(not(target_vendor = "apple"))]
+        Self {}
     }
 }
 
@@ -671,6 +684,7 @@ impl Drop for LayerTransaction {
             let class = objc2::class!(CATransaction);
             let _: () = objc2::msg_send![class, commit];
             let _: () = objc2::msg_send![class, flush];
+            objc_autoreleasePoolPop(self.pool);
         }
     }
 }
