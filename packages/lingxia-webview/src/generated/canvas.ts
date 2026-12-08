@@ -89,6 +89,7 @@ export interface TextMetrics {
   readonly emHeightAscent: number; readonly emHeightDescent: number;
   readonly hangingBaseline: number; readonly alphabeticBaseline: number; readonly ideographicBaseline: number;
 }
+/** How a drawing combines with what is under it, as the canvas `globalCompositeOperation` takes it. */
 export type CanvasCompositeOperation = "source-over" | "source-in" | "source-out" | "source-atop" | "destination-over"
   | "destination-in" | "destination-out" | "destination-atop" | "lighter" | "copy" | "xor" | "multiply" | "screen"
   | "overlay" | "darken" | "lighten" | "color-dodge" | "color-burn" | "hard-light" | "soft-light" | "difference"

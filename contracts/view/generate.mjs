@@ -788,7 +788,7 @@ function authoring(source, api) {
     const runOnly = table.run[name] ? common.filter(prop => !table.run[name].includes(prop) && prop !== 'style' && prop !== 'children') : [];
     // A role the rules keep off this element fails in tsc, not at render.
     const allowed = schema.options.role.filter(role => rolesOn(schema, table, name).includes(role)), narrowed = allowed.length < schema.options.role.length && !runOnly.includes('role');
-    if (narrowed) lines.push(`/** The roles a \`<${name}>\` takes; reference/elements.md says where the others go. */`,
+    if (narrowed) lines.push(`/** The roles a \`<${name}>\` takes; \`lingxia api role\` says where the others go. */`,
       `export type ${type}Role = ${allowed.length ? allowed.map(entry => JSON.stringify(entry)).join(' | ') : 'never'};`);
     const role = narrowed ? `role?: ${type}Role; ` : '';
     // An element's own prop of a common name (`<canvas ref>`) replaces the common one.

@@ -9,21 +9,21 @@ Styles each element accepts are in [styles.md](styles.md).
 
 | Prop | Type | Notes |
 | --- | --- | --- |
-| `className` | `string` |  |
-| `key` | `string \| number` |  |
-| `"data-testid"` | `string` |  |
+| `className` | `string` | Tailwind utilities; join conditional ones with `cx`. |
+| `key` | `string \| number` | Tells siblings apart across renders, so a moved child keeps its state. |
+| `"data-testid"` | `string` | The id a test finds the element by; the page never reads it. |
 | `dir` | `"ltr" \| "rtl" \| "auto"` | The inline direction of a subtree; otherwise it follows `env.direction`. `"auto"` takes the first strong character. |
 | `translate` | `"no"` | The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so `lingxia check` asks for no catalogue key. Build-time only: the page never receives it. |
 | `id` | `string` | Unique on the page (`VIEW_ID`); what `popoverTarget` and `aria-actions` name. Build one with `useId()`. |
 | `role` | `"heading" \| "list" \| "listitem" \| "dialog" \| "alert" \| "status" \| "grid" \| "gridcell" \| "columnheader" \| "rowheader" \| "listbox" \| "option" \| "menu" \| "menuitem" \| "progressbar" \| "alertdialog" \| "group" \| "tooltip" \| "tablist" \| "tab" \| "tabpanel" \| "radiogroup" \| "radio" \| "toolbar" \| "tree" \| "treeitem" \| "row" \| "menuitemcheckbox" \| "menuitemradio" \| "img" \| "combobox" \| "spinbutton"` | Semantic role; controls keep their own. Headings take `aria-level` 1..6; `alertdialog` goes on a `<dialog>` that interrupts. Composites move focus among their items with the arrow keys and take one Tab stop: `tablist` › `tab`, `radiogroup` › `radio`, `toolbar` › any control, `listbox` › `option`, `menu` › `menuitem`/`menuitemcheckbox`/`menuitemradio`, `tree` › `treeitem`. Item roles go on a `<button>`. `img` on a `<view>` or `<text>` with an `aria-label` speaks that label in place of its content. `dialog` goes on a popover `<view>` (with `aria-modal` for a modal one); a `<dialog>` has it already. |
 | `"aria-hidden"` | `boolean` | Removes the node and its subtree from accessibility. |
 | `"aria-live"` | `"off" \| "polite" \| "assertive"` | Announce changes; `alert` is assertive and `status` polite unless set. |
-| `"aria-pressed"` | `boolean` | States assistive input announces; leave one out when the element has no such state. |
-| `"aria-selected"` | `boolean` |  |
-| `"aria-expanded"` | `boolean` |  |
-| `"aria-busy"` | `boolean` |  |
-| `"aria-invalid"` | `boolean` | A field's error and required states; the error text belongs in `aria-describedby`. |
-| `"aria-required"` | `boolean` |  |
+| `"aria-pressed"` | `boolean` | A toggle button's state; leave it out on a button that does not toggle. |
+| `"aria-selected"` | `boolean` | The selected item of a tab list, list box or grid; leave it out where nothing selects. |
+| `"aria-expanded"` | `boolean` | Whether what this control opens or discloses shows; leave it out on a control that opens nothing. |
+| `"aria-busy"` | `boolean` | The element is still loading or updating; assistive tech waits to read it. |
+| `"aria-invalid"` | `boolean` | A field's error state; the error text belongs in `aria-describedby`. |
+| `"aria-required"` | `boolean` | A field that must be filled in. |
 | `"aria-describedby"` | `string` | Ids of elements (1..8, space-separated) whose text is read after the name, as a hint or error. |
 | `tabIndex` | `-1` | `-1` makes a non-interactive element programmatically focusable without entering the Tab order. |
 | `ref` | `ElementHandle` | A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element. One handle per element; a component forwards its caller's with `ref={props.ref ?? own}`. |
