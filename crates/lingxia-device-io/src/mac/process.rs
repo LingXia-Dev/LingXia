@@ -116,7 +116,7 @@ fn quit_pid(target: &QuitTarget) -> Result<u32> {
         QuitTarget::Window(id) => {
             // Map the window id back to its owning process.
             let wid = super::parse_window_id(id)?;
-            super::window_record(wid)
+            super::window_record(wid)?
                 .map(|w| w.pid)
                 .ok_or_else(|| Error::Stale(format!("window {id} is not available")))
         }

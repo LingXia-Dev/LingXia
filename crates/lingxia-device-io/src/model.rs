@@ -80,6 +80,17 @@ impl WindowQuery {
         self.malformed
     }
 
+    /// Refuses a malformed query as a usage error, before it is matched against anything.
+    pub fn validate(&self) -> crate::error::Result<()> {
+        if self.malformed {
+            Err(crate::error::Error::Usage(
+                "a `pid:` window match takes a process id number".into(),
+            ))
+        } else {
+            Ok(())
+        }
+    }
+
     /// A query that matches windows owned by `pid`.
     pub fn by_pid(pid: u32) -> Self {
         WindowQuery {
@@ -460,6 +471,8 @@ mod tests {
     fn malformed_pid_matches_nothing_not_everything() {
         let q = WindowQuery::parse("pid:abc");
         assert!(q.is_malformed());
+        assert!(matches!(q.validate(), Err(crate::error::Error::Usage(_))));
+        assert!(WindowQuery::parse("pid:42").validate().is_ok());
         assert!(
             !q.is_empty(),
             "malformed query must not read as empty (match-all)"

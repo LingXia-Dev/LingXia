@@ -4625,7 +4625,7 @@ export type DesktopWindowSel =
 
 /** Options of `windows`. */
 export interface DesktopWindowsOptions {
-  /** Match query (`text | title: | class: | process: | pid:`). */
+  /** Match query (`text | title: | class: | process: | pid:`); a `pid:` takes a number. */
   match?: string;
 }
 
@@ -5189,7 +5189,7 @@ export interface DesktopWaitWindowOptions {
 /** Options of `wait.ax`. */
 export interface DesktopWaitAxOptions extends DesktopAxSel {
   /**
-   * The state to wait for.
+   * The state to wait for; `gone` is also met when the window closes.
    * @default 'exists'
    */
   state?: 'exists' | 'gone' | 'enabled' | 'focused';
@@ -5298,10 +5298,10 @@ export interface DesktopApp {
    * Quit an app. Destructive.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
    * @throws {E_INVALID_ARG} Not exactly one of `match`, `pid` and `window`, or a malformed id; `match` resolved to more than one: `reason` `'ambiguousTarget'`.
-   * @throws {E_NOT_FOUND} No app, process or window matched, or Windows may not open the process; a window id that expired: `reason` `'staleTarget'`.
+   * @throws {E_NOT_FOUND} No app, process or window matched; a window id that expired: `reason` `'staleTarget'`.
    * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_PERMISSION_DENIED} macOS may not signal the process.
+   * @throws {E_PERMISSION_DENIED} The OS will not let this process end or close it (an elevated process on Windows).
    * @throws {E_IO} The OS refused to end it.
    */
   quit(options: DesktopAppQuitOptions): Promise<DesktopAck>;
@@ -5334,8 +5334,8 @@ export interface DesktopProcess {
    * Terminate a process. Destructive.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
-   * @throws {E_NOT_FOUND} No such process, or Windows may not open it.
-   * @throws {E_PERMISSION_DENIED} macOS may not signal the process.
+   * @throws {E_NOT_FOUND} No such process.
+   * @throws {E_PERMISSION_DENIED} The OS will not let this process end it (an elevated process on Windows).
    * @throws {E_IO} The OS refused to end it.
    */
   kill(options: DesktopProcessKillOptions): Promise<DesktopAck>;
@@ -5374,6 +5374,7 @@ export interface DesktopDriver {
    * Top-level windows, front to back.
    * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
    * @throws {E_NOT_SUPPORTED} The platform or its backend cannot do this.
+   * @throws {E_INVALID_ARG} `match` is malformed (`pid:` without a number).
    * @throws {E_INVALID_STATE} macOS could not list its windows: `reason` `'desktopUnavailable'`.
    */
   windows(options?: DesktopWindowsOptions): Promise<readonly DesktopWindowInfo[]>;

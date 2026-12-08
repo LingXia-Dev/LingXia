@@ -110,9 +110,9 @@ pub(crate) fn capture_frame(target: &CaptureTarget) -> Result<crate::engine::Eng
 
 fn window_source(id: &str) -> Result<crate::model::Rect> {
     let wid = parse_window_id(id)?;
-    super::window_record(wid)
+    super::window_record(wid)?
         .map(|window| window.bounds)
-        .ok_or_else(|| Error::NotFound(format!("no window {id}")))
+        .ok_or_else(|| Error::Stale(format!("window {id} no longer exists")))
 }
 
 #[cfg(feature = "snapshot")]

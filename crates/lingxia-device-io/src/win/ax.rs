@@ -421,11 +421,16 @@ pub fn wait(window_id: &str, q: &AxQuery, state: &str, timeout_ms: u64) -> Resul
     }
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
     loop {
-        let nodes: Vec<AxNode> = flat(window_id)?
-            .into_iter()
-            .map(|(n, _)| n)
-            .filter(|n| q.matches(n))
-            .collect();
+        let nodes: Vec<AxNode> = match flat(window_id) {
+            Ok(nodes) => nodes
+                .into_iter()
+                .map(|(n, _)| n)
+                .filter(|n| q.matches(n))
+                .collect(),
+            // A window that closed took every node with it.
+            Err(Error::Stale(_)) if state == "gone" => Vec::new(),
+            Err(error) => return Err(error),
+        };
         let satisfied = match state {
             "gone" => nodes.is_empty(),
             "enabled" => nodes.iter().any(|n| n.enabled),

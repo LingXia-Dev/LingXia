@@ -7,7 +7,7 @@ use crate::error::{Error, Result};
 use crate::model::{Ack, ProcessInfo};
 #[cfg(feature = "app")]
 use crate::model::{LaunchResult, QuitTarget, WindowQuery};
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
+use windows::Win32::Foundation::{CloseHandle, E_ACCESSDENIED, HANDLE};
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
@@ -56,11 +56,22 @@ pub fn process_list(filter: Option<&str>) -> Result<Vec<ProcessInfo>> {
 
 pub fn process_kill(pid: u32, _force: bool) -> Result<Ack> {
     unsafe {
-        let handle: HANDLE = OpenProcess(PROCESS_TERMINATE, false, pid)
-            .map_err(|_| Error::NotFound(format!("cannot open process {pid}")))?;
+        let handle: HANDLE = OpenProcess(PROCESS_TERMINATE, false, pid).map_err(|e| {
+            if e.code() == E_ACCESSDENIED {
+                Error::Permission(format!("not allowed to terminate process {pid}: {e}"))
+            } else {
+                Error::NotFound(format!("cannot open process {pid}: {e}"))
+            }
+        })?;
         let r = TerminateProcess(handle, 1);
         let _ = CloseHandle(handle);
-        r.map_err(|e| Error::Failed(format!("terminate {pid} failed: {e}")))?;
+        r.map_err(|e| {
+            if e.code() == E_ACCESSDENIED {
+                Error::Permission(format!("not allowed to terminate process {pid}: {e}"))
+            } else {
+                Error::Failed(format!("terminate {pid} failed: {e}"))
+            }
+        })?;
     }
     Ok(Ack::new("process.kill"))
 }
@@ -176,18 +187,30 @@ pub fn app_quit(target: QuitTarget, force: bool) -> Result<Ack> {
     }
     // Graceful: ask each of the process's top-level windows to close.
     let mut closed = 0;
+    let mut denied = None;
     for win in super::windows(&WindowQuery::by_pid(pid))? {
         if let Ok(hwnd) = parse_hwnd(&win.id) {
-            unsafe {
-                let _ = PostMessageW(
+            let posted = unsafe {
+                PostMessageW(
                     Some(hwnd),
                     WM_CLOSE,
                     windows::Win32::Foundation::WPARAM(0),
                     windows::Win32::Foundation::LPARAM(0),
-                );
+                )
+            };
+            match posted {
+                Err(e) if e.code() == E_ACCESSDENIED => denied = Some(e),
+                _ => closed += 1,
             }
-            closed += 1;
         }
+    }
+    // An elevated process's windows refuse a lower-integrity WM_CLOSE.
+    if closed == 0
+        && let Some(e) = denied
+    {
+        return Err(Error::Permission(format!(
+            "not allowed to close the windows of process {pid}: {e}"
+        )));
     }
     if closed == 0 {
         return Err(Error::NotFound(format!(
