@@ -79,7 +79,7 @@ export function Several() {
   const chosen = useLocal<readonly string[]>(['design']);
   return (
     <view className="gap-3">
-      <ClickableCardGroup label="Topics" selectionMode="multiple" bind={chosen} data-testid="topics">
+      <ClickableCardGroup label="Topics" selection="multiple" bind={chosen} data-testid="topics">
         {topics.map(item => (
           <ClickableCard key={item.id} value={item.id} label={item.name} description={item.detail} padding="sm" data-testid={`topic-${item.id}`}>
             <text className="text-callout font-semibold text-text">{item.name}</text>

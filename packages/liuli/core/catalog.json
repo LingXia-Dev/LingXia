@@ -3446,7 +3446,7 @@
         ],
         "ClickableCardGroup": [
           {
-            "name": "selectionMode",
+            "name": "selection",
             "type": "\"multiple\" | \"single\"",
             "required": false,
             "description": "One card at a time, read as a radio group. Any number of cards, each read as pressed and marked with a check.",
@@ -3524,7 +3524,7 @@
         "states": [
           {
             "state": "pressed",
-            "from": "selected (ClickableCard alone), or the group's value or bind with selectionMode multiple"
+            "from": "selected (ClickableCard alone), or the group's value or bind with selection multiple"
           },
           {
             "state": "checked",
@@ -3571,7 +3571,7 @@
           "Card is not a control; its content is read in order. The button pattern applies to ClickableCard.",
           "ClickableCard is read as its `label` only, so the label summarises what the card shows.",
           "Selection is a thicker accent border as well as a colour, so it does not rest on colour alone.",
-          "In a ClickableCardGroup each card is a radio: checked, and the group takes one Tab stop. With `selectionMode=\"multiple\"` the group is a group, each card is read as pressed and is its own Tab stop, and a check in its corner shows it."
+          "In a ClickableCardGroup each card is a radio: checked, and the group takes one Tab stop. With `selection=\"multiple\"` the group is a group, each card is read as pressed and is its own Tab stop, and a check in its corner shows it."
         ]
       },
       "examples": [
@@ -3598,7 +3598,7 @@
         {
           "name": "Several",
           "title": "Choosing any number of cards",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { ClickableCard, ClickableCardGroup } from '@liulidesign/core/Card';\n\nconst topics = [\n  { id: 'design', name: 'Design', detail: 'Type, colour, layout' },\n  { id: 'code', name: 'Code', detail: 'Reviews and releases' },\n  { id: 'research', name: 'Research', detail: 'Papers and notes' },\n] as const;\n\n/** Choosing any number: each card turns on and off on its own, with a check in its corner. */\nexport function Several() {\n  const chosen = useLocal<readonly string[]>(['design']);\n  return (\n    <view className=\"gap-3\">\n      <ClickableCardGroup label=\"Topics\" selectionMode=\"multiple\" bind={chosen} data-testid=\"topics\">\n        {topics.map(item => (\n          <ClickableCard key={item.id} value={item.id} label={item.name} description={item.detail} padding=\"sm\" data-testid={`topic-${item.id}`}>\n            <text className=\"text-callout font-semibold text-text\">{item.name}</text>\n            <text className=\"text-footnote text-muted\">{item.detail}</text>\n          </ClickableCard>\n        ))}\n      </ClickableCardGroup>\n      <text className=\"text-footnote text-muted\" data-testid=\"topics-count\">{chosen.value.length === 1 ? '1 topic' : `${chosen.value.length} topics`}</text>\n    </view>\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { ClickableCard, ClickableCardGroup } from '@liulidesign/core/Card';\n\nconst topics = [\n  { id: 'design', name: 'Design', detail: 'Type, colour, layout' },\n  { id: 'code', name: 'Code', detail: 'Reviews and releases' },\n  { id: 'research', name: 'Research', detail: 'Papers and notes' },\n] as const;\n\n/** Choosing any number: each card turns on and off on its own, with a check in its corner. */\nexport function Several() {\n  const chosen = useLocal<readonly string[]>(['design']);\n  return (\n    <view className=\"gap-3\">\n      <ClickableCardGroup label=\"Topics\" selection=\"multiple\" bind={chosen} data-testid=\"topics\">\n        {topics.map(item => (\n          <ClickableCard key={item.id} value={item.id} label={item.name} description={item.detail} padding=\"sm\" data-testid={`topic-${item.id}`}>\n            <text className=\"text-callout font-semibold text-text\">{item.name}</text>\n            <text className=\"text-footnote text-muted\">{item.detail}</text>\n          </ClickableCard>\n        ))}\n      </ClickableCardGroup>\n      <text className=\"text-footnote text-muted\" data-testid=\"topics-count\">{chosen.value.length === 1 ? '1 topic' : `${chosen.value.length} topics`}</text>\n    </view>\n  );\n}"
         },
         {
           "name": "ToPage",

@@ -112,14 +112,14 @@ export function ClickableCard({
 export type ClickableCardGroupBinding =
   | {
       /** One card at a time, read as a radio group. @default 'single' */
-      selectionMode?: 'single';
+      selection?: 'single';
       /** A View-local cell the group reads and writes; use it or `value` with `onChange`. */
       bind: Local<string | null>;
       value?: never;
       onChange?: never;
     }
   | {
-      selectionMode?: 'single';
+      selection?: 'single';
       bind?: never;
       /** The chosen card's value; `null` while none is chosen. */
       value: string | null;
@@ -128,13 +128,13 @@ export type ClickableCardGroupBinding =
     }
   | {
       /** Any number of cards, each read as pressed and marked with a check. */
-      selectionMode: 'multiple';
+      selection: 'multiple';
       bind: Local<readonly string[]>;
       value?: never;
       onChange?: never;
     }
   | {
-      selectionMode: 'multiple';
+      selection: 'multiple';
       bind?: never;
       /** The chosen cards' values. */
       value: readonly string[];
@@ -156,12 +156,12 @@ export type ClickableCardGroupProps = ClickableCardGroupBinding & {
 
 /**
  * ClickableCards that choose a value. One at a time is a radio group: one Tab stop, and the arrows
- * move between cards and choose on arrival. With `selectionMode="multiple"` each card turns on and
+ * move between cards and choose on arrival. With `selection="multiple"` each card turns on and
  * off on its own, read as pressed, with a check in its corner.
  */
 export function ClickableCardGroup(props: ClickableCardGroupProps) {
   const { label, children, disabled = false, className, 'data-testid': testId } = props;
-  const state: GroupState = props.selectionMode === 'multiple'
+  const state: GroupState = props.selection === 'multiple'
     ? (() => {
         const on = props.bind ? props.bind.value : props.value;
         const set = (next: readonly string[]) => (props.bind ? props.bind.set(next) : props.onChange(next));

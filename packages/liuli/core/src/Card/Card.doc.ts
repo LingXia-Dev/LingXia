@@ -23,7 +23,7 @@ export const doc: ComponentDoc = {
     name: 'label',
     description: ['description (ClickableCard)'],
     states: [
-      { state: 'pressed', from: 'selected (ClickableCard alone), or the group\'s value or bind with selectionMode multiple' },
+      { state: 'pressed', from: 'selected (ClickableCard alone), or the group\'s value or bind with selection multiple' },
       { state: 'checked', from: 'the group\'s value or bind (ClickableCard in a single-choice ClickableCardGroup)' },
       { state: 'disabled', from: 'disabled (ClickableCard)' },
     ],
@@ -39,14 +39,14 @@ export const doc: ComponentDoc = {
       'Card is not a control; its content is read in order. The button pattern applies to ClickableCard.',
       'ClickableCard is read as its `label` only, so the label summarises what the card shows.',
       'Selection is a thicker accent border as well as a colour, so it does not rest on colour alone.',
-      'In a ClickableCardGroup each card is a radio: checked, and the group takes one Tab stop. With `selectionMode="multiple"` the group is a group, each card is read as pressed and is its own Tab stop, and a check in its corner shows it.',
+      'In a ClickableCardGroup each card is a radio: checked, and the group takes one Tab stop. With `selection="multiple"` the group is a group, each card is read as pressed and is its own Tab stop, and a check in its corner shows it.',
     ],
   },
   guidance: {
     do: [
       'Use a plain Card with Buttons inside when a card has actions.',
       'Give a ClickableCard a label that a listener can choose by: "Yearly, 40 a year".',
-      'Put cards that choose values in a ClickableCardGroup, not side by side with selected; `selectionMode="multiple"` for any number.',
+      'Put cards that choose values in a ClickableCardGroup, not side by side with selected; `selection="multiple"` for any number.',
       'Keep the card variant the same for cards that sit side by side.',
     ],
     dont: [

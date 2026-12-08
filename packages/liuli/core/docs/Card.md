@@ -132,7 +132,7 @@ export function Several() {
   const chosen = useLocal<readonly string[]>(['design']);
   return (
     <view className="gap-3">
-      <ClickableCardGroup label="Topics" selectionMode="multiple" bind={chosen} data-testid="topics">
+      <ClickableCardGroup label="Topics" selection="multiple" bind={chosen} data-testid="topics">
         {topics.map(item => (
           <ClickableCard key={item.id} value={item.id} label={item.name} description={item.detail} padding="sm" data-testid={`topic-${item.id}`}>
             <text className="text-callout font-semibold text-text">{item.name}</text>
@@ -201,7 +201,7 @@ export function ToPage() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `selectionMode` | `"multiple" \| "single"` | `'single'` | One card at a time, read as a radio group. Any number of cards, each read as pressed and marked with a check. |
+| `selection` | `"multiple" \| "single"` | `'single'` | One card at a time, read as a radio group. Any number of cards, each read as pressed and marked with a check. |
 | `bind` | `Local<string \| null> \| Local<readonly string[]>` |  | A View-local cell the group reads and writes; use it or `value` with `onChange`. |
 | `value` | `string \| readonly string[] \| null` |  | The chosen card's value; `null` while none is chosen. The chosen cards' values. |
 | `onChange` | `((value: string) => void) \| ((value: readonly string[]) => void)` |  | Runs with the card chosen by a tap or by arrowing onto it. Runs with the chosen values after a press, in the cards' order of choosing. |
@@ -232,12 +232,12 @@ export function ToPage() {
 - Pattern: button.
 - Name: label.
 - Description: description (ClickableCard).
-- States: pressed (from selected (ClickableCard alone), or the group's value or bind with selectionMode multiple); checked (from the group's value or bind (ClickableCard in a single-choice ClickableCardGroup)); disabled (from disabled (ClickableCard)).
+- States: pressed (from selected (ClickableCard alone), or the group's value or bind with selection multiple); checked (from the group's value or bind (ClickableCard in a single-choice ClickableCardGroup)); disabled (from disabled (ClickableCard)).
 - Up / Left, Down / Right: In a ClickableCardGroup: the previous or next card, chosen on arrival..
 - Card is not a control; its content is read in order. The button pattern applies to ClickableCard.
 - ClickableCard is read as its `label` only, so the label summarises what the card shows.
 - Selection is a thicker accent border as well as a colour, so it does not rest on colour alone.
-- In a ClickableCardGroup each card is a radio: checked, and the group takes one Tab stop. With `selectionMode="multiple"` the group is a group, each card is read as pressed and is its own Tab stop, and a check in its corner shows it.
+- In a ClickableCardGroup each card is a radio: checked, and the group takes one Tab stop. With `selection="multiple"` the group is a group, each card is read as pressed and is its own Tab stop, and a check in its corner shows it.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
@@ -251,7 +251,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 - Do: Use a plain Card with Buttons inside when a card has actions.
 - Do: Give a ClickableCard a label that a listener can choose by: "Yearly, 40 a year".
-- Do: Put cards that choose values in a ClickableCardGroup, not side by side with selected; `selectionMode="multiple"` for any number.
+- Do: Put cards that choose values in a ClickableCardGroup, not side by side with selected; `selection="multiple"` for any number.
 - Do: Keep the card variant the same for cards that sit side by side.
 - Don't: Put a Button, a menu or an input inside a ClickableCard; the View refuses a control inside a button.
 - Don't: Nest a raised card inside another raised card.
