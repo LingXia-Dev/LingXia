@@ -727,8 +727,9 @@ export function literalAliasHints(packageSheets, appSheets, labelOf = path => pa
  * Views export `render`. Output is `<base>.js` beside a copy of the page config,
  * when the page has one; a page config naming a renderer is refused.
  * Returns the `VIEW_PERF`, `VIEW_STYLE_STATIC`, `VIEW_INERT` and entering/leaving `VIEW_TRANSFORM` warnings (also printed; they never stop the build), whether Tailwind ran
- * warm, how many files were analysed afresh, and `untracedClasses`: each place a className cannot be
- * followed to literals (`{ location, expression, reason }`).
+ * warm, how many files were analysed afresh, `inputs` (each page's files outside node_modules, relative
+ * to `root`), and `untracedClasses`: each place a className cannot be followed to literals
+ * (`{ location, expression, reason }`).
  */
 /**
  * Required: `messages`, the compiled i18n `index.js` to bundle
@@ -831,7 +832,8 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
         logLevel: 'silent',
         tsconfigRaw: tsconfig,
         // Dev builds keep a source map so runtime errors name the author's line.
-        ...(dev ? { sourcemap: 'external', absWorkingDir: root, outfile: join(root, 'page.js'), metafile: true } : {}),
+        metafile: true,
+        ...(dev ? { sourcemap: 'external', absWorkingDir: root, outfile: join(root, 'page.js') } : {}),
         alias: chunk ? {} : { '@lingxia/view': publicEntry },
         plugins: [{ name: 'lingxia-view-language', setup(builder) {
           if (chunk) {
@@ -1028,11 +1030,13 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     // Dev builds record each page's inputs so `lingxia dev` can rebuild only the pages an edit touches:
     // the lxapp's files, a linked package's sources and token file (`../kit/src/x.tsx`), and a linked
     // View runtime's. Installed packages, the View included, do not change under a session.
-    if (bundled.metafile) {
+    {
       const tokenFiles = [...tokenPackages.values()].filter(owner => typeof owner.tokens === 'string').map(owner => relative(root, resolve(owner.dir, owner.tokens)));
       const themeFiles = [...new Set([...themes.keys(), ...themeInputs])].map(path => relative(root, path));
-      inputs[page] = [...new Set([...Object.keys(bundled.metafile.inputs), ...themeFiles, ...tokenFiles, ...(appColors.list.length ? ['theme.json'] : [])])]
-        .filter(path => path !== '<stdin>' && !path.split(/[\\/]/).includes('node_modules'))
+      // esbuild names inputs from its working directory: the root in dev, else the process's.
+      const bundledFiles = Object.keys(bundled.metafile.inputs).filter(path => path !== '<stdin>').map(path => relative(root, resolve(dev ? root : process.cwd(), path)));
+      inputs[page] = [...new Set([...bundledFiles, ...themeFiles, ...tokenFiles, ...(appColors.list.length ? ['theme.json'] : [])])]
+        .filter(path => !path.split(/[\\/]/).includes('node_modules'))
         .map(path => path.split('\\').join('/'));
     }
     if (config) await writeAtomic(join(output, `${base}.json`), await readFile(configPath));
@@ -1051,7 +1055,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     console.warn(`${lines.count} theme warning${lines.count === 1 ? '' : 's'}\n${lines.text}`);
   }
   if (failures.length) throw Error(failures.join('\n'));
-  if (Object.keys(inputs).length) {
+  if (dev && Object.keys(inputs).length) {
     const path = recordPath;
     // A page deleted since its last build leaves the record; an edit it shared would plan it again.
     const previous = Object.fromEntries(Object.entries(await readRecord(path))
@@ -1059,5 +1063,5 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     await mkdir(dirname(path), { recursive: true });
     await writeAtomic(path, JSON.stringify({ ...previous, ...inputs }, null, 1) + '\n');
   }
-  return { warnings, warm, analysed: analysisMisses, pages, untracedClasses: [...untracedClasses.values()] };
+  return { warnings, warm, analysed: analysisMisses, pages, inputs, untracedClasses: [...untracedClasses.values()] };
 }

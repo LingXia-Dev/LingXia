@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { render, textOf } from '@lingxia/view/testing';
@@ -155,6 +155,23 @@ export function render() {
     assert.deepEqual(screen.clipboard, ['ana@example.com']);
     assert.equal(textOf(screen.getByTestId('state')), 'Copied');
     assert.deepEqual(screen.takeRequests(), [], 'the copy is answered, not left unanswered');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('a compiled page is kept on disk and built again once a file it read changes', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-cache-'));
+  try {
+    await writeFile(join(root, 'lxapp.json'), '{}');
+    await writeFile(join(root, 'label.ts'), `export const label = 'one';`);
+    await writeFile(join(root, 'page.tsx'), `import { label } from './label';\nexport function render() { return <text data-testid="t">{label}</text>; }\n`);
+    assert.equal(textOf((await render(join(root, 'page.tsx'))).getByTestId('t')), 'one');
+    const records = await readdir(join(root, '.lingxia/cache/view-test'));
+    assert.equal(records.length, 1);
+    const kept = JSON.parse(await readFile(join(root, '.lingxia/cache/view-test', records[0]), 'utf8'));
+    assert.ok(Object.keys(kept.inputs).includes('label.ts'), 'an imported file is an input');
+    assert.equal(textOf((await render(join(root, 'page.tsx'))).getByTestId('t')), 'one');
+    await writeFile(join(root, 'label.ts'), `export const label = 'two';`);
+    assert.equal(textOf((await render(join(root, 'page.tsx'))).getByTestId('t')), 'two');
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

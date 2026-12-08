@@ -54,6 +54,8 @@ handler directly: gesture arbitration is native.
 - Theme steps (`p-4`, `text-sm`) reach the wire as `[slot, times, plus]`;
   `points(props)`, or `render(page, view, { points: true })` for every node,
   resolves them to numbers under the built-in pack.
+- Compiled pages are cached in `.lingxia/cache/view-test`, rebuilt when a file they read
+  changes; `LINGXIA_VIEW_TEST_CACHE=off` builds every time.
 - A page using `t` reads the project's `.lingxia/i18n/build`; run `lingxia gen` first
   (a project with `i18n/` and no build fails `render`).
 - `render(page, { now })` pins the clock `useNow` and event `timeStamp`s read; only

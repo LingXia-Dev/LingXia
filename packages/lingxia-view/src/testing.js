@@ -1,9 +1,11 @@
 // Renders a compiled page in Node through the globals the native session calls, so a test runs the
 // runtime copy a device runs. No layout or semantics: roles and names come from the native projection.
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 import { viewAbi, tags, field, state as stateIds, maxField } from './generated/wire.js';
 import { scales, scaleDefaults, scaledFields, limits } from './generated/contract.js';
@@ -103,16 +105,59 @@ export const textOf = node => (node.text ?? '') + node.children.map(textOf).join
  * wrote one; `null` renders with no catalogue.
  */
 export async function render(page, view = {}, { root, points: resolved = false, messages } = {}) {
-  const { buildPages } = await import('../compiler/index.mjs');
   const file = resolve(page);
   root = resolve(root ?? projectOf(file));
   messages = messages === undefined ? projectMessages(root) : messages;
   const entry = relative(root, file);
+  const index = compiledIndex(root, messages);
+  return screen(installHost(await built(root, entry, index)), view, resolved);
+}
+
+// Each `node --test` file runs in its own process, so compiled pages are kept on disk, keyed by
+// the View package's own sources, the page and its catalogue, and checked against every input the
+// build read. `LINGXIA_VIEW_TEST_CACHE=off` builds every time.
+let packageDigest;
+function viewPackageDigest() {
+  if (packageDigest) return packageDigest;
+  const hash = createHash('sha256').update(String(viewAbi));
+  const walk = dir => {
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (/\.(m?js|css|json)$/.test(entry.name)) hash.update(path).update(readFileSync(path));
+    }
+  };
+  for (const part of ['compiler', 'src']) walk(fileURLToPath(new URL(`../${part}`, import.meta.url)));
+  return packageDigest = hash.digest('hex');
+}
+
+const digestOf = path => { try { return createHash('sha256').update(readFileSync(path)).digest('hex'); } catch { return null; } };
+
+async function built(root, entry, messages) {
+  const { buildPages } = await import('../compiler/index.mjs');
+  const cached = process.env.LINGXIA_VIEW_TEST_CACHE !== 'off';
+  const key = createHash('sha256').update(JSON.stringify([viewPackageDigest(), entry, messages && relative(root, messages)])).digest('hex').slice(0, 32);
+  const dir = join(root, '.lingxia/cache/view-test'), record = join(dir, `${key}.json`);
+  if (cached && existsSync(record)) {
+    const { inputs, module } = JSON.parse(await readFile(record, 'utf8'));
+    if (Object.entries(inputs).every(([path, digest]) => digestOf(resolve(root, path)) === digest)) return module;
+  }
   const out = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-'));
   try {
     // One self-contained module: the test host evaluates it without a chunk loader.
-    await buildPages(root, [entry], out, {}, { chunks: false, messages: compiledIndex(root, messages), inputsRecord: join(out, 'gpu-inputs.json') });
-    return screen(installHost(await readFile(join(out, entry.replace(/\.[jt]sx?$/, '.js')), 'utf8')), view, resolved);
+    const result = await buildPages(root, [entry], out, {}, { chunks: false, messages, inputsRecord: join(out, 'gpu-inputs.json') });
+    const module = await readFile(join(out, entry.replace(/\.[jt]sx?$/, '.js')), 'utf8');
+    if (cached) {
+      // An installed package is outside the inputs; its version moves with package.json.
+      const files = [...Object.values(result.inputs ?? {}).flat(), 'package.json'];
+      const inputs = Object.fromEntries(files.map(path => [path, digestOf(resolve(root, path))]));
+      // Another test process may write the same record: each writes its own file, then renames.
+      await mkdir(dir, { recursive: true });
+      const temp = `${record}.${process.pid}`;
+      await writeFile(temp, JSON.stringify({ inputs, module }));
+      await rename(temp, record);
+    }
+    return module;
   } finally { await rm(out, { recursive: true, force: true }); }
 }
 
