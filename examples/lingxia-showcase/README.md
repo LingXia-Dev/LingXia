@@ -9,6 +9,10 @@ Every page is a GPU View: a page's View is `index.tsx` beside its Logic in
 View code lives in `lxapp/shared` (charts, types). WebView pages live in
 `../lingxia-showcase-web`.
 
+`conformance/` is the `lingxia-conformance` lxapp the host also bundles: the
+fixture pages automation opens (`spec-*`) and the automation suite itself
+(`conformance/tests/`), which drives both lxapps.
+
 `browser/` demos a browser host's system pages (History, Bookmarks, Downloads,
 Settings): the `app.lingxia.browser` lxapp that `browser.webui` in `lingxia.yaml`
 bundles, served by `lingxia-browser-shell`'s routes. A host without it hides them.
@@ -17,6 +21,7 @@ bundles, served by `lingxia-browser-shell`'s routes. A host without it hides the
 
 ```bash
 cd lxapp && npm install && cd ..
+cd conformance && npm install && cd ..
 cd browser && npm install && cd ..
 # From this directory; pick a platform
 lingxia dev --platform macos
@@ -27,8 +32,9 @@ lingxia dev --platform harmony --release
 ```
 
 `lingxia doctor` checks platform toolchains. Once a dev session is live, drive
-it with `lxdev` (eval, screenshots, logs, `lxdev test --preset <platform>`) — see
-the skill's `cli/lxdev.md` and `lxapp/tests/README.md`.
+it with `lxdev` (eval, screenshots, logs, and from `conformance/`,
+`lxdev test --preset <platform>`) — see the skill's `cli/lxdev.md` and
+`conformance/tests/README.md`.
 
 Checks that need no device:
 

@@ -172,14 +172,15 @@ pub enum FeedbackCommand {
         #[arg(long)]
         pretty: bool,
     },
-    /// Print the feedback layer's accessibility tree
-    Tree {
+    /// Outline the feedback layer as `page snapshot` does, with refs
+    Snapshot {
         #[arg(long, default_value = "current")]
         app: String,
+        /// Print only what changed since the previous snapshot
+        #[arg(long)]
+        since_last: bool,
         #[arg(long)]
         json: bool,
-        #[arg(long)]
-        pretty: bool,
     },
     /// Query elements in the feedback layer
     Query {
@@ -595,17 +596,28 @@ fn execute_feedback(context: &AppContext, command: FeedbackCommand) -> Result<()
                 .unwrap_or(Value::Null);
             output::print_json(&data, pretty)
         }
-        FeedbackCommand::Tree { app, pretty, .. } => {
+        FeedbackCommand::Snapshot {
+            app,
+            since_last,
+            json,
+        } => {
             let mut args = Map::new();
             args.insert("feedback".into(), json!(true));
             if app != "current" {
                 args.insert("appid".into(), json!(app));
             }
+            if since_last {
+                args.insert("since".into(), json!("last"));
+            }
             let data = context
                 .transport
-                .request(methods::lxapp_page::TREE, Some(Value::Object(args)))?
+                .request(methods::lxapp_page::SNAPSHOT, Some(Value::Object(args)))?
                 .unwrap_or(Value::Null);
-            output::print_json(&data, pretty)
+            if json {
+                return output::print_json(&data, false);
+            }
+            crate::browser::print_snapshot_text(&data);
+            Ok(())
         }
         FeedbackCommand::Query {
             selector,

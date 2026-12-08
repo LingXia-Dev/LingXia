@@ -17,6 +17,7 @@ runs:
           packages/package-lock.json
           examples/lingxia-showcase/browser/package-lock.json
           examples/lingxia-showcase/lxapp/package-lock.json
+          examples/lingxia-showcase/conformance/package-lock.json
           examples/lingxia-showcase/terminal-settings/package-lock.json
 
     - name: Install + build @lingxia web packages
@@ -38,4 +39,5 @@ runs:
         done
         # The showcase's lxapps import @lingxia/* and Liuli through their own node_modules.
         npm ci --prefix examples/lingxia-showcase/lxapp
+        npm ci --prefix examples/lingxia-showcase/conformance
         npm ci --prefix examples/lingxia-showcase/terminal-settings

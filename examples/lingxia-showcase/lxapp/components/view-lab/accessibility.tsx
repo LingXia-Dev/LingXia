@@ -169,14 +169,15 @@ export function FocusDemo() {
 }
 
 // Dev only: a page whose View throws on every render, one whose first state never comes, and one
-// whose update fails after it has shown, for the host's recovery panels.
+// whose update fails after it has shown, for the host's recovery panels. They are fixtures of the
+// conformance lxapp the host bundles beside this one.
 function RecoveryDemo() {
   const t = useSay();
   return (
     <view className="flex-row flex-wrap gap-2">
-      <Button data-testid="lab-recovery-open" size="sm" variant="secondary" to={{ page: 'spec-fault' }} label={t(labels.openFailing)} />
-      <Button data-testid="lab-recovery-stall" size="sm" variant="secondary" to={{ page: 'spec-stall' }} label={t(labels.openStalled)} />
-      <Button data-testid="lab-recovery-break" size="sm" variant="secondary" to={{ page: 'spec-break' }} label={t(labels.openBreaking)} />
+      <Button data-testid="lab-recovery-open" size="sm" variant="secondary" to={{ app: 'lingxia-conformance', page: 'spec-fault' }} label={t(labels.openFailing)} />
+      <Button data-testid="lab-recovery-stall" size="sm" variant="secondary" to={{ app: 'lingxia-conformance', page: 'spec-stall' }} label={t(labels.openStalled)} />
+      <Button data-testid="lab-recovery-break" size="sm" variant="secondary" to={{ app: 'lingxia-conformance', page: 'spec-break' }} label={t(labels.openBreaking)} />
     </view>
   );
 }

@@ -645,8 +645,9 @@ async function recoverAppUnderTest(appId: string | undefined): Promise<string | 
 }
 
 /**
- * Bring the app a spec names in front when another lxapp covers it: its pages
- * are never shown, so a start there would wait out its timeout. Resolves the
+ * Bring the app a spec drives (the one it names, else the run's subject) in
+ * front when another lxapp covers it: its pages are never shown, so a start
+ * there would wait out its timeout. Resolves the
  * lxapp it was brought over, or `undefined` when nothing moved.
  */
 async function bringForward(appId: string): Promise<string | undefined> {
@@ -657,6 +658,48 @@ async function bringForward(appId: string): Promise<string | undefined> {
   if (!front || front === appId) return undefined;
   await root.lxapps.open({ appId });
   return front;
+}
+
+/** The host's lxapps and their status, or `undefined` when it cannot list them. */
+async function runningApps(): Promise<{ appId: string; status: string }[] | undefined> {
+  try {
+    const apps = await automationRoot().lxapps.list();
+    return Array.isArray(apps) ? apps : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The lxapps specs name that were not running when the run began. One stays
+ * only for the specs that name it: on a desktop it would stay a second main,
+ * and a spec after it would find it in front. `undefined` when the host cannot
+ * list its lxapps.
+ */
+async function visitingApps(specs: RegisteredSpec[], subject: string | undefined): Promise<Set<string> | undefined> {
+  const running = await runningApps();
+  if (!running) return undefined;
+  const atStart = new Set(running.filter((app) => app.status !== "closed").map((app) => app.appId));
+  return new Set(specs.map((spec) => spec.app).filter((app): app is string => !!app && app !== subject && !atStart.has(app)));
+}
+
+/** Close the visiting lxapps other than `keep` that are open now; resolves the ones closed. */
+async function closeVisitors(visiting: Set<string> | undefined, keep: string | undefined): Promise<string[]> {
+  if (!visiting?.size) return [];
+  const running = await runningApps();
+  if (!running) return [];
+  const root = automationRoot();
+  const closed: string[] = [];
+  for (const app of running) {
+    if (app.appId === keep || !visiting.has(app.appId) || app.status === "closed" || app.status === "closing") continue;
+    try {
+      await root.lxapps.close({ app: app.appId });
+      closed.push(app.appId);
+    } catch {
+      // One that will not close is covered: the spec's own app is brought forward next.
+    }
+  }
+  return closed;
 }
 
 /** Relaunch on the spec's `start` page, or the app's home page. */
@@ -939,6 +982,7 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
     }
   }
   const subject = await describeSubject();
+  const visiting = await visitingApps(selected, subject?.appid);
   const cases: CaseRecord[] = [];
   forceRelaunchNext = false;
   // Set only when the run cannot go on safely: recovering the app after a
@@ -1157,9 +1201,13 @@ async function runSpecs(listOnly: boolean): Promise<ProtocolReport> {
         });
         phase = "body";
       }
-      if (shouldRelaunch && item.app) {
-        const over = await bringForward(item.app);
-        if (over) await fixture.diagnostic("app", `brought ${item.app} forward over ${over}`);
+      // The run's subject too: a spec before may have left another lxapp in front.
+      const named = item.app ?? subject?.appid;
+      const closed = await closeVisitors(visiting, named);
+      if (closed.length) await fixture.diagnostic("app", `closed ${closed.join(", ")}, left open by a spec before`);
+      if (named) {
+        const over = await bringForward(named);
+        if (over) await fixture.diagnostic("app", `brought ${named} forward over ${over}`);
       }
       if (shouldRelaunch) await relaunchHome(fixture.raw, item.start);
       phase = "beforeEach";

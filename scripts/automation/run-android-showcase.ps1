@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $showcaseRoot = Join-Path $repoRoot 'examples\lingxia-showcase'
-$lxappRoot = Join-Path $showcaseRoot 'lxapp'
+$conformanceRoot = Join-Path $showcaseRoot 'conformance'
 
 function Resolve-LingXiaTool {
   param([string]$Name)
@@ -81,10 +81,10 @@ function Start-AndroidFixture {
   param([string]$ScriptName, [string[]]$Arguments = @())
 
   $node = (Get-Command node -ErrorAction Stop).Source
-  $resultRoot = Join-Path $lxappRoot 'test-results\automation'
+  $resultRoot = Join-Path $conformanceRoot 'test-results\automation'
   New-Item -ItemType Directory -Force -Path $resultRoot | Out-Null
   $logPrefix = Join-Path $resultRoot ("$ScriptName-" + [guid]::NewGuid().ToString('N'))
-  $fixtureScript = Join-Path $lxappRoot "tests\harness\$ScriptName.mjs"
+  $fixtureScript = Join-Path $conformanceRoot "tests\harness\$ScriptName.mjs"
   $quotedArguments = @($fixtureScript) + $Arguments | ForEach-Object { '"' + $_ + '"' }
   $process = Start-Process -FilePath $node -WindowStyle Hidden -PassThru `
     -ArgumentList $quotedArguments `
@@ -335,10 +335,10 @@ try {
       $devicePort = "tcp:$($deviceFixture.Port)"
       Invoke-Checked $adb ($adbTarget + @('reverse', $devicePort, $devicePort))
 
-      Push-Location $lxappRoot
+      Push-Location $conformanceRoot
       try {
         $resultDirectory = "test-results/automation/android"
-        # The android preset of lxapp/lxdev.json: the entry, --forbid-only
+        # The android preset of conformance/lxdev.json: the entry, --forbid-only
         # and the platform arg.
         & $lxdev test --preset android `
           --timeout-secs $($TimeoutSeconds.ToString()) `

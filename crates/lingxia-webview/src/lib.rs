@@ -103,6 +103,7 @@ mod input_helper;
     any(target_os = "macos", target_os = "windows")
 ))]
 mod page_console;
+pub mod page_script;
 mod profile_rules;
 mod traits;
 /// Process-local URL callback channels for navigation handoff.

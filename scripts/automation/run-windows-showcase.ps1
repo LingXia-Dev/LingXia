@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $showcaseRoot = Join-Path $repoRoot 'examples\lingxia-showcase'
-$lxappRoot = Join-Path $showcaseRoot 'lxapp'
+$conformanceRoot = Join-Path $showcaseRoot 'conformance'
 $userProfile = [Environment]::GetFolderPath([Environment+SpecialFolder]::UserProfile)
 $installRoot = Join-Path $userProfile '.local\bin'
 $env:CARGO_BUILD_JOBS = $BuildJobs.ToString()
@@ -107,7 +107,7 @@ function Install-AutomationTools {
 }
 
 function Start-HttpFixture {
-  $fixtureScript = Join-Path $lxappRoot 'tests\harness\http-fixture.mjs'
+  $fixtureScript = Join-Path $conformanceRoot 'tests\harness\http-fixture.mjs'
   $fixtureToken = [Guid]::NewGuid().ToString('N')
   $script:fixtureOutput = Join-Path ([IO.Path]::GetTempPath()) "lingxia-http-fixture-$fixtureToken.out"
   $script:fixtureError = Join-Path ([IO.Path]::GetTempPath()) "lingxia-http-fixture-$fixtureToken.err"
@@ -261,7 +261,7 @@ function Invoke-ShowcaseSuite {
   # A function returns its whole output stream, so anything lxdev writes to
   # stdout would come back joined to the exit code -- one warning line was
   # enough to fail a suite that had passed. Send the output to the host.
-  # The windows preset of lxapp/lxdev.json: the entry, --forbid-only and the
+  # The windows preset of conformance/lxdev.json: the entry, --forbid-only and the
   # platform arg.
   $testArguments = Get-LxdevArguments @(
     'test', '--preset', 'windows',
@@ -322,7 +322,7 @@ try {
       Start-ShowcaseSession
       $started = $true
 
-      Push-Location $lxappRoot
+      Push-Location $conformanceRoot
       try {
         $resultDirectory = "test-results/automation/windows"
         $testExitCode = Invoke-ShowcaseSuite -ResultDirectory $resultDirectory
@@ -336,7 +336,7 @@ try {
           $started = $false
           Start-ShowcaseSession
           $started = $true
-          Set-Location $lxappRoot
+          Set-Location $conformanceRoot
           $testExitCode = Invoke-ShowcaseSuite -ResultDirectory $resultDirectory
         }
 

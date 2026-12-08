@@ -139,6 +139,19 @@ fn collapsed_lxapp_transition(
     }
 }
 
+/// The lxapp the main `id` shows; `None` for a browser or native main.
+fn lxapp_shown_by_main(window: &lingxia_surface::SurfaceManager, id: &str) -> Option<String> {
+    let surface = window
+        .graph()
+        .get(id)
+        .filter(|surface| surface.role == lingxia_surface::Role::Main)?;
+    match &surface.content {
+        lingxia_surface::SurfaceContent::Lxapp { app_id, .. }
+        | lingxia_surface::SurfaceContent::Page { app_id, .. } => Some(app_id.clone()),
+        _ => None,
+    }
+}
+
 fn previous_main_for_visibility<'a>(
     plan: &lingxia_surface::LayoutPresentationPlan,
     previous: Option<&'a str>,
@@ -386,6 +399,22 @@ impl WindowSurfaceController {
             }
             std::mem::replace(&mut *published, current.clone())
         };
+        // On a desktop the active main is what the user sees: whatever moved
+        // it (a reopen, a close's successor, the switcher), its lxapp is current.
+        if self
+            .platform
+            .capabilities()
+            .presentation
+            .host_drives_switcher
+            && let Some(lxapps) = get_lxapps_manager()
+        {
+            let shown = current
+                .as_deref()
+                .and_then(|id| lxapp_shown_by_main(&self.manager.lock().unwrap(), id));
+            if let Some(app_id) = shown {
+                lxapps.make_current(&app_id);
+            }
+        }
         if let Some(observer) = SURFACE_ACTIVE_MAIN_OBSERVER.get() {
             // A role migration can remove the previous active id from `mains`
             // while keeping that same surface mounted as an aside. Do not let
@@ -2631,6 +2660,33 @@ impl LxApp {
         );
     }
 
+    /// Show this lxapp's main in place of the one in front, for an open the
+    /// graph switches before any page instance: the switch makes this lxapp
+    /// current, so the outgoing one gets the `onHide` `on_lxapp_opened` would
+    /// have sent it.
+    pub(crate) fn switch_main_to_this(
+        &self,
+        open_mode: lingxia_platform::traits::app_runtime::LxAppOpenMode,
+    ) {
+        let previous_appid = get_current_lxapp().0;
+        if open_mode != lingxia_platform::traits::app_runtime::LxAppOpenMode::Sheet
+            && !previous_appid.is_empty()
+            && previous_appid != self.appid
+            && let Some(previous) = try_get(&previous_appid)
+        {
+            let args = crate::lifecycle::AppServiceEventArgs {
+                source: crate::lifecycle::AppServiceEventSource::Lxapp,
+                reason: crate::lifecycle::AppServiceEventReason::SwitchAway,
+            }
+            .to_json_string();
+            let _ = previous.appservice_notify(AppServiceEvent::OnHide, Some(args));
+            if let Some(manager) = get_lxapps_manager() {
+                manager.make_current(&self.appid);
+            }
+        }
+        self.set_active_main_in_graph();
+    }
+
     /// Explicitly bring this main provider to the front. Unlike the startup
     /// publication above, this one-shot intent may replace a browser that is
     /// physically covering an already-active lxapp graph node.
@@ -4245,6 +4301,71 @@ mod tests {
         assert!(
             manager.switcher_snapshot().revision > before,
             "the uncovered lxapp is a new layout, so it is mounted again"
+        );
+    }
+
+    #[test]
+    fn the_lxapp_a_desktop_window_shows_is_the_current_lxapp() {
+        use lingxia_surface::{Role, Surface, SurfaceManager, SurfacePresentation};
+        let root = tempfile::tempdir().unwrap();
+        let platform = Platform::new(
+            root.path().join("data").display().to_string(),
+            root.path().join("cache").display().to_string(),
+            "en-US".to_string(),
+        )
+        .unwrap();
+        let (workers, _messages) =
+            crate::appservice::LxAppWorkers::manual_for_test(std::time::Duration::from_secs(3));
+        let lxapps = LxApps::new(platform, workers, 3);
+        let run = uuid::Uuid::new_v4();
+        let [home, web, gallery] = ["home", "web", "gallery"].map(|name| {
+            let appid = format!("app.lingxia.shown.{name}.{run}");
+            register_synthetic_lxapp(&appid);
+            lxapps
+                .ensure_lxapp(appid.clone(), Channel::Release)
+                .unwrap();
+            appid
+        });
+        let mut window = SurfaceManager::new(1200.0);
+        for appid in [&home, &web, &gallery] {
+            let main = Surface::lxapp(appid.as_str(), Role::Main, appid.as_str());
+            let presentation = SurfacePresentation::for_content(&main.content);
+            window.open_main(main, presentation).unwrap();
+            lxapps.make_current(appid);
+        }
+        let follow = |window: &SurfaceManager| {
+            let active = window.graph().active_main_id.clone().unwrap();
+            let shown = lxapp_shown_by_main(window, &active).unwrap();
+            assert!(lxapps.make_current(&shown));
+            shown
+        };
+
+        // Reopening the root presents it without opening it again: the
+        // window switches, and only the window says so.
+        window.set_active_main(&home);
+        assert_eq!(follow(&window), home);
+        assert_eq!(lxapps.peek_lxapp_stack().as_deref(), Some(home.as_str()));
+
+        // Closing the active main shows its neighbour in switcher order, not
+        // the lxapp used before it.
+        window.set_active_main(&gallery);
+        follow(&window);
+        assert!(matches!(
+            window.close(&gallery),
+            lingxia_surface::CloseOutcome::Closed { .. }
+        ));
+        lxapps.remove_from_stack(&gallery);
+        assert_eq!(lxapps.peek_lxapp_stack().as_deref(), Some(home.as_str()));
+        assert_eq!(follow(&window), web);
+        assert_eq!(lxapps.peek_lxapp_stack().as_deref(), Some(web.as_str()));
+
+        let tab = browser_main_surface("t1", "https://example.com/");
+        let presentation = SurfacePresentation::for_content(&tab.content);
+        window.add_main(tab, presentation).unwrap();
+        assert_eq!(
+            lxapp_shown_by_main(&window, &browser_main_surface_id("t1")),
+            None,
+            "a browser main leaves the current lxapp as it is"
         );
     }
 

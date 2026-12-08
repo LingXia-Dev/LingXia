@@ -1002,7 +1002,7 @@ fn report_background_session(
 }
 
 /// What to run once a session is ready: the `lxdev` commands a developer reaches for first.
-const LXDEV_HINT: &str = "logs: lxdev logs · test: lxdev test · drive: lxdev page tree";
+const LXDEV_HINT: &str = "logs: lxdev logs · test: lxdev test · drive: lxdev page snapshot";
 
 /// `lingxia dev stop [SELECTOR]` for `session`, with a selector only when
 /// this project has several sessions — and never an id.

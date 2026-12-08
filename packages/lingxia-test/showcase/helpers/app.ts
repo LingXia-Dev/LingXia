@@ -1,6 +1,6 @@
 /**
  * The lxapp the page specs drive. The GPU showcase runs these specs
- * too and names itself before importing them (its `tests/shared-setup.ts`).
+ * too and names itself before importing them (`tests/shared-setup.ts` of its conformance lxapp).
  */
 export const SHOWCASE_APP_ID: string =
   (globalThis as { __SHOWCASE_APP_ID__?: string }).__SHOWCASE_APP_ID__ ?? 'lingxia-showcase';

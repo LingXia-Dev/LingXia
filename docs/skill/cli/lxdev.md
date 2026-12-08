@@ -32,8 +32,15 @@ takes a name or an `instance_id` from `page list`).
 
 - Destructive actions (`app uninstall`) need `--allow-destructive` or
   `LXDEV_ALLOW_DESTRUCTIVE=1`.
-- `page tree` / `page find ROLE --name NAME` read the accessibility tree; on a
-  GPU page a selector matches test ids, roles, labels and `data-*` props.
+- `page snapshot` prints the page as `browser snapshot` does, a ref per node to act on;
+  `--role`/`--name` narrow it, `--since-last` prints what changed. Every page action
+  (`click`, `fill`, `type`, `press`, `scroll-to`, `select-option`, `hover`, `check`,
+  `uncheck`, `drag`) takes `--ref eN` instead of a selector; `fill --ref e3 TEXT`.
+- A ref names a node of that page instance only: after a reload or navigation it answers
+  `E_STALE_REF`, take a new snapshot. On a GPU page a selector matches test ids, roles,
+  labels and `data-*` props.
+- `page drag` presses with real pointer input and moves onto `--to-ref`/`--to-css` or
+  `--by dx,dy`; `page hover` holds until the next hover.
 - A GPU page has no DOM: `page eval` is for WebView pages, Logic state is
   `app eval`. `page frame` and `page hud` are GPU only.
 - On a Runner a GPU page's `page screenshot` is the simulated device's pixels,

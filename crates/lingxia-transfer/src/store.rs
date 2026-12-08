@@ -709,13 +709,12 @@ async fn network(
                 "declared length over the limit",
             ));
         }
+        // Written in place, not through tokio's background writes: however this future
+        // ends (done, failed, timed out or dropped), every byte written is in the file.
         let mut file = if size > 0 {
-            tokio::fs::OpenOptions::new()
-                .append(true)
-                .open(target.path)
-                .await
+            std::fs::OpenOptions::new().append(true).open(target.path)
         } else {
-            tokio::fs::File::create(target.path).await
+            std::fs::File::create(target.path)
         }
         .map_err(FetchError::io)?;
         let mut chunks = match response.body {
@@ -745,13 +744,15 @@ async fn network(
                     "body over the limit",
                 ));
             }
-            file.write_all(&chunk).await.map_err(FetchError::io)?;
+            std::io::Write::write_all(&mut file, &chunk).map_err(FetchError::io)?;
             if let Some(progress) = target.progress {
                 progress(size, declared);
             }
         }
-        file.flush().await.map_err(FetchError::io)?;
-        file.sync_all().await.map_err(FetchError::io)?;
+        tokio::task::spawn_blocking(move || file.sync_all())
+            .await
+            .map_err(|e| FetchError::io(std::io::Error::other(e)))?
+            .map_err(FetchError::io)?;
         let meta = FetchMeta {
             status: status.as_u16(),
             content_type: header_string(&response.headers, header::CONTENT_TYPE),

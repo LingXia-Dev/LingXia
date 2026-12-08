@@ -2,7 +2,7 @@
 //! actions with typed failures, complete form input, readable text,
 //! annotated screenshots and console capture.
 //!
-//! The page side is `page.js`, installed lazily into each document; this
+//! The page side is `lingxia_webview::page_script`, installed lazily into each document; this
 //! module owns waiting (actionability is polled until it holds or the
 //! deadline passes), the choice between trusted browser input and DOM
 //! synthesis, and everything that needs the host (files, screenshots).
@@ -23,23 +23,6 @@ use std::time::{Duration, Instant};
 
 use console::forget_tab as forget_console;
 pub use console::{ConsoleEntry, ConsoleList, clear as console_clear};
-
-const PAGE_SOURCE: &str = include_str!("page.js");
-const VERSION_PLACEHOLDER: &str = "__LX_PAGE_VERSION__";
-
-/// The script.s version is a hash of its source, so a page still holding
-/// the script from another build gets this one installed over it.
-static PAGE: LazyLock<(String, String)> = LazyLock::new(|| {
-    // FNV-1a: stable across builds and platforms, unlike `DefaultHasher`.
-    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-    for byte in PAGE_SOURCE.bytes() {
-        hash ^= u64::from(byte);
-        hash = hash.wrapping_mul(0x0100_0000_01b3);
-    }
-    let version = format!("{hash:016x}");
-    let source = PAGE_SOURCE.replace(VERSION_PLACEHOLDER, &version);
-    (version, source)
-});
 
 /// How long an action waits for its target to become actionable by default.
 pub const DEFAULT_ACTION_TIMEOUT: Duration = Duration::from_secs(5);
@@ -278,18 +261,10 @@ pub(crate) fn forget_tab(tab_id: &str) {
 /// Run one page-script op in the tab's current document, installing the
 /// script first when the document has none (or an older one).
 async fn page_call(tab_id: &str, op: &str, args: Value) -> Result<Value, BrowserAutomationError> {
-    let op_json = serde_json::to_string(op).unwrap_or_default();
-    let args_json = serde_json::to_string(&args).unwrap_or_else(|_| "{}".to_string());
-    let (version, source) = &*PAGE;
-    let probe = format!(
-        "((a) => (a && a.version === '{version}') ? a.call({op_json}, {args_json}) : {{ __lx_page_missing: true }})(window.__LingXiaPage)"
-    );
-    let mut value = browser_evaluate_javascript(tab_id, &probe).await?;
-    if value.get("__lx_page_missing").and_then(Value::as_bool) == Some(true) {
-        let ref_start = next_ref_number(tab_id);
-        let install = format!(
-            "(() => {{\nwindow.__LingXiaPageRefStart = {ref_start};\n{source}\nreturn window.__LingXiaPage.call({op_json}, {args_json});\n}})()"
-        );
+    use lingxia_webview::page_script;
+    let mut value = browser_evaluate_javascript(tab_id, &page_script::call(op, &args)).await?;
+    if page_script::missing(&value) {
+        let install = page_script::install_and_call(next_ref_number(tab_id), op, &args);
         value = browser_evaluate_javascript(tab_id, &install).await?;
     }
     interpret(tab_id, value)
@@ -1441,13 +1416,6 @@ pub async fn screenshot(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn page_version_is_stamped_into_the_script() {
-        let (version, source) = &*PAGE;
-        assert_eq!(PAGE_SOURCE.matches(VERSION_PLACEHOLDER).count(), 1);
-        assert!(source.contains(&format!("const VERSION = '{version}';")));
-    }
 
     #[test]
     fn target_serializes_ref_under_its_wire_name() {

@@ -30,6 +30,8 @@ export function render() {
 
 The host builds an accessibility tree from each presented frame and hands it to the platform screen
 reader. Every element has a role from what it is; you add names, structural roles and live regions.
+`lxdev page snapshot` prints the same tree, one `role "name" [ref=eN] [state]` line per node; a ref
+stays on its node while the page lives, so `lxdev page click --ref eN` acts on exactly that node.
 
 ## Names
 

@@ -5,7 +5,7 @@ set -euo pipefail
 timeout_seconds=${1:-600}
 repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 showcase_root="$repo_root/examples/lingxia-showcase"
-lxapp_root="$showcase_root/lxapp"
+conformance_root="$showcase_root/conformance"
 # shellcheck source=../lib/cargo-target-dir.sh
 source "$repo_root/scripts/lib/cargo-target-dir.sh"
 cargo_target_dir=$(resolve_cargo_target_dir "$repo_root")
@@ -22,7 +22,7 @@ trap cleanup EXIT
 # The transfer contracts need a server that answers deterministically; without
 # it they register as pending rather than silently passing.
 fixture_log=$(mktemp)
-node "$lxapp_root/tests/harness/http-fixture.mjs" --port 0 >"$fixture_log" 2>&1 &
+node "$conformance_root/tests/harness/http-fixture.mjs" --port 0 >"$fixture_log" 2>&1 &
 fixture_pid=$!
 for _ in $(seq 1 50); do
   fixture_base=$(head -1 "$fixture_log" 2>/dev/null || true)
@@ -44,7 +44,7 @@ fi
 session_name="showcase-macos"
 dev_args=(dev --background --platform macos --name "$session_name")
 
-result_dir="$lxapp_root/test-results/automation/macos"
+result_dir="$conformance_root/test-results/automation/macos"
 mkdir -p "$result_dir"
 echo "Starting macOS Showcase..."
 # Returns once the session is ready; a failed or timed-out start has
@@ -54,8 +54,8 @@ echo "Starting macOS Showcase..."
 echo "Running macOS Showcase automation..."
 set +e
 (
-  cd "$lxapp_root"
-  # The macos preset of lxapp/lxdev.json: the entry, --forbid-only and the
+  cd "$conformance_root"
+  # The macos preset of conformance/lxdev.json: the entry, --forbid-only and the
   # platform arg.
   "$lxdev" --session "$session_name" test --preset macos \
     --timeout-secs "$timeout_seconds" \

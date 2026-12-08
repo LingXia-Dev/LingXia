@@ -46,7 +46,7 @@ A successful build is only the start. Done means you watched the change work:
 
 1. Navigate to the page: `lxdev app nav go notes`.
 2. Use it: `lxdev page fill '[data-testid="note-title"]' Groceries`, `lxdev page click '[data-testid="note-save"]'`.
-3. Assert the effect: the page's accessibility tree (`lxdev page tree`, `lxdev page find button --name Save`) and Logic state (`lxdev app eval`).
+3. Assert the effect: the page outline (`lxdev page snapshot`, `lxdev page snapshot --role button --name Save`; act on a node with `--ref eN`) and Logic state (`lxdev app eval`).
 4. Check `lxdev logs` for new warnings and errors (`lxdev logs --level warn`).
 
 On a GPU page a selector matches test ids, roles, labels and `data-*` props. A GPU page has no DOM: `lxdev page eval` is for WebView pages only, and Logic state is always `lxdev app eval`. Take a screenshot (`lxdev page screenshot`, or `lxdev host screenshot` for the whole window) only when the change is visual.

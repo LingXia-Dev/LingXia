@@ -6,7 +6,7 @@ use crate::scene::node::NodeSnapshot;
 use serde_json::{Value, json};
 
 /// Selector forms GPU pages answer; anything else is rejected by name.
-pub const SUPPORTED: &str = "tag names (button, a, input, textarea, img, h1-h6, ul, li, dialog, div, span), [data-testid=\"…\"], [data-*], [data-*=\"…\"] and [data-*^=\"…\"] (authored data-* props), [role=\"…\"], [aria-label=\"…\"], authored ARIA states ([aria-pressed=\"true\"], -selected, -expanded, -busy, -invalid, -required, -checked), [aria-activedescendant], [aria-current], [placeholder=\"…\"], [type=\"…\"], [href], descendant chains of these (`A B`), comma lists of those";
+pub const SUPPORTED: &str = "tag names (button, a, input, textarea, img, h1-h6, ul, li, dialog, div, span), [data-testid=\"…\"], [data-*], [data-*=\"…\"] and [data-*^=\"…\"] (authored data-* props), [role=\"…\"], [aria-label=\"…\"], authored ARIA states ([aria-pressed=\"true\"], -selected, -expanded, -busy, -invalid, -required, -checked), [aria-activedescendant], [aria-current], [placeholder=\"…\"], [type=\"…\"], [href], descendant chains of these (`A B`), comma lists of those, and `aria-ref=eN` alone (a snapshot ref)";
 
 #[derive(Debug, PartialEq)]
 enum AttrMatch {
@@ -365,6 +365,19 @@ fn truncate(text: &str, max: Option<usize>) -> (String, bool) {
 /// nodes too, so tests can assert that something is hidden. An ancestor in a
 /// chain matches any node, as a DOM ancestor would.
 pub fn select(projection: &Projection, selector: &str) -> Result<Vec<usize>, String> {
+    if let Some(reference) = selector.trim().strip_prefix("aria-ref=") {
+        let id = reference
+            .strip_prefix('e')
+            .and_then(|n| n.parse::<u32>().ok())
+            .ok_or_else(|| format!("E_INVALID_ARG: `{reference}` is not a snapshot ref"))?;
+        return projection
+            .ids
+            .index(id)
+            .map(|index| vec![index])
+            .ok_or_else(|| {
+                format!("E_STALE_REF: ref {reference} is not on this page; take a new snapshot")
+            });
+    }
     let chains = parse(selector)?;
     let nodes = &projection.frame.nodes;
     let test_id_only = chains.iter().all(|chain| {
@@ -634,6 +647,7 @@ pub fn describe(
     json!({
         "exists": true,
         "renderer": "gpu",
+        "ref": projection.ids.id(index).map(|id| format!("e{id}")),
         "index": position,
         "count": count,
         "tag": element.tag,
@@ -739,6 +753,7 @@ pub fn tree(projection: &Projection) -> Value {
         let mut out = serde_json::Map::new();
         out.insert("role".into(), json!(role));
         out.insert("name".into(), json!(node.name));
+        out.insert("ref".into(), json!(format!("e{id}")));
         if !node.test_id.is_empty() {
             out.insert("testId".into(), json!(node.test_id));
         }

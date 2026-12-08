@@ -46,7 +46,7 @@ lingxia dev stop
 
 1. 进入页面：`lxdev app nav go notes`。
 2. 操作它：`lxdev page fill '[data-testid="note-title"]' Groceries`、`lxdev page click '[data-testid="note-save"]'`。
-3. 断言效果：页面的无障碍树（`lxdev page tree`、`lxdev page find button --name Save`）和逻辑状态（`lxdev app eval`）。
+3. 断言效果：页面大纲（`lxdev page snapshot`、`lxdev page snapshot --role button --name Save`；用 `--ref eN` 操作某个节点）和逻辑状态（`lxdev app eval`）。
 4. 用 `lxdev logs` 检查有没有新的警告和错误（`lxdev logs --level warn`）。
 
 在 GPU 页面上，选择器匹配测试 id、角色、标签和 `data-*` 属性。GPU 页面没有 DOM：`lxdev page eval` 只用于 WebView 页面，逻辑状态始终用 `lxdev app eval`。只有改动是视觉上的，才去截图（`lxdev page screenshot`，整个窗口用 `lxdev host screenshot`）。

@@ -68,7 +68,10 @@ Four architectural principles follow from this split:
   `--repeat-each`, seeded `--shuffle`). `lxdev test list` runs selection without bodies; `--offline`
   lists statically from the bundle AST.
 - **App pinning & recovery**: the runner resolves the subject lxapp once at run start and pins
-  every test by appid (never querying "current" again). Before each test and at run end, a missing
+  every test by appid (never querying "current" again); every test brings its app (its `app`, else
+  the subject) in front when another lxapp covers it. An lxapp a test names that was not running at
+  run start is closed before each test that does not name it, so no test finds it in front or, on a
+  desktop, as a second main. Before each test and at run end, a missing
   or closed app is reopened and relaunched to its home page, emitting a `recovery` diagnostic
   (`recovery_failed` flags `app_not_live`).
 - **Run language**: `control.locale` (`lxdev test --locale`, default `en-US`) opens the host's

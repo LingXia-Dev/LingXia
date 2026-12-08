@@ -3806,33 +3806,6 @@
   "title.share": {
     "defaultMessage": "分享"
   },
-  "title.specBreak": {
-    "defaultMessage": "更新故障测试页"
-  },
-  "title.specStyle": {
-    "defaultMessage": "样式测试页"
-  },
-  "title.specTimers": {
-    "defaultMessage": "计时器测试页"
-  },
-  "title.specUnloadable": {
-    "defaultMessage": "加载故障测试页"
-  },
-  "title.specFault": {
-    "defaultMessage": "故障测试页"
-  },
-  "title.specOrphan": {
-    "defaultMessage": "选择器测试页"
-  },
-  "title.specStall": {
-    "defaultMessage": "加载停滞测试页"
-  },
-  "title.specVideo": {
-    "defaultMessage": "视频测试页"
-  },
-  "title.specWebview": {
-    "defaultMessage": "网页组件测试页"
-  },
   "title.stream": {
     "defaultMessage": "流"
   },

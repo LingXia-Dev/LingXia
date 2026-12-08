@@ -21,10 +21,15 @@ fn frame(render: &str) -> PresentedFrame {
 fn semantic(frame: &PresentedFrame, test_id: &str) -> Option<SemanticNode> {
     let mut ids = SemanticIds::default();
     ids.update(frame.nodes.iter().map(|n| n.identity.as_ref()));
+    semantic_with(frame, &ids, test_id)
+}
+
+/// [`semantic`] under `ids`, for a test that compares the node's id references.
+fn semantic_with(frame: &PresentedFrame, ids: &SemanticIds, test_id: &str) -> Option<SemanticNode> {
     let index = frame.nodes.iter().position(|n| n.test_id == test_id)?;
     Projection {
         frame,
-        ids: &ids,
+        ids,
         keyboard_focus: None,
         inert: false,
         drags: None,
@@ -342,7 +347,7 @@ fn a_combobox_names_the_mounted_list_it_controls() {
         .iter()
         .position(|n| n.test_id == "list")
         .unwrap();
-    let city = semantic(&frame, "city").unwrap();
+    let city = semantic_with(&frame, &ids, "city").unwrap();
     assert_eq!(
         city.controls,
         [ids.id(list).unwrap()],

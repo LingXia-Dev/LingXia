@@ -1,13 +1,16 @@
 //! Stable virtual accessibility ids: they follow node identity across
-//! reordering and are never reused after removal or reset.
+//! reordering and are never reused after removal or reset, in any page of the process,
+//! so a snapshot ref from one page instance can never name a node of another.
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+static NEXT: AtomicU32 = AtomicU32::new(0);
 
 #[derive(Default)]
 pub struct SemanticIds {
     by_identity: HashMap<String, u32>,
     by_id: HashMap<u32, usize>,
     ids: Vec<Option<u32>>,
-    next: u32,
 }
 
 impl SemanticIds {
@@ -26,11 +29,12 @@ impl SemanticIds {
                 None
             } else if let Some(id) = self.by_identity.get(identity) {
                 Some(*id)
-            } else if self.next < i32::MAX as u32 {
-                self.next += 1;
-                Some(self.next)
             } else {
-                None
+                NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
+                    (next < i32::MAX as u32).then_some(next + 1)
+                })
+                .ok()
+                .map(|previous| previous + 1)
             };
             if let Some(id) = id {
                 retained.insert(identity.to_owned(), id);
@@ -69,5 +73,11 @@ mod tests {
         ids.clear();
         ids.update(["b"]);
         assert_ne!(ids.id(0), Some(b));
+        let mut other = SemanticIds::default();
+        other.update(["a", "b"]);
+        assert!(
+            other.id(0).unwrap() > ids.id(0).unwrap(),
+            "another page never reuses an id"
+        );
     }
 }

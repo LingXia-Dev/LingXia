@@ -1,0 +1,42 @@
+{
+  "title.home": {
+    "defaultMessage": "Conformance fixtures",
+    "description": "Navigation bar title of the home page."
+  },
+  "title.specBreak": {
+    "defaultMessage": "Update fault fixture",
+    "description": "Navigation bar title of the spec-break page."
+  },
+  "title.specStyle": {
+    "defaultMessage": "Style fixture",
+    "description": "Navigation bar title of the spec-style page."
+  },
+  "title.specTimers": {
+    "defaultMessage": "Timer fixture",
+    "description": "Navigation bar title of the spec-timers page."
+  },
+  "title.specUnloadable": {
+    "defaultMessage": "Load fault fixture",
+    "description": "Navigation bar title of the spec-unloadable page."
+  },
+  "title.specFault": {
+    "defaultMessage": "Fault fixture",
+    "description": "Navigation bar title of the spec-fault page."
+  },
+  "title.specOrphan": {
+    "defaultMessage": "Picker fixture",
+    "description": "Navigation bar title of the spec-orphan page."
+  },
+  "title.specStall": {
+    "defaultMessage": "Stall fixture",
+    "description": "Navigation bar title of the spec-stall page."
+  },
+  "title.specVideo": {
+    "defaultMessage": "Video fixtures",
+    "description": "Navigation bar title of the spec-video page."
+  },
+  "title.specWebview": {
+    "defaultMessage": "WebView fixtures",
+    "description": "Navigation bar title of the spec-webview page."
+  }
+}

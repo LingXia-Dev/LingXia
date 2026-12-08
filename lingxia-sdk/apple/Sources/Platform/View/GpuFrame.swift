@@ -842,6 +842,7 @@ public struct GpuFrameAutomationAction: Decodable, Sendable {
 public struct GpuFrameAutomationElement: Decodable, Sendable {
     public let exists: Bool
     public let renderer: String
+    public let ref: String?
     public let index: UInt64
     public let count: UInt64
     public let tag: String?
@@ -877,6 +878,7 @@ public struct GpuFrameAutomationElement: Decodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case exists = "exists"
         case renderer = "renderer"
+        case ref = "ref"
         case index = "index"
         case count = "count"
         case tag = "tag"
@@ -1349,6 +1351,7 @@ public struct GpuFrameAutomationTree: Decodable, Sendable {
 public struct GpuFrameAutomationTreeNode: Decodable, Sendable {
     public let role: String
     public let name: String
+    public let ref: String
     public let testId: String?
     public let bounds: [Float]
     public let disabled: Bool?
@@ -1374,6 +1377,7 @@ public struct GpuFrameAutomationTreeNode: Decodable, Sendable {
     enum CodingKeys: String, CodingKey {
         case role = "role"
         case name = "name"
+        case ref = "ref"
         case testId = "testId"
         case bounds = "bounds"
         case disabled = "disabled"

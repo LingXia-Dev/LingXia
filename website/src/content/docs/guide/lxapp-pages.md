@@ -95,7 +95,7 @@ In the View, `<link to={{ page: 'detail', params: { id } }}>` navigates; the tar
 
 ## Accessibility is part of the build
 
-A GPU page's accessibility tree comes from its elements: buttons are named by their text, inputs and sliders need `aria-label`, images need `alt`. The build fails with `VIEW_A11Y` when a control has no name. The same tree is what screen readers read and what `lxdev page tree` and tests query.
+A GPU page's accessibility tree comes from its elements: buttons are named by their text, inputs and sliders need `aria-label`, images need `alt`. The build fails with `VIEW_A11Y` when a control has no name. The same tree is what screen readers read and what `lxdev page snapshot` and tests query.
 
 ## Adapt to the room you have
 
