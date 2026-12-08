@@ -47,7 +47,6 @@ pub mod code {
 /// mode is a row here, not a new code. `LxErrorReason` lists these in this order.
 pub const REASONS: &[(&str, &str)] = &[
     ("noAppForUrl", code::NOT_FOUND),
-    ("userCanceled", code::ABORT),
     ("cameraPermissionDenied", code::PERMISSION_DENIED),
     ("locationPermissionDenied", code::PERMISSION_DENIED),
     ("microphonePermissionDenied", code::PERMISSION_DENIED),
@@ -99,6 +98,10 @@ pub const REASONS: &[(&str, &str)] = &[
     ("storageFull", code::IO),
 ];
 
+/// The reason a platform gives the person dismissing its UI. Never on the wire: Logic turns it
+/// into a `{ status: 'canceled' }` result before the call settles.
+pub const USER_DISMISSED: &str = "userDismissed";
+
 /// The code a registered `reason` comes with; `None` for a reason not in [`REASONS`].
 pub fn reason_code(reason: &str) -> Option<&'static str> {
     REASONS
@@ -108,7 +111,8 @@ pub fn reason_code(reason: &str) -> Option<&'static str> {
 }
 
 /// The numeric codes platforms and older paths raise, each with the code and `reason` it
-/// becomes; a reason here is a row of [`REASONS`] with the same code. A number is input only: it never reaches the wire. `i18n/error` has one entry per row.
+/// becomes; a reason here is a row of [`REASONS`] with the same code, or [`USER_DISMISSED`].
+/// A number is input only: it never reaches the wire. `i18n/error` has one entry per row.
 pub const BUSINESS_CODES: &[(u32, &str, Option<&str>)] = &[
     (1000, code::INTERNAL, None),
     (1001, code::INTERNAL, None),
@@ -117,7 +121,7 @@ pub const BUSINESS_CODES: &[(u32, &str, Option<&str>)] = &[
     (1004, code::INTERNAL, None),
     (1005, code::INTERNAL, None),
     (1006, code::NOT_FOUND, Some("noAppForUrl")),
-    (2000, code::ABORT, Some("userCanceled")),
+    (2000, code::ABORT, Some(USER_DISMISSED)),
     (2001, code::INTERNAL, None),
     (3000, code::PERMISSION_DENIED, None),
     (
@@ -543,10 +547,15 @@ mod tests {
             );
         }
         for (number, code, reason) in BUSINESS_CODES {
-            if let Some(reason) = reason {
-                assert_eq!(reason_code(reason), Some(*code), "{number} {reason}");
-            }
+            let Some(reason) = reason else { continue };
+            let registered = if *reason == USER_DISMISSED {
+                Some(code::ABORT)
+            } else {
+                reason_code(reason)
+            };
+            assert_eq!(registered, Some(*code), "{number} {reason}");
         }
+        assert_eq!(reason_code(USER_DISMISSED), None);
     }
 
     #[test]

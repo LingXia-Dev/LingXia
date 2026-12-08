@@ -46,6 +46,12 @@ pub fn business_message(code: u32) -> String {
 
 /// An error as Logic receives it: its code, English message, reason and data.
 pub fn host_error(error: &lingxia_error::Error) -> HostError {
+    // A dismissal settles as a canceled result before this; one here came from a call with no
+    // prompt to dismiss, a host bug.
+    if error.reason() == Some(lingxia_error::USER_DISMISSED) {
+        log::error!("a dismissal reached JS as a failure: {}", error.message());
+        return HostError::new(lingxia_error::code::INTERNAL, error.message().to_string());
+    }
     let mut host = HostError::new(error.static_code(), error.message().to_string());
     if let Some(reason) = error.reason() {
         match lingxia_error::reason_code(reason) {
@@ -395,6 +401,13 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_dismissal_never_reaches_js_as_a_reason() {
+        let error = host_error_from_business_code(2000);
+        assert_eq!(error.code, "E_INTERNAL");
+        assert_eq!(error.reason(), None);
     }
 
     #[test]

@@ -20,8 +20,8 @@ test('channel establishment replays initial data and preserves independent seque
   channel.send({symbol:'MSFT'});channel.send({symbol:'TSLA'});
   assert.deepEqual(takeActionRequests().map(JSON.parse).map(x=>[x.kind,x.seq,x.payload.symbol]),[['ch.data',0,'MSFT'],['ch.data',1,'TSLA']]);
   frame('ch.data',{seq:2,payload:{type:'tick'}});
-  assert.equal(seen.length,2);channel.close({code:'E_ABORT',message:'finished',reason:'userCanceled'});
-  assert.deepEqual(takeActionRequests().map(JSON.parse)[0],{v:2,kind:'ch.close',id:request.id,error:{code:'E_ABORT',message:'finished',reason:'userCanceled'}});
+  assert.equal(seen.length,2);channel.close({code:'E_ABORT',message:'finished',reason:'doneReading'});
+  assert.deepEqual(takeActionRequests().map(JSON.parse)[0],{v:2,kind:'ch.close',id:request.id,error:{code:'E_ABORT',message:'finished',reason:'doneReading'}});
   assert.equal(frame('ch.data',{seq:3,payload:'late'}),false);
   assert.throws(()=>channel.send({}),{code:'BRIDGE_STREAM_CLOSED'});
 });

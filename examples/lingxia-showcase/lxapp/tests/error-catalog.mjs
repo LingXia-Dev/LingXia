@@ -12,7 +12,7 @@ export const families = [
   {
     family: 'LxErrorReason', layer: 'normalization',
     owner: 'crates/lingxia-logic/src/i18n.rs',
-    codes: ['noAppForUrl', 'userCanceled', 'cameraPermissionDenied', 'locationPermissionDenied',
+    codes: ['noAppForUrl', 'cameraPermissionDenied', 'locationPermissionDenied',
       'microphonePermissionDenied', 'photosPermissionDenied', 'storagePermissionDenied',
       'clipboardPermissionDenied', 'locationServicesDisabled',
       'networkUnavailable', 'serverErrorStatus', 'connectionFailed', 'deviceUnsupported',

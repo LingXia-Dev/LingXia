@@ -298,11 +298,7 @@ pub fn try_pick_media(
         )));
     }
     if answer.cancel {
-        return Some(Err(lingxia_error::Error::new(
-            lingxia_error::code::ABORT,
-            format!("{kind} canceled"),
-        )
-        .with_reason("userCanceled")));
+        return Some(Err(crate::error::user_dismissed(format!("{kind} canceled"))));
     }
     let media_ext = if request.mode == PickMediaMode::Videos {
         "mp4"
@@ -360,11 +356,7 @@ pub fn try_scan_code(
         )));
     }
     if answer.cancel {
-        return Some(Err(lingxia_error::Error::new(
-            lingxia_error::code::ABORT,
-            "pick.code canceled",
-        )
-        .with_reason("userCanceled")));
+        return Some(Err(crate::error::user_dismissed("pick.code canceled")));
     }
     let result = answer.text.unwrap_or_default();
     Some(Ok(serde_json::json!({
@@ -391,12 +383,11 @@ pub fn try_open_external(
             "openExternal permission denied",
         )));
     }
+    // `openExternal` settles once the system has taken the URL; no host reports a dismissal.
     if answer.cancel {
-        return Some(Err(lingxia_error::Error::new(
-            lingxia_error::code::ABORT,
-            "openExternal canceled",
-        )
-        .with_reason("userCanceled")));
+        return Some(Err(lingxia_error::Error::invalid_arg(
+            "openExternal has no prompt to cancel; book {} or { denied: true }",
+        )));
     }
     Some(Ok(()))
 }

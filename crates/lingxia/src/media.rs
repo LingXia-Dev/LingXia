@@ -55,8 +55,8 @@ pub enum MediaSelection {
     Selected(Vec<PickedMedia>),
 }
 
-/// Presents the media picker and distinguishes user cancellation from a failure.
-pub async fn pick_with_status(request: PickMediaRequest) -> crate::Result<MediaSelection> {
+/// Presents the media picker; the person dismissing it is [`MediaSelection::Canceled`], not an error.
+pub async fn pick(request: PickMediaRequest) -> crate::Result<MediaSelection> {
     let runtime = crate::runtime::platform()?;
     decode_media_selection(lingxia_service::media::pick_media(&*runtime, request).await)
 }
