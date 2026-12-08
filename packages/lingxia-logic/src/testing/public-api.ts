@@ -72,11 +72,6 @@ import type {
   Storage,
   WorkspaceApi,
   TabBarApi,
-  TerminalApi,
-  TerminalColorSchemesApi,
-  TerminalFontsApi,
-  TerminalPreviewController,
-  TerminalSettingsApi,
   TrayApi,
   TrayMenuApi,
   HostUpdateApi,
@@ -170,12 +165,7 @@ const NETWORK_API = ['download', 'sse', 'status', 'upload', 'wifi'] as const;
 const WIFI_API = ['connect', 'current', 'list', 'onConnected'] as const;
 const MEDIA_API = ['compressImage', 'compressVideo', 'imageInfo', 'preview', 'saveToLibrary', 'videoInfo', 'videoThumbnail'] as const;
 const NAV_API = ['back', 'current', 'go', 'isPage', 'leaveApp', 'open', 'reset', 'surface'] as const;
-const TERMINAL_API = ['colorSchemes', 'conpty', 'fonts', 'open', 'settings'] as const;
-const TERMINAL_SETTINGS_API = ['get', 'onChange', 'reset', 'update'] as const;
-const TERMINAL_COLOR_SCHEMES_API = ['createPreview', 'import', 'importFile', 'list'] as const;
-const TERMINAL_FONTS_API = ['list'] as const;
-const TERMINAL_PREVIEW_API = ['clear', 'close', 'show'] as const;
-const CONPTY_API = ['install', 'setEnabled', 'status'] as const;
+const TERMINAL_API = ['open'] as const;
 const WORKSPACE_API = ['collapse', 'get', 'list', 'move', 'open', 'openDeclared', 'restore'] as const;
 const APP_DISPLAY_API = ['get', 'update'] as const;
 const HOST_SERVICE_ENV_API = ['get', 'set'] as const;
@@ -618,32 +608,6 @@ export const LX_RUNTIME_SURFACES = [
     layer: 'logic',
     expression: 'lx.control.terminal',
     members: TERMINAL_API,
-    properties: ['colorSchemes', 'conpty', 'fonts', 'settings'],
-    optionalMembers: ['windows'],
-  },
-  {
-    name: 'lx.control.terminal.settings',
-    layer: 'logic',
-    expression: 'lx.control.terminal.settings',
-    members: TERMINAL_SETTINGS_API,
-  },
-  {
-    name: 'lx.control.terminal.colorSchemes',
-    layer: 'logic',
-    expression: 'lx.control.terminal.colorSchemes',
-    members: TERMINAL_COLOR_SCHEMES_API,
-  },
-  {
-    name: 'lx.control.terminal.fonts',
-    layer: 'logic',
-    expression: 'lx.control.terminal.fonts',
-    members: TERMINAL_FONTS_API,
-  },
-  {
-    name: 'lx.control.terminal.conpty',
-    layer: 'logic',
-    expression: 'lx.control.terminal.conpty',
-    members: CONPTY_API,
   },
   {
     name: 'lx.audio',
@@ -959,8 +923,7 @@ export const LX_RETURNED_OBJECT_SHAPE_NAMES = LX_RETURNED_OBJECT_CAPABILITY_NAME
 /**
  * Shape coverage a run on any host must prove. A surface marked `optional`, or
  * a member listed in `optionalMembers`, is absent on hosts that do not build
- * it — `lx.control.terminal` ships only inside the bundled Terminal Settings lxapp —
- * so a suite that skips it has not covered it. Requiring it here would let the
+ * it, so a suite that skips it has not covered it. Requiring it here would let the
  * covers gate report a surface nobody touched as proven.
  */
 export const LX_REQUIRED_RUNTIME_SHAPE_NAMES = [
@@ -1014,10 +977,6 @@ export type LxApiManifestGate = [
   AssertTrue<Exact<WifiApi, typeof WIFI_API>>,
   AssertTrue<Exact<NavApi, typeof NAV_API>>,
   AssertTrue<Exact<ControlApi['terminal'], typeof TERMINAL_API>>,
-  AssertTrue<Exact<TerminalSettingsApi, typeof TERMINAL_SETTINGS_API>>,
-  AssertTrue<Exact<TerminalColorSchemesApi, typeof TERMINAL_COLOR_SCHEMES_API>>,
-  AssertTrue<Exact<TerminalFontsApi, typeof TERMINAL_FONTS_API>>,
-  AssertTrue<Exact<TerminalPreviewController, typeof TERMINAL_PREVIEW_API>>,
   AssertTrue<Exact<ControlApi['sidebarActions'], typeof SHELL_SIDEBAR_ACTIONS_API>>,
   AssertTrue<Exact<ControlApi['appDisplay'], typeof APP_DISPLAY_API>>,
   AssertTrue<Exact<ControlApi['serviceEnv'], typeof HOST_SERVICE_ENV_API>>,
@@ -1116,10 +1075,6 @@ type RuntimeSurfaceTypes = {
   'lx.media': MediaApi;
   'lx.nav': NavApi;
   'lx.control.terminal': ControlApi['terminal'];
-  'lx.control.terminal.settings': TerminalSettingsApi;
-  'lx.control.terminal.colorSchemes': TerminalColorSchemesApi;
-  'lx.control.terminal.fonts': TerminalFontsApi;
-  'lx.control.terminal.conpty': NonNullable<TerminalApi['conpty']>;
   'lx.control.workspace': WorkspaceApi;
   'lx.control.sidebarActions': ControlApi['sidebarActions'];
   'lx.control.appDisplay': ControlApi['appDisplay'];

@@ -478,17 +478,8 @@ declare global {
     /** The product-wide cache, reported and cleared for a settings screen. */
     readonly cache: CacheApi;
 
-    /**
-     * The host terminal.
-     * @supports host.terminal
-     */
-    readonly terminal: TerminalApi & {
-      /**
-       * Open the host terminal surface (`placement` defaults to the declaration's).
-       * @throws {E_NOT_FOUND} The host does not declare a terminal surface.
-       */
-      open(options?: OpenDeclaredOptions): Promise<DeclaredSurface>;
-    };
+    /** The host terminal. */
+    readonly terminal: TerminalApi;
 
     /**
      * The surfaces the product's shell shows: open lxapps and declared surfaces into

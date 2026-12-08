@@ -10,10 +10,7 @@ const root = path.resolve(import.meta.dirname, '../..');
 const tablesDir = path.join(root, 'tests/api/arguments');
 
 /** Functions that take arguments but have no table, and why. */
-const EXEMPT = {
-  'lx.control.terminal.conpty.install': 'Windows only, and installs a runtime',
-  'lx.control.terminal.conpty.setEnabled': 'Windows only, and changes the shell for every terminal',
-};
+const EXEMPT = {};
 
 // The `lx` type as an lxapp sees it, from a file the Logic project would hold.
 const configPath = path.join(root, '.lingxia/tsconfig.logic.json');

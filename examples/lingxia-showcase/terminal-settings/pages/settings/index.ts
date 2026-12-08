@@ -1,14 +1,11 @@
-import {
-  definePage,
-  isLxError,
-  lx,
-  type ConptyStatus,
-  type DownloadTask,
-  type TerminalFontSettings,
-  type TerminalSettingsPatch,
-  type TerminalSettingsSnapshot,
-  type TransferProgress,
-} from '@lingxia/logic';
+import { definePage, isLxError, lx, type DownloadTask, type TransferProgress } from '@lingxia/logic';
+import type {
+  ConptyStatus,
+  ControlSurfaceTerminalApi,
+  TerminalFontSettings,
+  TerminalSettingsPatch,
+  TerminalSettingsSnapshot,
+} from '@lingxia/logic/internal/terminal-settings';
 import { mergeSchemes, type SchemeEntry } from './schemes.ts';
 
 type Status = 'loading' | 'ready' | 'unavailable';
@@ -47,8 +44,9 @@ const initialData: SettingsData = {
   inlineImagesProgress: null,
 };
 
+// This lxapp's runtime mounts the settings members the public `lx` type leaves out.
 function terminal() {
-  return lx.control.terminal;
+  return lx.control.terminal as ControlSurfaceTerminalApi;
 }
 
 function isRevisionOutdated(error: unknown): boolean {

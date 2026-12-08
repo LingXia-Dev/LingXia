@@ -88,10 +88,7 @@ impl LxLogicExtension for LxLogicRuntime {
         fs::init(ctx)?;
         sse::init(ctx)?;
         storage::init(ctx)?;
-        #[cfg(feature = "terminal")]
-        terminal::init(ctx)?;
-        #[cfg(not(feature = "terminal"))]
-        app::unsupported_terminal(ctx)?;
+        app::terminal_open_only(ctx)?;
         capability::unsupported_automation(ctx)?;
         Ok(())
     }

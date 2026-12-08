@@ -112,34 +112,4 @@ argumentContracts({
       ['string separator', [[{ separator: 'yes' }]], 'E_INVALID_ARG'],
     ],
   },
-  // Terminal settings answer only the host's own control surface; elsewhere the gate refuses first.
-  'control.terminal.settings.update': {
-    feature: 'host.terminal',
-    gatedFirst: true,
-    refuseOnly: true,
-    rows: [['patch not object', [1], 'E_INVALID_ARG']],
-  },
-  'control.terminal.settings.reset': {
-    feature: 'host.terminal',
-    gatedFirst: true,
-    refuseOnly: true,
-    rows: [['options not object', [1], 'E_INVALID_ARG']],
-  },
-  'control.terminal.settings.onChange': {
-    feature: 'host.terminal',
-    gatedFirst: true,
-    rows: [['number listener', [1], 'E_INVALID_ARG'], ['listener', [FN], 'ok']],
-  },
-  'control.terminal.colorSchemes.import': {
-    feature: 'host.terminal',
-    gatedFirst: true,
-    refuseOnly: true,
-    rows: [['options not object', [1], 'E_INVALID_ARG'], ['no text', [{}], 'E_INVALID_ARG']],
-  },
-  'control.terminal.colorSchemes.importFile': {
-    feature: 'host.terminal',
-    gatedFirst: true,
-    refuseOnly: true,
-    rows: [['number path', [1], 'E_INVALID_ARG']],
-  },
 });

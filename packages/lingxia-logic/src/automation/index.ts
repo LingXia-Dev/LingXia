@@ -20,7 +20,7 @@
  * product-side API.
  */
 
-import type { TerminalSettingsValue } from '../generated/logic.js';
+import type { TerminalSettingsValue } from '../internal/terminal-settings.js';
 
 // ============================ factory ============================
 

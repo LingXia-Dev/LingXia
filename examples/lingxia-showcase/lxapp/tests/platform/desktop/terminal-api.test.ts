@@ -3,7 +3,8 @@ import { notDesktop } from './only.js';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { runtimePlatform } from '@lingxia/test/showcase/helpers/platform.js';
 import { bindFixture, eventually } from '@lingxia/test/showcase/helpers/poll.js';
-import type { AppSurface, TerminalSettingsApi } from '@lingxia/logic';
+import type { AppSurface } from '@lingxia/logic';
+import type { ControlSurfaceTerminalApi, TerminalSettingsApi } from '@lingxia/logic/internal/terminal-settings';
 
 /** What the settings probe keeps on the terminal app's Logic `globalThis`. */
 interface TerminalProbeState {
@@ -18,7 +19,7 @@ const selectedGate = testArgs.gate?.toLocaleLowerCase();
 test.configure({ skip: notDesktop ?? (selectedGate ? 'a --arg gate run selects only its gate' : undefined) });
 
 /**
- * `lx.control.terminal` exists only inside the host-bundled Terminal Settings lxapp.
+ * `lx.control.terminal`'s settings members exist only inside the host-bundled Terminal Settings lxapp.
  * The Showcase host bundles it (lingxia.yaml), so the suite opens it and
  * evaluates there — the automation channel is not limited to the Showcase.
  */
@@ -42,7 +43,7 @@ interface SettingsRoundTrip {
 
 test('read, revise, reset, and preview terminal settings inside the bundled settings lxapp', {
   id: 'TERMINAL-API-001',
-  covers: ['lx.control.terminal', 'lx.control.terminal.settings', 'lx.control.terminal.settings.get', 'lx.control.terminal.settings.update', 'lx.control.terminal.settings.reset', 'lx.control.terminal.settings.onChange', 'lx.control.terminal.fonts', 'lx.control.terminal.fonts.list', 'lx.control.terminal.colorSchemes', 'lx.control.terminal.colorSchemes.list', 'lx.control.terminal.colorSchemes.import', 'lx.control.terminal.colorSchemes.createPreview', 'lx.control.terminal.conpty', 'lx.control.workspace.open', 'LxAppManager.close'],
+  covers: ['lx.control.workspace.open', 'LxAppManager.close'],
   app: SHOWCASE_APP_ID,
   timeout: 60_000,
 }, async (t) => {
@@ -101,7 +102,7 @@ test('read, revise, reset, and preview terminal settings inside the bundled sett
   });
 
   const result: SettingsRoundTrip = await terminal.logic.eval({ timeout: 30_000 }, async ({ lx }, key, probeScheme) => {
-    const t = lx.control.terminal;
+    const t = lx.control.terminal as ControlSurfaceTerminalApi;
     const state: TerminalProbeState = { overrides: null, off: null, events: [] };
     (globalThis as unknown as TerminalProbeStates)[key] = state;
 
@@ -194,8 +195,9 @@ test('read, revise, reset, and preview terminal settings inside the bundled sett
       const state = states[key];
       state?.off?.();
       if (state?.overrides) {
-        const latest = await lx.control.terminal.settings.get();
-        await lx.control.terminal.settings.update({ ...state.overrides, ifRevision: latest.revision });
+        const { settings } = lx.control.terminal as ControlSurfaceTerminalApi;
+        const latest = await settings.get();
+        await settings.update({ ...state.overrides, ifRevision: latest.revision });
       }
       delete states[key];
     }, stateKey);

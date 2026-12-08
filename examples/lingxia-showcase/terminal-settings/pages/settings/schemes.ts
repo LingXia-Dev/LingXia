@@ -1,4 +1,4 @@
-import type { TerminalColorScheme, TerminalColorSchemeDetails } from '@lingxia/logic';
+import type { TerminalColorScheme, TerminalColorSchemeDetails } from '@lingxia/logic/internal/terminal-settings';
 
 export type Tone = 'light' | 'dark';
 

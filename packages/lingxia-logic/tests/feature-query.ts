@@ -1,4 +1,4 @@
-import type { AutostartApi, BannerApi, Lx, LxFeature, NotificationApi, PageEnvContext, TerminalSettingsApi, ConptyApi } from "../src/index.js";
+import type { AutostartApi, BannerApi, Lx, LxFeature, NotificationApi, PageEnvContext } from "../src/index.js";
 
 declare const lx: Lx;
 declare const feature: LxFeature;
@@ -36,8 +36,8 @@ if (lx.supports('host.autostart')) {
 const autostart: AutostartApi = lx.control.autostart;
 const notification: NotificationApi = lx.host.notification;
 const banner: BannerApi = lx.host.banner;
-const terminalSettings: TerminalSettingsApi = lx.control.terminal.settings;
 void lx.control.autostart.disable();
-const windowsAlways: ConptyApi = lx.control.terminal.conpty;
-if (lx.supports('host.terminal.conpty')) void lx.control.terminal.conpty.status();
-export type FeatureQueryGate = [typeof known, typeof window, typeof fullChrome, typeof notifications, typeof control, typeof docked, typeof autostart, typeof notification, typeof banner, typeof terminalSettings, typeof windowsAlways];
+// The settings members belong to the Terminal Settings lxapp alone.
+// @ts-expect-error not on the public lx
+void lx.control.terminal.settings;
+export type FeatureQueryGate = [typeof known, typeof window, typeof fullChrome, typeof notifications, typeof control, typeof docked, typeof autostart, typeof notification, typeof banner];

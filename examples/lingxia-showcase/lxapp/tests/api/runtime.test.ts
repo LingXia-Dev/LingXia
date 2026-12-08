@@ -87,13 +87,11 @@ test("answer capability questions and refuse what the host lacks", { id: "LOGIC-
       os: lx.host.info.os,
       role: lx.app.info.role,
       supported: {
-        terminal: lx.supports('host.terminal'),
         autostart: lx.supports('host.autostart'),
         notification: lx.supports('host.notification'),
         banner: lx.supports('host.banner'),
       },
       calls: {
-        terminal: await outcome(() => lx.control.terminal.settings.get()),
         autostart: await outcome(() => lx.control.autostart.isEnabled()),
         notification: await outcome(() => lx.device.permission.get('notifications')),
         banner: await outcome(() => lx.host.banner.dismiss('lx-capability-probe')),
@@ -109,8 +107,8 @@ test("answer capability questions and refuse what the host lacks", { id: "LOGIC-
 
   const desktop = result.os === 'macos' || result.os === 'windows';
   // The showcase host declares notifications and autostart; autostart and
-  // banners are desktop-only; the terminal belongs to the terminal app's context.
-  expect(result.supported).toEqual({ terminal: false, autostart: desktop, notification: true, banner: desktop });
+  // banners are desktop-only.
+  expect(result.supported).toEqual({ autostart: desktop, notification: true, banner: desktop });
   for (const [feature, supported] of Object.entries(result.supported)) {
     expect({ feature, outcome: result.calls[feature as keyof typeof result.calls] })
       .toEqual({ feature, outcome: supported ? 'ok' : 'E_NOT_SUPPORTED' });

@@ -41,6 +41,9 @@
     "./mocks": {
       "types": "./dist/mocks.d.ts"
     },
+    "./internal/terminal-settings": {
+      "types": "./dist/internal/terminal-settings.d.ts"
+    },
     "./globals": {
       "types": "./dist/logic-globals.d.ts"
     },

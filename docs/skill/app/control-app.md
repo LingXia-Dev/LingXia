@@ -44,11 +44,10 @@ Open to every lxapp: everything outside `lx.control`, including the resolved
 settings (`lx.app.language`, `lx.app.appearance`), `lx.host.info`, and
 `lx.host.notification` / `lx.host.banner`, scoped to the caller for guests.
 
-## Control-surface-only calls
+## Control surfaces
 
-`lx.control.terminal.settings`, `lx.control.terminal.colorSchemes`, `lx.control.terminal.fonts`, and
-the Windows terminal controls. The Control app cannot call them; it opens the
-Settings screen instead.
+A host-bundled Settings screen (Terminal Settings) gets members of its own that no
+other lxapp sees. The Control app opens the screen instead of calling them.
 
 ## Refusal
 

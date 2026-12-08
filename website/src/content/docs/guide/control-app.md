@@ -37,7 +37,7 @@ Everything under `lx.control`, the calls that act on the product rather than the
 
 Everything outside `lx.control` is open to every lxapp. Every lxapp reads what it renders in from `lx.app.language` and `lx.app.appearance`, and a GPU page reads contrast from `env.highContrast`. Updates to the lxapp's own bundle stay on `lx.app.update`.
 
-The Terminal Settings members (`lx.control.terminal.settings`, `colorSchemes`, `fonts`) belong to the control surface; the Control app opens that screen instead of calling them.
+The terminal's settings, color schemes and fonts are edited only by the bundled Terminal Settings screen, a control surface; they are not part of `lx`, and the Control app opens that screen instead.
 
 ## Refusal
 

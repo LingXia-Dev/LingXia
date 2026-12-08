@@ -326,22 +326,14 @@ fn unsupported_autostart(ctx: &JSContext, control: &JSObject) -> JSResult<()> {
     Ok(())
 }
 
-/// `lx.control.terminal` where the host has no terminal: present, every call
-/// fails `E_NOT_SUPPORTED`.
-pub(crate) fn unsupported_terminal(ctx: &JSContext) -> JSResult<()> {
+/// `lx.control.terminal` outside the Terminal Settings lxapp: only `open`, which
+/// authorizes the Control app and fails `E_NOT_FOUND` without a declared terminal.
+pub(crate) fn terminal_open_only(ctx: &JSContext) -> JSResult<()> {
     let terminal = JSObject::new(ctx);
     terminal.set(
         "open",
         JSFunc::new(ctx, crate::surface::open_terminal)?.name("open")?,
     )?;
-    for path in [
-        "lx.control.terminal.settings",
-        "lx.control.terminal.colorSchemes",
-        "lx.control.terminal.fonts",
-        "lx.control.terminal.conpty",
-    ] {
-        crate::capability::unsupported_namespace(ctx, &terminal, path, "host.terminal")?;
-    }
     crate::namespace::control(ctx)?.set("terminal", terminal)?;
     Ok(())
 }

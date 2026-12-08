@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { LxError, type TerminalColorSchemeDetails, type TerminalSettingsPatch, type TerminalSettingsSnapshot } from '@lingxia/logic';
+import { LxError } from '@lingxia/logic';
+import type {
+  TerminalColorSchemeDetails,
+  TerminalSettingsPatch,
+  TerminalSettingsSnapshot,
+} from '@lingxia/logic/internal/terminal-settings';
 import { createLxMock, mount } from '@lingxia/logic/testing';
 import settingsPage from '../pages/settings/index.ts';
 import { PACKAGED, mergeSchemes, toneOf } from '../pages/settings/schemes.ts';
@@ -93,7 +98,7 @@ function fakeTerminal(options: { appearance?: 'light' | 'dark'; conflicts?: numb
   };
   const lx = createLxMock({
     supports: (feature: string) => feature === 'host.terminal',
-    host: { terminal } as never,
+    control: { terminal } as never,
   });
   return { lx, calls, snapshot: () => snapshot };
 }

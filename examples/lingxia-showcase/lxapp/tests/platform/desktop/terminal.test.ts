@@ -5,6 +5,7 @@ import type {
   TerminalPaneTree,
   TerminalWorkspaceSnapshot,
 } from '@lingxia/logic/automation';
+import type { ControlSurfaceTerminalApi } from '@lingxia/logic/internal/terminal-settings';
 
 const SETTINGS_APP_ID = 'app.lingxia.terminal-settings';
 
@@ -193,7 +194,7 @@ test('applies a chosen color scheme to native chrome at once', {
   try {
     await expect(settingsApp.view.testId('schemes')).toBeVisible({ timeout: 10_000 });
     const runtime = await settingsApp.logic.eval(async ({ lx }) => ({
-      terminal: typeof lx.control.terminal.settings.get,
+      terminal: typeof (lx.control.terminal as ControlSurfaceTerminalApi).settings.get,
       fileSystem: typeof lx.fs,
     }));
     expect(runtime.terminal).toBe('function');
@@ -233,7 +234,7 @@ test('applies a chosen color scheme to native chrome at once', {
     // Identical colors do not repaint, so choose a visibly different background.
     const target = cards.find((card) => card.background !== initial!.chrome.surface);
     if (!target) throw new Error('terminal settings did not show a visually distinct color scheme');
-    const slot = await settingsApp.logic.eval(async ({ lx }) => (await lx.control.terminal.settings.get()).effective.appearance);
+    const slot = await settingsApp.logic.eval(async ({ lx }) => (await (lx.control.terminal as ControlSurfaceTerminalApi).settings.get()).effective.appearance);
 
     await settingsApp.view.testId(`scheme-${target.name}`).click();
     const applied = await waitFor(async () => {
@@ -256,7 +257,7 @@ test('applies a chosen color scheme to native chrome at once', {
     if (initial) {
       // Restores the workspace snapshot's config as the settings patch it was.
       await settingsApp.logic.eval({ timeout: 20_000 }, async ({ lx }, config) => {
-        const settings = lx.control.terminal.settings;
+        const { settings } = lx.control.terminal as ControlSurfaceTerminalApi;
         const current = await settings.get();
         await settings.update({ ...(config as object), ifRevision: current.revision });
       }, initial.config as unknown as JsonValue);

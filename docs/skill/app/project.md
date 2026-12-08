@@ -221,8 +221,10 @@ browser:
 ## `terminal`
 
 Optional, with `capabilities.terminal: true`. `settings` is the terminal's settings
-lxapp, appId `app.lingxia.terminal-settings`, the only lxapp that may call
-`lx.control.terminal`. The host supplies it as a `path:` or a `package:` (optional
+lxapp, appId `app.lingxia.terminal-settings`. Its runtime alone mounts
+`lx.control.terminal.{settings,colorSchemes,fonts,conpty}`, typed by
+`ControlSurfaceTerminalApi` from `@lingxia/logic/internal/terminal-settings`
+(cast `lx.control.terminal` to it). The host supplies it as a `path:` or a `package:` (optional
 `version:`), as `browser.webui`; LingXia ships none, and without it the terminal
 has no settings screen.
 

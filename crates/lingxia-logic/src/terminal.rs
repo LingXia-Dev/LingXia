@@ -711,12 +711,10 @@ fn install_change_pump(ctx: &JSContext) -> JSResult<()> {
     Ok(())
 }
 
+/// The whole `lx.control.terminal`, for the Terminal Settings lxapp's own runtime only.
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     let invocation = authorization::invocation_from_context(ctx)?;
     let app = invocation.lxapp();
-    if !crate::capability::exposes(ctx, "host.terminal") {
-        return crate::app::unsupported_terminal(ctx);
-    }
 
     let active = Rc::new(Cell::new(true));
     let listeners = Rc::new(RefCell::new(Vec::new()));

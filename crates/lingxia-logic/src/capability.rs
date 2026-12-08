@@ -195,11 +195,9 @@ pub(crate) fn exposes(ctx: &JSContext, key: &str) -> bool {
         .is_some_and(|snapshot| snapshot.supported.contains(key))
 }
 
-/// Members that return a value rather than a promise, so their stubs throw.
-const SYNCHRONOUS: &[&str] = &[
-    "lx.control.terminal.settings.onChange",
-    "lx.control.terminal.colorSchemes.createPreview",
-];
+/// Members that return a value rather than a promise, so their stubs throw. Every stubbed
+/// member is asynchronous today.
+const SYNCHRONOUS: &[&str] = &[];
 
 /// The members of `path` a stub stands in for: the gated routes one level
 /// below it, so a stub lists exactly what the real namespace authorizes.
@@ -327,7 +325,7 @@ mod tests {
                 (member["path"].as_str().unwrap(), returns)
             })
             .collect();
-        for path in STUBBED {
+        for path in STUBBED.iter().filter(|path| !UNPUBLISHED.contains(path)) {
             let stubbed: BTreeSet<&str> = stub_members(path).collect();
             let expected: BTreeSet<&str> = published
                 .keys()
@@ -390,13 +388,10 @@ mod tests {
         }
     }
 
-    const STUBBED: &[&str] = &[
-        "lx.control.autostart",
-        "lx.control.terminal.settings",
-        "lx.control.terminal.colorSchemes",
-        "lx.control.terminal.fonts",
-        "lx.control.terminal.conpty",
-    ];
+    const STUBBED: &[&str] = &["lx.control.autostart", "lx.control.terminal.conpty"];
+
+    /// Stubbed but not published: only the bundled Terminal Settings lxapp sees them.
+    const UNPUBLISHED: &[&str] = &["lx.control.terminal.conpty"];
 
     #[test]
     fn registry_is_valid_and_dependencies_are_derived() {
