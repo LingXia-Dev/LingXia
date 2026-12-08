@@ -11003,8 +11003,8 @@
         "build"
       ],
       "severity": "error",
-      "when": "A class token is not a Tailwind utility, or is one the build found in no string of the page's sources.",
-      "fix": "Replace it with the nearest supported utility named in the message, define a @utility in the theme stylesheet, or write the class as one whole word in a string literal."
+      "when": "A class token is not a Tailwind utility.",
+      "fix": "Replace it with the nearest supported utility named in the message, or define a @utility in the theme stylesheet."
     },
     {
       "name": "VIEW_CLASS_UNSUPPORTED",
