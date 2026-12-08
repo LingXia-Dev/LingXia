@@ -2,6 +2,8 @@
 //! window was covered and a capture drew it at the device's scale.
 #![cfg(all(feature = "gpu", target_os = "macos"))]
 
+#[path = "support/module.rs"]
+mod module;
 use lingxia_view::ViewSession;
 use lingxia_view::renderer::gpu::{MetalLayer, SurfaceSource};
 use lingxia_view::renderer::{render_thread, surfaces};
@@ -62,9 +64,8 @@ fn show(id: u64, revision: u64, display: &lingxia_view::DisplayList) -> bool {
 }
 
 fn stat_page() -> lingxia_view::DisplayList {
-    let module = format!(
-        "// LingXia View module; {{\"viewAbi\":4,\"minField\":0,\"requiredFeatures\":[\"script-modules\"],\"compiler\":\"test\"}}\n(function (require, module, exports, __lx_abort, __lx_load) {{\"use strict\";\n{}\nfunction render(){{return h('view',{{style:{{flexGrow:1,backgroundColor:'#f1f5f9',padding:10}}}},h('view',{{style:{{height:40,backgroundColor:'#3b82f6'}}}}),h('text',{{style:{{fontSize:20,color:'text'}}}},'Stat page'))}}\n__lingxiaPublish(render);\n}})",
-        include_str!("../src/session/tests/runtime.js")
+    let module = module::view_module(
+        "function render(){return h('view',{style:{flexGrow:1,backgroundColor:'#f1f5f9',padding:10}},h('view',{style:{height:40,backgroundColor:'#3b82f6'}}),h('text',{style:{fontSize:20,color:'text'}},'Stat page'))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     // The Runner: a 3x phone drawn at the 1x screen's pixels.

@@ -2,6 +2,8 @@
 //! allocated size would count other tests' GPU work.
 #![cfg(all(feature = "gpu", target_os = "macos"))]
 
+#[path = "support/module.rs"]
+mod module;
 use lingxia_view::ViewSession;
 use lingxia_view::renderer::gpu::{MetalLayer, SurfaceSource};
 use lingxia_view::renderer::surfaces;
@@ -59,9 +61,8 @@ fn page_surfaces_hand_back_their_metal_memory() {
         return;
     }
     let (width, height) = (390u16, 844u16);
-    let module = format!(
-        "// LingXia View module; {{\"viewAbi\":4,\"minField\":0,\"requiredFeatures\":[\"script-modules\"],\"compiler\":\"test\"}}\n(function (require, module, exports, __lx_abort, __lx_load) {{\"use strict\";\n{}\nfunction render(){{return h('view',{{style:{{flexGrow:1,backgroundColor:'#3b82f6'}}}},h('text',{{style:{{fontSize:20}}}},'Page'))}}\n__lingxiaPublish(render);\n}})",
-        include_str!("../src/session/tests/runtime.js")
+    let module = module::view_module(
+        "function render(){return h('view',{style:{flexGrow:1,backgroundColor:'#3b82f6'}},h('text',{style:{fontSize:20}},'Page'))}",
     );
     let mut page = ViewSession::new(&module).unwrap();
     let display = page.layout(width, height, 1.0).unwrap();
