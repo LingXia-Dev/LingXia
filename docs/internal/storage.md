@@ -161,7 +161,7 @@ names no directory, so bytecode stays in memory for the process.
 
 ## Host cache maintenance
 
-`lx.host.cache.clear()` removes unprotected lxapp usercache, idle session temp,
+`lx.control.cache.clear()` removes unprotected lxapp usercache, idle session temp,
 shared runtime artwork, the HTTP store, and WebView HTTP cache where supported.
 The startup pass trims the HTTP store to its budget. Package maintenance also
 reclaims orphaned installs and staged archives, preserving referenced paths,

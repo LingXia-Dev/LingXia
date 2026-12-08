@@ -71,7 +71,7 @@ everything once before pushing.
   holds the session like a run; without one it reads the source.
 - `--retries N` needs `test.reset`; `--shard 1/3` needs separate sessions.
 - The app runs in `en-US` unless `--language TAG|auto`; a test's
-  `lx.host.languagePreference.set` lasts for that run only.
+  `lx.control.preferences.language.set` lasts for that run only.
 - `--forbid-only` fails a run that still has a `test.only`; use it in CI.
 - A run pauses [auto-reload](../cli/dev-reload.md): keep files setup generates
   outside the watched project.

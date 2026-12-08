@@ -15,7 +15,7 @@ import type {
 type Section = 'appearance' | 'downloads' | 'privacy' | 'proxy' | 'about';
 /** A toast's text and tone, translated here: the View's `t` works only while rendering. */
 type Notice = { message: string; tone?: 'success' | 'warning' };
-type AppearancePreference = Parameters<typeof lx.host.appearancePreference.set>[0];
+type AppearancePreference = Parameters<typeof lx.control.preferences.appearance.set>[0];
 
 /** An Auto Switch rule as the View edits it; the route leaves out an empty pattern and the default action. */
 type ProxyRule = Required<AutoSwitchRule>;
@@ -170,10 +170,10 @@ export default definePage({
         });
 
         // Each watch calls back with the current value at once.
-        lx.host.appearancePreference.watch((pref) => {
+        lx.control.preferences.appearance.watch((pref) => {
           page.update((d) => { d.appearance = pref; });
         }, { signal: page.signal });
-        lx.host.languagePreference.watch((pref) => {
+        lx.control.preferences.language.watch((pref) => {
           page.update((d) => { d.language = pref; });
         }, { signal: page.signal });
         // Proxy routes exist only where the local proxy runs; without them the section stays hidden.
@@ -200,10 +200,10 @@ export default definePage({
         async setAppearance({ preference }: { preference: string }) {
           const next = APPEARANCES.find((each) => each === preference);
           if (!next) return;
-          await lx.host.appearancePreference.set(next);
+          await lx.control.preferences.appearance.set(next);
         },
         async setLanguage({ preference }: { preference: string }) {
-          await lx.host.languagePreference.set(preference);
+          await lx.control.preferences.language.set(preference);
         },
         async chooseDownloadDir() {
           const download = await page.native.downloads.chooseDirectory();

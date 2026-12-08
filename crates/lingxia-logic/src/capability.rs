@@ -197,8 +197,8 @@ pub(crate) fn exposes(ctx: &JSContext, key: &str) -> bool {
 
 /// Members that return a value rather than a promise, so their stubs throw.
 const SYNCHRONOUS: &[&str] = &[
-    "lx.host.terminal.settings.onChange",
-    "lx.host.terminal.colorSchemes.createPreview",
+    "lx.control.terminal.settings.onChange",
+    "lx.control.terminal.colorSchemes.createPreview",
 ];
 
 /// The members of `path` a stub stands in for: the gated routes one level
@@ -283,7 +283,7 @@ pub(crate) fn unsupported_namespace(
 ///
 /// @example
 /// ```ts
-/// if (lx.supports('host.tray')) lx.host.tray.update({ visible: true });
+/// if (lx.supports('host.tray')) lx.control.tray.update({ visible: true });
 /// ```
 fn supports(ctx: JSContext, feature: String) -> JSResult<bool> {
     Ok(exposes(&ctx, &feature))
@@ -391,11 +391,11 @@ mod tests {
     }
 
     const STUBBED: &[&str] = &[
-        "lx.host.autostart",
-        "lx.host.terminal.settings",
-        "lx.host.terminal.colorSchemes",
-        "lx.host.terminal.fonts",
-        "lx.host.terminal.conpty",
+        "lx.control.autostart",
+        "lx.control.terminal.settings",
+        "lx.control.terminal.colorSchemes",
+        "lx.control.terminal.fonts",
+        "lx.control.terminal.conpty",
     ];
 
     #[test]

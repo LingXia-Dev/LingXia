@@ -367,7 +367,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 
 /// Return the callback-based update manager for this lxapp's bundle. This is
 /// available to every lxapp and is distinct from the Control-app-only
-/// `lx.host.update.check()`, which updates the native host app.
+/// `lx.control.update.check()`, which updates the native host app.
 fn get_update_manager(ctx: JSContext) -> JSResult<JSObject> {
     ensure_update_handlers(&ctx)?;
 

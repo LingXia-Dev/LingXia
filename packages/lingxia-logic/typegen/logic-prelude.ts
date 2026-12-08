@@ -231,29 +231,22 @@ export type PageSurface<R = JsonValue, M = never> = PageHandle<R, M> & Omit<Surf
     readonly placement: 'float' | 'window';
 };
 
-/** How `lx.host.workspace.get` finds a live surface: by `key`, an lxapp's id, or a declaration. */
+/** How `lx.control.workspace.get` finds a live surface: by an lxapp's id or a declaration. */
 export type SurfaceQuery = {
-    /** The caller-owned key a page or URL opened with. */
-    key: string;
-    app?: never;
-    declared?: never;
-} | {
-    /** An lxapp live as a surface of its own, declared or not. Control app only. */
+    /** An lxapp live as a surface of its own, declared or not. */
     app: string;
     key?: never;
     declared?: never;
 } | {
-    /** A declaration's id. Control app only. */
+    /** A declaration's id. */
     declared: string;
     /** Which instance, as `openDeclared(id, { key })` named it. */
     key?: string;
     app?: never;
 };
 
-/** What `lx.host.workspace.get` finds for query `Q`, or `undefined` when it is not live. */
-export type SurfaceFound<Q> = (Q extends { declared: string } ? DeclaredSurface | AppSurface
-    : Q extends { app: string } ? AppSurface
-    : PageSurface | TabSurface) | undefined;
+/** What `lx.control.workspace.get` finds for query `Q`, or `undefined` when it is not live. */
+export type SurfaceFound<Q> = (Q extends { declared: string } ? DeclaredSurface | AppSurface : AppSurface) | undefined;
 
 /** A key from the lxapp's `i18n/` catalogues (or `string` until the build generates `LxAppMessages`). */
 export type MessageKey = keyof LxAppMessages extends never ? string : keyof LxAppMessages & string;
@@ -351,14 +344,6 @@ declare global {
      * @throws {E_NOT_FOUND} An undeclared tab.
      */
     go<T extends TabName>(target: TabTarget<T>): Promise<void>;
-    /**
-     * Open or move another lxapp into the main area or an aside, and resolve to its handle.
-     * Control app only.
-     * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app, or the app is taken down (`reason` is `'appUnderMaintenance'` or `'appSuspended'`).
-     * @throws {E_NOT_FOUND} An lxapp that cannot be installed.
-     * @throws {E_INVALID_STATE} The root main surface asked to change role (`reason` `'rootSurfaceLocked'`), or the lxapp is already open in the other role (`'appOpenInOtherRole'`).
-     */
-    go(target: AppTarget, options: OpenAppOptions): Promise<AppSurface>;
     /** Open another lxapp in the main area. */
     go(target: AppTarget): Promise<void>;
     /**
@@ -441,27 +426,13 @@ declare global {
     readonly current: Live<NavCurrent | null>;
   }
 
-  // HostAppApi/FileSystemApi members are emitted from the Rust js_api
+  // HostApi/ControlApi/FileSystemApi members are emitted from the Rust js_api
   // metadata; these merges only add what Rong cannot express — the
   // capability members' docs and doc comments (js_api consts cannot carry docs).
-  // host.env, fs.userData and fs.userCache re-declare the generated members
-  // doc-only; tsc rejects the merge if the types drift.
-  /** `lx.host`: the host app every lxapp runs in, shared by all of them. */
-  interface HostAppApi {
-    /**
-     * The host's deployment environment from `app.json`, fixed at launch. Not
-     * the lxapp's publish channel (`release` | `draft`).
-     * @default 'prod'
-     */
-    readonly env: HostAppEnv;
-
-    /**
-     * Launch the host app when the user signs in. Control app only.
-     * @supports host.autostart
-     * @throws {E_NOT_SUPPORTED} The host cannot register a startup item.
-     */
-    readonly autostart: AutostartApi;
-
+  // fs.userData and fs.userCache re-declare the generated members doc-only;
+  // tsc rejects the merge if the types drift.
+  /** `lx.host`: the product this lxapp runs in — what it is, and how it gets a person's attention. */
+  interface HostApi {
     /**
      * Local notifications, posted now or scheduled.
      * @supports host.notification
@@ -477,74 +448,88 @@ declare global {
      */
     readonly banner: BannerApi;
 
+    /** The product's identity: OS, name, version, runtime version and build environment. */
+    readonly info: Readonly<HostInfo>;
+  }
+
+  /**
+   * `lx.control`: running the product. Only the Control app — the lxapp
+   * `lingxia.yaml` names in `app.controlAppId` — gets past it; any other
+   * lxapp's call fails `E_PERMISSION_DENIED` with `reason` `'notControlApp'`.
+   * `lx.app.info.role` tells which one this is.
+   */
+  interface ControlApi {
+    /**
+     * Launch the product when the user signs in.
+     * @supports host.autostart
+     * @throws {E_NOT_SUPPORTED} The host cannot register a startup item.
+     */
+    readonly autostart: AutostartApi;
+
     /**
      * A mark on the product's own system chrome, such as an unread count.
-     * Control app only.
      * @supports host.badge
      */
     readonly badge: BadgeApi;
 
-    /**
-     * The product's language preference. Only the Control app may read or set
-     * it; an lxapp reads the language it renders in from `lx.app.language`.
-     */
-    readonly languagePreference: HostLanguagePreferenceApi;
+    /** The product's language, light/dark and contrast preferences. */
+    readonly preferences: ControlPreferencesApi;
+
+    /** The product-wide cache, reported and cleared for a settings screen. */
+    readonly cache: CacheApi;
 
     /**
-     * The product's light/dark preference. Only the Control app may read or set
-     * it; an lxapp reads the scheme it renders in from `lx.app.appearance`.
-     */
-    readonly appearancePreference: HostAppearancePreferenceApi;
-
-    /**
-     * The product's contrast preference. Only the Control app may read or set
-     * it; a page reads the contrast in effect from `env.highContrast`.
-     */
-    readonly contrastPreference: HostContrastPreferenceApi;
-
-    /**
-     * The product-wide cache, reported and cleared for a settings screen.
-     * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
-     */
-    readonly cache: AppCacheApi;
-
-    /**
-     * Terminal controls (`open` for the Control app; settings/colorSchemes/fonts for the Terminal Settings lxapp).
+     * The host terminal.
      * @supports host.terminal
      */
     readonly terminal: TerminalApi & {
       /**
-       * Open the host terminal surface (`placement` defaults to the declaration's). Control app only.
-       * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
+       * Open the host terminal surface (`placement` defaults to the declaration's).
        * @throws {E_NOT_FOUND} The host does not declare a terminal surface.
        */
       open(options?: OpenDeclaredOptions): Promise<DeclaredSurface>;
     };
 
     /**
-     * Host workspace & shell container controls: open declared surfaces, query live panels,
-     * collapse/restore aside slots, and move surfaces between main and aside. Control app only.
+     * The surfaces the product's shell shows: open lxapps and declared surfaces into
+     * the main area or an aside, find, list, collapse, restore and move them.
      */
     readonly workspace: WorkspaceApi;
 
     /**
-     * Newer host app versions: `check()` finds one, `claim()` takes over the
-     * built-in auto-flow. Control app only.
+     * Newer product versions: `check()` finds one, `claim()` takes over the
+     * built-in auto-flow.
      */
     readonly update: HostUpdateApi;
 
-    /** The host app's identity: OS, product name and version, runtime version. */
-    readonly info: Readonly<HostInfo>;
-
-    /** The service environment the app talks to, now and after its next launch. Control app only. */
+    /** The service environment the product talks to, now and after its next launch. */
     readonly serviceEnv: HostServiceEnvApi;
 
     /**
-     * The menu-bar (macOS) or system-tray (Windows) item `lingxia.yaml` declares. Control app only.
+     * The menu-bar (macOS) or system-tray (Windows) item `lingxia.yaml` declares.
      * @supports host.tray
      * @throws {E_NOT_SUPPORTED} Off the desktop.
      */
     readonly tray: TrayApi;
+
+    /** The action rows the desktop sidebar shows. */
+    readonly sidebarActions: ShellSidebarActionsApi;
+
+    /** The name and icon the host shows for the product. */
+    readonly appDisplay: AppDisplayApi;
+  }
+
+  /**
+   * `lx.control.preferences`: what the person chose for the whole product. A control
+   * surface, such as a settings page the host opens, reads and sets them too.
+   */
+  interface ControlPreferencesApi {
+    /** The product's language; an lxapp reads the language it renders in from `lx.app.language`. */
+    readonly language: HostLanguagePreferenceApi;
+    /** The product's light/dark preference; an lxapp reads its scheme from `lx.app.appearance`. */
+    readonly appearance: HostAppearancePreferenceApi;
+    /** The product's contrast preference; a page reads the contrast in effect from `env.highContrast`. */
+    readonly contrast: HostContrastPreferenceApi;
   }
 
   /** `lx.app`: this lxapp: its identity, tab bar, updates and More actions. */
@@ -563,8 +548,8 @@ declare global {
   }
 
   /**
-   * `lx.host.tray`: the menu-bar (macOS) or system-tray (Windows) item `lingxia.yaml`
-   * declares. Control app only; off the desktop every call rejects.
+   * `lx.control.tray`: the menu-bar (macOS) or system-tray (Windows) item `lingxia.yaml`
+   * declares. Off the desktop every call rejects.
    */
   interface TrayApi {
     /** The dropdown menu under the tray item. */
@@ -601,22 +586,14 @@ declare global {
   interface TabBarApi {}
   /** `lx.device.permission`: read a device permission without prompting, or ask for it. */
   interface PermissionApi {}
-  /** `lx.host.serviceEnv`: the service environment the app talks to; Control app only. */
+  /** `lx.control.serviceEnv`: the service environment the product talks to. */
   interface HostServiceEnvApi {}
-  /** `lx.shell.appDisplay`: the name and icon the host shows for this app; Control app only. */
+  /** `lx.control.appDisplay`: the name and icon the host shows for the product. */
   interface AppDisplayApi {}
   /** `lx.ui`: the system's own dialogs, sheets and toasts. */
   interface UiApi {}
   /** `lx.network.wifi`: scan, join and follow Wi-Fi networks; the radio starts on the first call. */
   interface WifiApi {}
-
-  interface ShellApi {
-    /** The action rows the desktop sidebar shows for this lxapp. */
-    readonly sidebarActions: ShellSidebarActionsApi;
-
-    /** The name and icon the host shows for this app. Control app only. */
-    readonly appDisplay: AppDisplayApi;
-  }
 
   /** `lx.fs`: read and write files under this lxapp's managed `lx://` paths. */
   interface FileSystemApi {
@@ -689,8 +666,10 @@ declare global {
   }
 
   interface Lx {
-    /** The host app: identity, notifications, badges, appearance, language, cache and updates. */
-    readonly host: HostAppApi;
+    /** The product this lxapp runs in: its identity, notifications and banners. */
+    readonly host: HostApi;
+    /** Running the product, for the Control app: exit, updates, preferences, tray, badge and the workspace. */
+    readonly control: ControlApi;
     /**
      * Audio playback owned by Logic: long-form players, short effects, and the output route.
      * @supports audio
@@ -713,8 +692,6 @@ declare global {
     readonly pick: PickApi;
     /** Move between pages, tabs, apps and URLs across main, aside, float and window placements. */
     readonly nav: NavApi;
-    /** The desktop shell, for the Control app: bring the window forward, the app's name and icon, and the sidebar's action rows. Surfaces are `lx.host.workspace`. */
-    readonly shell: ShellApi;
     /** Dialogs, action sheets and toasts. */
     readonly ui: UiApi;
 

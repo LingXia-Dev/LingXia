@@ -13,14 +13,14 @@ use std::sync::{LazyLock, Mutex};
 static MENU_COUNTS: LazyLock<Mutex<HashMap<String, usize>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-/// Live `lx.host.tray.onClick` subscriptions (the tray is host-global). While any
+/// Live `lx.control.tray.onClick` subscriptions (the tray is host-global). While any
 /// exist, the native tray intercepts left-clicks for JS instead of running the
 /// configured surface action.
 static CLICK_HANDLERS: AtomicUsize = AtomicUsize::new(0);
 
 /// The desktop tray item this product publishes.
 fn tray_namespace(ctx: &JSContext) -> JSResult<JSObject> {
-    crate::namespace::child(ctx, &crate::app::app_namespace(ctx)?, "tray")
+    crate::namespace::child(ctx, &crate::namespace::control(ctx)?, "tray")
 }
 
 /// Off the desktop a well-formed call fails here, after its arguments were checked.
@@ -35,7 +35,7 @@ fn require_tray(ctx: &JSContext) -> JSResult<()> {
     .into())
 }
 
-/// `lx.host.tray.update` patch; an absent key leaves that part unchanged.
+/// `lx.control.tray.update` patch; an absent key leaves that part unchanged.
 #[derive(FromJSObject)]
 #[ts_skip]
 struct JSTrayPatch {
@@ -86,7 +86,7 @@ fn on_click(ctx: JSContext, handler: JSFunc, options: Optional<JSValue>) -> JSRe
         options.0,
         || require_tray(&scope),
         move || {
-            let handler = crate::callback::reported(&ctx, "lx.host.tray.onClick", handler)?;
+            let handler = crate::callback::reported(&ctx, "lx.control.tray.onClick", handler)?;
             let token = register_app_handler(&ctx, "lx.host.tray.click", handler)?;
             if CLICK_HANDLERS.fetch_add(1, Ordering::SeqCst) == 0
                 && let Some(desktop) = lxapp.platform.desktop()
@@ -142,7 +142,7 @@ fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
             .filter(|label| !label.trim().is_empty())
             .ok_or_else(|| {
                 js_invalid_parameter_error(format!(
-                    "lx.host.tray.menu.replace item {i} needs a non-empty label"
+                    "lx.control.tray.menu.replace item {i} needs a non-empty label"
                 ))
             })?;
         let disabled = item
@@ -197,7 +197,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 
 rong::js_api! {
     fn register_tray_property(ctx) {
-        namespace HostAppApi = crate::app::app_namespace(ctx)?;
+        namespace ControlApi = crate::namespace::control(ctx)?;
         const tray: "TrayApi" = tray_namespace(ctx)?;
     }
 }

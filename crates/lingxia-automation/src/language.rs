@@ -7,7 +7,7 @@ use std::sync::Mutex;
 
 static ACTIVE: Mutex<Option<(String, lxapp::DisplayLanguageSessionOwner)>> = Mutex::new(None);
 
-/// `'auto'` or a BCP-47 tag, as `lx.host.languagePreference.set` takes.
+/// `'auto'` or a BCP-47 tag, as `lx.control.preferences.language.set` takes.
 pub(crate) fn parse(locale: &str) -> Result<lxapp::DisplayLanguagePreference, String> {
     locale.parse().map_err(|error| {
         format!("E_INVALID_ARG: locale must be 'auto' or a language tag such as en-US: {error}")

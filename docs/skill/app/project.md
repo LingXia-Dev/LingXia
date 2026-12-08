@@ -122,7 +122,7 @@ for platforms not listed), `platforms.<p>: direct|store`, and `checkInterval` (`
 at least 15m).
 
 - `direct` downloads the LingXia feed and self-installs. `store` never
-  self-installs: `lx.host.update.check()` reports the version, the built-in
+  self-installs: `lx.control.update.check()` reports the version, the built-in
   prompt (at most once per 3 days per version) or the result's `apply()` opens
   the store listing, and `lx.supports('host.selfUpdate')` is false.
 - Store updates need no keys and reuse the existing `ios.store` / `macos.store`
@@ -160,9 +160,9 @@ env.
 `app.lingxiaServer` is optional: one URL, or a map per env, which may omit an
 env (that build has no service server). A prod build can switch
 service servers at runtime; package id, icon, and signed App Link entitlements
-stay with the build env. Read the build env with `lx.host.env` (JS) or
+stay with the build env. Read the build env with `lx.host.info.buildEnv` (JS) or
 `lingxia::app::env()` (Rust), and the running service env with
-`lx.host.serviceEnv.get()` (JS, Control app) or `lingxia::app::service_env()` (Rust).
+`lx.control.serviceEnv.get()` (JS, Control app) or `lingxia::app::service_env()` (Rust).
 
 ## `features`
 
@@ -190,7 +190,7 @@ permission when called and need no entry here.
 - `terminal` — the built-in terminal (desktop); required by `native: terminal` and by
   [`terminal`](#terminal).
 - `proxy` — the in-app browser's HTTP proxy (desktop); requires `browser`.
-- `autostart` — `lx.host.autostart` (macOS/Windows, Control app). Declaring
+- `autostart` — `lx.control.autostart` (macOS/Windows, Control app). Declaring
   never registers the app.
 - `appUse`, `computerUse`, `browserUse` — agent control; see
   [Driving a shipped product](./agent-control.md).
@@ -222,7 +222,7 @@ browser:
 
 Optional, with `capabilities.terminal: true`. `settings` is the terminal's settings
 lxapp, appId `app.lingxia.terminal-settings`, the only lxapp that may call
-`lx.host.terminal`. The host supplies it as a `path:` or a `package:` (optional
+`lx.control.terminal`. The host supplies it as a `path:` or a `package:` (optional
 `version:`), as `browser.webui`; LingXia ships none, and without it the terminal
 has no settings screen.
 
@@ -353,12 +353,12 @@ surfaces:
 ### Sidebar actions and app name
 
 The Control app declares desktop sidebar entries with
-`lx.shell.sidebarActions.replace([...])` on every Logic launch (`lingxia api lx.shell.sidebarActions`);
+`lx.control.sidebarActions.replace([...])` on every Logic launch (`lingxia api lx.control.sidebarActions`);
 icons follow tab-bar [`iconPath`](../lxapp/guide.md#icons) rules, and pins are the user's.
-`lx.shell.appDisplay.update({ name, icon })` sets the name and icon the sidebar, switcher and pins
+`lx.control.appDisplay.update({ name, icon })` sets the name and icon the sidebar, switcher and pins
 show; call it on every launch. A live lxapp has one handle, its `AppSurface`:
-`lx.nav.go({ app }, { placement })`, `lx.host.workspace.get({ app })` and
-`lx.host.workspace.openDeclared(id)` return the same object.
+`lx.control.workspace.open({ app }, { placement })`, `lx.control.workspace.get({ app })` and
+`lx.control.workspace.openDeclared(id)` return the same object.
 
 ### Tray apps
 
@@ -369,14 +369,14 @@ A `tray:` entry adds a menu-bar (macOS) or system-tray (Windows) item:
 - **Tray popover** — `role: float` with `tray:`; `tray.size` sets the popover
   (default 360×420). No `main`.
 
-The runtime tray content (`lx.host.tray.*`) and badge (`lx.host.badge.*`) are
+The runtime tray content (`lx.control.tray.*`) and badge (`lx.control.badge.*`) are
 Control-app APIs ([Control app](./control-app.md)).
 
 ### Terminal and browser mains
 
 A terminal main is the default workspace; open or reuse a named one with
-`lx.host.terminal.open({ key: 'project-a', placement: 'main' })`. Equal
-keys reuse one workspace; `lx.host.workspace.get({ declared: 'terminal', key: 'project-a' })`
+`lx.control.terminal.open({ key: 'project-a', placement: 'main' })`. Equal
+keys reuse one workspace; `lx.control.workspace.get({ declared: 'terminal', key: 'project-a' })`
 returns its live handle. `native: browser`
 opens an empty tab in the managed browser; use a `url:` main for a fixed target.
 

@@ -23,26 +23,30 @@ separate from class: see [Permissions](../native/permissions.md).
 
 ```ts
 if (lx.app.info.role !== 'control') return; // offer nothing that needs it
-await lx.host.appearancePreference.set('dark');
+await lx.control.preferences.appearance.set('dark');
 ```
 
-`role` is `'control'`, `'control_surface'` or `'guest'`. Control-only members
-are present for every lxapp and refuse a guest at the call.
+`role` is `'control'`, `'control_surface'` or `'guest'`. `lx.control` is present
+for every lxapp and refuses a guest at the call.
 
 ## Control-app-only calls
 
-Calls that act on the product rather than the calling lxapp are the Control app's: most of
-`lx.host`, `lx.shell`, and opening or finding other apps' surfaces. Each member's declaration
-says `Control app only` (`lingxia api <member>`). `lx.host.update` is the host app's update; your
+Everything under `lx.control`: exit, activate, screenshot, update, autostart,
+serviceEnv, cache, badge, tray, appDisplay, sidebarActions, `terminal.open`, and
+`workspace` (open another lxapp or a declared surface into main or an aside, find,
+list, collapse, restore, move). `lx.control.update` is the product's update; your
 bundle's is `lx.app.update.onReady`.
 
-Open to every lxapp: reading the resolved settings (`lx.app.language.get()`,
-`lx.app.appearance.get()`), and `lx.host.notification` / `lx.host.banner`, scoped to the caller
-for guests.
+`lx.control.preferences` (language, appearance, contrast) also admits control
+surfaces.
+
+Open to every lxapp: everything outside `lx.control`, including the resolved
+settings (`lx.app.language`, `lx.app.appearance`), `lx.host.info`, and
+`lx.host.notification` / `lx.host.banner`, scoped to the caller for guests.
 
 ## Control-surface-only calls
 
-`lx.host.terminal.settings`, `lx.host.terminal.colorSchemes`, `lx.host.terminal.fonts`, and
+`lx.control.terminal.settings`, `lx.control.terminal.colorSchemes`, `lx.control.terminal.fonts`, and
 the Windows terminal controls. The Control app cannot call them; it opens the
 Settings screen instead.
 
@@ -52,7 +56,7 @@ A call from the wrong class rejects with `E_PERMISSION_DENIED`, naming the
 admitted class:
 
 ```
-lx.host.exit is only available in the Control app
+lx.control.exit is only available in the Control app
 ```
 
 Do not retry or impersonate; ask the Control app to act. It is never the user

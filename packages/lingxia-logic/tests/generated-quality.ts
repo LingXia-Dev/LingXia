@@ -4,7 +4,7 @@ import type {
   AppDownloadOptions,
   AppDownloadResult,
   AppLifecycleEventArgs,
-  AppScreenshotResult,
+  ScreenshotResult,
   AppearancePreference,
   ResolvedAppearance,
   DownloadTask,
@@ -13,7 +13,7 @@ import type {
   ClipboardTextResult,
   ClipboardType,
   FileSystemApi,
-  HostAppApi,
+  ControlApi,
   HostOs,
   Lx,
   LxFile,
@@ -34,15 +34,15 @@ declare const appDownload: AppDownloadOptions;
 declare const downloadsDownload: DownloadsDownloadOptions;
 declare const previewOptions: PreviewMediaOptions;
 declare const files: FileSystemApi;
-declare const app: HostAppApi;
+declare const control: ControlApi;
 declare const videoInfo: VideoInfo;
 
 const resolvedAppearance: ResolvedAppearance = lx.app.appearance.get();
 const appearanceUnwatch: () => void = lx.app.appearance.watch(() => {});
 const appearanceSetResult: Promise<void> =
-  lx.host.appearancePreference.set("dark");
+  lx.control.preferences.appearance.set("dark");
 const appearancePreference: AppearancePreference =
-  lx.host.appearancePreference.get();
+  lx.control.preferences.appearance.get();
 const navigationUpdateResult: Promise<void> = page.navigationBar.update({ title: null });
 const tabBarUpdateResult: Promise<void> = lx.app.tabBar.update({ visibility: "auto" });
 const forcedTabBarUpdateResult: Promise<void> = lx.app.tabBar.update({ visibility: "visible" });
@@ -86,12 +86,15 @@ const textResult: Promise<string> = managedFile.text();
 const bytesResult: Promise<Uint8Array> = managedFile.bytes();
 const binaryResult: Promise<ArrayBuffer> = managedFile.arrayBuffer();
 const jsonResult: Promise<unknown> = managedFile.json();
-const screenshotResult: Promise<AppScreenshotResult> = app.screenshot();
+const screenshotResult: Promise<ScreenshotResult> = control.screenshot();
 const clipboardWrite: Promise<void> = lx.clipboard.writeText("copied");
 const clipboardText: Promise<ClipboardTextResult> = lx.clipboard.readText();
 const clipboardTypes: Promise<readonly ClipboardType[]> = lx.clipboard.types();
 // Control-only is a run-time refusal, not an absent member (rule 2).
-const cacheSize: Promise<number> = lx.host.cache.size();
+const cacheSize: Promise<number> = lx.control.cache.size();
+const buildEnv: 'dev' | 'prod' = lx.host.info.buildEnv;
+// @ts-expect-error the build environment is lx.host.info.buildEnv
+void lx.host.env;
 const notifyPermission: Promise<PermissionState> = lx.device.permission.get('notifications');
 // @ts-expect-error only the four named permissions
 void lx.device.permission.get('microphone');

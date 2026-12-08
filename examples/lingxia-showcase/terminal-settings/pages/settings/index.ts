@@ -48,7 +48,7 @@ const initialData: SettingsData = {
 };
 
 function terminal() {
-  return lx.host.terminal;
+  return lx.control.terminal;
 }
 
 function isRevisionOutdated(error: unknown): boolean {

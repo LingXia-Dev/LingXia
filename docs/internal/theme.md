@@ -103,7 +103,7 @@ every platform; it repaints, never rebuilds the View.
 ## Preferences
 
 The host owns appearance (`auto | light | dark`) and contrast (`auto | more`) as product
-preferences, set only through `lx.host.appearancePreference` / `lx.host.contrastPreference` on the
+preferences, set only through `lx.control.preferences.appearance` / `lx.control.preferences.contrast` on the
 Control app. Pages read only the effective values in `env` (`appearance`, `highContrast`, text
 scale), never which theme is active. The environment is a struct generated from `schema.json`.
 Runner: `lxdev simulate set --appearance`; tests: `view.environment({ appearance })`, which refuses

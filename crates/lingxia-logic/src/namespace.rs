@@ -32,3 +32,17 @@ pub(crate) fn orientation(ctx: &JSContext) -> JSResult<JSObject> {
 pub(crate) fn app(ctx: &JSContext) -> JSResult<JSObject> {
     child(ctx, &ctx.global().get::<_, JSObject>("lx")?, "app")
 }
+
+/// `lx.control`: running the product, for the Control app. Present in every
+/// context; each call authorizes.
+pub(crate) fn control(ctx: &JSContext) -> JSResult<JSObject> {
+    child(ctx, &ctx.global().get::<_, JSObject>("lx")?, "control")
+}
+
+pub(crate) fn preferences(ctx: &JSContext) -> JSResult<JSObject> {
+    child(ctx, &control(ctx)?, "preferences")
+}
+
+pub(crate) fn workspace(ctx: &JSContext) -> JSResult<JSObject> {
+    child(ctx, &control(ctx)?, "workspace")
+}

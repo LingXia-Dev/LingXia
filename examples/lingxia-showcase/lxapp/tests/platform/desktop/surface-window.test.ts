@@ -554,16 +554,16 @@ test('push a message from the opener into its page window', {
 // Appearance is product state: one change repaints every window, not just the one in front.
 test('the product appearance switches every window together', {
   id: 'DESKTOP-APPEARANCE-WINDOWS-001',
-  covers: ['lx.host.appearancePreference.set'],
+  covers: ['lx.control.preferences.appearance.set'],
   start: openDemo('theme'),
   timeout: 60_000,
 }, async (t) => {
   await desktopPlatform(t);
   const app = t.app;
-  const preference = await app.logic.eval(({ lx }) => lx.host.appearancePreference.get() ?? null);
+  const preference = await app.logic.eval(({ lx }) => lx.control.preferences.appearance.get() ?? null);
   if (preference === null) t.skip('this host does not let an lxapp set its appearance');
-  t.defer(() => app.logic.eval(({ lx }, look) => lx.host.appearancePreference.set(look), preference!));
-  await app.logic.eval(({ lx }) => lx.host.appearancePreference.set('light'));
+  t.defer(() => app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), preference!));
+  await app.logic.eval(({ lx }) => lx.control.preferences.appearance.set('light'));
 
   // The main window's page starts reading the appearance, so its state names the scheme it renders.
   // Bound to this page instance: `app.view` follows the window in front once the other one opens.
@@ -581,7 +581,7 @@ test('the product appearance switches every window together', {
   await expect(other.testId('surface-appearance')).toHaveText(word.light);
 
   for (const look of ['dark', 'light'] as const) {
-    await app.logic.eval(({ lx }, look) => lx.host.appearancePreference.set(look), look);
+    await app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), look);
     await expect(other.testId('surface-appearance'), `the other window in ${look}`).toHaveText(word[look]);
     await expect(main, `the main window in ${look}`).toHaveAttribute('data-state', new RegExp(`theme=${look}$`));
   }

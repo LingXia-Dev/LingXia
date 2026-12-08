@@ -343,7 +343,7 @@ export type SetAutomationShellPinOptions = AutomationShellPin & {
 
 /**
  * Host-shell state for test setup and end-to-end assertions. This does not
- * customize an lxapp's production shell; use `lx.shell` for app behavior.
+ * customize the production shell; use `lx.control` for app behavior.
  */
 export interface ShellDriver {
   /** Ordered shortcuts exactly as projected into the host sidebar. */
@@ -1980,7 +1980,7 @@ export interface ApplinkResult {
  * from app Logic; a host automation run needs no grant.
  *
  * `close`, `restart`, and `uninstall` reject when they target the calling app
- * itself. Use `lx.host.exit()` to self-exit.
+ * itself. Use `lx.control.exit()` to self-exit.
  */
 export interface LxAppManager {
   list(): Promise<LxAppRuntimeInfo[]>;

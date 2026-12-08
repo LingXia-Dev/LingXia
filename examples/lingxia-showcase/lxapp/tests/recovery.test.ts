@@ -159,10 +159,10 @@ test('a page that has not drawn shows the outgoing page or its own canvas until 
     return t.skip(`the host has no window screenshot: ${String(error)}`);
   }
   const middle = () => pageArea(t);
-  const preference = await t.app.logic.eval(({ lx }) => lx.host.appearancePreference.get() ?? null);
-  if (preference !== null) t.defer(() => t.app.logic.eval(({ lx }, look) => lx.host.appearancePreference.set(look), preference));
+  const preference = await t.app.logic.eval(({ lx }) => lx.control.preferences.appearance.get() ?? null);
+  if (preference !== null) t.defer(() => t.app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), preference));
   for (const look of preference === null ? ['as set'] : ['light', 'dark']) {
-    if (preference !== null) await t.app.logic.eval(({ lx }, look) => lx.host.appearancePreference.set(look as 'light' | 'dark'), look);
+    if (preference !== null) await t.app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look as 'light' | 'dark'), look);
     await t.app.view.testId('lab-recovery-stall').scrollIntoView();
     const canvas = (await t.app.metrics()).content?.canvas;
     if (!canvas) return t.skip('the host reports no canvas colour');
@@ -238,9 +238,9 @@ test('an update that fails after the page has shown keeps the page under a banne
   expectPageFailure: { page: /spec-break/ },
   covers: ['view:recovery'], start: openDemo('recovery'), requires: { chrome: true },
 }, async (t) => {
-  const preference = await t.app.logic.eval(({ lx }) => lx.host.appearancePreference.get() ?? null);
+  const preference = await t.app.logic.eval(({ lx }) => lx.control.preferences.appearance.get() ?? null);
   if (preference === null) t.skip('this host does not let an lxapp set its appearance; check the banner by hand in light and dark');
-  t.defer(() => t.app.logic.eval(({ lx }, look) => lx.host.appearancePreference.set(look), preference!));
+  t.defer(() => t.app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), preference!));
   const banner = async () => {
     const elements = await t.waitFor(() => t.app.chrome.elements(), {
       // Right after Retry the panel can show its message a moment before it offers anything.
@@ -251,7 +251,7 @@ test('an update that fails after the page has shown keeps the page under a banne
     return { elements, notice: elements.find((e) => words.updateFailed.includes(e.label))! };
   };
   for (const look of ['light', 'dark'] as const) {
-    await t.app.logic.eval(({ lx }, look) => lx.host.appearancePreference.set(look), look);
+    await t.app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look), look);
     const before = await openFailing(t, 'lab-recovery-break', 'spec-break');
     await expect(t.app.view.testId('spec-break-shown')).toBeVisible();
     // In the frame chrome bounds are in: a desktop device frame scales the page's own points.

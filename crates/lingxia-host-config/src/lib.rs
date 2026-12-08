@@ -438,7 +438,7 @@ pub struct CapabilitiesConfig {
     /// Opt-in HTTP proxy for the in-app browser (desktop). Requires browser.
     #[serde(default)]
     pub proxy: bool,
-    /// Unlocks `lx.host.autostart` (launch at system startup). macOS/Windows
+    /// Unlocks `lx.control.autostart` (launch at system startup). macOS/Windows
     /// only; enabling is always a runtime user decision, never automatic.
     #[serde(default)]
     pub autostart: bool,

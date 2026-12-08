@@ -412,7 +412,7 @@ final class LxAppMacAppUIRuntime: NSObject {
         active?.dismissVisibleIndependentPanels()
     }
 
-    // MARK: - Tray runtime updates (lx.host.tray.*)
+    // MARK: - Tray runtime updates (lx.control.tray.*)
 
     func setTrayBadge(_ text: String?) -> Bool { trayController.setBadge(text) }
     func setTrayIcon(_ icon: String) -> Bool { trayController.setIcon(icon) }

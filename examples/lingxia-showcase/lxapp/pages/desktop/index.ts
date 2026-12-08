@@ -40,12 +40,12 @@ export default definePage({
         openWindow: () => openPage(WINDOW_KEY, 'window'),
         openFloat: () => openPage(FLOAT_KEY, 'float'),
         openAside: () => lx.nav.go({ url: WEB_URL }, { placement: 'aside', edge: 'right' }),
-        openShowcaseWeb: () => lx.nav.go({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: 'right' }),
+        openShowcaseWeb: () => lx.control.workspace.open({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: 'right' }),
         openTab: () => lx.nav.go({ url: WEB_URL }, { placement: 'main' }),
         // The host declares the terminal for macOS and Windows, where this tab shows.
-        openTerminal: () => lx.host.terminal.open(),
+        openTerminal: () => lx.control.terminal.open(),
         // The product's scheme: every window, panel and aside follows it.
-        switchAppearance: () => lx.host.appearancePreference.set(lx.app.appearance.get() === 'dark' ? 'light' : 'dark'),
+        switchAppearance: () => lx.control.preferences.appearance.set(lx.app.appearance.get() === 'dark' ? 'light' : 'dark'),
       },
     };
   },

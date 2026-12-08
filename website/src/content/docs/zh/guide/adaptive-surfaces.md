@@ -52,7 +52,7 @@ surfaces:
 
 每个 lxapp 还必须列在 `resources.bundles` 中，除非它在运行时提供。`lingxia build` 会校验这份列表并生成运行时配置；不要修改生成的文件。
 
-没有 `sidebar:` 字段。桌面侧栏的操作项由 [Control app](../control-app/) 在每次启动时用 `lx.shell.sidebarActions.replace([...])` 设置，应用名称和图标用 `lx.shell.appDisplay.update(...)` 设置。固定项（Pins）归用户所有，应用代码不能写入。
+没有 `sidebar:` 字段。桌面侧栏的操作项由 [Control app](../control-app/) 在每次启动时用 `lx.control.sidebarActions.replace([...])` 设置，应用名称和图标用 `lx.control.appDisplay.update(...)` 设置。固定项（Pins）归用户所有，应用代码不能写入。
 
 在外壳层面，同一份声明会有几种呈现：
 
@@ -108,7 +108,7 @@ lx.nav.surface('player')                                          // 带 key 的
 
 - `lx.nav.open({ page }, { placement })` 把**本** lxapp 的一个页面以 `float` 或桌面 `window` 打开；传数组表示按顺序回退。页面不能成为 aside——自己的侧边面板要声明为一个 lxapp 界面区域。
 - `chrome: 'full'` 让窗口中的页面铺到窗口边缘；先用 `lx.supports('surface.window.fullChrome')` 检查。
-- 声明的界面区域归 Control app 管理：`lx.host.workspace.openDeclared('assistant')`、`lx.host.workspace.get({ declared, key? })`，以及 `collapse`、`restore`、`move`。`lx.host.terminal.open({ key, placement })` 打开或复用一个具名终端。
+- 声明的界面区域归 Control app 管理：`lx.control.workspace.openDeclared('assistant')`、`lx.control.workspace.get({ declared, key? })`，以及 `collapse`、`restore`、`move`。`lx.control.terminal.open({ key, placement })` 打开或复用一个具名终端。
 
 ## 值得记住的构建规则
 

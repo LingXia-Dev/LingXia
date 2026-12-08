@@ -52,7 +52,7 @@ surfaces:
 
 Each lxapp must also be listed in `resources.bundles`, unless it is provided at runtime. `lingxia build` validates this list and generates the runtime configuration; never edit the generated files.
 
-There is no `sidebar:` field. The [Control app](../control-app/) sets the desktop sidebar's action rows at runtime with `lx.shell.sidebarActions.replace([...])` on every launch, and its name and icon with `lx.shell.appDisplay.update(...)`. Pins belong to the user and are not writable by app code.
+There is no `sidebar:` field. The [Control app](../control-app/) sets the desktop sidebar's action rows at runtime with `lx.control.sidebarActions.replace([...])` on every launch, and its name and icon with `lx.control.appDisplay.update(...)`. Pins belong to the user and are not writable by app code.
 
 At the shell level the same declaration drives several realizations:
 
@@ -108,7 +108,7 @@ lx.nav.surface('player')                                          // a live keye
 
 - `lx.nav.open({ page }, { placement })` opens one of **this** lxapp's pages as a `float` or a desktop `window`; an array lists fallbacks in order. A page cannot become an aside — declare an lxapp surface for your own side panel.
 - `chrome: 'full'` runs a window's page to the window edge; check `lx.supports('surface.window.fullChrome')` first.
-- Declared surfaces are the Control app's: `lx.host.workspace.openDeclared('assistant')`, `lx.host.workspace.get({ declared, key? })`, `collapse`, `restore` and `move`. `lx.host.terminal.open({ key, placement })` opens or reuses a named terminal.
+- Declared surfaces are the Control app's: `lx.control.workspace.openDeclared('assistant')`, `lx.control.workspace.get({ declared, key? })`, `collapse`, `restore` and `move`. `lx.control.terminal.open({ key, placement })` opens or reuses a named terminal.
 
 ## Build-time rules worth remembering
 

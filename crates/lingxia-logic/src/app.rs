@@ -38,6 +38,11 @@ struct HostInfo {
     /// The LingXia runtime version.
     #[js_name = "sdkVersion"]
     sdk_version: String,
+    /// The host's build environment, fixed at launch. Not the lxapp's publish
+    /// channel (`release` | `draft`).
+    #[js_name = "buildEnv"]
+    #[ts_type = "HostAppEnv"]
+    build_env: String,
 }
 
 /// The host app's identity: OS, product name, product version, and SDK runtime
@@ -53,6 +58,7 @@ fn host_info() -> JSResult<HostInfo> {
             .to_string(),
         version: app_cfg.product_version.clone(),
         sdk_version: lxapp::SDK_RUNTIME_VERSION.to_string(),
+        build_env: env().as_str().to_string(),
     })
 }
 
@@ -70,7 +76,7 @@ fn exit_app(ctx: JSContext) -> JSResult<()> {
     lxapp.platform.exit().map_err(js_error)
 }
 
-/// `lx.host.badge`: a mark on the product's own system chrome, such as an unread count.
+/// `lx.control.badge`: a mark on the product's own system chrome, such as an unread count.
 fn init_badge(ctx: &JSContext, app: &JSObject) -> JSResult<()> {
     let badge = JSObject::new(ctx);
     badge.set("set", JSFunc::new(ctx, set_badge)?.name("set")?)?;
@@ -93,7 +99,7 @@ async fn set_badge(
     if text.is_empty() {
         return Err(rong::HostError::new(
             rong::error::E_INVALID_ARG,
-            "lx.host.badge.set needs a count or text; remove a badge with lx.host.badge.clear()",
+            "lx.control.badge.set needs a count or text; remove a badge with lx.control.badge.clear()",
         )
         .into());
     }
@@ -107,7 +113,7 @@ async fn set_badge(
         return Err(rong::HostError::new(
             rong::error::E_INVALID_ARG,
             format!(
-                "lx.host.badge.set on this platform paints a count, so {text:?} is not a badge it can draw; pass a number"
+                "lx.control.badge.set on this platform paints a count, so {text:?} is not a badge it can draw; pass a number"
             ),
         )
         .into());
@@ -179,7 +185,7 @@ where
         .map_err(|error| {
             rong::HostError::new(
                 rong::error::E_INTERNAL,
-                format!("lx.host.badge task failed: {error}"),
+                format!("lx.control.badge task failed: {error}"),
             )
         })?
         .map_err(js_error)
@@ -209,7 +215,7 @@ fn badge_surface(options: Option<JSObject>) -> JSResult<BadgeSurface> {
         "tray" => Ok(BadgeSurface::Tray),
         other => Err(rong::HostError::new(
             rong::error::E_INVALID_ARG,
-            format!("lx.host.badge surface must be auto, app_icon, or tray (received {other:?})"),
+            format!("lx.control.badge surface must be auto, app_icon, or tray (received {other:?})"),
         )
         .into()),
     }
@@ -229,7 +235,7 @@ fn badge_text(value: JSValue) -> JSResult<String> {
         return Err(rong::RongJSError::from(rong::HostError::new(
             rong::error::E_INVALID_ARG,
             format!(
-                "lx.host.badge.set: a count is a whole number from 0, not {count}; pass a string for other text"
+                "lx.control.badge.set: a count is a whole number from 0, not {count}; pass a string for other text"
             ),
         ))
         .at_argument(1));
@@ -237,14 +243,14 @@ fn badge_text(value: JSValue) -> JSResult<String> {
     Err(rong::HostError::new(
         rong::error::E_INVALID_ARG,
         format!(
-            "lx.host.badge.set value must be a string or a number (received {})",
+            "lx.control.badge.set value must be a string or a number (received {})",
             value.type_of()
         ),
     )
     .into())
 }
 
-/// The native host app around this lxapp — its identity, updates, and window.
+/// `lx.host`: the product around this lxapp — what it is, and how it gets a person's attention.
 pub(crate) fn app_namespace(ctx: &JSContext) -> JSResult<JSObject> {
     let lx = ctx.global().get::<_, JSObject>("lx")?;
     match lx.get::<_, JSObject>("host") {
@@ -258,14 +264,15 @@ pub(crate) fn app_namespace(ctx: &JSContext) -> JSResult<JSObject> {
 }
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
-    let app = app_namespace(ctx)?;
+    let host = app_namespace(ctx)?;
+    let control = crate::namespace::control(ctx)?;
     init_base(ctx)?;
     register_app_controls(ctx)?;
-    autostart::init(ctx, &app)?;
-    init_badge(ctx, &app)?;
-    banner::init(ctx, &app)?;
-    notification::init(ctx, &app)?;
-    cache::init(ctx, &app)?;
+    autostart::init(ctx, &control)?;
+    init_badge(ctx, &control)?;
+    banner::init(ctx, &host)?;
+    notification::init(ctx, &host)?;
+    cache::init(ctx, &control)?;
     screenshot::init(ctx)?;
     update::init(ctx)?;
     service_env::init(ctx)?;
@@ -278,48 +285,48 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 ///
 /// `lx.app.language` and `lx.app.appearance` belong here: rendering in the
 /// product's language and scheme is what every context does, control surfaces
-/// included. The preferences beside them on `lx.host` authorize on each call,
-/// so only the Control app and control surfaces get past them.
+/// included. `lx.control.preferences` authorizes on each call, so only the
+/// Control app and control surfaces get past it.
 pub(crate) fn init_base(ctx: &JSContext) -> JSResult<()> {
     register_app_property(ctx)?;
     register_app_base_api(ctx)?;
     let lxapp_namespace = crate::namespace::app(ctx)?;
     display_language::init_app(ctx, &lxapp_namespace)?;
     appearance::init_app(ctx, &lxapp_namespace)?;
-    let host = app_namespace(ctx)?;
-    display_language::init_host(ctx, &host)?;
-    contrast::init_host(ctx, &host)?;
-    appearance::init_host(ctx, &host)
+    let preferences = crate::namespace::preferences(ctx)?;
+    display_language::init_host(ctx, &preferences)?;
+    contrast::init_host(ctx, &preferences)?;
+    appearance::init_host(ctx, &preferences)
 }
 
 rong::js_api! {
     fn register_app_property(ctx) {
         namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
-        const host: "HostAppApi" = app_namespace(ctx)?;
+        const host: "HostApi" = app_namespace(ctx)?;
+        const control: "ControlApi" = crate::namespace::control(ctx)?;
     }
 }
 
 rong::js_api! {
     fn register_app_base_api(ctx) {
-        namespace HostAppApi = app_namespace(ctx)?;
-        const env: "HostAppEnv" = env().as_str();
+        namespace HostApi = app_namespace(ctx)?;
         const info: "Readonly<HostInfo>" = host_info()?;
     }
 }
 
 rong::js_api! {
     fn register_app_controls(ctx) {
-        namespace HostAppApi = app_namespace(ctx)?;
+        namespace ControlApi = crate::namespace::control(ctx)?;
         fn exit = exit_app;
     }
 }
 
-fn unsupported_autostart(ctx: &JSContext, app: &JSObject) -> JSResult<()> {
-    crate::capability::unsupported_namespace(ctx, app, "lx.host.autostart", "host.autostart")?;
+fn unsupported_autostart(ctx: &JSContext, control: &JSObject) -> JSResult<()> {
+    crate::capability::unsupported_namespace(ctx, control, "lx.control.autostart", "host.autostart")?;
     Ok(())
 }
 
-/// `lx.host.terminal` where the host has no terminal: present, every call
+/// `lx.control.terminal` where the host has no terminal: present, every call
 /// fails `E_NOT_SUPPORTED`.
 pub(crate) fn unsupported_terminal(ctx: &JSContext) -> JSResult<()> {
     let terminal = JSObject::new(ctx);
@@ -328,14 +335,14 @@ pub(crate) fn unsupported_terminal(ctx: &JSContext) -> JSResult<()> {
         JSFunc::new(ctx, crate::surface::open_terminal)?.name("open")?,
     )?;
     for path in [
-        "lx.host.terminal.settings",
-        "lx.host.terminal.colorSchemes",
-        "lx.host.terminal.fonts",
-        "lx.host.terminal.conpty",
+        "lx.control.terminal.settings",
+        "lx.control.terminal.colorSchemes",
+        "lx.control.terminal.fonts",
+        "lx.control.terminal.conpty",
     ] {
         crate::capability::unsupported_namespace(ctx, &terminal, path, "host.terminal")?;
     }
-    app_namespace(ctx)?.set("terminal", terminal)?;
+    crate::namespace::control(ctx)?.set("terminal", terminal)?;
     Ok(())
 }
 

@@ -27,7 +27,7 @@ struct HostServiceEnvState {
     can_switch: bool,
 }
 
-/// What `lx.host.serviceEnv.set` saved, and whether the app is exiting to apply it.
+/// What `lx.control.serviceEnv.set` saved, and whether the app is exiting to apply it.
 #[derive(Debug, Clone, IntoJSObject)]
 struct HostServiceEnvSwitchResult {
     /// The environments after the switch.
@@ -107,7 +107,7 @@ fn state_from_snapshot(snapshot: ServiceEnvSnapshot) -> HostServiceEnvState {
 
 /// The service environment (`dev` or `prod`) the host app talks to. Control app only.
 fn namespace(ctx: &JSContext) -> JSResult<JSObject> {
-    crate::namespace::child(ctx, &super::app_namespace(ctx)?, "serviceEnv")
+    crate::namespace::child(ctx, &crate::namespace::control(ctx)?, "serviceEnv")
 }
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
@@ -117,7 +117,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 
 rong::js_api! {
     fn register_property(ctx) {
-        namespace HostAppApi = super::app_namespace(ctx)?;
+        namespace ControlApi = crate::namespace::control(ctx)?;
         const serviceEnv: "HostServiceEnvApi" = namespace(ctx)?;
     }
 }

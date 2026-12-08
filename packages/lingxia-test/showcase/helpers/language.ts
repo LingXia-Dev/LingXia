@@ -10,13 +10,13 @@ import { eventually } from './poll.js';
 export async function pinEnglish(t: Fixture): Promise<void> {
   const app = t.automation.lxapp(SHOWCASE_APP_ID);
   const preference = () =>
-    app.logic.eval(({ lx }) => lx.host.languagePreference.get() ?? null);
+    app.logic.eval(({ lx }) => lx.control.preferences.language.get() ?? null);
   const previous = await preference();
   if (previous === null || previous === 'en-US') return;
   t.defer(async () => {
-    await app.logic.eval(({ lx }, language) => lx.host.languagePreference.set(language), previous);
+    await app.logic.eval(({ lx }, language) => lx.control.preferences.language.set(language), previous);
   });
-  await app.logic.eval(({ lx }) => lx.host.languagePreference.set('en-US'));
+  await app.logic.eval(({ lx }) => lx.control.preferences.language.set('en-US'));
   await eventually(preference, (value) => value === 'en-US', {
     describe: 'display language pinned to en-US',
     timeoutMs: 15_000,

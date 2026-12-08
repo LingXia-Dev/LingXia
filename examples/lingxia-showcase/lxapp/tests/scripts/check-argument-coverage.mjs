@@ -11,8 +11,8 @@ const tablesDir = path.join(root, 'tests/api/arguments');
 
 /** Functions that take arguments but have no table, and why. */
 const EXEMPT = {
-  'lx.host.terminal.conpty.install': 'Windows only, and installs a runtime',
-  'lx.host.terminal.conpty.setEnabled': 'Windows only, and changes the shell for every terminal',
+  'lx.control.terminal.conpty.install': 'Windows only, and installs a runtime',
+  'lx.control.terminal.conpty.setEnabled': 'Windows only, and changes the shell for every terminal',
 };
 
 // The `lx` type as an lxapp sees it, from a file the Logic project would hold.

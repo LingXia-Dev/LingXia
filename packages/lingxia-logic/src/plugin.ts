@@ -200,7 +200,7 @@ export type PluginAppApi = Omit<globalThis.Lx['app'], 'update' | 'tabBar' | 'mor
 /** Scoped `lx` runtime surface seen by code inside an `lxplugin`. */
 export type PluginLx = Omit<
   globalThis.Lx,
-  'nav' | 'app' | 'shell' | 'host'
+  'nav' | 'app' | 'host' | 'control'
 > & {
   /** Plugin page flow control (`open` and `close`). */
   readonly plugin: PluginFlowApi;

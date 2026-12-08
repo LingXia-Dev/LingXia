@@ -120,9 +120,9 @@ impl LxLogicExtension for LxLogicRuntime {
             plugin_lx.set("network", plugin_network)?;
         }
 
-        // Shadow host-only / control-only namespaces on `plugin_lx` so prototype
-        // lookup onto `hostLx` does not expose them.
-        for hidden in ["surface", "shell", "host", "automation", "terminal"] {
+        // Shadow the product's and the Control app's namespaces on `plugin_lx` so
+        // prototype lookup onto `hostLx` does not expose them.
+        for hidden in ["host", "control", "automation"] {
             plugin_lx.set(hidden, rong::JSValue::undefined(ctx))?;
         }
         Ok(())

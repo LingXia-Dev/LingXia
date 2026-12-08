@@ -64,7 +64,7 @@ pub enum TabControl {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct DesktopCapabilities {
-    /// A tray item `lx.host.tray` can drive.
+    /// A tray item `lx.control.tray` can drive.
     pub tray: bool,
     /// The product-drawn banner overlay.
     pub banner: bool,

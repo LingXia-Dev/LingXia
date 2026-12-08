@@ -16,7 +16,7 @@ const idRows = (): readonly Row[] => [
 ];
 
 argumentContracts({
-  'host.badge.set': {
+  'control.badge.set': {
     feature: 'host.badge',
     refuseOnly: true,
     rows: [
@@ -29,7 +29,7 @@ argumentContracts({
       ['unknown surface', [1, { surface: 'moon' }], 'E_INVALID_ARG'],
     ],
   },
-  'host.badge.clear': {
+  'control.badge.clear': {
     feature: 'host.badge',
     refuseOnly: true,
     rows: [
@@ -61,22 +61,22 @@ argumentContracts({
     ],
   },
   'host.notification.cancel': { feature: 'host.notification', rows: idRows() },
-  'host.screenshot': [
+  'control.screenshot': [
     ['options not object', ['x'], 'E_INVALID_ARG'],
     ['window id not a window', [{ windowId: 'x' }], 'E_INVALID_ARG'],
     ['current window', [], 'ok'],
   ],
-  'host.serviceEnv.set': {
+  'control.serviceEnv.set': {
     refuseOnly: true,
     rows: preferenceSetRows('moon'),
   },
-  'host.appearancePreference.set': { refuseOnly: true, rows: preferenceSetRows('purple') },
-  'host.contrastPreference.set': { refuseOnly: true, rows: preferenceSetRows('max') },
-  'host.languagePreference.set': { refuseOnly: true, rows: preferenceSetRows('not a tag!') },
-  'host.appearancePreference.watch': subscriptionRows(),
-  'host.contrastPreference.watch': subscriptionRows(),
-  'host.languagePreference.watch': subscriptionRows(),
-  'host.update.check': {
+  'control.preferences.appearance.set': { refuseOnly: true, rows: preferenceSetRows('purple') },
+  'control.preferences.contrast.set': { refuseOnly: true, rows: preferenceSetRows('max') },
+  'control.preferences.language.set': { refuseOnly: true, rows: preferenceSetRows('not a tag!') },
+  'control.preferences.appearance.watch': subscriptionRows(),
+  'control.preferences.contrast.watch': subscriptionRows(),
+  'control.preferences.language.watch': subscriptionRows(),
+  'control.update.check': {
     refuseOnly: true,
     rows: [
       ['options not object', ['x'], 'E_INVALID_ARG'],
@@ -84,7 +84,7 @@ argumentContracts({
       ['aborted signal', [{ signal: ABORTED }], 'E_ABORT'],
     ],
   },
-  'host.tray.update': {
+  'control.tray.update': {
     feature: 'host.tray',
     refuseOnly: true,
     rows: [
@@ -98,8 +98,8 @@ argumentContracts({
       }],
     ],
   },
-  'host.tray.onClick': { feature: 'host.tray', rows: subscriptionRows() },
-  'host.tray.menu.replace': {
+  'control.tray.onClick': { feature: 'host.tray', rows: subscriptionRows() },
+  'control.tray.menu.replace': {
     feature: 'host.tray',
     refuseOnly: true,
     rows: [
@@ -113,30 +113,30 @@ argumentContracts({
     ],
   },
   // Terminal settings answer only the host's own control surface; elsewhere the gate refuses first.
-  'host.terminal.settings.update': {
+  'control.terminal.settings.update': {
     feature: 'host.terminal',
     gatedFirst: true,
     refuseOnly: true,
     rows: [['patch not object', [1], 'E_INVALID_ARG']],
   },
-  'host.terminal.settings.reset': {
+  'control.terminal.settings.reset': {
     feature: 'host.terminal',
     gatedFirst: true,
     refuseOnly: true,
     rows: [['options not object', [1], 'E_INVALID_ARG']],
   },
-  'host.terminal.settings.onChange': {
+  'control.terminal.settings.onChange': {
     feature: 'host.terminal',
     gatedFirst: true,
     rows: [['number listener', [1], 'E_INVALID_ARG'], ['listener', [FN], 'ok']],
   },
-  'host.terminal.colorSchemes.import': {
+  'control.terminal.colorSchemes.import': {
     feature: 'host.terminal',
     gatedFirst: true,
     refuseOnly: true,
     rows: [['options not object', [1], 'E_INVALID_ARG'], ['no text', [{}], 'E_INVALID_ARG']],
   },
-  'host.terminal.colorSchemes.importFile': {
+  'control.terminal.colorSchemes.importFile': {
     feature: 'host.terminal',
     gatedFirst: true,
     refuseOnly: true,

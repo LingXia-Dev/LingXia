@@ -203,8 +203,8 @@ rong::js_api! {
     query?: Record<string, string>;
 }"###;
 
-        /// Options for `lx.host.screenshot`.
-        type AppScreenshotOptions = r###"{
+        /// Options for `lx.control.screenshot`.
+        type ScreenshotOptions = r###"{
     /**
      * Platform-specific window id to capture (desktop only). Omit to let the
      * platform pick: the key/main window on desktop, the sole window on mobile.
@@ -212,8 +212,8 @@ rong::js_api! {
     windowId?: string;
 }"###;
 
-        /// The PNG `lx.host.screenshot` wrote.
-        type AppScreenshotResult = r###"{
+        /// The PNG `lx.control.screenshot` wrote.
+        type ScreenshotResult = r###"{
     /** `lx://` path of the captured PNG in the lxapp temp directory. */
     path: string;
     /** Image width in pixels, when the runtime could read it from the PNG. */
@@ -517,8 +517,8 @@ rong::js_api! {
     disable(): Promise<void>;
 }"###;
 
-        /// Outcome of `lx.host.cache.clear`.
-        type AppCacheClearResult = r###"{
+        /// Outcome of `lx.control.cache.clear`.
+        type CacheClearResult = r###"{
     /** Estimated file bytes successfully removed; excludes WebView cache. */
     freedBytes: number;
     /** Protected usercache/session paths skipped, not a count of apps. */
@@ -533,7 +533,7 @@ rong::js_api! {
         ///
         /// App-scoped, not lxapp-scoped: the figure covers every lxapp the host
         /// has run. Control app only; a guest's call fails `E_PERMISSION_DENIED`.
-        type AppCacheApi = r###"{
+        type CacheApi = r###"{
     /**
      * Bytes `clear()` would free, estimated; open lxapps' caches and the WebView cache are not counted.
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
@@ -547,7 +547,7 @@ rong::js_api! {
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
      * @throws {E_IO} The clear could not start.
      */
-    clear(): Promise<AppCacheClearResult>;
+    clear(): Promise<CacheClearResult>;
 }"###;
         /// The terminal's font: family candidates, size, line height and ligatures.
         type TerminalFontSettings = r###"{
@@ -870,7 +870,7 @@ rong::js_api! {
         /// `lxapp.json` pins, else the product's.
         type AppAppearanceApi = r###"Live<ResolvedAppearance>"###;
 
-        /// `lx.host.appearancePreference` — the product's scheme preference; only the Control
+        /// `lx.control.preferences.appearance` — the product's scheme preference; only the Control
         /// app and control surfaces get past it. A system flip under `'auto'` moves
         /// `lx.app.appearance` and leaves this quiet.
         type HostAppearancePreferenceApi = r###"Live<AppearancePreference> & {
@@ -888,7 +888,7 @@ rong::js_api! {
         /// high contrast whatever the system says.
         type ContrastPreference = r###"'auto' | 'more'"###;
 
-        /// `lx.host.contrastPreference` — the product's contrast preference; only the Control
+        /// `lx.control.preferences.contrast` — the product's contrast preference; only the Control
         /// app and control surfaces get past it. Pages read the contrast in effect as
         /// `env.highContrast`.
         type HostContrastPreferenceApi = r###"Live<ContrastPreference> & {
@@ -914,7 +914,7 @@ rong::js_api! {
         /// re-renders on its behalf.
         type AppLanguageApi = r###"Live<string>"###;
 
-        /// `lx.host.languagePreference` — the product's language preference: `'auto'`
+        /// `lx.control.preferences.language` — the product's language preference: `'auto'`
         /// or a canonical BCP-47 tag; only the Control app and control surfaces get
         /// past it. A system locale change under `'auto'` moves `lx.app.language` and
         /// leaves this quiet.
@@ -1491,13 +1491,13 @@ rong::js_api! {
 
         /// Build-time deployment environment of the host app (`dev` | `prod`).
         ///
-        /// Surfaced via {@link HostAppApi.env}. Taken from the `env` field in
+        /// Surfaced as {@link HostInfo.buildEnv}. Taken from the `env` field in
         /// the generated `app.json`. Missing `env` is treated as `'prod'`.
         ///
         /// This is the immutable host build axis: package-id suffix, publish
         /// token, signed App Link entitlements, and self-update channel.
-        /// In-app App Link hosts follow `lx.host.serviceEnv` on the next
-        /// launch; `lx.host.serviceEnv.set` changes it. It is **not** the
+        /// In-app App Link hosts follow `lx.control.serviceEnv` on the next
+        /// launch; `lx.control.serviceEnv.set` changes it. It is **not** the
         /// lxapp publish channel (`LxAppReleaseType`:
         /// `'release' | 'draft'`). Default channel is `release` and can be
         /// overridden when opening an lxapp.
@@ -2386,13 +2386,13 @@ true
     key?: string;
 }"###;
 
-        /// Options of `lx.host.workspace.openDeclared` and `lx.host.terminal.open`.
+        /// Options of `lx.control.workspace.openDeclared` and `lx.control.terminal.open`.
         ///
         type OpenDeclaredOptions = r###"{
     /**
      * Which instance of the declaration: a declaration can be opened more than
      * once, and a new key creates one. Find it again with
-     * `lx.host.workspace.get({ declared, key })`. 1 to 128 UTF-8 bytes.
+     * `lx.control.workspace.get({ declared, key })`. 1 to 128 UTF-8 bytes.
      */
     key?: string;
     /** Open with a placement other than the declaration's, or move the live instance to it. */
@@ -2401,7 +2401,7 @@ true
     edge?: SurfaceEdge;
 }"###;
 
-        /// What `lx.shell.appDisplay.update` changes. Each key it carries is set;
+        /// What `lx.control.appDisplay.update` changes. Each key it carries is set;
         /// `undefined`, `null` or `''` restores the default, and a key left out
         /// keeps its value.
         type AppDisplayPatch = r###"{
@@ -2444,7 +2444,7 @@ true
     dismissible?: boolean;
 }"###;
 
-        /// Where `lx.nav.go({ app }, options)` shows another lxapp. Control app only.
+        /// Where `lx.control.workspace.open` shows another lxapp.
         type OpenAppOptions = r###"{
     /** `main` takes the primary content area; `aside` a companion region beside it. */
     placement: 'main' | 'aside';
@@ -2452,7 +2452,7 @@ true
     edge?: SurfaceEdge;
 }"###;
 
-        /// Snapshot item returned by `lx.host.workspace.list()`.
+        /// Snapshot item returned by `lx.control.workspace.list()`.
         type WorkspaceSurfaceInfo = r###"{
     /** Runtime or declaration identifier of the live surface. */
     readonly id: string;
@@ -2464,8 +2464,17 @@ true
     readonly visible: boolean;
 }"###;
 
-        /// Control App workspace & container management (`lx.host.workspace`).
+        /// `lx.control.workspace`: the surfaces the product's shell shows.
         type WorkspaceApi = r###"{
+    /**
+     * Open or move another lxapp into the main area or an aside, and resolve to its handle.
+     * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app, or the app is taken down (`reason` is `'appUnderMaintenance'` or `'appSuspended'`).
+     * @throws {E_INVALID_ARG} An empty app id, an unknown option, or an unknown `placement`.
+     * @throws {E_NOT_FOUND} An lxapp that cannot be installed.
+     * @throws {E_NOT_SUPPORTED} The app's package is built for an older runtime line, or has a manifest this runtime refuses: `reason` `'appIncompatible'`.
+     * @throws {E_INVALID_STATE} The root main surface asked to change role (`reason` `'rootSurfaceLocked'`), or the lxapp is already open in the other role (`'appOpenInOtherRole'`).
+     */
+    open(target: AppTarget, options: OpenAppOptions): Promise<AppSurface>;
     /**
      * Open a surface declared in `lingxia.yaml`. A declaration that shows an lxapp
      * resolves to that app's `AppSurface`; narrow on `kind`.
@@ -2475,7 +2484,7 @@ true
      * @throws {E_INVALID_ARG} A `key` on a declaration whose provider cannot make instances.
      */
     openDeclared(id: string, options?: OpenDeclaredOptions): Promise<DeclaredSurface | AppSurface>;
-    /** Look up a live surface by `{ app }`, `{ declared, key? }`, or `{ key }`. */
+    /** Look up a live lxapp by `{ app }`, or a declaration by `{ declared, key? }`; `lx.nav.surface(key)` finds a keyed page or URL. */
     get<Q extends SurfaceQuery>(query: Q): SurfaceFound<Q>;
     /** List active surfaces managed by the host shell in the current window. */
     list(): WorkspaceSurfaceInfo[];
@@ -2498,7 +2507,10 @@ true
      * @throws {E_INVALID_ARG} An empty id or unknown target placement.
      * @throws {E_INVALID_STATE} The stable root main surface asked to move out of main: `reason` `'rootSurfaceLocked'`.
      */
-    move(id: string, to: 'main' | 'aside'): Promise<void>;
+    move(id: string, options: {
+        /** The placement it moves to. */
+        to: 'main' | 'aside';
+    }): Promise<void>;
 }"###;
 
         /// Why a surface closed.
@@ -2551,7 +2563,7 @@ true
     readonly [systemDownloadsPathBrand]: 'system-downloads-path';
 }"###;
 
-        /// Where `lx.host.badge.set` and `clear` paint.
+        /// Where `lx.control.badge.set` and `clear` paint.
         type BadgeOptions = r###"{
     /**
      * Where to paint: `auto` is every product-owned surface; `app_icon` or `tray` names one.
@@ -2603,7 +2615,7 @@ true
     checked?: boolean;
 }"###;
 
-        /// What `lx.host.tray.update` changes; an absent key is left as it is.
+        /// What `lx.control.tray.update` changes; an absent key is left as it is.
         type TrayPatch = r###"{
     /** A bundled resource path. */
     icon?: string;
@@ -2849,7 +2861,9 @@ true
         // public module types without maintaining a second declaration.
         type ClipboardApi = "globalThis.ClipboardApi";
         type FileSystemApi = "globalThis.FileSystemApi";
-        type HostAppApi = "globalThis.HostAppApi";
+        type HostApi = "globalThis.HostApi";
+        type ControlApi = "globalThis.ControlApi";
+        type ControlPreferencesApi = "globalThis.ControlPreferencesApi";
         type LxAppApi = "globalThis.LxAppApi";
         /// This lxapp's own updates: a newer bundle downloads in the background.
         type LxAppUpdateApi = "globalThis.LxAppUpdateApi";
@@ -2870,9 +2884,6 @@ true
         type HostUpdateApi = "globalThis.HostUpdateApi";
         type UiApi = "globalThis.UiApi";
 
-        /// The product's desktop shell. Changes are Control app only; other
-        /// lxapps get a permission error.
-        type ShellApi = "globalThis.ShellApi";
         /// Runtime actions in the desktop sidebar's header or footer. The shell
         /// lays them out and reports activation; the callbacks do the rest.
         type ShellSidebarActionsApi = "globalThis.ShellSidebarActionsApi";

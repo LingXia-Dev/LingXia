@@ -411,7 +411,7 @@ pub(super) fn load_sound(
 }
 
 /// Fetch a remote sound through the host HTTP store, partitioned by appid: a
-/// repeat load is a cache hit, and the store's budget and `lx.host.cache.clear()`
+/// repeat load is a cache hit, and the store's budget and `lx.control.cache.clear()`
 /// manage the bytes. The decoder gets a private copy in this session's temp.
 async fn fetch_remote(
     app: Arc<LxApp>,

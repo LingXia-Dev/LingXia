@@ -136,7 +136,7 @@ test('hop to the bundled chat lxapp and back', {
       retryIf: () => true,
     });
     const refused = await chat.logic.eval(async ({ lx }) =>
-      lx.host.cache.size().then(() => 'ok', (error: { code?: string }) => error.code));
+      lx.control.cache.size().then(() => 'ok', (error: { code?: string }) => error.code));
     expect(refused).toBe('E_PERMISSION_DENIED');
   });
 

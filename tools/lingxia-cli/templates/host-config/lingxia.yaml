@@ -54,7 +54,7 @@ capabilities:
   browser: {{BROWSER_CAPABILITY}}  # requires webview
   terminal: {{TERMINAL_CAPABILITY}}
   proxy: false          # desktop; requires browser
-  autostart: false      # unlocks lx.host.autostart; does not register by itself
+  autostart: false      # unlocks lx.control.autostart; does not register by itself
   # appUse: true
   # computerUse: true   # implies appUse
   # browserUse: true    # requires browser

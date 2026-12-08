@@ -13,7 +13,8 @@ function fixture({ choice = null, confirm = false, fail } = {}) {
   };
   const lx = {
     app: { t: key => key },
-    host: { info: { formFactor: 'phone' }, exit: record('exit') },
+    host: { info: { formFactor: 'phone' } },
+    control: { exit: record('exit') },
     nav: { go: record('go') },
     openExternal: record('external'),
     ui: {

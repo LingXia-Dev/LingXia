@@ -1,4 +1,4 @@
-//! The name and icon an lxapp set for itself with `lx.shell.appDisplay.update`.
+//! The name and icon an lxapp set for itself with `lx.control.appDisplay.update`.
 //!
 //! Kept per app and per service env next to the registry's answer, which it
 //! outranks. Icons live under app data, not beside registry artwork: the

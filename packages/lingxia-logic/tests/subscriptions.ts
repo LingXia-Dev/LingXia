@@ -41,17 +41,17 @@ export type SubscriptionGate = [
 // Every subscription takes `{ signal }`.
 const lifetime = new AbortController();
 lx.network.status.watch(() => {}, { signal: lifetime.signal });
-lx.host.appearancePreference.watch(() => {}, { signal: lifetime.signal });
+lx.control.preferences.appearance.watch(() => {}, { signal: lifetime.signal });
 lx.device.orientation.watch(() => {}, { signal: lifetime.signal });
 // @ts-expect-error options carry only a signal
 lx.network.status.watch(() => {}, { once: true });
 
 // Every value that changes is one `Live<T>`: `get()` and `watch()` agree on the value type.
 const appearance: Live<ResolvedAppearance> = lx.app.appearance;
-const appearancePreference: Live<AppearancePreference> = lx.host.appearancePreference;
-const contrastPreference: Live<ContrastPreference> = lx.host.contrastPreference;
+const appearancePreference: Live<AppearancePreference> = lx.control.preferences.appearance;
+const contrastPreference: Live<ContrastPreference> = lx.control.preferences.contrast;
 // @ts-expect-error contrast is 'auto' or 'more'
-void lx.host.contrastPreference.set('high');
+void lx.control.preferences.contrast.set('high');
 const language: Live<string> = lx.app.language;
 const orientation: Live<DeviceOrientation> = lx.device.orientation;
 const orientationNow: DeviceOrientation = lx.device.orientation.get();

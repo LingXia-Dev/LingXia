@@ -2,7 +2,7 @@ import {
   definePage,
   type,
   lx,
-  type AppCacheClearResult,
+  type CacheClearResult,
   type HostInfo,
   type HostTarget,
   type SystemSettingInfo,
@@ -33,7 +33,7 @@ export default definePage({
     // The product cache is the whole product's, so only the Control app reaches it.
     cacheControlOnly: lx.app.info.role !== 'control',
     cacheBytes: null as number | null,
-    cacheCleared: null as Omit<AppCacheClearResult, 'failures'> & { failures: string[] } | null,
+    cacheCleared: null as Omit<CacheClearResult, 'failures'> & { failures: string[] } | null,
     notificationSupported: false,
     notificationPermission: '',
     notificationLastId: '',
@@ -51,25 +51,25 @@ export default definePage({
       getSystemSetting() {
         page.set({ systemSetting: lx.device.systemSettings() });
       },
-      // lx.host.autostart is always present; off macOS/Windows or without the capability its calls fail.
+      // lx.control.autostart is always present; off macOS/Windows or without the capability its calls fail.
       async refreshAutostart() {
         const supported = lx.supports('host.autostart');
         // Drop the old value first: after a failed re-read, a toggle would invert against a stale state.
         page.set({ autostartSupported: supported, autostartEnabled: null });
-        if (supported) page.set({ autostartEnabled: await lx.host.autostart.isEnabled() });
+        if (supported) page.set({ autostartEnabled: await lx.control.autostart.isEnabled() });
       },
       async toggleAutostart() {
         const next = !page.data.autostartEnabled;
-        await (next ? lx.host.autostart.enable() : lx.host.autostart.disable());
-        page.set({ autostartEnabled: await lx.host.autostart.isEnabled() });
+        await (next ? lx.control.autostart.enable() : lx.control.autostart.disable());
+        page.set({ autostartEnabled: await lx.control.autostart.isEnabled() });
       },
       async refreshCacheSize() {
         if (page.data.cacheControlOnly) return;
-        page.set({ cacheBytes: await lx.host.cache.size() });
+        page.set({ cacheBytes: await lx.control.cache.size() });
       },
       async clearCache() {
-        const result = await lx.host.cache.clear();
-        page.set({ cacheCleared: { ...result, failures: [...result.failures] }, cacheBytes: await lx.host.cache.size() });
+        const result = await lx.control.cache.clear();
+        page.set({ cacheCleared: { ...result, failures: [...result.failures] }, cacheBytes: await lx.control.cache.size() });
       },
       // Reading must not prompt; `show` asks when it needs to.
       async refreshNotification() {

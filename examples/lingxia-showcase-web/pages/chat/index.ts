@@ -195,7 +195,7 @@ export default definePage({
       },
       // Desktop only (the View gates it): the host declares the terminal and its placement.
       async onOpenTerminal() {
-        await lx.host.workspace.openDeclared('terminal');
+        await lx.control.workspace.openDeclared('terminal');
       },
       // The start host must be in the host's domain grant; a denial must not take the page down.
       async onOpenBrowser() {

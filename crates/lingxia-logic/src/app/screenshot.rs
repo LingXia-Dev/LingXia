@@ -33,10 +33,10 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 
 rong::js_api! {
     fn register_api(ctx) {
-        namespace HostAppApi = ctx.global().get::<_, rong::JSObject>("lx")?.get::<_, rong::JSObject>("host")?;
+        namespace ControlApi = crate::namespace::control(ctx)?;
         fn screenshot(
-            ts_params = "options?: AppScreenshotOptions",
-            ts_return = "Promise<AppScreenshotResult>"
+            ts_params = "options?: ScreenshotOptions",
+            ts_return = "Promise<ScreenshotResult>"
         ) = app_screenshot;
     }
 }
@@ -47,7 +47,7 @@ rong::js_api! {
 /// is what the user sees of the whole app — host-drawn navigation chrome,
 /// native overlays, and every composited WebView, not just this lxapp's web
 /// content. Because that view can include other lxapps' UI, the API is
-/// restricted to the Control app, like the other host-level APIs on `lx.host`.
+/// restricted to the Control app.
 ///
 /// @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
 /// @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.

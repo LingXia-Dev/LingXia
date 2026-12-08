@@ -4,7 +4,7 @@ import { waitForCurrentPage } from '@lingxia/test/showcase/helpers/page.js';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 
 
-test("read core app, device, screen, network, and system state", { id: "LOGIC-001", covers: ['lx.app.info', 'lx.app.info.role', 'lx.device.info', 'lx.device.info.osName', 'lx.device.screen', 'lx.network.status.get', 'lx.device.systemSettings', 'lx.host.info', 'lx.host.info.formFactor', 'lx.host.env'], app: SHOWCASE_APP_ID }, async (t) => {
+test("read core app, device, screen, network, and system state", { id: "LOGIC-001", covers: ['lx.app.info', 'lx.app.info.role', 'lx.device.info', 'lx.device.info.osName', 'lx.device.screen', 'lx.network.status.get', 'lx.device.systemSettings', 'lx.host.info', 'lx.host.info.formFactor', 'lx.host.info.buildEnv'], app: SHOWCASE_APP_ID }, async (t) => {
   const { app } = bindFixture(t, "LOGIC-001");
 
   const result = await app.logic.eval(async ({ lx }) => {
@@ -23,7 +23,7 @@ test("read core app, device, screen, network, and system state", { id: "LOGIC-00
       system: typeof system.wifiEnabled === 'boolean',
       host: !!host.os && !!host.productName,
       formFactor: host.formFactor,
-      env: lx.host.env,
+      env: lx.host.info.buildEnv,
     };
   });
 
@@ -93,12 +93,12 @@ test("answer capability questions and refuse what the host lacks", { id: "LOGIC-
         banner: lx.supports('host.banner'),
       },
       calls: {
-        terminal: await outcome(() => lx.host.terminal.settings.get()),
-        autostart: await outcome(() => lx.host.autostart.isEnabled()),
+        terminal: await outcome(() => lx.control.terminal.settings.get()),
+        autostart: await outcome(() => lx.control.autostart.isEnabled()),
         notification: await outcome(() => lx.device.permission.get('notifications')),
         banner: await outcome(() => lx.host.banner.dismiss('lx-capability-probe')),
       },
-      cache: await outcome(() => lx.host.cache.size()),
+      cache: await outcome(() => lx.control.cache.size()),
       unknownFalse: ['', 'future.feature', 'not a key', 'surface.aside', 'control',
         'app.cache', 'surface.main', 'surface.float']
         .every(key => supports(key) === false),
@@ -141,9 +141,9 @@ test("answer platform features per OS and refuse the absent ones", { id: "LOGIC-
       os: lx.host.info.os,
       supported: Object.fromEntries(keys.map(key => [key, supports(key)])),
       tray: supports('host.tray'),
-      trayUpdate: await outcome(async () => lx.host.tray.update({})),
+      trayUpdate: await outcome(async () => lx.control.tray.update({})),
       badge: supports('host.badge'),
-      badgeClear: await outcome(() => lx.host.badge.clear()),
+      badgeClear: await outcome(() => lx.control.badge.clear()),
     };
   }, [...new Set(Object.values(PLATFORM_FEATURES).flatMap(Object.keys))]);
 

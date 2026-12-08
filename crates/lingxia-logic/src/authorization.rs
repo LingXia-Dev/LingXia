@@ -145,9 +145,8 @@ impl LogicRoute {
         Self::TerminalConptySetEnabled,
     ];
 
-    /// `lx.host.terminal.*` serves the host-bundled Settings surface;
-    /// `lx.host.appearancePreference.*`, `lx.host.contrastPreference.*` and
-    /// `lx.host.languagePreference.*` serve home and every control surface. The
+    /// `lx.control.terminal.*` (but `open`) serves the host-bundled Settings surface;
+    /// `lx.control.preferences.*` serves the Control app and every control surface. The
     /// attention routes (`lx.host.notification.*`, `lx.host.banner.*`)
     /// admit every lxapp session and then scope
     /// what each may touch with [`AttentionScope`]. Every other direct route
@@ -233,29 +232,29 @@ impl LogicRoute {
 
     pub(crate) const fn name(self) -> &'static str {
         match self {
-            Self::AppExit => "lx.host.exit",
-            Self::AppServiceEnv => "lx.host.serviceEnv.get",
-            Self::AppSetServiceEnv => "lx.host.serviceEnv.set",
-            Self::AppBadgeSet => "lx.host.badge.set",
-            Self::AppBadgeClear => "lx.host.badge.clear",
-            Self::AppCacheSize => "lx.host.cache.size",
-            Self::AppCacheClear => "lx.host.cache.clear",
-            Self::AppAppearancePreferenceGet => "lx.host.appearancePreference.get",
-            Self::AppAppearancePreferenceSet => "lx.host.appearancePreference.set",
-            Self::AppAppearancePreferenceWatch => "lx.host.appearancePreference.watch",
-            Self::AppContrastPreferenceGet => "lx.host.contrastPreference.get",
-            Self::AppContrastPreferenceSet => "lx.host.contrastPreference.set",
-            Self::AppContrastPreferenceWatch => "lx.host.contrastPreference.watch",
-            Self::AppDisplayLanguagePreferenceGet => "lx.host.languagePreference.get",
-            Self::AppDisplayLanguagePreferenceSet => "lx.host.languagePreference.set",
-            Self::AppDisplayLanguagePreferenceWatch => "lx.host.languagePreference.watch",
-            Self::AppCheckUpdate => "lx.host.update.check",
-            Self::AppClaimUpdate => "lx.host.update.claim",
-            Self::AppApplyUpdate => "lx.host.update.check.apply",
-            Self::AppScreenshot => "lx.host.screenshot",
-            Self::AppAutostartIsEnabled => "lx.host.autostart.isEnabled",
-            Self::AppAutostartEnable => "lx.host.autostart.enable",
-            Self::AppAutostartDisable => "lx.host.autostart.disable",
+            Self::AppExit => "lx.control.exit",
+            Self::AppServiceEnv => "lx.control.serviceEnv.get",
+            Self::AppSetServiceEnv => "lx.control.serviceEnv.set",
+            Self::AppBadgeSet => "lx.control.badge.set",
+            Self::AppBadgeClear => "lx.control.badge.clear",
+            Self::AppCacheSize => "lx.control.cache.size",
+            Self::AppCacheClear => "lx.control.cache.clear",
+            Self::AppAppearancePreferenceGet => "lx.control.preferences.appearance.get",
+            Self::AppAppearancePreferenceSet => "lx.control.preferences.appearance.set",
+            Self::AppAppearancePreferenceWatch => "lx.control.preferences.appearance.watch",
+            Self::AppContrastPreferenceGet => "lx.control.preferences.contrast.get",
+            Self::AppContrastPreferenceSet => "lx.control.preferences.contrast.set",
+            Self::AppContrastPreferenceWatch => "lx.control.preferences.contrast.watch",
+            Self::AppDisplayLanguagePreferenceGet => "lx.control.preferences.language.get",
+            Self::AppDisplayLanguagePreferenceSet => "lx.control.preferences.language.set",
+            Self::AppDisplayLanguagePreferenceWatch => "lx.control.preferences.language.watch",
+            Self::AppCheckUpdate => "lx.control.update.check",
+            Self::AppClaimUpdate => "lx.control.update.claim",
+            Self::AppApplyUpdate => "lx.control.update.check.apply",
+            Self::AppScreenshot => "lx.control.screenshot",
+            Self::AppAutostartIsEnabled => "lx.control.autostart.isEnabled",
+            Self::AppAutostartEnable => "lx.control.autostart.enable",
+            Self::AppAutostartDisable => "lx.control.autostart.disable",
             Self::DevicePermission => "lx.device.permission.get",
             Self::DeviceRequestPermission => "lx.device.permission.request",
             Self::AppNotificationShow => "lx.host.notification.show",
@@ -263,41 +262,41 @@ impl LogicRoute {
             Self::AppNotificationCancelAll => "lx.host.notification.cancelAll",
             Self::AppBannerShow => "lx.host.banner.show",
             Self::AppBannerDismiss => "lx.host.banner.dismiss",
-            Self::TrayUpdate => "lx.host.tray.update",
-            Self::TrayMenuReplace => "lx.host.tray.menu.replace",
-            Self::TrayOnClick => "lx.host.tray.onClick",
-            Self::ShellSidebarReplace => "lx.shell.sidebarActions.replace",
-            Self::ShellSidebarUpdate => "lx.shell.sidebarActions.update",
-            Self::ShellSidebarRemove => "lx.shell.sidebarActions.remove",
-            Self::SurfaceOpenApp => "lx.nav.go.app",
-            Self::SurfaceOpenDeclaredPlacement => "lx.host.workspace.openDeclared",
-            Self::SurfaceApp => "lx.host.workspace.get.app",
-            Self::SurfaceDeclared => "lx.host.workspace.get.declared",
-            Self::WorkspaceList => "lx.host.workspace.list",
-            Self::WorkspaceCollapse => "lx.host.workspace.collapse",
-            Self::WorkspaceRestore => "lx.host.workspace.restore",
-            Self::WorkspaceMove => "lx.host.workspace.move",
-            Self::TerminalOpen => "lx.host.terminal.open",
-            Self::ShellSetAppDisplay => "lx.shell.appDisplay.update",
-            Self::ShellAppDisplayGet => "lx.shell.appDisplay.get",
-            Self::ShellOpenHostTerminalSettings => "lx.nav.go.app.hostTerminalSettings",
-            Self::ShellOpenHostBrowserSurface => "lx.nav.go.app.hostBrowserSurface",
-            Self::ShellActivate => "lx.shell.activate",
-            Self::TerminalSettingsGet => "lx.host.terminal.settings.get",
-            Self::TerminalSettingsUpdate => "lx.host.terminal.settings.update",
-            Self::TerminalSettingsReset => "lx.host.terminal.settings.reset",
-            Self::TerminalSettingsOnChange => "lx.host.terminal.settings.onChange",
-            Self::TerminalSchemesList => "lx.host.terminal.colorSchemes.list",
-            Self::TerminalSchemesImport => "lx.host.terminal.colorSchemes.import",
-            Self::TerminalSchemesImportFile => "lx.host.terminal.colorSchemes.importFile",
-            Self::TerminalPreviewCreate => "lx.host.terminal.colorSchemes.createPreview",
-            Self::TerminalPreviewShow => "lx.host.terminal.colorSchemes.preview.show",
-            Self::TerminalPreviewClear => "lx.host.terminal.colorSchemes.preview.clear",
-            Self::TerminalPreviewClose => "lx.host.terminal.colorSchemes.preview.close",
-            Self::TerminalFontsList => "lx.host.terminal.fonts.list",
-            Self::TerminalConptyStatus => "lx.host.terminal.conpty.status",
-            Self::TerminalConptyInstall => "lx.host.terminal.conpty.install",
-            Self::TerminalConptySetEnabled => "lx.host.terminal.conpty.setEnabled",
+            Self::TrayUpdate => "lx.control.tray.update",
+            Self::TrayMenuReplace => "lx.control.tray.menu.replace",
+            Self::TrayOnClick => "lx.control.tray.onClick",
+            Self::ShellSidebarReplace => "lx.control.sidebarActions.replace",
+            Self::ShellSidebarUpdate => "lx.control.sidebarActions.update",
+            Self::ShellSidebarRemove => "lx.control.sidebarActions.remove",
+            Self::SurfaceOpenApp => "lx.control.workspace.open",
+            Self::SurfaceOpenDeclaredPlacement => "lx.control.workspace.openDeclared",
+            Self::SurfaceApp => "lx.control.workspace.get.app",
+            Self::SurfaceDeclared => "lx.control.workspace.get.declared",
+            Self::WorkspaceList => "lx.control.workspace.list",
+            Self::WorkspaceCollapse => "lx.control.workspace.collapse",
+            Self::WorkspaceRestore => "lx.control.workspace.restore",
+            Self::WorkspaceMove => "lx.control.workspace.move",
+            Self::TerminalOpen => "lx.control.terminal.open",
+            Self::ShellSetAppDisplay => "lx.control.appDisplay.update",
+            Self::ShellAppDisplayGet => "lx.control.appDisplay.get",
+            Self::ShellOpenHostTerminalSettings => "lx.control.workspace.open.hostTerminalSettings",
+            Self::ShellOpenHostBrowserSurface => "lx.control.workspace.open.hostBrowserSurface",
+            Self::ShellActivate => "lx.control.activate",
+            Self::TerminalSettingsGet => "lx.control.terminal.settings.get",
+            Self::TerminalSettingsUpdate => "lx.control.terminal.settings.update",
+            Self::TerminalSettingsReset => "lx.control.terminal.settings.reset",
+            Self::TerminalSettingsOnChange => "lx.control.terminal.settings.onChange",
+            Self::TerminalSchemesList => "lx.control.terminal.colorSchemes.list",
+            Self::TerminalSchemesImport => "lx.control.terminal.colorSchemes.import",
+            Self::TerminalSchemesImportFile => "lx.control.terminal.colorSchemes.importFile",
+            Self::TerminalPreviewCreate => "lx.control.terminal.colorSchemes.createPreview",
+            Self::TerminalPreviewShow => "lx.control.terminal.colorSchemes.preview.show",
+            Self::TerminalPreviewClear => "lx.control.terminal.colorSchemes.preview.clear",
+            Self::TerminalPreviewClose => "lx.control.terminal.colorSchemes.preview.close",
+            Self::TerminalFontsList => "lx.control.terminal.fonts.list",
+            Self::TerminalConptyStatus => "lx.control.terminal.conpty.status",
+            Self::TerminalConptyInstall => "lx.control.terminal.conpty.install",
+            Self::TerminalConptySetEnabled => "lx.control.terminal.conpty.setEnabled",
         }
     }
 }
@@ -588,7 +587,7 @@ mod audience_tests {
     use lxapp::host::RouteAudience;
 
     /// The status item belongs to the product, not to whichever lxapp is
-    /// running. Adding a `lx.host.tray.*` method without a gate is the regression
+    /// running. Adding a `lx.control.tray.*` method without a gate is the regression
     /// this catches — the audience arm is exhaustive, so a new route cannot
     /// compile without choosing one, but it can still choose wrong.
     #[test]
@@ -596,9 +595,9 @@ mod audience_tests {
         let tray: Vec<LogicRoute> = LogicRoute::ALL
             .iter()
             .copied()
-            .filter(|route| route.name().starts_with("lx.host.tray."))
+            .filter(|route| route.name().starts_with("lx.control.tray."))
             .collect();
-        assert!(!tray.is_empty(), "lx.host.tray has routes to gate");
+        assert!(!tray.is_empty(), "lx.control.tray has routes to gate");
         for route in tray {
             assert_eq!(
                 route.audience(),
@@ -652,8 +651,8 @@ mod tests {
         for route in LogicRoute::ALL {
             let audience = inventory[route.name()].policy().audience();
             assert_eq!(audience, route.audience(), "{}", route.name());
-            let expected = if route.name().starts_with("lx.host.terminal.")
-                && route.name() != "lx.host.terminal.open"
+            let expected = if route.name().starts_with("lx.control.terminal.")
+                && route.name() != "lx.control.terminal.open"
             {
                 RouteAudience::ControlSurfaceApp("app.lingxia.terminal-settings")
             } else if is_shared_preference_route(*route) {
@@ -672,11 +671,20 @@ mod tests {
         );
     }
 
+    /// The namespace is the audience: a guest is refused everything under `lx.control` and
+    /// nothing outside it.
+    #[test]
+    fn the_control_namespace_is_the_audience_boundary() {
+        for route in LogicRoute::ALL {
+            let name = route.name();
+            let guest_denied = route.audience() != RouteAudience::AppSessionOnly;
+            assert_eq!(name.starts_with("lx.control."), guest_denied, "{name}");
+        }
+    }
+
     /// The preferences home and the control surfaces both own; a guest never reaches them.
     fn is_shared_preference_route(route: LogicRoute) -> bool {
-        route.name().starts_with("lx.host.appearancePreference.")
-            || route.name().starts_with("lx.host.contrastPreference.")
-            || route.name().starts_with("lx.host.languagePreference.")
+        route.name().starts_with("lx.control.preferences.")
     }
 
     #[test]

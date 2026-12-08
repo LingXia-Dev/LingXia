@@ -790,9 +790,12 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
             }
         }
         NavTarget::App(_) => {
-            if !given.is_empty() && !has("placement") {
+            let placement = options_obj
+                .as_ref()
+                .and_then(|obj| obj.get::<_, String>("placement").ok());
+            if !given.is_empty() && placement.as_deref() != Some("sheet") {
                 return Err(js_invalid(
-                    "lx.nav.go({ app }) options need a placement: 'sheet', or 'main' | 'aside' from the control app",
+                    "lx.nav.go({ app }) opens a sheet with placement: 'sheet'; the Control app places an lxapp in 'main' or 'aside' with lx.control.workspace.open",
                 ));
             }
         }
@@ -841,20 +844,6 @@ fn go(ctx: JSContext, target_val: JSValue, options: Optional<JSValue>) -> JSResu
         NavTarget::App(options) if let Some(sheet) = sheet_request => {
             Promise::from_future(&ctx, None, async move {
                 navigator::open_app_sheet(task_ctx, options, sheet).await
-            })?
-        }
-        // With a placement another app opens as a shell surface, and resolves to its handle.
-        NavTarget::App(_) if has("placement") => {
-            let target_obj = target_val
-                .into_object()
-                .ok_or_else(|| js_invalid("target must be an object"))?;
-            Promise::from_future(&ctx, None, async move {
-                crate::surface::open_app(
-                    task_ctx,
-                    target_obj,
-                    options_obj.map(JSObject::into_js_value),
-                )
-                .await
             })?
         }
         // Without options another app opens as a plain navigation.

@@ -176,8 +176,8 @@ missing one warns at build time.
   trigger: it makes the first check as soon as the device is online, and is
   the only trigger without an interval.
 - The Control app takes update ownership for the rest of the process with
-  `lx.host.update.claim()` or the `apply()` of a checked result;
-  `lx.host.update.check()` alone claims nothing, nor does a failed check.
+  `lx.control.update.claim()` or the `apply()` of a checked result;
+  `lx.control.update.check()` alone claims nothing, nor does a failed check.
   After a claim, automatic prompting and downloading stop; an already running
   download is not canceled.
 - Automatic flow may prompt, but **opening a store requires user confirmation

@@ -3,7 +3,7 @@ use rong::{JSContext, JSFunc, JSObject, JSResult};
 use crate::authorization::{self, LogicRoute};
 use crate::i18n::{js_error, js_refused_error};
 
-/// `lx.host.cache` — the product-wide cache a settings screen reports and
+/// `lx.control.cache` — the product-wide cache a settings screen reports and
 /// clears.
 ///
 /// Control app only, checked per call: the figure covers every lxapp the host

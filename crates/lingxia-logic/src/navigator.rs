@@ -114,13 +114,13 @@ fn ensure_ordinary_app_target(appid: &str) -> Result<(), lingxia_error::Error> {
     #[cfg(feature = "terminal")]
     if appid == lingxia_terminal_config::SETTINGS_APP_ID {
         return Err(lingxia_error::Error::not_supported(
-            "the host Terminal Settings control session is reserved; use lx.nav.go({ app }, { placement })"
+            "the host Terminal Settings control session is reserved; use lx.control.workspace.open({ app }, { placement })"
                 .to_string(),
         ));
     }
     if appid == BROWSER_SYSTEM_APP_ID {
         return Err(lingxia_error::Error::not_supported(
-            "the host Browser System control session is reserved; use lx.nav.go({ app }, { placement })"
+            "the host Browser System control session is reserved; use lx.control.workspace.open({ app }, { placement })"
                 .to_string(),
         ));
     }
@@ -378,7 +378,7 @@ mod tests {
         assert!(
             error
                 .to_string()
-                .contains("lx.nav.go({ app }, { placement })")
+                .contains("lx.control.workspace.open({ app }, { placement })")
         );
         assert!(ensure_ordinary_app_target("same.app").is_ok());
     }

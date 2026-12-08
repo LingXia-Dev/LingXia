@@ -91,7 +91,7 @@ export default definePage({
       page.update(d => { d.events = [...d.events, `${stamp}  ${event}`].slice(-MAX_EVENTS); });
     }
     function syncAppearance() {
-      page.set({ appearance: { preference: lx.host.appearancePreference.get() ?? 'auto', resolved: lx.app.appearance.get() } });
+      page.set({ appearance: { preference: lx.control.preferences.appearance.get() ?? 'auto', resolved: lx.app.appearance.get() } });
     }
     function setSurface(patch: Partial<typeof page.data.surfaceDemo>) {
       page.update(d => { d.surfaceDemo = { ...d.surfaceDemo, ...patch }; });
@@ -126,7 +126,7 @@ export default definePage({
     const demo = {
       async open(cfg: DemoSurfaceConfig) {
         const size = { width: cfg.width, height: cfg.height };
-        if (cfg.verb === 'lxapp') return lx.nav.go({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: cfg.edge });
+        if (cfg.verb === 'lxapp') return lx.control.workspace.open({ app: 'lingxia-showcase-web' }, { placement: 'aside', edge: cfg.edge });
         // Each click opens the next url as another tab of the one browser aside.
         if (cfg.verb === 'aside') return lx.nav.go({ url: ASIDE_URLS[asideTab++ % ASIDE_URLS.length] }, { placement: 'aside', edge: cfg.edge, size });
         await releaseDemoSurface();
@@ -178,7 +178,7 @@ export default definePage({
           page.set({ moduleCounter });
         },
         async setAppearance(preference: Preference) {
-          await lx.host.appearancePreference.set(preference);
+          await lx.control.preferences.appearance.set(preference);
           syncAppearance();
         },
         // Push this page again: each entry is its own instance, up to the stack cap.

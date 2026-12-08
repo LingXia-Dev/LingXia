@@ -41,7 +41,7 @@ async function waitForTabBar(
 
 async function appearanceOf(app: TestApp): Promise<{ preference: string; resolved: string }> {
   return app.logic.eval(({ lx }) => ({
-    preference: String(lx.host.appearancePreference.get()),
+    preference: String(lx.control.preferences.appearance.get()),
     resolved: String(lx.app.appearance.get()),
   }));
 }
@@ -129,13 +129,13 @@ test("apply navigationBar title, home button, and reset", {
 
 test("round-trip appearance preference through the ui controls", {
   id: "UI-APPEARANCE-001",
-  covers: ['lx.app.appearance.get', 'lx.app.appearance.watch', 'lx.host.appearancePreference.get', 'lx.host.appearancePreference.watch', 'lx.host.appearancePreference.set'],
+  covers: ['lx.app.appearance.get', 'lx.app.appearance.watch', 'lx.control.preferences.appearance.get', 'lx.control.preferences.appearance.watch', 'lx.control.preferences.appearance.set'],
   app: SHOWCASE_APP_ID,
   timeout: 60_000,
 }, async (t) => {
   const { app, defer } = bindFixture(t, "UI-APPEARANCE-001");
   defer(async () => {
-    await app.logic.eval(async ({ lx }) => { await lx.host.appearancePreference.set('auto'); })
+    await app.logic.eval(async ({ lx }) => { await lx.control.preferences.appearance.set('auto'); })
       .catch(() => undefined);
   });
 
@@ -163,7 +163,7 @@ test("round-trip appearance preference through the ui controls", {
     const before = await appearanceOf(app);
     const rejected: Caught = await app.logic.eval(async ({ lx }, preference) => {
       try {
-        const appearance = lx.host.appearancePreference!;
+        const appearance = lx.control.preferences.appearance!;
         await (appearance.set as (preference: unknown) => Promise<void>)(preference);
         return { ok: true };
       } catch (error) {

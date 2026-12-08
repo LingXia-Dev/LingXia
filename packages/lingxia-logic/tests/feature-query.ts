@@ -30,14 +30,14 @@ lx.supports(42);
 // A capability namespace is present on every host, guarded or not; without the
 // capability its calls reject `E_NOT_SUPPORTED`, so no `?.` is needed.
 if (lx.supports('host.autostart')) {
-  const guarded: AutostartApi = lx.host.autostart;
+  const guarded: AutostartApi = lx.control.autostart;
   void guarded.enable();
 }
-const autostart: AutostartApi = lx.host.autostart;
+const autostart: AutostartApi = lx.control.autostart;
 const notification: NotificationApi = lx.host.notification;
 const banner: BannerApi = lx.host.banner;
-const terminalSettings: TerminalSettingsApi = lx.host.terminal.settings;
-void lx.host.autostart.disable();
-const windowsAlways: ConptyApi = lx.host.terminal.conpty;
-if (lx.supports('host.terminal.conpty')) void lx.host.terminal.conpty.status();
+const terminalSettings: TerminalSettingsApi = lx.control.terminal.settings;
+void lx.control.autostart.disable();
+const windowsAlways: ConptyApi = lx.control.terminal.conpty;
+if (lx.supports('host.terminal.conpty')) void lx.control.terminal.conpty.status();
 export type FeatureQueryGate = [typeof known, typeof window, typeof fullChrome, typeof notifications, typeof control, typeof docked, typeof autostart, typeof notification, typeof banner, typeof terminalSettings, typeof windowsAlways];

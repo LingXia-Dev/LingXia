@@ -37,7 +37,7 @@ creation and sealed before that session's Logic starts.
    Settings, the browser system pages `app.lingxia.browser`) reaches every
    `ControlSurfaceOnly` route. `ControlSurfaceApp(id)` and
    `ControlAppOrSurfaceApp(id)` narrow the surface half to the one
-   host-bundled app `id` (`lx.host.terminal.*` is
+   host-bundled app `id` (`lx.control.terminal.*` is
    `ControlSurfaceApp("app.lingxia.terminal-settings")`); the id is trusted
    because only the host creates `ControlSurface` sessions.
 
@@ -204,7 +204,7 @@ class, never from a payload:
 - A guest's ids are a digest of its app id and its own id, so it cannot name
   another app's notification or banner. The product's ids are unchanged.
 - A guest's notification target, and each of its banner actions' targets, can
-  only be itself. Bringing the product forward on its own (`lx.shell.activate`)
+  only be itself. Bringing the product forward on its own (`lx.control.activate`)
   is the Control app's.
 - A guest may hold 32 notifications and 3 banners; a banner is up 60 s at
   most and waits behind the product's, so a guest cannot hold the one slot.

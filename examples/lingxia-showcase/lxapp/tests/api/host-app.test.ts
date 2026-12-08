@@ -38,13 +38,13 @@ test('publish the lxapp sandbox roots on lx.fs', {
 
 test('capture a host app screenshot into the lxapp sandbox', {
   id: 'HOSTAPP-SHOT-001',
-  covers: ['lx.host', 'lx.host.screenshot'],
+  covers: ['lx.host', 'lx.control.screenshot'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app } = bindFixture(t, 'HOSTAPP-SHOT-001');
 
   const shot = await app.logic.eval(async ({ lx }) => {
-    const result = await lx.host.screenshot();
+    const result = await lx.control.screenshot();
     const stat = await lx.fs.stat(result.path);
     return {
       path: result.path,
@@ -68,7 +68,7 @@ test('capture a host app screenshot into the lxapp sandbox', {
 
 test('set and clear the host app badge without leaving one behind', {
   id: 'HOSTAPP-BADGE-001',
-  covers: ['lx.host.badge.set', 'lx.host.badge.clear'],
+  covers: ['lx.control.badge.set', 'lx.control.badge.clear'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app } = bindFixture(t, 'HOSTAPP-BADGE-001');
@@ -76,18 +76,18 @@ test('set and clear the host app badge without leaving one behind', {
   if (!await app.logic.eval(({ lx }) => !!lx.supports('host.badge'))) return;
   t.defer(async () => {
     await app.logic.eval(async ({ lx }) => {
-      try { await lx.host.badge.clear(); } catch {} return true;
+      try { await lx.control.badge.clear(); } catch {} return true;
     });
   });
 
   const painted = await app.logic.eval(async ({ lx }) => {
-    const first = await lx.host.badge.set(12);
-    const cleared = await lx.host.badge.clear();
+    const first = await lx.control.badge.set(12);
+    const cleared = await lx.control.badge.clear();
     // Clearing an already-clear badge must stay a no-op, not an error.
-    const clearedAgain = await lx.host.badge.clear();
+    const clearedAgain = await lx.control.badge.clear();
     // A count of 0 clears, like clear().
-    await lx.host.badge.set(3);
-    const zero = await lx.host.badge.set(0);
+    await lx.control.badge.set(3);
+    const zero = await lx.control.badge.set(0);
     return [first, cleared, clearedAgain, zero];
   });
 
@@ -100,13 +100,13 @@ test('set and clear the host app badge without leaving one behind', {
 
 test('tell a hidden tray from a shown one in what badge.set reports', {
   id: 'HOSTAPP-BADGE-004',
-  covers: ['lx.host.badge.set', 'lx.host.tray.update'],
+  covers: ['lx.control.badge.set', 'lx.control.tray.update'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app } = bindFixture(t, 'HOSTAPP-BADGE-004');
   t.defer(async () => {
     await app.logic.eval(async ({ lx }) => {
-      try { await lx.host.badge.clear(); lx.host.tray.update({ visible: false }); } catch {} return true;
+      try { await lx.control.badge.clear(); lx.control.tray.update({ visible: false }); } catch {} return true;
     });
   });
 
@@ -114,10 +114,10 @@ test('tell a hidden tray from a shown one in what badge.set reports', {
   // `visible: true`, so "the item took the value" is not "the user can see it".
   // A host without a tray rejects `E_NOT_SUPPORTED`, which reads as not painted.
   const hidden = await app.logic.eval(async ({ lx }) => {
-    try { lx.host.tray.update({ visible: false }); return (await lx.host.badge.set(4, { surface: 'tray' })).painted; } catch { return false; }
+    try { lx.control.tray.update({ visible: false }); return (await lx.control.badge.set(4, { surface: 'tray' })).painted; } catch { return false; }
   });
   const shown = await app.logic.eval(async ({ lx }) => {
-    try { lx.host.tray.update({ visible: true }); return (await lx.host.badge.set(4, { surface: 'tray' })).painted; } catch { return false; }
+    try { lx.control.tray.update({ visible: true }); return (await lx.control.badge.set(4, { surface: 'tray' })).painted; } catch { return false; }
   });
 
   // A hidden item is never a painted badge, whatever the platform. `shown` is
@@ -129,13 +129,13 @@ test('tell a hidden tray from a shown one in what badge.set reports', {
 
 test('reject a surface this platform does not have with E_NOT_SUPPORTED', {
   id: 'HOSTAPP-BADGE-003',
-  covers: ['lx.host.badge.set'],
+  covers: ['lx.control.badge.set'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app } = bindFixture(t, 'HOSTAPP-BADGE-003');
   t.defer(async () => {
     await app.logic.eval(async ({ lx }) => {
-      try { await lx.host.badge.clear(); } catch {} return true;
+      try { await lx.control.badge.clear(); } catch {} return true;
     });
   });
 
@@ -143,7 +143,7 @@ test('reject a surface this platform does not have with E_NOT_SUPPORTED', {
   // but declines resolves `painted: false`.
   const outcome = await app.logic.eval(async ({ lx }): Promise<Caught> => {
     try {
-      const value = await lx.host.badge.set(2, { surface: 'tray' });
+      const value = await lx.control.badge.set(2, { surface: 'tray' });
       return { ok: true, value: value.painted ? 'painted' : 'declined' };
     } catch (error) {
       const { code, message, data } = error as { code?: string; message?: string; data?: unknown };
@@ -156,7 +156,7 @@ test('reject a surface this platform does not have with E_NOT_SUPPORTED', {
   const bad = await app.logic.eval(async ({ lx }): Promise<Caught> => {
     try {
       // `dock` is not a surface the typings offer; the probe asks for it on purpose.
-      const value = await (lx.host.badge.set as unknown as (value: number, options: { surface: string }) => Promise<unknown>)(2, { surface: 'dock' });
+      const value = await (lx.control.badge.set as unknown as (value: number, options: { surface: string }) => Promise<unknown>)(2, { surface: 'dock' });
       return { ok: true, value };
     } catch (error) {
       const { code, message, data } = error as { code?: string; message?: string; data?: unknown };
@@ -169,20 +169,20 @@ test('reject a surface this platform does not have with E_NOT_SUPPORTED', {
 
 test('reject an empty badge, or one that is neither a string nor a number', {
   id: 'HOSTAPP-BADGE-002',
-  covers: ['lx.host.badge.set'],
+  covers: ['lx.control.badge.set'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app } = bindFixture(t, 'HOSTAPP-BADGE-002');
   t.defer(async () => {
     await app.logic.eval(async ({ lx }) => {
-      try { await lx.host.badge.clear(); } catch {} return true;
+      try { await lx.control.badge.clear(); } catch {} return true;
     });
   });
 
   // Coercing these would paint "[object Object]" on the dock instead of failing;
   // an empty one would be a second way to clear.
   for (const literal of ['{ text: \'7\' }', '[1, 2]', 'true', '() => {}', 'null', "''"]) {
-    await t.step(`lx.host.badge.set(${literal})`, async () => {
+    await t.step(`lx.control.badge.set(${literal})`, async () => {
       const outcome = await app.logic.eval(async ({ lx }, literal): Promise<Caught> => {
         // Values the typings refuse on purpose; a function cannot cross as JSON.
         const values: Record<string, unknown> = {
@@ -194,7 +194,7 @@ test('reject an empty badge, or one that is neither a string nor a number', {
           "''": '',
         };
         try {
-          await (lx.host.badge.set as unknown as (value: unknown) => Promise<unknown>)(values[literal]);
+          await (lx.control.badge.set as unknown as (value: unknown) => Promise<unknown>)(values[literal]);
           return { ok: true };
         } catch (error) {
           const { code, message, data } = error as { code?: string; message?: string; data?: unknown };
@@ -209,13 +209,13 @@ test('reject an empty badge, or one that is neither a string nor a number', {
 
 test('answer update.check with an update or null instead of throwing', {
   id: 'HOSTAPP-UPDATE-001',
-  covers: ['lx.host.update.check', 'lx.app.update.onReady', 'lx.app.update.onFailed'],
+  covers: ['lx.control.update.check', 'lx.app.update.onReady', 'lx.app.update.onFailed'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app } = bindFixture(t, 'HOSTAPP-UPDATE-001');
 
   const result = await app.logic.eval(async ({ lx }) => {
-    const decision = await lx.host.update.check();
+    const decision = await lx.control.update.check();
     const ready = lx.app.update.onReady(() => {});
     const failed = lx.app.update.onFailed(() => {});
     ready();
@@ -237,18 +237,18 @@ test('answer update.check with an update or null instead of throwing', {
 
 test('reject an invalid host display language', {
   id: 'HOSTAPP-LANG-002',
-  covers: ['lx.host.languagePreference.set'],
+  covers: ['lx.control.preferences.language.set'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app } = bindFixture(t, 'HOSTAPP-LANG-002');
 
-  const offered = await app.logic.eval(({ lx }) => typeof lx.host.languagePreference.set);
+  const offered = await app.logic.eval(({ lx }) => typeof lx.control.preferences.language.set);
   expect(offered).toBe('function');
 
   for (const language of ['', 'en--US']) {
     const rejected = await app.logic.eval(async ({ lx }, language): Promise<Caught> => {
       try {
-        await lx.host.languagePreference.set(language);
+        await lx.control.preferences.language.set(language);
         return { ok: true };
       } catch (error) {
         const { code, message, data } = error as { code?: string; message?: string; data?: unknown };
@@ -542,7 +542,7 @@ test('show a frontmost notification unless told to suppress it', {
 test('report autostart state and accept an idempotent write', {
   skip: autostartSkip,
   id: 'HOSTAPP-AUTOSTART-001',
-  covers: ['lx.host.autostart', 'lx.host.autostart.isEnabled', 'lx.host.autostart.enable', 'lx.host.autostart.disable'],
+  covers: ['lx.control.autostart', 'lx.control.autostart.isEnabled', 'lx.control.autostart.enable', 'lx.control.autostart.disable'],
   app: SHOWCASE_APP_ID,
   reason: 'Autostart is intentionally absent on mobile hosts.',
   // `SMAppService.mainApp.status` costs ~6s per call on macOS; the spec pays
@@ -556,7 +556,7 @@ test('report autostart state and accept an idempotent write', {
     desktop: lx.host.info.os === 'macos' || lx.host.info.os === 'windows',
     supported: lx.supports('host.autostart'),
     refusal: lx.supports('host.autostart') ? null
-      : await lx.host.autostart.isEnabled().then(() => 'resolved', (error: { code?: string }) => error?.code ?? String(error)),
+      : await lx.control.autostart.isEnabled().then(() => 'resolved', (error: { code?: string }) => error?.code ?? String(error)),
   }));
   expect(probe.supported).toBe(probe.desktop);
   if (!probe.supported) {
@@ -568,9 +568,9 @@ test('report autostart state and accept an idempotent write', {
   // registering or removing a real login item on the developer's machine.
   // The macOS login-item service answers well past an eval's default budget.
   const result = await app.logic.eval({ timeout: 45_000 }, async ({ lx }) => {
-    const before = await lx.host.autostart.isEnabled();
-    await (before ? lx.host.autostart.enable() : lx.host.autostart.disable());
-    const after = await lx.host.autostart.isEnabled();
+    const before = await lx.control.autostart.isEnabled();
+    await (before ? lx.control.autostart.enable() : lx.control.autostart.disable());
+    const after = await lx.control.autostart.isEnabled();
     return { before, after };
   });
 
@@ -580,7 +580,7 @@ test('report autostart state and accept an idempotent write', {
 
 test('clear product caches while preserving live app storage', {
   id: 'HOSTAPP-CACHE-001',
-  covers: ['lx.host.cache', 'lx.host.cache.size', 'lx.host.cache.clear'],
+  covers: ['lx.control.cache', 'lx.control.cache.size', 'lx.control.cache.clear'],
   app: SHOWCASE_APP_ID,
   // A clear walks every lxapp's storage and asks the WebView store to drop its
   // cache; both are slower than a plain property read.
@@ -596,9 +596,9 @@ test('clear product caches while preserving live app storage', {
     await lx.fs.write(durable, { data: payload, overwrite: true });
 
     await lx.storage.set('automation-cache-probe', 'keep');
-    const before = await lx.host.cache.size();
-    const report = await lx.host.cache.clear();
-    const after = await lx.host.cache.size();
+    const before = await lx.control.cache.size();
+    const report = await lx.control.cache.clear();
+    const after = await lx.control.cache.size();
 
     const cachedSurvived = await lx.fs.exists(cached);
     const durableSurvived = await lx.fs.exists(durable);
@@ -623,40 +623,40 @@ test('clear product caches while preserving live app storage', {
 test('show, label, and retract the host tray item', {
   id: 'HOSTAPP-TRAY-001',
   covers: [
-    'lx.host.tray',
-    'lx.host.tray.update',
-    'lx.host.tray.menu.replace',
-    'lx.host.tray.onClick',
+    'lx.control.tray',
+    'lx.control.tray.update',
+    'lx.control.tray.menu.replace',
+    'lx.control.tray.onClick',
   ],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app } = bindFixture(t, 'HOSTAPP-TRAY-001');
   t.defer(async () => {
     await app.logic.eval(async ({ lx }) => {
-      try { lx.host.tray.update({ visible: false }); } catch {} return true;
+      try { lx.control.tray.update({ visible: false }); } catch {} return true;
     });
   });
 
   const result = await app.logic.eval(async ({ lx }) => {
     if (!lx.supports('host.tray')) {
       try {
-        lx.host.tray.update({ visible: true });
+        lx.control.tray.update({ visible: true });
         return { supported: false, refusal: 'resolved' };
       } catch (error) {
         return { supported: false, refusal: (error as { code?: string }).code ?? String(error) };
       }
     }
-    lx.host.tray.update({ visible: true, title: 'LX', icon: 'public/showcase-icon.svg' });
-    lx.host.tray.menu.replace([
+    lx.control.tray.update({ visible: true, title: 'LX', icon: 'public/showcase-icon.svg' });
+    lx.control.tray.menu.replace([
       { label: 'Open Showcase', onSelect: () => {} },
       { separator: true },
       { label: 'Disabled', disabled: true },
     ]);
-    const off = lx.host.tray.onClick(() => {});
+    const off = lx.control.tray.onClick(() => {});
     off();
-    lx.host.tray.update({ title: null, visible: false });
+    lx.control.tray.update({ title: null, visible: false });
     // Hiding a hidden tray stays a no-op.
-    lx.host.tray.update({ visible: false });
+    lx.control.tray.update({ visible: false });
     return { supported: true, unsubscribe: typeof off };
   });
 
@@ -667,11 +667,11 @@ test('show, label, and retract the host tray item', {
 test('declare, patch, and retract runtime sidebar actions atomically', {
   id: 'HOSTAPP-SIDEBAR-001',
   covers: [
-    'lx.shell',
-    'lx.shell.sidebarActions',
-    'lx.shell.sidebarActions.replace',
-    'lx.shell.sidebarActions.update',
-    'lx.shell.sidebarActions.remove',
+    'lx.control',
+    'lx.control.sidebarActions',
+    'lx.control.sidebarActions.replace',
+    'lx.control.sidebarActions.update',
+    'lx.control.sidebarActions.remove',
   ],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
@@ -680,7 +680,7 @@ test('declare, patch, and retract runtime sidebar actions atomically', {
   t.defer(async () => {
     await app.logic.eval(async ({ lx }) => {
       const probe = globalThis as { __sidebarProbeIcon?: string };
-      try { await lx.shell.sidebarActions.replace([]); } catch {}
+      try { await lx.control.sidebarActions.replace([]); } catch {}
       if (probe.__sidebarProbeIcon) {
         try { await lx.fs.remove(probe.__sidebarProbeIcon); } catch {}
         delete probe.__sidebarProbeIcon;
@@ -692,7 +692,7 @@ test('declare, patch, and retract runtime sidebar actions atomically', {
   await t.step('declare a header and a footer action', async () => {
     const result = await app.logic.eval(async ({ lx }): Promise<Caught> => {
       try {
-        await lx.shell.sidebarActions.replace([
+        await lx.control.sidebarActions.replace([
           { id: 'probe-header', placement: 'header', icon: 'public/showcase-icon.svg', label: 'Probe header', onSelect() {} },
           { id: 'probe-footer', placement: 'footer', icon: 'public/showcase-icon.svg', label: 'Probe footer', onSelect() {} },
         ]);
@@ -708,7 +708,7 @@ test('declare, patch, and retract runtime sidebar actions atomically', {
   await t.step('patch presentation of one live id', async () => {
     const result = await app.logic.eval(async ({ lx }): Promise<Caught> => {
       try {
-        await lx.shell.sidebarActions.update('probe-footer', { label: 'Probe footer 2', disabled: true });
+        await lx.control.sidebarActions.update('probe-footer', { label: 'Probe footer 2', disabled: true });
         return { ok: true };
       } catch (error) {
         const { code, message, data } = error as { code?: string; message?: string; data?: unknown };
@@ -721,9 +721,9 @@ test('declare, patch, and retract runtime sidebar actions atomically', {
   await t.step('accept a runtime-managed raster icon', async () => {
     const result = await app.logic.eval(async ({ lx }): Promise<Caught> => {
       try {
-        const shot = await lx.host.screenshot();
+        const shot = await lx.control.screenshot();
         (globalThis as { __sidebarProbeIcon?: string }).__sidebarProbeIcon = shot.path;
-        await lx.shell.sidebarActions.update('probe-footer', { icon: shot.path });
+        await lx.control.sidebarActions.update('probe-footer', { icon: shot.path });
         const value = shot.path;
         return { ok: true, value };
       } catch (error) {
@@ -738,14 +738,14 @@ test('declare, patch, and retract runtime sidebar actions atomically', {
   await t.step('keep settings-shaped declarations on the generic runtime channel', async () => {
     const result = await app.logic.eval(async ({ lx }): Promise<Caught> => {
       try {
-        await lx.shell.sidebarActions.replace([
+        await lx.control.sidebarActions.replace([
           { id: 'settings', placement: 'footer', icon: 'public/showcase-icon.svg', label: 'ID spoof', onSelect() {} },
           { id: 'label-spoof', placement: 'footer', icon: 'public/showcase-icon.svg', label: 'Settings', onSelect() {} },
           { id: 'icon-spoof', placement: 'footer', icon: 'public/sidebar-settings.svg', label: 'Icon spoof', onSelect() {} },
         ]);
-        await lx.shell.sidebarActions.update('settings', { label: 'ID spoof live' });
-        await lx.shell.sidebarActions.update('label-spoof', { disabled: true });
-        await lx.shell.sidebarActions.update('icon-spoof', { label: 'Icon spoof live' });
+        await lx.control.sidebarActions.update('settings', { label: 'ID spoof live' });
+        await lx.control.sidebarActions.update('label-spoof', { disabled: true });
+        await lx.control.sidebarActions.update('icon-spoof', { label: 'Icon spoof live' });
         return { ok: true };
       } catch (error) {
         const { code, message, data } = error as { code?: string; message?: string; data?: unknown };
@@ -757,7 +757,7 @@ test('declare, patch, and retract runtime sidebar actions atomically', {
     // Restore the live set used by the following rollback assertions.
     const restored = await app.logic.eval(async ({ lx }): Promise<Caught> => {
       try {
-        await lx.shell.sidebarActions.replace([
+        await lx.control.sidebarActions.replace([
           { id: 'probe-header', placement: 'header', icon: 'public/showcase-icon.svg', label: 'Probe header', onSelect() {} },
           { id: 'probe-footer', placement: 'footer', icon: 'public/showcase-icon.svg', label: 'Probe footer 2', disabled: true, onSelect() {} },
         ]);
@@ -773,7 +773,7 @@ test('declare, patch, and retract runtime sidebar actions atomically', {
   await t.step('reject a patch for an id outside the declaration', async () => {
     const result = await app.logic.eval(async ({ lx }): Promise<Caught> => {
       try {
-        await lx.shell.sidebarActions.update('probe-missing', { label: 'nope' });
+        await lx.control.sidebarActions.update('probe-missing', { label: 'nope' });
         return { ok: true };
       } catch (error) {
         const { code, message, data } = error as { code?: string; message?: string; data?: unknown };
@@ -789,7 +789,7 @@ test('declare, patch, and retract runtime sidebar actions atomically', {
       // A refusal settles the returned promise; it never throws at the call.
       let pending: Promise<void>;
       try {
-        pending = lx.shell.sidebarActions.replace([
+        pending = lx.control.sidebarActions.replace([
           { id: 'h1', placement: 'header', icon: 'public/showcase-icon.svg', label: 'One', onSelect() {} },
           { id: 'h2', placement: 'header', icon: 'public/showcase-icon.svg', label: 'Two', onSelect() {} },
           { id: 'h3', placement: 'header', icon: 'public/showcase-icon.svg', label: 'Three', onSelect() {} },
@@ -810,7 +810,7 @@ test('declare, patch, and retract runtime sidebar actions atomically', {
     // The rejected generation must not have replaced the live one.
     const survivor = await app.logic.eval(async ({ lx }): Promise<Caught> => {
       try {
-        await lx.shell.sidebarActions.update('probe-header', { label: 'Probe header 2' });
+        await lx.control.sidebarActions.update('probe-header', { label: 'Probe header 2' });
         return { ok: true };
       } catch (error) {
         const { code, message, data } = error as { code?: string; message?: string; data?: unknown };
@@ -833,12 +833,12 @@ test('declare, patch, and retract runtime sidebar actions atomically', {
       };
       const missing: { name: string } | undefined = undefined as { name: string } | undefined;
       return {
-        set: await attempt(() => lx.shell.sidebarActions.update('probe-footer', { value: 'Acme' })),
+        set: await attempt(() => lx.control.sidebarActions.update('probe-footer', { value: 'Acme' })),
         // A present key clears even when its value is undefined.
-        clearUndefined: await attempt(() => lx.shell.sidebarActions.update('probe-footer', { value: missing?.name })),
-        clearNull: await attempt(() => lx.shell.sidebarActions.update('probe-footer', { value: null })),
-        header: await attempt(() => lx.shell.sidebarActions.update('probe-header', { value: 'Acme' })),
-        third: await attempt(() => lx.shell.sidebarActions.replace([
+        clearUndefined: await attempt(() => lx.control.sidebarActions.update('probe-footer', { value: missing?.name })),
+        clearNull: await attempt(() => lx.control.sidebarActions.update('probe-footer', { value: null })),
+        header: await attempt(() => lx.control.sidebarActions.update('probe-header', { value: 'Acme' })),
+        third: await attempt(() => lx.control.sidebarActions.replace([
           { id: 'v1', placement: 'footer', icon: 'public/showcase-icon.svg', label: 'One', value: 'a', onSelect() {} },
           { id: 'v2', placement: 'footer', icon: 'public/showcase-icon.png', label: 'Two', value: 'b', onSelect() {} },
           { id: 'v3', placement: 'footer', icon: 'public/sidebar-chat.svg', label: 'Three', value: 'c', onSelect() {} },
@@ -859,7 +859,7 @@ test('declare, patch, and retract runtime sidebar actions atomically', {
   await t.step('remove one id, then clear the rest idempotently with replace([])', async () => {
     const removed = await app.logic.eval(async ({ lx }): Promise<Caught> => {
       try {
-        await lx.shell.sidebarActions.remove('probe-footer');
+        await lx.control.sidebarActions.remove('probe-footer');
         return { ok: true };
       } catch (error) {
         const { code, message, data } = error as { code?: string; message?: string; data?: unknown };
@@ -870,7 +870,7 @@ test('declare, patch, and retract runtime sidebar actions atomically', {
 
     const removedTwice = await app.logic.eval(async ({ lx }): Promise<Caught> => {
       try {
-        await lx.shell.sidebarActions.remove('probe-footer');
+        await lx.control.sidebarActions.remove('probe-footer');
         return { ok: true };
       } catch (error) {
         const { code, message, data } = error as { code?: string; message?: string; data?: unknown };
@@ -882,8 +882,8 @@ test('declare, patch, and retract runtime sidebar actions atomically', {
 
     const cleared = await app.logic.eval(async ({ lx }): Promise<Caught> => {
       try {
-        await lx.shell.sidebarActions.replace([]);
-        await lx.shell.sidebarActions.replace([]);
+        await lx.control.sidebarActions.replace([]);
+        await lx.control.sidebarActions.replace([]);
         return { ok: true };
       } catch (error) {
         const { code, message, data } = error as { code?: string; message?: string; data?: unknown };
@@ -896,20 +896,20 @@ test('declare, patch, and retract runtime sidebar actions atomically', {
 
 test('set and restore the name and icon the host shows for this app', {
   id: 'HOSTAPP-APP-DISPLAY-001',
-  covers: ['lx.shell.appDisplay.update', 'lx.shell.appDisplay.get'],
+  covers: ['lx.control.appDisplay.update', 'lx.control.appDisplay.get'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app } = bindFixture(t, 'HOSTAPP-APP-DISPLAY-001');
   // The choice persists across launches; restore the defaults however the spec ends.
   t.defer(async () => {
     await app.logic.eval(async ({ lx }) => {
-      try { await lx.shell.appDisplay.update({ name: null, icon: null }); } catch {}
+      try { await lx.control.appDisplay.update({ name: null, icon: null }); } catch {}
       return true;
     });
   });
 
   const result = await app.logic.eval(async ({ lx }) => {
-    const setDisplay = lx.shell.appDisplay.update as (patch: unknown) => Promise<void>;
+    const setDisplay = lx.control.appDisplay.update as (patch: unknown) => Promise<void>;
     const attempt = async (patch: unknown) => {
       try {
         await setDisplay(patch);
@@ -921,7 +921,7 @@ test('set and restore the name and icon the host shows for this app', {
     const packageName = lx.app.info.name;
     const set = await attempt({ name: '  Showcase Brand  ', icon: 'public/showcase-icon.png' });
     const again = await attempt({ name: 'Showcase Brand', icon: 'public/showcase-icon.png' });
-    const afterSet = await lx.shell.appDisplay.get();
+    const afterSet = await lx.control.appDisplay.get();
     return {
       set,
       again,
@@ -937,7 +937,7 @@ test('set and restore the name and icon the host shows for this app', {
       traversal: await attempt({ icon: '../a.png' }),
       notImage: await attempt({ icon: 'lxapp.json' }),
       blankClears: await attempt({ name: '   ', icon: '' }),
-      afterClear: await lx.shell.appDisplay.get(),
+      afterClear: await lx.control.appDisplay.get(),
     };
   });
   expect(result.set.ok).toBeTruthy();
@@ -957,14 +957,14 @@ test('set and restore the name and icon the host shows for this app', {
 
 test('refuse to move the root main out of main', {
   id: 'HOSTAPP-SHELL-OPENAPP-ROOT-001',
-  covers: ['lx.nav.go'],
+  covers: ['lx.control.workspace.open'],
   app: SHOWCASE_APP_ID,
 }, async (t) => {
   const { app } = bindFixture(t, 'HOSTAPP-SHELL-OPENAPP-ROOT-001');
 
   const result = await app.logic.eval(async ({ lx }): Promise<Caught> => {
     try {
-      await lx.nav.go({ app: lx.app.info.appId }, { placement: 'aside' });
+      await lx.control.workspace.open({ app: lx.app.info.appId }, { placement: 'aside' });
       return { ok: true };
     } catch (error) {
       const { code, message, data } = error as { code?: string; message?: string; data?: unknown };

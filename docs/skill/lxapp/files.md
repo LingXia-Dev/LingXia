@@ -173,13 +173,13 @@ known): ask the person to free space on the device.
 
 ## Host cache
 
-`lx.host.cache` works only in the [Control app](../app/control-app.md); elsewhere
+`lx.control.cache` works only in the [Control app](../app/control-app.md); elsewhere
 its calls fail `E_PERMISSION_DENIED`. For a product-wide "clear cache" setting:
 
 ```ts
 if (lx.app.info.role !== 'control') return;
-const reclaimableBytes = await lx.host.cache.size();
-const result = await lx.host.cache.clear();
+const reclaimableBytes = await lx.control.cache.size();
+const result = await lx.control.cache.clear();
 // result: { freedBytes, skippedActivePaths, webview, failures }
 ```
 

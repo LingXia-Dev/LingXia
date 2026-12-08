@@ -1,4 +1,4 @@
-//! `lx.shell.sidebarActions` — app-declared host-shell entries (Control app only).
+//! `lx.control.sidebarActions`, `appDisplay` and `activate` — the desktop shell around the product.
 
 use crate::authorization::{self, LogicRoute};
 use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
@@ -59,29 +59,8 @@ fn handler_registry(ctx: &JSContext) -> &SidebarActionHandlerRegistry {
         .expect("sidebar action handler registry was inserted above")
 }
 
-/// The host shell around the content — its sidebar shortcuts and chrome.
-fn shell_namespace(ctx: &JSContext) -> JSResult<JSObject> {
-    let lx = ctx.global().get::<_, JSObject>("lx")?;
-    match lx.get::<_, JSObject>("shell") {
-        Ok(obj) => Ok(obj),
-        Err(_) => {
-            let obj = JSObject::new(ctx);
-            lx.set("shell", obj.clone())?;
-            Ok(obj)
-        }
-    }
-}
-
 fn sidebar_actions_namespace(ctx: &JSContext) -> JSResult<JSObject> {
-    let shell = shell_namespace(ctx)?;
-    match shell.get::<_, JSObject>("sidebarActions") {
-        Ok(obj) => Ok(obj),
-        Err(_) => {
-            let obj = JSObject::new(ctx);
-            shell.set("sidebarActions", obj.clone())?;
-            Ok(obj)
-        }
-    }
+    crate::namespace::child(ctx, &crate::namespace::control(ctx)?, "sidebarActions")
 }
 
 fn sidebar_action_event(generation: u64, id: &str) -> String {
@@ -230,7 +209,7 @@ fn parse_sidebar_action(item: &JSObject) -> JSResult<ParsedSidebarAction> {
 ///
 /// @example
 /// ```ts
-/// await lx.shell.sidebarActions.replace([
+/// await lx.control.sidebarActions.replace([
 ///   { id: 'new', placement: 'header', icon: 'public/plus.svg', label: 'New', onSelect: () => createDraft() },
 /// ]);
 /// ```
@@ -280,7 +259,7 @@ fn update_now(ctx: &JSContext, id: JSValue, patch: JSValue) -> JSResult<()> {
             let patch = patch.into_object().ok_or_else(|| {
                 rong::HostError::new(
                     rong::error::E_INVALID_ARG,
-                    "lx.shell.sidebarActions.update patch must be an object",
+                    "lx.control.sidebarActions.update patch must be an object",
                 )
             })?;
             Ok((id, patch))
@@ -320,7 +299,7 @@ fn settled(ctx: &JSContext, result: JSResult<()>) -> JSResult<Promise> {
     Promise::from_future(ctx, None, async move { result })
 }
 
-const SET_APP_DISPLAY: &str = "lx.shell.appDisplay.update";
+const SET_APP_DISPLAY: &str = "lx.control.appDisplay.update";
 
 /// Change the name and icon the host shows for the calling app. Only the
 /// Control app may call this API. Resolves once stored; the host repaints only
@@ -478,7 +457,6 @@ fn shell_error(error: ShellError) -> rong::HostError {
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     let _ = handler_registry(ctx);
-    register_shell_property(ctx)?;
     register_shell_api(ctx)?;
     register_app_display_property(ctx)?;
     register_app_display_api(ctx)?;
@@ -487,29 +465,22 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 }
 
 rong::js_api! {
-    fn register_shell_property(ctx) {
-        namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
-        const shell: "ShellApi" = shell_namespace(ctx)?;
-    }
-}
-
-rong::js_api! {
     fn register_shell_api(ctx) {
-        namespace ShellApi = shell_namespace(ctx)?;
+        namespace ControlApi = crate::namespace::control(ctx)?;
         fn activate(ts_return = "void") = activate;
     }
 }
 
 rong::js_api! {
     fn register_app_display_property(ctx) {
-        namespace ShellApi = shell_namespace(ctx)?;
+        namespace ControlApi = crate::namespace::control(ctx)?;
         const appDisplay: "AppDisplayApi" = app_display_namespace(ctx)?;
     }
 }
 
 /// The name and icon the host shows for the calling app. Control app only.
 fn app_display_namespace(ctx: &JSContext) -> JSResult<JSObject> {
-    crate::namespace::child(ctx, &shell_namespace(ctx)?, "appDisplay")
+    crate::namespace::child(ctx, &crate::namespace::control(ctx)?, "appDisplay")
 }
 
 rong::js_api! {
@@ -541,7 +512,7 @@ async fn get_app_display(ctx: JSContext) -> JSResult<AppDisplay> {
     let appid = invocation.lxapp().appid.clone();
     let (name, icon) = tokio::task::spawn_blocking(move || app_display::own(&appid))
         .await
-        .map_err(|err| js_internal_error(format!("lx.shell.appDisplay.get failed: {err}")))?;
+        .map_err(|err| js_internal_error(format!("lx.control.appDisplay.get failed: {err}")))?;
     // Always present: an `Option` field would be left off instead of `null`.
     let name = match name {
         Some(name) => JSValue::from_rust(&ctx, name),
@@ -559,7 +530,7 @@ fn activate(ctx: JSContext) -> JSResult<()> {
 
 rong::js_api! {
     fn register_sidebar_actions_property(ctx) {
-        namespace ShellApi = shell_namespace(ctx)?;
+        namespace ControlApi = crate::namespace::control(ctx)?;
         const sidebarActions: "ShellSidebarActionsApi" = sidebar_actions_namespace(ctx)?;
     }
 }

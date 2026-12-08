@@ -10,13 +10,13 @@ test.configure({ requires: { args: ['harmonyDevice'] } });
 // Around a GPU page the nav bar takes the page palette's surface colour, which a card on the page
 // also uses, in either scheme; the page config names no colour, so its defaults would differ in dark.
 test('the nav bar takes the GPU page palette in light and in dark', {
-  id: 'CHROME-NAV-PALETTE-001', covers: ['lx.host.appearancePreference.set'],
+  id: 'CHROME-NAV-PALETTE-001', covers: ['lx.control.preferences.appearance.set'],
   reason: 'reads the composited screen through the Harmony device fixture',
   start: openUnderTabs('dialog'),
 }, async (t) => {
   const app = t.app;
   const device = harmonyDevice(t);
-  const previous = await app.logic.eval(({ lx }) => lx.host.appearancePreference.get() ?? null);
+  const previous = await app.logic.eval(({ lx }) => lx.control.preferences.appearance.get() ?? null);
   if (previous === null) t.skip('only the Control app sets the appearance');
   // The View tab titles its bar after the group it shows.
   const shown = (await app.info()).navigationBar?.title ?? '';
@@ -32,7 +32,7 @@ test('the nav bar takes the GPU page palette in light and in dark', {
   };
   try {
     for (const scheme of ['dark', 'light'] as const) {
-      await app.logic.eval(async ({ lx }, scheme) => { await lx.host.appearancePreference.set(scheme); }, scheme);
+      await app.logic.eval(async ({ lx }, scheme) => { await lx.control.preferences.appearance.set(scheme); }, scheme);
       let last = { nav: [0, 0, 0], surface: [0, 0, 0] };
       await expect.poll(async () => {
         last = await colours();
@@ -41,6 +41,6 @@ test('the nav bar takes the GPU page palette in light and in dark', {
       }, { timeout: 10_000, message: `in ${scheme} the nav bar is the page's surface colour` }).toBe('match');
     }
   } finally {
-    if (previous !== null) await app.logic.eval(async ({ lx }, previous) => { await lx.host.appearancePreference.set(previous); }, previous);
+    if (previous !== null) await app.logic.eval(async ({ lx }, previous) => { await lx.control.preferences.appearance.set(previous); }, previous);
   }
 });

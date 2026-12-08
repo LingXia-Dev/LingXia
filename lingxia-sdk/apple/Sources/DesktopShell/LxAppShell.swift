@@ -273,7 +273,7 @@ public final class LxAppShell: NSWindowController, NSWindowDelegate {
     /// can read them without re-querying the runtime.
     private var lastSidebarHostActions: [LxAppUIActionItem] = []
     private var lastSidebarHeaderActions: [LxAppUIActionItem] = []
-    /// The home lxapp's `lx.shell.sidebarActions` declaration, as Rust resolved
+    /// The home lxapp's `lx.control.sidebarActions` declaration, as Rust resolved
     /// it. Owned here rather than by the AppUI runtime: the sidebar is the
     /// shell's, and a shell without an AppUI bundle (the Runner's) has one too.
     private var runtimeSidebarActions: [ResolvedRuntimeSidebarAction] = []

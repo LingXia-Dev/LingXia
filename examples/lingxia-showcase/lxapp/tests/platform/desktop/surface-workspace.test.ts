@@ -984,7 +984,7 @@ async function openChatAsMainWorkspace(t: Fixture, app: TestApp): Promise<void> 
   // "managed surface request rejected".
   await closeChatSurface(t, app);
   await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-    await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'main' });
+    await lx.control.workspace.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'main' });
   });
 }
 
@@ -996,7 +996,7 @@ async function closeDeclaredTerminal(app: TestApp): Promise<void> {
     ));
   if (!visible) return;
   await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-    const handle = await lx.host.terminal.open();
+    const handle = await lx.control.terminal.open();
     if (handle.alive) await handle.close();
   });
   await waitForValue(async () => {
@@ -1014,7 +1014,7 @@ async function closeChatSurface(t: Fixture, app: TestApp): Promise<void> {
   if (containsSurface(await app.surfaceLayout(), 'lingxia-showcase-web')) {
     try {
       await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-        const handle = await lx.host.workspace.openDeclared('lingxia-showcase-web');
+        const handle = await lx.control.workspace.openDeclared('lingxia-showcase-web');
         await handle.close();
       });
     } catch (error) {
@@ -1067,7 +1067,7 @@ async function retainDynamicChatHandle(app: TestApp): Promise<RetainedAppSurface
   return app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
     const probe = globalThis as unknown as DynamicHandleGlobals;
     for (const unsubscribe of probe.__surfaceSwitcherDynamicHandleGate?.unsubscribe ?? []) unsubscribe();
-    const handle = await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'main' });
+    const handle = await lx.control.workspace.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'main' });
     const events: RetainedAppSurfaceState['events'] = [];
     const unsubscribe = [
       handle.onHide((event) => events.push({ type: 'hide', ...event })),
@@ -1125,7 +1125,7 @@ test('projects the declared terminal aside and restores its baseline state', {
     const before = await snapshot();
     const existed = before.asideSlots.some((slot) => slot.children.includes('terminal'));
     const wasVisible = before.asides.some((surface) => surface.id === 'terminal');
-    const terminal = await lx.host.terminal.open();
+    const terminal = await lx.control.terminal.open();
     const visibility: { hide: VisibilityEvent[]; show: VisibilityEvent[] } = { hide: [], show: [] };
     const off = [
       terminal.onHide((event) => visibility.hide.push(event)),
@@ -1194,7 +1194,7 @@ test('gates rail sidebar reveal and compact aside chrome on every desktop', {
   skip: adaptiveDesktopSkip,
   id: 'DESKTOP-ADAPTIVE-001',
   timeout: DESKTOP_CASE_MS,
-  covers: ['lx.nav.go', 'lx.host.workspace.openDeclared', 'BrowserDriver.open', 'TestApp.surfaceLayout'],
+  covers: ['lx.nav.go', 'lx.control.workspace.openDeclared', 'BrowserDriver.open', 'TestApp.surfaceLayout'],
 }, async (t) => {
   const app = await desktopApp(t);
   const platform = await runtimePlatform(app);
@@ -1346,7 +1346,7 @@ test('gates rail sidebar reveal and compact aside chrome on every desktop', {
     }
 
     const opened = await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-      const handle = await lx.host.workspace.openDeclared('lingxia-showcase-web');
+      const handle = await lx.control.workspace.openDeclared('lingxia-showcase-web');
       return { visible: handle.visible, alive: handle.alive };
     }) as { visible: boolean; alive: boolean };
     chatOpened = true;
@@ -1654,7 +1654,7 @@ test('docks the footer Chat WebView physically beside the main after resize', {
       // A background terminal can steal SetForegroundWindow; open the same
       // declared Chat aside the footer action would have opened.
       await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-        await lx.host.workspace.openDeclared('lingxia-showcase-web');
+        await lx.control.workspace.openDeclared('lingxia-showcase-web');
       });
       overlayLayout = await waitForValue(chatAside, 'footer Chat aside after openDeclared');
     }
@@ -1790,7 +1790,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
   skip: dynamicMainDesktopSkip,
   id: 'DESKTOP-DYNAMIC-MAIN-001',
   timeout: DESKTOP_CASE_MS,
-  covers: ['lx.nav.go', 'PageSurface.close', 'PageSurface.onClose'],
+  covers: ['lx.control.workspace.open', 'PageSurface.close', 'PageSurface.onClose'],
 }, async (t) => {
   const app = await automationPhase('resolve showcase driver', () => desktopApp(t));
   const platform = await automationPhase('read runtime platform', () => runtimePlatform(app));
@@ -1895,7 +1895,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
       () => app.surfaceLayout(),
     );
     const openedHandle = await automationPhase('open dynamic Chat main', () => app.logic.eval({ timeout: 30_000 }, async ({ lx }) => {
-      const handle = await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'main' });
+      const handle = await lx.control.workspace.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'main' });
       const events: RetainedAppSurfaceState['events'] = [];
       const unsubscribe = [
         handle.onHide((event) => events.push({ type: 'hide', ...event })),
@@ -1928,7 +1928,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
     hidden = await app.logic.eval({ timeout: 20_000 }, async ({ lx }, rootId) => {
       const gate = (globalThis as unknown as DynamicHandleGlobals).__surfaceSwitcherDynamicHandleGate;
       if (!gate || !rootId) throw new Error('dynamic main gate lost its root or handle');
-      await lx.host.workspace.openDeclared(rootId, { placement: 'main' });
+      await lx.control.workspace.openDeclared(rootId, { placement: 'main' });
       const deadline = Date.now() + 5_000;
       while (Date.now() < deadline) {
         if (!gate.handle.visible
@@ -2272,7 +2272,7 @@ test('projects a pinned lxapp into a controllable sidebar workspace without cont
     // Start from the declared entry so this gate covers the difficult case:
     // a Pin must promote the one live aside instance into a main workspace.
     await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-      await lx.host.workspace.openDeclared('lingxia-showcase-web');
+      await lx.control.workspace.openDeclared('lingxia-showcase-web');
     });
     const declaredAside = await waitForValue(async () => {
       const candidate = await app.surfaceLayout();
@@ -2748,13 +2748,13 @@ test('rejects stable-root mutations without changing the host model', {
     const initial = await snapshot();
     const rootId = initial.mainSwitcher.rootSurfaceId;
     if (!rootId) throw new Error('surface graph has no stable root');
-    const root = await lx.host.workspace.openDeclared(rootId, { placement: 'main' });
+    const root = await lx.control.workspace.openDeclared(rootId, { placement: 'main' });
     const beforeRejections = await snapshot();
     let closeError = '';
     try { await root.close(); } catch (error) { closeError = String(error); }
     let roleError = '';
     try {
-      await lx.host.workspace.openDeclared(rootId, { placement: 'aside', edge: 'right' });
+      await lx.control.workspace.openDeclared(rootId, { placement: 'aside', edge: 'right' });
     } catch (error) {
       roleError = String(error);
     }
@@ -2934,7 +2934,7 @@ test('keeps an aside lxapp page stack and its floats inside the aside', {
   skip: desktopSkip,
   id: 'DESKTOP-ASIDE-NAV-001',
   timeout: DESKTOP_CASE_MS,
-  covers: ['lx.nav.go', 'lx.host.workspace.get', 'lx.nav.go', 'lx.nav.back'],
+  covers: ['lx.nav.go', 'lx.control.workspace.get', 'lx.nav.back', 'lx.control.workspace.open'],
 }, async (t) => {
   const app = await desktopApp(t);
   const platform = await runtimePlatform(app);
@@ -2957,7 +2957,7 @@ test('keeps an aside lxapp page stack and its floats inside the aside', {
       nativeWindowExtent(platform, host, 640),
     );
     await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-      await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' });
+      await lx.control.workspace.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' });
     });
     const chat = t.automation.lxapp('lingxia-showcase-web');
     opened = chat;
@@ -3109,7 +3109,7 @@ test('keeps an aside lxapp page stack and its floats inside the aside', {
     // their own regions: the new main takes the main area, Chat keeps its
     // aside and its page.
     await app.logic.eval({ timeout: 60_000 }, async ({ lx }, appId) => {
-      const handle = await lx.nav.go({ app: appId }, { placement: 'main' });
+      const handle = await lx.control.workspace.open({ app: appId }, { placement: 'main' });
       (globalThis as unknown as Record<string, unknown>).__asideNavOtherMain = handle;
     }, ASIDE_NAV_OTHER_APP_ID);
     try {
@@ -3125,7 +3125,7 @@ test('keeps an aside lxapp page stack and its floats inside the aside', {
       // The live app answers lookup with the handle its opener holds.
       expect(await app.logic.eval(({ lx }, appId) => {
         const held = (globalThis as unknown as Record<string, unknown>).__asideNavOtherMain;
-        return lx.host.workspace.get({ app: appId }) === held;
+        return lx.control.workspace.get({ app: appId }) === held;
       }, ASIDE_NAV_OTHER_APP_ID)).toBeTruthy();
       const lxapps = await t.automation.lxapps.list();
       for (const appId of ['lingxia-showcase-web', ASIDE_NAV_OTHER_APP_ID]) {
@@ -3178,7 +3178,7 @@ test('keeps an aside lxapp page stack and its floats inside the aside', {
       await expectMainUnchanged('after the aside tab close');
 
       await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-        await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' });
+        await lx.control.workspace.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' });
       });
       const reopened = await waitForChatInput(desktop, host, 'Chat input after reopening the aside');
       expect(inRightAside(host, reopened.rect)).toBeTruthy();
@@ -3258,7 +3258,7 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
   skip: macosHostSkip,
   id: 'DESKTOP-ASIDE-MAXIMIZE-001',
   timeout: DESKTOP_CASE_MS,
-  covers: ['lx.nav.go'],
+  covers: ['lx.control.workspace.open'],
 }, async (t) => {
   const app = await desktopApp(t);
   const desktop = t.automation.desktop;
@@ -3277,7 +3277,7 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
     );
     await app.nav.go({ tab: 'home' });
     await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-      await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' });
+      await lx.control.workspace.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' });
     });
     const docked = await waitForValue(async () => {
       const layout = await app.surfaceLayout();
@@ -3437,7 +3437,7 @@ test('migrates one keyed workspace across aside edges and main exactly once', {
   skip: desktopSkip,
   id: 'DESKTOP-MIGRATE-001',
   timeout: DESKTOP_CASE_MS,
-  covers: ['lx.nav.go', 'lx.host.workspace.get'],
+  covers: ['lx.nav.go', 'lx.control.workspace.get'],
 }, async (t) => {
   const app = await desktopApp(t);
   const before = await app.surfaceLayout();
@@ -3452,7 +3452,7 @@ test('migrates one keyed workspace across aside edges and main exactly once', {
     const off = [];
     let output;
     try {
-      surface = await lx.host.terminal.open( {
+      surface = await lx.control.terminal.open( {
         key, placement: 'aside', edge: 'right',
       });
       off.push(
@@ -3461,17 +3461,17 @@ test('migrates one keyed workspace across aside edges and main exactly once', {
         surface.onClose((event) => closed.push(event)),
       );
       const aside = await snapshot();
-      const main = await lx.host.terminal.open( { key, placement: 'main' });
+      const main = await lx.control.terminal.open( { key, placement: 'main' });
       const mainLayout = await snapshot();
       const roleAfterMain = main.placement;
       let hideError = '';
       try { await main.hide(); } catch (error) { hideError = String(error); }
       const afterRejectedHide = await snapshot();
-      const docked = await lx.host.terminal.open( {
+      const docked = await lx.control.terminal.open( {
         key, placement: 'aside', edge: 'bottom',
       });
       const dockedLayout = await snapshot();
-      const lookedUp = lx.host.workspace.get({ declared: 'terminal', key });
+      const lookedUp = lx.control.workspace.get({ declared: 'terminal', key });
       await docked.hide();
       await docked.hide();
       const hiddenLayout = await snapshot();
@@ -3627,7 +3627,7 @@ test('switches, deduplicates concurrent opens, and leaves no ghost rows', {
     let output;
     try {
       const baseline = await snapshot();
-      const first = await lx.host.terminal.open( {
+      const first = await lx.control.terminal.open( {
         key: '  ' + keys.first + '  ', placement: 'main',
       });
       opened.push(first);
@@ -3637,7 +3637,7 @@ test('switches, deduplicates concurrent opens, and leaves no ghost rows', {
       );
       const afterFirst = await snapshot();
 
-      const second = await lx.host.terminal.open( {
+      const second = await lx.control.terminal.open( {
         key: keys.second, placement: 'main',
       });
       opened.push(second);
@@ -3645,7 +3645,7 @@ test('switches, deduplicates concurrent opens, and leaves no ghost rows', {
       await waitFor(() => events.firstHide.length === 1, 'first hide after second open');
       const afterSecond = await snapshot();
 
-      const reopened = await lx.host.terminal.open( {
+      const reopened = await lx.control.terminal.open( {
         key: keys.first, placement: 'main',
       });
       opened.push(reopened);
@@ -3656,8 +3656,8 @@ test('switches, deduplicates concurrent opens, and leaves no ghost rows', {
       const afterReopen = await snapshot();
 
       const [concurrentFirst, concurrentSecond] = await Promise.all([
-        lx.host.terminal.open( { key: keys.concurrent, placement: 'main' }),
-        lx.host.terminal.open( { key: keys.concurrent, placement: 'main' }),
+        lx.control.terminal.open( { key: keys.concurrent, placement: 'main' }),
+        lx.control.terminal.open( { key: keys.concurrent, placement: 'main' }),
       ]);
       opened.push(concurrentFirst, concurrentSecond);
       off.push(concurrentFirst.onClose((event) => events.concurrentClose.push(event)));
@@ -4027,7 +4027,7 @@ test('opens a browser aside beside a docked, maximized and collapsed Chat aside 
   skip: desktopSkip,
   id: 'DESKTOP-BROWSER-ASIDE-LIFECYCLE-001',
   timeout: DESKTOP_CASE_MS,
-  covers: ['lx.nav.go', 'BrowserDriver.close'],
+  covers: ['lx.control.workspace.open', 'BrowserDriver.close'],
 }, async (t) => {
   const app = await desktopApp(t);
   const platform = await runtimePlatform(app);
@@ -4054,7 +4054,7 @@ test('opens a browser aside beside a docked, maximized and collapsed Chat aside 
       return current.name === 'home' && current.ready ? true : undefined;
     }, 'main on the Home page');
     await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-      await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' });
+      await lx.control.workspace.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' });
     });
     await waitForValue(async () => {
       const slot = chatAsideSlot(await app.surfaceLayout());
@@ -4292,7 +4292,7 @@ test('promotes a dragged lxapp aside to a main without reloading it', {
   skip: desktopSkip,
   id: 'DESKTOP-ASIDE-PROMOTE-001',
   timeout: DESKTOP_CASE_MS,
-  covers: ['lx.nav.go'],
+  covers: ['lx.nav.go', 'lx.control.workspace.open'],
 }, async (t) => {
   const app = await desktopApp(t);
   const desktop = t.automation.desktop;
@@ -4311,7 +4311,7 @@ test('promotes a dragged lxapp aside to a main without reloading it', {
     );
     await app.nav.go({ tab: 'home' });
     await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-      await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' });
+      await lx.control.workspace.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' });
     });
     const before = await waitForValue(async () => {
       const layout = await app.surfaceLayout();
@@ -4377,7 +4377,7 @@ test('promotes a dragged lxapp aside to a main without reloading it', {
       activeMain: closed.activeMainId === 'lingxia-showcase-web',
     }).toEqual({ inSwitcher: false, activeMain: false });
     await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-      await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' });
+      await lx.control.workspace.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' });
     });
     await waitForValue(async () => {
       const layout = await app.surfaceLayout();
@@ -4419,7 +4419,7 @@ interface OpenAppMoveOptions {
 
 interface MovedHandleState {
   same: boolean;
-  /** `appInstance` and `lx.host.workspace.get({ declared })` of the declared Chat return that same object. */
+  /** `appInstance` and `lx.control.workspace.get({ declared })` of the declared Chat return that same object. */
   lookedUp: boolean;
   realized: string;
   visible: boolean;
@@ -4443,7 +4443,7 @@ test('moves a live lxapp between aside and main through lx.nav.go({ app })', {
   skip: desktopSkip,
   id: 'DESKTOP-OPENAPP-MOVE-001',
   timeout: DESKTOP_CASE_MS,
-  covers: ['lx.nav.go', 'lx.host.workspace.get'],
+  covers: ['lx.nav.go', 'lx.control.workspace.get', 'lx.control.workspace.open'],
 }, async (t) => {
   const app = await desktopApp(t);
   await closeChatSurface(t, app);
@@ -4462,8 +4462,8 @@ test('moves a live lxapp between aside and main through lx.nav.go({ app })', {
       );
       return {
         same: handle === probe.handle,
-        lookedUp: lx.host.workspace.get({ app: 'lingxia-showcase-web' }) === handle
-          && lx.host.workspace.get({ declared: 'lingxia-showcase-web' }) === handle,
+        lookedUp: lx.control.workspace.get({ app: 'lingxia-showcase-web' }) === handle
+          && lx.control.workspace.get({ declared: 'lingxia-showcase-web' }) === handle,
         realized: handle.placement,
         visible: handle.visible,
         alive: handle.alive,
@@ -4474,7 +4474,7 @@ test('moves a live lxapp between aside and main through lx.nav.go({ app })', {
   );
   try {
     await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
-      const handle = await lx.nav.go({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' });
+      const handle = await lx.control.workspace.open({ app: 'lingxia-showcase-web', page: 'chat' }, { placement: 'aside', edge: 'right' });
       const closes: string[] = [];
       const unsubscribe = handle.onClose((event) => closes.push(event.reason));
       (globalThis as unknown as OpenAppMoveGlobals).__openAppMoveProbe = { handle, closes, unsubscribe };
@@ -4488,10 +4488,10 @@ test('moves a live lxapp between aside and main through lx.nav.go({ app })', {
     const identity = await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
       const probe = (globalThis as unknown as OpenAppMoveGlobals).__openAppMoveProbe;
       if (!probe) throw new Error('openApp move probe is not installed');
-      const declared = await lx.host.workspace.openDeclared('lingxia-showcase-web');
+      const declared = await lx.control.workspace.openDeclared('lingxia-showcase-web');
       return {
-        appInstance: lx.host.workspace.get({ app: 'lingxia-showcase-web' }) === probe.handle,
-        declared: lx.host.workspace.get({ declared: 'lingxia-showcase-web' }) === probe.handle,
+        appInstance: lx.control.workspace.get({ app: 'lingxia-showcase-web' }) === probe.handle,
+        declared: lx.control.workspace.get({ declared: 'lingxia-showcase-web' }) === probe.handle,
         openDeclared: declared === probe.handle,
         kind: declared.kind,
       };
@@ -4501,7 +4501,7 @@ test('moves a live lxapp between aside and main through lx.nav.go({ app })', {
     // A page Chat does not configure is refused before anything moves.
     const refused = await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
       try {
-        await lx.nav.go({ app: 'lingxia-showcase-web', page: 'nowhere' as never }, { placement: 'main' });
+        await lx.control.workspace.open({ app: 'lingxia-showcase-web', page: 'nowhere' as never }, { placement: 'main' });
         return 'resolved';
       } catch (error) {
         return (error as { code?: string }).code ?? String(error);

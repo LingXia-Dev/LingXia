@@ -69,12 +69,12 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 }
 
 fn update_namespace(ctx: &JSContext) -> JSResult<JSObject> {
-    crate::namespace::child(ctx, &super::app_namespace(ctx)?, "update")
+    crate::namespace::child(ctx, &crate::namespace::control(ctx)?, "update")
 }
 
 rong::js_api! {
     fn register_api(ctx) {
-        namespace HostAppApi = super::app_namespace(ctx)?;
+        namespace ControlApi = crate::namespace::control(ctx)?;
         const update: "HostUpdateApi" = update_namespace(ctx)?;
     }
 }

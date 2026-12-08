@@ -16,16 +16,14 @@
   "tags": [
     "LoadSoundOptions.signal",
     "lx.device.timeZone",
-    "lx.host.terminal.open"
+    "lx.control.terminal.open"
   ],
   "doc-length": [
     "lx.nav.go",
     "lx.nav.open"
   ],
   "jargon": [],
-  "argument-shape": [
-    "lx.host.workspace.move"
-  ],
+  "argument-shape": [],
   "literal-case": [
     "logic.ts:'../error.js'",
     "logic.ts:'appHidden'",

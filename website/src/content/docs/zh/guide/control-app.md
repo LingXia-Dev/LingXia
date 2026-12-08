@@ -21,29 +21,30 @@ sidebar:
 
 ```ts
 if (lx.app.info.role !== 'control') return  // 不提供依赖它的功能
-await lx.host.appearancePreference.set('dark')
+await lx.control.preferences.appearance.set('dark')
 ```
 
-`lx.app.info.role` 的值为 `'control'`、`'control_surface'` 或 `'guest'`。仅限 Control app 的成员对每个 lxapp 都存在，只是类别不对时调用会被拒绝，所以显示依赖它们的界面之前先检查角色。
+`lx.app.info.role` 的值为 `'control'`、`'control_surface'` 或 `'guest'`。`lx.control` 对每个 lxapp 都存在，只是类别不对时调用会被拒绝，所以显示依赖它们的界面之前先检查角色。
 
 ## 只有 Control app 能调用的
 
-作用于产品本身、而非调用方 lxapp 的调用：
+`lx.control` 下的全部成员，即作用于产品本身、而非调用方 lxapp 的调用：
 
-- `lx.host` 的大部分成员——`exit()`、`badge`、`tray`、`cache`、`update`、`autostart`、`serviceEnv`，`languagePreference` / `appearancePreference` / `contrastPreference` 这几项产品设置，以及 `workspace`（打开、查找、移动界面区域）
-- `lx.shell`——`sidebarActions` 和 `appDisplay`（宿主显示的应用名称与图标）
-- 把另一个 lxapp 打开或移动到主区域或侧栏（`lx.nav.go({ app }, { placement: 'main' | 'aside' })`）
+- `exit()`、`activate()`、`screenshot()`、`badge`、`tray`、`cache`、`update`、`autostart`、`serviceEnv`
+- `preferences`——产品的 `language`、`appearance`、`contrast`（control surface 也可以调用）
+- `sidebarActions` 和 `appDisplay`（宿主显示的应用名称与图标）
+- `workspace`——把另一个 lxapp 或声明的界面打开到主区域或侧栏（`lx.control.workspace.open({ app }, { placement: 'main' | 'aside' })`），以及查找、列出、折叠、恢复、移动界面区域
 
-每个成员的声明里都写明了 `Control app only`，`lingxia api <成员>` 可以查看。每个 lxapp 从 `lx.app.language` 和 `lx.app.appearance` 读取自己实际使用的语言和外观，GPU 页面从 `env.highContrast` 读取对比度。lxapp 自身 bundle 的更新仍走 `lx.app.update`。
+`lx.control` 之外的成员对每个 lxapp 开放。每个 lxapp 从 `lx.app.language` 和 `lx.app.appearance` 读取自己实际使用的语言和外观，GPU 页面从 `env.highContrast` 读取对比度。lxapp 自身 bundle 的更新仍走 `lx.app.update`。
 
-终端设置相关成员（`lx.host.terminal.settings`、`colorSchemes`、`fonts`）属于 control surface；Control app 不调用它们，而是打开那个设置界面。
+终端设置相关成员（`lx.control.terminal.settings`、`colorSchemes`、`fonts`）属于 control surface；Control app 不调用它们，而是打开那个设置界面。
 
 ## 拒绝
 
 类别不对的调用会以 `E_PERMISSION_DENIED` 拒绝，并指明允许的类别：
 
 ```text
-lx.host.exit is only available in the Control app
+lx.control.exit is only available in the Control app
 ```
 
 把它当作设计信号：请 Control app 去做产品层面的事，不要重试，也不要冒充它。它既不是用户拒绝（那会以 `status: 'canceled'` 返回），也不是能力缺失（那由 `lx.supports()` 回答）。
