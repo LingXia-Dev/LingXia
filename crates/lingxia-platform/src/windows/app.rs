@@ -113,7 +113,7 @@ pub fn windows_tray_installed() -> bool {
 /// A change to the tray item itself, applied by the host SDK's tray.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WindowsTrayChange {
-    /// A bundled resource path, or an absolute file.
+    /// An absolute path to an image file.
     Icon(String),
     Tooltip(String),
     Visible(bool),

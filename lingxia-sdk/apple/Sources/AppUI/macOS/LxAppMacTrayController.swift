@@ -213,11 +213,12 @@ final class LxAppMacTrayController: NSObject {
         refreshTrayText()
     }
 
+    /// `filePath` is absolute: the runtime resolved it against the calling lxapp.
     @discardableResult
-    func setIcon(_ iconPath: String) -> Bool {
+    func setIcon(_ filePath: String) -> Bool {
         guard let id = defaultActivatorID, let button = statusItems[id]?.button else { return false }
-        guard let url = LxAppAppUIBundleLoader.resolveRelativeResource(iconPath, baseURL: uiConfigURL),
-              let image = NSImage(contentsOf: url) else { return false }
+        let url = URL(fileURLWithPath: filePath)
+        guard let image = NSImage(contentsOf: url) else { return false }
         image.size = NSSize(width: 18, height: 18)
         image.isTemplate = isTemplateMenuBarIcon(url)
         button.image = image

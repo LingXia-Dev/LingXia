@@ -3344,7 +3344,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4923"
+      "source": "src/generated/logic.ts:4925"
     },
     {
       "path": "lx.control.tray.onClick",
@@ -3386,15 +3386,15 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4910"
+      "source": "src/generated/logic.ts:4912"
     },
     {
       "path": "lx.control.tray.update",
       "kind": "function",
       "entry": "global",
       "audience": "controlApp",
-      "summary": "Change the tray item: its icon (a bundled resource), the text beside it (the tooltip on Windows; `null` or `''` clears it), and whether it shows.",
-      "description": "Change the tray item: its icon (a bundled resource), the text beside it\n(the tooltip on Windows; `null` or `''` clears it), and whether it shows. Resolves once\nthe host has applied it.",
+      "summary": "Change the tray item: its icon (a file in your bundle, or an `lx://` file), the text beside it (the tooltip on Windows; `null` or `''` clears it), and whether it shows.",
+      "description": "Change the tray item: its icon (a file in your bundle, or an `lx://` file), the text\nbeside it (the tooltip on Windows; `null` or `''` clears it), and whether it shows.\nResolves once the host has applied it.",
       "signatures": [
         {
           "text": "update(patch: TrayPatch): Promise<void>",
@@ -3418,7 +3418,11 @@
         "throws": [
           {
             "code": "E_INVALID_ARG",
-            "when": "A `title` that is not a string or `null`."
+            "when": "A `title` that is not a string or `null`, or an `icon` that is absolute, a URL or leaves the bundle."
+          },
+          {
+            "code": "E_NOT_FOUND",
+            "when": "An `icon` file that does not exist."
           },
           {
             "code": "E_NOT_SUPPORTED",
@@ -3427,7 +3431,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4903"
+      "source": "src/generated/logic.ts:4905"
     },
     {
       "path": "lx.control.update",
@@ -6749,7 +6753,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5002"
+      "source": "src/generated/logic.ts:5004"
     },
     {
       "path": "lx.network.wifi.current",
@@ -6781,7 +6785,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5016"
+      "source": "src/generated/logic.ts:5018"
     },
     {
       "path": "lx.network.wifi.list",
@@ -6828,7 +6832,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5010"
+      "source": "src/generated/logic.ts:5012"
     },
     {
       "path": "lx.network.wifi.onChange",
@@ -6861,7 +6865,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:5021"
+      "source": "src/generated/logic.ts:5023"
     },
     {
       "path": "lx.openExternal",
@@ -7734,7 +7738,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4939"
+      "source": "src/generated/logic.ts:4941"
     },
     {
       "path": "lx.ui.alert",
@@ -7872,7 +7876,7 @@
       "examples": [
         "if (await lx.ui.confirm('Delete the note?', { tone: 'danger', confirmText: 'Delete' })) {\nawait remove(note);\n}"
       ],
-      "source": "src/generated/logic.ts:4974"
+      "source": "src/generated/logic.ts:4976"
     },
     {
       "path": "lx.ui.toast",
@@ -13806,7 +13810,7 @@
       "description": "A key `lx.supports` answers.",
       "text": "keyof LxFeatureMap",
       "fields": [],
-      "source": "src/generated/logic.ts:5090"
+      "source": "src/generated/logic.ts:5092"
     },
     {
       "name": "LxFeatureMap",
@@ -14017,7 +14021,7 @@
           "description": "`lx.pick.directory` has a system folder picker: desktop and iOS."
         }
       ],
-      "source": "src/generated/logic.ts:5028"
+      "source": "src/generated/logic.ts:5030"
     },
     {
       "name": "LxFile",
@@ -19488,8 +19492,8 @@
           "name": "update",
           "type": "(patch: TrayPatch) => Promise<void>",
           "required": true,
-          "summary": "Change the tray item: its icon (a bundled resource), the text beside it (the tooltip on Windows; `null` or `''` clears it), and whether it shows.",
-          "description": "Change the tray item: its icon (a bundled resource), the text beside it\n(the tooltip on Windows; `null` or `''` clears it), and whether it shows. Resolves once\nthe host has applied it.",
+          "summary": "Change the tray item: its icon (a file in your bundle, or an `lx://` file), the text beside it (the tooltip on Windows; `null` or `''` clears it), and whether it shows.",
+          "description": "Change the tray item: its icon (a file in your bundle, or an `lx://` file), the text\nbeside it (the tooltip on Windows; `null` or `''` clears it), and whether it shows.\nResolves once the host has applied it.",
           "tags": {
             "supports": [
               "control.tray"
@@ -19497,7 +19501,11 @@
             "throws": [
               {
                 "code": "E_INVALID_ARG",
-                "when": "A `title` that is not a string or `null`."
+                "when": "A `title` that is not a string or `null`, or an `icon` that is absolute, a URL or leaves the bundle."
+              },
+              {
+                "code": "E_NOT_FOUND",
+                "when": "An `icon` file that does not exist."
               },
               {
                 "code": "E_NOT_SUPPORTED",
@@ -19617,8 +19625,8 @@
           "name": "icon",
           "type": "string | undefined",
           "required": false,
-          "summary": "A bundled resource path.",
-          "description": "A bundled resource path."
+          "summary": "A file in your bundle, or an `lx://` file.",
+          "description": "A file in your bundle, or an `lx://` file."
         },
         {
           "name": "title",

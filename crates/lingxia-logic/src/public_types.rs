@@ -2283,7 +2283,7 @@ true
 
         /// What `lx.control.tray.update` changes; an absent key is left as it is.
         type TrayPatch = r###"{
-    /** A bundled resource path. */
+    /** A file in your bundle, or an `lx://` file. */
     icon?: string;
     /** Text beside the icon (macOS); `null` or `''` clears it. */
     title?: string | null;

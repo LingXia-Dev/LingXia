@@ -566,7 +566,7 @@ pub trait DesktopChrome: Send + Sync + 'static {
 /// A change to the tray item; unset fields stay as they are.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TrayPatch {
-    /// A bundled resource path.
+    /// An absolute path to an image file.
     pub icon: Option<String>,
     /// Text beside the icon on macOS, the tooltip on Windows; empty clears it.
     pub title: Option<String>,

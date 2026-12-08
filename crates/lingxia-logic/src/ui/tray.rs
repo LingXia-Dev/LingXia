@@ -44,12 +44,14 @@ struct JSTrayPatch {
     visible: Option<bool>,
 }
 
-/// Change the tray item: its icon (a bundled resource), the text beside it
-/// (the tooltip on Windows; `null` or `''` clears it), and whether it shows. Resolves once
-/// the host has applied it.
+/// Change the tray item: its icon (a file in your bundle, or an `lx://` file), the text
+/// beside it (the tooltip on Windows; `null` or `''` clears it), and whether it shows.
+/// Resolves once the host has applied it.
 ///
 /// @supports control.tray
-/// @throws {E_INVALID_ARG} A `title` that is not a string or `null`.
+/// @throws {E_INVALID_ARG} A `title` that is not a string or `null`, or an `icon` that is
+/// absolute, a URL or leaves the bundle.
+/// @throws {E_NOT_FOUND} An `icon` file that does not exist.
 /// @throws {E_NOT_SUPPORTED} Off the desktop.
 async fn update(ctx: JSContext, patch: JSTrayPatch) -> JSResult<()> {
     let lxapp = authorization::require(&ctx, LogicRoute::TrayUpdate)?.lxapp();
@@ -60,13 +62,32 @@ async fn update(ctx: JSContext, patch: JSTrayPatch) -> JSResult<()> {
             crate::i18n::js_invalid_parameter_error("tray title must be a string or null")
         })?),
     };
+    if let Some(icon) = &patch.icon
+        && !lxapp::is_declared_icon_reference(icon)
+    {
+        return Err(js_invalid_parameter_error(format!(
+            "tray icon '{icon}' must be a bundle path or an lx:// file"
+        )));
+    }
     require_tray(&ctx)?;
+    // The host loads a file, so the caller's bundle path is resolved here.
+    let icon = match patch.icon {
+        None => None,
+        Some(icon) => match lxapp.resolve_accessible_path(&icon) {
+            Ok(path) if path.is_file() => Some(path.to_string_lossy().into_owned()),
+            _ => {
+                return Err(crate::i18n::js_resource_not_found_error(format!(
+                    "tray icon not found: {icon}"
+                )));
+            }
+        },
+    };
     lxapp
         .platform
         .require_desktop("tray")
         .and_then(|desktop| {
             desktop.set_tray(&lingxia_platform::traits::host::TrayPatch {
-                icon: patch.icon,
+                icon,
                 title,
                 visible: patch.visible,
             })

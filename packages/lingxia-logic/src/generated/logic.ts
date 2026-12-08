@@ -3600,7 +3600,7 @@ export type TrayMenuSeparator = {
 
 /** What `lx.control.tray.update` changes; an absent key is left as it is. */
 export type TrayPatch = {
-    /** A bundled resource path. */
+    /** A file in your bundle, or an `lx://` file. */
     icon?: string;
     /** Text beside the icon (macOS); `null` or `''` clears it. */
     title?: string | null;
@@ -4893,11 +4893,13 @@ declare global {
   interface TrayApi {
     readonly menu: TrayMenuApi;
     /**
-     * Change the tray item: its icon (a bundled resource), the text beside it
-     * (the tooltip on Windows; `null` or `''` clears it), and whether it shows. Resolves once
-     * the host has applied it.
+     * Change the tray item: its icon (a file in your bundle, or an `lx://` file), the text
+     * beside it (the tooltip on Windows; `null` or `''` clears it), and whether it shows.
+     * Resolves once the host has applied it.
      * @supports control.tray
-     * @throws {E_INVALID_ARG} A `title` that is not a string or `null`.
+     * @throws {E_INVALID_ARG} A `title` that is not a string or `null`, or an `icon` that is
+     * absolute, a URL or leaves the bundle.
+     * @throws {E_NOT_FOUND} An `icon` file that does not exist.
      * @throws {E_NOT_SUPPORTED} Off the desktop.
      */
     update(patch: TrayPatch): Promise<void>;

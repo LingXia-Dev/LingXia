@@ -93,9 +93,8 @@ argumentContracts({
       ['number title', [{ title: 1 }], 'E_INVALID_ARG'],
       ['string visible', [{ visible: 'x' }], 'E_INVALID_ARG'],
       ['number icon', [{ icon: 1 }], 'E_INVALID_ARG'],
-      ['missing icon', [{ icon: 'no/such.png' }], 'E_NOT_FOUND', {
-        bug: 'the macOS tray ignores an icon it cannot load and resolves',
-      }],
+      ['missing icon', [{ icon: 'no/such.png' }], 'E_NOT_FOUND'],
+      ['absolute icon', [{ icon: '/etc/hosts' }], 'E_INVALID_ARG'],
     ],
   },
   'control.tray.onClick': { feature: 'control.tray', rows: subscriptionRows() },
