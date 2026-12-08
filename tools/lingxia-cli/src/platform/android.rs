@@ -18,6 +18,10 @@ pub use doctor::doctor_checks;
 /// Android platform implementation
 pub struct AndroidPlatform;
 
+/// The CPU renderer, the path geometry it fills and strokes, the font outlines it draws text
+/// from, and the colour maths of its gradients.
+const CPU_RASTER_PACKAGES: [&str; 5] = ["lingxia-view", "kurbo", "skrifa", "read-fonts", "color"];
+
 impl AndroidPlatform {
     fn unsupported_target_error(target: &str) -> anyhow::Error {
         anyhow!(
@@ -82,16 +86,22 @@ gradle.allprojects { proj ->
                 ext.defaultConfig.versionCode = code.toString().toInteger()
                 proj.logger.lifecycle("[lingxia] versionCode set to ${code}")
             }
+            // Here too, not when the plugin applies: the project's own
+            // `abiFilters += ...` runs after that and would add its ABIs back.
+            def raw = proj.findProperty("lingxia.abis")
+            def abis = raw == null ? [] : raw.toString().split(',').collect { it.trim() }.findAll { it }
+            if (!abis.isEmpty()) {
+                ext.defaultConfig.ndk.abiFilters.clear()
+                ext.defaultConfig.ndk.abiFilters.addAll(abis)
+                proj.logger.lifecycle("[lingxia] abiFilters pinned to ${abis}")
+            }
+            // lingxia.yaml's minSdk also sets the native API level: the two must agree.
+            def minSdk = proj.findProperty("lingxia.minSdk")
+            if (minSdk != null && !minSdk.toString().isEmpty()) {
+                ext.defaultConfig.minSdk = minSdk.toString().toInteger()
+                proj.logger.lifecycle("[lingxia] minSdk set to ${minSdk}")
+            }
         }
-        def raw = proj.findProperty("lingxia.abis")
-        if (raw == null) return
-        def abis = raw.toString().split(',').collect { it.trim() }.findAll { it }
-        if (abis.isEmpty()) return
-        proj.android.defaultConfig.ndk {
-            abiFilters.clear()
-            abiFilters.addAll(abis)
-        }
-        proj.logger.lifecycle("[lingxia] abiFilters pinned to ${abis}")
     }
 }
 "#;
@@ -184,6 +194,33 @@ gradle.settingsEvaluated {{ settings ->
         Ok(())
     }
 
+    /// Packages the host native crate gives their own `[profile.release.package.*]`.
+    fn release_package_profiles(manifest: &Path) -> Result<Vec<String>> {
+        let content = fs::read_to_string(manifest)
+            .with_context(|| format!("Failed to read {}", manifest.display()))?;
+        let value = toml::from_str::<toml::Value>(&content)
+            .with_context(|| format!("Failed to parse {}", manifest.display()))?;
+        Ok(value
+            .get("profile")
+            .and_then(|profile| profile.get("release"))
+            .and_then(|release| release.get("package"))
+            .and_then(toml::Value::as_table)
+            .map(|packages| packages.keys().cloned().collect())
+            .unwrap_or_default())
+    }
+
+    /// Whether the host native crate forwards `android-gpu` to `lingxia`.
+    fn declares_android_gpu(manifest: &Path) -> Result<bool> {
+        let content = fs::read_to_string(manifest)
+            .with_context(|| format!("Failed to read {}", manifest.display()))?;
+        let value = toml::from_str::<toml::Value>(&content)
+            .with_context(|| format!("Failed to parse {}", manifest.display()))?;
+        Ok(value
+            .get("features")
+            .and_then(toml::Value::as_table)
+            .is_some_and(|features| features.contains_key("android-gpu")))
+    }
+
     /// Build Rust for a specific target
     fn build_rust_target(
         &self,
@@ -213,6 +250,31 @@ gradle.settingsEvaluated {{ settings ->
                 rust_manifest.display()
             ));
         }
+        // `android.gpu` decides per ABI; the GPU renderer is built in unless it says otherwise.
+        let gpu = Self::target_to_abi(target).is_some_and(|abi| {
+            lingxia_config
+                .android
+                .as_ref()
+                .and_then(|android| android.gpu.as_ref())
+                .is_none_or(|gpu| gpu.built_for(abi))
+        });
+        if gpu && !Self::declares_android_gpu(&rust_manifest)? {
+            return Err(anyhow!(
+                "{} has no `android-gpu` feature, so this build would carry no GPU renderer. \
+                 Add `android-gpu = [\"lingxia/android-gpu\"]` under [features], or set \
+                 `android.gpu: false` in lingxia.yaml for a CPU-only build.",
+                rust_manifest.display()
+            ));
+        }
+        println!(
+            "  • {target}: {}",
+            if gpu { "GPU renderer" } else { "CPU only" }
+        );
+        let raster_tuned = if gpu {
+            Vec::new()
+        } else {
+            Self::release_package_profiles(&rust_manifest)?
+        };
 
         // Get API level from config or default to 33 for arm64, 21 for armv7
         let default_api_level = if target == "armv7-linux-androideabi" {
@@ -298,8 +360,21 @@ gradle.settingsEvaluated {{ settings ->
                 if !config.native_default_features {
                     cmd.arg("--no-default-features");
                 }
-                if !config.native_features.is_empty() {
-                    cmd.arg("--features").arg(config.native_features.join(","));
+                let mut features = config.native_features.clone();
+                if gpu {
+                    features.push("android-gpu".to_string());
+                } else if matches!(config.profile, super::BuildProfile::Release) {
+                    // A CPU-only ABI draws every pixel through these: build them for speed
+                    // unless the app's own profile already says how.
+                    for package in CPU_RASTER_PACKAGES {
+                        if !raster_tuned.iter().any(|tuned| tuned == package) {
+                            cmd.arg("--config")
+                                .arg(format!("profile.release.package.{package}.opt-level=3"));
+                        }
+                    }
+                }
+                if !features.is_empty() {
+                    cmd.arg("--features").arg(features.join(","));
                 }
 
                 // Set Android NDK environment variables
@@ -338,11 +413,13 @@ gradle.settingsEvaluated {{ settings ->
                     &bindgen_extra_clang_args,
                 );
 
-                // Old Android (API < 23) requires DT_HASH, not just DT_GNU_HASH
+                // Old Android (API < 23) requires DT_HASH, not just DT_GNU_HASH.
+                // Rust's armv7 target disables NEON; enabling it lets LLVM vectorize the
+                // raster's pixel loops. Cores without NEON (Tegra 2 era) cannot load the library.
                 if target == "armv7-linux-androideabi" {
                     cmd.env(
                         format!("CARGO_TARGET_{}_RUSTFLAGS", target_upper),
-                        "-C link-arg=-Wl,--hash-style=both",
+                        "-C link-arg=-Wl,--hash-style=both -C target-feature=+neon",
                     );
                 }
             },
@@ -448,6 +525,20 @@ gradle.settingsEvaluated {{ settings ->
             .arg(application_id_arg)
             .arg(app_name_arg)
             .arg(abis_arg);
+        if let Some(min_sdk) = config
+            .lingxia_config
+            .as_ref()
+            .and_then(|c| c.android.as_ref())
+            .and_then(|android| android.min_sdk)
+        {
+            command.arg(format!("-Plingxia.minSdk={min_sdk}"));
+        }
+        // Without capabilities.webview the app leaves the SDK's WebView module out.
+        let webview = config
+            .lingxia_config
+            .as_ref()
+            .is_some_and(crate::config::LingXiaConfig::webview_enabled);
+        command.arg(format!("-Plingxia.webview={webview}"));
         if let Some(os_version) = &os_version {
             command.arg(format!("-Plingxia.versionName={}", os_version.marketing));
             command.arg(format!("-Plingxia.versionCode={}", os_version.build));

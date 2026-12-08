@@ -1,8 +1,8 @@
 //! Static CSS `translate`, `rotate`, `scale` and `transform-origin`. Translation
 //! moves layout geometry (exact hits, editors and scrolls keep working);
 //! rotation and scale are a paint affine about the origin.
+use kurbo::Affine;
 use serde_json::Value;
-use vello_cpu::kurbo::Affine;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct StaticTransform {
@@ -114,7 +114,7 @@ mod tests {
         .unwrap();
         assert_eq!(t.translation([10.0, 20.0]), [4.0, -10.0]);
         let m = t.matrix([10.0, 10.0, 20.0, 20.0]);
-        let p = m * vello_cpu::kurbo::Point::new(20.0, 10.0);
+        let p = m * kurbo::Point::new(20.0, 10.0);
         // Mirror, then a quarter turn clockwise, about the top-left origin.
         assert!((p.x - 10.0).abs() < 1e-9 && p.y.abs() < 1e-9, "{p:?}");
         assert!(t.paints() && !t.collapsed());

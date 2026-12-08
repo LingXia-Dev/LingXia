@@ -59,6 +59,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     static native void nativeSurfaceLost(long host);
     static native void nativeRequestFrame(long host);
     static native void nativeRedraw(long host);
+    static native void nativeRedrawBehind(long host);
     static native boolean nativeFrameCurrent(long host);
     static native long nativePresenter(long host);
     static native boolean nativeCloseRequest(long host);
@@ -109,6 +110,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     static native boolean nativeScrollBy(long host, String region, float delta);
     static native boolean nativeCanScrollVertically(long host, int direction);
     static native String nativeWebViewAt(long host, float x, float y);
+    private static native void nativeWebViewPicture(long host, String webId, java.nio.ByteBuffer rows, int width, int height, int stride);
     static native String nativeSemanticRoots(long host);
     static native String nativeSemanticNode(long host, int id);
     static native String nativeFrame(long host);
@@ -127,6 +129,15 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     /** Where the GPU crash sentinel keeps its record; the first call in a process wins. */
     static native void nativeGpuSentinel(String directory);
     static native void nativeGpuActive(boolean active);
+    /** Pages draw through the GPU here; false when it is not built in, the system is too old or the device is low on memory. */
+    static native boolean nativeGpuEnabled();
+    private static Boolean gpuEnabled;
+    private static boolean gpuEnabled() {
+        if (gpuEnabled == null) gpuEnabled = nativeGpuEnabled();
+        return gpuEnabled;
+    }
+    /** Pages draw on the CPU: a web view reaches the page as pictures, not a GPU texture. */
+    boolean drawsOnCpu() { return !gpuEnabled(); }
     private static native void nativeAttach(long host, android.view.Surface surface, int width, int height);
 
     public interface PullToRefresh { boolean onTouch(MotionEvent event); }
@@ -227,14 +238,32 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     }
     private final Listener listener;
     private final UiSurface surface;
-    private final GpuWebView webviews;
+    /** Null without the `lingxia-webview` module: `<webview>` is then unsupported. */
+    private final GpuWebLayer webviews;
+    private boolean webviewsUnsupportedLogged;
+    /** CPU pages' video players, under the page surface. */
+    private final GpuVideoLayer videoLayer;
+    /** A CPU page placed a video layer: its frames carry alpha, cleared where a picture shows. */
+    private volatile boolean videoLayered;
     public interface WebViewResolver { View resolve(String webId); }
     public void setWebViewResolver(WebViewResolver resolver) {
-        webviews.setProvider(resolver == null ? null : resolver::resolve);
+        if (webviews != null) webviews.setProvider(resolver == null ? null : resolver::resolve);
     }
     public void syncWebViews(String mountsJson) {
         if (destroyed) return;
-        webviews.sync(mountsJson, frameScale);
+        if (webviews != null) {
+            webviews.sync(mountsJson, frameScale);
+        } else if (!webviewsUnsupportedLogged && mountsJson != null && !mountsJson.isEmpty() && !"[]".equals(mountsJson)) {
+            webviewsUnsupportedLogged = true;
+            Log.e("LingXia.UI", "<webview> is unsupported: this app was built without WebView support");
+        }
+    }
+    /**
+     * Main thread: a CPU page's new picture of web view {@code webId}, premultiplied RGBA rows
+     * {@code stride} bytes apart in a direct buffer the native side copies during the call.
+     */
+    void webViewPicture(String webId, java.nio.ByteBuffer rows, int width, int height, int stride) {
+        if (!destroyed) nativeWebViewPicture(host, webId, rows, width, height, stride);
     }
     void onWebViewTextureUpdated() {
         if (!destroyed) nativeRedraw(host);
@@ -291,7 +320,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     // Bumped when the surface is replaced; a capture only completes against its own surface.
     private long surfaceEpoch;
     /** Everyone waiting for the next presented frame; one waiter never replaces another. */
-    private final java.util.ArrayList<java.util.function.Consumer<Boolean>> nextPresentation = new java.util.ArrayList<>();
+    private final java.util.ArrayList<androidx.core.util.Consumer<Boolean>> nextPresentation = new java.util.ArrayList<>();
     private final java.util.ArrayList<Runnable> surfaceRedraws = new java.util.ArrayList<>();
     private int unoccludedWidth, unoccludedHeight;
     private final android.graphics.Rect chromeInsets = new android.graphics.Rect();
@@ -303,7 +332,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     private android.content.res.Configuration hostConfiguration;
     private org.json.JSONArray textScale;
     private float textScalePreference = Float.NaN, textScaleDensity = Float.NaN;
-    private final java.util.HashMap<Long, java.util.function.Consumer<JSONObject>> inputReplies = new java.util.HashMap<>();
+    private final java.util.HashMap<Long, androidx.core.util.Consumer<JSONObject>> inputReplies = new java.util.HashMap<>();
     private long nextInputReply;
     private boolean vsyncRequested;
     private final Choreographer.FrameCallback vsync = time -> {
@@ -345,7 +374,9 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         // SurfaceView overlays can be hidden by its surface hole on physical devices.
         feedback = new View(context);
         feedback.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        webviews = new GpuWebView(context, this);
+        com.lingxia.lxapp.WebViewModule webModule = com.lingxia.lxapp.WebViews.module();
+        webviews = webModule != null ? webModule.createGpuWebLayer(context, this) : null;
+        videoLayer = new GpuVideoLayer(context);
         surface = new UiSurface();
         ime = new GpuIme(surface, new GpuIme.Host() {
             @Override public void editingChanged() {
@@ -354,7 +385,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                     selectionHandles.update();
                 }
             }
-            @Override public void request(JSONObject request, java.util.function.Consumer<JSONObject> reply) {
+            @Override public void request(JSONObject request, androidx.core.util.Consumer<JSONObject> reply) {
                 if (destroyed) return;
                 long callback = ++nextInputReply;
                 inputReplies.put(callback, reply);
@@ -412,11 +443,18 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         host = nativeHostCreate(new Platform(), worker, logic, imageOwner);
         LIVE.add(this);
         ime.setCaretActive(false);
-        // The CPU route draws through lockCanvas, which uses the holder format (RGB_565 by
-        // default); a later change would recreate the surface.
-        surface.getHolder().setFormat(android.graphics.PixelFormat.RGBA_8888);
+        // CPU frames are 8888 rows (the holder defaults to RGB_565); a later change would
+        // recreate the surface. A page that is on the CPU from the start shows no WebView
+        // holes, so its frames are opaque and the compositor need not blend its layer;
+        // setSeeThrough switches an overlay to TRANSLUCENT before it attaches.
+        surface.getHolder().setFormat(gpuEnabled()
+            ? android.graphics.PixelFormat.RGBA_8888 : android.graphics.PixelFormat.RGBX_8888);
+        // A CPU page's video layers are default-z SurfaceViews: the page stacks over them. Set
+        // before attaching, as older systems apply a SurfaceView's z only then.
+        if (!gpuEnabled()) surface.setZOrderMediaOverlay(true);
         surface.getHolder().addCallback(this);
-        addView(webviews, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        addView(videoLayer, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+        if (webviews != null) addView(webviews.view(), new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         addView(surface, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         addView(feedback, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         if (source != null) load(source);
@@ -445,9 +483,10 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     private void prepareInstance() {
         forgetFrame();
         inputReplies.clear();
-        if (webviews.getParent() != this || surface.getParent() != this) {
+        if ((webviews != null && webviews.view().getParent() != this) || surface.getParent() != this || videoLayer.getParent() != this) {
             removeAllViews();
-            addView(webviews, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            addView(videoLayer, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+            if (webviews != null) addView(webviews.view(), new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
             addView(surface, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
             addView(feedback, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         }
@@ -459,6 +498,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     public void resume() {
         nativeGpuActive(true);
         active = true; frozen = false; updateSurfaceVisibility();
+        // A CPU page waited for a surface it can draw on; it has one again.
+        if (!gpuEnabled()) requestFrame();
         afterLayout();
     }
     /** Sync visibility and any pending reveal once this page is laid out where it shows. */
@@ -472,7 +513,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 if (destroyed || !active) return true;
                 syncVisibility();
                 // Keys go to the focused view, so the page now shown takes it from the one it covers.
-                if (!surface.hasFocus() && !webviews.hasFocusedWebView()) surface.requestFocus();
+                if (!surface.hasFocus() && (webviews == null || !webviews.hasFocusedWebView())) surface.requestFocus();
                 // Shown in the same frame when the target already holds a frame for this layout.
                 if (!revealed) nativeReveal(host, hasSurfaceFrame);
                 return true;
@@ -500,12 +541,12 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         if (!destroyed && active) afterLayout();
         else if (!destroyed) nativeReveal(host, hasSurfaceFrame);
     }
-    private final java.util.ArrayList<java.util.function.Consumer<Boolean>> currentFrameWaiters = new java.util.ArrayList<>();
+    private final java.util.ArrayList<androidx.core.util.Consumer<Boolean>> currentFrameWaiters = new java.util.ArrayList<>();
     /**
      * Run [then] once the core reveals this page on a frame of its current instance. A surface
      * still holding the previous instance's frame is held, so [then] waits for the new one.
      */
-    public void afterCurrentFrame(java.util.function.Consumer<Boolean> then) {
+    public void afterCurrentFrame(androidx.core.util.Consumer<Boolean> then) {
         if (destroyed) { then.accept(false); return; }
         currentFrameWaiters.add(then);
         revealed = false; revealWaiters.add(() -> answerCurrentFrame(true)); updateSurfaceVisibility();
@@ -520,9 +561,9 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     private int currentFrameWait;
     private void answerCurrentFrame(boolean success) {
         if ((success && holdSurface) || currentFrameWaiters.isEmpty()) return;
-        java.util.ArrayList<java.util.function.Consumer<Boolean>> waiters = new java.util.ArrayList<>(currentFrameWaiters);
+        java.util.ArrayList<androidx.core.util.Consumer<Boolean>> waiters = new java.util.ArrayList<>(currentFrameWaiters);
         currentFrameWaiters.clear();
-        for (java.util.function.Consumer<Boolean> waiter : waiters) waiter.accept(success);
+        for (androidx.core.util.Consumer<Boolean> waiter : waiters) waiter.accept(success);
     }
     private void reveal() {
         if (revealed) return;
@@ -564,6 +605,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         // screen while its surface is retained (SurfaceView ignores alpha), otherwise by releasing it.
         boolean shown = isShown();
         surface.setVisibility(shown && (active || surfaceRetained) ? View.VISIBLE : View.INVISIBLE);
+        videoLayer.setShown(shown && active && revealed && !holdSurface);
         if (KEEP_SURFACES) {
             boolean onScreen = active && revealed && !holdSurface;
             surface.setTranslationX(onScreen ? 0f : OFF_SCREEN);
@@ -601,7 +643,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         }
     }
     private void cancel() {
-        webviews.cancelTouch();
+        if (webviews != null) webviews.cancelTouch();
         // The core ended every pointer; later moves of those fingers are not the page's.
         surface.tracked.clear();
         if (!destroyed) nativeCancel(host);
@@ -609,7 +651,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     /** Sample the environment and present; the core rebuilds the View only when it changed. */
     private void requestFrame() { if (!destroyed) nativeRedraw(host); }
     public long getConnectionGeneration() { return destroyed ? 0 : nativeConnection(host); }
-    public void afterNextPresentation(java.util.function.Consumer<Boolean> callback) {
+    public void afterNextPresentation(androidx.core.util.Consumer<Boolean> callback) {
         if (destroyed) { callback.accept(false); return; }
         nextPresentation.add(callback);
     }
@@ -620,9 +662,9 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     }
     private void answerPresentationWaiters(boolean success) {
         if (nextPresentation.isEmpty()) return;
-        java.util.ArrayList<java.util.function.Consumer<Boolean>> waiters = new java.util.ArrayList<>(nextPresentation);
+        java.util.ArrayList<androidx.core.util.Consumer<Boolean>> waiters = new java.util.ArrayList<>(nextPresentation);
         nextPresentation.clear();
-        for (java.util.function.Consumer<Boolean> waiter : waiters) waiter.accept(success);
+        for (androidx.core.util.Consumer<Boolean> waiter : waiters) waiter.accept(success);
     }
     private final java.util.ArrayList<Runnable> coverWaiters = new java.util.ArrayList<>();
     /**
@@ -640,7 +682,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         coverWaiters.clear();
         for (Runnable waiter : waiters) waiter.run();
     }
-    public void captureFrame(java.util.function.Consumer<Bitmap> callback) {
+    public void captureFrame(androidx.core.util.Consumer<Bitmap> callback) {
         if (android.os.Build.VERSION.SDK_INT < 24 || destroyed || !hasFrame() || !hasSurfaceFrame
                 || surface.getWidth() == 0 || surface.getHeight() == 0 || !surface.getHolder().getSurface().isValid()) {
             callback.accept(null); return;
@@ -658,7 +700,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             }, main);
         } catch (IllegalArgumentException error) { capture.recycle(); callback.accept(null); }
     }
-    public void captureFrameWhenReady(java.util.function.Consumer<Bitmap> callback) {
+    public void captureFrameWhenReady(androidx.core.util.Consumer<Bitmap> callback) {
         captureFrame(frame -> {
             if (frame != null || destroyed || !hasFrame() || !active) {
                 callback.accept(frame);
@@ -755,6 +797,9 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         else getContext().registerReceiver(clock, clockEvents);
         clockRegistered = true;
         startFoldTracking();
+        // A page resumed before it was attached hid its surface; only API 24+ re-dispatches
+        // visibility on attach.
+        updateSurfaceVisibility();
         requestFrame();
     }
     @Override protected void onDetachedFromWindow() {
@@ -781,7 +826,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         if (!destroyed) nativeEnvironmentChanged(host);
     }
     @Override public android.view.WindowInsets onApplyWindowInsets(android.view.WindowInsets insets) {
-        main.post(this::requestFrame);
+        // Every page hears the keyboard, in no set order: a hidden one redraws behind the shown one.
+        main.post(() -> { if (!destroyed) nativeRedrawBehind(host); });
         return super.onApplyWindowInsets(insets);
     }
     @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -800,7 +846,9 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         int surfaceHeight = Math.max(height, unoccludedHeight);
         surface.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(surfaceHeight, MeasureSpec.EXACTLY));
-        webviews.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+        if (webviews != null) webviews.view().measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(surfaceHeight, MeasureSpec.EXACTLY));
+        videoLayer.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(surfaceHeight, MeasureSpec.EXACTLY));
     }
 
@@ -1072,7 +1120,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         if (destroyed) return;
         finishSurfaceRedraws();
         recovery.clear();
-        webviews.clearAll();
+        if (webviews != null) webviews.clearAll();
+        videoLayer.clear();
         cancel();
         destroyed = true;
         inputReplies.clear();
@@ -1136,6 +1185,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
     private void attachGpu() {
         // A retained hidden page attaches too, so its catch-up frame is ready when it returns.
         android.view.Surface target = surface.getHolder().getSurface();
+        // A CPU page never attaches, so it neither waits for nor retries a GPU surface.
+        if (!gpuEnabled()) return;
         if (attaching || destroyed || !(active || surfaceRetained) || !isShown()
             || target == null || !target.isValid()) return;
         int width = surface.getWidth(), height = surface.getHeight();
@@ -1174,8 +1225,24 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             return manager == null ? 0 : manager.getRecommendedTimeoutMillis(0,
                 android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT | android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS);
         }
+        @Override public void pictureWebViews(String ids, float scale) { onMain(() -> {
+            if (destroyed || webviews == null) return;
+            for (String webId : ids.split("\n")) webviews.picture(webId);
+        }); }
+        @Override public void videoLayers(long[] layers, int[] rects) { onMain(() -> {
+            if (destroyed) return;
+            if (!videoLayer.place(layers, rects) || videoLayered || seeThrough || gpuEnabled()) return;
+            // The cleared picture must show the layer, not black: the page's frames now carry alpha.
+            videoLayered = true;
+            surface.getHolder().setFormat(android.graphics.PixelFormat.RGBA_8888);
+        }); }
+        @Override public android.view.Surface cpuSurface() {
+            // A retained hidden page keeps its surface and draws its catch-up frame, as on the GPU.
+            android.view.Surface target = surface.getHolder().getSurface();
+            return (active || surfaceRetained) && target.isValid() ? target : null;
+        }
         @Override public boolean presentPixels(java.nio.ByteBuffer rgba, int width, int height) {
-            if (!active || !surface.getHolder().getSurface().isValid()) return false;
+            if (!(active || surfaceRetained) || !surface.getHolder().getSurface().isValid()) return false;
             synchronized (cpuFrameLock) {
                 // One bitmap per size: a full-screen frame per present would churn the GC.
                 if (cpuFrame == null || cpuFrame.getWidth() != width || cpuFrame.getHeight() != height) {
@@ -1186,8 +1253,8 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 Canvas canvas = surface.getHolder().lockCanvas();
                 if (canvas == null) return false;
                 try {
-                    // A see-through frame blends nothing over the last one.
-                    if (seeThrough) canvas.drawColor(0, android.graphics.PorterDuff.Mode.CLEAR);
+                    // A frame with alpha blends nothing over the last one.
+                    if (seeThrough || videoLayered) canvas.drawColor(0, android.graphics.PorterDuff.Mode.CLEAR);
                     canvas.drawBitmap(cpuFrame, 0, 0, null);
                 }
                 finally { surface.getHolder().unlockCanvasAndPost(canvas); }
@@ -1262,7 +1329,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         @Override public void imeActivation() { onMain(() -> { if (ime.isActive()) ime.clear(true); }); }
         @Override public void imeReset() { onMain(() -> { ime.reset(); }); }
         @Override public void inputReply(long callback, String reply) { onMain(() -> {
-            java.util.function.Consumer<JSONObject> consumer = inputReplies.remove(callback);
+            androidx.core.util.Consumer<JSONObject> consumer = inputReplies.remove(callback);
             if (consumer == null || destroyed) return;
             JSONObject result = null;
             try {
@@ -1597,11 +1664,11 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
             String webHit = action == MotionEvent.ACTION_DOWN
                 ? nativeWebViewAt(host, event.getX(), event.getY())
                 : null;
-            int web = webviews.dispatchPointer(event, webHit, () -> {
+            int web = webviews == null ? GpuWebLayer.PAGE : webviews.dispatchPointer(event, webHit, () -> {
                 if (ime.isActive()) ime.clear(true);
             });
-            if (web == GpuWebView.WEB) return true;
-            if (web == GpuWebView.HANDED_OFF) {
+            if (web == GpuWebLayer.WEB) return true;
+            if (web == GpuWebLayer.HANDED_OFF) {
                 // The web page cannot scroll this drag: the View page takes it from its down.
                 MotionEvent down = webviews.handedOffDown(event);
                 try { pagePointer(down, MotionEvent.ACTION_DOWN); } finally { down.recycle(); }

@@ -46,7 +46,7 @@ impl FileService for Platform {
                     .collect::<Vec<String>>(),
             )
             .map_err(|e| Error::internal(format!("serialize filters failed: {e}")))?;
-            lingxia_webview::platform::harmony::tsfn::call_arkts(
+            lingxia_messaging::arkts::call_arkts(
                 "chooseFile",
                 &[&callback_id, multiple, &title, &default_path, &filters_json],
             )
@@ -64,7 +64,7 @@ impl FileService for Platform {
             let callback_id = callback_id.to_string();
             let title = request.title.clone().unwrap_or_default();
             let default_path = request.default_path.clone().unwrap_or_default();
-            lingxia_webview::platform::harmony::tsfn::call_arkts(
+            lingxia_messaging::arkts::call_arkts(
                 "chooseDirectory",
                 &[&callback_id, &title, &default_path],
             )
@@ -121,7 +121,7 @@ fn review_file_sync(request: OpenFileRequest) -> Result<(), Error> {
     let mime = request.mime_type.unwrap_or_default();
     let show_menu_flag = request.show_menu.unwrap_or(true);
     let show_menu = if show_menu_flag { "1" } else { "0" };
-    lingxia_webview::platform::harmony::tsfn::call_arkts(
+    lingxia_messaging::arkts::call_arkts(
         "reviewDocument",
         &[request.path.as_str(), mime.as_str(), show_menu],
     )
@@ -133,7 +133,7 @@ fn open_external_sync(request: OpenFileRequest) -> Result<(), Error> {
     let mime = request.mime_type.unwrap_or_default();
     let show_menu_flag = request.show_menu.unwrap_or(true);
     let show_menu = if show_menu_flag { "1" } else { "0" };
-    lingxia_webview::platform::harmony::tsfn::call_arkts(
+    lingxia_messaging::arkts::call_arkts(
         "openDocumentExternal",
         &[request.path.as_str(), mime.as_str(), show_menu],
     )

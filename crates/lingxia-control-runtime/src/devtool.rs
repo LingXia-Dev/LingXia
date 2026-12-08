@@ -234,8 +234,10 @@ pub(crate) async fn lxapp_dev_page_wait(
             });
         }
 
-        if let (Some(script), Some(webview)) = (query_script.as_deref(), page.webview()) {
-            match webview.evaluate_javascript(script).await {
+        if let Some(script) = query_script.as_deref()
+            && let Some(evaluated) = auto::eval_in_page_webview(&page, script).await
+        {
+            match evaluated {
                 Ok(element) => {
                     last_error = None;
                     if state.matches(&element) {
@@ -249,7 +251,6 @@ pub(crate) async fn lxapp_dev_page_wait(
                     last_element = Some(element);
                 }
                 Err(error) => {
-                    let error = error.to_string();
                     if error.to_ascii_lowercase().contains("invalid selector") {
                         return Err(error);
                     }

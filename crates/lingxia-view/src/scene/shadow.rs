@@ -1,5 +1,5 @@
+use kurbo::{BezPath, Rect, Shape};
 use serde::Deserialize;
-use vello_cpu::kurbo::{BezPath, Rect, RoundedRect, Shape};
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -22,9 +22,11 @@ fn current_color() -> String {
 
 pub(crate) struct ShadowGeometry {
     pub rect: Rect,
+    #[cfg(feature = "gpu")]
     pub radius: f32,
     pub sigma: f32,
     pub extent: [f32; 4],
+    #[cfg(feature = "gpu")]
     corners: CornerShadowGeometry,
 }
 
@@ -62,9 +64,11 @@ impl BoxShadow {
         let [x, y, w, h] = geometry.shape.bounds;
         Some(ShadowGeometry {
             rect: Rect::new(x, y, x + w, y + h),
+            #[cfg(feature = "gpu")]
             radius: geometry.shape.radii[0][0] as f32,
             sigma: geometry.sigma,
             extent: geometry.extent,
+            #[cfg(feature = "gpu")]
             corners: geometry,
         })
     }
@@ -141,12 +145,13 @@ impl CornerShadowGeometry {
     }
 }
 
+#[cfg(feature = "gpu")]
 impl ShadowGeometry {
     pub fn knockout(&self) -> BezPath {
         self.corners.knockout()
     }
-    pub fn shape(&self) -> RoundedRect {
-        RoundedRect::from_rect(self.rect, self.radius as f64)
+    pub fn shape(&self) -> kurbo::RoundedRect {
+        kurbo::RoundedRect::from_rect(self.rect, self.radius as f64)
     }
 }
 
@@ -256,31 +261,14 @@ impl MaskCache {
                 return Ok(None);
             }
         };
-        use vello_cpu::color::{AlphaColor, Srgb};
-        use vello_cpu::filter_effects::{Filter, FilterFunction};
-        use vello_cpu::{Pixmap, RenderContext, Resources};
-        let mut context = RenderContext::new(width as u16, height as u16);
-        context.set_transform(
-            vello_cpu::kurbo::Affine::translate((-f64::from(left), -f64::from(top)))
-                * vello_cpu::kurbo::Affine::scale(f64::from(scale)),
+        let pixels = crate::renderer::raster::corner_shadow(
+            &geometry,
+            kurbo::Affine::translate((-f64::from(left), -f64::from(top)))
+                * kurbo::Affine::scale(f64::from(scale)),
+            width as u16,
+            height as u16,
+            color,
         );
-        context.push_clip_layer(&geometry.knockout());
-        if geometry.sigma > 0.0 {
-            context.push_filter_layer(Filter::from_function(FilterFunction::Blur {
-                radius: geometry.sigma,
-            }));
-        }
-        context.set_paint(AlphaColor::<Srgb>::from_rgba8(
-            color[0], color[1], color[2], color[3],
-        ));
-        context.fill_path(&geometry.shape.path());
-        if geometry.sigma > 0.0 {
-            context.pop_layer();
-        }
-        context.pop_layer();
-        context.flush();
-        let mut pixels = Pixmap::new(width as u16, height as u16);
-        context.render(&mut pixels, &mut Resources::new());
         let mask = RasterShadow {
             bitmap: crate::scene::image::Bitmap::from_pixels(pixels),
             bounds: [left / scale, top / scale, width / scale, height / scale],
@@ -354,27 +342,19 @@ mod tests {
     }
     #[test]
     fn filtered_corner_path_preserves_small_corner_shadow_and_owner_knockout() {
-        use vello_cpu::color::{AlphaColor, Srgb};
-        use vello_cpu::filter_effects::{Filter, FilterFunction};
-        use vello_cpu::{Pixmap, RenderContext, Resources};
         let s = BoxShadow::parse(&crate::test_value(r#"[{"blur":8}]"#))
             .unwrap()
             .remove(0);
         let geometry = s
             .corner_geometry([20.0, 20.0, 80.0, 60.0], [20.0, 20.0, 4.0, 20.0])
             .unwrap();
-        let mut context = RenderContext::new(120, 100);
-        context.push_clip_layer(&geometry.knockout());
-        context.push_filter_layer(Filter::from_function(FilterFunction::Blur {
-            radius: geometry.sigma,
-        }));
-        context.set_paint(AlphaColor::<Srgb>::from_rgba8(0, 0, 0, 128));
-        context.fill_path(&geometry.shape.path());
-        context.pop_layer();
-        context.pop_layer();
-        context.flush();
-        let mut image = Pixmap::new(120, 100);
-        context.render(&mut image, &mut Resources::new());
+        let image = crate::renderer::raster::corner_shadow(
+            &geometry,
+            kurbo::Affine::IDENTITY,
+            120,
+            100,
+            [0, 0, 0, 128],
+        );
         let pixels = image.data_as_u8_slice();
         let alpha = |x: usize, y: usize| pixels[(y * 120 + x) * 4 + 3];
         assert_eq!(alpha(60, 50), 0, "shadow excludes owner interior");
@@ -486,11 +466,17 @@ mod tests {
             .unwrap()
             .remove(0);
         assert_eq!(
-            s.geometry([0.0, 0.0, 100.0, 100.0], 10.0).unwrap().radius,
+            s.corner_geometry([0.0, 0.0, 100.0, 100.0], [10.0; 4])
+                .unwrap()
+                .shape
+                .radii[0][0],
             27.5
         );
         assert_eq!(
-            s.geometry([0.0, 0.0, 100.0, 100.0], 0.0).unwrap().radius,
+            s.corner_geometry([0.0, 0.0, 100.0, 100.0], [0.0; 4])
+                .unwrap()
+                .shape
+                .radii[0][0],
             0.0
         );
         let negative = BoxShadow { spread: -50.0, ..s };

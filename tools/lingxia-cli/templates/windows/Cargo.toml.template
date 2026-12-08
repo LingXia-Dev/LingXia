@@ -10,6 +10,7 @@ path = "src/main.rs"
 [features]
 default = ["standard"]
 standard = ["host/standard", "lingxia-windows-sdk/standard"]
+webview = ["host/webview"]
 browser-shell = ["host/browser-shell", "lingxia-windows-sdk/browser-shell"]
 terminal-runtime = ["host/terminal-runtime", "lingxia-windows-sdk/terminal-runtime"]
 # Derived from `capabilities.*Use`. The executable is also the product's

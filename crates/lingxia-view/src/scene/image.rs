@@ -1,7 +1,7 @@
 //! Worker-side bitmap decoding and shared CPU/GPU image geometry. No resource IO.
+use crate::pixmap::Pixmap;
 use ::image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use std::{io::Cursor, sync::Arc};
-use vello_cpu::Pixmap;
 
 pub const MAX_DIMENSION: u32 = 4096;
 pub const MAX_PIXELS: u64 = 4 * 1024 * 1024;
@@ -147,6 +147,11 @@ impl PartialEq for Bitmap {
 impl Eq for Bitmap {}
 
 impl Bitmap {
+    /// Whether both hold the same decoded pixels.
+    pub(crate) fn same_pixels(&self, other: &Bitmap) -> bool {
+        Arc::ptr_eq(&self.pixels, &other.pixels)
+    }
+
     pub(crate) fn from_pixels(pixels: Pixmap) -> Self {
         let source = [u32::from(pixels.width()), u32::from(pixels.height())];
         Self {
@@ -162,13 +167,25 @@ impl Bitmap {
             rgba.to_vec(),
             width,
             height,
-            vello_cpu::PixelMetadata {
+            vello_common::pixmap::PixelMetadata {
                 may_have_transparency: true,
-                alpha_type: vello_cpu::peniko::ImageAlphaType::Alpha,
+                alpha_type: peniko::ImageAlphaType::Alpha,
             },
         ))
     }
 
+    /// Premultiplied RGBA rows, `width` × `height`, as a platform bitmap holds them.
+    pub(crate) fn from_premultiplied(width: u16, height: u16, rgba: Vec<u8>) -> Self {
+        Self::from_pixels(Pixmap::from_parts(
+            rgba,
+            width,
+            height,
+            vello_common::pixmap::PixelMetadata {
+                may_have_transparency: true,
+                alpha_type: peniko::ImageAlphaType::AlphaPremultiplied,
+            },
+        ))
+    }
     /// The host supplies authorized bytes; call off the UI thread.
     pub fn decode(bytes: &[u8]) -> Result<Self, ImageError> {
         Self::decode_to(bytes, Bucket::FULL)
@@ -252,6 +269,8 @@ impl Bitmap {
         let mut pixels = Pixmap::new(rgba.width() as u16, rgba.height() as u16);
         if !has_alpha {
             pixels.data_as_u8_slice_mut().copy_from_slice(rgba.as_raw());
+            // Lets the CPU rasterizer skip blending and cull what the image covers.
+            pixels.set_may_have_transparency(false);
         } else {
             for (source, target) in rgba
                 .as_raw()

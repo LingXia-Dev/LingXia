@@ -278,10 +278,10 @@ impl LxAppConfig {
                     page.path
                 )));
             }
-            if !lingxia_webview::WebTag::is_page_path(&page.path) {
+            if !lingxia_surface::WebTag::is_page_path(&page.path) {
                 return Err(serde_json::Error::custom(format!(
                     r#""pages" entry path must not contain {:?}: {:?}"#,
-                    lingxia_webview::WebTag::CHILD_MARKER,
+                    lingxia_surface::WebTag::CHILD_MARKER,
                     page.path
                 )));
             }

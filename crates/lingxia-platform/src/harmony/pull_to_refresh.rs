@@ -1,5 +1,5 @@
 use crate::traits::pull_to_refresh::PullToRefresh;
-use lingxia_webview::platform::harmony::tsfn;
+use lingxia_messaging::arkts as tsfn;
 
 use super::Platform;
 use lingxia_error::Error;

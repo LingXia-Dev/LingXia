@@ -1,11 +1,8 @@
 //! Backend feasibility checks, not coverage of authored backdrop-filter styles.
-use std::sync::Arc;
-use vello_cpu::{
-    Image, ImageSource, Pixmap, RenderContext, Resources,
-    color::{AlphaColor, Srgb, palette::css},
-    filter_effects::{Filter, FilterFunction},
-    kurbo::{Rect, RoundedRect, Shape},
-};
+use crate::pixmap::Pixmap;
+use kurbo::{Rect, RoundedRect, Shape};
+use peniko::color::{AlphaColor, Srgb, palette::css};
+use vello_gpu::filter_effects::{Filter, FilterFunction};
 
 const SIZE: u16 = 96;
 
@@ -13,7 +10,7 @@ fn frame() -> Rect {
     Rect::new(0.0, 0.0, SIZE as f64, SIZE as f64)
 }
 
-fn card() -> vello_cpu::kurbo::BezPath {
+fn card() -> kurbo::BezPath {
     RoundedRect::new(16.0, 16.0, 80.0, 80.0, 12.0).to_path(0.1)
 }
 
@@ -39,58 +36,6 @@ fn verify(pixels: &[u8], stride: usize) {
     assert_eq!(pixel(45, 48), [255, 0, 0, 255]);
     assert_eq!(pixel(43, 48)[0], pixel(43, 48)[1]);
     assert_eq!(pixel(46, 48)[0], pixel(46, 48)[1]);
-}
-
-#[test]
-fn cpu_captured_background_blurs_beneath_sharp_foreground() {
-    let mut parent = RenderContext::new(SIZE, SIZE);
-    parent.set_paint(css::BLACK);
-    parent.fill_rect(&frame());
-    parent.set_paint(css::WHITE);
-    parent.fill_rect(&Rect::new(48.0, 0.0, 96.0, 96.0));
-    parent.flush();
-    let mut resources = Resources::new();
-    let mut snapshot = Pixmap::new(SIZE, SIZE);
-    parent.render(&mut snapshot, &mut resources);
-
-    let image = Image {
-        image: ImageSource::Pixmap(Arc::new(snapshot)),
-        sampler: Default::default(),
-    };
-    let mut output = RenderContext::new(SIZE, SIZE);
-    output.set_paint(image.clone());
-    output.fill_rect(&frame());
-    output.push_clip_layer(&card());
-    output.push_filter_layer(blur());
-    output.set_paint(image);
-    output.fill_rect(&frame());
-    output.pop_layer();
-    output.set_paint(AlphaColor::<Srgb>::from_rgba8(255, 255, 255, 32));
-    output.fill_rect(&frame());
-    output.set_paint(css::RED);
-    output.fill_rect(&Rect::new(44.0, 40.0, 46.0, 56.0));
-    output.pop_layer();
-    output.flush();
-    let mut pixels = Pixmap::new(SIZE, SIZE);
-    output.render(&mut pixels, &mut resources);
-    verify(pixels.data_as_u8_slice(), SIZE as usize * 4);
-
-    let mut outer = RenderContext::new(SIZE, SIZE);
-    outer.set_paint(css::BLUE);
-    outer.fill_rect(&frame());
-    outer.push_clip_layer(&Rect::new(8.0, 8.0, 88.0, 88.0).to_path(0.1));
-    outer.push_opacity_layer(0.5);
-    outer.set_paint(Image {
-        image: ImageSource::Pixmap(Arc::new(pixels)),
-        sampler: Default::default(),
-    });
-    outer.fill_rect(&frame());
-    outer.pop_layer();
-    outer.pop_layer();
-    outer.flush();
-    let mut pixels = Pixmap::new(SIZE, SIZE);
-    outer.render(&mut pixels, &mut resources);
-    verify_isolated(pixels.data_as_u8_slice(), SIZE as usize * 4);
 }
 
 #[cfg(feature = "gpu")]
@@ -199,7 +144,7 @@ fn gpu_texture_capture_blurs_and_continues_existing_target() {
     glass.set_paint(vello_gpu::Image {
         image: vello_gpu::ImageSource::external_texture(
             TextureId(1),
-            vello_cpu::TextureRegion::Rect(vello_gpu::RectU16::new(0, 0, SIZE, SIZE)),
+            vello_gpu::TextureRegion::Rect(vello_gpu::RectU16::new(0, 0, SIZE, SIZE)),
             true,
         ),
         sampler: Default::default(),
@@ -241,7 +186,7 @@ fn gpu_texture_capture_blurs_and_continues_existing_target() {
     composite.set_paint(vello_gpu::Image {
         image: vello_gpu::ImageSource::external_texture(
             TextureId(2),
-            vello_cpu::TextureRegion::Rect(vello_gpu::RectU16::new(0, 0, SIZE, SIZE)),
+            vello_gpu::TextureRegion::Rect(vello_gpu::RectU16::new(0, 0, SIZE, SIZE)),
             true,
         ),
         sampler: Default::default(),
@@ -514,7 +459,7 @@ fn gpu_saturation_matches_cpu_and_keeps_batched_parameters_independent() {
 #[cfg(feature = "gpu")]
 #[test]
 #[ignore = "requires a GPU adapter; run explicitly with --features gpu -- --ignored"]
-fn shared_composite_plan_matches_cpu_for_nested_roots_clips_and_siblings() {
+fn shared_composite_plan_draws_each_range_once_for_nested_roots_clips_and_siblings() {
     use crate::{
         scene::color_filter::Saturation,
         scene::composite::{Layer, Plan, Step},
@@ -533,6 +478,7 @@ fn shared_composite_plan_matches_cpu_for_nested_roots_clips_and_siblings() {
         transform: None,
     };
     let glass = |saturation| Layer::Backdrop {
+        paint: 0,
         clip: clip(0.0, 96.0),
         blur: 4.0,
         saturation: Saturation::new(saturation).unwrap(),
@@ -583,16 +529,6 @@ fn shared_composite_plan_matches_cpu_for_nested_roots_clips_and_siblings() {
     ];
     for (case, steps) in programs.into_iter().enumerate() {
         let plan = Plan::new(SIZE, SIZE, paints.len(), steps).unwrap();
-        let mut cpu = crate::renderer::cpu::Cpu::new(
-            |range: std::ops::Range<usize>, scene: &mut RenderContext, _: &mut Resources| {
-                for index in range {
-                    scene.set_paint(paints[index].0);
-                    scene.fill_rect(&paints[index].1);
-                }
-                Ok(())
-            },
-        );
-        let expected = plan.render(&mut cpu).unwrap();
         let mut visits = [0; 4];
         let output = compositor
             .render(
@@ -603,10 +539,7 @@ fn shared_composite_plan_matches_cpu_for_nested_roots_clips_and_siblings() {
                  (x, y): (u16, u16),
                  scene: &mut vello_gpu::Scene,
                  _: &mut vello_gpu::TextureBindings| {
-                    scene.set_transform(vello_cpu::kurbo::Affine::translate((
-                        -f64::from(x),
-                        -f64::from(y),
-                    )));
+                    scene.set_transform(kurbo::Affine::translate((-f64::from(x), -f64::from(y))));
                     for index in range {
                         visits[index] += 1;
                         scene.set_paint(paints[index].0);
@@ -620,21 +553,7 @@ fn shared_composite_plan_matches_cpu_for_nested_roots_clips_and_siblings() {
             visits.iter().all(|count| *count <= 1),
             "draws replayed in case {case}"
         );
-        let actual = readback(device, queue, output.texture());
-        for y in 0..SIZE as usize {
-            for x in 0..SIZE as usize {
-                let offset = y * READBACK_STRIDE as usize + x * 4;
-                let reference = (y * SIZE as usize + x) * 4;
-                for channel in 0..4 {
-                    let actual = actual[offset + channel];
-                    let expected = expected.data_as_u8_slice()[reference + channel];
-                    assert!(
-                        actual.abs_diff(expected) <= 3,
-                        "case {case}, {x},{y}, channel {channel}: {actual} vs {expected}"
-                    );
-                }
-            }
-        }
+        drop(output);
     }
 }
 
@@ -660,6 +579,7 @@ fn compositor_pool_reuses_submitted_work_without_overwriting_live_outputs() {
         vec![
             Step::Draw(0..1),
             Step::Push(Layer::Backdrop {
+                paint: 0,
                 clip: ClipSnapshot {
                     bounds: [16.0, 16.0, 64.0, 64.0],
                     radius: 0.0,
@@ -764,6 +684,7 @@ fn mirrored_backdrop_crop_preserves_gpu_card_edges() {
             vec![
                 Step::Draw(0..1),
                 Step::Push(Layer::Backdrop {
+                    paint: 0,
                     clip: ClipSnapshot {
                         bounds: [16.0, 16.0, 64.0, 64.0],
                         radius: 0.0,
@@ -826,6 +747,7 @@ fn mirrored_backdrop_crop_preserves_gpu_card_edges() {
         vec![
             Step::Draw(0..1),
             Step::Push(Layer::Backdrop {
+                paint: 0,
                 clip: ClipSnapshot {
                     bounds: [16.0, 16.0, 64.0, 64.0],
                     radius: 0.0,

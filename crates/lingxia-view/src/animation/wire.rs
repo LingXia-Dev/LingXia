@@ -256,7 +256,7 @@ mod tests {
                 .unwrap()
                 .matrix([50.0, 50.0])
                 .unwrap(),
-            vello_cpu::kurbo::Affine::IDENTITY
+            kurbo::Affine::IDENTITY
         );
         assert_eq!(
             chart.timing.sample(Duration::from_millis(350)).phase,
@@ -300,7 +300,7 @@ mod tests {
 
     #[test]
     fn default_tailwind_animations_rotate_translate_relatively_and_ease_per_key() {
-        use vello_cpu::kurbo::Point;
+        use kurbo::Point;
         let defaults = defaults();
         let decode = |name: &str| decode_definition(&defaults[name]).unwrap();
         let spin = decode("spin");
@@ -321,7 +321,7 @@ mod tests {
         assert_eq!(ping.sample(0.8).unwrap().opacity, Some(0.0));
         assert_eq!(
             ping.sample(0.9).unwrap().matrix([0.0; 2]).unwrap(),
-            vello_cpu::kurbo::Affine::scale(2.0)
+            kurbo::Affine::scale(2.0)
         );
         let pulse = decode("pulse").effect;
         assert_eq!(pulse.sample(0.5).unwrap().opacity, Some(0.5));

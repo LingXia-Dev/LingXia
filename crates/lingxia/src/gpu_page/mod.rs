@@ -37,6 +37,7 @@ pub(crate) mod state;
     target_env = "ohos",
     windows
 ))]
+#[cfg_attr(not(feature = "webview"), path = "webviews_unsupported.rs")]
 pub(crate) mod webviews;
 
 /// Identifies one native page shell from creation to disposal.
@@ -984,13 +985,13 @@ pub(crate) fn wire_video_audio_focus() {
             );
         }
         #[cfg(target_os = "android")]
-        use lingxia_view_android::lingxia_view::renderer::gpu::video;
+        use lingxia_view_android::lingxia_view::renderer::video;
         #[cfg(any(target_os = "ios", target_os = "macos"))]
-        use lingxia_view_apple::lingxia_view::renderer::gpu::video;
+        use lingxia_view_apple::lingxia_view::renderer::video;
         #[cfg(target_env = "ohos")]
-        use lingxia_view_harmony::lingxia_view::renderer::gpu::video;
+        use lingxia_view_harmony::lingxia_view::renderer::video;
         #[cfg(windows)]
-        use lingxia_view_windows::lingxia_view::renderer::gpu::video;
+        use lingxia_view_windows::lingxia_view::renderer::video;
 
         video::set_audibility_observer(on_video_audible);
         lingxia_platform::traits::audio::set_gpu_video_pauser(video::pause_for_focus);

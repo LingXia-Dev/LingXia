@@ -1,10 +1,10 @@
 //! Bounded SVG path geometry; no XML, resources, scripts or network access.
 use crate::scene::gradient::GradientBrush;
+use kurbo::{Affine, BezPath, Cap, Join, Shape, Stroke, StrokeOpts, stroke};
+use peniko::color::{AlphaColor, Srgb};
+use peniko::{Extend, Gradient};
 use serde::Deserialize;
 use std::{collections::BTreeMap, sync::Arc};
-use vello_cpu::color::{AlphaColor, Srgb};
-use vello_cpu::kurbo::{Affine, BezPath, Cap, Join, Shape, Stroke, StrokeOpts, stroke};
-use vello_cpu::peniko::{Extend, Gradient};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -106,7 +106,7 @@ struct Recipe {
 #[derive(Clone)]
 struct GradientSource {
     gradient: Arc<VectorGradient>,
-    bounds: vello_cpu::kurbo::Rect,
+    bounds: kurbo::Rect,
     transform: Affine,
 }
 
@@ -195,7 +195,7 @@ impl PathValues {
 
     /// Point-wise and value-wise mix of two aligned values.
     pub(crate) fn mix(&self, to: &Self, t: f64) -> Self {
-        use vello_cpu::kurbo::PathEl::{ClosePath, CurveTo, LineTo, MoveTo, QuadTo};
+        use kurbo::PathEl::{ClosePath, CurveTo, LineTo, MoveTo, QuadTo};
         let lerp = |a: f64, b: f64| a + (b - a) * t;
         let color = |a: Option<[u8; 4]>, b: Option<[u8; 4]>| match (a, b) {
             (Some(a), Some(b)) => Some(crate::animation::transition::mix_oklab(a, b, t)),
@@ -345,7 +345,7 @@ impl VectorGradient {
     /// maps `objectBoundingBox` units onto.
     fn brush(
         &self,
-        bounds: vello_cpu::kurbo::Rect,
+        bounds: kurbo::Rect,
         transform: Affine,
         palette: &crate::theme::Palette,
     ) -> GradientBrush {
@@ -780,7 +780,7 @@ fn parse_transform(source: &str) -> Result<Affine, String> {
             ("scale", [x, y]) => Affine::scale_non_uniform(*x, *y),
             ("rotate", [a]) => Affine::rotate(a.to_radians()),
             ("rotate", [a, x, y]) => {
-                Affine::rotate_about(a.to_radians(), vello_cpu::kurbo::Point::new(*x, *y))
+                Affine::rotate_about(a.to_radians(), kurbo::Point::new(*x, *y))
             }
             ("skewX", [a]) => Affine::skew(a.to_radians().tan(), 0.0),
             ("skewY", [a]) => Affine::skew(0.0, a.to_radians().tan()),
@@ -1012,12 +1012,12 @@ mod tests {
         assert!(vector.work > 10);
         let t = vector.transform([0.0, 0.0, 96.0, 48.0]);
         assert_eq!(
-            t * vello_cpu::kurbo::Point::new(10.0, 20.0),
-            vello_cpu::kurbo::Point::new(24.0, 0.0)
+            t * kurbo::Point::new(10.0, 20.0),
+            kurbo::Point::new(24.0, 0.0)
         );
         assert_eq!(
-            t * vello_cpu::kurbo::Point::new(34.0, 44.0),
-            vello_cpu::kurbo::Point::new(72.0, 48.0)
+            t * kurbo::Point::new(34.0, 44.0),
+            kurbo::Point::new(72.0, 48.0)
         );
     }
 

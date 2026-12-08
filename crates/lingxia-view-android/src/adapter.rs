@@ -5,9 +5,10 @@ use jni::{Env, JValue, JavaVM, jni_sig, jni_str};
 use lingxia_view::DisplayList;
 use lingxia_view::interaction::view::{AccessibilityEffect, Dispatch, Effect};
 use lingxia_view::platform::*;
+use lingxia_view::renderer::video::{LayerBox, LayerPlacement};
 use lingxia_view::semantics::projection::Event;
 use lingxia_view::session::host::{
-    Failure, FrameSnapshot, FrameTiming, RecoveryAction, WeakViewHost,
+    Failure, FrameSnapshot, FrameTiming, RecoveryAction, ViewHost, WeakViewHost,
 };
 use lingxia_view::session::lifecycle::{CommitTicket, ConnectionTicket, SurfaceTicket};
 use std::collections::HashMap;
@@ -166,6 +167,8 @@ pub(super) struct AndroidAdapter {
     images: Mutex<HashMap<u64, Box<dyn Send>>>,
     /// CPU frames waiting for the raster pool.
     raster: OnceLock<Arc<lingxia_view::renderer::pool::Mailbox<(DisplayList, CommitTicket)>>>,
+    /// What the next CPU frame reuses.
+    scratch: Arc<lingxia_view::renderer::cpu::PageScratch>,
     /// UI-thread time of the last frame handoff to Java, for the present log.
     reconcile_us: AtomicU64,
     /// A dialog of the top layer is open: the page sits above the host's bars.
@@ -176,9 +179,17 @@ pub(super) struct AndroidAdapter {
     orientation: Mutex<Option<lingxia_view::scene::video::Orientation>>,
     /// A window overlay: frames are clear wherever the page draws nothing.
     pub(super) see_through: AtomicBool,
-    /// Display frames keep coming for a playing video's new frames.
-    #[cfg(all(feature = "gpu", target_os = "android"))]
+    /// Display frames keep coming for a playing video's new frames, or its layer's place.
     ticking: Arc<AtomicBool>,
+    /// The page's surface shows the last CPU frame drawn, so the next copies only its damage.
+    pub(crate) window_current: AtomicBool,
+    /// The page is the one shown: its CPU frames go ahead of hidden pages' catch-up frames.
+    pub(crate) shown: Arc<AtomicBool>,
+    /// What each of the page surface's buffers holds, for CPU presents.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    kept: Mutex<super::buffer_age::Kept>,
+    /// The video boxes of the last CPU frame shown, and the layer places Java last took.
+    layers: Mutex<(Vec<LayerBox>, Vec<LayerPlacement>)>,
 }
 
 pub(super) enum Frame {
@@ -220,6 +231,7 @@ pub(super) fn log(message: &str) {
     write(5, message);
 }
 
+#[cfg(all(feature = "gpu", target_os = "android"))]
 pub(super) fn info(message: &str) {
     write(4, message);
 }
@@ -229,20 +241,29 @@ impl AndroidAdapter {
         Self {
             platform,
             gpu: AtomicU64::new(0),
-            target: AtomicU8::new(Target::Waiting as u8),
+            // A page that will never attach a GPU surface is on the CPU from its first frame.
+            target: AtomicU8::new(if super::gpu_enabled() {
+                Target::Waiting
+            } else {
+                Target::Unavailable
+            } as u8),
             started: Instant::now(),
             owner,
             host: OnceLock::new(),
             images: Mutex::new(HashMap::new()),
             raster: OnceLock::new(),
+            scratch: lingxia_view::renderer::cpu::PageScratch::registered(),
             reconcile_us: AtomicU64::new(0),
             modal: Default::default(),
             fullscreen: Default::default(),
             chrome_snapshot: AtomicU64::new(0),
             orientation: Default::default(),
             see_through: Default::default(),
-            #[cfg(all(feature = "gpu", target_os = "android"))]
             ticking: Default::default(),
+            window_current: Default::default(),
+            shown: Default::default(),
+            kept: Default::default(),
+            layers: Default::default(),
         }
     }
 
@@ -263,8 +284,74 @@ impl AndroidAdapter {
         self.images.lock().unwrap_or_else(|p| p.into_inner())
     }
 
+    /// Places the layer players of the last CPU frame's video boxes (`boxes`, when a frame was
+    /// just shown) and hands Java the places that changed; true while that frame draws video.
+    fn sync_layers(&self, boxes: Option<Vec<LayerBox>>) -> bool {
+        // Held across the call so Java takes places in the order they were made.
+        let mut layers = self.layers.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(boxes) = boxes {
+            layers.0 = boxes;
+        }
+        if layers.0.is_empty() && layers.1.is_empty() {
+            return false;
+        }
+        let drawing = !layers.0.is_empty();
+        let placed = lingxia_view::renderer::video::place_layers(&layers.0);
+        if placed == layers.1 {
+            return drawing;
+        }
+        let ids: Vec<i64> = placed.iter().map(|p| p.layer as i64).collect();
+        // Rounded outward: the layer fills the edge pixels the cleared box blends.
+        let rects: Vec<i32> = placed
+            .iter()
+            .flat_map(|p| {
+                let [x, y, w, h] = p.rect;
+                let (left, top) = (x.floor(), y.floor());
+                [
+                    left as i32,
+                    top as i32,
+                    ((x + w).ceil() - left) as i32,
+                    ((y + h).ceil() - top) as i32,
+                ]
+            })
+            .collect();
+        layers.1 = placed;
+        self.java(|env, platform| {
+            let id_array = env.new_long_array(ids.len())?;
+            id_array.set_region(env, 0, &ids)?;
+            let rect_array = env.new_int_array(rects.len())?;
+            rect_array.set_region(env, 0, &rects)?;
+            env.call_method(
+                platform,
+                jni_str!("videoLayers"),
+                jni_sig!("([J[I)V"),
+                &[JValue::Object(&id_array), JValue::Object(&rect_array)],
+            )?;
+            Ok(())
+        });
+        drawing
+    }
+
     /// Run `work` with this thread's JNI environment; a thrown Java exception
     /// is logged and cleared.
+    /// Whether Java has a surface a CPU frame can be shown on now.
+    fn cpu_drawable(&self) -> bool {
+        if cfg!(not(target_os = "android")) {
+            return true;
+        }
+        self.java(|env, platform| {
+            let surface = env
+                .call_method(
+                    platform,
+                    jni_str!("cpuSurface"),
+                    jni_sig!("()Landroid/view/Surface;"),
+                    &[],
+                )?
+                .l()?;
+            Ok(!surface.is_null())
+        })
+    }
+
     pub(super) fn java<T: Default>(
         &self,
         work: impl FnOnce(&mut Env, &JObject) -> jni::errors::Result<T>,
@@ -319,11 +406,20 @@ impl Presenter for AndroidAdapter {
         if self.see_through.load(Ordering::Relaxed) {
             display.set_see_through();
         }
-        let gpu_built = cfg!(all(feature = "gpu", target_os = "android"));
-        match route(gpu_built, self.gpu.load(Ordering::Acquire), self.target()) {
+        match route(
+            super::gpu_enabled(),
+            self.gpu.load(Ordering::Acquire),
+            self.target(),
+        ) {
             Route::Wait => return Ok(None),
             #[cfg(all(feature = "gpu", target_os = "android"))]
             Route::Gpu(surface) => {
+                // Players on this route draw as textures: no layer stays placed.
+                self.layers
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .0
+                    .clear();
                 return Ok(Some(Frame::Gpu {
                     surface,
                     revision: generation.get(),
@@ -337,6 +433,9 @@ impl Presenter for AndroidAdapter {
             }
             #[cfg(not(all(feature = "gpu", target_os = "android")))]
             Route::Gpu(_) => return Ok(None),
+            // A frame Java cannot take would be refused and prepared again at once: a hidden
+            // page would rasterize without end. Java asks for a frame when it can take one.
+            Route::Cpu if !self.cpu_drawable() => return Ok(None),
             Route::Cpu => {}
         }
         Ok(Some(Frame::Cpu(display, generation)))
@@ -392,11 +491,13 @@ impl Presenter for AndroidAdapter {
                 let Some(host) = self.host.get().cloned() else {
                     return Ok(false);
                 };
+                let shown = self.shown.clone();
                 self.raster
                     .get_or_init(|| {
-                        lingxia_view::renderer::pool::Mailbox::new(move |(display, generation)| {
-                            rasterize(&host, display, generation)
-                        })
+                        lingxia_view::renderer::pool::Mailbox::ranked(
+                            move |(display, generation)| rasterize(&host, display, generation),
+                            move || shown.load(Ordering::Acquire),
+                        )
                     })
                     .submit((display, generation));
                 Ok(true)
@@ -409,6 +510,7 @@ impl Presenter for AndroidAdapter {
     }
 
     fn release_transient(&self) {
+        self.scratch.release();
         #[cfg(all(feature = "gpu", target_os = "android"))]
         {
             let surface = self.gpu.load(Ordering::Acquire);
@@ -423,8 +525,16 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
     let Some(host) = host.upgrade() else {
         return;
     };
+    let (epoch, mut scratch) = host.adapter().scratch.take();
+    let boxes = lingxia_view::renderer::video::layer_boxes(&display);
+    // A page shown again with nothing new: its window still shows this frame.
+    if host.adapter().window_current.load(Ordering::Acquire) && scratch.unchanged(&display) {
+        host.adapter().scratch.put(epoch, scratch);
+        return finish(&host, generation, true, boxes);
+    }
+    scratch.set_hidden(!host.adapter().shown.load(Ordering::Acquire));
     let started = Instant::now();
-    let frame = match display.rasterize() {
+    let frame = match display.rasterize_with(&mut scratch) {
         Ok(frame) => frame,
         Err(error) => {
             host.deferred_presented(generation, false);
@@ -434,10 +544,62 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
     let raster_us = started.elapsed().as_micros();
     let started = Instant::now();
     let (width, height) = (frame.pixels.width(), frame.pixels.height());
+    let damage = frame.damage;
     let mut pixels = frame.pixels;
     let bytes = pixels.data_as_u8_slice_mut();
-    // Java copies the premultiplied RGBA bytes into its kept bitmap during the call.
     let presented = host.adapter().java(|env, platform| {
+        #[cfg(target_os = "android")]
+        {
+            let surface = env
+                .call_method(
+                    platform,
+                    jni_str!("cpuSurface"),
+                    jni_sig!("()Landroid/view/Surface;"),
+                    &[],
+                )?
+                .l()?;
+            // Only a window that showed the previous frame can keep what did not change; one
+            // this frame never reaches does not show it.
+            let shown_before = host.adapter().window_current.swap(false, Ordering::AcqRel);
+            if surface.is_null() {
+                return Ok(false);
+            }
+            let change = damage.filter(|_| shown_before);
+            // Nothing changed: the window already shows this frame.
+            if change.is_some_and(|[x0, y0, x1, y1]| x0 >= x1 || y0 >= y1) {
+                host.adapter().window_current.store(true, Ordering::Release);
+                return Ok(true);
+            }
+            let mut kept = host
+                .adapter()
+                .kept
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            if !shown_before {
+                kept.forget();
+            }
+            kept.begin(change);
+            // SAFETY: `env` is this thread's and `surface` a live Surface Java just returned.
+            match unsafe {
+                super::cpu_surface::present(
+                    env.get_raw(),
+                    surface.as_raw(),
+                    bytes,
+                    width,
+                    height,
+                    &mut kept,
+                )
+            } {
+                super::cpu_surface::Present::Shown => {
+                    host.adapter().window_current.store(true, Ordering::Release);
+                    return Ok(true);
+                }
+                super::cpu_surface::Present::Refused => return Ok(false),
+                // Java draws it, into buffers this no longer follows.
+                super::cpu_surface::Present::Unsupported => kept.forget(),
+            }
+        }
+        // Java copies the premultiplied RGBA bytes into its kept bitmap during the call.
         // SAFETY: `bytes` outlives the call, and Java reads the buffer only inside it.
         let buffer = unsafe { env.new_direct_byte_buffer(bytes.as_mut_ptr(), bytes.len())? };
         env.call_method(
@@ -452,18 +614,47 @@ fn rasterize(host: &WeakViewHost<AndroidAdapter>, display: DisplayList, generati
         )?
         .z()
     });
-    info(&format!(
-        "CPU_PRESENT generation={} rasterUs={raster_us} presentUs={} shown={presented}",
-        generation.get(),
-        started.elapsed().as_micros()
-    ));
+    write(
+        3,
+        &format!(
+            "CPU_PRESENT generation={} rasterUs={raster_us} presentUs={} shown={presented} damage={damage:?}",
+            generation.get(),
+            started.elapsed().as_micros(),
+        ),
+    );
+    scratch.recycle(pixels);
+    host.adapter().scratch.put(epoch, scratch);
+    finish(&host, generation, presented, boxes);
+}
+
+fn finish(
+    host: &ViewHost<AndroidAdapter>,
+    generation: CommitTicket,
+    presented: bool,
+    boxes: Vec<LayerBox>,
+) {
+    // The first frame that draws video starts display frames, which keep its layers placed.
+    if presented
+        && host.adapter().sync_layers(Some(boxes))
+        && !host.adapter().ticking.swap(true, Ordering::AcqRel)
+    {
+        let weak = host.downgrade();
+        host.adapter().post(Box::new(move || {
+            if let Some(host) = weak.upgrade() {
+                host.tick();
+            }
+        }));
+    }
     host.deferred_presented(generation, presented);
 }
 
 impl FrameScheduler for AndroidAdapter {
-    #[cfg(all(feature = "gpu", target_os = "android"))]
     fn tick(&self) -> bool {
-        let ticking = lingxia_view::renderer::surfaces::tick(self.gpu.load(Ordering::Acquire));
+        #[cfg(all(feature = "gpu", target_os = "android"))]
+        let gpu = lingxia_view::renderer::surfaces::tick(self.gpu.load(Ordering::Acquire));
+        #[cfg(not(all(feature = "gpu", target_os = "android")))]
+        let gpu = false;
+        let ticking = self.sync_layers(None) || gpu;
         self.ticking.store(ticking, Ordering::Release);
         ticking
     }
@@ -539,9 +730,18 @@ impl EnvironmentSource for AndroidAdapter {
                 .filter_map(|row| Some([row[0].as_f64()? as f32, row[1].as_f64()? as f32]))
                 .collect()
         });
+        let (width, height) = (
+            u32::try_from(facts["width"].as_u64()?).ok()?,
+            u32::try_from(facts["height"].as_u64()?).ok()?,
+        );
+        if self.target() == Target::Unavailable
+            && let (Ok(w), Ok(h)) = (u16::try_from(width), u16::try_from(height))
+        {
+            self.scratch.prepare(w, h);
+        }
         DeviceFacts {
-            width: u32::try_from(facts["width"].as_u64()?).ok()?,
-            height: u32::try_from(facts["height"].as_u64()?).ok()?,
+            width,
+            height,
             scale: number("scale"),
             os: "android".into(),
             dark: facts["dark"].as_bool().unwrap_or(false),
@@ -1089,7 +1289,10 @@ impl HostEvents for AndroidAdapter {
     }
 
     fn sync_webviews(&self, mounts: &[lingxia_view::scene::webview::WebViewMount]) {
+        // A page on the CPU by design draws its web views from pictures Java captures; one
+        // whose GPU attach failed has no such capture.
         if self.target() == Target::Unavailable
+            && super::gpu_enabled()
             && let Some(host) = self.host.get().and_then(WeakViewHost::upgrade)
         {
             for mount in mounts {
@@ -1106,6 +1309,24 @@ impl HostEvents for AndroidAdapter {
         if let Some(listener) = STATE_LISTENER.get().filter(|_| self.owner != 0) {
             listener.sync_webviews(self.owner, mounts);
         }
+    }
+
+    fn picture_webviews(&self, web_ids: &[String], scale: f32) {
+        // A GPU page draws its web views from their capture textures instead.
+        if super::gpu_enabled() || web_ids.is_empty() {
+            return;
+        }
+        let ids = web_ids.join("\n");
+        self.java(|env, platform| {
+            let ids = env.new_string(ids)?;
+            env.call_method(
+                platform,
+                jni_str!("pictureWebViews"),
+                jni_sig!("(Ljava/lang/String;F)V"),
+                &[JValue::Object(&ids), JValue::Float(scale)],
+            )?;
+            Ok(())
+        })
     }
 
     fn exit_webview_fullscreen(&self, web_id: &str) {

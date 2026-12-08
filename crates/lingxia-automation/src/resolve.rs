@@ -58,3 +58,33 @@ pub(crate) fn json_to_js(ctx: &JSContext, value: &Value) -> JSResult<JSValue> {
         }
     })
 }
+
+fn camel(key: &str) -> String {
+    let mut out = String::with_capacity(key.len());
+    let mut upper = false;
+    for ch in key.chars() {
+        if ch == '_' {
+            upper = true;
+        } else if upper {
+            out.extend(ch.to_uppercase());
+            upper = false;
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+/// The page payloads use the wire's snake_case keys; JS sees camelCase.
+/// Page payload keys are fixed names, never page data.
+pub(crate) fn camel_keys(value: Value) -> Value {
+    match value {
+        Value::Object(map) => Value::Object(
+            map.into_iter()
+                .map(|(key, value)| (camel(&key), camel_keys(value)))
+                .collect::<serde_json::Map<_, _>>(),
+        ),
+        Value::Array(items) => Value::Array(items.into_iter().map(camel_keys).collect()),
+        other => other,
+    }
+}

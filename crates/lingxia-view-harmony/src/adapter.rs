@@ -58,6 +58,8 @@ pub struct HarmonyAdapter {
     awaiting_size: AtomicBool,
     /// The node's top-left on screen, device pixels, for accessibility bounds.
     pub(crate) origin: Mutex<[f32; 2]>,
+    /// What the next CPU frame reuses.
+    scratch: Arc<lingxia_view::renderer::cpu::PageScratch>,
     window: Mutex<Option<Arc<NativeWindow>>>,
     /// Bumped when the window goes: an attach queued before then must not bind it.
     windows: Arc<AtomicU64>,
@@ -138,6 +140,7 @@ impl HarmonyAdapter {
             size: Mutex::new(None),
             awaiting_size: AtomicBool::new(false),
             origin: Mutex::new([0.0; 2]),
+            scratch: lingxia_view::renderer::cpu::PageScratch::registered(),
             window: Mutex::new(None),
             windows: Default::default(),
             raster: OnceLock::new(),
@@ -587,6 +590,10 @@ impl Presenter for HarmonyAdapter {
     fn deferred(&self, _: &Frame) -> bool {
         true
     }
+
+    fn release_transient(&self) {
+        self.scratch.release();
+    }
 }
 
 /// Raster thread: native window buffers take writes from any thread, so the frame goes
@@ -595,7 +602,8 @@ fn rasterize(host: &WeakViewHost<HarmonyAdapter>, display: DisplayList, generati
     let Some(host) = host.upgrade() else {
         return;
     };
-    let frame = match display.rasterize() {
+    let (epoch, mut scratch) = host.adapter().scratch.take();
+    let frame = match display.rasterize_with(&mut scratch) {
         Ok(frame) => frame,
         Err(error) => {
             host.deferred_presented(generation, false);
@@ -612,6 +620,8 @@ fn rasterize(host: &WeakViewHost<HarmonyAdapter>, display: DisplayList, generati
         )
     });
     host.deferred_presented(generation, shown);
+    scratch.recycle(frame.pixels);
+    host.adapter().scratch.put(epoch, scratch);
 }
 
 impl FrameScheduler for HarmonyAdapter {

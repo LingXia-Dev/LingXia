@@ -149,7 +149,7 @@ fn overlay_tap(points: &[GesturePoint], end: GestureEnd) -> Result<AppGestureRes
         })
         .map(|(key, _)| key.clone())
         .ok_or_else(unsupported)?;
-    lingxia_webview::platform::harmony::tsfn::call_arkts("hostOverlayPress", &[&key])
+    lingxia_messaging::arkts::call_arkts("hostOverlayPress", &[&key])
         .map_err(|e| Error::internal(format!("host overlay press: {e}")))?;
     Ok(AppGestureResult {
         input: GestureInput::Touch,

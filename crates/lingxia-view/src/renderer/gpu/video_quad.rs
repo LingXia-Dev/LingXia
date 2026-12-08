@@ -3,7 +3,7 @@
 //! A new frame then restores the rectangle from the first, draws the frame as one textured quad
 //! in its clips, and blends the second over it.
 use crate::scene::{node::ClipSnapshot, paint::Paint};
-use vello_cpu::kurbo::Affine;
+use kurbo::Affine;
 
 /// Clips a quad honours, the video's own rounded bounds included; more fall back to vello.
 const CLIPS: usize = 6;

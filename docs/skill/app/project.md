@@ -30,7 +30,7 @@ and opens the launch surface. On Harmony, add `onBackPress(): boolean { return h
 |---|---:|---|
 | [`app`](#app) | Yes | Host identity written into `app.json` |
 | [`macos` / `windows`](#macos-and-windows) | Per platform | Desktop bundle, packaging, store identity |
-| `android` / `ios` / `harmony` | Per platform | Mobile platform settings (`ios.teamId`, SDK levels; the scaffold writes them) |
+| `android` / `ios` / `harmony` | Per platform | Mobile platform settings (`ios.teamId`, SDK levels; the scaffold writes them). `android.gpu`: `false` or a list of ABIs (`[arm64-v8a]`) builds the rest CPU-only — much smaller library, slower heavy animation |
 | [`surfaces`](#surfaces) | For product hosts | Adaptive UI (generates `ui.json`) |
 | [`features`](#features) | Recommended | Native Rust compile-time switches |
 | [`capabilities`](#capabilities) | Recommended | Predeclared platform/runtime integrations |
@@ -173,6 +173,8 @@ permission when called and need no entry here.
 
 - `notifications` — `lx.host.notification`
   and, on iOS/Harmony, push tokens. Declaring never prompts.
+- `webview` — WebView pages and the GPU View `<webview>`; off, the app carries no WebView
+  code and a build whose lxapps use either fails. Required by `browser`.
 - `browser` — the in-app browser; see [`browser`](#browser).
 - `terminal` — the built-in terminal (desktop); required by `native: terminal` and by
   [`terminal`](#terminal).

@@ -284,7 +284,9 @@ final class GpuAccessibility {
                     info.setDismissable(true);
                     info.addAction(AccessibilityNodeInfo.ACTION_DISMISS);
                     break;
-                case GpuFrame.SEMANTIC_ACTION_SHOW_ON_SCREEN: info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN); break;
+                case GpuFrame.SEMANTIC_ACTION_SHOW_ON_SCREEN:
+                    if (android.os.Build.VERSION.SDK_INT >= 23) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN);
+                    break;
                 case "zoom-in":
                     info.addAction(new AccessibilityNodeInfo.AccessibilityAction(ZOOM_IN_ACTION,
                         host.getContext().getString(com.lingxia.lxapp.R.string.lx_gpu_a11y_zoom_in)));
@@ -328,7 +330,7 @@ final class GpuAccessibility {
         if (action == AccessibilityNodeInfo.ACTION_CLEAR_ACCESSIBILITY_FOCUS) return CLEAR_FOCUS;
         if (action == AccessibilityNodeInfo.ACTION_CLICK || action == AccessibilityNodeInfo.ACTION_EXPAND
             || action == AccessibilityNodeInfo.ACTION_COLLAPSE) return CLICK;
-        if (action == AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.getId()) return SHOW_ON_SCREEN;
+        if (action == android.R.id.accessibilityActionShowOnScreen) return SHOW_ON_SCREEN;
         if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) return SCROLL_FORWARD;
         if (action == AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) return SCROLL_BACKWARD;
         if (action == SET_PROGRESS) return PROGRESS;

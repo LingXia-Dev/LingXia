@@ -42,6 +42,7 @@ features:
 
 capabilities:
   notifications: true
+  webview: true
   browser: true
   proxy: true
   terminal: true

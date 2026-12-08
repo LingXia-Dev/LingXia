@@ -1484,7 +1484,8 @@ pub fn configure_apple_user_agent_override(
     user_agent: &str,
     reload_existing: bool,
 ) -> bool {
-    ffi_catch_unwind!("configure_apple_user_agent_override", false, || {
+    #[cfg(feature = "webview")]
+    let configured = ffi_catch_unwind!("configure_apple_user_agent_override", false, || {
         let user_agent = if use_default {
             lingxia_webview::UserAgentOverride::Default
         } else {
@@ -1497,19 +1498,39 @@ pub fn configure_apple_user_agent_override(
         )
         .map_err(|err| log::error!("configure Apple user agent failed: {err}"))
         .is_ok()
-    })
+    });
+    #[cfg(not(feature = "webview"))]
+    let configured = {
+        let _ = (use_default, user_agent, reload_existing);
+        false
+    };
+    configured
 }
 /// Offer a navigation URL from a native (non-managed) WebView to the
 /// URL-callback registry. `true` means a channel consumed it and the native
 /// side must cancel the navigation.
 pub fn url_callback_dispatch(url: &str) -> bool {
-    ffi_catch_unwind!("url_callback_dispatch", false, || {
+    #[cfg(feature = "webview")]
+    let consumed = ffi_catch_unwind!("url_callback_dispatch", false, || {
         lingxia_webview::url_callback::dispatch(url)
-    })
+    });
+    #[cfg(not(feature = "webview"))]
+    let consumed = {
+        let _ = url;
+        false
+    };
+    consumed
 }
 
 pub fn webview_load_error_document(url: &str) -> String {
-    crate::webview_error::load_error_document(url)
+    #[cfg(feature = "webview")]
+    let document = crate::webview_error::load_error_document(url);
+    #[cfg(not(feature = "webview"))]
+    let document = {
+        let _ = url;
+        String::new()
+    };
+    document
 }
 
 pub fn open_standalone_browser_tab(
@@ -1520,17 +1541,12 @@ pub fn open_standalone_browser_tab(
     url_callback: bool,
 ) -> Option<String> {
     ffi_catch_unwind!("open_standalone_browser_tab", None, || {
-        let data_mode = if ephemeral_web_data {
-            lingxia_webview::WebViewDataMode::Ephemeral
-        } else {
-            lingxia_webview::WebViewDataMode::ProfileDefault
-        };
         match crate::browser::open_standalone_for_app(
             appid,
             session_id,
             url,
             None,
-            data_mode,
+            ephemeral_web_data,
             url_callback,
         ) {
             Ok(tab_id) => Some(tab_id),
@@ -2309,9 +2325,21 @@ pub fn find_webview_by_page_instance_id(page_instance_id: &str) -> usize {
     }
 
     lxapp::find_page_by_instance_id(page_instance_id)
-        .and_then(|page| page.webview())
+        .map(|page| swift_webview_ptr(&page))
+        .unwrap_or(0)
+}
+
+/// The page's `WKWebView`, or 0 for a GPU page or one without a WebView yet.
+#[cfg(feature = "webview")]
+fn swift_webview_ptr(page: &lxapp::PageInstance) -> usize {
+    page.webview()
         .map(|webview| webview.get_swift_webview_ptr())
         .unwrap_or(0)
+}
+
+#[cfg(not(feature = "webview"))]
+fn swift_webview_ptr(_page: &lxapp::PageInstance) -> usize {
+    0
 }
 
 pub fn await_page_webview(
@@ -2355,10 +2383,7 @@ fn page_binding_of(page: Option<lxapp::PageInstance>) -> self::bridge::PageBindi
     self::bridge::PageBindingResult {
         page_instance_id,
         path: page.path(),
-        webview_ptr: page
-            .webview()
-            .map(|webview| webview.get_swift_webview_ptr())
-            .unwrap_or(0),
+        webview_ptr: swift_webview_ptr(&page),
         gpu_token: gpu_page::token_of(&page),
     }
 }
@@ -2395,6 +2420,7 @@ pub fn browser_tab_binding(tab_id: &str) -> self::bridge::PageBindingResult {
         return page_binding_of(None);
     };
     let mut binding = page_binding_of(app.get_page(&path));
+    #[cfg(feature = "webview")]
     if binding.webview_ptr == 0 {
         let webtag = lingxia_webview::WebTag::new(appid, &path, Some(app.session_id()));
         if let Some(webview) = lingxia_webview::runtime::find_webview(&webtag) {

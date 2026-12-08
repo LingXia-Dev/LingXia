@@ -1198,6 +1198,12 @@ fn validate_capability_dependencies(capabilities: Option<&CapabilitiesConfig>) -
     let Some(capabilities) = capabilities else {
         return Ok(());
     };
+    if capabilities.browser && !capabilities.webview {
+        return Err(anyhow!(
+            "capabilities.browser shows web pages, which this product cannot render; \
+             add `webview: true` or remove `browser`"
+        ));
+    }
     if capabilities.browser_use && !capabilities.browser {
         return Err(anyhow!(
             "capabilities.browserUse drives the in-app browser, which this product does not have; \
@@ -1565,6 +1571,27 @@ pub struct AndroidConfig {
     /// Honor AppGallery identity for `lingxia store --platform honor`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub honor_store: Option<HonorStoreConfig>,
+    /// Whether the GPU renderer is built in: `true` (the default), `false`, or the ABIs that
+    /// carry it. Without it pages draw on the CPU and the library is much smaller.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gpu: Option<AndroidGpu>,
+}
+
+/// `android.gpu`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum AndroidGpu {
+    All(bool),
+    Abis(Vec<String>),
+}
+
+impl AndroidGpu {
+    pub fn built_for(&self, abi: &str) -> bool {
+        match self {
+            Self::All(on) => *on,
+            Self::Abis(abis) => abis.iter().any(|a| a == abi),
+        }
+    }
 }
 
 /// Google Play submission identity. Lives in `lingxia.yaml` under
@@ -1989,6 +2016,13 @@ impl LingXiaConfig {
         matches!(platform, "macos" | "windows")
     }
 
+    /// WebView pages and the View `<webview>` element; off, the build links no WebView code.
+    pub fn webview_enabled(&self) -> bool {
+        self.capabilities
+            .as_ref()
+            .is_some_and(|capabilities| capabilities.webview)
+    }
+
     /// The in-app browser capability — cross-platform and opt-in. Gates the
     /// browser runtime/feature everywhere.
     pub fn browser_enabled(&self) -> bool {
@@ -2092,6 +2126,9 @@ impl LingXiaConfig {
         if self.app_service_enabled() {
             features.push("standard".to_string());
         }
+        if self.webview_enabled() {
+            features.push("webview".to_string());
+        }
         // The browser capability brings its runtime on every platform it is enabled for.
         if self.browser_enabled_for(platform) {
             features.push("browser-shell".to_string());
@@ -2099,7 +2136,7 @@ impl LingXiaConfig {
         if self.terminal_enabled(platform) {
             features.push("terminal-runtime".to_string());
         }
-        if self.desktop_runtime_enabled(platform) {
+        if self.webview_enabled() && self.desktop_runtime_enabled(platform) {
             features.push("webview-input".to_string());
         }
         if self.proxy_enabled(platform) {
@@ -2222,6 +2259,7 @@ impl LingXiaConfig {
                 xiaomi_store: None,
                 oppo_store: None,
                 honor_store: None,
+                gpu: None,
             }),
             ios: None,
             macos: None,
@@ -2320,6 +2358,15 @@ impl LingXiaConfig {
             update.validate()?;
         }
         validate_capability_dependencies(self.capabilities.as_ref())?;
+        if let Some(AndroidGpu::Abis(abis)) = self.android.as_ref().and_then(|a| a.gpu.as_ref()) {
+            for abi in abis {
+                if !matches!(abi.as_str(), "arm64-v8a" | "armeabi-v7a") {
+                    return Err(anyhow!(
+                        "android.gpu lists `{abi}`; the ABIs are arm64-v8a and armeabi-v7a"
+                    ));
+                }
+            }
+        }
         if let Some(destination) = self.settings_destination.as_ref() {
             destination.validate().map_err(|message| anyhow!(message))?;
             if matches!(destination, SettingsDestination::BrowserControlPage { .. })
@@ -3165,6 +3212,23 @@ mod tests {
     }
 
     #[test]
+    fn android_gpu_is_built_per_abi() {
+        let android = |yaml: &str| {
+            load_config_yaml(&format!(
+                "app:\n  projectName: a\n  packageId: com.example.a\n  productName: A\n  \
+                 productVersion: 0.0.1\n  platforms: [android]\n  homeAppId: a\n\
+                 android:\n  gpu: {yaml}\n"
+            ))
+            .map(|config| config.android.unwrap().gpu.unwrap())
+        };
+        let listed = android("[arm64-v8a]").unwrap();
+        assert!(listed.built_for("arm64-v8a"));
+        assert!(!listed.built_for("armeabi-v7a"));
+        assert!(!android("false").unwrap().built_for("arm64-v8a"));
+        assert!(android("[x86]").is_err());
+    }
+
+    #[test]
     fn test_android_api_level_derivation() {
         let config = AndroidConfig {
             package_id: Some("com.example.app".to_string()),
@@ -3177,6 +3241,7 @@ mod tests {
             xiaomi_store: None,
             oppo_store: None,
             honor_store: None,
+            gpu: None,
         };
         assert_eq!(config.get_api_level(), 28);
 
@@ -3191,6 +3256,7 @@ mod tests {
             xiaomi_store: None,
             oppo_store: None,
             honor_store: None,
+            gpu: None,
         };
         assert_eq!(config_explicit.get_api_level(), 33);
     }
@@ -3567,6 +3633,7 @@ android: {}
             missing.contains("browserControlPage") && missing.contains("browser.webui"),
             "{missing}"
         );
+        config.capabilities.as_mut().unwrap().webview = true;
         config.capabilities.as_mut().unwrap().browser = true;
         config.browser = Some(BrowserConfig {
             platforms: Vec::new(),
@@ -3777,24 +3844,38 @@ android:
 
     #[test]
     fn desktop_runtime_is_baseline_on_desktop_only() {
-        let config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
+        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
 
-        // The layout host + webview input are baseline on desktop, with no
-        // opt-in flag required. The browser is NOT baseline — without the
-        // `browser` capability there is no browser-shell anywhere.
+        // The layout host is baseline on desktop, with no opt-in flag required.
+        // The browser is NOT baseline — without the `browser` capability there
+        // is no browser-shell anywhere.
         assert!(config.desktop_runtime_enabled("macos"));
         assert!(config.desktop_runtime_enabled("windows"));
         assert!(!config.desktop_runtime_enabled("android"));
         assert!(!config.desktop_runtime_enabled("ios"));
         assert!(!config.desktop_runtime_enabled("harmony"));
 
+        // Without the webview capability no platform links WebView code.
+        for platform in ["macos", "windows", "android", "ios", "harmony"] {
+            assert_eq!(
+                config.native_features_for_platform(platform),
+                vec!["standard".to_string()],
+                "{platform}"
+            );
+        }
+        // With it, desktop also takes WebView input.
+        config.capabilities.as_mut().unwrap().webview = true;
         assert_eq!(
             config.native_features_for_platform("macos"),
-            vec!["standard".to_string(), "webview-input".to_string()]
+            vec![
+                "standard".to_string(),
+                "webview".to_string(),
+                "webview-input".to_string()
+            ]
         );
         assert_eq!(
             config.native_features_for_platform("harmony"),
-            vec!["standard".to_string()]
+            vec!["standard".to_string(), "webview".to_string()]
         );
     }
 
@@ -3872,6 +3953,7 @@ android:
         );
 
         // Opt in: the browser runtime ships everywhere, mobile included.
+        config.capabilities.as_mut().unwrap().webview = true;
         config.capabilities.as_mut().unwrap().browser = true;
         assert!(config.browser_enabled());
         for platform in ["ios", "android", "macos", "windows", "harmony"] {
@@ -3887,6 +3969,7 @@ android:
     #[test]
     fn phone_browser_does_not_enable_desktop_runtime() {
         let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
+        config.capabilities.as_mut().unwrap().webview = true;
         config.capabilities.as_mut().unwrap().browser = true;
         config.browser = Some(serde_yaml_ng::from_str("platforms: [ios, android]").unwrap());
         for platform in ["ios", "android"] {
@@ -3917,6 +4000,7 @@ android:
     fn proxy_capability_adds_proxy_feature_on_desktop() {
         let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
         // Proxy serves the browser, so it requires the browser capability.
+        config.capabilities.as_mut().unwrap().webview = true;
         config.capabilities.as_mut().unwrap().browser = true;
         config.capabilities.as_mut().unwrap().proxy = true;
 
@@ -3926,6 +4010,7 @@ android:
             config.native_features_for_platform("macos"),
             vec![
                 "standard".to_string(),
+                "webview".to_string(),
                 "browser-shell".to_string(),
                 "webview-input".to_string(),
                 "proxy".to_string(),
@@ -3952,19 +4037,11 @@ android:
         assert!(!config.desktop_runtime_enabled("android"));
         assert_eq!(
             config.native_features_for_platform("macos"),
-            vec![
-                "standard".to_string(),
-                "terminal-runtime".to_string(),
-                "webview-input".to_string(),
-            ]
+            vec!["standard".to_string(), "terminal-runtime".to_string()]
         );
         assert_eq!(
             config.native_features_for_platform("windows"),
-            vec![
-                "standard".to_string(),
-                "terminal-runtime".to_string(),
-                "webview-input".to_string(),
-            ]
+            vec!["standard".to_string(), "terminal-runtime".to_string()]
         );
     }
 
@@ -4199,6 +4276,19 @@ appLinks:
             .unwrap_err()
             .to_string();
         assert!(error.contains("themes/<id>.json"), "{error}");
+    }
+
+    #[test]
+    fn browser_requires_webview() {
+        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
+        config.capabilities.as_mut().unwrap().browser = true;
+        let error = config.validate().unwrap_err().to_string();
+        assert!(
+            error.contains("add `webview: true` or remove `browser`"),
+            "{error}"
+        );
+        config.capabilities.as_mut().unwrap().webview = true;
+        config.validate().expect("browser with webview");
     }
 
     #[test]
@@ -5121,6 +5211,7 @@ app:
   platforms: [windows]
   homeAppId: home
 capabilities:
+  webview: true
   browser: true
 surfaces:
   - lxapp: home
@@ -5146,6 +5237,7 @@ app:
   platforms: [windows]
   homeAppId: home
 capabilities:
+  webview: true
   browser: true
 surfaces:
   - lxapp: home
@@ -5261,6 +5353,7 @@ app:
   platforms: [macos, windows]
   homeAppId: home
 capabilities:
+  webview: true
   browser: true
 surfaces:
   - url: https://example.com/macos
@@ -5372,6 +5465,7 @@ app:
   productVersion: 0.1.0
   platforms: [windows]
 capabilities:
+  webview: true
   browser: true
 surfaces:
   - native: browser
@@ -5398,6 +5492,7 @@ app:
 features:
   appService: false
 capabilities:
+  webview: true
   browser: true
 surfaces:
   - url: https://example.com
@@ -5420,6 +5515,7 @@ app:
   platforms: [windows]
   homeAppId: home
 capabilities:
+  webview: true
   browser: true
 surfaces:
   - url: https://example.com/windows
@@ -5481,7 +5577,7 @@ app:
   productVersion: 0.1.0
   platforms: [windows]
   homeAppId: home
-capabilities: { browser: true }
+capabilities: { webview: true, browser: true }
 browser: { webui: { path: ./browser } }
 settingsDestination: { kind: browserControlPage, route: /settings }
 surfaces: [{ native: browser, role: main, launch: true }]
@@ -5514,7 +5610,7 @@ app:
   productVersion: 0.1.0
   platforms: [windows]
   homeAppId: home
-capabilities: { browser: true }
+capabilities: { webview: true, browser: true }
 browser: { webui: { path: ./browser } }
 settingsDestination: { kind: browserControlPage, route: /settings }
 surfaces: [{ url: https://example.com, role: main, launch: true }]
@@ -5565,6 +5661,7 @@ app:
   platforms: [macos, android]
   homeAppId: home
 capabilities:
+  webview: true
   browser: true
 surfaces:
   - native: browser

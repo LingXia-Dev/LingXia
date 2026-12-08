@@ -1,5 +1,6 @@
 //! CoreText outlines for faces whose glyphs live only in `hvgl` (PingFang UI): the core
 //! shapes them from the font tables and fills these paths.
+use kurbo::BezPath;
 use lingxia_view::text::outlines::{FontData, GlyphOutlines};
 use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CFURL};
 use objc2_core_graphics::{CGPath, CGPathElement, CGPathElementType};
@@ -10,7 +11,6 @@ use std::collections::HashMap;
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::sync::Mutex;
-use vello_cpu::kurbo::BezPath;
 
 /// A CoreText font for one face at one variation, sized to its units per em.
 struct Face {

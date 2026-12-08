@@ -50,10 +50,9 @@ pub(crate) fn broadcast_time_changed() {
 /// `GpuPages.event(token, kind, payload)` on the ArkTS side.
 fn arkts(token: Token, kind: &str, payload: &str) {
     let token = token.to_string();
-    if let Err(error) = lingxia_webview::platform::harmony::tsfn::call_arkts(
-        "gpuPageEvent",
-        &[&token, kind, payload],
-    ) {
+    if let Err(error) =
+        lingxia_messaging::arkts::call_arkts("gpuPageEvent", &[&token, kind, payload])
+    {
         log::warn!(target: "lingxia_view", "GPU page {token} {kind}: {error}");
     }
 }

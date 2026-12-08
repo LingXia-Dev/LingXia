@@ -9,7 +9,8 @@ import android.view.ViewTreeObserver
 import android.webkit.JavascriptInterface
 import android.widget.FrameLayout
 import com.lingxia.lxapp.NativeComponents.Components.VideoComponentFactory
-import com.lingxia.webview.LingXiaWebView
+import com.lingxia.lxapp.WebPage
+import android.webkit.WebView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.lang.ref.WeakReference
@@ -19,7 +20,7 @@ import java.lang.ref.WeakReference
  * Uses JavaScriptInterface for View→Native component lifecycle/control.
  */
 internal class NativeBridge private constructor(
-    webView: LingXiaWebView
+    webView: WebView
 ) {
     private val webViewRef = WeakReference(webView)
     private var overlayHost: ComponentOverlayHost? = null
@@ -43,7 +44,7 @@ internal class NativeBridge private constructor(
 
         val manager = NativeComponentManager(
             hostView = host,
-            appId = webView.appId ?: "app",
+            appId = (webView as? WebPage)?.getAppId() ?: "app",
             defaultPageId = pageKey,
             eventSink = { sendEventToView(it) },
             webView = webView
@@ -71,13 +72,13 @@ internal class NativeBridge private constructor(
         webView.viewTreeObserver.addOnPreDrawListener(preDrawListener)
     }
 
-    private class JsInterface(webView: LingXiaWebView) {
+    private class JsInterface(webView: WebView) {
         private val webViewRef = WeakReference(webView)
 
         @JavascriptInterface
         fun postMessage(messageJson: String) {
             Handler(Looper.getMainLooper()).post {
-                webViewRef.get()?.takeIf { it.allowsNativeComponentBridge() }?.let { webView ->
+                webViewRef.get()?.takeIf { (it as? WebPage)?.allowsNativeComponentBridge() == true }?.let { webView ->
                     val webViewId = System.identityHashCode(webView)
                     bridgeMap[webViewId]?.handleMessage(messageJson)
                 }
@@ -85,7 +86,7 @@ internal class NativeBridge private constructor(
         }
     }
 
-    private fun makeOrFindOverlayHost(webView: LingXiaWebView): ComponentOverlayHost {
+    private fun makeOrFindOverlayHost(webView: WebView): ComponentOverlayHost {
         val parent = webView.parent as? ViewGroup
 
         overlayHost?.let { existing ->
@@ -112,7 +113,7 @@ internal class NativeBridge private constructor(
         return host
     }
 
-    private fun addHostToParent(parent: ViewGroup, webView: LingXiaWebView, host: ComponentOverlayHost) {
+    private fun addHostToParent(parent: ViewGroup, webView: WebView, host: ComponentOverlayHost) {
         // Match WebView's exact position and size in parent
         val params = FrameLayout.LayoutParams(webView.width, webView.height).apply {
             leftMargin = webView.left
@@ -195,7 +196,10 @@ internal class NativeBridge private constructor(
         webViewRef.get()?.let { pageKey = makePageKey(it) }
     }
 
-    private fun makePageKey(webView: LingXiaWebView) = "${webView.appId ?: "app"}:${webView.currentPath ?: "page"}"
+    private fun makePageKey(webView: WebView): String {
+        val page = webView as? WebPage
+        return "${page?.getAppId() ?: "app"}:${page?.getCurrentPath() ?: "page"}"
+    }
 
     private fun jsonToMap(json: JSONObject): Map<String, Any?> {
         val map = mutableMapOf<String, Any?>()
@@ -229,9 +233,14 @@ internal class NativeBridge private constructor(
         private val bridgeMap = mutableMapOf<Int, NativeBridge>()
         private val jsInterfaceRegistered = mutableSetOf<Int>()
 
+        /** [view] as a lxapp WebView page; anything else has no component bridge. */
+        private fun pageOf(view: View?): WebView? =
+            view?.takeIf { it is WebPage } as? WebView
+
         @JvmStatic
-        fun registerJsInterface(webView: LingXiaWebView) {
-            if (!webView.allowsNativeComponentBridge()) return
+        fun registerJsInterface(view: View) {
+            val webView = pageOf(view) ?: return
+            if (!(webView as WebPage).allowsNativeComponentBridge()) return
             val id = System.identityHashCode(webView)
             if (jsInterfaceRegistered.add(id)) {
                 val jsInterface = JsInterface(webView)
@@ -240,7 +249,8 @@ internal class NativeBridge private constructor(
         }
 
         @JvmStatic
-        fun attachIfNeeded(webView: LingXiaWebView) {
+        fun attachIfNeeded(view: View) {
+            val webView = pageOf(view) ?: return
             val id = System.identityHashCode(webView)
             bridgeMap[id]?.ensureOverlayHostAttached() ?: run {
                 registerDefaultComponents()
@@ -259,12 +269,12 @@ internal class NativeBridge private constructor(
             registeredFactories.getOrPut("video.native") { VideoComponentFactory() }
         }
 
-        @JvmStatic fun notifyPageInactive(webView: LingXiaWebView?) { webView?.let { bridgeMap[System.identityHashCode(it)]?.markPageInactive() } }
-        @JvmStatic fun notifyPageActive(webView: LingXiaWebView?) { webView?.let { bridgeMap[System.identityHashCode(it)]?.markPageActive() } }
+        @JvmStatic fun notifyPageInactive(view: View?) { pageOf(view)?.let { bridgeMap[System.identityHashCode(it)]?.markPageInactive() } }
+        @JvmStatic fun notifyPageActive(view: View?) { pageOf(view)?.let { bridgeMap[System.identityHashCode(it)]?.markPageActive() } }
 
         @JvmStatic
-        fun notifyPageDestroyed(webView: LingXiaWebView?) {
-            webView?.let {
+        fun notifyPageDestroyed(view: View?) {
+            pageOf(view)?.let {
                 val id = System.identityHashCode(it)
                 bridgeMap.remove(id)?.markPageDestroyed()
                 jsInterfaceRegistered.remove(id)

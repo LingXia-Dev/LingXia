@@ -9,8 +9,11 @@ keywords = ["lingxia", "lxapp", "lightweight-app", "webview"]
 categories = ["web-programming", "api-bindings"]
 
 [features]
-default = ["standard"]
+default = ["standard", "webview"]
 standard = ["js-appservice"]
+# WebView pages (`"renderer": "webview"`), URL surfaces and their bridge. Without it such a page
+# fails to open with a not-supported error and no WebView backend is linked.
+webview = ["dep:lingxia-webview"]
 # Shared automation lower half (target resolution, nav, DOM query script)
 # consumed by the devtool handlers and the lx.automation() JS API.
 automation = []
@@ -85,7 +88,7 @@ lingxia-theme = { workspace = true }
 lingxia-update = { workspace = true }
 lingxia-transfer = { workspace = true }
 lingxia-media = { workspace = true }
-lingxia-webview = { workspace = true }
+lingxia-webview = { workspace = true, optional = true }
 lingxia-messaging = { workspace = true }
 
 # Target-specific JavaScript engine selection

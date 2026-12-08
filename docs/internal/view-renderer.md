@@ -179,13 +179,22 @@ with no text on it does not count). Transforms (`uppercase` etc.) are paint-only
 ## Paint
 
 - One display list feeds CPU and GPU backends; tests compare their pixels.
+- The CPU renderer is the crate's own (`renderer/raster`); `vello_gpu` and glifo
+  link only with the `gpu` feature. `vello_cpu` draws `<canvas>` drawings alone
+  (`canvas_raster`: blend modes, filter layers, clip paths), on every renderer
+  since flattening and `toImage` raster on the CPU; nothing else may use it.
+  `Pixmap` comes from `vello_common`, shared with `vello_gpu`. In the raster, only `paint.rs` and `backend.rs`
+  read the display list; the pixel layer below them does not.
 - Opacity composites a node and its subtree as one group.
 - Borders paint as one outer-minus-inner path; unequal widths give elliptical
   inner corners shared with scroll clips and hit geometry.
 - Outer shadows follow CSS spread geometry, knock out the owner and never
-  change layout, hit bounds or scroll extent. Up to eight layers. A blurred
+  change layout, hit bounds or scroll extent. They and a ring's outer bands paint
+  outside the clip an editor or a control draws its content within. Up to eight layers. A blurred
   mask past 4096 px a side, 4 Mpx or the frame's remaining `shadowMaskBytes`
-  rasterises at a coarser scale and is stretched over the whole shadow.
+  rasterises at a coarser scale and is stretched over the whole shadow. The CPU raster
+  keeps an upright shadow's rows through its corners, worked out once, within 4 MB
+  for every shadow, oldest first out.
 - Gradients (linear, radial, conic) paint through one brush and paint transform on all backends.
 - Backdrop blur/saturation is bounded (blur ≤ 64, saturation ≤ 16).
 - Vector paths may carry an SVG transform and url(#id) gradient paint. ≤32 paths,
@@ -266,11 +275,42 @@ with no text on it does not count). Transforms (`uppercase` etc.) are paint-only
   Requests and answers swap with the isolate on a dev reload. A page without Logic
   asks the next frame itself when a frame leaves local state or a drawing pending.
 - Clips may carry an affine; rotated subtrees clip and hit-test their true shape.
+- `<video>` players live in `renderer/video` for both backends. On the GPU a frame is
+  a texture. On the CPU (Android) the player renders into its own platform layer under
+  the page, placed at the picture's device-pixel bounding box, and the frame clears the
+  picture's box once the layer shows a frame: opacity, blur, masks and transforms do
+  not reach the video's pixels, and a player drawn in two boxes shows in the larger.
 
 GPU presenters on one device share one GPU context; caches stay per presenter.
 A presenter holds at least two in-flight targets: presenting a revision must not be
 invalidated by a later prepare (depth-2 pipelining prepares the next frame while
 one waits for its vsync).
+A frame drawn over an earlier one redraws only what changed: `damage_since` diffs
+the two display lists into at most three device boxes, takes in whole any backdrop
+or blur a box touches (they read pixels around them), and gives up past 60% of the
+frame. The CPU raster draws inside the boxes over the page's kept pixels; Android
+locks the whole window buffer and, by the frame each buffer last held, copies only
+the union of what changed since.
+The CPU raster keeps each page's filtered backdrops (`BackdropKey`, at most a quarter
+of the frame's bytes), so for it `damage_since` leaves out a backdrop whose push lies
+among the unchanged leading paints: nothing beneath changed and the kept one is placed.
+`Transform` paints are no steps of the diff, and a key's `beneath` holds a transform only
+where a paint is placed by it: an animating node sets and restores its own, which moves
+nothing. A key covers the commands before the backdrop's own paint (`Layer::Backdrop::paint`)
+and only the images drawn there. A backdrop no damage box reaches keeps its image under
+its new key; images of keys the frame no longer uses are dropped. A kept backdrop gone
+by then cannot be filtered inside a box, whose outside holds the earlier frame: that
+frame is drawn whole. A hidden page drops its pixels but keeps its list and backdrops,
+so its next window is drawn whole without filtering again. A kept backdrop covering at
+least 512×512 device pixels is placed through a device-pixel copy of its stretched
+image (`Resampled`), filled on the first hit and read after; the copies share a budget
+of two frames, least recently used first out.
+On the GPU each target slot keeps the list it last drew, into its target or its
+composited output, and the next frame in that slot diffs against it: each box is
+filled with the page background and drawn clipped, paints outside every box are not
+encoded, and a backdrop no box touches is skipped. An unchanged list draws nothing.
+See-through frames, captures and direct-path frames that animate (the kept bottom
+segment covers those) draw whole.
 While a page animates over a static bottom segment, the presenter keeps that segment
 rendered as one surface-sized texture (8.5 MB at 1080x1962). It counts against the
 page's budget only while visible and animating, and the presenter drops it when the
@@ -463,6 +503,10 @@ at 1080×2504):
 
 Memory pressure releases every surface but the revealing page's;
 backgrounding alone is not pressure.
+
+A CPU page drops its pixels when hidden but keeps the display list they showed:
+shown again with a list that diffs as unchanged, while its window has not been
+lost, it draws and presents nothing.
 
 A kept page shows at once only when its last frame is still current; a
 hidden page whose target or environment changed renders one catch-up frame as

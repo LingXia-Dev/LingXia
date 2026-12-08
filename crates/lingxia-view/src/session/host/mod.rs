@@ -1082,6 +1082,15 @@ impl<A: PlatformAdapter> ViewHost<A> {
         self.inner.schedule();
     }
 
+    /// [`Self::redraw`] for a change every page hears in no set order (window insets, the
+    /// keyboard): a hidden page's catch-up frame waits for the shown page's next frame.
+    pub fn redraw_behind(&self) {
+        if !self.inner.main().visible {
+            self.inner.worker.hold();
+        }
+        self.inner.schedule();
+    }
+
     /// Prepare at most one frame at a time, as before frames could be prepared ahead.
     #[cfg(test)]
     pub(crate) fn disable_frames_ahead(&self) {

@@ -248,6 +248,7 @@ mod tests {
                 xiaomi_store: None,
                 oppo_store: None,
                 honor_store: None,
+                gpu: None,
             }),
             ios: Some(IosConfig {
                 bundle_id: Some("app.example.demo".into()),

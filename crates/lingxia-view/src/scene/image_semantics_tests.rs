@@ -74,7 +74,10 @@ fn image_descriptions_and_decoration_share_layout_and_pixels() {
         assert_eq!(frame.nodes[0].accessibility_hidden, hidden);
         if let Some(previous) = &baseline {
             assert_eq!(frame.nodes[0].bounds, previous.nodes[0].bounds);
-            assert_eq!(frame.pixels.data(), previous.pixels.data());
+            assert_eq!(
+                frame.pixels.data_as_u8_slice(),
+                previous.pixels.data_as_u8_slice()
+            );
         } else {
             baseline = Some(frame);
         }

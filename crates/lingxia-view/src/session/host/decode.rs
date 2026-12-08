@@ -304,7 +304,7 @@ mod tests {
         );
     }
     use super::*;
-    use vello_cpu::Pixmap;
+    use crate::pixmap::Pixmap;
 
     fn bitmap(side: u16) -> Bitmap {
         Bitmap::from_pixels(Pixmap::new(side, side))

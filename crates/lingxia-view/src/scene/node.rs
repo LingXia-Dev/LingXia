@@ -1,7 +1,7 @@
 //! Per-node geometry snapshots published with each frame.
+use crate::pixmap::Pixmap;
+use kurbo::{Affine, RoundedRect, Shape};
 use serde::Serialize;
-use vello_cpu::Pixmap;
-use vello_cpu::kurbo::{Affine, RoundedRect, Shape};
 
 /// A node's stable identity: shared, since every frame carries it for every node.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize)]
@@ -484,8 +484,8 @@ impl NodeSnapshot {
     pub fn content_point(&self, point: [f32; 2]) -> [f32; 2] {
         let (bounds, point) = match self.local_frame {
             Some((bounds, transform)) => {
-                let local = transform.inverse()
-                    * vello_cpu::kurbo::Point::new(point[0] as f64, point[1] as f64);
+                let local =
+                    transform.inverse() * kurbo::Point::new(point[0] as f64, point[1] as f64);
                 (bounds, [local.x as f32, local.y as f32])
             }
             None => (self.bounds, point),
@@ -623,14 +623,14 @@ impl ClipSnapshot {
             return self.bounds;
         };
         let [x, y, w, h] = self.bounds.map(f64::from);
-        let b = transform.transform_rect_bbox(vello_cpu::kurbo::Rect::new(x, y, x + w, y + h));
+        let b = transform.transform_rect_bbox(kurbo::Rect::new(x, y, x + w, y + h));
         [b.x0, b.y0, b.width(), b.height()].map(|v| v as f32)
     }
     pub(crate) fn contains(self, point: [f32; 2]) -> bool {
         let point = match self.affine() {
             Some(transform) => {
                 let local = transform.inverse()
-                    * vello_cpu::kurbo::Point::new(f64::from(point[0]), f64::from(point[1]));
+                    * kurbo::Point::new(f64::from(point[0]), f64::from(point[1]));
                 [local.x as f32, local.y as f32]
             }
             None => point,
@@ -659,7 +659,7 @@ impl ClipSnapshot {
         let dy = py - py.max(top + r).min(top + height - r);
         dx * dx + dy * dy <= r * r
     }
-    pub(crate) fn path(self) -> vello_cpu::kurbo::BezPath {
+    pub(crate) fn path(self) -> kurbo::BezPath {
         let path = if self.radii.is_some() {
             self.rounded_box().path()
         } else {
@@ -768,6 +768,9 @@ pub(crate) struct Glide {
 pub struct Frame {
     pub pixels: Pixmap,
     pub nodes: std::sync::Arc<Vec<NodeSnapshot>>,
+    /// The device box `[x0, y0, x1, y1]` that changed since the frame its pixels were drawn
+    /// over; `None` when every pixel may have.
+    pub damage: Option<[u16; 4]>,
 }
 
 pub(crate) fn intersect(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {

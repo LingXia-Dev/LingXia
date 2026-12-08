@@ -304,10 +304,10 @@ fn a_space_in_a_variable_face_does_not_void_the_runs_ink() {
     let font = parley::FontData::new(parley::fontique::Blob::new(std::sync::Arc::new(data)), 0);
     let face = skrifa::FontRef::from_index(font.data.as_ref(), 0).unwrap();
     let map = face.charmap();
-    let glyphs: Vec<vello_cpu::Glyph> = "A B"
+    let glyphs: Vec<crate::text::Glyph> = "A B"
         .chars()
         .enumerate()
-        .map(|(at, c)| vello_cpu::Glyph {
+        .map(|(at, c)| crate::text::Glyph {
             id: map.map(c).unwrap().to_u32(),
             x: 20.0 * at as f32,
             y: 40.0,

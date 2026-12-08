@@ -26,11 +26,17 @@
       }
       var root = document.scrollingElement || document.documentElement;
       var last = -1;
+      var lastEnd = null;
       function report() {
         var top = Math.round(root.scrollTop);
-        if (top === last) return;
+        // At the end only with under half a device pixel left: a page a pixel or two short can
+        // still scroll, and keeps the next drag.
+        var height = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+        var left = document.documentElement.getBoundingClientRect().bottom - height;
+        var end = left * (window.devicePixelRatio || 1) < 0.5;
+        if (top === last && end === lastEnd) return;
         last = top;
-        var end = top + window.innerHeight >= root.scrollHeight - 2;
+        lastEnd = end;
         if (window.lingxia && typeof window.lingxia.postMessage === 'function')
           window.lingxia.postMessage({ kind: 'scroll', top: top, end: end }, { queue: true });
       }

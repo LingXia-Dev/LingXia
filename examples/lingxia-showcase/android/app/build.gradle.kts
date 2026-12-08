@@ -15,7 +15,8 @@ val packageMpvJni = providers
     .map { it.equals("true", ignoreCase = true) }
     .orElse(false)
     .get()
-val requestedMinSdk = (project.findProperty("MIN_SDK") as String?)?.toIntOrNull() ?: 29
+val requestedMinSdk = (project.findProperty("lingxia.minSdk") as String?)?.toIntOrNull() ?: 29
+val webview = providers.gradleProperty("lingxia.webview").orNull != "false"
 val lingxiaApplicationIdSuffix = providers
     .gradleProperty("lingxia.applicationIdSuffix")
     .orElse("")
@@ -236,10 +237,22 @@ if (packageMpvJni) {
 dependencies {
     androidTestImplementation(libs.androidxTestRunner)
     androidTestImplementation(libs.androidxTestExtJunit)
-    implementation(project(":lingxia"))
+    // Camera and scanner need API 24; an older floor takes the core SDK without them.
+    when {
+        requestedMinSdk < 24 -> {
+            implementation(project(":lingxia-core"))
+            if (webview) implementation(project(":lingxia-webview"))
+        }
+        webview -> implementation(project(":lingxia"))
+        else -> {
+            implementation(project(":lingxia-core"))
+            implementation(project(":lingxia-camera"))
+            implementation(project(":lingxia-scanner"))
+        }
+    }
 
     // App's own dependencies
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.appcompat)
-    implementation(libs.material)
+    // The API 21 line; the full SDK raises it on newer floors.
+    implementation(libs.androidx.appcompat.compat)
 }

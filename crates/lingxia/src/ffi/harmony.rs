@@ -3,6 +3,7 @@ mod gpu_page;
 use lingxia_messaging::invoke_callback;
 use lingxia_platform::harmony::camera;
 use lingxia_platform::traits::video_player::VideoPlayerCommand;
+#[cfg(feature = "webview")]
 use lingxia_webview::platform::harmony as webview_harmony;
 use lxapp::{
     CloseReason, CreatePageInstanceRequest, LxAppDelegate, LxAppUiEventType, OrientationConfig,
@@ -117,7 +118,7 @@ pub fn lingxia_init(
     );
 
     // Initialize TSFN
-    if let Err(e) = webview_harmony::tsfn::init(callback_function) {
+    if let Err(e) = lingxia_messaging::arkts::init(callback_function) {
         log::error!("Failed to initialize TSFN: {}", e);
         return None;
     }
@@ -156,11 +157,13 @@ pub fn lingxia_init(
     }
 }
 
-/// The system runs low on memory: hidden GPU pages give up their surfaces.
+/// The system runs low on memory: hidden GPU pages give up their surfaces, and pages what
+/// their CPU frames reuse.
 #[napi]
 pub fn on_memory_pressure() {
     lxapp::release_retained_surfaces();
     gpu_page::release_overlays();
+    lingxia_view_harmony::release_transient();
 }
 
 #[napi]
@@ -184,9 +187,7 @@ pub fn on_host_foreground_changed(foreground: bool, grace_token: u32) {
     }
     crate::app::set_foreground_with_grace(foreground, move || {
         let token = grace_token.to_string();
-        if let Err(error) =
-            lingxia_webview::platform::harmony::tsfn::call_arkts("endBackgroundGrace", &[&token])
-        {
+        if let Err(error) = lingxia_messaging::arkts::call_arkts("endBackgroundGrace", &[&token]) {
             log::warn!("failed to end background grace {token}: {error:?}");
         }
     });
@@ -266,6 +267,7 @@ pub fn host_log_enabled(level: i32) -> bool {
 /// Push ArkTS-sampled WebView state (URL/title/back-forward) into the Rust
 /// webview delegate; the ArkWeb C surface cannot query these itself. Empty
 /// strings mean "no sample".
+#[cfg(feature = "webview")]
 #[napi]
 pub fn notify_web_view_state(
     web_tag: String,
@@ -286,6 +288,7 @@ pub fn notify_web_view_state(
 }
 
 /// Register custom schemes (must be called before WebEngine initialization)
+#[cfg(feature = "webview")]
 #[napi]
 pub fn register_custom_schemes() -> bool {
     if let Err(e) = webview_harmony::register_custom_schemes() {
@@ -355,11 +358,13 @@ pub fn handle_browser_navigation_policy(request_json: String) -> Option<String> 
 /// Offer a navigation URL from a native (non-managed) Web component to the
 /// URL-callback registry. `true` means a channel consumed it and the native
 /// side must cancel the navigation.
+#[cfg(feature = "webview")]
 #[napi]
 pub fn url_callback_dispatch(url: String) -> bool {
     lingxia_webview::url_callback::dispatch(&url)
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn webview_load_error_document(url: String) -> String {
     crate::webview_error::load_error_document(&url)
@@ -396,17 +401,12 @@ pub fn open_standalone_browser_tab(
     if session_id <= 0 {
         return None;
     }
-    let data_mode = if ephemeral_web_data {
-        lingxia_webview::WebViewDataMode::Ephemeral
-    } else {
-        lingxia_webview::WebViewDataMode::ProfileDefault
-    };
     crate::browser::open_standalone_for_app(
         &appid,
         session_id as u64,
         &url,
         None,
-        data_mode,
+        ephemeral_web_data,
         url_callback,
     )
     .ok()
@@ -917,6 +917,7 @@ fn on_callback(id: String, success: bool, data: String) -> bool {
     }
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 fn on_web_file_chooser_requested(
     request_id: String,
@@ -1009,6 +1010,7 @@ pub fn camera_take_photo() -> bool {
     camera::camera_take_photo().is_ok()
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_controller_created(webtag: String, native_view_token: String) -> bool {
     match webview_harmony::webview_controller_created(&webtag, &native_view_token) {
@@ -1024,12 +1026,14 @@ pub fn on_webview_controller_created(webtag: String, native_view_token: String) 
     }
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_controller_destroyed(webtag: String, native_view_token: String) -> bool {
     webview_harmony::webview_controller_destroyed(&webtag, &native_view_token);
     true
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_page_begin(
     webtag: String,
@@ -1043,6 +1047,7 @@ pub fn on_webview_page_begin(
     webview_harmony::on_page_begin(&webtag, &native_view_token, page_epoch, &url)
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_document_commit(
     webtag: String,
@@ -1056,6 +1061,7 @@ pub fn on_webview_document_commit(
     webview_harmony::on_document_commit(&webtag, &native_view_token, page_epoch, &url)
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_page_end(
     webtag: String,
@@ -1069,6 +1075,7 @@ pub fn on_webview_page_end(
     webview_harmony::on_page_end(&webtag, &native_view_token, page_epoch, &url)
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_webview_render_exited(webtag: String, native_view_token: String) -> bool {
     webview_harmony::on_render_exited(&webtag, &native_view_token)
@@ -1077,6 +1084,7 @@ pub fn on_webview_render_exited(webtag: String, native_view_token: String) -> bo
 /// ArkTS → Rust callback for `captureScreenshot`.
 /// `request_id_str` is passed as a string (not number) so JS numeric precision
 /// cannot truncate it.
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_screenshot_result(request_id_str: String, png_base64: String, error: String) -> bool {
     let Ok(request_id) = request_id_str.parse::<u64>() else {
@@ -1106,6 +1114,7 @@ pub fn on_screenshot_result(request_id_str: String, png_base64: String, error: S
     }
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_navigation_policy(
     webtag: String,
@@ -1123,11 +1132,13 @@ pub fn on_navigation_policy(
     )
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_new_window_policy(webtag: String, native_view_token: String, url: String) -> i32 {
     webview_harmony::check_new_window_policy(&webtag, &native_view_token, &url)
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_web_fullscreen_changed(
     webtag: String,
@@ -1137,6 +1148,7 @@ pub fn on_web_fullscreen_changed(
     webview_harmony::on_web_fullscreen_changed(&webtag, &native_view_token, fullscreen)
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn check_web_permission_policy(
     webtag: String,
@@ -1146,6 +1158,7 @@ pub fn check_web_permission_policy(
     webview_harmony::check_web_permission_policy(&webtag, &native_view_token, &origin)
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_download_start(
     webtag: String,
@@ -1167,6 +1180,7 @@ pub fn on_download_start(
     )
 }
 
+#[cfg(feature = "webview")]
 #[napi]
 pub fn on_load_error(
     webtag: String,

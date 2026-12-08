@@ -372,16 +372,10 @@ async fn execute_run(
     request: RunRequest,
 ) {
     let shared = request.shared.clone();
-    // Specs drive WebViews: WebKit pauses animation frames on a sleeping
-    // display, so an rAF- or transition-driven sheet would never slide in.
-    // Wakes a display that is already asleep and holds it on for the run,
-    // so `lxdev test` needs no `caffeinate -u`.
-    #[cfg(target_os = "macos")]
+    // A sleeping display stops animation frames (macOS) and page building (HarmonyOS), so
+    // the run wakes it and holds it on; `lxdev test` needs no `caffeinate -u`.
     let _display_awake =
-        lingxia_webview::platform::apple::keep_display_awake("LingXia automation run");
-    // HarmonyOS stops building pages on an off screen: hold it on for the run.
-    #[cfg(all(target_os = "linux", target_env = "ohos"))]
-    let _display_awake = lingxia_webview::platform::harmony::keep_display_awake();
+        lingxia_platform::screen_session::keep_display_awake("LingXia automation run");
     raise_app_window().await;
     let pool = match rong {
         Some(pool) => pool,

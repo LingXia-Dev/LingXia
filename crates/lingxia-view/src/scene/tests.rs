@@ -796,8 +796,8 @@ fn retained_scroll_reuses_shaping_and_culls_only_invisible_paint() {
         serde_json::to_value(&expected.nodes).unwrap()
     );
     assert_eq!(
-        scrolled.rasterize().unwrap().pixels.data(),
-        expected.rasterize().unwrap().pixels.data()
+        scrolled.rasterize().unwrap().pixels.data_as_u8_slice(),
+        expected.rasterize().unwrap().pixels.data_as_u8_slice()
     );
     assert!(
         retained
@@ -831,14 +831,17 @@ fn boolean_controls_present_checked_state_and_distinct_pixels_at_each_scale() {
             assert_eq!(on.nodes[1].checked, Some(true));
             assert_eq!(off.nodes[1].bounds, on.nodes[1].bounds);
             let on_pixels = on.rasterize().unwrap().pixels;
-            assert_ne!(off.rasterize().unwrap().pixels.data(), on_pixels.data());
+            assert_ne!(
+                off.rasterize().unwrap().pixels.data_as_u8_slice(),
+                on_pixels.data_as_u8_slice()
+            );
             records[1].fields.set(field::ENABLED, json!(0));
             let disabled = renderer.layout(&records, width, height, scale).unwrap();
             assert_eq!(disabled.nodes[1].checked, Some(true));
             assert_eq!(disabled.nodes[1].on_click, None);
             assert_ne!(
-                on_pixels.data(),
-                disabled.rasterize().unwrap().pixels.data()
+                on_pixels.data_as_u8_slice(),
+                disabled.rasterize().unwrap().pixels.data_as_u8_slice()
             );
         }
     }
@@ -1043,7 +1046,7 @@ fn a_rounded_clip_thinner_than_two_radii_still_culls() {
 
 #[test]
 fn a_clipped_text_box_falls_back_to_the_glyphs_reach_without_usable_ink() {
-    use vello_cpu::Glyph;
+    use crate::text::Glyph;
     let glyphs = [
         Glyph {
             id: 1,

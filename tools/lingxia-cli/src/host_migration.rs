@@ -40,7 +40,50 @@ pub fn retired(root: &Path) -> Vec<String> {
                 .to_string(),
         );
     }
+    found.extend(missing_webview_features(root));
     found
+}
+
+/// `capabilities.webview` turns on a `webview` feature in each crate the CLI builds; a host
+/// scaffolded before it existed lacks it, which cargo would only report as an unknown feature.
+fn missing_webview_features(root: &Path) -> Vec<String> {
+    let Some(config) = crate::config::LingXiaConfig::load(root)
+        .ok()
+        .filter(crate::config::LingXiaConfig::webview_enabled)
+    else {
+        return Vec::new();
+    };
+    let native = config
+        .get_rust_lib_name()
+        .unwrap_or_else(|| "native".to_string());
+    let mut crates = vec![(format!("{native}/Cargo.toml"), "lingxia/webview")];
+    if config
+        .app
+        .as_ref()
+        .is_some_and(|app| app.platforms.iter().any(|platform| platform == "windows"))
+    {
+        crates.push(("windows/Cargo.toml".to_string(), "host/webview"));
+    }
+    crates
+        .into_iter()
+        .filter(|(manifest, _)| {
+            std::fs::read_to_string(root.join(manifest))
+                .ok()
+                .and_then(|text| text.parse::<toml::Table>().ok())
+                .is_some_and(|table| {
+                    table
+                        .get("features")
+                        .and_then(toml::Value::as_table)
+                        .is_none_or(|features| !features.contains_key("webview"))
+                })
+        })
+        .map(|(manifest, forwards)| {
+            format!(
+                "{manifest} has no `webview` feature, which capabilities.webview enables: \
+                 add `webview = [\"{forwards}\"]` under [features]"
+            )
+        })
+        .collect()
 }
 
 /// Fail a host build on code [`retired`] finds, listing every change at once.
@@ -92,6 +135,30 @@ mod tests {
         let found = retired(dir.path());
         assert_eq!(found.len(), 3, "{found:#?}");
         assert!(ensure_current(dir.path()).is_err());
+    }
+
+    #[test]
+    fn a_webview_host_without_the_feature_is_told_to_add_it() {
+        let yaml = "app:\n  projectName: demo\n  packageId: com.example.demo\n  productName: Demo\n  productVersion: 0.0.1\n  platforms: [android]\n  homeAppId: home\n  rustLibDir: native\ncapabilities:\n  webview: true\n";
+        let old = host(&[
+            ("lingxia.yaml", yaml),
+            ("native/Cargo.toml", "[features]\nstandard = []\n"),
+        ]);
+        let found = retired(old.path());
+        assert!(
+            found
+                .iter()
+                .any(|change| change.contains("webview = [\"lingxia/webview\"]")),
+            "{found:#?}"
+        );
+        let current = host(&[
+            ("lingxia.yaml", yaml),
+            (
+                "native/Cargo.toml",
+                "[features]\nwebview = [\"lingxia/webview\"]\n",
+            ),
+        ]);
+        assert!(retired(current.path()).is_empty());
     }
 
     #[test]

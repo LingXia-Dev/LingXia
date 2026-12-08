@@ -9,10 +9,18 @@ keywords = ["lingxia", "lxapp", "cross-platform", "webview"]
 categories = ["web-programming", "api-bindings"]
 
 [features]
-default = ["standard"]
+default = ["standard", "webview"]
+# WebView pages, URL surfaces, the View `<webview>` element and their platform entry points.
+# Without it a WebView page or `<webview>` reports not-supported, and no WebView backend is
+# linked except on Windows, where it also hosts GPU page windows.
+webview = ["dep:lingxia-webview", "lxapp/webview", "lingxia-automation?/webview"]
 # Route tests (`lingxia::test_host!`): a dev-dependency feature; `lingxia build` refuses it.
 testing = ["lxapp/testing", "lingxia-platform/testing"]
 standard = ["lxapp/standard", "lxapp/rejection-tracking", "dep:lingxia-logic"]
+# Android: the GPU renderer (wgpu + vello). Without it every page draws on the CPU and the
+# library carries no GPU code. Host native crates forward it as `android-gpu`, which the CLI
+# enables per ABI from `android.gpu` in lingxia.yaml.
+android-gpu = ["lingxia-view-android/gpu"]
 automation = ["dep:lingxia-automation", "dep:base64"]
 # Sessionless local-OS automation is an explicit host capability; the base JS
 # automation facade does not pull native input, AX, clipboard, or snapshot code.
@@ -33,7 +41,7 @@ jscore-interrupt = ["lingxia-view-apple/jscore-interrupt"]
 # Windows only: Logic and View run on JavaScriptCore, built from source (it interrupts natively),
 # in place of QuickJS with its JIT. Off by default.
 windows-jscore = ["rong/jscore", "rong/primary-jscore", "rong_modules/jscore", "lingxia-view-windows/windows-jscore"]
-browser-runtime = ["dep:lingxia-browser"]
+browser-runtime = ["webview", "dep:lingxia-browser"]
 browser-core = ["browser-runtime"]
 # Product browser shell: browser core + settings/downloads/address bar support and the
 # routes behind a host's `browser.webui` system pages.
@@ -62,7 +70,7 @@ realtime-capture = ["lingxia-media/capture"]
 android-capture = ["realtime-capture", "lingxia-platform/android-capture-provider"]
 apple-capture = ["realtime-capture", "lingxia-platform/apple-capture-provider"]
 harmony-capture = ["realtime-capture", "lingxia-platform/harmony-capture-provider"]
-webview-input = ["lingxia-webview/webview-input"]
+webview-input = ["webview", "lingxia-webview?/webview-input"]
 
 [dependencies]
 lingxia-error = { workspace = true }
@@ -87,7 +95,7 @@ lingxia-browser-shell = { workspace = true, optional = true }
 lingxia-platform = { workspace = true }
 lingxia-shell = { workspace = true }
 lingxia-surface = { workspace = true }
-lingxia-webview = { workspace = true }
+lingxia-webview = { workspace = true, optional = true }
 lingxia-windows-contract = { workspace = true }
 lingxia-messaging = { workspace = true }
 lingxia-native-macros = { workspace = true }
@@ -104,7 +112,7 @@ zstd = "0.14"
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "0.22.4"
 android_logger = "0.15.1"
-lingxia-view-android = { workspace = true, features = ["gpu"] }
+lingxia-view-android = { workspace = true }
 
 [target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
 rong_jscore = { workspace = true, optional = true, features = ["rejection-spi"] }
@@ -117,6 +125,8 @@ oslog = "0.2.0"
 
 [target.'cfg(windows)'.dependencies]
 lingxia-view-windows = { workspace = true }
+# Hosts GPU page windows too, so Windows links it with or without `webview`.
+lingxia-webview = { workspace = true }
 # Named only for `windows-jscore`, which picks Logic's engine through them.
 rong = { workspace = true }
 rong_modules = { workspace = true, default-features = false }

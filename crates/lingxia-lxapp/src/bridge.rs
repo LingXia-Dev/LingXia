@@ -25,6 +25,7 @@ use crate::page::PageInstance;
 use base64::Engine;
 use futures::StreamExt;
 use lingxia_error::code;
+#[cfg(feature = "webview")]
 use lingxia_webview::{
     DocumentBinding, DocumentGeneration, DocumentOutboundGate, IncomingWebMessage,
     WebMessageContext,
@@ -37,8 +38,14 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use tokio::sync::oneshot;
 
+#[cfg(feature = "webview")]
 enum BridgeMessageContext<'a> {
     Web(&'a WebMessageContext),
+    Gpu,
+}
+
+#[cfg(not(feature = "webview"))]
+enum BridgeMessageContext {
     Gpu,
 }
 
@@ -180,6 +187,7 @@ pub(crate) const BRIDGE_TOPIC_NOT_FOUND: &str = "BRIDGE_TOPIC_NOT_FOUND";
 pub(crate) trait ViewTransport {
     fn post_message_to_view(&self, message_json: String) -> Result<(), lingxia_error::Error>;
 
+    #[cfg(feature = "webview")]
     fn post_message_to_document(
         &self,
         _expected_generation: DocumentGeneration,
@@ -213,6 +221,7 @@ impl ViewTransport for PageInstance {
         }
     }
 
+    #[cfg(feature = "webview")]
     fn post_message_to_document(
         &self,
         expected_generation: DocumentGeneration,
@@ -378,6 +387,7 @@ impl SessionWorkId {
 pub(crate) enum OutboundContext {
     /// Queued delivery that rechecks the generation at the native boundary;
     /// only Windows constructs it.
+    #[cfg(feature = "webview")]
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     Document {
         expected_generation: DocumentGeneration,
@@ -394,6 +404,11 @@ fn gpu(outbound: Option<&OutboundContext>) -> Option<&OutboundContext> {
     outbound.filter(|outbound| outbound.is_gpu())
 }
 
+// Without WebView pages a GPU View's is the only outbound context.
+#[cfg_attr(
+    not(feature = "webview"),
+    allow(irrefutable_let_patterns, unused_variables)
+)]
 impl OutboundContext {
     pub(crate) fn is_gpu(&self) -> bool {
         matches!(self, Self::Gpu { .. })
@@ -439,6 +454,7 @@ impl OutboundContext {
         message: String,
     ) -> Result<(), lingxia_error::Error> {
         match self {
+            #[cfg(feature = "webview")]
             Self::Document {
                 expected_generation,
                 gate,
@@ -460,13 +476,13 @@ struct BridgeConnection {
     caller: host::AuthenticatedCaller,
 }
 
-#[cfg(any(target_os = "windows", test))]
+#[cfg(all(feature = "webview", any(target_os = "windows", test)))]
 struct SessionOutboundGate {
     handshake: std::sync::Weak<Mutex<HandshakeState>>,
     work_id: SessionWorkId,
 }
 
-#[cfg(any(target_os = "windows", test))]
+#[cfg(all(feature = "webview", any(target_os = "windows", test)))]
 impl DocumentOutboundGate for SessionOutboundGate {
     fn with_active(&self, action: &mut dyn FnMut()) -> bool {
         let Some(handshake) = self.handshake.upgrade() else {
@@ -764,6 +780,7 @@ impl PageBridge {
         SessionWorkId(next)
     }
 
+    #[cfg(feature = "webview")]
     /// Replace exactly the connection that admitted a hello. The comparison,
     /// Begin enqueue, and replacement share the handshake lock: a decoded
     /// stale hello must never reset a successor.
@@ -1124,6 +1141,7 @@ impl PageBridge {
         }
     }
 
+    #[cfg(feature = "webview")]
     pub(crate) fn handle_incoming(
         &self,
         page: &PageInstance,
@@ -1186,6 +1204,7 @@ impl PageBridge {
         })
     }
 
+    #[cfg(feature = "webview")]
     /// The single pre-decode admission seam. It intentionally permits every
     /// context for now; authorization is introduced in a later change. This
     /// check is deliberately idempotent: Page delegates invoke it before
@@ -1363,6 +1382,7 @@ impl PageBridge {
         Ok(())
     }
 
+    #[cfg(feature = "webview")]
     fn handle_hello(
         &self,
         page: &PageInstance,

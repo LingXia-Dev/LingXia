@@ -211,7 +211,7 @@ impl Measurer {
                 descent: 0.0,
             }
         };
-        use vello_cpu::kurbo::Shape;
+        use kurbo::Shape;
         let ink = if shaped.outline.is_empty() {
             Default::default()
         } else {
@@ -741,9 +741,14 @@ impl ViewSession {
             .ok()?;
         let scale = self.viewport.map_or(1.0, |viewport| f64::from(viewport.2));
         let size = [f64::from(bounds[2]), f64::from(bounds[3])];
-        let pixels =
-            crate::renderer::cpu_paint::rasterize_canvas(held, &inks, &self.images, size, scale)
-                .ok()?;
+        let pixels = crate::renderer::canvas_raster::rasterize_canvas(
+            held,
+            &inks,
+            &self.images,
+            size,
+            scale,
+        )
+        .ok()?;
         Some(Arc::new(Drawing::flattened(
             crate::scene::image::Bitmap::from_pixels(pixels),
             scale,
@@ -850,8 +855,13 @@ impl ViewSession {
             self.viewport.map_or(1.0, |viewport| f64::from(viewport.2))
         };
         let size = [f64::from(bounds[2]), f64::from(bounds[3])];
-        let pixels =
-            crate::renderer::cpu_paint::rasterize_canvas(drawing, inks, &self.images, size, scale)?;
+        let pixels = crate::renderer::canvas_raster::rasterize_canvas(
+            drawing,
+            inks,
+            &self.images,
+            size,
+            scale,
+        )?;
         let (bytes, extension) = encode_picture(pixels, picture.jpeg, picture.quality)?;
         let writer = self
             .canvas_writer
@@ -903,11 +913,11 @@ impl ViewSession {
 
 /// The picture as PNG, or as JPEG over black as the standard composes a format without alpha.
 fn encode_picture(
-    pixels: vello_cpu::Pixmap,
+    pixels: crate::pixmap::Pixmap,
     jpeg: bool,
     quality: f64,
 ) -> Result<(Vec<u8>, &'static str), String> {
-    use vello_cpu::peniko::ImageAlphaType;
+    use peniko::ImageAlphaType;
     let (w, h) = (u32::from(pixels.width()), u32::from(pixels.height()));
     let mut out = Vec::new();
     if jpeg {

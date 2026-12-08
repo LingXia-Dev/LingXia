@@ -35,9 +35,13 @@ pub(super) fn install(
             let Some(op) = VideoOp::parse(&op, value, &text) else {
                 return format!("VIDEO_SOURCE: unknown command {op}");
             };
-            match crate::renderer::video_command(&crate::scene::video::key(scope, &player), op) {
+            let key = crate::scene::video::key(scope, &player);
+            match crate::renderer::video_command(&key, op) {
                 Ok(()) => String::new(),
-                Err(error) => error.message,
+                Err(error) => {
+                    log::warn!(target: "lingxia_view", "video {key}: command refused: {}", error.message);
+                    error.message
+                }
             }
         },
     )
@@ -123,7 +127,9 @@ impl ViewSession {
             if before == now || (hold_time && time_only(&before, &now)) {
                 continue;
             }
-            repaint |= record.string(field::VIDEO_POSTER).is_some()
+            // A poster, or a layer's cleared box, gives way to the first frame in a new scene.
+            repaint |= (record.string(field::VIDEO_POSTER).is_some()
+                || crate::renderer::video_on_layer(&key))
                 && (before.ready_state == "ready") != (now.ready_state == "ready");
             if let Some(handle) = record
                 .fields
@@ -223,7 +229,10 @@ impl ViewSession {
             }
         };
         for op in ops {
-            crate::renderer::video_command(&key, op).map_err(fail)?;
+            crate::renderer::video_command(&key, op).map_err(|error| {
+                log::warn!(target: "lingxia_view", "video {key}: command refused: {}", error.message);
+                fail(error)
+            })?;
         }
         Ok(serde_json::Value::Null)
     }

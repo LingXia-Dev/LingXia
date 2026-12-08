@@ -1,6 +1,7 @@
 //! The renderer's video players. A `Paint::Video` key opens one platform player off the render
-//! thread; the render thread imports each new frame as an external texture, with no CPU copy.
-//! Players nothing drew for 2 s stop and close on the opener thread.
+//! thread. On the GPU the render thread imports each new frame as an external texture, with no
+//! CPU copy; a player on a platform layer (the CPU renderer's) shows its own picture under a hole
+//! the frame clears. Players nothing drew for 2 s stop and close on the opener thread.
 use crate::scene::image::Fit;
 use crate::scene::paint::Paint;
 use crate::scene::video::{Settings, Source, Status, VideoError, VideoOp};
@@ -14,14 +15,17 @@ const IDLE: Duration = Duration::from_secs(2);
 
 /// Frames failing in a row before the player is failed: one bad frame may recover, a frame
 /// path that cannot work would otherwise fail and redraw at frame rate.
+#[cfg(any(test, feature = "gpu"))]
 const FRAME_FAILURES: u8 = 3;
 
-#[cfg(any(target_os = "android", target_env = "ohos"))]
+#[cfg(all(feature = "gpu", any(target_os = "android", target_env = "ohos")))]
 pub mod gles;
 
 /// Bumped when a frame size changes: cached scenes encode the video's source region.
+#[cfg(feature = "gpu")]
 static EPOCH: AtomicU64 = AtomicU64::new(0);
 
+#[cfg(feature = "gpu")]
 pub(crate) fn epoch() -> u64 {
     EPOCH
         .load(Ordering::Relaxed)
@@ -29,6 +33,7 @@ pub(crate) fn epoch() -> u64 {
 }
 
 /// High bit set: image texture ids are pixmap addresses, which never have it.
+#[cfg(feature = "gpu")]
 pub(crate) fn texture_id(player: &str) -> vello_gpu::TextureId {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -37,7 +42,7 @@ pub(crate) fn texture_id(player: &str) -> vello_gpu::TextureId {
 }
 
 /// A platform player the renderer draws from: it decodes on its own and hands over its newest
-/// frame as a texture of the renderer's device.
+/// frame as a texture of the renderer's device, or shows it on its own [`Player::layer`].
 pub trait Player: Send {
     /// A frame newer than the last one taken is due at this refresh.
     fn has_new(&self) -> bool;
@@ -45,11 +50,23 @@ pub trait Player: Send {
     fn discard_first(&mut self) {}
     /// The frame due now, when it is new. A player whose frames reach the CPU writes them
     /// through `queue`.
+    #[cfg(feature = "gpu")]
     fn next_frame(
         &mut self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
-    ) -> Result<Option<(wgpu::Texture, [u16; 2])>, String>;
+    ) -> Result<Option<(wgpu::Texture, [u16; 2])>, String> {
+        let _ = (device, queue);
+        Ok(None)
+    }
+    /// A player that shows its picture on its own platform layer under the page: the layer's id.
+    fn layer(&self) -> Option<u64> {
+        None
+    }
+    /// A layer player's picture size, once a frame is on its layer.
+    fn layer_picture(&self) -> Option<[u16; 2]> {
+        None
+    }
     /// The page's props changed: only the fields that differ from `previous` apply, so a
     /// handle's change stands until its prop changes.
     fn apply(&mut self, settings: &Settings, previous: Option<&Settings>) {
@@ -150,12 +167,14 @@ fn switch_lead(url: &str) -> &'static std::sync::atomic::AtomicU32 {
 }
 
 /// Scales `url`'s lead by `factor`, within 0.4–3 s.
+#[cfg(feature = "gpu")]
 fn tune_lead(url: &str, factor: f64) {
     let lead = switch_lead(url);
     let next = (f64::from(lead.load(Ordering::Relaxed)) * factor).clamp(400.0, 3000.0);
     lead.store(next as u32, Ordering::Relaxed);
 }
 /// The new quality starts this far before the playing one reaches it, covering its start-up.
+#[cfg(any(test, feature = "gpu"))]
 const SWITCH_START: f64 = 0.12;
 
 /// Opens the player for a source URL.
@@ -265,7 +284,7 @@ pub fn pause_for_focus(key: &str) -> bool {
 /// The Apple player for `url` outside the registry, for the frame-pull memory test in
 /// `tests/video_memory.rs`.
 #[doc(hidden)]
-#[cfg(target_vendor = "apple")]
+#[cfg(all(feature = "gpu", target_vendor = "apple"))]
 pub fn measure_player(url: &str) -> Result<Box<dyn Player>, String> {
     platform::open(url)
 }
@@ -281,7 +300,7 @@ pub(crate) static TEST_OPENS_ALL: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
 
 /// Opens asked so far, and the keys with a player, for host tests.
-#[cfg(test)]
+#[cfg(all(test, feature = "gpu"))]
 pub(crate) fn opens_asked() -> (u64, Vec<String>) {
     let mut keys: Vec<String> = players().keys().cloned().collect();
     keys.sort();
@@ -292,19 +311,12 @@ pub(crate) fn opens_asked() -> (u64, Vec<String>) {
 }
 
 /// Routes every open to a player that never shows a frame.
-#[cfg(test)]
+#[cfg(all(test, feature = "gpu"))]
 pub(crate) fn open_nothing_real() {
     struct Blank;
     impl Player for Blank {
         fn has_new(&self) -> bool {
             false
-        }
-        fn next_frame(
-            &mut self,
-            _: &wgpu::Device,
-            _: &wgpu::Queue,
-        ) -> Result<Option<(wgpu::Texture, [u16; 2])>, String> {
-            Ok(None)
         }
     }
     TEST_OPENS_ALL.store(true, Ordering::SeqCst);
@@ -634,6 +646,7 @@ const START_DEADLINE: Duration = Duration::from_secs(15);
 pub(crate) fn status(key: &str) -> Option<Status> {
     let mut players = players();
     let entry = players.get_mut(key)?;
+    note_layer_frame(key, entry);
     if start_overdue(entry) {
         let error = VideoError::new(
             "VIDEO_NETWORK",
@@ -910,6 +923,11 @@ fn start_switch(
     label: Option<String>,
     url: String,
 ) -> Result<(), VideoError> {
+    // A layer shows one player: the next file opens in its place, at the same position.
+    if cfg!(not(feature = "gpu")) || is_layer(entry) {
+        reopen_in_place(key, entry, label, url);
+        return Ok(());
+    }
     cancel_switch(entry);
     entry.switch = Some(Switch {
         label,
@@ -934,6 +952,39 @@ fn start_switch(
     Ok(())
 }
 
+/// Replaces the playing player with one of `url` that resumes where it is.
+fn reopen_in_place(key: &str, entry: &mut Entry, label: Option<String>, url: String) {
+    let (time, playing) = match &entry.state {
+        State::Ready(player) => {
+            let now = player.status();
+            (now.current_time, !now.paused || entry.resume)
+        }
+        _ => (0.0, false),
+    };
+    cancel_switch(entry);
+    entry.quality = label;
+    entry.url = url;
+    entry.applied = None;
+    entry.frame = None;
+    entry.waiting = None;
+    set_state(entry, State::Opening);
+    entry
+        .pending
+        .retain(|op| !matches!(op, VideoOp::Seek(_) | VideoOp::Play | VideoOp::Pause));
+    entry.pending.push(VideoOp::Seek(time));
+    entry.pending.push(if playing {
+        VideoOp::Play
+    } else {
+        VideoOp::Pause
+    });
+    request(key, &mut entry.state, Reason::Quality);
+    silence(key, entry);
+}
+
+fn is_layer(entry: &Entry) -> bool {
+    matches!(&entry.state, State::Ready(player) if player.layer().is_some())
+}
+
 fn unknown_quality(label: &str, labels: &[String]) -> VideoError {
     VideoError::new(
         "VIDEO_SOURCE",
@@ -953,6 +1004,7 @@ fn unknown_quality(label: &str, labels: &[String]) -> VideoError {
 struct Switch {
     label: Option<String>,
     url: String,
+    #[cfg_attr(not(feature = "gpu"), allow(dead_code))]
     asked: Instant,
     player: Option<Box<dyn Player>>,
     /// Media seconds the next player is parked at.
@@ -991,8 +1043,29 @@ enum Job {
 }
 
 struct Frame {
-    view: wgpu::TextureView,
+    /// The frame as a texture; `None` for a player showing it on its own layer.
+    #[cfg(feature = "gpu")]
+    view: Option<wgpu::TextureView>,
     size: [u16; 2],
+}
+
+impl Frame {
+    /// A frame on a player's own layer: the size of its picture.
+    fn on_layer(size: [u16; 2]) -> Self {
+        Self {
+            #[cfg(feature = "gpu")]
+            view: None,
+            size,
+        }
+    }
+
+    /// The renderer holds the frame's pixels, not a layer.
+    fn pictured(&self) -> bool {
+        #[cfg(feature = "gpu")]
+        return self.view.is_some();
+        #[cfg(not(feature = "gpu"))]
+        false
+    }
 }
 
 struct Entry {
@@ -1001,6 +1074,7 @@ struct Entry {
     drawn: Instant,
     requested: Instant,
     /// The first frame's import, until a present shows it.
+    #[cfg_attr(not(feature = "gpu"), allow(dead_code))]
     unshown: Option<Instant>,
     first_frame_ms: Option<u64>,
     first_present_us: Option<u64>,
@@ -1008,11 +1082,14 @@ struct Entry {
     /// platform open, open to metadata, metadata to the first new frame, and that to its import.
     phases: [Option<f64>; 6],
     ready_at: Option<Instant>,
+    #[cfg_attr(not(feature = "gpu"), allow(dead_code))]
     loaded_at: Option<Instant>,
     /// The first page draw showing this player, and its first frame's import after it.
     /// When a frame drawing the player's box first reached the screen.
+    #[cfg_attr(not(feature = "gpu"), allow(dead_code))]
     shown_at: Option<Instant>,
     after_shown_ms: Option<f64>,
+    #[cfg_attr(not(feature = "gpu"), allow(dead_code))]
     new_at: Option<Instant>,
     frames: u64,
     import_us: [u64; 2],
@@ -1030,6 +1107,7 @@ struct Entry {
     box_wait: bool,
     switch: Option<Switch>,
     /// When the last frame was imported.
+    #[cfg_attr(not(feature = "gpu"), allow(dead_code))]
     imported: Option<Instant>,
     /// Paused because its page hid while it played; plays again when the page shows.
     resume: bool,
@@ -1053,6 +1131,7 @@ fn players() -> MutexGuard<'static, HashMap<String, Entry>> {
 
 /// Redraws without the worker: count, skipped for want of a new frame, then total and max µs of
 /// render, present, scene, images, encode and submit.
+#[cfg(feature = "gpu")]
 static REBINDS: Mutex<[u64; 14]> = Mutex::new([0; 14]);
 
 /// Opens players and closes idle ones, so neither stalls a render.
@@ -1152,9 +1231,10 @@ static HIDDEN: LazyLock<Mutex<HashMap<u64, Instant>>> = LazyLock::new(Default::d
 const HIDDEN_IDLE: Duration = Duration::from_secs(30);
 
 /// A closed player's last frame and place: its box shows the frame until the next player's
-/// first one, which starts from the same place, so the box never shows the page behind it.
+/// first one, which starts from the same place, so the box never shows the page behind it. A
+/// layer's frame is not kept: only its place.
 struct Still {
-    frame: Frame,
+    frame: Option<Frame>,
     time: f64,
     playing: bool,
 }
@@ -1167,11 +1247,20 @@ fn stills() -> MutexGuard<'static, Vec<(String, Still)>> {
     STILLS.lock().unwrap_or_else(|p| p.into_inner())
 }
 
+#[cfg(feature = "gpu")]
 fn still_frame(key: &str) -> Option<(wgpu::TextureView, [u16; 2])> {
     stills()
         .iter()
         .find(|(k, _)| k == key)
-        .map(|(_, still)| (still.frame.view.clone(), still.frame.size))
+        .and_then(|(_, still)| still.frame.as_ref())
+        .and_then(|frame| Some((frame.view.clone()?, frame.size)))
+}
+
+fn still_size(key: &str) -> Option<[u16; 2]> {
+    stills()
+        .iter()
+        .find(|(k, _)| k == key)
+        .and_then(|(_, still)| still.frame.as_ref().map(|frame| frame.size))
 }
 
 /// Keeps a closing player's last frame and place under its key.
@@ -1194,7 +1283,7 @@ fn keep_still(key: &str, entry: &mut Entry) {
     stills.push((
         key.to_owned(),
         Still {
-            frame,
+            frame: frame.pictured().then_some(frame),
             time,
             playing,
         },
@@ -1432,9 +1521,12 @@ fn open_player(key: &str) {
         None => state,
     };
     drop(_unused);
+    #[cfg(feature = "gpu")]
     if wake {
         crate::renderer::surfaces::wake_video();
     }
+    #[cfg(not(feature = "gpu"))]
+    let _ = wake;
 }
 
 /// Opens the next quality's file paused, matched to the playing one's sound and rate, and parks
@@ -1536,6 +1628,7 @@ fn park(ahead: f64, duration: Option<f64>, looped: bool) -> f64 {
 
 /// Media seconds from `now` until the playing one reaches `target`; negative once past it. A
 /// looping source reaches a target behind it on its next loop.
+#[cfg(any(test, feature = "gpu"))]
 fn until(now: f64, target: f64, duration: Option<f64>, looped: bool) -> f64 {
     let gap = target - now;
     match duration {
@@ -1552,6 +1645,7 @@ fn until(now: f64, target: f64, duration: Option<f64>, looped: bool) -> f64 {
 }
 
 /// What a switch does at a refresh while the playing one plays.
+#[cfg(any(test, feature = "gpu"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Step {
     Wait,
@@ -1563,6 +1657,7 @@ enum Step {
     Bind,
 }
 
+#[cfg(any(test, feature = "gpu"))]
 fn step(now: &Status, target: f64, started: bool, looped: bool) -> Step {
     let ahead = until(now.current_time, target, now.duration, looped);
     if started {
@@ -1578,6 +1673,7 @@ fn step(now: &Status, target: f64, started: bool, looped: bool) -> Step {
 
 /// Moves a switch on at a refresh: starts the next player just before the playing one reaches
 /// its position, then binds its frame once the playing one has, so the picture never stalls.
+#[cfg(feature = "gpu")]
 fn advance_switch(key: &str, entry: &mut Entry, device: &wgpu::Device, queue: &wgpu::Queue) {
     if entry
         .switch
@@ -1673,7 +1769,7 @@ fn advance_switch(key: &str, entry: &mut Entry, device: &wgpu::Device, queue: &w
         EPOCH.fetch_add(1, Ordering::Relaxed);
     }
     entry.frame = Some(Frame {
-        view: texture.create_view(&Default::default()),
+        view: Some(texture.create_view(&Default::default())),
         size,
     });
     entry.imported = Some(Instant::now());
@@ -1699,6 +1795,7 @@ fn keys(display: &crate::DisplayList) -> Vec<&str> {
 }
 
 /// A player of `display` is open but has no frame bound yet.
+#[cfg(feature = "gpu")]
 pub(crate) fn awaits_first(display: &crate::DisplayList) -> bool {
     let players = players();
     keys(display).iter().any(|key| {
@@ -1709,6 +1806,7 @@ pub(crate) fn awaits_first(display: &crate::DisplayList) -> bool {
     })
 }
 
+#[cfg(feature = "gpu")]
 pub(crate) fn draws_video(display: &crate::DisplayList) -> bool {
     display
         .commands
@@ -1722,19 +1820,21 @@ pub(crate) fn frame_size(player: &str) -> Option<[u16; 2]> {
     let shown = players()
         .get(player)
         .and_then(|entry| entry.frame.as_ref().map(|frame| frame.size));
-    shown.or_else(|| still_frame(player).map(|(_, size)| size))
+    shown.or_else(|| still_size(player))
 }
 
 /// A view of the newest frame of `player`, once one is bound.
+#[cfg(feature = "gpu")]
 pub(crate) fn frame_view(player: &str) -> Option<wgpu::TextureView> {
     let shown = players()
         .get(player)
-        .and_then(|entry| entry.frame.as_ref().map(|frame| frame.view.clone()));
+        .and_then(|entry| entry.frame.as_ref().and_then(|frame| frame.view.clone()));
     shown.or_else(|| still_frame(player).map(|(view, _)| view))
 }
 
 /// Marks the players of `display` drawn, asking for those not open yet; true when one of them
 /// has a frame newer than the one bound.
+#[cfg(feature = "gpu")]
 pub(crate) fn has_new(display: &crate::DisplayList) -> bool {
     let keys = keys(display);
     if keys.is_empty() {
@@ -1813,7 +1913,7 @@ fn touch<'a>(players: &'a mut HashMap<String, Entry>, key: &str) -> Option<&'a m
             (state, url, true)
         } else {
             let mut state = State::Opening;
-            let reason = if still_frame(key).is_some() {
+            let reason = if still_size(key).is_some() {
                 Reason::Returned
             } else {
                 Reason::First
@@ -1889,6 +1989,7 @@ fn touch<'a>(players: &'a mut HashMap<String, Entry>, key: &str) -> Option<&'a m
 
 /// Imports the frame due now of every player `display` draws: whether it draws a video, and
 /// whether a player gave a new frame.
+#[cfg(feature = "gpu")]
 pub(crate) fn import_frames(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
@@ -1943,7 +2044,7 @@ pub(crate) fn import_frames(
                     reset_backoff(key);
                 }
                 entry.frame = Some(Frame {
-                    view: texture.create_view(&Default::default()),
+                    view: Some(texture.create_view(&Default::default())),
                     size,
                 });
                 let us = crate::renderer::micros(started);
@@ -1970,6 +2071,7 @@ pub(crate) fn import_frames(
 
 /// Counts a failed frame of player `key`, logging the first of a run: the player's error once
 /// `FRAME_FAILURES` fail in a row.
+#[cfg(any(test, feature = "gpu"))]
 fn frame_failed(errors: &mut u8, key: &str, error: &str) -> Option<VideoError> {
     *errors = errors.saturating_add(1);
     if *errors == 1 {
@@ -1989,11 +2091,16 @@ fn frame_failed(errors: &mut u8, key: &str, error: &str) -> Option<VideoError> {
 }
 
 /// Binds each player's newest frame under its texture id.
+#[cfg(feature = "gpu")]
 pub(crate) fn bind(display: &crate::DisplayList, bindings: &mut vello_gpu::TextureBindings) {
     let players = players();
     for key in keys(display) {
-        if let Some(frame) = players.get(key).and_then(|entry| entry.frame.as_ref()) {
-            bindings.insert(texture_id(key), frame.view.clone());
+        if let Some(view) = players
+            .get(key)
+            .and_then(|entry| entry.frame.as_ref())
+            .and_then(|frame| frame.view.clone())
+        {
+            bindings.insert(texture_id(key), view);
         } else if let Some((view, _)) = still_frame(key) {
             bindings.insert(texture_id(key), view);
         }
@@ -2001,6 +2108,7 @@ pub(crate) fn bind(display: &crate::DisplayList, bindings: &mut vello_gpu::Textu
 }
 
 /// `display` reached the screen: first frames imported before it are now shown.
+#[cfg(feature = "gpu")]
 pub(crate) fn presented(display: &crate::DisplayList) {
     let now = Instant::now();
     let mut players = players();
@@ -2016,6 +2124,7 @@ pub(crate) fn presented(display: &crate::DisplayList) {
     }
 }
 
+#[cfg(feature = "gpu")]
 pub(crate) fn note_rebind(drawn: Option<[u64; 6]>) {
     let mut rebinds = REBINDS.lock().unwrap_or_else(|p| p.into_inner());
     match drawn {
@@ -2030,11 +2139,15 @@ pub(crate) fn note_rebind(drawn: Option<[u64; 6]>) {
     }
 }
 
+#[cfg(feature = "gpu")]
 static PLANS: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "gpu")]
 static PLAN_US: Mutex<[u64; 2]> = Mutex::new([0; 2]);
+#[cfg(feature = "gpu")]
 static QUADS: AtomicU64 = AtomicU64::new(0);
 
 /// A kept frame's quad plan was built: its under and over layers rendered.
+#[cfg(feature = "gpu")]
 pub(crate) fn note_plan(us: u64) {
     PLANS.fetch_add(1, Ordering::Relaxed);
     let mut plan = PLAN_US.lock().unwrap_or_else(|p| p.into_inner());
@@ -2042,14 +2155,204 @@ pub(crate) fn note_plan(us: u64) {
 }
 
 /// A redraw drew its videos as quads.
+#[cfg(feature = "gpu")]
 pub(crate) fn note_quads() {
     QUADS.fetch_add(1, Ordering::Relaxed);
 }
 
 /// Every eighth redraw is timed on the GPU.
+#[cfg(feature = "gpu")]
 pub(crate) fn sample_due() -> bool {
     static COUNT: AtomicU64 = AtomicU64::new(0);
     COUNT.fetch_add(1, Ordering::Relaxed).is_multiple_of(8)
+}
+
+/// Takes a layer player's picture size, once a frame is on its layer, as the frame it shows.
+fn note_layer_frame(key: &str, entry: &mut Entry) {
+    let State::Ready(player) = &entry.state else {
+        return;
+    };
+    if player.layer().is_none() {
+        return;
+    }
+    let Some(size) = player.layer_picture() else {
+        return;
+    };
+    if entry.frame.is_none() {
+        entry.first_frame_ms = Some(entry.requested.elapsed().as_millis() as u64);
+        entry.frames += 1;
+        stills().retain(|(k, _)| k != key);
+        reset_backoff(key);
+    }
+    entry.frame = Some(Frame::on_layer(size));
+}
+
+/// Player `key` shows on a platform layer under the page.
+/// Whether `key` plays a `<webview>`'s captures rather than a video.
+pub(crate) fn is_web_player(key: &str) -> bool {
+    source_of(key).is_some_and(|source| source.url(None).starts_with("lx-webview://"))
+}
+
+pub(crate) fn on_layer(key: &str) -> bool {
+    players().get(key).is_some_and(is_layer)
+}
+
+/// The picture size of layer player `key` once its layer shows a frame: the frame clears its box
+/// down to the layer.
+pub(crate) fn layer_size(key: &str) -> Option<[u16; 2]> {
+    let players = players();
+    let entry = players.get(key).filter(|entry| is_layer(entry))?;
+    entry.frame.as_ref().map(|frame| frame.size)
+}
+
+/// A `<video>` box a CPU frame draws, for placing a layer player under it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LayerBox {
+    key: String,
+    bounds: [f32; 4],
+    fit: Fit,
+    position: [f32; 2],
+    /// Logical to device pixels at the box.
+    transform: kurbo::Affine,
+    /// Drawn transparent: the player keeps going but shows nowhere.
+    unseen: bool,
+}
+
+/// Where a layer player shows: its layer, and its picture's rect `[x, y, width, height]` in
+/// device pixels, the bounding box of the picture under its transform.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LayerPlacement {
+    pub layer: u64,
+    pub rect: [f32; 4],
+}
+
+/// The video boxes `display` draws, marking their players drawn as a GPU frame does: those not
+/// open yet open, and each keeps its props and box.
+pub fn layer_boxes(display: &crate::DisplayList) -> Vec<LayerBox> {
+    let device = kurbo::Affine::scale(f64::from(display.scale));
+    let mut logical = kurbo::Affine::IDENTITY;
+    let mut boxes = Vec::new();
+    for paint in &display.commands {
+        match paint {
+            Paint::Transform(matrix) => logical = *matrix,
+            Paint::PopMask(mask) => logical = mask.transform,
+            Paint::Video {
+                player,
+                bounds,
+                fit,
+                position,
+                ..
+            } => boxes.push(LayerBox {
+                key: player.clone(),
+                bounds: *bounds,
+                fit: *fit,
+                position: *position,
+                transform: device * logical,
+                unseen: false,
+            }),
+            _ => {}
+        }
+    }
+    for paint in &display.unseen_media {
+        if let Paint::Video { player, .. } = paint {
+            boxes.push(LayerBox {
+                key: player.clone(),
+                bounds: [0.0; 4],
+                fit: Fit::Contain,
+                position: [0.5; 2],
+                transform: kurbo::Affine::IDENTITY,
+                unseen: true,
+            });
+        }
+    }
+    mark_drawn(display);
+    boxes
+}
+
+/// Marks the players of `display` drawn, opening those not open yet and keeping their boxes.
+fn mark_drawn(display: &crate::DisplayList) {
+    let keys = keys(display);
+    let mut players = players();
+    if keys.is_empty() {
+        SCALE.store(display.scale.to_bits(), Ordering::Relaxed);
+        if players.values().any(|entry| entry.box_wait) {
+            start_waiting(&mut players, display, &HashMap::new());
+        }
+        return;
+    }
+    let views = views(display);
+    start_waiting(&mut players, display, &views);
+    for key in keys {
+        if touch(&mut players, key).is_none() {
+            continue;
+        }
+        let Some(entry) = players.get_mut(key) else {
+            continue;
+        };
+        if let Some(&(px, fit)) = views.get(key) {
+            let now = Instant::now();
+            let larger = entry.view.is_none_or(|(held, _, at)| {
+                px[0] * px[1] >= held[0] * held[1] || now.duration_since(at) > VIEW_SETTLE
+            });
+            if larger {
+                entry.view = Some((px, fit, now));
+            }
+            choose_auto(key, entry, px[1]);
+        }
+        if let (State::Ready(player), Some((px, fit, _))) = (&mut entry.state, entry.view) {
+            player.set_view(px, fit);
+        }
+    }
+    for (key, entry) in players.iter_mut() {
+        sync_audible(key, entry);
+    }
+}
+
+/// Keeps the players of `boxes` drawn and places those on layers: a player drawn in two boxes
+/// shows in the larger.
+pub fn place_layers(boxes: &[LayerBox]) -> Vec<LayerPlacement> {
+    let mut players = players();
+    let mut placed: Vec<LayerPlacement> = Vec::new();
+    for shown in boxes {
+        let Some(entry) = touch(&mut players, &shown.key) else {
+            continue;
+        };
+        note_layer_frame(&shown.key, entry);
+        let State::Ready(player) = &entry.state else {
+            continue;
+        };
+        if shown.unseen {
+            continue;
+        }
+        let Some(layer) = player.layer() else {
+            continue;
+        };
+        let picture = entry
+            .frame
+            .as_ref()
+            .and_then(|frame| {
+                crate::scene::image::placement(frame.size, shown.bounds, shown.fit, shown.position)
+                    .ok()
+            })
+            .unwrap_or(shown.bounds);
+        let [x, y, w, h] = picture.map(f64::from);
+        let rect = shown
+            .transform
+            .transform_rect_bbox(kurbo::Rect::new(x, y, x + w, y + h));
+        let rect = [rect.x0, rect.y0, rect.width(), rect.height()].map(|v| v as f32);
+        if !rect.iter().all(|v| v.is_finite()) {
+            continue;
+        }
+        match placed.iter_mut().find(|p| p.layer == layer) {
+            Some(held) if held.rect[2] * held.rect[3] >= rect[2] * rect[3] => {}
+            Some(held) => held.rect = rect,
+            None => placed.push(LayerPlacement { layer, rect }),
+        }
+    }
+    for (key, entry) in players.iter_mut() {
+        sync_audible(key, entry);
+    }
+    placed
 }
 
 /// Per-player first-frame and import costs, and the cost of redraws for new frames.
@@ -2072,12 +2375,31 @@ pub fn stats() -> serde_json::Value {
                 "importUsAvg": entry.import_us[0].checked_div(entry.frames),
                 "importUsMax": entry.import_us[1],
                 "size": entry.frame.as_ref().map(|frame| frame.size),
+                "layer": match &entry.state {
+                    State::Ready(player) => player.layer(),
+                    _ => None,
+                },
             })
         })
         .collect();
+    #[cfg(not(feature = "gpu"))]
+    return serde_json::json!({
+        "players": players,
+        "qualitySwitches": SWITCHES.lock().unwrap_or_else(|p| p.into_inner()).clone(),
+        "opens": {
+            "started": OPENS[0].load(Ordering::Relaxed),
+            "folded": OPENS[1].load(Ordering::Relaxed),
+            "backedOff": OPENS[2].load(Ordering::Relaxed),
+            "inFlight": flights().open.len(),
+        },
+    });
+    #[cfg(feature = "gpu")]
     let r = *REBINDS.lock().unwrap_or_else(|p| p.into_inner());
+    #[cfg(feature = "gpu")]
     let avg = |index: usize| r[2 + index * 2].checked_div(r[0]);
+    #[cfg(feature = "gpu")]
     let max = |index: usize| r[3 + index * 2];
+    #[cfg(feature = "gpu")]
     serde_json::json!({
         "players": players,
         "rebinds": r[0],
@@ -2094,7 +2416,7 @@ pub fn stats() -> serde_json::Value {
             "presentAvg": avg(1), "presentMax": max(1),
             "sceneAvg": avg(2), "imagesAvg": avg(3), "encodeAvg": avg(4), "submitAvg": avg(5),
         },
-        "gpuUs": super::timing::stats(),
+        "gpuUs": crate::renderer::gpu::timing::stats(),
         "qualitySwitches": SWITCHES.lock().unwrap_or_else(|p| p.into_inner()).clone(),
         "opens": {
             "started": OPENS[0].load(Ordering::Relaxed),
@@ -2107,7 +2429,7 @@ pub fn stats() -> serde_json::Value {
 
 /// An HLS master playlist cut to the renditions `height` pixels tall, every URI made absolute
 /// against `base`: a player handed it can only play that rendition. `None` when none is that tall.
-#[cfg(any(test, target_vendor = "apple"))]
+#[cfg(any(test, all(feature = "gpu", target_vendor = "apple")))]
 fn pin_master(master: &str, base: &str, height: u32) -> Option<String> {
     let tall = |line: &str| {
         attribute(line, "RESOLUTION")
@@ -2151,7 +2473,7 @@ fn pin_master(master: &str, base: &str, height: u32) -> Option<String> {
 }
 
 /// The value of attribute `name` in a playlist tag line, unquoted.
-#[cfg(any(test, target_vendor = "apple"))]
+#[cfg(any(test, all(feature = "gpu", target_vendor = "apple")))]
 fn attribute<'a>(line: &'a str, name: &str) -> Option<&'a str> {
     let (_, list) = line.split_once(':')?;
     let mut rest = list;
@@ -2175,7 +2497,7 @@ fn attribute<'a>(line: &'a str, name: &str) -> Option<&'a str> {
     None
 }
 
-#[cfg(any(test, target_vendor = "apple"))]
+#[cfg(any(test, all(feature = "gpu", target_vendor = "apple")))]
 fn absolute_uri_attribute(line: &str, base: &str) -> String {
     match line.find("URI=\"") {
         Some(at) => {
@@ -2192,7 +2514,7 @@ fn absolute_uri_attribute(line: &str, base: &str) -> String {
     }
 }
 
-#[cfg(any(test, target_vendor = "apple"))]
+#[cfg(any(test, all(feature = "gpu", target_vendor = "apple")))]
 fn absolute(base: &str, uri: &str) -> String {
     if uri.contains("://") {
         return uri.to_owned();
@@ -2250,7 +2572,7 @@ gear0/prog_index.m3u8\n";
     }
 }
 
-#[cfg(target_vendor = "apple")]
+#[cfg(all(feature = "gpu", target_vendor = "apple"))]
 mod platform {
     //! AVPlayer → AVPlayerItemVideoOutput (BGRA, Metal-compatible) → CVMetalTextureCache.
     use crate::scene::video::{Settings, Status, VideoError, VideoOp};
@@ -3313,7 +3635,7 @@ mod platform {
 /// # Safety
 /// `buffer` must be a live `AHardwareBuffer*` allocated with GPU sampling usage; the texture
 /// holds its own reference.
-#[cfg(target_os = "android")]
+#[cfg(all(feature = "gpu", target_os = "android"))]
 pub unsafe fn import_hardware_buffer(
     device: &wgpu::Device,
     buffer: *mut std::ffi::c_void,
@@ -3411,7 +3733,7 @@ pub unsafe fn import_hardware_buffer(
     }
 }
 
-#[cfg(not(target_vendor = "apple"))]
+#[cfg(not(all(feature = "gpu", target_vendor = "apple")))]
 mod platform {
     pub(super) fn open(_url: &str) -> Result<Box<dyn super::Player>, String> {
         Err("VIDEO_UNSUPPORTED: no video player on this platform yet".into())
@@ -3545,14 +3867,6 @@ mod opener_tests {
         fn has_new(&self) -> bool {
             false
         }
-
-        fn next_frame(
-            &mut self,
-            _: &wgpu::Device,
-            _: &wgpu::Queue,
-        ) -> Result<Option<(wgpu::Texture, [u16; 2])>, String> {
-            Ok(None)
-        }
     }
 
     fn counted(url: &str) -> Result<Box<dyn Player>, String> {
@@ -3591,14 +3905,6 @@ mod opener_tests {
             false
         }
 
-        fn next_frame(
-            &mut self,
-            _: &wgpu::Device,
-            _: &wgpu::Queue,
-        ) -> Result<Option<(wgpu::Texture, [u16; 2])>, String> {
-            Ok(None)
-        }
-
         fn status(&self) -> Status {
             Status {
                 current_time: 3.0,
@@ -3621,6 +3927,8 @@ mod opener_tests {
         }
     }
 
+    // A layer has no seamless switch: a new quality reopens in place.
+    #[cfg(feature = "gpu")]
     #[test]
     fn auto_chosen_while_a_pin_opens_wins_over_it() {
         let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
@@ -3669,6 +3977,8 @@ mod opener_tests {
         );
     }
 
+    // A layer has no seamless switch: a new quality reopens in place.
+    #[cfg(feature = "gpu")]
     #[test]
     fn auto_opens_the_file_that_fills_the_box_once_and_again_only_when_asked() {
         let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
@@ -4003,5 +4313,27 @@ mod view_tests {
             [[320.0, 180.0], [480.0, 270.0]],
             "a scaled box shows more pixels"
         );
+    }
+
+    #[test]
+    fn a_layer_box_lies_in_device_pixels_under_its_transform() {
+        let module = crate::session::tests::source(
+            "function render(){const a=useVideo(),b=useVideo();return h('view',{},h('video',{player:a,src:'a.mp4',style:{width:160,height:90}}),h('view',{style:{scale:1.5}},h('video',{player:b,src:'b.mp4',style:{width:160,height:90}})))}",
+        );
+        let mut page = ViewSession::new(&module).unwrap();
+        let display = page.layout(400, 600, 2.0).unwrap();
+        // In paint order: the plain box, then the scaled one.
+        let sizes: Vec<_> = super::layer_boxes(&display)
+            .iter()
+            .map(|shown| {
+                let [x, y, w, h] = shown.bounds.map(f64::from);
+                let rect =
+                    shown
+                        .transform
+                        .transform_rect_bbox(kurbo::Rect::new(x, y, x + w, y + h));
+                [rect.width().round(), rect.height().round()]
+            })
+            .collect();
+        assert_eq!(sizes, [[320.0, 180.0], [480.0, 270.0]]);
     }
 }

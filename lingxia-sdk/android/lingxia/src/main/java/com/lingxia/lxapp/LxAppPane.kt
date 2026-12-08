@@ -49,7 +49,7 @@ import android.webkit.WebChromeClient
 import com.lingxia.app.LxLog
 import androidx.lifecycle.Lifecycle
 import com.lingxia.app.NativeApi
-import com.lingxia.app.PageWebViewCallback
+import com.lingxia.app.PageViewCallback
 import com.lingxia.app.Lingxia
 import com.lingxia.app.PermissionManager
 import com.lingxia.app.UpdateManager
@@ -100,7 +100,7 @@ internal class LxAppPane(
     fun detach() {
         ++gpuTransitionVersion
         clearGpuTransitionCover()
-        (currentWebView as? WebView)?.let { NativeBridge.notifyPageInactive(it) }
+        NativeBridge.notifyPageInactive(currentWebView)
         currentWebView?.pause()
         currentWebView = null
         if (hasWebViewContainer) webViewContainer.removeAllViews()
@@ -115,7 +115,7 @@ internal class LxAppPane(
         clearGpuTransitionCover()
         pullToRefreshHelper?.detach()
         // Destroy native components before pausing WebView
-        currentWebView?.let { (it as? WebView)?.let { NativeBridge.notifyPageDestroyed(it) } }
+        NativeBridge.notifyPageDestroyed(currentWebView)
         // Pause current WebView but don't destroy it: WebView destruction is managed by native.
         currentWebView?.pause()
     }
@@ -128,16 +128,18 @@ internal class LxAppPane(
             (value as? GpuPage)?.setTopLayerListener(gpuTopLayerListener)
             (value as? GpuPage)?.setChromeSnapshotListener(gpuChromeSnapshotListener)
             (value as? GpuPage)?.setVideoFullscreenListener(gpuVideoFullscreenListener)
-            applyGpuChrome((value as? GpuPage)?.chrome)
+            // A GPU page reports its chrome before its first frame shows: until then the bars keep
+            // theirs, or the tab bar loses its material shape and every kept page redraws twice.
+            if (value !is GpuPage || value.chrome != null) applyGpuChrome((value as? GpuPage)?.chrome)
             applyGpuTopLayer((value as? GpuPage)?.hasTopLayer() == true)
             if (isMain) activity.presentVideoFullscreen((value as? GpuPage)?.hasVideoFullscreen() == true)
         }
 
-    internal val gpuVideoFullscreenListener = java.util.function.BiConsumer<GpuPage, Boolean> { page, on ->
+    internal val gpuVideoFullscreenListener = GpuPage.Listener<Boolean> { page, on ->
         if (page === currentWebView && isMain) activity.presentVideoFullscreen(on)
     }
 
-    internal val gpuTopLayerListener = java.util.function.BiConsumer<GpuPage, Boolean> { page, modal ->
+    internal val gpuTopLayerListener = GpuPage.Listener<Boolean> { page, modal ->
         if (page === currentWebView) applyGpuTopLayer(modal)
     }
 
@@ -168,7 +170,7 @@ internal class LxAppPane(
         }
     }
 
-    internal val gpuChromeSnapshotListener = java.util.function.BiConsumer<GpuPage, Long> { page, generation ->
+    internal val gpuChromeSnapshotListener = GpuPage.Listener<Long> { page, generation ->
         if (page === currentWebView) gpuChromeSnapshot(generation)
     }
     internal var topLayerOpen = false
@@ -270,7 +272,7 @@ internal class LxAppPane(
 
     /** The host chrome of the GPU page on screen; null on WebView pages, which keep their config. */
     internal var gpuChrome: com.lingxia.view.GpuView.Chrome? = null
-    internal val gpuChromeListener = java.util.function.BiConsumer<GpuPage, com.lingxia.view.GpuView.Chrome> { page, chrome ->
+    internal val gpuChromeListener = GpuPage.Listener<com.lingxia.view.GpuView.Chrome> { page, chrome ->
         if (page === currentWebView) applyGpuChrome(chrome)
     }
 
@@ -645,7 +647,10 @@ internal class LxAppPane(
         }
         layoutCapsuleButton()
         if (!isMain) return
-        if (column == 0 && !activity.asideDocked()) {
+        // A full-bleed page (no navigation bar) reaches the top edge, as in portrait; a band
+        // over it would cut the page with a strip of the column's colour.
+        val fullBleed = navigationBar?.visibility != View.VISIBLE
+        if ((column == 0 || fullBleed) && !activity.asideDocked()) {
             val band = activity.statusBand?.takeIf { it.visibility == View.VISIBLE } ?: return
             band.visibility = View.GONE
             applyStatusBarGlyphs(NativeApi.getNavigationBarState(appId, currentWebView?.getCurrentPath() ?: ""))
@@ -694,10 +699,10 @@ internal class LxAppPane(
                     TabBarState.Position.RIGHT -> Gravity.END
                     else -> Gravity.START
                 }
-                // Add top margin to avoid status bar for vertical TabBars
-                topMargin = statusInset()
+                // The column runs to the top edge in its own colour; its items keep below the status bar.
+                topMargin = 0
                 bottomMargin = 0
-                tabBar.setPadding(0, 0, 0, 0)
+                tabBar.setPadding(0, statusInset(), 0, 0)
             } else {
                 width = ViewGroup.LayoutParams.MATCH_PARENT
                 height = tabBarSizePx
@@ -715,10 +720,9 @@ internal class LxAppPane(
                         TabBarState.Position.RIGHT -> Gravity.END
                         else -> Gravity.START
                     }
-                    // Add top margin to avoid status bar for vertical TabBars
-                    topMargin = statusInset()
+                    topMargin = 0
                     bottomMargin = 0
-                    tabBar.setPadding(0, 0, 0, 0)
+                    tabBar.setPadding(0, statusInset(), 0, 0)
                 }
             } else {
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, tabBarSizePx).apply {
@@ -760,12 +764,11 @@ internal class LxAppPane(
         // landscape side navigation bars and display cutouts itself.
         val sideInsets = if (transparent) {
             val root = activity.contentRoot()
-            root.rootWindowInsets?.let { raw ->
-                androidx.core.view.WindowInsetsCompat.toWindowInsetsCompat(raw, root)
-                    .getInsets(
-                        androidx.core.view.WindowInsetsCompat.Type.systemBars() or
-                            androidx.core.view.WindowInsetsCompat.Type.displayCutout()
-                    )
+            androidx.core.view.ViewCompat.getRootWindowInsets(root)?.let { insets ->
+                insets.getInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars() or
+                        androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+                )
             }
         } else {
             null
@@ -911,7 +914,7 @@ internal class LxAppPane(
             view.dispatchConfigurationChanged(activity.resources.configuration)
 
             // Attach native bridge for component overlay
-            (view as? WebView)?.let { NativeBridge.attachIfNeeded(it) }
+            NativeBridge.attachIfNeeded(view)
 
             ensurePullToRefreshHelper().attachToWebView(view)
             updatePullToRefreshEnabledForPath(view.getCurrentPath())
@@ -975,11 +978,11 @@ internal class LxAppPane(
         when {
             // The awaited page was retired; the first screen follows the app's
             // current page, a navigation has its own newer request.
-            status == PageWebViewCallback.GONE && request.firstScreen && resolvesLeft > 0 -> {
+            status == PageViewCallback.GONE && request.firstScreen && resolvesLeft > 0 -> {
                 presentFirstScreen(resolvesLeft - 1)
                 return
             }
-            status == PageWebViewCallback.GONE && !request.firstScreen -> {
+            status == PageViewCallback.GONE && !request.firstScreen -> {
                 Log.d(TAG, "Page ${webtag ?: "current"} is gone; a newer navigation supersedes it")
                 return
             }
@@ -997,7 +1000,7 @@ internal class LxAppPane(
             // Resumed while it had no page: the resume-time notification found
             // nobody to tell.
             if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                (webView as? WebView)?.let { NativeBridge.notifyPageActive(it) }
+                NativeBridge.notifyPageActive(webView)
             }
         } else {
             navigateToPage(webView, request.isReplace, request.isBackNavigation)
@@ -1904,7 +1907,7 @@ internal class LxAppPane(
             val oldWebView = currentWebView
 
             if (oldWebView != null && oldWebView != newWebView) {
-                (oldWebView as? WebView)?.let { NativeBridge.notifyPageInactive(it) }
+                NativeBridge.notifyPageInactive(oldWebView)
             }
 
             val navbarState = getNavBarState(appId, targetPath)
@@ -1950,13 +1953,13 @@ internal class LxAppPane(
                 }
             }
 
-            (newWebView as? WebView)?.let { NativeBridge.attachIfNeeded(it) }
+            NativeBridge.attachIfNeeded(newWebView)
 
             ensurePullToRefreshHelper().attachToWebView(newWebView)
             updatePullToRefreshEnabledForPath(targetPath)
 
             if (oldWebView != newWebView) {
-                (newWebView as? WebView)?.let { NativeBridge.notifyPageActive(it) }
+                NativeBridge.notifyPageActive(newWebView)
             }
 
             // Use coordinated WebView transition (handles all animation and onPageShow)
@@ -2342,8 +2345,6 @@ internal class LxAppPane(
 
     // Get current app ID
 
-    // Get current WebView (internal access for LxApp)
     internal fun getCurrentPageWebTag(): String? = currentWebView?.getWebTag()
 
-    internal fun getCurrentWebView(): com.lingxia.lxapp.WebView? = currentWebView as? WebView
 }

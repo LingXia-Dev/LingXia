@@ -2,14 +2,14 @@
 //! content-box points. Op codes match the runtime's recorder. Drawings travel beside the frame,
 //! keyed by canvas id, so a new drawing repaints its canvas without a render or a layout.
 use crate::protocol::{Record, field, limits, tag};
-use std::collections::{HashMap, HashSet};
-use std::f64::consts::TAU;
-use std::sync::Arc;
-use vello_cpu::kurbo::{
+use kurbo::{
     Affine, Arc as ArcSegment, BezPath, Cap, Circle, Join, PathEl, Point, Rect, RoundedRect, Shape,
     Stroke,
 };
-use vello_cpu::peniko::Fill;
+use peniko::Fill;
+use std::collections::{HashMap, HashSet};
+use std::f64::consts::TAU;
+use std::sync::Arc;
 
 const SAVE: u64 = 0;
 const RESTORE: u64 = 1;
@@ -83,8 +83,8 @@ pub(crate) const DESTINATION_OUT: u8 = 6;
 
 /// The blend a composite draws with, and whether the standard applies it to the whole canvas
 /// (`source-in`, `source-out`, `destination-in`, `destination-atop`, `copy`) rather than the shape.
-pub(crate) fn composite(mode: u8) -> (vello_cpu::peniko::BlendMode, bool) {
-    use vello_cpu::peniko::{BlendMode, Compose as C, Mix as M};
+pub(crate) fn composite(mode: u8) -> (peniko::BlendMode, bool) {
+    use peniko::{BlendMode, Compose as C, Mix as M};
     let compose = [
         C::SrcOver,
         C::SrcIn,
@@ -1109,6 +1109,12 @@ impl Drawing {
         Ok(drawing)
     }
 
+    /// What it draws can change while it stays the same drawing: an image it names loads, or
+    /// a font its text uses.
+    pub(crate) fn awaits_loads(&self) -> bool {
+        !self.images.is_empty() || self.text
+    }
+
     /// The pixels the items carry: putImageData's and a flattened raster.
     #[cfg(any(test, feature = "gpu"))]
     pub(crate) fn bitmaps(&self) -> impl Iterator<Item = &crate::scene::image::Bitmap> {
@@ -2085,13 +2091,13 @@ impl Drawing {
 pub(crate) struct Inks {
     patterns: Vec<Pattern>,
     colors: Vec<[u8; 4]>,
-    gradients: Vec<Option<(vello_cpu::peniko::Gradient, Affine)>>,
+    gradients: Vec<Option<(peniko::Gradient, Affine)>>,
 }
 
 /// The paint an item sets: a colour, or a gradient and the paint transform that places it.
 pub(crate) enum Paint {
-    Color(vello_cpu::color::AlphaColor<vello_cpu::color::Srgb>),
-    Gradient(vello_cpu::peniko::Gradient, Affine),
+    Color(peniko::color::AlphaColor<peniko::color::Srgb>),
+    Gradient(peniko::Gradient, Affine),
     /// A pattern under an alpha; the image binds when the rasterizer paints it.
     Pattern(Pattern, f32),
 }
@@ -2106,12 +2112,12 @@ impl Inks {
                     .colors
                     .get(slot.unwrap_or(self.colors.len().saturating_sub(1)))?;
                 let a = (f32::from(a) * alpha).round() as u8;
-                let color = vello_cpu::color::AlphaColor::from_rgba8(r, g, b, a);
+                let color = peniko::color::AlphaColor::from_rgba8(r, g, b, a);
                 (a > 0).then_some(Paint::Color(color))
             }
             Ink::Rgba([r, g, b, a]) => {
                 let a = (f32::from(*a) * alpha).round() as u8;
-                let color = vello_cpu::color::AlphaColor::from_rgba8(*r, *g, *b, a);
+                let color = peniko::color::AlphaColor::from_rgba8(*r, *g, *b, a);
                 (a > 0).then_some(Paint::Color(color))
             }
             Ink::Gradient { index, transform } => {
@@ -2159,9 +2165,9 @@ pub(crate) fn inks(
 
 /// A recorded gradient as the renderers paint it, as the context does: no stops paint nothing,
 /// one paints its colour everywhere, and a gradient without extent paints nothing.
-fn brush(gradient: &Gradient, colors: &[[u8; 4]]) -> Option<(vello_cpu::peniko::Gradient, Affine)> {
-    use vello_cpu::color::{AlphaColor, Srgb};
-    use vello_cpu::peniko::Gradient as Brush;
+fn brush(gradient: &Gradient, colors: &[[u8; 4]]) -> Option<(peniko::Gradient, Affine)> {
+    use peniko::Gradient as Brush;
+    use peniko::color::{AlphaColor, Srgb};
     let mut stops: Vec<(f32, AlphaColor<Srgb>)> = gradient
         .stops
         .iter()

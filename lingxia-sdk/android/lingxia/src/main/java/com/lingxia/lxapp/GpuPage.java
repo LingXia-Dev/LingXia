@@ -79,25 +79,28 @@ public final class GpuPage extends FrameLayout {
         }
     }
 
-    private java.util.function.BiConsumer<GpuPage, GpuView.Chrome> chromeListener;
-    private java.util.function.BiConsumer<GpuPage, Boolean> topLayerListener;
+    /** Hears a value this page reports; java.util.function needs API 24. */
+    public interface Listener<T> { void accept(GpuPage page, T value); }
+
+    private Listener<GpuView.Chrome> chromeListener;
+    private Listener<Boolean> topLayerListener;
     private boolean topLayer;
     /** Whoever shows this page lifts it above its bars while a dialog is open. */
-    public void setTopLayerListener(java.util.function.BiConsumer<GpuPage, Boolean> listener) { topLayerListener = listener; }
+    public void setTopLayerListener(Listener<Boolean> listener) { topLayerListener = listener; }
     public boolean hasTopLayer() { return topLayer; }
-    private java.util.function.BiConsumer<GpuPage, Boolean> videoFullscreenListener;
+    private Listener<Boolean> videoFullscreenListener;
     private boolean videoFullscreen;
     /** Whoever shows this page gives it the whole window while a player is full screen. */
-    public void setVideoFullscreenListener(java.util.function.BiConsumer<GpuPage, Boolean> listener) { videoFullscreenListener = listener; }
+    public void setVideoFullscreenListener(Listener<Boolean> listener) { videoFullscreenListener = listener; }
     public boolean hasVideoFullscreen() { return videoFullscreen; }
-    private java.util.function.BiConsumer<GpuPage, Long> chromeSnapshotListener;
+    private Listener<Long> chromeSnapshotListener;
     /** Whoever shows this page hears which bar snapshots a frame on screen draws. */
-    public void setChromeSnapshotListener(java.util.function.BiConsumer<GpuPage, Long> listener) { chromeSnapshotListener = listener; }
+    public void setChromeSnapshotListener(Listener<Long> listener) { chromeSnapshotListener = listener; }
     /** Hand the page a bar to draw under its open top layer; see {@link GpuView#chromeSnapshot}. */
     public long chromeSnapshot(int edge, android.graphics.Bitmap bar, float x, float y) { return content.chromeSnapshot(edge, bar, x, y); }
     public void declineChromeSnapshot() { content.declineChromeSnapshot(); }
     /** Whoever shows this page applies its chrome; it may arrive before the page is current. */
-    public void setChromeListener(java.util.function.BiConsumer<GpuPage, GpuView.Chrome> listener) { chromeListener = listener; }
+    public void setChromeListener(Listener<GpuView.Chrome> listener) { chromeListener = listener; }
     /** The chrome this page last asked for, or null before its first frame. */
     public GpuView.Chrome getChrome() { return content.getChrome(); }
     public void transition(int kind, float x) { content.transition(kind, x); }
@@ -115,11 +118,11 @@ public final class GpuPage extends FrameLayout {
     public void resume() { content.resume(); }
     public void pause() { content.pause(); }
     public void freeze() { content.freeze(); }
-    public void capturePreview(java.util.function.Consumer<android.graphics.Bitmap> completed) { content.captureFrame(completed); }
-    public void captureReadyPreview(java.util.function.Consumer<android.graphics.Bitmap> completed) { content.captureFrameWhenReady(completed); }
-    public void afterNextPresentation(java.util.function.Consumer<Boolean> completed) { content.afterNextPresentation(completed); }
+    public void capturePreview(androidx.core.util.Consumer<android.graphics.Bitmap> completed) { content.captureFrame(completed); }
+    public void captureReadyPreview(androidx.core.util.Consumer<android.graphics.Bitmap> completed) { content.captureFrameWhenReady(completed); }
+    public void afterNextPresentation(androidx.core.util.Consumer<Boolean> completed) { content.afterNextPresentation(completed); }
     public void revealOnFirstFrame(Runnable then) { content.revealOnFirstFrame(then); }
-    public void afterCurrentFrame(java.util.function.Consumer<Boolean> completed) { content.afterCurrentFrame(completed); }
+    public void afterCurrentFrame(androidx.core.util.Consumer<Boolean> completed) { content.afterCurrentFrame(completed); }
     public boolean hasLiveFrame() { return content.hasLiveFrame(); }
 
     /** {@code worker} keys the View worker; pages of one app session share it. */

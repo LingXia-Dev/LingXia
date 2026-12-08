@@ -57,6 +57,7 @@ mod restart_tests;
 mod runtime_bootstrap;
 mod runtime_ops;
 pub(crate) mod runtime_registry;
+#[cfg(feature = "webview")]
 mod scheme;
 mod shutdown;
 pub(crate) mod surface_retention;
@@ -106,6 +107,7 @@ pub use host_contrast::{
 pub use lingxia_platform::traits::ui::{SurfaceKind, SurfacePosition};
 pub use lingxia_surface::Role as SurfaceRole;
 pub use lingxia_update::Channel;
+#[cfg(feature = "webview")]
 use lingxia_webview::runtime::destroy_webview_if_matches;
 pub use runtime_bootstrap::dev_session_active as is_dev_session;
 pub use runtime_bootstrap::init;
@@ -130,17 +132,19 @@ pub use runtime_registry::{
 };
 #[cfg(all(test, feature = "js-appservice"))]
 pub(crate) use surface::SurfaceRecord;
+#[cfg(feature = "webview")]
+pub(crate) use surface::view_surface_context_script_for;
 pub use surface::{
     HostMainSurfaceRegistration, HostSurfaceMenuExecution, LxAppRuntimeSurfaceInfo,
     ManagedNativeSurface, PageSurface, PageSurfaceRequest, PageSurfaceTarget, ShellSurfaceIdentity,
-    UrlCallbackSurface, UrlCallbackWaitError, browser_main_surface_id, browser_main_tab_id,
-    next_surface_context_revision, register_surface_active_main_observer,
-    register_surface_close_observer, register_surface_context_observer,
-    register_surface_context_snapshot, register_surface_visibility_observer,
+    browser_main_surface_id, browser_main_tab_id, next_surface_context_revision,
+    register_surface_active_main_observer, register_surface_close_observer,
+    register_surface_context_observer, register_surface_context_snapshot,
+    register_surface_visibility_observer,
 };
-pub(crate) use surface::{
-    SurfaceRecords, view_surface_context_script_for, view_surface_context_snapshot,
-};
+pub(crate) use surface::{SurfaceRecords, view_surface_context_snapshot};
+#[cfg(feature = "webview")]
+pub use surface::{UrlCallbackSurface, UrlCallbackWaitError};
 pub use surface_retention::release_retained_surfaces;
 use version::Version;
 
@@ -2476,6 +2480,7 @@ impl LxApp {
                 .cloned()
                 .collect::<Vec<_>>()
         };
+        #[cfg(feature = "webview")]
         let page_webviews = pages
             .iter()
             .map(|page| (page.webtag(), page.webview()))
@@ -2502,6 +2507,7 @@ impl LxApp {
             state.page_chrome_layouts.clear();
         }
         crate::host::page_state::clear_page_states(&page_instance_ids);
+        #[cfg(feature = "webview")]
         for (webtag, webview) in &page_webviews {
             if let Some(webview) = webview {
                 destroy_webview_if_matches(webtag, webview);
@@ -4296,7 +4302,7 @@ impl LxApp {
 
     /// The live page instance a full page webtag names.
     pub fn get_page_by_webtag(&self, webtag: &str) -> Option<PageInstance> {
-        let tag = lingxia_webview::WebTag::from(webtag);
+        let tag = lingxia_surface::WebTag::from(webtag);
         self.get_page_by_instance_id_str(tag.page_instance_id()?)
             .filter(|page| page.webtag() == tag)
     }
@@ -4426,11 +4432,16 @@ impl LxApp {
     /// window), so a dev "restart" reloads the page rather than flashing the
     /// screen. Errors when the page stack is empty or its WebView is not ready.
     pub fn reload_current_page(&self) -> Result<(), lingxia_error::Error> {
-        self.current_page()?
+        #[cfg(feature = "webview")]
+        let result = self
+            .current_page()?
             .webview()
             .ok_or_else(|| lingxia_error::Error::internal("page WebView is not ready"))?
             .reload()
-            .map_err(lingxia_error::Error::from)
+            .map_err(lingxia_error::Error::from);
+        #[cfg(not(feature = "webview"))]
+        let result = Err(crate::webview_unsupported("reloading a WebView page"));
+        result
     }
 
     /// Cold restart: recreate the JS app service, rebuild the live page
@@ -4665,8 +4676,10 @@ impl LxApp {
 
         self.close_surfaces_hosting(&page.instance_id(), CloseReason::Programmatic);
         page.cancel_bridge_work();
+        #[cfg(feature = "webview")]
         let webview = page.webview();
         page.detach_webview();
+        #[cfg(feature = "webview")]
         if let Some(webview) = webview {
             destroy_webview_if_matches(&page.webtag(), &webview);
         }

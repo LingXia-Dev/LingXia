@@ -584,6 +584,7 @@ impl LxApp {
         }
         page.set_leave_reason(reason);
         page.dispatch_lifecycle_event(crate::lifecycle::PageLifecycleEvent::OnUnload);
+        #[cfg(feature = "webview")]
         let webview = page.webview();
         page.detach_webview();
 
@@ -611,6 +612,7 @@ impl LxApp {
         }
         crate::host::clear_page_state(id.as_str());
 
+        #[cfg(feature = "webview")]
         if let Some(webview) = webview {
             destroy_webview_if_matches(&page.webtag(), &webview);
         }
@@ -885,8 +887,10 @@ impl LxApp {
                 .lock()
                 .unwrap()
                 .remove(id.as_str());
+            #[cfg(feature = "webview")]
             let webview = removed_page.webview();
             removed_page.detach_webview();
+            #[cfg(feature = "webview")]
             if let Some(webview) = webview {
                 destroy_webview_if_matches(&removed_page.webtag(), &webview);
             }

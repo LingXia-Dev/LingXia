@@ -182,7 +182,7 @@ fn hide_hvgl_renames_the_record_in_every_face() {
 #[test]
 fn an_hvgl_face_shapes_and_draws_through_platform_outlines() {
     use crate::text::outlines::{self, GlyphOutlines};
-    use vello_cpu::kurbo::{BezPath, Rect, Shape};
+    use kurbo::{BezPath, Rect, Shape};
     let path = Path::new(
         "/System/Library/PrivateFrameworks/FontServices.framework/Versions/A/Resources/Reserved/PingFangUI.ttc",
     );
@@ -234,7 +234,7 @@ fn an_hvgl_face_shapes_and_draws_through_platform_outlines() {
                 );
                 let glyphs: Vec<_> = run
                     .glyphs()
-                    .map(|g| vello_cpu::Glyph {
+                    .map(|g| crate::text::Glyph {
                         id: g.id,
                         x: g.x,
                         y: g.y,
@@ -255,7 +255,7 @@ fn an_hvgl_face_shapes_and_draws_through_platform_outlines() {
 #[ignore = "measurement: cargo test -p lingxia-view --lib outlined_run -- --ignored --nocapture"]
 fn outlined_run_cost() {
     use crate::text::outlines::{self, GlyphOutlines};
-    use vello_cpu::kurbo::{BezPath, Rect, Shape};
+    use kurbo::{BezPath, Rect, Shape};
     let path = Path::new(
         "/System/Library/PrivateFrameworks/FontServices.framework/Versions/A/Resources/Reserved/PingFangUI.ttc",
     );
@@ -303,7 +303,7 @@ fn outlined_run_cost() {
             parley::PositionedLayoutItem::GlyphRun(run) => Some((
                 run.run().font().clone(),
                 run.glyphs()
-                    .map(|g| vello_cpu::Glyph {
+                    .map(|g| crate::text::Glyph {
                         id: g.id,
                         x: g.x,
                         y: g.y,

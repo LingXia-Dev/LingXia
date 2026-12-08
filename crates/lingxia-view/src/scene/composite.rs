@@ -13,6 +13,8 @@ pub enum Layer {
         blur: f32,
         saturation: Saturation,
         opacity: f32,
+        /// Its paint's index in the display list: every command before it lies beneath.
+        paint: usize,
     },
     /// `mask-image` fades, in device coordinates: the group is drawn through them.
     Mask(std::sync::Arc<DeviceMask>),
@@ -24,17 +26,17 @@ pub enum Layer {
 #[derive(Clone, Debug)]
 pub struct DeviceMask {
     pub(crate) layers: Vec<crate::scene::gradient::GradientBrush>,
-    pub(crate) path: vello_cpu::kurbo::BezPath,
+    pub(crate) path: kurbo::BezPath,
 }
 
 impl DeviceMask {
-    pub(crate) fn new(mask: &crate::scene::mask::Mask, device: vello_cpu::kurbo::Affine) -> Self {
-        use vello_cpu::kurbo::Shape;
+    pub(crate) fn new(mask: &crate::scene::mask::Mask, device: kurbo::Affine) -> Self {
+        use kurbo::Shape;
         let [x, y, w, h] = mask.bounds.map(f64::from);
         let placed = device * mask.transform;
         Self {
             layers: mask.layers.iter().map(|layer| layer.then(placed)).collect(),
-            path: placed * vello_cpu::kurbo::Rect::new(x, y, x + w, y + h).to_path(0.1),
+            path: placed * kurbo::Rect::new(x, y, x + w, y + h).to_path(0.1),
         }
     }
 }
@@ -349,7 +351,7 @@ impl Plan {
         let mut extents = self.extents.iter();
         let mut stack = vec![Level {
             layer: None,
-            surface: backend.blank(frame)?,
+            surface: backend.root(frame)?,
             extent: frame,
             clips: Vec::new(),
         }];
@@ -550,6 +552,11 @@ pub trait Backend {
     type Surface;
     const BOUNDED: bool = false;
     fn blank(&mut self, extent: Extent) -> Result<Self::Surface, String>;
+    /// The frame's own surface, under every group; like [`Self::blank`] unless the backend
+    /// keeps one between frames.
+    fn root(&mut self, extent: Extent) -> Result<Self::Surface, String> {
+        self.blank(extent)
+    }
     /// Draws `span` into `target`, cut by `clips` (device pixels, outermost first).
     fn draw(
         &mut self,

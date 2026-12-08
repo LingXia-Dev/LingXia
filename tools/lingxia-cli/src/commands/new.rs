@@ -483,6 +483,8 @@ mod native_main_scaffold_tests {
         .unwrap();
 
         let mut host_config = LingXiaConfig::load(&target_dir).unwrap();
+        // The fixture's page is HTML, a WebView page.
+        host_config.capabilities.as_mut().unwrap().webview = true;
         host_config.terminal = Some(TerminalConfig {
             settings: Some(LxappSourceConfig {
                 path: Some("terminal-settings-fixture".to_string()),

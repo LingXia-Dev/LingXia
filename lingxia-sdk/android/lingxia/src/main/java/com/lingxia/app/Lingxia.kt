@@ -232,16 +232,13 @@ object Lingxia {
                 }
             }
 
-            com.lingxia.webview.LingXiaWebView.setApplicationContext(ctx)
-            com.lingxia.webview.LingXiaWebView.setWebPermissionDelegate { perms, callback ->
+            com.lingxia.lxapp.WebViews.module()?.initialize(ctx) { perms, done ->
                 val hostActivity = LxApp.getCurrentActivity()?.takeUnless { it.isFinishing || it.isDestroyed }
                     ?: lastResumedActivity?.takeUnless { it.isFinishing || it.isDestroyed }
                 if (hostActivity == null) {
-                    callback.onReceiveValue(false)
+                    done(false)
                 } else {
-                    PermissionManager.ensureWebPermissions(hostActivity, perms) { granted ->
-                        callback.onReceiveValue(granted)
-                    }
+                    PermissionManager.ensureWebPermissions(hostActivity, perms, done)
                 }
             }
 
@@ -283,7 +280,7 @@ object Lingxia {
 
     @JvmStatic
     fun enableWebViewDebugging() {
-        com.lingxia.lxapp.WebView.enableDebugging()
+        com.lingxia.lxapp.WebViews.module()?.enableDebugging()
     }
 
     @JvmStatic

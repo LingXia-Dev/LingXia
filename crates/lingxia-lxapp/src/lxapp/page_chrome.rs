@@ -4,6 +4,7 @@ use super::navbar::NavigationBarPatch;
 use super::tabbar::TabBarPatch;
 use crate::{LxApp, PageInstance, debug, warn};
 use lingxia_platform::traits::ui::{Appearance, UIUpdate};
+#[cfg(feature = "webview")]
 use lingxia_webview::WebViewController;
 
 /// Defined with the app config, where `theme.defaultAppearance` also uses it.
@@ -339,6 +340,9 @@ impl LxApp {
             layout.revision = revision;
             layout.clone()
         };
+        #[cfg(not(feature = "webview"))]
+        let _ = (page, layout, appearance);
+        #[cfg(feature = "webview")]
         if let Some(webview) = page.webview() {
             webview
                 .exec_js(&publication_script(&layout, appearance))

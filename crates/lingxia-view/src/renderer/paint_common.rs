@@ -1,6 +1,16 @@
-//! Geometry snapping and paint helpers shared by the CPU and GPU rasterizers.
+//! Geometry snapping and paint helpers shared by the CPU and GPU renderers.
 use crate::scene::node::ClipSnapshot;
-use vello_cpu::kurbo::{Affine, Rect as PaintRect, RoundedRect, Shape};
+use kurbo::{Affine, Rect as PaintRect, RoundedRect, Shape};
+
+/// The glyph run's outline growth: none unless the run synthesizes bold.
+#[cfg(feature = "gpu")]
+pub(crate) fn font_embolden(size: f32, embolden: bool) -> glifo::FontEmbolden {
+    if !embolden {
+        return glifo::FontEmbolden::default();
+    }
+    let reach = f64::from(crate::scene::paint::embolden_reach(size));
+    glifo::FontEmbolden::new(kurbo::Diagonal2::new(reach, reach))
+}
 
 pub(crate) fn pixel_snapped(bounds: [f32; 4], transform: Affine) -> [f32; 4] {
     let [sx, ky, kx, sy, tx, ty] = transform.as_coeffs();
@@ -34,7 +44,7 @@ pub(crate) fn image_geometry(
     radius: f32,
     fit: crate::scene::image::Fit,
     position: [f32; 2],
-) -> Result<(PaintRect, Affine, vello_cpu::kurbo::BezPath), String> {
+) -> Result<(PaintRect, Affine, kurbo::BezPath), String> {
     let pixels = bitmap.pixels();
     sized_image_geometry(
         [pixels.width(), pixels.height()],
@@ -52,7 +62,7 @@ pub(crate) fn sized_image_geometry(
     radius: f32,
     fit: crate::scene::image::Fit,
     position: [f32; 2],
-) -> Result<(PaintRect, Affine, vello_cpu::kurbo::BezPath), String> {
+) -> Result<(PaintRect, Affine, kurbo::BezPath), String> {
     texel_image_geometry(size, bounds, radius, fit, position, 1.0)
 }
 
@@ -64,7 +74,7 @@ pub(crate) fn texel_image_geometry(
     fit: crate::scene::image::Fit,
     position: [f32; 2],
     texels: f32,
-) -> Result<(PaintRect, Affine, vello_cpu::kurbo::BezPath), String> {
+) -> Result<(PaintRect, Affine, kurbo::BezPath), String> {
     let [x, y, w, h] = crate::scene::image::placement_at(size, bounds, fit, position, texels)?;
     let rect = PaintRect::new(x as f64, y as f64, (x + w) as f64, (y + h) as f64);
     let transform = Affine::translate((x as f64, y as f64))
@@ -82,11 +92,9 @@ pub(crate) fn texel_image_geometry(
 }
 
 /// Keeps what is drawn next only where the glyphs below it have coverage.
-pub(crate) fn text_clip_blend() -> vello_cpu::peniko::BlendMode {
-    vello_cpu::peniko::BlendMode::new(
-        vello_cpu::peniko::Mix::Normal,
-        vello_cpu::peniko::Compose::SrcIn,
-    )
+#[cfg(feature = "gpu")]
+pub(crate) fn text_clip_blend() -> peniko::BlendMode {
+    peniko::BlendMode::new(peniko::Mix::Normal, peniko::Compose::SrcIn)
 }
 
 /// A Gaussian blur whose standard deviation is `radius` in the layer's own units.
@@ -94,20 +102,6 @@ pub(crate) fn blur_filter(radius: f32) -> vello_common::filter_effects::Filter {
     vello_common::filter_effects::Filter::from_function(
         vello_common::filter_effects::FilterFunction::Blur { radius },
     )
-}
-
-/// A bitmap as the CPU rasterizer's image paint, its decoded size and its source's own size.
-pub(crate) fn bitmap_paint(
-    bitmap: &crate::scene::image::Bitmap,
-    sampler: vello_cpu::peniko::ImageSampler,
-) -> Option<(vello_cpu::Image, [f64; 2], [f64; 2])> {
-    let pixels = bitmap.pixels();
-    let paint = vello_cpu::Image {
-        image: vello_cpu::ImageSource::Pixmap(pixels.clone()),
-        sampler,
-    };
-    let decoded = [f64::from(pixels.width()), f64::from(pixels.height())];
-    Some((paint, decoded, bitmap.source_size()))
 }
 
 /// Paints a `<canvas>` drawing's items under `base`, the content-box origin's transform. Both
@@ -118,12 +112,10 @@ pub(crate) fn bitmap_paint(
 macro_rules! paint_canvas {
     ($context:expr, $drawing:expr, $inks:expr, $base:expr, $area:expr, $image:expr, $bitmap:expr) => {{
         use crate::scene::canvas::{Item, Paint as CanvasPaint, Step};
+        use kurbo::{Affine, BezPath, Rect, Shape};
+        use peniko::color::{AlphaColor, Srgb};
+        use peniko::{BlendMode, Compose, Extend, Fill, ImageQuality, ImageSampler, Mix};
         use vello_common::filter_effects::{EdgeMode, Filter, FilterPrimitive};
-        use vello_cpu::color::{AlphaColor, Srgb};
-        use vello_cpu::kurbo::{Affine, BezPath, Rect, Shape};
-        use vello_cpu::peniko::{
-            BlendMode, Compose, Extend, Fill, ImageQuality, ImageSampler, Mix,
-        };
         let context = &mut *$context;
         let drawing: &crate::scene::canvas::Drawing = $drawing;
         let inks: &crate::scene::canvas::Inks = &$inks;

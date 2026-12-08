@@ -171,7 +171,7 @@ pub(crate) fn open_standalone_for_app(
     session_id: u64,
     url: &str,
     tab_id: Option<&str>,
-    data_mode: lingxia_webview::WebViewDataMode,
+    ephemeral_web_data: bool,
     url_callback: bool,
 ) -> Result<String, lingxia_error::Error> {
     #[cfg(feature = "browser-runtime")]
@@ -180,12 +180,23 @@ pub(crate) fn open_standalone_for_app(
         session_id,
         url,
         tab_id,
-        data_mode,
+        if ephemeral_web_data {
+            lingxia_webview::WebViewDataMode::Ephemeral
+        } else {
+            lingxia_webview::WebViewDataMode::ProfileDefault
+        },
         url_callback,
     );
     #[cfg(not(feature = "browser-runtime"))]
     {
-        let _ = (appid, session_id, url, tab_id, data_mode, url_callback);
+        let _ = (
+            appid,
+            session_id,
+            url,
+            tab_id,
+            ephemeral_web_data,
+            url_callback,
+        );
         unavailable()
     }
 }
@@ -381,6 +392,7 @@ pub(crate) fn tab_webtag(tab_id: &str) -> String {
     }
 }
 
+#[cfg(any(not(target_os = "android"), feature = "webview"))]
 pub(crate) fn tab_path(tab_id: &str) -> String {
     #[cfg(feature = "browser-runtime")]
     return lingxia_browser::tab_path(tab_id);

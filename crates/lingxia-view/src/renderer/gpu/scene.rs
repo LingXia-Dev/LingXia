@@ -2,8 +2,8 @@ use crate::{
     DisplayList,
     scene::{display::SceneKey, node::ClipSnapshot, paint::Paint},
 };
+use kurbo::Affine;
 use std::{collections::HashMap, ops::Range, sync::Arc};
-use vello_cpu::kurbo::Affine;
 
 struct Entry {
     scene: vello_gpu::Scene,
@@ -666,6 +666,43 @@ impl SceneCache {
             &mut entry.glyph_images,
             over,
             area,
+        )?;
+        self.damaged = true;
+        Ok(())
+    }
+
+    /// Whether the frame draws as the damage scene alone.
+    #[cfg(test)]
+    pub(crate) fn damaged(&self) -> bool {
+        self.damaged
+    }
+
+    /// Encodes the frame inside the device boxes `[x0, y0, x1, y1]` as its one scene, to draw
+    /// over a target holding a frame that differs from it only there.
+    pub(crate) fn prepare_boxes(
+        &mut self,
+        display: &DisplayList,
+        glyphs: &mut crate::renderer::gpu::text::Glyphs<'_>,
+        boxes: &[[u16; 4]],
+    ) -> Result<(), String> {
+        let entry = self.damage.get_or_insert_with(Entry::new);
+        entry.glyph_images.clear();
+        let images = display
+            .bitmaps()
+            .map(|bitmap| {
+                let pixels = bitmap.pixels();
+                (
+                    Arc::as_ptr(pixels) as usize,
+                    crate::renderer::gpu::text::source(pixels),
+                )
+            })
+            .collect();
+        display.sparse_boxes(
+            glyphs,
+            &mut entry.scene,
+            &images,
+            &mut entry.glyph_images,
+            boxes,
         )?;
         self.damaged = true;
         Ok(())

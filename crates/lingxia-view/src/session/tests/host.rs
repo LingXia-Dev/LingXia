@@ -9149,6 +9149,60 @@ fn a_burst_of_channel_messages_costs_at_most_two_renders() {
 }
 
 #[test]
+fn a_hidden_page_hearing_the_keyboard_first_presents_after_the_shown_page() {
+    let worker = ViewWorker::shared("test:redraw-behind").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = |text: &str| {
+        platform.host(
+            &worker,
+            &source(&format!(
+                "function render(){{return h('view',{{style:{{paddingBottom:'env(keyboard-inset-height)'}}}},h('text',{{}},'{text}'))}}"
+            )),
+            false,
+        )
+    };
+    let (shown, hidden) = (page("A"), page("B"));
+    hidden.set_visible(true);
+    platform.settle(&[&hidden]);
+    hidden.set_visible(false);
+    shown.set_visible(true);
+    platform.settle(&[&shown, &hidden]);
+    let presents = |host: &ViewHost<Fake>| host.adapter().log.lock().unwrap().presented_at.clone();
+    let before = (presents(&shown).len(), presents(&hidden).len());
+    for host in [&hidden, &shown] {
+        host.adapter()
+            .environment
+            .lock()
+            .unwrap()
+            .as_mut()
+            .unwrap()
+            .value
+            .keyboard
+            .height = 300.0;
+    }
+    // The hidden page hears it first, and the idle worker has time to take its frame before
+    // the shown page hears it.
+    hidden.redraw_behind();
+    for _ in 0..20 {
+        while let Ok(task) = platform.tasks.try_recv() {
+            task();
+        }
+        if std::mem::take(&mut hidden.adapter().log.lock().unwrap().vsync) {
+            hidden.vsync();
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    shown.redraw_behind();
+    platform.settle(&[&shown, &hidden]);
+    let (shown_at, hidden_at) = (presents(&shown), presents(&hidden));
+    assert!(shown_at.len() > before.0 && hidden_at.len() > before.1);
+    assert!(
+        shown_at[before.0] <= hidden_at[before.1],
+        "the hidden page's catch-up presented before the shown page's frame"
+    );
+}
+
+#[test]
 fn a_held_catch_up_frame_runs_on_the_clock_a_later_park_moved() {
     let worker = ViewWorker::shared("test:catch-up-clock").unwrap();
     let platform = Platform::new(&[&worker]);

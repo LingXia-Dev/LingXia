@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use crate::traits::location::Location;
+use lingxia_messaging::arkts as tsfn;
 use lingxia_messaging::{CallbackResult, invoke_callback, register_handler, remove_callback};
-use lingxia_webview::platform::harmony::tsfn;
 
 use super::Platform;
 use lingxia_error::Error;

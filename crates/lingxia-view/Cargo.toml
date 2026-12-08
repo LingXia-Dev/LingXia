@@ -32,9 +32,13 @@ resvg = { version = "0.48.1", default-features = false }
 taffy = { workspace = true }
 skrifa = { workspace = true }
 memmap2 = { workspace = true }
+kurbo = { workspace = true }
+peniko = { workspace = true }
+# Canvas drawings only: their blend modes and filter layers are beyond the page raster.
 vello_cpu = { workspace = true }
 vello_common = { workspace = true }
 vello_gpu = { workspace = true, optional = true, features = ["wgpu", "text", "all_shader_features"] }
+# The GPU renderer's glyph runs: synthesized bold and the glyph type it draws.
 glifo = { workspace = true, optional = true, features = ["png"] }
 wgpu = { workspace = true, optional = true, features = ["vulkan", "dx12", "metal", "wgsl"] }
 pollster = { workspace = true, optional = true }

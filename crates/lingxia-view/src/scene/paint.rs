@@ -1,11 +1,11 @@
 //! Paint commands and their transform helpers.
 use crate::scene::node::*;
+use crate::text::Glyph;
+use kurbo::Affine;
 use std::sync::Arc;
-use vello_cpu::Glyph;
-use vello_cpu::kurbo::Affine;
 
-pub(crate) fn check_path(points: &[[f32; 2]]) -> vello_cpu::kurbo::BezPath {
-    let mut path = vello_cpu::kurbo::BezPath::new();
+pub(crate) fn check_path(points: &[[f32; 2]]) -> kurbo::BezPath {
+    let mut path = kurbo::BezPath::new();
     path.move_to((points[0][0] as f64, points[0][1] as f64));
     for point in &points[1..] {
         path.line_to((point[0] as f64, point[1] as f64));
@@ -13,10 +13,10 @@ pub(crate) fn check_path(points: &[[f32; 2]]) -> vello_cpu::kurbo::BezPath {
     path
 }
 
-pub(crate) fn check_stroke(width: f32) -> vello_cpu::kurbo::Stroke {
-    vello_cpu::kurbo::Stroke::new(width as f64)
-        .with_caps(vello_cpu::kurbo::Cap::Round)
-        .with_join(vello_cpu::kurbo::Join::Round)
+pub(crate) fn check_stroke(width: f32) -> kurbo::Stroke {
+    kurbo::Stroke::new(width as f64)
+        .with_caps(kurbo::Cap::Round)
+        .with_join(kurbo::Join::Round)
 }
 
 pub(crate) fn checked_paint_transform(transform: Affine) -> Result<Affine, String> {
@@ -102,7 +102,7 @@ pub(crate) enum Paint {
         raster: crate::scene::shadow::RasterShadow,
     },
     Vector {
-        path: Arc<vello_cpu::kurbo::BezPath>,
+        path: Arc<kurbo::BezPath>,
         color: [u8; 4],
         /// Replaces `color` when present.
         gradient: Option<Arc<crate::scene::gradient::GradientBrush>>,
@@ -218,11 +218,18 @@ pub(crate) enum Paint {
         size: f32,
         coordinates: Vec<i16>,
         skew: f64,
+        /// Synthesized bold: the face lacks the weight the text asks for.
+        embolden: bool,
         glyphs: Vec<Glyph>,
         ink: Option<[f32; 4]>,
         /// `bg-clip-text`: the glyphs show this gradient instead of `color`.
         gradient: Option<Arc<crate::scene::gradient::GradientBrush>>,
     },
+}
+
+/// How far synthesized bold grows each outline edge: FreeType's em/24 stroke, half per side.
+pub(crate) fn embolden_reach(size: f32) -> f32 {
+    size / 48.0
 }
 
 /// A box around a run's glyph origins wide enough for any glyph of its size, slant included: for

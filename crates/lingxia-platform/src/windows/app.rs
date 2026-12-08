@@ -5,7 +5,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use lingxia_shell::{ResolvedShellSidebarAction, ShellPin};
-use lingxia_webview::WebTag;
+use lingxia_surface::WebTag;
 
 use super::{file, not_supported, surface, ui_update};
 use crate::AssetFileEntry;

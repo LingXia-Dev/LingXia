@@ -15,7 +15,10 @@ mod clock;
 mod desktop;
 // Dialogs are watched for a spec of a host run; without the runtime the
 // driver exists but every call rejects.
+#[cfg(feature = "webview")]
 mod browser;
+#[cfg(feature = "webview")]
+mod browser_driver;
 #[cfg(feature = "runtime")]
 mod dialogs;
 #[cfg(not(feature = "runtime"))]
@@ -249,7 +252,16 @@ impl JSAutomation {
 
     #[js_method(getter, enumerable)]
     fn browser(&self, ctx: JSContext) -> JSResult<JSObject> {
-        Ok(Class::lookup::<host::JSBrowserDriver>(&ctx)?.instance(host::JSBrowserDriver::new()))
+        #[cfg(feature = "webview")]
+        {
+            Ok(Class::lookup::<browser_driver::JSBrowserDriver>(&ctx)?
+                .instance(browser_driver::JSBrowserDriver::new()))
+        }
+        #[cfg(not(feature = "webview"))]
+        {
+            let _ = ctx;
+            Err(auto_err("E_UNSUPPORTED: host was built without WebView"))
+        }
     }
 
     /// Persisted host-shell shortcuts. This is automation setup/inspection,
@@ -349,9 +361,12 @@ pub fn init_automation_context(ctx: &JSContext) -> JSResult<()> {
     ctx.register_hidden_class::<info::JSLxAppDriver>()?;
     ctx.register_hidden_class::<host::JSLxAppManager>()?;
     ctx.register_hidden_class::<host::JSDeviceDriver>()?;
-    ctx.register_hidden_class::<host::JSBrowserDriver>()?;
-    ctx.register_hidden_class::<host::JSBrowserCookies>()?;
-    ctx.register_hidden_class::<host::JSBrowserConsole>()?;
+    #[cfg(feature = "webview")]
+    {
+        ctx.register_hidden_class::<browser_driver::JSBrowserDriver>()?;
+        ctx.register_hidden_class::<browser_driver::JSBrowserCookies>()?;
+        ctx.register_hidden_class::<browser_driver::JSBrowserConsole>()?;
+    }
     ctx.register_hidden_class::<shell::JSShellDriver>()?;
     ctx.register_hidden_class::<page_events::JSPageEventDriver>()?;
     ctx.register_hidden_class::<terminal::JSTerminalDriver>()?;

@@ -148,7 +148,7 @@ impl LxPluginManifest {
                 ));
             }
             if !is_safe_rel_path(&page.path)
-                || !lingxia_webview::WebTag::is_page_path(&page.path)
+                || !lingxia_surface::WebTag::is_page_path(&page.path)
                 || is_reserved_plugin_prefix(&page.name)
                 || is_reserved_plugin_prefix(&page.path)
             {

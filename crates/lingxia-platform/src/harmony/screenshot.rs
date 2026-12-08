@@ -47,10 +47,9 @@ impl AppScreenshot for Platform {
         }
         let envelope_json = crate::rt::native_call(|callback_id| {
             let id = callback_id.to_string();
-            lingxia_webview::platform::harmony::tsfn::call_arkts("captureAppScreenshot", &[&id])
-                .map_err(|e| {
-                    Error::internal(format!("Failed to dispatch captureAppScreenshot: {}", e))
-                })
+            lingxia_messaging::arkts::call_arkts("captureAppScreenshot", &[&id]).map_err(|e| {
+                Error::internal(format!("Failed to dispatch captureAppScreenshot: {}", e))
+            })
         })
         .await?;
 

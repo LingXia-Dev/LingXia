@@ -378,7 +378,7 @@ internal object CapsuleMenuBottomSheet {
                 setTextColor(item.color)
                 gravity = Gravity.CENTER
                 maxLines = 2
-                breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
+                if (android.os.Build.VERSION.SDK_INT >= 23) breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
             })
         }
     }

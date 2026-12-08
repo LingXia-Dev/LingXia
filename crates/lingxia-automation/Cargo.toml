@@ -32,6 +32,8 @@ runtime = [
     "dep:rong_timer",
     "rong_modules/network-observer",
 ]
+# `lx.automation().browser` and cookies: the host's WebView browser tabs.
+webview = ["dep:lingxia-webview", "dep:lingxia-browser", "lxapp/webview"]
 # `system.answer`: answers OS dialogs without the user. Dev and test hosts only, never with
 # `runtime` alone: a product host runs automation programs and must not ship this.
 system-answer = ["runtime", "lingxia-platform/dev"]
@@ -43,10 +45,10 @@ serde_json = { workspace = true }
 log = { workspace = true }
 lxapp = { workspace = true, default-features = false, features = ["standard", "automation"] }
 lingxia-service = { workspace = true }
-lingxia-webview = { workspace = true }
+lingxia-webview = { workspace = true, optional = true }
 lingxia-platform = { workspace = true }
 lingxia-shell = { workspace = true }
-lingxia-browser = { workspace = true }
+lingxia-browser = { workspace = true, optional = true }
 lingxia-device-io = { workspace = true, optional = true }
 futures = { workspace = true }
 tokio = { workspace = true }

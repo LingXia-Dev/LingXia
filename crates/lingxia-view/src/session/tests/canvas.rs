@@ -187,8 +187,17 @@ fn a_drawn_image_loads_through_the_image_pipeline_and_shows_once_bound() {
         "public/p.png".to_string(),
         crate::scene::image::Bitmap::decode(&png).unwrap(),
     )]);
+    let mut scratch = crate::renderer::cpu::Scratch::default();
+    let before = display.clone().rasterize_with(&mut scratch).unwrap();
+    scratch.recycle(before.pixels);
     display.bind_images(&images).unwrap();
-    assert_eq!(pixel(display, 20, 20), [255, 0, 0, 255]);
+    assert_eq!(pixel(display.clone(), 20, 20), [255, 0, 0, 255]);
+    // Drawn over the frame before it loaded: the same drawing, but its image now has pixels.
+    let over = display.rasterize_with(&mut scratch).unwrap();
+    assert_eq!(
+        &over.pixels.data_as_u8_slice()[(20 * 100 + 20) * 4..][..4],
+        [255, 0, 0, 255]
+    );
 }
 
 #[test]
@@ -951,7 +960,7 @@ fn a_font_that_loads_reshapes_text_a_handle_drew() {
         .unwrap();
     page.prepare_native(100, 100, 1.0, false, None, Ok).unwrap();
     let width = |page: &ViewSession| {
-        use vello_cpu::kurbo::Shape;
+        use kurbo::Shape;
         page.renderer
             .canvases
             .get(1)

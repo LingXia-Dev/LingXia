@@ -1,8 +1,5 @@
 use crate::scene::node::ClipSnapshot;
-use vello_cpu::{
-    filter_effects::{Filter, FilterFunction},
-    kurbo::{Affine, Rect},
-};
+use kurbo::{Affine, Rect};
 
 /// Pixel-aligned capture rectangle; the original fractional/rounded clip is
 /// applied only after filtering. Mirrors are taken around this raster boundary.
@@ -19,16 +16,12 @@ pub(crate) struct Region {
     /// The filtered image, `width` × `height` divided by `scale`.
     pub filtered_width: u16,
     pub filtered_height: u16,
-    /// Blur at the filtered resolution.
-    pub filter: Filter,
-    /// Where the filter's padded input is painted, in filtered pixels.
-    pub sampling_bounds: Rect,
 }
 
 /// The smallest blur, in filtered pixels, a reduced resolution leaves.
 const MIN_FILTERED_BLUR: f32 = 2.0;
 /// The coarsest reduction.
-const MAX_SCALE: f32 = 4.0;
+pub(crate) const MAX_SCALE: f32 = 4.0;
 
 /// Capture pixels per filtered pixel for a blur of `blur` device pixels.
 pub(crate) fn filter_scale(blur: f32) -> f32 {
@@ -57,17 +50,10 @@ impl Region {
         let scale = filter_scale(blur);
         let filtered_width = (f32::from(width) / scale).ceil().max(1.0) as u16;
         let filtered_height = (f32::from(height) / scale).ceil().max(1.0) as u16;
-        let filter = Filter::from_function(FilterFunction::Blur {
-            radius: blur / scale,
-        });
-        let data = vello_common::filter::FilterData::new(filter.clone(), Affine::IDENTITY);
-        let padding = data.source_padding;
-        let tile_width = vello_common::tile::Tile::WIDTH;
-        let tile_height = vello_common::tile::Tile::HEIGHT;
-        let right = filtered_width.div_ceil(tile_width) * tile_width + padding.right;
-        let bottom = filtered_height.div_ceil(tile_height) * tile_height + padding.bottom;
-        let padded_width = u64::from(right) + u64::from(padding.left);
-        let padded_height = u64::from(bottom) + u64::from(padding.top);
+        // The blur reads three standard deviations past each edge.
+        let pad = 2 * (3.0 * blur / scale).ceil() as u64;
+        let padded_width = u64::from(filtered_width) + pad;
+        let padded_height = u64::from(filtered_height) + pad;
         if padded_width > 4096
             || padded_height > 4096
             || padded_width * padded_height > 4 * 1024 * 1024
@@ -82,19 +68,7 @@ impl Region {
             scale,
             filtered_width,
             filtered_height,
-            filter,
-            sampling_bounds: Rect::new(
-                -f64::from(padding.left),
-                -f64::from(padding.top),
-                f64::from(right),
-                f64::from(bottom),
-            ),
         }))
-    }
-
-    /// Maps the capture onto the filtered image.
-    pub fn downscale(&self) -> Affine {
-        Affine::scale(1.0 / f64::from(self.scale))
     }
 
     /// Places the filtered image over the capture rectangle in the frame.
@@ -135,7 +109,7 @@ mod tests {
         };
         let region = Region::new(clip, 1084, 2412, 72.0).unwrap().unwrap();
         assert_eq!((region.filtered_width, region.filtered_height), (250, 375));
-        let corner = region.placement() * vello_cpu::kurbo::Point::new(250.0, 375.0);
+        let corner = region.placement() * kurbo::Point::new(250.0, 375.0);
         assert_eq!((corner.x, corner.y), (1000.0, 1500.0));
     }
 
@@ -152,7 +126,6 @@ mod tests {
             (region.x, region.y, region.width, region.height),
             (16, 8, 16, 21)
         );
-        assert!(region.sampling_bounds.x0 < 0.0 && region.sampling_bounds.x1 > 4.0);
         assert_eq!(region.scale, 4.0);
         assert_eq!((region.filtered_width, region.filtered_height), (4, 6));
         assert!(

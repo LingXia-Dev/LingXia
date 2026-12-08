@@ -165,8 +165,14 @@ pub fn set_surface_viewport(appid: &str, width: f64, height: f64) -> bool {
 fn current_page_webview(appid: &str) -> Result<std::sync::Arc<lingxia_webview::WebView>, String> {
     let app = lxapp::try_get(appid).ok_or_else(|| format!("lxapp is not active: {appid}"))?;
     let page = app.current_page().map_err(|err| err.to_string())?;
-    page.webview()
-        .ok_or_else(|| "page WebView is not ready".to_string())
+    #[cfg(feature = "webview")]
+    let webview = page.webview();
+    #[cfg(not(feature = "webview"))]
+    let webview = {
+        let _ = page;
+        None
+    };
+    webview.ok_or_else(|| "page WebView is not ready".to_string())
 }
 
 fn install_lifecycle_bridge() {
@@ -199,7 +205,7 @@ fn install_url_surface_bridge() {
         // it (plain builds), a browser-profile WebView2 renders the URL
         // directly.
         #[cfg(feature = "browser-runtime")]
-        if let Some(resolved) = resolve_url_surface_as_browser_tab(request, url, data_mode) {
+        if let Some(resolved) = resolve_url_surface_as_browser_tab(request, url) {
             return Some(resolved);
         }
         // `teardown_surface` destroys this webview by its webtag, so no cleanup hook.
@@ -283,7 +289,6 @@ fn url_surface_new_window_policy(
 fn resolve_url_surface_as_browser_tab(
     request: &lingxia_platform::traits::ui::SurfaceRequest,
     url: &str,
-    data_mode: WebViewDataMode,
 ) -> Option<lingxia_platform::WindowsUrlSurfaceWebTag> {
     // A tab moved in from the main area is shown as it is, looked up by its
     // runtime id: the core already docked it, so nothing opens or loads.
@@ -302,7 +307,7 @@ fn resolve_url_surface_as_browser_tab(
             request.owner_session_id,
             url,
             None,
-            data_mode,
+            request.ephemeral_web_data,
             request.url_callback,
         )
         .inspect_err(|err| log::warn!("URL surface browser tab failed for {url}: {err}"))

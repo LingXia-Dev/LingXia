@@ -8,7 +8,7 @@ import android.view.ViewOutlineProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.lingxia.app.NativeApi
-import com.lingxia.webview.LingXiaWebView
+import android.webkit.WebView
 import com.lingxia.lxapp.NativeComponents.Components.VideoComponent
 import android.os.Handler
 import android.os.Looper
@@ -30,7 +30,7 @@ internal class NativeComponentManager(
     private val appId: String,
     private val defaultPageId: String,
     private val eventSink: (Map<String, Any>) -> Unit,
-    webView: LingXiaWebView? = null
+    webView: WebView? = null
 ) {
     private companion object {
         private const val INACTIVE_PAGE_STOP_DELAY_MS = 60_000L

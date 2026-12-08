@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use lingxia_error::Error;
-use lingxia_webview::WebTag;
+use lingxia_surface::WebTag;
 use windows::Win32::Foundation::{ERROR_CANCELLED, HWND};
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance,

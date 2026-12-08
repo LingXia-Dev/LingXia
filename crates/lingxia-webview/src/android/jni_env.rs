@@ -2,7 +2,7 @@ use jni::errors::Error as JniError;
 use jni::objects::JClass;
 use jni::refs::Global;
 use jni::{Env, JavaVM, jni_str};
-use log::{error, warn};
+use log::{error, info, warn};
 use std::sync::{Arc, OnceLock};
 
 // Static variables for JNI environment access
@@ -22,8 +22,13 @@ pub fn initialize_jni(vm: JavaVM) {
                     error!("Failed to create global reference for LingXiaWebView class: {e}");
                 }
             },
-            Err(e) => {
-                error!("Failed to find LingXiaWebView class during initialization: {e}");
+            // An app built without the SDK's WebView module still links this crate when dev
+            // tooling pulls it in; WebView is then unavailable, not broken.
+            Err(_) => {
+                if env.exception_check() {
+                    env.exception_clear();
+                }
+                info!("LingXiaWebView class not packaged; WebView is unavailable");
             }
         }
         Ok(())

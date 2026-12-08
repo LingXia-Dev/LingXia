@@ -22,6 +22,9 @@ import java.io.File;
  * One video the GPU renderer draws: ExoPlayer decodes into a detached SurfaceTexture that the
  * render thread attaches to its GL context and latches with {@link #update}. Rust calls every
  * method; only {@link #attach} and {@link #update} must run on the render thread.
+ *
+ * <p>On the CPU renderer a player is a layer instead ({@link #openLayer}): ExoPlayer renders into
+ * a SurfaceView {@link GpuVideoLayer} places under the page, which clears the picture's box.
  */
 final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
     private static final String TAG = "LingXia.UI";
@@ -30,11 +33,20 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
     private static final String WEBVIEW_PREFIX = "lx-webview://";
     private static final java.util.concurrent.ConcurrentHashMap<String, GpuVideo> WEB_SINKS =
         new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.concurrent.ConcurrentHashMap<Long, GpuVideo> LAYERS =
+        new java.util.concurrent.ConcurrentHashMap<>();
 
     private final Handler handler;
     private final String webKey;
-    private final SurfaceTexture texture = new SurfaceTexture(false);
-    private final Surface surface = new Surface(texture);
+    /** The layer's id on the CPU renderer; 0 for a texture player. */
+    private final long layer;
+    /** A texture player's only: the layer route runs on systems without SurfaceTexture(boolean). */
+    private final SurfaceTexture texture;
+    private final Surface surface;
+    /** A layer player's picture as shown (pixel aspect applied), and whether a frame is on it. */
+    private volatile int pictureWidth;
+    private volatile int pictureHeight;
+    private volatile boolean rendered;
     private final float[] matrix = new float[16];
     private ExoPlayer player;
     private volatile boolean available;
@@ -83,6 +95,24 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
         return key == null ? null : WEB_SINKS.get(key);
     }
 
+    private static void recaptureWeb(String key) {
+        com.lingxia.lxapp.WebViewModule module = com.lingxia.lxapp.WebViews.module();
+        if (module != null) module.recaptureGpuWeb(key);
+    }
+
+    /** A player for the CPU renderer, shown on its own layer under the page. */
+    static GpuVideo openLayer(String source, long layer) {
+        return new GpuVideo(source, layer);
+    }
+
+    static GpuVideo layer(long layer) {
+        return LAYERS.get(layer);
+    }
+
+    private static SurfaceTexture detachedTexture() {
+        return new SurfaceTexture(false);
+    }
+
     private static synchronized Handler handler() {
         if (thread == null) {
             thread = new HandlerThread("lingxia-video");
@@ -93,30 +123,56 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
 
     private GpuVideo(String webKey, boolean webview) {
         this.webKey = webKey;
+        this.layer = 0;
+        this.texture = detachedTexture();
+        this.surface = new Surface(texture);
         this.handler = handler();
         texture.setOnFrameAvailableListener(this, handler);
         snapshot = new double[] {0, -1, 0, 0, 0, 0, 1, 1, 0, 0, 1};
         WEB_SINKS.put(webKey, this);
-        GpuWebView.recapture(webKey);
+        recaptureWeb(webKey);
     }
 
     private GpuVideo(String source) {
+        this(source, 0);
+    }
+
+    private GpuVideo(String source, long layer) {
         this.webKey = null;
+        this.layer = layer;
+        this.texture = layer == 0 ? detachedTexture() : null;
+        this.surface = texture != null ? new Surface(texture) : null;
         handler = handler();
-        texture.setOnFrameAvailableListener(this, handler);
+        if (texture != null) {
+            texture.setOnFrameAvailableListener(this, handler);
+        }
         Context context = application();
         Uri uri = resolve(context, source);
-        decodePoster(context, uri);
+        if (layer == 0) {
+            decodePoster(context, uri);
+        } else {
+            LAYERS.put(layer, this);
+        }
         handler.post(() -> {
             // Built on the handler thread, which becomes the player's application thread.
             player = new ExoPlayer.Builder(context).build();
-            player.setVideoSurface(surface);
+            if (surface != null) {
+                player.setVideoSurface(surface);
+            }
             player.addListener(new Player.Listener() {
                 @Override
                 public void onVideoSizeChanged(VideoSize size) {
                     width = size.width;
                     height = size.height;
+                    float aspect = size.pixelWidthHeightRatio > 0 ? size.pixelWidthHeightRatio : 1f;
+                    pictureWidth = Math.round(size.width * aspect);
+                    pictureHeight = size.height;
                     Log.i(TAG, "GpuVideo: playing " + width + "x" + height + " in a viewport of " + viewWidth + "x" + viewHeight);
+                }
+
+                @Override
+                public void onRenderedFirstFrame() {
+                    rendered = true;
                 }
 
                 @Override
@@ -391,6 +447,40 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
         poster = null;
     }
 
+    /** Main thread: the layer's SurfaceView has its surface, or (null) is losing it. */
+    void showOn(Surface target) {
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        handler.post(() -> {
+            try {
+                if (player == null) {
+                    return;
+                }
+                if (target != null) {
+                    player.setVideoSurface(target);
+                } else {
+                    rendered = false;
+                    player.clearVideoSurface();
+                }
+            } finally {
+                done.countDown();
+            }
+        });
+        // The surface goes once the callback returns: the decoder must be off it by then.
+        if (target == null) {
+            try {
+                done.await(500, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    /** A layer player's picture size as {@code width << 32 | height}, once a frame is on the layer; else 0. */
+    long layerPicture() {
+        int w = pictureWidth, h = pictureHeight;
+        return rendered && w > 0 && h > 0 ? ((long) w << 32) | (h & 0xffffffffL) : 0;
+    }
+
     @Override
     public void onFrameAvailable(SurfaceTexture ignored) {
         available = true;
@@ -437,7 +527,7 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
             webQueued = false;
             if (webMissed || stale) {
                 webMissed = false;
-                GpuWebView.recapture(webKey);
+                recaptureWeb(webKey);
             }
             if (stale) {
                 return null;
@@ -507,6 +597,9 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
             if (webKey != null) {
                 WEB_SINKS.remove(webKey, this);
             }
+            if (layer != 0) {
+                LAYERS.remove(layer, this);
+            }
         }
         poster = null;
         if (posterTask != null) {
@@ -518,8 +611,12 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
                 player = null;
             }
             synchronized (GpuVideo.this) {
-                surface.release();
-                texture.release();
+                if (surface != null) {
+                    surface.release();
+                }
+                if (texture != null) {
+                    texture.release();
+                }
             }
         });
     }

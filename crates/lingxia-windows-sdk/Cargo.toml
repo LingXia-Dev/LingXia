@@ -35,6 +35,7 @@ components = [
     "dep:lingxia-transfer",
     "dep:lingxia-messaging",
     "dep:lxapp",
+    "lxapp/webview",
     "dep:windows-core",
 ]
 
@@ -43,6 +44,7 @@ components = [
 runtime = [
     "components",
     "dep:lingxia",
+    "lingxia/webview",
     "dep:lingxia-host-config",
     "dep:lingxia-surface",
     "dep:resvg",

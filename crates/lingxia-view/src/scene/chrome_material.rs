@@ -4,7 +4,7 @@
 use crate::platform::ChromeShape;
 use crate::scene::node::ClipSnapshot;
 use crate::scene::paint::Paint;
-use vello_cpu::kurbo::Affine;
+use kurbo::Affine;
 
 /// Blur radius in logical pixels.
 const BLUR: f32 = 24.0;
@@ -178,7 +178,7 @@ mod tests {
             };
             for page in [own, [128, 128, 128, 255]] {
                 // The page as the backdrop draws it: luma-clamped before the tint goes over.
-                let mut blurred = vello_cpu::Pixmap::new(1, 1);
+                let mut blurred = crate::pixmap::Pixmap::new(1, 1);
                 blurred.data_as_u8_slice_mut().copy_from_slice(&page);
                 crate::scene::color_filter::Saturation::with_luma_clamp(1.0, lo, hi)
                     .unwrap()

@@ -379,6 +379,11 @@ pub fn inject_wheel(
     Ok(count as u32)
 }
 
+/// Memory pressure: pages drop what their CPU frames reuse.
+pub fn release_transient() {
+    lingxia_view::renderer::cpu::PageScratch::release_all();
+}
+
 /// A key moved ArkUI focus to page `token`: keyboard focus walks into it. Main thread only.
 pub fn focus_by_key(token: i64) {
     xcomponent::focus::by_key(token);

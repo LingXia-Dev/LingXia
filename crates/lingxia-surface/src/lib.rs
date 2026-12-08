@@ -13,6 +13,7 @@ mod manager;
 mod model;
 mod presentation;
 mod switcher;
+mod webtag;
 
 pub use arbitrate::{Decision, OpenOutcome, Policy, arbitrate, normalize_initial_url};
 pub use content::{SlotKind, SurfaceContent};
@@ -34,6 +35,7 @@ pub use switcher::{
     CloseOutcome, ReplaceMainsError, SurfaceSwitcherItem, SurfaceSwitcherSnapshot,
     SwitcherContentKind,
 };
+pub use webtag::WebTag;
 
 #[cfg(test)]
 mod tests {

@@ -301,7 +301,7 @@ impl AppGesture for Platform {
     async fn gesture_viewport(&self, target: GestureTarget) -> Result<[f64; 4], Error> {
         if let GestureTarget::Page { webtag, .. } = &target
             && let Some([width, height]) = lingxia_webview::platform::windows::find_webview_handler(
-                &lingxia_webview::WebTag::from(webtag.as_str()),
+                &lingxia_surface::WebTag::from(webtag.as_str()),
             )
             .and_then(|handler| handler.content_viewport())
         {
@@ -321,7 +321,7 @@ fn resolve(target: &GestureTarget) -> Result<(isize, f64), Error> {
             Ok((window.0 as isize, 1.0))
         }
         GestureTarget::Page { webtag, .. } => {
-            let tag = lingxia_webview::WebTag::from(webtag.as_str());
+            let tag = lingxia_surface::WebTag::from(webtag.as_str());
             let handler = lingxia_webview::platform::windows::find_webview_handler(&tag)
                 .ok_or_else(|| Error::internal(format!("no page window for {webtag}")))?;
             // A GPU page's window moves between host parents; its points are its own.

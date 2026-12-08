@@ -18,12 +18,12 @@ pub(crate) struct SceneRenderer {
 
 /// Glyph atlas pages: 4 MB each at RGBA8, made on demand; a glyph that finds no room is
 /// drawn from its outline as without the atlas.
-const ATLAS: vello_common::multi_atlas::AtlasConfig = vello_common::multi_atlas::AtlasConfig {
+const ATLAS: vello_gpu::AtlasConfig = vello_gpu::AtlasConfig {
     initial_atlas_count: 0,
     max_atlases: 4,
     atlas_size: (1024, 1024),
     auto_grow: true,
-    allocation_strategy: vello_common::multi_atlas::AllocationStrategy::FirstFit,
+    allocation_strategy: vello_gpu::AllocationStrategy::FirstFit,
 };
 
 /// Depth attachment view matching `vello_gpu`'s render passes (`Depth24Plus`).

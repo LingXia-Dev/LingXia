@@ -344,7 +344,7 @@ fn build_content_security_policy() -> String {
 }
 
 fn build_connect_src_policy() -> String {
-    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    #[cfg(all(feature = "webview", any(target_os = "ios", target_os = "macos")))]
     {
         format!(
             "connect-src {}",
@@ -352,7 +352,7 @@ fn build_connect_src_policy() -> String {
         )
     }
 
-    #[cfg(not(any(target_os = "ios", target_os = "macos")))]
+    #[cfg(not(all(feature = "webview", any(target_os = "ios", target_os = "macos"))))]
     {
         "connect-src 'none'".to_string()
     }
@@ -368,11 +368,11 @@ fn build_bridge_config_script(
         format!(r#",contentLanguage:"{}""#, escape_js_string(language))
     });
 
-    #[cfg(any(target_os = "ios", target_os = "macos"))]
+    #[cfg(all(feature = "webview", any(target_os = "ios", target_os = "macos")))]
     let apple_downstream_url = Some(escape_js_string(
         lingxia_webview::platform::apple::BRIDGE_DOWNSTREAM_URL,
     ));
-    #[cfg(not(any(target_os = "ios", target_os = "macos")))]
+    #[cfg(not(all(feature = "webview", any(target_os = "ios", target_os = "macos"))))]
     let apple_downstream_url: Option<String> = None;
     let apple_downstream_kv = match apple_downstream_url {
         Some(url) if !url.is_empty() => format!(r#",appleDownstreamURL:"{}""#, url),

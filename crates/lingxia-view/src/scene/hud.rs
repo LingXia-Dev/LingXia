@@ -2,10 +2,10 @@
 //! semantics or hit testing.
 use crate::layout::Renderer;
 use crate::scene::paint::Paint;
+use crate::text::Glyph;
+use kurbo::Affine;
 use parley::PositionedLayoutItem;
 use parley::StyleProperty;
-use vello_cpu::Glyph;
-use vello_cpu::kurbo::Affine;
 
 /// What the HUD draws, sampled on the main thread for the worker.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -157,6 +157,7 @@ fn text(renderer: &mut Renderer, line: &str, [x, y]: [f32; 2], paints: &mut Vec<
                     .map(|v| v.to_bits())
                     .collect(),
                 skew: 0.0,
+                embolden: false,
                 glyphs,
                 ink: None,
                 gradient: None,

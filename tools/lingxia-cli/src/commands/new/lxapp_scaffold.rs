@@ -378,6 +378,7 @@ pub(super) fn create_lxapp_project(
     Ok(LxAppInfo {
         app_id,
         dir_name: lxapp_dir_name.to_string(),
+        webview: framework != "gpu",
     })
 }
 

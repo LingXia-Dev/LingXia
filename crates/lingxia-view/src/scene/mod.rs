@@ -8,6 +8,7 @@ pub(crate) mod chrome_material;
 pub mod color_filter;
 pub mod composite;
 pub mod cost;
+pub(crate) mod damage;
 pub(crate) mod display;
 pub(crate) mod gradient;
 pub(crate) mod hud;

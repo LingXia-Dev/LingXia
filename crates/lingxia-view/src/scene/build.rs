@@ -11,13 +11,13 @@ use crate::text::shape::glyph_ink;
 /// Glyph-run ink boxes kept between layout passes: past half of it, a pass keeps only what the
 /// last one used; within a pass, runs past it go uncached.
 const INK_ENTRIES: usize = 4 * crate::protocol::limits::NODES;
+use crate::text::Glyph;
 use crate::text::style::{Decoration, TextStyle};
 use lingxia_theme::Role;
 use parley::PositionedLayoutItem;
 use std::hash::Hasher;
 use std::sync::Arc;
 use taffy::prelude::*;
-use vello_cpu::Glyph;
 
 /// The first of the consecutive link pieces that share `index`'s handle.
 pub(crate) fn link_leader(records: &[Record], index: usize) -> usize {
@@ -1006,6 +1006,7 @@ impl Renderer {
                             let glyphs: Vec<Glyph> = glyphs.collect();
                             let skew =
                                 f64::from(run.synthesis().skew().unwrap_or(0.0).to_radians().tan());
+                            let embolden = run.synthesis().embolden();
                             // Ink is kept relative to the run's origin, so a moved text reuses it.
                             let origin = [
                                 x + layout.padding.left + label_x,
@@ -1061,6 +1062,15 @@ impl Renderer {
                                     ink
                                 }
                             };
+                            // Synthesized bold draws past the regular outlines.
+                            let ink = ink.map(|[ix, iy, w, h]| {
+                                let d = if embolden && w > 0.0 && h > 0.0 {
+                                    crate::scene::paint::embolden_reach(run.font_size())
+                                } else {
+                                    0.0
+                                };
+                                [ix - d, iy - d, w + 2.0 * d, h + 2.0 * d]
+                            });
                             if !placeholder {
                                 paint_style.texts.push((commands.len(), owner));
                             }
@@ -1072,6 +1082,7 @@ impl Renderer {
                                 size: run.font_size(),
                                 coordinates,
                                 skew,
+                                embolden,
                                 glyphs,
                             });
                             if let Some((owner, decoration)) = styles[owner].decoration {

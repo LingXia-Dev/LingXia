@@ -5,6 +5,7 @@ pub(crate) mod error;
 pub mod hls;
 pub mod interaction;
 pub(crate) mod layout;
+pub mod pixmap;
 pub mod platform;
 pub mod protocol;
 pub mod renderer;

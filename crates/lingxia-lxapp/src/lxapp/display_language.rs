@@ -5,6 +5,7 @@ use super::runtime_registry::{get_lxapps_manager, get_platform};
 use language_tags::LanguageTag as ParsedLanguageTag;
 use lingxia_platform::traits::app_runtime::AppRuntime;
 use lingxia_platform::traits::ui::UIUpdate;
+#[cfg(feature = "webview")]
 use lingxia_webview::WebViewController;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::VecDeque;
@@ -896,10 +897,13 @@ fn publish_effective(update: &DisplayLanguageEffectiveUpdate, preferences: &[Lan
     };
     let quoted = serde_json::to_string(update.effective.as_str())
         .unwrap_or_else(|_| format!("\"{FALLBACK_LANGUAGE}\""));
-    let script = view_display_language_script(update.revision, &update.effective);
-    for webtag in lingxia_webview::runtime::list_webviews() {
-        if let Some(webview) = lingxia_webview::runtime::find_webview(&webtag) {
-            let _ = webview.exec_js(&script);
+    #[cfg(feature = "webview")]
+    {
+        let script = view_display_language_script(update.revision, &update.effective);
+        for webtag in lingxia_webview::runtime::list_webviews() {
+            if let Some(webview) = lingxia_webview::runtime::find_webview(&webtag) {
+                let _ = webview.exec_js(&script);
+            }
         }
     }
     let apps: Vec<_> = manager

@@ -1,3 +1,4 @@
+#[cfg(feature = "webview")]
 use lingxia_webview::{DocumentGeneration, DocumentOutboundGate, WebView, WebViewController};
 use std::{
     future::Future,
@@ -295,6 +296,7 @@ pub trait GpuPageView: Send + Sync {
 
 #[derive(Clone)]
 pub(crate) enum PageView {
+    #[cfg(feature = "webview")]
     Web(Arc<WebView>),
     Gpu(Arc<dyn GpuPageView>),
 }
@@ -306,6 +308,7 @@ impl PageView {
     ) -> Result<(), lingxia_error::Error> {
         match self {
             Self::Gpu(view) => view.update_environment(update),
+            #[cfg(feature = "webview")]
             Self::Web(view) => {
                 let script = match update {
                     PageViewEnvironment::DisplayLanguage {
@@ -344,6 +347,7 @@ impl PageView {
             }
         }
     }
+    #[cfg(feature = "webview")]
     pub(crate) fn webview(&self) -> Option<Arc<WebView>> {
         match self {
             Self::Web(view) => Some(view.clone()),
@@ -353,15 +357,20 @@ impl PageView {
 
     pub(crate) fn post_message(&self, message: &str) -> Result<(), lingxia_error::Error> {
         match self {
+            #[cfg(feature = "webview")]
             Self::Web(view) => view
                 .post_message(message)
                 .map_err(lingxia_error::Error::from),
-            Self::Gpu(_) => Err(lingxia_error::Error::internal(
-                "a GPU View takes typed messages only",
-            )),
+            Self::Gpu(_) => {
+                let _ = message;
+                Err(lingxia_error::Error::internal(
+                    "a GPU View takes typed messages only",
+                ))
+            }
         }
     }
 
+    #[cfg(feature = "webview")]
     pub(crate) fn post_message_to_document(
         &self,
         generation: DocumentGeneration,
@@ -379,6 +388,7 @@ impl PageView {
     }
 
     pub(crate) fn dispose(&self) {
+        #[cfg_attr(not(feature = "webview"), allow(irrefutable_let_patterns))]
         if let Self::Gpu(view) = self {
             view.dispose();
         }

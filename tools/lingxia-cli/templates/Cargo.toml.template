@@ -43,8 +43,6 @@ strip = true
 # opt-level = 3
 # [profile.release.package.vello_common]
 # opt-level = 3
-# [profile.release.package.vello_cpu]
-# opt-level = 3
 # [profile.release.package.vello_gpu]
 # opt-level = 3
 # [profile.release.package.glifo]

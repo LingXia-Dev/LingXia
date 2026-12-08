@@ -18,9 +18,17 @@ use lingxia_view::session::lifecycle::ConnectionTicket;
 use lingxia_view::session::state::StateWrite;
 
 mod adapter;
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+mod buffer_age;
+#[cfg(target_os = "android")]
+mod cpu_surface;
 mod fonts;
 #[cfg(all(feature = "gpu", target_os = "android"))]
 mod gpu_surface;
+#[cfg(target_os = "android")]
+mod layer;
+#[cfg(target_os = "android")]
+mod player;
 #[cfg(all(feature = "gpu", target_os = "android"))]
 mod video;
 #[cfg(all(feature = "gpu", target_os = "android"))]
@@ -30,8 +38,9 @@ use adapter::AndroidAdapter;
 pub use adapter::{ImageLoader, StateListener, set_image_loader, set_state_listener};
 pub use lingxia_view;
 
-/// Memory pressure: GPU pages drop memory kept only to speed up coming frames.
+/// Memory pressure: pages drop memory kept only to speed up coming frames.
 pub fn release_transient() {
+    lingxia_view::renderer::cpu::PageScratch::release_all();
     #[cfg(all(feature = "gpu", target_os = "android"))]
     render::run(gpu_surface::release_transient_all);
 }
@@ -100,7 +109,97 @@ fn text(env: &mut Env, value: &JString) -> Result<String, Error> {
 /// Opens the GPU device and builds the renderer ahead of the first GPU page, once per process.
 pub fn warm() {
     #[cfg(all(feature = "gpu", target_os = "android"))]
-    gpu_surface::warm();
+    if gpu_enabled() {
+        gpu_surface::warm();
+    }
+}
+
+/// Pages draw through the GPU: it is built in, the system is Android 7 (API 24) or later, and
+/// the device is not a low-memory one. Older systems have no Vulkan, and probing their GLES
+/// drivers stalls or crashes the first frame; on a low-memory device the driver, pipelines and
+/// swapchains cost more than a CPU frame buffer. Such pages draw on the CPU without opening a
+/// device or attaching a surface.
+pub(crate) fn gpu_enabled() -> bool {
+    #[cfg(all(feature = "gpu", target_os = "android"))]
+    {
+        static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ENABLED.get_or_init(|| {
+            let old = api_level().is_some_and(|level| level < 24);
+            let low_memory = low_memory();
+            if old || low_memory {
+                adapter::info(&format!(
+                    "UI_SURFACE: pages draw on the CPU (old system: {old}, low memory: {low_memory})"
+                ));
+            }
+            !old && !low_memory
+        })
+    }
+    #[cfg(not(all(feature = "gpu", target_os = "android")))]
+    {
+        false
+    }
+}
+
+/// Below this much RAM a device counts as low-memory even when it does not say so.
+#[cfg(all(feature = "gpu", target_os = "android"))]
+const LOW_MEMORY_BYTES: u64 = 2048 << 20;
+
+#[cfg(all(feature = "gpu", target_os = "android"))]
+fn api_level() -> Option<u32> {
+    system_property(c"ro.build.version.sdk")?.parse().ok()
+}
+
+/// The device says so (`ActivityManager.isLowRamDevice` reads the same property: Go editions
+/// and 1 GB-class devices), or it has less RAM than [`LOW_MEMORY_BYTES`].
+#[cfg(all(feature = "gpu", target_os = "android"))]
+fn low_memory() -> bool {
+    system_property(c"ro.config.low_ram").as_deref() == Some("true")
+        || std::fs::read_to_string("/proc/meminfo")
+            .ok()
+            .and_then(|info| mem_total(&info))
+            .is_some_and(|bytes| bytes < LOW_MEMORY_BYTES)
+}
+
+/// `MemTotal` of a `/proc/meminfo` text, in bytes.
+#[cfg_attr(not(all(feature = "gpu", target_os = "android")), allow(dead_code))]
+fn mem_total(meminfo: &str) -> Option<u64> {
+    let line = meminfo.lines().find(|l| l.starts_with("MemTotal:"))?;
+    let kib: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kib * 1024)
+}
+
+#[cfg(all(feature = "gpu", target_os = "android"))]
+fn system_property(name: &std::ffi::CStr) -> Option<String> {
+    unsafe extern "C" {
+        fn __system_property_get(
+            name: *const std::ffi::c_char,
+            value: *mut std::ffi::c_char,
+        ) -> std::ffi::c_int;
+    }
+    // PROP_VALUE_MAX.
+    let mut value = [0 as std::ffi::c_char; 92];
+    // SAFETY: the name is NUL-terminated and `value` holds PROP_VALUE_MAX bytes.
+    let length = unsafe { __system_property_get(name.as_ptr(), value.as_mut_ptr()) };
+    if length <= 0 {
+        return None;
+    }
+    // SAFETY: a positive length means a NUL-terminated value was written.
+    let value = unsafe { std::ffi::CStr::from_ptr(value.as_ptr()) };
+    value.to_str().ok().map(str::to_owned)
+}
+
+#[cfg(test)]
+mod gpu_policy_tests {
+    #[test]
+    fn mem_total_reads_kib() {
+        let info = "MemTotal:        1873420 kB\nMemFree:          102400 kB\n";
+        assert_eq!(super::mem_total(info), Some(1873420 * 1024));
+        assert_eq!(super::mem_total("MemFree: 1 kB\n"), None);
+    }
+}
+
+extern "system" fn gpu_enabled_jni(_: EnvUnowned<'_>, _: JClass<'_>) -> jboolean {
+    gpu_enabled()
 }
 
 /// Bind the SDK component explicitly so static linking retains every JNI entrypoint.
@@ -149,6 +248,7 @@ pub fn register_natives(env: &mut Env, class: &JClass) -> jni::errors::Result<()
         method!("nativeSurfaceLost", "(J)V", surface_lost),
         method!("nativeRequestFrame", "(J)V", request_frame),
         method!("nativeRedraw", "(J)V", redraw),
+        method!("nativeRedrawBehind", "(J)V", redraw_behind),
         method!("nativeFrameCurrent", "(J)Z", frame_current),
         method!("nativePresenter", "(J)J", presenter),
         method!("nativeCloseRequest", "(J)Z", close_request),
@@ -216,6 +316,11 @@ pub fn register_natives(env: &mut Env, class: &JClass) -> jni::errors::Result<()
         method!("nativeCanScrollVertically", "(JI)Z", can_scroll_vertically),
         method!("nativeWebViewAt", "(JFF)Ljava/lang/String;", webview_at),
         method!(
+            "nativeWebViewPicture",
+            "(JLjava/lang/String;Ljava/nio/ByteBuffer;III)V",
+            webview_picture
+        ),
+        method!(
             "nativeSemanticRoots",
             "(J)Ljava/lang/String;",
             semantic_roots
@@ -247,6 +352,7 @@ pub fn register_natives(env: &mut Env, class: &JClass) -> jni::errors::Result<()
         method!("nativeCaret", "(JZZLjava/lang/String;IIII)V", caret),
         method!("nativeGpuSentinel", "(Ljava/lang/String;)V", gpu_sentinel),
         method!("nativeGpuActive", "(Z)V", gpu_active),
+        method!("nativeGpuEnabled", "()Z", gpu_enabled_jni),
         method!(
             "nativeChromeContains",
             "(Ljava/lang/String;FFZ)Z",
@@ -264,10 +370,26 @@ pub fn register_natives(env: &mut Env, class: &JClass) -> jni::errors::Result<()
         #[cfg(feature = "hot-swap")]
         method!("nativeSwapModule", "(JLjava/lang/String;)V", swap_module),
     ];
-    #[cfg(all(feature = "gpu", target_os = "android"))]
-    video::register(env);
+    #[cfg(target_os = "android")]
+    install_players(env);
     // SAFETY: every entry above names a function with the matching signature.
     unsafe { env.register_native_methods(class, &methods) }
+}
+
+/// Pages on the GPU import video frames as textures; pages on the CPU show each player on its own
+/// layer under the page.
+#[cfg(target_os = "android")]
+fn install_players(env: &mut Env) {
+    if !player::register(env) {
+        adapter::log("GpuVideo is missing: <video> plays nothing");
+        return;
+    }
+    #[cfg(feature = "gpu")]
+    if gpu_enabled() {
+        lingxia_view::renderer::video::install(video::open);
+        return;
+    }
+    lingxia_view::renderer::video::install(layer::open);
 }
 
 #[unsafe(no_mangle)]
@@ -354,7 +476,9 @@ extern "system" fn host_create<'a>(
         let worker = ViewWorker::shared(&text(env, &worker)?)?;
         let host = ViewHost::new(AndroidAdapter::new(platform, image_owner), worker, logic);
         #[cfg(all(feature = "gpu", target_os = "android"))]
-        gpu_surface::warm();
+        if gpu_enabled() {
+            gpu_surface::warm();
+        }
         let _ = host.adapter().host.set(host.downgrade());
         if image_owner != 0 {
             ports().insert(
@@ -425,6 +549,7 @@ host_call!(reload, reload);
 host_call!(park, park);
 host_call!(request_frame, request_frame);
 host_call!(redraw, redraw);
+host_call!(redraw_behind, redraw_behind);
 host_call!(vsync, vsync);
 host_call!(retry, retry);
 host_call!(long_press, long_press);
@@ -464,6 +589,10 @@ extern "system" fn input_age<'a>(
 extern "system" fn surface_lost<'a>(mut env: EnvUnowned<'a>, _: JClass<'a>, handle: jlong) {
     run(&mut env, |_| {
         let host = host(handle)?;
+        // The next window holds none of the frames drawn into this one.
+        host.adapter()
+            .window_current
+            .store(false, std::sync::atomic::Ordering::Release);
         host.surface_lost();
         #[cfg(all(feature = "gpu", target_os = "android"))]
         {
@@ -513,7 +642,12 @@ extern "system" fn set_visible<'a>(
     visible: jboolean,
 ) {
     run(&mut env, |_| {
-        host(handle)?.set_visible(visible);
+        let host = host(handle)?;
+        host.adapter()
+            .shown
+            .store(visible, std::sync::atomic::Ordering::Release);
+        lingxia_view::renderer::pool::reranked();
+        host.set_visible(visible);
         Ok(())
     })
 }
@@ -1100,6 +1234,44 @@ extern "system" fn can_scroll_vertically<'a>(
 ) -> jboolean {
     run(&mut env, |_| {
         Ok(host(handle)?.can_scroll_vertically(direction))
+    })
+}
+
+/// A picture of web view `web_id`: premultiplied RGBA rows `stride` bytes apart in a direct
+/// buffer.
+extern "system" fn webview_picture<'a>(
+    mut env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    handle: jlong,
+    web_id: JString<'a>,
+    rows: JObject<'a>,
+    width: jint,
+    height: jint,
+    stride: jint,
+) {
+    run(&mut env, |env| {
+        let (Ok(width), Ok(height), Ok(stride)) = (
+            u16::try_from(width),
+            u16::try_from(height),
+            usize::try_from(stride),
+        ) else {
+            return Ok(());
+        };
+        let (row, count) = (usize::from(width) * 4, usize::from(height));
+        let rows = env.cast_local::<JByteBuffer>(rows)?;
+        let length = env.get_direct_buffer_capacity(&rows)?;
+        let address = env.get_direct_buffer_address(&rows)?;
+        if address.is_null() || count == 0 || stride < row || length < stride * (count - 1) + row {
+            return Ok(());
+        }
+        // SAFETY: Java keeps the direct buffer alive and unchanged for this call.
+        let source = unsafe { std::slice::from_raw_parts(address as *const u8, length) };
+        let mut rgba = Vec::with_capacity(row * count);
+        for y in 0..count {
+            rgba.extend_from_slice(&source[y * stride..y * stride + row]);
+        }
+        host(handle)?.webview_picture_rows(text(env, &web_id)?, width, height, rgba);
+        Ok(())
     })
 }
 

@@ -23,19 +23,17 @@ import org.json.JSONObject;
 /**
  * Hosts live embedded {@link LingXiaWebView} instances for a {@link GpuView}, capturing each
  * WebView's post-commit frames into its {@link GpuVideo} {@code SurfaceTexture} sink so Vello
- * composites them with rounded corners, clips, overlays and {@code PixelCopy} screenshots.
+ * composites them with rounded corners, clips, overlays and {@code PixelCopy} screenshots. A CPU
+ * page has no texture to take them: each capture is read back as rows it draws as a picture.
  */
-final class GpuWebView extends FrameLayout {
-    public interface Provider {
-        View resolve(String webId);
-    }
+public final class GpuWebView extends FrameLayout implements GpuWebLayer {
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ConcurrentHashMap<String, Slot> LIVE_SLOTS = new ConcurrentHashMap<>();
     private static final AtomicLong NEXT_VISUAL_REQ = new AtomicLong(1);
 
     /** Capture the web view of [key] again: its sink appeared, or took a capture that had to wait. */
-    static void recapture(String key) {
+    public static void recapture(String key) {
         MAIN.post(() -> {
             Slot slot = LIVE_SLOTS.get(key);
             if (slot != null) {
@@ -52,27 +50,31 @@ final class GpuWebView extends FrameLayout {
     private boolean touchDeciding;
     private float touchDownX;
     private float touchDownY;
+    /** The drag's last event as the web page saw it: a cancel must continue its sequence. */
+    private MotionEvent touchLast;
 
-    /** What [dispatchPointer] did with an event. */
-    static final int PAGE = 0;
-    static final int WEB = 1;
-    /** The web page could not scroll this drag: replay it to the View page from its down. */
-    static final int HANDED_OFF = 2;
     private float touchLeftPx;
     private float touchTopPx;
 
-    GpuWebView(Context context, GpuView owner) {
+    public GpuWebView(Context context, GpuView owner) {
         super(context);
         this.owner = owner;
         setClipChildren(false);
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
-    void setProvider(Provider provider) {
+    @Override
+    public View view() {
+        return this;
+    }
+
+    @Override
+    public void setProvider(Provider provider) {
         this.provider = provider;
     }
 
-    boolean hasFocusedWebView() {
+    @Override
+    public boolean hasFocusedWebView() {
         for (Slot slot : slots.values()) {
             if (slot.hasFocus()) {
                 return true;
@@ -89,14 +91,15 @@ final class GpuWebView extends FrameLayout {
         }
     }
 
-    void cancelTouch() {
+    @Override
+    public void cancelTouch() {
         cancelTouch(null);
     }
 
     /**
-     * Ends the web page's touch sequence. Built from the stream's [current] event where there is
-     * one: the web engine ends a sequence only on a cancel of that sequence (its down time and
-     * pointers), so the page hears touchcancel rather than a touch that never ends.
+     * Ends the web page's touch sequence. The web engine ends a sequence only on a cancel of that
+     * sequence (its down time and pointers), so the cancel continues the stream's [current] event,
+     * else the last one it saw: the page hears touchcancel rather than a touch that never ends.
      */
     void cancelTouch(MotionEvent current) {
         if (touchOwner == null) {
@@ -105,12 +108,14 @@ final class GpuWebView extends FrameLayout {
         MotionEvent cancel;
         if (current != null) {
             cancel = MotionEvent.obtain(current);
-            cancel.setAction(MotionEvent.ACTION_CANCEL);
             cancel.offsetLocation(-touchLeftPx, -touchTopPx);
+        } else if (touchLast != null) {
+            cancel = MotionEvent.obtain(touchLast);
         } else {
             long now = android.os.SystemClock.uptimeMillis();
             cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0);
         }
+        cancel.setAction(MotionEvent.ACTION_CANCEL);
         try {
             touchOwner.dispatchTouchEvent(cancel);
         } finally {
@@ -120,14 +125,16 @@ final class GpuWebView extends FrameLayout {
     }
 
     /** The down of a drag just handed off, at the point and time it began. */
-    MotionEvent handedOffDown(MotionEvent current) {
+    @Override
+    public MotionEvent handedOffDown(MotionEvent current) {
         MotionEvent down = MotionEvent.obtain(current);
         down.setAction(MotionEvent.ACTION_DOWN);
         down.setLocation(touchDownX, touchDownY);
         return down;
     }
 
-    int dispatchPointer(MotionEvent event, String hitSpec, Runnable releaseViewIme) {
+    @Override
+    public int dispatchPointer(MotionEvent event, String hitSpec, Runnable releaseViewIme) {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             cancelTouch();
@@ -185,6 +192,10 @@ final class GpuWebView extends FrameLayout {
         Slot target = touchOwner;
         MotionEvent local = MotionEvent.obtain(event);
         local.offsetLocation(-touchLeftPx, -touchTopPx);
+        if (touchLast != null) {
+            touchLast.recycle();
+        }
+        touchLast = MotionEvent.obtain(local);
         boolean handled;
         try {
             handled = target.dispatchTouchEvent(local);
@@ -202,7 +213,17 @@ final class GpuWebView extends FrameLayout {
         return WEB;
     }
 
-    void clearAll() {
+    @Override
+    public void picture(String webId) {
+        Slot slot = slots.get(webId);
+        if (slot != null) {
+            slot.captureDirty = true;
+            slot.captureToSink();
+        }
+    }
+
+    @Override
+    public void clearAll() {
         cancelTouch();
         for (Slot slot : slots.values()) {
             slot.detach();
@@ -211,7 +232,8 @@ final class GpuWebView extends FrameLayout {
         slots.clear();
     }
 
-    void sync(String mountsJson, float scale) {
+    @Override
+    public void sync(String mountsJson, float scale) {
         if (mountsJson == null || mountsJson.isEmpty()) {
             clearAll();
             return;
@@ -327,7 +349,7 @@ final class GpuWebView extends FrameLayout {
         private boolean capturing;
         private boolean captureScheduled;
         /** Changed since the last capture. The traversal and the frame callback both capture; one per change. */
-        private boolean captureDirty = true;
+        boolean captureDirty = true;
         private boolean detached;
         private int capturedWidth, capturedHeight;
         /** Resized over a good picture: capture again only once the page has drawn at the new size. */
@@ -521,6 +543,11 @@ final class GpuWebView extends FrameLayout {
         void detach() {
             detached = true;
             awaitingDraw = false;
+            if (reader != null) {
+                reader.close();
+                reader = null;
+                pictureQueued = false;
+            }
             removeCallbacks(drawTimeout);
             if (captureScheduled) {
                 captureScheduled = false;
@@ -657,13 +684,17 @@ final class GpuWebView extends FrameLayout {
         }
 
         /** Captures in motion too: the box draws the texture under its transform, so it stays current. */
-        private void captureToSink() {
+        void captureToSink() {
             if (!captureDirty || awaitingDraw || webview == null || !hasCommittedContent()) {
                 return;
             }
             int w = getWidth();
             int h = getHeight();
             if (w <= 0 || h <= 0) {
+                return;
+            }
+            if (owner.drawsOnCpu()) {
+                captureToPicture(w, h);
                 return;
             }
             GpuVideo sink = GpuVideo.webSink(key);
@@ -697,6 +728,69 @@ final class GpuWebView extends FrameLayout {
                     capturedHeight = h;
                 }
                 owner.onWebViewTextureUpdated();
+            }
+        }
+
+        /**
+         * The CPU page's captures: drawn through a hardware canvas, as into a GPU sink, and read
+         * back as rows. One at a time: a draw while one waits could block on a free buffer.
+         */
+        private android.media.ImageReader reader;
+        private boolean pictureQueued;
+
+        private void captureToPicture(int w, int h) {
+            if (pictureQueued) {
+                return;
+            }
+            if (reader == null || reader.getWidth() != w || reader.getHeight() != h) {
+                if (reader != null) {
+                    reader.close();
+                }
+                reader = android.media.ImageReader.newInstance(w, h, android.graphics.PixelFormat.RGBA_8888, 2);
+                reader.setOnImageAvailableListener(this::pictureAvailable, MAIN);
+            }
+            android.view.Surface surface = reader.getSurface();
+            Canvas canvas = android.os.Build.VERSION.SDK_INT >= 23
+                ? surface.lockHardwareCanvas()
+                : surface.lockCanvas(null);
+            if (canvas == null) {
+                return;
+            }
+            capturing = true;
+            try {
+                canvas.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR);
+                draw(canvas);
+            } finally {
+                capturing = false;
+                surface.unlockCanvasAndPost(canvas);
+                pictureQueued = true;
+            }
+            captureDirty = false;
+            if (w != capturedWidth || h != capturedHeight) {
+                android.util.Log.i("LingXia.GpuWebView", "picture " + key + " " + capturedWidth + "x"
+                    + capturedHeight + " -> " + w + "x" + h);
+                capturedWidth = w;
+                capturedHeight = h;
+            }
+        }
+
+        private void pictureAvailable(android.media.ImageReader from) {
+            pictureQueued = false;
+            if (detached || from != reader) {
+                return;
+            }
+            android.media.Image image = from.acquireLatestImage();
+            if (image == null) {
+                return;
+            }
+            try {
+                android.media.Image.Plane plane = image.getPlanes()[0];
+                owner.webViewPicture(webId, plane.getBuffer(), image.getWidth(), image.getHeight(), plane.getRowStride());
+            } finally {
+                image.close();
+            }
+            if (captureDirty) {
+                invalidateCapture();
             }
         }
 

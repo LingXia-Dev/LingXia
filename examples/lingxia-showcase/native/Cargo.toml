@@ -25,6 +25,8 @@ default = ["standard"]
 # external cloud/update provider can declare their own feature and enable it
 # with `lingxia build --native-feature <feature>` or LINGXIA_NATIVE_FEATURES.
 standard = ["lingxia/standard"]
+# Derived from `capabilities.webview`: WebView pages and the View `<webview>` element.
+webview = ["lingxia/webview"]
 browser-shell = ["lingxia/browser-shell", "webview-input", "standard"]
 proxy = ["lingxia/proxy", "browser-shell"]
 terminal-runtime = ["lingxia/terminal-runtime"]
@@ -47,6 +49,8 @@ harmony-capture = ["realtime-capture", "lingxia/harmony-capture"]
 browser-use = ["control", "lingxia-control-runtime/browser"]
 devtools = ["dep:lingxia-control-runtime", "lingxia/devtool", "lingxia-control-runtime/dev-bridge", "lingxia-control-runtime/browser", "lingxia-control-runtime/test-runtime"]
 webview-input = ["lingxia/webview-input"]
+# Android GPU renderer; the CLI enables it per ABI unless `android.gpu` in lingxia.yaml says otherwise.
+android-gpu = ["lingxia/android-gpu"]
 # Derived from `macos.scriptInterrupt`; links JavaScriptCore private SPI on macOS only.
 jscore-interrupt = ["lingxia/jscore-interrupt"]
 # Derived from `windows.jsEngine: jscore`: Logic and View on JavaScriptCore in place of QuickJS.
@@ -104,8 +108,6 @@ opt-level = 3
 [profile.release.package.lingxia-view-harmony]
 opt-level = 3
 [profile.release.package.vello_common]
-opt-level = 3
-[profile.release.package.vello_cpu]
 opt-level = 3
 [profile.release.package.vello_gpu]
 opt-level = 3
@@ -248,8 +250,6 @@ opt-level = 2
 opt-level = 2
 # Keys the View bytecode cache on every page open.
 [profile.dev.package.sha2]
-opt-level = 2
-[profile.dev.package.vello_cpu]
 opt-level = 2
 [profile.dev.package.vello_common]
 opt-level = 2

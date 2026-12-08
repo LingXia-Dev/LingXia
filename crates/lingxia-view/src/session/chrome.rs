@@ -42,7 +42,7 @@ impl ChromeSnapshots {
         if rect.iter().any(|v| !v.is_finite()) || rect[2] <= 0.0 || rect[3] <= 0.0 {
             return Err("VIEW_CHROME: invalid snapshot rect".into());
         }
-        let mut pixels = vello_cpu::Pixmap::new(width as u16, height as u16);
+        let mut pixels = crate::pixmap::Pixmap::new(width as u16, height as u16);
         pixels.data_as_u8_slice_mut().copy_from_slice(rgba);
         let snapshot = Snapshot {
             bitmap: Bitmap::from_pixels(pixels),

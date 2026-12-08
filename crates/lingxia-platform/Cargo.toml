@@ -56,6 +56,7 @@ lingxia-windows-contract = { workspace = true }
 # The `implement` macro expands to `windows_core` paths, so the toast COM
 # activator needs the crate in scope by name.
 windows-core = { workspace = true }
+# Hosts every Windows page window, GPU pages included, so it stays without WebView pages.
 lingxia-webview = { workspace = true }
 windows = { workspace = true, features = [
     "ApplicationModel",
@@ -109,7 +110,6 @@ android_logger = "0.15.1"
 serde_json = { workspace = true }
 ndk-sys = "0.6.0"
 base64 = { workspace = true }
-lingxia-webview = { workspace = true }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 
 # Apple-specific dependencies (iOS and macOS)
@@ -129,7 +129,9 @@ security-framework = "3.7.0"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSEvent", "NSGraphicsContext", "NSView", "NSWindow", "objc2-core-graphics"] }
-objc2-core-graphics = { version = "0.3", default-features = false, features = ["CGBase", "CGDirectDisplay", "CGEvent", "CGEventTypes", "CGGeometry", "CGImage", "CGRemoteOperation", "CGWindow", "objc2"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["CGBase", "CGDirectDisplay", "CGEvent", "CGEventTypes", "CGGeometry", "CGImage", "CGRemoteOperation", "CGSession", "CGWindow", "objc2"] }
+# IOPMAssertionDeclareUserActivity: an automation run wakes a sleeping display.
+objc2-io-kit = { version = "0.3", default-features = false, features = ["std", "pwr_mgt"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
 objc2-photos = "0.3"
@@ -143,7 +145,6 @@ napi-derive-ohos = { workspace = true }
 ohos-raw-sys = "0.1.0"
 serde_json = { workspace = true }
 base64 = { workspace = true }
-lingxia-webview = { workspace = true }
 libc = "0.2"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 percent-encoding = "2.3"

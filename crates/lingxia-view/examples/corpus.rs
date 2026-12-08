@@ -42,8 +42,8 @@ const COMPOSED_TOLERANCE: u8 = 2;
 /// The composed frame against the flat one: `{maxDiff, overBytes}`, and on a miss a diff image
 /// (each channel's difference, scaled 8×, opaque) next to the composed PNG.
 fn compare_composed(
-    flat: &vello_cpu::Pixmap,
-    composed: vello_cpu::Pixmap,
+    flat: &lingxia_view::pixmap::Pixmap,
+    composed: lingxia_view::pixmap::Pixmap,
     path: &str,
 ) -> Result<Value, String> {
     if (flat.width(), flat.height()) != (composed.width(), composed.height()) {
@@ -56,7 +56,7 @@ fn compare_composed(
         ));
     }
     let (mut max, mut over) = (0u8, 0usize);
-    let mut diff = vello_cpu::Pixmap::new(flat.width(), flat.height());
+    let mut diff = lingxia_view::pixmap::Pixmap::new(flat.width(), flat.height());
     for ((a, b), out) in flat
         .data_as_u8_slice()
         .chunks_exact(4)
@@ -83,7 +83,7 @@ fn compare_composed(
 }
 
 /// The frame's identity: SHA-256 over its size and RGBA bytes.
-fn frame_hash(frame: &vello_cpu::Pixmap) -> String {
+fn frame_hash(frame: &lingxia_view::pixmap::Pixmap) -> String {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     hasher.update(frame.width().to_be_bytes());
@@ -180,13 +180,19 @@ fn run(job: &Job) -> Result<Value, String> {
         }
         display = layout(&mut page, width, height, job.scale, at)?;
     }
-    // Sources load from disk, as an adapter's loader would deliver them.
+    // Sources load from disk, decoded for the boxes they are drawn in, as a host's loader
+    // delivers them.
     if let Some(root) = &job.root {
         let mut loaded = false;
+        let buckets = display.image_buckets();
         for src in page.image_sources() {
             let bytes = std::fs::read(std::path::Path::new(root).join(&src))
                 .map_err(|e| format!("{src}: {e}"))?;
-            loaded |= page.load_image(&src, &bytes)?;
+            let bucket = buckets
+                .get(&src)
+                .copied()
+                .unwrap_or(lingxia_view::scene::image::Bucket::FULL);
+            loaded |= page.load_image_to(&src, &bytes, bucket)?;
         }
         if loaded {
             display = layout(&mut page, width, height, job.scale, at)?;
@@ -198,6 +204,40 @@ fn run(job: &Job) -> Result<Value, String> {
         let json = serde_json::to_string_pretty(&display.nodes).map_err(|e| e.to_string())?;
         std::fs::write(path, json).map_err(|e| e.to_string())?;
     }
+    // `CORPUS_RASTER=<n>`: also the median of n CPU rasterizations of the frame, reusing one
+    // page's scratch as an adapter does.
+    let raster_us = match std::env::var("CORPUS_RASTER")
+        .ok()
+        .and_then(|n| n.parse::<usize>().ok())
+    {
+        Some(n) if n > 0 => {
+            let mut scratch = lingxia_view::renderer::cpu::Scratch::default();
+            let mut raster = Vec::new();
+            let relayout = std::env::var_os("CORPUS_RELAYOUT").is_some();
+            for _ in 0..n {
+                let copy = if relayout {
+                    layout(&mut page, width, height, job.scale, at)?
+                } else {
+                    display.clone()
+                };
+                let start = std::time::Instant::now();
+                let frame = copy.rasterize_with(&mut scratch)?;
+                raster.push(start.elapsed().as_micros() as u64);
+                // Kept pixels let an unchanged frame draw nothing; `CORPUS_FULL` draws each whole,
+                // over the pixels a host recycles; `CORPUS_WARM` too, but with the backdrops it
+                // kept, as a page shown again.
+                scratch.recycle(frame.pixels);
+                if std::env::var_os("CORPUS_FULL").is_some() {
+                    scratch.forget_previous();
+                } else if std::env::var_os("CORPUS_WARM").is_some() {
+                    scratch.forget_frame();
+                }
+            }
+            raster.sort_unstable();
+            Value::from(raster[n / 2])
+        }
+        _ => Value::Null,
+    };
     let mut hash = Value::Null;
     let mut composed = Value::Null;
     if job.png.is_some() || job.hash || job.composed.is_some() {
@@ -227,6 +267,7 @@ fn run(job: &Job) -> Result<Value, String> {
     }
     times.sort_unstable();
     Ok(json!({
+        "rasterUs": raster_us,
         "cost": cost,
         "layoutPasses": metrics.layout_passes,
         "viewPasses": metrics.view_passes,

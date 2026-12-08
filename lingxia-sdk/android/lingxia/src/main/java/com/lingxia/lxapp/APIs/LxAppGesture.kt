@@ -108,7 +108,7 @@ internal object LxAppGesture {
                 }
                 val skipped = when {
                     !view.isShown -> "not shown"
-                    view is com.lingxia.lxapp.WebView -> "a web page"
+                    view is com.lingxia.lxapp.WebPage -> "a web page"
                     // Bars under a GPU page's open dialog are out of reach, as for assistive tech.
                     view.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS -> "hidden from a11y"
                     // An overlay added this frame has no position yet: a tap at its unlaid bounds
