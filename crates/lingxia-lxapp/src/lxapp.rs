@@ -2,6 +2,7 @@ use dashmap::DashMap;
 use http::Uri as HttpUri;
 use lingxia_platform::Platform;
 use lingxia_platform::traits::app_runtime::ShowLxApp;
+use lingxia_platform::traits::capabilities::MainActivation;
 use lingxia_platform::traits::prelude::*;
 use lingxia_platform::traits::ui::Appearance;
 #[cfg(feature = "js-appservice")]
@@ -4867,15 +4868,14 @@ impl LxApp {
                 .unwrap_or_else(|err| err.into_inner())
                 .startup_options
                 .clone();
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            let contract = self.platform.capabilities().presentation;
             let is_panel = matches!(
                 stored.open_mode,
                 lingxia_platform::traits::app_runtime::LxAppOpenMode::Panel
             );
-            // Windows' show_lxapp never reaches on_lxapp_opened, which sends
-            // the outgoing app onHide and this one onShow with the new query.
-            #[cfg(target_os = "windows")]
-            {
+            // A host that only presents never reaches on_lxapp_opened, which
+            // sends the outgoing app onHide and this one onShow with the new query.
+            if contract.runtime_creates_first_page {
                 let query =
                     (!stored.query.is_empty()).then(|| PageQueryInput::Raw(stored.query.clone()));
                 self.create_page_instance(
@@ -4889,11 +4889,9 @@ impl LxApp {
                     },
                 )?;
             }
-            // Activate the main in the graph before the host shows it. Windows
-            // needs the row before the webview covers the previous main; macOS
-            // never activates a main that is already a switcher row itself.
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
-            if !is_panel {
+            // Activate the main in the graph before the host shows it: the row
+            // must exist before the webview covers the previous main.
+            if !is_panel && contract.runtime_activates_main != MainActivation::Never {
                 self.set_active_main_in_graph();
             }
             self.platform.show_lxapp(ShowLxApp {
@@ -5074,16 +5072,15 @@ impl LxApp {
         // Open UI
         let title = self.listing_name();
 
-        // Windows: seed the switcher graph before `show_lxapp` presents the
-        // webview. Present-first left the page on screen while the new row
-        // waited on `set_active_main` + `present_layout`.
-        #[cfg(target_os = "windows")]
+        // Seed the switcher graph before `show_lxapp` presents the webview:
+        // present-first left the page on screen while the new row waited on
+        // `set_active_main` + `present_layout`.
+        let contract = self.platform.capabilities().presentation;
         let is_panel = matches!(
             startup_options.open_mode,
             lingxia_platform::traits::app_runtime::LxAppOpenMode::Panel
         );
-        #[cfg(target_os = "windows")]
-        {
+        if contract.runtime_creates_first_page {
             let surface = if is_panel {
                 PresentationKind::Panel
             } else {
@@ -5097,19 +5094,16 @@ impl LxApp {
                 query,
                 surface,
             )?;
-            if !is_panel {
-                self.set_active_main_in_graph();
-            }
         }
 
-        // macOS: a main that is already a switcher row (the shell-opened home)
-        // is only brought forward by the graph; the host leaves rows alone.
-        #[cfg(target_os = "macos")]
-        if !matches!(
-            startup_options.open_mode,
-            lingxia_platform::traits::app_runtime::LxAppOpenMode::Panel
-        ) && self.main_surface_content(&self.appid).is_some()
-        {
+        // `WhenAlreadyListed`: a main that is already a switcher row (the
+        // shell-opened home) is only brought forward by the graph.
+        let activate = match contract.runtime_activates_main {
+            MainActivation::Never => false,
+            MainActivation::WhenAlreadyListed => self.main_surface_content(&self.appid).is_some(),
+            MainActivation::Always => true,
+        };
+        if !is_panel && activate {
             self.set_active_main_in_graph();
         }
 
@@ -5154,8 +5148,7 @@ impl LxApp {
         }
         shown?;
 
-        #[cfg(target_os = "windows")]
-        if !is_panel {
+        if contract.runtime_creates_first_page && !is_panel {
             self.sync_host_ui();
         }
         Ok(())

@@ -1274,6 +1274,12 @@ impl HostCapabilities for Platform {
                 camera: false,
             },
             tabs: crate::traits::capabilities::TabControl::Named,
+            presentation: crate::traits::capabilities::PresentationContract {
+                runtime_creates_first_page: true,
+                runtime_activates_main: crate::traits::capabilities::MainActivation::Always,
+                runtime_reports_page_visible: true,
+                host_drives_switcher: true,
+            },
             pseudo_console: true,
         }
     }

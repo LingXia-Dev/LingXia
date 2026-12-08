@@ -252,6 +252,13 @@ impl FakePlatform {
                 camera: true,
             },
             tabs: crate::traits::capabilities::TabControl::None,
+            presentation: crate::traits::capabilities::PresentationContract {
+                runtime_creates_first_page: false,
+                runtime_activates_main:
+                    crate::traits::capabilities::MainActivation::WhenAlreadyListed,
+                runtime_reports_page_visible: false,
+                host_drives_switcher: true,
+            },
             pseudo_console: false,
         })
     }
@@ -286,6 +293,7 @@ impl FakePlatform {
                 camera: true,
             },
             tabs: crate::traits::capabilities::TabControl::None,
+            presentation: crate::traits::capabilities::PresentationContract::default(),
             pseudo_console: false,
         }
     }

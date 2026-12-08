@@ -923,6 +923,7 @@ impl HostCapabilities for Platform {
                 camera: true,
             },
             tabs: crate::traits::capabilities::TabControl::Named,
+            presentation: crate::traits::capabilities::PresentationContract::default(),
             pseudo_console: false,
         }
     }

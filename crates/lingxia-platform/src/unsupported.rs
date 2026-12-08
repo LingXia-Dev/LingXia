@@ -18,6 +18,7 @@ use crate::traits::gesture::{
     AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureInput,
     GestureTarget, HostCapability, NativeGesture, PullRefreshIndicator, WindowFrame,
 };
+use crate::traits::host::Absent;
 use crate::traits::location::{Location, LocationRequest, Position};
 use crate::traits::media_interaction::{
     MediaPicker, PickMediaRequest, PreviewMediaRequest, SaveMediaRequest, ScanCodeRequest,
@@ -715,6 +716,7 @@ impl HostCapabilities for Platform {
             permissions: Default::default(),
             pickers: Default::default(),
             tabs: crate::traits::capabilities::TabControl::None,
+            presentation: crate::traits::capabilities::PresentationContract::default(),
             pseudo_console: false,
         }
     }

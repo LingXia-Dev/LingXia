@@ -7,6 +7,7 @@ use futures::{
     channel::{mpsc, oneshot},
 };
 use lingxia_platform::traits::links::{Links, OpenUrlRequest, OpenUrlTarget, Opened};
+use lingxia_platform::traits::prelude::*;
 use lingxia_platform::traits::ui::WindowChrome;
 use lingxia_platform::traits::ui::{SurfaceKind, SurfacePosition};
 use lxapp::{
@@ -2737,15 +2738,18 @@ async fn open_surface(
                 surface_error(SurfaceErrorCode::Failed, err)
             })?;
     }
-    // Windows: the platform presents the surface's page-instance webview before
-    // it mounts, so it never receives a visibility transition of its own. Try
-    // here for overlays that carry a dispose timer — a page still "hidden"
-    // while its webview is being created can be reclaimed mid-wait. This is a
-    // no-op until Mounted (`visible before mounted is not allowed`); the
-    // presenter retries, and the notify after wait_webview_ready below is the
-    // deterministic one. Other platforms drive this from their native presenter.
-    #[cfg(target_os = "windows")]
-    if let Some(page_instance_id) = opened_surface.page_instance_id.as_deref() {
+    // A host that presents the surface's page before it mounts never sends a
+    // visibility transition of its own. Try here for overlays that carry a
+    // dispose timer — a page still "hidden" while its webview is being created
+    // can be reclaimed mid-wait. This is a no-op until Mounted (`visible
+    // before mounted is not allowed`); the notify after the page is ready below
+    // is the deterministic one. Other hosts drive this from their presenter.
+    let reports_visible = lxapp
+        .platform
+        .capabilities()
+        .presentation
+        .runtime_reports_page_visible;
+    if reports_visible && let Some(page_instance_id) = opened_surface.page_instance_id.as_deref() {
         let _ =
             lxapp::notify_page_instance_by_id(page_instance_id, lxapp::PageInstanceEvent::Visible);
     }
@@ -2764,8 +2768,7 @@ async fn open_surface(
     };
     // The page is mounted now. A Visible that raced ahead of Mounted is
     // ignored; this one is what fires onShow and cancels the dispose timer.
-    #[cfg(target_os = "windows")]
-    if let Some(page_instance_id) = opened_surface.page_instance_id.as_deref() {
+    if reports_visible && let Some(page_instance_id) = opened_surface.page_instance_id.as_deref() {
         let _ =
             lxapp::notify_page_instance_by_id(page_instance_id, lxapp::PageInstanceEvent::Visible);
     }

@@ -23,8 +23,34 @@ pub struct Capabilities {
     pub pickers: PickerCapabilities,
     /// Whether `Links::open_url` names the in-app tabs it opens.
     pub tabs: TabControl,
+    /// How showing an lxapp splits between the runtime and the host.
+    pub presentation: PresentationContract,
     /// Windows ConPTY.
     pub pseudo_console: bool,
+}
+
+/// What the runtime does around `Presenter::show_lxapp` because the host does not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PresentationContract {
+    /// The runtime creates the first page instance before showing the lxapp
+    /// and syncs its chrome after; the host only presents.
+    pub runtime_creates_first_page: bool,
+    /// When the runtime activates the shown main in the surface graph.
+    pub runtime_activates_main: MainActivation,
+    /// The host presents a surface's page before it mounts and never reports
+    /// it visible, so the runtime does once the page is mounted.
+    pub runtime_reports_page_visible: bool,
+    /// The host draws a switcher that the surface graph drives.
+    pub host_drives_switcher: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MainActivation {
+    #[default]
+    Never,
+    /// Only a main the switcher already lists; the host brings up new ones.
+    WhenAlreadyListed,
+    Always,
 }
 
 /// `Named`: in-app tabs come back with an id that `close_tab` and

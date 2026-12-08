@@ -3,6 +3,11 @@ use crate::LxAppDelegate;
 use lingxia_platform::Platform;
 use lingxia_platform::traits::app_runtime::LxAppRegionMoves;
 use lingxia_platform::traits::prelude::*;
+use lingxia_platform::traits::ui::{
+    ManagedSurfaceProvider, ManagedSurfaceProviderDestroyRequest, ManagedSurfaceProviderRequest,
+    SurfaceContent, SurfaceContentKind, SurfaceKind, SurfacePosition,
+    SurfaceRequest as PlatformSurfaceRequest, SurfaceRole as PlatformSurfaceRole, WindowChrome,
+};
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::sync::OnceLock;
@@ -3007,7 +3012,12 @@ impl LxApp {
     /// drives the graph (mobile) or no main is active, `Some(None)` for a
     /// browser or native main.
     pub(crate) fn desktop_active_main_appid(&self) -> Option<Option<String>> {
-        if !cfg!(any(target_os = "windows", target_os = "macos")) {
+        if !self
+            .platform
+            .capabilities()
+            .presentation
+            .host_drives_switcher
+        {
             return None;
         }
         let controller = window_controller(PRIMARY_WINDOW, &self.platform);
