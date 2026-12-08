@@ -1206,6 +1206,24 @@ impl PageInstance {
         Ok(())
     }
 
+    /// Dev sessions: load this WebView page's HTML again, from the bundle the session just
+    /// synced, after a save to its View. Logic, its `data` and the instance stay, and the host
+    /// pushes that state to the new document at bridge-ready; only `onReady` replays. A page
+    /// that is leaving, or whose WebView was discarded, builds the new document on its next
+    /// entry. Returns whether a document was loaded.
+    pub fn reload_web_document_for_dev(&self) -> Result<bool, lingxia_error::Error> {
+        let _transition = self.reset_transition_guard();
+        if !self.has_live_webview() || self.document_is_departing() {
+            return Ok(false);
+        }
+        self.cancel_bridge_work();
+        if let Ok(mut state) = self.inner.state.lock() {
+            Self::invalidate_document_state(&mut state);
+        }
+        self.reload_view()?;
+        Ok(true)
+    }
+
     fn invalidate_document_state(state: &mut PageState) {
         // Logic and the entry/query survive. Replaying onLoad would reset
         // forms and duplicate subscriptions; only onReady belongs to the new DOM.
@@ -3451,6 +3469,29 @@ pub fn show_dev_problems(appid: &str, report: Option<&str>) -> usize {
         });
     }
     pages.len()
+}
+
+/// Dev sessions: the live WebView pages of `appid` at `path` (`pages/x/index`, with or without
+/// its extension) load their HTML again; see [`PageInstance::reload_web_document_for_dev`].
+/// Returns how many did.
+pub fn reload_dev_web_pages(appid: &str, path: &str) -> Result<usize, lingxia_error::Error> {
+    let key = |path: &str| {
+        let path = path.split('?').next().unwrap_or("").trim_start_matches('/');
+        match path.rsplit_once('.') {
+            Some((base, extension)) if !extension.contains('/') => base.to_owned(),
+            _ => path.to_owned(),
+        }
+    };
+    let Some(app) = crate::lxapp::try_get(appid) else {
+        return Ok(0);
+    };
+    let mut reloaded = 0;
+    for page in app.live_page_instances() {
+        if key(&page.path()) == key(path) && page.reload_web_document_for_dev()? {
+            reloaded += 1;
+        }
+    }
+    Ok(reloaded)
 }
 
 /// An inline `data:image/…` source; it names no resource, so no authority applies.

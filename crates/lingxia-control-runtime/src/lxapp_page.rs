@@ -294,6 +294,21 @@ fn handle_lxapp_page_command_impl(
             let args: HotSwapArgs = parse_args(handler, args)?;
             Ok(Some(hot_swap_response(&args)?))
         }
+        methods::lxapp::RELOAD_VIEW => {
+            let args: ReloadViewArgs = parse_args(handler, args)?;
+            let results: Vec<Value> = args
+                .paths
+                .iter()
+                .zip(lingxia::dev::reload_web_pages(&args.appid, &args.paths)?)
+                .map(|(path, outcome)| match outcome {
+                    Ok(pages) => json!({ "path": path, "pages": pages }),
+                    Err(error) => json!({ "path": path, "error": error }),
+                })
+                .collect();
+            Ok(Some(
+                json!({ "ok": true, "action": "reload_view", "results": results }),
+            ))
+        }
         methods::lxapp::THEME => {
             let args: ThemeArgs = parse_args(handler, args)?;
             let pack = serde_json::to_string(&args.pack).map_err(|error| error.to_string())?;
@@ -467,6 +482,12 @@ struct TextActionArgs {
     index: Option<usize>,
     #[serde(default)]
     feedback: bool,
+}
+
+#[derive(Deserialize)]
+struct ReloadViewArgs {
+    appid: String,
+    paths: Vec<String>,
 }
 
 #[derive(Deserialize)]

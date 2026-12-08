@@ -350,6 +350,8 @@ pub mod methods {
         pub const ASIDE: &str = "lxapp.aside";
         /// Dev sessions: swap a GPU page's module in place, keeping its state.
         pub const HOT_SWAP: &str = "lxapp.page.hot_swap";
+        /// Load the given WebView pages' HTML again after a View-only rebuild.
+        pub const RELOAD_VIEW: &str = "lxapp.page.reload_view";
         /// Dev sessions: a saved theme replaces an lxapp's (or, without `appid`, the host's) in
         /// its open pages and chrome, without a rebuild.
         pub const THEME: &str = "lxapp.page.theme";

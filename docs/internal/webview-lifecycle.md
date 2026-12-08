@@ -160,6 +160,12 @@ process-wide and **not reentrant**, ingress checks must obey
   (preserving the page's Logic service, Logic `data`, and visibility while replaying `onReady` and clearing dead
   native-component mounts); other platforms run a coalesced session restart back to the initial
   route (never restarting a closed or backgrounded app on a late callback).
+- **Dev page reload**: in a debug dev session, a save to a WebView page's View loads that
+  page's HTML again in its existing WebView, the same path as Apple renderer recovery minus the
+  recovery flag: the instance, its Logic service and `data` stay, bridge-ready state resets, the
+  host pushes `data` to the new document and only `onReady` replays (`onLoad` never does). A page
+  that is leaving or whose WebView was discarded is skipped and builds the new document on its
+  next entry.
 
 ---
 

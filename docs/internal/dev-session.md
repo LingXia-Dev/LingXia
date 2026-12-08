@@ -90,7 +90,7 @@ All under the project's `.lingxia/`.
 
 | Path | Holds | Lifetime |
 | --- | --- | --- |
-| `dev/sessions/<session id>/` | `build/<appId>`, `build/<appId>.gpu-inputs.json`, and the manifests, snapshots and blobs under `lxapp/` | Removed when the session ends; at start, a directory whose owner (pid and start time) is proven gone is removed, one with no readable owner is reported and left. |
+| `dev/sessions/<session id>/` | `build/<appId>`, its `.gpu-inputs.json`, `.webview-inputs.json` and `.logic-inputs.json` records, and the manifests, snapshots and blobs under `lxapp/` | Removed when the session ends; at start, a directory whose owner (pid and start time) is proven gone is removed, one with no readable owner is reported and left. |
 | `dev/embed/<profile>/<appId>/entry` | An embedded lxapp's build with its GPU inputs record and an input hash | Shared across sessions; replaced by rename under an exclusive lock, copied under a shared one. |
 | `dev/runner[-<instance>].pid`, `.owner` | The macOS Runner slot: pid, and owner session pid and start time | Per project and instance. |
 | `i18n/dev`, `i18n/build` | Compiled i18n, one copy per mode: content-named directories and a `current` file naming one | Replaced by rename. |
@@ -101,8 +101,13 @@ copies that into the host's assets (a prebuilt bundle is copied from its
 packages (source exports, compiler entry points and `dist`, excluding nested
 `node_modules`, `.git` and `.lingxia`), the CLI build, and the files the GPU
 inputs record names outside the bundle; a session whose inputs match copies
-the entry instead of building. The GPU inputs record is what the watcher plans
-hot swaps from.
+the entry instead of building; only the GPU record travels with it, so the
+first save after a cache hit rebuilds whole. The GPU record plans GPU hot
+swaps. The WebView and Logic records plan WebView page reloads: a debug
+session rebuilds only the pages whose files changed, in place (chunks are
+content-named and never deleted, so the other pages keep theirs), then each
+page loads its HTML again, keeping Logic and its `data`. A file Logic, a GPU
+page or no page compiles, or any `.json`, takes the full rebuild.
 
 A new session ends only a leftover Runner whose owner is gone; while the owner
 lives it refuses before building, naming that session. Takeover within one
