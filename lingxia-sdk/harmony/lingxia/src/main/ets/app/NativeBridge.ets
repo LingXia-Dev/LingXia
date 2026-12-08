@@ -388,6 +388,28 @@ class NativeBridge {
       return LxAppSurface.hide(id, appId);
     });
 
+    this.register('openManagedPanel', (surfaceId: string, appId: string, edge: string, callbackId: string) => {
+      let opened: boolean = false;
+      try {
+        opened = LxAppSurface.openManagedPanel(surfaceId, appId, edge);
+      } catch (_) {
+        opened = false;
+      }
+      onCallback(callbackId, opened, opened ? '{}' : '1000');
+      return true;
+    });
+
+    this.register('closeManagedPanel', (surfaceId: string, callbackId: string) => {
+      let closed: boolean = false;
+      try {
+        closed = LxAppSurface.closeManagedPanel(surfaceId);
+      } catch (_) {
+        closed = false;
+      }
+      onCallback(callbackId, closed, closed ? '{}' : '1000');
+      return true;
+    });
+
     // Home page first render — dismiss the startup splash layer
     this.register('onHomeFirstReady', (): boolean => {
       LxAppNavigation.dismissSplash();

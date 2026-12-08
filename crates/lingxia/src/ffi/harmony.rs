@@ -449,6 +449,19 @@ pub fn aside_command(appid: String, command: String, arg: String) -> bool {
     }
 }
 
+/// Shows `lingxia.yaml` panel `surface_id` (lxapp content) in the window graph and opens
+/// its lxapp as that panel. False when it is not such a panel.
+#[napi]
+pub fn open_declared_panel(surface_id: String, edge: String) -> bool {
+    crate::app::declared_panel::open(&surface_id, &edge)
+}
+
+/// Ends the lxapp a declared panel showed.
+#[napi]
+pub fn close_declared_panel(appid: String) -> bool {
+    crate::app::declared_panel::close(&appid)
+}
+
 #[napi]
 pub fn browser_tab_close(tab_id: String) -> bool {
     crate::browser::close(&tab_id).is_ok()

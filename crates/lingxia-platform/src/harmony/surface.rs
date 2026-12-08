@@ -67,23 +67,51 @@ impl NativeSurfaces for Platform {
 
     fn ensure_managed_surface_provider(
         &self,
-        _request: ManagedSurfaceProviderRequest,
+        request: ManagedSurfaceProviderRequest,
     ) -> ManagedSurfaceFuture {
-        Box::pin(async {
-            Err(Error::not_supported(
-                "managed surface providers on HarmonyOS".to_string(),
-            ))
+        Box::pin(async move {
+            let app_id = crate::declared_panel::lxapp_of(
+                &request.surface_id,
+                &request.provider,
+                request.role,
+            )?;
+            let edge = request.edge.unwrap_or_default();
+            // Completes once the ArkTS side had the runtime put the panel in the graph.
+            crate::rt::native_call_with(
+                |callback_id| {
+                    let callback_id = callback_id.to_string();
+                    lingxia_messaging::arkts::call_arkts(
+                        "openManagedPanel",
+                        &[&request.surface_id, &app_id, &edge, &callback_id],
+                    )
+                    .map_err(|e| Error::internal(format!("Failed to open managed panel: {e}")))
+                },
+                |_| Error::not_found("cannot open managed surface".to_string()),
+            )
+            .await
+            .map(|_| ())
         })
     }
 
     fn destroy_managed_surface_provider(
         &self,
-        _request: ManagedSurfaceProviderDestroyRequest,
+        request: ManagedSurfaceProviderDestroyRequest,
     ) -> ManagedSurfaceFuture {
-        Box::pin(async {
-            Err(Error::not_supported(
-                "managed surface providers on HarmonyOS".to_string(),
-            ))
+        Box::pin(async move {
+            crate::declared_panel::lxapp_of(&request.surface_id, &request.provider, None)?;
+            crate::rt::native_call_with(
+                |callback_id| {
+                    let callback_id = callback_id.to_string();
+                    lingxia_messaging::arkts::call_arkts(
+                        "closeManagedPanel",
+                        &[&request.surface_id, &callback_id],
+                    )
+                    .map_err(|e| Error::internal(format!("Failed to close managed panel: {e}")))
+                },
+                |_| Error::not_found("cannot destroy managed surface".to_string()),
+            )
+            .await
+            .map(|_| ())
         })
     }
 }

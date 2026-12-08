@@ -36,6 +36,8 @@ pub struct ScreenInfo {
 
 mod banner_background;
 pub mod control_session;
+#[cfg(any(target_os = "android", target_env = "ohos"))]
+mod declared_panel;
 pub(crate) mod rt;
 #[cfg(feature = "dev")]
 pub mod system_answer;

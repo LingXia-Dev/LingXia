@@ -1880,6 +1880,37 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_surfaceDerivedLayout<'a>(
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
+/// Show `lingxia.yaml` panel `surface_id` (lxapp content) in the window graph and open
+/// its lxapp as that panel. False when it is not such a panel.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_openDeclaredPanel<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    surface_id: JString<'a>,
+    edge: JString<'a>,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let surface_id: String = surface_id.try_to_string(env)?;
+        let edge: String = edge.try_to_string(env)?;
+        Ok(crate::app::declared_panel::open(&surface_id, &edge) as jboolean)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// End the lxapp a declared panel showed.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_closeDeclaredPanel<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    appid: JString<'a>,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        Ok(crate::app::declared_panel::close(&appid) as jboolean)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
 /// The aside slot's controls and the moves between main and aside, on the
 /// window graph `appid` reaches. `arg` is the surface id, slot kind or edge
 /// the command takes.

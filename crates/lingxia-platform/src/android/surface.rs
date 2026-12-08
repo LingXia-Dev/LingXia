@@ -183,23 +183,74 @@ impl NativeSurfaces for Platform {
 
     fn ensure_managed_surface_provider(
         &self,
-        _request: ManagedSurfaceProviderRequest,
+        request: ManagedSurfaceProviderRequest,
     ) -> ManagedSurfaceFuture {
-        Box::pin(async {
-            Err(Error::not_supported(
-                "managed surface providers on Android".to_string(),
-            ))
+        Box::pin(async move {
+            let app_id = crate::declared_panel::lxapp_of(
+                &request.surface_id,
+                &request.provider,
+                request.role,
+            )?;
+            let edge = request.edge.unwrap_or_default();
+            let surface_class: &JClass = super::get_cached_class(super::CachedClass::LxAppSurface)
+                .map_err(|e| Error::internal(e.to_string()))?;
+            let opened = super::with_env(|env| -> Result<bool, Error> {
+                let surface_id = env.new_string(&request.surface_id)?;
+                let app_id = env.new_string(&app_id)?;
+                let edge = env.new_string(&edge)?;
+                Ok(env
+                    .call_static_method(
+                        surface_class,
+                        jni_str!("openManagedPanel"),
+                        jni_sig!("(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z"),
+                        &[
+                            JValue::Object(&JObject::from(surface_id)),
+                            JValue::Object(&JObject::from(app_id)),
+                            JValue::Object(&JObject::from(edge)),
+                        ],
+                    )?
+                    .z()?)
+            })
+            .map_err(|e| Error::internal(format!("Failed to open managed panel: {e}")))?;
+            if opened {
+                Ok(())
+            } else {
+                Err(Error::not_found(format!(
+                    "cannot open managed surface: {}",
+                    request.surface_id
+                )))
+            }
         })
     }
 
     fn destroy_managed_surface_provider(
         &self,
-        _request: ManagedSurfaceProviderDestroyRequest,
+        request: ManagedSurfaceProviderDestroyRequest,
     ) -> ManagedSurfaceFuture {
-        Box::pin(async {
-            Err(Error::not_supported(
-                "managed surface providers on Android".to_string(),
-            ))
+        Box::pin(async move {
+            crate::declared_panel::lxapp_of(&request.surface_id, &request.provider, None)?;
+            let surface_class: &JClass = super::get_cached_class(super::CachedClass::LxAppSurface)
+                .map_err(|e| Error::internal(e.to_string()))?;
+            let closed = super::with_env(|env| -> Result<bool, Error> {
+                let surface_id = env.new_string(&request.surface_id)?;
+                Ok(env
+                    .call_static_method(
+                        surface_class,
+                        jni_str!("closeManagedPanel"),
+                        jni_sig!("(Ljava/lang/String;)Z"),
+                        &[JValue::Object(&JObject::from(surface_id))],
+                    )?
+                    .z()?)
+            })
+            .map_err(|e| Error::internal(format!("Failed to close managed panel: {e}")))?;
+            if closed {
+                Ok(())
+            } else {
+                Err(Error::not_found(format!(
+                    "cannot destroy managed surface: {}",
+                    request.surface_id
+                )))
+            }
         })
     }
 }

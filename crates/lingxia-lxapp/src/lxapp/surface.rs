@@ -2573,6 +2573,24 @@ impl LxApp {
         );
     }
 
+    /// Mirror a declared lxapp panel whose surface id is not the lxapp's id.
+    pub fn register_host_lxapp_aside(&self, surface_id: &str, app_id: &str, edge: &str) {
+        let surface_id = surface_id.trim();
+        let app_id = app_id.trim();
+        if surface_id.is_empty() || app_id.is_empty() {
+            return;
+        }
+        window_controller(PRIMARY_WINDOW, &self.platform).register_host_aside(
+            surface_id,
+            lingxia_surface::SurfaceContent::Lxapp {
+                app_id: app_id.to_string(),
+                path: None,
+            },
+            edge,
+            self.root_main_node(),
+        );
+    }
+
     pub fn register_host_native_aside_declaration(
         &self,
         surface_id: &str,
