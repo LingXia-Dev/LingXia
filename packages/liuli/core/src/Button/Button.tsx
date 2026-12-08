@@ -4,9 +4,6 @@ import type { IconRef } from '../Icon/Icon';
 import { Glyph, glyphGrowth, useTextGrowth } from '../internal/Glyph';
 import { ActionEdge } from '../internal/actionEdge';
 import { SpinnerMark } from '../internal/spinner';
-
-// On a solid fill the spinner's ring is the fill's own on-colour, faint.
-const spinnerRing: Partial<Record<ButtonVariant, Color>> = { primary: 'on-accent-solid/30', destructive: 'on-danger-solid/30' };
 import { ActionRow } from '../internal/menu';
 import { reportFailure } from '../internal/report';
 import { registerPressable, identityOf, useTrigger } from '../internal/trigger';
@@ -15,6 +12,9 @@ import { buttonRecipe as r } from './Button.recipe';
 import { HoverHint } from '../internal/HoverHint';
 import { LayerContext } from '../internal/layer';
 import { SharedRowContext } from '../internal/footer';
+
+// On a solid fill the spinner's ring is the fill's own on-colour, faint.
+const spinnerRing: Partial<Record<ButtonVariant, Color>> = { primary: 'on-accent-solid/30', destructive: 'on-danger-solid/30' };
 
 export type ButtonVariant = 'primary' | 'secondary' | 'tonal' | 'ghost' | 'link' | 'destructive';
 export type ButtonSize = 'sm' | 'md' | 'lg';
@@ -86,12 +86,12 @@ export interface ButtonGroupState {
 /** Set by ButtonGroup for the buttons inside it. */
 export const ButtonGroupContext = createContext<ButtonGroupState | null>(null);
 
-/** Runs an action when pressed. */
 /** The glyph's side in points at the default text size; it grows with the text, up to half again. */
 const glyphSides = { sm: 16, md: 18, lg: 20 } satisfies Record<ButtonSize, number>;
 /** An icon-only button's square in points, as `size-control-*`. */
 const squareSides = { sm: 32, md: 40, lg: 48 } satisfies Record<ButtonSize, number>;
 
+/** Runs an action when pressed. */
 export function Button({
   label,
   isFocusKept,

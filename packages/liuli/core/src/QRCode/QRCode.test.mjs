@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { renderExample, renderPage } from '../testing/harness.mjs';
 import { textOf } from '@lingxia/view/testing';
 import { encodeQR, qrRoom } from './encode.ts';
@@ -22,6 +23,43 @@ test('the encoder: version, size and the three finder patterns', () => {
   const finder = (x, y) => [0, 1, 2, 3, 4, 5, 6].every(i => modules[y][x + i] && modules[y + 6][x + i] && modules[y + i][x] && modules[y + i][x + 6]);
   assert.ok(finder(0, 0) && finder(14, 0) && finder(0, 14));
   assert.equal(encodeQR('https://example.com/invite/7Q4M', 'M').length, 29, 'version 3');
+});
+
+test('the encoder keeps its chosen masks: the same modules as the reference scoring, every level, versions 1 to 40', () => {
+  // Digests of the modules from the straightforward penalty scoring this encoder must match bit for bit.
+  const expected = {
+    'L:5': 'f2f362d748d4de61',
+    'L:17': '85982cf361bc2a5c',
+    'L:43': '8d42aea0f796d8ac',
+    'L:123': '39cac3e1142a8044',
+    'L:303': '8c3f224677863c75',
+    'L:603': '8cf9b3361a33fb24',
+    'M:5': 'c32ed6e86bce716b',
+    'M:17': '56856311b0f028e6',
+    'M:43': 'cdbae8ee3616fcb3',
+    'M:123': '93bd27493473f34f',
+    'M:303': '84c187302ca2a698',
+    'M:603': 'f99476f2471717ff',
+    'Q:5': 'ebe3eb2eebb9cdf2',
+    'Q:17': 'c19748c37944d8e7',
+    'Q:43': '5d5e747a940ba337',
+    'Q:123': '11bdd4e6c2ab50c7',
+    'Q:303': '86689fa0d5ac3405',
+    'Q:603': '6c4c6e9f659a576a',
+    'H:5': 'd30546a1f0606126',
+    'H:17': '557d048097be5100',
+    'H:43': '36e4b37c1437efc5',
+    'H:123': '58e40810a5dadb84',
+    'H:303': '25ea89ab5d2a7911',
+    'H:603': '8bf61ca58db737b8',
+  };
+  const digest = modules => createHash('sha256').update(modules.map(row => row.map(dark => (dark ? 1 : 0)).join('')).join('\n')).digest('hex').slice(0, 16);
+  const actual = {};
+  for (const level of ['L', 'M', 'Q', 'H']) for (const n of [1, 7, 20, 60, 150, 300]) {
+    const value = 'qr-' + 'ab3$é'.repeat(n).slice(0, n * 2);
+    actual[`${level}:${value.length}`] = digest(encodeQR(value, level, 40));
+  }
+  assert.deepEqual(actual, expected);
 });
 
 test('a value past version 15 throws, naming the limit', async () => {

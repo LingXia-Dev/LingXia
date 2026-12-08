@@ -467,8 +467,10 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   const shownChecked = allKeys.filter(key => checked.has(key)).length;
   const toggle = (key: string, isOn: boolean) =>
     onCheckedRowsChange?.([...checkedElsewhere, ...allKeys.filter(each => (each === key ? isOn : checked.has(each)))]);
+  // Open rows not shown stay open too, as checks do.
+  const openElsewhere = [...expanded].filter(key => !shownKeys.has(key));
   const expand = (key: string) => {
-    const next = allKeys.filter(each => (each === key ? !expanded.has(key) : expanded.has(each)));
+    const next = [...openElsewhere, ...allKeys.filter(each => (each === key ? !expanded.has(key) : expanded.has(each)))];
     if (openRows === undefined) localExpanded.set(next);
     onOpenRowsChange?.(next);
   };
@@ -937,7 +939,8 @@ function TableRowView({ row, rowKey: key, columns, look, isSelected, isChecked, 
   const grows = isSplit && r.selectable.rest;
   const body = isPressable
     ? (
-      <button aria-label={columns.map(column => `${column.header}: ${textOf(row, column)}`).join(', ')} aria-selected={isSelected} onClick={() => handlers.click(key)} data-testid={rowId}
+      // One cell spanning the row, read as its fields in order: a grid's row holds cells, not a bare button.
+      <button role="gridcell" aria-label={columns.map(column => `${column.header}: ${textOf(row, column)}`).join(', ')} aria-selected={isSelected} onClick={() => handlers.click(key)} data-testid={rowId}
         {...shape} className={cx(shape.className, grows, r.row.pressable, isSelected ? r.row.selected : r.row.idle)}>
         {cells(false)}
       </button>

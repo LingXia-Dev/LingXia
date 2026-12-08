@@ -40,7 +40,6 @@ export interface AvatarProps {
   'data-testid'?: string;
 }
 
-/** A person or team as a circle: their photo, or their initials. */
 /** Each size's side and its initials' size at the default text size, in points. */
 const sides = { xs: 24, sm: 32, md: 40, lg: 56 } satisfies Record<AvatarSize, number>;
 const letterSizes = { xs: 12, sm: 12, md: 13, lg: 17 } satisfies Record<AvatarSize, number>;
@@ -60,14 +59,16 @@ function useScaled(size: AvatarSize) {
   return { box: { width: side, height: side }, letters: { fontSize: Math.round((letterSizes[size] * growth / scale) * 10) / 10 } };
 }
 
+/** A person or team as a circle: their photo, or their initials. */
 export function Avatar({ name, src, initials, hue, size, shape: ownShape, status, statusLabel, badge, surface, isDecorative = false, className, 'data-testid': testId, ...attributes }: AvatarProps) {
   const group = useContext(InGroup);
   const actual = size ?? group?.size ?? 'md';
   const shape = ownShape ?? group?.shape ?? 'circle';
-  const failed = useLocal(false);
+  // The source that failed, so a new one is tried.
+  const failed = useLocal('');
   const { highContrast } = useEnv();
   const letters = initials ?? initialsOf(name);
-  const showImage = src !== undefined && !failed.value;
+  const showImage = src !== undefined && failed.value !== src;
   const spoken = statusLabel === undefined ? name : `${name}, ${statusLabel}`;
   const scaled = useScaled(actual);
   // Overlapped in a group, the name is a hint too; the avatar then carries the name itself.
@@ -85,7 +86,7 @@ export function Avatar({ name, src, initials, hue, size, shape: ownShape, status
     >
       {/* The initials stay under the photo, so a slow or failed load never shows an empty circle. */}
       <text role={showImage || isHinted ? undefined : 'img'} aria-label={showImage || isHinted ? undefined : spoken} aria-hidden={showImage || isHinted || undefined} style={scaled.letters} className={cx(r.initials.base, r.initials.size[actual])}>{letters}</text>
-      {showImage && <image src={src} alt={isHinted ? '' : spoken} onError={() => failed.set(true)} className={cx(r.image.base, r.root.shape[shape][actual])} />}
+      {showImage && <image src={src} alt={isHinted ? '' : spoken} onError={() => failed.set(src)} className={cx(r.image.base, r.root.shape[shape][actual])} />}
       {status !== undefined && <view aria-hidden className={cx(r.status.base, r.status.size[actual], r.status.edge[surface ?? group?.surface ?? 'surface'], r.status.tone[status])} />}
       {badge !== undefined && <view className={r.badge.base}>{badge}</view>}
       {isHinted && <HoverHint id={hint} text={name} />}

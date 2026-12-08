@@ -18,6 +18,23 @@ test('People: a photo is named by alt; without one, the initials are a picture n
   assert.ok(texts(screen).some(node => node.props.ariaLabel === 'Mira Patel'));
 });
 
+test('a failed photo is tried again once its source changes', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Avatar } from '@liulidesign/core/Avatar';
+    export function render() {
+      const src = useLocal('old.png');
+      return <page><button data-testid="next" onClick={() => src.set('new.png')}><text>Next</text></button><Avatar name="Ana Lima" src={src.value} /></page>;
+    }
+  `);
+  const photo = () => screen.queryAll(node => node.tag === 'image')[0];
+  screen.image(photo(), 'error');
+  assert.equal(photo(), undefined, 'the initials stand in');
+  await screen.press(screen.getByTestId('next'));
+  assert.equal(photo()?.props.src ?? photo()?.props.imageSrc, 'new.png');
+  assert.equal(photo().props.imageAlt, 'Ana Lima');
+});
+
 test('Group: a named group showing four, the rest as a count with the app\'s words', async () => {
   const screen = await renderExample('Avatar/Avatar', 'Group');
   assert.equal(screen.getByTestId('editors').props.ariaLabel, 'Editors');

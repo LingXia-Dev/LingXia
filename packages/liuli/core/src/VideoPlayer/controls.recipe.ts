@@ -130,6 +130,9 @@ export const videoControlsRecipe = {
     menu: 'gap-1.5 px-3 pt-3',
     error: 'flex-row items-center gap-2 px-3',
     errorText: 'grow basis-0 text-caption text-danger',
+    // The page tone of the settings chips, at the bar's 44-point touch height.
+    retry: 'h-11 shrink-0 items-center justify-center rounded-full bg-text/8 px-3.5 focus-visible:ring-2 focus-visible:ring-focus',
+    retryText: 'text-footnote font-semibold text-text',
     // At large text: the scrubber's own row, its track level with the play glyph's start.
     scrub: 'flex-row px-2.5',
     spacer: 'grow',

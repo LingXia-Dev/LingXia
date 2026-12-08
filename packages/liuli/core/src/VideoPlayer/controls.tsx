@@ -228,7 +228,7 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
         {error && (
           <view data-testid={id('error')} role="alert" className={r.barRow.error}>
             <text className={r.barRow.errorText}>{errorText(error, say.failed)}</text>
-            {error.recoverable && <button data-testid={id('retry')} onClick={() => player.retry()}><text>{say.retry}</text></button>}
+            {error.recoverable && <button data-testid={id('retry')} onClick={retry} className={r.barRow.retry}><text className={r.barRow.retryText}>{say.retry}</text></button>}
           </view>
         )}
         {menu.value && <view data-testid={id('menu')} role="group" aria-label={say.settings} className={r.barRow.menu}>{groups}</view>}

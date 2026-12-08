@@ -229,27 +229,29 @@ export function encodeQR(text: string, level: QRLevel = 'M', maxVersion = 40, mi
 function penalty(modules: boolean[][]): number {
   const size = modules.length;
   let result = 0;
+  // Reads cells through `get` rather than copying windows: this runs for every module, 8 masks × 2 axes.
   const line = (get: (i: number) => boolean) => {
     let run = 1;
     for (let i = 1; i <= size; i++) {
       if (i < size && get(i) === get(i - 1)) run++;
       else { if (run >= 5) result += run - 2; run = 1; }
     }
+    // The 1:1:3:1:1 finder look-alike with four light modules on either side.
+    const finder = (from: number) => get(from) && !get(from + 1) && get(from + 2) && get(from + 3) && get(from + 4) && !get(from + 5) && get(from + 6);
+    const light = (from: number) => !get(from) && !get(from + 1) && !get(from + 2) && !get(from + 3);
     for (let i = 0; i + 11 <= size; i++) {
-      const s = Array.from({ length: 11 }, (_, k) => get(i + k));
-      const pattern = [true, false, true, true, true, false, true];
-      const light = (from: number) => [0, 1, 2, 3].every(k => !s[from + k]);
-      if (pattern.every((dark, k) => s[k] === dark) && light(7)) result += 40;
-      if (pattern.every((dark, k) => s[4 + k] === dark) && light(0)) result += 40;
+      if (finder(i) && light(i + 7)) result += 40;
+      if (finder(i + 4) && light(i)) result += 40;
     }
   };
-  for (let y = 0; y < size; y++) line(x => modules[y][x]);
+  for (let y = 0; y < size; y++) { const row = modules[y]; line(x => row[x]); }
   for (let x = 0; x < size; x++) line(y => modules[y][x]);
-  for (let y = 0; y + 1 < size; y++) for (let x = 0; x + 1 < size; x++) {
+  let dark = 0;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const c = modules[y][x];
-    if (c === modules[y][x + 1] && c === modules[y + 1][x] && c === modules[y + 1][x + 1]) result += 3;
+    if (c) dark++;
+    if (y + 1 < size && x + 1 < size && c === modules[y][x + 1] && c === modules[y + 1][x] && c === modules[y + 1][x + 1]) result += 3;
   }
-  const dark = modules.reduce((sum, row) => sum + row.filter(Boolean).length, 0);
   result += Math.floor(Math.abs(dark * 20 - size * size * 10) / (size * size)) * 10;
   return result;
 }

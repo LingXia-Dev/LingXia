@@ -38,7 +38,7 @@ test('Invoices: a cell is read with its heading and its formatted value; numbers
 test('Pressable: each row is one button read as its cells in order; pressing one selects it', async () => {
   const screen = await renderExample('Table/Table', 'Pressable');
   const row = id => screen.getByTestId(`pressable-${id}`);
-  assert.equal(row('INV-1044').tag, 'button');
+  assert.deepEqual([row('INV-1044').tag, row('INV-1044').props.role], ['button', 'gridcell'], 'a grid\'s row holds a cell, the whole row wide');
   assert.equal(row('INV-1044').parent.props.role, 'row');
   assert.equal(row('INV-1044').props.ariaLabel, 'Customer: Kestrel & Co, Status: Overdue, Amount: $96.00');
   assert.ok(row('INV-1044').children.every(cell => cell.props.role === undefined), 'the cells are drawn only');
@@ -694,6 +694,36 @@ test('openRows: held by the page, a press asks for the next set, in the rows\' o
   screen.press(screen.getByTestId('t-c-expand'));
   screen.press(screen.getByTestId('t-a-expand'));
   assert.deepEqual(plain(asked), [['b', 'c'], ['a', 'b', 'c']]);
+});
+
+test('openRows: rows open but not shown, filtered out or on another page, stay open when a shown row toggles', async () => {
+  globalThis.asked = [];
+  const screen = await renderPage(`
+    import { Table } from '@liulidesign/core/Table';
+    export function render({ actions }) {
+      return <page><Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'c' }, { id: 'd' }]}
+        rowDetail={row => <text>{'About ' + row.id}</text>} openRows={['a', 'c']} onOpenRowsChange={keys => actions.ask(keys)} /></page>;
+    }`, { actions: { ask: keys => { asked.push(keys); } } });
+  screen.press(screen.getByTestId('t-d-expand'));
+  screen.press(screen.getByTestId('t-c-expand'));
+  assert.deepEqual(plain(asked), [['a', 'c', 'd'], ['a']]);
+});
+
+test('defaultOpenRows: a row open on another page is still open when the rows come back', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Table } from '@liulidesign/core/Table';
+    export function render() {
+      const page = useLocal(0);
+      const rows = page.value === 0 ? [{ id: 'a' }, { id: 'b' }] : [{ id: 'c' }];
+      return <page><button data-testid="flip" onClick={() => page.set(1 - page.value)}><text>Flip</text></button>
+        <Table keyField="id" label="T" data-testid="t" columns={[{ field: 'id', header: 'Id' }]} rows={rows} rowDetail={row => <text>{'About ' + row.id}</text>} /></page>;
+    }`);
+  screen.press(screen.getByTestId('t-a-expand'));
+  await screen.press(screen.getByTestId('flip'));
+  screen.press(screen.getByTestId('t-c-expand'));
+  await screen.press(screen.getByTestId('flip'));
+  assert.equal(textOf(screen.getByTestId('t-a-detail')), 'About a');
 });
 
 test('Tree: branches start collapsed; a press shows a level in, its rows read at their level and their first field set in', async () => {

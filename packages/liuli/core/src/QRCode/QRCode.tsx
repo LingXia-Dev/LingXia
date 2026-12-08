@@ -31,7 +31,8 @@ const cache = new Map<string, { viewBox: [number, number, number, number]; paths
 function source(value: string, level: QRLevel) {
   const key = `${level}\u0000${value}`;
   const known = cache.get(key);
-  if (known) return known;
+  // Least recently used goes first: a rotating code (a refreshing sign-in QR) never pushes out the one on screen.
+  if (known) { cache.delete(key); cache.set(key, known); return known; }
   const modules = encodeQR(value, level, maxVersion);
   const size = modules.length;
   const used = modules.map(row => row.map(() => false));
@@ -54,7 +55,7 @@ function source(value: string, level: QRLevel) {
   // fixed colour: as above.
   for (let i = 0; i < pieces.length; i += 200) paths.push({ d: pieces.slice(i, i + 200).join(''), fill: '#000000' });
   const result = { viewBox: [0, 0, size + 2 * quiet, size + 2 * quiet] as [number, number, number, number], paths };
-  if (cache.size > 32) cache.delete(cache.keys().next().value as string);
+  if (cache.size >= 32) cache.delete(cache.keys().next().value as string);
   cache.set(key, result);
   return result;
 }

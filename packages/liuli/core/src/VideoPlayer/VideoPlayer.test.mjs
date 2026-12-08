@@ -163,6 +163,18 @@ test('Standard ring: a host pause, an error or a second tap leaves no ring behin
   assert.deepEqual(screen.ops.slice(-2), ['play', 'pause']);
 });
 
+test('UnderThePicture: a failed load offers Retry, a styled button that reloads and plays, as the overlay\'s does', async () => {
+  const screen = await renderExample('VideoPlayer/VideoPlayer', 'UnderThePicture');
+  screen.host.__lingxiaVideoCommand = (_, op) => { (screen.ops ??= []).push(op); return ''; };
+  report(screen, { error: { code: 'VIDEO_NETWORK', message: 'VIDEO_NETWORK: no picture 15 s after play', recoverable: true } });
+  const retry = screen.getByTestId('under-controls-retry');
+  assert.equal(retry.props.borderRadius !== undefined || retry.props.background !== undefined, true, 'drawn as a button, not bare text');
+  assert.equal(retry.props.minHeight ?? retry.props.height, 44);
+  await screen.press(retry);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(screen.ops, ['retry', 'play']);
+});
+
 const box = { width: 300, height: 168 };
 // A finger on the picture: down, then up as a tap (with its click, as a device sends both) or after a hold.
 const touch = (screen, x, { taps = 1, hold = false } = {}) => {
