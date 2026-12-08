@@ -74,6 +74,7 @@ public class LingXiaWebView extends WebView {
     private boolean messagePortCapable;
     // Written on the JavaBridge thread by getPort, read on the UI thread.
     private volatile boolean messagePortRequested;
+    private long drawnLoadToken = Long.MIN_VALUE;
     private final AndroidDocumentBridgeState documentBridgeState =
             new AndroidDocumentBridgeState();
 
@@ -912,6 +913,26 @@ public class LingXiaWebView extends WebView {
 
     long currentNavigationLoadToken() {
         return documentBridgeState.currentLoadToken();
+    }
+
+    /** The load of the document now shown; it changes when a top-level navigation starts. */
+    public long documentLoadToken() {
+        return documentBridgeState.currentLoadToken();
+    }
+
+    /**
+     * Whether the engine has drawn the document now shown. Until it has, it does not know the
+     * page's touch handlers and drops a touch that starts then; the rest of that touch arrives.
+     */
+    public boolean documentDrawn() {
+        return drawnLoadToken == documentBridgeState.currentLoadToken();
+    }
+
+    /** A frame of the document loaded as {@code loadToken} was drawn. */
+    public void noteDocumentDrawn(long loadToken) {
+        if (loadToken == documentBridgeState.currentLoadToken()) {
+            drawnLoadToken = loadToken;
+        }
     }
 
     void commitTopLevelDocument() {

@@ -52,6 +52,16 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
     private float touchDownY;
     /** The drag's last event as the web page saw it: a cancel must continue its sequence. */
     private MotionEvent touchLast;
+    /**
+     * A touch that began before its page drew since loading, held until it has: the engine
+     * drops a down that comes before then. Null when no touch is held.
+     */
+    private java.util.ArrayList<MotionEvent> held;
+    private Slot heldFor;
+    /** The held touch has lifted or been cancelled; a new one releases it rather than drops it. */
+    private boolean heldEnded;
+    /** A page that has not drawn by then gets the touch anyway, as before the hold. */
+    private static final long HOLD_LIMIT_MS = 250;
 
     private float touchLeftPx;
     private float touchTopPx;
@@ -105,6 +115,13 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
         if (touchOwner == null) {
             return;
         }
+        if (held != null && heldFor == touchOwner) {
+            // The page never saw this touch: it ends here, with nothing to cancel.
+            dropHeld();
+            touchOwner = null;
+            touchDeciding = false;
+            return;
+        }
         MotionEvent cancel;
         if (current != null) {
             cancel = MotionEvent.obtain(current);
@@ -137,6 +154,9 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
     public int dispatchPointer(MotionEvent event, String hitSpec, Runnable releaseViewIme) {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
+            if (held != null) {
+                if (heldEnded) releaseHeld(); else dropHeld();
+            }
             cancelTouch();
             if (hitSpec == null || hitSpec.isEmpty()) {
                 clearWebFocus();
@@ -196,13 +216,20 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
             touchLast.recycle();
         }
         touchLast = MotionEvent.obtain(local);
-        boolean handled;
-        try {
-            handled = target.dispatchTouchEvent(local);
-        } finally {
-            local.recycle();
+        if (action == MotionEvent.ACTION_DOWN && !target.drawnSinceLoad()) {
+            hold(target);
         }
-        target.burstCapture(20);
+        if (held != null && heldFor == target) {
+            held.add(local);
+            heldEnded = action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL;
+        } else {
+            try {
+                target.dispatchTouchEvent(local);
+            } finally {
+                local.recycle();
+            }
+            target.burstCapture(20);
+        }
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
             touchOwner = null;
             touchDeciding = false;
@@ -222,8 +249,51 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
         }
     }
 
+    private void hold(Slot slot) {
+        java.util.ArrayList<MotionEvent> touch = new java.util.ArrayList<>();
+        held = touch;
+        heldFor = slot;
+        heldEnded = false;
+        Runnable release = () -> {
+            if (held == touch) {
+                releaseHeld();
+            }
+        };
+        slot.whenDrawn(release);
+        postDelayed(release, HOLD_LIMIT_MS);
+    }
+
+    /** The held touch goes to its page, in order and with its own times. */
+    private void releaseHeld() {
+        java.util.ArrayList<MotionEvent> touch = held;
+        Slot slot = heldFor;
+        held = null;
+        heldFor = null;
+        for (MotionEvent event : touch) {
+            try {
+                if (!slot.detached) {
+                    slot.dispatchTouchEvent(event);
+                }
+            } finally {
+                event.recycle();
+            }
+        }
+        slot.burstCapture(20);
+    }
+
+    private void dropHeld() {
+        for (MotionEvent event : held) {
+            event.recycle();
+        }
+        held = null;
+        heldFor = null;
+    }
+
     @Override
     public void clearAll() {
+        if (held != null) {
+            dropHeld();
+        }
         cancelTouch();
         for (Slot slot : slots.values()) {
             slot.detach();
@@ -388,6 +458,28 @@ public final class GpuWebView extends FrameLayout implements GpuWebLayer {
             this.key = key;
             setWillNotDraw(false);
             LIVE_SLOTS.put(key, this);
+        }
+
+        /** The page has drawn since its document began loading, so its touch handlers are known. */
+        boolean drawnSinceLoad() {
+            return customView != null || !(webview instanceof LingXiaWebView)
+                || ((LingXiaWebView) webview).documentDrawn();
+        }
+
+        /** Runs {@code then} once the page has drawn its current document. */
+        void whenDrawn(Runnable then) {
+            LingXiaWebView page = (LingXiaWebView) webview;
+            long document = page.documentLoadToken();
+            try {
+                page.postVisualStateCallback(NEXT_VISUAL_REQ.getAndIncrement(), new WebView.VisualStateCallback() {
+                    @Override
+                    public void onComplete(long requestId) {
+                        page.noteDocumentDrawn(document);
+                        then.run();
+                    }
+                });
+            } catch (Throwable ignored) {
+            }
         }
 
         void attachWebView(View view) {

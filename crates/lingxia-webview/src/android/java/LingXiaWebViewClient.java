@@ -88,6 +88,9 @@ public class LingXiaWebViewClient extends WebViewClient {
         super.onPageCommitVisible(view, url);
         // Commit evidence: the displayed document was replaced.
         LingXiaWebView webView = webViewRef.get();
+        if (webView != null) {
+            webView.noteDocumentDrawn(webView.documentLoadToken());
+        }
         if (webView != null && DocumentCommitCallbackPolicy.canBindDocument(Build.VERSION.SDK_INT)) {
             webView.commitTopLevelDocument();
         }
