@@ -113,6 +113,7 @@ pub(super) fn execute_ios(ctx: DevContext) -> Result<()> {
             artifact_path: Some(app_path.to_path_buf()),
             device_id: ctx.device.clone(),
             reinstall: ctx.reinstall,
+            application_id: None,
             quiet: false,
         };
         let bundle_id = platform.install_app(&install_config)?;

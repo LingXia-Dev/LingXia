@@ -749,7 +749,10 @@ impl Platform for AndroidPlatform {
                 spinner.enable_steady_tick(std::time::Duration::from_millis(80));
                 spinner
             });
-            let package_id = infer_android_package_id_for_uninstall(&config.project_root);
+            let package_id = config
+                .application_id
+                .clone()
+                .or_else(|| infer_android_package_id_for_uninstall(&config.project_root));
             if let Some(package_id) = package_id {
                 if let Some(spinner) = spinner.as_ref() {
                     spinner.set_message(format!("Uninstalling {package_id}..."));

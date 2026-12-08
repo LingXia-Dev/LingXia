@@ -181,6 +181,8 @@ pub struct InstallConfig {
     pub device_id: Option<String>,
     /// Whether to reinstall app before install (best effort).
     pub reinstall: bool,
+    /// The env-suffixed Android id the APK installs as; `None` uses lingxia.yaml's id.
+    pub application_id: Option<String>,
     /// Suppress progress UI for automation-friendly installs.
     pub quiet: bool,
 }

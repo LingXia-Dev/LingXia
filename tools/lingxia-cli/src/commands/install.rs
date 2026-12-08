@@ -54,6 +54,7 @@ pub fn execute(
         artifact_path,
         device_id: device,
         reinstall,
+        application_id: None,
         quiet,
     };
 

@@ -112,6 +112,7 @@ pub(super) fn execute_android(mut ctx: DevContext) -> Result<()> {
             artifact_path: Some(artifact_path.to_path_buf()),
             device_id: ctx.device.clone(),
             reinstall: ctx.reinstall,
+            application_id: Some(application_id.clone()),
             quiet: false,
         };
 

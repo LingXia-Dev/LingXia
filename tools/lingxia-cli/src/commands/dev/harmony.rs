@@ -100,6 +100,7 @@ pub(super) fn execute_harmony(ctx: DevContext) -> Result<()> {
             artifact_path: Some(built_hap_path.clone()),
             device_id: ctx.device.clone(),
             reinstall: ctx.reinstall,
+            application_id: None,
             quiet: false,
         };
 
