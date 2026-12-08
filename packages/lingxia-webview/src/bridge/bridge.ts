@@ -1790,6 +1790,13 @@ function nextMessageId(prefix: "c" | "s" | "ch"): string {
   return `${prefix}_${Date.now()}_${requestCounter++}`;
 }
 
+/** `AbortSignal.timeout` firing reads as a timeout, as it does in Logic; any other abort is `E_ABORT`. */
+function signalAbortError(signal: AbortSignal | undefined): WireError {
+  return signal?.reason?.name === "TimeoutError"
+    ? { code: "E_TIMEOUT", message: "Bridge request timed out" }
+    : { code: "E_ABORT", message: "Bridge request aborted" };
+}
+
 function attachAbortSignal(
   id: string,
   signal: AbortSignal | undefined,
@@ -1851,10 +1858,7 @@ const rawBridge = {
 
       attachAbortSignal(id, options?.signal, () => {
         const removed = removeOutboxByReqId(id);
-        rejectPendingRequest(id, {
-          code: "E_ABORT",
-          message: "Bridge request aborted",
-        });
+        rejectPendingRequest(id, signalAbortError(options?.signal));
         if (!removed && handshakeDone)
           send({ v: 2, kind: "cancel", id } as Cancel);
       });
