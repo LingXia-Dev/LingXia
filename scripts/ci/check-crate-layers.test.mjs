@@ -60,3 +60,16 @@ test("View and the app runtime do not depend on each other", () => {
     "lingxia-logic depends on lingxia-view-android, an edge docs/internal/crate-layout.md forbids",
   ]);
 });
+
+test("the fake platform is enabled only from dev-dependencies", () => {
+  const fake = (kind) => ({ name: "lingxia-platform", kind, features: ["fake"] });
+  const metadata = {
+    packages: [
+      { ...pkg("lingxia-lxapp"), dependencies: [fake("dev")] },
+      { ...pkg("lingxia-cli", [], "tools"), dependencies: [fake(null)] },
+    ],
+  };
+  assert.deepEqual(checkLayers(metadata), [
+    "lingxia-cli enables lingxia-platform/fake outside [dev-dependencies]",
+  ]);
+});

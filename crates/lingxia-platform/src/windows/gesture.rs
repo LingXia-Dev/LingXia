@@ -5,15 +5,15 @@ use super::Platform;
 use super::mouse::deepest_child_at;
 use super::screenshot::resolve_screenshot_window;
 use crate::traits::gesture::{
-    AppGesture, AppGestureRequest, AppGestureResult, ChromeElement, FRAME_MS, GestureDelivery,
+    AppGestureRequest, AppGestureResult, ChromeElement, FRAME_MS, FlingDirection, GestureDelivery,
     GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget, HostCapability,
-    PullRefreshIndicator, WHEEL_NOTCH,
+    NativeGesture, PullRefreshIndicator, WHEEL_NOTCH, WindowFrame,
 };
 use async_trait::async_trait;
 use lingxia_error::Error;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{
@@ -81,18 +81,6 @@ fn touch_message() -> u32 {
 fn scroll_message() -> u32 {
     // SAFETY: a constant name.
     unsafe { RegisterWindowMessageW(w!("LingXiaViewScroll")) }
-}
-
-/// The shell's own chrome of a host window, in its client pixels.
-///
-/// With `reveal_tabs` a collapsed sidebar is asked to show its tabs; the flag returned is
-/// true while that reveal is under way, and the caller asks again once it has drawn.
-pub type WindowsChromeProvider =
-    Arc<dyn Fn(isize, bool) -> (Vec<ChromeElement>, bool) + Send + Sync>;
-static CHROME_PROVIDER: Mutex<Option<WindowsChromeProvider>> = Mutex::new(None);
-
-pub fn set_windows_chrome_provider(provider: WindowsChromeProvider) {
-    *CHROME_PROVIDER.lock().unwrap_or_else(|p| p.into_inner()) = Some(provider);
 }
 
 /// Visible push buttons under `window`, such as a failed page's recovery button.
@@ -167,18 +155,14 @@ fn child_buttons(window: isize) -> Vec<ChromeElement> {
 }
 
 #[async_trait]
-impl AppGesture for Platform {
+impl NativeGesture for Platform {
     // A desktop, as on macOS: a finger is there for a spec that asks for one.
     fn gesture_inputs(&self) -> Vec<GestureInput> {
         vec![GestureInput::Mouse, GestureInput::Trackpad]
     }
 
     fn host_capabilities(&self) -> Vec<HostCapability> {
-        let mut capabilities = if CHROME_PROVIDER
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .is_some()
-        {
+        let mut capabilities = if super::shell::automation().is_some() {
             vec![HostCapability::Chrome, HostCapability::HostInput]
         } else {
             Vec::new()
@@ -200,18 +184,15 @@ impl AppGesture for Platform {
     // Bounds are host client pixels: the unit a window gesture takes here.
     async fn chrome_elements(&self, scope: Option<String>) -> Result<Vec<ChromeElement>, Error> {
         let window = resolve_screenshot_window(None)?.0 as isize;
-        let provider = CHROME_PROVIDER
-            .lock()
-            .unwrap_or_else(|p| p.into_inner())
-            .clone();
+        let probe = super::shell::automation();
         let reveal = matches!(scope.as_deref(), Some("sidebar" | "tabBar"));
-        let mut elements = match provider {
-            Some(provider) => {
-                let (elements, opening) = provider(window, reveal);
+        let mut elements = match probe {
+            Some(probe) => {
+                let (elements, opening) = probe.chrome_elements(window, reveal);
                 if opening {
                     // The peek slides open before its rows can be pressed.
                     tokio::time::sleep(Duration::from_millis(250)).await;
-                    provider(window, reveal).0
+                    probe.chrome_elements(window, reveal).0
                 } else {
                     elements
                 }
@@ -310,6 +291,40 @@ impl AppGesture for Platform {
         let (window, scale) = resolve(&target)?;
         let (width, height) = client_size(window);
         Ok([0.0, 0.0, width / scale, height / scale])
+    }
+
+    // Window points are client pixels here, so a page point covers `scale` of them.
+    async fn gesture_window_frame(&self, target: GestureTarget) -> Result<WindowFrame, Error> {
+        if let GestureTarget::Page { webtag, .. } = &target {
+            let content = lingxia_windows_contract::find_webview_content_window(
+                &lingxia_surface::WebTag::from(webtag.as_str()),
+            )
+            .ok_or_else(|| Error::not_found(format!("page {webtag} has no host window")))?;
+            return Ok(WindowFrame {
+                window_id: (content.window as usize).to_string(),
+                origin: [
+                    f64::from(content.content_left),
+                    f64::from(content.content_top),
+                ],
+                scale: [content.scale, content.scale],
+            });
+        }
+        let (window, scale) = resolve(&target)?;
+        Ok(WindowFrame {
+            window_id: (window as usize).to_string(),
+            origin: [0.0, 0.0],
+            scale: [scale, scale],
+        })
+    }
+
+    async fn perform_edge_back(
+        &self,
+        _window_id: Option<String>,
+        _edge: FlingDirection,
+    ) -> Result<AppGestureResult, Error> {
+        Err(Error::not_supported(
+            "Windows has no system edge-back gesture".to_string(),
+        ))
     }
 }
 

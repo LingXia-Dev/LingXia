@@ -466,6 +466,14 @@ internal object NativeApi {
     @JvmStatic
     external fun asideCommand(appId: String, command: String, arg: String): Boolean
 
+    /** Shows `lingxia.yaml` panel [surfaceId] (lxapp content) and opens its lxapp as that panel. */
+    @JvmStatic
+    external fun openDeclaredPanel(surfaceId: String, edge: String): Boolean
+
+    /** Ends the lxapp a declared panel showed. */
+    @JvmStatic
+    external fun closeDeclaredPanel(appId: String): Boolean
+
     /**
      * Handle AppLink URL by passing the full URL to native layer.
      * @param applinkUrl The full AppLink URL (e.g., "https://www.lingxia.app/lxapp/shop/pages/detail?id=42")

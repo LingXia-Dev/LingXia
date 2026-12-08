@@ -6,19 +6,16 @@
 //! Queries and updates can block on the OS. From an async route or a UI thread,
 //! run them through [`crate::task::spawn_blocking`].
 
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 
-/// Whether this host declared the capability and its OS supports it.
-/// Does not read the live registration or change any system setting.
+/// Whether this host declared the capability and its OS supports it; `false`
+/// until the runtime is initialized. Does not read the live registration or
+/// change any system setting.
 pub fn is_supported() -> bool {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    {
-        lingxia_host_config::autostart_enabled() && lingxia_platform::autostart_supported()
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        false
-    }
+    use lingxia_platform::traits::capabilities::HostCapabilities;
+    lingxia_host_config::autostart_enabled()
+        && crate::runtime::platform()
+            .is_ok_and(|platform| platform.capabilities().desktop.is_some_and(|d| d.autostart))
 }
 
 fn require_support() -> crate::Result<()> {
@@ -39,7 +36,9 @@ fn require_support() -> crate::Result<()> {
 /// Unsupported hosts return an error, not a cached or assumed disabled state.
 pub fn is_enabled() -> crate::Result<bool> {
     require_support()?;
-    crate::runtime::platform()?.autostart_is_enabled()
+    crate::runtime::platform()?
+        .require_desktop("autostart")?
+        .autostart_is_enabled()
 }
 
 /// Register or unregister this host as a per-user startup item. Idempotent.
@@ -47,5 +46,7 @@ pub fn is_enabled() -> crate::Result<bool> {
 /// to display the effective state instead of assuming the requested value.
 pub fn set_enabled(enabled: bool) -> crate::Result<()> {
     require_support()?;
-    crate::runtime::platform()?.autostart_set_enabled(enabled)
+    crate::runtime::platform()?
+        .require_desktop("autostart")?
+        .autostart_set_enabled(enabled)
 }

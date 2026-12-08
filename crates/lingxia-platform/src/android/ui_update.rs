@@ -1,6 +1,6 @@
 use super::app::Platform;
 use crate::error::{chrome_callback_error, is_presenter_unavailable, presenter_unavailable};
-use crate::traits::ui::{Appearance, LaunchFace, UIUpdate};
+use crate::traits::ui::{Appearance, LaunchHandoff, NativeChrome, NativeLaunchFace};
 use jni::objects::{JClass, JValue};
 use jni::sys::jlong;
 use jni::{jni_sig, jni_str};
@@ -64,42 +64,54 @@ impl Appearance for Platform {
             }
         })
     }
-}
 
-impl LaunchFace for Platform {
-    fn notify_home_first_ready(&self) {
+    fn clear_lxapp_appearance(&self, appid: &str) {
         let Ok(lxapp_class) = super::get_cached_class(super::CachedClass::LxApp) else {
             return;
         };
         let _ = super::with_env(|env| {
+            let appid = env.new_string(appid)?;
             env.call_static_method(
                 lxapp_class,
-                jni_str!("onHomeFirstReady"),
-                jni_sig!("()V"),
-                &[],
-            )
-            .map(|_| ())
-        });
-    }
-
-    fn show_splash_campaign(&self, image_path: String, duration_ms: u32) {
-        let Ok(lxapp_class) = super::get_cached_class(super::CachedClass::LxApp) else {
-            return;
-        };
-        let _ = super::with_env(|env| {
-            let path = env.new_string(&image_path)?;
-            env.call_static_method(
-                lxapp_class,
-                jni_str!("showSplashCampaign"),
-                jni_sig!("(Ljava/lang/String;I)V"),
-                &[JValue::Object(&path), JValue::Int(duration_ms as i32)],
+                jni_str!("clearAppearance"),
+                jni_sig!("(Ljava/lang/String;)V"),
+                &[JValue::Object(&appid)],
             )
             .map(|_| ())
         });
     }
 }
 
-impl UIUpdate for Platform {
+impl NativeLaunchFace for Platform {
+    fn lift_launch_face(&self, handoff: LaunchHandoff) {
+        let Ok(lxapp_class) = super::get_cached_class(super::CachedClass::LxApp) else {
+            return;
+        };
+        let _ = super::with_env(|env| match &handoff {
+            LaunchHandoff::Reveal => env
+                .call_static_method(
+                    lxapp_class,
+                    jni_str!("onHomeFirstReady"),
+                    jni_sig!("()V"),
+                    &[],
+                )
+                .map(|_| ()),
+            LaunchHandoff::Campaign { image, duration } => {
+                let path = env.new_string(image.to_string_lossy())?;
+                let duration_ms = i32::try_from(duration.as_millis()).unwrap_or(i32::MAX);
+                env.call_static_method(
+                    lxapp_class,
+                    jni_str!("showSplashCampaign"),
+                    jni_sig!("(Ljava/lang/String;I)V"),
+                    &[JValue::Object(&path), JValue::Int(duration_ms)],
+                )
+                .map(|_| ())
+            }
+        });
+    }
+}
+
+impl NativeChrome for Platform {
     async fn measure_page_chrome_capsule(&self, appid: String) -> Result<Option<String>, Error> {
         let payload = crate::rt::native_call_with(
             |callback_id| {
@@ -235,6 +247,11 @@ impl UIUpdate for Platform {
             chrome_callback_error,
         )
         .await
+    }
+
+    async fn apply_page_chrome_revision(&self, appid: String, _revision: u64) -> Result<(), Error> {
+        self.update_navbar_ui(appid.clone())?;
+        self.update_tabbar_ui_async(appid).await
     }
 
     fn update_orientation_ui(&self, appid: String) -> Result<(), Error> {

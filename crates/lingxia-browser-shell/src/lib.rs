@@ -48,7 +48,7 @@ pub use lingxia_browser::{
 pub use lingxia_error::{Error, Result};
 #[doc(hidden)]
 pub use lingxia_native_macros::framework_native;
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 #[doc(hidden)]
 pub use lxapp::LxApp;
 #[doc(hidden)]

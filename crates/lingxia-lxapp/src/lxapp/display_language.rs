@@ -3,8 +3,7 @@
 use super::LxApp;
 use super::runtime_registry::{get_lxapps_manager, get_platform};
 use language_tags::LanguageTag as ParsedLanguageTag;
-use lingxia_platform::traits::app_runtime::AppRuntime;
-use lingxia_platform::traits::ui::UIUpdate;
+use lingxia_platform::traits::prelude::*;
 #[cfg(feature = "webview")]
 use lingxia_webview::WebViewController;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -976,7 +975,7 @@ fn refresh_host_chrome(appid: &str, app: &LxApp) {
     if !has_tabbar && !has_page {
         return;
     }
-    let runtime = app.runtime.clone();
+    let runtime = app.platform.clone();
     let appid = appid.to_string();
     std::mem::drop(crate::executor::spawn(async move {
         if has_page {

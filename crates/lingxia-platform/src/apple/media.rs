@@ -4,12 +4,12 @@ use super::ffi::pick_media;
 use super::ffi::preview_media;
 use crate::traits::media_interaction::{CameraFacing, MediaSource, PickMediaMode};
 use crate::traits::media_interaction::{
-    MediaInteraction, MediaKind, MediaObjectFit, PickMediaRequest, PreviewMediaRequest,
+    MediaKind, MediaObjectFit, MediaPicker, PickMediaRequest, PreviewMediaRequest,
     SaveMediaRequest, ScanCodeRequest,
 };
 use crate::traits::media_runtime::{
     CompressImageRequest, CompressVideoRequest, ExtractVideoThumbnailRequest, ImageInfo,
-    MediaRuntime, VideoInfo, VideoThumbnail,
+    MediaTools, VideoInfo, VideoThumbnail,
 };
 use lingxia_error::Error;
 use serde::Serialize;
@@ -35,8 +35,8 @@ struct PreviewMediaRequestPayload {
     show_index_indicator: bool,
 }
 
-impl MediaInteraction for Platform {
-    fn preview_media(&self, request: PreviewMediaRequest) -> Result<(), Error> {
+impl MediaPicker for Platform {
+    fn start_native_preview(&self, request: PreviewMediaRequest) -> Result<(), Error> {
         if request.items.is_empty() {
             return Err(Error::internal(
                 "previewMedia requires at least one item".to_string(),
@@ -88,7 +88,7 @@ impl MediaInteraction for Platform {
         }
     }
 
-    fn cancel_preview(&self, callback_id: u64) -> Result<(), Error> {
+    fn close_native_preview(&self, callback_id: u64) -> Result<(), Error> {
         if cancel_preview_media(callback_id) {
             Ok(())
         } else {
@@ -98,28 +98,45 @@ impl MediaInteraction for Platform {
         }
     }
 
-    async fn pick_media(&self, request: PickMediaRequest) -> Result<String, Error> {
-        #[cfg(feature = "dev")]
-        if let Some(result) = crate::system_answer::try_pick_media(&request) {
-            return result;
+    async fn pick_media(
+        &self,
+        request: PickMediaRequest,
+    ) -> Result<crate::traits::UserChoice<Vec<crate::traits::media_interaction::PickedMedia>>, Error>
+    {
+        let native: Result<String, Error> = async {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_pick_media(&request) {
+                return result;
+            }
+            crate::rt::native_call(|callback_id| pick_media_impl(request, callback_id)).await
         }
-        crate::rt::native_call(|callback_id| pick_media_impl(request, callback_id)).await
+        .await;
+        crate::traits::media_interaction::picked_media(native)
     }
 
-    async fn scan_code(&self, request: ScanCodeRequest) -> Result<String, Error> {
-        #[cfg(feature = "dev")]
-        if let Some(result) = crate::system_answer::try_scan_code(&request) {
-            return result;
-        }
-        #[cfg(target_os = "ios")]
-        {
-            crate::rt::native_call(|callback_id| ios::scan_code_impl(request, callback_id)).await
-        }
+    async fn scan_code(
+        &self,
+        request: ScanCodeRequest,
+    ) -> Result<crate::traits::UserChoice<crate::traits::media_interaction::ScannedCode>, Error>
+    {
+        let native: Result<String, Error> = async {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_scan_code(&request) {
+                return result;
+            }
+            #[cfg(target_os = "ios")]
+            {
+                crate::rt::native_call(|callback_id| ios::scan_code_impl(request, callback_id))
+                    .await
+            }
 
-        #[cfg(target_os = "macos")]
-        {
-            crate::desktop::scan::scan_code_desktop(request).await
+            #[cfg(target_os = "macos")]
+            {
+                crate::desktop::scan::scan_code_desktop(request).await
+            }
         }
+        .await;
+        crate::traits::media_interaction::scanned_code(native)
     }
 
     async fn save_image_to_photos_album(&self, request: SaveMediaRequest) -> Result<(), Error> {
@@ -153,8 +170,8 @@ impl MediaInteraction for Platform {
     }
 }
 
-impl MediaRuntime for Platform {
-    fn copy_album_media_to_file(
+impl MediaTools for Platform {
+    async fn copy_library_item(
         &self,
         uri: &str,
         dest_path: &Path,
@@ -197,7 +214,7 @@ impl MediaRuntime for Platform {
         }
     }
 
-    fn get_image_info(&self, uri: &str) -> Result<ImageInfo, Error> {
+    async fn image_info(&self, uri: &str) -> Result<ImageInfo, Error> {
         #[cfg(target_os = "ios")]
         {
             let info = super::ffi::get_image_info(uri);
@@ -225,7 +242,7 @@ impl MediaRuntime for Platform {
         }
     }
 
-    fn compress_image(&self, request: &CompressImageRequest) -> Result<PathBuf, Error> {
+    async fn compress_image(&self, request: &CompressImageRequest) -> Result<PathBuf, Error> {
         #[cfg(target_os = "ios")]
         {
             let output_path = request.output_path.to_string_lossy();
@@ -252,7 +269,7 @@ impl MediaRuntime for Platform {
         }
     }
 
-    fn get_video_info(&self, uri: &str) -> Result<VideoInfo, Error> {
+    async fn video_info(&self, uri: &str) -> Result<VideoInfo, Error> {
         #[cfg(any(target_os = "ios", target_os = "macos"))]
         {
             let info = super::ffi::get_video_info(uri);
@@ -299,7 +316,7 @@ impl MediaRuntime for Platform {
         }
     }
 
-    fn extract_video_thumbnail(
+    async fn video_thumbnail(
         &self,
         request: &ExtractVideoThumbnailRequest,
     ) -> Result<VideoThumbnail, Error> {
@@ -335,7 +352,7 @@ impl MediaRuntime for Platform {
         }
     }
 
-    fn compress_video(&self, request: &CompressVideoRequest) -> Result<(), Error> {
+    fn start_native_compress_video(&self, request: &CompressVideoRequest) -> Result<(), Error> {
         #[cfg(any(target_os = "ios", target_os = "macos"))]
         {
             let output_path = request.output_path.to_string_lossy();
@@ -364,7 +381,7 @@ impl MediaRuntime for Platform {
         }
     }
 
-    fn cancel_compress_video(&self, callback_id: u64) -> Result<(), Error> {
+    fn cancel_native_compress_video(&self, callback_id: u64) -> Result<(), Error> {
         #[cfg(any(target_os = "ios", target_os = "macos"))]
         {
             if super::ffi::cancel_compress_video(callback_id) {

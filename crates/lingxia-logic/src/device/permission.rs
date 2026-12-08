@@ -2,8 +2,7 @@
 
 use crate::authorization::{self, AttentionScope, LogicRoute};
 use crate::i18n::{js_error, js_invalid_parameter_error};
-use lingxia_error::Error;
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::permissions::{PermissionKind, PermissionState, Permissions};
 use lxapp::LxApp;
 use rong::{HostError, JSContext, JSObject, JSResult};
 use std::collections::HashSet;
@@ -30,12 +29,9 @@ fn feature_key(name: &str) -> &'static str {
     }
 }
 
-fn permission_state(platform: String) -> String {
-    if platform == "default" {
-        "prompt".to_string()
-    } else {
-        platform
-    }
+/// `checked` admits only the three device names besides notifications.
+fn kind(name: &str) -> PermissionKind {
+    PermissionKind::parse(name).expect("a checked device permission name")
 }
 
 fn require_feature(ctx: &JSContext, member: &str, name: &str) -> JSResult<()> {
@@ -48,20 +44,6 @@ fn require_feature(ctx: &JSContext, member: &str, name: &str) -> JSResult<()> {
         format!("{member}('{name}') is not supported on this host"),
     )
     .into())
-}
-
-async fn spawn_blocking<T: Send + 'static>(
-    work: impl FnOnce() -> Result<T, Error> + Send + 'static,
-) -> JSResult<T> {
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(|error| {
-            HostError::new(
-                rong::error::E_INTERNAL,
-                format!("permission task failed: {error}"),
-            )
-        })?
-        .map_err(js_error)
 }
 
 /// One OS prompt per `(guest, launch, permission)`, and only while that guest is open.
@@ -118,11 +100,9 @@ async fn permission(ctx: JSContext, name: String) -> JSResult<String> {
         other => {
             let invocation = authorization::require(&ctx, LogicRoute::DevicePermission)?;
             require_feature(&ctx, "lx.device.permission.get", other)?;
-            let runtime = invocation.lxapp().runtime.clone();
-            let perm = other.to_string();
-            spawn_blocking(move || runtime.device_permission(&perm))
-                .await
-                .map(permission_state)
+            let runtime = invocation.lxapp().platform.clone();
+            let state = runtime.permission(kind(other)).await.map_err(js_error)?;
+            Ok(state.as_str().to_string())
         }
     }
 }
@@ -146,20 +126,19 @@ async fn request_permission(ctx: JSContext, name: String) -> JSResult<String> {
             let invocation = authorization::require(&ctx, LogicRoute::DeviceRequestPermission)?;
             require_feature(&ctx, "lx.device.permission.request", other)?;
             let app = invocation.lxapp();
-            let runtime = app.runtime.clone();
+            let runtime = app.platform.clone();
             if AttentionScope::of(&invocation).owner().is_some() {
-                let probe = runtime.clone();
-                let probe_name = other.to_string();
-                let current = spawn_blocking(move || probe.device_permission(&probe_name)).await?;
-                if current != "default" {
-                    return Ok(permission_state(current));
+                let current = runtime.permission(kind(other)).await.map_err(js_error)?;
+                if current != PermissionState::NotAsked {
+                    return Ok(current.as_str().to_string());
                 }
                 guest_prompt::claim(&app, "lx.device.permission.request", other)?;
             }
-            let perm = other.to_string();
-            spawn_blocking(move || runtime.device_request_permission(&perm))
+            let state = runtime
+                .request_permission(kind(other))
                 .await
-                .map(permission_state)
+                .map_err(js_error)?;
+            Ok(state.as_str().to_string())
         }
     }
 }

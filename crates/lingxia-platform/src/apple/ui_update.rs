@@ -1,6 +1,6 @@
 use super::app::Platform;
 use super::ffi;
-use crate::traits::ui::{Appearance, LaunchFace, UIUpdate};
+use crate::traits::ui::{Appearance, LaunchHandoff, NativeChrome, NativeLaunchFace};
 use lingxia_error::Error;
 
 impl Appearance for Platform {
@@ -25,19 +25,25 @@ impl Appearance for Platform {
             )))
         }
     }
-}
 
-impl LaunchFace for Platform {
-    fn notify_home_first_ready(&self) {
-        ffi::on_home_first_ready();
-    }
-
-    fn show_splash_campaign(&self, image_path: String, duration_ms: u32) {
-        ffi::show_splash_campaign(&image_path, duration_ms);
+    fn clear_lxapp_appearance(&self, appid: &str) {
+        ffi::clear_appearance(appid);
     }
 }
 
-impl UIUpdate for Platform {
+impl NativeLaunchFace for Platform {
+    fn lift_launch_face(&self, handoff: LaunchHandoff) {
+        match handoff {
+            LaunchHandoff::Reveal => ffi::on_home_first_ready(),
+            LaunchHandoff::Campaign { image, duration } => ffi::show_splash_campaign(
+                &image.to_string_lossy(),
+                u32::try_from(duration.as_millis()).unwrap_or(u32::MAX),
+            ),
+        }
+    }
+}
+
+impl NativeChrome for Platform {
     async fn measure_page_chrome_capsule(&self, appid: String) -> Result<Option<String>, Error> {
         // One path for iOS and macOS: on macOS the SDK answers "null" unless a
         // host (the Runner's simulated phone chrome) registered a capsule
@@ -94,6 +100,11 @@ impl UIUpdate for Platform {
             Ok(())
         })
         .await
+    }
+
+    async fn apply_page_chrome_revision(&self, appid: String, _revision: u64) -> Result<(), Error> {
+        self.update_navbar_ui(appid.clone())?;
+        self.update_tabbar_ui_async(appid).await
     }
 
     fn update_orientation_ui(&self, appid: String) -> Result<(), Error> {

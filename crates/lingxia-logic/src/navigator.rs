@@ -2,7 +2,8 @@ use crate::authorization;
 use crate::authorization::LogicRoute;
 use crate::i18n::js_error;
 use crate::update;
-use lingxia_platform::traits::app_runtime::{AppRuntime, LxAppOpenMode, SheetPresentation};
+use lingxia_platform::traits::app_runtime::{LxAppOpenMode, SheetPresentation};
+use lingxia_platform::traits::prelude::*;
 use lxapp::host::HostInvocationContext;
 use lxapp::{self, Channel, LxApp, LxAppStartupOptions};
 use rong::{JSContext, JSObject, JSResult};
@@ -224,7 +225,7 @@ fn register_host_control_surface_bundle(
         return Err(authorization::denial_error(denied));
     }
     let manifest = format!("{target_appid}/lxapp.json");
-    lxapp.runtime.read_asset(&manifest).map_err(|_| {
+    lxapp.platform.read_asset(&manifest).map_err(|_| {
         js_error(lingxia_error::Error::not_found(format!(
             "{label} is not bundled by this host"
         )))

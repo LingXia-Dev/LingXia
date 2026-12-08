@@ -1,10 +1,13 @@
 use super::app::Platform;
-use crate::traits::ui::{SurfaceKind, SurfacePresenter, SurfaceRequest};
+use crate::traits::ui::{
+    ManagedSurfaceFuture, ManagedSurfaceProviderDestroyRequest, ManagedSurfaceProviderRequest,
+    NativeSurfaces, SurfaceKind, SurfaceRequest,
+};
 use lingxia_error::Error;
 use lingxia_surface::LayoutPresentationPlan;
 use lingxia_surface::WebTag;
 
-impl SurfacePresenter for Platform {
+impl NativeSurfaces for Platform {
     fn present_layout(&self, window_id: &str, plan: &LayoutPresentationPlan) -> Result<(), Error> {
         let plan_json = serde_json::to_string(plan)
             .map_err(|e| Error::internal(format!("failed to serialize layout plan: {e}")))?;
@@ -60,6 +63,56 @@ impl SurfacePresenter for Platform {
     fn hide_surface(&self, app_id: &str, id: &str) -> Result<(), Error> {
         lingxia_messaging::arkts::call_arkts("hideSurface", &[id, app_id])
             .map_err(|e| Error::internal(format!("Failed to hide surface: {e}")))
+    }
+
+    fn ensure_managed_surface_provider(
+        &self,
+        request: ManagedSurfaceProviderRequest,
+    ) -> ManagedSurfaceFuture {
+        Box::pin(async move {
+            let app_id = crate::declared_panel::lxapp_of(
+                &request.surface_id,
+                &request.provider,
+                request.role,
+            )?;
+            let edge = request.edge.unwrap_or_default();
+            // Completes once the ArkTS side had the runtime put the panel in the graph.
+            crate::rt::native_call_with(
+                |callback_id| {
+                    let callback_id = callback_id.to_string();
+                    lingxia_messaging::arkts::call_arkts(
+                        "openManagedPanel",
+                        &[&request.surface_id, &app_id, &edge, &callback_id],
+                    )
+                    .map_err(|e| Error::internal(format!("Failed to open managed panel: {e}")))
+                },
+                |_| Error::not_found("cannot open managed surface".to_string()),
+            )
+            .await
+            .map(|_| ())
+        })
+    }
+
+    fn destroy_managed_surface_provider(
+        &self,
+        request: ManagedSurfaceProviderDestroyRequest,
+    ) -> ManagedSurfaceFuture {
+        Box::pin(async move {
+            crate::declared_panel::lxapp_of(&request.surface_id, &request.provider, None)?;
+            crate::rt::native_call_with(
+                |callback_id| {
+                    let callback_id = callback_id.to_string();
+                    lingxia_messaging::arkts::call_arkts(
+                        "closeManagedPanel",
+                        &[&request.surface_id, &callback_id],
+                    )
+                    .map_err(|e| Error::internal(format!("Failed to close managed panel: {e}")))
+                },
+                |_| Error::not_found("cannot destroy managed surface".to_string()),
+            )
+            .await
+            .map(|_| ())
+        })
     }
 }
 

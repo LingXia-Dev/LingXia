@@ -1,4 +1,4 @@
-use crate::traits::pull_to_refresh::PullToRefresh;
+use crate::traits::pull_to_refresh::NativePullRefresh;
 
 use super::Platform;
 
@@ -7,7 +7,7 @@ use super::ffi::{start_pull_down_refresh, stop_pull_down_refresh};
 use lingxia_error::Error;
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
-impl PullToRefresh for Platform {
+impl NativePullRefresh for Platform {
     fn start_pull_down_refresh(&self, app_id: &str, webtag: &str) -> Result<(), Error> {
         let success = start_pull_down_refresh(app_id, webtag);
         if success {
@@ -28,20 +28,5 @@ impl PullToRefresh for Platform {
                 "Failed to stop pull down refresh".to_string(),
             ))
         }
-    }
-}
-
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
-impl PullToRefresh for Platform {
-    fn start_pull_down_refresh(&self, _app_id: &str, _webtag: &str) -> Result<(), Error> {
-        Err(Error::not_supported(
-            "Pull-to-refresh not supported on this platform".to_string(),
-        ))
-    }
-
-    fn stop_pull_down_refresh(&self, _app_id: &str, _webtag: &str) -> Result<(), Error> {
-        Err(Error::not_supported(
-            "Pull-to-refresh not supported on this platform".to_string(),
-        ))
     }
 }

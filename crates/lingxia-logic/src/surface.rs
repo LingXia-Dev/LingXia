@@ -6,7 +6,8 @@ use futures::{
     StreamExt,
     channel::{mpsc, oneshot},
 };
-use lingxia_platform::traits::app_runtime::{AppRuntime, OpenUrlRequest, OpenUrlTarget};
+use lingxia_platform::traits::links::{Links, OpenUrlRequest, OpenUrlTarget, Opened};
+use lingxia_platform::traits::prelude::*;
 use lingxia_platform::traits::ui::WindowChrome;
 use lingxia_platform::traits::ui::{SurfaceKind, SurfacePosition};
 use lxapp::{
@@ -567,8 +568,9 @@ pub(crate) fn open_page(
         ],
         PAGE_API,
     )?;
+    let windows = app_window_placement_available(&ctx)?;
     let realized = resolve_placement(&ctx, &options, &["float", "window"], "float", |placement| {
-        placement != "window" || window_placement_available()
+        placement != "window" || windows
     })?;
 
     let asked_one_placement = get_property(&options, "placement")
@@ -1335,8 +1337,9 @@ fn owned_browser_tab_handle(
                     return Ok(());
                 }
                 lxapp
-                    .runtime
-                    .close_browser_tab(&tab_id)
+                    .platform
+                    .close_tab(&tab_id)
+                    .await
                     .map_err(|err| surface_error(SurfaceErrorCode::Failed, err))?;
                 finish_owned_browser_tab_close(
                     &target,
@@ -1369,8 +1372,8 @@ fn owned_browser_tab_handle(
                     ));
                 }
                 lxapp
-                    .runtime
-                    .activate_browser_tab(tab_id)
+                    .platform
+                    .activate_tab(&tab_id)
                     .await
                     .map_err(|err| surface_error(SurfaceErrorCode::Failed, err))?;
                 Ok(())
@@ -1844,7 +1847,7 @@ fn page_surface_options(ctx: &JSContext, spec: &JSObject) -> JSResult<JSValue> {
             }
             #[cfg(not(any(target_os = "ios", target_os = "android", target_env = "ohos")))]
             {
-                if !window_placement_available() {
+                if !app_window_placement_available(&ctx)? {
                     return Err(surface_error(
                         SurfaceErrorCode::UnsupportedPlacement,
                         "placement: 'window' opens a separate desktop window, which this host build cannot do; check lx.supports('surface.window') first",
@@ -1899,7 +1902,7 @@ async fn open_url_spec(ctx: JSContext, spec: &JSObject) -> JSResult<JSValue> {
             let position = read_validated_edge(spec)?.unwrap_or_else(|| "right".to_string());
             let _ = parse_size(spec, SurfaceKind::Overlay)?;
             if compact_aside_opens_browser(&lxapp) {
-                return open_url_in_browser(&ctx, &lxapp, trimmed_url, true);
+                return open_url_in_browser(&ctx, &lxapp, trimmed_url, true).await;
             }
             let url = validate_url_target(&lxapp, trimmed_url)?;
             let size = get_property(spec, "size");
@@ -1917,7 +1920,7 @@ async fn open_url_spec(ctx: JSContext, spec: &JSObject) -> JSResult<JSValue> {
                 .await
                 .map(|opened| opened.surface.into_js_value())
         }
-        None => open_url_in_browser(&ctx, &lxapp, trimmed_url, false),
+        None => open_url_in_browser(&ctx, &lxapp, trimmed_url, false).await,
         Some(other) => Err(surface_error(
             SurfaceErrorCode::InvalidArg,
             format!(
@@ -1945,15 +1948,15 @@ async fn open_external(ctx: JSContext, url: JSValue) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let url = validate_external_url(&lxapp, &url)?;
     lxapp
-        .runtime
-        .open_external(OpenUrlRequest {
+        .platform
+        .open_url(OpenUrlRequest {
             owner_appid: lxapp.appid.clone(),
             owner_session_id: lxapp.session_id(),
             url,
             target: OpenUrlTarget::External,
-            want_tab_id: false,
         })
         .await
+        .map(drop)
         .map_err(crate::i18n::js_error)
 }
 
@@ -2202,7 +2205,7 @@ async fn hide_lxapp_aside(shell: &LxApp, app_id: &str, shell_surface_id: &str) -
             format!("lxapp is not active: {app_id}"),
         )
     })?;
-    app.runtime
+    app.platform
         .hide_lxapp(app_id.to_string(), app.session_id())
         .map_err(|err| surface_error(SurfaceErrorCode::Failed, err.to_string()))?;
     shell.unregister_host_aside(shell_surface_id);
@@ -2593,27 +2596,22 @@ fn surface_context_for(lxapp: &LxApp) -> JSSurfaceContext {
 /// Whether `placement: 'window'` can open a separate top-level window in this host
 /// build. A property of the build and of which device the runner simulates —
 /// never of how wide the user has dragged the current window.
-pub(crate) fn window_placement_available() -> bool {
-    #[cfg(any(target_os = "ios", target_os = "android", target_env = "ohos"))]
-    {
-        false
-    }
-    #[cfg(not(any(target_os = "ios", target_os = "android", target_env = "ohos")))]
-    {
-        !simulating_handheld_device()
-    }
+pub(crate) fn window_placement_available(
+    caps: &lingxia_platform::traits::capabilities::Capabilities,
+) -> bool {
+    caps.desktop.is_some_and(|d| d.windows) && !simulating_handheld_device()
 }
 
-/// Whether `chrome: 'full'` can keep the system window controls while the page
-/// runs to the edge. Desktop skins own the caption; mobile has no window.
-pub(crate) fn window_full_chrome_available() -> bool {
-    cfg!(any(target_os = "macos", target_os = "windows"))
+pub(crate) fn app_window_placement_available(ctx: &JSContext) -> JSResult<bool> {
+    use lingxia_platform::traits::capabilities::HostCapabilities;
+    Ok(window_placement_available(
+        &LxApp::from_ctx(ctx)?.platform.capabilities(),
+    ))
 }
 
 /// A runner framed as a phone or tablet has no room for a second top-level
 /// window, and refusing one is what the simulation is for. A desktop preset,
 /// or a host with no device controller at all, is a real desktop.
-#[cfg(not(any(target_os = "ios", target_os = "android", target_env = "ohos")))]
 fn simulating_handheld_device() -> bool {
     matches!(
         lxapp::device::device_get(),
@@ -2646,7 +2644,7 @@ pub(crate) fn can_dock(lxapp: &LxApp) -> bool {
 /// Open a URL as an in-app browser tab; `aside` selects compact aside chrome.
 /// Returns `{ tabId }` when the host named the tab, otherwise null so the
 /// handle reports `scope: 'group'`.
-fn open_url_in_browser(
+async fn open_url_in_browser(
     ctx: &JSContext,
     lxapp: &LxApp,
     raw_url: &str,
@@ -2654,7 +2652,7 @@ fn open_url_in_browser(
 ) -> JSResult<JSValue> {
     let url = lxapp_url(lxapp, raw_url)?;
     let opened = lxapp
-        .runtime
+        .platform
         .open_url(OpenUrlRequest {
             owner_appid: lxapp.appid.clone(),
             owner_session_id: lxapp.session_id(),
@@ -2664,10 +2662,10 @@ fn open_url_in_browser(
             } else {
                 OpenUrlTarget::SelfTarget
             },
-            want_tab_id: true,
         })
+        .await
         .map_err(|err| surface_error(SurfaceErrorCode::Failed, err))?;
-    if let Some(tab_id) = opened.tab_id.filter(|id| !id.is_empty()) {
+    if let Opened::InApp { tab: Some(tab_id) } = opened {
         let named = JSObject::new(ctx);
         named.set("tabId", tab_id)?;
         return Ok(named.into_js_value());
@@ -2740,15 +2738,18 @@ async fn open_surface(
                 surface_error(SurfaceErrorCode::Failed, err)
             })?;
     }
-    // Windows: the platform presents the surface's page-instance webview before
-    // it mounts, so it never receives a visibility transition of its own. Try
-    // here for overlays that carry a dispose timer — a page still "hidden"
-    // while its webview is being created can be reclaimed mid-wait. This is a
-    // no-op until Mounted (`visible before mounted is not allowed`); the
-    // presenter retries, and the notify after wait_webview_ready below is the
-    // deterministic one. Other platforms drive this from their native presenter.
-    #[cfg(target_os = "windows")]
-    if let Some(page_instance_id) = opened_surface.page_instance_id.as_deref() {
+    // A host that presents the surface's page before it mounts never sends a
+    // visibility transition of its own. Try here for overlays that carry a
+    // dispose timer — a page still "hidden" while its webview is being created
+    // can be reclaimed mid-wait. This is a no-op until Mounted (`visible
+    // before mounted is not allowed`); the notify after the page is ready below
+    // is the deterministic one. Other hosts drive this from their presenter.
+    let reports_visible = lxapp
+        .platform
+        .capabilities()
+        .presentation
+        .runtime_reports_page_visible;
+    if reports_visible && let Some(page_instance_id) = opened_surface.page_instance_id.as_deref() {
         let _ =
             lxapp::notify_page_instance_by_id(page_instance_id, lxapp::PageInstanceEvent::Visible);
     }
@@ -2767,8 +2768,7 @@ async fn open_surface(
     };
     // The page is mounted now. A Visible that raced ahead of Mounted is
     // ignored; this one is what fires onShow and cancels the dispose timer.
-    #[cfg(target_os = "windows")]
-    if let Some(page_instance_id) = opened_surface.page_instance_id.as_deref() {
+    if reports_visible && let Some(page_instance_id) = opened_surface.page_instance_id.as_deref() {
         let _ =
             lxapp::notify_page_instance_by_id(page_instance_id, lxapp::PageInstanceEvent::Visible);
     }

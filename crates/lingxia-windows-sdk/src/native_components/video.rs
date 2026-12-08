@@ -496,8 +496,8 @@ pub(super) fn on_video_timer(container: HWND) {
 
 /// Routes a video-context command (`page.video`) to the mounted
 /// `video.native` component with that id. Registered with the platform
-/// layer at [`install`]; called from logic threads.
-pub(super) fn dispatch_video_command(
+/// layer through the SDK shell; called from logic threads.
+pub(crate) fn dispatch_video_command(
     component_id: &str,
     command: &VideoPlayerCommand,
 ) -> Result<(), String> {

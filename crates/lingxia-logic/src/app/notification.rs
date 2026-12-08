@@ -1,7 +1,8 @@
 use crate::authorization::{self, AttentionScope, LogicRoute};
 use crate::i18n::{js_error, js_error_from_business_code_with_detail, js_invalid_parameter_error};
-use lingxia_error::Error;
-use lingxia_platform::traits::app_runtime::{AppRuntime, LocalNotificationShow};
+use lingxia_platform::traits::app_runtime::LocalNotificationShow;
+use lingxia_platform::traits::permissions::{PermissionState, Permissions};
+use lingxia_platform::traits::prelude::*;
 use lingxia_service::navigation::{self, NavigationError, intent};
 use lxapp::LxApp;
 use rong::{FromJSObject, HostError, JSContext, JSFunc, JSObject, JSResult, JSValue, RongJSError};
@@ -52,16 +53,6 @@ pub(super) fn init(ctx: &JSContext, app: &JSObject) -> JSResult<()> {
     Ok(())
 }
 
-/// Notification permission for `lx.device.permission.get`, in Permissions API words:
-/// the platforms' `default` is `prompt`.
-fn permission_state(platform: String) -> String {
-    if platform == "default" {
-        "prompt".to_string()
-    } else {
-        platform
-    }
-}
-
 fn require_notifications(ctx: &JSContext, member: &str) -> JSResult<()> {
     if crate::capability::exposes(ctx, "host.notification") {
         return Ok(());
@@ -78,10 +69,9 @@ fn require_notifications(ctx: &JSContext, member: &str) -> JSResult<()> {
 pub(crate) async fn notification_permission(ctx: JSContext) -> JSResult<String> {
     let invocation = authorization::require(&ctx, LogicRoute::DevicePermission)?;
     require_notifications(&ctx, "lx.device.permission.get")?;
-    let runtime = invocation.lxapp().runtime.clone();
-    spawn_blocking(move || runtime.notification_permission())
-        .await
-        .map(permission_state)
+    let runtime = invocation.lxapp().platform.clone();
+    let state = runtime.notification_permission().await.map_err(js_error)?;
+    Ok(state.as_str().to_string())
 }
 
 /// The permission is the product's, so a guest's prompt names the product.
@@ -92,18 +82,19 @@ pub(crate) async fn request_notification_permission(ctx: JSContext) -> JSResult<
     let invocation = authorization::require(&ctx, LogicRoute::DeviceRequestPermission)?;
     require_notifications(&ctx, "lx.device.permission.request")?;
     let app = invocation.lxapp();
-    let runtime = app.runtime.clone();
+    let runtime = app.platform.clone();
     if AttentionScope::of(&invocation).owner().is_some() {
-        let probe = runtime.clone();
-        let current = spawn_blocking(move || probe.notification_permission()).await?;
-        if current != "default" {
-            return Ok(permission_state(current));
+        let current = runtime.notification_permission().await.map_err(js_error)?;
+        if current != PermissionState::NotAsked {
+            return Ok(current.as_str().to_string());
         }
         guest_prompt::claim(&app, "lx.device.permission.request")?;
     }
-    spawn_blocking(move || runtime.notification_request_permission())
+    let state = runtime
+        .request_notification_permission()
         .await
-        .map(permission_state)
+        .map_err(js_error)?;
+    Ok(state.as_str().to_string())
 }
 
 /// One OS prompt per guest session, and only while that guest is open.
@@ -165,13 +156,12 @@ async fn show(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
     navigation::validate(&target).map_err(navigation_error)?;
     crate::capability::require(&ctx, "host.notification")?;
     let app = invocation.lxapp();
-    let runtime = app.runtime.clone();
+    let runtime = app.platform.clone();
     let mut claimed = false;
     if scope.owner().is_some() {
         // A post the OS has no answer for yet prompts on some platforms; for
         // a guest that is its one prompt, under the same rule.
-        let probe = runtime.clone();
-        if spawn_blocking(move || probe.notification_permission()).await? == "default" {
+        if runtime.notification_permission().await.map_err(js_error)? == PermissionState::NotAsked {
             guest_prompt::claim(&app, "lx.host.notification.show")?;
             claimed = true;
         }
@@ -195,7 +185,10 @@ async fn show(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
         post_when_frontmost: request.when_frontmost == WhenFrontmost::System
             || (request.when_frontmost == WhenFrontmost::Banner && !has_banner),
     };
-    let status = spawn_blocking(move || runtime.notification_show(&platform_request)).await;
+    let status = runtime
+        .show_notification(&platform_request)
+        .await
+        .map_err(js_error);
     match status {
         Ok(status) => {
             let mut delivery = status.as_str();
@@ -248,13 +241,13 @@ async fn cancel(ctx: JSContext, id: JSValue) -> JSResult<()> {
             Ok(id)
         })?;
     crate::capability::require(&ctx, "host.notification")?;
-    let runtime = invocation.lxapp().runtime.clone();
+    let runtime = invocation.lxapp().platform.clone();
     let id = AttentionScope::of(&invocation).platform_id(&id);
     // Retire the target first: a banner the OS has not removed yet must not
     // still navigate.
     intent::invalidate(&id);
     super::banner::dismiss_notifications(&runtime, |live, _| live == id);
-    spawn_blocking(move || runtime.notification_cancel(&id)).await
+    runtime.cancel_notification(&id).await.map_err(js_error)
 }
 
 /// The product's `cancelAll` clears everything, guests' included. A guest's
@@ -262,40 +255,21 @@ async fn cancel(ctx: JSContext, id: JSValue) -> JSResult<()> {
 async fn cancel_all(ctx: JSContext) -> JSResult<()> {
     let invocation = authorization::require(&ctx, LogicRoute::AppNotificationCancelAll)?;
     crate::capability::require(&ctx, "host.notification")?;
-    let runtime = invocation.lxapp().runtime.clone();
+    let runtime = invocation.lxapp().platform.clone();
     let Some(owner) = AttentionScope::of(&invocation).owner().map(str::to_string) else {
         intent::invalidate_all();
         super::banner::dismiss_notifications(&runtime, |_, _| true);
-        return spawn_blocking(move || runtime.notification_cancel_all()).await;
+        return runtime.cancel_all_notifications().await.map_err(js_error);
     };
     super::banner::dismiss_notifications(&runtime, |_, posted_by| posted_by == Some(&owner));
     let ids = intent::ids_owned_by(&owner);
     for id in &ids {
         intent::invalidate(id);
     }
-    spawn_blocking(move || {
-        for id in &ids {
-            runtime.notification_cancel(id)?;
-        }
-        Ok(())
-    })
-    .await
-}
-
-async fn spawn_blocking<T, F>(work: F) -> JSResult<T>
-where
-    T: Send + 'static,
-    F: FnOnce() -> Result<T, Error> + Send + 'static,
-{
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(|error| {
-            HostError::new(
-                rong::error::E_INTERNAL,
-                format!("notification task failed: {error}"),
-            )
-        })?
-        .map_err(js_error)
+    for id in &ids {
+        runtime.cancel_notification(id).await.map_err(js_error)?;
+    }
+    Ok(())
 }
 
 /// What `show` asked for. The target is resolved against the caller's scope

@@ -20,7 +20,7 @@ use crate::provider::provider_error;
 use crate::{info, warn};
 use dashmap::DashMap;
 use lingxia_platform::Platform;
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_update::{PluginVersionReq, SemanticVersion, UpdatePackageInfo, UpdateTarget, Version};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -833,7 +833,7 @@ pub(crate) async fn ensure_plugin_installed_for_lxapp(
         }
         Ok(tx) => {
             let outcome = download_and_install_for_session(
-                &lxapp.runtime,
+                &lxapp.platform,
                 &lxapp.appid,
                 &lxapp.fingermark,
                 lxapp.release_type,
@@ -1020,7 +1020,7 @@ pub(crate) async fn check_and_stage_declared_plugin_updates(
             continue;
         }
         match stage_plugin_candidate(
-            &lxapp.runtime,
+            &lxapp.platform,
             &lxapp.appid,
             &lxapp.fingermark,
             lxapp.release_type,

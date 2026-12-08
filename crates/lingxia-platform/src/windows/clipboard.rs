@@ -24,9 +24,9 @@ use windows::Win32::System::Memory::{
 use windows::Win32::System::Ole::{CF_DIB, CF_DIBV5, CF_UNICODETEXT};
 use windows::core::w;
 
+use crate::traits::UserChoice;
 use crate::traits::clipboard::{
-    ClipboardContents, ClipboardKind, ClipboardReadRequest, ClipboardService, ClipboardTypes,
-    ClipboardWrite,
+    Clipboard, ClipboardContents, ClipboardKind, ClipboardRead, ClipboardWrite,
 };
 
 use super::Platform;
@@ -364,7 +364,7 @@ fn write_blocking(item: ClipboardWrite) -> Result<(), Error> {
     }
 }
 
-fn read_blocking(request: ClipboardReadRequest) -> Result<ClipboardContents, Error> {
+fn read_blocking(request: ClipboardRead) -> Result<ClipboardContents, Error> {
     with_clipboard(|| {
         let want_text = request.kind.is_none() || request.kind == Some(ClipboardKind::Text);
         let want_image = request.kind.is_none() || request.kind == Some(ClipboardKind::Image);
@@ -383,7 +383,6 @@ fn read_blocking(request: ClipboardReadRequest) -> Result<ClipboardContents, Err
             None
         };
         Ok(ClipboardContents {
-            canceled: false,
             text,
             image_path: image.as_ref().map(|(path, _)| path.clone()),
             image_mime: image.map(|(_, mime)| mime),
@@ -391,7 +390,7 @@ fn read_blocking(request: ClipboardReadRequest) -> Result<ClipboardContents, Err
     })
 }
 
-fn types_blocking() -> Result<ClipboardTypes, Error> {
+fn kinds_blocking() -> Result<Vec<ClipboardKind>, Error> {
     with_clipboard(|| {
         let mut kinds = Vec::new();
         if unsafe { IsClipboardFormatAvailable(cf_unicode()) }.is_ok() {
@@ -400,26 +399,26 @@ fn types_blocking() -> Result<ClipboardTypes, Error> {
         if image_available() {
             kinds.push(ClipboardKind::Image);
         }
-        Ok(ClipboardTypes {
-            canceled: false,
-            kinds,
-        })
+        Ok(kinds)
     })
 }
 
-impl ClipboardService for Platform {
-    async fn clipboard_write(&self, item: ClipboardWrite) -> Result<(), Error> {
+impl Clipboard for Platform {
+    async fn write_clipboard(&self, item: ClipboardWrite) -> Result<(), Error> {
         crate::rt::blocking(move || write_blocking(item)).await
     }
 
-    async fn clipboard_read(
+    // Windows has no paste prompt, so a read is never dismissed.
+    async fn read_clipboard(
         &self,
-        request: ClipboardReadRequest,
-    ) -> Result<ClipboardContents, Error> {
-        crate::rt::blocking(move || read_blocking(request)).await
+        request: ClipboardRead,
+    ) -> Result<UserChoice<ClipboardContents>, Error> {
+        crate::rt::blocking(move || read_blocking(request))
+            .await
+            .map(UserChoice::Chosen)
     }
 
-    async fn clipboard_clear(&self) -> Result<(), Error> {
+    async fn clear_clipboard(&self) -> Result<(), Error> {
         crate::rt::blocking(|| {
             with_clipboard(|| {
                 unsafe {
@@ -431,8 +430,10 @@ impl ClipboardService for Platform {
         .await
     }
 
-    async fn clipboard_types(&self) -> Result<ClipboardTypes, Error> {
-        crate::rt::blocking(types_blocking).await
+    async fn clipboard_kinds(&self) -> Result<UserChoice<Vec<ClipboardKind>>, Error> {
+        crate::rt::blocking(kinds_blocking)
+            .await
+            .map(UserChoice::Chosen)
     }
 }
 

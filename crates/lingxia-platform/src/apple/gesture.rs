@@ -1,11 +1,11 @@
 use super::app::Platform;
 use crate::traits::gesture::PullRefreshIndicator;
-use crate::traits::gesture::{AppGesture, AppGestureRequest, AppGestureResult};
+use crate::traits::gesture::{AppGestureRequest, AppGestureResult, NativeGesture};
 use async_trait::async_trait;
 use lingxia_error::Error;
 
 #[async_trait]
-impl AppGesture for Platform {
+impl NativeGesture for Platform {
     #[cfg(target_os = "macos")]
     fn gesture_inputs(&self) -> Vec<crate::traits::gesture::GestureInput> {
         use crate::traits::gesture::GestureInput;
@@ -117,6 +117,49 @@ impl AppGesture for Platform {
         webtag: &str,
     ) -> Result<Option<PullRefreshIndicator>, Error> {
         mac::pull_refresh_indicator(app_id, webtag).await
+    }
+
+    #[cfg(target_os = "macos")]
+    fn webview_page_gestures(&self) -> bool {
+        true
+    }
+
+    #[cfg(target_os = "macos")]
+    async fn perform_edge_back(
+        &self,
+        _window_id: Option<String>,
+        _edge: crate::traits::gesture::FlingDirection,
+    ) -> Result<AppGestureResult, Error> {
+        Err(Error::not_supported(
+            "macOS has no system edge-back gesture".to_string(),
+        ))
+    }
+
+    #[cfg(target_os = "ios")]
+    async fn gesture_window_frame(
+        &self,
+        _target: crate::traits::gesture::GestureTarget,
+    ) -> Result<crate::traits::gesture::WindowFrame, Error> {
+        Err(Error::not_supported(
+            "iOS does not map page points into a window".to_string(),
+        ))
+    }
+
+    // A phone turns with the device: rotate it through the device fixture.
+    #[cfg(target_os = "ios")]
+    async fn orient_window(&self, _landscape: bool) -> Result<[f64; 2], Error> {
+        Err(Error::not_supported(
+            "window orientation on iOS".to_string(),
+        ))
+    }
+
+    #[cfg(target_os = "ios")]
+    async fn perform_edge_back(
+        &self,
+        _window_id: Option<String>,
+        _edge: crate::traits::gesture::FlingDirection,
+    ) -> Result<AppGestureResult, Error> {
+        Err(Error::not_supported("edge back on iOS".to_string()))
     }
 }
 

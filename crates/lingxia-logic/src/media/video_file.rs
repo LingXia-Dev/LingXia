@@ -1,8 +1,8 @@
 use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
-use lingxia_messaging::{CallbackResult, get_callback, get_stream_callback, remove_callback};
+use lingxia_platform::subscription::Subscription;
 use lingxia_platform::traits::media_runtime::{
-    CompressVideoRequest, ExtractVideoThumbnailRequest, MediaRuntime, VideoCompressQuality,
-    VideoInfo as PlatformVideoInfo,
+    CompressEnd, CompressVideo, ExtractVideoThumbnailRequest, MediaTools, VideoCompressQuality,
+    VideoInfo as PlatformVideoInfo, compress_video,
 };
 use lingxia_service::storage;
 use lxapp::LxApp;
@@ -10,13 +10,12 @@ use rong::{
     FromJSObject, HostError, IntoJSObject, JSContext, JSFunc, JSObject, JSResult, Promise,
     function::Optional,
 };
-use serde::Deserialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::Mutex;
 
 static THUMBNAIL_NAME_COUNTER: AtomicU64 = AtomicU64::new(0);
 static COMPRESS_VIDEO_NAME_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -123,28 +122,8 @@ struct JSCompressIteratorStep {
     value: Option<JSCompressProgressEvent>,
 }
 
-/// Completion payload sent by the platform natives.
-#[derive(Deserialize)]
-struct NativeCompressVideoResult {
-    success: bool,
-    error: Option<String>,
-    path: Option<String>,
-    width: Option<u32>,
-    height: Option<u32>,
-    #[serde(rename = "durationMs")]
-    duration_ms: Option<u64>,
-    size: Option<u64>,
-    #[serde(rename = "mimeType")]
-    mime_type: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct NativeCompressProgressEvent {
-    progress: u8,
-}
-
 struct CompressProgressState {
-    receiver: Option<mpsc::Receiver<CallbackResult>>,
+    receiver: Option<Subscription<u8>>,
     last_progress: Option<u8>,
     closed: bool,
 }
@@ -188,7 +167,7 @@ rong::js_api! {
 /// @throws {E_INVALID_DATA} The file is not a video: no readable video track.
 async fn get_video_info_api(ctx: JSContext, path: String) -> JSResult<JSVideoInfoResult> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let runtime = &lxapp.runtime;
+    let runtime = &lxapp.platform;
 
     let trimmed_path = path.trim();
     let resolved = super::resolve_input_file(&lxapp, trimmed_path)?;
@@ -207,7 +186,8 @@ async fn get_video_info_api(ctx: JSContext, path: String) -> JSResult<JSVideoInf
         };
 
     runtime
-        .get_video_info(&normalized_path)
+        .video_info(&normalized_path)
+        .await
         .map(|info| platform_video_info_to_js(info, response_path))
         .map_err(js_error)
 }
@@ -231,7 +211,7 @@ async fn extract_video_thumbnail_api(
     options: Optional<JSVideoThumbnailOptions>,
 ) -> JSResult<JSVideoThumbnailResult> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let runtime = &lxapp.runtime;
+    let runtime = &lxapp.platform;
     let options = options.0.unwrap_or_default();
 
     let resolved_source = super::resolve_input_file(&lxapp, &path)?;
@@ -249,11 +229,14 @@ async fn extract_video_thumbnail_api(
         quality: clamp_quality(options.quality),
     };
 
-    let thumbnail = runtime.extract_video_thumbnail(&request).map_err(|error| {
-        js_error(super::input_failure(error, || {
-            runtime.get_video_info(&request.source_uri)
-        }))
-    })?;
+    let thumbnail = match runtime.video_thumbnail(&request).await {
+        Ok(thumbnail) => thumbnail,
+        Err(error) => {
+            return Err(js_error(
+                super::input_failure(error, runtime.video_info(&request.source_uri)).await,
+            ));
+        }
+    };
     ensure_output_quota(&lxapp, &output_path, &thumbnail.path)?;
 
     let path = match explicit_output_uri {
@@ -304,7 +287,7 @@ fn compress_video_api(
     let options = options.0.unwrap_or_default();
     crate::task_object::validate_abort_signal(options.signal.as_ref())?;
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let runtime = lxapp.runtime.clone();
+    let runtime = lxapp.platform.clone();
 
     let resolved_source = super::resolve_input_file(&lxapp, &path)?;
     let source_uri = resolved_source.to_string_lossy().into_owned();
@@ -329,73 +312,63 @@ fn compress_video_api(
         )
     };
 
-    let (progress_callback_id, progress_rx) = get_stream_callback();
-    let (callback_id, completion_rx) = get_callback();
-
-    let request = CompressVideoRequest {
-        source_uri,
+    let request = CompressVideo {
+        source_uri: source_uri.clone(),
         quality,
         bitrate_kbps,
         fps,
         resolution_ratio,
         output_path: output_path.clone(),
-        progress_callback_id,
-        callback_id,
     };
 
-    if let Err(err) = runtime.compress_video(&request) {
-        remove_callback(progress_callback_id);
-        remove_callback(callback_id);
-        return Err(js_error(super::input_failure(err, || {
-            runtime.get_video_info(&request.source_uri)
-        })));
-    }
+    let job = match compress_video(runtime.clone(), request) {
+        Ok(job) => job,
+        Err(err) => {
+            // This call is synchronous; the platform answers the probe without suspending.
+            let failure = super::input_failure(err.clone(), runtime.video_info(&source_uri));
+            return Err(js_error(
+                futures::FutureExt::now_or_never(failure).unwrap_or(err),
+            ));
+        }
+    };
+    let canceler = job.canceler();
+    let (progress, finished) = job.split();
 
     let cancelled = Arc::new(AtomicBool::new(false));
 
     let settled = cancelled.clone();
     let final_lxapp = lxapp.clone();
     let final_output_path = output_path.clone();
-    let final_source = request.source_uri.clone();
+    let final_source = source_uri;
     // A failed transcode of something that is not a video is the input's fault.
     let failed = {
         let runtime = runtime.clone();
-        move |message: String| {
-            js_error(super::input_failure(
-                lingxia_error::Error::internal(message),
-                || runtime.get_video_info(&final_source),
-            ))
+        async move |message: String| {
+            js_error(
+                super::input_failure(
+                    lingxia_error::Error::internal(message),
+                    runtime.video_info(&final_source),
+                )
+                .await,
+            )
         }
     };
     let final_promise = Promise::from_future(&ctx, None, async move {
-        let result = completion_rx.await;
+        // The progress stream closes with the transcode, so `for await` loops
+        // over the task finish.
+        let result = finished.await;
         if settled.swap(true, Ordering::SeqCst) {
-            remove_callback(progress_callback_id);
             return Err(
                 HostError::new(rong::error::E_ABORT, "compressVideo canceled")
                     .with_name("AbortError")
                     .into(),
             );
         }
-        // The transcode is over (or cancelled): close the progress stream so
-        // `for await` loops over the task finish.
-        remove_callback(progress_callback_id);
         match result {
-            Ok(CallbackResult::Success(json)) => {
-                let parsed: NativeCompressVideoResult =
-                    serde_json::from_str(&json).map_err(|err| {
-                        js_internal_error(format!("compressVideo returned invalid payload: {err}"))
-                    })?;
-                if !parsed.success {
-                    return Err(failed(
-                        parsed
-                            .error
-                            .unwrap_or_else(|| "compressVideo failed".to_string()),
-                    ));
-                }
-                let path = PathBuf::from(parsed.path.ok_or_else(|| {
+            Ok(CompressEnd::Done(parsed)) => {
+                let path = parsed.path.ok_or_else(|| {
                     js_internal_error("compressVideo result is missing the output path")
-                })?);
+                })?;
                 ensure_output_quota(&final_lxapp, &final_output_path, &path)?;
                 let output_path = match explicit_output_uri {
                     Some(uri) => uri,
@@ -420,20 +393,19 @@ fn compress_video_api(
                         .unwrap_or_else(|| "video/mp4".to_string()),
                 })
             }
-            Ok(CallbackResult::Error(code)) => {
-                Err(failed(format!("compressVideo failed with code {code}")))
-            }
-            // The oneshot sender is dropped when cancel() removes the callback.
-            Err(_) => Err(
-                HostError::new(rong::error::E_ABORT, "compressVideo canceled")
-                    .with_name("AbortError")
-                    .into(),
-            ),
+            Ok(CompressEnd::Failed(message)) => Err(failed(message).await),
+            Err(err) if err.is(lingxia_error::code::ABORT) => Err(HostError::new(
+                rong::error::E_ABORT,
+                "compressVideo canceled",
+            )
+            .with_name("AbortError")
+            .into()),
+            Err(err) => Err(js_error(err)),
         }
     })?;
 
     let state = Arc::new(Mutex::new(CompressProgressState {
-        receiver: Some(progress_rx),
+        receiver: Some(progress),
         last_progress: None,
         closed: false,
     }));
@@ -470,15 +442,13 @@ fn compress_video_api(
         "cancel",
         JSFunc::new(&ctx, move || {
             let cancelled = cancelled.clone();
-            let runtime = runtime.clone();
+            let canceler = canceler.clone();
             let cancel_output_path = cancel_output_path.clone();
             async move {
                 if cancelled.swap(true, Ordering::SeqCst) {
                     return Ok(());
                 }
-                let _ = runtime.cancel_compress_video(callback_id);
-                remove_callback(progress_callback_id);
-                remove_callback(callback_id);
+                canceler.cancel();
                 let _ = fs::remove_file(&cancel_output_path);
                 Ok(())
             }
@@ -527,7 +497,7 @@ async fn compress_progress_next_step(
             (receiver, guard.last_progress)
         };
 
-        let event = receiver.recv().await;
+        let event = receiver.next().await;
 
         let mut guard = state.lock().await;
         if guard.closed {
@@ -546,13 +516,7 @@ async fn compress_progress_next_step(
         };
         guard.receiver = Some(receiver);
 
-        let CallbackResult::Success(json) = event else {
-            continue;
-        };
-        let Ok(parsed) = serde_json::from_str::<NativeCompressProgressEvent>(&json) else {
-            continue;
-        };
-        let progress = parsed.progress.min(100);
+        let progress = event.min(100);
         // Natives poll their encoders, so consecutive ticks often repeat.
         if last_progress == Some(progress) {
             continue;

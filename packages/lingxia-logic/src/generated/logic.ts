@@ -5168,7 +5168,7 @@ declare global {
     readonly menu: TrayMenuApi;
     /**
      * Change the tray item: its icon (a bundled resource), the text beside it
-     * (macOS; `null` or `''` clears it), and whether it shows.
+     * (the tooltip on Windows; `null` or `''` clears it), and whether it shows.
      * @supports host.tray
      * @throws {E_NOT_SUPPORTED} Off the desktop.
      */

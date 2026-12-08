@@ -435,7 +435,7 @@ async fn resolve_host_window(
     window_id: Option<&str>,
     default_to_main: bool,
 ) -> Result<lingxia_platform::traits::screenshot::WindowInfo, String> {
-    use lingxia_platform::traits::screenshot::AppScreenshot;
+    use lingxia_platform::traits::prelude::*;
     match window_id {
         None if default_to_main => {
             if let Ok(windows) = platform.list_app_windows().await
@@ -483,7 +483,7 @@ async fn resolve_host_window(
 pub(crate) async fn take_app_screenshot_with_info(
     window_id: Option<&str>,
 ) -> Result<(lingxia_platform::traits::screenshot::WindowInfo, Vec<u8>), String> {
-    use lingxia_platform::traits::screenshot::AppScreenshot;
+    use lingxia_platform::traits::prelude::*;
     let platform =
         lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
     let window = resolve_host_window(&platform, window_id, true).await?;
@@ -506,20 +506,27 @@ pub(crate) fn feedback_state(appid: Option<&str>) -> Result<serde_json::Value, S
 pub(crate) async fn focus_app_window(
     window_id: Option<&str>,
 ) -> Result<lingxia_platform::traits::screenshot::WindowInfo, String> {
-    use lingxia_platform::traits::screenshot::AppScreenshot;
+    use lingxia_platform::traits::prelude::*;
     let platform =
         lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
-    platform
-        .bring_app_window_to_front(window_id, true)
+    use lingxia_platform::traits::host::{RaiseMode, Raised};
+    match platform
+        .require_desktop("raising an app window")
+        .map_err(|err| err.to_string())?
+        .raise_window(window_id, RaiseMode::FrontAndFocus)
         .await
-        .map_err(|err| err.to_string())
+        .map_err(|err| err.to_string())?
+    {
+        Raised::Front(window) => Ok(window),
+        other => Err(format!("unexpected raise answer: {other:?}")),
+    }
 }
 
 /// Enumerate the host app's top-level windows. Mobile platforms return a
 /// single entry; desktop platforms return one entry per open window.
 pub(crate) async fn list_app_windows()
 -> Result<Vec<lingxia_platform::traits::screenshot::WindowInfo>, String> {
-    use lingxia_platform::traits::screenshot::AppScreenshot;
+    use lingxia_platform::traits::prelude::*;
     let platform =
         lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
     platform
@@ -536,7 +543,7 @@ pub(crate) async fn list_app_windows()
 pub(crate) async fn perform_app_mouse(
     mut request: lingxia_platform::traits::mouse::AppMouseRequest,
 ) -> Result<lingxia_platform::traits::mouse::AppMouseResult, String> {
-    use lingxia_platform::traits::mouse::AppMouse;
+    use lingxia_platform::traits::prelude::*;
     let platform =
         lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
     if matches!(
@@ -547,6 +554,8 @@ pub(crate) async fn perform_app_mouse(
         request.window_id = Some(window.id);
     }
     platform
+        .require_desktop("app mouse input")
+        .map_err(|err| err.to_string())?
         .perform_app_mouse(request)
         .await
         .map_err(|err| err.to_string())
@@ -593,8 +602,9 @@ pub(crate) struct AppGestureArgs {
 /// Real pointer gestures, the devtool half of `page.gesture`.
 pub(crate) async fn perform_app_gesture(args: AppGestureArgs) -> Result<serde_json::Value, String> {
     use lingxia_platform::traits::gesture::{
-        AppGesture, AppGestureRequest, FlingDirection, GestureEnd, GestureShape, GestureTarget,
+        AppGestureRequest, FlingDirection, GestureEnd, GestureShape, GestureTarget,
     };
+    use lingxia_platform::traits::prelude::*;
     let platform =
         lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
     let page_target = || {
@@ -756,7 +766,8 @@ pub(crate) async fn perform_app_gesture(args: AppGestureArgs) -> Result<serde_js
 pub(crate) async fn perform_app_keyboard(
     mut request: lingxia_platform::traits::keyboard::AppKeyboardRequest,
 ) -> Result<lingxia_platform::traits::keyboard::AppKeyboardResult, String> {
-    use lingxia_platform::traits::keyboard::{AppKeyboard, AppKeyboardResult};
+    use lingxia_platform::traits::keyboard::AppKeyboardResult;
+    use lingxia_platform::traits::prelude::*;
     let platform =
         lxapp::get_platform().ok_or_else(|| "platform is not initialized".to_string())?;
     let (appid, _, _) = lxapp::get_current_lxapp();
@@ -796,6 +807,8 @@ pub(crate) async fn perform_app_keyboard(
         request.window_id = Some(window.id);
     }
     platform
+        .require_desktop("app keyboard input")
+        .map_err(|err| err.to_string())?
         .perform_app_keyboard(request)
         .await
         .map_err(|err| err.to_string())

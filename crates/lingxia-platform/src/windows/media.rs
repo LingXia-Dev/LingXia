@@ -11,52 +11,68 @@ use serde::Serialize;
 use super::file_dialog::{self, DialogFilter, DialogKind, OpenDialog};
 use super::{Platform, file, not_supported};
 use crate::traits::media_interaction::{
-    MediaInteraction, MediaSource, PickMediaMode, PickMediaRequest, PreviewMediaRequest,
+    MediaPicker, MediaSource, PickMediaMode, PickMediaRequest, PreviewMediaRequest,
     SaveMediaRequest, ScanCodeRequest,
 };
 use crate::traits::media_runtime::{
     CompressImageRequest, CompressVideoRequest, ExtractVideoThumbnailRequest, ImageInfo,
-    MediaRuntime, VideoInfo, VideoThumbnail,
+    MediaTools, VideoInfo, VideoThumbnail,
 };
 use lingxia_error::Error;
 
-impl MediaInteraction for Platform {
-    fn preview_media(&self, request: PreviewMediaRequest) -> Result<(), Error> {
-        super::media_preview::open_preview(request).map_err(Error::internal)
+impl MediaPicker for Platform {
+    fn start_native_preview(&self, request: PreviewMediaRequest) -> Result<(), Error> {
+        super::media_preview::open_preview(request)
     }
 
-    fn cancel_preview(&self, callback_id: u64) -> Result<(), Error> {
-        super::media_preview::cancel_preview(callback_id).map_err(Error::internal)
+    fn close_native_preview(&self, callback_id: u64) -> Result<(), Error> {
+        super::media_preview::cancel_preview(callback_id)
     }
 
     fn pick_media(
         &self,
         request: PickMediaRequest,
-    ) -> impl Future<Output = Result<String, Error>> + Send {
-        async move {
-            #[cfg(feature = "dev")]
-            if let Some(result) = crate::system_answer::try_pick_media(&request) {
-                return result;
+    ) -> impl Future<
+        Output = Result<
+            crate::traits::UserChoice<Vec<crate::traits::media_interaction::PickedMedia>>,
+            Error,
+        >,
+    > + Send {
+        let native = {
+            async move {
+                #[cfg(feature = "dev")]
+                if let Some(result) = crate::system_answer::try_pick_media(&request) {
+                    return result;
+                }
+                // No camera capture pipeline on Windows.
+                if matches!(request.source_types.as_slice(), [MediaSource::Camera]) {
+                    return not_supported("pick_media camera capture");
+                }
+                pick_media_files(request).await
             }
-            // No camera capture pipeline on Windows.
-            if matches!(request.source_types.as_slice(), [MediaSource::Camera]) {
-                return not_supported("pick_media camera capture");
-            }
-            pick_media_files(request).await
-        }
+        };
+        async move { crate::traits::media_interaction::picked_media(native.await) }
     }
 
     fn scan_code(
         &self,
         request: ScanCodeRequest,
-    ) -> impl Future<Output = Result<String, Error>> + Send {
-        async move {
-            #[cfg(feature = "dev")]
-            if let Some(result) = crate::system_answer::try_scan_code(&request) {
-                return result;
+    ) -> impl Future<
+        Output = Result<
+            crate::traits::UserChoice<crate::traits::media_interaction::ScannedCode>,
+            Error,
+        >,
+    > + Send {
+        let native = {
+            async move {
+                #[cfg(feature = "dev")]
+                if let Some(result) = crate::system_answer::try_scan_code(&request) {
+                    return result;
+                }
+                crate::desktop::scan::scan_code_desktop(request).await
             }
-            crate::desktop::scan::scan_code_desktop(request).await
-        }
+        };
+        async move { crate::traits::media_interaction::scanned_code(native.await) }
     }
 
     fn save_image_to_photos_album(
@@ -141,8 +157,8 @@ async fn pick_media_files(request: PickMediaRequest) -> Result<String, Error> {
     serde_json::to_string(&entries).map_err(|err| Error::internal(format!("pick_media: {err}")))
 }
 
-impl MediaRuntime for Platform {
-    fn copy_album_media_to_file(
+impl MediaTools for Platform {
+    async fn copy_library_item(
         &self,
         uri: &str,
         dest_path: &Path,
@@ -167,15 +183,15 @@ impl MediaRuntime for Platform {
         Ok(())
     }
 
-    fn get_image_info(&self, uri: &str) -> Result<ImageInfo, Error> {
+    async fn image_info(&self, uri: &str) -> Result<ImageInfo, Error> {
         crate::desktop::image::get_image_info_desktop(uri)
     }
 
-    fn compress_image(&self, request: &CompressImageRequest) -> Result<PathBuf, Error> {
+    async fn compress_image(&self, request: &CompressImageRequest) -> Result<PathBuf, Error> {
         crate::desktop::image::compress_image_desktop(request)
     }
 
-    fn compress_video(&self, request: &CompressVideoRequest) -> Result<(), Error> {
+    fn start_native_compress_video(&self, request: &CompressVideoRequest) -> Result<(), Error> {
         // Resolve the source up front so a bad URI fails synchronously (the
         // caller treats `Err` as "job rejected"); the transcode itself runs on
         // a worker thread and reports back through the request's callbacks.
@@ -206,19 +222,19 @@ impl MediaRuntime for Platform {
         Ok(())
     }
 
-    fn cancel_compress_video(&self, callback_id: u64) -> Result<(), Error> {
+    fn cancel_native_compress_video(&self, callback_id: u64) -> Result<(), Error> {
         if let Some(cancel) = compress_cancel_registry().lock().unwrap().get(&callback_id) {
             cancel.store(true, Ordering::SeqCst);
         }
         Ok(())
     }
 
-    fn get_video_info(&self, uri: &str) -> Result<VideoInfo, Error> {
+    async fn video_info(&self, uri: &str) -> Result<VideoInfo, Error> {
         let path = file::normalize_file_uri(uri)?;
         super::video_info::read_video_info(&path)
     }
 
-    fn extract_video_thumbnail(
+    async fn video_thumbnail(
         &self,
         request: &ExtractVideoThumbnailRequest,
     ) -> Result<VideoThumbnail, Error> {

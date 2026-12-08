@@ -166,7 +166,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_lingxiaInit<'a>(
         );
 
         let platform = unsafe {
-            lingxia_platform::Platform::from_java(
+            lingxia_platform::os::Platform::from_java(
                 env,
                 asset_manager.as_raw(),
                 application_context.as_raw(),
@@ -216,7 +216,7 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_prepareDevBundles<'a>(
         #[cfg(feature = "devtool")]
         {
             let platform = unsafe {
-                lingxia_platform::Platform::from_java(
+                lingxia_platform::os::Platform::from_java(
                     env,
                     asset_manager.as_raw(),
                     application_context.as_raw(),
@@ -1876,6 +1876,37 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_surfaceDerivedLayout<'a>(
             .and_then(|layout| serde_json::to_string(&layout).ok())
             .unwrap_or_else(|| "null".to_string());
         env.new_string(json).or_else(|_| Ok(JString::null()))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// Show `lingxia.yaml` panel `surface_id` (lxapp content) in the window graph and open
+/// its lxapp as that panel. False when it is not such a panel.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_openDeclaredPanel<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    surface_id: JString<'a>,
+    edge: JString<'a>,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let surface_id: String = surface_id.try_to_string(env)?;
+        let edge: String = edge.try_to_string(env)?;
+        Ok(crate::app::declared_panel::open(&surface_id, &edge) as jboolean)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+/// End the lxapp a declared panel showed.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeApi_closeDeclaredPanel<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    appid: JString<'a>,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let appid: String = appid.try_to_string(env)?;
+        Ok(crate::app::declared_panel::close(&appid) as jboolean)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }

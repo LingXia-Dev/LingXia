@@ -3,7 +3,8 @@ use lingxia_error::Error;
 ///
 /// `webtag` is the page instance's full webview tag: two instances of one
 /// route each have their own indicator.
-pub trait PullToRefresh: Send + Sync {
+#[doc(hidden)]
+pub trait NativePullRefresh: Send + Sync {
     /// Show the refresh indicator and run the page's `onRefresh`.
     fn start_pull_down_refresh(&self, app_id: &str, webtag: &str) -> Result<(), Error>;
 

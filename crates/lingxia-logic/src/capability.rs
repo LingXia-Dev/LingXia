@@ -119,17 +119,6 @@ impl JSContextService for FeatureSnapshot {
     }
 }
 
-fn autostart_supported() -> bool {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    {
-        lingxia_host_config::autostart_enabled() && lingxia_platform::autostart_supported()
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        false
-    }
-}
-
 /// Called before namespace injection and before any product Logic runs.
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     if ctx.get_service::<FeatureSnapshot>().is_some() {
@@ -140,7 +129,11 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     let focused = crate::terminal::owns_context(ctx)?;
     #[cfg(not(feature = "terminal"))]
     let focused = false;
-    use lingxia_platform::traits::update::UpdateService;
+    use lingxia_platform::traits::capabilities::{HostCapabilities, Os};
+    use lingxia_platform::traits::prelude::*;
+    let caps = app.platform.capabilities();
+    let desktop = caps.desktop;
+    let handheld = caps.handheld;
     let audio = (!focused)
         .then(|| crate::media::audio::device_capabilities(&app))
         .flatten();
@@ -152,69 +145,33 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
         match predicate {
             Predicate::Always => true,
             Predicate::Terminal => focused,
-            Predicate::WindowsOs => cfg!(target_os = "windows"),
-            Predicate::Autostart => autostart_supported(),
+            Predicate::WindowsOs => caps.os == Os::Windows,
+            Predicate::Autostart => {
+                lingxia_host_config::autostart_enabled() && desktop.is_some_and(|d| d.autostart)
+            }
             Predicate::Notifications => lingxia_host_config::capability::notifications(),
-            Predicate::Banner => lingxia_platform::banner_supported(),
+            Predicate::Banner => desktop.is_some_and(|d| d.banner),
             Predicate::Browser => lingxia_host_config::capability::browser(),
             Predicate::Proxy => lingxia_host_config::capability::proxy(),
             Predicate::SelfUpdate => lingxia_host_config::update::self_update_allowed(
-                app.runtime.self_update_supported(),
-                app.runtime.installed_from_store(),
+                app.platform.installer().is_some(),
+                app.platform.installed_from_store(),
             ),
             Predicate::AppUse => lingxia_host_config::capability::app_use(),
             Predicate::ComputerUse => lingxia_host_config::capability::computer_use(),
             Predicate::BrowserUse => lingxia_host_config::capability::browser_use(),
             Predicate::MediaCapture => lingxia_host_config::capability::media_capture(),
-            Predicate::Window => crate::surface::window_placement_available(),
-            Predicate::FullChrome => crate::surface::window_full_chrome_available(),
-            Predicate::Tray => cfg!(any(target_os = "macos", target_os = "windows")),
-            Predicate::Badge => {
-                let surfaces = lingxia_platform::badge_surfaces();
-                surfaces.app_icon || surfaces.tray
-            }
-            Predicate::Haptics => {
-                cfg!(any(
-                    target_os = "android",
-                    target_os = "ios",
-                    target_env = "ohos"
-                ))
-            }
-            Predicate::PermissionLocation => {
-                cfg!(any(
-                    target_os = "android",
-                    target_os = "ios",
-                    target_os = "macos",
-                    target_env = "ohos",
-                    target_os = "windows"
-                ))
-            }
-            Predicate::PermissionCamera | Predicate::PermissionPhotos => {
-                cfg!(any(
-                    target_os = "android",
-                    target_os = "ios",
-                    target_os = "macos",
-                    target_env = "ohos"
-                ))
-            }
-            // Android and HarmonyOS phones have no system folder picker.
-            Predicate::PickDirectory => {
-                cfg!(any(
-                    target_os = "macos",
-                    target_os = "windows",
-                    target_os = "ios"
-                ))
-            }
-            Predicate::PickCamera => !cfg!(target_os = "windows"),
-            // Desktop hosts have no system photo library to save into.
-            Predicate::SaveToLibrary => {
-                cfg!(any(
-                    target_os = "android",
-                    target_os = "ios",
-                    target_env = "ohos"
-                ))
-            }
-            // Runtime, not the build target: the Runner is a desktop binary simulating a phone.
+            Predicate::Window => crate::surface::window_placement_available(&caps),
+            Predicate::FullChrome => desktop.is_some_and(|d| d.full_chrome),
+            Predicate::Tray => desktop.is_some_and(|d| d.tray),
+            Predicate::Badge => caps.badge.app_icon || caps.badge.tray,
+            Predicate::Haptics => handheld.is_some_and(|h| h.haptics),
+            Predicate::PermissionLocation => caps.permissions.location,
+            Predicate::PermissionCamera => caps.permissions.camera,
+            Predicate::PermissionPhotos => caps.permissions.photos,
+            Predicate::PickDirectory => caps.pickers.directory,
+            Predicate::PickCamera => caps.pickers.camera,
+            Predicate::SaveToLibrary => handheld.is_some_and(|h| h.save_to_photo_library),
             Predicate::AppSheet => lxapp::host_class::presents_sheets(),
             Predicate::Automation => lingxia_host_config::capability::build::automation(),
             Predicate::Audio => audio.is_some(),

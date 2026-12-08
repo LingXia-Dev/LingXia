@@ -1,5 +1,5 @@
 use crate::i18n::{js_error, js_invalid_parameter_error};
-use lingxia_platform::traits::device::Device;
+use lingxia_platform::traits::prelude::*;
 use lxapp::LxApp;
 use rong::{JSContext, JSResult, function::Optional};
 
@@ -30,5 +30,9 @@ fn haptics(ctx: JSContext, kind: Optional<String>) -> JSResult<()> {
         }
     };
     let lxapp = LxApp::from_ctx(&ctx)?;
-    lxapp.runtime.vibrate(long).map_err(js_error)
+    lxapp
+        .platform
+        .require_handheld("haptics")
+        .and_then(|handheld| handheld.vibrate(long))
+        .map_err(js_error)
 }

@@ -1,4 +1,4 @@
-use lingxia_platform::traits::device::Device;
+use lingxia_platform::traits::prelude::*;
 use lingxia_platform::{DeviceInfo as PlatformDeviceInfo, ScreenInfo as PlatformScreenInfo};
 use lxapp::LxApp;
 use rong::{IntoJSObject, JSContext, JSResult};
@@ -80,12 +80,12 @@ rong::js_api! {
 /// Read the device and OS facts this host reports.
 fn device_info(ctx: JSContext) -> JSResult<DeviceInfo> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let device_info = lxapp.runtime.device_info();
+    let device_info = lxapp.platform.device_info();
     Ok(device_info.into())
 }
 
 /// Read the screen geometry and pixel ratio this host reports.
 fn screen_info(ctx: JSContext) -> JSResult<ScreenInfo> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    Ok(lxapp.runtime.screen_info().into())
+    Ok(lxapp.platform.screen_info().into())
 }

@@ -253,6 +253,36 @@ internal object LxAppSurface {
     private val queuedPlans = ArrayDeque<QueuedPlan>()
     private var applyingPlan = false
 
+    /** Declared lxapp panels: surface id to the lxapp the side panel hosts for it. */
+    private val declaredPanels = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /** The side panel's key for plan child [id]. */
+    internal fun paneKey(id: String): String = declaredPanels[id] ?: id
+
+    /** The plan child the side panel's pane [key] stands for. */
+    internal fun planId(key: String): String =
+        declaredPanels.entries.firstOrNull { it.value == key }?.key ?: key
+
+    /**
+     * Shows `lingxia.yaml` panel [surfaceId], whose content is lxapp [appId], in the side
+     * panel: the runtime puts it in the graph and opens the lxapp as that panel.
+     */
+    @JvmStatic
+    fun openManagedPanel(surfaceId: String, appId: String, edge: String): Boolean {
+        if (surfaceId.isBlank() || appId.isBlank()) return false
+        val previous = declaredPanels.put(surfaceId, appId)
+        if (NativeApi.openDeclaredPanel(surfaceId, edge)) return true
+        if (previous == null) declaredPanels.remove(surfaceId, appId) else declaredPanels[surfaceId] = previous
+        return false
+    }
+
+    /** Ends declared panel [surfaceId]'s lxapp; the plan already dropped the panel. */
+    @JvmStatic
+    fun closeManagedPanel(surfaceId: String): Boolean {
+        val appId = declaredPanels.remove(surfaceId) ?: return false
+        return NativeApi.closeDeclaredPanel(appId)
+    }
+
     @JvmStatic
     fun presentLayout(windowId: String, layoutJson: String): Boolean {
         if (windowId.isBlank() || layoutJson.isBlank()) return false

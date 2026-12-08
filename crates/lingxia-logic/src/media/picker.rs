@@ -6,13 +6,13 @@ use crate::I18nKey;
 use crate::dismissal::canceled;
 use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error, t};
 use cache::ensure_temp_media_path;
-use lingxia_platform::traits::app_runtime::AppRuntime;
 use lingxia_platform::traits::media_interaction::PickMediaMode;
+use lingxia_platform::traits::media_runtime::MediaTools;
+use lingxia_service::media::UserChoice;
 use lingxia_service::media::{MediaKind, MediaSource, PickMediaRequest};
 use lxapp::LxApp;
 use parser::{CameraSettings, parse_capture_kind, parse_pick_mode, parse_sources};
 use rong::{JSContext, JSObject, JSResult, function::Optional};
-use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 use types::{JSCaptureOptions, JSPickMediaOptions, MediaKey};
@@ -231,37 +231,12 @@ async fn run_pick(
         owner: lxapp.dialog_owner(),
     };
 
-    let data = match lingxia_service::media::pick_media(&*lxapp.runtime, request).await {
-        Ok(data) => data,
-        // Business code 2000 is the platform's "user dismissed the picker";
-        // every other platform error stays a rejection.
-        Err(error) if lingxia_platform::error::is_user_dismissed(&error) => return Ok(None),
-        Err(err) => return Err(js_error(err)),
-    };
-
-    let parsed: Value = serde_json::from_str(&data)
-        .map_err(|e| js_internal_error(format!("pick.media invalid payload: {}", e)))?;
-
-    if parsed.is_null() {
-        return Err(js_internal_error(
-            "pick.media invalid payload: expected array",
-        ));
-    }
-
-    if parsed.as_object().is_some() {
-        return Err(js_internal_error(
-            "pick.media invalid payload: expected array",
-        ));
-    }
-
-    if !parsed.is_array() {
-        return Err(js_internal_error(
-            "pick.media invalid payload: expected array",
-        ));
-    }
-
-    let arr: Vec<MediaKey> = serde_json::from_str(&data)
-        .map_err(|e| js_internal_error(format!("pick.media invalid media array payload: {}", e)))?;
+    let arr: Vec<MediaKey> =
+        match lingxia_service::media::pick_media(&*lxapp.platform, request).await {
+            Ok(UserChoice::Chosen(picked)) => picked.into_iter().map(MediaKey::from).collect(),
+            Ok(UserChoice::Dismissed) => return Ok(None),
+            Err(err) => return Err(js_error(err)),
+        };
 
     let mut out: Vec<crate::pick::PickedFile> = Vec::new();
     let offered = arr.len();
@@ -307,7 +282,7 @@ async fn run_pick(
                         &key,
                         &ext,
                         incoming_bytes,
-                        |dest_path| {
+                        async |dest_path: &Path| {
                             let result = fs::copy(&source_path, dest_path);
                             result.map(|_| ()).map_err(|e| {
                                 let _ = fs::remove_file(dest_path);
@@ -321,7 +296,8 @@ async fn run_pick(
                                 )
                             })
                         },
-                    )?;
+                    )
+                    .await?;
                     (response_path_for_media(&lxapp, &cached_path)?, cached_path)
                 }
                 _ => {
@@ -341,10 +317,18 @@ async fn run_pick(
                 "image" => MediaKind::Image,
                 _ => MediaKind::Image,
             };
-            let path = ensure_temp_media_path(lxapp.as_ref(), &key, &ext, None, |dest_path| {
-                AppRuntime::copy_album_media_to_file(&*lxapp.runtime, uri, dest_path, media_kind)
-                    .map_err(js_error)
-            })?;
+            let path = ensure_temp_media_path(
+                lxapp.as_ref(),
+                &key,
+                &ext,
+                None,
+                async |dest_path: &Path| {
+                    MediaTools::copy_library_item(&*lxapp.platform, uri, dest_path, media_kind)
+                        .await
+                        .map_err(js_error)
+                },
+            )
+            .await?;
             (response_path_for_media(&lxapp, &path)?, path)
         };
 

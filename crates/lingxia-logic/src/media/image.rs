@@ -1,5 +1,5 @@
 use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
-use lingxia_platform::traits::media_runtime::{CompressImageRequest, MediaRuntime};
+use lingxia_platform::traits::media_runtime::{CompressImageRequest, MediaTools};
 use lingxia_service::storage;
 use lxapp::LxApp;
 use rong::{FromJSObject, IntoJSObject, JSContext, JSResult, function::Optional};
@@ -67,7 +67,7 @@ rong::js_api! {
 /// @throws {E_INVALID_DATA} The file is not an image the platform can decode.
 async fn get_image_info_api(ctx: JSContext, path: String) -> JSResult<ImageInfo> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let runtime = &lxapp.runtime;
+    let runtime = &lxapp.platform;
 
     let trimmed_path = path.trim();
     let resolved = super::resolve_input_file(&lxapp, trimmed_path)?;
@@ -87,7 +87,8 @@ async fn get_image_info_api(ctx: JSContext, path: String) -> JSResult<ImageInfo>
         };
 
     runtime
-        .get_image_info(&normalized_path)
+        .image_info(&normalized_path)
+        .await
         .map(|info| {
             let image_type = info
                 .mime_type
@@ -123,7 +124,7 @@ async fn compress_image_api(
     options: Optional<JSCompressImageOptions>,
 ) -> JSResult<JSCompressImageResult> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    let runtime = &lxapp.runtime;
+    let runtime = &lxapp.platform;
     let options = options.0.unwrap_or_default();
 
     let resolved_source = super::resolve_input_file(&lxapp, &path)?;
@@ -139,11 +140,14 @@ async fn compress_image_api(
         output_path,
     };
 
-    let output = runtime.compress_image(&request).map_err(|error| {
-        js_error(super::input_failure(error, || {
-            runtime.get_image_info(&request.source_uri)
-        }))
-    })?;
+    let output = match runtime.compress_image(&request).await {
+        Ok(output) => output,
+        Err(error) => {
+            return Err(js_error(
+                super::input_failure(error, runtime.image_info(&request.source_uri)).await,
+            ));
+        }
+    };
     ensure_temp_output_quota(&lxapp, &output)?;
 
     let path = lxapp

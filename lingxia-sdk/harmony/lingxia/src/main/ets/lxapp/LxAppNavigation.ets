@@ -748,6 +748,8 @@ export struct LxAppNavigation {
         hilog.warn(DOMAIN, TAG, `Ignoring stale close callback: ${appId} (session=${sessionId})`);
         return;
       }
+      // A programmatic panel close forgot its panel first, so this is the user's close.
+      LxAppSurface.releaseDeclaredPanel(appId);
 
       // Pause native components (video players, etc.) after close is accepted.
       pauseAllComponentsByAppId(appId);

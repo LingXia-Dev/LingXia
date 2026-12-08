@@ -3,7 +3,10 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use super::navbar::NavigationBarPatch;
 use super::tabbar::TabBarPatch;
 use crate::{LxApp, PageInstance, debug, warn};
-use lingxia_platform::traits::ui::{Appearance, UIUpdate};
+use lingxia_platform::traits::capabilities::HostCapabilities;
+use lingxia_platform::traits::host::{ChromeApplied, ChromeReading};
+use lingxia_platform::traits::prelude::*;
+use lingxia_platform::traits::ui::Appearance;
 #[cfg(feature = "webview")]
 use lingxia_webview::WebViewController;
 
@@ -177,16 +180,7 @@ impl<'de> Deserialize<'de> for PageChromeColor {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct PageChromeRect {
-    pub width: f64,
-    pub height: f64,
-    pub top: f64,
-    pub right: f64,
-    pub bottom: f64,
-    pub left: f64,
-}
+pub use lingxia_platform::traits::host::ChromeRect as PageChromeRect;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -359,24 +353,15 @@ impl LxApp {
         revision: u64,
     ) -> Result<(), lingxia_error::Error> {
         let capsule_rect = if self.get_navbar_state(&page.path()).is_custom_navigation() {
-            let measured = match self
-                .runtime
+            match self
+                .platform
                 .measure_page_chrome_capsule(self.appid.clone())
-                .await
+                .await?
             {
-                Ok(measured) => measured,
+                ChromeReading::Measured(rect) => rect,
                 // The first presenter publishes once it mounts.
-                Err(error) if lingxia_platform::error::is_presenter_unavailable(&error) => {
-                    return Ok(());
-                }
-                Err(error) => return Err(error),
-            };
-            measured
-                .map(|payload| {
-                    serde_json::from_str::<PageChromeRect>(&payload)
-                        .map_err(|error| lingxia_error::Error::internal(error.to_string()))
-                })
-                .transpose()?
+                ChromeReading::Deferred => return Ok(()),
+            }
         } else {
             None
         };
@@ -385,18 +370,26 @@ impl LxApp {
             tabbar.presentation == TabBarPresentation::Immersive
                 && tabbar.is_visible_on(&page.path())
         });
+        // Desktop has no mobile overlay bar, so immersive content needs no inset there.
+        let immersive_tabbar_inset = || {
+            self.platform
+                .capabilities()
+                .handheld
+                .map_or(0.0, |h| h.immersive_tabbar_inset)
+        };
         let bottom_inset = if has_immersive_tabbar {
             match self
-                .runtime
+                .platform
                 .measure_page_chrome_tabbar_inset(self.appid.clone())
                 .await
             {
-                Ok(Some(measured)) if measured.is_finite() && measured >= 0.0 => measured,
-                Ok(_) => immersive_tabbar_inset(),
-                Err(error) if lingxia_platform::error::is_presenter_unavailable(&error) => {
-                    return Ok(());
+                Ok(ChromeReading::Measured(Some(measured)))
+                    if measured.is_finite() && measured >= 0.0 =>
+                {
+                    measured
                 }
-                Err(_) => immersive_tabbar_inset(),
+                Ok(ChromeReading::Deferred) => return Ok(()),
+                Ok(ChromeReading::Measured(_)) | Err(_) => immersive_tabbar_inset(),
             }
         } else {
             0.0
@@ -407,7 +400,7 @@ impl LxApp {
         let size_class = Some(
             crate::lxapp::surface::window_controller(
                 crate::lxapp::surface::PRIMARY_WINDOW,
-                &self.runtime,
+                &self.platform,
             )
             .size_class(),
         );
@@ -447,18 +440,15 @@ impl LxApp {
         page: &PageInstance,
         revision: u64,
     ) -> Result<(), lingxia_error::Error> {
-        match self
-            .runtime
+        if self
+            .platform
             .apply_page_chrome_revision(self.appid.clone(), revision)
-            .await
+            .await?
+            == ChromeApplied::Deferred
         {
-            Ok(()) => {}
-            Err(error) if lingxia_platform::error::is_presenter_unavailable(&error) => {
-                debug!("page chrome paint deferred until a presenter mounts")
-                    .with_appid(self.appid.clone());
-                return Ok(());
-            }
-            Err(error) => return Err(error),
+            debug!("page chrome paint deferred until a presenter mounts")
+                .with_appid(self.appid.clone());
+            return Ok(());
         }
         self.publish_realized_page_chrome(page, revision).await
     }
@@ -539,7 +529,7 @@ impl LxApp {
             };
         }
         if let Err(error) = self
-            .runtime
+            .platform
             .apply_lxapp_appearance(&self.appid, resolved.is_dark())
         {
             {
@@ -653,26 +643,6 @@ pub(crate) fn resolve_appearance(preference: AppearancePreference) -> ResolvedAp
             }
         }
     }
-}
-
-const fn immersive_tabbar_inset() -> f64 {
-    #[cfg(target_os = "android")]
-    {
-        return 64.0;
-    }
-    #[cfg(target_os = "ios")]
-    {
-        // This fixed contract includes the common home-indicator safe area;
-        // native measurement is intentionally deferred until the host exposes it.
-        return 64.0;
-    }
-    #[cfg(target_env = "ohos")]
-    {
-        return 72.0;
-    }
-    #[allow(unreachable_code)]
-    // Desktop has no mobile overlay bar, so immersive content needs no inset.
-    0.0
 }
 
 const fn capsule_trailing_inset() -> f64 {

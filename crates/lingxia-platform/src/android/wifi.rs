@@ -1,4 +1,4 @@
-use crate::traits::wifi::{Wifi, WifiConnectRequest, WifiGetConnectedRequest};
+use crate::traits::wifi::{NativeWifi, WifiConnectRequest, WifiGetConnectedRequest};
 use jni::objects::{JClass, JValue};
 use jni::strings::JNIString;
 use jni::{jni_sig, jni_str};
@@ -31,7 +31,7 @@ fn call_wifi_method(method_name: &str, callback_id: u64) -> Result<(), Error> {
     })
 }
 
-impl Wifi for Platform {
+impl NativeWifi for Platform {
     fn start_wifi(&self, callback_id: u64) -> Result<(), Error> {
         call_wifi_method("startWifi", callback_id)
     }
@@ -89,7 +89,7 @@ impl Wifi for Platform {
         call_wifi_method("addWifiStateListener", callback_id)
     }
 
-    fn remove_wifi_state_listener(&self, callback_id: u64) -> Result<(), Error> {
+    fn remove_wifi_state_listener(callback_id: u64) -> Result<(), Error> {
         call_wifi_method("removeWifiStateListener", callback_id)
     }
 }

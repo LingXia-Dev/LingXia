@@ -37,6 +37,18 @@ pub(super) struct MediaKey {
     pub(super) file_name: Option<String>,
 }
 
+impl From<lingxia_service::media::PickedMedia> for MediaKey {
+    fn from(picked: lingxia_service::media::PickedMedia) -> Self {
+        Self {
+            uri: picked.uri,
+            kind: picked.file_type.unwrap_or_else(default_kind),
+            is_original: picked.is_original.unwrap_or_else(default_is_original),
+            file_ext: picked.file_ext,
+            file_name: picked.file_name,
+        }
+    }
+}
+
 fn default_kind() -> String {
     "image".to_string()
 }

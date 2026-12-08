@@ -13,7 +13,7 @@
 //! log::info!("at {}, {}", fix.latitude, fix.longitude);
 //! ```
 
-use lingxia_platform::traits::location::{Location as PlatformLocation, LocationRequestConfig};
+use lingxia_platform::traits::location::{Location as PlatformLocation, LocationRequest, Position};
 use serde::{Deserialize, Serialize};
 
 /// Options for a single location request.
@@ -61,48 +61,29 @@ pub struct Location {
     pub horizontal_accuracy: f64,
 }
 
-/// Internal deserialization shape for platform payloads.
-#[derive(Deserialize)]
-struct RawLocation {
-    latitude: f64,
-    longitude: f64,
-    #[serde(default)]
-    accuracy: f64,
-    #[serde(default)]
-    altitude: f64,
-    #[serde(default)]
-    speed: f64,
-    #[serde(default)]
-    vertical_accuracy: f64,
-    #[serde(default)]
-    horizontal_accuracy: f64,
-}
-
-impl From<RawLocation> for Location {
-    fn from(raw: RawLocation) -> Self {
+impl From<Position> for Location {
+    fn from(position: Position) -> Self {
         Self {
-            latitude: raw.latitude,
-            longitude: raw.longitude,
-            accuracy: raw.accuracy,
-            altitude: raw.altitude,
-            speed: raw.speed,
-            vertical_accuracy: raw.vertical_accuracy,
-            horizontal_accuracy: raw.horizontal_accuracy,
+            latitude: position.latitude,
+            longitude: position.longitude,
+            accuracy: position.accuracy.unwrap_or_default(),
+            altitude: position.altitude.unwrap_or_default(),
+            speed: position.speed.unwrap_or_default(),
+            vertical_accuracy: position.vertical_accuracy.unwrap_or_default(),
+            horizontal_accuracy: position.horizontal_accuracy.unwrap_or_default(),
         }
     }
 }
 
 /// Requests one location fix from the host platform.
 pub async fn request(options: LocationOptions) -> crate::Result<Location> {
-    let config = LocationRequestConfig {
+    let config = LocationRequest {
         is_high_accuracy: options.high_accuracy,
         high_accuracy_expire_time: None,
         include_altitude: options.high_accuracy,
     };
-    let raw = crate::runtime::platform()?.request_location(config).await?;
-    let parsed: RawLocation = serde_json::from_str(&raw)
-        .map_err(|err| crate::Error::internal(format!("parse location: {err} (raw: {raw})")))?;
-    Ok(parsed.into())
+    let position = crate::runtime::platform()?.current_location(config).await?;
+    Ok(position.into())
 }
 
 #[cfg(test)]
@@ -110,22 +91,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_platform_location_payload() {
-        let raw = r#"{"latitude":37.33,"longitude":-122.03,"speed":1.5,"accuracy":5.0,"altitude":12.0,"vertical_accuracy":3.0,"horizontal_accuracy":5.0}"#;
-        let parsed: RawLocation = serde_json::from_str(raw).unwrap();
-        let dto: Location = parsed.into();
-        assert_eq!(dto.latitude, 37.33);
-        assert_eq!(dto.longitude, -122.03);
-        assert_eq!(dto.accuracy, 5.0);
-        assert_eq!(dto.altitude, 12.0);
-    }
-
-    #[test]
-    fn tolerates_minimal_payload() {
-        let raw = r#"{"latitude":1.0,"longitude":2.0}"#;
-        let parsed: RawLocation = serde_json::from_str(raw).unwrap();
-        let dto: Location = parsed.into();
-        assert_eq!(dto.accuracy, 0.0);
-        assert_eq!(dto.speed, 0.0);
+    fn fields_the_platform_omits_read_as_zero() {
+        let fix: Location = Position {
+            latitude: 1.0,
+            longitude: 2.0,
+            accuracy: Some(5.0),
+            altitude: None,
+            speed: None,
+            vertical_accuracy: None,
+            horizontal_accuracy: None,
+        }
+        .into();
+        assert_eq!((fix.latitude, fix.longitude, fix.accuracy), (1.0, 2.0, 5.0));
+        assert_eq!(fix.speed, 0.0);
     }
 }

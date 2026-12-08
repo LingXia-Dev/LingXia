@@ -153,6 +153,8 @@ name = "test_host"
 required-features = ["testing"]
 
 [dev-dependencies]
+# Tests run the runtime against the recording fake, on every host.
+lingxia-platform = { workspace = true, features = ["fake"] }
 anyhow = "1.0"
 futures = { workspace = true }
 lxapp = { workspace = true, default-features = false, features = ["test-utils"] }

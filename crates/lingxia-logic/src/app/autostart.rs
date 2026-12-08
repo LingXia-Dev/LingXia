@@ -1,6 +1,6 @@
 use crate::authorization::{self, LogicRoute};
 use crate::i18n::js_error;
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use rong::{HostError, JSContext, JSFunc, JSObject, JSResult};
 
 /// `lx.host.autostart` — launch-at-startup control, when the host declared the
@@ -31,16 +31,18 @@ pub(super) fn init(ctx: &JSContext, app: &JSObject) -> JSResult<()> {
 async fn autostart_is_enabled(ctx: JSContext) -> JSResult<bool> {
     let invocation = authorization::require(&ctx, LogicRoute::AppAutostartIsEnabled)?;
     let lxapp = invocation.lxapp();
-    let runtime = lxapp.runtime.clone();
-    tokio::task::spawn_blocking(move || runtime.autostart_is_enabled())
-        .await
-        .map_err(|error| {
-            HostError::new(
-                rong::error::E_INTERNAL,
-                format!("autostart query task failed: {error}"),
-            )
-        })?
-        .map_err(js_error)
+    let runtime = lxapp.platform.clone();
+    tokio::task::spawn_blocking(move || {
+        runtime.require_desktop("autostart")?.autostart_is_enabled()
+    })
+    .await
+    .map_err(|error| {
+        HostError::new(
+            rong::error::E_INTERNAL,
+            format!("autostart query task failed: {error}"),
+        )
+    })?
+    .map_err(js_error)
 }
 
 async fn autostart_set(ctx: JSContext, enabled: bool) -> JSResult<()> {
@@ -51,14 +53,18 @@ async fn autostart_set(ctx: JSContext, enabled: bool) -> JSResult<()> {
     };
     let invocation = authorization::require(&ctx, route)?;
     let lxapp = invocation.lxapp();
-    let runtime = lxapp.runtime.clone();
-    tokio::task::spawn_blocking(move || runtime.autostart_set_enabled(enabled))
-        .await
-        .map_err(|error| {
-            HostError::new(
-                rong::error::E_INTERNAL,
-                format!("autostart update task failed: {error}"),
-            )
-        })?
-        .map_err(js_error)
+    let runtime = lxapp.platform.clone();
+    tokio::task::spawn_blocking(move || {
+        runtime
+            .require_desktop("autostart")?
+            .autostart_set_enabled(enabled)
+    })
+    .await
+    .map_err(|error| {
+        HostError::new(
+            rong::error::E_INTERNAL,
+            format!("autostart update task failed: {error}"),
+        )
+    })?
+    .map_err(js_error)
 }

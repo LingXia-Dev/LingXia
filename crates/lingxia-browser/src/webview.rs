@@ -16,7 +16,7 @@ use crate::tabs::{
 };
 use crate::types::{BrowserNavigationPolicyDecision, BrowserNavigationPolicyRequest};
 use lingxia_log::{LogBuilder, LogLevel as LxLogLevel, LogTag};
-use lingxia_platform::traits::app_runtime::{AppRuntime, OpenUrlRequest, OpenUrlTarget};
+use lingxia_platform::traits::links::{OpenUrlRequest, OpenUrlTarget};
 use lingxia_webview::runtime::{
     destroy_webview_if_matches as destroy_managed_webview_if_matches,
     find_webview as find_managed_webview,
@@ -302,10 +302,10 @@ pub(crate) fn browser_create_webview(
     let tab_path_owned = path.to_string();
     let tab_id_owned = tab_id.to_string();
 
-    let runtime_for_nav = browser_owner.runtime.clone();
+    let runtime_for_nav = browser_owner.platform.clone();
     let owner_appid_for_nav = browser_owner.appid.clone();
     let owner_session_for_nav = browser_owner.session_id();
-    let runtime_for_new_window = browser_owner.runtime.clone();
+    let runtime_for_new_window = browser_owner.platform.clone();
     let owner_appid_for_new_window = browser_owner.appid.clone();
     let owner_session_for_new_window = browser_owner.session_id();
     let tab_id_for_new_window = tab_id_owned.clone();
@@ -355,13 +355,15 @@ pub(crate) fn browser_create_webview(
             match decision.decision {
                 BrowserNavigationPolicyDecision::InWebview => NavigationPolicy::Allow,
                 BrowserNavigationPolicyDecision::OpenExternal => {
-                    let _ = runtime_for_nav.open_url(OpenUrlRequest {
-                        owner_appid: owner_appid_for_nav.clone(),
-                        owner_session_id: owner_session_for_nav,
-                        url: url.to_string(),
-                        target: OpenUrlTarget::External,
-                        want_tab_id: false,
-                    });
+                    lingxia_platform::traits::links::open_url_detached(
+                        runtime_for_nav.clone(),
+                        OpenUrlRequest {
+                            owner_appid: owner_appid_for_nav.clone(),
+                            owner_session_id: owner_session_for_nav,
+                            url: url.to_string(),
+                            target: OpenUrlTarget::External,
+                        },
+                    );
                     NavigationPolicy::Cancel
                 }
                 BrowserNavigationPolicyDecision::Deny => {
@@ -380,13 +382,15 @@ pub(crate) fn browser_create_webview(
             }
             let normalized = normalize_browser_target_url(url);
             if url_callback_opens_new_window_externally(url_callback.load(Ordering::Acquire)) {
-                let _ = runtime_for_new_window.open_url(OpenUrlRequest {
-                    owner_appid: owner_appid_for_new_window.clone(),
-                    owner_session_id: owner_session_for_new_window,
-                    url: normalized,
-                    target: OpenUrlTarget::External,
-                    want_tab_id: false,
-                });
+                lingxia_platform::traits::links::open_url_detached(
+                    runtime_for_new_window.clone(),
+                    OpenUrlRequest {
+                        owner_appid: owner_appid_for_new_window.clone(),
+                        owner_session_id: owner_session_for_new_window,
+                        url: normalized,
+                        target: OpenUrlTarget::External,
+                    },
+                );
                 return NewWindowPolicy::Cancel;
             }
             // A docked aside browser tab: surface the target as ANOTHER aside
@@ -421,13 +425,15 @@ pub(crate) fn browser_create_webview(
             } else {
                 OpenUrlTarget::NewBrowserTab
             };
-            let _ = runtime_for_new_window.open_url(OpenUrlRequest {
-                owner_appid: owner_appid_for_new_window.clone(),
-                owner_session_id: owner_session_for_new_window,
-                url: normalized,
-                target,
-                want_tab_id: false,
-            });
+            lingxia_platform::traits::links::open_url_detached(
+                runtime_for_new_window.clone(),
+                OpenUrlRequest {
+                    owner_appid: owner_appid_for_new_window.clone(),
+                    owner_session_id: owner_session_for_new_window,
+                    url: normalized,
+                    target,
+                },
+            );
             NewWindowPolicy::Cancel
         })
         .on_download(move |request| {

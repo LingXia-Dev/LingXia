@@ -32,31 +32,24 @@ pub struct WifiGetConnectedRequest {
     pub callback_id: u64,
 }
 
-pub trait Wifi: Send + Sync + 'static {
+/// The native half of [`super::connectivity::Connectivity`]: each platform's
+/// callback-id calls. Callers use `Connectivity`.
+#[doc(hidden)]
+pub trait NativeWifi: Send + Sync + 'static {
     /// Initialize Wi-Fi module (wx.startWifi).
     ///
     /// # Platform Requirements
     /// - Android: Requires ACCESS_WIFI_STATE and CHANGE_WIFI_STATE permissions
     /// - iOS: Requires NEHotspotConfiguration API (iOS 11+)
     /// - HarmonyOS: Requires ohos.permission.GET_WIFI_INFO
-    fn start_wifi(&self, callback_id: u64) -> Result<(), Error> {
-        let _ = callback_id;
-        Err(Error::not_supported(
-            "start_wifi not implemented".to_string(),
-        ))
-    }
+    fn start_wifi(&self, callback_id: u64) -> Result<(), Error>;
 
     /// Connect to a Wi-Fi access point (wx.connectWifi).
     ///
     /// # Platform Limitations
     /// - iOS: Only works for pre-configured networks or hotspot networks
     /// - Android: May require location permissions on Android 6.0+
-    fn connect_wifi(&self, request: WifiConnectRequest) -> Result<(), Error> {
-        let _ = request;
-        Err(Error::not_supported(
-            "connect_wifi not implemented".to_string(),
-        ))
-    }
+    fn connect_wifi(&self, request: WifiConnectRequest) -> Result<(), Error>;
 
     /// Request a Wi-Fi scan and return results via callback (wx.getWifiList).
     ///
@@ -65,22 +58,12 @@ pub trait Wifi: Send + Sync + 'static {
     ///
     /// Callback receives: JSON array of WifiInfo objects
     /// Example: [{"ssid":"MyWiFi","bssid":"aa:bb:cc:dd:ee:ff","secure":true,"signalStrength":80,"frequency":2412}]
-    fn get_wifi_list(&self, callback_id: u64) -> Result<(), Error> {
-        let _ = callback_id;
-        Err(Error::not_supported(
-            "get_wifi_list not implemented".to_string(),
-        ))
-    }
+    fn get_wifi_list(&self, callback_id: u64) -> Result<(), Error>;
 
     /// Get current connected Wi-Fi (wx.getConnectedWifi).
     ///
     /// Always returns full WiFi information (SSID, BSSID, secure, signalStrength).
-    fn get_connected_wifi(&self, request: WifiGetConnectedRequest) -> Result<(), Error> {
-        let _ = request;
-        Err(Error::not_supported(
-            "get_connected_wifi not implemented".to_string(),
-        ))
-    }
+    fn get_connected_wifi(&self, request: WifiGetConnectedRequest) -> Result<(), Error>;
 
     /// Check if WiFi is currently enabled on the device (synchronous).
     ///
@@ -90,11 +73,7 @@ pub trait Wifi: Send + Sync + 'static {
     /// - Android: Checks WifiManager.isWifiEnabled()
     /// - iOS: Always returns true (WiFi state not accessible)
     /// - HarmonyOS: Checks OH_Wifi_IsWifiEnabled()
-    fn is_wifi_enabled(&self) -> Result<bool, Error> {
-        Err(Error::not_supported(
-            "is_wifi_enabled not implemented".to_string(),
-        ))
-    }
+    fn is_wifi_enabled(&self) -> Result<bool, Error>;
 
     /// Add a listener for WiFi connection state changes.
     ///
@@ -106,18 +85,12 @@ pub trait Wifi: Send + Sync + 'static {
     /// - Platform maintains a set of callback_ids
     /// - First listener triggers system WiFi state monitoring
     /// - Each new listener immediately receives current WiFi state
-    fn add_wifi_state_listener(&self, callback_id: u64) -> Result<(), Error> {
-        let _ = callback_id;
-        Ok(())
-    }
+    fn add_wifi_state_listener(&self, callback_id: u64) -> Result<(), Error>;
 
     /// Remove a previously registered WiFi state listener.
     ///
     /// # Multi-LxApp Support
     /// - Removes the specific callback_id from the listener set
     /// - Last listener stops system WiFi state monitoring
-    fn remove_wifi_state_listener(&self, callback_id: u64) -> Result<(), Error> {
-        let _ = callback_id;
-        Ok(())
-    }
+    fn remove_wifi_state_listener(callback_id: u64) -> Result<(), Error>;
 }

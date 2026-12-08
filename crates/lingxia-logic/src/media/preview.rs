@@ -1,20 +1,15 @@
-use crate::i18n::{
-    js_error, js_error_from_business_code, js_error_from_business_code_with_detail,
-    js_internal_error, js_invalid_parameter_error,
-};
+use crate::i18n::{js_error, js_error_from_business_code_with_detail, js_invalid_parameter_error};
 use crate::url::{is_http_url, split_url_scheme_host};
 use futures::channel::oneshot;
 use futures::future::{Either, select};
-use lingxia_messaging::{CallbackResult, get_callback, get_stream_callback, remove_callback};
 use lingxia_service::media::{
-    MediaKind, MediaObjectFit, PreviewMediaAdvance, PreviewMediaItem, PreviewMediaRequest,
+    MediaKind, MediaObjectFit, PreviewEnd, PreviewMedia, PreviewMediaAdvance, PreviewMediaItem,
 };
 use lxapp::LxApp;
 use rong::{
     HostError, JSArray, JSContext, JSFunc, JSObject, JSResult, JSValue, Promise, RongJSError,
     function::Optional,
 };
-use serde::Deserialize;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -33,21 +28,6 @@ struct RawPreviewMediaSequenceOptions {
     start_index: Option<f64>,
     advance: Option<String>,
     show_index_indicator: Option<bool>,
-}
-
-/// Wire payload of the native session-end callback. Internal — the JS-facing
-/// result is rebuilt as `{ reason, index, source }`.
-#[derive(Debug, Clone, Deserialize)]
-struct RawPreviewResult {
-    reason: String,
-    #[serde(rename = "lastIndex")]
-    last_index: i64,
-}
-
-/// Wire payload of one native change-stream fire.
-#[derive(Debug, Clone, Deserialize)]
-struct RawChangePayload {
-    index: i64,
 }
 
 /// What the caller passed for one item, kept verbatim so change events and
@@ -74,11 +54,6 @@ struct ParsedPreviewMediaRequest {
     advance: PreviewMediaAdvance,
     show_index_indicator: bool,
     signal: Option<JSObject>,
-}
-
-enum PreviewCompletion {
-    Native(Result<CallbackResult, tokio::sync::oneshot::error::RecvError>),
-    Aborted,
 }
 
 impl AbortListener {
@@ -152,29 +127,23 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
         None => (None, None),
     };
 
-    let (completed_cb_id, completed_rx) = get_callback();
-    let (presented_cb_id, presented_rx) = get_callback();
-    let (change_cb_id, mut change_rx) = get_stream_callback();
-
-    let request = PreviewMediaRequest {
+    let request = PreviewMedia {
         items,
         start_index,
         advance,
         show_index_indicator,
-        callback_id: completed_cb_id,
-        presented_callback_id: presented_cb_id,
-        change_callback_id: change_cb_id,
     };
 
-    if let Err(err) = lingxia_service::media::preview_media(&*lxapp.runtime, request) {
-        if let Some(listener) = abort_listener {
-            listener.detach();
+    let session = match lingxia_service::media::preview_media(lxapp.platform.clone(), request) {
+        Ok(session) => session,
+        Err(err) => {
+            if let Some(listener) = abort_listener {
+                listener.detach();
+            }
+            return Err(js_error(err));
         }
-        let _ = remove_callback(completed_cb_id);
-        let _ = remove_callback(presented_cb_id);
-        let _ = remove_callback(change_cb_id);
-        return Err(js_error(err));
-    }
+    };
+    let (presented_signal, mut changes, ending) = session.split();
 
     let handle = JSObject::new(&ctx);
     let listeners: ChangeListeners = Rc::new(RefCell::new(Vec::new()));
@@ -182,9 +151,8 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
     install_on_change(&ctx, &handle, &listeners)?;
 
     // Change pump: runs on the JS thread (Promise::from_future futures need
-    // no Send bounds), reading the native change stream until the channel
-    // closes — `completed` removes the stream callback on every exit path,
-    // which drops the sender and ends this loop. The pump Promise is
+    // no Send bounds), reading the change stream until it ends, which the
+    // session's end does on every exit path. The pump Promise is
     // retained on the handle below: an unreferenced Promise gets collected
     // and its future cancelled, which would silently kill the stream.
     let pump = {
@@ -194,22 +162,12 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
         let metas = metas.clone();
         Promise::from_future(&ctx.clone(), None, async move {
             let mut last_index = initial_index as i64;
-            while let Some(result) = change_rx.recv().await {
-                let CallbackResult::Success(data) = result else {
-                    continue;
-                };
-                let Ok(payload) = serde_json::from_str::<RawChangePayload>(&data) else {
-                    log::warn!("media.preview change payload is not valid JSON: {data}");
-                    continue;
-                };
-                if payload.index < 0
-                    || payload.index as usize >= metas.len()
-                    || payload.index == last_index
-                {
+            while let Some(reported) = changes.next().await {
+                if reported < 0 || reported as usize >= metas.len() || reported == last_index {
                     continue;
                 }
-                last_index = payload.index;
-                let index = payload.index as u32;
+                last_index = reported;
+                let index = reported as u32;
                 let change = build_change_obj(&ctx, index, &metas)?;
                 handle.set("current", change.clone())?;
                 let snapshot: Vec<JSFunc> = listeners.borrow().iter().flatten().cloned().collect();
@@ -224,22 +182,11 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
     };
     handle.set("__lxChangePump", pump)?;
 
-    // Fallback channel: the completed-Promise's future signals this when it
-    // finishes (cleanly or via abort) so the presented-Promise always settles
-    // even if native never fired the presented callback. Both futures run on
-    // the same JS thread via Promise::from_future, so no Send bounds need to
-    // be satisfied and we don't need an external executor.
-    let (presented_fallback_tx, presented_fallback_rx) = oneshot::channel::<()>();
-
+    // Settles `false` if the session ends without the first-frame signal.
     let presented = Promise::from_future(&ctx, None, async move {
-        let shown = matches!(
-            select(presented_rx, presented_fallback_rx).await,
-            Either::Left((Ok(CallbackResult::Success(_)), _))
-        );
-        Ok::<bool, RongJSError>(shown)
+        Ok::<bool, RongJSError>(presented_signal.await)
     })?;
 
-    let lxapp_for_cancel = lxapp.clone();
     let completed_ctx = ctx.clone();
     let completed_metas = metas.clone();
     let completed = Promise::from_future(&ctx, None, async move {
@@ -248,51 +195,34 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
         // user-visible resource that the JS layer (or its AbortSignal)
         // is responsible for closing. A lost native callback would be a
         // bug to fix at the source; quietly tearing down a working
-        // session here would mask it.
-        let outcome: PreviewCompletion = match abort_rx {
-            Some(abort_rx) => match select(completed_rx, abort_rx).await {
-                Either::Left((cb, _)) => PreviewCompletion::Native(cb),
-                Either::Right(_) => PreviewCompletion::Aborted,
+        // session here would mask it. Dropping an unfinished `finish`
+        // closes the preview.
+        let outcome: Option<Result<PreviewEnd, lingxia_error::Error>> = match abort_rx {
+            Some(abort_rx) => match select(Box::pin(ending.finish()), abort_rx).await {
+                Either::Left((end, _)) => Some(end),
+                Either::Right(_) => None,
             },
-            None => PreviewCompletion::Native(completed_rx.await),
+            None => Some(ending.finish().await),
         };
 
         let result: JSResult<JSObject> = match outcome {
-            PreviewCompletion::Native(cb) => cb
-                .map_err(|_| js_internal_error("media.preview callback channel closed"))
-                .and_then(parse_preview_callback_result)
-                .and_then(|raw| {
-                    let index = clamp_item_index(raw.last_index, completed_metas.len());
-                    let result = JSObject::new(&completed_ctx);
-                    result.set("reason", raw.reason)?;
-                    result.set("index", index)?;
-                    result.set(
-                        "source",
-                        build_source_obj(&completed_ctx, index, &completed_metas)?,
-                    )?;
-                    Ok(result)
-                }),
-            PreviewCompletion::Aborted => {
-                let _ = remove_callback(completed_cb_id);
-                let _ = lingxia_service::media::cancel_preview(
-                    &*lxapp_for_cancel.runtime,
-                    completed_cb_id,
-                );
-                Err(js_abort_error("media.preview aborted"))
-            }
+            Some(end) => end.map_err(js_error).and_then(|raw| {
+                let index = clamp_item_index(raw.last_index, completed_metas.len());
+                let result = JSObject::new(&completed_ctx);
+                result.set("reason", raw.reason)?;
+                result.set("index", index)?;
+                result.set(
+                    "source",
+                    build_source_obj(&completed_ctx, index, &completed_metas)?,
+                )?;
+                Ok(result)
+            }),
+            None => Err(js_abort_error("media.preview aborted")),
         };
 
         if let Some(listener) = abort_listener {
             listener.detach();
         }
-        // Drop any still-registered presented callback (degenerate case
-        // where native never signaled it before the session ended).
-        let _ = remove_callback(presented_cb_id);
-        // Close the change stream; the pump loop ends when the sender drops.
-        let _ = remove_callback(change_cb_id);
-        // Always wake the presented Promise; if it already resolved via the
-        // native callback, this sender just drops harmlessly.
-        let _ = presented_fallback_tx.send(());
 
         result
     })?;
@@ -608,22 +538,6 @@ fn field_label(context: Option<&str>, field: &str) -> String {
         Some(prefix) if !prefix.is_empty() => format!("{}.{}", prefix, field),
         _ => field.to_string(),
     }
-}
-
-fn parse_preview_callback_result(result: CallbackResult) -> JSResult<RawPreviewResult> {
-    let data = match result {
-        CallbackResult::Success(data) => data,
-        CallbackResult::Error(code) => return Err(js_error_from_business_code(code)),
-    };
-
-    let parsed: RawPreviewResult = serde_json::from_str(&data)
-        .map_err(|e| js_internal_error(format!("media.preview invalid payload: {}", e)))?;
-    if parsed.reason.trim().is_empty() {
-        return Err(js_internal_error(
-            "media.preview payload reason must be a non-empty string",
-        ));
-    }
-    Ok(parsed)
 }
 
 fn parse_media_source(

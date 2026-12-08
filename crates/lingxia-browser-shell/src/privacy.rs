@@ -261,7 +261,7 @@ async fn get_site_data_context(
 }
 
 fn clear_favicons(since_ms: Option<u64>) -> lingxia_error::Result<()> {
-    use lingxia_platform::traits::app_runtime::AppRuntime;
+    use lingxia_platform::traits::prelude::*;
     if let Some(runtime) = lxapp::get_platform() {
         lingxia_service::favicon::clear_since(&runtime.app_cache_dir(), since_ms).map_err(
             |error| lingxia_error::Error::internal(format!("clear favicon cache: {error}")),

@@ -26,25 +26,66 @@ flowchart TB
 ## 2. `lingxia-platform` Trait Conventions
 
 Each build compiles one concrete platform (`android`, `apple`, `harmony`, `windows`, or
-`unsupported`) implementing one app-runtime supertrait bundle (shell/UI, device/OS services,
-media) plus standalone opt-in traits (input/gesture, screenshot, video player).
+`unsupported`). Runtime code sees it through `traits::host::Host`, one bound made of the groups
+every platform has:
 
-- **Default-method contract**:
-  - Cosmetic host chrome (tray, badge, sidebar actions, shell pins, control indicator) defaults to
-    a no-op `Ok` on platforms without that chrome.
-  - Hard capabilities (autostart, notifications, banners, browser tab control) default to a
-    not-supported error.
-- **Runtime capability probing**: OS-version-dependent or policy-dependent capabilities (such as
-  macOS autostart or Android badge surfaces) are probed explicitly rather than inferred solely from
-  target OS.
+| Group | What it covers |
+| --- | --- |
+| `HostEnv` | assets, data and cache dirs, locale, device and hardware facts, store install |
+| `Presenter` | show/hide/navigate an lxapp, region moves, main activation, surfaces, launch face |
+| `PageChrome` | navigation bar, tab bar, orientation, pull to refresh |
+| `Notifications` | local notifications and the app-icon badge |
+| `Automation` | windows, screenshots, gestures |
+| `VideoPlayers`, `AudioBackend`, `Links`, `Connectivity`, media, files, … | as named |
+
+What only some hosts have hangs off `Host` as an associated group: `desktop()` gives
+`DesktopChrome` (tray, banner, sidebar, Pins, control indicator, autostart) and
+`DesktopAutomation` (synthetic mouse and keyboard, window raise); `handheld()` gives
+`HandheldDevice` (vibration, phone calls); `installer()` gives `SelfInstall`, and is `None` too
+when this install cannot replace itself. A platform without a group names `Absent`, an
+uninhabited type, so code for that group cannot run there; `require_desktop(what)` and its
+siblings turn the absence into `NOT_SUPPORTED`.
+
+- **Two layers**: the groups every platform has are assembled by blanket impls from hidden
+  `Native*` traits (`NativeHost`, `NativeChrome`, `NativeSurfaces`, …) each platform implements;
+  the optional groups are implemented directly, and only where they exist. Callers import
+  `traits::prelude::*` and never name a `Native*` trait.
+- **Chrome answers**: `PageChrome` returns `ChromeApplied::Deferred` (or `ChromeReading::Deferred`)
+  when no presenter is mounted yet; that is success, since Rust keeps the state and the first
+  presenter reads it.
+- **No default bodies**: the traits a platform implements declare methods only. Every platform, `unsupported.rs`
+  included, writes each method; absence is `Err(Error::not_supported(..))` in that platform's file,
+  never `Ok` with nothing done. A `()`-returning method with nothing to do says why in a comment.
+  The only defaults left are `VideoStreamDecoderHandle`'s per-decoder tuning hooks and
+  `Host::require_*`.
+- **Callers own what absence means**: a caller for which a missing piece of chrome is harmless
+  (shell sidebar and Pins, native video player events) skips it on `None` or matches
+  `NOT_SUPPORTED` itself; JS-facing chrome is gated by `lx.supports` first.
+- **The fake platform**: `fake::FakePlatform` is a sixth implementation that records every call
+  (`calls()`, `take_calls()`) and can be scripted to fail (`fail(method, err)`). The `fake` feature
+  makes `lingxia_platform::Platform` the fake; it is enabled only from `[dev-dependencies]`
+  (`check-crate-layers` enforces it) and a release build refuses it. Host entry points construct
+  `lingxia_platform::os::Platform` and convert with `Platform::from`, so they also compile when
+  feature unification turns the fake on.
+- **`Capabilities`**: each platform answers `HostCapabilities::capabilities()` next to its
+  implementation (desktop and handheld groups, badge, permissions, pickers); probed facts such as
+  macOS autostart or the Windows host tray are read there. `lx.supports`, `lx.host.badge`,
+  window placement and the immersive tab-bar inset read this value, never the build target, so
+  the fake can answer as any host. A "no" there matches a not-supported call.
 - **Notification activation envelope**: Android, HarmonyOS, and Windows share the `lxnotify:v1:`
   URI/launch prefix for notification tap routing; Apple carries the payload in `userInfo`.
 - **Free functions for stateless OS facts**: what needs no `Platform` instance and must work
   before init (`disk_space`, `same_volume`) is a free function defined on every target,
   returning `None` where the OS cannot say, not a trait method.
 - **Windows layer decoupling**: because `lingxia-platform` (Layer 2) cannot depend on
-  `lingxia-windows-sdk` (Layer 6), Windows host hooks register into `lingxia-platform` and
-  `lingxia-windows-contract` during startup.
+  `lingxia-windows-sdk` (Layer 6), the SDK installs one `WindowsShell` object
+  (`install_windows_shell`, once, before the first lxapp shows) and the facade installs one
+  `WindowsRuntimeEvents` sink in `lingxia::windows::init`. The shell's parts (`tray`,
+  `switcher`, `managed_surfaces`, `native_components`, `automation`) are `Option`s that turn
+  on as each SDK tier installs. With no shell, shell-only methods return
+  `not_supported("no Windows shell is installed")` and capabilities report false; surface
+  close, dispose, visibility, URL surfaces and toast activation still work through the sink.
+  The WebView-window contract stays separate in `lingxia-windows-contract`.
 
 ---
 

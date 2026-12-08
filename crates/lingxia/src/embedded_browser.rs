@@ -1,6 +1,6 @@
 //! Host-managed browser sessions whose network access requires a local proxy.
 
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_webview::{ProxyApplyStatus, ProxyConfig, runtime};
 
 /// Configure a loopback HTTP CONNECT proxy before presenting browser content.
@@ -113,9 +113,8 @@ pub fn open(url: &str, tab_id: Option<&str>) -> crate::Result<String> {
 /// Reopening a tab after the user leaves the browser must present it again.
 pub async fn open_and_present(url: &str, tab_id: Option<&str>) -> crate::Result<String> {
     let tab = open(url, tab_id)?;
-    crate::runtime::platform()?
-        .activate_browser_tab(tab.clone())
-        .await?;
+    use lingxia_platform::traits::links::Links;
+    crate::runtime::platform()?.activate_tab(&tab).await?;
     Ok(tab)
 }
 
@@ -202,7 +201,7 @@ pub async fn download_action(id: &str, action: DownloadAction) -> crate::Result<
         if record.status != lingxia_transfer::DownloadStatus::Completed {
             return Err(crate::Error::invalid_arg("download is not complete"));
         }
-        use lingxia_platform::traits::share::{ShareRequest, ShareService};
+        use lingxia_platform::traits::share::{Share, ShareRequest};
         runtime
             .share(ShareRequest {
                 title: Some(record.file_name),

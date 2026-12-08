@@ -1,4 +1,4 @@
-use crate::traits::wifi::{Wifi, WifiConnectRequest, WifiGetConnectedRequest};
+use crate::traits::wifi::{NativeWifi, WifiConnectRequest, WifiGetConnectedRequest};
 
 use super::Platform;
 
@@ -30,7 +30,7 @@ macro_rules! apple_only {
     }};
 }
 
-impl Wifi for Platform {
+impl NativeWifi for Platform {
     fn start_wifi(&self, callback_id: u64) -> Result<(), Error> {
         apple_only!("start_wifi", callback_id, ffi::start_wifi(callback_id))
     }
@@ -88,7 +88,7 @@ impl Wifi for Platform {
         )
     }
 
-    fn remove_wifi_state_listener(&self, callback_id: u64) -> Result<(), Error> {
+    fn remove_wifi_state_listener(callback_id: u64) -> Result<(), Error> {
         apple_only!(
             "remove_wifi_state_listener",
             callback_id,

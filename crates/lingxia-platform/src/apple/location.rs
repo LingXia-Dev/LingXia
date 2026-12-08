@@ -32,7 +32,7 @@ pub(crate) mod ios {
     #[allow(dead_code)]
     struct LocationCallbackInfo {
         callback_id: u64,
-        config: crate::traits::location::LocationRequestConfig,
+        config: crate::traits::location::LocationRequest,
         start_time: Instant,
     }
 
@@ -263,7 +263,7 @@ pub(crate) mod ios {
 
     pub(super) fn request_location_with_config(
         callback_id: u64,
-        config: crate::traits::location::LocationRequestConfig,
+        config: crate::traits::location::LocationRequest,
     ) -> Result<(), Error> {
         let services_enabled = unsafe { CLLocationManager::locationServicesEnabled_class() };
         if !services_enabled {
@@ -428,15 +428,18 @@ pub(crate) mod ios {
 }
 
 impl Location for Platform {
-    fn is_location_enabled(&self) -> Result<bool, Error> {
+    fn location_services_enabled(&self) -> Result<bool, Error> {
         ios::is_location_enabled()
     }
 
-    async fn request_location(
+    async fn current_location(
         &self,
-        config: crate::traits::location::LocationRequestConfig,
-    ) -> Result<String, Error> {
-        crate::rt::native_call(|callback_id| ios::request_location_with_config(callback_id, config))
-            .await
+        config: crate::traits::location::LocationRequest,
+    ) -> Result<crate::traits::location::Position, Error> {
+        let json = crate::rt::native_call(|callback_id| {
+            ios::request_location_with_config(callback_id, config)
+        })
+        .await?;
+        crate::traits::location::Position::from_native(&json)
     }
 }

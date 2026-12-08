@@ -153,8 +153,8 @@ pub fn clear() {
 
 /// Platform-edge hook for `pick_file`.
 pub fn try_pick_file(
-    request: &crate::traits::file::PickFileRequest,
-) -> Option<Result<crate::traits::file::FileDialogResult, lingxia_error::Error>> {
+    request: &crate::traits::file::PickFiles,
+) -> Option<Result<crate::traits::file::PickedFiles, lingxia_error::Error>> {
     let answer = take("pick.file")?;
     record(
         "pick.file",
@@ -180,15 +180,14 @@ pub fn try_pick_file(
         )));
     }
     if answer.cancel {
-        return Some(Ok(crate::traits::file::FileDialogResult::canceled()));
+        return Some(Ok(crate::traits::file::PickedFiles::Dismissed));
     }
     let files = match resolve_booked_files(answer.files, answer.data.as_deref(), "bin") {
         Ok(files) => files,
         Err(err) => return Some(Err(err)),
     };
-    Some(Ok(crate::traits::file::FileDialogResult {
-        canceled: false,
-        entries: files
+    Some(Ok(crate::traits::file::PickedFiles::Chosen(
+        files
             .into_iter()
             .map(|path| crate::traits::file::PickedPath {
                 name: std::path::Path::new(&path)
@@ -199,12 +198,12 @@ pub fn try_pick_file(
                 size: None,
             })
             .collect(),
-    }))
+    )))
 }
 
-/// Platform-edge hook for `openFile` (`FileService::open_external`).
+/// Platform-edge hook for `openFile` (`Files::open_in_other_app`).
 pub fn try_open_file(
-    request: &crate::traits::file::OpenFileRequest,
+    request: &crate::traits::file::OpenFile,
 ) -> Option<Result<(), lingxia_error::Error>> {
     let answer = take("openFile")?;
     record(
@@ -223,10 +222,10 @@ pub fn try_open_file(
     Some(Ok(()))
 }
 
-/// Platform-edge hook for `share` (`ShareService::share`).
+/// Platform-edge hook for `share` (`Share::share`).
 pub fn try_share(
     request: &crate::traits::share::ShareRequest,
-) -> Option<Result<crate::traits::share::ShareResult, lingxia_error::Error>> {
+) -> Option<Result<crate::traits::share::ShareOutcome, lingxia_error::Error>> {
     let answer = take("share")?;
     record(
         "share",
@@ -243,9 +242,9 @@ pub fn try_share(
             "share permission denied",
         )));
     }
-    Some(Ok(crate::traits::share::ShareResult {
-        completed: Some(!answer.cancel),
-    }))
+    Some(Ok(crate::traits::share::ShareOutcome::from_completed(
+        Some(!answer.cancel),
+    )))
 }
 
 /// Platform-edge hook for `pick.media` and `pick.capture` (`MediaService::pick_media`).
@@ -375,7 +374,7 @@ pub fn try_scan_code(
     .to_string()))
 }
 
-/// Platform-edge hook for `openExternal` (`AppRuntime::open_external`).
+/// Platform-edge hook for `openExternal` (`Links::open_url` with an external target).
 pub fn try_open_external(
     req: &crate::traits::app_runtime::OpenUrlRequest,
 ) -> Option<Result<(), lingxia_error::Error>> {
@@ -419,7 +418,7 @@ mod tests {
                 ..Default::default()
             },
         );
-        let req = crate::traits::file::PickFileRequest {
+        let req = crate::traits::file::PickFiles {
             title: None,
             multiple: false,
             default_path: None,
@@ -429,9 +428,9 @@ mod tests {
         let res = try_pick_file(&req)
             .expect("booked answer")
             .expect("non-error result");
-        assert!(!res.canceled);
-        assert_eq!(res.entries.len(), 1);
-        let path = std::path::PathBuf::from(&res.entries[0].path);
+        let entries = res.chosen().expect("chosen");
+        assert_eq!(entries.len(), 1);
+        let path = std::path::PathBuf::from(&entries[0].path);
         let meta = std::fs::metadata(&path).expect("staged empty file exists");
         assert_eq!(meta.len(), 0);
         clear();

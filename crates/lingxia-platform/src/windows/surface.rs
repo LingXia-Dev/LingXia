@@ -29,26 +29,10 @@ use crate::traits::ui::{
 };
 use lingxia_error::Error;
 
-/// Waits until the page named by a webtag has its WebView ready, then calls
-/// the callback once with whether it is (false: failed or gone). May call it
-/// inline when it is ready already. Installed by the SDK, which owns the
-/// runtime; without one the callback runs at once.
-pub type PageWebViewAwaiter = Arc<dyn Fn(WebTag, Box<dyn FnOnce(bool) + Send>) + Send + Sync>;
-static PAGE_WEBVIEW_AWAITER: Mutex<Option<PageWebViewAwaiter>> = Mutex::new(None);
-
-pub fn set_windows_page_webview_awaiter(awaiter: PageWebViewAwaiter) {
-    if let Ok(mut slot) = PAGE_WEBVIEW_AWAITER.lock() {
-        *slot = Some(awaiter);
-    }
-}
-
+/// Without a shell nothing owns the page lifecycle to wait on, so the page shows at once.
 fn await_page_webview(webtag: WebTag, done: Box<dyn FnOnce(bool) + Send>) {
-    let awaiter = PAGE_WEBVIEW_AWAITER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone());
-    match awaiter {
-        Some(awaiter) => awaiter(webtag, done),
+    match super::shell::shell() {
+        Some(shell) => shell.await_page_webview(webtag, done),
         None => done(true),
     }
 }
@@ -64,7 +48,7 @@ struct RuntimeLxappAside {
 }
 
 /// Panel-mode lxapps are created by the lxapp runtime rather than
-/// `SurfacePresenter::present_surface`, so retain the webtag here and let the
+/// `NativeSurfaces::present_surface`, so retain the webtag here and let the
 /// window-global slot plan decide which child is attached to the shared dock.
 static RUNTIME_LXAPP_ASIDES: LazyLock<Mutex<HashMap<String, RuntimeLxappAside>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
@@ -77,26 +61,6 @@ struct LayoutPlanQueue {
 
 static LAYOUT_PLAN_QUEUE: LazyLock<Mutex<LayoutPlanQueue>> =
     LazyLock::new(|| Mutex::new(LayoutPlanQueue::default()));
-
-pub type LayoutPlanHandler = Arc<dyn Fn(&LayoutPresentationPlan) + Send + Sync>;
-static LAYOUT_PLAN_HANDLER: Mutex<Option<LayoutPlanHandler>> = Mutex::new(None);
-pub type ManagedAsideEventHandler = Arc<dyn Fn(WindowsAsidePanelEvent) + Send + Sync>;
-static MANAGED_ASIDE_EVENT_HANDLER: Mutex<Option<ManagedAsideEventHandler>> = Mutex::new(None);
-
-/// Install the Windows shell consumer for host-managed panels. The platform
-/// surface layer still reconciles page/webview surfaces itself; the SDK handler
-/// consumes the same slot plan for declared lxapp/native panels.
-pub fn set_windows_layout_plan_handler(handler: LayoutPlanHandler) {
-    if let Ok(mut slot) = LAYOUT_PLAN_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
-pub fn set_windows_managed_aside_event_handler(handler: ManagedAsideEventHandler) {
-    if let Ok(mut slot) = MANAGED_ASIDE_EVENT_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum WindowsCloseAction {
@@ -461,58 +425,22 @@ fn install_close_handler(webtag: &WebTag, action: WindowsCloseAction) {
     );
 }
 
-// === surfaces (SurfacePresenter) ===
+// === surfaces (NativeSurfaces) ===
 //
 // A surface's content webview is created by lxapp (a page instance); the
 // presenter shows it as a desktop window and reports closes back to the logic
-// layer. The platform layer cannot depend on lingxia-logic, so the close
-// notification is delivered through a callback the `lingxia` facade registers
-// through the same inversion the apple/android/harmony FFI layers use to call
-// `lingxia_logic::notify_surface_closed`.
-
-type SurfaceClosedHandler = Arc<dyn Fn(&str, &str) + Send + Sync>;
-static SURFACE_CLOSED_HANDLER: Mutex<Option<SurfaceClosedHandler>> = Mutex::new(None);
-
-/// Registers the callback invoked when a surface closes (user-initiated window
-/// close or programmatic). The `lingxia` facade wires this to
-/// `lingxia_logic::notify_surface_closed` so the JS `onClose` event fires.
-pub fn set_windows_surface_closed_handler(handler: SurfaceClosedHandler) {
-    if let Ok(mut slot) = SURFACE_CLOSED_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
+// layer through the facade's `WindowsRuntimeEvents`.
 
 fn notify_surface_closed(id: &str, reason: &str) {
-    let handler = SURFACE_CLOSED_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone());
-    if let Some(handler) = handler {
-        handler(id, reason);
+    if let Some(events) = super::shell::runtime_events() {
+        events.surface_closed(id, reason);
     }
 }
 
-/// Reports a surface page-instance's visibility to the logic layer. The
-/// callback returns whether the page instance accepted the transition; Windows
-/// may present the WebView before lxapp has marked the page instance mounted.
-type PageVisibilityHandler = Arc<dyn Fn(&str, bool) -> bool + Send + Sync>;
-static PAGE_VISIBILITY_HANDLER: Mutex<Option<PageVisibilityHandler>> = Mutex::new(None);
-
-pub fn set_windows_page_visibility_handler(handler: PageVisibilityHandler) {
-    if let Ok(mut slot) = PAGE_VISIBILITY_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
+/// Windows may present the WebView before lxapp has marked the page instance mounted.
 fn notify_page_visibility(page_instance_id: &str, visible: bool) -> bool {
-    let handler = PAGE_VISIBILITY_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone());
-    if let Some(handler) = handler {
-        return handler(page_instance_id, visible);
-    }
-    false
+    super::shell::runtime_events()
+        .is_some_and(|events| events.page_visibility(page_instance_id, visible))
 }
 
 fn notify_page_visibility_when_ready(page_instance_id: String, visible: bool) {
@@ -532,50 +460,11 @@ fn notify_page_visibility_when_ready(page_instance_id: String, visible: bool) {
         });
 }
 
-/// Disposes a surface's content page instance in the logic layer. Disposing
-/// detaches and destroys the page's webview. Closing a window/overlay through
-/// plain `destroy_webview` cannot, because the page instance still holds a
-/// webview reference) and fires onClose. The `lingxia` facade wires this to
-/// `lxapp::dispose_page_instance_by_id`.
-type SurfaceDisposeHandler = Arc<dyn Fn(&str, &str) + Send + Sync>;
-static SURFACE_DISPOSE_HANDLER: Mutex<Option<SurfaceDisposeHandler>> = Mutex::new(None);
-
-pub fn set_windows_surface_dispose_handler(handler: SurfaceDisposeHandler) {
-    if let Ok(mut slot) = SURFACE_DISPOSE_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
+/// Disposing the page instance detaches and destroys its webview, which a plain
+/// `destroy_webview` cannot while the instance holds it, and fires onClose.
 fn dispose_surface_page(page_instance_id: &str, reason: &str) {
-    let handler = SURFACE_DISPOSE_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone());
-    if let Some(handler) = handler {
-        handler(page_instance_id, reason);
-    }
-}
-
-type ManagedSurfaceVisibleHandler = Arc<
-    dyn Fn(&str, bool, &str, &str, crate::traits::ui::ManagedSurfaceCompletion) -> bool
-        + Send
-        + Sync,
->;
-static MANAGED_SURFACE_VISIBLE_HANDLER: Mutex<Option<ManagedSurfaceVisibleHandler>> =
-    Mutex::new(None);
-
-pub fn set_windows_managed_surface_visible_handler(handler: ManagedSurfaceVisibleHandler) {
-    if let Ok(mut slot) = MANAGED_SURFACE_VISIBLE_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
-type ManagedSurfaceCloseHandler = Arc<dyn Fn(&str, &str, &str) -> bool + Send + Sync>;
-static MANAGED_SURFACE_CLOSE_HANDLER: Mutex<Option<ManagedSurfaceCloseHandler>> = Mutex::new(None);
-
-pub fn set_windows_managed_surface_close_handler(handler: ManagedSurfaceCloseHandler) {
-    if let Ok(mut slot) = MANAGED_SURFACE_CLOSE_HANDLER.lock() {
-        *slot = Some(handler);
+    if let Some(events) = super::shell::runtime_events() {
+        events.surface_disposed(page_instance_id, reason);
     }
 }
 
@@ -584,44 +473,15 @@ pub(super) fn close_managed_surface(
     provider: &ManagedSurfaceProvider,
     role: Option<SurfaceRole>,
 ) -> Result<(), Error> {
-    let handler = MANAGED_SURFACE_CLOSE_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone())
-        .ok_or_else(|| {
-            Error::not_supported(
-                "managed surface close is not supported on this Windows host".to_string(),
-            )
-        })?;
+    let surfaces = super::shell::managed_surfaces()?;
     let capability = match provider {
         ManagedSurfaceProvider::Declared => "",
         ManagedSurfaceProvider::Native { capability, .. } => capability,
     };
-    if handler(id, capability, role.map_or("", SurfaceRole::as_str)) {
+    if surfaces.close(id, capability, role.map_or("", SurfaceRole::as_str)) {
         Ok(())
     } else {
         Err(Error::not_found(format!("unknown managed surface: {id}")))
-    }
-}
-
-type ManagedNativeSurfaceOpenHandler = Arc<
-    dyn Fn(
-            &str,
-            &str,
-            Option<&str>,
-            &str,
-            &str,
-            crate::traits::ui::ManagedSurfaceCompletion,
-        ) -> bool
-        + Send
-        + Sync,
->;
-static MANAGED_NATIVE_SURFACE_OPEN_HANDLER: Mutex<Option<ManagedNativeSurfaceOpenHandler>> =
-    Mutex::new(None);
-
-pub fn set_windows_managed_native_surface_open_handler(handler: ManagedNativeSurfaceOpenHandler) {
-    if let Ok(mut slot) = MANAGED_NATIVE_SURFACE_OPEN_HANDLER.lock() {
-        *slot = Some(handler);
     }
 }
 
@@ -633,16 +493,7 @@ pub(super) fn open_managed_native_surface(
     edge: Option<&str>,
     completion: crate::traits::ui::ManagedSurfaceCompletion,
 ) -> Result<(), Error> {
-    let handler = MANAGED_NATIVE_SURFACE_OPEN_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone())
-        .ok_or_else(|| {
-            Error::not_supported(
-                "managed native surfaces are not supported on this Windows host".to_string(),
-            )
-        })?;
-    if handler(
+    if super::shell::managed_surfaces()?.open_native(
         surface_id,
         capability,
         instance_key,
@@ -665,16 +516,7 @@ pub(super) fn set_managed_surface_visible(
     edge: Option<&str>,
     completion: crate::traits::ui::ManagedSurfaceCompletion,
 ) -> Result<(), Error> {
-    let handler = MANAGED_SURFACE_VISIBLE_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone())
-        .ok_or_else(|| {
-            Error::not_supported(
-                "managed surfaces are not supported on this Windows host".to_string(),
-            )
-        })?;
-    if handler(
+    if super::shell::managed_surfaces()?.set_visible(
         id,
         visible,
         role.map_or("", SurfaceRole::as_str),
@@ -785,22 +627,8 @@ pub fn release_windows_aside_browser_surface(surface_id: &str) -> bool {
     true
 }
 
-type UrlSurfaceHandler =
-    Arc<dyn Fn(&SurfaceRequest) -> Option<WindowsUrlSurfaceWebTag> + Send + Sync>;
-static URL_SURFACE_HANDLER: Mutex<Option<UrlSurfaceHandler>> = Mutex::new(None);
-
-pub fn set_windows_url_surface_handler(handler: UrlSurfaceHandler) {
-    if let Ok(mut slot) = URL_SURFACE_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
 fn resolve_url_surface(request: &SurfaceRequest) -> Option<WindowsUrlSurfaceWebTag> {
-    let handler = URL_SURFACE_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone())?;
-    handler(request)
+    super::shell::runtime_events()?.url_surface(request)
 }
 
 /// Tears down a surface: clears window-mode flags, fires onClose, and disposes
@@ -1368,12 +1196,8 @@ fn handle_aside_panel_event(event: WindowsAsidePanelEvent) {
         _ => false,
     };
     if !local {
-        if let Some(handler) = MANAGED_ASIDE_EVENT_HANDLER
-            .lock()
-            .ok()
-            .and_then(|slot| slot.clone())
-        {
-            handler(event);
+        if let Ok(surfaces) = super::shell::managed_surfaces() {
+            surfaces.aside_event(event);
         }
         return;
     }
@@ -1715,12 +1539,8 @@ fn apply_layout_plan(plan: &LayoutPresentationPlan) -> Result<(), Error> {
         }
     }
 
-    if let Some(handler) = LAYOUT_PLAN_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone())
-    {
-        handler(plan);
+    if let Some(shell) = super::shell::shell() {
+        shell.present_layout(plan);
     }
 
     Ok(())

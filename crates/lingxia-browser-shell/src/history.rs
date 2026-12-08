@@ -5,7 +5,7 @@
 //! JSON because they are small and edited infrequently.
 
 use crate::url_match::normalize_url;
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lxapp::LxApp;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};

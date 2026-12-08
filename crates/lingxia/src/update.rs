@@ -21,14 +21,16 @@
 /// platform reports network connectivity, and again every
 /// `update.checkInterval` when the host configures one.
 pub mod host_app {
-    use lingxia_platform::traits::app_runtime::AppRuntime;
-    use lingxia_platform::traits::network::Network;
+    use lingxia_platform::subscription::TaskGuard;
+    use lingxia_platform::traits::connectivity::Connectivity;
+    use lingxia_platform::traits::prelude::*;
     use lingxia_service::update::{
-        AppUpdateEvent, AppUpdateStage, HostAppUpdateService, UpdateError, UpdatePackageInfo,
+        AppUpdateEvent, AppUpdateStage, HostAppUpdateService, StorePrompt, StoreUpdateInfo,
+        UpdateError, UpdatePackageInfo,
     };
     use std::ops::ControlFlow;
     use std::path::Path;
-    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, OnceLock, RwLock};
     use tokio::sync::{Mutex as AsyncMutex, broadcast};
 
@@ -139,13 +141,18 @@ pub mod host_app {
             return;
         }
 
-        let runtime_for_handler = runtime.clone();
-        let callback_id = lingxia_messaging::register_handler(move |result| {
-            let connected = matches!(
-                &result,
-                lingxia_messaging::CallbackResult::Success(json) if json_is_connected(json)
-            );
-            if !connected {
+        let changes = match runtime.watch_network() {
+            Ok(changes) => changes,
+            Err(error) => {
+                log::warn!(
+                    "[lingxia] host app auto update: add_network_change_listener failed: {error}"
+                );
+                AUTO_FIRED.store(false, Ordering::SeqCst);
+                return;
+            }
+        };
+        let listener = changes.for_each(move |status| {
+            if status.is_connected != Some(true) {
                 return;
             }
             // Already finished, or Control claimed the flow via claimCustomUpdate / apply().
@@ -154,45 +161,28 @@ pub mod host_app {
             {
                 return;
             }
-            let runtime_for_task = runtime_for_handler.clone();
-            std::mem::drop(lingxia::task::spawn(async move {
-                auto_attempt(&runtime_for_task).await;
-            }));
+            std::mem::drop(lingxia::task::spawn(auto_attempt()));
         });
-
-        AUTO_LISTENER_ID.store(callback_id, Ordering::SeqCst);
-
-        if let Err(error) = runtime.add_network_change_listener(callback_id) {
-            log::warn!(
-                "[lingxia] host app auto update: add_network_change_listener failed: {error}"
-            );
-            let _ = lingxia_messaging::remove_callback(callback_id);
-            AUTO_LISTENER_ID.store(0, Ordering::SeqCst);
-            AUTO_FIRED.store(false, Ordering::SeqCst);
-            return;
-        }
+        *auto_listener() = Some(listener);
 
         if let Some(interval) = lingxia_host_config::update::check_interval() {
-            std::mem::drop(lingxia::task::spawn(poll_loop(runtime, interval)));
+            std::mem::drop(lingxia::task::spawn(poll_loop(interval)));
         }
     }
 
     /// `update.checkInterval`: check again after each interval, including
     /// after an up-to-date result or a failure. The network listener still
     /// makes the first check as soon as the device is online.
-    async fn poll_loop(runtime: Arc<lingxia_platform::Platform>, interval: std::time::Duration) {
-        lingxia_update::run_periodic_checks(interval, move || {
-            let runtime = runtime.clone();
-            async move {
-                if !polling_continues(
-                    AUTO_HANDED_OFF.load(Ordering::SeqCst),
-                    lingxia_service::update::custom_host_update_claimed(),
-                ) {
-                    return ControlFlow::Break(());
-                }
-                auto_attempt(&runtime).await;
-                ControlFlow::Continue(())
+    async fn poll_loop(interval: std::time::Duration) {
+        lingxia_update::run_periodic_checks(interval, move || async move {
+            if !polling_continues(
+                AUTO_HANDED_OFF.load(Ordering::SeqCst),
+                lingxia_service::update::custom_host_update_claimed(),
+            ) {
+                return ControlFlow::Break(());
             }
+            auto_attempt().await;
+            ControlFlow::Continue(())
         })
         .await;
     }
@@ -232,7 +222,7 @@ pub mod host_app {
     }
 
     /// One automatic check + install. Skipped while another is running.
-    async fn auto_attempt(runtime: &Arc<lingxia_platform::Platform>) {
+    async fn auto_attempt() {
         if AUTO_RUNNING.swap(true, Ordering::SeqCst) {
             return;
         }
@@ -256,19 +246,16 @@ pub mod host_app {
             AUTO_HANDED_OFF.store(true, Ordering::SeqCst);
         }
         if effect.unsubscribe {
-            unsubscribe_auto_listener(runtime);
+            unsubscribe_auto_listener();
         }
     }
 
     /// Remove the network-change listener installed by `install_auto_trigger`.
     /// Idempotent: safe to call if the listener was already removed.
-    fn unsubscribe_auto_listener(runtime: &Arc<lingxia_platform::Platform>) {
+    fn unsubscribe_auto_listener() {
         AUTO_TRIGGERED.store(true, Ordering::SeqCst);
-        let listener_id = AUTO_LISTENER_ID.swap(0, Ordering::SeqCst);
-        if listener_id != 0 {
-            let _ = runtime.remove_network_change_listener(listener_id);
-            let _ = lingxia_messaging::remove_callback(listener_id);
-        }
+        let listener = auto_listener().take();
+        drop(listener);
     }
 
     enum Action {
@@ -314,9 +301,12 @@ pub mod host_app {
                 });
             }
             let package_id = runtime_package_id();
-            let info =
-                lingxia_service::update::store_update_info_json(&update, package_id.as_deref());
-            let shown = present_store_update(&service, &info);
+            let info = lingxia_service::update::store_update_info(&update, package_id.as_deref());
+            let shown = match service.present_store_update(&info).await {
+                Some(StorePrompt::Shown) => true,
+                Some(StorePrompt::UseRuntimeDialog) => runtime_store_dialog(&service, &info),
+                None => false,
+            };
             if shown {
                 record_store_prompt(&update.version, now);
             }
@@ -467,15 +457,15 @@ pub mod host_app {
         }
     }
 
-    #[cfg(not(all(target_env = "ohos", feature = "standard")))]
-    fn present_store_update(service: &HostAppUpdateService, info: &str) -> bool {
-        service.present_store_update(info)
+    #[cfg(not(feature = "standard"))]
+    fn runtime_store_dialog(_service: &HostAppUpdateService, _info: &StoreUpdateInfo) -> bool {
+        false
     }
 
-    /// Harmony has no store sheet of its own: the window feedback layer asks, and confirming
-    /// opens the AppGallery listing.
-    #[cfg(all(target_env = "ohos", feature = "standard"))]
-    fn present_store_update(service: &HostAppUpdateService, info: &str) -> bool {
+    /// For a platform with no store prompt of its own: the window feedback layer asks, and
+    /// confirming opens the listing.
+    #[cfg(feature = "standard")]
+    fn runtime_store_dialog(service: &HostAppUpdateService, info: &StoreUpdateInfo) -> bool {
         use lingxia_platform::i18n::text;
         use lxapp::feedback::{FeedbackAnswer, FeedbackDialog};
         let Some(layer) = lxapp::feedback::feedback_layer() else {
@@ -497,10 +487,10 @@ pub mod host_app {
             }
         };
         let service = service.clone();
-        let info = info.to_string();
+        let info = info.clone();
         std::mem::drop(lingxia::task::spawn(async move {
             if matches!(answer.await, Ok(FeedbackAnswer::Confirmed))
-                && !service.open_update_store(&info)
+                && !service.open_update_store(&info).await
             {
                 log::warn!("[lingxia] the store listing did not open");
             }
@@ -509,22 +499,16 @@ pub mod host_app {
     }
 
     /// The update's release notes, or a generic line when it has none.
-    #[cfg(all(target_env = "ohos", feature = "standard"))]
-    fn store_update_message(info: &str) -> String {
-        let notes = serde_json::from_str::<serde_json::Value>(info)
-            .ok()
-            .and_then(|value| {
-                let notes: Vec<String> = value
-                    .get("releaseNotes")?
-                    .as_array()?
-                    .iter()
-                    .filter_map(|note| note.as_str())
-                    .map(str::trim)
-                    .filter(|note| !note.is_empty())
-                    .map(str::to_string)
-                    .collect();
-                (!notes.is_empty()).then(|| notes.join("\n"))
-            });
+    #[cfg(feature = "standard")]
+    fn store_update_message(info: &StoreUpdateInfo) -> String {
+        let notes = info.release_notes.as_ref().and_then(|notes| {
+            let notes: Vec<&str> = notes
+                .iter()
+                .map(|note| note.trim())
+                .filter(|note| !note.is_empty())
+                .collect();
+            (!notes.is_empty()).then(|| notes.join("\n"))
+        });
         notes.unwrap_or_else(|| {
             lingxia_platform::i18n::text(
                 "update.store_message",
@@ -554,13 +538,6 @@ pub mod host_app {
         CELL.get_or_init(|| RwLock::new(None))
     }
 
-    fn json_is_connected(json: &str) -> bool {
-        serde_json::from_str::<serde_json::Value>(json)
-            .ok()
-            .and_then(|value| value.get("isConnected").and_then(|v| v.as_bool()))
-            .unwrap_or(false)
-    }
-
     static AUTO_FIRED: AtomicBool = AtomicBool::new(false);
     /// Set only after a successful check (UpToDate or Installed). Once true,
     /// the listener has been removed and subsequent network events are no-ops.
@@ -569,7 +546,11 @@ pub mod host_app {
     /// Important on weak networks where the listener stays subscribed across
     /// failed attempts and may receive multiple `isConnected: true` events.
     static AUTO_RUNNING: AtomicBool = AtomicBool::new(false);
-    static AUTO_LISTENER_ID: AtomicU64 = AtomicU64::new(0);
+    /// The network listener that makes the first check once the device is online.
+    fn auto_listener() -> std::sync::MutexGuard<'static, Option<TaskGuard>> {
+        static LISTENER: std::sync::Mutex<Option<TaskGuard>> = std::sync::Mutex::new(None);
+        LISTENER.lock().unwrap_or_else(|error| error.into_inner())
+    }
     /// Set once an automatic attempt hands the install to the platform; the
     /// periodic check stops then.
     static AUTO_HANDED_OFF: AtomicBool = AtomicBool::new(false);

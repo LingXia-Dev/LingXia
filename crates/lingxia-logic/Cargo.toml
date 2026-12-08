@@ -68,6 +68,8 @@ rong_modules = { workspace = true, default-features = false, features = ["tls-ri
 rong_modules = { workspace = true, default-features = false, features = ["tls-aws-lc"] }
 
 [dev-dependencies]
+# Tests run the runtime against the recording fake, on every host.
+lingxia-platform = { workspace = true, features = ["fake"] }
 tempfile = "3"
 lxapp = { workspace = true, default-features = false, features = ["standard", "test-utils"] }
 

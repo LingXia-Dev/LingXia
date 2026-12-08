@@ -21,9 +21,11 @@ pub(crate) fn autostart_probe_supported() -> bool {
 }
 mod file;
 mod gesture;
+#[cfg(target_os = "macos")]
 mod keyboard;
 mod location;
 mod media;
+#[cfg(target_os = "macos")]
 mod mouse;
 mod network;
 mod pull_to_refresh;

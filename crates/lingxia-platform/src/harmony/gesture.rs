@@ -3,8 +3,9 @@
 //! delivery) through the driver the page host installs: GPU pages take timed touches.
 use super::app::Platform;
 use crate::traits::gesture::{
-    AppGesture, AppGestureRequest, AppGestureResult, ChromeElement, GestureDelivery, GestureEnd,
-    GestureInput, GesturePoint, GestureShape, GestureTarget, HostCapability, PullRefreshIndicator,
+    AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureDelivery,
+    GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget, HostCapability,
+    NativeGesture, PullRefreshIndicator, WindowFrame,
 };
 use async_trait::async_trait;
 use lingxia_error::Error;
@@ -219,7 +220,7 @@ fn page(target: GestureTarget) -> Result<(String, String), Error> {
 }
 
 #[async_trait]
-impl AppGesture for Platform {
+impl NativeGesture for Platform {
     fn gesture_inputs(&self) -> Vec<GestureInput> {
         if DRIVER.get().is_some() {
             vec![GestureInput::Touch]
@@ -306,7 +307,7 @@ impl AppGesture for Platform {
         // Reading a size injects nothing: a phone's window is the display, in the vp overlay
         // bounds use.
         if matches!(target, GestureTarget::Window { .. }) {
-            let screen = crate::traits::device::Device::screen_info(self);
+            let screen = crate::traits::device::NativeDevice::screen_info(self);
             return Ok([0.0, 0.0, screen.width, screen.height]);
         }
         let driver = driver()?;
@@ -357,5 +358,26 @@ impl AppGesture for Platform {
             .filter(|(_, e)| scope.as_deref().is_none_or(|s| s == e.scope))
             .map(|(_, e)| e.clone())
             .collect())
+    }
+
+    async fn gesture_window_frame(&self, _target: GestureTarget) -> Result<WindowFrame, Error> {
+        Err(Error::not_supported(
+            "HarmonyOS does not map page points into a window".to_string(),
+        ))
+    }
+
+    // A phone turns with the device: rotate it through the device fixture.
+    async fn orient_window(&self, _landscape: bool) -> Result<[f64; 2], Error> {
+        Err(Error::not_supported(
+            "window orientation on HarmonyOS".to_string(),
+        ))
+    }
+
+    async fn perform_edge_back(
+        &self,
+        _window_id: Option<String>,
+        _edge: FlingDirection,
+    ) -> Result<AppGestureResult, Error> {
+        Err(Error::not_supported("edge back on HarmonyOS".to_string()))
     }
 }

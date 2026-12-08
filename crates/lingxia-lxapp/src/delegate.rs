@@ -4,8 +4,7 @@ use crate::lxapp::LxAppSessionStatus;
 use crate::page::{LeaveReason, NavigationType};
 use crate::update::UpdateManager;
 use crate::{LxApp, debug, error, info, lxapp, warn};
-use lingxia_platform::traits::app_runtime::AppRuntime;
-use lingxia_platform::traits::pull_to_refresh::PullToRefresh;
+use lingxia_platform::traits::prelude::*;
 use lingxia_platform::traits::ui::Appearance;
 use std::sync::Arc;
 use std::time::Instant;
@@ -66,7 +65,7 @@ fn finalize_lxapp_close(app: &Arc<LxApp>, session_id: u64, reason: &str) -> bool
         }));
     }
     app.clear_transient_files();
-    app.runtime.clear_lxapp_appearance(&app.appid);
+    app.platform.clear_lxapp_appearance(&app.appid);
     app.state
         .lock()
         .unwrap_or_else(|error| {
@@ -471,7 +470,7 @@ impl LxApp {
 
                 // after SDK hides it, SDK should call get_current_lxapp to show another lxapp
                 let _ = self
-                    .runtime
+                    .platform
                     .hide_lxapp(self.appid.clone(), self.session_id());
                 return true;
             }
@@ -602,7 +601,7 @@ impl LxApp {
             return false;
         }
         match self
-            .runtime
+            .platform
             .start_pull_down_refresh(&self.appid, page.webtag().key())
         {
             Ok(()) => true,
@@ -638,7 +637,7 @@ impl LxApp {
                 manager.remove_from_stack(&self.appid);
             }
             let _ = self
-                .runtime
+                .platform
                 .hide_lxapp(self.appid.clone(), self.session_id());
             return true;
         }
@@ -705,7 +704,7 @@ impl LxApp {
                     manager.remove_from_stack(&self.appid);
                 }
                 let _ = self
-                    .runtime
+                    .platform
                     .hide_lxapp(self.appid.clone(), self.session_id());
             }
             // The home root asked only its back handlers, which keep the page: nothing to leave.
@@ -733,7 +732,7 @@ impl LxApp {
         let Some(page) = page else {
             // No page will answer this pull, so its indicator is put away here.
             warn!("No page to refresh for pull on {}", webtag).with_appid(self.appid.clone());
-            if let Err(e) = self.runtime.stop_pull_down_refresh(&self.appid, &webtag) {
+            if let Err(e) = self.platform.stop_pull_down_refresh(&self.appid, &webtag) {
                 error!("Failed to stop pull-to-refresh: {}", e).with_appid(self.appid.clone());
             }
             return false;

@@ -7,7 +7,7 @@
 
 use super::metadata::{self, AppDisplayRecord};
 use super::{LINGXIA_DIR, LXAPPS_DIR, registry, runtime_registry};
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::io::{Cursor, Write};

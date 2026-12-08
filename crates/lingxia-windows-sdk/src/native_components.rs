@@ -65,15 +65,13 @@ use video::*;
 /// Events queued per component until the view sends `component.ready`.
 const MAX_PENDING_EVENTS: usize = 8;
 
-/// Registers this module as the process-wide native-component host and as
-/// the video-command dispatcher of the platform layer.
-/// Called from the shell `register_runtime()` path (`windows::install`).
+pub(crate) use video::dispatch_video_command;
+
+/// Registers this module as the process-wide native-component host.
 pub(crate) fn install() {
     if !lxapp::register_native_component_host(Arc::new(ShellNativeComponentHost)) {
         log::warn!("a native-component host was already registered; Windows manager inactive");
     }
-    lingxia_platform::register_windows_video_command_dispatcher(Arc::new(dispatch_video_command));
-    super::media_preview::install();
 }
 struct ShellNativeComponentHost;
 
@@ -971,6 +969,8 @@ fn emit_event(key: &str, event: &str, detail: Value) {
         let Some(entry) = components.get_mut(key) else {
             return;
         };
+        // The Logic video context hears every event, mounted page or not.
+        lingxia_platform::windows::emit_windows_video_event(&entry.component_id, event, &detail);
         if !entry.ready {
             if entry.pending.len() >= MAX_PENDING_EVENTS {
                 entry.pending.remove(0);

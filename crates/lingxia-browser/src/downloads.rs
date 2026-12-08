@@ -7,7 +7,7 @@ use crate::tabs::{
     browser_tab_exists, browser_tab_info, ensure_browser_lxapp, normalize_optional_string,
     normalize_runtime_tab_id,
 };
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_transfer as transfer;
 use lingxia_transfer::network::BrowserNetwork;
 use lingxia_webview::DownloadRequest;
@@ -54,7 +54,7 @@ fn set_download_network(next: BrowserNetwork) {
             .unwrap_or_else(|e| e.into_inner())
             .iter()
         {
-            let _ = transfer::pause(&owner.runtime.app_data_dir(), id);
+            let _ = transfer::pause(&owner.platform.app_data_dir(), id);
         }
     }
     *current = next;
@@ -114,10 +114,10 @@ pub(crate) async fn browser_download_resource(
     let cancel_rx = transfer::runtime::register_active_download(&task_id);
     let task = transfer::runtime::DownloadTask::for_browser(
         source(request),
-        lingxia_service::downloads::dir(&owner.runtime.app_data_dir()),
+        lingxia_service::downloads::dir(&owner.platform.app_data_dir()),
         Some(rong::get_user_agent()),
     )
-    .with_browser_persistence(owner.runtime.app_data_dir(), task_id.clone());
+    .with_browser_persistence(owner.platform.app_data_dir(), task_id.clone());
     let task = match task_network(task, &task_id) {
         Ok(task) => task,
         Err(error) => {
@@ -142,7 +142,7 @@ pub(crate) async fn browser_download_resource(
         cancel_rx,
         |event_name, payload| {
             if let Err(err) = transfer::runtime::record_bridge_event(
-                &owner.runtime.app_data_dir(),
+                &owner.platform.app_data_dir(),
                 event_name,
                 &payload,
             ) {
@@ -189,7 +189,7 @@ fn map_lxapp_error_to_downloads(err: impl Into<lingxia_error::Error>) -> transfe
 
 pub(crate) fn retry_browser_owned_download(task_id: &str) -> transfer::Result<()> {
     let owner = ensure_browser_lxapp().map_err(map_lxapp_error_to_downloads)?;
-    let app_data_dir = owner.runtime.app_data_dir();
+    let app_data_dir = owner.platform.app_data_dir();
     let record = transfer::runtime::get_record(&app_data_dir, task_id)?.ok_or_else(|| {
         transfer::DownloadsError::ResourceNotFound(format!("download not found: {task_id}"))
     })?;
@@ -310,7 +310,7 @@ pub(crate) fn retry_browser_owned_download(task_id: &str) -> transfer::Result<()
             cancel_rx,
             |event_name, payload| {
                 if let Err(err) = transfer::runtime::record_bridge_event(
-                    &owner_clone.runtime.app_data_dir(),
+                    &owner_clone.platform.app_data_dir(),
                     event_name,
                     &payload,
                 ) {

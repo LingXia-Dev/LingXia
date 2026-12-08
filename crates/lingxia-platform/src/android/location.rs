@@ -9,7 +9,7 @@ use super::Platform;
 use lingxia_error::Error;
 
 impl Location for Platform {
-    fn is_location_enabled(&self) -> Result<bool, Error> {
+    fn location_services_enabled(&self) -> Result<bool, Error> {
         match || -> Result<bool, Box<dyn std::error::Error>> {
             let location_class: &jni::objects::JClass =
                 super::get_cached_class(super::CachedClass::LxAppLocation)?.as_ref();
@@ -32,10 +32,10 @@ impl Location for Platform {
         }
     }
 
-    async fn request_location(
+    async fn current_location(
         &self,
-        config: crate::traits::location::LocationRequestConfig,
-    ) -> Result<String, Error> {
+        config: crate::traits::location::LocationRequest,
+    ) -> Result<crate::traits::location::Position, Error> {
         crate::rt::native_call(
             |callback_id| match || -> Result<(), Box<dyn std::error::Error>> {
                 let location_class: &jni::objects::JClass =
@@ -72,5 +72,6 @@ impl Location for Platform {
             },
         )
         .await
+        .and_then(|json| crate::traits::location::Position::from_native(&json))
     }
 }

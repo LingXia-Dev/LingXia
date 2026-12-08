@@ -438,9 +438,9 @@ background grace period that lasts until it returns, so flush there;
 not this.
 
 `lingxia::app::banner::show` is the Rust form of the desktop banner
-(`lx.host.banner`). It blocks until the card resolves: call it from a plain
-`fn` route or a blocking worker, and never show a no-timeout prompt on the
-macOS main thread.
+(`lx.host.banner`); `.await` it from an `async` route or task, and it resolves
+when the card does. `lingxia::app::notification::{show, cancel, cancel_all}`
+are `async` too.
 
 ## Pitfalls
 

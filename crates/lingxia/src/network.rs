@@ -18,19 +18,12 @@
 //! })?;
 //! ```
 
-use std::sync::Arc;
-
-use lingxia_messaging::CallbackResult;
-use lingxia_platform::Platform;
-use lingxia_platform::traits::network::Network;
+use lingxia_platform::subscription::TaskGuard;
+use lingxia_platform::traits::connectivity::{Connectivity, NetworkStatus};
 use serde::{Deserialize, Serialize};
 
-/// Connection state plus IP addresses, as observed by the platform.
-///
-/// Matches the JSON schema emitted by `Network::get_network_info` /
-/// `add_network_change_listener` payloads. Field defaults make
-/// deserialization tolerant of platforms that omit keys (e.g. older
-/// Android JNI shims).
+/// Connection state plus IP addresses, as observed by the platform. A field
+/// the platform left out takes its default.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct NetworkInfo {
@@ -87,48 +80,46 @@ impl NetworkKind {
     }
 }
 
+impl NetworkKind {
+    fn from_native(raw: Option<&str>) -> Self {
+        match raw {
+            Some("none") => Self::None,
+            Some("wifi") => Self::Wifi,
+            Some("ethernet") => Self::Ethernet,
+            Some("2g") => Self::Cellular2G,
+            Some("3g") => Self::Cellular3G,
+            Some("4g") => Self::Cellular4G,
+            Some("5g") => Self::Cellular5G,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+impl From<NetworkStatus> for NetworkInfo {
+    fn from(status: NetworkStatus) -> Self {
+        Self {
+            is_connected: status.is_connected.unwrap_or(false),
+            kind: NetworkKind::from_native(status.network_type.as_deref()),
+            ipv4: status.ipv4,
+            ipv6: status.ipv6,
+        }
+    }
+}
+
 /// Fetch the current network state from the host platform.
 pub async fn current() -> crate::Result<NetworkInfo> {
-    let raw = crate::runtime::platform()?
-        .get_network_info()
+    let status = crate::runtime::platform()?
+        .network_status()
         .await
         .map_err(|err| crate::Error::internal(format!("get_network_info: {err}")))?;
-    serde_json::from_str(&raw)
-        .map_err(|err| crate::Error::internal(format!("parse network info: {err} (raw: {raw})")))
+    Ok(status.into())
 }
 
-/// RAII handle for a registered network-change subscription. Dropping it
-/// removes both the platform listener and the underlying
-/// [`lingxia_messaging`] callback — pair both halves together so callers
-/// can't leak one and not the other.
+/// RAII handle for a registered network-change subscription; dropping it
+/// removes the platform listener.
 #[must_use = "drop the subscription to stop receiving events"]
 pub struct Subscription {
-    callback_id: u64,
-    runtime: Arc<Platform>,
-}
-
-impl Subscription {
-    /// Numeric callback id assigned by [`lingxia_messaging`]. Exposed for
-    /// diagnostics / logging only — manually calling `remove_callback`
-    /// would break the RAII contract.
-    pub fn id(&self) -> u64 {
-        self.callback_id
-    }
-}
-
-impl Drop for Subscription {
-    fn drop(&mut self) {
-        if let Err(err) = self
-            .runtime
-            .remove_network_change_listener(self.callback_id)
-        {
-            log::warn!(
-                "network::Subscription({}) drop: remove listener failed: {err}",
-                self.callback_id
-            );
-        }
-        lingxia_messaging::remove_callback(self.callback_id);
-    }
+    _task: TaskGuard,
 }
 
 /// Subscribe to network state changes. `handler` is invoked with the
@@ -139,26 +130,9 @@ pub fn subscribe<F>(handler: F) -> crate::Result<Subscription>
 where
     F: Fn(NetworkInfo) + Send + Sync + 'static,
 {
-    let runtime = crate::runtime::platform()?;
-    let callback_id = lingxia_messaging::register_handler(move |result| match result {
-        CallbackResult::Success(json) => match serde_json::from_str::<NetworkInfo>(&json) {
-            Ok(info) => handler(info),
-            Err(err) => log::warn!("network change payload decode failed: {err}"),
-        },
-        CallbackResult::Error(code) => {
-            log::warn!("network change listener reported error code: {code}")
-        }
-    });
-    if let Err(err) = runtime.add_network_change_listener(callback_id) {
-        lingxia_messaging::remove_callback(callback_id);
-        return Err(crate::Error::internal(format!(
-            "add_network_change_listener: {err}"
-        )));
-    }
-    Ok(Subscription {
-        callback_id,
-        runtime,
-    })
+    let changes = crate::runtime::platform()?.watch_network()?;
+    let task = changes.for_each(move |status| handler(status.into()));
+    Ok(Subscription { _task: task })
 }
 
 #[cfg(test)]
@@ -210,5 +184,20 @@ mod tests {
         assert_eq!(info.kind, NetworkKind::Unknown);
         assert!(info.ipv4.is_empty());
         assert!(info.ipv6.is_empty());
+    }
+
+    #[test]
+    fn platform_status_maps_like_the_wire_format() {
+        for kind in [
+            "none", "wifi", "ethernet", "2g", "3g", "4g", "5g", "cellular", "LTE",
+        ] {
+            let wire: NetworkInfo =
+                serde_json::from_str(&format!(r#"{{"networkType":"{kind}"}}"#)).unwrap();
+            let status = NetworkInfo::from(NetworkStatus {
+                network_type: Some(kind.to_string()),
+                ..Default::default()
+            });
+            assert_eq!(status, wire, "{kind}");
+        }
     }
 }

@@ -1,11 +1,9 @@
-use crate::i18n::js_internal_error;
-use lingxia_messaging::{CallbackResult, register_handler, remove_callback};
-use lingxia_platform::Platform;
-use lingxia_platform::traits::network::Network;
+use lingxia_platform::subscription::TaskGuard;
+use lingxia_platform::traits::connectivity::{Connectivity, NetworkStatus};
 use lxapp::{
     LxApp, info, publish_app_event, register_app_handler, unregister_app_handler_token, warn,
 };
-use rong::{JSContext, JSFunc, JSObject, JSResult, JSValue, RongJSError, function::Optional};
+use rong::{JSContext, JSFunc, JSObject, JSResult, JSValue, function::Optional};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
@@ -24,17 +22,7 @@ struct NetworkState {
 
 /// The platform connectivity listener, removed with the context that owns it.
 struct NetworkListener {
-    callback_id: u64,
-    runtime: Arc<Platform>,
-}
-
-impl Drop for NetworkListener {
-    fn drop(&mut self) {
-        let _ = self
-            .runtime
-            .remove_network_change_listener(self.callback_id);
-        remove_callback(self.callback_id);
-    }
+    _task: TaskGuard,
 }
 
 #[derive(Debug, Clone)]
@@ -95,27 +83,6 @@ fn normalize_network_type(raw: Option<&str>) -> &'static str {
     }
 }
 
-fn parse_json_payload(data: &str, label: &str) -> Result<Value, RongJSError> {
-    serde_json::from_str(data)
-        .map_err(|e| js_internal_error(format!("Failed to parse {}: {}", label, e)))
-}
-
-fn parse_string_array(parsed: &Value, key: &str) -> Vec<String> {
-    parsed
-        .get(key)
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::trim)
-                .filter(|v| !v.is_empty())
-                .map(ToString::to_string)
-                .collect()
-        })
-        .unwrap_or_default()
-}
-
 fn normalize_primary_ipv4(values: Vec<String>) -> Vec<String> {
     let mut normalized = BTreeSet::new();
     for value in values {
@@ -146,27 +113,23 @@ fn normalize_primary_ipv6(values: Vec<String>) -> Vec<String> {
     normalized.into_iter().take(1).collect()
 }
 
-fn normalize_wifi_info(parsed: &Value) -> Option<JSWifiNetworkInfo> {
-    let wifi = parsed.get("wifi")?.as_object()?;
+fn normalize_wifi_info(status: &NetworkStatus) -> Option<JSWifiNetworkInfo> {
+    let wifi = status.wifi.as_ref()?;
     let ipv4 = wifi
-        .get("ipv4")
-        .and_then(Value::as_str)
+        .ipv4
+        .as_deref()
         .and_then(|raw| raw.trim().parse::<Ipv4Addr>().ok())
         .filter(|ip| !ip.is_loopback() && !ip.is_unspecified())
         .map(|ip| ip.to_string());
     Some(JSWifiNetworkInfo { ipv4 })
 }
 
-fn normalize_network_info(parsed: &Value) -> JSNetworkInfoResult {
-    let mut network_type =
-        normalize_network_type(parsed.get("networkType").and_then(Value::as_str)).to_string();
-    let is_connected = parsed
-        .get("isConnected")
-        .and_then(Value::as_bool)
-        .unwrap_or(network_type != "none");
-    let mut ipv4 = normalize_primary_ipv4(parse_string_array(parsed, "ipv4"));
-    let mut ipv6 = normalize_primary_ipv6(parse_string_array(parsed, "ipv6"));
-    let wifi = normalize_wifi_info(parsed);
+fn normalize_network_info(status: &NetworkStatus) -> JSNetworkInfoResult {
+    let mut network_type = normalize_network_type(status.network_type.as_deref()).to_string();
+    let is_connected = status.is_connected.unwrap_or(network_type != "none");
+    let mut ipv4 = normalize_primary_ipv4(status.ipv4.clone());
+    let mut ipv6 = normalize_primary_ipv6(status.ipv6.clone());
+    let wifi = normalize_wifi_info(status);
 
     if !is_connected {
         network_type = "none".to_string();
@@ -192,11 +155,6 @@ fn network_info_to_json(info: &JSNetworkInfoResult) -> String {
         "wifi": info.wifi.as_ref().map(|w| json!({ "ipv4": w.ipv4 })),
     })
     .to_string()
-}
-
-fn parse_network_info(data: String) -> Result<JSNetworkInfoResult, RongJSError> {
-    let parsed = parse_json_payload(&data, "network info")?;
-    Ok(normalize_network_info(&parsed))
 }
 
 /// What `get()` answers before the platform's first report: not known to be
@@ -244,14 +202,15 @@ fn add_listener(
     latest: Arc<Mutex<Option<JSNetworkInfoResult>>>,
 ) -> Option<NetworkListener> {
     let appid = lxapp.appid.clone();
-    let callback_id = register_handler(move |result| {
-        let CallbackResult::Success(payload) = result else {
-            return;
-        };
-        let Ok(parsed) = serde_json::from_str::<Value>(&payload) else {
-            return;
-        };
-        let info = normalize_network_info(&parsed);
+    let changes = match lxapp.platform.watch_network() {
+        Ok(changes) => changes,
+        Err(err) => {
+            warn!("lx.network.status cannot follow connectivity: {err}");
+            return None;
+        }
+    };
+    let task = changes.for_each(move |status| {
+        let info = normalize_network_info(&status);
         let payload_json = network_info_to_json(&info);
         if let Ok(mut latest) = latest.lock() {
             *latest = Some(info);
@@ -260,33 +219,16 @@ fn add_listener(
             warn!("NetworkChange publish_app_event failed appid={}", appid);
         }
     });
-    if let Err(err) = lxapp.runtime.add_network_change_listener(callback_id) {
-        remove_callback(callback_id);
-        warn!("lx.network.status cannot follow connectivity: {err}");
-        return None;
-    }
-    info!(
-        "NetworkChange callback registered appid={} callback_id={}",
-        lxapp.appid, callback_id
-    );
-    Some(NetworkListener {
-        callback_id,
-        runtime: lxapp.runtime.clone(),
-    })
+    info!("NetworkChange listener registered appid={}", lxapp.appid);
+    Some(NetworkListener { _task: task })
 }
 
 /// One read for the value before the first change; dropped if a report beat it.
 fn seed(ctx: &JSContext, lxapp: &Arc<LxApp>, latest: Arc<Mutex<Option<JSNetworkInfoResult>>>) {
     let lxapp = lxapp.clone();
     ctx.spawn_task(async move {
-        let info = match lxapp.runtime.get_network_info().await {
-            Ok(data) => match parse_network_info(data) {
-                Ok(info) => info,
-                Err(err) => {
-                    warn!("lx.network.status seed read was malformed: {err}");
-                    return;
-                }
-            },
+        let info = match lxapp.platform.network_status().await {
+            Ok(status) => normalize_network_info(&status),
             Err(err) => {
                 warn!("lx.network.status could not read the current status: {err}");
                 return;
@@ -386,5 +328,34 @@ rong::js_api! {
         namespace NetworkApi = crate::namespace::network(ctx)?;
         const wifi: "WifiApi" = crate::namespace::wifi(ctx)?;
         const status: "Live<NetworkInfo>" = status_namespace(ctx)?;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reports_normalize_as_before() {
+        let offline = normalize_network_info(&NetworkStatus {
+            network_type: Some("none".into()),
+            ipv4: vec!["10.0.0.2".into()],
+            ..Default::default()
+        });
+        assert!(!offline.is_connected);
+        assert!(offline.ipv4.is_empty());
+
+        let wifi = normalize_network_info(&NetworkStatus {
+            network_type: Some(" WIFI ".into()),
+            ipv4: vec!["127.0.0.1".into(), " 10.0.0.2 ".into()],
+            wifi: Some(lingxia_platform::traits::connectivity::WifiAddress {
+                ipv4: Some("0.0.0.0".into()),
+            }),
+            ..Default::default()
+        });
+        assert!(wifi.is_connected);
+        assert_eq!(wifi.network_type, "wifi");
+        assert_eq!(wifi.ipv4, vec!["10.0.0.2".to_string()]);
+        assert_eq!(wifi.wifi.and_then(|w| w.ipv4), None);
     }
 }

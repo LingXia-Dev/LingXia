@@ -264,6 +264,15 @@ declare module 'liblingxia.so' {
   export function asideCommand(appid: string, command: string, arg: string): boolean;
 
   /**
+   * Show `lingxia.yaml` panel `surfaceId` (lxapp content) in the window graph and open its
+   * lxapp as that panel. False when it is not such a panel.
+   */
+  export function openDeclaredPanel(surfaceId: string, edge: string): boolean;
+
+  /** End the lxapp a declared panel showed. */
+  export function closeDeclaredPanel(appid: string): boolean;
+
+  /**
    * Close a managed internal browser tab.
    */
   export function browserTabClose(tabId: string): boolean;

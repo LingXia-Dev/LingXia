@@ -1062,6 +1062,10 @@ notifications — are on `lx.host`, never on `lx.shell`.
   terminal workspace in the native slot that may later move to main without
   losing its PTYs. A declaration that shows an lxapp resolves to that app's
   `AppSurface`.
+- On Android and HarmonyOS a `panels` declaration of lxapp content opens as an aside: the
+  native side has the runtime add the graph node and open the lxapp as that panel, and
+  Android hosts it in the side panel. A native declaration or another role answers
+  `E_NOT_SUPPORTED` there.
 - `lx.nav.go({ app }, { placement })` creates, focuses or moves a dynamic lxapp; it needs no
   declaration. `placement` is `main` or `aside` and required: without options the call is
   app navigation (§11.3). A float lxapp is declared and opened with `openDeclared`, so

@@ -30,7 +30,7 @@ pub fn get_platform() -> Option<Arc<Platform>> {
     RUNTIME
         .get()
         .cloned()
-        .or_else(|| LXAPPS_MANAGER.get().map(|manager| manager.runtime.clone()))
+        .or_else(|| LXAPPS_MANAGER.get().map(|manager| manager.platform.clone()))
 }
 
 /// Re-serve every open page after the simulated host class changed.

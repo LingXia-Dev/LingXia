@@ -1,6 +1,6 @@
 use crate::host::{HostCancel, await_or_cancel};
 use lingxia_host_config::app_config;
-use lingxia_service::file::PickDirectoryRequest;
+use lingxia_service::file::PickDirectory;
 use lxapp::LxApp;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -31,7 +31,7 @@ fn download_settings_result(app: &LxApp) -> lingxia_error::Result<DownloadSettin
     Ok(DownloadSettingsResult {
         download_dir: effective.to_string_lossy().to_string(),
         uses_default_dir: configured.is_none(),
-        // TODO: replace this hardcoded platform check with an AppRuntime
+        // TODO: replace this hardcoded platform check with a Host
         // capability query (directory-picker support). Windows dialog support
         // is unverified, so behavior is intentionally left unchanged for now.
         can_choose_directory: cfg!(target_os = "macos"),
@@ -77,8 +77,8 @@ async fn choose_download_directory(
     let app_for_picker = app.clone();
     let result = await_or_cancel(&mut cancel, async move {
         lingxia_service::file::pick_directory(
-            &*app_for_picker.runtime,
-            PickDirectoryRequest {
+            &*app_for_picker.platform,
+            PickDirectory {
                 title: Some("Choose Download Folder".to_string()),
                 default_path: Some(current_dir),
                 owner: app_for_picker.dialog_owner(),
@@ -88,10 +88,8 @@ async fn choose_download_directory(
     })
     .await?;
 
-    if !result.canceled
-        && let Some(path) = result.paths().next()
-    {
-        lingxia_service::downloads::set_dir(&app.app_data_dir(), PathBuf::from(path))
+    if let Some(picked) = result.chosen() {
+        lingxia_service::downloads::set_dir(&app.app_data_dir(), PathBuf::from(picked.path))
             .map_err(|e| lingxia_error::Error::internal(e.to_string()))?;
     }
 

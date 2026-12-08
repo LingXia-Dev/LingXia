@@ -110,12 +110,13 @@ fn resolve_plugin_open(
             .and_then(|v| v.into_object().filter(|obj| obj.is_array()))
             .is_none();
 
+        let windows = surface::app_window_placement_available(ctx)?;
         let realized = surface::resolve_placement(
             ctx,
             opts,
             &["push", "float", "window"],
             "push",
-            |placement| placement != "window" || surface::window_placement_available(),
+            |placement| placement != "window" || windows,
         )?;
 
         match realized.as_str() {

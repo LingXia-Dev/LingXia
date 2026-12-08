@@ -1,6 +1,6 @@
 use super::with_env;
 use crate::AssetFileEntry;
-use crate::traits::app_runtime::AppRuntime;
+use crate::traits::app_runtime::NativeHost;
 use crate::traits::app_runtime::ShowLxApp;
 use jni::objects::{Global, JClass, JObject, JString, JValue};
 use jni::sys::jobject;
@@ -84,7 +84,31 @@ fn android_update_manager_bool(open_store: bool, info_json: &str) -> Result<bool
     .map_err(|e| Error::internal(format!("Failed to call UpdateManager: {e}")))
 }
 
-impl crate::traits::update::UpdateService for Platform {
+impl crate::traits::update::StoreUpdate for Platform {
+    async fn open_store_listing(
+        &self,
+        update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<(), Error> {
+        if android_update_manager_bool(true, &update.to_native_json())? {
+            Ok(())
+        } else {
+            Err(Error::internal("the store listing did not open"))
+        }
+    }
+
+    async fn present_store_prompt(
+        &self,
+        update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<crate::traits::update::StorePrompt, Error> {
+        if android_update_manager_bool(false, &update.to_native_json())? {
+            Ok(crate::traits::update::StorePrompt::Shown)
+        } else {
+            Err(Error::internal("the store update prompt was not shown"))
+        }
+    }
+}
+
+impl crate::traits::update::NativeUpdate for Platform {
     fn self_update_supported(&self) -> bool {
         // Android can install via PackageInstaller when the channel is direct.
         true
@@ -92,40 +116,6 @@ impl crate::traits::update::UpdateService for Platform {
 
     fn installed_from_store(&self) -> bool {
         android_installed_from_store()
-    }
-
-    fn open_update_store(&self, info_json: &str) -> Result<bool, Error> {
-        android_update_manager_bool(true, info_json)
-    }
-
-    fn present_store_update(&self, info_json: &str) -> Result<bool, Error> {
-        android_update_manager_bool(false, info_json)
-    }
-
-    fn install_update(&self, apk_path: &Path, info_json: &str) -> Result<(), Error> {
-        let update_manager_class: &JClass =
-            super::get_cached_class(super::CachedClass::UpdateManager)
-                .map_err(|e| Error::internal(e.to_string()))?;
-
-        with_env(|env| -> Result<(), Error> {
-            let path_str = apk_path
-                .to_str()
-                .ok_or_else(|| Error::internal("Invalid APK path".to_string()))?;
-            let path_jstring = env.new_string(path_str)?;
-            let info_jstring = env.new_string(info_json)?;
-
-            let result = env.call_static_method(
-                update_manager_class,
-                jni_str!("installUpdate"),
-                jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Z"),
-                &[JValue::Object(&path_jstring), JValue::Object(&info_jstring)],
-            )?;
-            if !result.z()? {
-                return Err(Error::internal("installUpdate returned false".to_string()));
-            }
-            Ok(())
-        })
-        .map_err(|e| Error::internal(format!("Failed to install update: {}", e)))
     }
 }
 
@@ -396,7 +386,7 @@ impl Platform {
     }
 }
 
-impl AppRuntime for Platform {
+impl NativeHost for Platform {
     /// Read asset file from platform-specific location as a streaming reader
     fn read_asset<'a>(&'a self, path: &str) -> Result<Box<dyn Read + 'a>, Error> {
         unsafe {
@@ -440,17 +430,6 @@ impl AppRuntime for Platform {
     fn get_app_identifier(&self) -> Result<String, Error> {
         with_env(Platform::resolve_app_identifier)
             .map_err(|e| Error::internal(format!("Failed to get app identifier: {}", e)))
-    }
-
-    fn copy_album_media_to_file(
-        &self,
-        uri: &str,
-        dest_path: &Path,
-        kind: crate::traits::media_interaction::MediaKind,
-    ) -> Result<(), Error> {
-        crate::traits::media_runtime::MediaRuntime::copy_album_media_to_file(
-            self, uri, dest_path, kind,
-        )
     }
 
     fn get_system_locale(&self) -> &str {
@@ -502,6 +481,25 @@ impl AppRuntime for Platform {
 
     fn lxapp_region_moves(&self) -> crate::traits::app_runtime::LxAppRegionMoves {
         crate::traits::app_runtime::LxAppRegionMoves::FromPlan
+    }
+
+    // The plan alone drives presentation here; there is no cover to replace.
+    fn request_lxapp_main_activation(&self, _appid: &str) {}
+
+    // Not called: region moves here are never `Shell`.
+    fn move_app_region(
+        &self,
+        _appid: &str,
+        _to: crate::traits::app_runtime::Region,
+    ) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "moving an lxapp between regions in the shell".to_string(),
+        ))
+    }
+
+    // No cross-vendor launcher badge: launchers count notifications.
+    fn set_app_badge(&self, _text: &str) -> Result<bool, Error> {
+        Err(Error::not_supported("app badge on Android".to_string()))
     }
 
     fn hide_lxapp(&self, appid: String, session_id: u64) -> Result<(), Error> {
@@ -577,209 +575,47 @@ impl AppRuntime for Platform {
         })
     }
 
-    fn open_url(
-        &self,
-        req: crate::traits::app_runtime::OpenUrlRequest,
-    ) -> Result<crate::traits::app_runtime::OpenUrlResult, Error> {
-        let host_class: &JClass = super::get_cached_class(super::CachedClass::Lingxia)
-            .map_err(|e| Error::internal(e.to_string()))?;
-
-        let target_str = match req.target {
-            crate::traits::app_runtime::OpenUrlTarget::SelfTarget => "self",
-            crate::traits::app_runtime::OpenUrlTarget::NewBrowserTab => "new_browser_tab",
-            crate::traits::app_runtime::OpenUrlTarget::AsideBrowser => "aside",
-            _ => "external",
-        };
-
-        with_env(
-            |env| -> Result<crate::traits::app_runtime::OpenUrlResult, Error> {
-                let url_jstring = env.new_string(req.url)?;
-                let target_jstring = env.new_string(target_str)?;
-                let owner_appid_jstring = env.new_string(req.owner_appid)?;
-                let result = env.call_static_method(
-                host_class,
-                jni_str!("launchWithUrl"),
-                jni_sig!(
-                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)Ljava/lang/String;"
-                ),
-                &[
-                    JValue::Object(&url_jstring),
-                    JValue::Object(&target_jstring),
-                    JValue::Object(&owner_appid_jstring),
-                    JValue::Long(req.owner_session_id as i64),
-                ],
-            )?;
-                let tab_obj = result.l()?;
-                if tab_obj.is_null() {
-                    return Ok(crate::traits::app_runtime::OpenUrlResult { tab_id: None });
-                }
-                let tab_jstring = unsafe { JString::from_raw(env, tab_obj.into_raw() as _) };
-                let tab_id = tab_jstring
-                    .try_to_string(env)
-                    .map_err(|e| Error::internal(e.to_string()))?;
-                Ok(crate::traits::app_runtime::OpenUrlResult {
-                    tab_id: (!tab_id.is_empty()).then_some(tab_id),
-                })
-            },
-        )
-        .map_err(|e| Error::internal(format!("Failed to open_url: {}", e)))
-    }
-
-    fn close_browser_tab(&self, tab_id: &str) -> Result<(), Error> {
-        let host_class: &JClass = super::get_cached_class(super::CachedClass::Lingxia)
-            .map_err(|e| Error::internal(e.to_string()))?;
-        with_env(|env| -> Result<(), Error> {
-            let tab_jstring = env.new_string(tab_id)?;
-            let result = env.call_static_method(
-                host_class,
-                jni_str!("closeBrowserTab"),
-                jni_sig!("(Ljava/lang/String;)Z"),
-                &[JValue::Object(&tab_jstring)],
-            )?;
-            if result.z()? {
-                Ok(())
-            } else {
-                Err(Error::internal(format!(
-                    "Failed to close browser tab: {tab_id}"
-                )))
-            }
-        })
-        .map_err(|e| Error::internal(format!("Failed to close_browser_tab: {}", e)))
-    }
-
-    fn notification_permission(&self) -> Result<String, Error> {
-        notification_word_call(false)
-    }
-
-    fn notification_request_permission(&self) -> Result<String, Error> {
-        notification_word_call(true)
-    }
-
-    fn device_permission(&self, name: &str) -> Result<String, Error> {
-        device_permission_word_call(name, false)
-    }
-
-    fn device_request_permission(&self, name: &str) -> Result<String, Error> {
-        device_permission_word_call(name, true)
-    }
-
-    fn notification_show(
+    async fn show_notification(
         &self,
         request: &crate::traits::app_runtime::LocalNotificationShow,
     ) -> Result<crate::traits::app_runtime::LocalNotificationStatus, Error> {
-        with_env(|env| -> Result<_, Error> {
-            let class: &JClass = super::get_cached_class(super::CachedClass::LxAppNotification)
-                .map_err(|e| Error::internal(e.to_string()))?;
-            let id = env.new_string(&request.id)?;
-            let title = env.new_string(&request.title)?;
-            let body = env.new_string(&request.body)?;
-            let token = env.new_string(&request.activation_token)?;
-            let result = env.call_static_method(
-                class,
-                jni_str!("show"),
-                jni_sig!(
-                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JZZ)Ljava/lang/String;"
-                ),
-                &[
-                    JValue::Object(&id),
-                    JValue::Object(&title),
-                    JValue::Object(&body),
-                    JValue::Object(&token),
-                    JValue::Long(request.deliver_at_ms.unwrap_or(0) as i64),
-                    JValue::Bool(request.silent),
-                    JValue::Bool(request.post_when_frontmost),
-                ],
-            )?;
-            let status = jstring_from_result(env, result)?;
-            if status.is_empty() {
-                return Err(Error::internal(notification_last_error(env, class)));
-            }
-            crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)
-                .ok_or_else(|| Error::internal(format!("unexpected show status: {status}")))
-        })
-        .map_err(|e| Error::internal(format!("Failed to show notification: {e}")))
+        let request = request.clone();
+        crate::rt::blocking(move || android_notification_show(&request)).await
     }
 
-    fn notification_cancel(&self, id: &str) -> Result<(), Error> {
-        with_env(|env| -> Result<(), Error> {
-            let class: &JClass = super::get_cached_class(super::CachedClass::LxAppNotification)
-                .map_err(|e| Error::internal(e.to_string()))?;
-            let id = env.new_string(id)?;
-            let result = env.call_static_method(
-                class,
-                jni_str!("cancel"),
-                jni_sig!("(Ljava/lang/String;)Z"),
-                &[JValue::Object(&id)],
-            )?;
-            if result.z()? {
-                Ok(())
-            } else {
-                Err(Error::internal(notification_last_error(env, class)))
-            }
-        })
-        .map_err(|e| Error::internal(format!("Failed to cancel notification: {e}")))
+    async fn cancel_notification(&self, id: &str) -> Result<(), Error> {
+        let id = id.to_string();
+        crate::rt::blocking(move || android_notification_cancel(&id)).await
     }
 
-    fn notification_cancel_all(&self) -> Result<(), Error> {
-        with_env(|env| -> Result<(), Error> {
-            let class: &JClass = super::get_cached_class(super::CachedClass::LxAppNotification)
-                .map_err(|e| Error::internal(e.to_string()))?;
-            let result =
-                env.call_static_method(class, jni_str!("cancelAll"), jni_sig!("()Z"), &[])?;
-            if result.z()? {
-                Ok(())
-            } else {
-                Err(Error::internal(notification_last_error(env, class)))
-            }
-        })
-        .map_err(|e| Error::internal(format!("Failed to cancel all notifications: {e}")))
-    }
-
-    fn open_external(
-        &self,
-        req: crate::traits::app_runtime::OpenUrlRequest,
-    ) -> crate::traits::PlatformFuture {
-        Box::pin(async move {
-            #[cfg(feature = "dev")]
-            if let Some(result) = crate::system_answer::try_open_external(&req) {
-                return result;
-            }
-            crate::rt::native_call(|callback_id| open_external_impl(&req.url, callback_id))
-                .await
-                .map(drop)
-        })
-    }
-
-    fn activate_browser_tab(&self, tab_id: String) -> crate::traits::PlatformFuture {
-        Box::pin(async move {
-            let host_class: &JClass = super::get_cached_class(super::CachedClass::Lingxia)
-                .map_err(|e| Error::internal(e.to_string()))?;
-            with_env(|env| -> Result<(), Error> {
-                let tab_jstring = env.new_string(&tab_id)?;
-                let result = env.call_static_method(
-                    host_class,
-                    jni_str!("activateBrowserTab"),
-                    jni_sig!("(Ljava/lang/String;)Z"),
-                    &[JValue::Object(&tab_jstring)],
-                )?;
-                if result.z()? {
-                    Ok(())
-                } else {
-                    Err(Error::internal(format!(
-                        "Failed to activate browser tab: {tab_id}"
-                    )))
-                }
-            })
-            .map_err(|e| Error::internal(format!("Failed to activate_browser_tab: {}", e)))
-        })
+    async fn cancel_all_notifications(&self) -> Result<(), Error> {
+        crate::rt::blocking(android_notification_cancel_all).await
     }
 }
 
-impl crate::traits::share::ShareService for Platform {
+impl crate::traits::host::Host for Platform {
+    type Desktop = crate::traits::host::Absent;
+    type Handheld = Platform;
+    type Installer = Platform;
+
+    fn desktop(&self) -> Option<&Self::Desktop> {
+        None
+    }
+
+    fn handheld(&self) -> Option<&Self::Handheld> {
+        Some(self)
+    }
+
+    fn installer(&self) -> Option<&Self::Installer> {
+        crate::traits::update::NativeUpdate::self_update_supported(self).then_some(self)
+    }
+}
+
+impl crate::traits::share::Share for Platform {
     async fn share(
         &self,
         request: crate::traits::share::ShareRequest,
-    ) -> Result<crate::traits::share::ShareResult, Error> {
+    ) -> Result<crate::traits::share::ShareOutcome, Error> {
         let files_json = serde_json::to_string(&request.files)
             .map_err(|e| Error::internal(format!("Failed to serialize share files: {e}")))?;
 
@@ -800,20 +636,127 @@ impl crate::traits::share::ShareService for Platform {
                     "share permission denied",
                 ));
             }
-            return Ok(crate::traits::share::ShareResult {
-                completed: Some(!answer.cancel),
-            });
+            return Ok(crate::traits::share::ShareOutcome::from_completed(Some(
+                !answer.cancel,
+            )));
         }
 
         let payload =
             crate::rt::native_call(|callback_id| share_impl(&request, &files_json, callback_id))
                 .await?;
         if payload.trim().is_empty() {
-            return Ok(crate::traits::share::ShareResult { completed: None });
+            return Ok(crate::traits::share::ShareOutcome::Unknown);
         }
-        serde_json::from_str(&payload)
+        crate::traits::share::ShareOutcome::from_native(&payload)
             .map_err(|e| Error::internal(format!("Failed to parse share result: {e}")))
     }
+}
+
+impl crate::traits::links::Links for Platform {
+    async fn open_url(
+        &self,
+        req: crate::traits::links::OpenUrlRequest,
+    ) -> Result<crate::traits::links::Opened, Error> {
+        use crate::traits::links::{OpenUrlTarget, Opened};
+        if req.target == OpenUrlTarget::External {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_open_external(&req) {
+                return result.map(|()| Opened::External);
+            }
+            crate::rt::native_call(|callback_id| open_external_impl(&req.url, callback_id)).await?;
+            return Ok(Opened::External);
+        }
+        let host_class: &JClass = super::get_cached_class(super::CachedClass::Lingxia)
+            .map_err(|e| Error::internal(e.to_string()))?;
+
+        let target_str = match req.target {
+            OpenUrlTarget::SelfTarget => "self",
+            OpenUrlTarget::NewBrowserTab => "new_browser_tab",
+            OpenUrlTarget::AsideBrowser => "aside",
+            OpenUrlTarget::External => "external",
+        };
+
+        with_env(|env| -> Result<Opened, Error> {
+            let url_jstring = env.new_string(req.url)?;
+            let target_jstring = env.new_string(target_str)?;
+            let owner_appid_jstring = env.new_string(req.owner_appid)?;
+            let result = env.call_static_method(
+                host_class,
+                jni_str!("launchWithUrl"),
+                jni_sig!(
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)Ljava/lang/String;"
+                ),
+                &[
+                    JValue::Object(&url_jstring),
+                    JValue::Object(&target_jstring),
+                    JValue::Object(&owner_appid_jstring),
+                    JValue::Long(req.owner_session_id as i64),
+                ],
+            )?;
+            let tab_obj = result.l()?;
+            if tab_obj.is_null() {
+                return Ok(Opened::InApp { tab: None });
+            }
+            let tab_jstring = unsafe { JString::from_raw(env, tab_obj.into_raw() as _) };
+            let tab_id = tab_jstring
+                .try_to_string(env)
+                .map_err(|e| Error::internal(e.to_string()))?;
+            Ok(Opened::InApp {
+                tab: (!tab_id.is_empty()).then_some(tab_id),
+            })
+        })
+        .map_err(|e| Error::internal(format!("Failed to open_url: {}", e)))
+    }
+
+    async fn close_tab(&self, tab_id: &str) -> Result<(), Error> {
+        call_browser_tab(TabCall::Close, tab_id)
+    }
+
+    async fn activate_tab(&self, tab_id: &str) -> Result<(), Error> {
+        call_browser_tab(TabCall::Activate, tab_id)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum TabCall {
+    Close,
+    Activate,
+}
+
+/// The host class's `closeBrowserTab` / `activateBrowserTab(String): Boolean`.
+fn call_browser_tab(call: TabCall, tab_id: &str) -> Result<(), Error> {
+    let host_class: &JClass = super::get_cached_class(super::CachedClass::Lingxia)
+        .map_err(|e| Error::internal(e.to_string()))?;
+    let what = match call {
+        TabCall::Close => "close",
+        TabCall::Activate => "activate",
+    };
+    with_env(|env| -> Result<(), Error> {
+        let tab_jstring = env.new_string(tab_id)?;
+        let args = [JValue::Object(&tab_jstring)];
+        let result = match call {
+            TabCall::Close => env.call_static_method(
+                host_class,
+                jni_str!("closeBrowserTab"),
+                jni_sig!("(Ljava/lang/String;)Z"),
+                &args,
+            )?,
+            TabCall::Activate => env.call_static_method(
+                host_class,
+                jni_str!("activateBrowserTab"),
+                jni_sig!("(Ljava/lang/String;)Z"),
+                &args,
+            )?,
+        };
+        if result.z()? {
+            Ok(())
+        } else {
+            Err(Error::internal(format!(
+                "Failed to {what} browser tab: {tab_id}"
+            )))
+        }
+    })
+    .map_err(|e| Error::internal(format!("Failed to {what}_browser_tab: {}", e)))
 }
 
 fn open_external_impl(url: &str, callback_id: u64) -> Result<(), Error> {
@@ -963,4 +906,162 @@ fn notification_last_error(env: &mut Env, class: &JClass) -> String {
     .and_then(|result| jstring_from_result(env, result).ok())
     .filter(|message| !message.is_empty())
     .unwrap_or_else(|| "notification request failed".into())
+}
+
+use crate::traits::capabilities::{
+    BadgeCapabilities, Capabilities, HandheldCapabilities, HostCapabilities, Os, PermissionKinds,
+    PickerCapabilities,
+};
+
+impl HostCapabilities for Platform {
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            os: Os::Android,
+            desktop: None,
+            handheld: Some(HandheldCapabilities {
+                haptics: true,
+                save_to_photo_library: true,
+                immersive_tabbar_inset: 64.0,
+            }),
+            // No cross-vendor launcher badge: launchers count notifications.
+            badge: BadgeCapabilities::default(),
+            permissions: PermissionKinds {
+                location: true,
+                camera: true,
+                photos: true,
+            },
+            // No system folder picker.
+            pickers: PickerCapabilities {
+                directory: false,
+                camera: true,
+            },
+            tabs: crate::traits::capabilities::TabControl::Named,
+            presentation: crate::traits::capabilities::PresentationContract::default(),
+            pseudo_console: false,
+        }
+    }
+}
+
+fn android_notification_show(
+    request: &crate::traits::app_runtime::LocalNotificationShow,
+) -> Result<crate::traits::app_runtime::LocalNotificationStatus, Error> {
+    with_env(|env| -> Result<_, Error> {
+        let class: &JClass = super::get_cached_class(super::CachedClass::LxAppNotification)
+            .map_err(|e| Error::internal(e.to_string()))?;
+        let id = env.new_string(&request.id)?;
+        let title = env.new_string(&request.title)?;
+        let body = env.new_string(&request.body)?;
+        let token = env.new_string(&request.activation_token)?;
+        let result = env.call_static_method(
+            class,
+            jni_str!("show"),
+            jni_sig!(
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JZZ)Ljava/lang/String;"
+            ),
+            &[
+                JValue::Object(&id),
+                JValue::Object(&title),
+                JValue::Object(&body),
+                JValue::Object(&token),
+                JValue::Long(request.deliver_at_ms.unwrap_or(0) as i64),
+                JValue::Bool(request.silent),
+                JValue::Bool(request.post_when_frontmost),
+            ],
+        )?;
+        let status = jstring_from_result(env, result)?;
+        if status.is_empty() {
+            return Err(Error::internal(notification_last_error(env, class)));
+        }
+        crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)
+            .ok_or_else(|| Error::internal(format!("unexpected show status: {status}")))
+    })
+    .map_err(|e| Error::internal(format!("Failed to show notification: {e}")))
+}
+
+fn android_notification_cancel(id: &str) -> Result<(), Error> {
+    with_env(|env| -> Result<(), Error> {
+        let class: &JClass = super::get_cached_class(super::CachedClass::LxAppNotification)
+            .map_err(|e| Error::internal(e.to_string()))?;
+        let id = env.new_string(id)?;
+        let result = env.call_static_method(
+            class,
+            jni_str!("cancel"),
+            jni_sig!("(Ljava/lang/String;)Z"),
+            &[JValue::Object(&id)],
+        )?;
+        if result.z()? {
+            Ok(())
+        } else {
+            Err(Error::internal(notification_last_error(env, class)))
+        }
+    })
+    .map_err(|e| Error::internal(format!("Failed to cancel notification: {e}")))
+}
+
+fn android_notification_cancel_all() -> Result<(), Error> {
+    with_env(|env| -> Result<(), Error> {
+        let class: &JClass = super::get_cached_class(super::CachedClass::LxAppNotification)
+            .map_err(|e| Error::internal(e.to_string()))?;
+        let result = env.call_static_method(class, jni_str!("cancelAll"), jni_sig!("()Z"), &[])?;
+        if result.z()? {
+            Ok(())
+        } else {
+            Err(Error::internal(notification_last_error(env, class)))
+        }
+    })
+    .map_err(|e| Error::internal(format!("Failed to cancel all notifications: {e}")))
+}
+
+use crate::traits::permissions::{PermissionKind, PermissionState, Permissions};
+
+impl Permissions for Platform {
+    async fn notification_permission(&self) -> Result<PermissionState, Error> {
+        let word = crate::rt::blocking(move || notification_word_call(false)).await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn request_notification_permission(&self) -> Result<PermissionState, Error> {
+        let word = crate::rt::blocking(move || notification_word_call(true)).await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        let word =
+            crate::rt::blocking(move || device_permission_word_call(kind.as_str(), false)).await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn request_permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        let word =
+            crate::rt::blocking(move || device_permission_word_call(kind.as_str(), true)).await?;
+        PermissionState::from_native(&word)
+    }
+}
+
+impl crate::traits::host::SelfInstall for Platform {
+    fn install_update(&self, apk_path: &Path, info_json: &str) -> Result<(), Error> {
+        let update_manager_class: &JClass =
+            super::get_cached_class(super::CachedClass::UpdateManager)
+                .map_err(|e| Error::internal(e.to_string()))?;
+
+        with_env(|env| -> Result<(), Error> {
+            let path_str = apk_path
+                .to_str()
+                .ok_or_else(|| Error::internal("Invalid APK path".to_string()))?;
+            let path_jstring = env.new_string(path_str)?;
+            let info_jstring = env.new_string(info_json)?;
+
+            let result = env.call_static_method(
+                update_manager_class,
+                jni_str!("installUpdate"),
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Z"),
+                &[JValue::Object(&path_jstring), JValue::Object(&info_jstring)],
+            )?;
+            if !result.z()? {
+                return Err(Error::internal("installUpdate returned false".to_string()));
+            }
+            Ok(())
+        })
+        .map_err(|e| Error::internal(format!("Failed to install update: {}", e)))
+    }
 }

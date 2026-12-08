@@ -98,6 +98,9 @@ mod bridge {
         #[swift_bridge(swift_name = "LxApp.applyAppearance")]
         fn apply_appearance(appid: &str, dark: bool) -> bool;
 
+        #[swift_bridge(swift_name = "LxApp.clearAppearance")]
+        fn clear_appearance(appid: &str);
+
         // Host-wide scheme: 0 follows the system, 1 pins light, 2 pins dark.
         #[swift_bridge(swift_name = "LxApp.setHostColorMode")]
         fn set_host_color_mode(mode: i32);
@@ -506,18 +509,18 @@ pub use bridge::get_immersive_tabbar_inset;
 pub use bridge::notify_app_update_ready;
 pub use bridge::{
     activate_browser_tab, apply_appearance, autostart_is_enabled, autostart_set_enabled,
-    cancel_preview_media, clipboard_clear, clipboard_read, clipboard_types, clipboard_write,
-    close_browser_tab, close_lxapp, close_surface, destroy_managed_surface, device_permission,
-    device_request_permission, exit_app, hide_surface, host_appearance_dark, navigate,
-    notification_cancel, notification_cancel_all, notification_last_error, notification_permission,
-    notification_request_permission, notification_show, on_home_first_ready,
-    open_document_external, open_external, open_lxapp, open_managed_native_surface, open_url,
-    present_layout, present_surface, preview_media, request_lxapp_main_activation, review_document,
-    set_app_badge, set_host_color_mode, set_managed_surface_visible, set_shell_pins,
-    set_sidebar_actions, set_tray_badge, set_tray_click_intercept, set_tray_icon, set_tray_menu,
-    set_tray_title, set_tray_visible, share, show_splash_campaign, show_surface,
-    take_opened_url_tab_id, update_navbar_ui, update_orientation_ui, update_tabbar_ui,
-    update_tabbar_ui_async,
+    cancel_preview_media, clear_appearance, clipboard_clear, clipboard_read, clipboard_types,
+    clipboard_write, close_browser_tab, close_lxapp, close_surface, destroy_managed_surface,
+    device_permission, device_request_permission, exit_app, hide_surface, host_appearance_dark,
+    navigate, notification_cancel, notification_cancel_all, notification_last_error,
+    notification_permission, notification_request_permission, notification_show,
+    on_home_first_ready, open_document_external, open_external, open_lxapp,
+    open_managed_native_surface, open_url, present_layout, present_surface, preview_media,
+    request_lxapp_main_activation, review_document, set_app_badge, set_host_color_mode,
+    set_managed_surface_visible, set_shell_pins, set_sidebar_actions, set_tray_badge,
+    set_tray_click_intercept, set_tray_icon, set_tray_menu, set_tray_title, set_tray_visible,
+    share, show_splash_campaign, show_surface, take_opened_url_tab_id, update_navbar_ui,
+    update_orientation_ui, update_tabbar_ui, update_tabbar_ui_async,
 };
 #[cfg(all(target_os = "macos", not(test)))]
 pub(crate) use bridge::{desktop_banner_hide, desktop_banner_show};

@@ -1,4 +1,4 @@
-use crate::traits::network::Network;
+use crate::traits::network::NativeNetwork;
 use lingxia_messaging::arkts::call_arkts;
 
 use super::Platform;
@@ -14,7 +14,7 @@ fn call_network_stream(method: &str, callback_id: u64) -> Result<(), Error> {
     })
 }
 
-impl Network for Platform {
+impl NativeNetwork for Platform {
     async fn get_network_info(&self) -> Result<String, Error> {
         crate::rt::native_call(|callback_id| {
             let callback_id_str = callback_id.to_string();
@@ -29,7 +29,7 @@ impl Network for Platform {
         call_network_stream("addNetworkChangeListener", callback_id)
     }
 
-    fn remove_network_change_listener(&self, callback_id: u64) -> Result<(), Error> {
+    fn remove_network_change_listener(callback_id: u64) -> Result<(), Error> {
         call_network_stream("removeNetworkChangeListener", callback_id)
     }
 }

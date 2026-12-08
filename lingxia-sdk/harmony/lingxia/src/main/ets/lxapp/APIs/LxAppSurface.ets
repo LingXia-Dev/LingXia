@@ -6,7 +6,7 @@ import { display, window } from '@kit.ArkUI';
 import { webview } from '@kit.ArkWeb';
 import { LingXiaWebView } from '../LingXiaWebView';
 import { addWebViewUiCallback, extractWebTag, removeWebViewUiCallback, WebViewInfo, WebViewManager } from '../WebViewBridge';
-import { browserTabClose, disposePageInstance, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openStandaloneBrowserTab, urlCallbackDispatch, webviewLoadErrorDocument } from 'liblingxia.so';
+import { asideCommand, browserTabClose, closeDeclaredPanel, disposePageInstance, getCurrentLxapp, notifyPageInstanceHidden, notifyPageInstanceMounted, notifyPageInstanceVisible, onSurfaceClosed, openDeclaredPanel, openStandaloneBrowserTab, urlCallbackDispatch, webviewLoadErrorDocument } from 'liblingxia.so';
 import { FloatSurfaceWindowManager } from './surface/FloatSurfaceWindow';
 import { SurfaceCloseButton } from './surface/SurfaceChrome';
 import { SurfaceLayoutConfig, SurfacePosition } from './surface/SurfaceModel';
@@ -265,6 +265,69 @@ export class LxAppSurface {
     }
 	    return success;
 	  }
+
+  /** Declared lxapp panels: surface id to the lxapp shown for it. */
+  private static declaredPanels: Map<string, string> = new Map();
+
+  /**
+   * Shows `lingxia.yaml` panel `surfaceId`, whose content is lxapp `appId`: the runtime puts
+   * it in the graph and opens the lxapp as that panel.
+   */
+  public static openManagedPanel(surfaceId: string, appId: string, edge: string): boolean {
+    if (surfaceId.length === 0 || appId.length === 0) {
+      return false;
+    }
+    const previous: string | undefined = LxAppSurface.declaredPanels.get(surfaceId);
+    LxAppSurface.declaredPanels.set(surfaceId, appId);
+    if (openDeclaredPanel(surfaceId, edge)) {
+      return true;
+    }
+    if (previous === undefined) {
+      LxAppSurface.declaredPanels.delete(surfaceId);
+    } else {
+      LxAppSurface.declaredPanels.set(surfaceId, previous);
+    }
+    return false;
+  }
+
+  /**
+   * The user closed `appId`: a declared panel showing it leaves the window graph too, as
+   * closing the side panel tab does on Android.
+   */
+  public static releaseDeclaredPanel(appId: string): void {
+    const released: string[] = [];
+    LxAppSurface.declaredPanels.forEach((panelAppId: string, surfaceId: string) => {
+      if (panelAppId === appId) {
+        released.push(surfaceId);
+      }
+    });
+    if (released.length === 0) {
+      return;
+    }
+    let graph: string = '';
+    try {
+      graph = getCurrentLxapp()?.appid ?? '';
+    } catch (_) {
+      graph = '';
+    }
+    if (graph.length === 0) {
+      graph = appId;
+    }
+    released.forEach((surfaceId: string) => {
+      LxAppSurface.declaredPanels.delete(surfaceId);
+      asideCommand(graph, 'unregister', surfaceId);
+    });
+  }
+
+  /** Ends declared panel `surfaceId`'s lxapp; the plan already dropped the panel. */
+  public static closeManagedPanel(surfaceId: string): boolean {
+    const appId: string | undefined = LxAppSurface.declaredPanels.get(surfaceId);
+    if (appId === undefined) {
+      return false;
+    }
+    LxAppSurface.declaredPanels.delete(surfaceId);
+    return closeDeclaredPanel(appId);
+  }
 
   public static presentLayout(windowId: string, layoutJson: string): boolean {
     if (!windowId || !layoutJson) {

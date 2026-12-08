@@ -1,8 +1,10 @@
 use dashmap::DashMap;
 use http::Uri as HttpUri;
 use lingxia_platform::Platform;
-use lingxia_platform::traits::app_runtime::{AppRuntime, ShowLxApp};
-use lingxia_platform::traits::ui::{Appearance, UIUpdate};
+use lingxia_platform::traits::app_runtime::ShowLxApp;
+use lingxia_platform::traits::capabilities::MainActivation;
+use lingxia_platform::traits::prelude::*;
+use lingxia_platform::traits::ui::Appearance;
 #[cfg(feature = "js-appservice")]
 use rong::{JSContext, JSResult, Source, error::HostError};
 use serde::Serialize;
@@ -459,9 +461,8 @@ pub struct LxApps {
     /// Uses VecDeque for efficient push/pop operations
     lxapp_stack: Mutex<VecDeque<String>>,
 
-    /// Reference to the platform-specific app runtime
-    /// Provides file system access, UI callbacks, etc.
-    runtime: Arc<Platform>,
+    /// The host platform: file system access, UI callbacks, etc.
+    platform: Arc<Platform>,
 
     /// Reference to the executor
     /// Handles async task execution for lxapp apps
@@ -532,7 +533,7 @@ impl LxApps {
             lxapps: DashMap::new(),
             instances: Mutex::new(HashMap::new()),
             admission: Arc::new(shutdown::Admission::default()),
-            runtime,
+            platform: runtime,
             executor,
             lxapp_stack: Mutex::new(VecDeque::with_capacity(capacity)),
             pending_destroy: Mutex::new(HashMap::new()),
@@ -753,7 +754,7 @@ impl LxApps {
 
             let app = Arc::new(LxApp::new(
                 appid.to_string(),
-                self.runtime.clone(),
+                self.platform.clone(),
                 self.executor.clone(),
                 Channel::Release,
             )?);
@@ -779,7 +780,7 @@ impl LxApps {
             prepare_dev_bundle_source(&appid);
             let app = Arc::new(LxApp::new_as_home(
                 appid.clone(),
-                self.runtime.clone(),
+                self.platform.clone(),
                 self.executor.clone(),
                 crate::default_channel(),
             )?);
@@ -862,7 +863,7 @@ impl LxApps {
             self.destroy_lxapp(&appid);
             if has_pending_lxapp_update
                 && let Err(e) = UpdateManager::apply_downloaded_update(
-                    self.runtime.clone(),
+                    self.platform.clone(),
                     &appid,
                     release_type,
                 )
@@ -885,13 +886,13 @@ impl LxApps {
         let new_lxapp = Arc::new(match session_class {
             AppSessionClass::StandardApp => LxApp::new(
                 appid.clone(),
-                self.runtime.clone(),
+                self.platform.clone(),
                 self.executor.clone(),
                 release_type,
             )?,
             AppSessionClass::ControlApp => LxApp::new_as_home(
                 appid.clone(),
-                self.runtime.clone(),
+                self.platform.clone(),
                 self.executor.clone(),
                 release_type,
             )?,
@@ -904,7 +905,7 @@ impl LxApps {
                 }
                 LxApp::new_control_surface(
                     appid.clone(),
-                    self.runtime.clone(),
+                    self.platform.clone(),
                     self.executor.clone(),
                     release_type,
                 )?
@@ -1333,7 +1334,7 @@ static NEXT_PLUGIN_FLOW_ID: AtomicU64 = AtomicU64::new(1);
 pub struct LxApp {
     // Immutable data - initialized once and never changed
     pub appid: String,
-    pub runtime: Arc<Platform>,
+    pub platform: Arc<Platform>,
     pub lxapp_dir: PathBuf,
     pub(crate) bundle_source: LxAppBundleSource,
     /// Set when a guest opened from host assets is retargeted at the synced
@@ -1707,17 +1708,15 @@ impl LxApp {
     pub fn sync_host_ui(&self) {
         let revision = self.next_page_chrome_revision();
         // Before an activity mounts there is nothing to update; it reads the state then.
-        match self.runtime.update_navbar_ui(self.appid.clone()) {
-            Ok(()) => {}
-            Err(err) if lingxia_platform::error::is_presenter_unavailable(&err) => {}
+        match self.platform.update_navbar_ui(self.appid.clone()) {
+            Ok(_) => {}
             Err(err) => {
                 warn!("Failed to update host NavigationBar UI: {}", err)
                     .with_appid(self.appid.clone());
             }
         }
-        match self.runtime.update_tabbar_ui(self.appid.clone()) {
-            Ok(()) => {}
-            Err(err) if lingxia_platform::error::is_presenter_unavailable(&err) => {}
+        match self.platform.update_tabbar_ui(self.appid.clone()) {
+            Ok(_) => {}
             Err(err) => {
                 warn!("Failed to update host TabBar UI: {}", err).with_appid(self.appid.clone());
             }
@@ -1889,7 +1888,7 @@ impl LxApp {
     }
 
     pub fn app_data_dir(&self) -> PathBuf {
-        self.runtime.app_data_dir()
+        self.platform.app_data_dir()
     }
 
     /// The renderer `lxapp.json` declares for every page of this app.
@@ -2472,7 +2471,9 @@ impl LxApp {
 
         // Close UI window
         if !skip_hide {
-            let _ = self.runtime.hide_lxapp(self.appid.clone(), self.session.id);
+            let _ = self
+                .platform
+                .hide_lxapp(self.appid.clone(), self.session.id);
         }
 
         // Collect current pages
@@ -2562,7 +2563,7 @@ impl LxApp {
         };
         Self {
             appid,
-            runtime,
+            platform: runtime,
             lxapp_dir: PathBuf::new(),
             bundle_source,
             #[cfg(feature = "dev-bundles")]
@@ -2732,7 +2733,7 @@ impl LxApp {
         let dir_name = self.fingermark.clone();
         // Set up app directory (default path)
         let base_dir = self
-            .runtime
+            .platform
             .app_data_dir()
             .join(LINGXIA_DIR)
             .join(LXAPPS_DIR);
@@ -2772,7 +2773,7 @@ impl LxApp {
                     self.lxapp_dir = install_path;
                 } else {
                     self.lxapp_dir = self
-                        .runtime
+                        .platform
                         .app_data_dir()
                         .join(LINGXIA_DIR)
                         .join("builtin")
@@ -2789,7 +2790,7 @@ impl LxApp {
         self.storage_file_path = match &profile {
             Some(profile) => profile.storage_file.clone(),
             None => self
-                .runtime
+                .platform
                 .app_data_dir()
                 .join(LINGXIA_DIR)
                 .join(STORAGE_DIR)
@@ -2798,7 +2799,7 @@ impl LxApp {
 
         // Set up userdata directory
         let userdata_base_dir = self
-            .runtime
+            .platform
             .app_data_dir()
             .join(LINGXIA_DIR)
             .join(USER_DATA_DIR);
@@ -2816,7 +2817,7 @@ impl LxApp {
         // Set up LingXia-managed user cache directory. This is intentionally under app data,
         // not the OS cache directory, because LingXia owns usercache cleanup policy.
         let cache_base_dir = self
-            .runtime
+            .platform
             .app_data_dir()
             .join(LINGXIA_DIR)
             .join(USER_CACHE_DIR);
@@ -2838,7 +2839,7 @@ impl LxApp {
         let temp_base_dir = match &profile {
             Some(profile) => profile.temp_base.clone(),
             None => self
-                .runtime
+                .platform
                 .app_cache_dir()
                 .join(LINGXIA_DIR)
                 .join(LXAPPS_DIR)
@@ -2968,7 +2969,7 @@ impl LxApp {
                 state.appearance.resolved = resolved;
             }
         }
-        self.runtime
+        self.platform
             .apply_lxapp_appearance(&self.appid, resolved.is_dark())?;
         if first_load {
             self.document_start_scripts.lock().unwrap().push(Arc::from(
@@ -2999,7 +3000,7 @@ impl LxApp {
             self.load_config()?;
             let declared_plugins = self.config().plugins.clone();
             match crate::plugin::apply_pending_and_lock_plugins(
-                &self.runtime,
+                &self.platform,
                 &self.appid,
                 &self.fingermark,
                 &declared_plugins,
@@ -3077,7 +3078,7 @@ impl LxApp {
                     self.appid.trim_end_matches('/'),
                     entry.trim_start_matches('/')
                 );
-                let mut reader = self.runtime.read_asset(&asset_path).map_err(|err| {
+                let mut reader = self.platform.read_asset(&asset_path).map_err(|err| {
                     HostError::new(
                         rong::error::E_NOT_FOUND,
                         format!("builtin lxapp logic not found: {} ({})", asset_path, err),
@@ -3282,7 +3283,7 @@ impl LxApp {
             && matches!(self.bundle_source, LxAppBundleSource::BuiltinAssets)
         {
             Box::new(
-                self.runtime
+                self.platform
                     .read_asset(&format!("{}/{}", self.appid, source))
                     .map_err(|e| lingxia_error::Error::not_found(e.to_string()))?,
             )
@@ -3354,7 +3355,7 @@ impl LxApp {
                     self.appid.trim_end_matches('/'),
                     relative_path.trim_start_matches('/')
                 );
-                let mut reader = self.runtime.read_asset(&asset_path).map_err(|e| {
+                let mut reader = self.platform.read_asset(&asset_path).map_err(|e| {
                     lingxia_error::Error::not_found(format!(
                         "{relative_path}:{e} (asset: {asset_path})"
                     ))
@@ -4818,7 +4819,9 @@ impl LxApp {
                 // example while finalizing a Windows page instance). Roll back the
                 // cold presentation before releasing the region claim; otherwise
                 // another role could open while the first View is still visible.
-                let _ = self.runtime.hide_lxapp(self.appid.clone(), self.session.id);
+                let _ = self
+                    .platform
+                    .hide_lxapp(self.appid.clone(), self.session.id);
                 self.release_open_region(requested_region);
             }
         }
@@ -4865,15 +4868,14 @@ impl LxApp {
                 .unwrap_or_else(|err| err.into_inner())
                 .startup_options
                 .clone();
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
+            let contract = self.platform.capabilities().presentation;
             let is_panel = matches!(
                 stored.open_mode,
                 lingxia_platform::traits::app_runtime::LxAppOpenMode::Panel
             );
-            // Windows' show_lxapp never reaches on_lxapp_opened, which sends
-            // the outgoing app onHide and this one onShow with the new query.
-            #[cfg(target_os = "windows")]
-            {
+            // A host that only presents never reaches on_lxapp_opened, which
+            // sends the outgoing app onHide and this one onShow with the new query.
+            if contract.runtime_creates_first_page {
                 let query =
                     (!stored.query.is_empty()).then(|| PageQueryInput::Raw(stored.query.clone()));
                 self.create_page_instance(
@@ -4887,14 +4889,12 @@ impl LxApp {
                     },
                 )?;
             }
-            // Activate the main in the graph before the host shows it. Windows
-            // needs the row before the webview covers the previous main; macOS
-            // never activates a main that is already a switcher row itself.
-            #[cfg(any(target_os = "windows", target_os = "macos"))]
-            if !is_panel {
+            // Activate the main in the graph before the host shows it: the row
+            // must exist before the webview covers the previous main.
+            if !is_panel && contract.runtime_activates_main != MainActivation::Never {
                 self.set_active_main_in_graph();
             }
-            self.runtime.show_lxapp(ShowLxApp {
+            self.platform.show_lxapp(ShowLxApp {
                 appid: self.appid.clone(),
                 title,
                 webtag: page.webtag().key().to_string(),
@@ -4904,7 +4904,7 @@ impl LxApp {
                 sheet: stored.sheet,
             })?;
         } else {
-            self.runtime.request_lxapp_main_activation(&self.appid);
+            self.platform.request_lxapp_main_activation(&self.appid);
             self.emit_app_show(true);
         }
         Ok(())
@@ -5072,16 +5072,15 @@ impl LxApp {
         // Open UI
         let title = self.listing_name();
 
-        // Windows: seed the switcher graph before `show_lxapp` presents the
-        // webview. Present-first left the page on screen while the new row
-        // waited on `set_active_main` + `present_layout`.
-        #[cfg(target_os = "windows")]
+        // Seed the switcher graph before `show_lxapp` presents the webview:
+        // present-first left the page on screen while the new row waited on
+        // `set_active_main` + `present_layout`.
+        let contract = self.platform.capabilities().presentation;
         let is_panel = matches!(
             startup_options.open_mode,
             lingxia_platform::traits::app_runtime::LxAppOpenMode::Panel
         );
-        #[cfg(target_os = "windows")]
-        {
+        if contract.runtime_creates_first_page {
             let surface = if is_panel {
                 PresentationKind::Panel
             } else {
@@ -5095,19 +5094,16 @@ impl LxApp {
                 query,
                 surface,
             )?;
-            if !is_panel {
-                self.set_active_main_in_graph();
-            }
         }
 
-        // macOS: a main that is already a switcher row (the shell-opened home)
-        // is only brought forward by the graph; the host leaves rows alone.
-        #[cfg(target_os = "macos")]
-        if !matches!(
-            startup_options.open_mode,
-            lingxia_platform::traits::app_runtime::LxAppOpenMode::Panel
-        ) && self.main_surface_content(&self.appid).is_some()
-        {
+        // `WhenAlreadyListed`: a main that is already a switcher row (the
+        // shell-opened home) is only brought forward by the graph.
+        let activate = match contract.runtime_activates_main {
+            MainActivation::Never => false,
+            MainActivation::WhenAlreadyListed => self.main_surface_content(&self.appid).is_some(),
+            MainActivation::Always => true,
+        };
+        if !is_panel && activate {
             self.set_active_main_in_graph();
         }
 
@@ -5137,7 +5133,7 @@ impl LxApp {
             }
         }
 
-        let shown = self.runtime.show_lxapp(ShowLxApp {
+        let shown = self.platform.show_lxapp(ShowLxApp {
             appid: self.appid.clone(),
             title,
             webtag: page.webtag().key().to_string(),
@@ -5152,8 +5148,7 @@ impl LxApp {
         }
         shown?;
 
-        #[cfg(target_os = "windows")]
-        if !is_panel {
+        if contract.runtime_creates_first_page && !is_panel {
             self.sync_host_ui();
         }
         Ok(())
@@ -5251,7 +5246,7 @@ impl LxApp {
     pub fn navigate_back(&self) -> Result<(), lingxia_error::Error> {
         // The on_lxapp_closed delegate will then handle removing it from the navigation stack.
         // The underlying UI framework should detect the app closure and automatically display the new app at the top of the stack.
-        self.runtime
+        self.platform
             .hide_lxapp(self.appid.clone(), self.session.id)?;
         Ok(())
     }
@@ -5305,7 +5300,7 @@ impl LxApp {
         self.restart_closing_session
             .store(from_session, Ordering::SeqCst);
 
-        if let Err(e) = self.runtime.hide_lxapp(self.appid.clone(), from_session) {
+        if let Err(e) = self.platform.hide_lxapp(self.appid.clone(), from_session) {
             error!(
                 "Restart transition: failed to request close for session {}: {}",
                 from_session, e
@@ -5804,7 +5799,7 @@ mod delayed_destroy_tests {
     #[test]
     fn native_close_recall_does_not_duplicate_the_landing_page() {
         use crate::delegate::LxAppDelegate;
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let appid = format!("app.lingxia.close-recall.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
@@ -5853,7 +5848,7 @@ mod delayed_destroy_tests {
     #[test]
     fn a_reopen_of_a_live_lxapp_hands_its_logic_the_new_query_and_keeps_its_page() {
         use crate::delegate::LxAppDelegate;
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let appid = format!("app.lingxia.reopen-query.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
@@ -5918,7 +5913,7 @@ mod delayed_destroy_tests {
     #[test]
     fn a_host_that_cannot_move_a_live_lxapp_refuses_before_changing_anything() {
         use lingxia_platform::traits::app_runtime::{LxAppOpenMode, LxAppRegionMoves};
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let appid = format!("app.lingxia.region-move.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
@@ -5968,7 +5963,7 @@ mod delayed_destroy_tests {
 
     #[test]
     fn a_host_close_landing_on_a_quick_reopen_is_ignored_but_a_failed_first_open_releases() {
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let appid = format!("app.lingxia.close-echo.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
@@ -5995,7 +5990,7 @@ mod delayed_destroy_tests {
 
     #[test]
     fn capsule_closed_app_is_recallable_but_retired_app_gets_a_new_session() {
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let appid = format!("app.lingxia.retirement.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
@@ -7503,7 +7498,7 @@ mod manifest_reload_tests {
 
     #[test]
     fn back_and_home_follow_the_stack_through_reloads_restarts_and_appearance() {
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let appid = format!("app.lingxia.stack-chrome.{}", Uuid::new_v4());
@@ -7634,7 +7629,7 @@ mod manifest_reload_tests {
 
     #[test]
     fn plugin_flow_enforces_single_open_isolates_nav_current_and_cancels_cleanly() {
-        let _host = crate::headless_lifecycle();
+        let _host = crate::headless_webviews();
         let temp = tempfile::tempdir().unwrap();
         let host_root = temp.path().join("host");
         let plugin_root = temp.path().join("plugin-pay");

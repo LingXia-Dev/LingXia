@@ -1,4 +1,8 @@
 use lingxia_error::Error;
+use std::future::Future;
+
+use super::UserChoice;
+
 /// Representations the product clipboard can round-trip.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClipboardKind {
@@ -32,48 +36,32 @@ pub enum ClipboardWrite {
 
 /// What to surface from a read. `None` means every representation this host can.
 #[derive(Debug, Clone, Default)]
-pub struct ClipboardReadRequest {
+pub struct ClipboardRead {
     pub kind: Option<ClipboardKind>,
     /// Host writes a read image here as a regular file. Required when an image
     /// may be returned; Logic allocates it under the lxapp temp dir.
     pub image_output_path: Option<String>,
 }
 
-/// Completed clipboard read. `canceled` is only for a dismissed paste prompt.
+/// A completed clipboard read.
 #[derive(Debug, Clone, Default)]
 pub struct ClipboardContents {
-    pub canceled: bool,
     pub text: Option<String>,
     pub image_path: Option<String>,
     pub image_mime: Option<String>,
 }
 
 impl ClipboardContents {
-    pub fn empty() -> Self {
-        Self::default()
-    }
-
-    pub fn canceled() -> Self {
-        Self {
-            canceled: true,
-            ..Self::default()
-        }
-    }
-
     pub fn is_empty(&self) -> bool {
-        !self.canceled && self.text.is_none() && self.image_path.is_none()
+        self.text.is_none() && self.image_path.is_none()
     }
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct ClipboardTypes {
-    pub canceled: bool,
-    pub kinds: Vec<ClipboardKind>,
 }
 
 /// JSON envelope used by Apple / Android / Harmony native adapters.
+// Windows and the stub read the clipboard directly.
+#[allow(dead_code)]
 #[derive(Debug, Clone, Default, serde::Deserialize)]
-pub struct NativeClipboardReply {
+pub(crate) struct NativeClipboardReply {
     #[serde(default)]
     pub ok: Option<bool>,
     #[serde(default)]
@@ -92,7 +80,8 @@ pub struct NativeClipboardReply {
     pub detail: Option<String>,
 }
 
-pub fn parse_native_reply(payload: &str) -> Result<NativeClipboardReply, Error> {
+#[allow(dead_code)]
+pub(crate) fn parse_native_reply(payload: &str) -> Result<NativeClipboardReply, Error> {
     let trimmed = payload.trim();
     if trimmed.is_empty() {
         return Ok(NativeClipboardReply {
@@ -104,32 +93,29 @@ pub fn parse_native_reply(payload: &str) -> Result<NativeClipboardReply, Error> 
         .map_err(|e| Error::internal(format!("clipboard returned invalid payload: {e}")))
 }
 
+#[allow(dead_code)]
 impl NativeClipboardReply {
-    pub fn into_unit(self) -> Result<(), Error> {
+    pub(crate) fn into_unit(self) -> Result<(), Error> {
         self.ensure_ok()?;
         Ok(())
     }
 
-    pub fn into_contents(self) -> Result<ClipboardContents, Error> {
+    pub(crate) fn into_contents(self) -> Result<UserChoice<ClipboardContents>, Error> {
         self.ensure_ok()?;
         if self.canceled {
-            return Ok(ClipboardContents::canceled());
+            return Ok(UserChoice::Dismissed);
         }
-        Ok(ClipboardContents {
-            canceled: false,
+        Ok(UserChoice::Chosen(ClipboardContents {
             text: self.text,
             image_path: self.image_path.filter(|value| !value.is_empty()),
             image_mime: self.image_mime.filter(|value| !value.is_empty()),
-        })
+        }))
     }
 
-    pub fn into_types(self) -> Result<ClipboardTypes, Error> {
+    pub(crate) fn into_kinds(self) -> Result<UserChoice<Vec<ClipboardKind>>, Error> {
         self.ensure_ok()?;
         if self.canceled {
-            return Ok(ClipboardTypes {
-                canceled: true,
-                kinds: Vec::new(),
-            });
+            return Ok(UserChoice::Dismissed);
         }
         let mut kinds = Vec::new();
         for token in self.types {
@@ -139,10 +125,7 @@ impl NativeClipboardReply {
                 kinds.push(kind);
             }
         }
-        Ok(ClipboardTypes {
-            canceled: false,
-            kinds,
-        })
+        Ok(UserChoice::Chosen(kinds))
     }
 
     fn ensure_ok(&self) -> Result<(), Error> {
@@ -160,22 +143,24 @@ impl NativeClipboardReply {
     }
 }
 
-pub trait ClipboardService: Send + Sync + 'static {
-    fn clipboard_write(
+/// A paste prompt the person dismisses is `Dismissed`.
+pub trait Clipboard: Send + Sync + 'static {
+    fn write_clipboard(
         &self,
         item: ClipboardWrite,
-    ) -> impl std::future::Future<Output = Result<(), Error>> + Send;
+    ) -> impl Future<Output = Result<(), Error>> + Send;
 
-    fn clipboard_read(
+    fn read_clipboard(
         &self,
-        request: ClipboardReadRequest,
-    ) -> impl std::future::Future<Output = Result<ClipboardContents, Error>> + Send;
+        request: ClipboardRead,
+    ) -> impl Future<Output = Result<UserChoice<ClipboardContents>, Error>> + Send;
 
-    fn clipboard_clear(&self) -> impl std::future::Future<Output = Result<(), Error>> + Send;
+    fn clear_clipboard(&self) -> impl Future<Output = Result<(), Error>> + Send;
 
-    fn clipboard_types(
+    /// Never prompts.
+    fn clipboard_kinds(
         &self,
-    ) -> impl std::future::Future<Output = Result<ClipboardTypes, Error>> + Send;
+    ) -> impl Future<Output = Result<UserChoice<Vec<ClipboardKind>>, Error>> + Send;
 }
 
 #[cfg(test)]
@@ -206,16 +191,18 @@ mod tests {
             .unwrap()
             .into_contents()
             .unwrap();
-        assert!(contents.canceled);
-        assert!(contents.text.is_none());
+        assert!(contents.chosen().is_none());
     }
 
     #[test]
     fn types_ignore_unknown_tokens() {
         let peeked = parse_native_reply(r#"{"ok":true,"types":["text","html","image","text"]}"#)
             .unwrap()
-            .into_types()
+            .into_kinds()
             .unwrap();
-        assert_eq!(peeked.kinds, [ClipboardKind::Text, ClipboardKind::Image]);
+        assert_eq!(
+            peeked.chosen().unwrap(),
+            [ClipboardKind::Text, ClipboardKind::Image]
+        );
     }
 }

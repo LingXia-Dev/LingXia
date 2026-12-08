@@ -4928,8 +4928,8 @@
       "path": "lx.host.tray.update",
       "kind": "function",
       "entry": "global",
-      "summary": "Change the tray item: its icon (a bundled resource), the text beside it (macOS; `null` or `''` clears it), and whether it shows.",
-      "description": "Change the tray item: its icon (a bundled resource), the text beside it\n(macOS; `null` or `''` clears it), and whether it shows.",
+      "summary": "Change the tray item: its icon (a bundled resource), the text beside it (the tooltip on Windows; `null` or `''` clears it), and whether it shows.",
+      "description": "Change the tray item: its icon (a bundled resource), the text beside it\n(the tooltip on Windows; `null` or `''` clears it), and whether it shows.",
       "signatures": [
         {
           "text": "update(patch: TrayPatch): void",
@@ -19698,8 +19698,8 @@
           "name": "update",
           "type": "(patch: TrayPatch) => void",
           "required": true,
-          "summary": "Change the tray item: its icon (a bundled resource), the text beside it (macOS; `null` or `''` clears it), and whether it shows.",
-          "description": "Change the tray item: its icon (a bundled resource), the text beside it\n(macOS; `null` or `''` clears it), and whether it shows.",
+          "summary": "Change the tray item: its icon (a bundled resource), the text beside it (the tooltip on Windows; `null` or `''` clears it), and whether it shows.",
+          "description": "Change the tray item: its icon (a bundled resource), the text beside it\n(the tooltip on Windows; `null` or `''` clears it), and whether it shows.",
           "tags": {
             "supports": [
               "host.tray"

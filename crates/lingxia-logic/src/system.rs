@@ -1,8 +1,8 @@
 //! System information and OS-level operations.
 
 use crate::i18n::host_error;
+use lingxia_platform::traits::connectivity::Connectivity;
 use lingxia_platform::traits::location::Location;
-use lingxia_platform::traits::wifi::Wifi;
 use lxapp::LxApp;
 use rong::{IntoJSObject, JSContext, JSResult};
 
@@ -21,13 +21,10 @@ pub struct SystemSettingInfo {
 fn get_system_setting(ctx: JSContext) -> JSResult<SystemSettingInfo> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let location_enabled = lxapp
-        .runtime
-        .is_location_enabled()
+        .platform
+        .location_services_enabled()
         .map_err(|e| host_error(&e))?;
-    let wifi_enabled = lxapp
-        .runtime
-        .is_wifi_enabled()
-        .map_err(|e| host_error(&e))?;
+    let wifi_enabled = lxapp.platform.wifi_enabled().map_err(|e| host_error(&e))?;
 
     Ok(SystemSettingInfo {
         location_enabled,

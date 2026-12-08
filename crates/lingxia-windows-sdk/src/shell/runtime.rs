@@ -17,9 +17,8 @@ use lingxia_browser_shell::{
     resolve_input,
 };
 use lingxia_error::Error;
-use lingxia_platform::traits::app_runtime::{
-    AppRuntime, LxAppOpenMode, OpenUrlRequest, OpenUrlTarget,
-};
+use lingxia_platform::traits::app_runtime::{LxAppOpenMode, OpenUrlRequest, OpenUrlTarget};
+use lingxia_platform::traits::prelude::*;
 use lingxia_platform::traits::ui::{ManagedSurfaceCompletion, ManagedSurfaceFuture};
 use lingxia_shell::{
     MAX_HEADER_SIDEBAR_ACTIONS, ResolvedShellSidebarAction, ShellPin, ShellPinTarget,
@@ -1090,7 +1089,7 @@ fn set_presented_browser_tab(tab_id: Option<String>) {
     }
 }
 
-fn request_lxapp_main_activation(appid: &str) {
+pub(crate) fn request_lxapp_main_activation(appid: &str) {
     if let Ok(mut requested) = REQUESTED_LXAPP_MAIN_ACTIVATION
         .get_or_init(|| Mutex::new(None))
         .lock()
@@ -1099,7 +1098,7 @@ fn request_lxapp_main_activation(appid: &str) {
     }
 }
 
-fn take_lxapp_main_activation(appid: &str) -> bool {
+pub(crate) fn take_lxapp_main_activation(appid: &str) -> bool {
     let Some(mut requested) = REQUESTED_LXAPP_MAIN_ACTIVATION
         .get_or_init(|| Mutex::new(None))
         .lock()
@@ -1192,7 +1191,7 @@ enum PanelTarget {
     Terminal(TerminalPanelRequest),
 }
 
-fn apply_windows_host_color_mode() {
+pub(crate) fn apply_windows_host_color_mode() {
     let scheme = match lxapp::host_appearance_state().preference {
         lxapp::page_chrome::AppearancePreference::Auto => {
             lingxia_webview::platform::windows::WindowsPreferredColorScheme::Auto
@@ -1220,33 +1219,8 @@ fn apply_windows_host_color_mode() {
 }
 
 pub(super) fn install() {
-    lingxia_platform::set_windows_ui_update_handler(Arc::new(|appid| {
-        request_related_shell_sync(&appid);
-    }));
-    // The product's light/dark setting moved. Chrome paints from
-    // `host_appearance_dark()`; WebViews and the terminal must be told too.
-    lingxia_platform::set_windows_host_color_mode_handler(Arc::new(|| {
-        apply_windows_host_color_mode();
-    }));
-    // Awaited `lx.app.tabBar.update()` calls: run the layout sync off
-    // the caller's thread and complete the callback once it has applied.
-    lingxia_platform::set_windows_ui_update_async_handler(Arc::new(|appid, done| {
-        std::mem::drop(lingxia::task::spawn(async move {
-            sync_related_shell_layouts(&appid);
-            done(true);
-        }));
-    }));
-    lingxia_platform::set_windows_chrome_provider(Arc::new(
-        crate::window_host::chrome_elements_for_window,
-    ));
-    // Page Chrome capsule measurement: a framed simulated phone answers with
-    // its floating pill's page-space rect, so a custom-navigation page lays
-    // out around the capsule the way it does on iOS. Hosts without a device
-    // frame keep answering None.
-    #[cfg(feature = "device-frame")]
-    lingxia_platform::set_windows_capsule_rect_provider(Arc::new(|_appid| {
-        crate::device_frame::device_frame_capsule_page_rect()
-    }));
+    // The shell's parts answer from here on: chrome, switcher, managed surfaces.
+    crate::host_shell::enable_shell_chrome();
     // A trimmed lxapp page that opted into pull-down refresh gets an app-level
     // "Refresh" right-click entry (mirrors the macOS lxapp menu). The webview
     // layer that builds the menu sits below lxapp / i18n / pull-refresh, so it
@@ -1303,108 +1277,16 @@ pub(super) fn install() {
         };
         present_browser_tab_when_ready(&owner_appid, tab_id.to_string());
     }));
-    // Keep in-app open-url targets (new-window requests from browser tabs,
-    // lxapp openURL with self/new_browser_tab) inside the app as browser
-    // tabs; unhandled requests fall back to the OS shell handler.
-    lingxia_platform::set_windows_open_url_handler(Arc::new(handle_open_url_request));
-    lingxia_platform::set_windows_close_browser_tab_handler(Arc::new(handle_close_browser_tab));
-    lingxia_platform::set_windows_activate_browser_tab_handler(Arc::new(
-        handle_activate_browser_tab,
-    ));
-    lingxia_platform::set_windows_managed_surface_visible_handler(Arc::new(
-        set_managed_surface_visible_for_api,
-    ));
-    lingxia_platform::set_windows_managed_surface_close_handler(Arc::new(
-        close_managed_surface_for_api,
-    ));
-    lingxia_platform::set_windows_managed_native_surface_open_handler(Arc::new(
-        open_managed_native_surface_for_api,
-    ));
-    lingxia_platform::set_windows_sidebar_actions_handler(Arc::new(set_runtime_sidebar_actions));
-    lingxia_platform::set_windows_shell_pins_handler(Arc::new(set_runtime_shell_pins));
     lxapp::set_lxapp_open_blocked_listener(Box::new(|status| {
         show_lxapp_unavailable_notice(status);
     }));
-    lingxia_platform::set_windows_lxapp_main_activation_handler(Arc::new(
-        request_lxapp_main_activation,
-    ));
-    lingxia_platform::set_windows_lxapp_region_move_handler(Arc::new(move_lxapp_region_for_api));
-    // hide_lxapp on Windows is synchronous (HWND hide only). Apple/Android/
-    // Harmony ack close from the native container; without this, restart
-    // always waits out the 1.5s Closed timeout and logs `forcing recreate`.
-    lingxia_platform::set_windows_lxapp_hidden_handler(Arc::new(|appid, session_id| {
-        if take_lxapp_main_activation(appid) {
-            log::debug!("dropped lxapp main activation for hidden {appid}");
-        }
-        if let Some(app) = lxapp::try_get(appid) {
-            app.on_lxapp_closed(session_id);
-        }
-    }));
-    lingxia_platform::set_windows_layout_plan_handler(Arc::new(apply_windows_layout_plan));
-    lingxia_platform::set_windows_managed_aside_event_handler(Arc::new(handle_managed_aside_event));
     if lingxia_shell::manager().is_ok_and(|manager| manager.snapshot().sidebar_actions.declared()) {
         let _ = lingxia_shell::apply_current_sidebar_actions();
     }
     let _ = lingxia_shell::apply_current_pins();
-
-    // Deliver surface closes (user window-close or programmatic) back to the
-    // logic layer, mirroring the apple/android/harmony FFI bridges: drop the
-    // graph node first (recommitting the layout plan), then resolve the JS
-    // Surface handle so onClose fires. Without the forget, the closed aside
-    // stays in the graph and its next open merges into a zombie node.
-    lingxia_platform::set_windows_surface_closed_handler(Arc::new(|id, reason| {
-        let (appid, _, _) = lxapp::get_current_lxapp();
-        if let Some(app) = lxapp::try_get(&appid) {
-            let _ = app.forget_surface_with_reason(id, reason);
-        }
-        lingxia_logic::notify_surface_closed(id, reason);
-    }));
-
-    // Report surface page visibility to lxapp so a presented surface fires
-    // onShow and is not reclaimed by the page-instance dispose timer (which
-    // would close the surface window), mirroring the Apple/Harmony FFI
-    // notify_page_instance_visible bridges.
-    lingxia_platform::set_windows_page_visibility_handler(Arc::new(|page_instance_id, visible| {
-        let event = if visible {
-            lxapp::PageInstanceEvent::Visible
-        } else {
-            lxapp::PageInstanceEvent::Hidden {
-                reason: lxapp::CloseReason::Unknown,
-            }
-        };
-        match lxapp::notify_page_instance_by_id(page_instance_id, event) {
-            Ok(()) => true,
-            Err(err) => {
-                log::debug!(
-                    "Windows surface page visibility deferred for {} visible={}: {}",
-                    page_instance_id,
-                    visible,
-                    err
-                );
-                false
-            }
-        }
-    }));
-
-    // Dispose a surface's content page instance when the surface closes (native
-    // close button or programmatic). Disposing detaches and destroys the page's
-    // webview, which is what actually closes the surface window/overlay; the
-    // page instance otherwise keeps the webview alive so a bare destroy cannot.
-    // Mirrors the dispose_page_instance FFI bridges on the mobile platforms.
-    lingxia_platform::set_windows_surface_dispose_handler(Arc::new(|page_instance_id, reason| {
-        let reason = match reason.trim().to_ascii_lowercase().as_str() {
-            "user" => lxapp::CloseReason::User,
-            "owner_closed" => lxapp::CloseReason::OwnerClosed,
-            "app_closed" => lxapp::CloseReason::AppClosed,
-            "programmatic" => lxapp::CloseReason::Programmatic,
-            "reclaimed" => lxapp::CloseReason::Reclaimed,
-            _ => lxapp::CloseReason::Unknown,
-        };
-        let _ = lxapp::dispose_page_instance_by_id(page_instance_id, reason);
-    }));
 }
 
-fn sync_related_shell_layouts(appid: &str) {
+pub(crate) fn sync_related_shell_layouts(appid: &str) {
     for appid in related_shell_appids(&[appid.to_string()]) {
         sync_app_shell_layout(&appid);
     }
@@ -1458,7 +1340,7 @@ static SHELL_SYNC_SCHEDULED: AtomicBool = AtomicBool::new(false);
 /// the swap. Collect them and run one pass off the caller, after the
 /// presentation that triggered them. Present paths still push their own
 /// layout synchronously, so nothing on screen waits for this.
-fn request_related_shell_sync(appid: &str) {
+pub(crate) fn request_related_shell_sync(appid: &str) {
     {
         let mut pending = PENDING_SHELL_SYNC
             .get_or_init(|| Mutex::new(Vec::new()))
@@ -1562,9 +1444,10 @@ fn current_sidebar_width(group_appid: &str) -> f64 {
 /// Routes `open_url` requests with in-app targets into the internal
 /// browser. Returns `None` (let the platform open the system handler)
 /// for explicit external targets or when no shell/browser is available.
-fn handle_open_url_request(
+/// Runs on the executor, so the tab is created here and named.
+pub(crate) fn handle_open_url_request(
     req: &OpenUrlRequest,
-) -> Result<Option<lingxia_platform::traits::app_runtime::OpenUrlResult>, Error> {
+) -> Result<Option<lingxia_platform::traits::app_runtime::Opened>, Error> {
     match req.target {
         OpenUrlTarget::External => Ok(None),
         // In-app targets are routed into the internal browser; without the
@@ -1588,49 +1471,36 @@ fn handle_open_url_request(
             // in-app browser (no address bar while the tab is active).
             let aside = req.target == OpenUrlTarget::AsideBrowser;
             let url = req.url.clone();
-            if req.want_tab_id {
-                let owner_session_id = lxapp::try_get(&owner_appid)
-                    .map(|owner| owner.session_id())
-                    .ok_or_else(|| {
-                        Error::internal(format!("shell owner app is not active: {owner_appid}"))
-                    })?;
-                // JS is waiting for an identity; create on this thread (the
-                // Logic executor, not a WebView UI thread) so close() can
-                // address the tab immediately.
-                let opened = if aside {
-                    lingxia_browser::open_aside_for_app(&owner_appid, owner_session_id, &url, None)
-                } else {
-                    lingxia_browser::open_for_app(&owner_appid, owner_session_id, &url, None)
-                };
-                return match opened {
-                    Ok(tab_id) => {
-                        if present {
-                            present_browser_tab_when_ready(&owner_appid, tab_id.clone());
-                        } else {
-                            sync_shell_layout(&owner_appid);
-                        }
-                        Ok(Some(lingxia_platform::traits::app_runtime::OpenUrlResult {
-                            tab_id: Some(tab_id),
-                        }))
+            let owner_session_id = lxapp::try_get(&owner_appid)
+                .map(|owner| owner.session_id())
+                .ok_or_else(|| {
+                    Error::internal(format!("shell owner app is not active: {owner_appid}"))
+                })?;
+            let opened = if aside {
+                lingxia_browser::open_aside_for_app(&owner_appid, owner_session_id, &url, None)
+            } else {
+                lingxia_browser::open_for_app(&owner_appid, owner_session_id, &url, None)
+            };
+            match opened {
+                Ok(tab_id) => {
+                    if present {
+                        present_browser_tab_when_ready(&owner_appid, tab_id.clone());
+                    } else {
+                        sync_shell_layout(&owner_appid);
                     }
-                    Err(err) => Err(Error::internal(format!(
-                        "failed to open browser tab for {url}: {err}"
-                    ))),
-                };
+                    Ok(Some(lingxia_platform::traits::app_runtime::Opened::InApp {
+                        tab: Some(tab_id),
+                    }))
+                }
+                Err(err) => Err(Error::internal(format!(
+                    "failed to open browser tab for {url}: {err}"
+                ))),
             }
-            // May be called on a webview UI thread (NewWindowRequested);
-            // hop onto the executor before touching tab/window state.
-            std::mem::drop(lingxia::task::spawn(async move {
-                open_browser_tab_for_open_url(&owner_appid, &url, present, aside);
-            }));
-            Ok(Some(lingxia_platform::traits::app_runtime::OpenUrlResult {
-                tab_id: None,
-            }))
         }
     }
 }
 
-fn handle_close_browser_tab(tab_id: &str) -> bool {
+pub(crate) fn handle_close_browser_tab(tab_id: &str) -> bool {
     let Some(owner_appid) = shell_owner_appid() else {
         return false;
     };
@@ -1650,7 +1520,7 @@ fn handle_close_browser_tab(tab_id: &str) -> bool {
     }
 }
 
-fn handle_activate_browser_tab(tab_id: String) -> ManagedSurfaceFuture {
+pub(crate) fn handle_activate_browser_tab(tab_id: String) -> ManagedSurfaceFuture {
     Box::pin(async move {
         let owner_appid =
             shell_owner_appid().ok_or_else(|| Error::not_supported("browser tab".to_string()))?;
@@ -1682,24 +1552,6 @@ fn handle_activate_browser_tab(tab_id: String) -> ManagedSurfaceFuture {
 /// Opens `url` as a new in-app browser tab owned by the shell app and, when
 /// `present` is set, shows it over the main content card (same flow as the
 /// sidebar rows). The tabs-changed observer keeps the sidebar in sync.
-#[cfg(feature = "browser-runtime")]
-fn open_browser_tab_for_open_url(owner_appid: &str, url: &str, present: bool, aside: bool) {
-    let Some(app) = lxapp::try_get(owner_appid) else {
-        log::warn!("no shell owner app for in-app open-url of {url}");
-        return;
-    };
-    let opened = if aside {
-        lingxia_browser::open_aside_for_app(owner_appid, app.session_id(), url, None)
-    } else {
-        lingxia_browser::open_for_app(owner_appid, app.session_id(), url, None)
-    };
-    match opened {
-        Ok(tab_id) if present => present_browser_tab_when_ready(owner_appid, tab_id),
-        Ok(_) => sync_shell_layout(owner_appid),
-        Err(err) => log::error!("failed to open browser tab for {url}: {err}"),
-    }
-}
-
 #[cfg(feature = "browser-runtime")]
 fn schedule_browser_tabs_changed_sync() {
     if let Some(owner) = presented_browser_window_handle()
@@ -2717,7 +2569,7 @@ fn build_tab_bars(
     // show the running product, not the framework glyph.
     super::chrome::set_default_icon_path(
         switcher_app
-            .runtime
+            .platform
             .asset_dir()
             .join("icons")
             .join("lingxia.png")
@@ -3177,7 +3029,7 @@ fn surface_switcher_icon_path(owner: &LxApp, item: &SurfaceSwitcherItem) -> Stri
             if path.is_absolute() {
                 uri.clone()
             } else {
-                resolve_asset_path(owner.runtime.asset_dir(), uri)
+                resolve_asset_path(owner.platform.asset_dir(), uri)
                     .map(|path| path.to_string_lossy().into_owned())
                     .unwrap_or_default()
             }
@@ -3186,7 +3038,7 @@ fn surface_switcher_icon_path(owner: &LxApp, item: &SurfaceSwitcherItem) -> Stri
             lxapp_auxiliary_icon_path(key)
         }
         Some(SurfaceIcon::BuiltIn { name }) if name == "terminal" => owner
-            .runtime
+            .platform
             .asset_dir()
             .join("icons")
             .join("design")
@@ -3194,7 +3046,7 @@ fn surface_switcher_icon_path(owner: &LxApp, item: &SurfaceSwitcherItem) -> Stri
             .to_string_lossy()
             .into_owned(),
         Some(SurfaceIcon::BuiltIn { name }) if name == "browser" => owner
-            .runtime
+            .platform
             .asset_dir()
             .join("icons")
             .join("design")
@@ -3364,7 +3216,7 @@ fn build_sidebar_header_actions(app: &LxApp) -> Vec<WindowsShellHeaderActionLayo
                 id: crate::static_settings::STATIC_SETTINGS_ACTION_ID.to_string(),
                 label: lingxia_logic::i18n::t(lingxia_logic::I18nKey::BrowserSettings),
                 icon_path: app
-                    .runtime
+                    .platform
                     .asset_dir()
                     .join("icons")
                     .join("design")
@@ -3575,7 +3427,7 @@ fn lxapp_auxiliary_icon_path(appid: &str) -> String {
     };
     shell_owner_appid()
         .and_then(|owner_appid| lxapp::try_get(&owner_appid))
-        .and_then(|owner| resolve_asset_path(owner.runtime.asset_dir(), &panel_icon))
+        .and_then(|owner| resolve_asset_path(owner.platform.asset_dir(), &panel_icon))
         .map(|path| path.to_string_lossy().into_owned())
         .unwrap_or(panel_icon)
 }
@@ -3715,7 +3567,7 @@ fn url_host(url: &str) -> Option<String> {
     }
 }
 
-fn set_runtime_sidebar_actions(items: &[ResolvedShellSidebarAction]) -> bool {
+pub(crate) fn set_runtime_sidebar_actions(items: &[ResolvedShellSidebarAction]) -> bool {
     let state = RUNTIME_SIDEBAR_ACTIONS.get_or_init(|| Mutex::new(None));
     if let Ok(mut state) = state.lock() {
         *state = Some(items.to_vec());
@@ -3825,12 +3677,12 @@ fn resolved_sidebar_action_icon_path(app: &LxApp, icon: Option<&str>) -> String 
     let Some(icon) = icon else {
         return String::new();
     };
-    resolve_asset_path(app.runtime.asset_dir(), icon)
+    resolve_asset_path(app.platform.asset_dir(), icon)
         .map(|path| path.to_string_lossy().to_string())
         .unwrap_or_else(|| icon.to_string())
 }
 
-fn set_runtime_shell_pins(items: &[ShellPin]) -> bool {
+pub(crate) fn set_runtime_shell_pins(items: &[ShellPin]) -> bool {
     let state = RUNTIME_SHELL_PINS.get_or_init(|| Mutex::new(Vec::new()));
     let Ok(mut state) = state.lock() else {
         return false;
@@ -3880,7 +3732,7 @@ fn shell_surface_in_graph(surface_id: &str) -> bool {
 /// two-phase handoff: the incoming provider becomes paintable before the old
 /// native main is hidden. Hiding mains from this plan callback would expose an
 /// empty content card while a WebView is still becoming ready.
-fn apply_windows_layout_plan(plan: &LayoutPresentationPlan) {
+pub(crate) fn apply_windows_layout_plan(plan: &LayoutPresentationPlan) {
     reconcile_lxapp_main_from_layout(plan);
     sync_lxapp_aside_navigation();
 
@@ -4135,7 +3987,7 @@ fn panel_position_from_edge(edge: Edge) -> lingxia_host_config::PanelPosition {
     }
 }
 
-fn handle_managed_aside_event(event: WindowsAsidePanelEvent) {
+pub(crate) fn handle_managed_aside_event(event: WindowsAsidePanelEvent) {
     match event {
         WindowsAsidePanelEvent::TabClick { surface_id, .. } => {
             if let Some(owner_appid) = shell_owner_appid()
@@ -4800,7 +4652,7 @@ pub(crate) fn demote_lxapp_main(appid: &str) -> bool {
 
 /// `lx.nav.go({ app }, { placement })` asking a live app to change role: the same moves as a
 /// sidebar drag.
-fn move_lxapp_region_for_api(appid: &str, to_main: bool, edge: &str) -> bool {
+pub(crate) fn move_lxapp_region_for_api(appid: &str, to_main: bool, edge: &str) -> bool {
     if to_main {
         let surface_id = lxapp::try_get(appid)
             .and_then(|app| app.open_panel_id())
@@ -8037,13 +7889,15 @@ fn show_browser_page_menu(appid: &str, screen_x: i32, screen_y: i32) {
             }
             BrowserPageMenuAction::OpenExternal if is_web_url => {
                 if let Some(app) = lxapp::try_get(&appid) {
-                    let _ = app.runtime.open_url(OpenUrlRequest {
-                        owner_appid: appid.clone(),
-                        owner_session_id: app.session_id(),
-                        url: url.clone(),
-                        target: OpenUrlTarget::External,
-                        want_tab_id: false,
-                    });
+                    lingxia_platform::traits::links::open_url_detached(
+                        app.platform.clone(),
+                        OpenUrlRequest {
+                            owner_appid: appid.clone(),
+                            owner_session_id: app.session_id(),
+                            url: url.clone(),
+                            target: OpenUrlTarget::External,
+                        },
+                    );
                 }
             }
             BrowserPageMenuAction::ManageBookmarks => {
@@ -8119,7 +7973,7 @@ fn commit_address_input(appid: &str, tab_id: &str, raw_input: &str) {
     }));
 }
 
-fn set_managed_surface_visible_for_api(
+pub(crate) fn set_managed_surface_visible_for_api(
     panel_id: &str,
     visible: bool,
     role: &str,
@@ -8140,7 +7994,7 @@ fn set_managed_surface_visible(panel_id: &str, visible: bool, role: &str, edge: 
     set_managed_surface_visible_inner(panel_id, visible, role, edge, None)
 }
 
-fn close_managed_surface_for_api(panel_id: &str, capability: &str, role: &str) -> bool {
+pub(crate) fn close_managed_surface_for_api(panel_id: &str, capability: &str, role: &str) -> bool {
     if !role.is_empty() && !matches!(role, "main" | "aside" | "float") {
         return false;
     }
@@ -8285,7 +8139,7 @@ fn set_managed_surface_visible_inner(
     )
 }
 
-fn open_managed_native_surface_for_api(
+pub(crate) fn open_managed_native_surface_for_api(
     surface_id: &str,
     capability: &str,
     instance_key: Option<&str>,
@@ -8552,7 +8406,7 @@ fn hide_panel_target(appid: &str, panel_id: &str, target: PanelTarget) -> Result
         } => {
             if let Some(panel) = lxapp::try_get(&panel_appid)
                 && let Err(err) = panel
-                    .runtime
+                    .platform
                     .hide_lxapp(panel_appid.clone(), panel.session_id())
             {
                 log::error!("failed to close Windows panel lxapp {panel_appid}: {err}");

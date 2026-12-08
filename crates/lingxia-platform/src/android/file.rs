@@ -1,15 +1,15 @@
 use super::app::Platform;
 use super::with_env;
-use crate::traits::file::{
-    FileDialogResult, FileService, OpenFileRequest, PickDirectoryRequest, PickFileRequest,
-};
+use crate::traits::UserChoice;
+use crate::traits::file::{Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath};
 use jni::objects::{JObject, JString, JValue};
 use jni::{jni_sig, jni_str};
 use lingxia_error::Error;
 use serde::Deserialize;
+use std::path::Path;
 
-impl FileService for Platform {
-    async fn review_file(&self, request: OpenFileRequest) -> Result<(), Error> {
+impl Files for Platform {
+    async fn preview_file(&self, request: OpenFile) -> Result<(), Error> {
         #[cfg(feature = "dev")]
         if let Some(result) = crate::system_answer::try_open_file(&request) {
             return result;
@@ -17,7 +17,7 @@ impl FileService for Platform {
         crate::rt::blocking(move || review_file_sync(request)).await
     }
 
-    async fn open_external(&self, request: OpenFileRequest) -> Result<(), Error> {
+    async fn open_in_other_app(&self, request: OpenFile) -> Result<(), Error> {
         #[cfg(feature = "dev")]
         if let Some(result) = crate::system_answer::try_open_file(&request) {
             return result;
@@ -25,7 +25,7 @@ impl FileService for Platform {
         crate::rt::blocking(move || open_external_sync(request)).await
     }
 
-    async fn pick_file(&self, request: PickFileRequest) -> Result<FileDialogResult, Error> {
+    async fn pick_files(&self, request: PickFiles) -> Result<PickedFiles, Error> {
         #[cfg(feature = "dev")]
         if let Some(answer) = crate::system_answer::take("pick.file") {
             crate::system_answer::record(
@@ -49,15 +49,14 @@ impl FileService for Platform {
                 return Err(Error::invalid_arg("selected files exceed limit"));
             }
             if answer.cancel {
-                return Ok(FileDialogResult::canceled());
+                return Ok(PickedFiles::Dismissed);
             }
-            return Ok(FileDialogResult {
-                canceled: false,
-                entries: answer
+            return Ok(PickedFiles::Chosen(
+                answer
                     .files
                     .into_iter()
-                    .map(|path| crate::traits::file::PickedPath {
-                        name: std::path::Path::new(&path)
+                    .map(|path| PickedPath {
+                        name: Path::new(&path)
                             .file_name()
                             .and_then(|n| n.to_str())
                             .map(str::to_owned),
@@ -65,7 +64,7 @@ impl FileService for Platform {
                         size: None,
                     })
                     .collect(),
-            });
+            ));
         }
         let payload =
             crate::rt::native_call(|callback_id| pick_file_impl(&request, callback_id)).await?;
@@ -74,8 +73,8 @@ impl FileService for Platform {
 
     async fn pick_directory(
         &self,
-        request: PickDirectoryRequest,
-    ) -> Result<FileDialogResult, Error> {
+        request: PickDirectory,
+    ) -> Result<UserChoice<PickedPath>, Error> {
         let payload =
             crate::rt::native_call(|callback_id| pick_directory_impl(&request, callback_id))
                 .await
@@ -90,7 +89,13 @@ impl FileService for Platform {
                         err
                     }
                 })?;
-        parse_file_dialog_result(&payload)
+        parse_file_dialog_result(&payload)?.into_directory()
+    }
+
+    async fn reveal_in_file_manager(&self, _path: &Path) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "reveal in file manager on Android".to_string(),
+        ))
     }
 }
 
@@ -104,7 +109,7 @@ struct AndroidFileDialogResult {
     sizes: Option<Vec<Option<u64>>>,
 }
 
-fn review_file_sync(request: OpenFileRequest) -> Result<(), Error> {
+fn review_file_sync(request: OpenFile) -> Result<(), Error> {
     let show_menu = request.show_menu.unwrap_or(true);
     match review_document_impl(&request.path, request.mime_type.as_deref(), show_menu) {
         Ok(true) => Ok(()),
@@ -118,7 +123,7 @@ fn review_file_sync(request: OpenFileRequest) -> Result<(), Error> {
     }
 }
 
-fn open_external_sync(request: OpenFileRequest) -> Result<(), Error> {
+fn open_external_sync(request: OpenFile) -> Result<(), Error> {
     let show_menu = request.show_menu.unwrap_or(true);
     match open_document_external_impl(&request.path, request.mime_type.as_deref(), show_menu) {
         Ok(true) => Ok(()),
@@ -210,7 +215,7 @@ fn open_document_external_impl(
     })
 }
 
-fn pick_file_impl(request: &PickFileRequest, callback_id: u64) -> Result<(), Error> {
+fn pick_file_impl(request: &PickFiles, callback_id: u64) -> Result<(), Error> {
     with_env(|env| -> Result<(), Error> {
         let class = super::get_cached_class(super::CachedClass::LxAppFile)
             .map_err(|e| Error::internal(e.to_string()))?;
@@ -247,7 +252,7 @@ fn pick_file_impl(request: &PickFileRequest, callback_id: u64) -> Result<(), Err
     })
 }
 
-fn pick_directory_impl(request: &PickDirectoryRequest, callback_id: u64) -> Result<(), Error> {
+fn pick_directory_impl(request: &PickDirectory, callback_id: u64) -> Result<(), Error> {
     with_env(|env| -> Result<(), Error> {
         let class = super::get_cached_class(super::CachedClass::LxAppFile)
             .map_err(|e| Error::internal(e.to_string()))?;
@@ -273,9 +278,8 @@ fn pick_directory_impl(request: &PickDirectoryRequest, callback_id: u64) -> Resu
     })
 }
 
-fn parse_file_dialog_result(payload: &str) -> Result<FileDialogResult, Error> {
+fn parse_file_dialog_result(payload: &str) -> Result<PickedFiles, Error> {
     let parsed: AndroidFileDialogResult = serde_json::from_str(payload)
         .map_err(|e| Error::internal(format!("parse file dialog result failed: {e}")))?;
-    FileDialogResult::from_wire(parsed.canceled, parsed.paths, parsed.names)?
-        .with_sizes(parsed.sizes)
+    PickedFiles::from_wire(parsed.canceled, parsed.paths, parsed.names)?.with_sizes(parsed.sizes)
 }

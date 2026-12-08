@@ -3,11 +3,11 @@ use serde::{Deserialize, Serialize};
 
 /// Description of a top-level window belonging to the host app.
 ///
-/// Returned by [`AppScreenshot::list_app_windows`]. The `id` is opaque
+/// Returned by [`NativeScreenshot::list_app_windows`]. The `id` is opaque
 /// platform-specific (macOS NSWindow.windowNumber, Windows HWND, etc.) and
-/// is the value to pass back to [`AppScreenshot::take_app_screenshot`] to
+/// is the value to pass back to [`NativeScreenshot::take_app_screenshot`] to
 /// target that specific window.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WindowInfo {
     /// Opaque platform-specific identifier (stringified for portability).
     pub id: String,
@@ -26,83 +26,57 @@ pub struct WindowInfo {
     pub height: u32,
 }
 
+/// The default-window policy capture and input share: `window_id` when given,
+/// else the focused, then main, then any visible window.
+pub fn pick_app_window(
+    windows: Vec<WindowInfo>,
+    window_id: Option<&str>,
+) -> Result<WindowInfo, Error> {
+    if let Some(window_id) = window_id {
+        return windows
+            .into_iter()
+            .find(|window| window.id == window_id)
+            .ok_or_else(|| {
+                Error::invalid_arg(format!(
+                    "window id does not belong to this app: {window_id}"
+                ))
+            });
+    }
+    windows
+        .iter()
+        .find(|window| window.focused && window.visible)
+        .or_else(|| windows.iter().find(|window| window.main && window.visible))
+        .or_else(|| windows.iter().find(|window| window.visible))
+        .or_else(|| windows.first())
+        .cloned()
+        .ok_or_else(|| Error::internal("no app window is available".to_string()))
+}
+
 /// Capture a PNG snapshot of the host app's window(s).
 ///
 /// Conceptually one level above `WebViewController::take_screenshot`: the
 /// WebView API only sees web content, while this captures the entire window
 /// the host renders — host-drawn navigation bars, native overlays, multiple
 /// WebViews composited together, etc.
+#[doc(hidden)]
 #[async_trait]
-pub trait AppScreenshot: Send + Sync {
+pub trait NativeScreenshot: Send + Sync {
     /// Enumerate the app's top-level windows.
     ///
     /// Mobile platforms typically return a single "main" entry. Desktop
     /// platforms return one entry per open NSWindow / HWND.
-    async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, Error> {
-        Err(Error::not_supported(
-            "list_app_windows is not implemented for this platform".to_string(),
-        ))
-    }
+    async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, Error>;
 
     /// Resolve an optional id using the same default-window policy as capture
-    /// and input, returning the concrete target for automation metadata.
-    async fn resolve_app_window(&self, window_id: Option<&str>) -> Result<WindowInfo, Error> {
-        let windows = self.list_app_windows().await?;
-        if let Some(window_id) = window_id {
-            return windows
-                .into_iter()
-                .find(|window| window.id == window_id)
-                .ok_or_else(|| {
-                    Error::invalid_arg(format!(
-                        "window id does not belong to this app: {window_id}"
-                    ))
-                });
-        }
-        windows
-            .iter()
-            .find(|window| window.focused && window.visible)
-            .or_else(|| windows.iter().find(|window| window.main && window.visible))
-            .or_else(|| windows.iter().find(|window| window.visible))
-            .or_else(|| windows.first())
-            .cloned()
-            .ok_or_else(|| Error::internal("no app window is available".to_string()))
-    }
+    /// and input ([`pick_app_window`] unless the platform knows better),
+    /// returning the concrete target for automation metadata.
+    async fn resolve_app_window(&self, window_id: Option<&str>) -> Result<WindowInfo, Error>;
 
     /// Capture and return PNG-encoded bytes of the app's window.
     ///
     /// When `window_id` is `None`, the platform picks a sensible default
     /// (key/focused window on desktop; the sole window on mobile).
-    async fn take_app_screenshot(&self, window_id: Option<&str>) -> Result<Vec<u8>, Error> {
-        let _ = window_id;
-        Err(Error::not_supported(
-            "app screenshot is not implemented for this platform".to_string(),
-        ))
-    }
-
-    /// Bring one of the app's own windows (the same default as capture) in
-    /// front of other apps' windows. `focus` also activates the app and makes
-    /// the window key; without it keyboard focus stays where the user left it.
-    ///
-    /// The app acts on its own windows, so no Accessibility permission is
-    /// involved. Returns the window as it is afterwards.
-    async fn bring_app_window_to_front(
-        &self,
-        window_id: Option<&str>,
-        focus: bool,
-    ) -> Result<WindowInfo, Error> {
-        let _ = (window_id, focus);
-        Err(Error::not_supported(
-            "raising an app window is not implemented for this platform".to_string(),
-        ))
-    }
-
-    /// Order the app's page window in front of other apps' windows only when it is minimized or
-    /// nothing of it can be seen, without activating the app. Returns why it raised, or `None`.
-    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
-        Err(Error::not_supported(
-            "raising an app window is not implemented for this platform".to_string(),
-        ))
-    }
+    async fn take_app_screenshot(&self, window_id: Option<&str>) -> Result<Vec<u8>, Error>;
 }
 
 #[cfg(any(
@@ -209,6 +183,26 @@ pub(crate) fn composite_surfaces(
         )
         .map_err(|e| Error::internal(format!("app screenshot encode: {e}")))?;
     Ok(png)
+}
+
+#[async_trait]
+#[doc(hidden)]
+pub trait NativeWindowRaise: Send + Sync {
+    /// Bring one of the app's own windows (the same default as capture) in
+    /// front of other apps' windows. `focus` also activates the app and makes
+    /// the window key; without it keyboard focus stays where the user left it.
+    ///
+    /// The app acts on its own windows, so no Accessibility permission is
+    /// involved. Returns the window as it is afterwards.
+    async fn bring_app_window_to_front(
+        &self,
+        window_id: Option<&str>,
+        focus: bool,
+    ) -> Result<WindowInfo, Error>;
+
+    /// Order the app's page window in front of other apps' windows only when it is minimized or
+    /// nothing of it can be seen, without activating the app. Returns why it raised, or `None`.
+    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error>;
 }
 
 #[cfg(test)]

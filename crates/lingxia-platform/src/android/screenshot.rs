@@ -1,6 +1,8 @@
 use super::app::Platform;
 use super::with_env;
-use crate::traits::screenshot::{AppScreenshot, CapturedSurface, WindowInfo, composite_surfaces};
+use crate::traits::screenshot::{
+    CapturedSurface, NativeScreenshot, WindowInfo, composite_surfaces,
+};
 use async_trait::async_trait;
 use base64::Engine as _;
 use jni::objects::{JClass, JValue};
@@ -25,7 +27,7 @@ struct ScreenshotEnvelope {
 }
 
 #[async_trait]
-impl AppScreenshot for Platform {
+impl NativeScreenshot for Platform {
     async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, Error> {
         // Android apps are activity-per-window; tracking richer info requires
         // ActivityLifecycleCallbacks instrumentation. For now report a single
@@ -86,5 +88,9 @@ impl AppScreenshot for Platform {
                 Error::internal(format!("Failed to decode app screenshot base64: {}", e))
             })?;
         composite_surfaces(capture, &envelope.surfaces)
+    }
+
+    async fn resolve_app_window(&self, window_id: Option<&str>) -> Result<WindowInfo, Error> {
+        crate::traits::screenshot::pick_app_window(self.list_app_windows().await?, window_id)
     }
 }

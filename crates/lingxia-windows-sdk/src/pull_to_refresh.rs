@@ -1,16 +1,10 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 
 use lingxia_platform::traits::gesture::PullRefreshIndicator;
 use lingxia_platform::windows::PagePull;
 use lingxia_webview::WebTag;
 use lxapp::{LxAppDelegate, LxAppUiEventType};
-
-pub(crate) fn install() {
-    lingxia_platform::set_windows_pull_to_refresh_handler(Arc::new(set_page_refreshing));
-    lingxia_platform::windows::set_windows_page_pull_handler(Arc::new(page_pull));
-    lingxia_platform::windows::set_windows_pull_refresh_indicator_reader(Arc::new(indicator));
-}
 
 /// Pulls under way on pages that measure their own (GPU pages): travel and whether armed.
 static PULLS: Mutex<Option<HashMap<String, (f64, bool)>>> = Mutex::new(None);
@@ -23,7 +17,7 @@ fn pulls<R>(f: impl FnOnce(&mut HashMap<String, (f64, bool)>) -> R) -> R {
 }
 
 /// The bar fills as a pull nears the trigger; let go past it, the bar runs and the page refreshes.
-fn page_pull(webtag: &str, pull: PagePull) {
+pub(crate) fn page_pull(webtag: &str, pull: PagePull) {
     match pull {
         PagePull::Moved { travel, armed } => {
             pulls(|pulls| pulls.insert(webtag.to_string(), (travel, armed)));
@@ -51,7 +45,7 @@ fn page_pull(webtag: &str, pull: PagePull) {
 const TRIGGER: f64 = 80.0;
 
 /// `None` for a page that did not declare `enablePullDownRefresh`.
-fn indicator(webtag: &str) -> Option<PullRefreshIndicator> {
+pub(crate) fn indicator(webtag: &str) -> Option<PullRefreshIndicator> {
     let tag = WebTag::from(webtag);
     let enabled = lxapp::find_page_by_webtag(&tag.extract_appid(), webtag)
         .is_some_and(|page| page.is_pull_down_refresh_enabled());
@@ -119,7 +113,7 @@ fn is_refresh_key(virtual_key: u32, control: bool, shift: bool, alt: bool) -> bo
     }
 }
 
-fn set_page_refreshing(webtag: &str, refreshing: bool) -> bool {
+pub(crate) fn set_page_refreshing(webtag: &str, refreshing: bool) -> bool {
     let tag = WebTag::from(webtag);
     if !refreshing {
         // The indicator is the WebView's, so it is put away whether or not

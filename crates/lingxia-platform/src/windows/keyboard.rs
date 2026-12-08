@@ -14,7 +14,7 @@ use async_trait::async_trait;
 use super::Platform;
 use super::screenshot::resolve_screenshot_window;
 use crate::traits::keyboard::{
-    AppKeyboard, AppKeyboardAction, AppKeyboardModifier, AppKeyboardRequest, AppKeyboardResult,
+    AppKeyboardAction, AppKeyboardModifier, AppKeyboardRequest, AppKeyboardResult, NativeKeyboard,
 };
 
 use lingxia_error::Error;
@@ -29,7 +29,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 #[async_trait]
-impl AppKeyboard for Platform {
+impl NativeKeyboard for Platform {
     async fn perform_app_keyboard(
         &self,
         request: AppKeyboardRequest,

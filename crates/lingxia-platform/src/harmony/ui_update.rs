@@ -1,6 +1,6 @@
 use super::app::Platform;
 use crate::error::chrome_callback_error;
-use crate::traits::ui::{Appearance, LaunchFace, UIUpdate};
+use crate::traits::ui::{Appearance, LaunchHandoff, NativeChrome, NativeLaunchFace};
 use lingxia_error::Error;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -21,6 +21,9 @@ impl Appearance for Platform {
             .map_err(|error| Error::internal(error.to_string()))
     }
 
+    // The scheme lives on the surfaces that show the app and goes with them.
+    fn clear_lxapp_appearance(&self, _appid: &str) {}
+
     fn set_host_color_mode(&self, dark: Option<bool>) {
         let mode = match dark {
             Some(true) => "dark",
@@ -31,19 +34,20 @@ impl Appearance for Platform {
     }
 }
 
-impl LaunchFace for Platform {
-    fn notify_home_first_ready(&self) {
-        let _ = lingxia_messaging::arkts::call_arkts("onHomeFirstReady", &[]);
-    }
-
-    fn show_splash_campaign(&self, image_path: String, duration_ms: u32) {
-        let duration = duration_ms.to_string();
-        let _ =
-            lingxia_messaging::arkts::call_arkts("showSplashCampaign", &[&image_path, &duration]);
+impl NativeLaunchFace for Platform {
+    fn lift_launch_face(&self, handoff: LaunchHandoff) {
+        use lingxia_messaging::arkts::call_arkts;
+        let _ = match handoff {
+            LaunchHandoff::Reveal => call_arkts("onHomeFirstReady", &[]),
+            LaunchHandoff::Campaign { image, duration } => call_arkts(
+                "showSplashCampaign",
+                &[&image.to_string_lossy(), &duration.as_millis().to_string()],
+            ),
+        };
     }
 }
 
-impl UIUpdate for Platform {
+impl NativeChrome for Platform {
     async fn measure_page_chrome_capsule(&self, appid: String) -> Result<Option<String>, Error> {
         let payload = crate::rt::native_call(|callback_id| {
             let callback_id = callback_id.to_string();
@@ -102,6 +106,11 @@ impl UIUpdate for Platform {
             chrome_callback_error,
         )
         .await
+    }
+
+    async fn apply_page_chrome_revision(&self, appid: String, _revision: u64) -> Result<(), Error> {
+        self.update_navbar_ui(appid.clone())?;
+        self.update_tabbar_ui_async(appid).await
     }
 
     fn update_orientation_ui(&self, appid: String) -> Result<(), Error> {

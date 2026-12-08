@@ -1,7 +1,8 @@
 //! Android platform device implementation
 
 use super::with_env;
-use crate::traits::device::{Device, DeviceHardware};
+use crate::traits::device::{NativeDevice, NativeHardware};
+use crate::traits::host::HandheldDevice;
 use crate::traits::secure_store::SecureStore;
 use crate::{DeviceInfo, ScreenInfo};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -39,7 +40,7 @@ pub fn get_system_property(key: &str) -> Option<String> {
 }
 
 // Platform Device trait implementation - direct implementation without delegation
-impl Device for Platform {
+impl NativeDevice for Platform {
     fn device_info(&self) -> DeviceInfo {
         // Use pure Rust implementation with system properties
         let brand = get_system_property("ro.product.brand")
@@ -122,39 +123,6 @@ impl Device for Platform {
             height: 0.0,
             scale: 1.0,
         })
-    }
-
-    fn vibrate(&self, long: bool) -> Result<(), Error> {
-        let device_class: &jni::objects::JClass =
-            super::get_cached_class(super::CachedClass::LxAppDevice)
-                .map_err(|e| Error::internal(e.to_string()))?;
-        with_env(|env| -> Result<(), Error> {
-            env.call_static_method(
-                device_class,
-                jni_str!("vibrate"),
-                jni_sig!("(Z)V"),
-                &[long.into()],
-            )?;
-            Ok(())
-        })
-        .map_err(|e| Error::internal(format!("Failed to vibrate via JNI: {}", e)))
-    }
-
-    fn make_phone_call(&self, phone_number: &str) -> Result<(), Error> {
-        let device_class: &jni::objects::JClass =
-            super::get_cached_class(super::CachedClass::LxAppDevice)
-                .map_err(|e| Error::internal(e.to_string()))?;
-        with_env(|env| -> Result<(), Error> {
-            let phone_number_jstring = env.new_string(phone_number)?;
-            env.call_static_method(
-                device_class,
-                jni_str!("makePhoneCall"),
-                jni_sig!("(Ljava/lang/String;)V"),
-                &[JValue::Object(&phone_number_jstring)],
-            )?;
-            Ok(())
-        })
-        .map_err(|e| Error::internal(format!("Failed to make phone call: {}", e)))
     }
 }
 
@@ -265,7 +233,7 @@ pub fn write_external_storage_text(storage_key: &str, value: &str) -> Result<boo
     .map_err(|e| Error::internal(format!("Failed to write external storage text: {}", e)))
 }
 
-impl DeviceHardware for Platform {
+impl NativeHardware for Platform {
     fn get_memory_info(&self) -> Result<u64, Error> {
         // Read /proc/meminfo
         if let Ok(contents) = fs::read_to_string("/proc/meminfo") {
@@ -481,7 +449,7 @@ fn delete_secure_store_value(storage_key: &str) -> Result<(), Error> {
 }
 
 impl SecureStore for Platform {
-    fn read(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
+    fn secure_read(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
         let Some(encoded) = read_secure_store_base64(key)? else {
             return Ok(None);
         };
@@ -494,11 +462,11 @@ impl SecureStore for Platform {
         })
     }
 
-    fn write(&self, key: &str, value: &[u8]) -> Result<(), Error> {
+    fn secure_write(&self, key: &str, value: &[u8]) -> Result<(), Error> {
         write_secure_store_base64(key, &STANDARD.encode(value))
     }
 
-    fn delete(&self, key: &str) -> Result<(), Error> {
+    fn secure_delete(&self, key: &str) -> Result<(), Error> {
         delete_secure_store_value(key)
     }
 }
@@ -538,5 +506,40 @@ pub fn has_telephony_feature() -> bool {
             log::warn!("[device] Failed to check telephony feature: {}", e);
             false
         }
+    }
+}
+
+impl HandheldDevice for Platform {
+    fn vibrate(&self, long: bool) -> Result<(), Error> {
+        let device_class: &jni::objects::JClass =
+            super::get_cached_class(super::CachedClass::LxAppDevice)
+                .map_err(|e| Error::internal(e.to_string()))?;
+        with_env(|env| -> Result<(), Error> {
+            env.call_static_method(
+                device_class,
+                jni_str!("vibrate"),
+                jni_sig!("(Z)V"),
+                &[long.into()],
+            )?;
+            Ok(())
+        })
+        .map_err(|e| Error::internal(format!("Failed to vibrate via JNI: {}", e)))
+    }
+
+    fn make_phone_call(&self, phone_number: &str) -> Result<(), Error> {
+        let device_class: &jni::objects::JClass =
+            super::get_cached_class(super::CachedClass::LxAppDevice)
+                .map_err(|e| Error::internal(e.to_string()))?;
+        with_env(|env| -> Result<(), Error> {
+            let phone_number_jstring = env.new_string(phone_number)?;
+            env.call_static_method(
+                device_class,
+                jni_str!("makePhoneCall"),
+                jni_sig!("(Ljava/lang/String;)V"),
+                &[JValue::Object(&phone_number_jstring)],
+            )?;
+            Ok(())
+        })
+        .map_err(|e| Error::internal(format!("Failed to make phone call: {}", e)))
     }
 }

@@ -2,11 +2,11 @@
 
 use super::app::Platform;
 use crate::traits::stream_decoder::{
-    AudioCodec, AudioFrame, AudioStreamConfig, VideoFrame, VideoStreamConfig,
-    VideoStreamDecoderHandle, VideoStreamDecoderManager,
+    AudioCodec, AudioFrame, AudioStreamConfig, NativeStreamDecoders, VideoFrame, VideoStreamConfig,
+    VideoStreamDecoderHandle,
 };
 use crate::traits::video_player::{
-    VideoPlayerCommand, VideoPlayerHandle, VideoPlayerHandleImpl, VideoPlayerManager,
+    NativeVideoPlayers, VideoPlayerCommand, VideoPlayerHandle, VideoPlayerHandleImpl,
 };
 use core::ffi::{c_char, c_void};
 use lingxia_error::Error;
@@ -3845,8 +3845,8 @@ pub fn dispatch_command(component_id: &str, command: VideoPlayerCommand) -> Resu
     dispatch_command_harmony(component_id, command)
 }
 
-// VideoPlayerManager Implementation
-impl VideoPlayerManager for Platform {
+// NativeVideoPlayers Implementation
+impl NativeVideoPlayers for Platform {
     fn bind_player(&self, component_id: &str) -> Result<Box<dyn VideoPlayerHandle>, Error> {
         // List all registered players for debugging
         let manager = get_player_manager();
@@ -4176,7 +4176,7 @@ impl VideoStreamDecoderHandle for HarmonyStreamDecoderHandle {
     }
 }
 
-impl VideoStreamDecoderManager for Platform {
+impl NativeStreamDecoders for Platform {
     fn create_stream_decoder(
         &self,
         component_id: &str,

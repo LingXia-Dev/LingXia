@@ -1,4 +1,4 @@
-use crate::traits::network::Network;
+use crate::traits::network::NativeNetwork;
 use jni::jni_sig;
 use jni::objects::{JClass, JValue};
 use jni::strings::JNIString;
@@ -24,7 +24,7 @@ fn call_network_method(method_name: &str, callback_id: u64) -> Result<(), Error>
     })
 }
 
-impl Network for Platform {
+impl NativeNetwork for Platform {
     async fn get_network_info(&self) -> Result<String, Error> {
         crate::rt::native_call(|callback_id| call_network_method("getNetworkInfo", callback_id))
             .await
@@ -34,7 +34,7 @@ impl Network for Platform {
         call_network_method("addNetworkChangeListener", callback_id)
     }
 
-    fn remove_network_change_listener(&self, callback_id: u64) -> Result<(), Error> {
+    fn remove_network_change_listener(callback_id: u64) -> Result<(), Error> {
         call_network_method("removeNetworkChangeListener", callback_id)
     }
 }

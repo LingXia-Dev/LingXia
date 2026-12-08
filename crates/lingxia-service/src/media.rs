@@ -1,46 +1,43 @@
 use lingxia_error::Error;
+pub use lingxia_platform::traits::UserChoice;
 pub use lingxia_platform::traits::media_interaction::{
-    CameraFacing, MediaInteraction, MediaKind, MediaObjectFit, MediaQuality, MediaSource,
-    PickMediaMode, PickMediaRequest, PreviewMediaAdvance, PreviewMediaItem, PreviewMediaRequest,
-    SaveMediaRequest, ScanCodeRequest, ScanType,
+    CameraFacing, MediaKind, MediaObjectFit, MediaPicker, MediaQuality, MediaSource, PickMediaMode,
+    PickMediaRequest, PickedMedia, PreviewEnd, PreviewEnding, PreviewMedia, PreviewMediaAdvance,
+    PreviewMediaItem, PreviewSession, SaveMediaRequest, ScanCodeRequest, ScanType, ScannedCode,
 };
 
 pub type Result<T> = std::result::Result<T, Error>;
 
 pub async fn pick_media(
-    runtime: &(impl MediaInteraction + ?Sized),
+    runtime: &(impl MediaPicker + ?Sized),
     request: PickMediaRequest,
-) -> Result<String> {
+) -> Result<UserChoice<Vec<PickedMedia>>> {
     runtime.pick_media(request).await
 }
 
-pub fn preview_media(
-    runtime: &(impl MediaInteraction + ?Sized),
-    request: PreviewMediaRequest,
-) -> Result<()> {
-    runtime.preview_media(request)
-}
-
-pub fn cancel_preview(runtime: &(impl MediaInteraction + ?Sized), callback_id: u64) -> Result<()> {
-    runtime.cancel_preview(callback_id)
+pub fn preview_media<P: MediaPicker>(
+    runtime: std::sync::Arc<P>,
+    request: PreviewMedia,
+) -> Result<PreviewSession> {
+    lingxia_platform::traits::media_interaction::preview_media(runtime, request)
 }
 
 pub async fn scan_code(
-    runtime: &(impl MediaInteraction + ?Sized),
+    runtime: &(impl MediaPicker + ?Sized),
     request: ScanCodeRequest,
-) -> Result<String> {
+) -> Result<UserChoice<ScannedCode>> {
     runtime.scan_code(request).await
 }
 
 pub async fn save_image_to_photos_album(
-    runtime: &(impl MediaInteraction + ?Sized),
+    runtime: &(impl MediaPicker + ?Sized),
     request: SaveMediaRequest,
 ) -> Result<()> {
     runtime.save_image_to_photos_album(request).await
 }
 
 pub async fn save_video_to_photos_album(
-    runtime: &(impl MediaInteraction + ?Sized),
+    runtime: &(impl MediaPicker + ?Sized),
     request: SaveMediaRequest,
 ) -> Result<()> {
     runtime.save_video_to_photos_album(request).await

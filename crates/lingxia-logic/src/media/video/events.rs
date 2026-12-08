@@ -4,9 +4,8 @@ use super::stream::{
     reset_decoder_soft_shared, resume_or_seek_stream_session_shared, resume_stream_session_shared,
     seek_stream_session_async_shared, stop_stream_session_async_shared,
 };
-use lingxia_messaging::remove_callback;
+use lingxia_platform::traits::video_player::VideoPlayerEvent;
 use log::{debug, warn};
-use serde_json::Value;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -21,27 +20,12 @@ fn now_epoch_ms() -> u64 {
 pub(super) fn handle_player_event(
     shared: &Arc<VideoContextSharedState>,
     component_id: &str,
-    payload: &str,
+    report: &VideoPlayerEvent,
 ) {
-    let Ok(value) = serde_json::from_str::<Value>(payload) else {
-        return;
-    };
-    let Some(event) = value.get("event").and_then(|v| v.as_str()) else {
-        return;
-    };
-    let waiting_reason = value
-        .get("detail")
-        .and_then(|detail| detail.get("reason"))
-        .and_then(|reason| reason.as_str());
-    let pause_reason = value
-        .get("detail")
-        .and_then(|detail| detail.get("reason"))
-        .and_then(|reason| reason.as_str());
-    let seek_time = value
-        .get("detail")
-        .and_then(|detail| detail.get("time").or_else(|| detail.get("currentTime")))
-        .and_then(|v| v.as_f64())
-        .filter(|v| v.is_finite() && *v >= 0.0);
+    let event = report.event.as_str();
+    let waiting_reason = report.reason.as_deref();
+    let pause_reason = report.reason.as_deref();
+    let seek_time = report.time;
     debug!(
         "VideoContext callback component_id={} event={} waiting_reason={:?} pause_reason={:?}",
         component_id, event, waiting_reason, pause_reason
@@ -73,12 +57,7 @@ pub(super) fn handle_player_event(
                 if let Ok(mut guard) = shared.last_stream_source.lock() {
                     *guard = None;
                 }
-                if let Ok(mut guard) = shared.callback_id.lock()
-                    && let Some(callback_id) = guard.take()
-                {
-                    remove_callback(callback_id);
-                }
-                shared.callback_bound.store(false, Ordering::Release);
+                shared.unbind_events();
                 // Unregister seek callback to prevent leak and stale closure
                 if shared
                     .seek_callback_registered
@@ -250,17 +229,7 @@ pub(super) fn handle_player_event(
             }
         }
         "pause" => {
-            if let Some(position) = value
-                .get("detail")
-                .and_then(|detail| {
-                    detail
-                        .get("currentTime")
-                        .or_else(|| detail.get("time"))
-                        .or_else(|| detail.get("position"))
-                })
-                .and_then(|v| v.as_f64())
-                .filter(|v| v.is_finite() && *v >= 0.0)
-            {
+            if let Some(position) = report.position {
                 shared
                     .last_stream_position_ms
                     .store((position * 1000.0).round() as u64, Ordering::Relaxed);
@@ -314,12 +283,7 @@ pub(super) fn handle_player_event(
             if let Ok(mut guard) = shared.last_stream_source.lock() {
                 *guard = None;
             }
-            if let Ok(mut guard) = shared.callback_id.lock()
-                && let Some(callback_id) = guard.take()
-            {
-                remove_callback(callback_id);
-            }
-            shared.callback_bound.store(false, Ordering::Release);
+            shared.unbind_events();
             // Unregister seek callback to prevent leak and stale closure.
             if shared
                 .seek_callback_registered

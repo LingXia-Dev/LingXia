@@ -1,9 +1,9 @@
 use crate::authorization::{self, LogicRoute};
 use crate::i18n::{js_error, js_invalid_parameter_error};
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::app_runtime::TrayMenuItem;
+use lingxia_platform::traits::prelude::*;
 use lxapp::{app_handler_unsub, register_app_handler, unregister_app_handler};
 use rong::{FromJSObject, JSContext, JSFunc, JSObject, JSResult, JSValue, function::Optional};
-use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{LazyLock, Mutex};
@@ -45,7 +45,7 @@ struct JSTrayPatch {
 }
 
 /// Change the tray item: its icon (a bundled resource), the text beside it
-/// (macOS; `null` or `''` clears it), and whether it shows.
+/// (the tooltip on Windows; `null` or `''` clears it), and whether it shows.
 ///
 /// @supports host.tray
 /// @throws {E_NOT_SUPPORTED} Off the desktop.
@@ -59,15 +59,17 @@ fn update(ctx: JSContext, patch: JSTrayPatch) -> JSResult<()> {
         })?),
     };
     require_tray(&ctx)?;
-    if let Some(icon) = patch.icon {
-        lxapp.runtime.set_tray_icon(&icon).map_err(js_error)?;
-    }
-    if let Some(title) = title {
-        lxapp.runtime.set_tray_title(&title).map_err(js_error)?;
-    }
-    if let Some(visible) = patch.visible {
-        lxapp.runtime.set_tray_visible(visible).map_err(js_error)?;
-    }
+    lxapp
+        .platform
+        .require_desktop("tray")
+        .and_then(|desktop| {
+            desktop.set_tray(&lingxia_platform::traits::host::TrayPatch {
+                icon: patch.icon,
+                title,
+                visible: patch.visible,
+            })
+        })
+        .map_err(js_error)?;
     Ok(())
 }
 
@@ -86,11 +88,13 @@ fn on_click(ctx: JSContext, handler: JSFunc, options: Optional<JSValue>) -> JSRe
         move || {
             let handler = crate::callback::reported(&ctx, "lx.host.tray.onClick", handler)?;
             let token = register_app_handler(&ctx, "lx.host.tray.click", handler)?;
-            if CLICK_HANDLERS.fetch_add(1, Ordering::SeqCst) == 0 {
-                let _ = lxapp.runtime.set_tray_click_intercept(true);
+            if CLICK_HANDLERS.fetch_add(1, Ordering::SeqCst) == 0
+                && let Some(desktop) = lxapp.platform.desktop()
+            {
+                let _ = desktop.set_tray_click_intercept(true);
             }
             let off = app_handler_unsub(&ctx, "lx.host.tray.click", token);
-            let runtime = lxapp.runtime.clone();
+            let runtime = lxapp.platform.clone();
             // Guard against a double `off()`: a second call must not decrement the count
             // again (which would underflow and break future interception).
             let unsubscribed = std::sync::atomic::AtomicBool::new(false);
@@ -99,8 +103,10 @@ fn on_click(ctx: JSContext, handler: JSFunc, options: Optional<JSValue>) -> JSRe
                     return;
                 }
                 off.unsubscribe();
-                if CLICK_HANDLERS.fetch_sub(1, Ordering::SeqCst) == 1 {
-                    let _ = runtime.set_tray_click_intercept(false);
+                if CLICK_HANDLERS.fetch_sub(1, Ordering::SeqCst) == 1
+                    && let Some(desktop) = runtime.desktop()
+                {
+                    let _ = desktop.set_tray_click_intercept(false);
                 }
             })
         },
@@ -117,7 +123,7 @@ fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
     let appid = lxapp.appid.clone();
 
     // Validate the whole menu first: a refused item leaves the current menu in place.
-    let mut specs: Vec<Value> = Vec::with_capacity(items.len());
+    let mut specs: Vec<TrayMenuItem> = Vec::with_capacity(items.len());
     let mut handlers: Vec<(usize, JSFunc)> = Vec::new();
     for (i, item) in items.iter().enumerate() {
         let field =
@@ -127,7 +133,7 @@ fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
             .map_err(|error| field("separator", error))?
             .unwrap_or(false)
         {
-            specs.push(json!({ "separator": true }));
+            specs.push(TrayMenuItem::Separator);
             continue;
         }
         let label = item
@@ -139,7 +145,6 @@ fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
                     "lx.host.tray.menu.replace item {i} needs a non-empty label"
                 ))
             })?;
-        // Natives take `enabled`.
         let disabled = item
             .get_opt::<_, bool>("disabled")
             .map_err(|error| field("disabled", error))?;
@@ -152,11 +157,11 @@ fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
         {
             handlers.push((i, on_select));
         }
-        specs.push(json!({
-            "label": label,
-            "enabled": !disabled.unwrap_or(false),
-            "checked": checked.unwrap_or(false),
-        }));
+        specs.push(TrayMenuItem::Item {
+            label,
+            enabled: !disabled.unwrap_or(false),
+            checked: checked.unwrap_or(false),
+        });
     }
 
     require_tray(&ctx)?;
@@ -177,8 +182,11 @@ fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
         counts.insert(appid, items.len());
     }
 
-    let json = serde_json::to_string(&specs).unwrap_or_else(|_| "[]".to_string());
-    lxapp.runtime.set_tray_menu(&json).map_err(js_error)
+    lxapp
+        .platform
+        .require_desktop("tray")
+        .and_then(|desktop| desktop.set_tray_menu(&specs))
+        .map_err(js_error)
 }
 
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {

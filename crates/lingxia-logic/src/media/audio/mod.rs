@@ -83,7 +83,7 @@ fn runtime_for(app: &Arc<LxApp>) -> Option<&'static AudioRuntime> {
     if !lingxia_media::audio::available() {
         return None;
     }
-    let backend: Arc<dyn AudioBackend> = app.runtime.clone();
+    let backend: Arc<dyn AudioBackend> = app.platform.clone();
     lingxia_media::audio::start(backend)
         .inspect_err(|error| log::warn!("lx.audio unavailable: {error}"))
         .ok()

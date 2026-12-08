@@ -1,9 +1,8 @@
 use super::ffi;
 use crate::AssetFileEntry;
-use crate::traits::app_runtime::AppRuntime;
+use crate::traits::app_runtime::NativeHost;
 use crate::traits::app_runtime::ShowLxApp;
-use crate::traits::media_runtime::MediaRuntime;
-use crate::traits::share::{ShareRequest, ShareResult, ShareService};
+use crate::traits::share::{Share, ShareOutcome, ShareRequest};
 use lingxia_error::Error;
 #[cfg(target_os = "macos")]
 use std::fs;
@@ -33,9 +32,6 @@ pub struct Platform {
     pub languages: String,
 }
 
-unsafe impl Send for Platform {}
-unsafe impl Sync for Platform {}
-
 fn apple_store_receipt_present() -> bool {
     use objc2::msg_send;
     use objc2::rc::Retained;
@@ -54,7 +50,36 @@ fn apple_store_receipt_present() -> bool {
             .is_file()
 }
 
-impl crate::traits::update::UpdateService for Platform {
+impl crate::traits::update::StoreUpdate for Platform {
+    async fn open_store_listing(
+        &self,
+        update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<(), Error> {
+        if open_apple_store_listing(&update.to_native_json()) {
+            Ok(())
+        } else {
+            Err(Error::internal("the store listing did not open"))
+        }
+    }
+
+    async fn present_store_prompt(
+        &self,
+        update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<crate::traits::update::StorePrompt, Error> {
+        let info_json = update.to_native_json();
+        // Only arm the click handler when a prompt is actually on screen;
+        // a stale slot would hijack a later direct-install restart click.
+        set_pending_store_update(Some(&info_json));
+        if ffi::notify_app_update_ready(&info_json) {
+            Ok(crate::traits::update::StorePrompt::Shown)
+        } else {
+            set_pending_store_update(None);
+            Err(Error::internal("the store update prompt was not shown"))
+        }
+    }
+}
+
+impl crate::traits::update::NativeUpdate for Platform {
     fn self_update_supported(&self) -> bool {
         // macOS can swap its own bundle when the channel is direct; iOS must
         // update through the App Store.
@@ -63,35 +88,6 @@ impl crate::traits::update::UpdateService for Platform {
 
     fn installed_from_store(&self) -> bool {
         apple_store_receipt_present()
-    }
-
-    fn open_update_store(&self, info_json: &str) -> Result<bool, Error> {
-        Ok(open_apple_store_listing(info_json))
-    }
-
-    fn present_store_update(&self, info_json: &str) -> Result<bool, Error> {
-        // Only arm the click handler when a prompt is actually on screen;
-        // a stale slot would hijack a later direct-install restart click.
-        set_pending_store_update(Some(info_json));
-        let shown = ffi::notify_app_update_ready(info_json);
-        if !shown {
-            set_pending_store_update(None);
-        }
-        Ok(shown)
-    }
-
-    fn install_update(&self, package_path: &Path, info_json: &str) -> Result<(), Error> {
-        #[cfg(target_os = "macos")]
-        {
-            install_update_on_macos(self, package_path, info_json)
-        }
-        #[cfg(not(target_os = "macos"))]
-        {
-            let _ = (package_path, info_json);
-            Err(Error::not_supported(
-                "install_update is only supported on macOS".to_string(),
-            ))
-        }
     }
 }
 
@@ -107,7 +103,7 @@ impl Platform {
     }
 }
 
-impl AppRuntime for Platform {
+impl NativeHost for Platform {
     fn app_data_dir(&self) -> PathBuf {
         PathBuf::from(&self.data_dir)
     }
@@ -126,16 +122,6 @@ impl AppRuntime for Platform {
                 "Failed to get bundle identifier".to_string(),
             ))
         }
-    }
-
-    /// Copy album media to a local file path
-    fn copy_album_media_to_file(
-        &self,
-        uri: &str,
-        dest_path: &std::path::Path,
-        kind: crate::traits::media_interaction::MediaKind,
-    ) -> Result<(), Error> {
-        MediaRuntime::copy_album_media_to_file(self, uri, dest_path, kind)
     }
 
     fn read_asset<'a>(&'a self, path: &str) -> Result<Box<dyn Read + 'a>, Error> {
@@ -205,32 +191,6 @@ impl AppRuntime for Platform {
         }
     }
 
-    fn set_tray_badge(&self, text: &str) -> Result<bool, Error> {
-        // False is "no visible status item", not a failure: a declared tray
-        // stays hidden until `lx.host.tray.update({ visible: true })`.
-        Ok(ffi::set_tray_badge(text))
-    }
-
-    fn set_tray_icon(&self, icon: &str) -> Result<(), Error> {
-        if ffi::set_tray_icon(icon) {
-            Ok(())
-        } else {
-            Err(Error::not_found(format!("tray icon not found: {icon}")))
-        }
-    }
-
-    fn set_shell_sidebar_actions(
-        &self,
-        items: &[lingxia_shell::ResolvedShellSidebarAction],
-    ) -> Result<(), Error> {
-        // A shell-less host (runner phone shape) answers false; that is a
-        // cosmetic absence, not an error.
-        let json =
-            serde_json::to_string(items).map_err(|error| Error::internal(error.to_string()))?;
-        let _ = ffi::set_sidebar_actions(&json);
-        Ok(())
-    }
-
     fn request_lxapp_main_activation(&self, appid: &str) {
         ffi::request_lxapp_main_activation(appid);
     }
@@ -240,26 +200,21 @@ impl AppRuntime for Platform {
         crate::traits::app_runtime::LxAppRegionMoves::FromPlan
     }
 
-    fn set_shell_pins(&self, items: &[lingxia_shell::ShellPin]) -> Result<(), Error> {
-        let json =
-            serde_json::to_string(items).map_err(|error| Error::internal(error.to_string()))?;
-        let _ = ffi::set_shell_pins(&json);
-        Ok(())
+    // iOS presents an lxapp in one region; there is no side panel to move to.
+    #[cfg(target_os = "ios")]
+    fn lxapp_region_moves(&self) -> crate::traits::app_runtime::LxAppRegionMoves {
+        crate::traits::app_runtime::LxAppRegionMoves::Unsupported
     }
 
-    #[cfg(target_os = "macos")]
-    fn set_control_session_indicator(&self, active: bool) -> Result<(), Error> {
-        // No shell (headless) is not an error: there is nothing to show it on.
-        let _ = ffi::set_control_session_indicator(active);
-        Ok(())
-    }
-
-    fn set_tray_title(&self, text: &str) -> Result<(), Error> {
-        if ffi::set_tray_title(text) {
-            Ok(())
-        } else {
-            Err(Error::internal("Failed to set tray title".to_string()))
-        }
+    // Not called: region moves here are `FromPlan` or `Unsupported`, never `Shell`.
+    fn move_app_region(
+        &self,
+        _appid: &str,
+        _to: crate::traits::app_runtime::Region,
+    ) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "moving an lxapp between regions in the shell".to_string(),
+        ))
     }
 
     fn set_app_badge(&self, text: &str) -> Result<bool, Error> {
@@ -277,130 +232,48 @@ impl AppRuntime for Platform {
         Ok(written)
     }
 
-    fn autostart_is_enabled(&self) -> Result<bool, Error> {
-        match ffi::autostart_is_enabled() {
-            0 => Ok(false),
-            1 => Ok(true),
-            _ => Err(Error::not_supported(
-                "autostart requires a macOS 13+ app shell".to_string(),
-            )),
-        }
-    }
-
-    fn notification_permission(&self) -> Result<String, Error> {
-        notification_word(ffi::notification_permission())
-    }
-
-    fn notification_request_permission(&self) -> Result<String, Error> {
-        notification_word(ffi::notification_request_permission())
-    }
-
-    fn device_permission(&self, name: &str) -> Result<String, Error> {
-        device_permission_word(name, ffi::device_permission(name))
-    }
-
-    fn device_request_permission(&self, name: &str) -> Result<String, Error> {
-        device_permission_word(name, ffi::device_request_permission(name))
-    }
-
-    fn notification_show(
+    async fn show_notification(
         &self,
         request: &crate::traits::app_runtime::LocalNotificationShow,
     ) -> Result<crate::traits::app_runtime::LocalNotificationStatus, Error> {
-        let status = notification_word(ffi::notification_show(
-            &request.id,
-            &request.title,
-            &request.body,
-            &request.activation_token,
-            request.deliver_at_ms.map(|ms| ms as i64).unwrap_or(-1),
-            request.silent,
-            request.post_when_frontmost,
-        ))?;
-        crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)
-            .ok_or_else(|| Error::internal(format!("unexpected show status: {status}")))
+        let request = request.clone();
+        crate::rt::blocking(move || {
+            let status = notification_word(ffi::notification_show(
+                &request.id,
+                &request.title,
+                &request.body,
+                &request.activation_token,
+                request.deliver_at_ms.map(|ms| ms as i64).unwrap_or(-1),
+                request.silent,
+                request.post_when_frontmost,
+            ))?;
+            crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)
+                .ok_or_else(|| Error::internal(format!("unexpected show status: {status}")))
+        })
+        .await
     }
 
-    fn notification_cancel(&self, id: &str) -> Result<(), Error> {
-        if ffi::notification_cancel(id) {
-            Ok(())
-        } else {
-            Err(Error::internal(ffi::notification_last_error()))
-        }
+    async fn cancel_notification(&self, id: &str) -> Result<(), Error> {
+        let id = id.to_string();
+        crate::rt::blocking(move || {
+            if ffi::notification_cancel(&id) {
+                Ok(())
+            } else {
+                Err(Error::internal(ffi::notification_last_error()))
+            }
+        })
+        .await
     }
 
-    fn notification_cancel_all(&self) -> Result<(), Error> {
-        if ffi::notification_cancel_all() {
-            Ok(())
-        } else {
-            Err(Error::internal(ffi::notification_last_error()))
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    fn banner_show(
-        &self,
-        request: &crate::traits::app_runtime::DesktopBannerShow,
-    ) -> Result<crate::traits::app_runtime::DesktopBannerOutcome, Error> {
-        crate::desktop::banner::show(request.clone())
-    }
-
-    #[cfg(target_os = "macos")]
-    fn banner_enqueue(
-        &self,
-        request: &crate::traits::app_runtime::DesktopBannerShow,
-    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
-        crate::desktop::banner::enqueue_show(request.clone())
-    }
-
-    #[cfg(target_os = "macos")]
-    fn banner_enqueue_from(
-        &self,
-        request: &crate::traits::app_runtime::DesktopBannerShow,
-        source: &crate::traits::app_runtime::DesktopBannerSource,
-    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
-        crate::desktop::banner::enqueue_show_from(request.clone(), Some(source.clone()))
-    }
-
-    #[cfg(target_os = "macos")]
-    fn banner_dismiss(&self, id: &str) -> Result<(), Error> {
-        crate::desktop::banner::dismiss(id);
-        Ok(())
-    }
-
-    fn autostart_set_enabled(&self, enabled: bool) -> Result<(), Error> {
-        if ffi::autostart_set_enabled(enabled) {
-            Ok(())
-        } else {
-            Err(Error::internal(
-                "Failed to update login item registration".to_string(),
-            ))
-        }
-    }
-
-    fn set_tray_menu(&self, items_json: &str) -> Result<(), Error> {
-        if ffi::set_tray_menu(items_json) {
-            Ok(())
-        } else {
-            Err(Error::internal("Failed to set tray menu".to_string()))
-        }
-    }
-
-    fn set_tray_visible(&self, visible: bool) -> Result<(), Error> {
-        if ffi::set_tray_visible(visible) {
-            Ok(())
-        } else {
-            Err(Error::internal("Failed to set tray visibility".to_string()))
-        }
-    }
-
-    fn set_tray_click_intercept(&self, intercept: bool) -> Result<(), Error> {
-        if ffi::set_tray_click_intercept(intercept) {
-            Ok(())
-        } else {
-            Err(Error::internal(
-                "Failed to set tray click intercept".to_string(),
-            ))
-        }
+    async fn cancel_all_notifications(&self) -> Result<(), Error> {
+        crate::rt::blocking(move || {
+            if ffi::notification_cancel_all() {
+                Ok(())
+            } else {
+                Err(Error::internal(ffi::notification_last_error()))
+            }
+        })
+        .await
     }
 
     fn navigate(
@@ -418,47 +291,56 @@ impl AppRuntime for Platform {
             )))
         }
     }
+}
 
-    fn open_url(
-        &self,
-        req: crate::traits::app_runtime::OpenUrlRequest,
-    ) -> Result<crate::traits::app_runtime::OpenUrlResult, Error> {
-        if ffi::open_url(
-            &req.owner_appid,
-            req.owner_session_id,
-            &req.url,
-            req.target as i32,
-        ) {
-            let tab_id = ffi::take_opened_url_tab_id();
-            Ok(crate::traits::app_runtime::OpenUrlResult {
-                tab_id: (!tab_id.is_empty()).then_some(tab_id),
-            })
-        } else {
-            Err(Error::internal(format!(
-                "Failed to open URL: owner_appid={}, owner_session_id={}, url={}, target={:?}",
-                req.owner_appid, req.owner_session_id, req.url, req.target
-            )))
-        }
+#[cfg(target_os = "macos")]
+impl crate::traits::host::Host for Platform {
+    type Desktop = Platform;
+    type Handheld = crate::traits::host::Absent;
+    type Installer = Platform;
+
+    fn desktop(&self) -> Option<&Self::Desktop> {
+        Some(self)
     }
 
-    fn close_browser_tab(&self, tab_id: &str) -> Result<(), Error> {
-        if ffi::close_browser_tab(tab_id) {
-            Ok(())
-        } else {
-            Err(Error::internal(format!(
-                "Failed to close browser tab: {tab_id}"
-            )))
-        }
+    fn handheld(&self) -> Option<&Self::Handheld> {
+        None
     }
 
-    fn open_external(
+    fn installer(&self) -> Option<&Self::Installer> {
+        crate::traits::update::NativeUpdate::self_update_supported(self).then_some(self)
+    }
+}
+
+#[cfg(target_os = "ios")]
+impl crate::traits::host::Host for Platform {
+    type Desktop = crate::traits::host::Absent;
+    type Handheld = Platform;
+    type Installer = crate::traits::host::Absent;
+
+    fn desktop(&self) -> Option<&Self::Desktop> {
+        None
+    }
+
+    fn handheld(&self) -> Option<&Self::Handheld> {
+        Some(self)
+    }
+
+    fn installer(&self) -> Option<&Self::Installer> {
+        None
+    }
+}
+
+impl crate::traits::links::Links for Platform {
+    async fn open_url(
         &self,
-        req: crate::traits::app_runtime::OpenUrlRequest,
-    ) -> crate::traits::PlatformFuture {
-        Box::pin(async move {
+        req: crate::traits::links::OpenUrlRequest,
+    ) -> Result<crate::traits::links::Opened, Error> {
+        use crate::traits::links::{OpenUrlTarget, Opened};
+        if req.target == OpenUrlTarget::External {
             #[cfg(feature = "dev")]
             if let Some(result) = crate::system_answer::try_open_external(&req) {
-                return result;
+                return result.map(|()| Opened::External);
             }
             crate::rt::native_call(|callback_id| {
                 if ffi::open_external(
@@ -472,26 +354,50 @@ impl AppRuntime for Platform {
                     Err(Error::internal("Failed to hand the URL to the system"))
                 }
             })
-            .await
-            .map(drop)
-        })
+            .await?;
+            return Ok(Opened::External);
+        }
+        if ffi::open_url(
+            &req.owner_appid,
+            req.owner_session_id,
+            &req.url,
+            req.target as i32,
+        ) {
+            let tab_id = ffi::take_opened_url_tab_id();
+            Ok(Opened::InApp {
+                tab: (!tab_id.is_empty()).then_some(tab_id),
+            })
+        } else {
+            Err(Error::internal(format!(
+                "Failed to open URL: owner_appid={}, owner_session_id={}, url={}, target={:?}",
+                req.owner_appid, req.owner_session_id, req.url, req.target
+            )))
+        }
     }
 
-    fn activate_browser_tab(&self, tab_id: String) -> crate::traits::PlatformFuture {
-        Box::pin(async move {
-            if ffi::activate_browser_tab(&tab_id) {
-                Ok(())
-            } else {
-                Err(Error::internal(format!(
-                    "Failed to activate browser tab: {tab_id}"
-                )))
-            }
-        })
+    async fn close_tab(&self, tab_id: &str) -> Result<(), Error> {
+        if ffi::close_browser_tab(tab_id) {
+            Ok(())
+        } else {
+            Err(Error::internal(format!(
+                "Failed to close browser tab: {tab_id}"
+            )))
+        }
+    }
+
+    async fn activate_tab(&self, tab_id: &str) -> Result<(), Error> {
+        if ffi::activate_browser_tab(tab_id) {
+            Ok(())
+        } else {
+            Err(Error::internal(format!(
+                "Failed to activate browser tab: {tab_id}"
+            )))
+        }
     }
 }
 
-impl ShareService for Platform {
-    async fn share(&self, request: ShareRequest) -> Result<ShareResult, Error> {
+impl Share for Platform {
+    async fn share(&self, request: ShareRequest) -> Result<ShareOutcome, Error> {
         #[cfg(feature = "dev")]
         if let Some(result) = crate::system_answer::try_share(&request) {
             return result;
@@ -514,7 +420,7 @@ impl ShareService for Platform {
         })
         .await?;
 
-        serde_json::from_str(&data)
+        ShareOutcome::from_native(&data)
             .map_err(|e| Error::internal(format!("share returned invalid payload: {}", e)))
     }
 }
@@ -1371,5 +1277,268 @@ mod update_arch_tests {
             Some(vec![CPU_TYPE_X86_64, CPU_TYPE_ARM64])
         );
         assert_eq!(macho_cpu_types(b"#!/bin/sh"), None);
+    }
+}
+
+#[cfg(target_os = "macos")]
+use crate::traits::capabilities::DesktopCapabilities;
+#[cfg(target_os = "ios")]
+use crate::traits::capabilities::HandheldCapabilities;
+use crate::traits::capabilities::{
+    BadgeCapabilities, Capabilities, HostCapabilities, Os, PermissionKinds, PickerCapabilities,
+};
+
+impl HostCapabilities for Platform {
+    #[cfg(target_os = "macos")]
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            os: Os::Macos,
+            desktop: Some(DesktopCapabilities {
+                tray: true,
+                banner: true,
+                // `SMAppService` needs macOS 13.
+                autostart: super::autostart_probe_supported(),
+                windows: true,
+                full_chrome: true,
+            }),
+            handheld: None,
+            badge: BadgeCapabilities {
+                app_icon: true,
+                app_icon_text: true,
+                tray: true,
+            },
+            permissions: PermissionKinds {
+                location: true,
+                camera: true,
+                photos: true,
+            },
+            pickers: PickerCapabilities {
+                directory: true,
+                camera: true,
+            },
+            tabs: crate::traits::capabilities::TabControl::Named,
+            presentation: crate::traits::capabilities::PresentationContract {
+                runtime_creates_first_page: false,
+                runtime_activates_main:
+                    crate::traits::capabilities::MainActivation::WhenAlreadyListed,
+                runtime_reports_page_visible: false,
+                host_drives_switcher: true,
+            },
+            pseudo_console: false,
+        }
+    }
+
+    #[cfg(target_os = "ios")]
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            os: Os::Ios,
+            desktop: None,
+            handheld: Some(HandheldCapabilities {
+                haptics: true,
+                save_to_photo_library: true,
+                // Includes the common home-indicator safe area.
+                immersive_tabbar_inset: 64.0,
+            }),
+            // The notification system draws the home-screen badge, from a count.
+            badge: BadgeCapabilities {
+                app_icon: true,
+                app_icon_text: false,
+                tray: false,
+            },
+            permissions: PermissionKinds {
+                location: true,
+                camera: true,
+                photos: true,
+            },
+            pickers: PickerCapabilities {
+                directory: true,
+                camera: true,
+            },
+            tabs: crate::traits::capabilities::TabControl::Named,
+            presentation: crate::traits::capabilities::PresentationContract::default(),
+            pseudo_console: false,
+        }
+    }
+}
+
+use crate::traits::permissions::{PermissionKind, PermissionState, Permissions};
+
+impl Permissions for Platform {
+    async fn notification_permission(&self) -> Result<PermissionState, Error> {
+        let word =
+            crate::rt::blocking(move || notification_word(ffi::notification_permission())).await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn request_notification_permission(&self) -> Result<PermissionState, Error> {
+        let word =
+            crate::rt::blocking(move || notification_word(ffi::notification_request_permission()))
+                .await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        let word = crate::rt::blocking(move || {
+            device_permission_word(kind.as_str(), ffi::device_permission(kind.as_str()))
+        })
+        .await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn request_permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        let word = crate::rt::blocking(move || {
+            device_permission_word(kind.as_str(), ffi::device_request_permission(kind.as_str()))
+        })
+        .await?;
+        PermissionState::from_native(&word)
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl crate::traits::host::DesktopChrome for Platform {
+    fn set_tray(&self, patch: &crate::traits::host::TrayPatch) -> Result<(), Error> {
+        if let Some(icon) = &patch.icon {
+            self.set_tray_icon(icon)?;
+        }
+        if let Some(title) = &patch.title {
+            self.set_tray_title(title)?;
+        }
+        if let Some(visible) = patch.visible {
+            self.set_tray_visible(visible)?;
+        }
+        Ok(())
+    }
+
+    fn set_tray_badge(&self, text: &str) -> Result<bool, Error> {
+        // False is "no visible status item", not a failure: a declared tray
+        // stays hidden until `lx.host.tray.update({ visible: true })`.
+        Ok(ffi::set_tray_badge(text))
+    }
+
+    fn set_shell_sidebar_actions(
+        &self,
+        items: &[lingxia_shell::ResolvedShellSidebarAction],
+    ) -> Result<(), Error> {
+        // A shell-less host (runner phone shape) answers false; that is a
+        // cosmetic absence, not an error.
+        let json =
+            serde_json::to_string(items).map_err(|error| Error::internal(error.to_string()))?;
+        let _ = ffi::set_sidebar_actions(&json);
+        Ok(())
+    }
+
+    fn set_shell_pins(&self, items: &[lingxia_shell::ShellPin]) -> Result<(), Error> {
+        let json =
+            serde_json::to_string(items).map_err(|error| Error::internal(error.to_string()))?;
+        let _ = ffi::set_shell_pins(&json);
+        Ok(())
+    }
+
+    fn set_control_session_indicator(&self, active: bool) -> Result<(), Error> {
+        // No shell (headless) is not an error: there is nothing to show it on.
+        let _ = ffi::set_control_session_indicator(active);
+        Ok(())
+    }
+
+    fn autostart_is_enabled(&self) -> Result<bool, Error> {
+        match ffi::autostart_is_enabled() {
+            0 => Ok(false),
+            1 => Ok(true),
+            _ => Err(Error::not_supported(
+                "autostart requires a macOS 13+ app shell".to_string(),
+            )),
+        }
+    }
+
+    async fn show_banner(
+        &self,
+        request: &crate::traits::app_runtime::DesktopBannerShow,
+        source: Option<&crate::traits::app_runtime::DesktopBannerSource>,
+    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
+        let request = request.clone();
+        let source = source.cloned();
+        crate::rt::blocking(move || crate::desktop::banner::enqueue_show_from(request, source))
+            .await
+    }
+
+    fn dismiss_banner(&self, id: &str) -> Result<(), Error> {
+        crate::desktop::banner::dismiss(id);
+        Ok(())
+    }
+
+    fn autostart_set_enabled(&self, enabled: bool) -> Result<(), Error> {
+        if ffi::autostart_set_enabled(enabled) {
+            Ok(())
+        } else {
+            Err(Error::internal(
+                "Failed to update login item registration".to_string(),
+            ))
+        }
+    }
+
+    fn set_tray_menu(
+        &self,
+        items: &[crate::traits::app_runtime::TrayMenuItem],
+    ) -> Result<(), Error> {
+        let items_json = &crate::traits::app_runtime::TrayMenuItem::native_json(items);
+        if ffi::set_tray_menu(items_json) {
+            Ok(())
+        } else {
+            Err(Error::internal("Failed to set tray menu".to_string()))
+        }
+    }
+
+    fn set_tray_click_intercept(&self, intercept: bool) -> Result<(), Error> {
+        if ffi::set_tray_click_intercept(intercept) {
+            Ok(())
+        } else {
+            Err(Error::internal(
+                "Failed to set tray click intercept".to_string(),
+            ))
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl crate::traits::host::SelfInstall for Platform {
+    fn install_update(&self, package_path: &Path, info_json: &str) -> Result<(), Error> {
+        #[cfg(target_os = "macos")]
+        {
+            install_update_on_macos(self, package_path, info_json)
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            let _ = (package_path, info_json);
+            Err(Error::not_supported(
+                "install_update is only supported on macOS".to_string(),
+            ))
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Platform {
+    fn set_tray_icon(&self, icon: &str) -> Result<(), Error> {
+        if ffi::set_tray_icon(icon) {
+            Ok(())
+        } else {
+            Err(Error::not_found(format!("tray icon not found: {icon}")))
+        }
+    }
+
+    fn set_tray_title(&self, text: &str) -> Result<(), Error> {
+        if ffi::set_tray_title(text) {
+            Ok(())
+        } else {
+            Err(Error::internal("Failed to set tray title".to_string()))
+        }
+    }
+
+    fn set_tray_visible(&self, visible: bool) -> Result<(), Error> {
+        if ffi::set_tray_visible(visible) {
+            Ok(())
+        } else {
+            Err(Error::internal("Failed to set tray visibility".to_string()))
+        }
     }
 }

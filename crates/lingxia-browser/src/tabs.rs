@@ -8,7 +8,7 @@ use crate::webview::{
     browser_create_webview, browser_destroy_webview_if_matches, browser_find_webview,
     browser_load_url,
 };
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_webview::{WebView, WebViewDataMode};
 use lxapp::LxApp;
 use std::collections::{HashMap, HashSet};

@@ -4,12 +4,8 @@ use super::coordinator::{
     Coordinator, HostEvent, Input, OwnerId, PlayerCommand, PlayerEvent, PlayerOptions,
     PlayerSnapshot, SoundEvent, SoundOptions, VoiceParams,
 };
-use super::protocol::NativeEvent;
 use super::types::{AudioError, AudioErrorCode, Route};
-use lingxia_messaging::{CallbackResult, register_handler};
-use lingxia_platform::traits::audio::{
-    AudioBackend, AudioDeviceCapabilities, set_audio_event_callback,
-};
+use lingxia_platform::traits::audio::{AudioBackend, AudioDeviceCapabilities};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -63,14 +59,7 @@ impl AudioRuntime {
                 let _ = lingxia_platform::traits::audio::pause_gpu_video(gpu_key);
                 return;
             }
-            let json = match serde_json::to_string(&command) {
-                Ok(json) => json,
-                Err(error) => {
-                    log::error!("audio command does not serialize: {error}");
-                    return;
-                }
-            };
-            if let Err(error) = sink_backend.audio_send(&json) {
+            if let Err(error) = sink_backend.send(&command) {
                 log::warn!("audio command rejected by the platform: {error}");
             }
         });
@@ -89,26 +78,30 @@ impl AudioRuntime {
                 )
             })?;
 
-        let events = tx.clone();
-        let callback_id = register_handler(move |result| {
-            let CallbackResult::Success(json) = result else {
-                return;
-            };
-            match serde_json::from_str::<NativeEvent>(&json) {
-                Ok(event) => {
-                    let _ = events.send(Input::Native(event));
-                }
-                Err(error) => log::warn!("unrecognized audio event {json}: {error}"),
-            }
-        });
-        set_audio_event_callback(callback_id);
-        if let Err(error) = backend.audio_attach(callback_id) {
+        let mut native = backend.attach().map_err(|error| {
             log::warn!("audio backend did not attach: {error}");
-            return Err(AudioError::new(
+            AudioError::new(
                 AudioErrorCode::DecodeFailed,
                 format!("audio backend did not attach: {error}"),
-            ));
-        }
+            )
+        })?;
+        let events = tx.clone();
+        // The runtime lives for the process, so the subscription never drops.
+        std::thread::Builder::new()
+            .name("lx-audio-events".into())
+            .spawn(move || {
+                while let Some(event) = native.blocking_next() {
+                    if events.send(Input::Native(event)).is_err() {
+                        break;
+                    }
+                }
+            })
+            .map_err(|error| {
+                AudioError::new(
+                    AudioErrorCode::DecodeFailed,
+                    format!("audio event thread failed to start: {error}"),
+                )
+            })?;
         Ok(Self {
             tx,
             route,

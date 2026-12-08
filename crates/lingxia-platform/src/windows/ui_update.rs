@@ -1,54 +1,17 @@
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::{Arc, Mutex};
 
 use super::Platform;
-use crate::traits::ui::{Appearance, LaunchFace, UIUpdate};
+use crate::traits::ui::{Appearance, LaunchHandoff, NativeChrome, NativeLaunchFace};
 use lingxia_error::Error;
 
-type WindowsUiUpdateHandler = Arc<dyn Fn(String) + Send + Sync>;
-static WINDOWS_UI_UPDATE_HANDLER: Mutex<Option<WindowsUiUpdateHandler>> = Mutex::new(None);
-/// The shell repaints its own chrome when the product's light/dark setting
-/// moves. A plain host that draws no chrome registers nothing and the call is
-/// a no-op, exactly as it was before the setting existed.
-type WindowsHostColorModeHandler = Arc<dyn Fn() + Send + Sync>;
-static WINDOWS_HOST_COLOR_MODE_HANDLER: Mutex<Option<WindowsHostColorModeHandler>> =
-    Mutex::new(None);
-type WindowsHomeFirstReadyHandler = Arc<dyn Fn() + Send + Sync>;
-static WINDOWS_HOME_FIRST_READY_HANDLER: Mutex<Option<WindowsHomeFirstReadyHandler>> =
-    Mutex::new(None);
-
-/// Async UI update: the handler receives the appid and a completion closure
-/// it must call (with success) once the UI has actually applied the change.
-type WindowsUiUpdateAsyncHandler = Arc<dyn Fn(String, Box<dyn FnOnce(bool) + Send>) + Send + Sync>;
-static WINDOWS_UI_UPDATE_ASYNC_HANDLER: Mutex<Option<WindowsUiUpdateAsyncHandler>> =
-    Mutex::new(None);
 static WINDOWS_HOST_APPEARANCE_DARK: AtomicBool = AtomicBool::new(false);
 /// 0 = follow the OS cache, 1 = light, 2 = dark. The Runner pins this the
 /// way macOS pins `NSApp.appearance`, so `lx.appearance` Auto tracks the
 /// simulated screen rather than the host OS.
 static WINDOWS_HOST_APPEARANCE_OVERRIDE: AtomicU8 = AtomicU8::new(0);
 
-/// Host-registered capsule geometry, answered as the JSON payload the shared
-/// Page Chrome pipeline parses (`{width,height,top,right,bottom,left}` in the
-/// page's CSS pixel space). A plain Windows host draws no capsule and leaves
-/// this empty; the Runner's simulated phone frame registers its floating pill.
-type WindowsCapsuleRectProvider = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
-static WINDOWS_CAPSULE_RECT_PROVIDER: Mutex<Option<WindowsCapsuleRectProvider>> = Mutex::new(None);
-
-pub fn set_windows_capsule_rect_provider(provider: WindowsCapsuleRectProvider) {
-    if let Ok(mut slot) = WINDOWS_CAPSULE_RECT_PROVIDER.lock() {
-        *slot = Some(provider);
-    }
-}
-
 pub fn set_windows_host_appearance_dark(dark: bool) {
     WINDOWS_HOST_APPEARANCE_DARK.store(dark, Ordering::Release);
-}
-
-pub fn set_windows_host_color_mode_handler(handler: WindowsHostColorModeHandler) {
-    if let Ok(mut slot) = WINDOWS_HOST_COLOR_MODE_HANDLER.lock() {
-        *slot = Some(handler);
-    }
 }
 
 /// Pin (`Some`) or release (`None`) the value `lx.appearance` Auto resolves
@@ -73,31 +36,10 @@ pub(crate) fn windows_host_appearance_is_dark() -> bool {
     }
 }
 
-pub fn set_windows_ui_update_handler(handler: WindowsUiUpdateHandler) {
-    if let Ok(mut slot) = WINDOWS_UI_UPDATE_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
-pub fn set_windows_ui_update_async_handler(handler: WindowsUiUpdateAsyncHandler) {
-    if let Ok(mut slot) = WINDOWS_UI_UPDATE_ASYNC_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
-pub fn set_windows_home_first_ready_handler(handler: WindowsHomeFirstReadyHandler) {
-    if let Ok(mut slot) = WINDOWS_HOME_FIRST_READY_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
+// A host with no shell draws no chrome, so there is nothing to repaint.
 fn invoke_windows_ui_update_handler(appid: String) {
-    let handler = WINDOWS_UI_UPDATE_HANDLER
-        .lock()
-        .ok()
-        .and_then(|slot| slot.clone());
-    if let Some(handler) = handler {
-        handler(appid);
+    if let Some(shell) = super::shell::shell() {
+        shell.request_chrome_sync(&appid);
     }
 }
 
@@ -118,12 +60,8 @@ impl Appearance for Platform {
     fn set_host_color_mode(&self, _dark: Option<bool>) {
         // The scheme itself is read back through `lxapp::host_appearance_dark`
         // at paint time; this only tells the chrome that it moved.
-        let handler = WINDOWS_HOST_COLOR_MODE_HANDLER
-            .lock()
-            .ok()
-            .and_then(|slot| slot.clone());
-        if let Some(handler) = handler {
-            handler();
+        if let Some(shell) = super::shell::shell() {
+            shell.color_mode_changed();
         }
     }
 
@@ -154,30 +92,23 @@ impl Appearance for Platform {
     }
 }
 
-impl LaunchFace for Platform {
-    fn notify_home_first_ready(&self) {
-        let handler = WINDOWS_HOME_FIRST_READY_HANDLER
-            .lock()
-            .ok()
-            .and_then(|slot| slot.clone());
-        if let Some(handler) = handler {
-            handler();
+impl NativeLaunchFace for Platform {
+    // Windows draws no campaign layer: a campaign handoff reveals the window.
+    fn lift_launch_face(&self, _handoff: LaunchHandoff) {
+        if let Some(shell) = super::shell::shell() {
+            shell.lift_launch_face();
         }
     }
 }
 
-impl UIUpdate for Platform {
+impl NativeChrome for Platform {
     fn update_navbar_ui(&self, appid: String) -> Result<(), Error> {
         invoke_windows_ui_update_handler(appid);
         Ok(())
     }
 
     async fn measure_page_chrome_capsule(&self, appid: String) -> Result<Option<String>, Error> {
-        let provider = WINDOWS_CAPSULE_RECT_PROVIDER
-            .lock()
-            .ok()
-            .and_then(|slot| slot.clone());
-        Ok(provider.and_then(|provider| provider(&appid)))
+        Ok(super::shell::shell().and_then(|shell| shell.capsule_rect(&appid)))
     }
 
     fn update_tabbar_ui(&self, appid: String) -> Result<(), Error> {
@@ -186,18 +117,12 @@ impl UIUpdate for Platform {
     }
 
     async fn update_tabbar_ui_async(&self, appid: String) -> Result<(), Error> {
-        let handler = WINDOWS_UI_UPDATE_ASYNC_HANDLER
-            .lock()
-            .ok()
-            .and_then(|slot| slot.clone());
-        let Some(handler) = handler else {
-            // No async handler registered (bare host apps): the sync handler
-            // applies the update inline, so resolving afterwards is accurate.
+        let Some(shell) = super::shell::shell() else {
             return self.update_tabbar_ui(appid);
         };
         crate::rt::native_call_ui(|callback_id| {
-            handler(
-                appid.clone(),
+            shell.apply_page_chrome(
+                &appid,
                 Box::new(move |ok| {
                     let result = if ok { Ok("{}".to_string()) } else { Err(1000) };
                     lingxia_messaging::invoke_callback(callback_id, result);
@@ -206,6 +131,22 @@ impl UIUpdate for Platform {
             Ok(())
         })
         .await
+    }
+
+    // The shell syncs navbar and tab bar in one pass, so one sync covers both.
+    async fn apply_page_chrome_revision(&self, appid: String, _revision: u64) -> Result<(), Error> {
+        self.update_tabbar_ui_async(appid).await
+    }
+
+    fn update_orientation_ui(&self, _appid: String) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "page orientation on Windows".to_string(),
+        ))
+    }
+
+    // The Windows shell draws no immersive tab bar; the caller's fallback applies.
+    async fn measure_page_chrome_tabbar_inset(&self, _appid: String) -> Result<Option<f64>, Error> {
+        Ok(None)
     }
 }
 

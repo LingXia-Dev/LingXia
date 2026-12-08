@@ -1,4 +1,4 @@
-use crate::traits::wifi::{Wifi, WifiConnectRequest, WifiGetConnectedRequest};
+use crate::traits::wifi::{NativeWifi, WifiConnectRequest, WifiGetConnectedRequest};
 use std::os::raw::c_int;
 
 use super::Platform;
@@ -16,7 +16,7 @@ mod ffi {
     }
 }
 
-impl Wifi for Platform {
+impl NativeWifi for Platform {
     fn start_wifi(&self, callback_id: u64) -> Result<(), Error> {
         let callback_id_str = callback_id.to_string();
         lingxia_messaging::arkts::call_arkts("startWifi", &[&callback_id_str])
@@ -66,7 +66,7 @@ impl Wifi for Platform {
             .map_err(|e| Error::internal(format!("Failed to add WiFi state listener: {}", e)))
     }
 
-    fn remove_wifi_state_listener(&self, callback_id: u64) -> Result<(), Error> {
+    fn remove_wifi_state_listener(callback_id: u64) -> Result<(), Error> {
         let callback_id_str = callback_id.to_string();
         lingxia_messaging::arkts::call_arkts("removeWifiStateListener", &[&callback_id_str])
             .map_err(|e| Error::internal(format!("Failed to remove WiFi state listener: {}", e)))

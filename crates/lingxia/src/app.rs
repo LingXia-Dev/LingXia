@@ -72,7 +72,7 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Once, OnceLock};
 
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 
 pub use lingxia_host_config::{AppEnv, ServiceEnvSnapshot as ServiceEnvState};
 pub use lxapp::page_chrome::{AppearancePreference, ResolvedAppearance};
@@ -81,6 +81,8 @@ pub use lxapp::{
 };
 
 pub mod autostart;
+#[cfg(any(target_os = "android", target_env = "ohos"))]
+pub(crate) mod declared_panel;
 mod observe;
 pub use observe::{Changes, Subscription};
 use observe::{Delivery, Observable};
@@ -404,8 +406,11 @@ pub fn state_file_for(app: &crate::LxApp, name: &str) -> crate::Result<PathBuf> 
 /// and a tap resolves through [`crate::navigation`], so a native host can send
 /// the user to a native screen without inventing a product URL for it.
 pub mod notification {
+    use lingxia_platform::traits::app_runtime::LocalNotificationShow;
     pub use lingxia_platform::traits::app_runtime::LocalNotificationStatus;
-    use lingxia_platform::traits::app_runtime::{AppRuntime, LocalNotificationShow};
+    pub use lingxia_platform::traits::permissions::PermissionState;
+    use lingxia_platform::traits::permissions::Permissions;
+    use lingxia_platform::traits::prelude::*;
     use lingxia_service::navigation::{self, NavigationTarget, intent};
 
     /// One notification to post or replace.
@@ -467,21 +472,23 @@ pub mod notification {
         ))
     }
 
-    /// `"granted"`, `"denied"`, or `"default"`. Never prompts.
-    pub fn permission() -> crate::Result<String> {
+    /// Never prompts.
+    pub async fn permission() -> crate::Result<PermissionState> {
         require_capability()?;
-        crate::runtime::platform()?.notification_permission()
+        crate::runtime::platform()?.notification_permission().await
     }
 
     /// Prompts where the OS has a prompt; otherwise reports the setting.
-    pub fn request_permission() -> crate::Result<String> {
+    pub async fn request_permission() -> crate::Result<PermissionState> {
         require_capability()?;
-        crate::runtime::platform()?.notification_request_permission()
+        crate::runtime::platform()?
+            .request_notification_permission()
+            .await
     }
 
     /// Post or replace. The target is validated before anything is persisted
     /// or handed to the OS, so an unknown route fails here rather than on tap.
-    pub fn show(request: Notification) -> crate::Result<LocalNotificationStatus> {
+    pub async fn show(request: Notification) -> crate::Result<LocalNotificationStatus> {
         require_capability()?;
         if request.id.trim().is_empty() {
             return Err(crate::Error::invalid_arg("notification id is empty"));
@@ -494,15 +501,17 @@ pub mod notification {
         let platform = crate::runtime::platform()?;
         let staged = intent::stage(&request.id, &request.target)
             .map_err(|error| crate::Error::internal(error.to_string()))?;
-        let outcome = platform.notification_show(&LocalNotificationShow {
-            id: request.id,
-            title: request.title,
-            body: request.body,
-            activation_token: staged.token.clone(),
-            deliver_at_ms: request.deliver_at_ms,
-            silent: request.silent,
-            post_when_frontmost: false,
-        });
+        let outcome = platform
+            .show_notification(&LocalNotificationShow {
+                id: request.id,
+                title: request.title,
+                body: request.body,
+                activation_token: staged.token.clone(),
+                deliver_at_ms: request.deliver_at_ms,
+                silent: request.silent,
+                post_when_frontmost: false,
+            })
+            .await;
         match outcome {
             // Suppressed posts nothing, so nothing may resolve this token.
             Ok(LocalNotificationStatus::Suppressed) => {
@@ -521,35 +530,42 @@ pub mod notification {
     }
 
     /// Remove what is pending or delivered under `id`, and retire its target.
-    pub fn cancel(id: &str) -> crate::Result<()> {
+    pub async fn cancel(id: &str) -> crate::Result<()> {
         require_capability()?;
         intent::invalidate(id);
-        crate::runtime::platform()?.notification_cancel(id)
+        crate::runtime::platform()?.cancel_notification(id).await
     }
 
-    pub fn cancel_all() -> crate::Result<()> {
+    pub async fn cancel_all() -> crate::Result<()> {
         require_capability()?;
         intent::invalidate_all();
-        crate::runtime::platform()?.notification_cancel_all()
+        crate::runtime::platform()?.cancel_all_notifications().await
     }
 }
 
 /// Product-drawn desktop banner (top-right). Not an OS notification.
 pub mod banner {
-    use lingxia_platform::traits::app_runtime::AppRuntime;
     pub use lingxia_platform::traits::app_runtime::{
         DesktopBannerAction, DesktopBannerActionStyle, DesktopBannerBackground,
         DesktopBannerOutcome, DesktopBannerShow,
     };
+    use lingxia_platform::traits::prelude::*;
 
     /// Present a banner and wait until it is answered, dismissed, timed out, or replaced.
-    pub fn show(request: DesktopBannerShow) -> crate::Result<DesktopBannerOutcome> {
-        crate::runtime::platform()?.banner_show(&request)
+    pub async fn show(request: DesktopBannerShow) -> crate::Result<DesktopBannerOutcome> {
+        let platform = crate::runtime::platform()?;
+        let pending = platform
+            .require_desktop("banner")?
+            .show_banner(&request, None)
+            .await?;
+        pending.outcome().await
     }
 
     /// Dismiss a visible or queued banner. Unknown ids are fine.
     pub fn dismiss(id: &str) -> crate::Result<()> {
-        crate::runtime::platform()?.banner_dismiss(id)
+        crate::runtime::platform()?
+            .require_desktop("banner")?
+            .dismiss_banner(id)
     }
 }
 
@@ -559,7 +575,9 @@ pub mod banner {
 /// does not need to call it.
 #[doc(hidden)]
 pub fn set_control_session_indicator(active: bool) -> crate::Result<()> {
-    crate::runtime::platform()?.set_control_session_indicator(active)
+    crate::runtime::platform()?
+        .require_desktop("control session indicator")?
+        .set_control_session_indicator(active)
 }
 
 /// What the indicator's Stop button does. Installed by the control runtime.

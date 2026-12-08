@@ -58,6 +58,8 @@ mod device_frame;
 pub(crate) mod dpi;
 #[cfg(all(target_os = "windows", feature = "shell-chrome"))]
 mod drag_ghost;
+#[cfg(all(target_os = "windows", feature = "components"))]
+mod host_shell;
 #[cfg(all(
     target_os = "windows",
     any(
@@ -394,7 +396,7 @@ pub fn init_runtime(app: WindowsApp) -> Result<RuntimeInfo> {
 #[cfg(all(target_os = "windows", feature = "components"))]
 pub fn install_windows_components() {
     native_components::install();
-    pull_to_refresh::install();
+    host_shell::enable_components();
 }
 
 /// Installs the SDK's default Windows host: the built-in WebView parent-window
@@ -408,17 +410,7 @@ pub fn install_windows_components() {
 #[cfg(all(target_os = "windows", feature = "runtime"))]
 pub fn install_default_windows_host() {
     window_host::install_default_windows_backend();
-    lingxia_platform::set_windows_home_first_ready_handler(std::sync::Arc::new(
-        window_host::reveal_initial_home_window,
-    ));
-    lingxia_platform::set_windows_page_webview_awaiter(std::sync::Arc::new(|webtag, done| {
-        lxapp::await_page_webview_then(
-            &webtag.extract_appid(),
-            webtag.session_id().unwrap_or(0),
-            Some(webtag.key()),
-            move |outcome| done(matches!(outcome, lxapp::PageWebViewAwait::Ready(_))),
-        );
-    }));
+    host_shell::enable_default_host();
     install_windows_components();
     #[cfg(feature = "shell-chrome")]
     shell::install();
@@ -453,13 +445,7 @@ fn present_default_host(lxapp_id: Option<&str>, asset_dir: &Path) -> Result<()> 
     window_host::set_hide_from_taskbar(should_hide_taskbar(asset_dir));
     // Tray lives on the host runtime, not the browser shell. Exclusive tray
     // hosts declare `surfaces[].tray` without `capabilities.browser`.
-    lingxia_platform::set_windows_tray_menu_handler(std::sync::Arc::new(tray_icon::set_menu));
-    lingxia_platform::set_windows_tray_click_intercept_handler(std::sync::Arc::new(
-        tray_icon::set_click_intercept,
-    ));
-    lingxia_platform::set_windows_exclusive_update_ready_handler(std::sync::Arc::new(
-        tray_icon::present_update_ready,
-    ));
+    host_shell::enable_tray(asset_dir);
     if let Err(message) = tray_icon::install_from_ui(asset_dir) {
         log::warn!("failed to install Windows tray icon: {message}");
     } else {
@@ -783,8 +769,6 @@ pub fn run_message_loop() -> i32 {
 
 #[cfg(all(target_os = "windows", feature = "runtime"))]
 fn install_current_thread_exit_handler() {
-    use std::sync::Arc;
-
     use windows::Win32::UI::WindowsAndMessaging::{MSG, PM_NOREMOVE, PeekMessageW};
 
     // Ensure this thread owns a message queue before page code can request
@@ -795,8 +779,8 @@ fn install_current_thread_exit_handler() {
     }
 
     let main_thread_id = unsafe { windows::Win32::System::Threading::GetCurrentThreadId() };
+    // The SDK shell's `exit` posts WM_QUIT to this thread from here on.
     let _ = HOST_MESSAGE_LOOP_THREAD.set(main_thread_id);
-    lingxia::windows::set_windows_app_exit_handler(Arc::new(request_host_message_loop_exit));
 }
 
 /// Boots the default host from the environment and blocks until the app exits.

@@ -194,32 +194,55 @@ class NativeBridge {
       return Lingxia.openExternal(url, callbackId);
     });
 
-    // Launch URL (external or in-app browser)
+    this.register('closeBrowserTab', (tabId: string, callbackId: string) => {
+      try {
+        const known: boolean = LxAppBrowserManager.hasTab(tabId);
+        if (known) {
+          LxAppBrowserManager.closeTab(tabId);
+        }
+        onCallback(callbackId, known, known ? '{}' : '1000');
+      } catch (_) {
+        onCallback(callbackId, false, '1000');
+      }
+      return true;
+    });
+
+    // Open a URL in the in-app browser, or externally when the browser is off.
+    // Answers `callbackId` with the opened tab id, or '' when it went external.
     this.register('launchWithUrl', (
       url: string,
-      target?: string,
-      ownerAppId?: string,
-      ownerSessionIdRaw?: Object
+      target: string,
+      ownerAppId: string,
+      ownerSessionIdRaw: Object,
+      callbackId: string
     ) => {
+      const answer = (tabId: string | null): boolean => {
+        if (tabId === null) {
+          onCallback(callbackId, false, '1000');
+        } else {
+          onCallback(callbackId, true, tabId);
+        }
+        return true;
+      };
       // "self", "new_browser_tab" and "aside" open inside the in-app browser;
       // an aside tab carries the flag for compact one-row group chrome.
       const isAside = target === 'aside';
       const inAppBrowserTarget = target === 'self' || target === 'new_browser_tab' || isAside;
       if (!inAppBrowserTarget) {
         Lingxia.launchWithUrl(url);
-        return true;
+        return answer('');
       }
 
       if ((Lingxia.capabilities & Lingxia.CAP_BROWSER) === 0) {
         hilog.info(DOMAIN, TAG, 'launchWithUrl target=in_app: browser capability disabled; opening externally');
         Lingxia.launchWithUrl(url);
-        return true;
+        return answer('');
       }
 
       const normalizedUrl = String(url ?? '').trim();
       if (!normalizedUrl) {
         LxLog.e(TAG, 'launchWithUrl target=in_app failed: empty url');
-        return false;
+        return answer(null);
       }
 
       const current: CurrentLxApp | null = getCurrentLxapp();
@@ -238,7 +261,7 @@ class NativeBridge {
 
       if (!resolvedOwnerAppId || !Number.isFinite(resolvedOwnerSessionId) || resolvedOwnerSessionId <= 0) {
         LxLog.e(TAG, `launchWithUrl target=in_app failed: invalid owner appId=${resolvedOwnerAppId} session=${resolvedOwnerSessionId}`);
-        return false;
+        return answer(null);
       }
 
       const tabId: string | null = isAside
@@ -246,10 +269,13 @@ class NativeBridge {
         : openBrowserTab(resolvedOwnerAppId, Math.trunc(resolvedOwnerSessionId), normalizedUrl);
       if (!tabId || tabId.trim().length === 0) {
         LxLog.e(TAG, 'launchWithUrl target=in_app failed: openBrowserTab returned empty tabId');
-        return false;
+        return answer(null);
       }
 
-      return LxAppBrowserManager.show(tabId, normalizedUrl);
+      if (!LxAppBrowserManager.show(tabId, normalizedUrl)) {
+        LxLog.e(TAG, `launchWithUrl target=in_app: tab ${tabId} opened but not shown`);
+      }
+      return answer(tabId);
     });
 
     // WebView management
@@ -360,6 +386,28 @@ class NativeBridge {
 
     this.register('hideSurface', (id: string, appId: string): boolean => {
       return LxAppSurface.hide(id, appId);
+    });
+
+    this.register('openManagedPanel', (surfaceId: string, appId: string, edge: string, callbackId: string) => {
+      let opened: boolean = false;
+      try {
+        opened = LxAppSurface.openManagedPanel(surfaceId, appId, edge);
+      } catch (_) {
+        opened = false;
+      }
+      onCallback(callbackId, opened, opened ? '{}' : '1000');
+      return true;
+    });
+
+    this.register('closeManagedPanel', (surfaceId: string, callbackId: string) => {
+      let closed: boolean = false;
+      try {
+        closed = LxAppSurface.closeManagedPanel(surfaceId);
+      } catch (_) {
+        closed = false;
+      }
+      onCallback(callbackId, closed, closed ? '{}' : '1000');
+      return true;
     });
 
     // Home page first render — dismiss the startup splash layer

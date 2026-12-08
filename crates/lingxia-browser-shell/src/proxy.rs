@@ -1,7 +1,7 @@
 use crate::proxy_settings::{
     AutoSwitchRule, DEFAULT_PROXY_SOCKS_PORT, ProxyMode, ProxyRuleAction, ProxySettings,
 };
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_proxy::FetchFailure;
 use lingxia_proxy::rule_list::{count_encoded, fetch_encoded_from_url, validate_source_url};
 use lingxia_proxy::{

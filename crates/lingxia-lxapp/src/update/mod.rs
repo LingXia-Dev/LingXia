@@ -11,7 +11,7 @@ use crate::lxapp::{
 use crate::provider::provider_error;
 use crate::publish_app_event;
 use lingxia_platform::Platform;
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_update::{LxAppUpdateQuery, SemanticVersion, UpdatePackageInfo, UpdateTarget};
 use std::fs;
 use std::io::Read;
@@ -93,7 +93,7 @@ impl UpdateManager {
     /// Create a new UpdateManager bound to a specific LxApp.
     pub fn new(lxapp: Arc<lxapp_runtime::LxApp>) -> Self {
         let downloads_dir = lxapp
-            .runtime
+            .platform
             .app_cache_dir()
             .join(LINGXIA_DIR)
             .join(LXAPPS_DIR)
@@ -262,7 +262,7 @@ impl UpdateManager {
             metadata::get(lxappid, release_type)?.map(|rec| PathBuf::from(rec.install_path));
 
         let (install_path, _cleanup_protection) = Self::install_archive_to_dir(
-            &self.lxapp.runtime,
+            &self.lxapp.platform,
             lxappid,
             release_type,
             version,
@@ -457,7 +457,7 @@ impl UpdateManager {
 
             let data_dir = self
                 .lxapp
-                .runtime
+                .platform
                 .app_data_dir()
                 .join(LINGXIA_DIR)
                 .join(USER_DATA_DIR)
@@ -468,7 +468,7 @@ impl UpdateManager {
 
             let cache_dir = self
                 .lxapp
-                .runtime
+                .platform
                 .app_data_dir()
                 .join(LINGXIA_DIR)
                 .join(USER_CACHE_DIR)
@@ -479,7 +479,7 @@ impl UpdateManager {
 
             let plugins_dir = self
                 .lxapp
-                .runtime
+                .platform
                 .app_data_dir()
                 .join(LINGXIA_DIR)
                 .join(PLUGINS_DIR)
@@ -492,7 +492,7 @@ impl UpdateManager {
             let fingermark = lxapp_fingermark(lxappid, release_type);
             let plugins_dir = self
                 .lxapp
-                .runtime
+                .platform
                 .app_data_dir()
                 .join(LINGXIA_DIR)
                 .join(PLUGINS_DIR)
@@ -506,7 +506,7 @@ impl UpdateManager {
         if let Some(rec) = metadata::get(lxappid, release_type)? {
             let storage_file = self
                 .lxapp
-                .runtime
+                .platform
                 .app_data_dir()
                 .join(LINGXIA_DIR)
                 .join(STORAGE_DIR)
@@ -576,7 +576,7 @@ impl UpdateManager {
                 })?;
             let config = Self::read_package_manifest(manifest_val, lxappid, version)?;
             crate::plugin::ensure_plugins_staged_for_lxapp_update(
-                &self.lxapp.runtime,
+                &self.lxapp.platform,
                 lxappid,
                 release_type,
                 &config.plugins,

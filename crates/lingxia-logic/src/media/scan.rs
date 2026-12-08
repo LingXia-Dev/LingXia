@@ -1,10 +1,8 @@
-use crate::dismissal::{USER_DISMISSED, canceled, completed};
-use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
-use lingxia_error::Error;
-use lingxia_service::media::{ScanCodeRequest, ScanType};
+use crate::dismissal::{canceled, completed};
+use crate::i18n::{js_error, js_invalid_parameter_error};
+use lingxia_service::media::{ScanCodeRequest, ScanType, UserChoice};
 use lxapp::LxApp;
 use rong::{FromJSObject, JSContext, JSObject, JSResult, function::Optional};
-use serde_json::Value;
 
 #[derive(FromJSObject, Clone, Default)]
 #[ts_skip]
@@ -50,39 +48,24 @@ async fn scan(ctx: JSContext, options: Optional<JSScanOptions>) -> JSResult<JSOb
     };
 
     let app = lxapp.clone();
-    let work = async move { Ok(lingxia_service::media::scan_code(&*app.runtime, request).await) };
+    let work = async move { Ok(lingxia_service::media::scan_code(&*app.platform, request).await) };
     let owner = crate::ui::owner_end(&lxapp);
     let scanned = crate::pick::abortable(
         &ctx,
         opts.signal.clone(),
         owner,
         work,
-        || Err(Error::business(USER_DISMISSED, "scan canceled")),
+        || Ok(UserChoice::Dismissed),
         |_| {},
     )
     .await?;
-    let data = match scanned {
-        Ok(data) => data,
-        // Business code 2000 is the platform's "user dismissed the scanner";
-        // every other platform error stays a rejection.
-        Err(error) if lingxia_platform::error::is_user_dismissed(&error) => return canceled(&ctx),
+    let code = match scanned {
+        Ok(UserChoice::Chosen(code)) => code,
+        Ok(UserChoice::Dismissed) => return canceled(&ctx),
         Err(err) => return Err(js_error(err)),
     };
-
-    let payload: Value = serde_json::from_str(&data)
-        .map_err(|e| js_internal_error(format!("pick.code invalid payload: {}", e)))?;
-
-    let scan_result = payload
-        .get("scanResult")
-        .and_then(Value::as_str)
-        .ok_or_else(|| js_internal_error("pick.code payload missing string `scanResult`"))?
-        .to_string();
-
-    let scan_type = payload
-        .get("scanType")
-        .and_then(Value::as_str)
-        .ok_or_else(|| js_internal_error("pick.code payload missing string `scanType`"))?;
-    let normalized_format = normalize_result_format(scan_type);
+    let scan_result = code.value;
+    let normalized_format = normalize_result_format(&code.format);
 
     let result = completed(&ctx)?;
     result.set("value", scan_result)?;

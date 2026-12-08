@@ -16,7 +16,7 @@ pub enum AppKeyboardModifier {
 ///
 /// This is app/window-level, not LxApp-level: it drives whatever control
 /// currently holds first responder (a native NSTextField address bar, a
-/// WebView input, etc.), matching [`AppMouse`](super::mouse::AppMouse).
+/// WebView input, etc.), matching [`NativeMouse`](super::mouse::NativeMouse).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AppKeyboardAction {
@@ -62,17 +62,13 @@ pub struct AppKeyboardResult {
 
 /// Dispatch keyboard input to the host app's focused window.
 ///
-/// Symmetric to [`AppMouse`](super::mouse::AppMouse): app/window-level so it
+/// Symmetric to [`NativeMouse`](super::mouse::NativeMouse): app/window-level so it
 /// can target native chrome, WebViews, and desktop shells consistently.
+#[doc(hidden)]
 #[async_trait]
-pub trait AppKeyboard: Send + Sync {
+pub trait NativeKeyboard: Send + Sync {
     async fn perform_app_keyboard(
         &self,
         request: AppKeyboardRequest,
-    ) -> Result<AppKeyboardResult, Error> {
-        let _ = request;
-        Err(Error::not_supported(
-            "app keyboard input is not implemented for this platform".to_string(),
-        ))
-    }
+    ) -> Result<AppKeyboardResult, Error>;
 }

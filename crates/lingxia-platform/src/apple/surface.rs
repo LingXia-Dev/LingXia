@@ -7,12 +7,12 @@ use super::ffi::{
 use crate::traits::ui::SurfaceKind;
 use crate::traits::ui::{
     ManagedSurfaceFuture, ManagedSurfaceProvider, ManagedSurfaceProviderDestroyRequest,
-    ManagedSurfaceProviderRequest, SurfacePosition, SurfacePresenter, SurfaceRequest, SurfaceRole,
+    ManagedSurfaceProviderRequest, NativeSurfaces, SurfacePosition, SurfaceRequest, SurfaceRole,
 };
 use lingxia_error::Error;
 use lingxia_surface::LayoutPresentationPlan;
 
-impl SurfacePresenter for Platform {
+impl NativeSurfaces for Platform {
     fn present_layout(&self, window_id: &str, plan: &LayoutPresentationPlan) -> Result<(), Error> {
         // Serialize exactly as the JS API (`surfaceDerivedLayout`) does so the
         // skin reconciler and the derived layout see identical JSON.

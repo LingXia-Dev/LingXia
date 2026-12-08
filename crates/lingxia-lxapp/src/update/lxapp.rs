@@ -492,7 +492,7 @@ pub async fn ensure_first_install(
 
 fn bundled_lxapp_available(current_lxapp: &Arc<lxapp_runtime::LxApp>, target_appid: &str) -> bool {
     let manifest = format!("{target_appid}/lxapp.json");
-    current_lxapp.runtime.read_asset(&manifest).is_ok()
+    current_lxapp.platform.read_asset(&manifest).is_ok()
 }
 
 /// Ensure a specific target version package is prepared before opening.

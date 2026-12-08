@@ -5,38 +5,43 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use crate::traits::app_runtime::{
-    AnimationType, AppRuntime, OpenUrlRequest, OpenUrlResult, ShowLxApp,
+    AnimationType, LocalNotificationShow, LocalNotificationStatus, LxAppRegionMoves, NativeHost,
+    OpenUrlRequest, ShowLxApp,
 };
+use crate::traits::audio::{AudioDeviceCapabilities, NativeAudio};
 use crate::traits::clipboard::{
-    ClipboardContents, ClipboardReadRequest, ClipboardService, ClipboardTypes, ClipboardWrite,
+    Clipboard, ClipboardContents, ClipboardKind, ClipboardRead, ClipboardWrite,
 };
-use crate::traits::device::{Device, DeviceHardware};
-use crate::traits::file::{
-    FileDialogResult, FileService, OpenFileRequest, PickDirectoryRequest, PickFileRequest,
-    RevealInFileManagerRequest,
+use crate::traits::device::{NativeDevice, NativeHardware};
+use crate::traits::file::{Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath};
+use crate::traits::gesture::{
+    AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureInput,
+    GestureTarget, HostCapability, NativeGesture, PullRefreshIndicator, WindowFrame,
 };
-use crate::traits::gesture::AppGesture;
-use crate::traits::keyboard::AppKeyboard;
-use crate::traits::location::{Location, LocationRequestConfig};
+use crate::traits::host::Absent;
+use crate::traits::location::{Location, LocationRequest, Position};
 use crate::traits::media_interaction::{
-    MediaInteraction, PickMediaRequest, PreviewMediaRequest, SaveMediaRequest, ScanCodeRequest,
+    MediaPicker, PickMediaRequest, PreviewMediaRequest, SaveMediaRequest, ScanCodeRequest,
 };
 use crate::traits::media_runtime::{
-    CompressImageRequest, CompressVideoRequest, CompressedVideo, ExtractVideoThumbnailRequest,
-    ImageInfo, MediaRuntime, VideoInfo, VideoThumbnail,
+    CompressImageRequest, CompressVideoRequest, ExtractVideoThumbnailRequest, ImageInfo,
+    MediaTools, VideoInfo, VideoThumbnail,
 };
-use crate::traits::mouse::AppMouse;
-use crate::traits::network::Network;
-use crate::traits::pull_to_refresh::PullToRefresh;
-use crate::traits::screenshot::AppScreenshot;
+use crate::traits::network::NativeNetwork;
+use crate::traits::pull_to_refresh::NativePullRefresh;
+use crate::traits::screenshot::{NativeScreenshot, WindowInfo};
 use crate::traits::secure_store::SecureStore;
-use crate::traits::share::{ShareRequest, ShareResult, ShareService};
-use crate::traits::stream_decoder::{VideoStreamDecoderHandle, VideoStreamDecoderManager};
-use crate::traits::ui::{Appearance, LaunchFace, SurfacePresenter, UIUpdate};
-use crate::traits::update::UpdateService;
-use crate::traits::video_player::{VideoPlayerHandle, VideoPlayerManager};
-use crate::traits::wifi::Wifi;
+use crate::traits::share::{Share, ShareOutcome, ShareRequest};
+use crate::traits::stream_decoder::{NativeStreamDecoders, VideoStreamDecoderHandle};
+use crate::traits::ui::{
+    Appearance, LaunchHandoff, ManagedSurfaceFuture, ManagedSurfaceProviderDestroyRequest,
+    ManagedSurfaceProviderRequest, NativeChrome, NativeLaunchFace, NativeSurfaces, SurfaceRequest,
+};
+use crate::traits::update::NativeUpdate;
+use crate::traits::video_player::{NativeVideoPlayers, VideoPlayerHandle};
+use crate::traits::wifi::{NativeWifi, WifiConnectRequest, WifiGetConnectedRequest};
 use crate::{AssetFileEntry, DeviceInfo, ScreenInfo};
+use async_trait::async_trait;
 use lingxia_error::Error;
 
 #[derive(Debug, Clone)]
@@ -77,33 +82,7 @@ fn not_supported<T>(name: &str) -> Result<T, Error> {
     )))
 }
 
-#[cfg(feature = "testing")]
-thread_local! { static HEADLESS_LIFECYCLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
-
-/// The Apple test stubs' headless lifecycle on this platform: navigation, bar updates and close
-/// succeed on this thread with no UI until the guard drops.
-#[cfg(feature = "testing")]
-pub(crate) fn headless_lifecycle() -> impl Drop {
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            HEADLESS_LIFECYCLE.set(false);
-        }
-    }
-    HEADLESS_LIFECYCLE.set(true);
-    Reset
-}
-
-/// A lifecycle call: done when a test holds the headless lifecycle, refused otherwise.
-fn lifecycle(name: &str) -> Result<(), Error> {
-    #[cfg(feature = "testing")]
-    if HEADLESS_LIFECYCLE.get() {
-        return Ok(());
-    }
-    not_supported(name)
-}
-
-impl Device for Platform {
+impl NativeDevice for Platform {
     fn device_info(&self) -> DeviceInfo {
         DeviceInfo {
             brand: "unsupported".to_string(),
@@ -121,107 +100,312 @@ impl Device for Platform {
             scale: 1.0,
         }
     }
+}
 
-    fn vibrate(&self, _long: bool) -> Result<(), Error> {
-        not_supported("vibrate")
+impl NativeHardware for Platform {
+    fn get_memory_info(&self) -> Result<u64, Error> {
+        not_supported("get_memory_info")
     }
 
-    fn make_phone_call(&self, _phone_number: &str) -> Result<(), Error> {
-        not_supported("make_phone_call")
+    fn get_cpu_count(&self) -> usize {
+        std::thread::available_parallelism().map_or(1, |count| count.get())
+    }
+
+    fn get_storage_total_bytes(&self) -> Result<u64, Error> {
+        not_supported("get_storage_total_bytes")
     }
 }
 
-impl DeviceHardware for Platform {}
-impl SecureStore for Platform {}
-impl Network for Platform {}
-impl SurfacePresenter for Platform {
+impl SecureStore for Platform {
+    fn secure_read(&self, _key: &str) -> Result<Option<Vec<u8>>, Error> {
+        not_supported("secure store")
+    }
+
+    fn secure_write(&self, _key: &str, _value: &[u8]) -> Result<(), Error> {
+        not_supported("secure store")
+    }
+
+    fn secure_delete(&self, _key: &str) -> Result<(), Error> {
+        not_supported("secure store")
+    }
+}
+
+impl NativeNetwork for Platform {
+    fn get_network_info(&self) -> impl Future<Output = Result<String, Error>> + Send {
+        async { not_supported("get_network_info") }
+    }
+
+    fn add_network_change_listener(&self, _callback_id: u64) -> Result<(), Error> {
+        not_supported("network listener")
+    }
+
+    fn remove_network_change_listener(_callback_id: u64) -> Result<(), Error> {
+        not_supported("network listener")
+    }
+}
+
+impl NativeSurfaces for Platform {
     fn present_layout(
         &self,
         _window_id: &str,
         _plan: &lingxia_surface::LayoutPresentationPlan,
     ) -> Result<(), Error> {
-        lifecycle("present_layout")
+        not_supported("present_layout")
+    }
+
+    fn present_surface(&self, _request: SurfaceRequest) -> Result<(), Error> {
+        not_supported("surface")
+    }
+
+    fn close_surface(&self, _app_id: &str, _id: &str, _reason: &str) -> Result<(), Error> {
+        not_supported("surface")
+    }
+
+    fn show_surface(&self, _app_id: &str, _id: &str) -> Result<(), Error> {
+        not_supported("surface")
+    }
+
+    fn hide_surface(&self, _app_id: &str, _id: &str) -> Result<(), Error> {
+        not_supported("surface")
+    }
+
+    fn ensure_managed_surface_provider(
+        &self,
+        _request: ManagedSurfaceProviderRequest,
+    ) -> ManagedSurfaceFuture {
+        Box::pin(async { not_supported("managed surface providers") })
+    }
+
+    fn destroy_managed_surface_provider(
+        &self,
+        _request: ManagedSurfaceProviderDestroyRequest,
+    ) -> ManagedSurfaceFuture {
+        Box::pin(async { not_supported("managed surface providers") })
     }
 }
-impl UpdateService for Platform {}
-impl Wifi for Platform {}
-impl crate::traits::audio::AudioBackend for Platform {}
-impl AppScreenshot for Platform {}
-impl AppMouse for Platform {}
-impl AppGesture for Platform {}
-impl AppKeyboard for Platform {}
 
-impl FileService for Platform {
-    fn review_file(
+impl crate::traits::update::StoreUpdate for Platform {
+    async fn open_store_listing(
         &self,
-        _request: OpenFileRequest,
-    ) -> impl Future<Output = Result<(), Error>> + Send {
-        async { not_supported("review_file") }
+        _update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<(), Error> {
+        not_supported("open_store_listing")
     }
 
-    fn open_external(
+    async fn present_store_prompt(
         &self,
-        _request: OpenFileRequest,
+        _update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<crate::traits::update::StorePrompt, Error> {
+        not_supported("present_store_prompt")
+    }
+}
+
+impl NativeUpdate for Platform {
+    fn self_update_supported(&self) -> bool {
+        false
+    }
+
+    fn installed_from_store(&self) -> bool {
+        false
+    }
+}
+
+impl NativeWifi for Platform {
+    fn start_wifi(&self, _callback_id: u64) -> Result<(), Error> {
+        not_supported("wifi")
+    }
+
+    fn connect_wifi(&self, _request: WifiConnectRequest) -> Result<(), Error> {
+        not_supported("wifi")
+    }
+
+    fn get_wifi_list(&self, _callback_id: u64) -> Result<(), Error> {
+        not_supported("wifi")
+    }
+
+    fn get_connected_wifi(&self, _request: WifiGetConnectedRequest) -> Result<(), Error> {
+        not_supported("wifi")
+    }
+
+    fn is_wifi_enabled(&self) -> Result<bool, Error> {
+        not_supported("wifi")
+    }
+
+    fn add_wifi_state_listener(&self, _callback_id: u64) -> Result<(), Error> {
+        not_supported("wifi listener")
+    }
+
+    fn remove_wifi_state_listener(_callback_id: u64) -> Result<(), Error> {
+        not_supported("wifi listener")
+    }
+}
+
+impl NativeAudio for Platform {
+    fn audio_capabilities(&self) -> AudioDeviceCapabilities {
+        AudioDeviceCapabilities {
+            earpiece: false,
+            proximity: false,
+        }
+    }
+
+    fn audio_attach(&self, _event_callback_id: u64) -> Result<(), Error> {
+        not_supported("audio")
+    }
+
+    fn audio_send(&self, _command_json: &str) -> Result<(), Error> {
+        not_supported("audio")
+    }
+}
+
+#[async_trait]
+impl NativeScreenshot for Platform {
+    async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, Error> {
+        not_supported("list_app_windows")
+    }
+
+    async fn resolve_app_window(&self, _window_id: Option<&str>) -> Result<WindowInfo, Error> {
+        not_supported("resolve_app_window")
+    }
+
+    async fn take_app_screenshot(&self, _window_id: Option<&str>) -> Result<Vec<u8>, Error> {
+        not_supported("app screenshot")
+    }
+}
+
+#[async_trait]
+impl NativeGesture for Platform {
+    fn gesture_inputs(&self) -> Vec<GestureInput> {
+        Vec::new()
+    }
+
+    fn webview_page_gestures(&self) -> bool {
+        false
+    }
+
+    fn host_capabilities(&self) -> Vec<HostCapability> {
+        Vec::new()
+    }
+
+    async fn perform_app_gesture(
+        &self,
+        _request: AppGestureRequest,
+    ) -> Result<AppGestureResult, Error> {
+        not_supported("gestures")
+    }
+
+    async fn gesture_viewport(&self, _target: GestureTarget) -> Result<[f64; 4], Error> {
+        not_supported("gestures")
+    }
+
+    async fn gesture_window_frame(&self, _target: GestureTarget) -> Result<WindowFrame, Error> {
+        not_supported("gestures")
+    }
+
+    async fn orient_window(&self, _landscape: bool) -> Result<[f64; 2], Error> {
+        not_supported("window orientation")
+    }
+
+    async fn chrome_elements(&self, _scope: Option<String>) -> Result<Vec<ChromeElement>, Error> {
+        not_supported("host chrome")
+    }
+
+    async fn pull_refresh_indicator(
+        &self,
+        _app_id: &str,
+        _webtag: &str,
+    ) -> Result<Option<PullRefreshIndicator>, Error> {
+        not_supported("pull-to-refresh indicator")
+    }
+
+    async fn perform_edge_back(
+        &self,
+        _window_id: Option<String>,
+        _edge: FlingDirection,
+    ) -> Result<AppGestureResult, Error> {
+        not_supported("edge back")
+    }
+}
+
+impl Files for Platform {
+    fn preview_file(&self, _request: OpenFile) -> impl Future<Output = Result<(), Error>> + Send {
+        async { not_supported("preview_file") }
+    }
+
+    fn open_in_other_app(
+        &self,
+        _request: OpenFile,
     ) -> impl Future<Output = Result<(), Error>> + Send {
-        async { not_supported("open_external") }
+        async { not_supported("open_in_other_app") }
     }
 
     fn reveal_in_file_manager(
         &self,
-        _request: RevealInFileManagerRequest,
+        _path: &std::path::Path,
     ) -> impl Future<Output = Result<(), Error>> + Send {
         async { not_supported("reveal_in_file_manager") }
     }
 
-    fn pick_file(
+    fn pick_files(
         &self,
-        _request: PickFileRequest,
-    ) -> impl Future<Output = Result<FileDialogResult, Error>> + Send {
-        async { not_supported("pick_file") }
+        _request: PickFiles,
+    ) -> impl Future<Output = Result<PickedFiles, Error>> + Send {
+        async { not_supported("pick_files") }
     }
 
     fn pick_directory(
         &self,
-        _request: PickDirectoryRequest,
-    ) -> impl Future<Output = Result<FileDialogResult, Error>> + Send {
+        _request: PickDirectory,
+    ) -> impl Future<Output = Result<crate::traits::UserChoice<PickedPath>, Error>> + Send {
         async { not_supported("pick_directory") }
     }
 }
 
 impl Location for Platform {
-    fn is_location_enabled(&self) -> Result<bool, Error> {
-        not_supported("is_location_enabled")
+    fn location_services_enabled(&self) -> Result<bool, Error> {
+        not_supported("location_services_enabled")
     }
 
-    fn request_location(
+    fn current_location(
         &self,
-        _config: LocationRequestConfig,
-    ) -> impl Future<Output = Result<String, Error>> + Send {
-        async { not_supported("request_location") }
+        _config: LocationRequest,
+    ) -> impl Future<Output = Result<Position, Error>> + Send {
+        async { not_supported("current_location") }
     }
 }
 
-impl MediaInteraction for Platform {
-    fn preview_media(&self, _request: PreviewMediaRequest) -> Result<(), Error> {
+impl MediaPicker for Platform {
+    fn start_native_preview(&self, _request: PreviewMediaRequest) -> Result<(), Error> {
         not_supported("preview_media")
     }
 
-    fn cancel_preview(&self, _callback_id: u64) -> Result<(), Error> {
+    fn close_native_preview(&self, _callback_id: u64) -> Result<(), Error> {
         not_supported("cancel_preview")
     }
 
     fn pick_media(
         &self,
         _request: PickMediaRequest,
-    ) -> impl Future<Output = Result<String, Error>> + Send {
-        async { not_supported("pick_media") }
+    ) -> impl Future<
+        Output = Result<
+            crate::traits::UserChoice<Vec<crate::traits::media_interaction::PickedMedia>>,
+            Error,
+        >,
+    > + Send {
+        let native = { async { not_supported("pick_media") } };
+        async move { crate::traits::media_interaction::picked_media(native.await) }
     }
 
     fn scan_code(
         &self,
         _request: ScanCodeRequest,
-    ) -> impl Future<Output = Result<String, Error>> + Send {
-        async { not_supported("scan_code") }
+    ) -> impl Future<
+        Output = Result<
+            crate::traits::UserChoice<crate::traits::media_interaction::ScannedCode>,
+            Error,
+        >,
+    > + Send {
+        let native = { async { not_supported("scan_code") } };
+        async move { crate::traits::media_interaction::scanned_code(native.await) }
     }
 
     fn save_image_to_photos_album(
@@ -239,8 +423,8 @@ impl MediaInteraction for Platform {
     }
 }
 
-impl MediaRuntime for Platform {
-    fn copy_album_media_to_file(
+impl MediaTools for Platform {
+    async fn copy_library_item(
         &self,
         _uri: &str,
         _dest_path: &Path,
@@ -249,27 +433,27 @@ impl MediaRuntime for Platform {
         not_supported("copy_album_media_to_file")
     }
 
-    fn get_image_info(&self, _uri: &str) -> Result<ImageInfo, Error> {
+    async fn image_info(&self, _uri: &str) -> Result<ImageInfo, Error> {
         not_supported("get_image_info")
     }
 
-    fn compress_image(&self, _request: &CompressImageRequest) -> Result<PathBuf, Error> {
+    async fn compress_image(&self, _request: &CompressImageRequest) -> Result<PathBuf, Error> {
         not_supported("compress_image")
     }
 
-    fn compress_video(&self, _request: &CompressVideoRequest) -> Result<(), Error> {
+    fn start_native_compress_video(&self, _request: &CompressVideoRequest) -> Result<(), Error> {
         not_supported("compress_video")
     }
 
-    fn cancel_compress_video(&self, _callback_id: u64) -> Result<(), Error> {
+    fn cancel_native_compress_video(&self, _callback_id: u64) -> Result<(), Error> {
         not_supported("cancel_compress_video")
     }
 
-    fn get_video_info(&self, _uri: &str) -> Result<VideoInfo, Error> {
+    async fn video_info(&self, _uri: &str) -> Result<VideoInfo, Error> {
         not_supported("get_video_info")
     }
 
-    fn extract_video_thumbnail(
+    async fn video_thumbnail(
         &self,
         _request: &ExtractVideoThumbnailRequest,
     ) -> Result<VideoThumbnail, Error> {
@@ -277,54 +461,106 @@ impl MediaRuntime for Platform {
     }
 }
 
-impl ClipboardService for Platform {
-    fn clipboard_write(
+impl Clipboard for Platform {
+    fn write_clipboard(
         &self,
         _item: ClipboardWrite,
     ) -> impl Future<Output = Result<(), Error>> + Send {
         async { not_supported("clipboard.write") }
     }
 
-    fn clipboard_read(
+    fn read_clipboard(
         &self,
-        _request: ClipboardReadRequest,
-    ) -> impl Future<Output = Result<ClipboardContents, Error>> + Send {
+        _request: ClipboardRead,
+    ) -> impl Future<Output = Result<crate::traits::UserChoice<ClipboardContents>, Error>> + Send
+    {
         async { not_supported("clipboard.read") }
     }
 
-    fn clipboard_clear(&self) -> impl Future<Output = Result<(), Error>> + Send {
+    fn clear_clipboard(&self) -> impl Future<Output = Result<(), Error>> + Send {
         async { not_supported("clipboard.clear") }
     }
 
-    fn clipboard_types(&self) -> impl Future<Output = Result<ClipboardTypes, Error>> + Send {
+    fn clipboard_kinds(
+        &self,
+    ) -> impl Future<Output = Result<crate::traits::UserChoice<Vec<ClipboardKind>>, Error>> + Send
+    {
         async { not_supported("clipboard.types") }
     }
 }
 
-impl ShareService for Platform {
+impl Share for Platform {
     fn share(
         &self,
         _request: ShareRequest,
-    ) -> impl Future<Output = Result<ShareResult, Error>> + Send {
+    ) -> impl Future<Output = Result<ShareOutcome, Error>> + Send {
         async { not_supported("share") }
     }
 }
 
-impl Appearance for Platform {}
+impl Appearance for Platform {
+    fn host_appearance_dark(&self) -> bool {
+        false
+    }
 
-impl LaunchFace for Platform {}
+    fn apply_lxapp_appearance(&self, _appid: &str, _dark: bool) -> Result<(), Error> {
+        not_supported("apply_lxapp_appearance")
+    }
 
-impl UIUpdate for Platform {
+    fn clear_lxapp_appearance(&self, _appid: &str) {}
+
+    fn set_host_color_mode(&self, _dark: Option<bool>) {}
+}
+
+// No launch face is ever shown here.
+impl NativeLaunchFace for Platform {
+    fn lift_launch_face(&self, _handoff: LaunchHandoff) {}
+}
+
+impl NativeChrome for Platform {
     fn update_navbar_ui(&self, _appid: String) -> Result<(), Error> {
-        lifecycle("update_navbar_ui")
+        not_supported("update_navbar_ui")
     }
 
     fn update_tabbar_ui(&self, _appid: String) -> Result<(), Error> {
-        lifecycle("update_tabbar_ui")
+        not_supported("update_tabbar_ui")
+    }
+
+    fn update_tabbar_ui_async(
+        &self,
+        _appid: String,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        async { not_supported("update_tabbar_ui") }
+    }
+
+    fn update_orientation_ui(&self, _appid: String) -> Result<(), Error> {
+        not_supported("update_orientation_ui")
+    }
+
+    fn measure_page_chrome_capsule(
+        &self,
+        _appid: String,
+    ) -> impl Future<Output = Result<Option<String>, Error>> + Send {
+        async { not_supported("page chrome") }
+    }
+
+    fn measure_page_chrome_tabbar_inset(
+        &self,
+        _appid: String,
+    ) -> impl Future<Output = Result<Option<f64>, Error>> + Send {
+        async { not_supported("page chrome") }
+    }
+
+    fn apply_page_chrome_revision(
+        &self,
+        _appid: String,
+        _revision: u64,
+    ) -> impl Future<Output = Result<(), Error>> + Send {
+        async { not_supported("page chrome") }
     }
 }
 
-impl PullToRefresh for Platform {
+impl NativePullRefresh for Platform {
     fn start_pull_down_refresh(&self, _app_id: &str, _webtag: &str) -> Result<(), Error> {
         not_supported("start_pull_down_refresh")
     }
@@ -334,13 +570,17 @@ impl PullToRefresh for Platform {
     }
 }
 
-impl VideoPlayerManager for Platform {
+impl NativeVideoPlayers for Platform {
     fn bind_player(&self, _component_id: &str) -> Result<Box<dyn VideoPlayerHandle>, Error> {
         not_supported("bind_player")
     }
+
+    fn set_player_callback(&self, _component_id: &str, _callback_id: u64) -> Result<(), Error> {
+        not_supported("video player events")
+    }
 }
 
-impl VideoStreamDecoderManager for Platform {
+impl NativeStreamDecoders for Platform {
     fn create_stream_decoder(
         &self,
         _component_id: &str,
@@ -349,7 +589,7 @@ impl VideoStreamDecoderManager for Platform {
     }
 }
 
-impl AppRuntime for Platform {
+impl NativeHost for Platform {
     fn read_asset<'a>(&'a self, _path: &str) -> Result<Box<dyn Read + 'a>, Error> {
         not_supported("read_asset")
     }
@@ -386,7 +626,7 @@ impl AppRuntime for Platform {
     }
 
     fn hide_lxapp(&self, _appid: String, _session_id: u64) -> Result<(), Error> {
-        lifecycle("hide_lxapp")
+        not_supported("hide_lxapp")
     }
 
     fn exit(&self) -> Result<(), Error> {
@@ -399,10 +639,111 @@ impl AppRuntime for Platform {
         _webtag: String,
         _animation_type: AnimationType,
     ) -> Result<(), Error> {
-        lifecycle("navigate")
+        not_supported("navigate")
     }
 
-    fn open_url(&self, _req: OpenUrlRequest) -> Result<OpenUrlResult, Error> {
+    fn request_lxapp_main_activation(&self, _appid: &str) {}
+
+    fn lxapp_region_moves(&self) -> LxAppRegionMoves {
+        LxAppRegionMoves::Unsupported
+    }
+
+    fn move_app_region(
+        &self,
+        _appid: &str,
+        _to: crate::traits::app_runtime::Region,
+    ) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "moving an lxapp between regions in the shell".to_string(),
+        ))
+    }
+
+    fn set_app_badge(&self, _text: &str) -> Result<bool, Error> {
+        not_supported("app badge")
+    }
+
+    async fn show_notification(
+        &self,
+        _request: &LocalNotificationShow,
+    ) -> Result<LocalNotificationStatus, Error> {
+        not_supported("notification")
+    }
+
+    async fn cancel_notification(&self, _id: &str) -> Result<(), Error> {
+        not_supported("notification")
+    }
+
+    async fn cancel_all_notifications(&self) -> Result<(), Error> {
+        not_supported("notification")
+    }
+}
+
+impl crate::traits::host::Host for Platform {
+    type Desktop = Absent;
+    type Handheld = Absent;
+    type Installer = Absent;
+
+    fn desktop(&self) -> Option<&Self::Desktop> {
+        None
+    }
+
+    fn handheld(&self) -> Option<&Self::Handheld> {
+        None
+    }
+
+    fn installer(&self) -> Option<&Self::Installer> {
+        None
+    }
+}
+
+impl crate::traits::links::Links for Platform {
+    async fn open_url(&self, _req: OpenUrlRequest) -> Result<crate::traits::links::Opened, Error> {
         not_supported("open_url")
+    }
+
+    async fn close_tab(&self, _tab_id: &str) -> Result<(), Error> {
+        not_supported("browser tab")
+    }
+
+    async fn activate_tab(&self, _tab_id: &str) -> Result<(), Error> {
+        not_supported("browser tab")
+    }
+}
+
+use crate::traits::capabilities::{Capabilities, DesktopCapabilities, HostCapabilities, Os};
+
+impl HostCapabilities for Platform {
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            os: Os::Other,
+            desktop: Some(DesktopCapabilities::default()),
+            handheld: None,
+            badge: Default::default(),
+            permissions: Default::default(),
+            pickers: Default::default(),
+            tabs: crate::traits::capabilities::TabControl::None,
+            presentation: crate::traits::capabilities::PresentationContract::default(),
+            pseudo_console: false,
+        }
+    }
+}
+
+use crate::traits::permissions::{PermissionKind, PermissionState, Permissions};
+
+impl Permissions for Platform {
+    async fn notification_permission(&self) -> Result<PermissionState, Error> {
+        not_supported("notification permission")
+    }
+
+    async fn request_notification_permission(&self) -> Result<PermissionState, Error> {
+        not_supported("notification permission")
+    }
+
+    async fn permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        not_supported(&format!("permission.{}", kind.as_str()))
+    }
+
+    async fn request_permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        not_supported(&format!("permission.{}", kind.as_str()))
     }
 }

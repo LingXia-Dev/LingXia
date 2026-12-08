@@ -1,14 +1,14 @@
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use lingxia_webview::{FileChooserFile, FileChooserResponse};
 
 use super::Platform;
 use super::file_dialog::{self, DialogFilter, DialogKind, OpenDialog};
+use crate::traits::UserChoice;
 use crate::traits::file::{
-    FileDialogFilter, FileDialogResult, FileService, OpenFileRequest, PickDirectoryRequest,
-    PickFileRequest, PickedPath, RevealInFileManagerRequest,
+    FileDialogFilter, Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath,
 };
 use lingxia_error::Error;
 
@@ -40,7 +40,7 @@ impl Platform {
         }
 
         let result = if request.allow_directories {
-            self.pick_directory(PickDirectoryRequest {
+            self.pick_directory(PickDirectory {
                 title: Some(crate::i18n::text(
                     "file_chooser.select_folder",
                     "Select folder",
@@ -49,8 +49,9 @@ impl Platform {
                 owner: None,
             })
             .await
+            .map(|choice| choice.map(|entry| vec![entry]))
         } else {
-            self.pick_file(PickFileRequest {
+            self.pick_files(PickFiles {
                 multiple: request.allow_multiple,
                 filters: filters_from_accept_types(&request.accept_types),
                 title: Some(crate::i18n::text("file_chooser.select_file", "Select file")),
@@ -61,10 +62,9 @@ impl Platform {
         };
 
         match result {
-            Ok(result) if result.canceled => FileChooserResponse::Cancel,
-            Ok(result) => FileChooserResponse::Files(
-                result
-                    .entries
+            Ok(UserChoice::Dismissed) => FileChooserResponse::Cancel,
+            Ok(UserChoice::Chosen(entries)) => FileChooserResponse::Files(
+                entries
                     .into_iter()
                     .map(|entry| FileChooserFile {
                         path: Some(entry.path),
@@ -77,11 +77,8 @@ impl Platform {
     }
 }
 
-impl FileService for Platform {
-    fn review_file(
-        &self,
-        request: OpenFileRequest,
-    ) -> impl Future<Output = Result<(), Error>> + Send {
+impl Files for Platform {
+    fn preview_file(&self, request: OpenFile) -> impl Future<Output = Result<(), Error>> + Send {
         async move {
             #[cfg(feature = "dev")]
             if let Some(result) = crate::system_answer::try_open_file(&request) {
@@ -91,9 +88,9 @@ impl FileService for Platform {
         }
     }
 
-    fn open_external(
+    fn open_in_other_app(
         &self,
-        request: OpenFileRequest,
+        request: OpenFile,
     ) -> impl Future<Output = Result<(), Error>> + Send {
         async move {
             #[cfg(feature = "dev")]
@@ -106,12 +103,12 @@ impl FileService for Platform {
 
     fn reveal_in_file_manager(
         &self,
-        request: RevealInFileManagerRequest,
+        path: &Path,
     ) -> impl Future<Output = Result<(), Error>> + Send {
+        // explorer /select, requires backslashes and exits non-zero even on
+        // success, so only spawn failures are reported.
+        let path = path.to_string_lossy().replace('/', "\\");
         async move {
-            // explorer /select, requires backslashes and exits non-zero even on
-            // success, so only spawn failures are reported.
-            let path = request.path.replace('/', "\\");
             Command::new("explorer")
                 .arg(format!("/select,{path}"))
                 .spawn()
@@ -120,10 +117,10 @@ impl FileService for Platform {
         }
     }
 
-    fn pick_file(
+    fn pick_files(
         &self,
-        request: PickFileRequest,
-    ) -> impl Future<Output = Result<FileDialogResult, Error>> + Send {
+        request: PickFiles,
+    ) -> impl Future<Output = Result<PickedFiles, Error>> + Send {
         #[cfg(feature = "dev")]
         let answered = crate::system_answer::try_pick_file(&request);
         #[cfg(not(feature = "dev"))]
@@ -154,25 +151,25 @@ impl FileService for Platform {
 
     fn pick_directory(
         &self,
-        request: PickDirectoryRequest,
-    ) -> impl Future<Output = Result<FileDialogResult, Error>> + Send {
-        pick(OpenDialog {
+        request: PickDirectory,
+    ) -> impl Future<Output = Result<UserChoice<PickedPath>, Error>> + Send {
+        let picked = pick(OpenDialog {
             kind: DialogKind::Folder,
             title: request.title,
             default_path: request.default_path,
             filters: Vec::new(),
             owner: request.owner,
-        })
+        });
+        async move { picked.await?.into_directory() }
     }
 }
 
-async fn pick(dialog: OpenDialog) -> Result<FileDialogResult, Error> {
+async fn pick(dialog: OpenDialog) -> Result<PickedFiles, Error> {
     let Some(paths) = file_dialog::show(dialog).await? else {
-        return Ok(FileDialogResult::canceled());
+        return Ok(PickedFiles::Dismissed);
     };
-    Ok(FileDialogResult {
-        canceled: false,
-        entries: paths
+    Ok(PickedFiles::Chosen(
+        paths
             .into_iter()
             .map(|path| PickedPath {
                 name: path
@@ -182,7 +179,7 @@ async fn pick(dialog: OpenDialog) -> Result<FileDialogResult, Error> {
                 size: None,
             })
             .collect(),
-    })
+    ))
 }
 
 fn filters_from_accept_types(accept_types: &[String]) -> Vec<FileDialogFilter> {

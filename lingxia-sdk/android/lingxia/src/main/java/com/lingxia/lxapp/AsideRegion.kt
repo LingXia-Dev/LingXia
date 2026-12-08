@@ -22,6 +22,7 @@ import android.widget.PopupMenu
 import android.widget.TextView
 import com.lingxia.app.Lingxia
 import com.lingxia.app.NativeApi
+import com.lingxia.lxapp.APIs.LxAppSurface
 import com.lingxia.lxapp.chrome.OverlayPalette
 import org.json.JSONObject
 
@@ -48,10 +49,15 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
                     val slot = slots.optJSONObject(index) ?: continue
                     if (slot.optString("kind") != "panel") continue
                     val array = slot.optJSONArray("children")
-                    val children = (0 until (array?.length() ?: 0)).mapNotNull { array?.optString(it) }
+                    // A declared lxapp panel is hosted as its lxapp's pane.
+                    val children = (0 until (array?.length() ?: 0))
+                        .mapNotNull { array?.optString(it) }
+                        .map(LxAppSurface::paneKey)
                     return Slot(
                         children,
-                        slot.optString("activeChild").takeIf { it.isNotEmpty() && !slot.isNull("activeChild") },
+                        slot.optString("activeChild")
+                            .takeIf { it.isNotEmpty() && !slot.isNull("activeChild") }
+                            ?.let(LxAppSurface::paneKey),
                         slot.optBoolean("visible"),
                         slot.optBoolean("overlay"),
                         slot.optBoolean("collapsed"),
@@ -464,7 +470,9 @@ internal class AsideRegion(private val activity: LxAppActivity, private val host
     private fun command(name: String, arg: String) {
         val graph = activity.mainPane.takeIf { it.hasAppId && it.appId.isNotBlank() }?.appId
             ?: panes.keys.firstOrNull() ?: return
-        NativeApi.asideCommand(graph, name, arg)
+        // A surface argument names the plan's child, not the pane standing in for it.
+        val target = if (name == "focus" || name == "unregister") LxAppSurface.planId(arg) else arg
+        NativeApi.asideCommand(graph, name, target)
     }
 
     private fun titleOf(id: String): String = foreign[id]?.title?.invoke() ?: appName(id)

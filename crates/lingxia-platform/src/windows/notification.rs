@@ -9,7 +9,6 @@ use super::app::Platform;
 use super::toast_activator;
 use crate::traits::app_runtime::{LocalNotificationShow, LocalNotificationStatus};
 use lingxia_error::Error;
-use std::sync::Mutex;
 use windows::Data::Xml::Dom::XmlDocument;
 use windows::Foundation::DateTime;
 use windows::UI::Notifications::{
@@ -28,15 +27,6 @@ use windows::core::HSTRING;
 const TOAST_GROUP: &str = "lingxia.local";
 const UNIX_MS_TO_WINRT: u64 = 11_644_473_600_000;
 
-type ToastActivateHandler = fn(&str);
-static TOAST_ACTIVATE_HANDLER: Mutex<Option<ToastActivateHandler>> = Mutex::new(None);
-
-pub fn set_toast_activate_handler(handler: ToastActivateHandler) {
-    if let Ok(mut slot) = TOAST_ACTIVATE_HANDLER.lock() {
-        *slot = Some(handler);
-    }
-}
-
 /// A toast was tapped. Brings the product forward first: a token that no
 /// longer resolves still has to land the user on a visible product.
 pub(super) fn on_toast_activated(args: &str) {
@@ -45,8 +35,8 @@ pub(super) fn on_toast_activated(args: &str) {
         log::debug!("ignoring a toast activation that is not ours: {args:?}");
         return;
     };
-    if let Some(handler) = TOAST_ACTIVATE_HANDLER.lock().ok().and_then(|slot| *slot) {
-        handler(token);
+    if let Some(events) = super::shell::runtime_events() {
+        events.toast_activated(token);
     }
 }
 

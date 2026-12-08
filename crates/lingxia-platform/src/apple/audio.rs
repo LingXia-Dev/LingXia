@@ -1,5 +1,5 @@
 use super::Platform;
-use crate::traits::audio::AudioBackend;
+use crate::traits::audio::NativeAudio;
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 use crate::traits::audio::AudioDeviceCapabilities;
@@ -7,7 +7,7 @@ use crate::traits::audio::AudioDeviceCapabilities;
 use lingxia_error::Error;
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
-impl AudioBackend for Platform {
+impl NativeAudio for Platform {
     fn audio_capabilities(&self) -> AudioDeviceCapabilities {
         let bits = super::ffi::audio_capabilities();
         AudioDeviceCapabilities {
@@ -26,6 +26,3 @@ impl AudioBackend for Platform {
         Ok(())
     }
 }
-
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
-impl AudioBackend for Platform {}

@@ -1111,6 +1111,13 @@ extension LxApp {
         }
     }
 
+    nonisolated static func clearAppearance(appid: RustStr) {
+        let appIdString = appid.toString()
+        executeOnMain {
+            LxAppAppearanceRegistry.clear(appId: appIdString)
+        }
+    }
+
     nonisolated static func updateOrientationUI(appid: RustStr) -> Bool {
         let appIdString = appid.toString()
         return executeOnMain {

@@ -1,8 +1,7 @@
 use crate::AssetFileEntry;
-use crate::traits::app_runtime::AppRuntime;
+use crate::traits::app_runtime::NativeHost;
 use crate::traits::app_runtime::ShowLxApp;
 use crate::traits::media_interaction::MediaKind;
-use crate::traits::media_runtime::MediaRuntime;
 use libc::free;
 use lingxia_error::Error;
 use log::warn;
@@ -40,30 +39,61 @@ pub struct Platform {
     resource_manager: Option<*mut NativeResourceManager>,
 }
 
-impl crate::traits::update::UpdateService for Platform {
-    fn open_update_store(&self, info_json: &str) -> Result<bool, Error> {
-        open_harmony_store(self, info_json)
+impl crate::traits::update::StoreUpdate for Platform {
+    async fn open_store_listing(
+        &self,
+        update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<(), Error> {
+        open_harmony_store(self, update).await
+    }
+
+    // AppGallery has no in-app prompt to raise.
+    async fn present_store_prompt(
+        &self,
+        _update: &crate::traits::update::StoreUpdateInfo,
+    ) -> Result<crate::traits::update::StorePrompt, Error> {
+        Ok(crate::traits::update::StorePrompt::UseRuntimeDialog)
     }
 }
 
-fn open_harmony_store(platform: &Platform, info_json: &str) -> Result<bool, Error> {
-    let Some(url) = harmony_store_open_url(platform, info_json) else {
-        return Ok(false);
-    };
-    platform.open_url(crate::traits::app_runtime::OpenUrlRequest {
-        owner_appid: String::new(),
-        owner_session_id: 0,
-        url,
-        target: crate::traits::app_runtime::OpenUrlTarget::External,
-        want_tab_id: false,
-    })?;
-    Ok(true)
+impl crate::traits::update::NativeUpdate for Platform {
+    // AppGallery delivers updates.
+    fn self_update_supported(&self) -> bool {
+        false
+    }
+
+    // Moot: without self-update every install takes the store path.
+    fn installed_from_store(&self) -> bool {
+        false
+    }
 }
 
-/// `open_url` is fire-and-forget, so only one URL can be tried: the caller's
-/// `storeUrl` already carries the bundle-name `appmarket://` scheme.
-fn harmony_store_open_url(platform: &Platform, info_json: &str) -> Option<String> {
-    crate::traits::update::store_url_in_update_info(info_json).or_else(|| {
+async fn open_harmony_store(
+    platform: &Platform,
+    update: &crate::traits::update::StoreUpdateInfo,
+) -> Result<(), Error> {
+    use crate::traits::links::Links;
+    let Some(url) = harmony_store_open_url(platform, update) else {
+        return Err(Error::internal("the store listing has no URL"));
+    };
+    platform
+        .open_url(crate::traits::links::OpenUrlRequest {
+            owner_appid: String::new(),
+            owner_session_id: 0,
+            url,
+            target: crate::traits::links::OpenUrlTarget::External,
+        })
+        .await?;
+    Ok(())
+}
+
+/// The caller's `storeUrl` already carries the bundle-name `appmarket://`
+/// scheme; otherwise the bundle's AppGallery listing.
+fn harmony_store_open_url(
+    platform: &Platform,
+    update: &crate::traits::update::StoreUpdateInfo,
+) -> Option<String> {
+    update.listing_url().or_else(|| {
         let bundle = platform.get_app_identifier().ok()?;
         let bundle = bundle.trim();
         (!bundle.is_empty()).then(|| format!("appmarket://details?id={bundle}"))
@@ -435,7 +465,7 @@ impl Platform {
     }
 }
 
-impl AppRuntime for Platform {
+impl NativeHost for Platform {
     fn read_asset<'a>(&'a self, path: &str) -> Result<Box<dyn Read + 'a>, Error> {
         if let Some(raw_file) = self.open_raw_file(path) {
             let file_size = unsafe { OH_ResourceManager_GetRawFileSize(raw_file) };
@@ -528,15 +558,6 @@ impl AppRuntime for Platform {
         }
     }
 
-    fn copy_album_media_to_file(
-        &self,
-        uri: &str,
-        dest_path: &Path,
-        kind: MediaKind,
-    ) -> Result<(), Error> {
-        MediaRuntime::copy_album_media_to_file(self, uri, dest_path, kind)
-    }
-
     fn get_system_locale(&self) -> &str {
         crate::traits::app_runtime::first_language(&self.languages)
     }
@@ -567,6 +588,26 @@ impl AppRuntime for Platform {
         .map_err(|e| Error::internal(format!("Failed to show lxapp: {}", e)))
     }
 
+    // A live lxapp cannot move between main and the side panel yet.
+    // `presentLayout` places asides from the plan, as on Android.
+    fn lxapp_region_moves(&self) -> crate::traits::app_runtime::LxAppRegionMoves {
+        crate::traits::app_runtime::LxAppRegionMoves::FromPlan
+    }
+
+    // The plan alone drives presentation here; there is no cover to replace.
+    fn request_lxapp_main_activation(&self, _appid: &str) {}
+
+    // Not called: region moves here are never `Shell`.
+    fn move_app_region(
+        &self,
+        _appid: &str,
+        _to: crate::traits::app_runtime::Region,
+    ) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "moving an lxapp between regions in the shell".to_string(),
+        ))
+    }
+
     fn hide_lxapp(&self, appid: String, session_id: u64) -> Result<(), Error> {
         let session = session_id.to_string();
         lingxia_messaging::arkts::call_arkts("closeLxApp", &[&appid, &session])
@@ -578,40 +619,28 @@ impl AppRuntime for Platform {
             .map_err(|e| Error::internal(format!("Failed to exit app: {}", e)))
     }
 
-    fn notification_permission(&self) -> Result<String, Error> {
-        notification_call("notificationPermission", &[])
-    }
-
-    fn notification_request_permission(&self) -> Result<String, Error> {
-        notification_call("notificationRequestPermission", &[])
-    }
-
-    fn device_permission(&self, name: &str) -> Result<String, Error> {
-        notification_call("devicePermission", &[name])
-    }
-
-    fn device_request_permission(&self, name: &str) -> Result<String, Error> {
-        notification_call("deviceRequestPermission", &[name])
-    }
-
-    fn notification_show(
+    async fn show_notification(
         &self,
         request: &crate::traits::app_runtime::LocalNotificationShow,
     ) -> Result<crate::traits::app_runtime::LocalNotificationStatus, Error> {
-        let deliver_at = request.deliver_at_ms.unwrap_or(0).to_string();
-        // `silent` has no counterpart here: the slot decides sound.
-        let status = notification_call(
-            "notificationShow",
-            &[
-                &request.id,
-                &request.title,
-                &request.body,
-                &request.activation_token,
-                &deliver_at,
-            ],
-        )?;
-        crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)
-            .ok_or_else(|| Error::internal(format!("unexpected show status: {status}")))
+        let request = request.clone();
+        crate::rt::blocking(move || {
+            let deliver_at = request.deliver_at_ms.unwrap_or(0).to_string();
+            // `silent` has no counterpart here: the slot decides sound.
+            let status = notification_call(
+                "notificationShow",
+                &[
+                    &request.id,
+                    &request.title,
+                    &request.body,
+                    &request.activation_token,
+                    &deliver_at,
+                ],
+            )?;
+            crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)
+                .ok_or_else(|| Error::internal(format!("unexpected show status: {status}")))
+        })
+        .await
     }
 
     fn set_app_badge(&self, text: &str) -> Result<bool, Error> {
@@ -619,12 +648,15 @@ impl AppRuntime for Platform {
         notification_call("setAppBadge", &[text]).map(|_| true)
     }
 
-    fn notification_cancel(&self, id: &str) -> Result<(), Error> {
-        notification_call("notificationCancel", &[id]).map(|_| ())
+    async fn cancel_notification(&self, id: &str) -> Result<(), Error> {
+        let id = id.to_string();
+        crate::rt::blocking(move || notification_call("notificationCancel", &[&id]).map(|_| ()))
+            .await
     }
 
-    fn notification_cancel_all(&self) -> Result<(), Error> {
-        notification_call("notificationCancelAll", &[]).map(|_| ())
+    async fn cancel_all_notifications(&self) -> Result<(), Error> {
+        crate::rt::blocking(move || notification_call("notificationCancelAll", &[]).map(|_| ()))
+            .await
     }
 
     fn navigate(
@@ -645,68 +677,106 @@ impl AppRuntime for Platform {
             ))
         })
     }
+}
 
-    fn open_external(
-        &self,
-        req: crate::traits::app_runtime::OpenUrlRequest,
-    ) -> crate::traits::PlatformFuture {
-        Box::pin(async move {
-            #[cfg(feature = "dev")]
-            if let Some(result) = crate::system_answer::try_open_external(&req) {
-                return result;
-            }
-            let url = req.url;
-            crate::rt::native_call(|callback_id| {
-                lingxia_messaging::arkts::call_arkts(
-                    "openExternal",
-                    &[&url, &callback_id.to_string()],
-                )
-                .map_err(|e| Error::internal(format!("Failed to open url: {e}")))
-            })
-            .await
-            .map(drop)
-        })
+impl crate::traits::host::Host for Platform {
+    type Desktop = crate::traits::host::Absent;
+    type Handheld = Platform;
+    type Installer = crate::traits::host::Absent;
+
+    fn desktop(&self) -> Option<&Self::Desktop> {
+        None
     }
 
-    fn activate_browser_tab(&self, tab_id: String) -> crate::traits::PlatformFuture {
-        Box::pin(async move {
-            crate::rt::native_call(|callback_id| {
-                let callback_id = callback_id.to_string();
-                lingxia_messaging::arkts::call_arkts("activateBrowserTab", &[&tab_id, &callback_id])
-                    .map_err(|e| Error::internal(format!("Failed to activate browser tab: {e}")))
-            })
-            .await?;
-            Ok(())
-        })
+    fn handheld(&self) -> Option<&Self::Handheld> {
+        Some(self)
     }
 
-    fn open_url(
-        &self,
-        req: crate::traits::app_runtime::OpenUrlRequest,
-    ) -> Result<crate::traits::app_runtime::OpenUrlResult, Error> {
-        let target_str = match req.target {
-            crate::traits::app_runtime::OpenUrlTarget::SelfTarget => "self",
-            crate::traits::app_runtime::OpenUrlTarget::NewBrowserTab => "new_browser_tab",
-            crate::traits::app_runtime::OpenUrlTarget::AsideBrowser => "aside",
-            _ => "external",
-        };
-        let owner_session = req.owner_session_id.to_string();
-        lingxia_messaging::arkts::call_arkts(
-            "launchWithUrl",
-            &[&req.url, target_str, &req.owner_appid, &owner_session],
-        )
-        .map_err(|e| Error::internal(format!("Failed to open url: {}", e)))?;
-        // ArkTS `call_arkts` is fire-and-forget for the return value, so this
-        // host cannot name the tab. The JS handle reports `scope: 'group'`.
-        Ok(crate::traits::app_runtime::OpenUrlResult { tab_id: None })
+    fn installer(&self) -> Option<&Self::Installer> {
+        None
     }
 }
 
-impl crate::traits::share::ShareService for Platform {
+impl crate::traits::links::Links for Platform {
+    async fn open_url(
+        &self,
+        req: crate::traits::links::OpenUrlRequest,
+    ) -> Result<crate::traits::links::Opened, Error> {
+        use crate::traits::links::{OpenUrlTarget, Opened};
+        let target_str = match req.target {
+            OpenUrlTarget::External => {
+                #[cfg(feature = "dev")]
+                if let Some(result) = crate::system_answer::try_open_external(&req) {
+                    return result.map(|()| Opened::External);
+                }
+                let url = req.url;
+                crate::rt::native_call(|callback_id| {
+                    lingxia_messaging::arkts::call_arkts(
+                        "openExternal",
+                        &[&url, &callback_id.to_string()],
+                    )
+                    .map_err(|e| Error::internal(format!("Failed to open url: {e}")))
+                })
+                .await?;
+                return Ok(Opened::External);
+            }
+            OpenUrlTarget::SelfTarget => "self",
+            OpenUrlTarget::NewBrowserTab => "new_browser_tab",
+            OpenUrlTarget::AsideBrowser => "aside",
+        };
+        let owner_session = req.owner_session_id.to_string();
+        let tab = crate::rt::native_call(|callback_id| {
+            lingxia_messaging::arkts::call_arkts(
+                "launchWithUrl",
+                &[
+                    &req.url,
+                    target_str,
+                    &req.owner_appid,
+                    &owner_session,
+                    &callback_id.to_string(),
+                ],
+            )
+            .map_err(|e| Error::internal(format!("Failed to open url: {}", e)))
+        })
+        .await?;
+        // An empty answer: the browser is off and the URL went to the OS.
+        Ok(if tab.is_empty() {
+            Opened::External
+        } else {
+            Opened::InApp { tab: Some(tab) }
+        })
+    }
+
+    async fn close_tab(&self, tab_id: &str) -> Result<(), Error> {
+        let tab_id = tab_id.to_string();
+        crate::rt::native_call(|callback_id| {
+            lingxia_messaging::arkts::call_arkts(
+                "closeBrowserTab",
+                &[&tab_id, &callback_id.to_string()],
+            )
+            .map_err(|e| Error::internal(format!("Failed to close browser tab: {e}")))
+        })
+        .await
+        .map(drop)
+    }
+
+    async fn activate_tab(&self, tab_id: &str) -> Result<(), Error> {
+        let tab_id = tab_id.to_string();
+        crate::rt::native_call(|callback_id| {
+            let callback_id = callback_id.to_string();
+            lingxia_messaging::arkts::call_arkts("activateBrowserTab", &[&tab_id, &callback_id])
+                .map_err(|e| Error::internal(format!("Failed to activate browser tab: {e}")))
+        })
+        .await
+        .map(drop)
+    }
+}
+
+impl crate::traits::share::Share for Platform {
     async fn share(
         &self,
         request: crate::traits::share::ShareRequest,
-    ) -> Result<crate::traits::share::ShareResult, Error> {
+    ) -> Result<crate::traits::share::ShareOutcome, Error> {
         #[cfg(feature = "dev")]
         if let Some(result) = crate::system_answer::try_share(&request) {
             return result;
@@ -730,9 +800,9 @@ impl crate::traits::share::ShareService for Platform {
         })
         .await?;
         if payload.trim().is_empty() {
-            return Ok(crate::traits::share::ShareResult { completed: None });
+            return Ok(crate::traits::share::ShareOutcome::Unknown);
         }
-        serde_json::from_str(&payload)
+        crate::traits::share::ShareOutcome::from_native(&payload)
             .map_err(|e| Error::internal(format!("Failed to parse share result: {e}")))
     }
 }
@@ -826,5 +896,74 @@ fn notification_call(name: &'static str, args: &[&str]) -> Result<String, Error>
     match word.strip_prefix("error:") {
         Some(why) => Err(Error::internal(why.to_string())),
         None => Ok(word),
+    }
+}
+
+use crate::traits::capabilities::{
+    BadgeCapabilities, Capabilities, HandheldCapabilities, HostCapabilities, Os, PermissionKinds,
+    PickerCapabilities,
+};
+
+impl HostCapabilities for Platform {
+    fn capabilities(&self) -> Capabilities {
+        Capabilities {
+            os: Os::Harmony,
+            desktop: None,
+            handheld: Some(HandheldCapabilities {
+                haptics: true,
+                save_to_photo_library: true,
+                immersive_tabbar_inset: 72.0,
+            }),
+            badge: BadgeCapabilities {
+                app_icon: true,
+                app_icon_text: false,
+                tray: false,
+            },
+            permissions: PermissionKinds {
+                location: true,
+                camera: true,
+                photos: true,
+            },
+            // No system folder picker.
+            pickers: PickerCapabilities {
+                directory: false,
+                camera: true,
+            },
+            tabs: crate::traits::capabilities::TabControl::Named,
+            presentation: crate::traits::capabilities::PresentationContract::default(),
+            pseudo_console: false,
+        }
+    }
+}
+
+use crate::traits::permissions::{PermissionKind, PermissionState, Permissions};
+
+impl Permissions for Platform {
+    async fn notification_permission(&self) -> Result<PermissionState, Error> {
+        let word =
+            crate::rt::blocking(move || notification_call("notificationPermission", &[])).await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn request_notification_permission(&self) -> Result<PermissionState, Error> {
+        let word =
+            crate::rt::blocking(move || notification_call("notificationRequestPermission", &[]))
+                .await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        let word =
+            crate::rt::blocking(move || notification_call("devicePermission", &[kind.as_str()]))
+                .await?;
+        PermissionState::from_native(&word)
+    }
+
+    async fn request_permission(&self, kind: PermissionKind) -> Result<PermissionState, Error> {
+        let word = crate::rt::blocking(move || {
+            notification_call("deviceRequestPermission", &[kind.as_str()])
+        })
+        .await?;
+        PermissionState::from_native(&word)
     }
 }

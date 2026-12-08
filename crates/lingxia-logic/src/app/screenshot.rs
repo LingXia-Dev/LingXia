@@ -1,6 +1,6 @@
 use crate::authorization::{self, LogicRoute};
 use crate::i18n::{js_error, js_internal_error, js_service_unavailable_error};
-use lingxia_platform::traits::screenshot::AppScreenshot;
+use lingxia_platform::traits::prelude::*;
 use lingxia_service::storage;
 use lxapp::LxApp;
 use rong::function::Optional;

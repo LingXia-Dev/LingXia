@@ -35,9 +35,10 @@ use serde_json::Value;
 
 #[cfg(feature = "webview")]
 use lingxia_log::{LogBuilder, LogLevel as LxLogLevel, LogTag};
-use lingxia_platform::traits::app_runtime::{AnimationType, AppRuntime};
+use lingxia_platform::traits::app_runtime::AnimationType;
 #[cfg(feature = "webview")]
-use lingxia_platform::traits::app_runtime::{OpenUrlRequest, OpenUrlTarget};
+use lingxia_platform::traits::links::{OpenUrlRequest, OpenUrlTarget, open_url_detached};
+use lingxia_platform::traits::prelude::*;
 use lingxia_surface::WebTag;
 #[cfg(feature = "webview")]
 use lingxia_webview::runtime::destroy_webview_if_matches;
@@ -113,15 +114,20 @@ fn signal_home_first_ready() {
     let Some(platform) = lxapp::runtime_registry::get_platform() else {
         return;
     };
-    use lingxia_platform::traits::ui::LaunchFace;
-    // The launch face has done its job. If the host resolved a campaign in
-    // time, it takes over the same layer with its own countdown; otherwise the
-    // face lifts straight into the app. A campaign that is not ready by this
-    // moment is dropped, never shown late over real content.
-    match lingxia_host_config::take_pending_campaign() {
-        Some((image_path, duration_ms)) => platform.show_splash_campaign(image_path, duration_ms),
-        None => platform.notify_home_first_ready(),
-    }
+    use lingxia_platform::traits::prelude::*;
+    use lingxia_platform::traits::ui::LaunchHandoff;
+    // If the host resolved a campaign in time, it takes over the same layer
+    // with its own countdown; otherwise the face lifts straight into the app.
+    // A campaign that is not ready by this moment is dropped, never shown late
+    // over real content.
+    let handoff = match lingxia_host_config::take_pending_campaign() {
+        Some((image, duration_ms)) => LaunchHandoff::Campaign {
+            image: image.into(),
+            duration: std::time::Duration::from_millis(duration_ms.into()),
+        },
+        None => LaunchHandoff::Reveal,
+    };
+    platform.lift_launch_face(handoff);
 }
 
 /// How waiting for a page's WebView ended.
@@ -901,10 +907,10 @@ impl PageInstance {
         }
         let page_weak_for_lx = Arc::downgrade(&self.inner);
         let lxapp = self.owning_lxapp();
-        let runtime_for_nav = lxapp.runtime.clone();
+        let runtime_for_nav = lxapp.platform.clone();
         let appid_for_nav = self.appid();
         let session_id_for_nav = lxapp.session_id();
-        let runtime_for_new_window = lxapp.runtime.clone();
+        let runtime_for_new_window = lxapp.platform.clone();
         let appid_for_new_window = self.appid();
         let session_id_for_new_window = lxapp.session_id();
         let isolated = self.inner.isolated;
@@ -934,26 +940,30 @@ impl PageInstance {
                     "lx" | "data" | "blob" => NavigationPolicy::Allow,
                     _ => {
                         if scheme != "about" {
-                            let _ = runtime_for_nav.open_url(OpenUrlRequest {
-                                owner_appid: appid_for_nav.clone(),
-                                owner_session_id: session_id_for_nav,
-                                url: url.to_string(),
-                                target: OpenUrlTarget::External,
-                                want_tab_id: false,
-                            });
+                            open_url_detached(
+                                runtime_for_nav.clone(),
+                                OpenUrlRequest {
+                                    owner_appid: appid_for_nav.clone(),
+                                    owner_session_id: session_id_for_nav,
+                                    url: url.to_string(),
+                                    target: OpenUrlTarget::External,
+                                },
+                            );
                         }
                         NavigationPolicy::Cancel
                     }
                 }
             })
             .on_new_window(move |url| {
-                let _ = runtime_for_new_window.open_url(OpenUrlRequest {
-                    owner_appid: appid_for_new_window.clone(),
-                    owner_session_id: session_id_for_new_window,
-                    url: url.to_string(),
-                    target: OpenUrlTarget::SelfTarget,
-                    want_tab_id: false,
-                });
+                open_url_detached(
+                    runtime_for_new_window.clone(),
+                    OpenUrlRequest {
+                        owner_appid: appid_for_new_window.clone(),
+                        owner_session_id: session_id_for_new_window,
+                        url: url.to_string(),
+                        target: OpenUrlTarget::SelfTarget,
+                    },
+                );
                 NewWindowPolicy::Cancel
             })
             .create();
@@ -3003,7 +3013,7 @@ impl PageInstance {
         }
 
         // 6. Perform the native navigation
-        (*lxapp.runtime).navigate(
+        (*lxapp.platform).navigate(
             self.appid(),
             target_page.webtag().key().to_string(),
             nav_type.to_animation(),
@@ -3061,7 +3071,7 @@ impl PageInstance {
             // Back must restore selection as well as visibility.
             let _ = lxapp.with_tabbar_mut(|tabbar| restore_tabbar_after_back(tabbar, &path));
 
-            (*lxapp.runtime).navigate(
+            (*lxapp.platform).navigate(
                 self.appid(),
                 dest.webtag().key().to_string(),
                 NavigationType::Backward.to_animation(),

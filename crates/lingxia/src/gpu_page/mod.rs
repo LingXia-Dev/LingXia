@@ -941,7 +941,7 @@ pub(crate) fn console(token: Token, level: log::Level, message: &str) {
 /// window back to the page's own orientation. The lock lives on the page, so the host's
 /// own reapplies (page switches, resume) keep it while that page shows.
 pub(crate) fn video_orientation(token: Token, orientation: Option<lxapp::PageOrientation>) {
-    use lingxia_platform::traits::ui::UIUpdate;
+    use lingxia_platform::traits::prelude::*;
     let Some(page) = page_of(token) else {
         return;
     };
@@ -951,7 +951,7 @@ pub(crate) fn video_orientation(token: Token, orientation: Option<lxapp::PageOri
     let Some(app) = lxapp::try_get(&page.appid()) else {
         return;
     };
-    if let Err(error) = app.runtime.update_orientation_ui(app.appid.clone()) {
+    if let Err(error) = app.platform.update_orientation_ui(app.appid.clone()) {
         log::warn!("full-screen orientation: {error}");
     }
 }

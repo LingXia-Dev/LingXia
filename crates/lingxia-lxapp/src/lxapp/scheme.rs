@@ -1,6 +1,6 @@
 use super::uri as lx_uri;
 use http::{Request, Response, StatusCode, Uri};
-use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::prelude::*;
 use lingxia_webview::{WebResourceBody, WebResourceResponse};
 use std::fs;
 use std::io::Read;
@@ -177,7 +177,7 @@ impl LxApp {
             ));
         }
 
-        let mut reader = match self.runtime.read_asset(path) {
+        let mut reader = match self.platform.read_asset(path) {
             Ok(reader) => reader,
             Err(e) => {
                 error!("Failed to read sdk asset {}: {}", path, e).with_appid(self.appid.clone());
@@ -287,7 +287,7 @@ impl LxApp {
             relative_path.trim_start_matches('/')
         );
 
-        let mut reader = match self.runtime.read_asset(&asset_path) {
+        let mut reader = match self.platform.read_asset(&asset_path) {
             Ok(reader) => reader,
             Err(e) => {
                 error!("Failed to read builtin lxapp asset {}: {}", asset_path, e)

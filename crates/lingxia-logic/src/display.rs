@@ -1,8 +1,7 @@
 //! Display and screen orientation APIs.
 
 use crate::i18n::{js_error, js_invalid_parameter_error};
-use lingxia_platform::traits::device::Device;
-use lingxia_platform::traits::ui::UIUpdate;
+use lingxia_platform::traits::prelude::*;
 use lxapp::{
     LxApp, OrientationConfig, publish_app_event, register_app_handler, unregister_app_handler_token,
 };
@@ -63,7 +62,7 @@ fn resolved_orientation(lxapp: &LxApp) -> Option<&'static str> {
 /// screen's shape when nothing locks it.
 fn current_orientation(lxapp: &LxApp) -> &'static str {
     resolved_orientation(lxapp).unwrap_or_else(|| {
-        let screen = lxapp.runtime.screen_info();
+        let screen = lxapp.platform.screen_info();
         if screen.width > screen.height {
             ORIENTATION_LANDSCAPE
         } else {
@@ -98,7 +97,7 @@ pub(crate) fn apply_page_orientation_lock(
     page.set_orientation_lock(lock);
 
     lxapp
-        .runtime
+        .platform
         .update_orientation_ui(lxapp.appid.clone())
         .map_err(js_error)?;
 

@@ -5,7 +5,7 @@ use crate::i18n::{
 };
 use base64::{Engine as _, engine::general_purpose};
 use lingxia_service::file::{
-    FileDialogFilter, FileDialogResult, OpenFileRequest, PickDirectoryRequest, PickFileRequest,
+    FileDialogFilter, OpenFile, PickDirectory, PickFiles, PickedFiles, UserChoice,
 };
 use lxapp::LxApp;
 use lxapp::lx::LxPluginScope;
@@ -78,7 +78,7 @@ fn resolve_open_file_request(
     plugin_id: Option<&str>,
     path: &str,
     api_name: &'static str,
-) -> JSResult<OpenFileRequest> {
+) -> JSResult<OpenFile> {
     if path.is_empty() {
         return Err(js_error_from_business_code_with_detail(
             1002,
@@ -99,7 +99,7 @@ fn resolve_open_file_request(
         None => crate::media::resolve_input_file(lxapp, path)?,
     };
 
-    Ok(OpenFileRequest {
+    Ok(OpenFile {
         mime_type: mime_from_extension(&resolved_path),
         path: resolved_path.to_string_lossy().into_owned(),
         show_menu: None,
@@ -108,26 +108,26 @@ fn resolve_open_file_request(
 
 async fn open_file_with_viewer(
     lxapp: &LxApp,
-    request: OpenFileRequest,
+    request: OpenFile,
     viewer: OpenFileViewer,
 ) -> JSResult<()> {
-    let runtime = &*lxapp.runtime;
+    let runtime = &*lxapp.platform;
     match viewer {
         OpenFileViewer::Auto => {
-            if lingxia_service::file::review_file(runtime, request.clone())
+            if lingxia_service::file::preview_file(runtime, request.clone())
                 .await
                 .is_ok()
             {
                 return Ok(());
             }
-            lingxia_service::file::open_external(runtime, request)
+            lingxia_service::file::open_in_other_app(runtime, request)
                 .await
                 .map_err(js_error)
         }
-        OpenFileViewer::App => lingxia_service::file::review_file(runtime, request)
+        OpenFileViewer::App => lingxia_service::file::preview_file(runtime, request)
             .await
             .map_err(js_error),
-        OpenFileViewer::System => lingxia_service::file::open_external(runtime, request)
+        OpenFileViewer::System => lingxia_service::file::open_in_other_app(runtime, request)
             .await
             .map_err(js_error),
     }
@@ -576,7 +576,7 @@ async fn run_file_picker(
         })
         .collect();
 
-    let request = PickFileRequest {
+    let request = PickFiles {
         multiple,
         filters,
         title: None,
@@ -585,7 +585,7 @@ async fn run_file_picker(
     };
     let app = lxapp.clone();
     let work = async move {
-        lingxia_service::file::pick_file(&*app.runtime, request)
+        lingxia_service::file::pick_files(&*app.platform, request)
             .await
             .map_err(js_error)
     };
@@ -596,23 +596,25 @@ async fn run_file_picker(
         opts.signal,
         owner,
         work,
-        FileDialogResult::canceled,
+        || PickedFiles::Dismissed,
         move |late| {
-            let paths = late.entries.into_iter().map(|entry| entry.path.into());
-            crate::pick::remove_copies(&temp_dir, paths);
+            if let UserChoice::Chosen(entries) = late {
+                let paths = entries.into_iter().map(|entry| entry.path.into());
+                crate::pick::remove_copies(&temp_dir, paths);
+            }
         },
     )
     .await?;
 
-    if result.canceled {
+    let UserChoice::Chosen(entries) = result else {
         return Ok(None);
-    }
-    if result.entries.is_empty() {
+    };
+    if entries.is_empty() {
         return Err(js_internal_error(
             "pick.file invalid payload: non-canceled result must include at least one path",
         ));
     }
-    if !multiple && result.entries.len() != 1 {
+    if !multiple && entries.len() != 1 {
         return Err(js_internal_error(
             "pick.file invalid payload: single selection must include exactly one path",
         ));
@@ -620,8 +622,7 @@ async fn run_file_picker(
 
     // The name is read from the platform entry before the grant replaces the
     // path with an opaque URI.
-    result
-        .entries
+    entries
         .iter()
         .map(|entry| {
             let (path, local) = selected_file(&lxapp, plugin_id, &entry.path)?;
@@ -667,14 +668,14 @@ async fn pick_directory_scoped(
         .transpose()?
         .filter(|path| !path.is_empty());
 
-    let request = PickDirectoryRequest {
+    let request = PickDirectory {
         title: None,
         default_path,
         owner: lxapp.dialog_owner(),
     };
     let app = lxapp.clone();
     let work = async move {
-        lingxia_service::file::pick_directory(&*app.runtime, request)
+        lingxia_service::file::pick_directory(&*app.platform, request)
             .await
             .map_err(js_error)
     };
@@ -684,19 +685,13 @@ async fn pick_directory_scoped(
         opts.signal.clone(),
         owner,
         work,
-        FileDialogResult::canceled,
+        || UserChoice::Dismissed,
         |_| {},
     )
     .await?;
 
-    if result.canceled {
+    let UserChoice::Chosen(entry) = result else {
         return canceled(&ctx);
-    }
-    // Same tripwire as the file picker: the union removed the type, not the state.
-    let [entry] = result.entries.as_slice() else {
-        return Err(js_internal_error(
-            "pick.directory invalid payload: non-canceled result must include exactly one path",
-        ));
     };
 
     let directory = JSObject::new(&ctx);

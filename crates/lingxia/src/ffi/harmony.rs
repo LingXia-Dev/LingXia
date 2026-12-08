@@ -134,7 +134,7 @@ pub fn lingxia_init(
     lingxia_platform::traits::screenshot::set_surface_frames(lingxia_view_harmony::frame);
 
     // Create Platform instance
-    let platform = match lingxia_platform::Platform::new(
+    let platform = match lingxia_platform::os::Platform::new(
         data_dir.to_string(),
         cache_dir.to_string(),
         env,
@@ -447,6 +447,19 @@ pub fn aside_command(appid: String, command: String, arg: String) -> bool {
         }
         _ => false,
     }
+}
+
+/// Shows `lingxia.yaml` panel `surface_id` (lxapp content) in the window graph and opens
+/// its lxapp as that panel. False when it is not such a panel.
+#[napi]
+pub fn open_declared_panel(surface_id: String, edge: String) -> bool {
+    crate::app::declared_panel::open(&surface_id, &edge)
+}
+
+/// Ends the lxapp a declared panel showed.
+#[napi]
+pub fn close_declared_panel(appid: String) -> bool {
+    crate::app::declared_panel::close(&appid)
 }
 
 #[napi]
