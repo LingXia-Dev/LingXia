@@ -2695,8 +2695,9 @@ mod tests {
         assert_eq!(result.unwrap_err().code, code::ABORT);
     }
 
-    /// An action's coded throw reaches the View with its code, message, reason and data, whether
-    /// the handler throws, rejects, or fails inside a stream; any other throw is `E_INTERNAL`.
+    /// An action's `LxError` reaches the View with its code, message, reason and data, whether
+    /// the handler throws, rejects, or fails inside a stream; any other throw is `E_INTERNAL`,
+    /// a plain error with a `code` field included.
     #[tokio::test(flavor = "current_thread")]
     async fn a_coded_throw_keeps_its_fields_on_the_way_to_the_view() -> JSResult<()> {
         tokio::task::LocalSet::new()
@@ -2710,8 +2711,11 @@ mod tests {
         let ctx = runtime.context();
         ctx.eval::<()>(Source::from_bytes(
             r#"
-            const missing = () => Object.assign(new Error("no order 404"),
+            const LxError = class LxError extends Error {};
+            globalThis[Symbol.for("lingxia.LxError")] = LxError;
+            const missing = () => Object.assign(new LxError("no order 404"),
               { code: "E_NOT_FOUND", reason: "orderGone", data: { id: 404 } });
+            globalThis.spoofs = async () => { throw Object.assign(new Error("gone"), { code: "ENOENT" }); };
             globalThis.throws = () => { throw missing(); };
             globalThis.rejects = async () => { throw missing(); };
             globalThis.streams = async function* () { yield 1; throw missing(); };
@@ -2747,15 +2751,17 @@ mod tests {
             .await
             .unwrap_err();
         expect_missing(rpc_error_thrown(&ctx, failed));
-        let (_tx, mut cancel_rx) = oneshot::channel();
-        let crashed = await_js_call_or_cancel(
-            &ctx,
-            &mut cancel_rx,
-            call("crashes").call_async::<_, JSValue>(None, ()),
-        )
-        .await
-        .unwrap_err();
-        assert_eq!(crashed.code, code::INTERNAL);
+        for name in ["crashes", "spoofs"] {
+            let (_tx, mut cancel_rx) = oneshot::channel();
+            let crashed = await_js_call_or_cancel(
+                &ctx,
+                &mut cancel_rx,
+                call(name).call_async::<_, JSValue>(None, ()),
+            )
+            .await
+            .unwrap_err();
+            assert_eq!(crashed.code, code::INTERNAL, "{name}");
+        }
         Ok(())
     }
 

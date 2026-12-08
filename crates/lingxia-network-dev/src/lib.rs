@@ -1403,8 +1403,10 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
   const clearTimer = globalThis.clearTimeout;
   const HOLD_POLL_MS = 200;
   const bodyLimit = host.bodyLimit;
+  // The native client's errors are `LxError`s; a played one must cross the bridge the same way.
+  const LxError = globalThis[Symbol.for('lingxia.LxError')] || Error;
   const failure = function (message, reason, data) {
-    const error = new Error(message);
+    const error = new LxError(message);
     error.code = 'E_NETWORK';
     error.reason = reason;
     if (data !== undefined) error.data = data;
