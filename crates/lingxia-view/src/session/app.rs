@@ -281,10 +281,8 @@ mod tests {
             }
             assert!(app.discard(bad));
             assert!(app.discard(click));
-            // A module run ends at the module limit and two renders at the interrupt limit; nothing
-            // waits on a hung one.
-            let limit = crate::session::eval_limit();
-            let bound = crate::session::module_limit() + limit * 3;
+            // A module run and two renders each end at the interrupt limit; nothing waits on a hung one.
+            let bound = crate::session::eval_limit() * 4;
             let spent = match (clock, cpu_started) {
                 (Some(clock), Some(from)) => clock.elapsed().unwrap().saturating_sub(from),
                 _ => started.elapsed(),

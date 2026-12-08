@@ -287,7 +287,7 @@ fn frame_budget() -> Duration {
     eval_budget()
 }
 
-/// The CPU time at which a render or callback is interrupted and the page discarded.
+/// The CPU time at which a module run, render or callback is interrupted and the page discarded.
 pub(crate) fn eval_limit() -> Duration {
     use crate::protocol::limits::{EVAL_BUDGET_DEBUG_MULTIPLIER, EVAL_LIMIT_MS};
     #[cfg(test)]
@@ -300,22 +300,6 @@ pub(crate) fn eval_limit() -> Duration {
         1
     };
     Duration::from_millis((EVAL_LIMIT_MS * scale) as u64)
-}
-
-/// The CPU-time limit for evaluating a page's module, scaled like `eval_budget` so an
-/// unoptimized build does not discard a large page on a slow machine.
-fn module_limit() -> Duration {
-    use crate::protocol::limits::EVAL_BUDGET_DEBUG_MULTIPLIER;
-    #[cfg(test)]
-    if let Some(limit) = tests::LIMIT.get() {
-        return limit;
-    }
-    let scale = if cfg!(debug_assertions) {
-        EVAL_BUDGET_DEBUG_MULTIPLIER
-    } else {
-        1
-    };
-    Duration::from_secs(scale as u64)
 }
 
 /// Seed the runtime with lowerings an earlier isolate of this module persisted. Only a cache:
@@ -458,7 +442,7 @@ impl ViewSession {
         let video_scope = renderer.videos.scope();
         let video_orientation = renderer.videos.presentation_writer();
         let (abort, abort_view) = crate::engine::budget::Abort::install(&context)?;
-        let (initialized, _) = budget.run(&abort, module_limit(), module_limit(), || {
+        let (initialized, _) = budget.run(&abort, eval_limit(), eval_limit(), || {
             crate::engine::compatibility::install(&context)?;
             crate::engine::install_dev_globals(&context, &dev_warnings)?;
             canvas::install(
@@ -817,9 +801,16 @@ impl ViewSession {
                     "typeof __lingxiaRendering === 'object' && __lingxiaRendering.site || ''",
                 ))
                 .unwrap_or_default();
-            if !site.is_empty() {
-                return result.map_err(|error| format!("{error}\n  while rendering {site}"));
+            let result = if site.is_empty() {
+                result
+            } else {
+                result.map_err(|error| format!("{error}\n  while rendering {site}"))
+            };
+            // Whoever ran this may drop the error; the page's later runs only say it was interrupted.
+            if let Err(error) = &result {
+                log::warn!(target: "lingxia_view", "{error}");
             }
+            return result;
         }
         result
     }
