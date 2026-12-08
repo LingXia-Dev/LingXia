@@ -120,7 +120,7 @@ fn in_bands(
         };
         match pool.run(&job) {
             Some(true) => outcome.into_inner().unwrap_or_else(|p| p.into_inner()),
-            Some(false) => Err("UI_RENDER: a raster band panicked".to_string()),
+            Some(false) => Err("VIEW_RASTER: a raster band panicked".to_string()),
             None => scoped(own.into_inner().unwrap().unwrap(), workers, &work),
         }
     } else {
@@ -159,7 +159,7 @@ pub(super) fn in_chunks<T: Send>(
     match pool::Pool::get(threads() - 1).run(&job) {
         Some(true) => {}
         // A piece a worker dropped would leave its items unwritten.
-        Some(false) => panic!("UI_RENDER: a raster band panicked"),
+        Some(false) => panic!("VIEW_RASTER: a raster band panicked"),
         None => job(),
     }
 }
@@ -214,7 +214,7 @@ fn scoped(
         for other in others {
             cleared |= other
                 .join()
-                .map_err(|_| "UI_RENDER: a raster band panicked".to_string())??;
+                .map_err(|_| "VIEW_RASTER: a raster band panicked".to_string())??;
         }
         Ok(cleared)
     })
@@ -332,7 +332,7 @@ impl DisplayList {
             cleared |= wiped;
             pixels = Some(drawn);
         }
-        let mut pixels = pixels.ok_or("UI_RENDER: no pixels for a partial frame")?;
+        let mut pixels = pixels.ok_or("VIEW_RASTER: no pixels for a partial frame")?;
         match &limits {
             // Drawn over an opaque background, only a cleared pixel shows through.
             None => pixels.set_may_have_transparency(self.see_through || cleared),

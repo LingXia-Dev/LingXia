@@ -761,7 +761,7 @@ test('vector paints take the colour grammar: short hex widens before native sees
 
 test('a <text> over the text limit is refused where it is written, with the limit and what to do instead', () => {
   const long = 'é'.repeat(40000);
-  throwsOn(() => h('text', {}, long), /UI_TEXT: <text> holds more than 64 KiB of text; split it across several <text> elements, or show a long transcript as a <List> of rows/);
-  throwsOn(() => h('text', {}, h('span', {}, 'a'.repeat(40000)), h('span', {}, 'b'.repeat(30000))), /UI_TEXT: <text> holds more than 64 KiB/);
+  throwsOn(() => h('text', {}, long), /VIEW_TEXT: <text> holds more than 64 KiB of text; split it across several <text> elements, or show a long transcript as a <List> of rows/);
+  throwsOn(() => h('text', {}, h('span', {}, 'a'.repeat(40000)), h('span', {}, 'b'.repeat(30000))), /VIEW_TEXT: <text> holds more than 64 KiB/);
   assert.equal(rendered(() => h('text', {}, 'a'.repeat(60000))).tag, 'text');
 });

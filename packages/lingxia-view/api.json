@@ -11490,6 +11490,16 @@
       "fix": "Remove the unsupported prop or fix its value/combination per elements.md and semantics.md."
     },
     {
+      "name": "VIEW_RASTER",
+      "kind": "error",
+      "stages": [
+        "native"
+      ],
+      "severity": "error",
+      "when": "The CPU renderer lost a band of a frame to a panic, or a partial frame had no earlier pixels to draw over.",
+      "fix": "No authoring change fixes it: it is a renderer fault; report it with the page that drew it."
+    },
+    {
       "name": "VIEW_REF",
       "kind": "error",
       "stages": [

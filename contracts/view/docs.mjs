@@ -499,6 +499,7 @@ const untestable = {
   VIEW_SURFACE: 'needs a device without a compatible GPU or surface format',
   VIEW_WORKER: 'needs the OS to refuse a thread',
   VIEW_FONT: "needs the platform's system font files",
+  VIEW_RASTER: 'needs a raster thread to panic',
 };
 
 // Native modules keep their tests in a trailing `#[cfg(test)] mod … {`; only shipped code raises
@@ -573,7 +574,8 @@ export async function errors(schema) {
     const raw = await readFile(path, 'utf8');
     const text = shipped(path, raw);
     const codes = where === 'native'
-      ? [...text.matchAll(/["'`](VIEW_[A-Z][A-Z0-9_]*[A-Z0-9])(?=[:"'`])/g)].map(m => m[1])
+      // Comments quote names in backticks (`VIEW_DATA` is a global's name, not a code), so only code is read.
+      ? [...text.replace(/^\s*\/\/.*$/gm, '').matchAll(/["'`](VIEW_[A-Z][A-Z0-9_]*[A-Z0-9])(?=[:"'`])/g)].map(m => m[1])
       : [...raisedCodesInJs(raw)];
     for (const key of codes) {
       const entry = found.get(key) ?? { where: new Set() };

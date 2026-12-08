@@ -1367,7 +1367,7 @@ function authoredRules(tag, props, parent) {
 
 // A UTF-16 unit is at most 3 UTF-8 bytes, so only a long string is measured.
 const overText = text => text.length * 3 > limits.textBytes && utf8Bytes(text, Infinity) > limits.textBytes;
-const textTooLong = tag => Error(`UI_TEXT: <${tag}> holds more than ${limits.textBytes / 1024} KiB of text; split it across several <text> elements, or show a long transcript as a <List> of rows`);
+const textTooLong = tag => Error(`VIEW_TEXT: <${tag}> holds more than ${limits.textBytes / 1024} KiB of text; split it across several <text> elements, or show a long transcript as a <List> of rows`);
 
 function semantics(tag, props, wire, parent) {
   const { role, ariaLevel, ariaHidden, ariaLive } = props;

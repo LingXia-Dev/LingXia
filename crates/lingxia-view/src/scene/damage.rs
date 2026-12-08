@@ -139,8 +139,9 @@ fn steps(list: &DisplayList) -> Result<(Vec<Step<'_>>, Vec<Whole>), String> {
             | Paint::PopBackdrop
             | Paint::PopMask(_)
             | Paint::PopBlur => {
+                // Never shown: an unmatched list is redrawn whole.
                 let Some(group) = open.pop() else {
-                    return Err("VIEW_DAMAGE: mismatched display-list group".into());
+                    return Err("mismatched display-list group".into());
                 };
                 let mut painted = union(group.painted, group.hold);
                 if !is_empty(painted) && group.spread > 0.0 {
