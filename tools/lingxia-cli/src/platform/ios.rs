@@ -115,6 +115,7 @@ impl IosPlatform {
                 "--sdk",
                 &sdk_path,
             ]);
+        cmd.args(super::apple::SWIFT_BUILD_SYSTEM);
 
         if is_release {
             cmd.arg("-c").arg("release");

@@ -33,6 +33,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// The swiftbuild system (default from Swift 6.4) merges the SDK target into one object, where the
+/// hidden `@_cdecl` functions the Rust library calls become local and the link fails.
+pub(crate) const SWIFT_BUILD_SYSTEM: [&str; 2] = ["--build-system", "native"];
+
 /// Get a shared HTTP agent with native root certificates (using rustls)
 pub fn http_agent() -> &'static ureq::Agent {
     crate::http_client::shared_native_roots_agent()

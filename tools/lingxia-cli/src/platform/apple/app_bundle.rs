@@ -186,6 +186,7 @@ let package = Package(
                 &sdk_path,
                 "--disable-automatic-resolution",
             ]);
+        cmd.args(crate::platform::apple::SWIFT_BUILD_SYSTEM);
 
         if release {
             cmd.args(["-c", "release"]);
