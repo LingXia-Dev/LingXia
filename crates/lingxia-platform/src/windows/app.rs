@@ -343,7 +343,8 @@ pub struct Platform {
     data_dir: PathBuf,
     cache_dir: PathBuf,
     asset_dir: PathBuf,
-    locale: String,
+    /// Preferred languages, `,`-joined, most preferred first.
+    languages: String,
     app_identifier: String,
     product_name: String,
 }
@@ -356,7 +357,7 @@ impl Default for Platform {
                 data_dir: base.join("data"),
                 cache_dir: base.join("cache"),
                 asset_dir: default_asset_dir(),
-                locale: current_locale(),
+                languages: current_languages(),
                 app_identifier: DEFAULT_APP_IDENTIFIER.to_string(),
                 product_name: "LingXia".to_string(),
             }
@@ -367,12 +368,12 @@ impl Default for Platform {
 impl Platform {
     /// Test/host helper matching the Apple constructor. Production Windows
     /// hosts use [`from_env`] / [`from_asset_dir`].
-    pub fn new(data_dir: String, cache_dir: String, locale: String) -> Result<Self, Error> {
+    pub fn new(data_dir: String, cache_dir: String, languages: String) -> Result<Self, Error> {
         Ok(Self {
             data_dir: PathBuf::from(data_dir),
             cache_dir: PathBuf::from(cache_dir),
             asset_dir: default_asset_dir(),
-            locale,
+            languages,
             app_identifier: DEFAULT_APP_IDENTIFIER.to_string(),
             product_name: "LingXia".to_string(),
         })
@@ -395,7 +396,7 @@ impl Platform {
             data_dir: root.join("data"),
             cache_dir: root.join("cache"),
             asset_dir,
-            locale: current_locale(),
+            languages: current_languages(),
             app_identifier,
             product_name,
         })
@@ -508,7 +509,11 @@ impl AppRuntime for Platform {
     }
 
     fn get_system_locale(&self) -> &str {
-        &self.locale
+        crate::traits::app_runtime::first_language(&self.languages)
+    }
+
+    fn preferred_languages(&self) -> Vec<String> {
+        crate::traits::app_runtime::split_languages(&self.languages)
     }
 
     fn show_lxapp(&self, request: ShowLxApp) -> Result<(), Error> {
@@ -807,9 +812,16 @@ impl ShareService for Platform {
     // platform layer deliberately has no access to shell window handles.
     fn share(
         &self,
-        _request: ShareRequest,
+        request: ShareRequest,
     ) -> impl Future<Output = Result<ShareResult, Error>> + Send {
-        async { not_supported("share") }
+        #[cfg(feature = "dev")]
+        let answered = crate::system_answer::try_share(&request);
+        #[cfg(not(feature = "dev"))]
+        let answered = {
+            let _ = request;
+            None
+        };
+        async move { answered.unwrap_or_else(|| not_supported("share")) }
     }
 }
 
@@ -1001,12 +1013,18 @@ fn default_asset_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("assets"))
 }
 
+/// The user's most preferred Windows display language.
 pub fn current_locale() -> String {
+    crate::traits::app_runtime::first_language(&current_languages()).to_string()
+}
+
+/// The user's Windows display languages, `,`-joined, most preferred first; the regional format
+/// locale when the list is unavailable.
+pub fn current_languages() -> String {
     use windows::Win32::Globalization::{
         GetUserDefaultLocaleName, GetUserPreferredUILanguages, MUI_LANGUAGE_NAME,
     };
 
-    // Prefer the user's Windows UI display language list over the regional format locale.
     let mut num_languages: u32 = 0;
     let mut buf_len: u32 = 0;
     if unsafe {
@@ -1026,10 +1044,14 @@ pub fn current_locale() -> String {
         }
         .is_ok()
         {
-            if let Some(first_nul) = buf.iter().position(|&c| c == 0)
-                && first_nul > 0
-            {
-                return String::from_utf16_lossy(&buf[..first_nul]);
+            // A NUL-separated list ending in two NULs.
+            let languages: Vec<String> = buf
+                .split(|&c| c == 0)
+                .filter(|name| !name.is_empty())
+                .map(String::from_utf16_lossy)
+                .collect();
+            if !languages.is_empty() {
+                return languages.join(",");
             }
         }
     }

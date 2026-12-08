@@ -11,7 +11,7 @@ export const doc: ComponentDoc = {
     'The send button wakes when there is something to send. ' +
     'The keyboard\'s send key sends too; with a hardware keyboard Shift and Return add a line. The app sends the text and empties the draft. ' +
     'It sits at the bottom of a conversation, where the page keeps it above the keyboard. ' +
-    '`endActions` puts the app\'s buttons before send, a voice button or a model picker. `triggers` open a list at the caret when a word starts with their character, `/` for commands or `@` for people: what follows narrows it, the arrow keys move through it and Return or a press puts the suggestion in the draft.',
+    '`endContent` puts the app\'s buttons before send, a model picker or a mode. `dictation` adds the standard microphone there, its name and look following `isListening`; the app\'s speech recognition writes into the draft. `triggers` open a list at the caret when a word starts with their character, `/` for commands or `@` for people: what follows narrows it, the arrow keys move through it and Return or a press puts the suggestion in the draft.',
   keywords: ['composer', 'message input', 'chat input', 'reply', 'send', 'comment box', 'slash command', 'mention', 'prompt'],
   propsType: 'ComposerProps',
   otherPropsTypes: ['ComposerTrigger', 'ComposerSuggestion'],
@@ -23,8 +23,9 @@ export const doc: ComponentDoc = {
     { part: 'start', required: false, description: 'A button that attaches: before the text, or under it at the start.' },
     { part: 'field', required: true, description: 'The text\'s place: between the buttons, or the full width over them.' },
     { part: 'editor', required: true, description: 'The text, named by `label`, one to five lines.' },
+    { part: 'dictate', required: false, description: 'With `dictation`: a microphone IconButton before send, named "Dictate" or "Stop dictation", lit in the accent while it listens.' },
     { part: 'send', required: true, description: 'An IconButton named by `sendLabel`; disabled while the draft is empty, loading while sending.' },
-    { part: 'end', required: false, description: 'The app\'s `endActions` and the send button, together in its place.' },
+    { part: 'end', required: false, description: 'The app\'s `endContent` and the send button, together in its place.' },
     { part: 'suggestions', required: false, description: 'A trigger\'s list at the caret, a menu\'s panel; the active suggestion is marked as a hovered item is.' },
   ],
   accessibility: {
@@ -67,7 +68,7 @@ export const doc: ComponentDoc = {
     { name: 'Reply', title: 'Write and send' },
     { name: 'RowWithAttach', title: 'With a way to attach' },
     { name: 'WithAttach', title: 'A draft past one line' },
-    { name: 'Attached', title: 'With attachments' },
+    { name: 'Attached', title: 'With attachments, and a long paste held as a block' },
     { name: 'Stoppable', title: 'A stop button while sending' },
     { name: 'Triggers', title: 'Commands and people at the caret, and a voice button' },
   ],

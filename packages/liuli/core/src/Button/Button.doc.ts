@@ -8,7 +8,7 @@ export const doc: ComponentDoc = {
   summary: 'Runs an action when pressed, with variants, sizes and a loading state',
   description:
     'Button starts an action: save, send, delete, open a dialog. Its `label` is both its text and its accessible name, ' +
-    'and it can wait on an async action with `clickAction`. To open a menu use DropdownMenu.',
+    'and it can wait on an async action with `clickAction`. To open a menu use Menu.',
   keywords: ['button', 'action', 'submit', 'cta', 'primary', 'destructive', 'loading', 'press', 'tap'],
   propsType: 'ButtonProps',
   recipe: { map: 'buttonRecipe', parts: 'buttonParts' },
@@ -84,14 +84,9 @@ export const doc: ComponentDoc = {
       needs: 'an announcement without a mounted live region',
       today: 'Busy state only; a page that needs speech keeps its own status line.',
     },
-    {
-      missing: 'A keyboard focus ring that shows on a filled button.',
-      needs: 'ring offset: a gap between the box and its ring',
-      today: 'A ring on the fill blends into it, so Button draws no focus style of its own.',
-    },
   ],
-  related: ['IconButton', 'ButtonGroup', 'DropdownMenu', 'Dialog'],
-  playground: { props: { label: 'Save changes', variant: 'primary', size: 'md', isDisabled: false, isLoading: false, isFloating: false } },
+  related: ['IconButton', 'ButtonGroup', 'Menu', 'Dialog'],
+  playground: { props: { label: 'Save changes', variant: 'primary', size: 'md', isDisabled: false, isLoading: false } },
   gallery: {
     specimen: 'Specimen',
     tagline: 'Starts an action',

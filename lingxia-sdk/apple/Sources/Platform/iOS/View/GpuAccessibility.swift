@@ -69,6 +69,8 @@ final class GpuAccessibilityElement: UIAccessibilityElement {
     private weak var page: GpuPageView?
     private var actions: [GpuFrameSemanticAction] = []
     private var scrollableHorizontally = false
+    /// A read-only check: it shows its state, and activating it changes nothing.
+    private var inert = false
 
     @MainActor init(page: GpuPageView, id: UInt32) {
         self.id = id
@@ -79,11 +81,9 @@ final class GpuAccessibilityElement: UIAccessibilityElement {
     @MainActor func apply(_ node: GpuFrameSemanticNode) {
         accessibilityIdentifier = node.testId.isEmpty ? nil : node.testId
         accessibilityLabel = node.name.isEmpty ? (node.textField?.hint ?? node.text) : node.name
-        // UIKit has no item depth: a tree item speaks its level with its value.
-        let level = node.level.map { L10n.string("lx_gpu_a11y_level", String($0)) }
-        let value = [Self.value(node), level].compactMap { $0 }
-        accessibilityValue = value.isEmpty ? nil : value.joined(separator: ", ")
+        accessibilityValue = Self.spokenValue(node)
         accessibilityTraits = Self.traits(node)
+        inert = node.readOnly == true && node.textField == nil
         // UIKit has no `aria-controls` relation: a field driving a suggestion list says so.
         let suggests = ["list", "both"].contains(node.autocomplete ?? "") && !(node.controls ?? []).isEmpty
         let hint = [node.description, suggests ? L10n.string("lx_gpu_a11y_suggestions") : nil].compactMap { $0 }
@@ -97,7 +97,7 @@ final class GpuAccessibilityElement: UIAccessibilityElement {
         scrollableHorizontally = node.scroll?.horizontal ?? false
         accessibilityCustomActions = node.actions.compactMap { action in
             let kind = action.kind
-            guard ["copy", "cut", "paste", "select-item", "custom", "zoom-in", "zoom-out"].contains(kind)
+            guard ["copy", "cut", "paste", "custom", "zoom-in", "zoom-out", "move-backward", "move-forward"].contains(kind)
             else { return nil }
             let name = action.label ?? Self.actionName(kind)
             return UIAccessibilityCustomAction(name: name) { [weak self] _ in
@@ -113,8 +113,48 @@ final class GpuAccessibilityElement: UIAccessibilityElement {
         case "paste": return NSLocalizedString("Paste", comment: "")
         case "zoom-in": return L10n.string("lx_gpu_a11y_zoom_in")
         case "zoom-out": return L10n.string("lx_gpu_a11y_zoom_out")
+        case "move-backward": return L10n.string("lx_gpu_a11y_move_backward")
+        case "move-forward": return L10n.string("lx_gpu_a11y_move_forward")
         default: return kind
         }
+    }
+
+    /// The value, then the states UIKit has no trait for, in order: expanded, level, sort,
+    /// current, read-only.
+    private static func spokenValue(_ node: GpuFrameSemanticNode) -> String? {
+        var phrases: [String] = []
+        if let expanded = node.expanded {
+            phrases.append(L10n.string(expanded ? "lx_gpu_a11y_expanded" : "lx_gpu_a11y_collapsed"))
+        }
+        if let level = node.level { phrases.append(L10n.string("lx_gpu_a11y_level", String(level))) }
+        switch node.sort {
+        case "ascending"?: phrases.append(L10n.string("lx_gpu_a11y_sorted_ascending"))
+        case "descending"?: phrases.append(L10n.string("lx_gpu_a11y_sorted_descending"))
+        default: break
+        }
+        switch node.current {
+        case nil: break
+        case "page"?: phrases.append(L10n.string("lx_gpu_a11y_current_page"))
+        case "step"?: phrases.append(L10n.string("lx_gpu_a11y_current_step"))
+        case "location"?: phrases.append(L10n.string("lx_gpu_a11y_current_location"))
+        case "date"?: phrases.append(L10n.string("lx_gpu_a11y_current_date"))
+        default: phrases.append(L10n.string("lx_gpu_a11y_current"))
+        }
+        if node.readOnly == true { phrases.append(L10n.string("lx_gpu_a11y_read_only")) }
+        guard !phrases.isEmpty else { return value(node) }
+        // VoiceOver words a bare checked code itself; joined with phrases it must be words already.
+        let own = checkedState(node) ?? value(node)
+        return ([own].compactMap { $0 } + phrases).joined(separator: ", ")
+    }
+
+    private static func checkedState(_ node: GpuFrameSemanticNode) -> String? {
+        guard node.value == nil, node.textField == nil, node.range == nil else { return nil }
+        if node.mixed == true { return L10n.string("lx_gpu_a11y_mixed") }
+        guard let checked = node.checked else { return nil }
+        if node.role == GpuSemantics.Role.switch.rawValue {
+            return L10n.string(checked ? "lx_gpu_a11y_on" : "lx_gpu_a11y_off")
+        }
+        return L10n.string(checked ? "lx_gpu_a11y_checked" : "lx_gpu_a11y_not_checked")
     }
 
     private static func value(_ node: GpuFrameSemanticNode) -> String? {
@@ -140,6 +180,9 @@ final class GpuAccessibilityElement: UIAccessibilityElement {
             if #available(iOS 17.0, *) { traits.insert(.toggleButton) } else { traits.insert(.button) }
         case .link: traits.insert(.link)
         case .heading: traits.insert(.header)
+        case .columnHeader, .rowHeader:
+            traits.insert(.header)
+            if node.clickable { traits.insert(.button) }
         case .image: traits.insert(.image)
         case .video: traits.formUnion([.image, .startsMediaSession])
         case .slider: traits.insert(.adjustable)
@@ -180,14 +223,13 @@ final class GpuAccessibilityElement: UIAccessibilityElement {
         case "paste":
             code = 13
             argument = UIPasteboard.general.string ?? ""
-        case "select-item":
-            code = 10
-            number = Double(index ?? 0)
         case "custom":
             code = 14
             number = Double(index ?? 0)
         case "zoom-in": code = 16
         case "zoom-out": code = 17
+        case "move-backward": code = 18
+        case "move-forward": code = 19
         default: return false
         }
         return gpuPageAccessibility(page.token, id, code, number, argument)
@@ -196,7 +238,7 @@ final class GpuAccessibilityElement: UIAccessibilityElement {
     private func has(_ kind: String) -> Bool { actions.contains { $0.kind == kind } }
 
     override func accessibilityActivate() -> Bool {
-        MainActor.assumeIsolated { perform("click") }
+        MainActor.assumeIsolated { !inert && perform("click") }
     }
 
     override func accessibilityIncrement() {

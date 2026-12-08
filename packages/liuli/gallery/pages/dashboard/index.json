@@ -1,1 +1,1 @@
-{ "navigationBar": { "title": "Dashboard" } }
+{ "navigationBar": { "title": { "message": "guide.dashboard.title" } } }

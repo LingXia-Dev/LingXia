@@ -32,6 +32,8 @@ function push(record) {
 
 export function h(tag, props, ...children) {
   const { children: supplied, __loc: location, ...attributes } = props ?? {};
+  // A numeric id is the commonest list key; it is the same key as its string.
+  if (typeof attributes.key === 'number' && Number.isFinite(attributes.key)) attributes.key = String(attributes.key);
   return push([tag, attributes, children.length ? children : supplied === undefined ? [] : [supplied], location]);
 }
 
@@ -83,7 +85,7 @@ export function entries(children, prefix = '', scope, depth = 0, result = []) {
     if (Array.isArray(child)) { entries(child, slot, scope, depth + 1, result); continue; }
     if (isFragment(child)) {
       const record = readNode(child), props = record[1];
-      if (props.key !== undefined && typeof props.key !== 'string') throw Error('VIEW_KEY: expected string');
+      if (props.key !== undefined && typeof props.key !== 'string') throw Error('VIEW_KEY: a key is a string or a number');
       const named = props.key === undefined ? scope : grouped(scope, slot, props.key);
       entries(record[2], props.key === undefined ? slot : '', named, depth + 1, result);
       continue;

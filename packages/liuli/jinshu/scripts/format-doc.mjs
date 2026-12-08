@@ -113,8 +113,11 @@ if (problems.length) {
 
 // `id` and `type` are on every block; the intro says so once.
 const own = fields => fields.filter(f => f.name !== 'id' && f.name !== 'type');
+const blockNotes = {
+  video: '`seek` and `maxRate` are this video\'s own rules: the stricter of them and the reader\'s `mediaPolicy` applies, so a document can tighten what the app allows, never loosen it.',
+};
 const blockSections = Object.entries(BLOCK_FIELDS).map(([type, fields]) =>
-  own(fields).length ? `### \`${type}\`\n\n${table(own(fields))}` : `### \`${type}\`\n\nNo fields beyond \`id\` and \`type\`.`);
+  own(fields).length ? `### \`${type}\`\n\n${blockNotes[type] ? `${blockNotes[type]}\n\n` : ''}${table(own(fields))}` : `### \`${type}\`\n\nNo fields beyond \`id\` and \`type\`.`);
 
 // The Markdown profile, from the same table formatAllows and checkDocument read.
 const markdownBlocks = Object.entries(MARKDOWN_BLOCKS).map(([type, spec]) => {
@@ -180,6 +183,9 @@ ${table(COLUMN_FIELDS, { updatable: false })}
 ${table(CHAPTER_FIELDS, { updatable: false })}
 
 ### Subtitle
+
+A track needs \`src\` or \`vtt\`. The reader shows \`vtt\`, the WebVTT text, starting \`WEBVTT\`; a page
+cannot load \`src\`, so a track with only a file shows nothing there.
 
 ${table(SUBTITLE_FIELDS, { updatable: false })}
 

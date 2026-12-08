@@ -27,7 +27,7 @@
     "defaultMessage": "时间"
   },
   "@liuli.chooseFiles": {
-    "defaultMessage": "{multiple, select, yes {选择文件} other {选择文件}}"
+    "defaultMessage": "选择文件"
   },
   "@liuli.removeNamed": {
     "defaultMessage": "移除{name}"
@@ -40,6 +40,12 @@
   },
   "@liuli.removeItem": {
     "defaultMessage": "移除第{number}项"
+  },
+  "@liuli.reorderItem": {
+    "defaultMessage": "调整第{number}项的顺序"
+  },
+  "@liuli.movedTo": {
+    "defaultMessage": "已移到第{place}位，共{count}项"
   },
   "@liuli.remove": {
     "defaultMessage": "移除"
@@ -74,9 +80,6 @@
   "@liuli.clearSearch": {
     "defaultMessage": "清除搜索"
   },
-  "@liuli.clear": {
-    "defaultMessage": "清除"
-  },
   "@liuli.hidePassword": {
     "defaultMessage": "隐藏密码"
   },
@@ -105,7 +108,7 @@
     "defaultMessage": "{year}年{monthName}"
   },
   "@liuli.calendar.day": {
-    "defaultMessage": "{today, select, yes {今天，} other {}}{year}年{monthName}{day}日{weekdayName}"
+    "defaultMessage": "{year}年{monthName}{day}日{weekdayName}"
   },
   "@liuli.calendar.previousMonth": {
     "defaultMessage": "上个月"
@@ -200,14 +203,14 @@
   "@liuli.step.done": {
     "defaultMessage": "已完成"
   },
-  "@liuli.step.current": {
-    "defaultMessage": "当前步骤"
-  },
   "@liuli.step.upcoming": {
     "defaultMessage": "未开始"
   },
   "@liuli.step.error": {
     "defaultMessage": "需要处理"
+  },
+  "@liuli.step.optional": {
+    "defaultMessage": "可选"
   },
   "@liuli.cancel": {
     "defaultMessage": "取消"
@@ -224,23 +227,20 @@
   "@liuli.copied": {
     "defaultMessage": "已复制"
   },
+  "@liuli.copyFailed": {
+    "defaultMessage": "无法复制"
+  },
   "@liuli.sort": {
     "defaultMessage": "排序"
-  },
-  "@liuli.sortBy": {
-    "defaultMessage": "按{column}排序"
-  },
-  "@liuli.sortedAscending": {
-    "defaultMessage": "{column}，升序"
-  },
-  "@liuli.sortedDescending": {
-    "defaultMessage": "{column}，降序"
   },
   "@liuli.sortAscending": {
     "defaultMessage": "升序排列"
   },
   "@liuli.sortDescending": {
     "defaultMessage": "降序排列"
+  },
+  "@liuli.sortNone": {
+    "defaultMessage": "不排序"
   },
   "@liuli.selectAll": {
     "defaultMessage": "全选"
@@ -302,6 +302,66 @@
   "@liuli.tryAgain": {
     "defaultMessage": "重试"
   },
+  "@liuli.breadcrumb.more": {
+    "defaultMessage": "更多层级"
+  },
+  "@liuli.breadcrumb.switch": {
+    "defaultMessage": "切换{label}"
+  },
+  "@liuli.table.rowActions": {
+    "defaultMessage": "{row}的操作"
+  },
+  "@liuli.table.loadingMore": {
+    "defaultMessage": "正在加载更多"
+  },
+  "@liuli.table.loadMoreFailed": {
+    "defaultMessage": "无法加载更多"
+  },
+  "@liuli.table.loadingRows": {
+    "defaultMessage": "正在加载"
+  },
+  "@liuli.table.summary": {
+    "defaultMessage": "汇总"
+  },
+  "@liuli.table.rowDetails": {
+    "defaultMessage": "{row}的详情"
+  },
+  "@liuli.table.rowChildren": {
+    "defaultMessage": "{row}的下级行"
+  },
+  "@liuli.table.group": {
+    "defaultMessage": "{group}，{count}行"
+  },
+  "@liuli.table.columns": {
+    "defaultMessage": "列"
+  },
+  "@liuli.table.bulkActions": {
+    "defaultMessage": "所选行"
+  },
+  "@liuli.table.checkedCount": {
+    "defaultMessage": "已选{count}项"
+  },
+  "@liuli.table.clearChecked": {
+    "defaultMessage": "取消选择"
+  },
+  "@liuli.table.resizeColumn": {
+    "defaultMessage": "调整{column}列宽"
+  },
+  "@liuli.composer.dictate": {
+    "defaultMessage": "语音输入"
+  },
+  "@liuli.composer.stopDictation": {
+    "defaultMessage": "停止语音输入"
+  },
+  "@liuli.message.addReaction": {
+    "defaultMessage": "添加表情回应"
+  },
+  "@liuli.message.reactions": {
+    "defaultMessage": "表情回应"
+  },
+  "@liuli.message.reaction": {
+    "defaultMessage": "{emoji} {count} 人回应"
+  },
   "@liuli.datePresets": {
     "defaultMessage": "快捷范围"
   },
@@ -328,5 +388,413 @@
   },
   "@liuli.conversation.latest": {
     "defaultMessage": "{count, plural, =0 {跳到最新消息} other {跳到最新消息，# 条新消息}}"
+  },
+  "@liuli.showAll": {
+    "defaultMessage": "显示全部（{count}）"
+  },
+  "@liuli.showFewer": {
+    "defaultMessage": "收起"
+  },
+  "@liuli.pageOf": {
+    "defaultMessage": "页码，共 {count} 页"
+  },
+  "@liuli.optional": {
+    "defaultMessage": "选填"
+  },
+  "@liuli.code.showLines": {
+    "defaultMessage": "显示全部 {count} 行"
+  },
+  "@liuli.opensWebsite": {
+    "defaultMessage": "{label}，打开网页"
+  },
+  "@liuli.code": {
+    "defaultMessage": "代码"
+  },
+  "@liuli.key.arrows": {
+    "defaultMessage": "上下方向键"
+  },
+  "@liuli.key.enter": {
+    "defaultMessage": "回车键"
+  },
+  "@liuli.key.escape": {
+    "defaultMessage": "Esc 键"
+  },
+  "@liuli.command.move": {
+    "defaultMessage": "移动"
+  },
+  "@liuli.command.choose": {
+    "defaultMessage": "选择"
+  },
+  "@liuli.listDetail.hideList": {
+    "defaultMessage": "隐藏{list}"
+  },
+  "@liuli.listDetail.showList": {
+    "defaultMessage": "显示{list}"
+  },
+  "@liuli.code.showUnchanged": {
+    "defaultMessage": "显示 {count} 行未改动的代码"
+  },
+  "@liuli.markdown.notes": {
+    "defaultMessage": "注释"
+  },
+  "@liuli.multiSelect.more": {
+    "defaultMessage": "另外 {count} 项"
+  },
+  "@liuli.tokenizer.create": {
+    "defaultMessage": "添加“{name}”"
+  },
+  "@liuli.tokenizer.max": {
+    "defaultMessage": "最多 {count} 项"
+  },
+  "@liuli.composer.pasted": {
+    "defaultMessage": "{count, plural, other {粘贴的文本，# 行}}"
+  },
+  "@liuli.composer.pastedTitle": {
+    "defaultMessage": "粘贴的文本"
+  },
+  "@liuli.message.typing": {
+    "defaultMessage": "正在输入"
+  },
+  "@liuli.message.unread": {
+    "defaultMessage": "新消息"
+  },
+  "@liuli.message.good": {
+    "defaultMessage": "回答很好"
+  },
+  "@liuli.message.bad": {
+    "defaultMessage": "回答不好"
+  },
+  "@liuli.outline.title": {
+    "defaultMessage": "目录"
+  },
+  "@liuli.outline.untitled": {
+    "defaultMessage": "（无标题）"
+  },
+  "@liuli.outline.status": {
+    "defaultMessage": "{heading}，{status, select, done {已完成} current {进行中} other {未解锁}}"
+  },
+  "@liuli.log.debug": {
+    "defaultMessage": "调试"
+  },
+  "@liuli.log.info": {
+    "defaultMessage": "信息"
+  },
+  "@liuli.log.warn": {
+    "defaultMessage": "警告"
+  },
+  "@liuli.log.error": {
+    "defaultMessage": "错误"
+  },
+  "@liuli.log.levels": {
+    "defaultMessage": "级别"
+  },
+  "@liuli.log.search": {
+    "defaultMessage": "搜索日志"
+  },
+  "@liuli.log.pause": {
+    "defaultMessage": "暂停日志"
+  },
+  "@liuli.log.resume": {
+    "defaultMessage": "{count, plural, =0 {继续日志} other {继续日志，# 行新日志}}"
+  },
+  "@liuli.log.latest": {
+    "defaultMessage": "{count, plural, =0 {跳到最新一行} other {跳到最新一行，# 行新日志}}"
+  },
+  "@liuli.log.empty": {
+    "defaultMessage": "还没有日志"
+  },
+  "@liuli.log.noMatch": {
+    "defaultMessage": "没有匹配的行"
+  },
+  "@liuli.transfer.source": {
+    "defaultMessage": "可选"
+  },
+  "@liuli.transfer.target": {
+    "defaultMessage": "已选"
+  },
+  "@liuli.transfer.total": {
+    "defaultMessage": "{count, plural, other {# 项}}"
+  },
+  "@liuli.transfer.checked": {
+    "defaultMessage": "已勾选 {checked}/{total}"
+  },
+  "@liuli.transfer.search": {
+    "defaultMessage": "搜索{list}"
+  },
+  "@liuli.transfer.move": {
+    "defaultMessage": "{count, plural, =0 {移到{list}} other {将 # 项移到{list}}}"
+  },
+  "@liuli.transfer.empty": {
+    "defaultMessage": "没有项目"
+  },
+  "@liuli.transfer.noMatch": {
+    "defaultMessage": "没有匹配项"
+  },
+  "@liuli.chart.mark": {
+    "defaultMessage": "{mark, select, max {最高} min {最低} trend {趋势} other {平均}}"
+  },
+  "@liuli.chart.trendReading": {
+    "defaultMessage": "{label}，从{from}到{to}"
+  },
+  "@liuli.chart.markOf": {
+    "defaultMessage": "{mark, select, max {{series}最高} min {{series}最低} trend {{series}趋势} other {{series}平均}}"
+  },
+  "@liuli.chart.less": {
+    "defaultMessage": "少"
+  },
+  "@liuli.chart.more": {
+    "defaultMessage": "多"
+  },
+  "@liuli.chart.summary.points": {
+    "defaultMessage": "共 {count} 个点。{x}从 {xMin} 到 {xMax}，{y}从 {yMin} 到 {yMax}。{trend, select, up {{y}随{x}增大而上升。} down {{y}随{x}增大而下降。} other {没有明显规律。}}"
+  },
+  "@liuli.chart.open": {
+    "defaultMessage": "开"
+  },
+  "@liuli.chart.high": {
+    "defaultMessage": "高"
+  },
+  "@liuli.chart.low": {
+    "defaultMessage": "低"
+  },
+  "@liuli.chart.close": {
+    "defaultMessage": "收"
+  },
+  "@liuli.chart.ohlc": {
+    "defaultMessage": "开 {open}，高 {high}，低 {low}，收 {close}"
+  },
+  "@liuli.chart.volume": {
+    "defaultMessage": "成交量 {volume}"
+  },
+  "@liuli.chart.flowTo": {
+    "defaultMessage": "流向 {name} {value}"
+  },
+  "@liuli.chart.flowFrom": {
+    "defaultMessage": "来自 {name} {value}"
+  },
+  "@liuli.chart.summary.flows": {
+    "defaultMessage": "{stages} 个环节，{links} 条流向，共 {total}。最大的一条 {value}，从 {from} 到 {to}。"
+  },
+  "@liuli.chart.ofPrevious": {
+    "defaultMessage": "上一环节的 {share}"
+  },
+  "@liuli.chart.ofFirst": {
+    "defaultMessage": "首环节的 {share}"
+  },
+  "@liuli.chart.summary.funnel": {
+    "defaultMessage": "{count} 个环节，从{first}到{last}；{first}中 {kept} 到达{last}。"
+  },
+  "@liuli.chart.summary.drop": {
+    "defaultMessage": "流失最多的是{after}之后，流失 {share}。"
+  },
+  "@liuli.chart.change": {
+    "defaultMessage": "变化"
+  },
+  "@liuli.chart.totalSoFar": {
+    "defaultMessage": "累计 {total}"
+  },
+  "@liuli.chart.summary.waterfall": {
+    "defaultMessage": "{count} 步，最终 {end}。"
+  },
+  "@liuli.chart.summary.rise": {
+    "defaultMessage": "增加最多的是{x}，{value}。"
+  },
+  "@liuli.chart.summary.fall": {
+    "defaultMessage": "减少最多的是{x}，{value}。"
+  },
+  "@liuli.chart.ofMax": {
+    "defaultMessage": "{value} / {max}"
+  },
+  "@liuli.chart.ofMaxShort": {
+    "defaultMessage": "/ {max}"
+  },
+  "@liuli.chart.target": {
+    "defaultMessage": "目标 {target}"
+  },
+  "@liuli.chart.summary.sentence": {
+    "defaultMessage": "{text}。"
+  },
+  "@liuli.chart.boxReading": {
+    "defaultMessage": "中位数 {median}，中间一半 {q1}–{q3}，范围 {low}–{high}"
+  },
+  "@liuli.chart.outliers": {
+    "defaultMessage": "{count} 个离群值"
+  },
+  "@liuli.chart.median": {
+    "defaultMessage": "中位数"
+  },
+  "@liuli.chart.middleHalf": {
+    "defaultMessage": "中间一半"
+  },
+  "@liuli.chart.range": {
+    "defaultMessage": "范围"
+  },
+  "@liuli.chart.summary.boxes": {
+    "defaultMessage": "{count} 组。中位数最高的是{highAt}，{high}；最低的是{lowAt}，{low}。"
+  },
+  "@liuli.buttonGroup.more": {
+    "defaultMessage": "更多：{group}"
+  },
+  "@liuli.schedule.view": {
+    "defaultMessage": "视图"
+  },
+  "@liuli.schedule.day": {
+    "defaultMessage": "日"
+  },
+  "@liuli.schedule.week": {
+    "defaultMessage": "周"
+  },
+  "@liuli.schedule.month": {
+    "defaultMessage": "月"
+  },
+  "@liuli.schedule.list": {
+    "defaultMessage": "列表"
+  },
+  "@liuli.schedule.until": {
+    "defaultMessage": "至 {time}"
+  },
+  "@liuli.schedule.noEvents": {
+    "defaultMessage": "本周没有日程"
+  },
+  "@liuli.schedule.today": {
+    "defaultMessage": "今天"
+  },
+  "@liuli.schedule.previousDay": {
+    "defaultMessage": "前一天"
+  },
+  "@liuli.schedule.nextDay": {
+    "defaultMessage": "后一天"
+  },
+  "@liuli.schedule.previousWeek": {
+    "defaultMessage": "上一周"
+  },
+  "@liuli.schedule.nextWeek": {
+    "defaultMessage": "下一周"
+  },
+  "@liuli.schedule.allDay": {
+    "defaultMessage": "全天"
+  },
+  "@liuli.schedule.more": {
+    "defaultMessage": "还有 {count} 项"
+  },
+  "@liuli.schedule.newOn": {
+    "defaultMessage": "新建日程，{day}"
+  },
+  "@liuli.comments.resolve": {
+    "defaultMessage": "解决"
+  },
+  "@liuli.comments.reopen": {
+    "defaultMessage": "重新打开"
+  },
+  "@liuli.comments.resolved": {
+    "defaultMessage": "已解决"
+  },
+  "@liuli.comments.reply": {
+    "defaultMessage": "回复"
+  },
+  "@liuli.comments.replies": {
+    "defaultMessage": "{count} 条回复"
+  },
+  "@liuli.comments.edited": {
+    "defaultMessage": "已编辑"
+  },
+  "@liuli.comments.pin": {
+    "defaultMessage": "{name} 的评论"
+  },
+  "@liuli.comments.pinReplies": {
+    "defaultMessage": "{name} 的评论，{count} 条回复"
+  },
+  "@liuli.comments.place": {
+    "defaultMessage": "轻点在此添加评论"
+  },
+  "@liuli.filter.add": {
+    "defaultMessage": "添加筛选"
+  },
+  "@liuli.filter.apply": {
+    "defaultMessage": "应用"
+  },
+  "@liuli.filter.remove": {
+    "defaultMessage": "移除筛选"
+  },
+  "@liuli.filter.condition": {
+    "defaultMessage": "条件"
+  },
+  "@liuli.filter.token": {
+    "defaultMessage": "{field}{operator}{value}"
+  },
+  "@liuli.filter.contains": {
+    "defaultMessage": "包含"
+  },
+  "@liuli.filter.is": {
+    "defaultMessage": "是"
+  },
+  "@liuli.filter.isNot": {
+    "defaultMessage": "不是"
+  },
+  "@liuli.filter.greater": {
+    "defaultMessage": "大于"
+  },
+  "@liuli.filter.less": {
+    "defaultMessage": "小于"
+  },
+  "@liuli.filter.within": {
+    "defaultMessage": "在最近"
+  },
+  "@liuli.filter.after": {
+    "defaultMessage": "晚于"
+  },
+  "@liuli.filter.before": {
+    "defaultMessage": "早于"
+  },
+  "@liuli.filter.days": {
+    "defaultMessage": "{count} 天"
+  },
+  "@liuli.filter.matches": {
+    "defaultMessage": "匹配的筛选"
+  },
+  "@liuli.filter.more": {
+    "defaultMessage": "{field}中的更多…"
+  },
+  "@liuli.chart.overviewStart": {
+    "defaultMessage": "起点"
+  },
+  "@liuli.chart.overviewEnd": {
+    "defaultMessage": "终点"
+  },
+  "@liuli.chart.span": {
+    "defaultMessage": "{from} – {to}"
+  },
+  "@liuli.audio.previous": {
+    "defaultMessage": "上一首"
+  },
+  "@liuli.audio.next": {
+    "defaultMessage": "下一首"
+  },
+  "@liuli.audio.repeat": {
+    "defaultMessage": "循环播放"
+  },
+  "@liuli.audio.repeatAll": {
+    "defaultMessage": "列表循环"
+  },
+  "@liuli.audio.repeatOne": {
+    "defaultMessage": "单曲循环"
+  },
+  "@liuli.audio.failed": {
+    "defaultMessage": "暂时无法播放这段音频"
+  },
+  "@liuli.audio.chapters": {
+    "defaultMessage": "章节"
+  },
+  "@liuli.audio.queue": {
+    "defaultMessage": "播放列表"
+  },
+  "@liuli.table.selectAll": {
+    "defaultMessage": "全选"
+  },
+  "@liuli.markdown.taskDone": {
+    "defaultMessage": "已完成"
+  },
+  "@liuli.markdown.taskOpen": {
+    "defaultMessage": "未完成"
   }
 }

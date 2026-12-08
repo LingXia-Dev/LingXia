@@ -9,7 +9,7 @@ const glyphSides = { sm: 16, md: 18, lg: 20 } satisfies Record<ToggleButtonSize,
 const squareSides = { sm: 32, md: 40, lg: 48 } satisfies Record<ToggleButtonSize, number>;
 
 /**
- * A toggle's face and box, shared with ToggleButtonGroup: the classes for its state, the square an
+ * A toggle's face and box: the classes for its state, the square an
  * icon-only toggle keeps as its glyph grows with text, and what it draws.
  */
 export function useToggleFace(look: { label: string; size: ToggleButtonSize; variant?: 'secondary' | 'ghost'; isOn: boolean; icon?: IconRef; pressedIcon?: IconRef; isLabelHidden?: boolean }) {

@@ -60,8 +60,8 @@ export function provide(tag, props, children, chain, resolve) {
   const child = children.length === 1 ? children[0] : undefined;
   if (children.length > 1 || (child != null && child !== false && !isNode(child))) throw Error('VIEW_CONTEXT: a Provider wraps one element');
   const result = resolve(child, { id: contextId(tag.__lxContext), value: props.value, next: chain });
-  // A fragment is placed later by an enclosing element, out of this provider's reach.
-  if (result?.fragment) throw Error('VIEW_CONTEXT: a Provider wraps one element');
+  // Where nothing places a fragment (a list row, the page root), it would resolve out of this provider's reach.
+  if (result?.unresolved) throw Error('VIEW_CONTEXT: a Provider wraps one element');
   return result;
 }
 

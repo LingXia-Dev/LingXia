@@ -7,6 +7,7 @@ const stored = new Map();
 const clipboard = { text: '' };
 const went = [];
 const toasts = [];
+const consent = { asked: [], answer: true };
 setLx(
   createLxMock({
     storage: {
@@ -18,7 +19,10 @@ setLx(
       readText: async () => ({ status: 'ok', text: clipboard.text }),
       writeText: async text => void (clipboard.text = text),
     },
-    ui: { toast: message => void toasts.push(message) },
+    ui: {
+      toast: message => void toasts.push(message),
+      confirm: async options => (consent.asked.push(options), consent.answer),
+    },
     app: { language: { get: () => 'zh-CN', watch: () => () => {} } },
     nav: { go: target => (went.push(target), { opened: Promise.resolve() }), back: async () => {} },
   }),
@@ -103,4 +107,59 @@ test('从剪贴板导入: a new Markdown document opens in the editor, its warni
   const again = await mount(docPage, { params: { doc: key } });
   assert.deepEqual(again.data.importNotes, [], 'once');
   await again.unmount();
+});
+
+const textOf = block => (block.runs ?? []).map(r => r.text ?? '').join('');
+const lastRun = () => {
+  let latest;
+  store.watchRuns(runs => void (latest = runs.at(-1)))();
+  return latest;
+};
+
+test('模拟 Agent: each canned task reaches the document only through the registered jinshu tools, with the host consent', async () => {
+  const spec = await store.openSource('offline-reading-spec');
+  const typo = () => textOf(spec.getState().doc.blocks.find(b => b.id === 'e_c1').blocks[0]);
+
+  // Typos: a suggestion, which asks no consent and leaves the text until the person accepts it.
+  consent.asked.length = 0;
+  await store.runScenario('typos', 'offline-reading-spec');
+  let run = lastRun();
+  assert.deepEqual(run.calls.map(c => [c.name, c.status]), [['jinshu_read', 'ok'], ['jinshu_edit', 'pending-review']]);
+  assert.match(run.calls[1].args, /"mode":"suggest"/);
+  assert.equal(consent.asked.length, 0);
+  assert.match(typo(), /受权/);
+  const [suggestion] = spec.getState().suggestions;
+  assert.equal(suggestion.origin.label, '模拟 Agent');
+  spec.acceptSuggestion(suggestion.id, HUMAN);
+  assert.match(typo(), /版权方授权/);
+
+  // A direct change waits for the consent card; declined, nothing changes.
+  const callout = () => spec.getState().doc.blocks.find(b => b.id === 'e_c1');
+  consent.answer = false;
+  await store.runScenario('attrs', 'offline-reading-spec');
+  assert.equal(consent.asked.length, 1);
+  assert.match(consent.asked[0].message, /需求草稿/);
+  assert.equal(callout().tone, 'warning');
+  assert.equal(lastRun().status, 'failed');
+  consent.answer = true;
+  await store.runScenario('attrs', 'offline-reading-spec');
+  assert.equal(callout().tone, 'info');
+  assert.equal(lastRun().status, 'done');
+
+  // A new section at the end, and the last section moved before the one above it: one undoable batch each.
+  const notes = await store.openSource('weekly-notes');
+  await store.runScenario('section', 'weekly-notes');
+  const added = notes.getState().doc.blocks.slice(-2);
+  assert.equal(added[0].type, 'heading');
+  assert.equal(textOf(added[0]), '小结');
+  assert.match(textOf(added[1]), /^这篇讲了：本周结论；待办。$/);
+  run = lastRun();
+  assert.deepEqual(run.calls.map(c => c.name), ['jinshu_read', 'jinshu_edit']);
+
+  const lesson = await store.openSource(store.LESSON_KEY);
+  const headings = () => lesson.getState().doc.blocks.filter(b => b.type === 'heading').map(b => b.id);
+  await store.runScenario('restructure', store.LESSON_KEY);
+  assert.deepEqual(headings(), ['b_h_model', 'b_h_rich', 'b_h_quiz', 'b_h_media']);
+  const ids = lesson.getState().doc.blocks.map(b => b.id);
+  assert.equal(ids.indexOf('b_quiz1'), ids.indexOf('b_h_quiz') + 1, 'the section moved whole');
 });

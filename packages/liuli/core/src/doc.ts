@@ -23,7 +23,7 @@ export interface ComponentDoc {
   readonly keywords: readonly string[];
   /** The exported props type the generator reads (`ButtonProps`). */
   readonly propsType: string;
-  /** Props types of the other components the same import exports (`DropdownMenuItemProps`). */
+  /** Props types of the other components the same import exports (`AlertDialogProps`). */
   readonly otherPropsTypes?: readonly string[];
   /** The exported recipe and its part manifest (`buttonRecipe`, `buttonParts`). */
   readonly recipe: { readonly map: string; readonly parts: string };
@@ -45,7 +45,7 @@ export interface ComponentDoc {
    * The playground keeps `value` and `isOpen` itself through `onChange` and `onOpenChange`. `opener` labels a button on the
    * stage that sets `isOpen`, for an overlay with no trigger of its own.
    */
-  readonly playground?: { readonly props: Readonly<Record<string, string | number | boolean>>; readonly fixture?: boolean; readonly opener?: string };
+  readonly playground?: { readonly props: Readonly<Record<string, string | number | boolean | null>>; readonly fixture?: boolean; readonly opener?: string };
   /** Optional translations of the prose fields, keyed by BCP 47 tag (`zh-Hans`). */
   readonly translations?: Readonly<Record<string, Partial<Pick<ComponentDoc, 'summary' | 'description' | 'guidance'>>>>;
 }

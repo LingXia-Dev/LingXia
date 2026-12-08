@@ -2,8 +2,8 @@
  * The editor's inline shorthand. Parsing and printing live in the schema's one inline codec (shared with
  * Markdown files); this module re-exports them and adds the format bar's toggles.
  */
-export { atomsIn, inlinesToShorthand, shorthandToInlines } from '../schema/inlineMarkdown';
-export type { InlineDialect } from '../schema/inlineMarkdown';
+export { atomsIn, inlinesToShorthand, shorthandToInlines, sourceMarks, sourceSegments } from '../schema/inlineMarkdown';
+export type { InlineDialect, SegmentMarks, SourceGroup, SourceMarks, SourcePart, SourceSegment } from '../schema/inlineMarkdown';
 
 /** A selection in a field's text: UTF-16 offsets, `start <= end`, equal for a caret. */
 export interface TextRange {
@@ -129,4 +129,79 @@ export function splitAt(text: string, range: TextRange, marks: readonly string[]
     after = range.end === close ? after.slice(mark.length) : mark + after;
   }
   return [before, after];
+}
+
+// A Chinese keyboard's marks, read as the half-width ones the line-start rules match. Full-width ASCII
+// (U+FF01–FF5E) shifts down; these have no full-width twin.
+const KEYBOARD_MARKS: Readonly<Record<string, string>> = { '　': ' ', '》': '>', '【': '[', '】': ']', '·': '`' };
+
+/**
+ * `text` with a Chinese keyboard's marks read as half-width (`＃` `#`, `》` `>`, `【】` `[]`, `·` a
+ * backtick, a leading `—— ` as `- `); `typed(rest)` gives back, as typed, the part of `text` that a
+ * trailing `rest` of the read text covers, so the words after a marker keep their own punctuation.
+ */
+export function readLineStart(text: string): { readonly text: string; readonly typed: (rest: string) => string } {
+  let read = '';
+  const from: number[] = [];
+  let i = 0;
+  if (text.startsWith('—— ')) {
+    read = '-';
+    from.push(0);
+    i = 2;
+  }
+  for (; i < text.length; i += 1) {
+    const c = text[i];
+    const code = c.charCodeAt(0);
+    read += code >= 0xff01 && code <= 0xff5e ? String.fromCharCode(code - 0xfee0) : (KEYBOARD_MARKS[c] ?? c);
+    from.push(i);
+  }
+  from.push(text.length);
+  return { text: read, typed: rest => text.slice(from[read.length - rest.length]) };
+}
+
+const URL_START_RE = /(?:https?:\/\/[\w-]|www\.[\w-]+\.[\w-])/i;
+const URL_CHAR_RE = /[\w\-.~:/?#@!$&'()*+,;=%[\]]/;
+// Sentence punctuation, Latin or Chinese, after a URL ends the sentence, not the address.
+const URL_TRAIL_RE = /[.,;:!?'"*\]。，、；：！？…”’）》」』】]/;
+
+/**
+ * The bare URL that ends at `at` in `text`, give or take sentence punctuation after it (`.`, `)`, `。`,
+ * `，` stay outside), with the address it links to; null inside a code span, a link's shorthand or a
+ * `<url>`.
+ */
+export function urlEndingAt(text: string, at: number): { readonly start: number; readonly end: number; readonly href: string } | null {
+  const lineStart = text.lastIndexOf('\n', at - 1) + 1;
+  const line = text.slice(lineStart, at);
+  const word = /\S+$/.exec(line);
+  if (!word) return null;
+  const found = URL_START_RE.exec(word[0]);
+  if (!found) return null;
+  const before = line.slice(0, word.index + found.index);
+  if (/(?:\w|\]\(|<|\[)$/.test(before) || (before.match(/`/g)?.length ?? 0) % 2 === 1) return null;
+  const tail = word[0].slice(found.index);
+  let end = 0;
+  while (end < tail.length && URL_CHAR_RE.test(tail[end])) end += 1;
+  // `)` belongs to the address only when it closes a `(` in it.
+  const unbalanced = (url: string) => (url.match(/\)/g)?.length ?? 0) > (url.match(/\(/g)?.length ?? 0);
+  while (end > 0 && (URL_TRAIL_RE.test(tail[end - 1]) || (tail[end - 1] === ')' && unbalanced(tail.slice(0, end))))) end -= 1;
+  const url = tail.slice(0, end);
+  if (!URL_START_RE.test(url) || ![...tail.slice(end)].every(c => URL_TRAIL_RE.test(c) || c === ')')) return null;
+  const start = lineStart + word.index + found.index;
+  return { start, end: start + url.length, href: /^www\./i.test(url) ? `https://${url}` : url };
+}
+
+/**
+ * The one span that turns `before` into `after`: what their common start and end leave, never
+ * splitting a surrogate pair. What a field's `replaceRange` takes, so a format is one undo step.
+ */
+export function changedSpan(before: string, after: string): { readonly start: number; readonly end: number; readonly text: string } {
+  const low = (s: string, i: number) => i > 0 && i < s.length && /[\uDC00-\uDFFF]/.test(s[i]);
+  let start = 0;
+  const shorter = Math.min(before.length, after.length);
+  while (start < shorter && before[start] === after[start]) start += 1;
+  while (low(before, start) || low(after, start)) start -= 1;
+  let tail = 0;
+  while (tail < shorter - start && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail += 1;
+  while (low(before, before.length - tail) || low(after, after.length - tail)) tail -= 1;
+  return { start, end: before.length - tail, text: after.slice(start, after.length - tail) };
 }

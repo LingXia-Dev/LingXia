@@ -49,12 +49,45 @@ test('Commands: a keyword finds a row its label does not, ranked after every lab
 test('Commands: a shortcut is drawn as key caps and read after the label; on a phone it is left out', async () => {
   const wide = await renderExample('CommandPalette/CommandPalette', 'Commands', { env: { sizeClass: 'regular', viewport: { width: 1024, height: 768 } } });
   wide.press(wide.getByTestId('palette-open'));
-  assert.equal(wide.getByTestId('palette-new').props.ariaLabel, 'New note, Control N');
+  assert.equal(wide.getByTestId('palette-new').props.ariaLabel, 'New note, Control Shift N');
   assert.ok(wide.queryAll(node => textOf(node) === 'Ctrl').length > 0);
   const phone = await renderExample('CommandPalette/CommandPalette', 'Commands', { env: { sizeClass: 'compact', viewport: { width: 393, height: 852 } } });
   phone.press(phone.getByTestId('palette-open'));
   assert.equal(phone.getByTestId('palette-new').props.ariaLabel, undefined);
   assert.equal(phone.queryAll(node => textOf(node) === 'Ctrl').length, 0);
+});
+
+test('Commands: a row\'s shortcut runs it with the palette closed or open; the app\'s own opens it', async () => {
+  const screen = await renderExample('CommandPalette/CommandPalette', 'Commands');
+  assert.equal(screen.command('Mod+Shift+N'), true);
+  screen.getByText('Last run: new');
+  assert.equal(screen.queryAll(node => node.testId === 'palette').length, 0, 'it stays closed');
+  assert.equal(screen.command('Mod+K'), true);
+  assert.equal(screen.getByTestId('palette').props.role, 'dialog');
+  screen.command('Mod+Shift+N');
+  assert.equal(screen.queryAll(node => node.testId === 'palette').length, 0, 'run from the open palette, it closes');
+  const mac = await renderExample('CommandPalette/CommandPalette', 'Commands', { env: { os: 'macos', sizeClass: 'regular', viewport: { width: 1024, height: 768 } } });
+  mac.command('Mod+K');
+  assert.equal(mac.getByTestId('palette-new').props.ariaLabel, 'New note, Command Shift N');
+  assert.ok(mac.queryAll(node => textOf(node) === '⌘').length > 0);
+});
+
+test('a disabled row\'s shortcut runs nothing', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { CommandPalette } from '@liulidesign/core/CommandPalette';
+    const groups = [{ label: 'Go', items: [{ id: 'locked', label: 'Locked', isDisabled: true, shortcut: 'Mod+L' }, { id: 'inbox', label: 'Inbox', shortcut: 'Mod+I' }] }];
+    export function render() {
+      const ran = useLocal('-');
+      return <page>
+        <CommandPalette isOpen={false} onOpenChange={() => {}} label="Go to" groups={groups} onSelect={id => ran.set(id)} />
+        <text data-testid="ran">{ran.value}</text>
+      </page>;
+    }
+  `);
+  assert.equal(screen.command('Mod+L'), false);
+  assert.equal(screen.command('Mod+I'), true);
+  assert.equal(textOf(screen.getByTestId('ran')), 'inbox');
 });
 
 test('Commands: nothing matching is said', async () => {
@@ -104,4 +137,29 @@ test('a disabled first row is not highlighted; with no row that can be chosen no
   screen.press(screen.getByTestId('toggle'));
   assert.equal(search().props.inputValue, '', 'the query does not outlive a close from outside');
   assert.deepEqual(highlighted(screen), ['p-inbox']);
+});
+
+test('Commands: on a wide screen the footer names the keys, each read by its name', async () => {
+  const screen = await renderExample('CommandPalette/CommandPalette', 'Commands', { env: { sizeClass: 'regular' } });
+  screen.press(screen.getByTestId('palette-open'));
+  const keys = screen.queryAll(node => node.props.role === 'img' || node.props.ariaLabel === 'Escape').map(node => node.props.ariaLabel);
+  assert.ok(['Up and down arrows', 'Enter', 'Escape'].every(name => keys.includes(name)), keys.join(', '));
+  assert.ok(['Move', 'Choose', 'Close'].every(words => screen.queryAll(node => node.text === words).length === 1));
+});
+
+test('Inline: in the page, words before anything is typed, other words when nothing matches; a choice runs and the palette stays', async () => {
+  const screen = await renderExample('CommandPalette/CommandPalette', 'Inline');
+  const note = () => screen.queryAll(node => node.props.role === 'status').map(textOf);
+  assert.deepEqual([screen.getByTestId('people').props.role, screen.getByTestId('people').props.ariaLabel], ['group', 'Find a person']);
+  assert.deepEqual(note(), ['Type a name to find someone']);
+  screen.type(screen.getByTestId('people-search'), 'zz');
+  assert.deepEqual(note(), ['Nobody by that name']);
+  screen.type(screen.getByTestId('people-search'), 'r');
+  const rui = screen.getByTestId('people-rui');
+  assert.equal(rui.props.ariaLabel, 'Rui Costa, Away', 'the face is not read; the badge is read as its label');
+  assert.equal(screen.queryAll(node => node.text === 'Away').length, 1, 'the badge is drawn once');
+  screen.press(rui);
+  assert.ok(screen.getByTestId('people-search'), 'still in the page');
+  assert.ok(note().includes('Picked: rui'));
+  assert.equal(screen.queryAll(node => node.text === 'Move').length, 0, 'footer={null} leaves the key hints out');
 });

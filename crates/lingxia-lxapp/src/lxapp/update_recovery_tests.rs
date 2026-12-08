@@ -90,8 +90,7 @@ impl Fixture {
 
 #[test]
 fn explicit_channel_switch_replaces_live_and_closed_sessions() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_lifecycle();
     for home in [false, true] {
         for closed in [false, true] {
             let f = Fixture::new();
@@ -143,8 +142,7 @@ fn explicit_channel_switch_replaces_live_and_closed_sessions() {
 
 #[test]
 fn omitted_channel_keeps_the_live_draft_session() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_lifecycle();
     let f = Fixture::new();
     f.install_channel(Channel::Release);
     f.install_channel(Channel::Draft);
@@ -173,8 +171,7 @@ fn omitted_channel_keeps_the_live_draft_session() {
 
 #[test]
 fn dev_bundle_registration_keeps_the_live_channel() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_lifecycle();
     let f = Fixture::new();
     f.install_channel(Channel::Release);
     let release = f
@@ -208,8 +205,7 @@ fn builtin_registration_leaves_a_dev_bundle_in_place() {
 
 #[test]
 fn explicit_channel_switch_applies_the_pending_target_package() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_lifecycle();
     let mut f = Fixture::new();
     register_builtin_asset_bundle(f.appid.clone());
     let release_path = f.install_channel(Channel::Release);
@@ -285,8 +281,7 @@ fn downloaded_draft_cannot_inherit_control_surface_authority() {
 
 #[test]
 fn dev_path_reuses_its_draft_session_for_default_opens() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_lifecycle();
     let f = Fixture::new();
     let root = f.install_previous();
     register_dev_bundle_source(f.appid.clone(), root);
@@ -305,8 +300,7 @@ fn dev_path_reuses_its_draft_session_for_default_opens() {
 
 #[tokio::test]
 async fn failed_pending_update_recreates_previous_install_after_teardown() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_lifecycle();
     for home in [false, true] {
         for invalid_manifest in [false, true] {
             let f = Fixture::new();

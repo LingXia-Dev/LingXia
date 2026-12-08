@@ -2053,6 +2053,63 @@ true
     signal?: AbortSignal;
 }"###;
 
+        /// One event of an `lx.network.sse` stream.
+        type SseMessage = r###"{
+    /** The `event:` field. @default 'message' */
+    event: string;
+    /** The `data:` lines, joined with `\n`. */
+    data: string;
+    /** The last `id:` the server sent; absent before the first. */
+    id?: string;
+}"###;
+
+        /// Options for `lx.network.sse`.
+        type SseOptions = r###"{
+    /** HTTP method. @default 'GET' */
+    method?: string;
+    /** Request headers. */
+    headers?: Record<string, string>;
+    /**
+     * Request body, sent again on every reconnect. A string goes as is; any
+     * other JSON value goes as JSON, with `Content-Type: application/json`
+     * unless `headers` sets one.
+     */
+    body?: string | JsonValue;
+    /** Aborting it closes the stream and fails a pending read. */
+    signal?: AbortSignal;
+    /** Milliseconds to wait for the response to start. @default 60000 */
+    timeout?: number;
+    /**
+     * Milliseconds an open stream may send no bytes (heartbeats count) before
+     * it counts as dropped. Unset: no limit.
+     */
+    idleTimeout?: number;
+    /** Sent as `Last-Event-ID` on the first connection, to resume a stream. */
+    lastEventId?: string;
+    /**
+     * Retry a failed connection or a dropped stream; `true` works with any
+     * method, and an object turns it on with its own delays. While on, a clean
+     * close by the server reconnects too; a `204` ends iteration.
+     * @default true for GET, false otherwise
+     */
+    reconnect?: boolean | {
+        /** Milliseconds before the first retry, doubling after each. @default 1000 */
+        baseDelay?: number;
+        /** The longest delay, in milliseconds. @default 30000 */
+        maxDelay?: number;
+        /** Failed attempts in a row before the error is thrown. @default unlimited */
+        maxRetries?: number;
+    };
+}"###;
+
+        /// What `lx.network.sse` returns: iterate it with `for await`.
+        type SseStream = r###"AsyncIterable<SseMessage> & {
+    /** End iteration quietly and close the connection. */
+    close(): void;
+    /** The URL the stream connects to. */
+    readonly url: string;
+}"###;
+
         /// Current persistent-storage usage and configured limits.
         ///
         type StorageInfo = r###"{

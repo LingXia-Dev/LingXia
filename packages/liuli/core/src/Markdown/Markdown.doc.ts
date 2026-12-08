@@ -7,7 +7,7 @@ export const doc: ComponentDoc = {
   since: '2026-11-15',
   summary: 'Markdown text drawn as Liuli type: a message, a note, a help page',
   description:
-    'Markdown shows text someone wrote in Markdown: a chat reply, a note, release notes, help. It draws headings, paragraphs, bold, italic, struck and code runs, links, ' +
+    'Markdown shows text someone wrote in Markdown: a chat reply, a note, release notes, help. It draws headings, paragraphs, bold, italic, struck and code runs, links (bare web and e-mail addresses too), ' +
     'bulleted, numbered and task lists, quotes, code blocks, rules and tables. It only shows text; it does not edit it. Links do nothing on their own: the app opens an address in `onLinkClick`.',
   keywords: ['markdown', 'rich text', 'prose', 'formatted text', 'viewer', 'message', 'article', 'help text'],
   propsType: 'MarkdownProps',
@@ -22,7 +22,7 @@ export const doc: ComponentDoc = {
     { part: 'marker', required: false, description: 'An item\'s bullet or number, hidden from assistive tech, which counts the items itself.' },
     { part: 'task', required: false, description: 'A task item\'s mark, empty or ticked. It shows the state; it cannot be pressed.' },
     { part: 'quote', required: false, description: 'A quotation, set off by a rule at its start edge.' },
-    { part: 'code', required: false, description: 'A code block in the fixed-width face on a tint, coloured like CodeBlock by the fence\'s language; long lines scroll sideways instead of wrapping.' },
+    { part: 'code', required: false, description: 'A fenced code block drawn as a CodeBlock: coloured and titled by the fence\'s language, long lines scrolling sideways, with a copy button unless `isCodeCopyable` is false.' },
     { part: 'rule', required: false, description: 'A hairline between sections.' },
   ],
   accessibility: {
@@ -43,7 +43,7 @@ export const doc: ComponentDoc = {
     ],
     notes: [
       'Headings are read as headings at their level, lists as lists whose items report their position, links as links named by their text.',
-      'A task\'s mark is read as `taskLabels.done` or `taskLabels.open` before its text; without `taskLabels` the mark is not read, so pass them wherever tasks can appear.',
+      'A task\'s mark is read before its text, "Done" or "Not done" in the page\'s language.',
       'A table is a Table: each cell is read with its column\'s heading.',
       'Links are underlined as well as coloured, so they do not depend on colour.',
       'Without `onLinkClick` a link is plain text and not a control: nothing looks pressable that is not.',
@@ -65,12 +65,14 @@ export const doc: ComponentDoc = {
     { name: 'Note', title: 'A note with tasks and a link' },
     { name: 'Reference', title: 'Code, a table and a quote' },
     { name: 'Comment', title: 'Small' },
+    { name: 'Article', title: 'Footnotes' },
+    { name: 'Picture', title: 'Pictures, and one that cannot load' },
   ],
   gaps: [
-    { missing: 'Images.', needs: 'nothing from the View', today: 'An image is drawn as its alternative text.' },
+    { missing: 'An image inside a line of text.', needs: 'an image run in `<text>`', today: 'Drawn as its alternative text; an image alone in its paragraph is drawn.' },
     { missing: 'Editing: bold and lists while typing.', needs: 'an editor that holds styled text', today: 'Viewing only; TextArea edits the plain source.' },
-    { missing: 'Raw HTML, footnotes and definition lists.', needs: 'nothing from the View', today: 'Shown as the text they were written as.' },
-    { missing: 'A paragraph of more than 256 styled runs.', needs: 'a higher run limit on `<text>`', today: 'Not handled; split the paragraph.' },
+    { missing: 'Raw HTML and definition lists.', needs: 'nothing from the View', today: 'Shown as the text they were written as.' },
+    { missing: 'Going to a footnote from its reference.', needs: 'scrolling a text to a node in it', today: 'The notes are listed at the end, numbered as their references.' },
   ],
   playground: { props: { source: '**Bold**, _italic_ and `code`, in a short note.' } },
   related: ['Table', 'Item', 'TextArea'],
@@ -85,6 +87,8 @@ export const doc: ComponentDoc = {
       variants: [
         { name: 'Reference', title: 'Inline code, a code block, a table and a quote' },
         { name: 'Comment', title: 'Small, for a comment or a card' },
+        { name: 'Article', title: 'Footnotes, listed at the end as they are cited' },
+        { name: 'Picture', title: 'Pictures between paragraphs; one that cannot load reads as its description' },
       ],
     },
   },

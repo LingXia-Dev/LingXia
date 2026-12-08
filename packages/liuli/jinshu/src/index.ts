@@ -3,7 +3,5 @@ export { JinshuDiff } from './JinshuDiff/JinshuDiff';
 export type * from './JinshuDiff/JinshuDiff';
 export { JinshuProvider, JinshuEditor } from './JinshuEditor/JinshuEditor';
 export type * from './JinshuEditor/JinshuEditor';
-export { useJinshuNav, extractOutline, JinshuOutline } from './JinshuOutline/JinshuOutline';
-export type * from './JinshuOutline/JinshuOutline';
-export { JinshuView } from './JinshuView/JinshuView';
+export { useJinshuNav, extractOutline, JinshuView } from './JinshuView/JinshuView';
 export type * from './JinshuView/JinshuView';

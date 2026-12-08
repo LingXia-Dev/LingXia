@@ -1,7 +1,7 @@
 # Canvas
 
 ```tsx
-import { useCanvas, useEnv, useLocal, useRef, type CanvasContext, type CanvasFrame, type CanvasSize, type PointerEvent } from '@lingxia/view';
+import { useCanvas, useEnv, useLocal, useRef, type CanvasContext, type CanvasFrame, type CanvasSize, type PointerInputEvent } from '@lingxia/view';
 
 const weeks = [12, 19, 8, 15, 22, 17, 25];
 
@@ -20,7 +20,7 @@ function drawBars(ctx: CanvasContext, { width, height }: CanvasSize, values: rea
 function Pad() {
   const pad = useCanvas();
   const last = useRef<[number, number] | null>(null);
-  const onPointer = (event: PointerEvent) => {
+  const onPointer = (event: PointerInputEvent) => {
     const at: [number, number] = [event.x, event.y];
     const from = last.current;
     if (event.phase === 'move' && from) {

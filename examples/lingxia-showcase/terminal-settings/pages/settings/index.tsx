@@ -2,11 +2,11 @@ import { t, useAction, useEnv, useLocal } from '@lingxia/view';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { ClickableCard, ClickableCardGroup } from '@liulidesign/core/Card';
-import { Dialog } from '@liulidesign/core/Dialog';
+import { AlertDialog } from '@liulidesign/core/Dialog';
 import { EmptyState } from '@liulidesign/core/EmptyState';
 import { Item, ItemList } from '@liulidesign/core/Item';
 import { NumberInput } from '@liulidesign/core/NumberInput';
-import { ProgressBar } from '@liulidesign/core/ProgressBar';
+import { Progress } from '@liulidesign/core/Progress';
 import { Section } from '@liulidesign/core/Section';
 import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import { Select } from '@liulidesign/core/Select';
@@ -80,7 +80,7 @@ function Settings({ data, actions }: View) {
         {snapshot.warnings.length > 0 ? (
           <Banner
             title={t('app.warning')}
-            message={snapshot.warnings.map((warning) => warning.message).join(' ')}
+            description={snapshot.warnings.map((warning) => warning.message).join(' ')}
             tone="warning"
             data-testid="settings-warnings"
           />
@@ -248,7 +248,7 @@ function Type({ snapshot, fonts, actions }: { snapshot: Snapshot; fonts: Data['f
               size="sm"
               value={effective.family}
               items={fonts.map((family) => ({ value: family, label: family }))}
-              onChange={(family) => { void setFont.run({ family }); }}
+              onChange={(family) => { if (family) void setFont.run({ family }); }}
               className="w-48"
               data-testid="font-family"
             />
@@ -316,14 +316,14 @@ function InlineImages({ data, actions }: { data: Data; actions: View['actions'] 
           label={t('windows.inlineImages')}
           description={t('windows.inlineImagesHint')}
           value={data.inlineImages?.enabled ?? false}
-          isLoading={setInlineImages.pending}
+          isDisabled={setInlineImages.pending}
           onChange={(enabled) => { void setInlineImages.run({ enabled }); }}
           variant="row"
           data-testid="inline-images"
         />
       </ItemList>
       {setInlineImages.pending ? (
-        <ProgressBar
+        <Progress
           label={t('windows.downloading')}
           progress={progress}
           valueLabel={progress && total ? t('windows.downloadingAmount', { received: megabytes(progress.loaded), total: megabytes(total) }) : undefined}
@@ -361,21 +361,16 @@ function Reset({ actions }: { actions: View['actions'] }) {
         />
       </ItemList>
       {resetAll.error ? <text role="alert" className="text-footnote text-danger">{t('app.saveFailed')}</text> : null}
-      <Dialog
+      <AlertDialog
         isOpen={confirming.value}
         onOpenChange={(next) => confirming.set(next)}
         label={t('reset.confirmTitle')}
         description={t('reset.confirmMessage')}
-        size="sm"
-        isAlert
-        dismissOn="closeRequest"
+        confirmLabel={t('reset.confirm')}
+        confirmAction={reset}
+        isDestructive
+        cancelLabel={t('common.cancel')}
         data-testid="reset-dialog"
-        actions={(
-          <>
-            <Button label={t('common.cancel')} onClick={() => confirming.set(false)} data-testid="reset-cancel" />
-            <Button label={t('reset.confirm')} variant="destructive" clickAction={reset} data-testid="reset-confirm" />
-          </>
-        )}
       />
     </view>
   );

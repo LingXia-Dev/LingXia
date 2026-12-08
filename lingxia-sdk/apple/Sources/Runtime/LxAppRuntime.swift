@@ -66,8 +66,7 @@ public final class LxAppRuntime {
         let dirs = LxAppDirectoryFactory.createDirectoryConfig()
 
         // 4. Call Rust init.
-        let locale = Locale.current.identifier
-        let initResult = lingxiaInit(dirs.dataPath, dirs.cachesPath, locale)
+        let initResult = lingxiaInit(dirs.dataPath, dirs.cachesPath, Locale.lingxiaPreferredLanguages)
         guard initResult.ok else {
             throw LxAppRuntimeError.initializationFailed(
                 message: initResult.error.toString()

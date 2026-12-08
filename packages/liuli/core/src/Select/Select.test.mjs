@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { described, renderExample } from '../testing/harness.mjs';
+import { described, renderExample, renderPage } from '../testing/harness.mjs';
 // Wire props arrive decoded, built in the page's realm; this copies them into the test's.
 const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
@@ -44,4 +44,30 @@ test('hasClear: shows a clear button when a value is chosen, keeps room for it b
   assert.equal(screen.getByTestId('c').props.inputValue, '');
   assert.equal(screen.getByTestId('c').props.paddingInlineEnd, 40);
   assert.deepEqual(screen.queryAll(node => node.testId === 'c-clear'), []);
+});
+
+test('Grouped: each option carries its group, in runs the list draws under headings', async () => {
+  const screen = await renderExample('Select/Select', 'Grouped');
+  const options = wire(screen.getByTestId('zone').props.selectOptions);
+  assert.deepEqual(options.map(option => option.group ?? null),
+    [null, 'Europe', 'Europe', 'Europe', 'Asia', 'Asia', 'Americas']);
+  assert.equal(screen.getByTestId('zone').text, 'Berlin');
+});
+
+test('onFocus and onBlur run as the select takes and loses focus', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Select } from '@liulidesign/core/Select';
+    export function render() {
+      const said = useLocal('');
+      return <page>
+        <Select label="Plan" value={null} onChange={() => {}} items={[{ value: 'm', label: 'Monthly' }]}
+          onFocus={() => said.set(said.value + '+')} onBlur={() => said.set(said.value + '-')} data-testid="plan" />
+        <text data-testid="said">{said.value}</text>
+      </page>;
+    }
+  `);
+  screen.focus(screen.getByTestId('plan'), { visible: true });
+  screen.blur(screen.getByTestId('plan'), { visible: true });
+  assert.equal(screen.getByTestId('said').text, '+-');
 });

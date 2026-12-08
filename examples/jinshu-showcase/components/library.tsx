@@ -66,7 +66,7 @@ function Masthead({ isWide, onImport }: { readonly isWide: boolean; readonly onI
   return (
     <view className={cx('gap-1', isWide ? 'px-3 pt-1' : '')}>
       <view className="flex-row items-baseline gap-2">
-        <text role="heading" headingLevel={1} className={cx('font-semibold tracking-tight text-text', isWide ? 'text-title' : 'text-display')}>
+        <text role="heading" aria-level={1} className={cx('font-semibold tracking-tight text-text', isWide ? 'text-title' : 'text-display')}>
           锦书
         </text>
         <text className="text-body text-muted">Jinshu</text>
@@ -96,7 +96,7 @@ function Preview({
     <view className="gap-8" data-testid="doc-preview">
       <view className="gap-3">
         <text className="text-footnote text-muted">{meta(row)}</text>
-        <text role="heading" headingLevel={2} className="text-display font-semibold tracking-tight text-text">{row.title}</text>
+        <text role="heading" aria-level={2} className="text-display font-semibold tracking-tight text-text">{row.title}</text>
         {row.readRatio !== undefined && (
           <view className="h-1 w-56 rounded-full bg-text/8 overflow-hidden">
             <view className="h-full rounded-full bg-accent" style={{ width: `${Math.round(row.readRatio * 100)}%` }} />
@@ -107,8 +107,8 @@ function Preview({
           <Button label="编辑" onClick={() => onOpen('edit')} data-testid="preview-edit" />
         </view>
       </view>
-      {row.agentChanged && <Banner tone="info" title="助手改过这篇" message="你不在时，助手修改了草稿。打开就能看到改了哪里，并逐次撤销。" />}
-      {!row.agentChanged && waiting !== '' && <Banner tone="info" title="有事等你审阅" message={waiting} />}
+      {row.agentChanged && <Banner tone="info" title="助手改过这篇" description="你不在时，助手修改了草稿。打开就能看到改了哪里，并逐次撤销。" />}
+      {!row.agentChanged && waiting !== '' && <Banner tone="info" title="有事等你审阅" description={waiting} />}
       {/* The contents sit beside the excerpt when the pane is wide, under it when not (a Duo half). */}
       <view className="flex-row flex-wrap items-start gap-x-10 gap-y-8">
         {excerpt && (
@@ -124,7 +124,7 @@ function Preview({
         )}
         {shown.length > 0 && (
           <view className="w-52 shrink-0 gap-2.5 pt-1">
-            <text role="heading" headingLevel={3} className="text-footnote font-medium text-muted">目录</text>
+            <text role="heading" aria-level={3} className="text-footnote font-medium text-muted">目录</text>
             <view className="gap-2">
               {shown.map((title, i) => (
                 <text key={`${row.key}-s${i}`} className="text-footnote text-text">{title}</text>
@@ -162,7 +162,7 @@ export function Library({
           <view className="px-4 pt-2 pb-10 gap-6">
             <Masthead isWide={false} onImport={onImport} />
             <Rows rows={rows} onChoose={key => onOpen(key)} />
-            <text className="text-footnote text-faint px-1">在文档页右上角打开「Agent 演练」，看助手怎样通过锦书工具读写文档。</text>
+            <text className="text-footnote text-faint px-1">在文档页右上角打开「模拟 Agent」，看助手怎样通过锦书工具读写文档。</text>
           </view>
         </scroll>
       </page>
@@ -172,7 +172,7 @@ export function Library({
   const current = rows.find(row => row.key === chosen.value) ?? rows[0];
   return (
     <page className="bg-canvas">
-      <ListDetail value={current?.key ?? null} onChange={next => next !== null && chosen.set(next)} listLabel="文档库" listWidth={340} contentWidth="wide">
+      <ListDetail value={current?.key ?? null} onChange={next => next !== null && chosen.set(next)} listLabel="文档库" paneWidth={340} contentWidth="wide">
         <ListDetail.List>
           <Masthead isWide onImport={onImport} />
           <Rows rows={rows} selected={current?.key} onChoose={key => chosen.set(key)} />

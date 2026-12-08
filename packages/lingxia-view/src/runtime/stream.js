@@ -31,7 +31,7 @@ export function createStream(id, cancel, report, error) {
         if (listeners[kind].size >= 256) throw Error('VIEW_LIMIT: too many stream listeners');
         listeners[kind].add(fn);
       }
-      return handle;
+      return () => { listeners[kind].delete(fn); };
     },
     cancel() { if (!done) cancel(); },
     [Symbol.asyncIterator]() {

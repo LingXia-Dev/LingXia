@@ -8,7 +8,7 @@ Markdown text drawn as Liuli type: a message, a note, a help page. Status: previ
 import { Markdown } from '@liulidesign/core/Markdown';
 ```
 
-Markdown shows text someone wrote in Markdown: a chat reply, a note, release notes, help. It draws headings, paragraphs, bold, italic, struck and code runs, links, bulleted, numbered and task lists, quotes, code blocks, rules and tables. It only shows text; it does not edit it. Links do nothing on their own: the app opens an address in `onLinkClick`.
+Markdown shows text someone wrote in Markdown: a chat reply, a note, release notes, help. It draws headings, paragraphs, bold, italic, struck and code runs, links (bare web and e-mail addresses too), bulleted, numbered and task lists, quotes, code blocks, rules and tables. It only shows text; it does not edit it. Links do nothing on their own: the app opens an address in `onLinkClick`.
 
 ## Examples
 
@@ -22,6 +22,7 @@ const note = `# Trip to the coast
 
 We leave on **Friday at 7:30** and are back *Sunday evening*. The house is
 [ten minutes from the beach](https://example.com/house), and the key is in the lockbox.
+Ferry times are at www.ferries.example/summer, or ask desk@ferries.example.
 
 ## To pack
 
@@ -37,12 +38,12 @@ We leave on **Friday at 7:30** and are back *Sunday evening*. The house is
 3. Call ahead if we are later than six
 `;
 
-/** A note: headings, emphasis, a link, a task list and a numbered list. */
+/** A note: headings, emphasis, links (a bare address and an e-mail too), a task list and a numbered list. */
 export function Note() {
   const opened = useLocal('');
   return (
     <view className="gap-3">
-      <Markdown source={note} onLinkClick={opened.set} taskLabels={{ done: 'Done', open: 'Not done' }} data-testid="note" />
+      <Markdown source={note} onLinkClick={opened.set} data-testid="note" />
       {opened.value !== '' && <text role="status" className="text-footnote text-muted">{`Opened ${opened.value}`}</text>}
     </view>
   );
@@ -87,15 +88,50 @@ export function Comment() {
 }
 ```
 
+### Footnotes
+
+```tsx
+import { Markdown } from '@liulidesign/core/Markdown';
+
+const article = `## The ridge walk at dawn
+
+Start from the car park before six[^light], and the sun clears the far hills as you reach the first top.
+
+The path back is easy going; allow two hours in all[^time].
+
+[^light]: Earlier in June, when it is light enough by half past four.
+[^time]: Three with a stop for breakfast on the top.`;
+
+/** An article with footnotes, listed at the end and numbered as they are cited. */
+export function Article() {
+  return <Markdown source={article} data-testid="article" />;
+}
+```
+
+### Pictures, and one that cannot load
+
+```tsx
+import { Markdown } from '@liulidesign/core/Markdown';
+
+const trip = 'The harbour at seven, before the boats went out.\n\n![The harbour at dawn, boats at their moorings](public/photos/photo-3.png)\n\nThe route map did not upload; its description stands in.\n\n![Route map: the coast path from the harbour to the lighthouse](public/photos/route-map.png)';
+
+/** Pictures alone in their paragraphs, at most the text's width; one that cannot load reads as its description. */
+export function Picture() {
+  return <Markdown source={trip} data-testid="picture" />;
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `source` (required) | `string` |  | The Markdown text: headings, paragraphs, emphasis, links, lists with tasks, quotes, code, rules and tables. |
+| `source` (required) | `string` |  | The Markdown text: headings, paragraphs, emphasis, links, lists with tasks, quotes, code, rules, tables and footnotes. |
 | `onLinkClick` | `((href: string) => void)` |  | Runs with a pressed link's address; the app opens it. Without it links are drawn as plain text. |
 | `topHeadingLevel` | `1 \| 2 \| 3 \| 4 \| 5 \| 6` | `2` | The heading level a `#` gets, so the text fits under the page's own headings. |
-| `taskLabels` | `{ done: string; open: string; }` |  | What a screen reader hears for a task's mark: `{ done: 'Done', open: 'Not done' }`. Without it the marks are not read. |
+| `taskDoneLabel` | `string` |  | What a screen reader hears for a ticked task's mark. Defaults to "Done" in the page's language. |
+| `taskOpenLabel` | `string` |  | What a screen reader hears for an empty task's mark. Defaults to "Not done" in the page's language. |
 | `isSelectable` | `boolean` | `true` | Lets people select and copy the text. |
+| `isCodeCopyable` | `boolean` | `true` | A copy button on each code block, as CodeBlock draws it, under a header with the fence's language. |
 | `size` | `MarkdownSize` | `'md'` | `sm` for a comment or a card. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
@@ -113,7 +149,7 @@ export function Comment() {
 | marker | `<text>` | no | An item's bullet or number, hidden from assistive tech, which counts the items itself. |
 | task | `<view>` | no | A task item's mark, empty or ticked. It shows the state; it cannot be pressed. |
 | quote | `<view>` | no | A quotation, set off by a rule at its start edge. |
-| code | `<scroll>` | no | A code block in the fixed-width face on a tint, coloured like CodeBlock by the fence's language; long lines scroll sideways instead of wrapping. |
+| code | `<?>` | no | A fenced code block drawn as a CodeBlock: coloured and titled by the fence's language, long lines scrolling sideways, with a copy button unless `isCodeCopyable` is false. |
 | rule | `<view>` | no | A hairline between sections. |
 
 ## What an app may override
@@ -131,7 +167,7 @@ export function Comment() {
 - Tab: Moves through the links, when `onLinkClick` is set.
 - Press target: .
 - Headings are read as headings at their level, lists as lists whose items report their position, links as links named by their text.
-- A task's mark is read as `taskLabels.done` or `taskLabels.open` before its text; without `taskLabels` the mark is not read, so pass them wherever tasks can appear.
+- A task's mark is read before its text, "Done" or "Not done" in the page's language.
 - A table is a Table: each cell is read with its column's heading.
 - Links are underlined as well as coloured, so they do not depend on colour.
 - Without `onLinkClick` a link is plain text and not a control: nothing looks pressable that is not.
@@ -161,9 +197,9 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
-| Images. | nothing from the View | An image is drawn as its alternative text. |
+| An image inside a line of text. | an image run in `<text>` | Drawn as its alternative text; an image alone in its paragraph is drawn. |
 | Editing: bold and lists while typing. | an editor that holds styled text | Viewing only; TextArea edits the plain source. |
-| Raw HTML, footnotes and definition lists. | nothing from the View | Shown as the text they were written as. |
-| A paragraph of more than 256 styled runs. | a higher run limit on `<text>` | Not handled; split the paragraph. |
+| Raw HTML and definition lists. | nothing from the View | Shown as the text they were written as. |
+| Going to a footnote from its reference. | scrolling a text to a node in it | The notes are listed at the end, numbered as their references. |
 
 Related: Table, Item, TextArea.

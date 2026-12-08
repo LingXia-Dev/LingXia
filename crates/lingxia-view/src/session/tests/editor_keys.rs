@@ -1,8 +1,8 @@
-//! `onKeyDown` on an editor: the keys its map lists go to the page while the caret stays.
+//! `keys` on an editor: the keys its map lists go to the page while the caret stays.
 use super::*;
 use crate::interaction::view::Key;
 
-const PAGE: &str = "function render(){const q=useLocal(''),open=useLocal(true),log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');return h('page',{},h('input',{'data-testid':'q',bind:q,'aria-label':'Search',onSubmit:say('submit'),onKeyDown:{ArrowDown:say('down'),Enter:say('enter'),PageDown:say('page')}}),h('input',{'data-testid':'plain',value:'','aria-label':'Plain'}),h('popover',{id:'list',mode:'auto',open:open.value,onToggle(next){open.set(next)},'data-testid':'list'},h('text',{},'List')),h('text',{'data-testid':'log'},log.value||'-'))}";
+const PAGE: &str = "function render(){const q=useLocal(''),open=useLocal(true),log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');return h('page',{},h('input',{'data-testid':'q',bind:q,'aria-label':'Search',onSubmit:say('submit'),keys:{ArrowDown:say('down'),Enter:say('enter'),PageDown:say('page')}}),h('input',{'data-testid':'plain',value:'','aria-label':'Plain'}),h('popover',{id:'list',mode:'auto',open:open.value,onToggle(next){open.set(next)},'data-testid':'list'},h('text',{},'List')),h('text',{'data-testid':'log'},log.value||'-'))}";
 
 struct Bench {
     platform: Platform,
@@ -174,7 +174,7 @@ fn a_listed_key_pressed_straight_after_typing_reaches_the_page() {
 }
 
 /// A typeahead as pages write it: a controlled value, a list that follows the text.
-const TYPEAHEAD: &str = "function render(){const q=useLocal(''),open=useLocal(false),active=useLocal(0),log=useLocal('');const all=['Apple','Banana'];const matches=all.filter(n=>n.toLowerCase().startsWith(q.value.toLowerCase()));const shown=open.value&&matches.length>0;return h('page',{},h('view',{id:'field'},h('input',{'data-testid':'q',value:q.value,'aria-label':'Fruit',role:'combobox','aria-expanded':shown,'aria-activedescendant':shown?'opt-'+active.value:undefined,onInput(text){q.set(text);open.set(true);active.set(0)},onFocus(){open.set(true)},onBlur(){open.set(false)},onKeyDown:{ArrowDown(){active.set(active.value+1)},Enter(){log.set(log.value+'took '+matches[active.value]+' ');open.set(false)}}})),h('popover',{id:'list',mode:'manual',anchor:'field',open:shown,'data-testid':'list'},matches.map((n,i)=>h('button',{key:n,id:'opt-'+i,role:'option',onClick(){}},n))),h('text',{'data-testid':'log'},log.value||'-'))}";
+const TYPEAHEAD: &str = "function render(){const q=useLocal(''),open=useLocal(false),active=useLocal(0),log=useLocal('');const all=['Apple','Banana'];const matches=all.filter(n=>n.toLowerCase().startsWith(q.value.toLowerCase()));const shown=open.value&&matches.length>0;return h('page',{},h('view',{id:'field'},h('input',{'data-testid':'q',value:q.value,'aria-label':'Fruit',role:'combobox','aria-expanded':shown,'aria-activedescendant':shown?'opt-'+active.value:undefined,onInput(text){q.set(text);open.set(true);active.set(0)},onFocus(){open.set(true)},onBlur(){open.set(false)},keys:{ArrowDown(){active.set(active.value+1)},Enter(){log.set(log.value+'took '+matches[active.value]+' ');open.set(false)}}})),h('popover',{id:'list',mode:'manual',anchor:'field',open:shown,'data-testid':'list'},matches.map((n,i)=>h('button',{key:n,id:'opt-'+i,role:'option',onClick(){}},n))),h('text',{'data-testid':'log'},log.value||'-'))}";
 
 #[test]
 fn a_typeahead_takes_enter_once_the_typed_text_is_on_screen() {
@@ -189,4 +189,260 @@ fn a_typeahead_takes_enter_once_the_typed_text_is_on_screen() {
     }
     assert!(bench.key(Key::Activate), "the page takes the listed Enter");
     assert_eq!(bench.text("log"), "took Banana ");
+}
+
+/// An editor listing the keys 9.1 adds, beside page key commands.
+const COMMANDS: &str = "function render(){const log=useLocal(''),covered=useLocal(false);const say=s=>()=>log.set(log.value+s+' ');useKeyCommand('Mod+K',say('page-k'));useKeyCommand('Mod+B',say('page-b'));useKeyCommand('Mod+Shift+P',say('page-p'));return h('page',{},h('input',{'data-testid':'q',value:'','aria-label':'Tags',keys:{Backspace:say('back'),Tab:say('tab'),'Shift+Tab':say('backtab'),'Mod+B':say('bold'),'Mod+/':say('slash')}}),h('input',{'data-testid':'plain',value:'x','aria-label':'Plain'}),h('text',{'data-testid':'log'},log.value||'-'))}";
+
+#[test]
+fn platform_codes_carry_backspace_tab_and_mod_chords_to_an_editors_keys() {
+    use crate::interaction::view::{MOD_BASE, MOD_SHIFT_BASE};
+    let bench = Bench::with("test-editor-keys-chords", COMMANDS);
+    bench.focus("q");
+    // As adapters send them: a chord's letter in either case.
+    for code in [
+        12,
+        0,
+        13,
+        MOD_BASE + i64::from(b'b'),
+        MOD_BASE + i64::from(b'/'),
+    ] {
+        assert!(bench.key(Key::from_code(code).unwrap()), "code {code}");
+    }
+    assert_eq!(bench.text("log"), "back tab backtab bold slash ");
+    assert_eq!(
+        Key::from_code(MOD_SHIFT_BASE + i64::from(b'p')),
+        Some(Key::ModShift('P'))
+    );
+}
+
+#[test]
+fn page_key_commands_run_unless_the_focused_editor_lists_the_chord() {
+    let bench = Bench::with("test-key-commands", COMMANDS);
+    let page_key = |key: Key, shift: bool| {
+        let taken = bench.host.key(key, shift, false);
+        bench.settle();
+        taken
+    };
+    assert!(
+        page_key(Key::Mod('K'), false),
+        "no editor: the page command"
+    );
+    assert!(
+        page_key(Key::Mod('P'), true),
+        "Shift turns it into Mod+Shift+P"
+    );
+    assert!(!page_key(Key::Mod('J'), false), "nothing binds Mod+J");
+    assert_eq!(bench.text("log"), "page-k page-p ");
+    bench.focus("q");
+    assert!(bench.key(Key::Mod('B')), "the editor lists Mod+B");
+    assert!(bench.key(Key::Mod('K')), "it does not list Mod+K");
+    assert_eq!(bench.text("log"), "page-k page-p bold page-k ");
+    bench.focus("plain");
+    assert!(
+        bench.key(Key::Mod('B')),
+        "an editor without keys leaves it to the page"
+    );
+    assert!(!bench.key(Key::Backspace), "Backspace stays the editor's");
+    assert_eq!(bench.text("log"), "page-k page-p bold page-k page-b ");
+}
+
+#[test]
+fn automation_presses_a_page_key_command() {
+    let bench = Bench::with("test-key-commands-automation", COMMANDS);
+    bench
+        .host
+        .automation_request(
+            &serde_json::json!({"op":"act","css":"","action":{"kind":"press","key":"Mod+Shift+P"}}),
+        )
+        .unwrap();
+    bench.settle();
+    assert_eq!(bench.text("log"), "page-p ");
+}
+
+#[test]
+fn backspace_reaches_the_page_only_at_the_start_and_a_held_chord_runs_once() {
+    let bench = Bench::with(
+        "test-editor-keys-backspace-start",
+        "function render(){const q=useLocal(''),log=useLocal('');useKeyCommand('Mod+K',()=>log.set(log.value+'k '));return h('page',{},h('input',{'data-testid':'q',bind:q,'aria-label':'Tags',keys:{Backspace(){log.set(log.value+'back ')}}}),h('text',{'data-testid':'log'},log.value||'-'))}",
+    );
+    let page_key = |repeat: bool| {
+        let taken = bench.host.key(Key::Mod('K'), false, repeat);
+        bench.settle();
+        taken
+    };
+    assert!(page_key(false));
+    assert!(page_key(true), "a repeat is taken");
+    assert!(page_key(false), "a new press runs again");
+    assert_eq!(bench.text("log"), "k k ");
+    let (identity, token) = bench.focus("q");
+    assert!(bench.key(Key::Backspace), "empty: the page's");
+    bench.ask(
+        serde_json::json!({"op":"edit","identity":identity,"token":token,"submit":false,
+        "edits":[{"op":"replace","text":"ab","cursor":1,"composing":false}]}),
+    );
+    bench.settle();
+    assert!(
+        !bench.key(Key::Backspace),
+        "after text the editor deletes a whole character itself"
+    );
+    assert_eq!(bench.text("log"), "k k back ");
+}
+
+/// An editor listing arrow and `Mod+Shift` chords, beside page commands for the same kinds.
+const CHORDS: &str = "function render(){const log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');useKeyCommand('Mod+Shift+ArrowDown',say('page-down'));useKeyCommand('Alt+ArrowUp',say('page-alt'));useKeyCommand('Mod+Shift+V',say('page-plain'));useKeyCommand('Mod+Shift+C',say('page-copy'));return h('page',{},h('textarea',{'data-testid':'q',value:'','aria-label':'Body',keys:{'Mod+Shift+ArrowUp':say('up'),'Alt+ArrowDown':say('alt-down'),'Mod+Shift+V':say('plain'),'Mod+Shift+Z':say('redo')}}),h('text',{'data-testid':'log'},log.value||'-'))}";
+
+#[test]
+fn arrow_and_mod_shift_chords_reach_an_editors_keys_then_the_page_commands() {
+    use crate::interaction::view::MOD_SHIFT_BASE;
+    assert_eq!(Key::from_code(17), Some(Key::ModShiftUp));
+    assert_eq!(Key::from_code(20), Some(Key::AltDown));
+    assert_eq!(
+        Key::from_command_name("Mod+Shift+V"),
+        Some(Key::ModShift('V'))
+    );
+    assert_eq!(Key::from_command_name("Alt+ArrowUp"), Some(Key::AltUp));
+    for refused in [
+        "Mod+V",
+        "Mod+C",
+        "Mod+Shift+Z",
+        "Mod+ArrowUp",
+        "Alt+ArrowLeft",
+    ] {
+        assert_eq!(Key::from_command_name(refused), None, "{refused}");
+    }
+    let bench = Bench::with("test-editor-keys-arrow-chords", CHORDS);
+    bench.focus("q");
+    // As adapters send them.
+    for code in [
+        17,
+        20,
+        MOD_SHIFT_BASE + i64::from(b'v'),
+        MOD_SHIFT_BASE + i64::from(b'z'),
+    ] {
+        assert!(bench.key(Key::from_code(code).unwrap()), "code {code}");
+    }
+    assert_eq!(bench.text("log"), "up alt-down plain redo ");
+    // Not listed: the page's command for the chord, then the editor's own.
+    assert!(bench.key(Key::ModShiftDown));
+    assert!(bench.key(Key::AltUp));
+    assert!(bench.key(Key::ModShift('C')));
+    assert!(
+        !bench.key(Key::ModShift('X')),
+        "Mod+Shift+X stays with editing"
+    );
+    assert_eq!(
+        bench.text("log"),
+        "up alt-down plain redo page-down page-alt page-copy "
+    );
+}
+
+#[test]
+fn arrow_chords_run_page_commands_without_an_editor_and_never_move_focus() {
+    let bench = Bench::with("test-key-commands-arrow-chords", CHORDS);
+    let page_key = |key: Key| {
+        let taken = bench.host.key(key, false, false);
+        bench.settle();
+        taken
+    };
+    assert!(page_key(Key::ModShiftDown));
+    assert!(page_key(Key::AltUp));
+    assert!(page_key(Key::ModShift('V')));
+    assert!(!page_key(Key::ModShiftUp), "only the editor binds it");
+    assert_eq!(bench.text("log"), "page-down page-alt page-plain ");
+}
+
+#[test]
+fn automation_presses_arrow_and_mod_shift_chords_into_an_editor_and_the_page() {
+    let bench = Bench::with("test-key-commands-automation-chords", CHORDS);
+    let press = |css: &str, key: &str| {
+        bench
+            .host
+            .automation_request(
+                &serde_json::json!({"op":"act","css":css,"action":{"kind":"press","key":key}}),
+            )
+            .unwrap();
+        bench.settle();
+    };
+    press("[data-testid=\"q\"]", "Mod+Shift+ArrowUp");
+    press("[data-testid=\"q\"]", "Mod+Shift+C");
+    bench.focus("q");
+    press("", "Alt+ArrowDown");
+    press("", "Mod+Shift+ArrowDown");
+    assert_eq!(bench.text("log"), "up page-copy alt-down page-down ");
+}
+
+/// A chat composer: Enter sends, Shift+Enter is the editor's, and its `keys` list a page chord.
+const COMPOSER: &str = "function render(){const log=useLocal('');const say=s=>()=>log.set(log.value+s+' ');useKeyCommand('Mod+Enter',say('page-send'));useKeyCommand('Mod+Shift+Enter',say('page-all'));return h('page',{},h('textarea',{'data-testid':'q',value:'','aria-label':'Message',keys:{Enter:say('send'),'Shift+Enter':say('break'),'Mod+S':say('save')}}),h('text',{'data-testid':'log'},log.value||'-'))}";
+
+#[test]
+fn enter_chords_and_any_command_chord_reach_an_editors_keys_then_the_page() {
+    assert_eq!(Key::from_editor_name("Shift+Enter"), Some(Key::ShiftEnter));
+    assert_eq!(Key::from_editor_name("Mod+S"), Some(Key::Mod('S')));
+    assert_eq!(
+        Key::from_command_name("Mod+Shift+Enter"),
+        Some(Key::ModShiftEnter)
+    );
+    assert_eq!(
+        Key::from_command_name("Shift+Enter"),
+        None,
+        "an editing key only"
+    );
+    assert_eq!(
+        Key::from_editor_name("Mod+C"),
+        None,
+        "copy stays with editing"
+    );
+    let bench = Bench::with("test-editor-keys-enter-chords", COMPOSER);
+    bench.focus("q");
+    // As adapters send them: Shift+Enter 21, Mod+Enter 22, Mod+Shift+Enter 23, Mod+S.
+    for code in [
+        21,
+        7,
+        crate::interaction::view::MOD_BASE + i64::from(b's'),
+        22,
+        23,
+    ] {
+        assert!(bench.key(Key::from_code(code).unwrap()), "code {code}");
+    }
+    assert_eq!(bench.text("log"), "break send save page-send page-all ");
+}
+
+#[test]
+fn automation_presses_enter_chords_into_an_editor_and_the_page() {
+    let bench = Bench::with("test-key-commands-automation-enter", COMPOSER);
+    let press = |css: &str, key: &str| {
+        bench
+            .host
+            .automation_request(
+                &serde_json::json!({"op":"act","css":css,"action":{"kind":"press","key":key}}),
+            )
+            .unwrap();
+        bench.settle();
+    };
+    press("[data-testid=\"q\"]", "Shift+Enter");
+    press("[data-testid=\"q\"]", "Mod+Enter");
+    bench.focus("q");
+    press("", "Shift+Enter");
+    press("", "Mod+Shift+Enter");
+    assert_eq!(bench.text("log"), "break page-send break page-all ");
+}
+
+#[test]
+fn an_editors_repeat_flag_runs_quick_presses_and_swallows_a_held_chord() {
+    let bench = Bench::with("test-editor-keys-repeat-flag", CHORDS);
+    bench.focus("q");
+    for repeat in [false, false, true, true] {
+        assert!(
+            bench
+                .host
+                .editor_key_repeating(Key::ModShiftDown, Some(repeat))
+        );
+        bench.settle();
+    }
+    assert_eq!(
+        bench.text("log"),
+        "page-down page-down ",
+        "two presses run twice even within 150 ms; the repeats run nothing"
+    );
 }

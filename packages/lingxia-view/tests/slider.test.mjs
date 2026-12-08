@@ -134,3 +134,28 @@ test('two values make a named group of two sliders over one track that cannot cr
   assert.throws(bad({ value: 3 }), /VIEW_SLIDER: value belongs/);
   assert.throws(bad({ 'aria-label': undefined }), /VIEW_A11Y/);
 });
+
+test('orientation="vertical" puts the vertical flag on the wire; other words are refused', () => {
+  reset();
+  const one = orientation => () => h('page', {}, h('slider', { 'data-testid': 's', 'aria-label': 'Level', value: 30, orientation }));
+  assert.equal(byTestId(rendered(one('vertical')), 's').props.vertical, 1);
+  reset();
+  assert.equal(byTestId(rendered(one('horizontal')), 's').props.vertical, undefined);
+  reset();
+  assert.throws(() => prepare(one('up'), { env: {} }), /orientation is "horizontal" or "vertical"/);
+});
+
+test('a vertical pair: both thumbs upright, the lower first, each filling the group that is 48 wide unless sized', async () => {
+  reset();
+  configureClasses(await compileUtilities(new Set(['w-10', 'h-40'])));
+  const pair = className => () => h('page', {}, h('slider', { 'data-testid': 'p', 'aria-label': 'Price', thumbLabels: ['From', 'To'], values: [20, 60], orientation: 'vertical', className }));
+  const parts = root => ['p', 'p-lower', 'p-upper'].map(id => byTestId(root, id));
+  let [group, lower, upper] = parts(rendered(pair(undefined)));
+  assert.deepEqual(group.children.map(child => child.testId), ['p-lower', 'p-upper']);
+  assert.deepEqual([lower.props.vertical, upper.props.vertical, group.props.vertical], [1, 1, undefined]);
+  assert.deepEqual([group.props.width, lower.props.widthPercent, upper.props.position], [48, 100, 'absolute']);
+  reset();
+  [group, lower, upper] = parts(rendered(pair('w-10 h-40')));
+  assert.deepEqual(points([group.props.width, lower.props.height, upper.props.height]), [40, 160, 160], 'a set width is the group\'s; the height rides each thumb');
+  configureClasses([]);
+});

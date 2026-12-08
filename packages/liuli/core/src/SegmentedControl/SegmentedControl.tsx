@@ -1,4 +1,4 @@
-import { cx, useBox, type Local } from '@lingxia/view';
+import { cx, haptic, useBox, type Local } from '@lingxia/view';
 import type { IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';
 import { segmentedControlRecipe as r } from './SegmentedControl.recipe';
@@ -6,6 +6,8 @@ import { dataOf } from '../internal/data';
 import { useBoxes } from '../internal/boxes';
 
 export type SegmentedControlSize = 'sm' | 'md';
+/** `fill` shares the row equally; `hug` is as wide as its segments, for a toolbar or a header. */
+export type SegmentedControlLayout = 'fill' | 'hug';
 
 export type SegmentedOption<V extends string = string> = {
   /** What `value` and `onChange` carry; literal values type them: `'km' | 'mi'`. */
@@ -45,10 +47,12 @@ export type SegmentedControlBinding<V extends string = string> =
 export type SegmentedControlProps<V extends string = string> = SegmentedControlBinding<V> & {
   /** Names the group for assistive tech: "Units", "Sort". */
   label: string;
-  /** Two to five choices, in order; they share the row equally, and stack when it cannot hold them. */
+  /** Two to five choices, in order; they stack when the row cannot hold them. */
   items: readonly SegmentedOption<V>[];
   /** @default 'md' */
   size?: SegmentedControlSize;
+  /** @default 'fill' */
+  layout?: SegmentedControlLayout;
   className?: string;
   /** On the group; each segment gets `<testid>-<value>`. */
   'data-testid'?: string;
@@ -60,14 +64,15 @@ const segmentPadding: Record<SegmentedControlSize, number> = { sm: 16, md: 24 };
 
 /**
  * One value from a few, as a row of segments with a thumb on the chosen one. A radio group: one Tab
- * stop, arrows move and choose on arrival. It sets a value; to switch what a panel shows, use Tabs.
+ * stop, arrows move and choose on arrival. It sets a value or a view's mode; for sections of a page, use Tabs.
  */
 export function SegmentedControl<V extends string = string>(props: SegmentedControlProps<V>) {
-  const { label, items, size = 'md', className, 'data-testid': testId } = props;
+  const { label, items, size = 'md', layout = 'fill', className, 'data-testid': testId } = props;
   const chosen = props.bind ? props.bind.value : props.value;
   const index = Math.max(0, items.findIndex(option => option.value === chosen));
   const choose = (value: V) => {
     if (value === chosen) return;
+    haptic();
     if (props.bind) (props.bind as Local<string>).set(value);
     else props.onChange(value);
   };
@@ -86,15 +91,15 @@ export function SegmentedControl<V extends string = string>(props: SegmentedCont
     : isUneven
       ? { width: extents[index], translate: [extents.slice(0, index).reduce<number>((sum, each) => sum + (each ?? 0), 0), 0] as const }
       : { width: `${share}%` as const, translate: [`${index * 100}%`, 0] as const };
-  const layout = isStacked ? 'stacked' : 'row';
+  const flow = isStacked ? 'stacked' : 'row';
   return (
-    <view box={root} role="radiogroup" aria-label={label} data-testid={testId} {...dataOf(props)} className={cx(r.root.base, r.root[layout], className)}>
+    <view box={root} role="radiogroup" aria-label={label} data-testid={testId} {...dataOf(props)} className={cx(r.root.base, r.root[flow], r.root.layout[layout], className)}>
       {/* One box a segment wide, moved by its own width per segment, in a left-to-right box that
           right-to-left mirrors; stacked, one segment tall. */}
       {items.length > 0 && (
         <view aria-hidden className={r.track.base}>
           <view dir="ltr" className={r.track.inner}>
-            <view className={cx(r.thumb.base, r.thumb[layout], items.some(option => option.isLabelHidden) && r.thumb.edged)} style={thumb} />
+            <view className={cx(r.thumb.base, r.thumb[flow], items.some(option => option.isLabelHidden) && r.thumb.edged)} style={thumb} />
           </view>
         </view>
       )}
@@ -106,17 +111,17 @@ export function SegmentedControl<V extends string = string>(props: SegmentedCont
             role="radio"
             aria-checked={isChecked}
             aria-label={option.label}
-            data-state={isChecked ? 'checked' : 'unchecked'}
+            data-state={isChecked ? 'on' : 'off'}
             disabled={option.isDisabled}
             data-testid={testId && `${testId}-${option.value}`}
             onClick={() => choose(option.value)}
             // Its content box is the whole segment: the padding sits on the content inside.
             onLayout={segmentBoxes.of(at).report}
-            className={cx(r.segment.base, r.segment.size[size], r.segment[layout])}
+            className={cx(r.segment.base, r.segment.size[size], r.segment[flow], !isStacked && r.segment.layout[layout])}
           >
-            <view onLayout={labelBoxes.of(at).report} aria-hidden className={cx(r.content.base, r.content.pad[size], r.content[layout])}>
+            <view onLayout={labelBoxes.of(at).report} aria-hidden className={cx(r.content.base, r.content.pad[size], r.content[flow])}>
               {option.icon !== undefined && <Glyph name={option.icon} side={iconSide[size]} className={cx(r.icon.size[size], isChecked ? r.icon.chosen : r.icon.other)} />}
-              {!option.isLabelHidden && <text className={cx(r.label.base, r.label[layout], r.label.size[size], isChecked ? r.label.chosen : r.label.other)}>{option.label}</text>}
+              {!option.isLabelHidden && <text className={cx(r.label.base, r.label[flow], r.label.size[size], isChecked ? r.label.chosen : r.label.other)}>{option.label}</text>}
             </view>
           </button>
         );

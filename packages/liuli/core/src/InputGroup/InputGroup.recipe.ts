@@ -19,6 +19,7 @@ export const inputGroupRecipe = {
   },
   textLabel: {
     base: 'text-muted whitespace-nowrap tabular-nums',
+    disabled: 'text-faint',
     size: { sm: 'text-footnote', md: 'text-body', lg: 'text-callout' } satisfies Record<FieldSize, string>,
   },
   /** A text field takes the room the others leave. */

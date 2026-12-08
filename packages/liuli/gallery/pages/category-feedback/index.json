@@ -1,1 +1,1 @@
-{ "navigationBar": { "title": "Feedback" } }
+{ "navigationBar": { "title": { "message": "category.feedback.title" } } }

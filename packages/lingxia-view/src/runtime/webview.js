@@ -67,7 +67,7 @@ function setWebFullscreen(session) {
       }
     }
     for (const handler of page.committed?.webFullscreenHandlers?.get(each) ?? []) {
-      try { handler(Object.freeze({ fullscreen: fullscreenSession === each })); }
+      try { handler(Object.freeze({ fullscreen: fullscreenSession === each, timeStamp: Date.now() })); }
       catch (error) { report(sited(error)); }
     }
   }
@@ -150,9 +150,9 @@ export function webFullscreenFallback() {
 
 export function resolveWebView(props, identity, parent, wire, on) {
   const bareSession = props[bareSessionMark];
-  const name = props.web === undefined ? undefined : webSessionName(props.web);
-  if (props.web !== undefined && name === undefined)
-    throw Error('VIEW_WEBVIEW: web takes the handle useWebView() returns');
+  const name = props.ref === undefined ? undefined : webSessionName(props.ref);
+  if (props.ref !== undefined && name === undefined)
+    throw Error('VIEW_WEBVIEW: ref on <webview> takes the handle useWebView() returns');
   const session = bareSession ?? (name === undefined ? `el:${identity}` : `name:${name}`);
   const candidateSources = render.candidate.webSources ??= new Map();
   if (props.src !== undefined) {
@@ -161,7 +161,7 @@ export function resolveWebView(props, identity, parent, wire, on) {
   }
   const src = props.src ?? candidateSources.get(session) ?? latestSource.get(session);
   if (src === undefined)
-    throw Error('VIEW_WEBVIEW: a <webview> needs src, or a web handle another <webview> gives one');
+    throw Error('VIEW_WEBVIEW: a <webview> needs src, or a useWebView() ref another <webview> gives one');
   latestLabel.set(session, props.ariaLabel);
   wire('webSrc', src);
   wire('webSession', session);
@@ -173,7 +173,7 @@ export function resolveWebView(props, identity, parent, wire, on) {
     handlers.get(session).push(props.onFullscreenChange);
   }
   if (bareSession !== undefined) return;
-  on('onWebEvent', payload => {
+  on('onWebEvent', (payload, timeStamp) => {
     const { events } = JSON.parse(payload);
     if (!Array.isArray(events)) return;
     for (const event of events) {
@@ -181,20 +181,20 @@ export function resolveWebView(props, identity, parent, wire, on) {
         switch (event.type) {
           case 'load':
             if (name !== undefined) updateStatus(name, { url: event.url, title: event.title, error: null });
-            props.onLoad?.(Object.freeze({ url: event.url, title: event.title }));
+            props.onLoad?.(Object.freeze({ url: event.url, title: event.title, timeStamp }));
             break;
           case 'title':
             if (name !== undefined) updateStatus(name, { title: event.title });
             break;
           case 'message':
-            props.onMessage?.(Object.freeze({ data: JSON.parse(event.json), origin: event.origin }));
+            props.onMessage?.(Object.freeze({ data: JSON.parse(event.json), origin: event.origin, timeStamp }));
             break;
           case 'blocked':
-            props.onBlocked?.(Object.freeze({ url: event.url }));
+            props.onBlocked?.(Object.freeze({ url: event.url, timeStamp }));
             break;
           case 'error':
             if (name !== undefined) updateStatus(name, { error: { code: event.code, message: event.message } });
-            props.onError?.(Object.freeze({ code: event.code, message: event.message }));
+            props.onError?.(Object.freeze({ code: event.code, message: event.message, timeStamp }));
             break;
           case 'fullscreenchange': {
             const next = Boolean(event.fullscreen);

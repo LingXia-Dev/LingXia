@@ -11,7 +11,7 @@ const countries = [
 
 /** A long list found by typing: the field opens a search over its options. */
 export function Country() {
-  const country = useLocal('');
+  const country = useLocal<string | null>(null);
   return (
     <Combobox
       label="Country"
@@ -20,7 +20,7 @@ export function Country() {
       placeholder="Choose a country"
       searchLabel="Search countries"
       searchPlaceholder="Search"
-      emptyLabel="No country matches"
+      noMatchesLabel="No country matches"
       hasCloseButton
       data-testid="country"
     />
@@ -37,7 +37,7 @@ const people = [
 
 /** A second line tells apart options with similar names; one that cannot be chosen stays in the list, dimmed. */
 export function Assignee() {
-  const person = useLocal('ben');
+  const person = useLocal<string | null>('ben');
   return (
     <Combobox
       label="Assignee"
@@ -45,7 +45,7 @@ export function Assignee() {
       bind={person}
       items={people}
       searchLabel="Search people"
-      emptyLabel="Nobody by that name"
+      noMatchesLabel="Nobody by that name"
       data-testid="assignee"
     />
   );
@@ -61,7 +61,7 @@ const airports = [
 
 /** The app does the matching itself: here a code finds its airport as well as a city does. */
 export function OwnMatching() {
-  const airport = useLocal('');
+  const airport = useLocal<string | null>(null);
   const typed = useLocal('');
   const text = typed.value.trim().toLowerCase();
   return (
@@ -71,7 +71,7 @@ export function OwnMatching() {
       items={airports.filter(each => each.label.toLowerCase().includes(text) || each.value.toLowerCase().includes(text))}
       placeholder="City or code"
       searchLabel="Search airports"
-      emptyLabel="No airport matches"
+      noMatchesLabel="No airport matches"
       onQueryChange={typed.set}
       data-testid="airport"
     />
@@ -79,27 +79,27 @@ export function OwnMatching() {
 }
 
 export function Sizes() {
-  const value = useLocal('kenya');
+  const value = useLocal<string | null>('kenya');
   return (
     <view className="gap-3">
-      <Combobox label="Small" size="sm" bind={value} items={countries} searchLabel="Search countries" emptyLabel="No country matches" data-testid="small" />
-      <Combobox label="Medium" bind={value} items={countries} searchLabel="Search countries" emptyLabel="No country matches" />
-      <Combobox label="Large" size="lg" bind={value} items={countries} searchLabel="Search countries" emptyLabel="No country matches" data-testid="large" />
+      <Combobox label="Small" size="sm" bind={value} items={countries} searchLabel="Search countries" noMatchesLabel="No country matches" data-testid="small" />
+      <Combobox label="Medium" bind={value} items={countries} searchLabel="Search countries" noMatchesLabel="No country matches" />
+      <Combobox label="Large" size="lg" bind={value} items={countries} searchLabel="Search countries" noMatchesLabel="No country matches" data-testid="large" />
     </view>
   );
 }
 
 export function StateEmpty() {
-  return <Held value="">{(country, set) => <Combobox label="Country" value={country} onChange={set} items={countries} placeholder="Choose a country" searchLabel="Search countries" emptyLabel="No country matches" />}</Held>;
+  return <Held value={null as string | null}>{(country, set) => <Combobox label="Country" value={country} onChange={set} items={countries} placeholder="Choose a country" searchLabel="Search countries" noMatchesLabel="No country matches" />}</Held>;
 }
 
 export function StateChosen() {
-  return <Held value="kenya">{(country, set) => <Combobox label="Country" value={country} onChange={set} items={countries} searchLabel="Search countries" emptyLabel="No country matches" data-testid="chosen" />}</Held>;
+  return <Held value={'kenya' as string | null}>{(country, set) => <Combobox label="Country" value={country} onChange={set} items={countries} searchLabel="Search countries" noMatchesLabel="No country matches" data-testid="chosen" />}</Held>;
 }
 
 export function StateInvalid() {
   return (
-    <Held value="">
+    <Held value={null as string | null}>
       {(country, set) => (
         <Combobox
           label="Country"
@@ -107,10 +107,10 @@ export function StateInvalid() {
           onChange={set}
           items={countries}
           placeholder="Choose a country"
-          status={country === '' ? { type: 'error', message: 'Choose where to ship to.' } : undefined}
+          status={country === null ? { type: 'error', message: 'Choose where to ship to.' } : undefined}
           isRequired
           searchLabel="Search countries"
-          emptyLabel="No country matches"
+          noMatchesLabel="No country matches"
           data-testid="invalid"
         />
       )}
@@ -119,17 +119,17 @@ export function StateInvalid() {
 }
 
 export function StateDisabled() {
-  return <Combobox label="Country" value="kenya" onChange={unused} items={countries} isDisabled searchLabel="Search countries" emptyLabel="No country matches" data-testid="disabled" />;
+  return <Combobox label="Country" value="kenya" onChange={unused} items={countries} isDisabled searchLabel="Search countries" noMatchesLabel="No country matches" data-testid="disabled" />;
 }
 
 /** In a form, beside the fields it belongs with. */
 export function Shipping() {
-  const country = useLocal('portugal');
+  const country = useLocal<string | null>('portugal');
   const saved = useLocal('');
   return (
     <view className="gap-4">
-      <Combobox label="Ship to" bind={country} items={countries} searchLabel="Search countries" emptyLabel="No country matches" isRequired data-testid="ship-to" />
-      <Button label="Save address" variant="primary" width="content" onClick={() => saved.set(country.value)} data-testid="save-address" />
+      <Combobox label="Ship to" bind={country} items={countries} searchLabel="Search countries" noMatchesLabel="No country matches" isRequired data-testid="ship-to" />
+      <Button label="Save address" variant="primary" width="content" onClick={() => saved.set(country.value ?? '')} data-testid="save-address" />
       {saved.value !== '' && <text role="status" data-testid="saved" className="text-footnote text-muted">{`Saved: ${saved.value}`}</text>}
     </view>
   );
@@ -137,13 +137,13 @@ export function Shipping() {
 
 /** A choice that can be taken back: the clear button empties it. */
 export function Clearable() {
-  const country = useLocal('portugal');
+  const country = useLocal<string | null>('portugal');
   return <Combobox label="Country" bind={country} items={countries} placeholder="Choose a country" hasClear data-testid="clearable" />;
 }
 
 /** The home tile. */
 export function Specimen() {
-  return <Combobox label="Country" isLabelHidden value="kenya" onChange={unused} items={countries} size="sm" searchLabel="Search countries" emptyLabel="No country matches" className="w-32" />;
+  return <Combobox label="Country" isLabelHidden value="kenya" onChange={unused} items={countries} size="sm" searchLabel="Search countries" noMatchesLabel="No country matches" className="w-32" />;
 }
 
 /** The playground's props that are not plain values. */
@@ -153,7 +153,7 @@ export function playground() {
 
 /** Each option with its icon, so a kind is found by its mark as well as its name. */
 export function WithIcons() {
-  const kind = useLocal('document');
+  const kind = useLocal<string | null>('document');
   return (
     <Combobox
       label="Attach"
@@ -166,7 +166,7 @@ export function WithIcons() {
         { value: 'contact', label: 'Contact', icon: 'user' },
       ]}
       searchLabel="Search kinds"
-      emptyLabel="No kind matches"
+      noMatchesLabel="No kind matches"
       data-testid="attach"
     />
   );

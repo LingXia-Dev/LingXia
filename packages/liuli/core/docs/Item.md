@@ -453,6 +453,37 @@ export function Compact() {
 }
 ```
 
+### Rows a person puts in order
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { reorder } from '@liulidesign/core/reorder';
+import { Item, ItemList } from '@liulidesign/core/Item';
+
+const stops = [
+  { id: 'home', label: 'Home' },
+  { id: 'bakery', label: 'Bakery' },
+  { id: 'library', label: 'Library' },
+  { id: 'station', label: 'Station' },
+];
+
+/** Rows a person puts in order: long press a row, or drag its grip; on the grip, arrows move it a place. */
+export function Reorder() {
+  const order = useLocal(stops);
+  return (
+    <ItemList
+      title="Today's stops"
+      onReorder={event => order.set(reorder(order.value, event))}
+      rowKeys={order.value.map(stop => stop.id)}
+      reorderLabel={index => `Move ${order.value[index]?.label ?? ''}`}
+      data-testid="stops"
+    >
+      {order.value.map(stop => <Item key={stop.id} label={stop.label} data-testid={`stop-${stop.id}`} />)}
+    </ItemList>
+  );
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -472,7 +503,7 @@ export function Compact() {
 | `labelEnd` | `Child` |  | On the label's line, after it: a status Badge beside a name. The name truncates first; this is never squeezed. On a pressable row its text is read after the name, before the second line. |
 | `endAction` | `ItemEndAction` |  | One icon button after `endContent`, a control of its own: pressing it never presses the row, and it is reached on its own by keyboard and screen reader. |
 | `endContent` | `Child` |  | After the text: a value, a badge, or, on a row without `onClick`, a control such as a Button. On a pressable row its text is read after the second line, as the row's description. |
-| `density` | `ItemDensity` |  | The row's height and padding. By default the ItemList's, else `comfortable`. |
+| `density` | `Density` |  | The row's height and padding. By default the ItemList's, else `comfortable`. |
 | `swipeActions` | `readonly ItemSwipeAction[]` |  | Up to three actions behind the row's end, shown by dragging the row toward its start. A screen reader offers them as the row's actions; with a keyboard the arrow keys open the row. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
@@ -487,8 +518,11 @@ export function Compact() {
 | `label` | `string` |  | Names the list for assistive input, when neither `title` nor a heading above it does. |
 | `title` | `string` |  | A heading over the list, in the quiet type of a settings group; it names the list. |
 | `description` | `string` |  | A line under the list that explains the group. |
-| `density` | `ItemDensity` | `the screen's density, 'comfortable' unless a DensityProvider says otherwise` | The rows' height and padding; a row's own `density` wins. |
+| `density` | `Density` | `the screen's density, 'comfortable' unless a DensityProvider says otherwise` | The rows' height and padding; a row's own `density` wins. |
 | `isFlush` | `boolean` | `false` | Rows on the pane's own surface, with no border, corners or fill of the list's: for a list that fills a bordered pane. |
+| `onReorder` | `((event: ReorderEvent) => void)` |  | Makes the rows reorderable: a long press lifts a row on touch, its grip drags it with a mouse, and arrows on the grip or a reader's move actions move it one place. Apply the move to your data and render the rows in the new order, with `rowKeys` in that order too. |
+| `rowKeys` | `readonly string[]` |  | Each row's key, in the rows' order: a reorderable list needs them, so a moved row keeps its state and focus. |
+| `reorderLabel` | `((index: number) => string)` | `"Reorder item n"` | Names a row's grip for assistive input. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
@@ -511,6 +545,7 @@ export function Compact() {
 | note | `<text>` | no | ItemList's `description`, under the list. |
 | list | `<view>` | no | ItemList: a bordered, divided list, read as a list. |
 | listitem | `<view>` | no | Around each row in an ItemList, Item or Switch and Slider rows alike; it carries the row's position. |
+| reorderRow | `<view>` | no | ItemList with `onReorder`: the row beside its grip. |
 | root | `<view>` | yes | A `button` when `onClick` is set, otherwise a `view`; at least the large control height. |
 | iconTile | `<view>` | no | `startIcon`: an icon by name in a 32 px tinted square; not read. |
 | start | `<view>` | no | `startContent`: an icon or avatar. |
@@ -538,6 +573,7 @@ export function Compact() {
 - Description: description, or disabledMessage while disabled, then then the text of endContent, on a pressable row.
 - States: disabled (from isDisabled); selected (from isSelected).
 - Left and Right: On a row with `swipeActions`: opens and closes the row; Tab then reaches the actions.
+- Arrow Up or Down, Home, End: On a row's grip in an ItemList with `onReorder`: moves the row a place, or to the first or last.
 - Press target: md 40 px, lg 48 px.
 - The button pattern applies to a row with `onClick`. A plain row is not a control; its texts are read in order.
 - On a pressable row the start and end content are drawn only, so the row is read as its label and second line.
@@ -545,6 +581,7 @@ export function Compact() {
 - Every row is at least 48 px tall, above the 44 pt touch minimum; a `compact` row is 40 px, for lists read with a mouse.
 - A row with `swipeActions` is read as an adjustable named by its label that offers each action by its label; while it is closed the action buttons are out of the reading order. The actions never depend on the drag: a screen reader runs them from the row, and a keyboard opens the row with the arrow keys.
 - An ItemList's `title` names the list and is not read a second time; pass `label` as well to name the list differently.
+- In an ItemList with `onReorder` each row ends in a grip read as a button named by `reorderLabel`; a reader moves the row with its move earlier and move later actions, a keyboard with the arrows, Home and End on the grip, and each move is announced with the row's new place.
 - A row with `isSelected` is read as selected, and one with `isSelected={false}` as not selected; a row without the prop has no selected state.
 
 | Contrast | Pair | Minimum | Light | Dark |
@@ -574,6 +611,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Group rows in an ItemList, so the rows are divided and read with their position.
 - Do: Keep swipe actions to the two or three a person repeats down a list, the destructive one last; offer the same actions on the page the row opens.
 - Do: Use `compact` where the list is long and read with a mouse; keep `comfortable` on a phone.
+- Do: With `onReorder`, apply the move to your data and pass `rowKeys` in the new order; the list does not reorder its rows itself.
 - Do: Mark the current choice with `isSelected` and pass `isSelected={false}` on the other rows of the same list.
 - Don't: Put a button or other control in `endContent` of a row with `onClick`; the View refuses a button inside a button.
 - Don't: Use a row for a single action; that is a Button.
@@ -587,4 +625,4 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | --- | --- | --- |
 | One stop for a pressable row with swipe actions. | a hover and pressed wash that stays opaque on a dragged `<button>`, or a way to hide the row's slide from assistive tech while keeping its actions | The slide and the button inside it are two stops with the same name: the first offers the actions, the second opens the row. Not yet heard on a screen reader. |
 
-Related: DropdownMenu, Card.
+Related: Menu, Card.

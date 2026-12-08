@@ -33,7 +33,7 @@ export interface CitationGroupProps {
   /** Names the row of sources for assistive tech. Defaults to "Sources" in the page's language. */
   label?: string;
   className?: string;
-  /** On the group; a pill gets `<testid>-source-<id>`, a mark `<testid>-mark-<id>`, a card `<testid>-card-<id>`. */
+  /** On the group; a pill gets `<testid>-source-<id>`, a mark `<testid>-mark-<id>`, a card `<testid>-panel-<id>`. */
   'data-testid'?: string;
 }
 
@@ -63,7 +63,7 @@ export function CitationGroup({ sources, children, onOpen, label = liuliText('@l
       )}
       {cited.map(({ source, cardId }) => (
         <LayerContext.Provider key={source.id} value="overlay">
-          <popover id={cardId} mode="hint" role="dialog" aria-label={source.title} data-testid={testId && `${testId}-card-${source.id}`} style={{ positionArea: 'bottom span-inline-end' }} className={r.card.base}>
+          <popover id={cardId} mode="hint" role="dialog" aria-label={source.title} data-testid={testId && `${testId}-panel-${source.id}`} style={{ positionArea: 'bottom span-inline-end' }} className={r.card.base}>
             <text className={r.cardTitle.base}>{source.title}</text>
             {source.site !== undefined && <text className={r.cardSite.base}>{source.site}</text>}
             {source.excerpt !== undefined && <text className={r.cardExcerpt.base}>{source.excerpt}</text>}

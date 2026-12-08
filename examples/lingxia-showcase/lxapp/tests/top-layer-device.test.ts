@@ -23,8 +23,8 @@ test('a page dialog dims the nav and tab bars as it dims the page', {
     if (!node) throw new Error(`none of ${labels.join(', ')} on screen`);
     return node;
   };
-  // The nav title is above the tab label of the same page.
-  const title = one(['View lab', '视图实验'], nodes => nodes.sort((a, b) => a.bounds[1] - b.bounds[1])[0]);
+  // The nav title, the group the View tab shows, is above the tab label of the same page.
+  const title = one([(await t.app.info()).navigationBar?.title ?? ''], nodes => nodes.sort((a, b) => a.bounds[1] - b.bounds[1])[0]);
   const tab = one(['View Lab', '实验室'], nodes => nodes.sort((a, b) => b.bounds[1] - a.bounds[1])[0]);
   const width = Math.max(...layout.map(node => node.bounds[2]));
   // Bar backgrounds beside their labels, and an empty page point below the centred dialog.
@@ -78,8 +78,8 @@ test('a finger on the covered tab bar strip in full screen stays with the video'
 }, async (t) => {
   const view = t.app.view;
   const device = harmonyDevice(t);
-  await view.testId('lab-video-controls-fullscreen').click();
-  const layer = view.testId('lab-video-controls-fullscreen-view');
+  await view.testId('lab-video-player-controls-fullscreen').click();
+  const layer = view.testId('lab-video-player-controls-fullscreen-view');
   await expect(layer).toBeVisible();
   // A landscape picture turns the window.
   await expect.poll(async () => { const area = await view.viewport(); return area.width > area.height; }, { timeout: 5_000 }).toBe(true);
@@ -94,7 +94,7 @@ test('a finger on the covered tab bar strip in full screen stays with the video'
   }
   expect((await t.app.nav.current()).name).toBe('view');
   await expect(layer).toBeVisible();
-  await view.testId('lab-video-controls-full-fullscreen').click();
+  await view.testId('lab-video-player-controls-full-fullscreen').click();
   await expect(layer).not.toBeAttached();
   await expect.poll(async () => { const area = await view.viewport(); return area.height > area.width; }, { timeout: 5_000 }).toBe(true);
 });

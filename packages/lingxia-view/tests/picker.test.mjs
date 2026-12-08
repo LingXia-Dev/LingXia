@@ -35,6 +35,39 @@ test('a date picker opens on its editor, moves by keys and commits an ISO date',
   assert.equal(hasPicker(), false);
 });
 
+test('a date picker greys disabled days, refuses them, and takes a typed date in the language order', () => {
+  reset();
+  const view = () => h('view', {});
+  open({ kind: 'date', value: '2026-12-21', disabledDays: { weekdays: [6, 7], dates: ['2026-12-24'] } });
+  let nodes = render(view, { pointer: 'fine', language: 'en-US' });
+  const day = id => nodes.find(n => n.testId === `lx-picker-day-${id}`).props.enabled;
+  assert.equal(day('2026-12-23'), undefined, 'a weekday is offered');
+  assert.equal(day('2026-12-24'), 0, 'a listed date');
+  assert.equal(day('2026-12-26'), 0, 'a Saturday');
+  for (const key of ['ArrowRight', 'ArrowRight', 'ArrowRight', 'Enter']) pickerKey(key);
+  assert.equal(hasPicker(), true, 'Enter on a disabled day chooses nothing');
+  // en-US types month, day, year.
+  for (const key of '12232026') pickerKey(key);
+  pickerKey('Enter');
+  assert.deepEqual(JSON.parse(takePickerResults()), [{ identity: '/i:0:0/i:0:0', value: '2026-12-23' }]);
+  open({ kind: 'date', value: '2026-12-21' });
+  render(view, { pointer: 'fine', language: 'de-DE' });
+  for (const key of '05012027') pickerKey(key);
+  pickerKey('Enter');
+  assert.equal(JSON.parse(takePickerResults())[0].value, '2027-01-05', 'de-DE types day, month, year');
+  open({ kind: 'date', value: '2026-12-21', min: '2026-12-01' });
+  render(view, { pointer: 'fine', language: 'ja-JP' });
+  for (const key of '20261130') pickerKey(key);
+  for (const key of '1') pickerKey(key);
+  pickerKey('ArrowLeft');
+  for (const key of '20261215') pickerKey(key);
+  pickerKey('Enter');
+  assert.equal(JSON.parse(takePickerResults())[0].value, '2026-12-15', 'ja types year first; a date before min and a stray digit are dropped');
+  open({ kind: 'date', value: '2026-12-26', disabledDays: { weekdays: [6] } });
+  nodes = render(view, { pointer: 'coarse', language: 'en-US' });
+  assert.equal(nodes.find(n => n.testId === 'lx-picker-done').props.enabled, 0, 'Done does not re-commit a ruled-out value');
+});
+
 test('on touch a tap picks a day and Done commits it; Cancel and Escape keep the old value', () => {
   reset();
   const view = () => h('view', {});
@@ -161,6 +194,30 @@ test('a select picker lists options, skips disabled ones and types ahead', () =>
   open({ kind: 'select', options, selected: 0 });
   pickerKey('d'); pickerKey('Enter');
   assert.equal(JSON.parse(takePickerResults())[0].value, 'd');
+});
+
+test('a select picker lists each group under its heading; keys and type-ahead run across groups', () => {
+  reset();
+  const options = [{ value: 'any', label: 'Anywhere' },
+    { value: 'de', label: 'Germany', group: 'Europe' }, { value: 'fr', label: 'France', group: 'Europe' },
+    { value: 'jp', label: 'Japan', group: 'Asia' }, { value: 'x', label: 'Other' }];
+  open({ kind: 'select', options, selected: 0, label: 'Region' });
+  const nodes = render(() => h('view', {}), { pointer: 'fine' });
+  const groups = nodes.filter(n => n.props.role === 'group');
+  assert.deepEqual(groups.map(n => n.props.ariaLabel), ['Europe', 'Asia']);
+  const rowsOf = group => group.children.filter(n => /^lx-picker-option-/.test(n.testId)).map(n => n.testId);
+  assert.deepEqual(groups.map(rowsOf), [['lx-picker-option-1', 'lx-picker-option-2'], ['lx-picker-option-3']]);
+  const heading = groups[0].children.find(n => n.text === 'Europe');
+  assert.equal(heading.props.ariaHidden, 1, 'the group names itself; its heading is not read again');
+  const list = nodes.find(n => n.props.role === 'listbox');
+  const after = list.children.findIndex(n => n.testId === 'lx-picker-option-4');
+  assert.equal(list.children[after - 1].props.ariaHidden, 1, 'a rule sets Other apart from Asia');
+  assert.equal(list.children[0].testId, 'lx-picker-option-0', 'no rule before the first options');
+  pickerKey('ArrowDown'); pickerKey('ArrowDown'); pickerKey('ArrowDown'); pickerKey('Enter');
+  assert.equal(JSON.parse(takePickerResults())[0].value, 'jp', 'arrows cross from one group into the next');
+  open({ kind: 'select', options, selected: 0 });
+  pickerKey('f'); pickerKey('Enter');
+  assert.equal(JSON.parse(takePickerResults())[0].value, 'fr');
 });
 
 test('a select sheet without a value ticks nothing until a tap picks, and Done then commits the tap', () => {

@@ -10,20 +10,21 @@ Every Tailwind variant, tested against the native lowering. Supported variants m
 | Variant | Applies to |
 | --- | --- |
 | `placeholder:` | editors; `text-*` color only |
-| `backdrop:` | `<dialog>` only; styles its scrim, which fades in and out with a dialog that has `starting:`/`exit:` styles, on its timing; `backdrop:starting:`/`backdrop:exit:` (paint only) and `backdrop:duration-*`/`ease-*`/`delay-*` change that |
+| `backdrop:` | `<dialog>`, a `mode="auto"` popover (clear unless styled) and a popover with `spotlight`; styles its scrim, which fades in and out with a dialog that has `starting:`/`exit:` styles, on its timing; `backdrop:starting:`/`backdrop:exit:` (paint only) and `backdrop:duration-*`/`ease-*`/`delay-*` change that |
 | `first:` | any element |
 | `last:` | any element |
 | `only:` | any element |
 | `odd:` | any element |
 | `even:` | any element |
 | `indeterminate:` | any element |
+| `read-only:` | `<button>` `<input>` `<textarea>` `<checkbox>` `<switch>` with `readOnly`; replaces the whole class cascade, below `disabled:` |
 | `empty:` | any element |
 | `focus-within:` | any element; while it or a descendant has focus; paint only |
 | `hover:` | any element, while a mouse, stylus or trackpad is over it; paint only |
 | `focus:` | `<input>` `<textarea>` `<select>`; paint only |
-| `focus-visible:` | `<view>` `<popover>` `<text>` `<button>` `<scroll>` `<List>` `<image>` `<input>` `<textarea>` `<checkbox>` `<switch>` `<slider>` `<dialog>` `<plot>` `<vector>` `<link>` `<select>` `<video>` `<webview>`; while focused from a key, switch or assistive tool (editors on any focus); paint only |
+| `focus-visible:` | `<view>` `<popover>` `<text>` `<button>` `<scroll>` `<List>` `<image>` `<input>` `<textarea>` `<checkbox>` `<switch>` `<slider>` `<dialog>` `<vector>` `<link>` `<select>` `<video>` `<webview>`; while focused from a key, switch or assistive tool (editors on any focus); paint only |
 | `active:` | `<button>` `<checkbox>` `<switch>` `<slider>` `<link>`; paint only |
-| `disabled:` | `<button>` `<input>` `<textarea>` `<checkbox>` `<switch>` `<slider>` `<link>` `<select>`; replaces the whole class cascade |
+| `disabled:` | `<button>` `<input>` `<textarea>` `<checkbox>` `<switch>` `<slider>` `<link>` `<select>`; also matches `aria-disabled`; replaces the whole class cascade |
 | `has:` | any element, alone; `has-checked:` (a descendant checkbox or switch that reads checked, bound or not), `has-disabled:` (a disabled descendant) and `has-focus:`; paint only |
 | `data:` | any element; matches its own `data-*` prop (`data-active:`, `data-[state=open]:`), layout included |
 | `motion-safe:` | any element |
@@ -46,9 +47,9 @@ Every Tailwind variant, tested against the native lowering. Supported variants m
 | `side-start:` | any element in an anchored popover, the popover included; while that popover sits at the inline start of its anchor (its left in LTR), after any flip; paint only |
 | `side-end:` | any element in an anchored popover, the popover included; while that popover sits at the inline end of its anchor (its right in LTR), after any flip; paint only |
 | `regular:` | any element; matches when the nearest `<SizeClassScope>` (or `env.sizeClass`) is `"regular"`, layout included |
-| `track:` | `<slider>` and `<switch>`; its track: `bg-*`, `h-*`, `rounded-*`, and `w-*` on a switch; after `active:` `hover:` `focus-visible:` or `disabled:`, and `checked:` on a switch (while it reads checked, bound or not; another state may not keep part of its paint on the same part), eased over 150 ms |
+| `track:` | `<slider>` and `<switch>`; its track: `bg-*`, `h-*`, `rounded-*`, and `w-*` on a switch; after `active:` `hover:` `focus-visible:` or `disabled:`, `read-only:` and `checked:` on a switch (while it reads checked, bound or not; another state may not keep part of its paint on the same part), eased over 150 ms |
 | `range:` | `<slider>`; its range, min to value: `bg-*`, `h-*`, `rounded-*`; after `active:` `hover:` `focus-visible:` or `disabled:`, eased over 150 ms |
-| `secondary:` | `<slider>`; its secondary range, min to `secondaryValue`: `bg-*`, `h-*`, `rounded-*`; after `active:` `hover:` `focus-visible:` or `disabled:`, eased over 150 ms |
+| `secondary:` | `<slider>`; its secondary range, min to `bufferedValue`: `bg-*`, `h-*`, `rounded-*`; after `active:` `hover:` `focus-visible:` or `disabled:`, eased over 150 ms |
 | `thumb:` | `<slider>` and `<switch>`; its thumb: `bg-*`, `size-*`, `rounded-*`, `border-*`, `shadow-*`, `ring-*` (with `ring-offset-*`, `inset-ring-*`), `scale-*`; after a state like the track |
 | `group-active:` | any element inside a pressable control; while that control is pressed; paint only |
 
@@ -91,7 +92,6 @@ There is no `group-checked:` or `peer-checked:`: a container reads the controls 
 | `user-invalid:` | `user-invalid:` | selector :user-invalid |
 | `in-range:` | `in-range:` | selector :in-range |
 | `out-of-range:` | `out-of-range:` | selector :out-of-range |
-| `read-only:` | `read-only:` | selector :read-only |
 | `enabled:` | `enabled:` | selector :enabled |
 | `inert:` | `inert:` | selector :is([inert], [inert] *) |
 | `in:` | `in-focus:` | ancestor-state variants (in-*; use focus-within: on the ancestor, or track the state in TS and choose the classes from it) |

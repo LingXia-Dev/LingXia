@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { render } from '@lingxia/view/testing';
+import { galleryMessages } from './gallery-messages.mjs';
 
 const gallery = resolve(dirname(fileURLToPath(import.meta.url)), '../../../gallery');
-const open = (page, input = {}) => render(resolve(gallery, `pages/${page}/index.tsx`), input, { root: gallery });
+const open = (page, input = {}) => render(resolve(gallery, `pages/${page}/index.tsx`), input, { root: gallery, messages: galleryMessages() });
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const has = (screen, id) => screen.queryAll(node => node.testId === id).length > 0;
 
@@ -31,7 +32,9 @@ test('sign-in: errors appear only after an attempt, and a valid form signs in', 
 test('settings: deleting the account asks first, and can be cancelled after', async () => {
   const screen = await open('settings');
   screen.press(screen.getByTestId('delete-account'));
-  screen.press(screen.getByTestId('confirm-delete'));
+  screen.press(screen.getByTestId('delete-dialog-confirm'));
+  await settle();
+  screen.rerender({});
   assert.ok(has(screen, 'deletion-scheduled'));
   screen.press(screen.getByTestId('cancel-deletion'));
   assert.ok(has(screen, 'delete-account'));

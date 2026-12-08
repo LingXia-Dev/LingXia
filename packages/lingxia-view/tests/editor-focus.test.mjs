@@ -47,7 +47,7 @@ test('setSelection and replaceRange reach the bound editor as a counted range, a
   let cell, changes = [];
   const view = () => {
     cell = useLocal('hello world');
-    return h('page', {}, h('textarea', { bind: cell, 'aria-label': 'Body', 'data-testid': 'b', onSelectionChange: range => changes.push(range) }));
+    return h('page', {}, h('textarea', { bind: cell, 'aria-label': 'Body', 'data-testid': 'b', onSelectionChange: ({ timeStamp, ...range }) => changes.push(range) }));
   };
   let body = byId(render(view), 'b');
   assert.equal(body.props.selectionRequest, undefined);
@@ -57,10 +57,35 @@ test('setSelection and replaceRange reach the bound editor as a counted range, a
   cell.replaceRange(6, 11, 'there');
   body = byId(render(view), 'b');
   assert.equal(body.props.inputValue, 'hello there');
-  assert.deepEqual(body.props.selectionRequest, [2, 11, 11], 'the caret after the new text');
+  assert.deepEqual(body.props.selectionRequest, [2, 11, 11, 1], 'the caret after the new text, as one undo step');
   const caret = { x: 10, y: 20, width: 1.5, height: 18 };
   dispatch(body.props.onSelectionChange, JSON.stringify({ start: 2, end: 4, caret, rects: [{ x: 8, y: 20, width: 12, height: 18 }] }));
   assert.deepEqual(changes, [{ start: 2, end: 4, caret, rects: [{ x: 8, y: 20, width: 12, height: 18 }] }]);
+});
+
+test('replaceRange marks its value an undo step, with a setSelection after it; set() does not', () => {
+  reset();
+  let cell;
+  const view = () => { cell = useLocal('make bold'); return h('page', {}, h('textarea', { bind: cell, 'aria-label': 'Body', 'data-testid': 'b' })); };
+  render(view);
+  // Mod+B: the word wrapped, then selected inside its delimiters.
+  cell.replaceRange(5, 9, '**bold**');
+  cell.setSelection(7, 11);
+  let body = byId(render(view), 'b');
+  assert.equal(body.props.inputValue, 'make **bold**');
+  assert.deepEqual(body.props.selectionRequest, [2, 7, 11, 1]);
+  // A later handler's selection alone is no edit.
+  cell.setSelection(0, 0);
+  assert.deepEqual(byId(render(view), 'b').props.selectionRequest, [3, 0, 0]);
+  // A value set in the same handler is a value from elsewhere, before or after the replace.
+  cell.set('other');
+  cell.replaceRange(0, 0, '>');
+  assert.deepEqual(byId(render(view), 'b').props.selectionRequest, [4, 1, 1]);
+  cell.replaceRange(0, 1, '');
+  cell.set(value => value + '!');
+  body = byId(render(view), 'b');
+  assert.equal(body.props.inputValue, 'other!');
+  assert.deepEqual(body.props.selectionRequest, [5, 0, 0]);
 });
 
 test('a selection call checks its offsets against the value and keeps a surrogate pair whole', () => {
@@ -98,4 +123,26 @@ test('a button and a link hear focus and blur with focusVisible; an editor\'s fo
   assert.equal(dispatch(byId(nodes, 'save').props.onFocus, 'yes'), false, 'only a boolean modality');
   assert.deepEqual([byId(nodes, 'a').props.ariaControls, byId(nodes, 'a').props.ariaActiveDescendant], ['list', 'list-0']);
   assert.throws(() => prepare(() => h('page', {}, h('button', { onClick() {}, onFocus: 1 }, 'B')), { env: {} }), /VIEW_PROP: onFocus takes a function/);
+});
+
+test('replaceRange inside the onInput beside bind is still one undo step; a set() there is not', () => {
+  reset();
+  let cell, rewrite = false;
+  const view = () => {
+    cell = useLocal('f');
+    return h('page', {}, h('textarea', { bind: cell, 'aria-label': 'Body', 'data-testid': 'b', onInput: value => {
+      if (rewrite) cell.set(value.toUpperCase());
+      if (value.endsWith('(')) cell.replaceRange(value.length, value.length, ')');
+    } }));
+  };
+  render(view);
+  dispatch(byId(render(view), 'b').props.onInput, 'f(');
+  let body = byId(render(view), 'b');
+  assert.equal(body.props.inputValue, 'f()');
+  assert.deepEqual(body.props.selectionRequest, [1, 3, 3, 1], 'the editor already shows the typed text');
+  rewrite = true;
+  dispatch(body.props.onInput, 'f()g(');
+  body = byId(render(view), 'b');
+  assert.equal(body.props.inputValue, 'F()G()');
+  assert.deepEqual(body.props.selectionRequest, [2, 6, 6], 'the handler set a value from elsewhere');
 });

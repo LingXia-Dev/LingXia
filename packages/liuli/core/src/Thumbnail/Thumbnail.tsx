@@ -1,5 +1,5 @@
 import { cx } from '@lingxia/view';
-import { CircularProgress } from '../CircularProgress/CircularProgress';
+import { Progress } from '../Progress/Progress';
 import { liuliText } from '../i18n/text';
 import { Glyph } from '../internal/Glyph';
 import { thumbnailRecipe as r } from './Thumbnail.recipe';
@@ -35,7 +35,7 @@ export function Thumbnail({ src, alt, size = 'md', ratio = 'square', onClick, is
   const classes = cx(r.root.base, r.root.size[size], r.root.ratio[ratio], isSelected && r.root.selected);
   const loading = isLoading && (
     <view aria-hidden className={r.loading.base}>
-      <CircularProgress label={liuliText('@liuli.loadingNamed', { name: alt })} size="sm" className={r.loading.ring} />
+      <Progress shape="ring" label={liuliText('@liuli.loadingNamed', { name: alt })} size="sm" className={r.loading.ring} />
     </view>
   );
   const picture = onClick === undefined ? (

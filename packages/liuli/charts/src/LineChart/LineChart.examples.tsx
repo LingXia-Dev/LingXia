@@ -43,7 +43,40 @@ export function Goal() {
   );
 }
 
+/** The highest and lowest weeks, worked out from the data; they move as the data does. */
+export function Marks() {
+  return (
+    <LineChart
+      rows={weight}
+      x="week"
+      y="kg"
+      label="Weight by week"
+      title="Weight"
+      description="Last 8 weeks"
+      formatValue={kilos}
+      references={[{ auto: 'max' }, { auto: 'min' }]}
+      data-testid="marks"
+    />
+  );
+}
+
 const visits = Array.from({ length: 30 }, (_, index) => ({ day: `${index + 1} Sep`, visits: Math.round(1800 + index * 46 + ((index * 53) % 17) * 38 - (index % 7 > 4 ? 520 : 0)) }));
+
+/** What happened when: a release on the day it shipped, an outage over the days it ran, and the month's trend. */
+export function Events() {
+  return (
+    <LineChart
+      rows={visits}
+      x="day"
+      y="visits"
+      label="Visits by day in September"
+      title="Visits"
+      description="September"
+      references={[{ x: '12 Sep', label: 'Release' }, { x: '20 Sep', to: '22 Sep', label: 'Outage' }, { auto: 'trend' }]}
+      data-testid="events"
+    />
+  );
+}
 
 /** An area is an amount, so it is measured from zero. */
 export function Area() {
@@ -141,6 +174,16 @@ export function Steps() {
   return <LineChart rows={seats} x="month" y="seats" label="Seats on the plan by month" title="Seats" description="This year" curve="step" hasArea data-testid="seats" />;
 }
 
+const signups = [
+  { month: 'Jan', users: 120 }, { month: 'Feb', users: 340 }, { month: 'Mar', users: 1_150 }, { month: 'Apr', users: 4_800 },
+  { month: 'May', users: 21_000 }, { month: 'Jun', users: 96_000 }, { month: 'Jul', users: 310_000 },
+];
+
+/** A count that grows a thousandfold: on a log scale each power of ten takes the same height, so steady growth is a straight line. */
+export function LogScale() {
+  return <LineChart rows={signups} x="month" y="users" label="Users by month" title="Users" description="Since launch" yScale="log" data-testid="users" />;
+}
+
 /** Smoothing suits a quantity that changes gradually; the curve passes through every reading and never beyond one. */
 export function Smooth() {
   return <LineChart rows={day} x="hour" y="c" label="Temperature through the day" title="Temperature" description="Today" curve="smooth" formatValue={degrees} data-testid="day" />;
@@ -229,6 +272,27 @@ export function StateSingle() {
 }
 
 /** The home tile. */
+const levels = [
+  { hour: '08:00', level: 41, low: 38, high: 44 }, { hour: '10:00', level: 46, low: 42, high: 50 }, { hour: '12:00', level: 53, low: 49, high: 58 },
+  { hour: '14:00', level: 51, low: 46, high: 55 }, { hour: '16:00', level: 47, low: 44, high: 51 }, { hour: '18:00', level: 43, low: 40, high: 47 },
+];
+
+/** Each reading with its error bar: how far the true value may lie from it. */
+export function Errors() {
+  return (
+    <LineChart
+      rows={levels}
+      x="hour"
+      y={[{ field: 'level', label: 'Level', lowField: 'low', highField: 'high' }]}
+      label="Level through the day, with its uncertainty"
+      title="Level"
+      description="Each reading with its uncertainty"
+      defaultValue={null}
+      data-testid="errors"
+    />
+  );
+}
+
 export function Specimen() {
   return <LineChart rows={weight} x="week" y="kg" label="Weight" size="xs" curve="smooth" xLabels="none" className="w-28 self-center" />;
 }

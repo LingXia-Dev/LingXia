@@ -26,11 +26,15 @@ export const jinshuEditorParts = {
   title: 'button',
   block: 'view',
   gutter: 'view',
+  blocks: 'view',
+  grip: 'view',
+  moved: 'text',
   mathEditor: 'view',
   textEditor: 'view',
   textBlock: 'view',
   objectBlock: 'view',
   selectionBar: 'view',
+  bubbleBar: 'view',
   suggestions: 'view',
   suggestion: 'view',
   slashMenu: 'view',
@@ -51,6 +55,8 @@ export const jinshuEditorRecipe = {
     base: 'w-full gap-4',
     // Room for the bottom bar when it rides fixed above a phone's soft keyboard.
     keyboardPad: 'pb-14',
+    /** Files are dragged over it. */
+    dropOver: 'rounded-container bg-accent-soft',
   },
   /** Appears only when find, an agent batch, activity or the review queue is open; pinned at the top. */
   header: {
@@ -129,12 +135,14 @@ export const jinshuEditorRecipe = {
     source: 'w-full rounded-control border border-line-strong bg-surface px-2.5 py-1.5 font-mono text-footnote text-text',
     actions: 'flex-row justify-end gap-1.5',
   },
-  /** The fields and Replace all wrap among themselves; close stays at the end of the first row. */
+  /** The fields, the count and the button groups wrap among themselves; close stays at the end of the first row. */
   findBar: {
     base: 'w-full max-w-[74ch] mx-auto flex-row items-start gap-2 rounded-control border border-line bg-surface px-2.5 py-2',
     fields: 'grow min-w-0 flex-row flex-wrap items-center gap-2',
     field: 'grow min-w-28 basis-28 rounded-control bg-surface-sunken px-2.5 py-1 text-footnote text-text',
     count: 'text-caption tabular-nums text-muted',
+    error: 'text-caption text-danger',
+    group: 'flex-row items-center gap-0.5',
   },
   /** One agent batch: who changed how much, with view and undo for that batch only. */
   agentBar: {
@@ -194,19 +202,36 @@ export const jinshuEditorRecipe = {
     empty: 'text-faint',
   },
   block: {
-    base: 'gap-1.5',
-    findMatch: 'bg-warning-soft/50 rounded-control',
+    base: 'gap-1.5 transition-opacity duration-base motion-reduce:transition-none',
+    /** Focus mode: a block other than the one being edited. */
+    dimmed: 'opacity-40',
+    // Every match's block faintly, the current one more strongly; its text is marked where it is drawn.
+    findMatch: 'bg-warning-soft/30 rounded-control',
+    findCurrent: 'bg-warning-soft rounded-control',
     // A change bar at the block's start edge: it reads on any block, a tinted callout included.
     agentChanged: 'absolute -start-3 top-0.5 bottom-0.5 w-0.75 rounded-full bg-accent',
     body: 'relative grow min-w-0 gap-1.5',
   },
   gutter: {
     // Takes no height: the handles float beside the first line, so showing them moves nothing.
-    base: 'relative w-16 shrink-0 self-stretch',
+    base: 'relative w-22 shrink-0 self-stretch',
     handles: 'absolute end-0 -top-1 flex-row items-center gap-0.5',
-    spacer: 'w-16 shrink-0',
+    spacer: 'w-22 shrink-0',
     // Lines suggestions and the slash menu up with the blocks past the gutter.
-    indent: 'ps-16',
+    indent: 'ps-22',
+  },
+  /** The blocks, reorderable by dragging; nothing else sits among them. */
+  blocks: {
+    base: 'w-full',
+  },
+  /** A block's drag handle: in the gutter on desktop, at the start of a selected block's bar on touch. */
+  grip: {
+    gutter: 'w-4 h-control-sm items-center justify-center rounded-checkbox text-muted hover:bg-text/4',
+    bar: 'size-control-sm items-center justify-center rounded-control text-muted',
+  },
+  /** Read, never drawn: says where a dragged block landed. */
+  moved: {
+    base: 'absolute size-px overflow-hidden opacity-0 pointer-events-none',
   },
   mathEditor: {
     base: 'rounded-container border border-accent bg-surface-sunken p-4 gap-3',
@@ -220,6 +245,8 @@ export const jinshuEditorRecipe = {
   textEditor: {
     base: 'relative w-full',
     field: 'w-full p-0 bg-canvas/0 text-text',
+    /** Typewriter scrolling's invisible target, centred on the caret's line. */
+    caretLine: 'absolute start-0 w-px pointer-events-none',
   },
   textBlock: {
     base: 'relative w-full rounded-checkbox hover:bg-text/3 transition-colors duration-fast',
@@ -235,6 +262,11 @@ export const jinshuEditorRecipe = {
   selectionBar: {
     base: 'self-start flex-row flex-wrap items-center gap-0.5 rounded-control border border-line bg-surface-raised ps-1 pe-1 py-0.5',
     sep: 'w-px h-5 bg-line mx-0.5',
+  },
+  /** On a fine pointer: the marks beside the selected words, above them or below where there is no room. */
+  bubbleBar: {
+    panel: 'my-1.5 rounded-control border border-line bg-surface-overlay shadow-raised p-0.5',
+    base: 'flex-row items-center gap-0.5',
   },
   suggestions: {
     base: 'gap-1.5',

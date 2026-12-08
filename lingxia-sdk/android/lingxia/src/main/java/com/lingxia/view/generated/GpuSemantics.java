@@ -45,6 +45,8 @@ public final class GpuSemantics {
     public static final String ROLE_MENU_ITEM_CHECK_BOX = "menu-item-check-box";
     public static final String ROLE_MENU_ITEM_RADIO = "menu-item-radio";
     public static final String ROLE_WEB_VIEW = "web-view";
+    public static final String ROLE_COLUMN_HEADER = "column-header";
+    public static final String ROLE_ROW_HEADER = "row-header";
     public static final String LIVE_POLITE = "polite";
     public static final String LIVE_ASSERTIVE = "assertive";
     public static final String EVENT_ANNOUNCE = "announce";
@@ -69,4 +71,6 @@ public final class GpuSemantics {
     public static final String KEY_REQUIRED = "required";
     public static final String KEY_CONTROLS = "controls";
     public static final String KEY_AUTOCOMPLETE = "autocomplete";
+    public static final String KEY_SORT = "sort";
+    public static final String KEY_READ_ONLY = "readOnly";
 }

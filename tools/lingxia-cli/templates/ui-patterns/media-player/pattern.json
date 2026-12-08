@@ -1,0 +1,5 @@
+{
+  "summary": "A video with standard controls over a playlist: choosing an episode plays it, and Logic remembers what was watched",
+  "packages": ["@liulidesign/core"],
+  "parts": ["VideoPlayer", "ItemList", "Item", "Badge", "Button"]
+}

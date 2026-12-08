@@ -362,7 +362,7 @@ final class MacPullToRefreshController {
 
     /// Slide the page down to reveal the strip behind it. Both edges move, so
     /// the web view keeps its size and the lxapp keeps its viewport.
-    private func setPageOffset(_ offset: CGFloat, animated: Bool, completion: (() -> Void)? = nil) {
+    private func setPageOffset(_ offset: CGFloat, animated: Bool, completion: (@MainActor () -> Void)? = nil) {
         guard let pageTop, let pageBottom, let container else {
             completion?()
             return

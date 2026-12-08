@@ -829,6 +829,7 @@ fn contract_drift(schema: &Value) -> Vec<String> {
             ("pasteHtmlBytes", limits::PASTE_HTML_BYTES),
             ("pasteRequestBytes", limits::PASTE_REQUEST_BYTES),
             ("clipboardItems", limits::CLIPBOARD_ITEMS),
+            ("transferFiles", limits::TRANSFER_FILES),
             ("wireValues", limits::WIRE_VALUES),
             ("textBytes", limits::TEXT_BYTES),
             ("identifierBytes", limits::IDENTIFIER_BYTES),
@@ -840,7 +841,6 @@ fn contract_drift(schema: &Value) -> Vec<String> {
             ("vectorPathSegments", limits::VECTOR_PATH_SEGMENTS),
             ("vectorPathWork", limits::VECTOR_PATH_WORK),
             ("vectorWork", limits::VECTOR_WORK),
-            ("plotWork", limits::PLOT_WORK),
             ("canvasOps", limits::CANVAS_OPS),
             ("canvasValues", limits::CANVAS_VALUES),
             ("canvasMarks", limits::CANVAS_MARKS),
@@ -895,6 +895,11 @@ fn contract_drift(schema: &Value) -> Vec<String> {
             };
             let native = TAG_ADMISSION[index];
             let children = format!("{:?}", native.children).to_lowercase();
+            let parents: Vec<usize> = match entry.get("parent") {
+                Some(Value::Array(list)) => list.iter().filter_map(tag_id).collect(),
+                Some(one) => tag_id(one).into_iter().collect(),
+                None => Vec::new(),
+            };
             let requires: Vec<usize> = entry["requires"]
                 .as_array()
                 .map(|r| r.iter().map(field_id).collect())
@@ -903,7 +908,7 @@ fn contract_drift(schema: &Value) -> Vec<String> {
                 || entry["content"].as_bool().unwrap_or(false) != native.content
                 || entry["root"].as_bool().unwrap_or(false) != native.root
                 || entry["keyed"].as_bool().unwrap_or(false) != native.keyed
-                || entry.get("parent").and_then(tag_id) != native.parent
+                || parents != native.parents
                 || requires != native.requires
             {
                 errors.push(format!(
@@ -929,7 +934,12 @@ fn contract_drift(schema: &Value) -> Vec<String> {
         let tags: Option<Vec<usize>> = entry["tags"]
             .as_array()
             .map(|tags| tags.iter().filter_map(tag_id).collect());
-        if tags.as_deref() != native.tags || entry.get("parent").and_then(tag_id) != native.parent {
+        let parents: Vec<usize> = match entry.get("parent") {
+            Some(Value::Array(list)) => list.iter().filter_map(tag_id).collect(),
+            Some(one) => tag_id(one).into_iter().collect(),
+            None => Vec::new(),
+        };
+        if tags.as_deref() != native.tags || parents != native.parents {
             errors.push(format!(
                 "field admission {index}: schema {entry}, native {native:?}"
             ));

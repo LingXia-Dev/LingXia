@@ -1,10 +1,14 @@
+import { t } from '@lingxia/view';
+import { Banner } from '@liulidesign/core/Banner';
 import type { View } from './$types';
 
 export function render(_: View) {
   return (
-    <page className="p-6 gap-4">
-      <text data-testid="home-title" className="text-2xl font-semibold">Hello, LingXia</text>
-      <text className="text-muted">This host runs without AppService, so the page has no Logic: no data and no actions.</text>
+    <page title={t('home.title')} className="p-4 gap-4">
+      <text data-testid="home-title" role="heading" aria-level={1} className="text-display font-semibold tracking-tight text-text">
+        {t('home.heading')}
+      </text>
+      <Banner tone="info" description={t('home.noLogic')} />
     </page>
   );
 }

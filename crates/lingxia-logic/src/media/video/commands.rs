@@ -14,9 +14,7 @@ use lingxia_platform::traits::stream_decoder::{
 use lingxia_platform::traits::video_player::VideoPlayerCommand;
 use log::{info, warn};
 use lxapp::{GpuVideoCommand, GpuVideoRequest};
-use rong::{
-    FromJSObject, HostError, JSContext, JSObject, JSResult, JSValue, Promise, js_class, js_method,
-};
+use rong::{FromJSObject, HostError, JSContext, JSObject, JSResult, Promise, js_class, js_method};
 use serde_json::Value;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -554,12 +552,5 @@ impl JSVideoContext {
         self.send(&ctx, GpuVideoCommand::SetVolume { volume }, |this| {
             this.webview_unsupported("setVolume")
         })
-    }
-
-    #[js_method(gc_mark)]
-    fn gc_mark_with<F>(&self, _mark_fn: F)
-    where
-        F: FnMut(&JSValue),
-    {
     }
 }

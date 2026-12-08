@@ -131,9 +131,9 @@ function Stop-AndroidFixture {
 
 function Invoke-SameRouteRelaunchStress {
   for ($iteration = 1; $iteration -le 10; $iteration += 1) {
-    Invoke-Checked $lxdev @('lxapp', 'nav', 'reset', 'home', '--json')
+    Invoke-Checked $lxdev @('app', 'nav', 'reset', 'home', '--json')
     Invoke-Checked $lxdev @(
-      'lxapp', 'page', 'wait', '--page', 'home',
+      'page', 'wait', '--page', 'home',
       '[data-testid="home-page"]', '--state', 'visible', '--timeout-ms', '10000'
     )
   }
@@ -142,9 +142,9 @@ function Invoke-SameRouteRelaunchStress {
 function Invoke-ProcessRestoreProbe {
   param([string]$ResultDirectory)
 
-  Invoke-Checked $lxdev @('lxapp', 'nav', 'reset', 'home', '--json')
+  Invoke-Checked $lxdev @('app', 'nav', 'reset', 'home', '--json')
   Invoke-Checked $lxdev @(
-    'lxapp', 'page', 'wait', '--page', 'home',
+    'page', 'wait', '--page', 'home',
     '[data-testid="home-page"]', '--state', 'visible', '--timeout-ms', '10000'
   )
   $beforeProcess = (& $adb @adbTarget shell pidof $packageId | Out-String).Trim()
@@ -177,7 +177,7 @@ function Invoke-ProcessRestoreProbe {
       $savedErrorAction = $ErrorActionPreference
       try {
         $ErrorActionPreference = 'Continue'
-        $probe = (& $lxdev lxapp page wait --page home '[data-testid="home-page"]' `
+        $probe = (& $lxdev page wait --page home '[data-testid="home-page"]' `
           --state visible --timeout-ms 2000 2>&1 | Out-String)
         $probeExitCode = $LASTEXITCODE
       } finally {
@@ -196,19 +196,19 @@ function Invoke-ProcessRestoreProbe {
       throw 'Showcase page exists but the page Activity is not foreground after restore.'
     }
     Invoke-Checked $lxdev @(
-      'lxapp', 'eval',
+      'app', 'eval',
       "if (lx.hello.sayHello('restore') !== 'Hello, restore!') throw new Error('Host addon missing after restore'); return true;"
     )
     # Exercise navigation through Logic and back, beyond merely seeing a cover
     # disappear or finding an Activity with the expected name.
-    Invoke-Checked $lxdev @('lxapp', 'nav', 'reset', 'system', '--json')
+    Invoke-Checked $lxdev @('app', 'nav', 'reset', 'system', '--json')
     Invoke-Checked $lxdev @(
-      'lxapp', 'page', 'wait', '--page', 'system',
+      'page', 'wait', '--page', 'system',
       '[data-testid="system-page"]', '--state', 'visible', '--timeout-ms', '10000'
     )
-    Invoke-Checked $lxdev @('lxapp', 'nav', 'reset', 'home', '--json')
+    Invoke-Checked $lxdev @('app', 'nav', 'reset', 'home', '--json')
     Invoke-Checked $lxdev @(
-      'lxapp', 'page', 'wait', '--page', 'home',
+      'page', 'wait', '--page', 'home',
       '[data-testid="home-page"]', '--state', 'visible', '--timeout-ms', '10000'
     )
     Write-Host "Android process restore passed: PID $beforeProcess -> $afterProcess"

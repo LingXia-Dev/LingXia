@@ -71,7 +71,7 @@ export const lessonDoc: JinshuDocument = createDocument({
       ],
       { id: 'b_img_cols' },
     ),
-    callout('tip', [paragraph('先看影子再按快门：影子朝向你，是逆光；朝向一侧，是侧光，最容易拍出立体感。', 'b_c_tip_p')], {
+    callout('tip', [paragraph('先看影子在按快门：影子朝向你，是逆光；朝向一侧，是侧光，最容易拍出立体感。', 'b_c_tip_p')], {
       id: 'b_c_tip',
       title: '一个习惯',
     }),
@@ -170,7 +170,7 @@ export const draftDoc: JinshuDocument = createDocument({
       ],
       { id: 'e_table1' },
     ),
-    callout('warning', [paragraph('视频离线涉及版权方授权，第三阶段之前需要法务确认。', 'e_c1_p')], { id: 'e_c1', title: '待确认' }),
+    callout('warning', [paragraph('视频离线涉及版权方受权，第三阶段之前需要法务确认。', 'e_c1_p')], { id: 'e_c1', title: '待确认' }),
     heading(2, '开放问题', 'e_h3'),
     list(
       'task',
@@ -218,7 +218,7 @@ export const meetingDoc: JinshuDocument = createDocument({
       ],
       { id: 'm_tbl' },
     ),
-    callout('warning', [paragraph('版权结论出来之前，任何宣传材料都不要提「视频离线」。', 'm_c_p')], {
+    callout('warning', [paragraph('版权结论出来之前，任何宣传材料都不要题「视频离线」。', 'm_c_p')], {
       id: 'm_c1',
       title: '风险',
     }),

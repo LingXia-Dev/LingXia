@@ -24,7 +24,7 @@ export const doc: ComponentDoc = {
     { part: 'sheet', required: false, description: 'On touch: a sheet on the bottom edge, titled by `label`, holding a search field and the list.' },
     { part: 'list', required: true, description: 'The matching options, scrolling under the search field, as a listbox; at most fifty are shown.' },
     { part: 'option', required: true, description: 'One option: its label, an optional second line, and a tick on the chosen one.' },
-    { part: 'note', required: false, description: '`emptyLabel` when nothing matches, or `moreLabel` under a list cut at fifty.' },
+    { part: 'note', required: false, description: '`noMatchesLabel` when nothing matches, or `moreLabel` under a list cut at fifty.' },
   ],
   accessibility: {
     pattern: 'button',
@@ -57,7 +57,7 @@ export const doc: ComponentDoc = {
     notes: [
       'The button pattern applies on touch: the field is a button named by `label`; the chosen option, then the help text and status, are read as its description, and it reports expanded while the sheet is open.',
       'With a mouse and keyboard the field is a combobox named by `label` whose value is its text. It reports expanded, and points at the active option, whose name is announced as the arrow keys move, while focus stays in the text.',
-      'The options are a listbox named by `label`, each an option that reports selected; `emptyLabel` is announced when nothing matches.',
+      'The options are a listbox named by `label`, each an option that reports selected; `noMatchesLabel` is announced when nothing matches.',
       'On touch the sheet is modal and titled by `label`; a tap outside, a drag down or Back closes it, and its search field is named by `searchLabel`.',
       'With a mouse the list has no backdrop: a click on an option chooses it without taking focus from the text, and a click elsewhere leaves the field, which closes the list.',
       'A screen reader hears a combobox on an editor as a text field today; the role and the list it controls are recorded for when the platform bridges carry them.',
@@ -67,7 +67,7 @@ export const doc: ComponentDoc = {
     do: [
       'Use it from about fifteen options up; below that a Select is quicker.',
       'Order options as people expect to find them: by name, or most used first.',
-      'Write `emptyLabel` for what was searched: "No country matches".',
+      'Write `noMatchesLabel` for what was searched: "No country matches".',
       'Use `onQueryChange` to match more than the label (a code, an email) or to fetch options; show `isLoading` while fetching.',
     ],
     dont: [
@@ -102,8 +102,8 @@ export const doc: ComponentDoc = {
       today: 'One choice. With a keyboard, emptying the field clears it; on touch an app that needs "none" adds an option for it.',
     },
   ],
-  playground: { props: { value: '', label: 'Country', placeholder: 'Choose a country', searchLabel: 'Search countries', emptyLabel: 'No country matches' }, fixture: true },
-  related: ['Select', 'TextInput', 'DropdownMenu'],
+  playground: { props: { value: null, label: 'Country', placeholder: 'Choose a country', searchLabel: 'Search countries', noMatchesLabel: 'No country matches' }, fixture: true },
+  related: ['Select', 'TextInput', 'Menu'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'Search, then choose',

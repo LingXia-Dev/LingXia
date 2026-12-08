@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
-import { renderExample, renderPage, isSpinner } from '../testing/harness.mjs';
+import { described, renderExample, renderPage, isSpinner } from '../testing/harness.mjs';
 
 const results = (screen, id) => screen.getByTestId(`${id}-results`);
 const rows = screen => screen.queryAll(node => node.props.role === 'listitem').length;
@@ -74,4 +74,135 @@ test('natural width: in a row the field is as wide as twenty characters of its t
     assert.deepEqual([strut.parent.props.alignSelf, strut.parent.props.minWidth], ['stretch', 0], 'fills a column; a row may shrink it');
   });
   assert.deepEqual([...new Set(struts.map(strut => strut.props.fontSize))].length, 3, 'three sizes');
+});
+
+const found = screen => screen.queryAll(node => node.props.role === 'listitem').map(textOf);
+const filters = screen => {
+  const out = [];
+  for (let index = 0; ; index++) {
+    try { out.push(screen.getByTestId(`orders-filter-${index}`)); } catch { return out; }
+  }
+};
+const filterNames = screen => filters(screen).map(textOf);
+// A filter's own button, which opens its panel; the other is its remove button.
+const open = (screen, index) => screen.press(screen.queryAll(node => node.parent === filters(screen)[index] && node.props.ariaLabel === textOf(filters(screen)[index]))[0]);
+
+test('Orders: each filter reads as a sentence, and the list is what all of them and the text leave', async () => {
+  const screen = await renderExample('SearchField/SearchField', 'Orders');
+  assert.deepEqual(filterNames(screen), ['Status is Open', 'Placed in the last 90 days']);
+  assert.deepEqual(found(screen), ['A-1041 · North Bakery · 180', 'A-1027 · Green Cycles · 95']);
+  screen.type(screen.getByTestId('orders'), 'green');
+  assert.deepEqual(found(screen), ['A-1027 · Green Cycles · 95']);
+});
+
+test('Orders: a filter\'s panel changes its condition and value; a date switches between a span and a day', async () => {
+  const screen = await renderExample('SearchField/SearchField', 'Orders');
+  open(screen, 1);
+  screen.press(screen.queryAll(node => node.props.role === 'radio' && textOf(node) === '30 days')[0]);
+  screen.press(screen.getByTestId('orders-apply'));
+  assert.deepEqual(filterNames(screen), ['Status is Open', 'Placed in the last 30 days']);
+  assert.deepEqual(found(screen), ['A-1041 · North Bakery · 180']);
+  open(screen, 1);
+  screen.press(screen.queryAll(node => node.props.role === 'radio' && textOf(node) === 'before')[0]);
+  assert.equal(screen.getByTestId('orders-apply').props.enabled, 0, 'a day is chosen before it applies');
+});
+
+test('Orders: in a language whose words run 40% longer, the panel\'s Remove and Apply wrap in its width rather than run past it', async () => {
+  const screen = await renderExample('SearchField/SearchField', 'Orders', { env: { language: 'en-XA' } });
+  open(screen, 1);
+  const apply = screen.getByTestId('orders-apply');
+  assert.match(textOf(apply), /^\[Áþþļý~+\]$/, 'Liuli\'s own words come padded under en-XA');
+  assert.equal(apply.parent.props.flexWrap, 'wrap');
+});
+
+test('Orders: the filter button adds a field\'s filter; Remove and Backspace take filters back', async () => {
+  const screen = await renderExample('SearchField/SearchField', 'Orders');
+  screen.press(screen.getByTestId('orders-add'));
+  screen.press(screen.getByTestId('orders-field-total'));
+  screen.press(screen.queryAll(node => node.props.role === 'radio' && textOf(node) === 'is more than')[0]);
+  screen.type(screen.getByTestId('orders-value'), '100');
+  screen.press(screen.getByTestId('orders-apply'));
+  assert.deepEqual(filterNames(screen), ['Status is Open', 'Placed in the last 90 days', 'Total is more than 100']);
+  assert.deepEqual(found(screen), ['A-1041 · North Bakery · 180']);
+  open(screen, 0);
+  screen.press(screen.getByTestId('orders-remove'));
+  assert.deepEqual(filterNames(screen), ['Placed in the last 90 days', 'Total is more than 100']);
+  screen.key(screen.getByTestId('orders'), 'Backspace');
+  assert.deepEqual(filterNames(screen), ['Placed in the last 90 days']);
+  assert.deepEqual(found(screen), ['A-1041 · North Bakery · 180', 'A-1038 · Harbor Books · 64', 'A-1032 · North Bakery · 420', 'A-1027 · Green Cycles · 95']);
+});
+
+const matchRows = screen => screen.queryAll(node => node.props.role === 'option' && node.testId?.startsWith('orders-'));
+
+test('Orders: typed text that names a status offers it as a filter; picking one adds it and empties the text', async () => {
+  const screen = await renderExample('SearchField/SearchField', 'Orders');
+  screen.type(screen.getByTestId('orders'), 'ship');
+  assert.deepEqual(matchRows(screen).map(textOf), ['Status is Shipped']);
+  screen.press(screen.getByTestId('orders-match-status-shipped'));
+  assert.deepEqual(filterNames(screen), ['Status is Open', 'Placed in the last 90 days', 'Status is Shipped']);
+  assert.equal(screen.getByTestId('orders').props.inputValue, '');
+  assert.deepEqual(matchRows(screen), []);
+});
+
+test('Orders: three matches to a field, then a More row that opens the field\'s panel', async () => {
+  const screen = await renderExample('SearchField/SearchField', 'Orders');
+  // "e" is in every status but Open's, which is already a filter, so three show.
+  screen.type(screen.getByTestId('orders'), 'e');
+  assert.deepEqual(matchRows(screen).map(textOf), ['Status is Shipped', 'Status is Delivered', 'Status is Cancelled']);
+  screen.press(screen.getByTestId('orders-filter-0-remove'));
+  assert.deepEqual(matchRows(screen).map(textOf), ['Status is Open', 'Status is Shipped', 'Status is Delivered', 'More in Status…']);
+  screen.press(screen.getByTestId('orders-more-status'));
+  assert.ok(screen.getByTestId('orders-apply'), 'the panel opens on Status');
+  assert.deepEqual(matchRows(screen), [], 'the matches give way to the panel');
+});
+
+test('Orders: the arrows move through the matches while focus stays in the text; Enter adds one, Escape hides them', async () => {
+  const screen = await renderExample('SearchField/SearchField', 'Orders');
+  const editor = () => screen.getByTestId('orders');
+  screen.type(editor(), 'e');
+  screen.key(editor(), 'ArrowDown');
+  screen.key(editor(), 'ArrowDown');
+  screen.key(editor(), 'Enter');
+  assert.deepEqual(filterNames(screen), ['Status is Open', 'Placed in the last 90 days', 'Status is Delivered']);
+  screen.type(editor(), 'e');
+  screen.key(editor(), 'Escape');
+  assert.deepEqual(matchRows(screen), []);
+  assert.equal(editor().props.inputValue, 'e', 'the text stays');
+});
+
+test('description and info: the help text describes the field, plain or with filters, and the info button follows the label', async () => {
+  for (const filters of ['', 'filters={{ fields: [{ id: "status", label: "Status", kind: "choice", options: [{ value: "open", label: "Open" }] }], value: [], onChange: () => {} }}']) {
+    const screen = await renderPage(`
+      import { SearchField } from '@liulidesign/core/SearchField';
+      export function render() {
+        return <page><SearchField label="Search orders" value="" onChange={() => {}} description="By number or name." info={{ label: 'About search', content: 'Searches the last year.' }} ${filters} data-testid="orders" /></page>;
+      }`);
+    assert.deepEqual(described(screen, screen.getByTestId(filters ? 'orders-box' : 'orders')), ['By number or name.']);
+    assert.equal(screen.queryAll(node => node.props.ariaLabel === 'About search').length, 1);
+  }
+});
+
+test('onSearch runs once typing pauses, and at once on a clear', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { SearchField } from '@liulidesign/core/SearchField';
+    export function render() {
+      const query = useLocal('');
+      const searched = useLocal('');
+      return <page>
+        <SearchField label="Search notes" bind={query} searchDelay={300} onSearch={value => searched.set(searched.value + '[' + value + ']')} data-testid="q" />
+        <text data-testid="searched">{searched.value}</text>
+      </page>;
+    }
+  `);
+  const searched = () => screen.getByTestId('searched').text;
+  screen.type(screen.getByTestId('q'), 'a');
+  screen.advance(100);
+  screen.type(screen.getByTestId('q'), 'ab');
+  screen.advance(200);
+  assert.equal(searched(), '', 'still typing');
+  screen.advance(150);
+  assert.equal(searched(), '[ab]', 'one search for the pause');
+  screen.press(screen.getByTestId('q-clear'));
+  assert.equal(searched(), '[ab][]');
 });

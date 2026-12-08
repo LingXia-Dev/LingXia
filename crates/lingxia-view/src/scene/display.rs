@@ -505,7 +505,9 @@ impl DisplayList {
                 node.bounds[1] + shaped.padding[1],
             ];
             let cursor = |offset| {
-                display_byte(&input.value, offset, input.secure, node.tag == "input")
+                shaped
+                    .shown
+                    .display_byte(&input.value, offset)
                     .map(|byte| Cursor::from_byte_index(layout, byte, Affinity::Downstream))
             };
             let (Some(anchor), Some(focus)) =
@@ -586,6 +588,7 @@ impl DisplayList {
                 })
                 .unwrap_or_default();
             let caret = bounds(local_caret);
+            let line = caret_line(layout, &local_caret);
             let Some(range) = range else {
                 input.geometry = Some(InputGeometry {
                     anchor: bounds(anchor.geometry(layout, 1.5)),
@@ -593,6 +596,8 @@ impl DisplayList {
                     content_bounds,
                     selection,
                     composition,
+                    line,
+                    end_clips: None,
                 });
                 continue;
             };
@@ -636,6 +641,8 @@ impl DisplayList {
                 content_bounds,
                 selection,
                 composition,
+                line,
+                end_clips: None,
             });
         }
     }
@@ -672,8 +679,34 @@ impl DisplayList {
             .collect()
     }
 
+    /// Everything that clips a selected text: its rounded clips, and the boxes of the scrolls
+    /// and clipping views around it, which clip by their visible bounds alone.
+    fn end_clips(&self, index: usize) -> Vec<ClipSnapshot> {
+        let identity = &*self.nodes[index].identity;
+        let mut clips = self.nodes[index].clips.clone();
+        clips.extend(
+            self.nodes
+                .iter()
+                .filter(|node| {
+                    (node.scroll.is_some() || node.clips_children)
+                        && identity.len() > node.identity.len()
+                        && identity.starts_with(&*node.identity)
+                        && identity.as_bytes()[node.identity.len()] == b'/'
+                })
+                .map(|node| ClipSnapshot {
+                    radii: None,
+                    bounds: node.visible_bounds,
+                    radius: 0.0,
+                    transform: None,
+                }),
+        );
+        clips
+    }
+
     /// Paint a static-text selection and publish its geometry for chrome; `false`
-    /// when the selection no longer fits its node and must be dropped.
+    /// when the selection no longer fits its nodes and must be dropped. One spanning
+    /// several texts publishes its geometry on the first of them only, so platforms
+    /// find one node holding both ends.
     pub(crate) fn decorate_selection(
         &mut self,
         selection: &crate::interaction::input_state::TextSelection,
@@ -682,45 +715,42 @@ impl DisplayList {
             Affinity,
             editing::{Cursor, Selection},
         };
-        let Some(index) = self
-            .nodes
-            .iter()
-            .position(|node| node.identity == selection.identity)
-        else {
+        let retained = self.retained.clone();
+        let Some(parts) = selection.parts(&self.nodes, &retained.selectables) else {
             return false;
         };
-        let Some(text) = self.retained.selectables[index].clone() else {
+        let position = |identity: &str| self.nodes.iter().position(|n| *n.identity == *identity);
+        let (Some(anchor_node), Some(focus_node)) = (
+            position(&selection.anchor.identity),
+            position(&selection.focus.identity),
+        ) else {
             return false;
         };
-        if text.text != selection.text
-            || [selection.anchor, selection.focus]
-                .iter()
-                .any(|i| *i > text.text.len() || !text.text.is_char_boundary(*i))
-        {
-            return false;
-        }
-        // Composition moved the node (scrolls, sticky, transforms keep its size).
-        let base = &self.retained.nodes[index].bounds;
-        let node = &mut Arc::make_mut(&mut self.nodes)[index];
-        let origin = [
-            text.origin[0] + node.bounds[0] - base[0],
-            text.origin[1] + node.bounds[1] - base[1],
-        ];
-        let content = [
-            text.content[0] + node.bounds[0] - base[0],
-            text.content[1] + node.bounds[1] - base[1],
-            text.content[2],
-            text.content[3],
-        ];
-        let cursor = |byte| {
+        // Composition moved each node (scrolls, sticky, transforms keep its size).
+        let placed = |index: usize| {
+            let text = retained.selectables[index].as_ref().unwrap();
+            let base = &retained.nodes[index].bounds;
+            let bounds = &self.nodes[index].bounds;
+            let [dx, dy] = [bounds[0] - base[0], bounds[1] - base[1]];
+            (
+                text,
+                [text.origin[0] + dx, text.origin[1] + dy],
+                [
+                    text.content[0] + dx,
+                    text.content[1] + dy,
+                    text.content[2],
+                    text.content[3],
+                ],
+            )
+        };
+        let cursor = |text: &SelectableText, byte| {
             Cursor::from_byte_index(
                 &*text.layout,
                 text.to_shaped_byte(byte),
                 Affinity::Downstream,
             )
         };
-        let (anchor, focus) = (cursor(selection.anchor), cursor(selection.focus));
-        let bounds = |rect: parley::BoundingBox| {
+        let rect = |origin: [f32; 2], rect: parley::BoundingBox| {
             [
                 origin[0] + rect.x0 as f32,
                 origin[1] + rect.y0 as f32,
@@ -728,42 +758,79 @@ impl DisplayList {
                 (rect.y1 - rect.y0) as f32,
             ]
         };
-        let rects: Vec<_> = Selection::new(anchor, focus)
+        let (anchor_text, anchor_origin, _) = placed(anchor_node);
+        let (focus_text, focus_origin, _) = placed(focus_node);
+        let (anchor, focus) = (
+            cursor(anchor_text, selection.anchor.at),
+            cursor(focus_text, selection.focus.at),
+        );
+        let caret = focus.geometry(&*focus_text.layout, 1.5);
+        let forward = anchor_node <= focus_node;
+        let mut content: Option<[f32; 4]> = None;
+        let mut all = Vec::new();
+        let mut painted = Vec::new();
+        let mut ranges = Vec::new();
+        for (index, range) in &parts {
+            let (text, origin, own) = placed(*index);
+            let rects: Vec<_> = if anchor_node == focus_node {
+                Selection::new(anchor, focus)
+            } else {
+                Selection::new(cursor(text, range.start), cursor(text, range.end))
+            }
             .geometry(&*text.layout)
             .into_iter()
-            .map(|(rect, _)| bounds(rect))
+            .map(|(r, _)| rect(origin, r))
             .collect();
-        let units = |byte: usize| text.text[..byte].encode_utf16().count() as u32;
-        node.selection_range = Some([units(selection.anchor), units(selection.focus)]);
-        node.text_selection = Some(InputGeometry {
-            anchor: bounds(anchor.geometry(&*text.layout, 1.5)),
-            caret: bounds(focus.geometry(&*text.layout, 1.5)),
-            content_bounds: content,
-            selection: rects.clone(),
+            content = Some(content.map_or(own, |c| rect_union(c, own)));
+            all.extend_from_slice(&rects);
+            let units = |byte: usize| text.text[..byte].encode_utf16().count() as u32;
+            let [start, end] = [units(range.start), units(range.end)];
+            ranges.push((
+                *index,
+                if anchor_node != focus_node {
+                    if forward { [start, end] } else { [end, start] }
+                } else {
+                    [units(selection.anchor.at), units(selection.focus.at)]
+                },
+            ));
+            if let Some(&(_, at)) = self.selectable_paints.iter().find(|(n, _)| n == index) {
+                painted.push((at, rects));
+            }
+        }
+        let geometry = InputGeometry {
+            anchor: rect(anchor_origin, anchor.geometry(&*anchor_text.layout, 1.5)),
+            caret: rect(focus_origin, caret),
+            content_bounds: content.unwrap_or_default(),
+            selection: all,
             composition: Vec::new(),
-        });
-        let Some(&(_, start)) = self
-            .selectable_paints
-            .iter()
-            .find(|(node, _)| *node == index)
-        else {
-            return true;
+            line: caret_line(&focus_text.layout, &caret),
+            end_clips: (anchor_node != focus_node)
+                .then(|| [anchor_node, focus_node].map(|index| self.end_clips(index))),
         };
-        let count = rects.len();
-        Self::spans_inserted(&mut self.animated, start..start, start, count);
-        self.commands.splice(
-            start..start,
-            rects.into_iter().map(|bounds| Paint::Rect {
-                corners: None,
-                bounds,
-                color: self.retained.selection_fill,
-                radius: 0.0,
-            }),
-        );
-        if let Some(caret) = &mut self.caret_paint
-            && *caret >= start
-        {
-            *caret += count;
+        let nodes = Arc::make_mut(&mut self.nodes);
+        for (index, range) in ranges {
+            nodes[index].selection_range = Some(range);
+        }
+        nodes[anchor_node.min(focus_node)].text_selection = Some(geometry);
+        // Splice from the last paint position back, so earlier positions stay valid.
+        painted.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+        for (start, rects) in painted {
+            let count = rects.len();
+            Self::spans_inserted(&mut self.animated, start..start, start, count);
+            self.commands.splice(
+                start..start,
+                rects.into_iter().map(|bounds| Paint::Rect {
+                    corners: None,
+                    bounds,
+                    color: retained.selection_fill,
+                    radius: 0.0,
+                }),
+            );
+            if let Some(caret) = &mut self.caret_paint
+                && *caret >= start
+            {
+                *caret += count;
+            }
         }
         true
     }
@@ -789,8 +856,12 @@ impl DisplayList {
     pub fn image_buckets(&self) -> HashMap<String, crate::scene::image::Bucket> {
         let mut buckets = HashMap::new();
         for paint in self.commands.iter().chain(&self.unseen_media) {
+            // A box with no area yet is an unsized `<image>` waiting on its picture's size:
+            // with no bucket it decodes whole, and that decode gives the size.
             if let Paint::Image { src, bounds, .. } = paint
                 && ChromeEdge::of_source(src).is_none()
+                && bounds[2] > 0.0
+                && bounds[3] > 0.0
             {
                 let bucket =
                     crate::scene::image::Bucket::of(bounds[2] * self.scale, bounds[3] * self.scale);
@@ -1251,3 +1322,28 @@ mod animation_tests;
 #[cfg(test)]
 #[path = "tests/raster.rs"]
 mod raster_tests;
+
+/// The line a caret's box sits in, by its middle, and the layout's line count (at least 1).
+/// The box around two `[x, y, width, height]` rects.
+fn rect_union(a: [f32; 4], b: [f32; 4]) -> [f32; 4] {
+    let [x, y] = [a[0].min(b[0]), a[1].min(b[1])];
+    [
+        x,
+        y,
+        (a[0] + a[2]).max(b[0] + b[2]) - x,
+        (a[1] + a[3]).max(b[1] + b[3]) - y,
+    ]
+}
+
+fn caret_line<B: parley::Brush>(
+    layout: &parley::Layout<B>,
+    caret: &parley::BoundingBox,
+) -> [u32; 2] {
+    let middle = ((caret.y0 + caret.y1) / 2.0) as f32;
+    let count = layout.len().max(1);
+    let at = layout
+        .lines()
+        .position(|line| middle < line.metrics().block_max_coord)
+        .unwrap_or(count - 1);
+    [at as u32, count as u32]
+}

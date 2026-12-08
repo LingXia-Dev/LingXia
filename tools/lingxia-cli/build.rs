@@ -46,6 +46,14 @@ fn run() -> Result<(), String> {
         .map_err(|e| format!("failed to digest the embedded page JS: {e}"))?;
     println!("cargo:rustc-env=LINGXIA_EMBEDDED_JS_DIGEST={js_digest}");
 
+    // Liuli releases on its own line; scaffolds write the one in the tree.
+    let liuli_core = repo_root.join("packages/liuli/core/package.json");
+    println!("cargo:rerun-if-changed={}", liuli_core.display());
+    println!(
+        "cargo:rustc-env=LINGXIA_LIULI_VERSION={}",
+        read_npm_package_version(&liuli_core)?
+    );
+
     let actual_bridge_version = read_npm_package_version(&webview_dir.join("package.json"))?;
     if actual_bridge_version != component_versions.bridge {
         return Err(format!(

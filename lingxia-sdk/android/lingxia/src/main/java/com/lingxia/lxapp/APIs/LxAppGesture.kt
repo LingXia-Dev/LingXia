@@ -407,11 +407,10 @@ internal object LxAppGesture {
     }
 
     /**
-     * Injects the stream's pointers through the system input dispatcher, stamped with its planned uptime [at]
-     * so velocity stays exact, and returns once the window has handled it. The dispatcher routes it as it routes a
-     * finger: to the topmost touchable window of this app at that point (a feedback layer
-     * included), and an untouchable or covering window is found out as a user would find it.
-     * An app may inject into its own windows only; a system window on top refuses the event.
+     * Sends the stream's pointers, stamped with their planned uptime [at] so velocity stays exact, to the
+     * topmost window of this app that takes touches (a blocking overlay, else the activity), and returns
+     * once it has handled them. The system dispatcher refuses an app's own injection on some phones
+     * (Android 12 on Pixel and Huawei finds "no touchable window"), so the window gets it directly.
      */
     private fun inject(action: Int, index: Int, at: Long) {
         val pointers = active.values.toList()
@@ -428,16 +427,48 @@ internal object LxAppGesture {
 
     private fun send(event: MotionEvent) {
         try {
-            LxApp.getCurrentActivity() ?: throw IllegalStateException("no activity presents an lxapp")
-            instrumentation.sendPointerSync(event)
-        } catch (error: SecurityException) {
-            throw IllegalStateException("another app's window is over the point; the input is not this app's", error)
+            onMain { dispatch(event) }
         } finally {
             event.recycle()
         }
     }
 
-    private val instrumentation by lazy { android.app.Instrumentation() }
+    // The window a touch stream went to at its down; later events of the stream follow it there.
+    private var streamWindow: View? = null
+
+    /** Main thread: [event] (screen pixels) to the window under it, in that window's coordinates. */
+    private fun dispatch(event: MotionEvent) {
+        val activity = LxApp.getCurrentActivity() ?: throw IllegalStateException("no activity presents an lxapp")
+        val first = event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_SCROLL
+        val window = if (first) {
+            val overlay = com.lingxia.lxapp.GpuOverlays.touchTarget(activity)
+            val target = overlay ?: activity.window.decorView
+            val at = IntArray(2).also { target.getLocationOnScreen(it) }
+            val x = event.rawX - at[0]
+            val y = event.rawY - at[1]
+            if (x < 0 || y < 0 || x >= target.width || y >= target.height) {
+                throw IllegalStateException("the point ${event.rawX.toInt()},${event.rawY.toInt()} is outside the app's window")
+            }
+            target.also { if (event.actionMasked == MotionEvent.ACTION_DOWN) streamWindow = it }
+        } else {
+            streamWindow ?: throw IllegalStateException("the touch stream has no window")
+        }
+        if (!window.isAttachedToWindow) throw IllegalStateException("the window the touch went to has closed")
+        // Read before dispatch: a view on the way may leave the event's action rewritten.
+        val ended = event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL
+        val at = IntArray(2).also { window.getLocationOnScreen(it) }
+        event.offsetLocation(-at[0].toFloat(), -at[1].toFloat())
+        if (window === activity.window.decorView) activity.dispatchTouchOrGeneric(event) else window.dispatchOrGeneric(event)
+        if (ended) streamWindow = null
+    }
+
+    private fun android.app.Activity.dispatchTouchOrGeneric(event: MotionEvent) {
+        if (event.actionMasked == MotionEvent.ACTION_SCROLL) dispatchGenericMotionEvent(event) else dispatchTouchEvent(event)
+    }
+
+    private fun View.dispatchOrGeneric(event: MotionEvent) {
+        if (event.actionMasked == MotionEvent.ACTION_SCROLL) dispatchGenericMotionEvent(event) else dispatchTouchEvent(event)
+    }
 
     private fun presenting(appId: String): LxAppActivity {
         val activity = LxApp.getCurrentActivity()

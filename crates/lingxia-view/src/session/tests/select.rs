@@ -180,3 +180,49 @@ fn a_long_label_stays_on_one_line_with_an_ellipsis() {
     assert_eq!(lines.len(), 1, "one line");
     assert!(glyphs < label.len(), "cut short: {glyphs}");
 }
+
+#[test]
+fn the_picker_reads_each_group_by_name_around_its_options() {
+    use crate::semantics::projection::Role;
+    let mut page = ViewSession::new(&super::source(
+        "function render(){return h('view',{},h('select',{'data-testid':'s','aria-label':'Region',options:[{value:'any',label:'Anywhere'},{value:'de',label:'Germany',group:'Europe'},{value:'fr',label:'France',group:'Europe'},{value:'jp',label:'Japan',group:'Asia'}]}))}",
+    ))
+    .unwrap();
+    let display = page.layout(400, 600, 1.0).unwrap();
+    let node = display.nodes.iter().find(|n| n.test_id == "s").unwrap();
+    assert_eq!(
+        node.select.as_ref().unwrap().options[1].group.as_deref(),
+        Some("Europe")
+    );
+    assert!(
+        page.open_select(page.generation(), &node.identity.clone())
+            .unwrap()
+    );
+    let display = page.layout(400, 600, 1.0).unwrap();
+    let interaction = present(&display);
+    let semantics = interaction.semantics().unwrap();
+    let read: Vec<_> = (0..display.nodes.len())
+        .filter_map(|index| semantics.node(semantics.ids.id(index)?))
+        .collect();
+    let named = |role: Role| -> Vec<String> {
+        read.iter()
+            .filter(|n| n.role == role)
+            .map(|n| n.name.clone())
+            .collect()
+    };
+    assert_eq!(named(Role::Group), ["Europe", "Asia"]);
+    assert_eq!(
+        named(Role::Option),
+        ["Anywhere", "Germany", "France", "Japan"],
+        "the headings are not options, nor read as text"
+    );
+    let europe = read.iter().find(|n| n.name == "Europe").unwrap();
+    let germany = read.iter().find(|n| n.name == "Germany").unwrap();
+    assert_eq!(germany.parent, Some(europe.id));
+    assert!(
+        !read
+            .iter()
+            .any(|n| n.role != Role::Group && n.name == "Europe"),
+        "the heading is read once, as the group's name"
+    );
+}

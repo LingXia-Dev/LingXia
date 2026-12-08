@@ -34,11 +34,11 @@ export function render({ data, actions }: View) {
               label={t('surface.pageLifecycle')}
               data-testid="surface"
               items={[
-                { key: 'show-count', label: t('surface.onshow'), value: String(data.showCount) },
-                { key: 'hide-count', label: t('surface.onhide'), value: String(data.hideCount) },
-                { key: 'lifecycle', label: t('surface.lastEvent'), value: data.lastLifecycle },
-                { key: 'top-inset', label: t('surface.topInset'), value: String(env.insets.top) },
-                { key: 'appearance', label: t('surface.appearance'), value: env.appearance === 'dark' ? t('surface.dark') : t('surface.light') },
+                { id: 'show-count', label: t('surface.onshow'), value: String(data.showCount) },
+                { id: 'hide-count', label: t('surface.onhide'), value: String(data.hideCount) },
+                { id: 'lifecycle', label: t('surface.lastEvent'), value: data.lastLifecycle },
+                { id: 'top-inset', label: t('surface.topInset'), value: String(env.insets.top) },
+                { id: 'appearance', label: t('surface.appearance'), value: env.appearance === 'dark' ? t('surface.dark') : t('surface.light') },
               ]}
             />
           </Section>
@@ -50,7 +50,7 @@ export function render({ data, actions }: View) {
           </Section>
           {data.hasOpener ? (
             <Section title={t('surface.fromOpener')} description={t('surface.fromOpenerLine')}>
-              <MetadataList label={t('surface.fromOpener')} data-testid="surface-received" items={[{ key: 'count', label: t('surface.received'), value: String(data.inboundCount) }]} />
+              <MetadataList label={t('surface.fromOpener')} data-testid="surface-received" items={[{ id: 'count', label: t('surface.received'), value: String(data.inboundCount) }]} />
               <text data-testid="surface-inbound" className="font-mono text-sm">
                 {data.lastInbound || t('surface.none')}
               </text>

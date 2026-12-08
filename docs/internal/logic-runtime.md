@@ -37,7 +37,8 @@ footprint stay predictable:
   state plumbing for `logic: false` pages; only Logic-enabled operations fail as unsupported.
 - **Built-in Rong modules**: every requested built-in module must match a compiled Cargo feature
   (fail-fast at startup). Shell/command execution is never compiled or exposed, and
-  `globalThis.Rong` is sealed and frozen **before** any extensions or app code run.
+  `globalThis.Rong` is sealed and frozen **before** any extensions or app code run. `Rong` stays
+  for host extensions; apps use `lx.network.sse`, which builds on `Rong.SSE`.
 
 ---
 
@@ -63,6 +64,11 @@ thread hosting a shared set of Rong workers.
   `setData` delivery immune to fake test clocks.
 - **Context drop order**: spawned JS futures must drop before their owning JS context handle,
   because JS values do not retain the context.
+- **Held values**: a host object keeps a JS value as a rong `Held` owned by its own JS object
+  (message ports, surfaces), never as a plain `JSValue`, which roots it and, on JavaScriptCore,
+  its context. A closure the object keeps holds the object through a `Held` the closure owns. The
+  exceptions are the page and app services, whose registry holds their JS values until
+  `release_js` / context deactivation (§4).
 
 ---
 

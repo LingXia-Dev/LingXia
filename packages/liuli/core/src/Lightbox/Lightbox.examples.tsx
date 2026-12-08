@@ -25,12 +25,28 @@ export function FromGrid() {
         isOpen={open.value}
         onOpenChange={next => open.set(next)}
         label="Photos of the house"
-        images={photos}
-        index={page.value}
-        onIndexChange={next => page.set(next)}
+        items={photos}
+        value={page.value}
+        onChange={next => page.set(next)}
         hasZoom
         data-testid="viewer"
       />
+    </view>
+  );
+}
+
+/** Pictures and a video together: the video plays with its controls, and pauses when a swipe moves on. */
+export function WithVideo() {
+  const open = useLocal(false);
+  const items = [
+    photos[0],
+    { type: 'video', src: 'https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4', alt: 'A walk on the shore', caption: 'A walk on the shore', poster: photo(2) },
+    photos[2],
+  ] as const;
+  return (
+    <view className="items-start">
+      <Thumbnail src={photo(1)} alt="The trip, three items" size="lg" ratio="landscape" onClick={() => open.set(true)} data-testid="trip-open" />
+      <Lightbox isOpen={open.value} onOpenChange={next => open.set(next)} label="The trip" items={items} hasZoom data-testid="trip" />
     </view>
   );
 }
@@ -41,7 +57,7 @@ export function Single() {
   return (
     <view className="items-start">
       <Thumbnail src={photo(5)} alt="Dunes at noon" size="lg" ratio="landscape" onClick={() => open.set(true)} data-testid="one-open" />
-      <Lightbox isOpen={open.value} onOpenChange={next => open.set(next)} label="Dunes at noon" images={[{ src: photo(5), alt: 'Dunes at noon' }]} pageLabel={() => ''} data-testid="one" />
+      <Lightbox isOpen={open.value} onOpenChange={next => open.set(next)} label="Dunes at noon" items={[{ src: photo(5), alt: 'Dunes at noon' }]} pageLabel={() => ''} data-testid="one" />
     </view>
   );
 }
@@ -58,7 +74,7 @@ export function Specimen() {
 /** The playground's props that are not plain values. */
 export function playground() {
   return {
-    images: photos,
+    items: photos,
     pageLabel: (at: number, count: number) => `${at + 1} of ${count}`,
   } satisfies Partial<LightboxProps>;
 }

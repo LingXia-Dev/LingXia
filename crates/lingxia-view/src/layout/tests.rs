@@ -743,7 +743,11 @@ mod box_model {
         ];
         let b = bounds(&records, 360, 640);
         assert_eq!(b[1], [0.0, 0.0, 360.0, 640.0]);
-        assert_eq!(b[2][2..], [64.0, 64.0], "one inset keeps the media default");
+        assert_eq!(
+            b[2][2..],
+            [0.0, 0.0],
+            "one inset leaves its picture's size, none yet"
+        );
         assert_eq!(b[3][1], 0.0, "absolute images leave flow");
     }
 
@@ -1033,6 +1037,9 @@ mod rtl;
 
 #[path = "tests/sticky.rs"]
 mod sticky;
+
+#[path = "tests/wrap_by_word.rs"]
+mod wrap_by_word;
 
 /// `aspect-square w-full max-w-60` in an auto-height column: the column is the box's height,
 /// not its unclamped width (native items do not shrink by default).

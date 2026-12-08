@@ -85,7 +85,7 @@ function Install-AutomationTools {
   # that pipe open and PowerShell waits forever for EOF.
   Start-Process -FilePath $builtLingXia -ArgumentList 'dev-broker' -WindowStyle Hidden
   Start-Sleep -Milliseconds 500
-  $liveSessionsJson = (& $builtLxdev session --json | Out-String).Trim()
+  $liveSessionsJson = (& $builtLxdev sessions --json | Out-String).Trim()
   if ($LASTEXITCODE -ne 0) { throw 'Could not inspect live dev sessions before installing CLIs.' }
   $liveSessions = $liveSessionsJson | ConvertFrom-Json
   if (@($liveSessions).Count -gt 0) {
@@ -176,9 +176,9 @@ function Get-LxdevArguments {
 
 function Invoke-SameRouteRelaunchStress {
   for ($iteration = 1; $iteration -le 10; $iteration += 1) {
-    Invoke-Checked $lxdev (Get-LxdevArguments @('lxapp', 'nav', 'reset', 'home', '--json'))
+    Invoke-Checked $lxdev (Get-LxdevArguments @('app', 'nav', 'reset', 'home', '--json'))
     Invoke-Checked $lxdev (Get-LxdevArguments @(
-      'lxapp', 'page', 'wait', '--page', 'home',
+      'page', 'wait', '--page', 'home',
       '[data-testid="home-page"]', '--state', 'visible', '--timeout-ms', '10000'
     ))
   }

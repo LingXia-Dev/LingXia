@@ -219,7 +219,7 @@ fn a_mouse_with_no_button_down_hovers_and_leaves() {
 /// A pad that reports a value 0..4 and steps it from its handler; `at` reads the value.
 fn stepper(axis: &str) -> String {
     format!(
-        "function render(){{const i=useLocal(2),log=useLocal('');const on=e=>{{if(e.phase==='increment')i.set(Math.min(4,i.value+1));if(e.phase==='decrement')i.set(Math.max(0,i.value-1));log.set(log.value+e.phase+':'+e.pointer+' ')}};return h('page',{{}},h('view',{{onPointer:on,pointerAxis:'{axis}','data-testid':'pad','aria-label':'Sales','aria-valuenow':i.value,'aria-valuemin':0,'aria-valuemax':4,'aria-valuetext':'Month '+i.value,style:{{width:80,height:60}}}}),h('text',{{'data-testid':'at'}},String(i.value)),h('text',{{'data-testid':'log'}},log.value||'-'))}}"
+        "function render(){{const i=useLocal(2),log=useLocal('');const on=e=>{{if(e.direction==='increment')i.set(Math.min(4,i.value+1));if(e.direction==='decrement')i.set(Math.max(0,i.value-1));log.set(log.value+e.direction+':keyboard ')}};return h('page',{{}},h('view',{{onPointer(){{}},onAdjust:on,pointerAxis:'{axis}','data-testid':'pad','aria-label':'Sales','aria-valuenow':i.value,'aria-valuemin':0,'aria-valuemax':4,'aria-valuetext':'Month '+i.value,style:{{width:80,height:60}}}}),h('text',{{'data-testid':'at'}},String(i.value)),h('text',{{'data-testid':'log'}},log.value||'-'))}}"
     )
 }
 
@@ -589,4 +589,100 @@ fn a_hold_on_a_page_of_a_snapping_pager_survives_the_render_its_down_causes_and_
         "0",
         "the slide after the hold does not page"
     );
+}
+
+/// A `repeat` button that counts its presses and disables itself at 9; `log` spells each count.
+fn repeat_page() -> &'static str {
+    "function render(){const n=useLocal(0);return h('page',{},h('button',{'data-testid':'plus',repeat:true,disabled:n.value>=9,onClick(){n.set(n.value+1)},style:{width:60,height:40}},'+'),h('text',{'data-testid':'n'},String(n.value)))}"
+}
+
+#[test]
+fn a_held_repeat_button_presses_every_100_ms_until_it_lifts_slides_off_or_is_disabled() {
+    let worker = ViewWorker::spawn("test-repeat").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(&platform, &worker, repeat_page(), false);
+    effects(&host);
+    step(&platform, &host, PointerPhase::Down, 20.0, 15.0);
+    assert!(effects(&host).contains(&Effect::ArmLongPress));
+    host.long_press();
+    platform.settle(&[&host]);
+    assert_eq!(text(&host, "n"), "1", "the long press presses once");
+    // About 350 ms of frames: three more.
+    run_frames(&platform, &host, 21);
+    assert_eq!(text(&host, "n"), "4");
+    step(&platform, &host, PointerPhase::Up, 20.0, 15.0);
+    run_frames(&platform, &host, 21);
+    assert_eq!(
+        text(&host, "n"),
+        "4",
+        "the release adds no press and ends the repetition"
+    );
+    // A tap is one press.
+    step(&platform, &host, PointerPhase::Down, 20.0, 15.0);
+    step(&platform, &host, PointerPhase::Up, 20.0, 15.0);
+    assert_eq!(text(&host, "n"), "5");
+    // Held again and slid off, it stops.
+    step(&platform, &host, PointerPhase::Down, 20.0, 15.0);
+    host.long_press();
+    platform.settle(&[&host]);
+    assert_eq!(text(&host, "n"), "6");
+    step(&platform, &host, PointerPhase::Move, 90.0, 150.0);
+    run_frames(&platform, &host, 21);
+    assert_eq!(text(&host, "n"), "6", "slid off, no more presses");
+    step(&platform, &host, PointerPhase::Up, 90.0, 150.0);
+    // Held to its limit, it stops where it is disabled.
+    step(&platform, &host, PointerPhase::Down, 20.0, 15.0);
+    host.long_press();
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 60);
+    assert_eq!(text(&host, "n"), "9", "disabled at 9, the repetition ends");
+    step(&platform, &host, PointerPhase::Up, 20.0, 15.0);
+}
+
+#[test]
+fn a_repetition_ends_when_the_host_cancels_and_the_next_tap_still_presses() {
+    let worker = ViewWorker::spawn("test-repeat-cancel").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(&platform, &worker, repeat_page(), false);
+    step(&platform, &host, PointerPhase::Down, 20.0, 15.0);
+    host.long_press();
+    platform.settle(&[&host]);
+    assert_eq!(text(&host, "n"), "1");
+    // The window lost focus: no release will come.
+    host.cancel();
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 21);
+    assert_eq!(text(&host, "n"), "1", "cancelled, no more presses");
+    step(&platform, &host, PointerPhase::Down, 20.0, 15.0);
+    step(&platform, &host, PointerPhase::Up, 20.0, 15.0);
+    assert_eq!(text(&host, "n"), "2", "a tap after it is one press");
+}
+
+#[test]
+fn a_handler_s_haptic_plays_once_with_or_without_a_state_change() {
+    let worker = ViewWorker::spawn("test-handler-haptic").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(
+        &platform,
+        &worker,
+        "function render(){const n=useLocal(0);const b=(id,run)=>h('button',{'data-testid':id,onClick:run,style:{width:100,height:40}},id);return h('page',{},b('plain',()=>{}),b('idle',()=>haptic()),b('step',()=>{haptic();n.set(n.value+1)}),h('text',{'data-testid':'n'},String(n.value)))}",
+        false,
+    );
+    let taps = |y: f32| {
+        effects(&host);
+        step(&platform, &host, PointerPhase::Down, 20.0, y);
+        step(&platform, &host, PointerPhase::Up, 20.0, y);
+        effects(&host)
+            .iter()
+            .filter(|effect| **effect == Effect::Haptic)
+            .count()
+    };
+    assert_eq!(taps(20.0), 0, "a press alone plays none");
+    assert_eq!(
+        taps(60.0),
+        1,
+        "no change, no frame: it plays after the handler"
+    );
+    assert_eq!(taps(100.0), 1, "with the frame its change causes");
+    assert_eq!(text(&host, "n"), "1");
 }

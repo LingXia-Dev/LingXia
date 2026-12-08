@@ -166,8 +166,8 @@ function Appearance({ data, actions }: Pane) {
           ]}
         />
         <MetadataList label={t('ui.lightDark')} data-testid="ui-appearance-state" items={[
-          { key: 'preference', label: t('ui.preference'), value: shown(preference) },
-          { key: 'resolved', label: t('ui.resolved'), value: shown(resolved) },
+          { id: 'preference', label: t('ui.preference'), value: shown(preference) },
+          { id: 'resolved', label: t('ui.resolved'), value: shown(resolved) },
         ]} />
         <text className="text-xs text-muted">
           {t('ui.theResolvedThemeIs')}
@@ -307,8 +307,8 @@ function Navigation({ data, actions }: Pane) {
           </Card>
           <Section title={t('ui.logicInstance')} description={t('ui.pushThisPageAgain2')}>
             <MetadataList label={t('ui.logicInstance')} data-testid="lifecycle" items={[
-              { key: 'instance-tag', label: t('ui.thisInstance'), value: `#${data.instanceTag || '-'}` },
-              { key: 'previous-tag', label: t('ui.previousInstance'), value: `#${data.previousInstanceTag || '-'}` },
+              { id: 'instance-tag', label: t('ui.thisInstance'), value: `#${data.instanceTag || '-'}` },
+              { id: 'previous-tag', label: t('ui.previousInstance'), value: `#${data.previousInstanceTag || '-'}` },
             ]} />
             <text className="text-[11px] text-muted">{t('ui.thePreviousTagIs')}</text>
           </Section>

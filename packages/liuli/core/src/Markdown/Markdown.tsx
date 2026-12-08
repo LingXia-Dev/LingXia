@@ -1,5 +1,6 @@
-import { cx, type Child } from '@lingxia/view';
-import { codeColumn, colouredLines } from '../Code/lines';
+import { cx, useLocal, type Child } from '@lingxia/view';
+import { CodeBlock } from '../Code/Code';
+import { liuliText } from '../i18n/text';
 import { Table, type TableColumn } from '../Table/Table';
 import { markdownRecipe as r } from './Markdown.recipe';
 import { parseMarkdown, plainText, type MarkdownBlock, type MarkdownRun } from './parse';
@@ -8,27 +9,35 @@ import { dataOf } from '../internal/data';
 export type MarkdownSize = 'sm' | 'md';
 
 export interface MarkdownProps {
-  /** The Markdown text: headings, paragraphs, emphasis, links, lists with tasks, quotes, code, rules and tables. */
+  /** The Markdown text: headings, paragraphs, emphasis, links, lists with tasks, quotes, code, rules, tables and footnotes. */
   source: string;
   /** Runs with a pressed link's address; the app opens it. Without it links are drawn as plain text. */
   onLinkClick?: (href: string) => void;
   /** The heading level a `#` gets, so the text fits under the page's own headings. @default 2 */
   topHeadingLevel?: 1 | 2 | 3 | 4 | 5 | 6;
-  /** What a screen reader hears for a task's mark: `{ done: 'Done', open: 'Not done' }`. Without it the marks are not read. */
-  taskLabels?: { done: string; open: string };
+  /** What a screen reader hears for a ticked task's mark. Defaults to "Done" in the page's language. */
+  taskDoneLabel?: string;
+  /** What a screen reader hears for an empty task's mark. Defaults to "Not done" in the page's language. */
+  taskOpenLabel?: string;
   /** Lets people select and copy the text. @default true */
   isSelectable?: boolean;
+  /** A copy button on each code block, as CodeBlock draws it, under a header with the fence's language. @default true */
+  isCodeCopyable?: boolean;
   /** `sm` for a comment or a card. @default 'md' */
   size?: MarkdownSize;
   className?: string;
   'data-testid'?: string;
 }
 
+const superscript = '⁰¹²³⁴⁵⁶⁷⁸⁹';
+// A note's number raised, in the digits fonts draw raised, since a run cannot leave the line's baseline.
+const raised = (number: number) => [...String(number)].map(digit => superscript[Number(digit)]).join('');
+
 const tick = [{ d: 'M3.5 8.5l3 3 6-7', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }] as const;
 
 /** Markdown drawn as Liuli text: for a message, a note, a help page. It shows text; it does not edit it. */
 export function Markdown({
-  source, onLinkClick, topHeadingLevel = 2, taskLabels, isSelectable = true, size = 'md', className, 'data-testid': testId, ...attributes
+  source, onLinkClick, topHeadingLevel = 2, taskDoneLabel = liuliText('@liuli.markdown.taskDone'), taskOpenLabel = liuliText('@liuli.markdown.taskOpen'), isSelectable = true, isCodeCopyable = true, size = 'md', className, 'data-testid': testId, ...attributes
 }: MarkdownProps) {
   const marks = (run: MarkdownRun) => cx(run.isStrong && r.run.strong, run.isEmphasis && r.run.emphasis, run.isStruck && r.run.struck, run.isCode && r.run.code);
   // Runs of one link are gathered into it: a link is one target with one name, and links do not nest.
@@ -39,6 +48,7 @@ export function Markdown({
       let end = at + 1;
       while (href !== undefined && end < runs.length && runs[end].href === href) end += 1;
       const spans = runs.slice(at, end).map((run, index) => {
+        if (run.note !== undefined) return <span key={String(at + index)} className={r.reference.base}>{raised(run.note)}</span>;
         const classes = marks(run);
         return classes === '' ? run.text : <span key={String(at + index)} className={classes}>{run.text}</span>;
       });
@@ -52,18 +62,27 @@ export function Markdown({
   const block = (each: MarkdownBlock, key: string): Child => {
     if (each.type === 'heading') {
       const level = Math.min(6, topHeadingLevel + each.level - 1) as 1 | 2 | 3 | 4 | 5 | 6;
-      return <text key={key} dir="auto" role="heading" headingLevel={level} className={cx(r.heading.base, r.heading.level[Math.min(4, each.level) as 1 | 2 | 3 | 4])}>{inline(each.runs)}</text>;
+      return <text key={key} dir="auto" role="heading" aria-level={level} className={cx(r.heading.base, r.heading.level[Math.min(4, each.level) as 1 | 2 | 3 | 4])}>{inline(each.runs)}</text>;
     }
     // Each block reads in its own text's direction: an English agreement on a Hebrew
     // page keeps its full stops at the end, as the Web's `dir="auto"` does.
     if (each.type === 'paragraph') return <text key={key} dir="auto" className={cx(r.paragraph.base, r.paragraph.size[size])}>{inline(each.runs)}</text>;
+    if (each.type === 'image') return <MarkdownImage key={key} src={each.src} alt={each.alt} className={cx(r.paragraph.base, r.paragraph.size[size])} />;
     if (each.type === 'rule') return <view key={key} aria-hidden className={r.rule.base} />;
     if (each.type === 'quote') return <view key={key} className={r.quote.base}>{each.blocks.map((inner, index) => block(inner, String(index)))}</view>;
     if (each.type === 'code') {
+      const language = each.language || undefined;
       return (
-        <scroll key={key} className={r.code.base}>
-          {codeColumn(r.code.text, colouredLines(each.text, each.language || undefined))}
-        </scroll>
+        <CodeBlock
+          key={key}
+          code={each.text}
+          language={language}
+          title={language}
+          label={language ?? liuliText('@liuli.code')}
+          isCopyable={isCodeCopyable}
+          isSelectable={isSelectable}
+          data-testid={testId && `${testId}-code-${key}`}
+        />
       );
     }
     if (each.type === 'list') {
@@ -74,7 +93,7 @@ export function Markdown({
               {item.isDone === undefined
                 ? <text aria-hidden className={cx(r.marker.base, r.paragraph.size[size])}>{each.isOrdered ? `${each.start + index}.` : '•'}</text>
                 : (
-                  <view role={taskLabels ? 'img' : undefined} aria-label={taskLabels ? (item.isDone ? taskLabels.done : taskLabels.open) : undefined} aria-hidden={taskLabels ? undefined : true} className={cx(r.taskSlot.base, r.taskSlot.size[size])}>
+                  <view role="img" aria-label={item.isDone ? taskDoneLabel : taskOpenLabel} className={cx(r.taskSlot.base, r.taskSlot.size[size])}>
                     <text aria-hidden className={cx(r.taskGhost.base, r.paragraph.size[size])}>{'\u200B'}</text>
                     <view className={cx(r.task.base, r.task.size[size], item.isDone ? r.task.done : r.task.open)}>
                       {item.isDone && <vector aria-hidden paths={tick} viewBox={[0, 0, 16, 16]} className={r.task.tick[size]} />}
@@ -98,9 +117,29 @@ export function Markdown({
     return <Table key={key} label={columns.map(column => column.header).join(', ')} columns={columns} rows={rows} keyField="row" density="compact" />;
   };
 
+  const { blocks, notes } = parseMarkdown(source);
   return (
     <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.size[size], isSelectable && r.root.selectable, className)}>
-      {parseMarkdown(source).map((each, index) => block(each, String(index)))}
+      {blocks.map((each, index) => block(each, String(index)))}
+      {notes.length > 0 && (
+        // The notes close the text, after a short hairline, numbered as their references are.
+        <view role="list" aria-label={liuliText('@liuli.markdown.notes')} data-testid={testId && `${testId}-notes`} className={r.notes.base}>
+          {notes.map(note => (
+            <view key={note.id} role="listitem" className={r.item.base}>
+              <text aria-hidden className={cx(r.marker.base, r.note.base)}>{`${note.number}.`}</text>
+              <text dir="auto" className={cx(r.paragraph.base, r.note.base, r.note.body)}>{inline(note.runs)}</text>
+            </view>
+          ))}
+        </view>
+      )}
     </view>
   );
+}
+
+/** A picture that fails to load reads as its alternative text, as before it was drawn. */
+function MarkdownImage({ src, alt, className }: { src: string; alt: string; className: string }) {
+  // The source that failed, so a new one is tried.
+  const failed = useLocal('');
+  if (failed.value === src) return alt === '' ? null : <text dir="auto" className={className}>{alt}</text>;
+  return <image src={src} alt={alt} onError={() => failed.set(src)} className={r.image.base} />;
 }

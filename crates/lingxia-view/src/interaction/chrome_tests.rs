@@ -135,6 +135,57 @@ fn drags_clamp_into_visible_content_and_report_the_edge() {
     assert_eq!(drag_point(&gone, 50.0, 20.0), None);
 }
 
+/// A static selection carried by a 120x30 text, its focus in a text below it inside a
+/// 200-tall scroll clip; the selected texts reach 300 down.
+fn spanning(caret_y: f64) -> ChromeNode {
+    node(&format!(
+        r#"{{"bounds":[0,0,120,30],"visibleBounds":[0,0,120,30],"clips":[{{"bounds":[0,0,200,200],"radius":0}}],"textSelection":{{"anchor":[20,5,1.5,20],"caret":[40,{caret_y},1.5,20],"contentBounds":[0,0,120,300]}}}}"#
+    ))
+}
+
+#[test]
+fn a_selection_across_texts_keeps_handles_and_drags_past_the_carrying_text() {
+    let n = spanning(65.0);
+    assert_eq!(endpoint(&n, 1), Some([40.75, 85.0, 75.0]));
+    assert_eq!(handle_hit(&n, 40.75, 93.0, false).map(|h| h.0), Some(1));
+    // A dragged end reaches texts outside the selection's content, up to the clips.
+    let below = drag_point(&n, 50.0, 150.0).unwrap();
+    assert_eq!(below.point, [50.0, 150.0]);
+    assert!(below.visible);
+    assert_eq!(drag_point(&n, 50.0, 260.0).unwrap().point, [50.0, 199.5]);
+    // An end scrolled out of the clip has no handle.
+    assert_eq!(endpoint(&spanning(185.0), 1), None);
+}
+
+/// A selection carried by a text in an upper scroll (0..100), its caret in a lower one
+/// (100..200), both inside the page's clip.
+fn across_scrolls(caret_y: f64) -> ChromeNode {
+    node(&format!(
+        r#"{{"bounds":[0,0,120,30],"visibleBounds":[0,0,120,30],"clips":[],"textSelection":{{"anchor":[20,5,1.5,20],"caret":[40,{caret_y},1.5,20],"contentBounds":[0,-200,200,600],"endClips":[[{{"bounds":[0,0,300,400],"radius":0}},{{"bounds":[0,0,200,100],"radius":0}}],[{{"bounds":[0,0,300,400],"radius":0}},{{"bounds":[0,100,200,100],"radius":0}}]]}}}}"#
+    ))
+}
+
+#[test]
+fn each_end_of_a_selection_across_scrolls_shows_through_its_own_scroll() {
+    assert_eq!(
+        endpoint(&across_scrolls(130.0), 1),
+        Some([40.75, 150.0, 140.0])
+    );
+    // Scrolled above its own scroll, the caret hides though the upper scroll is there.
+    assert_eq!(endpoint(&across_scrolls(40.0), 1), None);
+    assert!(endpoint(&across_scrolls(40.0), 0).is_some());
+    // A dragged end crosses between the scrolls, bounded by the clip they share.
+    let crossing = drag_point(&across_scrolls(130.0), 50.0, 60.0).unwrap();
+    assert_eq!(crossing.point, [50.0, 60.0]);
+    assert!(crossing.visible);
+    assert_eq!(
+        drag_point(&across_scrolls(130.0), 350.0, 60.0)
+            .unwrap()
+            .point,
+        [299.5, 60.0]
+    );
+}
+
 #[test]
 fn feedback_shape_is_the_own_shape_inside_visible_bounds_and_clips() {
     let n = node(

@@ -8,6 +8,10 @@ pub(super) fn install(ctx: &JSContext, lxapp: &Arc<LxApp>) -> JSResult<()> {
     thread_local! {
         static DATA: Result<intl::IntlData, String> =
             intl::IntlData::try_from_static_blob(lingxia_i18n::intl::INTL_DATA)
+                .and_then(|data| match lingxia_i18n::intl::CJ_DICTIONARY {
+                    Some(dictionary) => data.with_supplement(dictionary),
+                    None => Ok(data),
+                })
                 .map_err(|e| e.to_string());
     }
     let data = || {

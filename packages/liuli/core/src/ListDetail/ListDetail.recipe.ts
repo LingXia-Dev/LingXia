@@ -10,6 +10,9 @@ export const listDetailParts = {
   detailInner: 'view',
   placeholder: 'view',
   actions: 'view',
+  sidebar: 'button',
+  handle: 'view',
+  handleLine: 'view',
 } as const;
 
 /**
@@ -31,7 +34,7 @@ export const listDetailRecipe = {
    */
   list: {
     base: 'min-h-0 bg-canvas',
-    regular: 'shrink-0 border-e border-line',
+    regular: 'relative shrink-0 border-e border-line',
     compact: 'grow shrink basis-0 transition-transform duration-slow ease-standard',
     hidden: 'hidden',
     returning: 'motion-safe:starting:-translate-x-1/4 rtl:motion-safe:starting:translate-x-1/4',
@@ -61,7 +64,14 @@ export const listDetailRecipe = {
     base: 'w-full self-start',
     regular: 'ps-10 pe-8 pt-6 pb-12 gap-8',
     compact: 'px-4 pt-2 pb-8 gap-6',
+    // With the list hidden: room in the start gutter for the sidebar button, level with the detail's first line.
+    collapsible: 'ps-14',
     width: { prose: 'max-w-196', wide: 'max-w-256', full: '' } satisfies Record<ListDetailContentWidth, string>,
+  },
+  /** Wide screen: the button that hides the list, at its top end, and shows it again from the detail's start gutter; outside the scrolls. */
+  sidebar: {
+    inList: 'absolute top-5 end-3',
+    inDetail: 'absolute top-5 start-3',
   },
   /** Wide screen, nothing chosen: the placeholder, centred in the pane. */
   placeholder: {
@@ -72,5 +82,14 @@ export const listDetailRecipe = {
     base: 'flex-row flex-wrap items-center gap-2 border-t border-line bg-canvas',
     regular: 'ps-10 pe-8 py-3',
     compact: 'px-4 pt-3 pb-1',
+  },
+  /** With `isResizable`, the list's end edge: a strip over the hairline that a drag or the arrow keys move. */
+  handle: {
+    base: 'absolute inset-y-0 end-0 w-3 -me-2 items-center cursor-col-resize',
+  },
+  /** The edge lights while a pointer is over it, and takes the accent while held. */
+  handleLine: {
+    base: 'h-full w-0.5 me-px transition-colors duration-fast ease-standard',
+    state: { rest: 'bg-transparent', hover: 'bg-line-strong', held: 'bg-accent' },
   },
 } as const;

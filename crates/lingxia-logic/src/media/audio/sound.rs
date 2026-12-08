@@ -207,7 +207,7 @@ pub(super) fn load_sound(
         .unwrap_or(false)
     {
         return Promise::from_future(&ctx, None, async move {
-            Err::<(), _>(crate::task_object::abort_error().into())
+            Err::<(), _>(crate::task_object::abort_error())
         });
     }
     let source = match resolve_sound_source(&service.app, &source) {

@@ -22,7 +22,7 @@ export function render() {
       seen.set(JSON.stringify({ text: event.text, html: event.html ?? null, files: event.files.length, omitted: event.omitted, selection: event.selection, plain: event.plain, stamped: event.timeStamp > 0 }));
       if (event.html) { event.preventDefault(); doc.replaceRange(event.selection.start, event.selection.end, '<' + event.text + '>'); }
     }} />
-    <input data-testid="line" bind={line} aria-label="Line" onPaste={() => {}} />
+    <input data-testid="line" bind={line} aria-label="Line" onPaste={event => { if (event.files.length) seen.set(JSON.stringify(event.files)); }} />
     <text data-testid="seen">{seen.value}</text>
   </view>;
 }
@@ -49,4 +49,15 @@ test('a single-line editor takes pasted line breaks as spaces', () => withPage(p
 
 test('onPaste takes a function', () => withPage(`export function render() { return <input aria-label="x" value="" onPaste={'no' as never} />; }`, async file => {
   await assert.rejects(render(file), /VIEW_INPUT: onPaste takes a function/);
+}));
+
+test('a pasted picture reaches onPaste as files; a plain paste carries none', () => withPage(page, async file => {
+  const screen = await render(file);
+  const line = () => screen.getByTestId('line');
+  const seen = () => JSON.parse(screen.getByTestId('seen').children[0]?.text ?? screen.getByTestId('seen').text);
+  screen.paste(line(), { text: '', files: [{ name: 'Screenshot.png', size: 5, path: 'lx://temp/shot' }] });
+  assert.deepEqual(seen(), [{ path: 'lx://temp/shot', type: 'image/png', name: 'Screenshot.png', size: 5 }]);
+  assert.equal(line().props.inputValue, '', 'no text, nothing inserted');
+  screen.paste(screen.getByTestId('doc'), { text: 'x', files: ['a.png'], plain: true });
+  assert.equal(seen().files, 0);
 }));

@@ -32,9 +32,12 @@ pub enum AutomationAct {
 fn key(name: &str) -> Result<(super::Key, bool), String> {
     use super::Key;
     if let Some(mod_key) = Key::from_editor_name(name)
-        && matches!(mod_key, Key::Mod(_) | Key::Backspace)
+        && (mod_key.chord() || mod_key == Key::Backspace)
     {
         return Ok((mod_key, false));
+    }
+    if let Some(command) = Key::from_command_name(name) {
+        return Ok((command, false));
     }
     match name {
         "Control+Home" | "Meta+Home" => return Ok((Key::ModHome, false)),
@@ -419,6 +422,12 @@ impl ViewInteraction {
                         (crate::semantics::projection::Action::ZoomOut, "zoomout") => {
                             Some(AccessibilityAction::ZoomOut)
                         }
+                        (crate::semantics::projection::Action::MoveBackward, "movebackward") => {
+                            Some(AccessibilityAction::MoveBackward)
+                        }
+                        (crate::semantics::projection::Action::MoveForward, "moveforward") => {
+                            Some(AccessibilityAction::MoveForward)
+                        }
                         _ => None,
                     });
                 match action {
@@ -495,7 +504,7 @@ impl ViewInteraction {
             .filter(|(index, frame)| frame.nodes[*index].accessibility_hidden.unwrap_or(false));
         let (handled, effects) = match hidden {
             Some((index, _)) if click && !inert => {
-                let effects = self.activate(index, None, false, None);
+                let effects = self.activate(index, None, false);
                 (!effects.is_empty(), effects)
             }
             _ => self.accessibility(id, action, page),
@@ -534,7 +543,7 @@ impl ViewInteraction {
         let [x, y, w, h] = node.visible_bounds;
         let center = [x + w / 2.0, y + h / 2.0];
         if node.input.as_ref().is_some_and(|input| input.enabled) {
-            return Some(self.activate(index, Some(center), true, None));
+            return Some(self.activate(index, Some(center), true));
         }
         node.selectable?;
         self.dispatches.push(super::Dispatch::SelectText {
@@ -584,13 +593,13 @@ impl ViewInteraction {
             };
             let target = &frame.nodes[node];
             if target.input.is_some() {
-                // A key its `onKeyDown` lists goes to the page, as from a hardware keyboard.
-                let editor_key = if shift && key == super::Key::Tab {
-                    super::Key::ShiftTab
-                } else {
-                    key
+                // A key its `keys` lists goes to the page, as from a hardware keyboard.
+                let editor_key = match key {
+                    super::Key::Tab if shift => super::Key::ShiftTab,
+                    super::Key::Activate if shift => super::Key::ShiftEnter,
+                    _ => key,
                 };
-                if (!shift || editor_key == super::Key::ShiftTab)
+                if (!shift || matches!(editor_key, super::Key::ShiftTab | super::Key::ShiftEnter))
                     && self.editor_key_dispatch(&frame, target, editor_key)
                 {
                     return Ok(vec![Effect::Dispatch]);
@@ -598,6 +607,9 @@ impl ViewInteraction {
                 if key == super::Key::Escape
                     && let Some(effects) = self.close_request()
                 {
+                    return Ok(effects);
+                }
+                if let Some(effects) = self.key_command(&frame, key, Some(false)) {
                     return Ok(effects);
                 }
                 if key == super::Key::Space {
@@ -628,16 +640,29 @@ impl ViewInteraction {
             .find(|node| node.input.as_ref().is_some_and(|i| i.edit_token.is_some()))
         {
             // Selectorless key presses (such as `lxdev host key press return`) reach the focused
-            // editor's `onKeyDown` map and submit path, matching hardware keyboard input.
-            let editor_key = if shift && key == super::Key::Tab {
-                super::Key::ShiftTab
-            } else {
-                key
+            // editor's `keys` map and submit path, matching hardware keyboard input.
+            let editor_key = match key {
+                super::Key::Tab if shift => super::Key::ShiftTab,
+                super::Key::Activate if shift => super::Key::ShiftEnter,
+                _ => key,
             };
-            if (!shift || editor_key == super::Key::ShiftTab)
+            if (!shift || matches!(editor_key, super::Key::ShiftTab | super::Key::ShiftEnter))
                 && self.editor_key_dispatch(&frame, editor, editor_key)
             {
                 return Ok(vec![Effect::Dispatch]);
+            }
+            // As from a hardware keyboard: a chord the editor does not list goes to the page's
+            // key commands, which `key` refuses while an editor is focused.
+            let composing = editor
+                .input
+                .as_ref()
+                .and_then(|input| input.edit.as_ref())
+                .is_some_and(|edit| edit.composition.is_some());
+            if key.chord()
+                && !composing
+                && let Some(effects) = self.key_command(&frame, key, Some(false))
+            {
+                return Ok(effects);
             }
             if key == super::Key::Activate {
                 self.dispatches.push(super::Dispatch::SubmitEditor {

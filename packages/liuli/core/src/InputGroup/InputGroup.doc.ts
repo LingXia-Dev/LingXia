@@ -13,15 +13,15 @@ export const doc: ComponentDoc = {
   propsType: 'InputGroupProps',
   recipe: { map: 'inputGroupRecipe', parts: 'inputGroupParts' },
   anatomy: [
-    { part: 'root', required: true, description: 'The row, a group assistive tech names by `label`. Each control rounds only the group\'s two ends.' },
+    { part: 'root', required: true, description: 'The row, under the group\'s label, help and status as any field has them: a group named by `label` and described once by the help and the status. Each control rounds only the group\'s two ends.' },
     { part: 'text', required: false, description: 'InputGroupText: fixed text on a sunken box with the field\'s edge, so it reads as part of the value.' },
     { part: 'textLabel', required: false, description: 'The fixed text, muted and never cut short.' },
   ],
   accessibility: {
     pattern: null,
     name: 'label',
-    description: [],
-    states: [],
+    description: ['description', 'status'],
+    states: [{ state: 'disabled', from: 'isDisabled' }],
     keyboard: [{ keys: 'Tab', effect: 'Moves through the controls in the group in reading order' }],
     contrast: [
       { what: 'the fixed text', pair: ['text-muted', 'surface-sunken'], minimum: '4.5:1' },
@@ -68,9 +68,10 @@ export const doc: ComponentDoc = {
       variants: [
         { name: 'Website', title: 'Fixed text before the field' },
         { name: 'Invite', title: 'A field and its action' },
+        { name: 'Checked', title: 'Help and a status for the group as a whole' },
       ],
       sizes: [{ name: 'Sizes', title: 'The group sets the size of its controls' }],
-      states: [],
+      states: [{ name: 'StateDisabled', title: 'Disabled' }],
       inContext: [],
     },
   },

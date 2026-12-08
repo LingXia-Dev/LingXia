@@ -17,8 +17,8 @@ export function Spending() {
   return (
     <PieChart
       rows={spending}
-      nameField="category"
-      valueField="amount"
+      x="category"
+      y="amount"
       label="Spending by category"
       title="Spending"
       description="October"
@@ -43,8 +43,8 @@ export function Months() {
       <SegmentedControl label="Month" items={[{ value: 'sep', label: 'September' }, { value: 'oct', label: 'October' }]} bind={month} size="sm" className="w-64" data-testid="month" />
       <PieChart
         rows={months[month.value]}
-        nameField="category"
-        valueField="amount"
+        x="category"
+        y="amount"
         label="Spending by category"
         title="Spending"
         formatValue={dollars}
@@ -59,7 +59,7 @@ const storage = [{ kind: 'Photos', gb: 38 }, { kind: 'Apps', gb: 21 }, { kind: '
 const gigabytes = (value: number) => `${value} GB`;
 
 export function Solid() {
-  return <PieChart rows={storage} nameField="kind" valueField="gb" label="Storage by kind" title="Storage" variant="pie" formatValue={gigabytes} formatShare={percent} data-testid="storage" />;
+  return <PieChart rows={storage} x="kind" y="gb" label="Storage by kind" title="Storage" variant="pie" formatValue={gigabytes} formatShare={percent} data-testid="storage" />;
 }
 
 const languages = [
@@ -72,8 +72,8 @@ export function Merged() {
   return (
     <PieChart
       rows={languages}
-      nameField="language"
-      valueField="readers"
+      x="language"
+      y="readers"
       label="Readers by language"
       title="Readers by language"
       formatValue={grouped}
@@ -89,33 +89,33 @@ export function Merged() {
 export function Sizes() {
   return (
     <view className="gap-6">
-      <PieChart rows={storage} nameField="kind" valueField="gb" label="Storage by kind, small" size="sm" formatValue={gigabytes} totalLabel="Used" legendPosition="none" />
-      <PieChart rows={storage} nameField="kind" valueField="gb" label="Storage by kind, large" size="lg" formatValue={gigabytes} totalLabel="Used" legendPosition="none" />
+      <PieChart rows={storage} x="kind" y="gb" label="Storage by kind, small" size="sm" formatValue={gigabytes} totalLabel="Used" legendPosition="none" />
+      <PieChart rows={storage} x="kind" y="gb" label="Storage by kind, large" size="lg" formatValue={gigabytes} totalLabel="Used" legendPosition="none" />
     </view>
   );
 }
 
 export function StateSelected() {
-  return <PieChart rows={storage} nameField="kind" valueField="gb" label="Storage by kind" size="sm" formatValue={gigabytes} totalLabel="Used" value="Apps" legendPosition="none" data-testid="selected" />;
+  return <PieChart rows={storage} x="kind" y="gb" label="Storage by kind" size="sm" formatValue={gigabytes} totalLabel="Used" value="Apps" legendPosition="none" data-testid="selected" />;
 }
 
 export function StateWhole() {
-  return <PieChart rows={storage.slice(0, 1)} nameField="kind" valueField="gb" label="Storage by kind" size="sm" formatValue={gigabytes} totalLabel="Used" legendPosition="none" data-testid="whole" />;
+  return <PieChart rows={storage.slice(0, 1)} x="kind" y="gb" label="Storage by kind" size="sm" formatValue={gigabytes} totalLabel="Used" legendPosition="none" data-testid="whole" />;
 }
 
 export function StateLoading() {
-  return <PieChart rows={[]} nameField="kind" valueField="gb" label="Storage by kind" title="Storage" description="By kind of file" size="sm" isLoading data-testid="loading" />;
+  return <PieChart rows={[]} x="kind" y="gb" label="Storage by kind" title="Storage" description="By kind of file" size="sm" isLoading data-testid="loading" />;
 }
 
 export function StateEmpty() {
-  return <PieChart rows={[]} nameField="kind" valueField="gb" label="Storage by kind" title="Storage" description="By kind of file" size="sm" emptyLabel="Nothing stored yet" emptyHint="Files you upload are counted here." data-testid="empty" />;
+  return <PieChart rows={[]} x="kind" y="gb" label="Storage by kind" title="Storage" description="By kind of file" size="sm" emptyLabel="Nothing stored yet" emptyHint="Files you upload are counted here." data-testid="empty" />;
 }
 
 export function StateError() {
-  return <Held value={true}>{(hasFailed, set) => <PieChart rows={storage} nameField="kind" valueField="gb" label="Storage by kind" title="Storage" description="By kind of file" size="sm" error={hasFailed ? "Storage could not be read." : undefined} onRetry={() => set(false)} retryLabel="Try again" data-testid="error" />}</Held>;
+  return <Held value={true}>{(hasFailed, set) => <PieChart rows={storage} x="kind" y="gb" label="Storage by kind" title="Storage" description="By kind of file" size="sm" error={hasFailed ? "Storage could not be read." : undefined} onRetry={() => set(false)} retryLabel="Try again" data-testid="error" />}</Held>;
 }
 
 /** The home tile. */
 export function Specimen() {
-  return <PieChart rows={storage} nameField="kind" valueField="gb" label="Storage" size="xs" legendPosition="none" className="w-28 self-center" />;
+  return <PieChart rows={storage} x="kind" y="gb" label="Storage" size="xs" legendPosition="none" className="w-28 self-center" />;
 }

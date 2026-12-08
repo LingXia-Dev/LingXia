@@ -29,14 +29,18 @@ test('a float outlives its opener navigating away and stays above a page dialog'
     expect(await app.logic.eval(({ lx }, key) => lx.nav.surface(key)?.alive === true, key)).toBe(true);
     await expect((await app.page({ name: 'surface' })).view.testId('surface-counter')).toBeVisible();
 
-    const float = (await device.nodes()).filter(node => /:id\/surface-(query|show-count|hide-count|lifecycle)$/.test(node.resource));
-    expect(float.length).toBeGreaterThanOrEqual(3);
-    const left = Math.min(...float.map(node => node.bounds[0]));
-    const middle = Math.round(float.reduce((sum, node) => sum + centre(node)[1], 0) / float.length);
+    // The float's own elements the accessibility tree shows (values a list reads out are not
+    // nodes of their own): three points across the area they span.
+    const shown = (await device.nodes()).filter(node => /:id\/surface-[a-z-]+$/.test(node.resource) && node.bounds[2] > node.bounds[0]);
+    expect(shown.length, 'the float shows its page').toBeGreaterThanOrEqual(1);
+    const left = Math.min(...shown.map(node => node.bounds[0]));
+    const right = Math.max(...shown.map(node => node.bounds[2]));
+    const middle = Math.round(shown.reduce((sum, node) => sum + centre(node)[1], 0) / shown.length);
+    const float = [0.25, 0.5, 0.75].map(f => [Math.round(left + (right - left) * f), middle] as [number, number]);
     // A page point beside the float, which the full-width sheet below covers.
     expect(left).toBeGreaterThan(20);
     const page: [number, number] = [Math.round(left / 4), middle];
-    const points = [...float.map(centre), page];
+    const points = [...float, page];
     const before = await device.pixels(points);
 
     const lab = (await app.page({ name: 'view' })).view;

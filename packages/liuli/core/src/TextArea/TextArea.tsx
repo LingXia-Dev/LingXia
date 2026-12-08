@@ -24,8 +24,14 @@ export type TextAreaProps = FieldOwnProps & TextInputBinding & {
   maxLength?: number;
   /** Shows how much of `maxLength` is used, at the bottom end of the box: "118 / 280". Needs `maxLength`. @default false */
   hasCount?: boolean;
+  /** Shows the text without letting it be changed; it can still be selected, copied and focused. For a value that does not apply, use `isDisabled`. @default false */
+  isReadOnly?: boolean;
   /** The keyboard's action key, or Return when `enterKeyHint` makes it submit. */
   onSubmit?: (value: string) => void;
+  /** Runs when the editor takes focus. */
+  onFocus?: () => void;
+  /** Runs when the editor loses focus: the moment to check text the person has finished writing. */
+  onBlur?: () => void;
   /** Classes for the field column. */
   className?: string;
   /** Classes for the bordered box. */
@@ -39,7 +45,7 @@ export function TextArea(props: TextAreaProps) {
   const {
     label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
     placeholder, rows = 3, inputMode, autoComplete, enterKeyHint, autoCapitalize, hasSpellCheck,
-    hasAutoFocus = false, maxLength, hasCount = false, onSubmit, className, controlClassName, 'data-testid': testId,
+    hasAutoFocus = false, maxLength, hasCount = false, isReadOnly = false, onSubmit, onFocus, onBlur, className, controlClassName, 'data-testid': testId,
   } = props;
   const size = useControlSize(ownSize);
   // The View refuses maxRows below rows, so a tall `rows` lifts the default.
@@ -63,7 +69,7 @@ export function TextArea(props: TextAreaProps) {
       className={className}
     >
       {control => (
-        <view className={cx(r.box.base, status && r.box.status[status.type], isDisabled && r.box.disabled, controlClassName)}>
+        <view className={cx(r.box.base, status && r.box.status[status.type], isReadOnly && r.box.readOnly, isDisabled && r.box.disabled, controlClassName)}>
           {props.bind ? (
             <textarea
               bind={props.bind}
@@ -83,7 +89,10 @@ export function TextArea(props: TextAreaProps) {
               autoFocus={hasAutoFocus}
               maxLength={maxLength}
               disabled={control.disabled}
-              onSubmit={onSubmit}
+              readOnly={isReadOnly || undefined}
+              onSubmit={onSubmit && (({ value }) => onSubmit(value))}
+              onFocus={onFocus}
+              onBlur={onBlur}
               className={editorClass}
             />
           ) : (
@@ -106,7 +115,10 @@ export function TextArea(props: TextAreaProps) {
               autoFocus={hasAutoFocus}
               maxLength={maxLength}
               disabled={control.disabled}
-              onSubmit={onSubmit}
+              readOnly={isReadOnly || undefined}
+              onSubmit={onSubmit && (({ value }) => onSubmit(value))}
+              onFocus={onFocus}
+              onBlur={onBlur}
               className={editorClass}
             />
           )}

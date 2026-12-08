@@ -102,6 +102,15 @@
     "menu": {
       "lucide": "menu"
     },
+    "sidebar": {
+      "lucide": "panel-left",
+      "isMirrored": true,
+      "keywords": [
+        "panel",
+        "navigation",
+        "collapse"
+      ]
+    },
     "settings": {
       "lucide": "settings",
       "keywords": [
@@ -416,6 +425,13 @@
     "microphone": {
       "lucide": "mic"
     },
+    "add-reaction": {
+      "lucide": "smile-plus",
+      "keywords": [
+        "emoji",
+        "react"
+      ]
+    },
     "video": {
       "lucide": "video"
     },
@@ -569,6 +585,14 @@
     "align-end": {
       "lucide": "text-align-end",
       "isMirrored": true
+    },
+    "grip": {
+      "lucide": "grip-vertical",
+      "keywords": [
+        "drag",
+        "reorder",
+        "handle"
+      ]
     },
     "zoom-in": {
       "lucide": "zoom-in",

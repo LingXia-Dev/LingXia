@@ -1,4 +1,10 @@
-import { cx, useId, type Local } from '@lingxia/view';
+import { cx, haptic, useContext, useId, useLocal, type ElementHandle, type Local } from '@lingxia/view';
+import { liuliText } from '../i18n/text';
+import { FormFields, type FieldOwnProps } from '../Field/Field';
+import { fieldRecipe } from '../Field/Field.recipe';
+import { InfoTip } from '../InfoTip/InfoTip';
+import { describedBy } from '../internal/describedBy';
+import { hasMessage, StatusRegion } from '../internal/StatusRegion';
 import { sliderRecipe as r } from './Slider.recipe';
 import { dataOf } from '../internal/data';
 
@@ -18,6 +24,7 @@ export type SliderBinding =
       /** Runs once when a drag ends, with the value it ended on: for work too heavy to do at every step, such as saving. */
       onChangeEnd?: (value: number) => void;
       thumbLabels?: never;
+      minStepsBetweenThumbs?: never;
     }
   | {
       bind?: never;
@@ -27,6 +34,7 @@ export type SliderBinding =
       onChange: (value: number) => void;
       onChangeEnd?: (value: number) => void;
       thumbLabels?: never;
+      minStepsBetweenThumbs?: never;
     }
   | {
       /** Two thumbs that cannot cross, for a range such as a price from and to; a cell holding `[lower, upper]`. */
@@ -36,7 +44,10 @@ export type SliderBinding =
       onChangeEnd?: (value: SliderRange) => void;
       /** Each thumb's name, read after the slider's label: `['Minimum', 'Maximum']`. */
       thumbLabels: readonly [string, string];
-      secondaryValue?: never;
+      /** The fewest steps the thumbs keep apart: the one being moved stops there. @default 0 */
+      minStepsBetweenThumbs?: number;
+      bufferedValue?: never;
+      hasValueBubble?: never;
     }
   | {
       bind?: never;
@@ -45,7 +56,9 @@ export type SliderBinding =
       onChange: (value: SliderRange) => void;
       onChangeEnd?: (value: SliderRange) => void;
       thumbLabels: readonly [string, string];
-      secondaryValue?: never;
+      minStepsBetweenThumbs?: number;
+      bufferedValue?: never;
+      hasValueBubble?: never;
     };
 
 /** A named point on the track. */
@@ -55,20 +68,16 @@ export interface SliderMark {
   label?: string;
 }
 
-export type SliderProps = SliderBinding & {
-  /** The visible label and the slider's accessible name. */
-  label: string;
-  /** Hides the visible label; the slider keeps it as its name. @default false */
-  isLabelHidden?: boolean;
+export type SliderProps = Omit<FieldOwnProps, 'size'> & SliderBinding & {
   /**
    * The value in words, drawn at the end of the label row and read as the value: "40%",
    * "1:24 of 3:10". Liuli formats no numbers.
    */
   valueLabel?: string;
+  /** While the thumb is held, `valueLabel` shows in a bubble over it, where the finger does not cover it. @default false */
+  hasValueBubble?: boolean;
   /** A second, quieter range from `min`, such as how much of a recording has loaded. */
-  secondaryValue?: number;
-  /** Help text under the slider, read as its description. */
-  description?: string;
+  bufferedValue?: number;
   /** @default 0 */
   min?: number;
   /** @default 100 */
@@ -80,14 +89,17 @@ export type SliderProps = SliderBinding & {
   /** `sm` for dense rows and media controls. @default 'md' */
   size?: SliderSize;
   /**
+   * `vertical` runs up from `min` at the bottom, as a level or a fader: 160 tall (128 at `sm`), with
+   * no marks or bubble; a range's bottom thumb comes first. @default 'horizontal'
+   */
+  orientation?: 'horizontal' | 'vertical';
+  /**
    * `row` sits in a list group among `Item` rows: the row's padding, the Item label style, the
    * value at the end in muted. @default 'standalone'
    */
   variant?: SliderVariant;
-  /** @default false */
-  isDisabled?: boolean;
-  /** Why it is disabled: shown in place of `description` while disabled, and read as the description. */
-  disabledMessage?: string;
+  /** A `useElement()` handle attached to the slider: to focus it, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   className?: string;
   /** On the slider. */
   'data-testid'?: string;
@@ -96,33 +108,71 @@ export type SliderProps = SliderBinding & {
 /** A value, or a range between two thumbs, picked along a track, with a label row that can show it in words. */
 export function Slider(props: SliderProps) {
   const {
-    label, isLabelHidden = false, valueLabel, secondaryValue, description, min = 0, max = 100, step = 1, size = 'md',
-    variant = 'standalone', marks, isDisabled = false, disabledMessage, className, 'data-testid': testId,
+    label, isLabelHidden = false, valueLabel, bufferedValue, description, status, isRequired = false, hasRequiredMark: ownRequiredMark, optionalLabel: ownOptionalLabel, info,
+    min = 0, max = 100, step = 1, size = 'md', variant = 'standalone', marks, isDisabled = false, disabledMessage, ref, className, 'data-testid': testId,
+    orientation = 'horizontal',
   } = props;
+  const isVertical = orientation === 'vertical';
+  if (isVertical && ((marks?.length ?? 0) > 0 || props.hasValueBubble)) throw Error(`Slider "${label}": marks and the value bubble sit under and over a slider that runs across; leave them off a vertical one`);
+  if (isVertical && variant === 'row') throw Error(`Slider "${label}": a list row is a horizontal slider; a vertical one is standalone`);
   const id = useId();
-  const helpId = `${id}-help`;
+  const held = useLocal(false);
+  const form = useContext(FormFields);
+  const hasRequiredMark = ownRequiredMark ?? form.marks === 'required';
+  const optionalLabel = ownOptionalLabel ?? (form.marks === 'optional' ? liuliText('@liuli.optional') : undefined);
+  const [helpId, statusId, optionalId] = [`${id}-help`, `${id}-status`, `${id}-optional`];
+  const hasOptional = optionalLabel !== undefined && !isRequired && !isLabelHidden;
+  const hasInfo = info !== undefined && !isLabelHidden;
   const help = isDisabled && disabledMessage !== undefined ? disabledMessage : description;
   const shared = {
     'aria-label': label,
-    'aria-describedby': help !== undefined ? helpId : undefined,
+    'aria-describedby': describedBy(hasOptional && optionalId, help !== undefined && helpId, hasMessage(status) && statusId),
+    'aria-invalid': status?.type === 'error' || undefined,
+    'aria-required': isRequired || undefined,
     min,
     max,
     step,
     disabled: isDisabled,
+    ref,
+    onPressChange: props.hasValueBubble ? (event: { pressed: boolean }) => held.set(event.pressed) : undefined,
     'data-testid': testId, ...dataOf(props),
-    className: cx(r.control.base, r.control.size[size]),
+    orientation: isVertical ? 'vertical' as const : undefined,
+    className: cx(r.control.base, isVertical ? r.control.vertical[size] : r.control.size[size]),
   };
+  // The thumb being moved stops where it would come closer to the other than the fewest steps allowed.
+  const apart = (next: SliderRange, before: SliderRange): SliderRange => {
+    const gap = (props.minStepsBetweenThumbs ?? 0) * step;
+    if (next[1] - next[0] >= gap) return next;
+    return next[0] !== before[0]
+      ? [Math.max(min, next[1] - gap), next[1]]
+      : [next[0], Math.min(max, next[0] + gap)];
+  };
+  // A thumb ticks as it reaches or passes a mark, as a native slider with ticks does.
+  const crossed = (from: number, to: number) => marks?.some(mark => mark.value !== from && (mark.value - from) * (mark.value - to) <= 0) ?? false;
   const control = props.thumbLabels !== undefined ? (
     // A range takes its values and its end straight from the primitive; its value words stay in the label row.
     <slider
       values={props.bind ? props.bind.value : props.value}
-      onChange={next => (props.bind ? props.bind.set(next) : props.onChange(next))}
+      onChange={next => {
+        const before = props.bind ? props.bind.value : props.value;
+        const kept = apart(next, before);
+        if (crossed(before[0], kept[0]) || crossed(before[1], kept[1])) haptic();
+        if (props.bind) props.bind.set(kept); else props.onChange(kept);
+      }}
       onChangeEnd={props.onChangeEnd}
       thumbLabels={props.thumbLabels}
       {...shared}
     />
   ) : (() => {
-    const single = { ...shared, 'aria-valuetext': valueLabel, secondaryValue, onChangeEnd: props.onChangeEnd };
+    const single = { ...shared, 'aria-valuetext': valueLabel, bufferedValue, onChangeEnd: props.onChangeEnd };
+    if (marks?.length) {
+      const current = props.bind ? props.bind.value : props.value;
+      const change = (next: number) => {
+        if (crossed(current, next)) haptic();
+        if (props.bind) props.bind.set(next); else props.onChange(next);
+      };
+      return <slider value={current} onChange={change} {...single} />;
+    }
     return props.bind ? <slider bind={props.bind} {...single} /> : <slider value={props.value} onChange={props.onChange} {...single} />;
   })();
   return (
@@ -130,11 +180,31 @@ export function Slider(props: SliderProps) {
       {(!isLabelHidden || valueLabel !== undefined) && (
         <view className={r.header.base}>
           {/* The slider carries the label as its name and the words as its value, so neither is read twice. */}
-          <text aria-hidden className={cx(r.label.base, r.label.variant[variant], isDisabled && r.label.disabled, isLabelHidden && r.label.hidden)}>{label}</text>
-          {valueLabel !== undefined && <text aria-hidden className={cx(r.value.base, r.value.variant[variant])}>{valueLabel}</text>}
+          <view className={fieldRecipe.labelRow.base}>
+            <text aria-hidden className={cx(r.label.base, r.label.variant[variant], isDisabled && r.label.disabled, isLabelHidden && r.label.hidden)}>
+              {label}
+              {isRequired && hasRequiredMark && <span className={fieldRecipe.required.base}>{' *'}</span>}
+            </text>
+            {hasOptional && <text id={optionalId} className={cx(fieldRecipe.optional.base, fieldRecipe.optional.size.md)}>{optionalLabel}</text>}
+            {hasInfo && <InfoTip label={info.label} content={info.content} size="sm" className={cx(fieldRecipe.info.base, fieldRecipe.info.size.md)} />}
+          </view>
+          {valueLabel !== undefined && <text aria-hidden className={cx(r.value.base, r.value.variant[variant], held.value && props.hasValueBubble && r.value.held)}>{valueLabel}</text>}
         </view>
       )}
-      {control}
+      {props.hasValueBubble && valueLabel !== undefined && props.thumbLabels === undefined ? (
+        <view className={r.held.base}>
+          {control}
+          {held.value && (
+            // Seated as a mark is, at the value's share of the width the thumb's centre travels.
+            <view aria-hidden className={cx(r.bubbleRow.base, r.bubbleRow.size[size])} data-testid={testId && `${testId}-bubble`}>
+              <view style={{ width: `${Math.min(100, Math.max(0, (((props.bind ? props.bind.value : props.value) as number) - min) / (max - min) * 100))}%` }} />
+              <view className={r.bubbleSeat.base}>
+                <view className={r.bubble.base}><text className={r.bubbleText.base}>{valueLabel}</text></view>
+              </view>
+            </view>
+          )}
+        </view>
+      ) : control}
       {marks !== undefined && marks.length > 0 && (
         <view aria-hidden className={cx(r.marks.base, r.marks.size[size])}>
           {marks.map((mark, index) => {
@@ -152,6 +222,7 @@ export function Slider(props: SliderProps) {
         </view>
       )}
       {help !== undefined && <text id={helpId} className={r.description.base}>{help}</text>}
+      <StatusRegion id={statusId} status={status} />
     </view>
   );
 }

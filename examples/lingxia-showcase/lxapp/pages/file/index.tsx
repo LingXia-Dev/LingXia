@@ -95,13 +95,13 @@ export function render({ data, actions }: View) {
           {data.activeDemo === 'chooseFile' ? (
             <Section title={t('file.chooseFile')} description={t('file.openTheHostChooser')}>
               <MetadataList label={t('file.defaultFolder')} data-testid="file-default" items={[
-                { key: 'path', label: t('file.defaultFolder'), value: shown(data.defaultFolder) },
+                { id: 'path', label: t('file.defaultFolder'), value: shown(data.defaultFolder) },
               ]} />
               <Button variant="primary" data-testid="file-choose" isDisabled={choose.pending} onClick={choose.run} label={t('file.openFileChooser')} />
               <MetadataList label={t('file.chooseFile')} data-testid="file-selected" items={[
-                { key: 'status', label: t('file.status'), value: shown(chooseStatus) },
-                { key: 'path', label: t('file.selectedPath'), value: shown(chosen?.path || 'None') },
-                { key: 'type', label: t('file.detectedType'), value: shown(chosen?.type || 'Unknown') },
+                { id: 'status', label: t('file.status'), value: shown(chooseStatus) },
+                { id: 'path', label: t('file.selectedPath'), value: shown(chosen?.path || 'None') },
+                { id: 'type', label: t('file.detectedType'), value: shown(chosen?.type || 'Unknown') },
               ]} />
               <Button data-testid="file-open-selected" isDisabled={!chosen} onClick={() => chosen && openChosen.run(chosen.path)} label={t('file.openSelectedFile')} />
               <Banner error={openChosen.error} fallback={t('common.requestFailed')} />

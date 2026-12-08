@@ -34,7 +34,8 @@ use std::time::Duration;
 pub struct Platform {
     pub data_dir: String,
     pub cache_dir: String,
-    pub locale: String,
+    /// Preferred languages, `,`-joined, most preferred first.
+    pub languages: String,
     /// Pointer to HarmonyOS NativeResourceManager (owned by JS layer, do not free)
     resource_manager: Option<*mut NativeResourceManager>,
 }
@@ -80,7 +81,7 @@ impl Clone for Platform {
         Platform {
             data_dir: self.data_dir.clone(),
             cache_dir: self.cache_dir.clone(),
-            locale: self.locale.clone(),
+            languages: self.languages.clone(),
             resource_manager: self.resource_manager,
         }
     }
@@ -188,7 +189,7 @@ impl Platform {
         cache_dir: String,
         env: Env,
         resource_manager: Option<Object>,
-        locale: String,
+        languages: String,
     ) -> Result<Self, Error> {
         let resource_manager_ptr = if let Some(resource_manager) = resource_manager {
             // Extract the native ResourceManager pointer from the JS object once during
@@ -212,7 +213,7 @@ impl Platform {
         Ok(Platform {
             data_dir,
             cache_dir,
-            locale,
+            languages,
             resource_manager: resource_manager_ptr,
         })
     }
@@ -537,7 +538,11 @@ impl AppRuntime for Platform {
     }
 
     fn get_system_locale(&self) -> &str {
-        &self.locale
+        crate::traits::app_runtime::first_language(&self.languages)
+    }
+
+    fn preferred_languages(&self) -> Vec<String> {
+        crate::traits::app_runtime::split_languages(&self.languages)
     }
 
     fn show_lxapp(&self, request: ShowLxApp) -> Result<(), Error> {

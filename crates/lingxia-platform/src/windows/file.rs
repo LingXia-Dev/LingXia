@@ -124,7 +124,11 @@ impl FileService for Platform {
         &self,
         request: PickFileRequest,
     ) -> impl Future<Output = Result<FileDialogResult, Error>> + Send {
-        pick(OpenDialog {
+        #[cfg(feature = "dev")]
+        let answered = crate::system_answer::try_pick_file(&request);
+        #[cfg(not(feature = "dev"))]
+        let answered = None;
+        let dialog = OpenDialog {
             kind: DialogKind::File {
                 multiple: request.multiple,
             },
@@ -139,7 +143,13 @@ impl FileService for Platform {
                 })
                 .collect(),
             owner: request.owner,
-        })
+        };
+        async move {
+            match answered {
+                Some(result) => result,
+                None => pick(dialog).await,
+            }
+        }
     }
 
     fn pick_directory(

@@ -636,13 +636,17 @@ pub fn install_resource_bundles(
         }
         return Ok(());
     };
-    // `.copy("Resources")` nests the payload one level down.
-    let payload = host_bundle.join("Resources");
-    let payload = if payload.is_dir() {
-        payload
+    // swiftbuild (Swift 6.4's default) lays a macOS resource bundle out as a real bundle,
+    // its payload under `Contents/Resources`.
+    let contents = host_bundle.join("Contents/Resources");
+    let root = if contents.is_dir() {
+        contents
     } else {
         host_bundle
     };
+    // `.copy("Resources")` nests the payload one level down.
+    let payload = root.join("Resources");
+    let payload = if payload.is_dir() { payload } else { root };
     for entry in fs::read_dir(&payload)? {
         let entry = entry?;
         let name = entry.file_name();
@@ -989,6 +993,23 @@ mod tests {
         assert!(!root.join("lxapp_lxapp.bundle").exists());
         assert!(!root.join("Assets.xcassets").exists());
         assert!(root.join("lingxia_lingxia.bundle/404.html").is_file());
+    }
+
+    #[test]
+    fn a_swiftbuild_macos_bundle_merges_its_contents_resources() {
+        let dir = TempDir::new().unwrap();
+        let build = dir.path().join("build");
+        let host = build.join("Runner_Runner.bundle/Contents/Resources/Resources");
+        fs::create_dir_all(&host).unwrap();
+        fs::write(host.join("devices.json"), "{}").unwrap();
+        fs::write(build.join("Runner_Runner.bundle/Contents/Info.plist"), "").unwrap();
+        let root = dir.path().join("Resources");
+        fs::create_dir_all(&root).unwrap();
+
+        install_resource_bundles(dir.path(), &build, "Runner", &root).unwrap();
+
+        assert!(root.join("devices.json").is_file());
+        assert!(!root.join("Contents").exists());
     }
 
     #[test]

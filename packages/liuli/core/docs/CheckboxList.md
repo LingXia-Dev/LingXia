@@ -110,6 +110,7 @@ export function SelectAll() {
     <CheckboxList
       bind={chosen}
       label="Folders to export"
+      hasSelectAll
       selectAllLabel="All folders"
       items={[{ value: 'travel', label: 'Travel' }, { value: 'work', label: 'Work' }, { value: 'recipes', label: 'Recipes' }, { value: 'garden', label: 'Garden' }]}
       data-testid="export"
@@ -143,22 +144,71 @@ export function WithEndContent() {
 }
 ```
 
+### Rows ruled apart
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { CheckboxList } from '@liulidesign/core/CheckboxList';
+
+/** A longer list in a settings page: rows ruled apart, the box for all first. */
+export function Divided() {
+  const chosen = useLocal<readonly string[]>(['sign-in', 'payments']);
+  return (
+    <CheckboxList
+      bind={chosen}
+      label="Security alerts"
+      hasSelectAll
+      selectAllLabel="All alerts"
+      variant="divided"
+      items={[
+        { value: 'sign-in', label: 'New sign-in', description: 'A device you have not used before.' },
+        { value: 'password', label: 'Password changed' },
+        { value: 'payments', label: 'Payments over €100' },
+        { value: 'sharing', label: 'Sharing changed', description: 'Someone gains or loses access to a notebook.' },
+      ]}
+      data-testid="alerts"
+    />
+  );
+}
+```
+
+### Side by side
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { CheckboxList } from '@liulidesign/core/CheckboxList';
+
+/** Two or three short options side by side. */
+export function Inline() {
+  const chosen = useLocal<readonly string[]>(['m']);
+  return <CheckboxList bind={chosen} label="Sizes in stock" orientation="horizontal" items={[{ value: 's', label: 'Small' }, { value: 'm', label: 'Medium' }, { value: 'l', label: 'Large' }]} data-testid="sizes" />;
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `Local<readonly string[]>` |  | A View-local cell holding the chosen values; use it or `value` with `onChange`. |
-| `value` | `readonly string[]` |  | The chosen options' values. |
-| `onChange` | `((value: readonly string[]) => void)` |  | Runs with the chosen values, in the options' order. |
-| `label` (required) | `string` |  | The question the options answer, and the group's accessible name: "Notify me about". |
-| `isLabelHidden` | `boolean` | `false` | Hides the visible question; the group keeps it as its name. |
-| `description` | `string` |  | Help text under the question, read as the group's description. |
-| `status` | `FieldStatus` |  | A message about the group as a whole: "Choose at least one". |
-| `isRequired` | `boolean` | `false` | Marks the question with an asterisk. Validation is the app's. |
-| `items` (required) | `readonly CheckboxListOption[]` |  |  |
-| `selectAllLabel` | `string` |  | Adds a first box that chooses or clears every option, named by this text: "Select all". It shows a dash while some are chosen. |
-| `isDisabled` | `boolean` | `false` | Disables every option. |
+| `label` (required) | `string` |  | The visible label and the control's accessible name. |
+| `isLabelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
+| `description` | `string` |  | Help text under the control, read as the control's description. |
+| `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
+| `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
+| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
+| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
+| `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
+| `isDisabled` | `boolean` | `false` |  |
+| `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
+| `bind` | `Local<readonly V[]>` |  | A View-local cell holding the chosen values; use it or `value` with `onChange`. |
+| `value` | `readonly V[]` |  | The chosen options' values. |
+| `onChange` | `((value: readonly V[]) => void)` |  | Runs with the chosen values, in the options' order. |
+| `items` (required) | `readonly CheckboxListOption<V>[]` |  | The choices, in order. Their values are `V`: the union `bind` holds, or that `onChange` names, else any string. |
+| `hasSelectAll` | `boolean` | `false` | A first box that chooses or clears every option; it shows a dash while some are chosen. |
+| `selectAllLabel` | `string` |  | Names the box for all: "All folders". Defaults to "Select all" in the page's language. |
+| `variant` | `CheckboxListVariant` | `'list'` |  |
+| `orientation` | `CheckboxListOrientation` | `'vertical'` | Not with `variant="divided"`. |
+| `isReadOnly` | `boolean` | `false` | Every box, the one for all included, shows its state and takes focus, but a press does not change it. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the group; an option's checkbox is `<id>-<value>`. |
 
@@ -169,16 +219,14 @@ export function WithEndContent() {
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
 | root | `<view>` | yes | The group, named by `label`. |
-| label | `<text>` | yes | The question; hidden from assistive tech, since the group carries it as its name. |
-| description | `<text>` | no | Help text under the question, read as the group's description. |
-| options | `<view>` | yes | The checkboxes, one CheckboxInput each. |
+| options | `<view>` | yes | The checkboxes, one Checkbox each. |
 
 ## What an app may override
 
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `checkboxListRecipe` from `@liulidesign/core/CheckboxList/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
-- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`.
-- Colour roles it paints with, set by the theme pack: `line`, `text`, `text-faint`, `text-muted`.
+- It reads no Liuli scale token.
+- Colour roles it paints with, set by the theme pack: `line`.
 
 ## Accessibility
 
@@ -207,7 +255,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Put a rule about the whole group ("Choose at least one") in `status`, shown once the choice breaks it.
 - Do: Keep an unavailable option visible with `isDisabled` and say why in its `description`.
 - Don't: Use it when only one answer is allowed; that is a RadioGroup.
-- Don't: Use it for a single on/off setting; that is a CheckboxInput or a Switch.
+- Don't: Use it for a single on/off setting; that is a Checkbox or a Switch.
 - Don't: Reorder options when they are chosen.
 
 ## Not yet
@@ -217,4 +265,4 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | A "select all" checkbox that shows a dash while some options are on. | a mixed checked state on a checkbox | An app adds its own button to choose all or none. |
 | Options laid out in a row or in columns. | nothing from the View | One column. |
 
-Related: CheckboxInput, RadioGroup, Switch.
+Related: Checkbox, RadioGroup, Switch.

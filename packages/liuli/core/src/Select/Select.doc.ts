@@ -39,6 +39,7 @@ export const doc: ComponentDoc = {
     notes: [
       'The placeholder is never the name: the label is, and it stays when the label is hidden.',
       'The open list is a listbox of options: a popover under the box with a fine pointer, a modal sheet on touch, where a tap picks and Done commits.',
+      'Options with a `group` are listed under its heading, which is read as the name of a group around them.',
     ],
   },
   guidance: {
@@ -48,7 +49,7 @@ export const doc: ComponentDoc = {
     ],
     dont: [
       'Use a select for two to six options that fit; use a RadioGroup so they can be compared.',
-      'Use a select to run an action; use a DropdownMenu.',
+      'Use a select to run an action; use a Menu.',
       'Ask a select to search; that is a Combobox.',
     ],
   },
@@ -56,10 +57,11 @@ export const doc: ComponentDoc = {
     { name: 'Country', title: 'With a placeholder and help text' },
     { name: 'Required', title: 'Required, with an error and a disabled option' },
     { name: 'Sizes', title: 'Sizes' },
+    { name: 'Grouped', title: 'Options under group headings' },
   ],
   gaps: [],
-  playground: { props: { value: '', label: 'Country', placeholder: 'Choose a country' }, fixture: true },
-  related: ['Combobox', 'RadioGroup', 'DropdownMenu', 'Field'],
+  playground: { props: { value: null, label: 'Country', placeholder: 'Choose a country' }, fixture: true },
+  related: ['Combobox', 'RadioGroup', 'Menu', 'Field'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'One of many',
@@ -74,7 +76,10 @@ export const doc: ComponentDoc = {
         { name: 'StateInvalid', title: 'Invalid' },
         { name: 'StateDisabled', title: 'Disabled' },
       ],
-      inContext: [{ name: 'Required', title: 'Inviting someone, after a send with no role' }],
+      inContext: [
+        { name: 'Required', title: 'Inviting someone, after a send with no role' },
+        { name: 'Grouped', title: 'A time zone, grouped by region' },
+      ],
     },
   },
 };

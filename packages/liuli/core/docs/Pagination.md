@@ -154,7 +154,7 @@ export function PageSize() {
 | `previousLabel` | `string` |  |  |
 | `nextLabel` | `string` |  |  |
 | `siblings` | `number` | `1` | How many pages to show on each side of the current one. |
-| `variant` | `"auto" \| "compact" \| "pages"` | `'auto'` | `compact` shows the two arrows around "3 / 12"; `auto` uses it where the pointer is a finger. Page numbers that do not fit their row give way to it. |
+| `variant` | `"auto" \| "compact" \| "input" \| "pages"` | `'auto'` | `compact` shows the two arrows around "3 / 12"; `auto` uses it where the pointer is a finger. Page numbers that do not fit their row give way to it. `input` makes the page a box to type into, for a long set read out of order; it needs a count. |
 | `positionLabel` | `((page: number, pageCount: number \| undefined) => string)` |  | The text between the arrows, read as the position: with `compact`, and wherever the count is unknown. By default "3 / 12", or "3". |
 | `pageSize` | `number` | `20` | Items to a page, with `totalItems` and the page-size choice. |
 | `pageSizes` | `readonly number[]` |  | The page sizes to choose between; with them a choice shows before the arrows. |

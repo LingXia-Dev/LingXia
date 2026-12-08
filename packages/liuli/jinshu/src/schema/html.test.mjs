@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { checkDocument, createDocument, htmlToBlocks, plainText } from './index.ts';
 
@@ -59,7 +60,64 @@ test('htmlToBlocks: word processor markup reads as marks; their wrapper and list
     { type: 'paragraph', runs: [{ text: 'Bold', bold: true }, { text: ' it', italic: true }, { text: ' under', underline: true }, { text: '2', script: 'super' }, { text: ' plain' }] },
   ]);
   const word = `<p class=MsoListParagraph><![if !supportLists]><span style='mso-list:Ignore'>·<span>&nbsp;&nbsp;</span></span><![endif]>Item<o:p></o:p></p>`;
-  assert.deepEqual(shape(htmlToBlocks(word)), [{ type: 'paragraph', runs: [{ text: 'Item' }] }]);
+  assert.deepEqual(shape(htmlToBlocks(word)), [{ type: 'list', style: 'bullet', items: [{ runs: [{ text: 'Item' }] }] }]);
+});
+
+const fixture = name => readFileSync(new URL(`../testing/html/${name}`, import.meta.url), 'utf8');
+
+test('htmlToBlocks: Word list paragraphs read as nested bullet and ordered lists without their markers', () => {
+  const blocks = htmlToBlocks(fixture('word-windows.html'));
+  assert.deepEqual(shape(blocks), [
+    { type: 'paragraph', runs: [{ text: 'Shopping' }] },
+    {
+      type: 'list',
+      style: 'bullet',
+      items: [
+        {
+          runs: [{ text: 'Fruit' }],
+          blocks: [{
+            type: 'list',
+            style: 'bullet',
+            items: [{
+              runs: [{ text: 'Apples', bold: true }, { text: ' and pears' }],
+              blocks: [{ type: 'list', style: 'bullet', items: [{ runs: [{ text: 'Granny Smith' }] }] }],
+            }],
+          }],
+        },
+        { runs: [{ text: 'Bread' }] },
+      ],
+    },
+    { type: 'paragraph', runs: [{ text: 'Steps' }] },
+    {
+      type: 'list',
+      style: 'ordered',
+      items: [
+        { runs: [{ text: 'Preheat the oven' }], blocks: [{ type: 'list', style: 'ordered', items: [{ runs: [{ text: 'To 200°C' }] }] }] },
+        { runs: [{ text: 'Bake for ' }, { text: '20 minutes', italic: true }] },
+      ],
+    },
+  ]);
+  assert.deepEqual(checkDocument(createDocument({ blocks })).filter(p => p.severity === 'error'), []);
+});
+
+test('htmlToBlocks: a saved Word page keeps its numbering start and nests a skipped level one deeper', () => {
+  assert.deepEqual(shape(htmlToBlocks(fixture('word-saved.html'))), [
+    {
+      type: 'list',
+      style: 'ordered',
+      start: 3,
+      items: [
+        { runs: [{ text: '第三项' }] },
+        { runs: [{ text: '第四项' }], blocks: [{ type: 'list', style: 'bullet', items: [{ runs: [{ text: '跳级的子项' }] }] }] },
+      ],
+    },
+    { type: 'paragraph', runs: [{ text: 'After the list.' }] },
+  ]);
+});
+
+test('htmlToBlocks: an indented Word paragraph without a list stays a paragraph', () => {
+  const html = '<p class=MsoListParagraph style="margin-left:.5in">Indented<o:p></o:p></p>';
+  assert.deepEqual(shape(htmlToBlocks(html)), [{ type: 'paragraph', runs: [{ text: 'Indented' }] }]);
 });
 
 test('htmlToBlocks: a task list, breaks, and whitespace collapse as a browser shows them', () => {

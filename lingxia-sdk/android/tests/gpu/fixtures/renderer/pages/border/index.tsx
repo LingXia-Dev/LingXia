@@ -4,7 +4,6 @@ export function render() {
   const { env } = useView();
   const value = useLocal('MMMM');
   const range = useLocal(0);
-  const selection = useLocal(-1);
   const clicks = useLocal(0);
   return <view className="bg-white" style={{ paddingTop: env.insets.top, paddingBottom: env.insets.bottom }}>
     <view className="p-3 gap-2">
@@ -15,9 +14,8 @@ export function render() {
       </scroll>
       <input data-testid="border-input" aria-label="Border input" bind={value} className="w-70 h-14 p-2 rounded-none border-[6px] border-[#ff0000] bg-white text-black" />
       <slider data-testid="border-slider" aria-label="Border slider" bind={range} min={0} max={10} step={1} className="w-70 h-16 rounded-none border-l-[20px] border-r-[40px] border-t-2 border-b-[6px] border-current text-[#ff0000] bg-white" />
-      <plot data-testid="border-plot" aria-label="Border plot" kind="bar" values={[3, 5, 4]} colors={['#0000ff']} selectedIndex={selection.value} onSelect={index => selection.set(index)} className="w-70 h-20 rounded-[20px] border-l-8 border-r-3 border-t-2 border-b-[6px] border-[#ff0000] bg-white" />
       <image data-testid="border-image" alt="App icon" src="public/AppIcon.png" className="object-fill w-16 h-16 rounded-[20px] border-8 border-[#ff0000] bg-white" />
-      <text data-testid="border-status" className="text-xs text-black">{`${clicks.value}/${range.value}/${selection.value}`}</text>
+      <text data-testid="border-status" className="text-xs text-black">{`${clicks.value}/${range.value}`}</text>
     </view>
   </view>;
 }

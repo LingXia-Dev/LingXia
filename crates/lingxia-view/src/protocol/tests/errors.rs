@@ -316,7 +316,7 @@ fn an_array_on_a_field_no_scale_lists_reaches_the_session_unchanged() {
 
 #[test]
 fn size_keywords_decimal_keyboards_and_the_scale_flag_decode() {
-    use crate::protocol::field;
+    use crate::protocol::{field, tag};
     for id in [
         field::MIN_WIDTH_KEYWORD,
         field::MIN_HEIGHT_KEYWORD,
@@ -327,7 +327,7 @@ fn size_keywords_decimal_keyboards_and_the_scale_flag_decode() {
         assert_eq!(code(styled(id, json!("auto"))), "VIEW_STYLE");
     }
     wire(json!([8, -1, "", "", "", 1, field::KEYBOARD, "decimal"])).unwrap();
-    wire(json!([20, -1, "", "", "", 1, field::SCALE_REFS, 1])).unwrap();
+    wire(json!([tag::PAGE, -1, "", "", "", 1, field::SCALE_REFS, 1])).unwrap();
 }
 
 #[test]
@@ -458,7 +458,7 @@ fn a_refused_value_fails_a_strict_decode_and_is_left_off_by_the_wire() {
         field::HEIGHT,
         20
     ]);
-    let strict = wire(buffer.clone()).err().expect("strict decode refuses");
+    let strict = wire(buffer.clone()).expect_err("strict decode refuses");
     assert!(
         strict.contains("data-testid=\"card\"") && strict.contains("field width"),
         "{strict}"
@@ -500,7 +500,7 @@ fn a_canvas_names_its_drawing_by_id_and_a_bad_id_is_placed_and_left_off() {
         ])
     };
     let bad = canvas(json!({"ops": [23, 0, 0, 4, 4], "styles": []}));
-    let strict = wire(bad.clone()).err().expect("strict decode refuses");
+    let strict = wire(bad.clone()).expect_err("strict decode refuses");
     assert!(
         strict.starts_with("VIEW_CANVAS") && strict.contains("data-testid=\"pad\""),
         "{strict}"
@@ -511,4 +511,33 @@ fn a_canvas_names_its_drawing_by_id_and_a_bad_id_is_placed_and_left_off() {
     let (records, _) =
         crate::protocol::decode_wire(canvas(json!(7)).as_array().unwrap(), None).unwrap();
     assert_eq!(crate::scene::canvas::id_of(&records[1]), Some(7));
+}
+
+#[test]
+fn a_hint_delay_is_open_and_close_ms_within_ten_seconds() {
+    use crate::protocol::{field, tag};
+    let delay = |value: Value| {
+        wire(json!([
+            tag::BUTTON,
+            -1,
+            "",
+            "",
+            "",
+            1,
+            field::INTEREST_DELAY,
+            value
+        ]))
+    };
+    assert!(delay(json!({"open": 0, "close": 10000})).is_ok());
+    assert!(delay(json!({"close": 600})).is_ok());
+    for bad in [
+        json!({}),
+        json!({"open": 10001}),
+        json!({"open": -1}),
+        json!({"open": 1.5}),
+        json!({"show": 100}),
+        json!([100, 200]),
+    ] {
+        assert_eq!(code(delay(bad.clone())), "VIEW_PROP", "{bad}");
+    }
 }

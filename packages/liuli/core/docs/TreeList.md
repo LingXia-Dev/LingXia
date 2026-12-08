@@ -135,6 +135,30 @@ export function Described() {
 }
 ```
 
+### Compact rows with an avatar before each name
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { Avatar } from '@liulidesign/core/Avatar';
+import { DensityProvider } from '@liulidesign/core/density';
+import { TreeList, type TreeNode } from '@liulidesign/core/TreeList';
+
+/** A team sidebar on a desk: compact rows, each person's avatar before their name. Type a letter to jump to the next name with it. */
+export function People() {
+  const current = useLocal<string | null>('rui');
+  const person = (id: string, name: string, status?: 'online' | 'away') => ({ id, label: name, startContent: <Avatar name={name} size="xs" status={status} /> });
+  const teams: TreeNode[] = [
+    { id: 'design', label: 'Design', icon: 'users', endText: '3', children: [person('ana', 'Ana Lima', 'online'), person('bea', 'Beatriz Costa'), person('rui', 'Rui Sousa', 'away')] },
+    { id: 'support', label: 'Support', icon: 'users', endText: '2', children: [person('carla', 'Carla Dias', 'online'), person('duarte', 'Duarte Melo')] },
+  ];
+  return (
+    <DensityProvider value="compact">
+      <TreeList label="Teams" items={teams} bind={current} defaultOpenBranches={['design', 'support']} data-testid="people" />
+    </DensityProvider>
+  );
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -148,6 +172,7 @@ export function Described() {
 | `onOpenBranchesChange` | `((ids: readonly string[]) => void)` |  | Runs with the open branches' ids after a press opens or closes one. |
 | `defaultOpenBranches` | `readonly string[]` | `[]` | The branches open at first, when `openBranches` is not given. |
 | `hasLineGuides` | `boolean` | `false` | Hairlines down from each open branch's chevron beside its children, so deep levels read at a glance. |
+| `density` | `Density` | `the screen's density, 'comfortable' unless a DensityProvider says otherwise` | `compact` rows are 28 pt tall, for a long tree on a desk with a pointer. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
@@ -161,6 +186,7 @@ export function Described() {
 | row | `<button>` | yes | One node: a tree item set in by its level. |
 | chevron | `<vector>` | no | On a branch; it turns when the branch opens. A leaf keeps its width empty. |
 | icon | `<vector>` | no | An icon before the label; not read. |
+| startContent | `<view>` | no | A node's own content in place of the icon: an Avatar, a StatusDot; not read. |
 | label | `<text>` | yes | The node's name, cut short with an ellipsis. |
 | description | `<text>` | no | A second line under the label, muted and cut short. |
 | end | `<text>` | no | A count or a size at the end of the row. |
@@ -184,6 +210,7 @@ export function Described() {
 - Right: Opens a closed branch; on an open one, moves to its first child (Left, right to left).
 - Left: Closes an open branch; on any other row, moves to its parent (Right, right to left).
 - Enter or Space: Selects the row; on a branch it also opens or closes it.
+- A letter: Moves to the next row in view whose label starts with it.
 - Press target: md 36 px.
 - Each row is a tree item that reports its level, whether it is selected, and on a branch whether it is open.
 - A row with `endText` is read as "label, end text"; a `description` is read as its description.
@@ -203,6 +230,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 - Do: Keep it to a few levels; past six, rows stop stepping in.
 - Do: Open the branches that lead to the current row, so it is in view.
+- Do: Use `compact` rows (or a compact DensityProvider) for a long tree on a desk with a pointer; keep the comfortable ones for touch.
 - Don't: Use a tree for a flat list in groups; that is NavList.
 - Don't: Put actions in the rows; a row selects, and a branch also opens.
 

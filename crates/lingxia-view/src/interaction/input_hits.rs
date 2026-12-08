@@ -2,7 +2,6 @@
 use crate::scene::display::*;
 use crate::scene::node::*;
 use crate::scene::retained::*;
-use crate::text::editing::*;
 use std::sync::Arc;
 
 /// Interactive geometry from a successfully built frame; shares its shaped layout.
@@ -19,15 +18,13 @@ impl InputHitMap {
                 .nodes
                 .iter()
                 .enumerate()
-                .filter(|(_, node)| {
-                    node.plot.is_some() || node.input.as_ref().is_some_and(|input| input.enabled)
-                })
+                .filter(|(_, node)| node.input.as_ref().is_some_and(|input| input.enabled))
                 .map(|(index, node)| (index, node.clone()))
                 .collect(),
         }
     }
 
-    /// Every editor and plot sits and shapes as in `other`: a repaint (a press, a hover) left
+    /// Every editor sits and shapes as in `other`: a repaint (a press, a hover) left
     /// their geometry alone, so hit tests made against `other`'s frame still hold.
     pub(crate) fn same_geometry(&self, other: &Self) -> bool {
         let shaped = |map: &Self, index: usize| {
@@ -62,13 +59,6 @@ impl InputHitMap {
                             .map(|input| (&input.value, input.scroll_offset))
                     && shaped(self, *i) == shaped(other, *j)
             })
-    }
-
-    pub(crate) fn plot_node(&self, identity: &str) -> Option<&NodeSnapshot> {
-        self.nodes
-            .iter()
-            .map(|(_, node)| node)
-            .find(|node| node.identity == identity && node.plot.is_some())
     }
 
     pub(crate) fn hit(&self, identity: &str, point: [f32; 2], word: bool) -> Option<[u32; 2]> {
@@ -131,13 +121,9 @@ impl InputHitMap {
         let mut selection = if word {
             let hit = Selection::word_from_point(&shaped.layout, x, y).text_range();
             let at = parley::editing::Cursor::from_point(&shaped.layout, x, y).index();
-            // The layout's byte offsets index the painted text, where a single-line editor
-            // shows each line break as one space.
-            let shown = if node.tag == "input" {
-                std::borrow::Cow::Owned(crate::text::style::single_line(&input.value))
-            } else {
-                std::borrow::Cow::Borrowed(input.value.as_str())
-            };
+            // The layout's byte offsets index the drawn text: line breaks of a single-line
+            // editor as spaces, hidden shorthand left out.
+            let shown = shaped.shown.shown_text(&input.value);
             let range = crate::text::words::snap(&shown, hit, at);
             Selection::new(
                 parley::editing::Cursor::from_byte_index(
@@ -174,10 +160,24 @@ impl InputHitMap {
                 selection.next_visual(&shaped.layout, false)
             };
         }
-        let logical = |byte| display_offset(&input.value, byte, input.secure, node.tag == "input");
+        // Hidden text at a drawn offset has two source offsets: the cursor's affinity names the
+        // character the point is on, and the offset beside that character is taken. A word
+        // reaches past the hidden text at both its ends.
+        let logical = |cursor: parley::editing::Cursor, after: Option<bool>| {
+            let after = after.unwrap_or(cursor.affinity() == parley::Affinity::Downstream);
+            shaped
+                .shown
+                .display_offset(&input.value, cursor.index(), after)
+        };
+        let [anchor_after, focus_after] = if word {
+            let forward = selection.anchor().index() <= selection.focus().index();
+            [Some(!forward), Some(forward)]
+        } else {
+            [None, None]
+        };
         Some([
-            logical(selection.anchor().index())?,
-            logical(selection.focus().index())?,
+            logical(selection.anchor(), anchor_after)?,
+            logical(selection.focus(), focus_after)?,
         ])
     }
 }

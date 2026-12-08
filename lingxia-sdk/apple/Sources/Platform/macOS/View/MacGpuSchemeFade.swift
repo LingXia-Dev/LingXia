@@ -16,7 +16,10 @@ extension GpuPageView {
     func beginSchemeFade() {
         guard schemeFade == nil, window != nil, !isHiddenOrHasHiddenAncestor,
               let host = schemeHost, host.bounds.width > 0, host.bounds.height > 0,
-              let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds)
+              let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds),
+              // AppKit's cache leaves a Metal layer blank, so without the page's last frame
+              // (the render thread is busy) the scheme changes without the fade.
+              let frame = lastFrame()
         else { return }
         host.cacheDisplay(in: host.bounds, to: rep)
         let overlay = SchemeFadeView(frame: host.bounds)
@@ -24,14 +27,11 @@ extension GpuPageView {
         overlay.wantsLayer = true
         overlay.layer?.contents = rep.cgImage
         overlay.layer?.contentsGravity = .resize
-        // AppKit's cache leaves a Metal layer blank; the page's last frame fills it.
-        if let frame = lastFrame() {
-            let page = CALayer()
-            page.contents = frame
-            page.contentsGravity = .resize
-            page.frame = convert(bounds, to: overlay)
-            overlay.layer?.addSublayer(page)
-        }
+        let page = CALayer()
+        page.contents = frame
+        page.contentsGravity = .resize
+        page.frame = convert(bounds, to: overlay)
+        overlay.layer?.addSublayer(page)
         host.addSubview(overlay, positioned: .above, relativeTo: nil)
         schemeFade = overlay
         schemeFadeStarted = CACurrentMediaTime()

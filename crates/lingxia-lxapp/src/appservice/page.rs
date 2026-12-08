@@ -521,6 +521,11 @@ impl PageSvc {
                 .navigate_for_view(payload_arg(&ctx, params), &mut cancel_rx)
                 .await;
         }
+        if method == "clipboard.writeText" {
+            return self
+                .copy_for_view(payload_arg(&ctx, params), &mut cancel_rx)
+                .await;
+        }
 
         let Some(js_func) = self.get_js_func(method) else {
             return Err(RpcError::new(
@@ -661,6 +666,31 @@ impl PageSvc {
             navigate
                 .call_async::<_, JSValue>(None, (target, here))
                 .await
+        };
+        await_js_call_or_cancel(&ctx, cancel_rx, call).await?;
+        Ok(Payload::Tree(serde_json::Value::Null))
+    }
+
+    /// A View `copy(text)`: Logic writes the clipboard, as `lx.clipboard.writeText` does.
+    async fn copy_for_view(
+        &self,
+        params: Option<JSValue>,
+        cancel_rx: &mut oneshot::Receiver<()>,
+    ) -> Result<Payload, RpcError> {
+        let ctx = self
+            .get_ctx()
+            .ok_or_else(|| RpcError::new(code::ABORT, None))?;
+        // `lx.clipboard.writeText` checks the text itself.
+        let params = params.filter(|value| value.is_object()).ok_or_else(|| {
+            RpcError::new(
+                BRIDGE_MALFORMED_MESSAGE,
+                Some("clipboard.writeText requires { text }".to_string()),
+            )
+        })?;
+        let here = self.this.get();
+        let call = async {
+            let copy = ctx.global().get::<_, JSFunc>("__lxCopyForView")?;
+            copy.call_async::<_, JSValue>(None, (params, here)).await
         };
         await_js_call_or_cancel(&ctx, cancel_rx, call).await?;
         Ok(Payload::Tree(serde_json::Value::Null))
@@ -1409,39 +1439,6 @@ impl PageSvc {
 
     pub fn get_event_emitter(&self) -> EventEmitter {
         self.event_emitter.clone()
-    }
-
-    #[js_method(gc_mark)]
-    pub fn gc_mark_with<F>(&self, mut mark_fn: F)
-    where
-        F: FnMut(&JSValue),
-    {
-        for func in self.hooks.values().chain(self.actions.values()) {
-            mark_fn(func.as_js_value());
-        }
-        // `this` is one shared native root, also owned by the service registry
-        // and lifecycle tasks. Marking it as an edge owned by this JS object
-        // makes a cycle-collecting engine subtract its only reference as a self-cycle and free
-        // a page the registry still holds. Keep it external until release_js
-        // explicitly clears the shared root.
-
-        if let Ok(state) = self.state.try_lock() {
-            for func in state.callback.values() {
-                mark_fn(func.as_js_value());
-            }
-            for func in state.state_callback.values() {
-                mark_fn(func.callback.as_js_value());
-            }
-            for channel in state.channels.values() {
-                let ls = channel.listeners.borrow();
-                if let Some(f) = &ls.on_data {
-                    mark_fn(f.as_js_value());
-                }
-                if let Some(f) = &ls.on_close {
-                    mark_fn(f.as_js_value());
-                }
-            }
-        }
     }
 }
 

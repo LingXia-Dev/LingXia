@@ -132,6 +132,8 @@ export class GpuPageModel {
   schemeCoverFor: boolean | null = null;
   /** Whether the window's focus is in its keyboard state; set while the page's component lives. */
   keyboardFocus: (() => boolean) | null = null;
+  /** Shows the page's cursor (a `cursor` wire name; empty leaves it), set by the mounted component. */
+  cursor: ((name: string) => void) | null = null;
   /** Where the page shows in its window, device pixels; null while it is hidden. A window
    *  snapshot leaves the XComponent surface out, so screenshots draw this page in beneath. */
   onScreen: GpuRect | null = null;
@@ -282,6 +284,9 @@ export class GpuPages {
         break;
       case 'textMenu':
         page.textMenu = payload.length > 0 ? JSON.parse(payload) as GpuFrameTextMenu : null;
+        break;
+      case 'cursor':
+        page.cursor?.(payload);
         break;
       case 'selectionHandles':
         page.handles = payload.length > 0 ? JSON.parse(payload) as GpuSelectionHandles : null;

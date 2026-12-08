@@ -16,7 +16,7 @@ export const doc: ComponentDoc = {
   propsType: 'JinshuViewProps',
   recipe: { map: 'jinshuViewRecipe', parts: 'jinshuViewParts' },
   anatomy: [
-    { part: 'root', required: true, description: 'The column of blocks, a 65-character reading measure unless `isFullWidth`.' },
+    { part: 'root', required: true, description: 'The column of blocks, a 65-character reading measure unless `isFullWidth`; with `isScrollable`, a list that scrolls itself, the measure on each row.' },
     { part: 'resume', required: false, description: 'With `resume`: the bar above the document naming where the reader stopped, with Continue and Start over.' },
     { part: 'agentBar', required: false, description: 'On a live `channel`: an agent\'s latest change, by name and count, with View, which steps through the changed blocks, and Dismiss; held at the top while reading. Changed blocks carry a bar at their start edge.' },
     { part: 'activity', required: false, description: 'On a live `channel`: a mark above the block an agent is writing in, or under the agent bar for the whole document.' },
@@ -26,12 +26,12 @@ export const doc: ComponentDoc = {
     { part: 'quote', required: false, description: 'A quotation, set in from a rule at its start edge.' },
     { part: 'callout', required: false, description: 'A tinted note in one of four tones, with an optional title in the tone.' },
     { part: 'list', required: false, description: 'A bulleted, numbered or task list; a task\'s box is checkable when the app handles it.' },
-    { part: 'code', required: false, description: 'Code under a header of file and language, with line numbers, highlighted lines, and Copy when `onCopyCode` is set; long lines scroll sideways.' },
+    { part: 'code', required: false, description: 'Code under a header of file and language, with line numbers, highlighted lines, and Copy unless `isCodeCopyable` is false; long lines scroll sideways.' },
     { part: 'math', required: false, description: 'A display formula, named by its LaTeX for assistive tech.' },
     { part: 'table', required: false, description: 'A framed grid; columns are at least 9em, and a table wider than its frame scrolls sideways and fades at the edge it runs under.' },
     { part: 'divider', required: false, description: 'A hairline between sections.' },
     { part: 'image', required: false, description: 'A picture with its caption; pressing it opens a lightbox. A blocked or failed source says so, with Retry.' },
-    { part: 'video', required: false, description: 'A player with Liuli\'s video controls, chapters and caption, held to `mediaPolicy`.' },
+    { part: 'video', required: false, description: 'A player with Liuli\'s video controls, chapters, caption and WebVTT captions, held to `mediaPolicy` and the block\'s own stricter `seek` and `maxRate`.' },
     { part: 'audio', required: false, description: 'An audio card: play, rate, time and a scrubber, then chapters and a folded transcript.' },
     { part: 'file', required: false, description: 'A file card: type badge, name, pages, size, and Download.' },
     { part: 'columns', required: false, description: 'Blocks side by side; stacked on a phone or at a large text size.' },
@@ -72,7 +72,8 @@ export const doc: ComponentDoc = {
       'Pass `resume` from the progress you stored, so a returning reader is offered their place.',
       'Use `mediaPolicy` to keep a required video from being skipped; say so near it in the page if it matters.',
       'Keep what `onObserve` reports and decide completion in Logic; the reader reports facts, not grades.',
-      'Pass `nav.onVisibleChange` from `useJinshuNav()` to the `<scroll>` holding the reader, with the same `nav` on the reader, for dwell, position and pausing media that scrolls away.',
+      'Pass `nav.onVisibleChange` from `useJinshuNav()` to the `<scroll>` holding the reader, with the same `nav` on the reader, for dwell, position and pausing media that scrolls away. A block\'s dwell counts while half of it, or half the screen, shows, in the page\'s shown time only.',
+      'For a document of hundreds of blocks, pass `isScrollable` and bound its height instead of putting it in a `<scroll>`: only the blocks near the screen are built, and `nav` jumps, `openAt`, Continue and reading reports go through its own list.',
     ],
     dont: [
       'Rebuild the document in the page to change one block; send ops through the source.',
@@ -86,6 +87,7 @@ export const doc: ComponentDoc = {
     { name: 'Attachments', title: 'Files, inline or attached' },
     { name: 'Unavailable', title: 'No document' },
     { name: 'Loading', title: 'Loading' },
+    { name: 'WithOutline', title: 'Beside an Outline of its headings' },
   ],
   gaps: [
     {
@@ -101,7 +103,7 @@ export const doc: ComponentDoc = {
     'Every block is mounted; the page\'s scroll belongs to the app, so the reader does not mount blocks by viewport.',
     'It has no AI entry of its own: an agent reaches documents only through the tools the app registers with `createJinshuTools`.',
   ],
-  related: ['JinshuEditor', 'JinshuOutline', 'JinshuDiff', 'VideoControls', 'Lightbox'],
+  related: ['JinshuEditor', 'JinshuDiff', 'VideoPlayer', 'Lightbox'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'A document, read',

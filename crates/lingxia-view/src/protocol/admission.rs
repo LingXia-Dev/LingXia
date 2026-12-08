@@ -14,7 +14,7 @@ pub(super) fn child(records: &[Record], parent: usize, child: usize) -> Result<(
         Children::Runs if !records[parent].text.is_empty() => {
             return Err("VIEW_TEXT: a text with runs carries no inline text".into());
         }
-        Children::Runs if TAG_ADMISSION[child].parent != Some(records[parent].tag) => {
+        Children::Runs if !TAG_ADMISSION[child].parents.contains(&records[parent].tag) => {
             return Err(format!(
                 "VIEW_TEXT: <{}> accepts only text runs",
                 TAGS[records[parent].tag]
@@ -66,9 +66,8 @@ pub(super) fn field(tag: usize, parent: Option<usize>, id: usize) -> Result<(), 
     }
     let admission = FIELD_ADMISSION[id];
     if admission.tags.is_some_and(|tags| !tags.contains(&tag))
-        || admission
-            .parent
-            .is_some_and(|required| parent != Some(required))
+        || (!admission.parents.is_empty()
+            && !parent.is_some_and(|p| admission.parents.contains(&p)))
     {
         return Err(format!(
             "VIEW_FIELD: {} is not accepted on <{}>",
@@ -106,21 +105,20 @@ pub(super) fn record(
     if has(fields, field::HEADING_LEVEL) && role != Some("heading") {
         return Err("VIEW_PROP: headingLevel requires role heading".into());
     }
-    if has(fields, field::ARIA_LEVEL) && role != Some("treeitem") {
-        return Err("VIEW_PROP: aria-level requires role treeitem".into());
+    if has(fields, field::ARIA_LEVEL) && !matches!(role, Some("treeitem" | "row")) {
+        return Err("VIEW_PROP: aria-level requires role treeitem or row".into());
+    }
+    if has(fields, field::ARIA_SORT) && !matches!(role, Some("columnheader" | "rowheader")) {
+        return Err("VIEW_PROP: aria-sort requires role columnheader or rowheader".into());
     }
     let admission = TAG_ADMISSION[tag];
     if admission.root && parent.is_some() {
         return Err(format!("VIEW_CHILD: <{}> must be the root", TAGS[tag]));
     }
-    if admission
-        .parent
-        .is_some_and(|required| parent != Some(required))
-    {
+    if !admission.parents.is_empty() && !parent.is_some_and(|p| admission.parents.contains(&p)) {
         return Err(format!(
             "VIEW_CHILD: <{}> requires a <{}> parent",
-            TAGS[tag],
-            TAGS[admission.parent.unwrap()]
+            TAGS[tag], TAGS[admission.parents[0]]
         ));
     }
     if admission.keyed && key.is_empty() {

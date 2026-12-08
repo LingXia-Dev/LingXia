@@ -28,6 +28,7 @@ export const chartParts = {
   referenceMover: 'view',
   referenceAnchor: 'view',
   referenceLabel: 'text',
+  spanLabel: 'text',
   referenceReading: 'view',
   legend: 'view',
   legendItem: 'button',
@@ -92,6 +93,13 @@ export const chartRecipe = {
     measure: 'self-start text-caption text-muted tabular-nums whitespace-nowrap',
     above: 'bottom-0 pb-0.5',
     below: 'top-0 pt-0.5',
+  },
+  /** A place's or span's name, at the top of its start line, reading on from it. */
+  spanLabel: {
+    anchor: 'absolute top-0 bottom-0',
+    base: 'absolute text-caption text-muted whitespace-nowrap',
+    after: 'start-0 ps-0.5',
+    before: 'end-0 pe-0.5',
   },
   referenceReading: {
     base: 'sr-only',

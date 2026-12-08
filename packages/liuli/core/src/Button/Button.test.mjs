@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
-import { renderExample, renderPage, isSpinner } from '../testing/harness.mjs';
+import { hintOf, renderExample, renderPage, isSpinner } from '../testing/harness.mjs';
 // Wire props arrive decoded, built in the page's realm; this copies them into the test's.
 const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 // A wire prop as text, to match against: a structured one is its JSON.
@@ -28,6 +28,7 @@ test('DisabledWithReason: the name stays the label; the reason is its descriptio
   const button = () => screen.getByTestId('continue');
   assert.equal(button().props.ariaLabel, 'Continue');
   assert.equal(button().props.onClick, undefined, 'a disabled button takes no press');
+  assert.equal(button().props.ariaDisabled, 1, 'disabled, but kept in the Tab order to explain itself');
   const reason = screen.queryAll(node => node.props.elementId === button().props.ariaDescribedBy);
   assert.equal(reason.length, 1);
   assert.equal(textOf(reason[0]), 'Accept the terms first');
@@ -36,6 +37,17 @@ test('DisabledWithReason: the name stays the label; the reason is its descriptio
   assert.equal(button().props.ariaLabel, 'Continue');
   assert.equal(button().props.ariaDescribedBy, undefined);
   assert.equal(screen.queryAll(node => textOf(node) === 'Accept the terms first').length, 0);
+});
+
+test('DisabledWithReason: the reason is also a hint, not read again; a press does nothing until the button is enabled', async () => {
+  const screen = await renderExample('Button/Button', 'DisabledWithReason');
+  const button = () => screen.getByTestId('continue');
+  const hint = await hintOf(screen, button());
+  assert.deepEqual([textOf(hint), hint.children[0].props.ariaHidden], ['Accept the terms first', 1]);
+  assert.equal(button().props.background, 'text/6', 'it looks disabled');
+  assert.throws(() => screen.press(button()), /has no onClick/, 'a press reaches nothing');
+  screen.press(screen.getByTestId('toggle-terms'));
+  assert.deepEqual([button().props.ariaDisabled, button().props.interestFor], [undefined, undefined]);
 });
 
 test('clickAction: busy with a spinner until the action settles, and presses meanwhile are ignored', async () => {
@@ -108,7 +120,7 @@ test('WithIcons: a start icon comes before the label and an end icon after it, b
   assert.match(text(screen.getByTestId('continue-on').children[1].props.vectorSource), /M5 12h14/, 'the set\'s arrow');
 });
 
-test('Floating: the raised shadow in place of the variant\'s hairline one', async () => {
+test('Floating: a raised shadow from the class, in place of the variant\'s hairline one', async () => {
   const button = (await renderExample('Button/Button', 'Floating')).getByTestId('floating');
   assert.deepEqual(wire(button.props.boxShadow).map(layer => layer.blur), [2, 24]);
 });
@@ -127,13 +139,14 @@ test('At large text: rows of buttons wrap; a button grows in height and its neig
 test('edge: a ghost button at the end of a row hangs its padding past the edge, and an end icon its drawing\'s inset too', async () => {
   const screen = await renderPage(`
     import { Button } from '@liulidesign/core/Button';
+    import { IconButton } from '@liulidesign/core/IconButton';
     export function render() {
       return <page>
         <Button label="System" variant="ghost" size="sm" endIcon="chevron-down" edge="end" data-testid="menu" />
         <Button label="Edit" variant="ghost" size="md" edge="end" data-testid="edit" />
         <Button label="Back" variant="ghost" size="sm" startIcon="chevron-start" edge="start" data-testid="back" />
         <Button label="Plain" variant="ghost" size="sm" data-testid="plain" />
-        <Button label="More" variant="ghost" size="sm" startIcon="more" isIconOnly edge="end" data-testid="square" />
+        <IconButton label="More" icon="more" size="sm" edge="end" data-testid="square" />
       </page>;
     }
   `);
@@ -221,9 +234,9 @@ test('isFocusKept: a format bar button, an icon button or a toggle, leaves the e
       <IconButton label="Link" icon="link" isFocusKept onClick={() => {}} data-testid="icon" />
       <ToggleButton label="Bold" icon="bold" isLabelHidden isFocusKept value={false} onChange={() => {}} data-testid="toggle" />
     </page>; }`);
-  assert.ok(!screen.getByTestId('plain').props.keepsFocus, 'a button takes focus as usual');
-  assert.equal(screen.getByTestId('icon').props.keepsFocus, 1);
-  assert.equal(screen.getByTestId('toggle').props.keepsFocus, 1);
+  assert.ok(!screen.getByTestId('plain').props.keepFocus, 'a button takes focus as usual');
+  assert.equal(screen.getByTestId('icon').props.keepFocus, 1);
+  assert.equal(screen.getByTestId('toggle').props.keepFocus, 1);
 });
 
 test('id: another element names the button by it, as a plot offers it as an action', async () => {

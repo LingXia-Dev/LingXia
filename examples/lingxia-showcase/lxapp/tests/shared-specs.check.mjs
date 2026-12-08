@@ -43,8 +43,8 @@ const sourceIds = (root, attr, computed = false) => {
           for (const m of text.matchAll(/'([a-z][a-z0-9]*(?:-[a-z0-9]+)+)'/g)) ids.add(m[1]);
           for (const m of text.matchAll(/`([a-z][a-z0-9]*(?:-[a-z0-9]+)*-)\$\{/g)) prefixes.push(m[1]);
         }
-        // A segmented control names each option `<testId>-<value>`.
-        for (const m of text.matchAll(/<Segmented\s[^>]*?testId="([^"]+)"/g)) prefixes.push(`${m[1]}-`);
+        // A component names its own parts `<testId>-<key>` (a segmented option, a metadata row).
+        for (const m of text.matchAll(/<[A-Z]\w*\s[^>]*?(?:data-testid|testId)="([^"]+)"/g)) prefixes.push(`${m[1]}-`);
       }
     }
   };

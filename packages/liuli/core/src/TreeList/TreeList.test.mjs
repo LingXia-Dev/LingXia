@@ -51,3 +51,12 @@ test('Described: a second line read as the row\'s description; end content besid
   screen.getByText('Ran the tests');
 });
 
+
+test('People: compact rows under a compact screen; the avatar is not read, the label names the row', async () => {
+  const screen = await renderExample('TreeList/TreeList', 'People');
+  const rui = screen.getByTestId('people-rui');
+  assert.equal(rui.props.ariaLabel, 'Rui Sousa', 'named by its label, not the avatar\'s initials and status');
+  assert.ok(rui.children.some(node => node.props.ariaHidden && node.children.length > 0), 'the avatar sits in the row, hidden');
+  const comfortable = await renderExample('TreeList/TreeList', 'Folders');
+  assert.ok(rui.props.minHeight < comfortable.getByTestId('folders-notes').props.minHeight, 'a compact row is shorter');
+});

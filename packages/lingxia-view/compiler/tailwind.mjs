@@ -709,7 +709,6 @@ function lowered(prop, key, value) {
 // Properties with no native counterpart, each naming what to write instead.
 const undrawn = [
   [/^animation-[a-z-]+$/, 'animation longhands (use an animate-* utility)'],
-  [/^cursor$/, 'cursor (touch input has no pointer cursor; remove it)'],
   [/^outline/, 'outline (use ring-* for a focus ring)'],
 ];
 
@@ -895,6 +894,11 @@ function declarations(nodes, vars, root) {
     // Tailwind writes the prefixed twin of user-select; it carries nothing more.
     if (prop === '-webkit-user-select') continue;
     if (prop === 'user-select' && node.value.trim() === 'auto') unsupported('select-auto (text is unselectable by default; use select-text or select-none)');
+    if (prop === 'cursor') {
+      const value = node.value.trim();
+      const nearest = { 'ew-resize': 'col-resize', 'ns-resize': 'row-resize', 'e-resize': 'col-resize', 'w-resize': 'col-resize', 'n-resize': 'row-resize', 's-resize': 'row-resize', move: 'grab' }[value];
+      if (!keywords.cursor?.includes(value)) unsupported(`cursor: ${value} (${nearest ? `use cursor-${nearest}` : `cursors are ${keywords.cursor.map(name => `cursor-${name}`).join(', ')}`})`);
+    }
     // `sr-only`: clipped to nothing, still read by assistive technology (opacity leaves semantics).
     if (prop === 'clip-path' || prop === 'clip') {
       const value = node.value.replace(/\s/g, '');
@@ -1014,6 +1018,8 @@ function alternative(rest) {
   return '';
 }
 
+const stateNames = { 'focus-visible': 'focusVisible', 'read-only': 'readOnly' };
+
 function selectorParts(selector) {
   const children = selector.match(new RegExp(`^:where\\(\\.(${ident}) > :not\\(:last-child\\)\\)$`));
   if (children) return { name: unescape(children[1]), children: true };
@@ -1035,9 +1041,9 @@ function selectorParts(selector) {
     if (part[2]) return { name, error: `selector ${rest} (a state goes before the part: ${part[2].slice(1)}:${part[1]}:)` };
     const before = rest.slice(0, part.index);
     const checked = /:checked(?![\w-])/.test(before);
-    const state = before.replace(/:checked(?![\w-])/, '').match(/^(?::(focus-visible|active|hover|disabled))?$/);
-    if (!state) return { name, error: `selector ${rest} (a part takes checked: and one of active:, hover:, focus-visible: or disabled: before it)` };
-    return { name, part: part[1], ...(checked ? { checked: true } : {}), ...(state[1] ? { state: state[1] === 'focus-visible' ? 'focusVisible' : state[1] } : {}) };
+    const state = before.replace(/:checked(?![\w-])/, '').match(/^(?::(focus-visible|active|hover|disabled|read-only))?$/);
+    if (!state) return { name, error: `selector ${rest} (a part takes checked: and one of active:, hover:, focus-visible:, disabled: or read-only: before it)` };
+    return { name, part: part[1], ...(checked ? { checked: true } : {}), ...(state[1] ? { state: stateNames[state[1]] ?? state[1] } : {}) };
   }
   if (rest === '::backdrop') return { name, state: 'backdrop' };
   // `backdrop:exit:` (or `exit:backdrop:`): the values a dialog's backdrop leaves toward.
@@ -1066,8 +1072,8 @@ function selectorParts(selector) {
   if (side) return { name, state: `side${side[0].toUpperCase()}${side.slice(1)}`, ...extra };
   // `group-active:` paints while the control the element sits in is pressed.
   if (remaining === ':is(:where(.group):active *)') return { name, state: 'groupActive', ...extra };
-  const matched = remaining.match(/^:(focus-visible|focus|active|hover|disabled)$/)?.[1];
-  const state = matched === 'focus-visible' ? 'focusVisible' : matched;
+  const matched = remaining.match(/^:(focus-visible|focus|active|hover|disabled|read-only)$/)?.[1];
+  const state = stateNames[matched] ?? matched;
   if (!remaining || state) return { name, ...(state ? { state } : {}), ...extra };
   return { name, error: relatives(selector) ?? `selector ${rest}${alternative(rest)}` };
 }

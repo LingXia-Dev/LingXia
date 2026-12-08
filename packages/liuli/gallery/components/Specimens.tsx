@@ -3,7 +3,7 @@ import { Button } from '@liulidesign/core/Button';
 import { unused } from '@liulidesign/core/internal/example';
 import { Stat } from '@liulidesign/charts/Stat';
 import { Item, ItemList } from '@liulidesign/core/Item';
-import { ProgressBar } from '@liulidesign/core/ProgressBar';
+import { Progress } from '@liulidesign/core/Progress';
 import { Switch } from '@liulidesign/core/Switch';
 import { TextInput } from '@liulidesign/core/TextInput';
 
@@ -24,9 +24,9 @@ export function ColourSpecimen() {
 export function TypographySpecimen() {
   return (
     <view className="flex-row items-baseline gap-2">
-      <text className="text-display font-semibold tracking-tight text-text">Aa</text>
-      <text className="text-title text-muted">Aa</text>
-      <text className="text-body text-faint">Aa</text>
+      <text className="text-display font-semibold tracking-tight text-text" translate="no">Aa</text>
+      <text className="text-title text-muted" translate="no">Aa</text>
+      <text className="text-body text-faint" translate="no">Aa</text>
     </view>
   );
 }
@@ -142,7 +142,7 @@ export function ConversationSpecimen() {
 export function UploadsSpecimen() {
   return (
     <view className="w-full gap-2 rounded-container border border-line bg-surface p-3">
-      <ProgressBar label="photos.zip" valueLabel="64%" size="sm" value={64} />
+      <Progress label="photos.zip" valueLabel="64%" size="sm" value={64} />
     </view>
   );
 }

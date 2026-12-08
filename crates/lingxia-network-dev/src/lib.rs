@@ -1369,13 +1369,15 @@ const FETCH_INTERCEPTOR: &str = r#"(function (originalFetch, host) {
 /// Wraps `Rong.SSE`, the native SSE client of Logic, and returns the
 /// wrapper, which lxapp installs before it freezes `Rong`. With nothing watching
 /// the network it constructs the native client unchanged. Otherwise every
-/// connection attempt goes through `host.decide` like a `fetch` (`GET`,
-/// `accept: text/event-stream`, `last-event-id` on reconnects), and an
-/// answering route is played by a client that follows the native one:
-/// events as `{ type, data, id, origin }`, `retry` and `id` fields, and
-/// reconnects with backoff when the stream ends, unless `reconnect.enabled`
-/// is false or `maxRetries` is spent. A pass-through (no route, `continue`)
-/// hands the connection to the native client, carrying `Last-Event-ID`.
+/// connection attempt goes through `host.decide` like a `fetch` (its method
+/// and body, `accept: text/event-stream` unless the caller set one,
+/// `last-event-id` on reconnects), and an answering route is played by a
+/// client that follows the native one: events as `{ type, data, id, origin }`,
+/// `retry` and `id` fields, reconnects with backoff when the stream ends
+/// unless `reconnect.enabled` is false or `maxRetries` is spent, a `204` that
+/// ends it, and the native errors (`code`, `reason`, and the refused response
+/// as `data`). A pass-through (no route, `continue`) hands the connection to
+/// the native client, carrying `Last-Event-ID`.
 const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
   'use strict';
   const WRAPPED = Symbol.for('lingxia.automation.network.wrapped');
@@ -1391,10 +1393,26 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
   const setTimer = globalThis.setTimeout;
   const clearTimer = globalThis.clearTimeout;
   const HOLD_POLL_MS = 200;
-  const failure = function (message) {
+  const bodyLimit = host.bodyLimit;
+  const failure = function (message, reason, data) {
     const error = new Error(message);
-    error.code = 'E_IO';
+    error.code = 'E_NETWORK';
+    error.reason = reason;
+    if (data !== undefined) error.data = data;
     return error;
+  };
+  // The refused answer, as the native client keeps it on `error.data`.
+  const refused = function (hit) {
+    const headers = {};
+    (hit.headers || []).forEach(function (pair) {
+      const name = String(pair[0]).toLowerCase();
+      headers[name] = name in headers ? headers[name] + ', ' + String(pair[1]) : String(pair[1]);
+    });
+    let body = '';
+    if (typeof hit.body === 'string') body = hit.body;
+    else if (hit.body != null && typeof Decoder === 'function') body = new Decoder().decode(new Uint8Array(hit.body));
+    const LIMIT = 64 * 1024;
+    return { status: hit.status, statusText: hit.statusText || '', headers: headers, body: body.slice(0, LIMIT), bodyTruncated: body.length > LIMIT };
   };
   const errorText = function (error) {
     try { return error && typeof error === 'object' && 'message' in error ? String(error.message) : String(error); }
@@ -1475,30 +1493,46 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
     } catch (_) {}
     return errorText(error);
   };
-  const attempt = function (href, pairs, lastId) {
-    const headers = pairs.slice();
-    headers.push(['accept', 'text/event-stream']);
+  // The request body as text, as `fetch`'s observer records it.
+  const sentBody = function (body) {
+    if (body == null) return [null, false];
+    let text = null;
+    if (typeof body === 'string') text = body;
+    else if (typeof Decoder === 'function') {
+      try {
+        if (body instanceof ArrayBuffer) text = new Decoder().decode(new Uint8Array(body));
+        else if (ArrayBuffer.isView(body)) text = new Decoder().decode(new Uint8Array(body.buffer, body.byteOffset, body.byteLength));
+      } catch (_) {}
+    }
+    if (text === null) return [null, false];
+    return text.length > bodyLimit ? [text.slice(0, bodyLimit), true] : [text, false];
+  };
+  const attempt = function (request, lastId) {
+    const href = request.href;
+    const headers = request.pairs.filter(function (pair) { return lastId === null || pair[0] !== 'last-event-id'; });
+    if (!headers.some(function (pair) { return pair[0] === 'accept'; })) headers.push(['accept', 'text/event-stream']);
     if (lastId !== null) headers.push(['last-event-id', lastId]);
     let seen = null;
-    try { seen = observe('sse', 'GET', href); } catch (_) {}
+    try { seen = observe('sse', request.method, href); } catch (_) {}
     const call = seen ? seen[0] : 0;
     let hit;
     try {
-      hit = decide('GET', href, JSON.stringify(headers), null, false, call);
+      const body = sentBody(request.body);
+      hit = decide(request.method, href, JSON.stringify(headers), body[0], body[1], call);
     } catch (error) {
       return { kind: 'transport', message: 'sse request failed: ' + errorText(error), call: call, delay: 0 };
     }
     if (hit !== undefined && hit !== null && typeof hit.unhandled === 'string') {
-      return { kind: 'fail', status: 0, message: hit.unhandled, call: call, delay: 0 };
+      return { kind: 'fail', status: 0, message: hit.unhandled, reason: 'connection_failed', call: call, delay: 0 };
     }
     if (hit !== undefined && hit !== null && typeof hit.mock === 'string') {
       // A mocks/ handler answers the connection (a `patchJson` above it
       // does not apply to a stream): settle into one of the kinds below.
       const sent = {};
       headers.forEach(function (pair) { sent[pair[0]] = pair[1]; });
-      const pending = mocks.run(hit.mock, 'GET', href, null, { headers: sent }, call).then(
+      const pending = mocks.run(hit.mock, request.method, href, null, { headers: sent, body: request.body }, call).then(
         function (next) { return fromHit(next, call); },
-        function (error) { return { kind: 'fail', status: 0, message: detailOf(error), call: call, delay: 0 }; },
+        function (error) { return { kind: 'fail', status: 0, message: detailOf(error), reason: 'connection_failed', call: call, delay: 0 }; },
       );
       return { kind: 'mock', pending: pending, call: call };
     }
@@ -1514,18 +1548,19 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
     (hit.headers || []).forEach(function (pair) {
       if (String(pair[0]).toLowerCase() === 'content-type') type = String(pair[1]).toLowerCase();
     });
-    if (hit.status !== 200) {
-      return { kind: 'fail', status: hit.status, message: 'sse server returned status ' + hit.status, call: call, delay: hit.delay || 0 };
+    if (hit.status === 204) return { kind: 'end', call: call, delay: hit.delay || 0 };
+    if (hit.status < 200 || hit.status >= 300) {
+      return { kind: 'fail', status: hit.status, message: 'sse server returned status ' + hit.status, reason: 'http_status', data: refused(hit), call: call, delay: hit.delay || 0 };
     }
     if (type.indexOf('text/event-stream') !== 0) {
-      return { kind: 'fail', status: hit.status, message: 'invalid sse content-type: ' + (type || '<empty>'), call: call, delay: hit.delay || 0 };
+      return { kind: 'fail', status: hit.status, message: 'invalid sse content-type: ' + (type || '<empty>'), reason: 'content_type', data: refused(hit), call: call, delay: hit.delay || 0 };
     }
     let text = '';
     if (typeof hit.body === 'string') text = hit.body;
     else if (hit.body != null && typeof Decoder === 'function') text = new Decoder().decode(new Uint8Array(hit.body));
     return { kind: 'stream', steps: parseBody(text), hold: 0, delay: hit.delay || 0, call: call };
   };
-  const fake = function (url, href, origin, opts, pairs, policy, first) {
+  const fake = function (url, request, origin, opts, policy, first) {
     const self = Object.create(OriginalSSE.prototype);
     const signal = opts.signal;
     const wakers = [];
@@ -1596,7 +1631,7 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
           }
           if (opening.kind === 'real') {
             const headers = {};
-            pairs.forEach(function (pair) { headers[pair[0]] = pair[1]; });
+            request.pairs.forEach(function (pair) { headers[pair[0]] = pair[1]; });
             if (lastId !== null) headers['last-event-id'] = lastId;
             delegate = settleOnOpen(new OriginalSSE(url, Object.assign({}, opts, { headers: headers })), opening.call);
             continue;
@@ -1613,17 +1648,22 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
           }
           if (opening.kind === 'transport' || opening.kind === 'hang') {
             note(opening.call, 0, message);
-            if (!mayRetry()) { close(); throw failure(message); }
+            if (!mayRetry()) { close(); throw failure(message, 'connection_failed'); }
             retries += 1;
             await sleep(backoff());
             if (closed) return done();
-            current = attempt(href, pairs, lastId);
+            current = attempt(request, lastId);
             continue;
           }
           if (opening.kind === 'fail') {
             note(opening.call, opening.status, message);
             close();
-            throw failure(message);
+            throw failure(message, opening.reason, opening.data);
+          }
+          if (opening.kind === 'end') {
+            note(opening.call, 204, null);
+            close();
+            return done();
           }
           note(opening.call, 200, null);
           steps = opening.steps;
@@ -1660,7 +1700,7 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
         retries += 1;
         await sleep(backoff());
         if (closed) return done();
-        current = attempt(href, pairs, lastId);
+        current = attempt(request, lastId);
       }
     };
     const next = function () {
@@ -1693,11 +1733,16 @@ const SSE_INTERCEPTOR: &str = r#"(function (OriginalSSE, host) {
       max: Math.max(base, count(reconnect.maxDelayMs, 30000, 1)),
       maxRetries: count(reconnect.maxRetries, null, 0),
     };
-    const pairs = headerPairs(opts.headers);
+    const request = {
+      href: href,
+      method: typeof opts.method === 'string' && opts.method !== '' ? opts.method.toUpperCase() : 'GET',
+      pairs: headerPairs(opts.headers),
+      body: opts.body,
+    };
     const origin = parsed.protocol.slice(0, -1) + '://' + parsed.host;
-    const first = attempt(href, pairs, null);
+    const first = attempt(request, null);
     if (first.kind === 'real') return settleOnOpen(new OriginalSSE(url, options), first.call);
-    return fake(url, href, origin, opts, pairs, policy, first);
+    return fake(url, request, origin, opts, policy, first);
   };
   SSE.prototype = OriginalSSE.prototype;
   Object.defineProperty(SSE, WRAPPED, { value: true });

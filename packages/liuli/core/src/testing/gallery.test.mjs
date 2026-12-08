@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { points, render } from '@lingxia/view/testing';
+import { argumentsOf, galleryCatalogues, galleryMessages } from './gallery-messages.mjs';
 // Wire props arrive decoded, built in the page's realm; this copies them into the test's.
 const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 
@@ -16,7 +17,7 @@ const pages = ['home', ...galleryCategories.map(category => category.page), ...e
 // Device tests find a gallery page's elements by test id, so ids must not repeat across its examples.
 for (const page of pages) {
   test(`gallery ${page.name}: every test id on the page is unique`, async () => {
-    const screen = await render(resolve(gallery, `${page.path}.tsx`), {}, { root: gallery });
+    const screen = await render(resolve(gallery, `${page.path}.tsx`), {}, { root: gallery, messages: galleryMessages() });
     const ids = screen.queryAll(node => Boolean(node.testId)).map(node => node.testId);
     const repeated = ids.filter((id, index) => ids.indexOf(id) !== index);
     assert.deepEqual(repeated, []);
@@ -24,7 +25,7 @@ for (const page of pages) {
 }
 
 const tilesOf = async path => {
-  const screen = await render(resolve(gallery, path), {}, { root: gallery });
+  const screen = await render(resolve(gallery, path), {}, { root: gallery, messages: galleryMessages() });
   return screen.queryAll(node => node.testId?.startsWith('open-')).map(node => node.testId.slice('open-'.length));
 };
 const categoryPages = pages.map(page => page.name).filter(name => name.startsWith('category-'));
@@ -63,20 +64,20 @@ test('gallery device spec: walks every category and page', { skip: !existsSync(d
 });
 
 test('gallery home: search lists matches by name, summary or category, and says when nothing matches', async () => {
-  const screen = await render(resolve(gallery, 'pages/home/index.tsx'), {}, { root: gallery, points: true });
+  const screen = await render(resolve(gallery, 'pages/home/index.tsx'), {}, { root: gallery, points: true, messages: galleryMessages() });
   screen.type(screen.getByTestId('home-search'), 'date');
   const results = () => screen.queryAll(node => node.testId?.startsWith('result-')).map(node => node.testId.slice('result-'.length));
   assert.ok(results().includes('date-input'));
   assert.equal(screen.queryAll(node => node.testId?.startsWith('open-category-')).length, 0);
   screen.type(screen.getByTestId('home-search'), 'overlays');
-  assert.deepEqual(results(), ['dialog', 'dropdown-menu', 'tooltip', 'info-tip', 'bottom-sheet', 'action-sheet', 'popover', 'drawer', 'hover-card', 'context-menu', 'command-palette', 'tour']);
+  assert.deepEqual(results(), ['dialog', 'menu', 'tooltip', 'info-tip', 'action-sheet', 'popover', 'command-palette', 'tour']);
   screen.type(screen.getByTestId('home-search'), 'zzzz');
   assert.equal(results().length, 0);
   screen.getByTestId('home-no-results');
 });
 
 test('gallery home: a table of contents in three groups, each row with its icon, line and count; nothing is dated', async () => {
-  const screen = await render(resolve(gallery, 'pages/home/index.tsx'), {}, { root: gallery, points: true });
+  const screen = await render(resolve(gallery, 'pages/home/index.tsx'), {}, { root: gallery, points: true, messages: galleryMessages() });
   const lists = screen.queryAll(node => node.props.role === 'list');
   assert.deepEqual(lists.map(list => list.props.ariaLabel), ['Foundations', 'Components', 'Patterns']);
   assert.deepEqual(lists.map(list => list.children.length), [1, categoryPages.length - 2, 1]);
@@ -94,7 +95,7 @@ test('gallery home: a table of contents in three groups, each row with its icon,
 });
 
 test('gallery motion: each control plays what its caption says', async () => {
-  const screen = await render(resolve(gallery, 'pages/motion/index.tsx'), {}, { root: gallery, points: true });
+  const screen = await render(resolve(gallery, 'pages/motion/index.tsx'), {}, { root: gallery, points: true, messages: galleryMessages() });
   const said = text => screen.queryAll(node => node.text === text).length > 0;
   // A transition reaches the screen as JSON text; its duration is a theme step.
   const motion = node => points(wire(node.props.transition));
@@ -117,4 +118,62 @@ test('gallery motion: each control plays what its caption says', async () => {
   screen.press(screen.getByTestId('open-menu'));
   screen.press(named('Rename'));
   assert.ok(said('Chose Rename'));
+});
+
+// The gallery runs in Chinese: every key the source has is translated with the same arguments, and a
+// page title names a key rather than one text for every language.
+test('gallery catalogues: zh translates every source key with the same arguments; page titles are keys', () => {
+  const catalogues = galleryCatalogues();
+  assert.deepEqual(Object.keys(catalogues), ['en', 'zh']);
+  assert.deepEqual(Object.keys(catalogues.zh).sort(), Object.keys(catalogues.en).sort());
+  for (const [key, message] of Object.entries(catalogues.en)) assert.deepEqual(argumentsOf(catalogues.zh[key]), argumentsOf(message), key);
+  for (const page of pages) {
+    const { title } = JSON.parse(readFileSync(resolve(gallery, `${page.path}.json`), 'utf8')).navigationBar;
+    if (typeof title === 'object') assert.ok(title.message in catalogues.en, `${page.name}: ${title.message}`);
+  }
+  for (const name of [...categoryPages, 'colour', 'sign-in', 'list-and-detail']) {
+    const { title } = JSON.parse(readFileSync(resolve(gallery, `pages/${name}/index.json`), 'utf8')).navigationBar;
+    assert.equal(typeof title, 'object', `${name}'s title follows the language`);
+  }
+});
+
+test('gallery in Chinese: home, a category page and the workspace read from the zh catalogue', async () => {
+  const zh = { env: { language: 'zh-CN' } };
+  const home = await render(resolve(gallery, 'pages/home/index.tsx'), zh, { root: gallery, messages: galleryMessages() });
+  assert.deepEqual(home.queryAll(node => node.props.role === 'list').map(list => list.props.ariaLabel), ['基础', '组件', '模式']);
+  home.getByText('灵匣 GPU 页面的设计系统。');
+  home.type(home.getByTestId('home-search'), 'zzzz');
+  home.getByText('没有匹配项');
+  home.type(home.getByTestId('home-search'), '列表与详情');
+  assert.ok(home.queryAll(node => node.testId === 'result-list-and-detail').length, 'a search finds a guide by its shown name');
+  const category = await render(resolve(gallery, 'pages/category-actions/index.tsx'), zh, { root: gallery, messages: galleryMessages() });
+  category.getByText('发起操作，或打开、关闭某项设置的按钮。');
+  category.getByText('5 个组件');
+  const desk = await render(resolve(gallery, 'pages/home/index.tsx'), { env: { language: 'zh-CN', sizeClass: 'regular', viewport: { width: 1280, height: 800 } }, data: { page: 'category-inputs' } }, { root: gallery, messages: galleryMessages() });
+  assert.equal(desk.getByTestId('gallery-title').text, '输入');
+  desk.getByText('概览');
+});
+
+// A translation names the English it translated by hash: changed English or a dropped key fails here,
+// and a key not yet translated only counts.
+test('gallery docs: every translation still translates its English, and none is orphaned', () => {
+  const dir = resolve(gallery, 'i18n/docs');
+  const english = JSON.parse(readFileSync(resolve(dir, 'en.json'), 'utf8'));
+  for (const language of ['zh']) {
+    const translated = JSON.parse(readFileSync(resolve(dir, `${language}.json`), 'utf8'));
+    const orphans = Object.keys(translated).filter(key => !(key in english));
+    const stale = Object.entries(translated).filter(([key, entry]) => key in english && entry.source !== english[key].source).map(([key]) => key);
+    assert.deepEqual(orphans, [], `${language}: keys the English no longer has; run node scripts/generate.mjs`);
+    assert.deepEqual(stale, [], `${language}: the English changed since these were translated; translate them again and copy the new source`);
+    const untranslated = Object.keys(english).filter(key => !(key in translated)).length;
+    if (untranslated) console.log(`gallery docs ${language}: ${untranslated} of ${Object.keys(english).length} not yet translated`);
+  }
+});
+
+test('gallery docs: a component page shows its translated lead in Chinese and the English elsewhere', async () => {
+  const translated = JSON.parse(readFileSync(resolve(gallery, 'i18n/docs/zh.json'), 'utf8'))['Button.lead'].text;
+  const english = JSON.parse(readFileSync(resolve(gallery, 'i18n/docs/en.json'), 'utf8'))['Button.lead'].text;
+  const open = language => render(resolve(gallery, 'pages/button/index.tsx'), { env: { language } }, { root: gallery, messages: galleryMessages() });
+  (await open('zh-CN')).getByText(translated);
+  (await open('en-US')).getByText(english);
 });

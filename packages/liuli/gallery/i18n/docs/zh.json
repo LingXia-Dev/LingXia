@@ -1,0 +1,3114 @@
+{
+  "ActionSheet.examples.Parts": {
+    "text": "标题、操作，最后是单独隔开的“取消”",
+    "source": "f6996a5b"
+  },
+  "ActionSheet.examples.Untitled": {
+    "text": "不显示标题",
+    "source": "225b5d70"
+  },
+  "ActionSheet.examples.WithMessage": {
+    "text": "问题附上后果说明",
+    "source": "b7ac9bf8"
+  },
+  "ActionSheet.lead": {
+    "text": "用操作面板询问要对某一项做什么；“取消”始终都在。",
+    "source": "378e78cc"
+  },
+  "ActionSheet.tagline": {
+    "text": "选择要做什么",
+    "source": "603ffd58"
+  },
+  "AudioPlayer.examples.Failed": {
+    "text": "播放失败",
+    "source": "5579c3d4"
+  },
+  "AudioPlayer.examples.Podcast": {
+    "text": "带章节的播客",
+    "source": "6b6ce572"
+  },
+  "AudioPlayer.examples.VoiceMessage": {
+    "text": "单行",
+    "source": "0163ceef"
+  },
+  "AudioPlayer.lead": {
+    "text": "用 AudioPlayer 绘制 lx.audio 播放器：由 Logic 负责播放，页面显示播放位置并回调。",
+    "source": "4813b190"
+  },
+  "AudioPlayer.tagline": {
+    "text": "绘制播放器",
+    "source": "c46c1f5d"
+  },
+  "Avatar.examples.Group": {
+    "text": "相互重叠，其余显示为数量",
+    "source": "a67103dd"
+  },
+  "Avatar.examples.Hues": {
+    "text": "按名字取色，没有头像图片的人也能区分开",
+    "source": "a7a6b5e5"
+  },
+  "Avatar.examples.Presence": {
+    "text": "状态点：在线、离开、忙碌，离线为空心点",
+    "source": "515ebb42"
+  },
+  "Avatar.examples.Sizes": {
+    "text": "特小、小、中、大",
+    "source": "e59dac24"
+  },
+  "Avatar.examples.StateFailed": {
+    "text": "图片加载失败",
+    "source": "7b0ed4c0"
+  },
+  "Avatar.examples.StateInitials": {
+    "text": "没有图片",
+    "source": "0f965e54"
+  },
+  "Avatar.examples.StateOverflow": {
+    "text": "超出组内上限",
+    "source": "ad193db5"
+  },
+  "Avatar.examples.StatePicture": {
+    "text": "有图片",
+    "source": "8d7930b6"
+  },
+  "Avatar.examples.Teams": {
+    "text": "团队或工作区用圆角方形，个人用圆形",
+    "source": "499d390e"
+  },
+  "Avatar.examples.Unread": {
+    "text": "数量显示在顶部末端边缘",
+    "source": "03085766"
+  },
+  "Avatar.examples.WithName": {
+    "text": "紧挨所代表的名字",
+    "source": "aa55406a"
+  },
+  "Avatar.lead": {
+    "text": "用头像在名字旁或一组人中，显示是谁做了某事、谁在这里。",
+    "source": "0de72a3b"
+  },
+  "Avatar.tagline": {
+    "text": "一眼认出是谁",
+    "source": "0a027fab"
+  },
+  "Badge.examples.Hues": {
+    "text": "类别从八种色相中取一种：浅色底上一个该色相的圆点",
+    "source": "4035ba65"
+  },
+  "Badge.examples.Sizes": {
+    "text": "小号和中号，带图标",
+    "source": "789d0ffc"
+  },
+  "Badge.examples.Solid": {
+    "text": "实心，用于必须醒目的那一个标签",
+    "source": "34c80780"
+  },
+  "Badge.examples.Tones": {
+    "text": "浅色，六种色调",
+    "source": "3178a293"
+  },
+  "Badge.lead": {
+    "text": "用徽标以一两个词标出旁边事物的状态或类别。",
+    "source": "76c0e840"
+  },
+  "Badge.tagline": {
+    "text": "状态标签",
+    "source": "7a918d10"
+  },
+  "Banner.examples.Collapsible": {
+    "text": "可折叠：标题常驻，其余按需展开",
+    "source": "cd1c4f8e"
+  },
+  "Banner.examples.Failure": {
+    "text": "失败提示，文案按错误码给出",
+    "source": "858e72ef"
+  },
+  "Banner.examples.OverList": {
+    "text": "位于所涉及的列表上方",
+    "source": "da3cd57d"
+  },
+  "Banner.examples.StateDismissible": {
+    "text": "可关闭",
+    "source": "f67f53c7"
+  },
+  "Banner.examples.StateTitleOnly": {
+    "text": "仅标题",
+    "source": "62330020"
+  },
+  "Banner.examples.StateWithAction": {
+    "text": "带操作",
+    "source": "eaca516a"
+  },
+  "Banner.examples.StateWithMessage": {
+    "text": "带说明",
+    "source": "ae4fde01"
+  },
+  "Banner.examples.Tones": {
+    "text": "中性、信息、成功、警告与危险",
+    "source": "67ee9a93"
+  },
+  "Banner.lead": {
+    "text": "用横幅告知与本页或账号有关、需要处理或知晓的事。",
+    "source": "a603a331"
+  },
+  "Banner.tagline": {
+    "text": "解决前一直显示",
+    "source": "3ef01f53"
+  },
+  "BarChart.examples.Errors": {
+    "text": "均值，以误差线标出区间",
+    "source": "175f4ed5"
+  },
+  "BarChart.examples.Grouped": {
+    "text": "两个系列并排；图例可显示或隐藏各系列",
+    "source": "dbbb81bd"
+  },
+  "BarChart.examples.Month": {
+    "text": "三十根柱子：柱子更窄，只显示放得下的标签",
+    "source": "dba7189f"
+  },
+  "BarChart.examples.Signed": {
+    "text": "零线上下的值，在同一条基线上",
+    "source": "c965cb69"
+  },
+  "BarChart.examples.Sizes": {
+    "text": "小号不带标签，以及大号",
+    "source": "b3c03bbb"
+  },
+  "BarChart.examples.StateEmpty": {
+    "text": "无数据",
+    "source": "07d7b498"
+  },
+  "BarChart.examples.StateError": {
+    "text": "加载失败后",
+    "source": "9daea7c8"
+  },
+  "BarChart.examples.StateLoading": {
+    "text": "加载中",
+    "source": "473c58de"
+  },
+  "BarChart.examples.StateSelected": {
+    "text": "选中一项",
+    "source": "256ac48b"
+  },
+  "BarChart.examples.Target": {
+    "text": "目标线和平均线，标签避开图形",
+    "source": "a905fadd"
+  },
+  "BarChart.examples.Trend": {
+    "text": "柱子的趋势线，并标出挑战进行的那一周",
+    "source": "9cf12ed6"
+  },
+  "BarChart.examples.WithLines": {
+    "text": "叠加折线：订单数与转化率，各用各的刻度",
+    "source": "c43a64da"
+  },
+  "BarChart.examples.WithLinesShared": {
+    "text": "折线共用柱子的刻度：销售额对比目标",
+    "source": "a52961fe"
+  },
+  "BarChart.lead": {
+    "text": "用柱状图比较几个类别之间的数量。",
+    "source": "dd009dc9"
+  },
+  "BarChart.tagline": {
+    "text": "比较数量",
+    "source": "5f5e9db9"
+  },
+  "BoxplotChart.examples.Delivery": {
+    "text": "各快递公司的送达天数，较小尺寸",
+    "source": "cc95294c"
+  },
+  "BoxplotChart.lead": {
+    "text": "用箱线图比较各组数值的分布，而不只是中间值。",
+    "source": "2d18685b"
+  },
+  "BoxplotChart.tagline": {
+    "text": "各组的分布",
+    "source": "6224eb40"
+  },
+  "Breadcrumb.examples.Deep": {
+    "text": "六个层级：中间三级折叠进菜单",
+    "source": "7b3bbdb7"
+  },
+  "Breadcrumb.examples.Narrow": {
+    "text": "超出所在栏宽：中间层级折叠，空间够时再展开",
+    "source": "4fe8d1bb"
+  },
+  "Breadcrumb.examples.Pages": {
+    "text": "各层级都是应用内的页面，显示为链接",
+    "source": "3533c947"
+  },
+  "Breadcrumb.examples.Siblings": {
+    "text": "工作区和分支，各自在名称后的菜单中切换，当前项打勾",
+    "source": "dba1e39d"
+  },
+  "Breadcrumb.lead": {
+    "text": "用面包屑显示页面在层级中的位置，并可逐级返回。",
+    "source": "f6fdd4f4"
+  },
+  "Breadcrumb.tagline": {
+    "text": "逐级返回",
+    "source": "86be641f"
+  },
+  "Button.examples.AsyncAction": {
+    "text": "等待 Logic 操作完成",
+    "source": "4666d50a"
+  },
+  "Button.examples.DisabledWithReason": {
+    "text": "等待同意条款的表单底栏",
+    "source": "0e7b510d"
+  },
+  "Button.examples.Floating": {
+    "text": "悬浮：在滚动内容之上的唯一主操作",
+    "source": "e55b1420"
+  },
+  "Button.examples.Sizes": {
+    "text": "小、中、大",
+    "source": "6094bcf5"
+  },
+  "Button.examples.StateBusy": {
+    "text": "处理中",
+    "source": "46b7d56f"
+  },
+  "Button.examples.StateDefault": {
+    "text": "默认",
+    "source": "19dc307e"
+  },
+  "Button.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "Button.examples.StateSecondaryDisabled": {
+    "text": "已停用，次要按钮",
+    "source": "fef32f15"
+  },
+  "Button.examples.ToPage": {
+    "text": "用 `to` 前往某页：绘制成按钮的链接",
+    "source": "c9ac05dd"
+  },
+  "Button.examples.VariantDestructive": {
+    "text": "破坏性，用于会造成损失的操作",
+    "source": "38b46c29"
+  },
+  "Button.examples.VariantLink": {
+    "text": "链接样式，表单旁一个低调的退出方式",
+    "source": "1e600cca"
+  },
+  "Button.examples.VariantsEveryday": {
+    "text": "主按钮用于主要操作，次要按钮和幽灵按钮用于其余操作",
+    "source": "7dd5c20a"
+  },
+  "Button.examples.VariantTonal": {
+    "text": "低调的填充按钮，用于卡片自身的操作",
+    "source": "63dd204e"
+  },
+  "Button.examples.WithIcons": {
+    "text": "标签前的图标表示操作类型，标签后的图标表示去向",
+    "source": "2ebc455d"
+  },
+  "Button.lead": {
+    "text": "用按钮发起操作：保存、发送、删除或打开对话框。每个视图只保留一个主按钮。",
+    "source": "53a3043e"
+  },
+  "Button.tagline": {
+    "text": "发起操作",
+    "source": "73bcd7b3"
+  },
+  "ButtonGroup.examples.Attached": {
+    "text": "相连：同类操作共用边缘",
+    "source": "fc1683fe"
+  },
+  "ButtonGroup.examples.IconsAttached": {
+    "text": "相连的图标按钮",
+    "source": "dc0d6663"
+  },
+  "ButtonGroup.examples.Overflow": {
+    "text": "保持单行：放不下的移入“更多”菜单",
+    "source": "a617aa96"
+  },
+  "ButtonGroup.examples.Sizes": {
+    "text": "按钮组统一设定其中按钮的尺寸",
+    "source": "d3300106"
+  },
+  "ButtonGroup.examples.StateDisabled": {
+    "text": "整组停用",
+    "source": "cbb6a822"
+  },
+  "ButtonGroup.examples.Toolbar": {
+    "text": "工具栏：各簇以细线隔开，带标签的操作位于末端",
+    "source": "671205fb"
+  },
+  "ButtonGroup.examples.Vertical": {
+    "text": "纵向相连：浑然一体，每个按钮与最宽的一样宽",
+    "source": "af222345"
+  },
+  "ButtonGroup.lead": {
+    "text": "用按钮组放置针对同一事物的操作，让它们看起来、用起来都是一组。",
+    "source": "58700655"
+  },
+  "ButtonGroup.tagline": {
+    "text": "成组的按钮",
+    "source": "9f2643f8"
+  },
+  "Calendar.examples.Booking": {
+    "text": "显示周数，可选两到七天：开始选择后，太近或太远的日期不可选",
+    "source": "12fc6245"
+  },
+  "Calendar.examples.MondayFirst": {
+    "text": "课程表的一周，对所有用户都从周一开始",
+    "source": "1553c99c"
+  },
+  "Calendar.examples.Stay": {
+    "text": "选一段日期：第一次点按为开始，第二次为结束；过去的日期不可选",
+    "source": "fffd6488"
+  },
+  "Calendar.examples.Weekdays": {
+    "text": "应用排除的日期显示为浅色",
+    "source": "4f31ba0d"
+  },
+  "Calendar.lead": {
+    "text": "在需要看着整月来选一天或一段日期的地方使用日历。",
+    "source": "0380c047"
+  },
+  "Calendar.tagline": {
+    "text": "一个月的日期",
+    "source": "deb30d12"
+  },
+  "CandlestickChart.examples.RedUp": {
+    "text": "上涨时段显示为红色",
+    "source": "1b1bc867"
+  },
+  "CandlestickChart.lead": {
+    "text": "用 K 线图展示各时段的价格，包括每个时段的开盘、最高、最低与收盘价。",
+    "source": "8adbd3fa"
+  },
+  "CandlestickChart.tagline": {
+    "text": "价格 K 线",
+    "source": "562561b0"
+  },
+  "Card.examples.Choice": {
+    "text": "选择套餐",
+    "source": "c0243773"
+  },
+  "Card.examples.Floating": {
+    "text": "悬浮在地图或图片之上",
+    "source": "c6a29fa4"
+  },
+  "Card.examples.Several": {
+    "text": "选择要关注的话题",
+    "source": "725339a7"
+  },
+  "Card.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "Card.examples.StateSelected": {
+    "text": "已选中",
+    "source": "ef233294"
+  },
+  "Card.examples.StateUnselected": {
+    "text": "可点击",
+    "source": "40f4683b"
+  },
+  "Card.examples.ToPage": {
+    "text": "前往某页，自带一个点赞按钮",
+    "source": "f2b3abd1"
+  },
+  "Card.examples.Variants": {
+    "text": "描边、浮起与下凹",
+    "source": "63188832"
+  },
+  "Card.lead": {
+    "text": "用卡片归拢属于一起的内容；整张卡片用于打开或选择某项时，使用可点击卡片。",
+    "source": "57303bf7"
+  },
+  "Card.tagline": {
+    "text": "相关的内容",
+    "source": "8adc5c0d"
+  },
+  "Carousel.examples.Looping": {
+    "text": "按钮压在两侧边缘；最后一张之后回到第一张",
+    "source": "b1761293"
+  },
+  "Carousel.examples.Rail": {
+    "text": "一排 160 点宽的卡片，滑动时逐张停靠",
+    "source": "572cbff2"
+  },
+  "Carousel.examples.Welcome": {
+    "text": "内容页，按钮也能翻页",
+    "source": "a9c90da4"
+  },
+  "Carousel.lead": {
+    "text": "用轮播展示几项可滑动浏览的同类内容。",
+    "source": "eb3fec29"
+  },
+  "Carousel.tagline": {
+    "text": "滑动浏览几项",
+    "source": "861b1055"
+  },
+  "Chart.examples.Legends": {
+    "text": "柱和扇区用方块，折线用线段；第二个图例可隐藏系列",
+    "source": "ede18bef"
+  },
+  "Chart.examples.Readout": {
+    "text": "读数：用文字和数字说明选中的数据点",
+    "source": "6ecf89bc"
+  },
+  "Chart.examples.Spending": {
+    "text": "八个部分，各用一种图表颜色",
+    "source": "c5186bbc"
+  },
+  "Chart.examples.StateEmpty": {
+    "text": "无数据",
+    "source": "07d7b498"
+  },
+  "Chart.examples.StateError": {
+    "text": "加载失败后",
+    "source": "9daea7c8"
+  },
+  "Chart.examples.StateLoading": {
+    "text": "加载中",
+    "source": "473c58de"
+  },
+  "Chart.lead": {
+    "text": "为自绘的图表套上图表框架，让它的外观和行为与 Liuli 的图表一致。",
+    "source": "a3b16d57"
+  },
+  "Chart.tagline": {
+    "text": "图表的框架",
+    "source": "02eaac23"
+  },
+  "ChartOverview.lead": {
+    "text": "在长序列图表下方加上概览，方便放大其中一段并前后移动。",
+    "source": "c5ac4d3c"
+  },
+  "ChartOverview.tagline": {
+    "text": "缩放与平移",
+    "source": "b4944534"
+  },
+  "Checkbox.examples.Controlled": {
+    "text": "注册表单上的条款，带错误提示",
+    "source": "0f424b88"
+  },
+  "Checkbox.examples.Saved": {
+    "text": "由操作保存：执行时显示处理中，失败则撤回并给出提示",
+    "source": "01b2e4c2"
+  },
+  "Checkbox.examples.Sizes": {
+    "text": "小、中、大",
+    "source": "6094bcf5"
+  },
+  "Checkbox.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "Checkbox.examples.StateInvalid": {
+    "text": "无效",
+    "source": "fc7c63d0"
+  },
+  "Checkbox.examples.StateMixed": {
+    "text": "部分选中",
+    "source": "b9a8ef98"
+  },
+  "Checkbox.examples.StateOff": {
+    "text": "未勾选",
+    "source": "0dc6b4aa"
+  },
+  "Checkbox.examples.StateOn": {
+    "text": "已勾选",
+    "source": "60e47df0"
+  },
+  "Checkbox.examples.StateReadOnly": {
+    "text": "只读，已勾选",
+    "source": "dec185c0"
+  },
+  "Checkbox.lead": {
+    "text": "用复选框表示一个开或关的选择，在提交表单时生效。",
+    "source": "ee98d47c"
+  },
+  "Checkbox.tagline": {
+    "text": "一个开关选择",
+    "source": "346b003d"
+  },
+  "CheckboxList.examples.AtLeastOne": {
+    "text": "针对整组的规则，选择不符合时显示",
+    "source": "fdd4e41c"
+  },
+  "CheckboxList.examples.Divided": {
+    "text": "各行以分隔线隔开，适合设置中较长的列表",
+    "source": "b22c0e73"
+  },
+  "CheckboxList.examples.Inline": {
+    "text": "横向排列，适合两三个简短选项",
+    "source": "df05f973"
+  },
+  "CheckboxList.examples.SelectAll": {
+    "text": "全选框，部分选中时显示短横线",
+    "source": "0ff9c341"
+  },
+  "CheckboxList.examples.Sizes": {
+    "text": "小号和大号",
+    "source": "693cacfa"
+  },
+  "CheckboxList.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "CheckboxList.examples.WithEndContent": {
+    "text": "每个选项末端附带信息：尺码、价格",
+    "source": "ee8d5de7"
+  },
+  "CheckboxList.examples.WithUnavailable": {
+    "text": "不可选的选项仍留在列表中，并说明原因",
+    "source": "78ed4ab6"
+  },
+  "CheckboxList.lead": {
+    "text": "当一个问题有几个答案、可任意多选时，使用复选框列表。",
+    "source": "c5f24993"
+  },
+  "CheckboxList.tagline": {
+    "text": "任意多选",
+    "source": "bf6300bb"
+  },
+  "Citation.lead": {
+    "text": "用引用标明回答中每条论断的出处。",
+    "source": "f902b51b"
+  },
+  "Citation.tagline": {
+    "text": "回答的出处",
+    "source": "64e88afc"
+  },
+  "Code.examples.Capped": {
+    "text": "长文件，高度限制为 160 点",
+    "source": "b83c3c72"
+  },
+  "Code.examples.Diff": {
+    "text": "一处改动，带增删符号和底色",
+    "source": "b1a92ab1"
+  },
+  "Code.examples.DiffFolded": {
+    "text": "完整文件：未改动的连续行折叠为一行，可展开查看",
+    "source": "29115f23"
+  },
+  "Code.examples.DiffSplit": {
+    "text": "宽屏上新旧版本左右对照",
+    "source": "2a56f20d"
+  },
+  "Code.examples.Folded": {
+    "text": "长文件折叠为六行，其余点一下即可展开",
+    "source": "952394e7"
+  },
+  "Code.examples.InSentence": {
+    "text": "句子中的代码",
+    "source": "a284a7fc"
+  },
+  "Code.examples.Numbered": {
+    "text": "行号从 41 开始，标出两行",
+    "source": "08aefc3d"
+  },
+  "Code.examples.Plain": {
+    "text": "无标题栏；长行可横向滚动",
+    "source": "a94d0c99"
+  },
+  "Code.examples.Wrapped": {
+    "text": "长行按宽度自动换行",
+    "source": "a8e60e89"
+  },
+  "Code.lead": {
+    "text": "用代码样式显示必须原样阅读或输入的文字。",
+    "source": "cace928d"
+  },
+  "Code.tagline": {
+    "text": "原样显示代码",
+    "source": "397b22b7"
+  },
+  "Combobox.examples.Assignee": {
+    "text": "名称相近的选项加一行说明；不可选的显示为浅色",
+    "source": "63678f80"
+  },
+  "Combobox.examples.Clearable": {
+    "text": "可清除：清除按钮撤回所选",
+    "source": "8534ff8b"
+  },
+  "Combobox.examples.OwnMatching": {
+    "text": "应用按自己的规则匹配：输入代码即可找到机场",
+    "source": "b345ed66"
+  },
+  "Combobox.examples.Shipping": {
+    "text": "在表单中",
+    "source": "c68d6961"
+  },
+  "Combobox.examples.Sizes": {
+    "text": "小、中、大",
+    "source": "6094bcf5"
+  },
+  "Combobox.examples.StateChosen": {
+    "text": "已选择",
+    "source": "b5b81be3"
+  },
+  "Combobox.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "Combobox.examples.StateEmpty": {
+    "text": "未选择",
+    "source": "f7af63e0"
+  },
+  "Combobox.examples.StateInvalid": {
+    "text": "无效",
+    "source": "fc7c63d0"
+  },
+  "Combobox.examples.WithIcons": {
+    "text": "每个选项前有图标，凭标志或名称都能找到",
+    "source": "58b725bd"
+  },
+  "Combobox.lead": {
+    "text": "选项列表太长、难以逐一浏览时，用组合框输入名称的一部分来选择一项。",
+    "source": "d3ee152d"
+  },
+  "Combobox.tagline": {
+    "text": "先搜索，再选择",
+    "source": "1b4a523b"
+  },
+  "CommandPalette.examples.Inline": {
+    "text": "置于页面中：输入之前先显示头像、状态和文字",
+    "source": "77e857e1"
+  },
+  "CommandPalette.lead": {
+    "text": "用命令面板通过输入找到任何命令或位置。",
+    "source": "cca3c3ee"
+  },
+  "CommandPalette.tagline": {
+    "text": "查找并执行",
+    "source": "9e5d24fa"
+  },
+  "CommentThread.examples.Pins": {
+    "text": "图片上的标注，各自打开对应的评论串",
+    "source": "1922d6f8"
+  },
+  "CommentThread.examples.Resolved": {
+    "text": "已解决：折叠收起，可重新打开",
+    "source": "6596f15f"
+  },
+  "CommentThread.lead": {
+    "text": "用评论串围绕某一处展开讨论，讨论完即可解决收起。",
+    "source": "7af935d1"
+  },
+  "CommentThread.tagline": {
+    "text": "评论串与标注",
+    "source": "7a52b141"
+  },
+  "Composer.examples.Attached": {
+    "text": "附件位于输入栏内、文字上方",
+    "source": "8e00c5c0"
+  },
+  "Composer.examples.RowWithAttach": {
+    "text": "带附件入口：附件、文字与发送在同一行",
+    "source": "0faa1997"
+  },
+  "Composer.examples.StateDisabled": {
+    "text": "已停用，并说明原因",
+    "source": "a3870aaa"
+  },
+  "Composer.examples.StateSending": {
+    "text": "发送中：按钮显示处理中，草稿保留",
+    "source": "7a37bb2f"
+  },
+  "Composer.examples.Stoppable": {
+    "text": "发送可中止的内容：按钮变为“停止”",
+    "source": "1e9e45c6"
+  },
+  "Composer.examples.Triggers": {
+    "text": "助手的输入栏：在光标处输入 / 调用命令、@ 提及他人，发送前有语音按钮",
+    "source": "9e2947f2"
+  },
+  "Composer.examples.WithAttach": {
+    "text": "超过一行后文字占满整宽，最多五行；按钮移到下方",
+    "source": "2171abcd"
+  },
+  "Composer.lead": {
+    "text": "用输入栏撰写并发送消息。",
+    "source": "7d67b3fa"
+  },
+  "Composer.tagline": {
+    "text": "撰写并发送",
+    "source": "98b6dca9"
+  },
+  "CopyButton.examples.Inline": {
+    "text": "值旁的图标按钮",
+    "source": "ee341c73"
+  },
+  "CopyButton.lead": {
+    "text": "在需要粘贴到别处的文字旁放一个复制按钮：链接、验证码、地址。",
+    "source": "c387bba9"
+  },
+  "CopyButton.tagline": {
+    "text": "复制以便粘贴",
+    "source": "eacf7e72"
+  },
+  "DateInput.examples.Clearable": {
+    "text": "可清除：清除按钮清空日期",
+    "source": "55fc9ece"
+  },
+  "DateInput.examples.ClearableWithTime": {
+    "text": "带时间、可清除：一个清除按钮清空两部分",
+    "source": "62aab257"
+  },
+  "DateInput.examples.Meeting": {
+    "text": "窄行中日期与时间并排；各自留足显示完整值的空间",
+    "source": "8369778d"
+  },
+  "DateInput.examples.Narrow": {
+    "text": "带时间且空间较窄时，时间排到日期下方",
+    "source": "fbc105b6"
+  },
+  "DateInput.examples.Reminder": {
+    "text": "带时间：一个值，两个部分",
+    "source": "ddeffeaa"
+  },
+  "DateInput.examples.Required": {
+    "text": "带时间，必填但为空，显示错误",
+    "source": "38fe3abb"
+  },
+  "DateInput.examples.Sizes": {
+    "text": "小、中、大",
+    "source": "6094bcf5"
+  },
+  "DateInput.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "DateInput.examples.StateDisabledWithTime": {
+    "text": "带时间且已停用，并说明原因",
+    "source": "d84ec3ca"
+  },
+  "DateInput.examples.StateEmpty": {
+    "text": "空",
+    "source": "d1571f8e"
+  },
+  "DateInput.examples.StateFilled": {
+    "text": "已填写",
+    "source": "270c42e9"
+  },
+  "DateInput.examples.StateInvalid": {
+    "text": "无效",
+    "source": "fc7c63d0"
+  },
+  "DateInput.examples.Trip": {
+    "text": "行程：先出发，再返回",
+    "source": "14cf6b13"
+  },
+  "DateInput.lead": {
+    "text": "用日期字段从月历中选取一天。",
+    "source": "bcb7dda6"
+  },
+  "DateInput.tagline": {
+    "text": "某一天",
+    "source": "4d2ae895"
+  },
+  "DateRangeInput.examples.Clearable": {
+    "text": "可清除：清除按钮清空日期范围",
+    "source": "0b77946c"
+  },
+  "DateRangeInput.examples.Empty": {
+    "text": "尚未选择，显示占位文字",
+    "source": "60712f74"
+  },
+  "DateRangeInput.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "DateRangeInput.examples.StateInvalid": {
+    "text": "无效",
+    "source": "fc7c63d0"
+  },
+  "DateRangeInput.lead": {
+    "text": "表单需要开始和结束日期时，使用日期范围输入框。",
+    "source": "4816b249"
+  },
+  "DateRangeInput.tagline": {
+    "text": "从某天到某天",
+    "source": "7c020274"
+  },
+  "Details.examples.Accordion": {
+    "text": "手风琴：一次只展开一行",
+    "source": "cd5ea4cd"
+  },
+  "Details.examples.Independent": {
+    "text": "各行独立展开的一组",
+    "source": "7c5ac055"
+  },
+  "Details.examples.Sections": {
+    "text": "每行带图标和第二行文字；展开哪一行由应用掌握；其中一行已停用",
+    "source": "618fb37a"
+  },
+  "Details.examples.StateClosed": {
+    "text": "收起",
+    "source": "3201cae5"
+  },
+  "Details.examples.StateOpen": {
+    "text": "展开",
+    "source": "538b10e9"
+  },
+  "Details.examples.WithForm": {
+    "text": "内含字段：收起时已输入的内容仍会保留",
+    "source": "7c0c043a"
+  },
+  "Details.lead": {
+    "text": "把有人需要、多数人用不上的内容放进展开项：一条解答、高级设置、细则。",
+    "source": "02e6a2ff"
+  },
+  "Details.tagline": {
+    "text": "展开看更多",
+    "source": "084a9e37"
+  },
+  "Dialog.examples.Alert": {
+    "text": "由 AlertDialog 执行操作：先加载，失败后可重试",
+    "source": "a2402c3f"
+  },
+  "Dialog.examples.Ask": {
+    "text": "由事件处理函数发起的一行确认，回答为 true 或 false",
+    "source": "6e037a91"
+  },
+  "Dialog.examples.Beside": {
+    "text": "非模态：没有遮罩，页面仍可使用",
+    "source": "02298635"
+  },
+  "Dialog.examples.Comments": {
+    "text": "可展开：先打开一半，向上拖动展开",
+    "source": "47e87434"
+  },
+  "Dialog.examples.Detents": {
+    "text": "自定停靠高度：屏幕的四分之一、一半和大部分",
+    "source": "7a119370"
+  },
+  "Dialog.examples.Filters": {
+    "text": "位于末端边缘，在所筛选的列表旁",
+    "source": "4de4a720"
+  },
+  "Dialog.examples.Form": {
+    "text": "简短任务：重命名",
+    "source": "d35ef584"
+  },
+  "Dialog.examples.Full": {
+    "text": "全屏，用于有自身内容的任务",
+    "source": "b469ce28"
+  },
+  "Dialog.examples.Hero": {
+    "text": "标题上方放一张图片，用于介绍新事物的对话框",
+    "source": "909371cb"
+  },
+  "Dialog.examples.History": {
+    "text": "内容交给从末尾开始分页加载的 List",
+    "source": "cda4bcc2"
+  },
+  "Dialog.examples.MoveTo": {
+    "text": "位于底部，拇指可及",
+    "source": "cd58ebe0"
+  },
+  "Dialog.examples.Navigation": {
+    "text": "位于起始边缘、较窄，用于放置应用的各个位置",
+    "source": "402b0700"
+  },
+  "Dialog.examples.Parts": {
+    "text": "标题、正文，然后是操作，主操作在最后",
+    "source": "d0d1fba4"
+  },
+  "Dialog.examples.Required": {
+    "text": "必须作答的问题",
+    "source": "d5b345ea"
+  },
+  "Dialog.examples.TallForm": {
+    "text": "比面板更高的表单，操作始终可见",
+    "source": "b8c2e1ee"
+  },
+  "Dialog.lead": {
+    "text": "必须先做出决定或完成一项简短任务才能继续时，使用对话框：居中、在页面旁，或在底部单手可及处。",
+    "source": "f9b1f180"
+  },
+  "Dialog.tagline": {
+    "text": "浮在上层的决定",
+    "source": "20ee9954"
+  },
+  "Divider.examples.Labelled": {
+    "text": "线上带文字",
+    "source": "3136979c"
+  },
+  "Divider.examples.Vertical": {
+    "text": "竖向，用于一行中的各项之间",
+    "source": "b25f161a"
+  },
+  "Divider.lead": {
+    "text": "在两块内容容易被看成一块的地方使用分隔线。",
+    "source": "3dc69eee"
+  },
+  "Divider.tagline": {
+    "text": "之间的一条线",
+    "source": "f619211a"
+  },
+  "EmptyState.examples.InCard": {
+    "text": "在卡片内",
+    "source": "7cb62b74"
+  },
+  "EmptyState.examples.NoResults": {
+    "text": "无结果，提供返回的途径",
+    "source": "58b4f5db"
+  },
+  "EmptyState.examples.Sizes": {
+    "text": "小号用于卡片或列表，中号用于页面",
+    "source": "3122f149"
+  },
+  "EmptyState.examples.StateTitleOnly": {
+    "text": "仅标题",
+    "source": "62330020"
+  },
+  "EmptyState.examples.StateWithAction": {
+    "text": "带操作",
+    "source": "eaca516a"
+  },
+  "EmptyState.examples.StateWithPicture": {
+    "text": "带插图",
+    "source": "270ae140"
+  },
+  "EmptyState.lead": {
+    "text": "列表或页面暂无内容时，用空状态说明原因并给出下一步。",
+    "source": "60b43999"
+  },
+  "EmptyState.tagline": {
+    "text": "这里还没有内容",
+    "source": "c652a1ba"
+  },
+  "Field.examples.Info": {
+    "text": "标签旁的信息按钮中收着一条说明",
+    "source": "6e96c7ba"
+  },
+  "Field.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "Field.examples.StateError": {
+    "text": "有错误",
+    "source": "42e1ff96"
+  },
+  "Field.examples.StateHelp": {
+    "text": "带帮助文字",
+    "source": "0af8fe28"
+  },
+  "Field.examples.StateWarning": {
+    "text": "警告",
+    "source": "37c4fc8f"
+  },
+  "Field.lead": {
+    "text": "Liuli 还没有对应组件的控件，用字段为它加上 Liuli 的标签、帮助文字和状态。",
+    "source": "2d713eee"
+  },
+  "Field.tagline": {
+    "text": "标签、帮助、状态",
+    "source": "0b32a9cc"
+  },
+  "FileInput.examples.Empty": {
+    "text": "必填但为空，显示错误",
+    "source": "ca8e2fb9"
+  },
+  "FileInput.examples.StateDisabled": {
+    "text": "已停用，并说明原因",
+    "source": "a3870aaa"
+  },
+  "FileInput.lead": {
+    "text": "用文件输入随表单收集文件。",
+    "source": "bab08b94"
+  },
+  "FileInput.tagline": {
+    "text": "选择文件",
+    "source": "1964f5bf"
+  },
+  "FormLayout.examples.Profile": {
+    "text": "多数字段选填时，用星号标出必填项",
+    "source": "eb705871"
+  },
+  "FormLayout.examples.Settings": {
+    "text": "空间允许时，标签位于控件旁",
+    "source": "a537f204"
+  },
+  "FormLayout.lead": {
+    "text": "用表单布局让各字段保持统一的节奏，并把按钮放在字段之后。",
+    "source": "8b9ea5fc"
+  },
+  "FormLayout.tagline": {
+    "text": "字段节奏统一",
+    "source": "efb51850"
+  },
+  "FunnelChart.examples.Hiring": {
+    "text": "一轮招聘，较小尺寸，使用第二种颜色",
+    "source": "09fd207f"
+  },
+  "FunnelChart.lead": {
+    "text": "用漏斗图展示人们依次经过的流程，以及在哪一步流失。",
+    "source": "5f4aa669"
+  },
+  "FunnelChart.tagline": {
+    "text": "逐级收窄",
+    "source": "96a4cb1a"
+  },
+  "GaugeChart.examples.Bullets": {
+    "text": "各地区销售额显示在分段底色上，各自对照目标",
+    "source": "abfa2049"
+  },
+  "GaugeChart.examples.Rings": {
+    "text": "三个目标，以圆环显示",
+    "source": "3db3d292"
+  },
+  "GaugeChart.lead": {
+    "text": "用仪表图显示某项指标在其刻度上已到达的位置。",
+    "source": "689d23ad"
+  },
+  "GaugeChart.tagline": {
+    "text": "刻度上的进度",
+    "source": "e8fdff52"
+  },
+  "Heatmap.examples.Calendar": {
+    "text": "按天排列的日历，每列一周",
+    "source": "5ba857e9"
+  },
+  "Heatmap.lead": {
+    "text": "用热力图查看一个数值在两个维度上、或在一年各天中的高点。",
+    "source": "532c16f3"
+  },
+  "Heatmap.tagline": {
+    "text": "深浅不一的格子",
+    "source": "1ca498df"
+  },
+  "Icon.examples.Colours": {
+    "text": "图标跟随周围文字的颜色",
+    "source": "e130f527"
+  },
+  "Icon.examples.Custom": {
+    "text": "自定义图标、默认的关闭图标，以及一套只重绘关闭、其余照旧的图标",
+    "source": "28892b8a"
+  },
+  "Icon.examples.Everything": {
+    "text": "全部图标，按名称排列",
+    "source": "ccdd32f5"
+  },
+  "Icon.examples.Filled": {
+    "text": "闭合形状，实心填充",
+    "source": "ea959419"
+  },
+  "Icon.examples.Inline": {
+    "text": "行内：与周围文字同大，分别在标题和脚注中",
+    "source": "28bdb786"
+  },
+  "Icon.examples.Labelled": {
+    "text": "单独使用时需要标签；旁边文字已说明同样意思时，图标不再朗读",
+    "source": "dbc1f49d"
+  },
+  "Icon.examples.Mirrored": {
+    "text": "上为从左到右，下为从右到左：前三个随之翻转，搜索放大镜不变",
+    "source": "6aa72a94"
+  },
+  "Icon.examples.Sizes": {
+    "text": "16、20 和 24",
+    "source": "ea2be84d"
+  },
+  "Icon.lead": {
+    "text": "在指名事物的文字旁加上图标，让操作或某类事物一眼可辨。",
+    "source": "e6237582"
+  },
+  "Icon.tagline": {
+    "text": "按含义选图标",
+    "source": "ae3a93e9"
+  },
+  "IconButton.examples.InRows": {
+    "text": "位于行末，以所作用的行命名",
+    "source": "e34805b7"
+  },
+  "IconButton.examples.Sizes": {
+    "text": "32、40 和 48 点见方",
+    "source": "c794aec1"
+  },
+  "IconButton.examples.StateBusy": {
+    "text": "处理中",
+    "source": "46b7d56f"
+  },
+  "IconButton.examples.StateDefault": {
+    "text": "默认",
+    "source": "19dc307e"
+  },
+  "IconButton.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "IconButton.examples.Variants": {
+    "text": "主要、次要、低调与破坏性；默认为低调",
+    "source": "19b16e59"
+  },
+  "IconButton.lead": {
+    "text": "对凭图标就能认出的操作使用图标按钮，以免文字挤满一行。",
+    "source": "7fb4045d"
+  },
+  "IconButton.tagline": {
+    "text": "可点按的图标",
+    "source": "7c33e611"
+  },
+  "InfoTip.examples.Below": {
+    "text": "上方空间不足时，向下打开",
+    "source": "1342399a"
+  },
+  "InfoTip.examples.Beside": {
+    "text": "位于按钮侧边",
+    "source": "aba50160"
+  },
+  "InfoTip.examples.InForm": {
+    "text": "紧挨字段标签",
+    "source": "48f54138"
+  },
+  "InfoTip.examples.Parts": {
+    "text": "说明位于其按钮上方",
+    "source": "04979574"
+  },
+  "InfoTip.examples.Sizes": {
+    "text": "小号和中号",
+    "source": "c3fb0b70"
+  },
+  "InfoTip.examples.StateClosed": {
+    "text": "关闭",
+    "source": "3201cae5"
+  },
+  "InfoTip.examples.StateOpen": {
+    "text": "打开",
+    "source": "538b10e9"
+  },
+  "InfoTip.examples.StatePressed": {
+    "text": "按下",
+    "source": "705293c5"
+  },
+  "InfoTip.lead": {
+    "text": "用信息提示简短说明旁边的内容。轻点信息按钮即可打开。",
+    "source": "27e3bfe6"
+  },
+  "InfoTip.tagline": {
+    "text": "按需查看说明",
+    "source": "14545a38"
+  },
+  "InputGroup.examples.Checked": {
+    "text": "整组共用的帮助文字和状态",
+    "source": "6714c283"
+  },
+  "InputGroup.examples.Invite": {
+    "text": "字段与其操作",
+    "source": "a318c2df"
+  },
+  "InputGroup.examples.Sizes": {
+    "text": "输入组统一设定其中控件的尺寸",
+    "source": "05827d77"
+  },
+  "InputGroup.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "InputGroup.examples.Website": {
+    "text": "字段前的固定文字",
+    "source": "b1940a90"
+  },
+  "InputGroup.lead": {
+    "text": "当字段需要连着固定文字、选项或操作才能组成一个值时，使用输入组。",
+    "source": "11c27196"
+  },
+  "InputGroup.tagline": {
+    "text": "连在一起的字段",
+    "source": "02285efd"
+  },
+  "Item.examples.Compact": {
+    "text": "标题下的紧凑行",
+    "source": "642e02c8"
+  },
+  "Item.examples.Destructive": {
+    "text": "破坏性，用于执行删除的行",
+    "source": "d702543a"
+  },
+  "Item.examples.Disabled": {
+    "text": "已停用，并说明原因",
+    "source": "a3870aaa"
+  },
+  "Item.examples.Links": {
+    "text": "前往某页的行，每行一个链接",
+    "source": "7ed31853"
+  },
+  "Item.examples.Reorder": {
+    "text": "长按一行或拖动其拖柄，即可调整顺序",
+    "source": "130f5b6e"
+  },
+  "Item.examples.RightToLeft": {
+    "text": "从右到左：行随之镜像，操作位于左侧末端",
+    "source": "eacbb207"
+  },
+  "Item.examples.Selection": {
+    "text": "单选，选中的行显示为已选中",
+    "source": "1e4ee595"
+  },
+  "Item.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "Item.examples.StatePressable": {
+    "text": "可点按",
+    "source": "dfe03eec"
+  },
+  "Item.examples.StateSelected": {
+    "text": "已选中",
+    "source": "ef233294"
+  },
+  "Item.examples.Swipe": {
+    "text": "将行拖向一侧显示其操作；列表带标题，下方有分隔线",
+    "source": "45cf3ba2"
+  },
+  "Item.examples.TitledLists": {
+    "text": "列表标题位于卡片边缘，即 Section 标题",
+    "source": "d11da13f"
+  },
+  "Item.examples.Values": {
+    "text": "只读，值显示在末端",
+    "source": "8dc37987"
+  },
+  "Item.examples.WithControl": {
+    "text": "行内自带控件",
+    "source": "adb27f57"
+  },
+  "Item.examples.WithFacts": {
+    "text": "名称下列出几项信息，各自在内部换行",
+    "source": "a8c5a995"
+  },
+  "Item.examples.WithRemove": {
+    "text": "行自带移除按钮",
+    "source": "29894a9a"
+  },
+  "Item.examples.WithStatus": {
+    "text": "名称旁显示状态",
+    "source": "c8e2b526"
+  },
+  "Item.examples.WithStop": {
+    "text": "立即结束某事的操作，以危险色显示",
+    "source": "08e87527"
+  },
+  "Item.lead": {
+    "text": "用列表项表示列表中的一行：一项设置、一条消息、一个文件。",
+    "source": "656395bb"
+  },
+  "Item.tagline": {
+    "text": "列表中的一行",
+    "source": "3b300d99"
+  },
+  "JinshuDiff.examples.Block": {
+    "text": "按块",
+    "source": "bd074002"
+  },
+  "JinshuDiff.examples.Inline": {
+    "text": "行内",
+    "source": "ef921554"
+  },
+  "JinshuDiff.examples.NoChanges": {
+    "text": "没有改动",
+    "source": "a2c6becb"
+  },
+  "JinshuDiff.lead": {
+    "text": "用 JinshuDiff 显示文档两个版本之间的改动。",
+    "source": "407e3d70"
+  },
+  "JinshuDiff.tagline": {
+    "text": "改了什么",
+    "source": "e8345543"
+  },
+  "JinshuEditor.examples.AskAgent": {
+    "text": "把内容块交给应用的智能体",
+    "source": "f1de9ac0"
+  },
+  "JinshuEditor.examples.ReadOnly": {
+    "text": "只读",
+    "source": "fab49a4a"
+  },
+  "JinshuEditor.lead": {
+    "text": "用 JinshuEditor 让人和应用的智能体直接编辑结构化文档。",
+    "source": "134fe8d6"
+  },
+  "JinshuEditor.tagline": {
+    "text": "编辑文档",
+    "source": "5e42bb0c"
+  },
+  "JinshuView.examples.Attachments": {
+    "text": "文件：内嵌或作为附件",
+    "source": "a599bf06"
+  },
+  "JinshuView.examples.Course": {
+    "text": "按规则播放的视频和音频",
+    "source": "2e69794a"
+  },
+  "JinshuView.examples.Loading": {
+    "text": "加载中",
+    "source": "53af8357"
+  },
+  "JinshuView.examples.Resume": {
+    "text": "从读者上次停下的地方继续",
+    "source": "d10f3c06"
+  },
+  "JinshuView.examples.Unavailable": {
+    "text": "不可用",
+    "source": "da4baaa9"
+  },
+  "JinshuView.lead": {
+    "text": "用 JinshuView 显示供阅读的结构化文档：一节课、一篇文章、一本手册。",
+    "source": "067c2cc1"
+  },
+  "JinshuView.tagline": {
+    "text": "阅读文档",
+    "source": "091a9f51"
+  },
+  "JumpToLatest.lead": {
+    "text": "配合阅读期间不断增长的 List 使用，例如对话或日志。",
+    "source": "72986e76"
+  },
+  "JumpToLatest.tagline": {
+    "text": "回到最新",
+    "source": "24efe3cb"
+  },
+  "Kbd.examples.Hint": {
+    "text": "在一行帮助文字中，大一号",
+    "source": "7cf18a05"
+  },
+  "Kbd.lead": {
+    "text": "用 Kbd 在操作旁显示其快捷键。",
+    "source": "04cba318"
+  },
+  "Kbd.tagline": {
+    "text": "快捷键按键",
+    "source": "6733cfe5"
+  },
+  "Lightbox.examples.Single": {
+    "text": "单张图片：不显示计数和圆点",
+    "source": "af2d1d07"
+  },
+  "Lightbox.examples.WithVideo": {
+    "text": "图片和视频：滑到下一项时视频暂停",
+    "source": "997e532f"
+  },
+  "Lightbox.lead": {
+    "text": "用灯箱查看完整的图片。",
+    "source": "7cf57f83"
+  },
+  "Lightbox.tagline": {
+    "text": "查看完整图片",
+    "source": "7e0d1271"
+  },
+  "LineChart.examples.Area": {
+    "text": "面积图：从零开始度量的数量",
+    "source": "a08b2628"
+  },
+  "LineChart.examples.Errors": {
+    "text": "读数及其误差线",
+    "source": "ad25b374"
+  },
+  "LineChart.examples.Events": {
+    "text": "在发生处标出一次发布和一次故障，并显示趋势",
+    "source": "aaee516f"
+  },
+  "LineChart.examples.Gaps": {
+    "text": "缺失的读数保留为空缺",
+    "source": "f744296a"
+  },
+  "LineChart.examples.Goal": {
+    "text": "横贯绘图区的目标线，标有其数值",
+    "source": "cf1cbe26"
+  },
+  "LineChart.examples.LogScale": {
+    "text": "对数刻度：每个十的幂高度相同",
+    "source": "db42df02"
+  },
+  "LineChart.examples.Marks": {
+    "text": "根据数据算出的最高点和最低点",
+    "source": "d19e8b6c"
+  },
+  "LineChart.examples.Selected": {
+    "text": "在绘图区上拖动，或使用方向键，查看某个月的读数",
+    "source": "93732de0"
+  },
+  "LineChart.examples.Series": {
+    "text": "三个系列，以线型和颜色区分",
+    "source": "c8b2151b"
+  },
+  "LineChart.examples.Sizes": {
+    "text": "小号不带标签，以及大号",
+    "source": "b3c03bbb"
+  },
+  "LineChart.examples.Smooth": {
+    "text": "平滑：经过每个读数，从不越过",
+    "source": "0c565a27"
+  },
+  "LineChart.examples.StateEmpty": {
+    "text": "无数据",
+    "source": "07d7b498"
+  },
+  "LineChart.examples.StateError": {
+    "text": "加载失败后",
+    "source": "9daea7c8"
+  },
+  "LineChart.examples.StateLoading": {
+    "text": "加载中",
+    "source": "473c58de"
+  },
+  "LineChart.examples.StateSingle": {
+    "text": "只有一个值：显示为一个点，一点成不了线",
+    "source": "6a696eba"
+  },
+  "LineChart.lead": {
+    "text": "用折线图显示一个数值随时间的变化。",
+    "source": "e9017016"
+  },
+  "LineChart.tagline": {
+    "text": "数值随时间变化",
+    "source": "3a1a6b1e"
+  },
+  "Link.examples.Disabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "Link.examples.InBody": {
+    "text": "与周围文字同大",
+    "source": "669daca7"
+  },
+  "Link.examples.ToWebsite": {
+    "text": "指向网站：文字后加箭头",
+    "source": "4a747ebe"
+  },
+  "Link.lead": {
+    "text": "句子中通往另一页的文字使用链接。",
+    "source": "b3112690"
+  },
+  "Link.tagline": {
+    "text": "通往别处的文字",
+    "source": "e1a4d818"
+  },
+  "ListDetail.lead": {
+    "text": "当在列表中选中一行会打开其记录时，使用 ListDetail：在宽屏或展开的折叠屏上左右并排，在手机上上下叠放并可返回。",
+    "source": "837613b6"
+  },
+  "ListDetail.tagline": {
+    "text": "列表与详情",
+    "source": "ac5fa07d"
+  },
+  "ListInput.examples.LineItems": {
+    "text": "分列：字段并排，表头只出现一次，各行上下对齐",
+    "source": "2d86b832"
+  },
+  "ListInput.examples.Links": {
+    "text": "必填但为空：错误提示说明要添加什么",
+    "source": "74a635e1"
+  },
+  "ListInput.examples.Ordered": {
+    "text": "有序：拖动行的拖柄，或用方向键移动",
+    "source": "3ca65bc1"
+  },
+  "ListInput.examples.StateDisabled": {
+    "text": "已停用，并说明原因",
+    "source": "a3870aaa"
+  },
+  "ListInput.lead": {
+    "text": "一个字段包含多个需要输入、而非选取的值时，使用列表输入。",
+    "source": "1159649f"
+  },
+  "ListInput.tagline": {
+    "text": "逐行添加",
+    "source": "ae52b096"
+  },
+  "LogStream.examples.Empty": {
+    "text": "尚无日志",
+    "source": "44631b4a"
+  },
+  "LogStream.examples.Plain": {
+    "text": "不带工具栏和时间",
+    "source": "17a2feae"
+  },
+  "LogStream.lead": {
+    "text": "用日志流显示程序运行时输出的内容。",
+    "source": "da655204"
+  },
+  "LogStream.tagline": {
+    "text": "实时日志",
+    "source": "1440021e"
+  },
+  "Markdown.examples.Article": {
+    "text": "脚注，按引用顺序列在文末",
+    "source": "0632cdeb"
+  },
+  "Markdown.examples.Comment": {
+    "text": "小号，用于评论或卡片",
+    "source": "78164971"
+  },
+  "Markdown.examples.Picture": {
+    "text": "段落间的图片；无法加载的显示为其描述文字",
+    "source": "601f411d"
+  },
+  "Markdown.examples.Reference": {
+    "text": "行内代码、代码块、表格和引文",
+    "source": "6b411161"
+  },
+  "Markdown.lead": {
+    "text": "用 Markdown 显示别人写下的文字：一条消息、一则笔记、一个帮助页面。",
+    "source": "ab7a2717"
+  },
+  "Markdown.tagline": {
+    "text": "显示成文内容",
+    "source": "85b16918"
+  },
+  "Menu.examples.Checkable": {
+    "text": "复选行和单选行",
+    "source": "f69c4037"
+  },
+  "Menu.examples.Context": {
+    "text": "按住一行，或用右键点击",
+    "source": "6978f9e8"
+  },
+  "Menu.examples.ContextSubmenu": {
+    "text": "在停靠的面板中打开的子菜单",
+    "source": "d52e2ede"
+  },
+  "Menu.examples.Controlled": {
+    "text": "由代码打开，位于触发元素下方",
+    "source": "778d4553"
+  },
+  "Menu.examples.EveryRow": {
+    "text": "链接行、子菜单、分组和分隔线",
+    "source": "194abb0b"
+  },
+  "Menu.examples.Grouped": {
+    "text": "命名分组，用于含有多种行的菜单",
+    "source": "63678738"
+  },
+  "Menu.examples.InList": {
+    "text": "每一行都有菜单",
+    "source": "f206670b"
+  },
+  "Menu.examples.InSentence": {
+    "text": "在句中的链接上",
+    "source": "8776102c"
+  },
+  "Menu.examples.More": {
+    "text": "仅图标，位于行末",
+    "source": "1711d1cd"
+  },
+  "Menu.examples.Repeatable": {
+    "text": "点按后菜单保持打开，旁边的值随之变化",
+    "source": "60a26675"
+  },
+  "Menu.examples.Shortcuts": {
+    "text": "快捷键位于末端，颜色较浅",
+    "source": "cc1a8476"
+  },
+  "Menu.examples.ShortcutsRtl": {
+    "text": "从右到左：快捷键镜像到左边缘",
+    "source": "9fe07962"
+  },
+  "Menu.examples.Sizes": {
+    "text": "小、中、大触发按钮",
+    "source": "3b1d4f46"
+  },
+  "Menu.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "Menu.examples.StateEnabled": {
+    "text": "默认",
+    "source": "19dc307e"
+  },
+  "Menu.examples.StateMixed": {
+    "text": "部分选中：代表一组设置的行，其中部分开启",
+    "source": "1e898a6c"
+  },
+  "Menu.examples.Submenu": {
+    "text": "子菜单位于所在行侧边，并带有下一级子菜单",
+    "source": "eb5e8436"
+  },
+  "Menu.examples.Value": {
+    "text": "显示当前选择",
+    "source": "a99ffb6d"
+  },
+  "Menu.lead": {
+    "text": "用菜单放置一小组无需常驻屏幕的操作，或作为某一项相关操作的快捷入口。",
+    "source": "f257ff9c"
+  },
+  "Menu.tagline": {
+    "text": "操作菜单",
+    "source": "06ed9697"
+  },
+  "MessageBubble.examples.Conversation": {
+    "text": "对话中的 MessageNote、MessageDivider、MessageActions 和 MessageTyping",
+    "source": "ff2ec900"
+  },
+  "MessageBubble.examples.Links": {
+    "text": "文字中的网址和邮箱地址，显示为由应用打开的链接",
+    "source": "817708c2"
+  },
+  "MessageBubble.examples.Reactions": {
+    "text": "MessageActions 中的回应：每个都是可点按的计数，另有一排表情用于添加",
+    "source": "b0c75240"
+  },
+  "MessageBubble.examples.Reasoning": {
+    "text": "MessageReasoning：助手得出回答的过程，打开前只显示一行；仍在思考时显示加载指示器",
+    "source": "f52e4634"
+  },
+  "MessageBubble.examples.States": {
+    "text": "发送中、已发送，以及未发送并可重试",
+    "source": "b8b7ae99"
+  },
+  "MessageBubble.examples.Tokens": {
+    "text": "文字中的提及、话题和命令；点按提及可打开",
+    "source": "025128d1"
+  },
+  "MessageBubble.examples.ToolCalls": {
+    "text": "MessageToolCall：每个调用工具的步骤占一行，详情收在其后；等待中的步骤会请求允许",
+    "source": "d21a57ad"
+  },
+  "MessageBubble.lead": {
+    "text": "对话中的每条消息都使用消息气泡。",
+    "source": "927e35ae"
+  },
+  "MessageBubble.tagline": {
+    "text": "一条消息",
+    "source": "68e0c3c3"
+  },
+  "MetadataList.examples.Shortened": {
+    "text": "先列出前几项，其余点一下即可展开",
+    "source": "9904006d"
+  },
+  "MetadataList.examples.Stacked": {
+    "text": "标签位于值上方，每行两项",
+    "source": "2e55e13b"
+  },
+  "MetadataList.lead": {
+    "text": "用元数据列表列出一条记录的各项信息。",
+    "source": "14782603"
+  },
+  "MetadataList.tagline": {
+    "text": "标签与值",
+    "source": "ac989edb"
+  },
+  "MultiSelect.examples.Empty": {
+    "text": "必填但为空，显示错误",
+    "source": "ca8e2fb9"
+  },
+  "MultiSelect.examples.StateDisabled": {
+    "text": "已停用，并说明原因",
+    "source": "a3870aaa"
+  },
+  "MultiSelect.examples.Team": {
+    "text": "长列表：可搜索、可全选；超过三项后其余显示为数量",
+    "source": "228c742b"
+  },
+  "MultiSelect.examples.WithIconsAndDescriptions": {
+    "text": "列表中带图标和第二行文字；标记只保留名称",
+    "source": "14028da2"
+  },
+  "MultiSelect.lead": {
+    "text": "用多选从长列表中选择多项。",
+    "source": "9bfff269"
+  },
+  "MultiSelect.tagline": {
+    "text": "从多项中选几项",
+    "source": "5aa0da57"
+  },
+  "NavList.examples.Closed": {
+    "text": "初始为收起的分区",
+    "source": "47b8208b"
+  },
+  "NavList.examples.Icons": {
+    "text": "以图标开头的行",
+    "source": "a793a357"
+  },
+  "NavList.examples.Rail": {
+    "text": "可收窄为图标栏的侧栏；页眉和页脚保持不动",
+    "source": "9335e08e"
+  },
+  "NavList.lead": {
+    "text": "用导航列表作为工作区旁的那一栏位置。",
+    "source": "8e244879"
+  },
+  "NavList.tagline": {
+    "text": "侧栏导航",
+    "source": "8e8662ab"
+  },
+  "NumberInput.examples.Budget": {
+    "text": "离开时格式化一次，并在那时校验",
+    "source": "b4519312"
+  },
+  "NumberInput.examples.Price": {
+    "text": "直接输入的数字：带货币符号，无增减按钮，标为选填",
+    "source": "3c710043"
+  },
+  "NumberInput.examples.Sizes": {
+    "text": "小、中、大",
+    "source": "6094bcf5"
+  },
+  "NumberInput.examples.StateAtMinimum": {
+    "text": "已达最小值",
+    "source": "de23865b"
+  },
+  "NumberInput.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "NumberInput.examples.StateEmpty": {
+    "text": "空",
+    "source": "d1571f8e"
+  },
+  "NumberInput.examples.StateInvalid": {
+    "text": "无效",
+    "source": "fc7c63d0"
+  },
+  "NumberInput.examples.Weight": {
+    "text": "数字后带单位，步长为 0.1",
+    "source": "139f93cf"
+  },
+  "NumberInput.lead": {
+    "text": "用数字输入框输入或微调数量：个数、重量、价格。",
+    "source": "f3d0afd6"
+  },
+  "NumberInput.tagline": {
+    "text": "逐步调整数字",
+    "source": "27c6f043"
+  },
+  "Outline.examples.Progress": {
+    "text": "每个章节显示已完成、进行中或已锁定",
+    "source": "0f8e3a2c"
+  },
+  "Outline.lead": {
+    "text": "用大纲让人看到长页面的各个章节，并在其间跳转。",
+    "source": "141779cf"
+  },
+  "Outline.tagline": {
+    "text": "目录与进度",
+    "source": "5ae2ea18"
+  },
+  "OverflowList.examples.FromStart": {
+    "text": "从路径开头折叠",
+    "source": "f90a2b9c"
+  },
+  "OverflowList.examples.Tags": {
+    "text": "标签，后接数量",
+    "source": "0de89f97"
+  },
+  "OverflowList.lead": {
+    "text": "一行标签或操作在任何宽度下都必须保持单行时，使用溢出列表。",
+    "source": "602e8a02"
+  },
+  "OverflowList.tagline": {
+    "text": "一行，其余收起",
+    "source": "60100c18"
+  },
+  "PageControl.examples.OnMedia": {
+    "text": "叠在图片上，使用 on-media 色调",
+    "source": "e1fda22a"
+  },
+  "PageControl.lead": {
+    "text": "用页面指示器显示当前是几页中的哪一页。",
+    "source": "8e9973e6"
+  },
+  "PageControl.tagline": {
+    "text": "几页中的哪页",
+    "source": "1a80005f"
+  },
+  "Pagination.examples.Compact": {
+    "text": "箭头和当前位置",
+    "source": "d2c94a2f"
+  },
+  "Pagination.examples.Cursor": {
+    "text": "游标分页：不显示总数，后面没有内容时“下一页”停用",
+    "source": "ea0e9d18"
+  },
+  "Pagination.examples.Jump": {
+    "text": "输入页码：直接跳转",
+    "source": "64b49fec"
+  },
+  "Pagination.examples.Narrow": {
+    "text": "280 点和 232 点宽的页码：相邻页更少，再到只显示位置",
+    "source": "260ea1b8"
+  },
+  "Pagination.examples.Pages": {
+    "text": "页码：首页、末页、当前页及其相邻页",
+    "source": "349a280e"
+  },
+  "Pagination.examples.PageSize": {
+    "text": "每页行数，切换时第一行保持可见",
+    "source": "07e9adcc"
+  },
+  "Pagination.lead": {
+    "text": "在按页显示的表格或列表下方使用分页。",
+    "source": "4e2da829"
+  },
+  "Pagination.tagline": {
+    "text": "一次一页",
+    "source": "af955dd0"
+  },
+  "PieChart.examples.Merged": {
+    "text": "八个部分：四个各占一块扇区，其余合并为一块中性色扇区",
+    "source": "b72581dc"
+  },
+  "PieChart.examples.Sizes": {
+    "text": "小号和大号，不显示图例",
+    "source": "c62ef7d7"
+  },
+  "PieChart.examples.Solid": {
+    "text": "实心饼图，无需显示总量时使用",
+    "source": "d99b9b17"
+  },
+  "PieChart.examples.StateEmpty": {
+    "text": "无数据",
+    "source": "07d7b498"
+  },
+  "PieChart.examples.StateError": {
+    "text": "加载失败后",
+    "source": "9daea7c8"
+  },
+  "PieChart.examples.StateLoading": {
+    "text": "加载中",
+    "source": "473c58de"
+  },
+  "PieChart.examples.StateSelected": {
+    "text": "选中一项",
+    "source": "256ac48b"
+  },
+  "PieChart.examples.StateWhole": {
+    "text": "只有一个部分",
+    "source": "6676af4c"
+  },
+  "PieChart.lead": {
+    "text": "用饼图显示一个总量如何分成几部分。",
+    "source": "04e8adf0"
+  },
+  "PieChart.tagline": {
+    "text": "整体的组成",
+    "source": "35f7b3c2"
+  },
+  "Popover.examples.Beside": {
+    "text": "位于触发元素侧边；空间不足时翻转或落到下方",
+    "source": "1307a984"
+  },
+  "Popover.examples.InSentence": {
+    "text": "在句中的链接上",
+    "source": "8776102c"
+  },
+  "Popover.examples.Parts": {
+    "text": "触发元素，然后是带标题的面板",
+    "source": "c64c6bba"
+  },
+  "Popover.examples.Person": {
+    "text": "悬停、聚焦或长按时显示：这个名字是谁",
+    "source": "35a82115"
+  },
+  "Popover.examples.Rename": {
+    "text": "简短表单：模态，带关闭按钮",
+    "source": "9457e448"
+  },
+  "Popover.examples.Share": {
+    "text": "位于上方，与触发元素末端对齐",
+    "source": "3d28428b"
+  },
+  "Popover.examples.Term": {
+    "text": "悬停、聚焦或长按时显示，在小字中的术语旁",
+    "source": "2822cee3"
+  },
+  "Popover.examples.TextSize": {
+    "text": "打开时焦点直接落在滑块上，跳过重置按钮",
+    "source": "41ff03f9"
+  },
+  "Popover.lead": {
+    "text": "用弹出框放置属于打开它的按钮的几个控件或几行内容。",
+    "source": "e90d3192"
+  },
+  "Popover.tagline": {
+    "text": "旁边弹出的面板",
+    "source": "8b63f76d"
+  },
+  "Progress.examples.Compact": {
+    "text": "细条，位于自己的标题下方",
+    "source": "d3b6f614"
+  },
+  "Progress.examples.Goal": {
+    "text": "仪表条上标出目标",
+    "source": "89dea120"
+  },
+  "Progress.examples.Indeterminate": {
+    "text": "进度未知",
+    "source": "900cd6ab"
+  },
+  "Progress.examples.LoadingMessage": {
+    "text": "显示标签，用于正在加载的面板或页面",
+    "source": "922be2bc"
+  },
+  "Progress.examples.Ring": {
+    "text": "进度环，用于放不下进度条的地方",
+    "source": "75927975"
+  },
+  "Progress.examples.RingInRows": {
+    "text": "上传列表，每项一个进度环",
+    "source": "14e706c8"
+  },
+  "Progress.examples.RingSizes": {
+    "text": "进度环：小（24）、中（48）、大（80）",
+    "source": "fdab3d2d"
+  },
+  "Progress.examples.RingTones": {
+    "text": "带色调的进度环",
+    "source": "da73c044"
+  },
+  "Progress.examples.Sizes": {
+    "text": "小号和中号轨道",
+    "source": "e1fe0c4c"
+  },
+  "Progress.examples.Spinners": {
+    "text": "加载指示器，用于短暂等待",
+    "source": "c37ce455"
+  },
+  "Progress.examples.SpinnerTones": {
+    "text": "特大号叠在媒体上；浅色号置于低调文字旁",
+    "source": "949220d3"
+  },
+  "Progress.examples.StateDone": {
+    "text": "已完成",
+    "source": "8dd31791"
+  },
+  "Progress.examples.StateHalf": {
+    "text": "进行到一半",
+    "source": "6bd7b693"
+  },
+  "Progress.examples.StateStarted": {
+    "text": "已开始",
+    "source": "97b5823e"
+  },
+  "Progress.examples.StateUnknown": {
+    "text": "未知",
+    "source": "cc200e59"
+  },
+  "Progress.examples.Tones": {
+    "text": "仪表条的色调：已达标、将满、超出",
+    "source": "762df641"
+  },
+  "Progress.examples.Transfer": {
+    "text": "传输进度",
+    "source": "6fb11324"
+  },
+  "Progress.lead": {
+    "text": "耗时较长的任务用进度条，放不下进度条时用进度环，短暂等待用加载指示器。",
+    "source": "9c2c1d35"
+  },
+  "Progress.tagline": {
+    "text": "进度或等待",
+    "source": "64b05495"
+  },
+  "QRCode.examples.Link": {
+    "text": "链接，下方显示网址",
+    "source": "611efa62"
+  },
+  "QRCode.examples.Sizes": {
+    "text": "小、中、大",
+    "source": "6094bcf5"
+  },
+  "QRCode.lead": {
+    "text": "用二维码把链接或代码交给对着屏幕的手机。",
+    "source": "2b432b5f"
+  },
+  "QRCode.tagline": {
+    "text": "供相机扫描",
+    "source": "96c7d7bc"
+  },
+  "RadarChart.examples.Single": {
+    "text": "单个系列，外圈取整数",
+    "source": "98944dce"
+  },
+  "RadarChart.lead": {
+    "text": "用雷达图在同一刻度的多个指标上比较几项事物。",
+    "source": "0a22f296"
+  },
+  "RadarChart.tagline": {
+    "text": "网状的多项指标",
+    "source": "073d0618"
+  },
+  "RadioGroup.examples.Divided": {
+    "text": "以分隔线隔开的行，每行以图标开头",
+    "source": "870d9d3a"
+  },
+  "RadioGroup.examples.Inline": {
+    "text": "横向排列，适合两三个简短选项",
+    "source": "df05f973"
+  },
+  "RadioGroup.examples.Plain": {
+    "text": "带帮助文字的简单列表",
+    "source": "dc0bc46a"
+  },
+  "RadioGroup.examples.Plans": {
+    "text": "卡片：点按整张卡片即可选择",
+    "source": "a686ad8a"
+  },
+  "RadioGroup.examples.Required": {
+    "text": "必答问题，提交失败后",
+    "source": "2f4256b5"
+  },
+  "RadioGroup.examples.Sizes": {
+    "text": "小、中、大",
+    "source": "6094bcf5"
+  },
+  "RadioGroup.examples.StateDefault": {
+    "text": "默认",
+    "source": "19dc307e"
+  },
+  "RadioGroup.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "RadioGroup.examples.StateDisabledOption": {
+    "text": "一个选项已停用",
+    "source": "0d2d5e8d"
+  },
+  "RadioGroup.examples.StateInvalid": {
+    "text": "无效",
+    "source": "fc7c63d0"
+  },
+  "RadioGroup.lead": {
+    "text": "从一小组选项中选一项、且看到全部选项有助于选择时，使用单选。",
+    "source": "2de79c63"
+  },
+  "RadioGroup.tagline": {
+    "text": "几项中选一",
+    "source": "83ea481d"
+  },
+  "SankeyChart.examples.Budget": {
+    "text": "一份预算中的收入与支出",
+    "source": "5bdbd01d"
+  },
+  "SankeyChart.lead": {
+    "text": "用桑基图展示在各阶段间流动的数量，每股流的宽度与其数量相当。",
+    "source": "6fb0de25"
+  },
+  "SankeyChart.tagline": {
+    "text": "各阶段的流向",
+    "source": "80d3d0e5"
+  },
+  "ScatterChart.examples.Bubbles": {
+    "text": "气泡大小由第三个数值决定",
+    "source": "ace6b1a3"
+  },
+  "ScatterChart.examples.LogScale": {
+    "text": "对数刻度，用于跨越多个数量级的数值",
+    "source": "7e31444a"
+  },
+  "ScatterChart.examples.TimeScale": {
+    "text": "时间刻度，取整到天",
+    "source": "caa6d48b"
+  },
+  "ScatterChart.lead": {
+    "text": "用散点图查看两个指标是否相关，以及各点如何分布。",
+    "source": "9712d5b2"
+  },
+  "ScatterChart.tagline": {
+    "text": "两个指标",
+    "source": "0d1b0916"
+  },
+  "Schedule.examples.Agenda": {
+    "text": "列表：本周事件按日期排列，手机上默认打开此视图",
+    "source": "6234afc6"
+  },
+  "Schedule.examples.Day": {
+    "text": "单日，只读",
+    "source": "5e63f82d"
+  },
+  "Schedule.examples.Month": {
+    "text": "月视图：每天显示前两项事件及剩余数量",
+    "source": "f86937e5"
+  },
+  "Schedule.lead": {
+    "text": "用日程显示一天、一周或一个月中的事件。",
+    "source": "2e910d7a"
+  },
+  "Schedule.tagline": {
+    "text": "时间中的事件",
+    "source": "04c11250"
+  },
+  "SearchField.examples.FiltersEmpty": {
+    "text": "带筛选，尚未添加",
+    "source": "3ae95ffe"
+  },
+  "SearchField.examples.Labelled": {
+    "text": "显示标签，与其他字段并列",
+    "source": "884e5247"
+  },
+  "SearchField.examples.Loading": {
+    "text": "在别处搜索时，放大镜位置显示加载指示器",
+    "source": "2227435a"
+  },
+  "SearchField.examples.Orders": {
+    "text": "带筛选：输入状态，或点按筛选按钮",
+    "source": "8ea713f6"
+  },
+  "SearchField.examples.Sizes": {
+    "text": "小、中、大",
+    "source": "6094bcf5"
+  },
+  "SearchField.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "SearchField.examples.StateEmpty": {
+    "text": "空",
+    "source": "d1571f8e"
+  },
+  "SearchField.examples.StateFilled": {
+    "text": "有文字和结果",
+    "source": "ed7ead37"
+  },
+  "SearchField.examples.StateNothing": {
+    "text": "未找到",
+    "source": "4a09827a"
+  },
+  "SearchField.lead": {
+    "text": "在列表或目录上方放一个搜索框，让人通过输入来缩小范围。",
+    "source": "4bc96bff"
+  },
+  "SearchField.tagline": {
+    "text": "在列表中查找",
+    "source": "4c7a7f8e"
+  },
+  "Section.examples.Nested": {
+    "text": "分区内嵌套分区，标题降一级",
+    "source": "b6279473"
+  },
+  "Section.lead": {
+    "text": "用分区为页面的一部分加上标题。",
+    "source": "9e4bb007"
+  },
+  "Section.tagline": {
+    "text": "带标题的部分",
+    "source": "967a383f"
+  },
+  "SegmentedControl.examples.Appearance": {
+    "text": "位于设置行末端",
+    "source": "652e0f80"
+  },
+  "SegmentedControl.examples.Filter": {
+    "text": "筛选列表",
+    "source": "2641459e"
+  },
+  "SegmentedControl.examples.Hug": {
+    "text": "宽度随分段而定，位于所排序内容的上方",
+    "source": "2faac823"
+  },
+  "SegmentedControl.examples.Icons": {
+    "text": "纯图标的视图切换器，以及图标加标签",
+    "source": "2d12789a"
+  },
+  "SegmentedControl.examples.Sizes": {
+    "text": "小号和中号",
+    "source": "c3fb0b70"
+  },
+  "SegmentedControl.examples.StateDisabled": {
+    "text": "一个分段已停用",
+    "source": "96c3d55d"
+  },
+  "SegmentedControl.examples.StateFive": {
+    "text": "五个选项",
+    "source": "21bfcedd"
+  },
+  "SegmentedControl.examples.StateTwo": {
+    "text": "两个选项",
+    "source": "d8eca401"
+  },
+  "SegmentedControl.lead": {
+    "text": "用分段控件从几个简短选项中设定一个值，立即生效。",
+    "source": "a6fb0fd2"
+  },
+  "SegmentedControl.tagline": {
+    "text": "几项中选一",
+    "source": "83ea481d"
+  },
+  "Select.examples.Grouped": {
+    "text": "时区，按地区分组",
+    "source": "f41e0c16"
+  },
+  "Select.examples.Required": {
+    "text": "邀请某人，未选角色就提交后",
+    "source": "7243723f"
+  },
+  "Select.examples.Sizes": {
+    "text": "小、中、大",
+    "source": "6094bcf5"
+  },
+  "Select.examples.StateChosen": {
+    "text": "已选择",
+    "source": "b5b81be3"
+  },
+  "Select.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "Select.examples.StateEmpty": {
+    "text": "未选择",
+    "source": "f7af63e0"
+  },
+  "Select.examples.StateInvalid": {
+    "text": "无效",
+    "source": "fc7c63d0"
+  },
+  "Select.lead": {
+    "text": "选项太多无法一次列出，或这一选择不值得占用太多空间时，使用选择器。",
+    "source": "699f96d6"
+  },
+  "Select.tagline": {
+    "text": "多项中选一",
+    "source": "6681bb77"
+  },
+  "Skeleton.examples.CardLoading": {
+    "text": "正在加载的卡片",
+    "source": "88643b42"
+  },
+  "Skeleton.examples.Shapes": {
+    "text": "线条、圆形和块",
+    "source": "6087cb2e"
+  },
+  "Skeleton.lead": {
+    "text": "在内容即将出现的位置放上与之形状相同的骨架屏，让页面在加载时保持布局。",
+    "source": "bdc3b13f"
+  },
+  "Skeleton.tagline": {
+    "text": "内容即将出现",
+    "source": "4e963b6a"
+  },
+  "Slider.examples.DisabledWithReason": {
+    "text": "已停用，原因显示在帮助文字的位置",
+    "source": "43c6bde6"
+  },
+  "Slider.examples.InList": {
+    "text": "作为列表中的一行，与 Item 行并列",
+    "source": "61ac9e1c"
+  },
+  "Slider.examples.Marks": {
+    "text": "刻度：轨道下方的刻度线，必要处加标签",
+    "source": "8f3e40ee"
+  },
+  "Slider.examples.Position": {
+    "text": "录音中的位置，并显示已加载的部分",
+    "source": "c57d8105"
+  },
+  "Slider.examples.Range": {
+    "text": "范围：两个滑钮彼此相遇即停，各有自己的名称",
+    "source": "f5dd7f7b"
+  },
+  "Slider.examples.SaveOnRelease": {
+    "text": "拖动结束时保存一次",
+    "source": "631c3147"
+  },
+  "Slider.examples.Sizes": {
+    "text": "小号用于紧凑的行和媒体，默认为中号",
+    "source": "d9fa1995"
+  },
+  "Slider.examples.StateDefault": {
+    "text": "默认",
+    "source": "19dc307e"
+  },
+  "Slider.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "Slider.examples.Stepped": {
+    "text": "整数步进，以文字命名",
+    "source": "b9df0a6e"
+  },
+  "Slider.examples.Vertical": {
+    "text": "纵向：从最小值向上推的推子",
+    "source": "790be853"
+  },
+  "Slider.examples.VerticalRange": {
+    "text": "纵向范围：下方滑块是下限",
+    "source": "9a5de1d2"
+  },
+  "Slider.lead": {
+    "text": "值凭感觉比输入更容易把握时，使用滑块：音量、大小、录音中的位置。",
+    "source": "de5a58d8"
+  },
+  "Slider.tagline": {
+    "text": "轨道上的值",
+    "source": "d9f18ace"
+  },
+  "Sparkline.examples.Gaps": {
+    "text": "缺失的读数保留为空缺",
+    "source": "f744296a"
+  },
+  "Sparkline.examples.InRows": {
+    "text": "在列表行中，位于名称和数字之间",
+    "source": "826a029d"
+  },
+  "Sparkline.examples.Sizes": {
+    "text": "小号用于行内，默认为中号，单独使用时为大号",
+    "source": "fbc07fa3"
+  },
+  "Sparkline.examples.Smooth": {
+    "text": "平滑：线条圆润，从不越过数据",
+    "source": "87f16092"
+  },
+  "Sparkline.examples.StateEmpty": {
+    "text": "没有数值",
+    "source": "eae92d94"
+  },
+  "Sparkline.examples.StateFlat": {
+    "text": "无变化",
+    "source": "a3b7709a"
+  },
+  "Sparkline.examples.StateMarked": {
+    "text": "标出最新值",
+    "source": "9487b0e5"
+  },
+  "Sparkline.examples.StateSingle": {
+    "text": "只有一个值",
+    "source": "2ca24382"
+  },
+  "Sparkline.examples.Tones": {
+    "text": "色调；正面和负面是对数据的判断",
+    "source": "552cda95"
+  },
+  "Sparkline.examples.Variants": {
+    "text": "折线、面积和柱形",
+    "source": "64b08b97"
+  },
+  "Sparkline.lead": {
+    "text": "在数字旁放一条迷你图，显示它一直以来的走向。",
+    "source": "c8be97fa"
+  },
+  "Sparkline.tagline": {
+    "text": "一眼看出趋势",
+    "source": "68a0c951"
+  },
+  "Split.examples.DocumentSheetSplit": {
+    "text": "手机上评论放在底部面板中",
+    "source": "472a40cc"
+  },
+  "Split.lead": {
+    "text": "用 Split 放置主要内容和旁边的辅助内容：宽屏上左右并排，半展开的折叠屏上上下分布，手机上叠放或放进底部面板。",
+    "source": "149ae6b7"
+  },
+  "Split.tagline": {
+    "text": "主内容与侧栏",
+    "source": "6b6f2ea4"
+  },
+  "Stat.examples.Dashboard": {
+    "text": "手机上的四个数字，每行两个",
+    "source": "e9d61406"
+  },
+  "Stat.examples.Plain": {
+    "text": "单独一个数字",
+    "source": "dae2e00b"
+  },
+  "Stat.examples.Sizes": {
+    "text": "小号用于每行两张的卡片，默认为中号",
+    "source": "5df701c9"
+  },
+  "Stat.examples.StateDown": {
+    "text": "下降",
+    "source": "a4995035"
+  },
+  "Stat.examples.StateFlat": {
+    "text": "无变化",
+    "source": "a3b7709a"
+  },
+  "Stat.examples.StateLoading": {
+    "text": "加载中",
+    "source": "473c58de"
+  },
+  "Stat.examples.StateUp": {
+    "text": "上升",
+    "source": "42f35940"
+  },
+  "Stat.examples.Tones": {
+    "text": "下降可能是好消息，上升也可能是坏消息：色调与方向分开设定",
+    "source": "1cb1cdba"
+  },
+  "Stat.lead": {
+    "text": "用统计数字展示人们会反复查看的数值，并附上与上次相比的变化。",
+    "source": "24cc24f7"
+  },
+  "Stat.tagline": {
+    "text": "值得关注的数字",
+    "source": "621d2bbd"
+  },
+  "StatusDot.examples.DotOnly": {
+    "text": "只显示圆点，以对应文字命名",
+    "source": "7da923dc"
+  },
+  "StatusDot.examples.Hues": {
+    "text": "表示类别的色相：事件属于哪个日历",
+    "source": "35c0ee0d"
+  },
+  "StatusDot.examples.Live": {
+    "text": "光晕表示此刻正在进行的状态",
+    "source": "070174ac"
+  },
+  "StatusDot.examples.Tones": {
+    "text": "成功、警告、危险、信息、强调色，中性显示为圆环",
+    "source": "e760eed9"
+  },
+  "StatusDot.lead": {
+    "text": "在一行或一列同类事物中，用状态点表示某项的状况。",
+    "source": "a9e937f4"
+  },
+  "StatusDot.tagline": {
+    "text": "圆点加文字",
+    "source": "1119cb8b"
+  },
+  "Stepper.examples.Across": {
+    "text": "横向，适合最多四个简短标签",
+    "source": "e040c6bb"
+  },
+  "Stepper.examples.Narrow": {
+    "text": "手机上的四个步骤：显示进行中的步骤和进度",
+    "source": "280f4980"
+  },
+  "Stepper.examples.NeedsAttention": {
+    "text": "一个需要修正的步骤，以及一个无法返回的已完成步骤",
+    "source": "80cb85e2"
+  },
+  "Stepper.examples.Setup": {
+    "text": "一个可选步骤，以及每步所需时间",
+    "source": "42dac48c"
+  },
+  "Stepper.lead": {
+    "text": "任务步骤数量已知且需按顺序完成时，使用步骤条。",
+    "source": "0db1273f"
+  },
+  "Stepper.tagline": {
+    "text": "任务的步骤",
+    "source": "5a58e8ab"
+  },
+  "Switch.examples.InList": {
+    "text": "作为列表中的行，与 Item 并列",
+    "source": "aec33882"
+  },
+  "Switch.examples.LabelHidden": {
+    "text": "隐藏标签，由所在行为它命名",
+    "source": "e2f48cb9"
+  },
+  "Switch.examples.Saved": {
+    "text": "由操作保存：执行时显示处理中，失败则撤回并给出提示",
+    "source": "01b2e4c2"
+  },
+  "Switch.examples.SavedLabelHidden": {
+    "text": "隐藏标签且操作失败时：旁边显示标记，或在其 Item 中显示一行说明",
+    "source": "fc54adaa"
+  },
+  "Switch.examples.Sizes": {
+    "text": "小号（36×20）用于紧凑的行，默认为中号（44×26）",
+    "source": "5243b25d"
+  },
+  "Switch.examples.StateDisabledOff": {
+    "text": "已停用，关",
+    "source": "abfaeb96"
+  },
+  "Switch.examples.StateDisabledOn": {
+    "text": "已停用，开",
+    "source": "5ce86f1c"
+  },
+  "Switch.examples.StateOff": {
+    "text": "关",
+    "source": "0dc6b4aa"
+  },
+  "Switch.examples.StateOn": {
+    "text": "开",
+    "source": "60e47df0"
+  },
+  "Switch.examples.StateReadOnlyOn": {
+    "text": "只读，开",
+    "source": "dec185c0"
+  },
+  "Switch.examples.WithInfo": {
+    "text": "带信息按钮：轨道旁的文字，只有轨道能切换开关",
+    "source": "914c6eed"
+  },
+  "Switch.lead": {
+    "text": "用开关控制一拨即生效的设置。在稍后才提交的表单中，请改用复选框。",
+    "source": "4b50c4c3"
+  },
+  "Switch.tagline": {
+    "text": "开或关，即时生效",
+    "source": "e3328412"
+  },
+  "Table.examples.BulkActions": {
+    "text": "勾选若干行，再在显示所选数量的操作栏中处理",
+    "source": "968ac43f"
+  },
+  "Table.examples.ColumnVisibility": {
+    "text": "表头上方的“列”菜单可显示或隐藏可省略的列",
+    "source": "95824e4f"
+  },
+  "Table.examples.Expandable": {
+    "text": "每行开头的展开按钮可在下方显示其明细",
+    "source": "f8efb0e9"
+  },
+  "Table.examples.Grouped": {
+    "text": "发票按状态分组，各组带标题",
+    "source": "3936c384"
+  },
+  "Table.examples.LazyTree": {
+    "text": "每个部门展开时才加载其团队，加载完成前显示一行加载提示",
+    "source": "b0c166c0"
+  },
+  "Table.examples.Loading": {
+    "text": "行加载期间显示占位行",
+    "source": "78abf2d6"
+  },
+  "Table.examples.LoadingStacked": {
+    "text": "堆叠的占位，复选框保留在原位",
+    "source": "f8cc8bb7"
+  },
+  "Table.examples.LoadMore": {
+    "text": "没有已知终点的日志：读到最后一行时加载更多",
+    "source": "c06c94bf"
+  },
+  "Table.examples.Members": {
+    "text": "四列：放不下时堆叠显示，放得下时分列显示",
+    "source": "f4a1679b"
+  },
+  "Table.examples.MembersColumns": {
+    "text": "同一表格始终分列显示；在手机上文字列过窄",
+    "source": "1ba87c2b"
+  },
+  "Table.examples.Pressable": {
+    "text": "点按行可打开记录，打开的那行显示为已选中；有一个单元格显示为徽标",
+    "source": "abe5e2b5"
+  },
+  "Table.examples.Reorder": {
+    "text": "通过每行末端的拖柄调整行的顺序",
+    "source": "0a027633"
+  },
+  "Table.examples.Resizable": {
+    "text": "拖动表头的末端边缘，或用方向键逐步调整，以加宽该列",
+    "source": "debbb7f0"
+  },
+  "Table.examples.RowMenu": {
+    "text": "每行的操作：行末一个按钮；长按或右键点击会打开同一菜单",
+    "source": "2dc61d28"
+  },
+  "Table.examples.Scrolling": {
+    "text": "在表头下滚动的紧凑行",
+    "source": "8908d13f"
+  },
+  "Table.examples.Selectable": {
+    "text": "每行一个复选框，另有一个全选框，用于批量操作",
+    "source": "2c603a14"
+  },
+  "Table.examples.SelectableStacked": {
+    "text": "堆叠显示的记录，每条开头带复选框",
+    "source": "865ff930"
+  },
+  "Table.examples.Sortable": {
+    "text": "点按表头排序，再按一次反向排序",
+    "source": "bd90dd0f"
+  },
+  "Table.examples.SortControlled": {
+    "text": "排序由页面掌握",
+    "source": "a7ead752"
+  },
+  "Table.examples.SortStacked": {
+    "text": "堆叠显示的记录，通过一个菜单排序",
+    "source": "831f27de"
+  },
+  "Table.examples.StateEmpty": {
+    "text": "没有行",
+    "source": "6278f0e5"
+  },
+  "Table.examples.StateFailed": {
+    "text": "行未能加载",
+    "source": "4d28c08b"
+  },
+  "Table.examples.Totals": {
+    "text": "表头下的列汇总：计数和合计",
+    "source": "b1881081"
+  },
+  "Table.examples.Tree": {
+    "text": "部门及其团队，每一级缩进并各自排序",
+    "source": "a9aa59b2"
+  },
+  "Table.examples.Wide": {
+    "text": "七列可横向滚动，复选框和套餐列固定在开头",
+    "source": "059beab1"
+  },
+  "Table.lead": {
+    "text": "字段相同的记录需要跨行比较时，使用表格。",
+    "source": "3960d656"
+  },
+  "Table.tagline": {
+    "text": "行与列",
+    "source": "3a13f21e"
+  },
+  "Tabs.examples.Fitted": {
+    "text": "六个标签页，宽度随标签而定；整行可滚动，选中的标签页会滚入视野",
+    "source": "39dae60c"
+  },
+  "Tabs.examples.Icons": {
+    "text": "图标和数量；纯图标标签页",
+    "source": "c15ad909"
+  },
+  "Tabs.examples.StateDisabled": {
+    "text": "一个标签页已停用",
+    "source": "e5deba73"
+  },
+  "Tabs.examples.StateUnderline": {
+    "text": "默认",
+    "source": "19dc307e"
+  },
+  "Tabs.lead": {
+    "text": "用标签页在同级的几个视图之间切换同一区域。每个标签页是一个位置，而不是一个操作。",
+    "source": "f684ec94"
+  },
+  "Tabs.tagline": {
+    "text": "几个同级视图",
+    "source": "2bd88ff0"
+  },
+  "TextArea.examples.CheckedOnLeave": {
+    "text": "输入者离开时校验",
+    "source": "01d22871"
+  },
+  "TextArea.examples.Counted": {
+    "text": "字数计数，对照上限",
+    "source": "f7873cbb"
+  },
+  "TextArea.examples.Invalid": {
+    "text": "必填，显示错误",
+    "source": "55519065"
+  },
+  "TextArea.examples.ReadOnly": {
+    "text": "只读",
+    "source": "fab49a4a"
+  },
+  "TextArea.examples.Reply": {
+    "text": "按回车即发送的回复框",
+    "source": "dbeed318"
+  },
+  "TextArea.examples.Sizes": {
+    "text": "小、中、大",
+    "source": "6094bcf5"
+  },
+  "TextArea.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "TextArea.examples.StateEmpty": {
+    "text": "空",
+    "source": "d1571f8e"
+  },
+  "TextArea.examples.StateFilled": {
+    "text": "已填写",
+    "source": "270c42e9"
+  },
+  "TextArea.examples.StateInvalid": {
+    "text": "无效",
+    "source": "fc7c63d0"
+  },
+  "TextArea.lead": {
+    "text": "回答可能有好几行时，使用多行文本框：一则备注、一条评论、一个回复。",
+    "source": "fbaef192"
+  },
+  "TextArea.tagline": {
+    "text": "多行文本",
+    "source": "302367f4"
+  },
+  "TextInput.examples.Adornments": {
+    "text": "货币符号、网址开头和单位；最后一个字段标为选填",
+    "source": "ba1c3f8b"
+  },
+  "TextInput.examples.Checking": {
+    "text": "校验中",
+    "source": "54ac0ac6"
+  },
+  "TextInput.examples.Disabled": {
+    "text": "固定值，并说明原因",
+    "source": "8f87a6f0"
+  },
+  "TextInput.examples.Plain": {
+    "text": "标签和占位文字",
+    "source": "1c7bf225"
+  },
+  "TextInput.examples.ReadOnly": {
+    "text": "只读",
+    "source": "fab49a4a"
+  },
+  "TextInput.examples.Rename": {
+    "text": "就地重命名：按 Esc 保留原名",
+    "source": "755bc660"
+  },
+  "TextInput.examples.Search": {
+    "text": "受控，带图标和清除按钮",
+    "source": "c03de34c"
+  },
+  "TextInput.examples.ShareLink": {
+    "text": "输入框内带复制按钮",
+    "source": "9bc3a8d7"
+  },
+  "TextInput.examples.SignIn": {
+    "text": "登录：密码字段可按需显示明文",
+    "source": "12911834"
+  },
+  "TextInput.examples.Sizes": {
+    "text": "小、中、大",
+    "source": "6094bcf5"
+  },
+  "TextInput.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "TextInput.examples.StateEmpty": {
+    "text": "空",
+    "source": "d1571f8e"
+  },
+  "TextInput.examples.StateFilled": {
+    "text": "已填写",
+    "source": "270c42e9"
+  },
+  "TextInput.examples.StateInvalid": {
+    "text": "无效",
+    "source": "fc7c63d0"
+  },
+  "TextInput.lead": {
+    "text": "用文本框输入一行内容：姓名、邮箱、验证码或搜索词。",
+    "source": "8ddf02d3"
+  },
+  "TextInput.tagline": {
+    "text": "一行文本",
+    "source": "41546547"
+  },
+  "Thumbnail.examples.Attachments": {
+    "text": "附件：一个仍在上传，每个都带移除按钮",
+    "source": "d4d81f1c"
+  },
+  "Thumbnail.examples.InRows": {
+    "text": "位于行首",
+    "source": "2a991bfb"
+  },
+  "Thumbnail.examples.Sizes": {
+    "text": "小（48）、中（72）、大（96），以及 4:3 的大号",
+    "source": "68907957"
+  },
+  "Thumbnail.examples.Strip": {
+    "text": "一排缩略图，当前显示的那张带圆环",
+    "source": "a2f1b4f8"
+  },
+  "Thumbnail.lead": {
+    "text": "用缩略图代表一张图片、一个文件或一本相册。",
+    "source": "ded82f74"
+  },
+  "Thumbnail.tagline": {
+    "text": "一张小图",
+    "source": "1a587da5"
+  },
+  "TimeInput.examples.Clearable": {
+    "text": "可清除：清除按钮清空时间",
+    "source": "16c4ea55"
+  },
+  "TimeInput.examples.QuietHours": {
+    "text": "免打扰时段",
+    "source": "721abce4"
+  },
+  "TimeInput.examples.Sizes": {
+    "text": "小、中、大",
+    "source": "6094bcf5"
+  },
+  "TimeInput.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "TimeInput.examples.StateEmpty": {
+    "text": "空",
+    "source": "d1571f8e"
+  },
+  "TimeInput.examples.StateFilled": {
+    "text": "已填写",
+    "source": "270c42e9"
+  },
+  "TimeInput.examples.StateInvalid": {
+    "text": "无效",
+    "source": "fc7c63d0"
+  },
+  "TimeInput.lead": {
+    "text": "用时间字段按用户自己的时制输入一天中的时间。",
+    "source": "92e4a2f0"
+  },
+  "TimeInput.tagline": {
+    "text": "一天中的时间",
+    "source": "ac3fc6b4"
+  },
+  "Timer.examples.Inline": {
+    "text": "小号和中号，置于一行文字中；满一小时才显示小时",
+    "source": "e23b21d5"
+  },
+  "Timer.examples.SelfCounting": {
+    "text": "自行计时，从起点正计时或倒数到截止时间",
+    "source": "f56654c1"
+  },
+  "Timer.lead": {
+    "text": "用计时器显示不断变化的时长：倒计时、录音时长。",
+    "source": "6217d783"
+  },
+  "Timer.tagline": {
+    "text": "分与秒",
+    "source": "022bf57e"
+  },
+  "Timestamp.examples.Formats": {
+    "text": "相对时间、日期、时间，以及日期加时间",
+    "source": "6e1e41ee"
+  },
+  "Timestamp.lead": {
+    "text": "用时间戳表示某事发生的时间。",
+    "source": "b67b2d7c"
+  },
+  "Timestamp.tagline": {
+    "text": "发生的时间",
+    "source": "9391b1bb"
+  },
+  "Toast.examples.Faces": {
+    "text": "消息、成功、处理中、带“撤销”，以及带“重试”的危险提示",
+    "source": "13b8020b"
+  },
+  "Toast.examples.Progress": {
+    "text": "就地更新的计数，完成前显示处理中",
+    "source": "840ddf13"
+  },
+  "Toast.examples.Tones": {
+    "text": "信息、成功、警告与危险，一次一条",
+    "source": "fac30893"
+  },
+  "Toast.lead": {
+    "text": "用轻提示确认操作已成功，或提供撤销。",
+    "source": "eb400897"
+  },
+  "Toast.tagline": {
+    "text": "刚刚完成",
+    "source": "b15f3740"
+  },
+  "ToggleButton.examples.Group": {
+    "text": "在 ButtonGroup 中相连，尺寸由其设定",
+    "source": "60fa2bcd"
+  },
+  "ToggleButton.examples.Icons": {
+    "text": "标签旁带图标、开启时图标会变化，以及纯图标",
+    "source": "8f683f42"
+  },
+  "ToggleButton.examples.Sizes": {
+    "text": "小、中、大，开启状态",
+    "source": "2daf386c"
+  },
+  "ToggleButton.examples.StateDisabled": {
+    "text": "已停用，关",
+    "source": "abfaeb96"
+  },
+  "ToggleButton.examples.StateDisabledOn": {
+    "text": "已停用，开",
+    "source": "5ce86f1c"
+  },
+  "ToggleButton.examples.StateOff": {
+    "text": "关",
+    "source": "0dc6b4aa"
+  },
+  "ToggleButton.examples.StateOn": {
+    "text": "开",
+    "source": "60e47df0"
+  },
+  "ToggleButton.examples.Toolbar": {
+    "text": "幽灵样式，在工具栏中与图标按钮并列",
+    "source": "841a74b5"
+  },
+  "ToggleButton.examples.WordWrap": {
+    "text": "视图选项，位于它所影响的内容旁",
+    "source": "f7e35176"
+  },
+  "ToggleButton.lead": {
+    "text": "用开关按钮在选项所在之处直接开启或关闭它。",
+    "source": "15a36fc3"
+  },
+  "ToggleButton.tagline": {
+    "text": "开启时保持按下",
+    "source": "6542b523"
+  },
+  "Token.examples.Filters": {
+    "text": "可点按，作为可切换的筛选条件",
+    "source": "e38c694c"
+  },
+  "Token.examples.Labels": {
+    "text": "表示类别的色相：议题上的标签",
+    "source": "32de2221"
+  },
+  "Token.examples.Sizes": {
+    "text": "小（24）和中（32），普通与可移除",
+    "source": "9611951f"
+  },
+  "Token.examples.StateDisabled": {
+    "text": "已停用",
+    "source": "bfce9925"
+  },
+  "Token.lead": {
+    "text": "用标记表示某人选中的一项：收件人、标签、筛选条件。",
+    "source": "aa2c80c3"
+  },
+  "Token.tagline": {
+    "text": "选中的一项",
+    "source": "e6d16842"
+  },
+  "Tokenizer.examples.Empty": {
+    "text": "必填但为空，显示错误",
+    "source": "ca8e2fb9"
+  },
+  "Tokenizer.examples.StateDisabled": {
+    "text": "已停用，并说明原因",
+    "source": "a3870aaa"
+  },
+  "Tokenizer.examples.Tags": {
+    "text": "自由标签，小号",
+    "source": "316f5c78"
+  },
+  "Tokenizer.examples.Topics": {
+    "text": "输入时给出建议，最多五条，一键全部清除",
+    "source": "54e67b84"
+  },
+  "Tokenizer.lead": {
+    "text": "用标记输入框输入用户自己的多个词。",
+    "source": "ccd53d13"
+  },
+  "Tokenizer.tagline": {
+    "text": "词语变标记",
+    "source": "d7ed2a72"
+  },
+  "Tooltip.examples.InSentence": {
+    "text": "在句中的链接上",
+    "source": "8776102c"
+  },
+  "Tooltip.examples.Labelled": {
+    "text": "标签已显示时关闭：isDisabled",
+    "source": "5fc3e31f"
+  },
+  "Tooltip.examples.OnWords": {
+    "text": "用在文字上：包在一个普通按钮中",
+    "source": "1f4e7229"
+  },
+  "Tooltip.examples.Parts": {
+    "text": "提示",
+    "source": "4af50b0d"
+  },
+  "Tooltip.lead": {
+    "text": "用工具提示以文字说明触发元素的名称；图标按钮自带名称。将指针停在触发元素上，或在手机上长按。",
+    "source": "54f6af81"
+  },
+  "Tooltip.tagline": {
+    "text": "悬停提示",
+    "source": "2bc48ca8"
+  },
+  "TopBar.examples.WithSearch": {
+    "text": "中间放一个搜索框",
+    "source": "cc19790f"
+  },
+  "TopBar.lead": {
+    "text": "在自绘页头的页面上使用 TopBar：返回入口、标题、居中的搜索框或筛选，以及末端的操作。",
+    "source": "44497391"
+  },
+  "TopBar.tagline": {
+    "text": "页面自己的页头",
+    "source": "5fb95c86"
+  },
+  "Tour.lead": {
+    "text": "用导览在用户首次进入时指出几处要点。",
+    "source": "5322bcd0"
+  },
+  "Tour.tagline": {
+    "text": "指出要点",
+    "source": "b2aee106"
+  },
+  "TransferList.examples.Columns": {
+    "text": "不带搜索的短列表",
+    "source": "436e572f"
+  },
+  "TransferList.lead": {
+    "text": "需要选取大量项目、并同时看到两侧时，使用穿梭列表。",
+    "source": "492ebf79"
+  },
+  "TransferList.tagline": {
+    "text": "在两个列表间移动",
+    "source": "f0275be5"
+  },
+  "TreeList.examples.Described": {
+    "text": "第二行文字、状态，以及末端的按钮",
+    "source": "79a728f8"
+  },
+  "TreeList.examples.Guides": {
+    "text": "每个展开的分支有一条细线向下",
+    "source": "49540b3b"
+  },
+  "TreeList.examples.Outline": {
+    "text": "不带图标，三层嵌套",
+    "source": "e71e2d1c"
+  },
+  "TreeList.examples.People": {
+    "text": "紧凑，每个名字前带头像",
+    "source": "3d888ef9"
+  },
+  "TreeList.lead": {
+    "text": "用树表示层层嵌套的事物：文件夹、大纲。",
+    "source": "aa21c9b2"
+  },
+  "TreeList.tagline": {
+    "text": "原地展开嵌套",
+    "source": "41c26192"
+  },
+  "TreemapChart.examples.Sales": {
+    "text": "各产品的销量，单一颜色",
+    "source": "fd084bc4"
+  },
+  "TreemapChart.lead": {
+    "text": "组成部分很多时，用矩形树图显示整体由什么构成。",
+    "source": "6144d376"
+  },
+  "TreemapChart.tagline": {
+    "text": "以方块显示组成",
+    "source": "264fa58a"
+  },
+  "VideoPlayer.examples.Captions": {
+    "text": "字幕叠在画面上",
+    "source": "13e2db89"
+  },
+  "VideoPlayer.examples.UnderThePicture": {
+    "text": "控件位于画面下方",
+    "source": "7647dcec"
+  },
+  "VideoPlayer.lead": {
+    "text": "用 VideoPlayer 播放带标准控件的视频。",
+    "source": "db5a0841"
+  },
+  "VideoPlayer.tagline": {
+    "text": "观看视频",
+    "source": "4db06c40"
+  },
+  "WaterfallChart.examples.Members": {
+    "text": "从起始人数开始，新增与流失的会员",
+    "source": "87b436bf"
+  },
+  "WaterfallChart.lead": {
+    "text": "用瀑布图逐步显示一个起始数量如何变化为总计。",
+    "source": "a978fd40"
+  },
+  "WaterfallChart.tagline": {
+    "text": "逐步变化至总计",
+    "source": "a74a2502"
+  },
+  "WebView.examples.FullScreenWithActions": {
+    "text": "全屏展开，底栏带操作",
+    "source": "aa36144e"
+  },
+  "WebView.lead": {
+    "text": "用 WebView 内嵌网页或地图，并可展开为底部面板或全屏，无需重新加载。",
+    "source": "a47d019e"
+  },
+  "WebView.tagline": {
+    "text": "内嵌网页",
+    "source": "df99be62"
+  }
+}

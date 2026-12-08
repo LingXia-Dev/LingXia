@@ -19,6 +19,7 @@ Page-wide bounds the runtime and the native decoder both enforce. Exceeding one 
 | `evalBudgetMs` | 100 | CPU-time budget for one View render or callback. A render that finishes past it is kept and warned about (`VIEW_OVERRUN`); a callback past it keeps its effects. |
 | `editorTextBytes` | 65536 (64 KiB) | Text one editor holds, as UTF-8. |
 | `pasteHtmlBytes` | 2097152 (2 MiB) | The HTML flavour an `onPaste` event carries; a larger one is listed in `omitted`. |
+| `transferFiles` | 64 | Files one paste or drop carries; the platform leaves the rest out and names `files` in `omitted`. |
 | `textBytes` | 65536 (64 KiB) | Text of one node, as UTF-8; a `<text>` with `<span>` and `<link>` runs counts all of them together. |
 | `identifierBytes` | 256 | One `key` or `data-testid`, as UTF-8. |
 | `listRows` | 100000 | Rows one `<List>` holds. |
@@ -28,7 +29,6 @@ Page-wide bounds the runtime and the native decoder both enforce. Exceeding one 
 | `vectorPathSegments` | 8192 | Segments of one path `d` (each move, line, curve and close; an arc may take several); past it the path fails at build when `d` is written out, at render otherwise. Split it into several paths. |
 | `vectorPathWork` | 65536 | Path elements one `<vector>` draws, strokes outlined. |
 | `vectorWork` | 131072 | Path elements all vectors of one frame draw. |
-| `plotWork` | 16384 | Geometry all plots of one frame draw. |
 | `canvasOps` | 65536 | Commands one `<canvas>` drawing records; a `points` or `rects` call counts once. A `paint`, `onFrame` or `draw` past any `canvas*` limit keeps the previous picture and reports `VIEW_CANVAS` once, never throwing; each limit bounds one `append`, since a chain past it is first flattened into pixels. |
 | `canvasValues` | 262144 | Numbers one `<canvas>` drawing records, its commands and their arguments together. |
 | `canvasMarks` | 65536 | Dots and rectangles the `points` and `rects` calls of one drawing add. |

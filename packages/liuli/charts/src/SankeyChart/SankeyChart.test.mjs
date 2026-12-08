@@ -1,0 +1,50 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { textOf } from '@lingxia/view/testing';
+import { renderExample } from '../testing/harness.mjs';
+
+const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
+const paths = screen => screen.queryAll(node => node.tag === 'vector' && node.props.vectorSource !== undefined).flatMap(node => wire(node.props.vectorSource).paths);
+const laid = async name => {
+  const screen = await renderExample('SankeyChart/SankeyChart', name);
+  // The ghost that measures the last column's longest name, then the plot; each layout draws again, so each is found afresh.
+  const ghost = () => screen.queryAll(each => each.props.onLayout !== undefined && each.children.every(child => child.tag === 'text'))[0];
+  screen.layout(ghost(), { width: 90, height: 16 });
+  screen.layout(screen.queryAll(each => each.props.onLayout !== undefined && each !== ghost())[0], { width: 320, height: 256 });
+  return screen;
+};
+const bar = (screen, name) => {
+  const numbers = paths(screen).find(path => path.key === `${name}-bar`).d.match(/[\d.]+/g).map(Number);
+  return { x: numbers[0], top: numbers[1], bottom: numbers[3] };
+};
+
+test('Visits: sources at the start, the pages in the middle, the ends together at the end; a bar is as tall as what passes through it', async () => {
+  const screen = await laid('Visits');
+  const [search, home, left, signed] = ['Search', 'Home page', 'Left', 'Signed up'].map(name => bar(screen, name));
+  assert.equal(search.x, 0);
+  assert.ok(home.x > 100 && home.x < 220);
+  assert.equal(left.x, signed.x);
+  // The ends stand before the gutter their names take.
+  assert.equal(left.x, 320 - 96 - 10);
+  // Home page carries 8,100, Search 6,800: the bars keep that ratio.
+  assert.ok(Math.abs((home.bottom - home.top) / (search.bottom - search.top) - 8100 / 6800) < 0.01);
+});
+
+test('Visits: each stage is read with its amount and its flows; the summary names the largest flow', async () => {
+  const screen = await laid('Visits');
+  const items = screen.queryAll(node => node.props.role === 'listitem').map(node => textOf(node));
+  assert.ok(items.includes('Search: 6,800, to Home page 4,200, to Product page 2,600'));
+  assert.ok(items.includes('Left: 8,800, from Home page 6,200, from Product page 2,600'));
+});
+
+test('Visits: a tap on a stage keeps its flows full and steps the rest back; a second tap lets it go', async () => {
+  const screen = await laid('Visits');
+  const email = bar(screen, 'Email');
+  const tap = y => screen.pointer(screen.getByTestId('visits-plot'), { phase: 'up', x: 2, y, width: 320, height: 256 });
+  tap((email.top + email.bottom) / 2);
+  assert.equal(paths(screen).find(path => path.key === 'Email-flows').fill, 'chart-5/50');
+  assert.equal(paths(screen).find(path => path.key === 'Search-flows-back').fill, 'chart-1/10');
+  assert.match(textOf(screen.queryAll(node => node.props.role === 'status')[0]), /^EmailProduct page1,500$/);
+  tap((email.top + email.bottom) / 2);
+  assert.equal(paths(screen).some(path => path.key.endsWith('-back')), false);
+});

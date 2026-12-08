@@ -1,0 +1,21 @@
+{
+  "__KEY__.title": { "defaultMessage": "Settings", "description": "Title of the settings page." },
+  "__KEY__.account": { "defaultMessage": "Account", "description": "Heading of the signed-in account's section." },
+  "__KEY__.signedOut": { "defaultMessage": "You're signed out.", "description": "Shown in the account section after signing out." },
+  "__KEY__.appearance": { "defaultMessage": "Appearance", "description": "Heading of the light/dark choice." },
+  "__KEY__.appearanceSystem": { "defaultMessage": "System", "description": "Appearance option: follow the device." },
+  "__KEY__.appearanceSystemHelp": { "defaultMessage": "Follows the device's light or dark setting", "description": "Second line of the System appearance option." },
+  "__KEY__.appearanceLight": { "defaultMessage": "Light", "description": "Appearance option." },
+  "__KEY__.appearanceDark": { "defaultMessage": "Dark", "description": "Appearance option." },
+  "__KEY__.notifications": { "defaultMessage": "Notifications", "description": "Heading of the notification settings." },
+  "__KEY__.push": { "defaultMessage": "Push notifications", "description": "Switch that turns push notifications on or off." },
+  "__KEY__.pushHelp": { "defaultMessage": "Replies and mentions", "description": "What the push notifications switch covers." },
+  "__KEY__.digest": { "defaultMessage": "Email digest", "description": "Label of the digest frequency picker." },
+  "__KEY__.digestHelp": { "defaultMessage": "A summary of what changed", "description": "Help under the digest picker." },
+  "__KEY__.digestDaily": { "defaultMessage": "Daily", "description": "Digest frequency option." },
+  "__KEY__.digestWeekly": { "defaultMessage": "Weekly", "description": "Digest frequency option." },
+  "__KEY__.digestNever": { "defaultMessage": "Never", "description": "Digest frequency option." },
+  "__KEY__.signOut": { "defaultMessage": "Sign out", "description": "Button that signs out, and the confirming button in its dialog." },
+  "__KEY__.signOutQuestion": { "defaultMessage": "Sign out of this device?", "description": "Title of the sign-out confirmation." },
+  "__KEY__.signOutHelp": { "defaultMessage": "Your settings here go back to their defaults.", "description": "What signing out does, in the confirmation." }
+}

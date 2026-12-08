@@ -204,7 +204,7 @@ test('Selected: a mouse chooses as it moves and clears as it leaves; arrows and 
   screen.pointer(scrubber(), { phase: 'leave', x: -5, y: 10, ...plot, pointer: 'mouse' });
   assert.equal(readout(screen), '', 'the line is kept, empty');
   assert.equal(screen.queryAll(node => node.tag === 'vector' && node.props.position === 'absolute').length, 0, 'no marker');
-  const step = phase => screen.pointer(scrubber(), { phase, x: 0, y: 0, width: 0, height: 0, pointer: 'keyboard' });
+  const step = direction => screen.adjust(scrubber(), direction);
   step('decrement');
   assert.equal(readout(screen), 'MayFree530Team204Pro97', 'with nothing chosen it rests on the latest row, so one step back is May');
   step('increment');
@@ -444,14 +444,15 @@ test('Goal: the range widens to the goal, drawn as a dashed hairline and named a
   assert.equal(screen.queryAll(node => node.tag === 'button' || node.props.focusable).length, 0, 'nothing takes a press or focus');
 });
 
-test('two references 2% apart: the second label moves below its line, a third slides along its line past the first', async () => {
+test('two references 2% apart: the second label moves below its line, a third slides along its line past the first and off the line it names', async () => {
   const screen = measured(laidOut(await renderPage(`
     import { LineChart } from '@liulidesign/charts/LineChart';
     const rows = [{ k: 'a', v: 0 }, { k: 'b', v: 100 }];
     export function render() { return <page><LineChart rows={rows} x="k" y="v" label="Chart" hasScale={false} references={[{ value: 50, label: 'Target' }, { value: 48, label: 'Average' }, { value: 49, label: 'Median' }]} /></page>; }
   `)));
   const sides = referenceLabels(screen).map(label => [textOf(label), label.props.insetBottom === 0 ? 'above' : 'below', label.props.insetInlineEnd]);
-  assert.deepEqual(sides, [['Target 50', 'above', 0], ['Average 48', 'below', 0], ['Median 49', 'above', 'Target 50'.length * 7 + 2]]);
+  // Past the first label the rising line crosses the third's band; it slides on until clear of the line too.
+  assert.deepEqual(sides, [['Target 50', 'above', 0], ['Average 48', 'below', 0], ['Median 49', 'above', 162]]);
   for (const text of ['Target, 50', 'Average, 48', 'Median, 49']) screen.getByText(text);
 });
 
@@ -466,15 +467,15 @@ test('a goal level with the last value: its label goes to the side of the line a
   assert.deepEqual(await sides(100), [['Goal 50', 'above']], 'far from it');
 });
 
-test('a goal the latest value reaches exactly: the label keeps its name and slides along the line, clear of the point', async () => {
+test('a goal the latest value reaches exactly: the label keeps its name and slides along the line, clear of the point and the segment falling to it', async () => {
   const screen = measured(laidOut(await renderPage(`
     import { LineChart } from '@liulidesign/charts/LineChart';
     const rows = [{ k: 'a', v: 0 }, { k: 'b', v: 100 }, { k: 'c', v: 50 }];
     export function render() { return <page><LineChart rows={rows} x="k" y="v" label="Chart" hasScale={false} references={[{ value: 50, label: 'Goal' }]} /></page>; }
   `)));
   const [label] = referenceLabels(screen);
-  // The point sits 4 pt in from the end edge and is kept 6 pt clear all round; the label stops 2 pt short of that.
-  assert.deepEqual([textOf(label), label.props.insetBottom === 0 ? 'above' : 'below', label.props.insetInlineEnd], ['Goal 50', 'above', 4 + 6 + 2]);
+  // The segment falls onto the goal from above, so the label stops 2 pt short of where it enters the label's band.
+  assert.deepEqual([textOf(label), label.props.insetBottom === 0 ? 'above' : 'below', label.props.insetInlineEnd], ['Goal 50', 'above', 46]);
 });
 
 test('right to left, the plot keeps time left to right: the line, its x labels, the latest figure and the reference labels share one direction', async () => {
@@ -568,4 +569,109 @@ test('Spaced: rows sit at their xValue, so an uneven gap shows; a scrub chooses 
   assert.deepEqual(xs.map(value => Math.round(value)), [2, 16, 60, 67, 139, 243].map(day => Math.round(at(day))));
   screen.pointer(screen.getByTestId('spaced-plot'), { phase: 'up', x: 230, y: 40, width: 300, height: 160 });
   assert.match(textOf(screen.getByTestId('spaced')), /20 May/, 'about three quarters across is May, not the fifth of six steps');
+});
+
+test('Marks: the highest and lowest are worked out from the data and read as references', async () => {
+  const screen = await renderExample('LineChart/LineChart', 'Marks');
+  screen.getByText('Highest, 72.4 kg');
+  screen.getByText('Lowest, 70.5 kg');
+});
+
+test('An auto reference reads the first series shown, names it among several, follows the legend, and keeps the data\'s decimals', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { LineChart } from '@liulidesign/charts/LineChart';
+    const rows = [{ m: 'Jan', free: 410, team: 120 }, { m: 'Feb', free: 455, team: 131 }, { m: 'Mar', free: 440, team: 150 }];
+    export function render() {
+      const hidden = useLocal([]);
+      return <page><LineChart rows={rows} x="m" y={[{ field: 'free', label: 'Free' }, { field: 'team', label: 'Team' }]} label="Accounts" references={[{ auto: 'average' }]} hiddenSeries={hidden.value} onHiddenSeriesChange={hidden.set} /><button data-testid="hide" onClick={() => hidden.set(['free'])}>Hide</button></page>;
+    }`);
+  screen.getByText('Average Free, 435');
+  screen.press(screen.getByTestId('hide'));
+  screen.getByText('Average, 134', 'one series shown: the mark needs no name');
+});
+
+test('Errors: a capped whisker at every reading, read with its interval', async () => {
+  const screen = await renderExample('LineChart/LineChart', 'Errors');
+  const all = screen.queryAll(node => node.tag === 'vector' && node.props.vectorSource !== undefined).flatMap(node => JSON.parse(typeof node.props.vectorSource === 'string' ? node.props.vectorSource : JSON.stringify(node.props.vectorSource)).paths);
+  const whiskers = all.find(path => path.key === 'level-error');
+  assert.equal(whiskers.stroke, 'chart-1');
+  assert.equal((whiskers.d.match(/M/g) ?? []).length, 18);
+  assert.ok(screen.queryAll(node => node.props.role === 'listitem').some(node => /^12:00: Level 53 \(49–58\)$/.test(node.props.ariaLabel ?? textOf(node))));
+});
+
+test('LogScale: each power of ten takes the same height, and each value is drawn at its power', async () => {
+  const screen = await renderExample('LineChart/LineChart', 'LogScale');
+  const [scale] = lineVector(screen).parent.parent.children;
+  assert.deepEqual(ticks(scale).map(textOf), ['1M', '100K', '10K', '1K', '100']);
+  assert.deepEqual(levels(scale), [0, 25, 50, 75, 100]);
+  const line = drawing(screen).paths.find(path => path.key === 'users-line');
+  const heights = points(line.d).map(([, y]) => Math.round(y * 100) / 100);
+  // From 100 to a million is four powers of ten; 120 is just above the foot, 310,000 a little below the top.
+  assert.deepEqual([heights[0], heights[heights.length - 1]], [Math.round((6 - Math.log10(120)) * 2500) / 100, Math.round((6 - Math.log10(310_000)) * 2500) / 100]);
+});
+
+test('color: a single y field draws in the colour given', async () => {
+  const screen = laidOut(await renderPage(`
+    import { LineChart } from '@liulidesign/charts/LineChart';
+    const rows = [3, 5, 4].map((v, index) => ({ t: 'd' + index, v }));
+    export function render() { return <page><LineChart rows={rows} x="t" y="v" label="Chart" color={4} /></page>; }
+  `));
+  assert.equal(drawing(screen).paths[0].stroke, 'chart-4');
+});
+
+test('Events: a place is a line down the plot at its row, a span shades its rows, a trend runs first to last; each is read after the values', async () => {
+  const screen = await renderExample('LineChart/LineChart', 'Events');
+  screen.getByText('Release, 12 Sep');
+  screen.getByText('Outage, 20 Sep–22 Sep');
+  const [trend] = screen.queryAll(node => /^Trend, [\d,]+ to [\d,]+$/.test(textOf(node)) && node.children.every(child => typeof child === 'string' || child.tag === undefined));
+  const [start, end] = textOf(trend).slice('Trend, '.length).split(' to ').map(each => Number(each.replace(/,/g, '')));
+  assert.ok(end > start, 'September\'s visits rise');
+  const paths = Object.fromEntries(screen.queryAll(node => node.tag === 'vector').flatMap(node => wire(node.props.vectorSource).paths).map(path => [path.key, path.d]));
+  const [[left], [right]] = points(paths['trend-0']);
+  const across = key => (points(paths[key])[0][0] - left) / (right - left);
+  assert.ok(Math.abs(across('span-0-0') - 11 / 29) < 0.01, 'the release on its row');
+  assert.ok(Math.abs(across('span-1-0') - 19 / 29) < 0.01);
+  assert.ok(Math.abs(across('span-1-1') - 21 / 29) < 0.01);
+  assert.ok(paths['span-zone-1'] && !paths['span-zone-0'], 'only a span is shaded');
+});
+
+test('A place whose row is missing, and a trend over one value, are left out', async () => {
+  const screen = await renderPage(`
+    import { LineChart } from '@liulidesign/charts/LineChart';
+    export function render() { return <page><LineChart rows={[{ m: 'Jan', v: 4 }]} x="m" y="v" label="One" references={[{ x: 'Feb', label: 'Launch' }, { auto: 'trend' }]} /></page>; }`);
+  assert.equal(screen.queryAll(node => /Launch|Trend/.test(textOf(node)) && node.children.length === 0).length, 0);
+});
+
+test('Events: the trend\'s label stands on its own line clear of the visits line, and the place labels clear of each other and of it', async () => {
+  const screen = measured(laidOut(await renderExample('LineChart/LineChart', 'Events')));
+  // The plot is 320 by 160 points, the lines 4 points in from each edge; each label measured 7 points a character and 16 tall.
+  const [width, height, edge] = [320, 160, 4];
+  const toPoint = ([x, y]) => [edge + (x / 100) * (width - edge * 2), edge + (y / 100) * (height - edge * 2)];
+  const line = wire(lineVector(screen).props.vectorSource).paths.find(path => path.key === 'visits-line');
+  const visits = points(line.d).map(toPoint);
+  const crosses = box => visits.slice(1).some(([x1, y1], index) => {
+    const [x0, y0] = visits[index];
+    return Array.from({ length: 21 }, (_, step) => [x0 + ((x1 - x0) * step) / 20, y0 + ((y1 - y0) * step) / 20])
+      .some(([x, y]) => x > box.start && x < box.end && y > box.top && y < box.bottom);
+  });
+  const [trend] = referenceLabels(screen);
+  assert.match(textOf(trend), /^Trend [\d,]+$/);
+  const right = width - trend.props.insetInlineEnd;
+  const at = edge + (Number.parseFloat(wire(trend.parent.parent.props.transform).translate[1]) / 100) * (height - edge * 2);
+  const isAbove = trend.props.insetBottom === 0;
+  const box = { start: right - textOf(trend).length * 7, end: right, top: isAbove ? at - 18 : at + 2, bottom: isAbove ? at - 2 : at + 18 };
+  assert.ok(!crosses(box), `the trend label ${JSON.stringify(box)} is clear of the visits line`);
+  const places = ['Release 12 Sep', 'Outage 20 Sep–22 Sep'].map(text => screen.queryAll(node => node.tag === 'text' && textOf(node) === text && node.props.insetTop !== undefined)[0]);
+  assert.ok(places.every(Boolean), 'both place labels are drawn');
+  const placeBox = node => {
+    const x = (Number.parseFloat(node.parent.props.insetLeft) / 100) * width;
+    const wide = textOf(node).length * 7;
+    const start = node.props.insetInlineEnd === 0 ? x - 2 - wide : x + 2;
+    return { start, end: start + wide, top: node.props.insetTop, bottom: node.props.insetTop + 16 };
+  };
+  const [release, outage] = places.map(placeBox);
+  const overlap = (a, b) => a.start < b.end && b.start < a.end && a.top < b.bottom && b.top < a.bottom;
+  assert.ok(!overlap(release, outage), 'the place labels clear each other');
+  assert.ok([release, outage].every(each => each.start >= 0 && each.end <= width && !overlap(each, box)), 'inside the plot and clear of the trend label');
 });

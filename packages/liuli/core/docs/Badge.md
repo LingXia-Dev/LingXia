@@ -81,7 +81,7 @@ export function Sizes() {
   return (
     <view className="flex-row flex-wrap items-center gap-2">
       <Badge label="Small" size="sm" data-testid="small" />
-      <Badge label="Online" tone="success" startIcon="success" />
+      <Badge label="Online" tone="success" icon="success" />
     </view>
   );
 }
@@ -124,7 +124,7 @@ export function InARow() {
 | `hue` | `Hue` |  | A category's colour, one of the theme's eight hues: a dot in the hue on its soft fill. For kinds of things (a project, a label), never a status. |
 | `label` (required) | `string` |  | The text, read as it is shown. Say the status in words: "Overdue", not a colour. |
 | `size` | `BadgeSize` | `'md'` |  |
-| `startIcon` | `IconRef` |  | An icon by name from the set, or a definition, before the label; hidden from assistive tech. |
+| `icon` | `IconRef` |  | An icon by name from the set, or a definition, before the label; hidden from assistive tech. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
@@ -135,7 +135,7 @@ export function InARow() {
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
 | root | `<view>` | yes | The pill: tint or fill by tone and emphasis. |
-| icon | `<vector>` | no | `startIcon`, an icon from the set in use, hidden from assistive tech. |
+| icon | `<vector>` | no | `icon`, an icon from the set in use, hidden from assistive tech. |
 | dot | `<view>` | no | With `hue` and no icon: a dot in the hue, hidden from assistive tech. |
 | label | `<text>` | yes | The text; keep it to a word or two. |
 

@@ -13,8 +13,9 @@ Usage:
 
 Options:
   --package <name>  Package set to process (default: all). `liuli` is Liuli's
-                    published parts (core, charts, jinshu), released by hand on their
-                    own version line, after the @lingxia/view they peer on.
+                    published parts (core, charts, jinshu), released on their own
+                    version line (the Liuli release workflow), after the @lingxia/view
+                    they peer on; `all` never includes them.
                     A prerelease version publishes under its first identifier
                     as the dist-tag (0.31.0-preview.1 -> `preview`), never `latest`.
   --publish         Publish to npm registry.
@@ -189,7 +190,29 @@ const path = process.argv[2];
 const pkg = JSON.parse(fs.readFileSync(`${path}/package.json`, "utf8"));
 const sections = ["dependencies", "peerDependencies", "optionalDependencies"];
 const mismatches = [];
-// Liuli is on its own line and states its peers as lower bounds.
+// Liuli is on its own line: its own packages pin each other with a tilde on
+// that line, and it peers @lingxia/* on one minor line, the View contract's.
+if (pkg.name.startsWith("@liulidesign/")) {
+  for (const section of sections) {
+    for (const [name, spec] of Object.entries(pkg[section] ?? {})) {
+      const lingxia = /^>=(\d+)\.(\d+)\.0 <(\d+)\.(\d+)\.0$/.exec(spec);
+      if (name.startsWith("@liulidesign/") && spec !== `~${pkg.version}`) {
+        mismatches.push(`${section}.${name}=${spec} (expected ~${pkg.version})`);
+      } else if (
+        name.startsWith("@lingxia/") &&
+        !(lingxia && lingxia[1] === lingxia[3] && Number(lingxia[2]) + 1 === Number(lingxia[4]))
+      ) {
+        mismatches.push(`${section}.${name}=${spec} (expected >=M.m.0 <M.m+1.0)`);
+      }
+    }
+  }
+  if (mismatches.length > 0) {
+    console.error(`ERROR: ${pkg.name}@${pkg.version} internal ranges:`);
+    for (const item of mismatches) console.error(`  - ${item}`);
+    process.exit(1);
+  }
+  process.exit(0);
+}
 if (!pkg.name.startsWith("@lingxia/")) process.exit(0);
 
 // Internal deps must be tilde ranges on the same major.minor line as the

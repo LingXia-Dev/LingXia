@@ -90,6 +90,8 @@ pub struct SelectOption {
     pub value: String,
     pub label: String,
     pub enabled: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
 }
 
 /// A progressbar's amount: `now` within `min` and `max`, `None` while indeterminate, and
@@ -124,7 +126,10 @@ pub struct NodeSnapshot {
     /// A dialog backdrop whose opacity follows how much of its dragged panel is on screen.
     #[serde(skip)]
     pub drag_scrim: bool,
-    /// A `keepsFocus` button: its press leaves the focused editor editing.
+    /// A popover's backdrop with a hole around its anchor.
+    #[serde(skip)]
+    pub spotlight: Option<Spotlight>,
+    /// A `keepFocus` button: its press leaves the focused editor editing.
     #[serde(skip)]
     pub keeps_focus: bool,
     /// A `List` row's index, which `onVisibleChange` reports it by.
@@ -149,16 +154,37 @@ pub struct NodeSnapshot {
     /// An open manual popover's top layer that closes itself: the popover's id and its ms.
     #[serde(skip)]
     pub close_after: Option<(String, u32)>,
-    /// The hint popover a pointer resting on this button or a key focusing it shows.
+    /// The hint popover a pointer resting on this element or a key focusing it shows.
     #[serde(skip)]
     pub interest_for: Option<String>,
+    /// The `openDelay` and `closeDelay` of the hint it shows; `None` keeps the host's default.
+    #[serde(skip)]
+    pub interest_delay: [Option<u32>; 2],
+    /// `aria-disabled`: reads disabled and takes no press, but keeps its Tab stop.
+    #[serde(skip)]
+    pub aria_disabled: bool,
+    /// A popover's `autoFocus={false}`: opening it leaves keyboard focus where it is.
+    #[serde(skip)]
+    pub no_auto_focus: bool,
+    /// A button's `repeat`: held past the long-press time, it presses again until it lifts.
+    #[serde(skip)]
+    pub repeat: bool,
+    /// Opens a menu: a press may slide onto one of its items and release there.
+    #[serde(skip)]
+    pub menu_trigger: bool,
+    /// A read-only checkbox or switch: focusable, never toggled. Editors keep theirs on `input`.
+    #[serde(skip)]
+    pub read_only: bool,
     /// `onPointerEnter` and `onPointerLeave` handles: a fine pointer crossing the box.
     #[serde(skip)]
     pub on_pointer: [Option<u64>; 2],
+    /// `onDrop` and `onDropOver` handles: a drop target for files dragged in from the desktop.
+    #[serde(skip)]
+    pub on_drop: [Option<u64>; 2],
     /// `aria-activedescendant`: the id of the option an editor's keys point at.
     #[serde(skip)]
     pub active_descendant: Option<String>,
-    /// An editor's `onKeyDown`: its handle and the keys the page takes from the editor.
+    /// An editor's `keys`: its handle and the keys the page takes from the editor.
     #[serde(skip)]
     pub key_map: Option<(u64, Vec<crate::interaction::view::Key>)>,
     /// An editor's `onFocus` and `onBlur` handles.
@@ -195,6 +221,9 @@ pub struct NodeSnapshot {
     /// With `on_layout`: the content's min- and max-content widths.
     #[serde(skip)]
     pub intrinsic: Option<[f32; 2]>,
+    /// A text that shows less than all of itself: cut with an ellipsis or at its line limit.
+    #[serde(skip)]
+    pub truncated: bool,
     /// The content box, inside padding and border: its offset in `bounds`, then its size.
     #[serde(skip)]
     pub content_box: [f32; 4],
@@ -260,8 +289,6 @@ pub struct NodeSnapshot {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub range: Option<crate::SliderSnapshot>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub plot: Option<crate::scene::plot::PlotSnapshot>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub scroll_parent: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accessibility_label: Option<String>,
@@ -275,9 +302,12 @@ pub struct NodeSnapshot {
     /// A tree item's depth, 1..32.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub aria_level: Option<u8>,
-    /// `page`, `step` or `true`: the current item of its set.
+    /// `page`, `step`, `location`, `date` or `true`: the current item of its set.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub aria_current: Option<String>,
+    /// A column or row header's `ascending` or `descending`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aria_sort: Option<String>,
     /// `polite` or `assertive`; alerts and statuses imply one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub live_region: Option<String>,
@@ -320,7 +350,7 @@ pub struct NodeSnapshot {
     pub focus_visible_style: bool,
     /// Position in paint order; later nodes draw above and receive hits first.
     pub order: u32,
-    /// A transformed plot or input element: its untransformed box and the transform, so a point
+    /// A transformed input element: its untransformed box and the transform, so a point
     /// maps back into the space it draws in.
     #[serde(skip)]
     pub(crate) local_frame: Option<([f32; 4], Affine)>,
@@ -330,6 +360,29 @@ pub struct NodeSnapshot {
     /// A `drag` element: the host moves it between its snap points.
     #[serde(skip)]
     pub drag: Option<DragSnapshot>,
+    /// `onReorder`: input moves its children and lifts one to another place.
+    #[serde(skip)]
+    pub reorder: Option<ReorderSnapshot>,
+    /// `reorderHandle`: a grip that lifts the reorder child it sits in, and a key and reader stop.
+    #[serde(skip)]
+    pub reorder_handle: bool,
+    /// `reorderFixed`: a child of an `onReorder` container that never moves, nor is passed.
+    #[serde(skip)]
+    pub reorder_fixed: bool,
+    /// The pointer look over it: its `cursor`, its kind's, or its parent's.
+    #[serde(skip)]
+    pub cursor: crate::interaction::cursor::Cursor,
+    /// `active:cursor-*`: shown while it holds a press or drag.
+    #[serde(skip)]
+    pub cursor_active: Option<crate::interaction::cursor::Cursor>,
+    /// A sticky box's scroll on x and on y, by scroll id; `None` on an axis nothing scrolls,
+    /// where it stays in place. Automation reports it so a silent static axis is visible.
+    #[serde(skip)]
+    pub sticky: Option<[Option<String>; 2]>,
+    /// A sticky box's insets (top, right, bottom, left): the edges it holds to, which a reveal
+    /// stops clear of.
+    #[serde(skip)]
+    pub sticky_insets: [Option<f32>; 4],
     /// `-1` marks a non-interactive element as programmatically focusable outside Tab order.
     #[serde(skip)]
     pub tab_index: Option<i8>,
@@ -359,6 +412,31 @@ pub struct ResolvedStyle {
     pub font_weight: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font_family: Option<String>,
+}
+
+/// An `onReorder` container: its children, which input lifts and moves along `axis`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ReorderSnapshot {
+    /// `onReorder`'s handle.
+    pub handle: u64,
+    /// Its main axis: the axis children are dragged along.
+    pub axis: ScrollAxis,
+    /// The node indices of its shown children, in order.
+    pub items: Vec<usize>,
+    /// A `<List>`'s row count: its places are row indices, and `items` are the rows built.
+    pub rows: Option<usize>,
+}
+
+impl ReorderSnapshot {
+    /// The offset a child of a reorder container takes from a frame's offsets.
+    pub fn key(identity: &str) -> String {
+        format!("reorder:{identity}")
+    }
+
+    /// Present in a frame's offsets: the child paints over its siblings.
+    pub fn lift_key(identity: &str) -> String {
+        format!("reorder-lift:{identity}")
+    }
 }
 
 /// Snap points of a `drag` element, in logical pixels from where layout put it along `axis`
@@ -416,31 +494,6 @@ impl NodeSnapshot {
             point[0] - bounds[0] - self.content_box[0],
             point[1] - bounds[1] - self.content_box[1],
         ]
-    }
-
-    /// Resolve a plot item using the same rounded clips as rendering.
-    pub fn hit_test_plot(&self, point: [f32; 2]) -> Option<usize> {
-        if point.iter().any(|value| !value.is_finite())
-            || !(ClipSnapshot {
-                bounds: self.visible_bounds,
-                radius: 0.0,
-                radii: None,
-                transform: None,
-            })
-            .contains(point)
-            || self.clips.iter().any(|clip| !clip.contains(point))
-            || self.content_clip.is_some_and(|clip| !clip.contains(point))
-        {
-            return None;
-        }
-        let (bounds, point) = if let Some((bounds, transform)) = self.local_frame {
-            let point = transform.inverse()
-                * vello_cpu::kurbo::Point::new(point[0] as f64, point[1] as f64);
-            (bounds, [point.x as f32, point.y as f32])
-        } else {
-            (self.control_bounds.unwrap_or(self.bounds), point)
-        };
-        self.plot.as_ref()?.hit_test(bounds, point)
     }
 }
 
@@ -517,6 +570,24 @@ pub struct InputGeometry {
     pub content_bounds: [f32; 4],
     pub selection: Vec<[f32; 4]>,
     pub composition: Vec<[f32; 4]>,
+    /// The laid-out line the caret is on, from 0, and how many there are: what lets a page
+    /// leave a block only from its first or last line.
+    #[serde(skip)]
+    pub line: [u32; 2],
+    /// A static selection across texts: the clips over the anchor's text, then the caret's,
+    /// which differ when its ends lie in different scrolls. `None` for one text or an editor.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_clips: Option<[Vec<ClipSnapshot>; 2]>,
+}
+
+/// A backdrop's hole around a target: presses inside it reach what is under the backdrop.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spotlight {
+    /// The target's identity.
+    pub target: String,
+    pub padding: f32,
+    /// Where composition put the hole this frame: none while the target is not on screen.
+    pub hole: Option<ClipSnapshot>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -659,6 +730,10 @@ pub struct ScrollSnapshot {
     pub parent: Option<String>,
     pub offset: f32,
     pub max_offset: f32,
+    /// The children's span on the scroll axis, list spacers included: content that changes
+    /// while it still fits changes this, not `max_offset`.
+    #[serde(skip)]
+    pub(crate) extent: f32,
     /// Offsets a `scroll-snap-type` region settles on, ascending.
     #[serde(skip)]
     pub(crate) snap: Vec<f32>,

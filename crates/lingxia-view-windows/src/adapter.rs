@@ -10,7 +10,7 @@ use lingxia_view::renderer::surfaces::{self, Route, Target};
 use lingxia_view::session::host::{Failure, FrameSnapshot, FrameTiming, WeakViewHost};
 use lingxia_view::session::lifecycle::{CommitTicket, ConnectionTicket, SurfaceTicket};
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -82,6 +82,8 @@ pub struct WindowsAdapter {
     resize_vblank: AtomicU64,
     /// The page palette's canvas as a GDI `COLORREF`, or `u32::MAX` before the palette is known.
     pub(crate) canvas: AtomicU32,
+    /// The page's cursor as [`crate::view::cursor_code`]; 0 leaves it to the class arrow or a child window.
+    pub(crate) cursor: AtomicU8,
 }
 
 impl WindowsAdapter {
@@ -113,6 +115,7 @@ impl WindowsAdapter {
             scheme_cover: AtomicBool::new(false),
             resize_vblank: AtomicU64::new(0),
             canvas: AtomicU32::new(u32::MAX),
+            cursor: AtomicU8::new(0),
         }
     }
 
@@ -762,6 +765,13 @@ impl HostEvents for WindowsAdapter {
     }
     fn text_menu(&self, menu: Option<&lingxia_view::session::host::TextMenu>) {
         crate::text_menu::show(self, menu);
+    }
+    fn cursor(&self, cursor: Option<lingxia_view::interaction::cursor::Cursor>) {
+        let code = crate::view::cursor_code(cursor);
+        self.cursor.store(code, Ordering::Relaxed);
+        if code != 0 {
+            crate::view::show_cursor(code);
+        }
     }
     fn host_chrome(&self, chrome: &HostChrome) {
         let [r, g, b, a] = chrome.canvas;

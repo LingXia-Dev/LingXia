@@ -55,7 +55,7 @@ no React and no DOM. This page lists what changes.
 | HTML / React | View |
 | --- | --- |
 | `div` | `<view>` (`flex-row`, `grid` as in Tailwind) |
-| `p`, `h1`–`h6`, `span` with text | `<text>` (headings add `role="heading" headingLevel`) |
+| `p`, `h1`–`h6`, `span` with text | `<text>` (headings add `role="heading" aria-level`) |
 | inline `span`, `strong`, `em`, `code` | `<span>` inside `<text>` |
 | `a` | `<link to>` / `<link onClick>` inside `<text>` or as a block link outside `<text>` |
 | `img` | `<image>` |
@@ -120,7 +120,7 @@ A render that throws keeps the previous frame on screen ([Diagnostics](diagnosti
   controls. There are no `onClick` handlers on containers; wrap the content in a `<button>`.
 - Handlers receive values (`onInput(text)`, `onChange(checked)`), not event objects. There is no bubbling,
   `preventDefault` or `stopPropagation`.
-- Pointer Events map to `onPointer` (`pointerId` as on the web; `multiPointer` to hear every finger; `getCoalescedEvents()` is `samples`); `wheel` with `ctrlKey` and Safari's `gesturechange` are one `onPinch`; a plain `wheel` listener is `onWheel`; `touch-action` is `pointerAxis` plus the props themselves. Swipe and long-press libraries map to Liuli's `useGesture` (`pointerHold` underneath), pinch-zoom libraries to `usePanZoom`. No scroll-offset events; use `onContextMenu` for long-press/secondary menus, editor `onKeyDown`, `onFocus`/`onBlur` (editors, buttons, links), and `onScrollEdge`/`onVisibleChange`, anchors and state.
+- Pointer Events map to `onPointer` (`pointerId` as on the web; `multiPointer` to hear every finger; `getCoalescedEvents()` is `samples`); `wheel` with `ctrlKey` and Safari's `gesturechange` are one `onPinch`; a plain `wheel` listener is `onWheel`; `touch-action` is `pointerAxis` plus the props themselves. Swipe and long-press libraries map to Liuli's `useGesture` (`pointerHold` underneath), pinch-zoom libraries to `usePanZoom`. No scroll-offset events; use `onContextMenu` for long-press/secondary menus, editor `keys`, `onFocus`/`onBlur` (editors, buttons, links, selects; `relatedTarget` is `relatedId`), and `onScrollEdge`/`onVisibleChange`, anchors and state.
 
 ## Styling
 

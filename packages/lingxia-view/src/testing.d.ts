@@ -29,6 +29,8 @@ export interface ServedChannel {
  * the page's channels: each name becomes a page action a `useChannel` opens through the page's own
  * bridge, and its handler is called once per open with Logic's end and the params.
  */
+/** A file a test pastes or drops: its name (typed by its extension), or the copy's fields; `path` defaults to a fresh `lx://temp/…`, `size` to 1024. */
+export type TestFile = string | { name?: string; type?: string; size?: number; path?: string };
 export interface ViewInput {
   data?: Record<string, unknown>; env?: Record<string, unknown>; actions?: Record<string, unknown>;
   channels?: Record<string, (channel: ServedChannel, params: unknown) => void>;
@@ -50,8 +52,12 @@ export interface Screen {
   queryAll(test: (node: WireNode) => boolean): WireNode[];
   /** Delivers `value` to the node's handler field (`onClick`, `onSelect`, …), then re-renders. */
   fire(node: WireNode, field: string, value?: unknown): void;
-  /** `onClick`. */
-  press(node: WireNode): void;
+  /** `onClick`; `at.text` is the `<text>` and offset the finger landed on, as a pointer press reports. */
+  press(node: WireNode, at?: { text?: { id: string; offset: number } }): void;
+  /** Whether a handler asked for `haptic()` since the last call, as the host would play it. */
+  haptic(): boolean;
+  /** A `<button repeat>` held for `ms` past the long-press time: a press now, one every 100 ms after, then the release. */
+  hold(node: WireNode, ms: number): void;
   /** `onInput`. */
   type(node: WireNode, text: string): void;
   /** `onSubmit`, by default with the editor's current value. */
@@ -65,42 +71,50 @@ export interface Screen {
   slide(node: WireNode, value: number): void;
   /** `<select>` `onChange` with an option's value. */
   select(node: WireNode, value: string): void;
-  /** `<plot>` `onSelect`; `-1` clears. */
-  selectPoint(node: WireNode, index: number): void;
-  /** A `<scroll>`/`<List>`'s `onScrollEdge`: the content arrived at `edge` (`at`, the default) or left it. */
-  scrollEdge(node: WireNode, edge: "start" | "end", at?: boolean): void;
+  /** A `<scroll>`/`<List>`'s `onScrollEdge`: the content arrived at `edge` (`at`, the default) or left it; `layout` is a report again for an edge still at, after the content changed. */
+  scrollEdge(node: WireNode, edge: "start" | "end", at?: boolean, reason?: "scroll" | "layout"): void;
   /** A `<scroll>`/`<List>`'s `onVisibleChange` with these children on screen, in order: an element by `id`, a `List` row by `index`. */
   visible(node: WireNode, items: ReadonlyArray<{ id?: string; index?: number; ratio: number; top: number }>): void;
   /** `<image>` `onLoad`, or `onError` with an `ImageError` of `code` (`IMAGE_NETWORK` unless given). */
   image(node: WireNode, outcome: "load" | "error", code?: "IMAGE_SOURCE" | "IMAGE_NOT_FOUND" | "IMAGE_NETWORK" | "IMAGE_TOO_LARGE" | "IMAGE_FORMAT" | "IMAGE_DECODE"): void;
   /** A snapping `<scroll>` coming to rest on snap point `index`. */
   snap(node: WireNode, index: number): void;
-  /** A key the editor's `onKeyDown` map lists, as the host delivers it. */
+  /** A key the editor's `keys` map lists, as the host delivers it. */
   key(node: WireNode, key: string): void;
-  /** The person moves the caret to `start`, or selects `start..end`, in an editor: its `onSelectionChange`. */
-  selectText(node: WireNode, start: number, end?: number): void;
+  /** The person moves the caret to `start`, or selects `start..end`, in an editor: its `onSelectionChange`, with the caret's laid-out `line` of `lineCount` when given. */
+  selectText(node: WireNode, start: number, end?: number, lines?: { line: number; lineCount: number }): void;
   /** A paste into an editor: `onPaste` hears it first, then, unless it called `preventDefault()`, the plain text goes in at `selection` (default: the end) as `onInput`. */
-  paste(node: WireNode, clipboard: { text: string; html?: string; plain?: boolean; selection?: { start: number; end: number } }): { prevented: boolean };
-  /** `onFocus` on an editor, button or link. An editor's `focusVisible` is always true; a control's is `visible` (a key moved it), false by default. */
-  focus(node: WireNode, options?: { visible?: boolean }): void;
-  /** `onBlur`, with `focusVisible` as `focus` reports it. */
-  blur(node: WireNode, options?: { visible?: boolean }): void;
+  paste(node: WireNode, clipboard: { text: string; html?: string; files?: readonly TestFile[]; plain?: boolean; selection?: { start: number; end: number } }): { prevented: boolean };
+  /** `onFocus` on an editor, button, link or select. An editor's `focusVisible` is always true; a control's is `visible` (a key moved it), false by default; `relatedId` is where focus came from. */
+  focus(node: WireNode, options?: { visible?: boolean; relatedId?: string }): void;
+  /** `onBlur`, with `focusVisible` as `focus` reports it; `relatedId` is where focus went. */
+  blur(node: WireNode, options?: { visible?: boolean; relatedId?: string }): void;
   /** An `onPointer` event at a point of the node's content box; `pointerId` defaults to 0, `pointer` to `touch`, `timeStamp` to the test clock. The engine's arbitration is not run. */
-  pointer(node: WireNode, event: { phase: "down" | "move" | "up" | "cancel" | "hover" | "leave" | "increment" | "decrement"; x: number; y: number; width: number; height: number; pointerId?: number; pointer?: "touch" | "mouse" | "pen" | "keyboard"; pressure?: number; taps?: number; velocityX?: number; velocityY?: number; shift?: boolean; alt?: boolean; meta?: boolean; ctrl?: boolean; samples?: { x: number; y: number; pressure?: number; timeStamp: number }[]; timeStamp?: number }): void;
+  pointer(node: WireNode, event: { phase: "down" | "move" | "up" | "cancel" | "hover" | "leave"; x: number; y: number; width: number; height: number; pointerId?: number; pointer?: "touch" | "mouse" | "pen"; pressure?: number; taps?: number; velocityX?: number; velocityY?: number; shift?: boolean; alt?: boolean; meta?: boolean; ctrl?: boolean; samples?: { x: number; y: number; pressure?: number; timeStamp: number }[]; timeStamp?: number }): void;
   /** An `onPinch` event centred at a point of the node's content box; `phase` defaults to `move`, `scale` to 1, `pointer` to `touch`. */
   pinch(node: WireNode, event: { phase?: "start" | "move" | "end" | "cancel"; x: number; y: number; width: number; height: number; scale?: number; dx?: number; dy?: number; pointer?: "touch" | "trackpad" | "mouse" | "keyboard"; velocityX?: number; velocityY?: number; timeStamp?: number }): void;
   /** An `onWheel` event at a point of the node's content box, `dx`/`dy` in points; `phase` defaults to `move`. */
   wheel(node: WireNode, event: { phase?: "start" | "move" | "end"; x: number; y: number; width: number; height: number; dx?: number; dy?: number; momentum?: boolean; shift?: boolean; alt?: boolean; meta?: boolean; ctrl?: boolean; timeStamp?: number }): void;
-  /** Lays the node out at this content size, with its content's min- and max-content widths when given: its `onLayout` and `useBox` handle take it. */
-  layout(node: WireNode, box: { width: number; height: number; minContentWidth?: number; maxContentWidth?: number }): void;
+  /** One `onAdjust` step, as an arrow key or a screen reader's adjust sends it. */
+  adjust(node: WireNode, direction: "increment" | "decrement"): void;
+  /** Lays the node out at this content size, with its content's min- and max-content widths and whether a text is cut, when given: its `onLayout` and `useBox` handle take it. */
+  layout(node: WireNode, box: { width: number; height: number; minContentWidth?: number; maxContentWidth?: number; truncated?: boolean }): void;
   /** A `drag` element's gesture: `start`, `end` (`index`, `velocity`) or `settle` (`index`, `hidden`). */
   drag(node: WireNode, event: { phase: "start" | "end" | "settle"; index?: number; velocity?: number; hidden?: boolean }): void;
+  /** An `onReorder` element's drop: the child at `from` dropped at place `to`. */
+  reorder(node: WireNode, from: number, to: number): void;
+  /** Files dragged from the desktop and dropped on an `onDrop` view: its `onDropOver` hears `over: true` then `false`, then `onDrop` the files; `omitted` adds `"files"`. */
+  drop(node: WireNode, files: readonly TestFile[], options?: { omitted?: boolean }): void;
+  /** A file drag entering an `onDrop` view (`over`, the default) or leaving it without a drop: its `onDropOver`. */
+  dragOver(node: WireNode, over?: boolean): void;
   /** `<video>` events (`{ type: "play" }`, …) with the player's status. */
   video(node: WireNode, status: object, events?: ReadonlyArray<{ type: string; [detail: string]: unknown }>): void;
   /** `<webview>` events (`{ type: "load", url, title }`, `{ type: "message", json, origin }`, …). */
   webview(node: WireNode, events?: ReadonlyArray<{ type: string; [detail: string]: unknown }>): void;
   /** The Back or Escape a device sends: closes the topmost overlay; false when none was open. */
   escape(): boolean;
+  /** Runs the page's `useKeyCommand` for `"Mod+K"` or `"Alt+ArrowUp"`, as if no editor were focused; false when none bound and enabled takes it. */
+  command(keys: `Mod+${string}` | `Alt+${string}`): boolean;
   /**
    * Moves the clock on by `ms`: `useNow` re-renders when its step changes, and each `useTimer` and
    * `useEvery` that comes due on the way runs at its own time, in order (one a callback starts
@@ -114,8 +128,12 @@ export interface Screen {
   rerender(view: ViewInput): void;
   /** Re-renders until the page's channel frames and the promises they settle have run out. */
   settle(): Promise<void>;
-  /** With `channels`, the other messages the page sent (`nav.go`, …), unanswered, oldest first. */
+  /** What the last render did: wire nodes sent, and component functions called (reused subtrees not counted). */
+  lastRender(): { nodes: number; components: number };
+  /** The other messages the page sent (`nav.go`, …), unanswered, oldest first. */
   takeRequests(): Array<{ kind: string; [field: string]: unknown }>;
+  /** What the page put on the clipboard with `copy`, oldest first; each copy succeeds. */
+  readonly clipboard: readonly string[];
 }
 
 /** A phone: 390×844 light, ltr, `en-US`, coarse pointer, no insets; `overrides` replace fields. */

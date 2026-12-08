@@ -1,17 +1,34 @@
 /** The agent drill and the document rows; shared by Logic and View. */
 
-export type ScenarioId = 'read' | 'suggest' | 'direct' | 'focus' | 'save' | 'elsewhere' | 'outcomes' | 'stream' | 'conflict';
+export type ScenarioId =
+  | 'typos'
+  | 'section'
+  | 'restructure'
+  | 'attrs'
+  | 'read'
+  | 'suggest'
+  | 'direct'
+  | 'focus'
+  | 'save'
+  | 'elsewhere'
+  | 'outcomes'
+  | 'stream'
+  | 'conflict';
 
 export interface Scenario {
   readonly id: ScenarioId;
   readonly title: string;
   /** What to watch in the document while it runs. */
   readonly watch: string;
-  /** `tools`: an outside agent through the registered tools. `app`: the app's own code. */
-  readonly via: 'tools' | 'app';
+  /** `task`: a request a person gives the agent. `tools`: one tool behaviour. `app`: the app's own code. */
+  readonly via: 'task' | 'tools' | 'app';
 }
 
 export const SCENARIOS: readonly Scenario[] = [
+  { id: 'typos', via: 'task', title: '改错别字', watch: '改动作为建议留在原处，逐条接受或拒绝。' },
+  { id: 'section', via: 'task', title: '加一节小结', watch: '先弹出宿主的同意卡；同意后写在文末，可撤销。' },
+  { id: 'restructure', via: 'task', title: '调整结构', watch: '最后一节移到上一节前面；同意后整批可撤销。' },
+  { id: 'attrs', via: 'task', title: '改提示框样式', watch: '只改块的属性，文字不动；同意后可撤销。' },
   { id: 'read', via: 'tools', title: '读文档', watch: '读到的是带块 id 的精简标记，不是 JSON。' },
   { id: 'suggest', via: 'tools', title: '提建议', watch: '建议留在原处，等你接受或拒绝。' },
   { id: 'direct', via: 'tools', title: '直接写入', watch: '写入处有标记；整批可撤销，撤销会告诉 Agent。' },

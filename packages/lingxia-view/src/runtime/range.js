@@ -20,7 +20,7 @@ const over = { position: 'absolute', top: 0, left: 0, right: 0 };
 export function rangeSlider(props) {
   let { values, bind, thumbLabels, onChange, onChangeEnd, onPressChange, className, style, min, max, step, disabled, key, id, role,
     'data-testid': testId, 'aria-label': label, ariaLabel = label, ...rest } = props;
-  for (const name of ['value', 'defaultValue', 'secondaryValue', 'aria-valuetext']) if (rest[name] !== undefined) throw Error(`VIEW_SLIDER: ${name} belongs to a slider with one value`);
+  for (const name of ['value', 'defaultValue', 'bufferedValue', 'aria-valuetext']) if (rest[name] !== undefined) throw Error(`VIEW_SLIDER: ${name} belongs to a slider with one value`);
   if (bind !== undefined) {
     if (values !== undefined) throw Error('VIEW_SLIDER: bind cannot be used with values');
     const cell = cellOf(bind);
@@ -54,10 +54,14 @@ export function rangeSlider(props) {
   // The lower slider is in the flow and gives the group its height; the upper lies over it at
   // the same height, so the two thumbs ride one line.
   const sized = pick(style, key => drawn(key) || tall(key));
-  const lowerThumb = thumb('lower', thumbLabels[0], lower, upper, height, sized);
+  // Upright, the lower fills the group's width, which is a vertical slider's own 48 unless set.
+  const vertical = rest.orientation === 'vertical';
+  const groupStyle = pick(style, key => !drawn(key));
+  if (vertical && groupStyle.width === undefined && !partitionClasses(placed, rule => keys(rule).includes('width'))[0]) groupStyle.width = 48;
+  const lowerThumb = thumb('lower', thumbLabels[0], lower, upper, height, vertical ? { ...sized, width: '100%' } : sized);
   const upperThumb = thumb('upper', thumbLabels[1], upper, lower, height, { ...sized, ...over });
   return {
-    node: h('view', { key, id, role: 'group', 'aria-label': ariaLabel, 'data-testid': testId, className: placed || undefined, style: pick(style, key => !drawn(key)) },
+    node: h('view', { key, id, role: 'group', 'aria-label': ariaLabel, 'data-testid': testId, className: placed || undefined, style: groupStyle },
       lowerThumb, upperThumb),
     finish() {},
   };

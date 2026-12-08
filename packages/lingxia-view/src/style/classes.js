@@ -5,9 +5,9 @@ import { resetLonghands } from './lower.js';
 
 let byName = new Map();
 const cache = new Map();
-const states = ['focus', 'focusVisible', 'active', 'hover', 'disabled', 'starting', 'exit', 'hasChecked', 'hasDisabled', 'focusWithin', 'groupActive', 'sideTop', 'sideBottom', 'sideStart', 'sideEnd'];
+const states = ['focus', 'focusVisible', 'active', 'hover', 'disabled', 'readOnly', 'starting', 'exit', 'hasChecked', 'hasDisabled', 'focusWithin', 'groupActive', 'sideTop', 'sideBottom', 'sideStart', 'sideEnd'];
 const parts = ['track', 'range', 'secondary', 'thumb'];
-const variantNames = { focusVisible: 'focus-visible', hasChecked: 'has-checked', hasDisabled: 'has-disabled', focusWithin: 'focus-within', groupActive: 'group-active', sideTop: 'side-top', sideBottom: 'side-bottom', sideStart: 'side-start', sideEnd: 'side-end', children: 'space-*/divide-*', every: '*' };
+const variantNames = { focusVisible: 'focus-visible', readOnly: 'read-only', hasChecked: 'has-checked', hasDisabled: 'has-disabled', focusWithin: 'focus-within', groupActive: 'group-active', sideTop: 'side-top', sideBottom: 'side-bottom', sideStart: 'side-start', sideEnd: 'side-end', children: 'space-*/divide-*', every: '*' };
 const geometryKeys = { linear: ['direction', 'angle'], radial: ['shape', 'size', 'at'], conic: ['from', 'at'] };
 
 function copy(value) {
@@ -233,8 +233,8 @@ function changed(full, base) {
 }
 
 /**
- * The class cascade for one node: `base`, the full style under `disabled`,
- * paint deltas under `focus`/`active`/`hover`, `checked` (over `base` and over `disabled`)
+ * The class cascade for one node: `base`, the full style under `disabled` and under `readOnly`,
+ * paint deltas under `focus`/`active`/`hover`, `checked` (over `base`, `disabled` and `readOnly`)
  * and the style its non-last children receive. Only a mouse, stylus or trackpad hovers,
  * so `hover:` needs no pointer gate.
  */
@@ -253,10 +253,11 @@ export function resolveClasses(className, env = {}) {
   // lays that state over the checked paint, not beside it.
   if (result.checkable) {
     const on = cascadeFor(className, env, true);
-    for (const state of [...states.filter(state => state !== 'disabled'), 'children', 'every', 'backdrop'])
+    for (const state of [...states.filter(state => state !== 'disabled' && state !== 'readOnly'), 'children', 'every', 'backdrop'])
       if (JSON.stringify(on[state]) !== JSON.stringify(result[state]))
         throw Error(`VIEW_CLASS: ${className}: checked: and ${variantNames[state] ?? state}: style the same part; a state of a checked part is not supported`);
-    result.checked = { base: changed(on.base, result.base), disabled: changed(on.disabled ?? on.base, result.disabled ?? result.base) };
+    result.checked = { base: changed(on.base, result.base), disabled: changed(on.disabled ?? on.base, result.disabled ?? result.base),
+      readOnly: changed(on.readOnly ?? on.base, result.readOnly ?? result.base) };
   }
   delete result.checkable;
   // Cache only the class cascade; inline values and inheritance resolve per node.
@@ -306,7 +307,7 @@ function cascadeFor(className, env, checked) {
     const extra = own.filter(rule => rule.when?.state === state);
     if (!extra.length) continue;
     const full = cascade([...plain, ...extra]);
-    result[state] = state === 'disabled' ? full : changed(full, base);
+    result[state] = state === 'disabled' || state === 'readOnly' ? full : changed(full, base);
   }
   // A control part resolves on its own; a state carries the part whole, as that state draws it.
   for (const part of parts) {
@@ -315,14 +316,14 @@ function cascadeFor(className, env, checked) {
     const key = `${part}Part`, plainPart = rules.filter(rule => !rule.when.state);
     const rest = cascade(plainPart);
     if (Object.keys(rest).length) base[key] = rest;
-    for (const state of ['focusVisible', 'active', 'hover', 'disabled']) {
+    for (const state of ['focusVisible', 'active', 'hover', 'disabled', 'readOnly']) {
       const extra = rules.filter(rule => rule.when.state === state);
       if (!extra.length) continue;
       const full = cascade([...plainPart, ...extra]);
-      if (state === 'disabled') (result.disabled ??= { ...base })[key] = full;
+      if (state === 'disabled' || state === 'readOnly') (result[state] ??= { ...base })[key] = full;
       else if (JSON.stringify(full) !== JSON.stringify(rest)) (result[state] ??= {})[key] = full;
     }
-    if (result.disabled && !result.disabled[key] && base[key]) result.disabled[key] = base[key];
+    for (const state of ['disabled', 'readOnly']) if (result[state] && !result[state][key] && base[key]) result[state][key] = base[key];
   }
   // `backdrop:` styles a dialog's backdrop on its own, not as a delta of the dialog.
   const backdrop = own.filter(rule => rule.when?.state === 'backdrop');

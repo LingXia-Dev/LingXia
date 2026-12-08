@@ -40,8 +40,6 @@ public final class GpuFrame {
     public static final String SEMANTIC_ACTION_SET_TEXT = "set-text";
     public static final String SEMANTIC_ACTION_SET_SELECTION = "set-selection";
     public static final String SEMANTIC_ACTION_SET_PROGRESS = "set-progress";
-    public static final String SEMANTIC_ACTION_CLEAR_SELECTION = "clear-selection";
-    public static final String SEMANTIC_ACTION_SELECT_ITEM = "select-item";
     public static final String SEMANTIC_ACTION_SHOW_ON_SCREEN = "show-on-screen";
     public static final String SEMANTIC_ACTION_COPY = "copy";
     public static final String SEMANTIC_ACTION_CUT = "cut";
@@ -50,6 +48,8 @@ public final class GpuFrame {
     public static final String SEMANTIC_ACTION_DISMISS = "dismiss";
     public static final String SEMANTIC_ACTION_ZOOM_IN = "zoom-in";
     public static final String SEMANTIC_ACTION_ZOOM_OUT = "zoom-out";
+    public static final String SEMANTIC_ACTION_MOVE_BACKWARD = "move-backward";
+    public static final String SEMANTIC_ACTION_MOVE_FORWARD = "move-forward";
     public static final String AUTOMATION_REQUEST_QUERY = "query";
     public static final String AUTOMATION_REQUEST_ACT = "act";
     public static final String AUTOMATION_REQUEST_TREE = "tree";
@@ -283,8 +283,6 @@ public final class GpuFrame {
         public Boolean mixed() { if (json.isNull("mixed")) return null; return json.optBoolean("mixed"); }
         /** `range`: Slider? */
         public Slider range() { JSONObject o = json.optJSONObject("range"); return o == null ? null : new Slider(o); }
-        /** `plot`: Plot? */
-        public Plot plot() { JSONObject o = json.optJSONObject("plot"); return o == null ? null : new Plot(o); }
         /** `scrollParent`: string? */
         public String scrollParent() { return json.isNull("scrollParent") ? null : json.optString("scrollParent", null); }
         /** `accessibilityLabel`: string? */
@@ -395,36 +393,6 @@ public final class GpuFrame {
         public String text() { return json.isNull("text") ? null : json.optString("text", null); }
     }
 
-    public static final class Plot {
-        public final JSONObject json;
-        public Plot(JSONObject json) { this.json = json; }
-        /** `kind`: string */
-        public String kind() { return json.isNull("kind") ? null : json.optString("kind", null); }
-        /** `values`: f64[] */
-        public double[] values() { return (double[]) GpuFrame.array(json.optJSONArray("values"), 1, "double"); }
-        /** `domain`: f64[2] */
-        public double[] domain() { return (double[]) GpuFrame.array(json.optJSONArray("domain"), 1, "double"); }
-        /** `pieLayout`: PieLayout */
-        public PieLayout pieLayout() { JSONObject o = json.optJSONObject("pieLayout"); return o == null ? null : new PieLayout(o); }
-        /** `selectedIndex`: i64 */
-        public long selectedIndex() { return json.optLong("selectedIndex"); }
-        /** `onSelect`: u64? */
-        public Long onSelect() { if (json.isNull("onSelect")) return null; return json.optLong("onSelect"); }
-    }
-
-    public static final class PieLayout {
-        public final JSONObject json;
-        public PieLayout(JSONObject json) { this.json = json; }
-        /** `center`: f64[2] */
-        public double[] center() { return (double[]) GpuFrame.array(json.optJSONArray("center"), 1, "double"); }
-        /** `innerRadius`: f64 */
-        public double innerRadius() { return json.optDouble("innerRadius"); }
-        /** `outerRadius`: f64 */
-        public double outerRadius() { return json.optDouble("outerRadius"); }
-        /** `emphasisScale`: f64 */
-        public double emphasisScale() { return json.optDouble("emphasisScale"); }
-    }
-
     public static final class Select {
         public final JSONObject json;
         public Select(JSONObject json) { this.json = json; }
@@ -445,6 +413,8 @@ public final class GpuFrame {
         public String label() { return json.isNull("label") ? null : json.optString("label", null); }
         /** `enabled`: bool */
         public boolean enabled() { return json.optBoolean("enabled"); }
+        /** `group`: string? */
+        public String group() { return json.isNull("group") ? null : json.optString("group", null); }
     }
 
     public static final class Input {
@@ -625,6 +595,10 @@ public final class GpuFrame {
         public long[] controls() { return (long[]) GpuFrame.array(json.optJSONArray("controls"), 1, "long"); }
         /** `autocomplete`: string? */
         public String autocomplete() { return json.isNull("autocomplete") ? null : json.optString("autocomplete", null); }
+        /** `sort`: string? */
+        public String sort() { return json.isNull("sort") ? null : json.optString("sort", null); }
+        /** `readOnly`: bool? */
+        public Boolean readOnly() { if (json.isNull("readOnly")) return null; return json.optBoolean("readOnly"); }
     }
 
     public static final class SemanticRange {
@@ -729,6 +703,8 @@ public final class GpuFrame {
         public String html() { return json.isNull("html") ? null : json.optString("html", null); }
         /** `plain`: bool? */
         public Boolean plain() { if (json.isNull("plain")) return null; return json.optBoolean("plain"); }
+        /** `files`: HostFile[]? */
+        public HostFile[] files() { return (HostFile[]) GpuFrame.array(json.optJSONArray("files"), 1, "HostFile"); }
         /** `omitted`: string[]? */
         public String[] omitted() { return (String[]) GpuFrame.array(json.optJSONArray("omitted"), 1, "String"); }
         /** A `dragHitTest` InputRequest. */
@@ -744,7 +720,29 @@ public final class GpuFrame {
         /** A `edit` InputRequest. */
         public static JSONObject edit(String identity, long token, JSONObject[] edits, boolean submit) { return GpuFrame.message("op", "edit", "identity", identity, "token", token, "edits", edits, "submit", submit); }
         /** A `paste` InputRequest. */
-        public static JSONObject paste(String identity, long token, String text, String html, boolean plain, String[] omitted) { return GpuFrame.message("op", "paste", "identity", identity, "token", token, "text", text, "html", html, "plain", plain, "omitted", omitted); }
+        public static JSONObject paste(String identity, long token, String text, String html, boolean plain, JSONObject[] files, String[] omitted) { return GpuFrame.message("op", "paste", "identity", identity, "token", token, "text", text, "html", html, "plain", plain, "files", files, "omitted", omitted); }
+    }
+
+    public static final class HostFile {
+        public final JSONObject json;
+        public HostFile(JSONObject json) { this.json = json; }
+        /** `path`: string */
+        public String path() { return json.isNull("path") ? null : json.optString("path", null); }
+        /** `type`: string */
+        public String type() { return json.isNull("type") ? null : json.optString("type", null); }
+        /** `name`: string? */
+        public String name() { return json.isNull("name") ? null : json.optString("name", null); }
+        /** `size`: u64 */
+        public long size() { return json.optLong("size"); }
+    }
+
+    public static final class FileDrop {
+        public final JSONObject json;
+        public FileDrop(JSONObject json) { this.json = json; }
+        /** `files`: HostFile[] */
+        public HostFile[] files() { return (HostFile[]) GpuFrame.array(json.optJSONArray("files"), 1, "HostFile"); }
+        /** `omitted`: string[]? */
+        public String[] omitted() { return (String[]) GpuFrame.array(json.optJSONArray("omitted"), 1, "String"); }
     }
 
     public static final class InputEdit {
@@ -890,6 +888,17 @@ public final class GpuFrame {
         public AutomationResolvedStyle resolvedStyle() { JSONObject o = json.optJSONObject("resolvedStyle"); return o == null ? null : new AutomationResolvedStyle(o); }
         /** `opacity`: f32? */
         public Float opacity() { if (json.isNull("opacity")) return null; return (float) json.optDouble("opacity"); }
+        /** `sticky`: AutomationSticky? */
+        public AutomationSticky sticky() { JSONObject o = json.optJSONObject("sticky"); return o == null ? null : new AutomationSticky(o); }
+    }
+
+    public static final class AutomationSticky {
+        public final JSONObject json;
+        public AutomationSticky(JSONObject json) { this.json = json; }
+        /** `x`: string? */
+        public String x() { return json.isNull("x") ? null : json.optString("x", null); }
+        /** `y`: string? */
+        public String y() { return json.isNull("y") ? null : json.optString("y", null); }
     }
 
     public static final class AutomationQueryAll {
@@ -1469,8 +1478,6 @@ public final class GpuFrame {
             case "Scroll": return Scroll.class;
             case "InputGeometry": return InputGeometry.class;
             case "Slider": return Slider.class;
-            case "Plot": return Plot.class;
-            case "PieLayout": return PieLayout.class;
             case "Select": return Select.class;
             case "SelectOption": return SelectOption.class;
             case "Input": return Input.class;
@@ -1483,11 +1490,14 @@ public final class GpuFrame {
             case "SemanticAction": return SemanticAction.class;
             case "AutomationRequest": return AutomationRequest.class;
             case "InputRequest": return InputRequest.class;
+            case "HostFile": return HostFile.class;
+            case "FileDrop": return FileDrop.class;
             case "InputEdit": return InputEdit.class;
             case "AutomationCall": return AutomationCall.class;
             case "AutomationResult": return AutomationResult.class;
             case "AutomationAction": return AutomationAction.class;
             case "AutomationElement": return AutomationElement.class;
+            case "AutomationSticky": return AutomationSticky.class;
             case "AutomationQueryAll": return AutomationQueryAll.class;
             case "AutomationFrame": return AutomationFrame.class;
             case "AutomationContent": return AutomationContent.class;
@@ -1531,8 +1541,6 @@ public final class GpuFrame {
             case "Scroll": return new Scroll(json);
             case "InputGeometry": return new InputGeometry(json);
             case "Slider": return new Slider(json);
-            case "Plot": return new Plot(json);
-            case "PieLayout": return new PieLayout(json);
             case "Select": return new Select(json);
             case "SelectOption": return new SelectOption(json);
             case "Input": return new Input(json);
@@ -1545,11 +1553,14 @@ public final class GpuFrame {
             case "SemanticAction": return new SemanticAction(json);
             case "AutomationRequest": return new AutomationRequest(json);
             case "InputRequest": return new InputRequest(json);
+            case "HostFile": return new HostFile(json);
+            case "FileDrop": return new FileDrop(json);
             case "InputEdit": return new InputEdit(json);
             case "AutomationCall": return new AutomationCall(json);
             case "AutomationResult": return new AutomationResult(json);
             case "AutomationAction": return new AutomationAction(json);
             case "AutomationElement": return new AutomationElement(json);
+            case "AutomationSticky": return new AutomationSticky(json);
             case "AutomationQueryAll": return new AutomationQueryAll(json);
             case "AutomationFrame": return new AutomationFrame(json);
             case "AutomationContent": return new AutomationContent(json);

@@ -8,7 +8,7 @@ export const doc: ComponentDoc = {
   summary: 'A link among the words of a sentence',
   description:
     'Link is a run of text that goes somewhere: it sits inside a `<text>`, takes the size and weight of the words around it, and is told apart by the accent colour and an underline. ' +
-    'It calls `onClick`, where the app opens the page or the address, or goes to a page of the app itself with `to`. A link that stands alone, outside a sentence, is a Button with `variant="link"`.',
+    'It goes where `to` says, a page of the app or a web address (`{ url }`), or calls `onClick`. A web address is marked with an arrow after the words and read as opening a website. A link that stands alone, outside a sentence, is a Button with `variant="link"`.',
   keywords: ['link', 'anchor', 'hyperlink', 'inline', 'text'],
   propsType: 'LinkProps',
   recipe: { map: 'linkRecipe', parts: 'linkParts' },
@@ -32,11 +32,12 @@ export const doc: ComponentDoc = {
       'The underline tells it from the text around it without colour.',
       'A link in a line of text is as tall as the line; a finger press that misses goes to the nearest link within reach.',
       'A disabled link is read as unavailable and takes no press.',
+      'A link to a web address is read as "terms of service, opens a website"; its arrow is not read.',
     ],
   },
   guidance: {
     do: [
-      'To open a Popover, DropdownMenu, HoverCard or Tooltip from words in a sentence, wrap the Link in it, inside the `<text>`.',
+      'To open a Popover, Menu or Tooltip from words in a sentence, wrap the Link in it, inside the `<text>`.',
       'Link the words that name the destination: "terms of service".',
       'Keep a link to a few words; a whole sentence underlined is hard to read.',
     ],
@@ -51,6 +52,7 @@ export const doc: ComponentDoc = {
     { name: 'InBody', title: 'In body text' },
     { name: 'Disabled', title: 'Not available yet' },
     { name: 'ToPage', title: 'Going to a page of the app' },
+    { name: 'ToWebsite', title: 'Going to a website' },
   ],
   gaps: [],
   limits: [
@@ -64,7 +66,7 @@ export const doc: ComponentDoc = {
     page: {
       lead: 'Use a link for words in a sentence that lead to another page.',
       hero: 'InSentence',
-      variants: [{ name: 'InBody', title: 'At the size of the text around it' }],
+      variants: [{ name: 'InBody', title: 'At the size of the text around it' }, { name: 'ToWebsite', title: 'To a website: an arrow after the words' }],
       statesLayout: 'stack',
       states: [{ name: 'Disabled', title: 'Disabled' }],
     },

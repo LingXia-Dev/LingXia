@@ -1,7 +1,7 @@
-import { useEnv, useLocal, useRef, useTimer, type PointerEvent } from '@lingxia/view';
+import { useEnv, useLocal, useRef, useTimer, type AdjustEvent, type PointerInputEvent } from '@lingxia/view';
 import { DOUBLE_TAP_WAIT, PAN_START, SWIPE_AXIS_RATIO, SWIPE_DISTANCE, SWIPE_FAR, SWIPE_VELOCITY } from './constants';
 
-/** Where and what: points in the element's content box, as on `PointerEvent`. */
+/** Where and what: points in the element's content box, as on `PointerInputEvent`. */
 export interface GesturePoint {
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
   readonly pointer: 'touch' | 'mouse' | 'pen';
@@ -52,15 +52,16 @@ export interface GestureOptions {
   onPan?: (event: PanEvent) => void;
   /** A release with enough speed or distance. Not with `axis: 'none'`. */
   onSwipe?: (event: SwipeEvent) => void;
-  /** Arrow keys on the axis and a screen reader's adjust actions: +1 forward, -1 back. Needs `aria-valuenow` on the element. */
-  onStep?: (delta: 1 | -1) => void;
+  /** Arrow keys on the axis and a screen reader's adjust actions: `increment` forward, `decrement` back. Needs `aria-valuenow` on the element. */
+  onAdjust?: (event: AdjustEvent) => void;
   /** @default true */
   enabled?: boolean;
 }
 
 /** What to spread on the element. */
 export interface GestureBindings {
-  onPointer?: (event: PointerEvent) => void;
+  onPointer?: (event: PointerInputEvent) => void;
+  onAdjust?: (event: AdjustEvent) => void;
   pointerAxis?: GestureAxis;
   pointerHold?: boolean;
 }
@@ -75,9 +76,9 @@ export interface Gesture {
 type Phase = 'idle' | 'pressed' | 'holding' | 'panning';
 interface Track { phase: Phase; fromX: number; fromY: number; lastX: number; lastY: number }
 
-const pointOf = (event: PointerEvent): GesturePoint => ({
+const pointOf = (event: PointerInputEvent): GesturePoint => ({
   x: event.x, y: event.y, width: event.width, height: event.height,
-  pointer: event.pointer === 'keyboard' ? 'touch' : event.pointer, timeStamp: event.timeStamp,
+  pointer: event.pointer, timeStamp: event.timeStamp,
 });
 
 /** The swipe a release makes, or null: far enough and fast enough, or far, along one axis. */
@@ -105,16 +106,16 @@ export function useGesture(options: GestureOptions): Gesture {
   const wait = useTimer();
   const env = useEnv();
   const direction = env.direction;
-  const { axis = 'both', enabled = true, onHold, onHoldMove, onHoldEnd } = options;
+  const { axis = 'both', enabled = true, onHold, onHoldMove, onHoldEnd, onAdjust } = options;
   if (!enabled) return { props: {}, holding: holding.value };
 
-  const holdEvent = (event: PointerEvent, cancelled: boolean): HoldEndEvent =>
+  const holdEvent = (event: PointerInputEvent, cancelled: boolean): HoldEndEvent =>
     ({ ...pointOf(event), dx: event.x - track.current.fromX, dy: event.y - track.current.fromY, cancelled });
-  const pan = (event: PointerEvent, phase: PanEvent['phase'], dx: number, dy: number) => latest.current.onPan?.({
+  const pan = (event: PointerInputEvent, phase: PanEvent['phase'], dx: number, dy: number) => latest.current.onPan?.({
     ...pointOf(event), phase, dx, dy, totalX: event.x - track.current.fromX, totalY: event.y - track.current.fromY,
     ...(phase === 'end' ? { velocityX: event.velocityX ?? 0, velocityY: event.velocityY ?? 0 } : {}),
   });
-  const swipe = (event: PointerEvent) => {
+  const swipe = (event: PointerInputEvent) => {
     const on = latest.current.onSwipe;
     const { fromX, fromY } = track.current;
     const found = on && swipeOf(axis, event.x - fromX, event.y - fromY, event.velocityX, event.velocityY);
@@ -123,7 +124,7 @@ export function useGesture(options: GestureOptions): Gesture {
       : (found.direction === 'right') === (direction !== 'rtl') ? 'end' : 'start';
     on({ ...pointOf(event), ...found, inline, fromX, fromY });
   };
-  const tap = (event: PointerEvent) => {
+  const tap = (event: PointerInputEvent) => {
     const { onTap, onDoubleTap } = latest.current;
     const point = pointOf(event);
     if (!onDoubleTap) return onTap?.(point);
@@ -133,18 +134,14 @@ export function useGesture(options: GestureOptions): Gesture {
     }
     if (onTap) wait.after(DOUBLE_TAP_WAIT, () => latest.current.onTap?.(point));
   };
-  const endHold = (event: PointerEvent, cancelled: boolean) => {
+  const endHold = (event: PointerInputEvent, cancelled: boolean) => {
     holding.set(false);
     latest.current.onHoldEnd?.(holdEvent(event, cancelled));
   };
 
-  const onPointer = (event: PointerEvent) => {
+  const onPointer = (event: PointerInputEvent) => {
     const state = track.current;
     switch (event.phase) {
-      case 'increment':
-      case 'decrement':
-        latest.current.onStep?.(event.phase === 'increment' ? 1 : -1);
-        return;
       case 'down':
         if (state.phase === 'holding') holding.set(false);
         track.current = { phase: 'pressed', fromX: event.x, fromY: event.y, lastX: event.x, lastY: event.y };
@@ -199,6 +196,7 @@ export function useGesture(options: GestureOptions): Gesture {
   };
 
   const props: GestureBindings = { onPointer, pointerAxis: axis };
+  if (onAdjust) props.onAdjust = event => latest.current.onAdjust?.(event);
   // Only a hold callback asks for the hold, so an element without one keeps the plain arbitration.
   if (onHold || onHoldMove || onHoldEnd) props.pointerHold = true;
   return { props, holding: holding.value };

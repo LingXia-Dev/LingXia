@@ -1,6 +1,7 @@
 import { lx } from '@lingxia/logic';
 import {
   documentToMarkdown,
+  extractOutline,
   markdownToDocument,
   plainText,
   reduceObservations,
@@ -9,6 +10,7 @@ import {
   type JinshuFormat,
   type JinshuProgress,
   type Observation,
+  walkBlocks,
 } from '@liulidesign/jinshu/schema';
 import {
   createJinshuSources,
@@ -24,7 +26,7 @@ import {
   type SaveFile,
   formatProblemWords,
 } from '@liulidesign/jinshu/source';
-import { SCENARIOS, type CallLog, type DocRow, type RunLog, type ScenarioId } from '../shared/agent';
+import { type CallLog, type DocRow, type RunLog, type ScenarioId } from '../shared/agent';
 import { FIELD_NOTES_MD } from './fieldNotes';
 import { demoRegistry, draftDoc, lessonDoc, longDoc, meetingDoc } from './fixtures';
 
@@ -364,10 +366,8 @@ class Run {
   }
   /** One tool call, exactly as a host would make it. */
   async tool(name: string, args: Record<string, unknown>): Promise<AgentResult> {
-    const tool = agentTools.find(t => t.name === name)!;
     const at = this.push({ name, args: JSON.stringify(args), status: 'running' });
-    const call: AgentCall = { caller: AGENT, conversation: 'drill', agent: '助手', approved: true, language: 'zh-CN', signal: new AbortController().signal };
-    const result = await tool.run(args, call);
+    const result = await hostCall(name, args);
     this.patch(at, {
       status: result.status,
       result: result.status === 'error' ? `${result.code}: ${result.message}` : result.status === 'pending-review' ? show({ summary: result.summary, ...((result.data as object) ?? {}) }) : show(result.data),
@@ -389,8 +389,32 @@ class Run {
   }
 }
 
+const CALL_BASE = { caller: AGENT, conversation: 'drill', agent: '模拟 Agent', language: 'zh-CN' } as const;
+
+/**
+ * What a host does with an agent's call: find the tool the app registered, ask the tool what the call
+ * would do, and show the person a consent card for a change before running it.
+ */
+async function hostCall(name: string, args: Record<string, unknown>): Promise<AgentResult> {
+  const tool = agentTools.find(t => t.name === name);
+  if (!tool) return { status: 'error', code: 'NO_TOOL', message: `No tool "${name}".` };
+  const call: AgentCall = { ...CALL_BASE, approved: false, signal: new AbortController().signal };
+  const assessed = typeof tool.effect === 'function' ? await tool.effect(args, call) : { effect: tool.effect, summary: tool.summary };
+  if (assessed.effect !== 'read') {
+    const yes = await lx.ui.confirm({ title: '允许模拟 Agent 修改文档？', message: assessed.summary, confirmText: '允许', cancelText: '不允许' });
+    if (!yes) return { status: 'error', code: 'DENIED', message: 'The person declined this change.' };
+  }
+  return tool.run(args, { ...call, approved: true });
+}
+
 const failure = (result: AgentResult) =>
-  result.status === 'error' ? (result.code === 'STOPPED' ? '你停止了 Agent；它要重新读取文档才能再改。' : `没有改成：${result.message.split('\n')[0]}`) : '';
+  result.status === 'error'
+    ? result.code === 'DENIED'
+      ? '你没有允许，文档没有变。'
+      : result.code === 'STOPPED'
+        ? '你停止了 Agent；它要重新读取文档才能再改。'
+        : `没有改成：${result.message.split('\n')[0]}`
+    : '';
 
 async function revisionOf(run: Run, doc: string): Promise<number> {
   const read = await run.tool('jinshu_read', { doc, outline: true });
@@ -413,6 +437,102 @@ function clauseIn(key: string, blockId?: string): { id: string; find: string } |
   return null;
 }
 
+// Common miswritings and their fixes; the JSON fixtures each carry one for the typo task to find.
+const TYPOS: readonly (readonly [wrong: string, right: string])[] = [
+  ['在按快门', '再按快门'],
+  ['受权', '授权'],
+  ['不要题', '不要提'],
+  ['部份', '部分'],
+  ['以经', '已经'],
+  ['做为', '作为'],
+];
+
+type TopBlock = { readonly id: string; readonly type: string; readonly level?: number; readonly tone?: string };
+
+function topBlocks(key: string): readonly TopBlock[] {
+  return (sources.peek(key)?.getState().doc.blocks ?? []) as readonly TopBlock[];
+}
+
+/** The document's sections: each level-2 heading and the top-level blocks up to the next one. */
+function sectionsOf(key: string): { readonly heading: string; readonly ids: readonly string[] }[] {
+  const sections: { heading: string; ids: string[] }[] = [];
+  for (const block of topBlocks(key)) {
+    if (block.type === 'heading' && block.level === 2) sections.push({ heading: block.id, ids: [block.id] });
+    else sections[sections.length - 1]?.ids.push(block.id);
+  }
+  return sections;
+}
+
+/** The canned tasks: what a person might ask a host agent, done with the calls a model would make. */
+async function task(scenario: ScenarioId, doc: string, run: Run): Promise<boolean> {
+  if (scenario === 'typos') {
+    const base = await revisionOf(run, doc);
+    const ops: { op: 'edit'; id: string; find: string; replace: string; all: true; note: string }[] = [];
+    walkBlocks(sources.peek(doc)?.getState().doc.blocks ?? [], block => {
+      if (!('runs' in block) || !Array.isArray(block.runs)) return;
+      const text = plainText(block.runs as never);
+      for (const [wrong, right] of TYPOS) if (text.includes(wrong)) ops.push({ op: 'edit', id: block.id, find: wrong, replace: right, all: true, note: `「${wrong}」应为「${right}」` });
+    });
+    if (ops.length === 0) {
+      run.done('通读了一遍，没有找到错别字。');
+      return true;
+    }
+    const result = await run.tool('jinshu_edit', { doc, base, mode: 'suggest', ops });
+    if (result.status === 'error') run.fail(failure(result));
+    else run.done(`找到 ${ops.length} 处错别字，作为建议留在原处；在编辑模式里接受或拒绝。`);
+    return true;
+  }
+
+  if (scenario === 'section') {
+    const base = await revisionOf(run, doc);
+    const current = sources.peek(doc)?.getState().doc;
+    const titles = current ? extractOutline(current).filter(item => item.level === 2).map(item => item.label) : [];
+    const named = titles.length > 6 ? `${titles.slice(0, 6).join('；')}等 ${titles.length} 节` : titles.join('；');
+    const recap = titles.length > 0 ? `这篇讲了：${named}。` : '这篇的要点已经写在正文里。';
+    const result = await run.tool('jinshu_edit', {
+      doc,
+      base,
+      ops: [{ op: 'insert', at: { end: 'doc' }, markup: `<h2>小结</h2><p>${recap}</p>`, note: '加一节小结' }],
+    });
+    if (result.status === 'error') run.fail(failure(result));
+    else run.done('小结写在文末，带着改动标记；不合适就在编辑模式里撤销这次修改。');
+    return true;
+  }
+
+  if (scenario === 'restructure') {
+    const sections = sectionsOf(doc);
+    if (sections.length < 2) {
+      run.fail('这篇不到两节，没有可调整的结构。');
+      return true;
+    }
+    const base = await revisionOf(run, doc);
+    const [previous, last] = sections.slice(-2);
+    const result = await run.tool('jinshu_edit', {
+      doc,
+      base,
+      ops: last.ids.map(id => ({ op: 'move', id, to: { before: previous.heading }, note: '最后一节提前' })),
+    });
+    if (result.status === 'error') run.fail(failure(result));
+    else run.done('最后一节移到了上一节前面，整批一次撤销。');
+    return true;
+  }
+
+  if (scenario === 'attrs') {
+    const callout = topBlocks(doc).find(b => b.type === 'callout');
+    if (!callout) {
+      run.fail('这篇没有提示框。');
+      return true;
+    }
+    const base = await revisionOf(run, doc);
+    const tone = callout.tone === 'warning' ? 'info' : 'warning';
+    const result = await run.tool('jinshu_edit', { doc, base, ops: [{ op: 'update', id: callout.id, attrs: { tone }, note: '改提示框样式' }] });
+    if (result.status === 'error') run.fail(failure(result));
+    else run.done(`提示框改成了「${tone === 'warning' ? '警告' : '说明'}」样式，文字没有动。`);
+    return true;
+  }
+  return false;
+}
+
 export async function runScenario(scenario: ScenarioId, doc: string): Promise<void> {
   const run = new Run(scenario, doc);
   try {
@@ -423,6 +543,7 @@ export async function runScenario(scenario: ScenarioId, doc: string): Promise<vo
 }
 
 async function drill(scenario: ScenarioId, doc: string, run: Run): Promise<void> {
+  if (await task(scenario, doc, run)) return;
   if (scenario === 'read') {
     const result = await run.tool('jinshu_read', { doc });
     if (result.status !== 'ok') return run.fail(failure(result));
@@ -571,10 +692,4 @@ export async function openAgentPage(page: string): Promise<void> {
   const params: Record<string, string> = { doc };
   for (const key of ['mode', 'at']) if (query.get(key)) params[key] = query.get(key)!;
   await lx.nav.go({ page: 'doc', params });
-}
-
-/** The phone's scenario picker: a system sheet, so nothing covers the document while it runs. */
-export async function pickScenario(doc: string): Promise<void> {
-  const choice = await lx.ui.actionSheet({ items: SCENARIOS.map(s => ({ id: s.id, label: s.title })) });
-  if (choice.status === 'ok') await runScenario(choice.id as ScenarioId, doc);
 }

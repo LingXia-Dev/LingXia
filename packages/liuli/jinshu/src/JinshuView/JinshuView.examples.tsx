@@ -1,6 +1,8 @@
+import { useView } from '@lingxia/view';
 import { Said } from '@liulidesign/core/internal/example';
+import { Outline } from '@liulidesign/core/Outline';
 import { audio, callout, codeBlock, createDocument, details, fileBlock, heading, image, list, listItem, mathBlock, paragraph, quote, run, table, video } from '../schema/helpers';
-import { JinshuView } from './JinshuView';
+import { JinshuView, extractOutline, useJinshuNav } from './JinshuView';
 
 // Big Buck Bunny (c) Blender Foundation, CC BY 3.0: a public 10 s clip, as core's video examples use.
 const clip = 'https://test-videos.co.uk/vids/bigbuckbunny/mp4/h264/720/Big_Buck_Bunny_720_10s_1MB.mp4';
@@ -75,7 +77,7 @@ export function Attachments() {
         <JinshuView
           doc={handbook}
           filePolicy={{ default: 'attachment', inline: 'allow' }}
-          onFileAction={({ src }) => say(`Downloading ${src.split('/').pop()}`)}
+          onFileAction={({ src, action }) => say(`${action === 'open' ? 'Opening' : 'Downloading'} ${src.split('/').pop()}`)}
           data-testid="attachments"
         />
       )}
@@ -91,6 +93,34 @@ export function Unavailable() {
 /** Waiting for the document: placeholders where the title and the first blocks will be. */
 export function Loading() {
   return <JinshuView doc={undefined} data-testid="loading" />;
+}
+
+const guide = createDocument({
+  title: 'Onboarding guide',
+  blocks: [
+    heading(2, 'Your first day', 'g1'),
+    paragraph('Collect your badge at reception and set up your laptop with IT.', 'g1p'),
+    heading(2, 'Your first week', 'g2'),
+    paragraph('Meet your team, read the handbook and pick a starter task.', 'g2p'),
+    heading(3, 'Accounts to request', 'g3'),
+    paragraph('Email, chat, the code host and the design library.', 'g3p'),
+    heading(2, 'Your first month', 'g4'),
+    paragraph('Ship your starter task and book a check-in with your manager.', 'g4p'),
+  ],
+});
+
+/** Beside an Outline on a wide screen (above it on a phone), sharing one nav handle: pressing a heading scrolls the reader to it, and scrolling the reader moves the tint. */
+export function WithOutline() {
+  const nav = useJinshuNav('outline-beside');
+  const isSide = useView().env.sizeClass === 'regular';
+  return (
+    <view className={isSide ? 'flex-row items-start gap-6' : 'gap-4'}>
+      <Outline items={extractOutline(guide)} value={nav.state.activeHeadingId} onChange={nav.scrollTo} className={isSide ? 'w-48 shrink-0' : undefined} data-testid="guide-outline" />
+      <scroll onVisibleChange={nav.onVisibleChange} className="grow min-w-0 max-h-72">
+        <JinshuView doc={guide} nav={nav} />
+      </scroll>
+    </view>
+  );
 }
 
 /** The home tile. */

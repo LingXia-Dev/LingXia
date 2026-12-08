@@ -350,3 +350,139 @@ fn measure_rich_text_shaping() {
         }
     }
 }
+
+#[test]
+fn an_inline_links_aria_label_names_it_over_its_runs() {
+    // A styled run inside the link, as an arrow after a web address's words.
+    let display = layout(
+        "h('text',{'data-testid':'p',style:{width:300,fontSize:16}},'Read the ',h('link',{'data-testid':'l','aria-label':'terms, opens a website',onClick(){}},'terms',h('span',{style:{textDecorationLine:'none'}},' \\u2197')),' first')",
+        300,
+    );
+    let links: Vec<_> = display.nodes.iter().filter(|n| n.tag == "link").collect();
+    assert_eq!(links[0].text, "terms, opens a website");
+    assert!(
+        links[1..]
+            .iter()
+            .all(|piece| piece.accessibility_hidden == Some(true))
+    );
+    assert_eq!(node(&display, "p").text, "Read the terms \u{2197} first");
+}
+
+#[test]
+fn an_editors_runs_paint_its_value_as_typed_and_it_reads_the_value() {
+    let display = layout(
+        "h('textarea',{'data-testid':'e','aria-label':'Body',value:'a  **red**',style:{fontSize:16,color:'#000000',width:300,height:60}},'a  ',h('span',{style:{color:'#ff0000'}},h('span',{style:{color:'#888888'}},'**'),'red',h('span',{style:{color:'#888888'}},'**')))",
+        400,
+    );
+    let index = display.nodes.iter().position(|n| n.test_id == "e").unwrap();
+    let paints = &display.retained.commands[display.retained.ranges[index].clone()];
+    let glyphs: Vec<([u8; 4], usize)> = paints
+        .iter()
+        .filter_map(|paint| match paint {
+            Paint::Text { color, glyphs, .. } => Some((*color, glyphs.len())),
+            _ => None,
+        })
+        .collect();
+    let count = |tint: [u8; 4]| {
+        glyphs
+            .iter()
+            .filter(|(c, _)| *c == tint)
+            .map(|(_, n)| n)
+            .sum::<usize>()
+    };
+    // Each run its own colour; two spaces stay two, as typed.
+    assert_eq!(count([255, 0, 0, 255]), 3, "{glyphs:?}");
+    assert_eq!(count([136, 136, 136, 255]), 4, "{glyphs:?}");
+    assert!(count([0, 0, 0, 255]) >= 1, "{glyphs:?}");
+    let editor = &display.nodes[index];
+    assert_eq!(editor.input.as_ref().unwrap().value, "a  **red**");
+    assert!(
+        display
+            .nodes
+            .iter()
+            .filter(|n| n.tag == "span")
+            .all(|n| n.accessibility_hidden == Some(true)),
+        "a screen reader reads the editor's value, not its runs"
+    );
+}
+
+#[test]
+fn an_editor_takes_span_runs_on_the_wire_but_no_link() {
+    use crate::protocol::{decode_strict, tag};
+    use serde_json::json;
+    let editor = |kind: usize, child: usize| {
+        let wire = json!([kind, -1, "", "", "", 0, child, 0, "", "", "x", 0]);
+        decode_strict(wire.as_array().unwrap())
+    };
+    assert!(editor(tag::TEXTAREA, tag::SPAN).is_ok());
+    assert!(editor(tag::INPUT, tag::SPAN).is_ok());
+    assert!(
+        editor(tag::TEXTAREA, tag::LINK)
+            .unwrap_err()
+            .contains("VIEW_TEXT")
+    );
+    assert!(editor(tag::VIEW, tag::SPAN).unwrap_err().contains("VIEW_"));
+}
+
+#[test]
+fn a_shorthand_group_is_an_editors_and_lies_inside_its_value() {
+    use crate::protocol::{decode_strict, field, tag};
+    use serde_json::json;
+    let editor = |parent: usize, group: serde_json::Value| {
+        let wire = json!([
+            parent,
+            -1,
+            "",
+            "",
+            "",
+            1,
+            field::INPUT_VALUE,
+            "**b**",
+            tag::SPAN,
+            0,
+            "",
+            "",
+            "**",
+            1,
+            field::SHORTHAND,
+            group,
+            tag::SPAN,
+            0,
+            "",
+            "",
+            "b**",
+            0
+        ]);
+        decode_strict(wire.as_array().unwrap())
+    };
+    assert!(editor(tag::TEXTAREA, json!([0, 5])).is_ok());
+    assert!(editor(tag::INPUT, json!([0, 2])).is_ok());
+    let refused = |result: Result<Vec<crate::protocol::Record>, String>| result.unwrap_err();
+    assert!(
+        refused(editor(tag::TEXTAREA, json!([0, 6])))
+            .contains("VIEW_FIELD: shorthand group outside the value")
+    );
+    assert!(refused(editor(tag::TEXTAREA, json!([3, 1]))).contains("VIEW_FIELD"));
+    assert!(refused(editor(tag::TEXTAREA, json!([0, 5, 1]))).contains("VIEW_FIELD"));
+    let text = json!([
+        tag::TEXT,
+        -1,
+        "",
+        "",
+        "",
+        0,
+        tag::SPAN,
+        0,
+        "",
+        "",
+        "**",
+        1,
+        field::SHORTHAND,
+        [0, 2]
+    ]);
+    assert!(
+        decode_strict(text.as_array().unwrap())
+            .unwrap_err()
+            .contains("VIEW_FIELD")
+    );
+}

@@ -1,32 +1,17 @@
 import { cx, useId, useLocal, useView } from '@lingxia/view';
 import type { IconRef } from '../Icon/Icon';
+import type { MenuItemData, MenuItemVariant } from '../Menu/Menu';
 import { FirstLine } from '../internal/firstLine';
 import { Glyph, useTextGrowth } from '../internal/Glyph';
 import { liuliText } from '../i18n/text';
 import { actionSheetRecipe as r } from './ActionSheet.recipe';
 import { dataOf } from '../internal/data';
 
-export type ActionSheetItemVariant = 'default' | 'destructive';
-
 // Where the sheet sits, then off screen.
 const sheetPoints: readonly (number | `${number}%`)[] = [0, '100%'];
 
-/** One action in the sheet. */
-export interface ActionSheetItem {
-  /** Keys the row; unique within the sheet. @default its place in the list */
-  id?: string;
-  /** The row's text and its accessible name. */
-  label: string;
-  /** An icon by name from the set, or a definition, before the label; hidden from assistive tech. */
-  icon?: IconRef;
-  /** Runs on choice, after the sheet has started to close. */
-  onClick: () => void;
-  /** `destructive` draws the row in the danger colour, for something that cannot be undone. @default 'default' */
-  variant?: ActionSheetItemVariant;
-  /** @default false */
-  isDisabled?: boolean;
-  'data-testid'?: string;
-}
+/** One action in the sheet: a Menu's action row, which always runs something and closes the sheet first. */
+export type ActionSheetItem = Pick<MenuItemData, 'id' | 'label' | 'icon' | 'variant' | 'isDisabled' | 'data-testid'> & Required<Pick<MenuItemData, 'onClick'>>;
 
 export interface ActionSheetProps {
   /** Whether it is shown. */
@@ -70,7 +55,7 @@ export function ActionSheet({
     detent.set(0);
     onOpenChange(false);
   };
-  const row = (key: string, text: string, onClick: () => void, variant: ActionSheetItemVariant, icon: IconRef | undefined, isDisabled: boolean, id: string | undefined) => (
+  const row = (key: string, text: string, onClick: () => void, variant: MenuItemVariant, icon: IconRef | undefined, isDisabled: boolean, id: string | undefined) => (
     <button key={key} disabled={isDisabled} onClick={onClick} data-testid={id} className={cx(r.item.base, r.item.size[form], r.item.variant[variant])}>
       <view className={r.itemContent.base}>
         {hasIcons && (
@@ -87,7 +72,7 @@ export function ActionSheet({
       {form === 'sheet' && <view aria-hidden className={r.grabber.base} />}
       {(!isLabelHidden || description !== undefined) && (
         <view className={r.header.base}>
-          {!isLabelHidden && <text role="heading" headingLevel={2} className={r.title.base}>{label}</text>}
+          {!isLabelHidden && <text role="heading" aria-level={2} className={r.title.base}>{label}</text>}
           {description !== undefined && <text id={descriptionId} className={r.description.base}>{description}</text>}
         </view>
       )}

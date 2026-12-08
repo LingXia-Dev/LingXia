@@ -40,7 +40,9 @@ async function faultFailures(t: Fixture) {
 
 /** Pixels across the middle of the window: inside the page on every host, clear of a sidebar. */
 async function pageArea(t: Fixture) {
-  const shot = await decodePng((await t.automation.lxapps.screenshot()).base64);
+  const png = (await t.automation.lxapps.screenshot()).base64;
+  // Only the rows and columns sampled are unfiltered: a full phone screenshot is slow to decode.
+  const shot = await decodePng(png, (_, height) => Math.ceil(height * 0.6), (width) => Math.ceil(width * 0.85));
   const pixels: number[][] = [];
   for (let y = Math.round(shot.height * 0.3); y < shot.height * 0.6; y += 8) {
     for (let x = Math.round(shot.width * 0.4); x < shot.width * 0.85; x += 8) pixels.push(shot.at(x, y).slice(0, 3));
@@ -146,8 +148,9 @@ test('a page whose first state never comes shows the slow-load notice; Keep wait
 
 // A page with no first frame (its first state held) keeps the outgoing page on screen, or shows
 // its own canvas, until the slow-load notice: never a slab of a colour it did not ask for.
+// Two looks, each up to 12 s for the notice plus a resting shot: past 30 s where a screenshot takes a second.
 test('a page that has not drawn shows the outgoing page or its own canvas until the slow-load notice, light and dark', {
-  id: 'REVEAL-HOLD-001', expectPageFailure: { page: /spec-stall/ }, pageHealth: { blank: false },
+  id: 'REVEAL-HOLD-001', expectPageFailure: { page: /spec-stall/ }, pageHealth: { blank: false }, timeout: 60_000,
   covers: ['view:recovery'], start: openDemo('recovery'), requires: { chrome: true },
 }, async (t) => {
   try {
@@ -184,7 +187,9 @@ test('a page that has not drawn shows the outgoing page or its own canvas until 
         const odd = pixels.find((px, i) => !near(px, outgoing[i], 12) && !near(px, floor, 3));
         throw new Error(`${look}: ${Date.now() - opened} ms after navigating, before the slow-load notice, the page area is ${JSON.stringify(odd)}: neither the outgoing page nor the canvas ${canvas}`);
       }
-      if (Date.now() > end) throw new Error(`${look}: no slow-load notice within 12 s`);
+      // A slow look can pass the deadline while the notice comes.
+      if (Date.now() > end && !(await notice())) throw new Error(`${look}: no slow-load notice within 12 s`);
+      if (Date.now() > end) break;
       await new Promise<void>((resolve) => setTimeout(resolve, 120));
     }
     await t.app.chrome.tap(labelOf(await slowPanel(t), words.back));

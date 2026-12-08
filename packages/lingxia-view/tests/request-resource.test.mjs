@@ -54,7 +54,8 @@ test('replacement ignores out-of-order success and failure; discarded params do 
   const render = n => () => { request = useRequest(view.actions.probe, { params: { n } }); return h('text'); };
   describe(render(1), view); const [old] = frames();
   prepare(render(2), view); discard(); assert.deepEqual(frames(), []);
-  describe(render(3), view); const [current] = frames();
+  describe(render(3), view); const [cancel, current] = frames();
+  assert.deepEqual([cancel.kind, cancel.id], ['cancel', old.id], 'the superseded load is canceled');
   answer(current.id, 3); await flush(); answer(old.id, 1); await flush();
   assert.equal(request.value, 3);
   const reload = request.reload(); const [retry] = frames();
@@ -67,6 +68,7 @@ test('removal and reset invalidate late results and retained reload handles', as
   describe(() => { request = useRequest(view.actions.probe); return h('text'); }, view);
   const [frame] = frames();
   describe(() => h('text'), view);
+  assert.deepEqual(frames().map(({ kind, id }) => [kind, id]), [['cancel', frame.id]], 'unmounting cancels the load');
   answer(frame.id, 'late'); await flush();
   assert.equal(request.value, null); assert.equal(hasLocalUpdates(), false);
   await request.reload(); assert.deepEqual(frames(), []);

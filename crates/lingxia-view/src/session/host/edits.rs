@@ -78,49 +78,6 @@ impl Edit {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::Edit;
-
-    #[test]
-    fn a_selection_the_editor_clamped_or_reordered_counts_as_shown() {
-        let module = crate::session::tests::source(
-            "function render(){return h('input',{value:'hello',autoFocus:true,'aria-label':'Name'})}",
-        );
-        let mut page = crate::ViewSession::new(&module).unwrap();
-        let mut node = page.layout(200, 100, 1.0).unwrap().nodes[0].clone();
-        let shown = |node: &crate::scene::node::NodeSnapshot, start, end| {
-            Edit {
-                identity: String::new(),
-                text: None,
-                before_text: None,
-                start,
-                end,
-                sends: 0,
-                waiting_since: None,
-                call: None,
-                fill: false,
-            }
-            .shown_in(node)
-        };
-        let mut select = |range: [u32; 2]| {
-            node.input
-                .as_mut()
-                .unwrap()
-                .edit
-                .as_mut()
-                .unwrap()
-                .selection = range;
-            node.clone()
-        };
-        assert!(shown(&select([1, 3]), 1, 3));
-        assert!(shown(&select([1, 3]), 3, 1), "reversed and reordered");
-        assert!(shown(&select([3, 1]), 3, 1));
-        assert!(shown(&select([2, 5]), 2, 99), "past the end and clamped");
-        assert!(!shown(&select([1, 3]), 1, 4));
-    }
-}
-
 impl<A: PlatformAdapter> Inner<A> {
     /// Take `EditText` effects into the queue; the rest go to the platform as they are.
     pub(super) fn queue_edits(self: &Arc<Self>, effects: &mut Vec<Effect>) {
@@ -485,5 +442,48 @@ fn settle<F>(
         && let Some(slot) = main.automation_calls.get_mut(&call)
     {
         *slot = Some(outcome);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Edit;
+
+    #[test]
+    fn a_selection_the_editor_clamped_or_reordered_counts_as_shown() {
+        let module = crate::session::tests::source(
+            "function render(){return h('input',{value:'hello',autoFocus:true,'aria-label':'Name'})}",
+        );
+        let mut page = crate::ViewSession::new(&module).unwrap();
+        let mut node = page.layout(200, 100, 1.0).unwrap().nodes[0].clone();
+        let shown = |node: &crate::scene::node::NodeSnapshot, start, end| {
+            Edit {
+                identity: String::new(),
+                text: None,
+                before_text: None,
+                start,
+                end,
+                sends: 0,
+                waiting_since: None,
+                call: None,
+                fill: false,
+            }
+            .shown_in(node)
+        };
+        let mut select = |range: [u32; 2]| {
+            node.input
+                .as_mut()
+                .unwrap()
+                .edit
+                .as_mut()
+                .unwrap()
+                .selection = range;
+            node.clone()
+        };
+        assert!(shown(&select([1, 3]), 1, 3));
+        assert!(shown(&select([1, 3]), 3, 1), "reversed and reordered");
+        assert!(shown(&select([3, 1]), 3, 1));
+        assert!(shown(&select([2, 5]), 2, 99), "past the end and clamped");
+        assert!(!shown(&select([1, 3]), 1, 4));
     }
 }

@@ -43,13 +43,6 @@ test('a row rings keyboard focus inside its edges, not round the thumb', async (
   assert.equal(focus.thumbStyle, undefined);
 });
 
-test('Applying: busy, takes no press, and shows a spinner beside the words', async () => {
-  const screen = await renderExample('Switch/Switch', 'Applying');
-  const control = screen.getByTestId('applying');
-  assert.deepEqual([control.props.ariaBusy, control.props.enabled, control.props.checked], [1, 0, 1]);
-  assert.equal(screen.queryAll(isSpinner).length, 1);
-});
-
 test('LabelHidden: named by its label, which is not drawn', async () => {
   const screen = await renderExample('Switch/Switch', 'LabelHidden');
   const control = screen.getByTestId('pin');
@@ -208,4 +201,47 @@ test('a compact DensityProvider makes the switch small unless it names a size; a
   assert.equal(track('named'), track('plain'));
   assert.notEqual(track('small'), track('plain'));
   assert.deepEqual(described(screen, screen.getByTestId('locked')), ['Sign in to sync.']);
+});
+
+test('isReadOnly: shows its state and takes focus, but a press does not change it; the row does not light under a pointer', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { Switch } from '@liulidesign/core/Switch';
+    export function render() {
+      const on = useLocal(true);
+      const changes = useLocal(0);
+      return (
+        <page>
+          <Switch label="Managed by your school" variant="row" isReadOnly value={on.value} onChange={next => { on.set(next); changes.set(changes.value + 1); }} data-testid="locked" />
+          <Switch label="Sync" variant="row" value={on.value} onChange={next => on.set(next)} data-testid="free" />
+          <text data-testid="changes">{String(changes.value)}</text>
+        </page>
+      );
+    }
+  `);
+  const locked = () => screen.getByTestId('locked');
+  assert.deepEqual([locked().props.readOnly, locked().props.checked, locked().props.enabled], [1, 1, undefined], 'read-only, not disabled');
+  assert.throws(() => screen.press(locked()), /has no onClick/, 'a press reaches nothing');
+  assert.deepEqual([locked().props.checked, screen.getByTestId('changes').text], [1, '0']);
+  assert.equal(locked().props.stateStyles?.hover, undefined);
+  assert.ok(screen.getByTestId('free').props.stateStyles?.hover, 'a switch a press changes still lights');
+  assert.doesNotMatch(text(locked().props.thumbStyle), /shadow/i, 'the knob lies flat');
+  assert.match(text(screen.getByTestId('free').props.thumbStyle), /shadow/i);
+});
+
+test('WithInfo: the words and the info button sit beside the track, which keeps the name and alone flips it', async () => {
+  const screen = await renderExample('Switch/Switch', 'WithInfo');
+  const control = screen.getByTestId('backup');
+  assert.equal(control.tag, 'switch');
+  assert.equal(control.props.ariaLabel, 'Back up over mobile data');
+  assert.deepEqual(described(screen, control), ['Large videos still wait for Wi-Fi.']);
+  const help = screen.queryAll(node => node.tag === 'text' && node.text === 'Large videos still wait for Wi-Fi.');
+  assert.equal(help.length, 1);
+  assert.equal(help[0].props.ariaHidden, 1, 'read once, as the description, not again as text beside the switch');
+  assert.equal(control.props.alignSelf, undefined, 'centred on the words, not pinned to their top');
+  assert.equal(control.children.length, 0, 'the track alone: no words inside the pressable switch');
+  const info = screen.queryAll(node => node.tag === 'button' && node.props.ariaLabel === 'About mobile backups');
+  assert.equal(info.length, 1, 'the info button is its own control, outside the switch');
+  screen.toggle(control, true);
+  assert.equal(screen.getByTestId('backup').props.checked, 1);
 });

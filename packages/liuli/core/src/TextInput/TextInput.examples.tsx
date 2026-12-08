@@ -25,7 +25,7 @@ export function Bound() {
   );
 }
 
-/** Controlled (`value` + `onChange`), as a search field with a clear button the app names. */
+/** Controlled (`value` + `onChange`), with a start icon and a clear button the app names. For a search, use SearchField. */
 export function Search() {
   const query = useLocal('');
   return (
@@ -35,7 +35,8 @@ export function Search() {
       label="Search notes"
       isLabelHidden
       placeholder="Search notes"
-      type="search"
+      startIcon="search"
+      enterKeyHint="search"
       hasClear
       clearLabel="Clear search"
       data-testid="search"
@@ -161,6 +162,35 @@ export function ShareLink() {
       isReadOnly
       endContent={<IconButton icon="copy" label="Copy link" size="sm" variant="ghost" onClick={() => copied.set(true)} data-testid="copy-link" />}
       data-testid="share-link"
+    />
+  );
+}
+
+/** Renaming in place: Return or leaving the field keeps the new name, Escape keeps the old one. */
+export function Rename() {
+  const name = useLocal('Spring launch');
+  const draft = useLocal<string | null>(null);
+  const keep = () => { if (draft.value !== null && draft.value.trim() !== '') name.set(draft.value.trim()); draft.set(null); };
+  if (draft.value === null) {
+    return (
+      <view className="flex-row items-center gap-2">
+        <text className="text-body text-text" data-testid="rename-name">{name.value}</text>
+        <Button label="Rename" size="sm" width="content" onClick={() => draft.set(name.value)} data-testid="rename-start" />
+      </view>
+    );
+  }
+  return (
+    <TextInput
+      value={draft.value}
+      onChange={value => draft.set(value)}
+      label="Project name"
+      isLabelHidden
+      hasAutoFocus
+      enterKeyHint="done"
+      onSubmit={keep}
+      onBlur={keep}
+      onCancel={() => draft.set(null)}
+      data-testid="rename-field"
     />
   );
 }

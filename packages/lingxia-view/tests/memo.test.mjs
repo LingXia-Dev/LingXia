@@ -190,3 +190,13 @@ test('unchanged parts of new data keep their identity', () => {
   assert.notEqual(first.meta, second.meta);
   assert.ok(Object.isFrozen(second.meta));
 });
+
+test('a fragment a component returns keeps the checks its parent made: duplicate keys, and depth counted at the parent', () => {
+  function Row({ id }) { return [h('text', { key: id }, id)]; }
+  function Group() { return [h(Row, { key: 'same', id: 'a' }), h(Row, { key: 'same', id: 'b' })]; }
+  assert.throws(() => describe(() => h('view', {}, h(Group)), view()), /VIEW_KEY: duplicate sibling key "same"/);
+  function Node({ d }) { return [h('text', {}, `n${d}`), d < 126 ? h(Node, { d: d + 1 }) : null]; }
+  assert.equal(texts(describe(() => h('view', {}, h(Node, { d: 1 })), view())).length, 126);
+  function Loop() { return [h(Loop)]; }
+  assert.throws(() => describe(() => h('view', {}, h(Loop)), view()), /VIEW_LIMIT: children too deep/);
+});

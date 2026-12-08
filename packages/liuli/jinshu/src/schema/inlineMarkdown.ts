@@ -10,10 +10,11 @@
  * before a newline is a hard one, entities are read and delimiters follow CommonMark's flanking rules
  * exactly; in shorthand every newline is a line break and a delimiter only has to touch text.
  */
-import { inlineKind } from './helpers';
-import { mathWritable } from './profile';
-import { normalizeInlines, validateLink, validateSrc } from './validate';
-import type { FormatRule, HighlightTone, Inline, InlineAtom, InlineMath, InlineRun } from './types';
+import { scanBareLink } from '@liulidesign/core/internal/autolink';
+import { inlineKind } from './helpers.ts';
+import { mathWritable } from './profile.ts';
+import { normalizeInlines, validateLink, validateSrc } from './validate.ts';
+import type { FormatRule, HighlightTone, Inline, InlineAtom, InlineMath, InlineRun } from './types.ts';
 
 export type InlineDialect = 'jinshu' | 'markdown';
 
@@ -272,55 +273,36 @@ const HTML_TAG_RE = new RegExp(
   `^(?:<[A-Za-z][A-Za-z0-9-]*${ATTRIBUTE}*\\s*/?>|</[A-Za-z][A-Za-z0-9-]*\\s*>|<!---?>|<!--[\\s\\S]*?-->|<\\?[\\s\\S]*?\\?>|<![A-Za-z][^>]*>|<!\\[CDATA\\[[\\s\\S]*?\\]\\]>)`,
 );
 
-const EXT_URL_RE = /(?:https?:\/\/|www\.)[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*[^\s<]*/iy;
-const EXT_EMAIL_RE = /[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+/y;
-const EMAIL_CHAR_RE = /[A-Za-z0-9._+-]/;
-
-/** GFM extended autolink at `pos`: www., http(s):// and e-mail addresses. */
-function scanExtendedAutolink(s: string, pos: number): { text: string; href: string } | null {
-  const prev = charBefore(s, pos);
-  const c = s[pos];
-  if ((c === 'h' || c === 'H' || c === 'w' || c === 'W') && (prev === undefined || isWs(prev) || '*_~('.includes(prev))) {
-    EXT_URL_RE.lastIndex = pos;
-    const m = EXT_URL_RE.exec(s);
-    if (m) {
-      let text = m[0];
-      for (;;) {
-        const before = text;
-        if (/[?!.,:*_~'"]$/.test(text)) text = text.slice(0, -1);
-        else if (text.endsWith(')') && text.split(')').length > text.split('(').length) text = text.slice(0, -1);
-        else if (/&[A-Za-z0-9]+;$/.test(text)) text = text.replace(/&[A-Za-z0-9]+;$/, '');
-        if (text === before) break;
-      }
-      const domain = /^(?:https?:\/\/|www\.)([A-Za-z0-9_.-]+)/i.exec(text)?.[1] ?? '';
-      const segs = domain.split('.');
-      if (segs.length >= 2 && !segs.slice(-2).some(seg => seg.includes('_')) && segs.every(Boolean)) {
-        return { text, href: /^www\./i.test(text) ? `http://${text}` : text };
-      }
-    }
-  }
-  if (EMAIL_CHAR_RE.test(c) && (prev === undefined || !EMAIL_CHAR_RE.test(prev))) {
-    EXT_EMAIL_RE.lastIndex = pos;
-    const m = EXT_EMAIL_RE.exec(s);
-    if (m) {
-      let text = m[0];
-      while (text.endsWith('.')) text = text.slice(0, -1);
-      if (!/[-_]$/.test(text) && text.includes('.', text.indexOf('@'))) return { text, href: `mailto:${text}` };
-    }
-  }
-  return null;
-}
-
 // ============================================================================
 // Parsing
 // ============================================================================
 
-type PNode =
-  | { k: 'text'; text: string; marks: Marks; dead?: true }
-  | { k: 'break'; dead?: true }
-  | { k: 'math'; math: string; dead?: true }
-  | { k: 'atom'; atom: InlineAtom; dead?: true }
-  | { k: 'image'; src: string; alt: string; source: string; marks: Marks; dead?: true };
+/** A stretch of source a node was read from; exact in shorthand mode only. */
+interface Piece {
+  text: string;
+  shorthand?: true;
+}
+
+/** Where a mark's source starts or ends, `at` units into a node's source. */
+interface Edge {
+  id: number;
+  at: number;
+  end?: true;
+}
+
+type PNode = (
+  // A delimiter or bracket keeps its `run`: `cut` units went to closers, the rest past `text` to openers, making `pair`.
+  | { k: 'text'; text: string; marks: Marks; dead?: true; pieces?: Piece[]; run?: string; cut?: number; pair?: Marks }
+  | { k: 'break'; dead?: true; pieces?: Piece[] }
+  | { k: 'math'; math: string; dead?: true; pieces?: Piece[] }
+  | { k: 'atom'; atom: InlineAtom; dead?: true; pieces?: Piece[] }
+  | { k: 'image'; src: string; alt: string; source: string; marks: Marks; dead?: true; pieces?: Piece[] }
+) & {
+  // A mark's ends in its delimiters, or the whole node for a code span, formula, atom or autolink.
+  edges?: Edge[];
+  whole?: true;
+};
+type TextNode = Extract<PNode, { k: 'text' }>;
 
 interface Delim {
   node: number;
@@ -343,8 +325,16 @@ interface Bracket {
   prev: Bracket | null;
 }
 
-/** @internal Parses inline text into inlines and images; never throws. */
-export function parseInlineNodes(source: string, options: InlineParseOptions): (Inline | InlineImage)[] {
+/** Appends `text` to `pieces`, joining the last piece of the same kind. */
+function addPiece(pieces: Piece[], text: string, shorthand: boolean): void {
+  if (!text) return;
+  const last = pieces[pieces.length - 1];
+  if (last && Boolean(last.shorthand) === shorthand) last.text += text;
+  else pieces.push(shorthand ? { text, shorthand: true } : { text });
+}
+
+/** The one inline scanner: nodes in source order, each with the source it was read from. */
+function scanInline(source: string, options: InlineParseOptions): PNode[] {
   const src = String(source ?? '').replace(/\r\n?/g, '\n');
   const { dialect, strict } = options;
   const jinshu = dialect === 'jinshu';
@@ -353,15 +343,28 @@ export function parseInlineNodes(source: string, options: InlineParseOptions): (
   let delims: Delim | null = null;
   let brackets: Bracket | null = null;
   let text = '';
+  let pending: Piece[] = [];
+  let marks = 0;
 
-  const flush = () => {
-    if (text) nodes.push({ k: 'text', text, marks: {} });
-    text = '';
+  const addText = (t: string) => {
+    text += t;
+    addPiece(pending, t, false);
   };
-  const pushText = (t: string, marks: Marks = {}) => {
+  const flush = () => {
+    if (text) nodes.push({ k: 'text', text, marks: {}, pieces: pending });
+    text = '';
+    pending = [];
+  };
+  const pushText = (t: string, marks: Marks = {}, pieces: Piece[] = [{ text: t }]) => {
     flush();
-    nodes.push({ k: 'text', text: t, marks });
+    nodes.push({ k: 'text', text: t, marks, pieces });
     return nodes.length - 1;
+  };
+  /** A delimiter run or bracket: what pairing consumes of it is shorthand. */
+  const pushRun = (run: string) => {
+    const node = pushText(run);
+    (nodes[node] as TextNode).run = run;
+    return node;
   };
   const escapable = (c: string | undefined) =>
     c !== undefined && (isAsciiPunct(c) || (!strict && (c === ' ' || c === '\t' || (jinshu && (c === '⟦' || c === '⟧')))));
@@ -433,13 +436,21 @@ export function parseInlineNodes(source: string, options: InlineParseOptions): (
           closer.ch === '~'
             ? jinshu ? (opener.len === closer.len ? Math.min(closer.len, 2) : Math.min(opener.len, closer.len)) : closer.len
             : closer.ch === '+' || closer.ch === '=' ? 2 : closer.len >= 2 && opener.len >= 2 ? 2 : 1;
-        applyMarks(opener.node, closer.node, markFor(opener, use));
+        const pair = markFor(opener, use);
+        applyMarks(opener.node, closer.node, pair);
         opener.len -= use;
         closer.len -= use;
-        const on = nodes[opener.node] as { text: string };
-        const cn = nodes[closer.node] as { text: string };
+        const on = nodes[opener.node] as TextNode;
+        const cn = nodes[closer.node] as TextNode;
+        // An opener gives from the end of what is left of its run, a closer from the start.
+        const mark = marks++;
+        (on.edges ??= []).push({ id: mark, at: (on.cut ?? 0) + (opener.ch === '=' ? 0 : on.text.length - use) });
+        (cn.edges ??= []).push({ id: mark, at: (cn.cut ?? 0) + use, end: true });
         on.text = opener.ch === '=' ? '' : on.text.slice(0, on.text.length - use);
         cn.text = cn.text.slice(use);
+        cn.cut = (cn.cut ?? 0) + use;
+        on.pair = { ...on.pair, ...pair };
+        cn.pair = { ...cn.pair, ...pair };
         opener.next = closer;
         closer.prev = opener;
         if (opener.len === 0) removeDelim(opener);
@@ -536,10 +547,17 @@ export function parseInlineNodes(source: string, options: InlineParseOptions): (
     if (opener.image) {
       const alt = plainOf(opener.node);
       for (let n = opener.node + 1; n < nodes.length; n++) nodes[n].dead = true;
-      nodes[opener.node] = { k: 'image', src: href, alt, source: sourceText, marks: {} };
+      nodes[opener.node] = { k: 'image', src: href, alt, source: sourceText, marks: {}, pieces: [{ text: sourceText }] };
     } else {
       applyMarks(opener.node, nodes.length, { link: href });
-      (nodes[opener.node] as { text: string }).text = '';
+      const bracket = nodes[opener.node] as TextNode;
+      bracket.text = '';
+      bracket.pair = { link: href };
+      const mark = marks++;
+      (bracket.edges ??= []).push({ id: mark, at: 0 });
+      // `](dest)` reads as nothing; an empty node holds its source, inside any emphasis around the link.
+      const tail = src.slice(pos, end);
+      nodes.push({ k: 'text', text: '', marks: {}, pieces: [{ text: tail, shorthand: true }], pair: { link: href }, edges: [{ id: mark, at: tail.length, end: true }] });
       for (let b = brackets; b; b = b.prev) if (!b.image) b.active = false;
     }
     return end;
@@ -552,7 +570,7 @@ export function parseInlineNodes(source: string, options: InlineParseOptions): (
     if (c === '\n') {
       if (!strict) {
         flush();
-        nodes.push({ k: 'break' });
+        nodes.push({ k: 'break', pieces: [{ text: '\n' }] });
         pos += 1;
         continue;
       }
@@ -567,7 +585,7 @@ export function parseInlineNodes(source: string, options: InlineParseOptions): (
         nodes.push({ k: 'break' });
       } else if (pos < src.length) {
         const after = charAt(src, pos);
-        if (!(before && after && CJK_RE.test(before) && CJK_RE.test(after))) text += ' ';
+        if (!(before && after && CJK_RE.test(before) && CJK_RE.test(after))) addText(' ');
       }
       continue;
     }
@@ -582,11 +600,12 @@ export function parseInlineNodes(source: string, options: InlineParseOptions): (
         continue;
       }
       if (escapable(n)) {
-        text += n;
+        addPiece(pending, c, true);
+        addText(n);
         pos += 2;
         continue;
       }
-      text += c;
+      addText(c);
       pos += 1;
       continue;
     }
@@ -609,13 +628,20 @@ export function parseInlineNodes(source: string, options: InlineParseOptions): (
         i += m;
       }
       if (close < 0) {
-        text += '`'.repeat(n);
+        addText('`'.repeat(n));
         pos += n;
         continue;
       }
-      let code = src.slice(pos + n, close).replace(/\n/g, ' ');
-      if (code.length >= 2 && code.startsWith(' ') && code.endsWith(' ') && /[^ ]/.test(code)) code = code.slice(1, -1);
-      pushText(code, { code: true });
+      const raw = src.slice(pos + n, close);
+      let code = raw.replace(/\n/g, ' ');
+      const padded = code.length >= 2 && code.startsWith(' ') && code.endsWith(' ') && /[^ ]/.test(code);
+      if (padded) code = code.slice(1, -1);
+      const ticks = '`'.repeat(n);
+      const pieces: Piece[] = [];
+      addPiece(pieces, ticks + (padded ? raw[0] : ''), true);
+      addPiece(pieces, padded ? raw.slice(1, -1) : raw, false);
+      addPiece(pieces, (padded ? raw[raw.length - 1] : '') + ticks, true);
+      nodes[pushText(code, { code: true }, pieces)].whole = true;
       pos = close + n;
       continue;
     }
@@ -626,10 +652,14 @@ export function parseInlineNodes(source: string, options: InlineParseOptions): (
       const m = scanMath(src, pos, n, dialect);
       if (m) {
         flush();
-        nodes.push({ k: 'math', math: m.math });
+        const pieces: Piece[] = [];
+        addPiece(pieces, src.slice(pos, pos + n), true);
+        addPiece(pieces, m.math, false);
+        addPiece(pieces, src.slice(pos + n + m.math.length, m.end), true);
+        nodes.push({ k: 'math', math: m.math, pieces, whole: true });
         pos = m.end;
       } else {
-        text += '$'.repeat(n);
+        addText('$'.repeat(n));
         pos += n;
       }
       continue;
@@ -661,13 +691,13 @@ export function parseInlineNodes(source: string, options: InlineParseOptions): (
       const next = charAt(src, pos + n + suffix.length);
       const run = c.repeat(n) + suffix;
       if (!delimiterRunOk(c, n, dialect)) {
-        text += run;
+        addText(run);
         pos += run.length;
         continue;
       }
       // `=={tone}` only opens; what follows the `}` is content, a space included.
       const { open, close } = suffix ? { open: true, close: false } : canOpenClose(c, prev, next, strict, options.symbolsAsText ? punctP : punctPS);
-      const node = pushText(run);
+      const node = pushRun(run);
       if (open || close) {
         const d: Delim = { node, ch: c, len: n, orig: n, canOpen: open, canClose: close, tone, prev: delims, next: null };
         if (delims) delims.next = d;
@@ -679,7 +709,7 @@ export function parseInlineNodes(source: string, options: InlineParseOptions): (
 
     if (c === '[' || (c === '!' && src[pos + 1] === '[')) {
       const image = c === '!';
-      const node = pushText(image ? '![' : '[');
+      const node = pushRun(image ? '![' : '[');
       brackets = { node, image, active: true, delimBottom: delims, pos, prev: brackets };
       pos += image ? 2 : 1;
       continue;
@@ -688,7 +718,7 @@ export function parseInlineNodes(source: string, options: InlineParseOptions): (
     if (c === ']') {
       const end = closeBracket(pos);
       if (end < 0) {
-        text += ']';
+        addText(']');
         pos += 1;
       } else pos = end;
       continue;
@@ -702,10 +732,10 @@ export function parseInlineNodes(source: string, options: InlineParseOptions): (
       if (m) {
         const href = email ? `mailto:${m[1]}` : m[1];
         if (validateLink(href) === null) {
-          pushText(m[1], { link: href });
+          nodes[pushText(m[1], { link: href }, [{ text: '<', shorthand: true }, { text: m[1] }, { text: '>', shorthand: true }])].whole = true;
         } else {
           options.warn?.(`Link "${m[0]}" is not a link Jinshu can keep; kept as text.`, 'linkAsText');
-          text += m[0];
+          addText(m[0]);
         }
         pos += m[0].length;
         continue;
@@ -713,11 +743,11 @@ export function parseInlineNodes(source: string, options: InlineParseOptions): (
       const html = HTML_TAG_RE.exec(rest);
       if (html) {
         options.warn?.(`Raw HTML "${html[0].length > 40 ? `${html[0].slice(0, 40)}…` : html[0]}" is kept as text.`, 'rawHtml');
-        text += html[0];
+        addText(html[0]);
         pos += html[0].length;
         continue;
       }
-      text += c;
+      addText(c);
       pos += 1;
       continue;
     }
@@ -726,11 +756,11 @@ export function parseInlineNodes(source: string, options: InlineParseOptions): (
       const e = readEntity(src.slice(pos));
       if (e) {
         const end = pos + e.length;
-        text += e.text;
+        addText(e.text);
         pos = end;
         continue;
       }
-      text += c;
+      addText(c);
       pos += 1;
       continue;
     }
@@ -741,14 +771,21 @@ export function parseInlineNodes(source: string, options: InlineParseOptions): (
       const atom = hash > pos ? atoms.get(src.slice(hash + 1, end)) : undefined;
       if (atom) {
         flush();
-        nodes.push({ k: 'atom', atom });
+        const pieces: Piece[] = [{ text: c, shorthand: true }];
+        // The fallback as written: a backslash before any character is shorthand, as `findUnescaped` reads it.
+        for (let i = pos + 1; i < hash; i++) {
+          if (src[i] === '\\' && i + 1 < hash) addPiece(pieces, src[i++], true);
+          addPiece(pieces, src[i], false);
+        }
+        addPiece(pieces, src.slice(hash, end + 1), true);
+        nodes.push({ k: 'atom', atom, pieces, whole: true });
         pos = end + 1;
         continue;
       }
     }
 
-    if (!jinshu && EMAIL_CHAR_RE.test(c)) {
-      const auto = scanExtendedAutolink(src, pos);
+    if (!jinshu) {
+      const auto = scanBareLink(src, pos);
       if (auto && validateLink(auto.href) === null) {
         pushText(auto.text, { link: auto.href });
         pos += auto.text.length;
@@ -756,12 +793,17 @@ export function parseInlineNodes(source: string, options: InlineParseOptions): (
       }
     }
 
-    text += c;
+    addText(c);
     pos += 1;
   }
   flush();
   processEmphasis(null);
+  return nodes;
+}
 
+/** @internal Parses inline text into inlines and images; never throws. */
+export function parseInlineNodes(source: string, options: InlineParseOptions): (Inline | InlineImage)[] {
+  const nodes = scanInline(source, options);
   const out: (Inline | InlineImage)[] = [];
   for (const node of nodes) {
     if (node.dead) continue;
@@ -784,6 +826,122 @@ export function parseInlineNodes(source: string, options: InlineParseOptions): (
     }
   }
   return out;
+}
+
+/** What a stretch of source is drawn as: the marks of its run, or inside a formula or an atom. */
+export type SegmentMarks = Marks & { math?: true; atom?: true };
+
+/** Source text, `shorthand` where it only spells a mark (a delimiter, a link's address, an escape's backslash). */
+export interface SourcePart {
+  readonly text: string;
+  readonly shorthand?: true;
+}
+
+/** Consecutive parts that share marks. */
+export interface SourceSegment {
+  readonly marks: SegmentMarks;
+  readonly parts: readonly SourcePart[];
+}
+
+/** The UTF-16 source of one mark: its delimiters and what they hold, a link's `[` to its `)`, an escape with its character, a code span, formula, atom or autolink. */
+export interface SourceGroup {
+  readonly start: number;
+  readonly end: number;
+}
+
+/** An editor's source as segments to draw, and each mark's whole source, to reveal as one. */
+export interface SourceMarks {
+  readonly segments: readonly SourceSegment[];
+  readonly groups: readonly SourceGroup[];
+}
+
+/**
+ * Shorthand split as `shorthandToInlines` reads it: the parts, in order, spell `source` exactly (a
+ * source with no `\r`, as an editor holds), and without the shorthand parts they are the inlines' text
+ * with their marks. An unmatched delimiter is plain text.
+ */
+export function sourceSegments(
+  source: string,
+  dialect: InlineDialect = 'jinshu',
+  options?: { readonly existingAtoms?: readonly InlineAtom[] },
+): SourceSegment[] {
+  return sourceMarks(source, dialect, options).segments as SourceSegment[];
+}
+
+/** `sourceSegments` with each mark's source range, nested as the marks nest. */
+export function sourceMarks(
+  source: string,
+  dialect: InlineDialect = 'jinshu',
+  options?: { readonly existingAtoms?: readonly InlineAtom[] },
+): SourceMarks {
+  const nodes = scanInline(String(source ?? ''), { dialect, strict: false, existingAtoms: options?.existingAtoms });
+  const out: { marks: SegmentMarks; parts: Piece[]; key: string }[] = [];
+  const add = (text: string, shorthand: boolean | undefined, marks: SegmentMarks) => {
+    if (!text) return;
+    const own: SegmentMarks = { ...marks };
+    // As the reader keeps them: code takes no highlight or script.
+    if (own.code) {
+      delete own.highlight;
+      delete own.script;
+    }
+    const key = JSON.stringify(Object.keys(own).sort().map(k => [k, own[k as keyof SegmentMarks]]));
+    const last = out[out.length - 1];
+    if (last?.key === key) addPiece(last.parts, text, Boolean(shorthand));
+    else out.push({ marks: own, parts: [shorthand ? { text, shorthand: true } : { text }], key });
+  };
+  for (const node of nodes) {
+    if (node.dead) continue;
+    if (node.k === 'text') {
+      const spelled = { ...node.pair, ...node.marks };
+      if (node.run !== undefined) {
+        const cut = node.cut ?? 0;
+        add(node.run.slice(0, cut), true, spelled);
+        add(node.text, false, node.marks);
+        add(node.run.slice(cut + node.text.length), true, spelled);
+      } else for (const piece of node.pieces ?? []) add(piece.text, piece.shorthand, piece.shorthand ? spelled : node.marks);
+    } else if (node.k === 'image') {
+      // Shorthand reads an image as its source text, keeping only its link.
+      add(node.source, false, node.marks.link ? { link: node.marks.link } : {});
+    } else {
+      const marks: SegmentMarks = node.k === 'math' ? { math: true } : node.k === 'atom' ? { atom: true } : {};
+      for (const piece of node.pieces ?? []) add(piece.text, piece.shorthand, marks);
+    }
+  }
+  const segments = out.map(({ marks, parts }) => ({ marks, parts }));
+  // An editor refuses runs that miss its value; a source the scanner cannot spell back draws plain.
+  const text = String(source ?? '');
+  const spelled = segments.map(segment => segment.parts.map(part => part.text).join('')).join('');
+  if (spelled !== text) return { segments: text ? [{ marks: {}, parts: [{ text }] }] : [], groups: [] };
+  return { segments, groups: groupsOf(nodes) };
+}
+
+/** Each mark's source range, from the edges the scanner left on its nodes. */
+function groupsOf(nodes: readonly PNode[]): SourceGroup[] {
+  const groups: SourceGroup[] = [];
+  const open = new Map<number, number>();
+  let at = 0;
+  for (const node of nodes) {
+    if (node.dead) continue;
+    const pieces = node.pieces ?? [];
+    const length =
+      node.k === 'text' && node.run !== undefined ? node.run.length : node.k === 'image' ? node.source.length : pieces.reduce((sum, piece) => sum + piece.text.length, 0);
+    for (const edge of node.edges ?? []) {
+      if (!edge.end) open.set(edge.id, at + edge.at);
+      else if (open.has(edge.id)) groups.push({ start: open.get(edge.id)!, end: at + edge.at });
+    }
+    if (node.whole) groups.push({ start: at, end: at + length });
+    else if (node.k === 'text' && node.run === undefined) {
+      // An escape: its backslash and the character after it.
+      let from = at;
+      pieces.forEach((piece, i) => {
+        const next = pieces[i + 1]?.text;
+        if (piece.shorthand && piece.text === '\\' && next) groups.push({ start: from, end: from + 1 + String.fromCodePoint(next.codePointAt(0)!).length });
+        from += piece.text.length;
+      });
+    }
+    at += length;
+  }
+  return groups.sort((a, b) => a.start - b.start || b.end - a.end);
 }
 
 /** Inline math at `pos` (a run of `n` dollars), or null. */

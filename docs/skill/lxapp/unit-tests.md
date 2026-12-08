@@ -56,3 +56,8 @@ handler directly: gesture arbitration is native.
   time.
 - `render(page, { channels: { feed(channel, params) { … } } })` serves a page's
   `useChannel`; `await screen.settle()` after a step lets the frames run.
+- `screen.lastRender()` gives `{ nodes, components }`: wire nodes sent and
+  component functions called, reused subtrees not counted; bound it to pin a
+  list's cost.
+- `screen.hold(node, ms)` holds a `<button repeat>`: a press, one every 100 ms
+  for `ms` on the same clock, then the release.

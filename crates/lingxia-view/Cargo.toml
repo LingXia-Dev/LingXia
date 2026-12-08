@@ -67,6 +67,10 @@ parley = { workspace = true, default-features = true, features = ["complex-scrip
 [target.'cfg(target_env = "ohos")'.dependencies]
 parley = { workspace = true, features = ["std", "complex-scripts"] }
 
+# Desktop Linux opens fontconfig at run time, so a build needs no fontconfig development package.
+[target.'cfg(all(target_os = "linux", not(target_env = "ohos")))'.dependencies]
+fontique = { version = "=0.12.0", features = ["fontconfig-dlopen"] }
+
 [target.'cfg(target_os = "android")'.dependencies]
 # GLES is the fallback for Vulkan drivers the crash sentinel blocks.
 wgpu = { workspace = true, optional = true, features = ["gles"] }

@@ -242,9 +242,6 @@ export type SurfaceFound<Q> = (Q extends { declared: string } ? DeclaredSurface 
     : Q extends { app: string } ? AppSurface
     : PageSurface | TabSurface) | undefined;
 
-/** Arguments `lx.app.t` takes for a message: its tags keep their text, so they take nothing. */
-type LogicMessageArgs<A> = { [P in keyof A as A[P] extends (...args: any) => any ? never : P]: A[P] };
-
 /** A key from the lxapp's `i18n/` catalogues (or `string` until the build generates `LxAppMessages`). */
 export type MessageKey = keyof LxAppMessages extends never ? string : keyof LxAppMessages & string;
 /** Alias for {@link MessageKey}. */
@@ -254,7 +251,7 @@ export type LxAppMessageKey = MessageKey;
 export type PlainMessageKey = keyof LxAppMessages extends never
   ? string
   : {
-      [K in keyof LxAppMessages & string]: {} extends LogicMessageArgs<LxAppMessages[K]> ? K : never;
+      [K in keyof LxAppMessages & string]: {} extends LxAppMessages[K] ? K : never;
     }[keyof LxAppMessages & string];
 
 /** `lx.app.t`'s key and arguments, checked against `LxAppMessages` once the build generates it. */
@@ -262,9 +259,9 @@ export type LxAppMessageCall = keyof LxAppMessages extends never
   ? readonly [key: string, args?: Readonly<Record<string, unknown>>]
   :
       | {
-          [K in keyof LxAppMessages & string]: {} extends LogicMessageArgs<LxAppMessages[K]>
-            ? readonly [key: K, args?: LogicMessageArgs<LxAppMessages[K]>]
-            : readonly [key: K, args: LogicMessageArgs<LxAppMessages[K]>];
+          [K in keyof LxAppMessages & string]: {} extends LxAppMessages[K]
+            ? readonly [key: K, args?: LxAppMessages[K]]
+            : readonly [key: K, args: LxAppMessages[K]];
         }[keyof LxAppMessages & string]
       | readonly [key: PlainMessageKey];
 

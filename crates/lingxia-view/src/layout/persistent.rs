@@ -16,8 +16,8 @@ pub(crate) struct LayoutTree {
     pub(crate) tree: TaffyTree<usize>,
     key: FrameKey,
     nodes: HashMap<String, (NodeId, Option<u64>)>,
-    /// A list's leading and trailing spacers, by the list's identity.
-    spacers: HashMap<String, [NodeId; 2]>,
+    /// A list's leading, trailing and between spacers, by the list's identity.
+    spacers: HashMap<String, [NodeId; 3]>,
     seen: HashSet<NodeId>,
 }
 
@@ -77,7 +77,7 @@ impl LayoutTree {
         Ok(id)
     }
 
-    /// The leading (0) or trailing (1) spacer of the list at `identity`.
+    /// The leading (0), trailing (1) or between (2) spacer of the list at `identity`.
     pub(crate) fn spacer(
         &mut self,
         identity: &str,
@@ -102,13 +102,15 @@ impl LayoutTree {
                 id
             }
             None => {
-                let lead = self
-                    .tree
-                    .new_leaf(style.clone())
-                    .map_err(|e| e.to_string())?;
-                let trail = self.tree.new_leaf(style).map_err(|e| e.to_string())?;
-                self.spacers.insert(identity.to_owned(), [lead, trail]);
-                [lead, trail][edge]
+                let mut made = [NodeId::from(0u64); 3];
+                for id in &mut made {
+                    *id = self
+                        .tree
+                        .new_leaf(style.clone())
+                        .map_err(|e| e.to_string())?;
+                }
+                self.spacers.insert(identity.to_owned(), made);
+                made[edge]
             }
         };
         self.seen.insert(id);

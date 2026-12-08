@@ -109,6 +109,39 @@ fn a_slider_drag_starting_in_its_band_moves_it() {
 }
 
 #[test]
+fn a_finger_in_a_fields_band_focuses_it_with_the_caret_inside() {
+    let worker = ViewWorker::spawn("test-touch-target-field").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source("function render(){const v=useLocal('abc');return h('page',{},h('view',{style:{height:40}}),h('input',{'data-testid':'f',bind:v,style:{width:200,height:30,marginLeft:20}}))}"),
+        false,
+    );
+    if let Some(environment) = host.adapter().environment.lock().unwrap().as_mut() {
+        environment.value.os = crate::protocol::env::Os::parse("ios").unwrap();
+        environment.value.pointer = crate::protocol::env::Pointer::parse("coarse").unwrap();
+    }
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let [x, y, w, h] = rect(&host, "f");
+    tap_at(&platform, &host, above(&host, "f", 5.0));
+    let editors = host.adapter().log.lock().unwrap().editors.clone();
+    let [
+        Dispatch::Editor {
+            point: Some([px, py]),
+            ..
+        },
+    ] = editors.as_slice()
+    else {
+        panic!("one focus from the band, got {editors:?}");
+    };
+    assert!(
+        (x..=x + w).contains(px) && (y..=y + h).contains(py),
+        "the caret point {px},{py} lies in the field"
+    );
+}
+
+#[test]
 fn a_press_in_a_band_outside_an_open_popover_dismisses_it_and_presses_nothing() {
     let worker = ViewWorker::spawn("test-touch-target-dismiss").unwrap();
     let platform = Platform::new(&[&worker]);

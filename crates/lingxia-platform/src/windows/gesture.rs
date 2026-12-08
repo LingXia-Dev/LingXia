@@ -33,6 +33,9 @@ const MK_LBUTTON: usize = 0x0001;
 const MK_CONTROL: usize = 0x0008;
 /// The View's modifier bit for Ctrl, as the scroll message carries it.
 const CTRL_BIT: usize = 8;
+/// On a posted wheel message, above the 32 bits Windows defines: automation holds Ctrl, which a
+/// posted message cannot put in the key state. A GPU page reads it apart from a touchpad pinch.
+const HELD_CTRL: u64 = (CTRL_BIT as u64) << 40;
 /// Windows' wheel units in a notch.
 const WHEEL_DELTA: f64 = 120.0;
 /// Ctrl + wheel zooms by this factor a notch, as the View counts it.
@@ -857,7 +860,11 @@ async fn wheel(request: AppGestureRequest) -> Result<AppGestureResult, Error> {
     let steps = request.shape.wheel_steps().map_err(Error::invalid_arg)?;
     let mut state = begin(&request.target, input, (at[0], at[1]))?;
     let interval = if phased { FRAME_MS } else { 2.0 * FRAME_MS };
-    let keys = if ctrl { MK_CONTROL } else { 0 };
+    let keys = if ctrl {
+        MK_CONTROL | HELD_CTRL as usize
+    } else {
+        0
+    };
     let started = Instant::now();
     let mut events = 0;
     let mut sum = (0.0, 0.0);

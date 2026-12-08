@@ -2,27 +2,15 @@ import type { FieldSize } from '../Field/Field';
 
 export const checkboxListParts = {
   root: 'view',
-  label: 'text',
-  description: 'text',
   options: 'view',
-  all: 'CheckboxInput',
+  all: 'Checkbox',
+  row: 'Checkbox',
 } as const;
 
-/**
- * A question and its checkboxes. The question is set as a field label; the options are
- * CheckboxInput rows, closer to each other than to the question.
- */
+/** The checkboxes under a Field's question: Checkbox rows, closer to each other than to the question. */
 export const checkboxListRecipe = {
   root: {
     base: 'gap-2',
-  },
-  label: {
-    base: 'font-medium text-text',
-    size: { sm: 'text-caption', md: 'text-footnote', lg: 'text-body' } satisfies Record<FieldSize, string>,
-    disabled: 'text-faint',
-  },
-  description: {
-    base: 'w-0 min-w-full text-footnote text-muted whitespace-pre-line',
   },
   /** The box for all sits over a hairline, apart from the options it stands for. */
   all: {
@@ -30,5 +18,12 @@ export const checkboxListRecipe = {
   },
   options: {
     size: { sm: 'gap-2', md: 'gap-2.5', lg: 'gap-3' } satisfies Record<FieldSize, string>,
+    /** Side by side: a wide gap keeps each label with its own box. */
+    horizontal: 'flex-row flex-wrap gap-x-6 gap-y-2',
+    /** Rows ruled apart; the box for all is the first row. */
+    divided: 'divide-y divide-line',
+  },
+  row: {
+    divided: 'py-2.5',
   },
 } as const;

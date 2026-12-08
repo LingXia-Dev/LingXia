@@ -78,16 +78,19 @@ fn lines_of(width: Option<f32>, align: Option<Alignment>) -> Lines {
     )
 }
 
-/// The layout with an address's later breaks open, and each address's `@` and end (bytes).
-type Fallback = Arc<(TextLayout, Vec<(usize, usize)>)>;
+/// Each email address's start, `@` and end (bytes).
+pub(crate) type AddressSpans = Vec<(usize, usize, usize)>;
+
+/// The layout with an address's breaks open, and the addresses in it.
+type Fallback = Arc<(TextLayout, AddressSpans)>;
 
 /// A shaped text, shared with the cache until a caller changes it.
 #[derive(Clone)]
 pub(crate) struct ShapedText {
     layout: Arc<TextLayout>,
-    /// For text holding an email address: the layout as shaped, and the same text with the
-    /// address's later breaks open, both unbroken; the second is used at a width where the
-    /// first's lines still overflow.
+    /// For text holding an email address: the layout as shaped, each address whole, and the same
+    /// text with the address's breaks open, both unbroken; the second is used at a width where an
+    /// address does not fit a line of the first.
     fallback: Option<(Arc<TextLayout>, Fallback)>,
     /// The cache entry it was shaped as; its line breaks are cached under it.
     shape: Option<u64>,
@@ -104,10 +107,7 @@ impl std::ops::Deref for ShapedText {
 }
 
 impl ShapedText {
-    pub(crate) fn owned(
-        layout: TextLayout,
-        fallback: Option<(TextLayout, Vec<(usize, usize)>)>,
-    ) -> Self {
+    pub(crate) fn owned(layout: TextLayout, fallback: Option<(TextLayout, AddressSpans)>) -> Self {
         let layout = Arc::new(layout);
         Self {
             fallback: fallback.map(|fallback| (layout.clone(), Arc::new(fallback))),
@@ -168,6 +168,9 @@ pub(crate) struct TextCache {
     next: u64,
     /// The layout pass in progress; entries carry the last one that used them.
     frame: u64,
+    /// Texts shaped, cached or not.
+    #[cfg(test)]
+    pub(crate) shaped: usize,
 }
 
 type CutKey = (u64, u32, Option<usize>, bool);
@@ -218,7 +221,7 @@ impl TextCache {
         &mut self,
         key: Key,
         layout: TextLayout,
-        fallback: Option<(TextLayout, Vec<(usize, usize)>)>,
+        fallback: Option<(TextLayout, AddressSpans)>,
     ) -> ShapedText {
         if self.entries.len() >= MAX_ENTRIES || self.text_bytes + key.text.len() > MAX_TEXT_BYTES {
             return ShapedText::owned(layout, fallback);
@@ -270,7 +273,7 @@ impl TextCache {
             let mut layout = Arc::unwrap_or_clone(shaped.clone());
             layout.break_all_lines(width);
             if let Some(width) = width
-                && overflows(&layout, width)
+                && (overflows(&layout, width) || splits_address(&layout, &fallback.1))
             {
                 layout = fallback.0.clone();
                 break_at_addresses(&mut layout, width, &fallback.1);
@@ -327,10 +330,20 @@ fn overflows(layout: &TextLayout, width: f32) -> bool {
     })
 }
 
+/// Whether a line starts inside an address: `overflow-wrap` cut it, as it does not fit a line whole.
+fn splits_address(layout: &TextLayout, spans: &[(usize, usize, usize)]) -> bool {
+    layout.lines().skip(1).any(|line| {
+        let start = line.text_range().start;
+        spans
+            .iter()
+            .any(|&(from, _, end)| from < start && start < end)
+    })
+}
+
 /// Breaks `layout` at `width`, but where an address's domain would run on past a line that also
 /// holds its local part, ends that line before the `@` instead: each part stays whole as long as
 /// it fits alone.
-fn break_at_addresses(layout: &mut TextLayout, width: f32, spans: &[(usize, usize)]) {
+fn break_at_addresses(layout: &mut TextLayout, width: f32, spans: &[(usize, usize, usize)]) {
     let mut caps: Vec<(usize, f32)> = Vec::new();
     for _ in 0..=spans.len() {
         let mut breaker = layout.break_lines();
@@ -361,10 +374,10 @@ fn break_at_addresses(layout: &mut TextLayout, width: f32, spans: &[(usize, usiz
 
 /// The first line holding an address's local part and `@` whose domain goes on to the next
 /// line, and the advance from that line's start to the `@`.
-fn split_address(layout: &TextLayout, spans: &[(usize, usize)]) -> Option<(usize, f32)> {
+fn split_address(layout: &TextLayout, spans: &[(usize, usize, usize)]) -> Option<(usize, f32)> {
     for (index, line) in layout.lines().enumerate() {
         let range = line.text_range();
-        for &(at, end) in spans {
+        for &(_, at, end) in spans {
             if at > range.start && at < range.end && range.end < end {
                 let mut advance = 0.0;
                 let mut cluster = parley::Cluster::from_byte_index(layout, range.start)?;

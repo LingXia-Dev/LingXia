@@ -38,7 +38,7 @@ const { data, actions } = useView<typeof page>();
 const [draft, setDraft] = useState(data.message);
 const save = useAction(actions.updateMessage);
 <input value={draft} onChange={(e) => setDraft(e.target.value)} />
-<button disabled={save.pending} onClick={() => save.run({ text: draft })}>Save</button>
+<button disabled={save.status === 'running'} onClick={() => save.run({ text: draft })}>Save</button>
 ```
 
 ### React

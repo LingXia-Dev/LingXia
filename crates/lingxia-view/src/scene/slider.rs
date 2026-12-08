@@ -13,8 +13,12 @@ pub struct SliderSnapshot {
     pub max: f64,
     pub step: f64,
     pub value: f64,
-    /// Track ends inside the control box: left and right padding plus the thumb's half width.
+    /// Track ends inside the control box: the start and end padding plus the thumb's half
+    /// width; bottom and top on a vertical slider.
     pub inset: [f32; 2],
+    /// `orientation="vertical"`: the track runs up the box, `min` at the bottom.
+    #[serde(skip)]
+    pub vertical: bool,
     pub enabled: bool,
     pub on_change: Option<u64>,
     /// A second value drawn behind the range (buffered media); clamped, never snapped.
@@ -83,6 +87,7 @@ impl SliderSnapshot {
             step,
             value,
             inset: [THUMB / 2.0; 2],
+            vertical: record.number(field::VERTICAL) == Some(1.0),
             enabled,
             on_change: enabled
                 .then(|| {
@@ -211,7 +216,11 @@ pub(crate) fn widest_thumb(record: &Record) -> Result<f32, String> {
 
 /// Where a slider's parts sit in the scene's commands: track, secondary, range, thumb, border.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct SliderPaint([Option<usize>; 5]);
+pub(crate) struct SliderPaint {
+    slots: [Option<usize>; 5],
+    /// Turned a quarter: a line's thickness is its width, and the thumb's width its height.
+    pub(crate) vertical: bool,
+}
 
 /// The eased values of a slider's parts: line thicknesses, thumb size and radius, and colours.
 #[derive(Clone, Debug, PartialEq)]
@@ -239,7 +248,7 @@ impl SliderPaint {
             sizes: [0.0; 6],
             colors: [[0; 4]; 5],
         };
-        for (slot, command) in self.0.iter().enumerate() {
+        for (slot, command) in self.slots.iter().enumerate() {
             match command.map(|index| &commands[index]) {
                 Some(Paint::Rect {
                     color,
@@ -248,11 +257,16 @@ impl SliderPaint {
                     ..
                 }) => {
                     values.colors[slot] = *color;
-                    if slot < 3 {
-                        values.sizes[slot] = f64::from(bounds[3]);
+                    // Read as the horizontal slider it was drawn as.
+                    let [along, across] = if self.vertical {
+                        [bounds[3], bounds[2]]
                     } else {
-                        values.sizes[3..]
-                            .copy_from_slice(&[bounds[2], bounds[3], *radius].map(f64::from));
+                        [bounds[2], bounds[3]]
+                    };
+                    if slot < 3 {
+                        values.sizes[slot] = f64::from(across);
+                    } else {
+                        values.sizes[3..].copy_from_slice(&[along, across, *radius].map(f64::from));
                     }
                 }
                 Some(Paint::Border { color, .. }) => values.colors[slot] = *color,
@@ -270,15 +284,21 @@ impl SliderPaint {
         values: &PartValues,
     ) -> Vec<Paint> {
         let mut out = commands.to_vec();
-        let thumb = self.0[3].map(|index| &commands[index - first]);
+        let thumb = self.slots[3].map(|index| &commands[index - first]);
         let Some(Paint::Rect { bounds: was, .. }) = thumb.cloned() else {
             return out;
         };
         let [w, h, r] = [values.sizes[3], values.sizes[4], values.sizes[5]].map(|v| v as f32);
+        let [w, h] = if self.vertical { [h, w] } else { [w, h] };
         let centre = [was[0] + was[2] / 2.0, was[1] + was[3] / 2.0];
         let grown = [centre[0] - w / 2.0, centre[1] - h / 2.0, w, h];
+        // Lines thicken across the track: vertically on a horizontal slider, sideways on a vertical one.
+        let across = usize::from(!self.vertical);
         for (offset, paint) in out.iter_mut().enumerate() {
-            let slot = self.0.iter().position(|slot| *slot == Some(first + offset));
+            let slot = self
+                .slots
+                .iter()
+                .position(|slot| *slot == Some(first + offset));
             match (slot, paint) {
                 (
                     Some(slot @ 0..3),
@@ -290,15 +310,15 @@ impl SliderPaint {
                     },
                 ) => {
                     let height = values.sizes[slot] as f32;
-                    let middle = bounds[1] + bounds[3] / 2.0;
+                    let middle = bounds[across] + bounds[across + 2] / 2.0;
                     // A fully rounded line stays fully rounded as it thickens.
-                    *radius = if *radius >= bounds[3] / 2.0 - 0.01 {
+                    *radius = if *radius >= bounds[across + 2] / 2.0 - 0.01 {
                         height / 2.0
                     } else {
                         radius.min(height / 2.0)
                     };
-                    bounds[1] = middle - height / 2.0;
-                    bounds[3] = height;
+                    bounds[across] = middle - height / 2.0;
+                    bounds[across + 2] = height;
                     *color = values.colors[slot];
                 }
                 (
@@ -368,7 +388,7 @@ pub(crate) fn paint(
     let mut line =
         |slot: usize, part: &Part, default: [u8; 4], [from, to]: [f32; 2]| -> Result<(), String> {
             let height = part.height.unwrap_or(thickness);
-            slots.0[slot] = Some(commands.len());
+            slots.slots[slot] = Some(commands.len());
             commands.push(Paint::Rect {
                 corners: None,
                 color: fill(part, default)?,
@@ -431,7 +451,7 @@ pub(crate) fn paint(
             });
         }
     }
-    slots.0[3] = Some(commands.len());
+    slots.slots[3] = Some(commands.len());
     commands.push(Paint::Rect {
         corners: None,
         color: fill(&thumb, lit)?,
@@ -439,7 +459,7 @@ pub(crate) fn paint(
         radius,
     });
     if thumb.border > 0.0 {
-        slots.0[4] = Some(commands.len());
+        slots.slots[4] = Some(commands.len());
         commands.push(Paint::Border {
             color: match thumb.border_color.as_deref() {
                 Some("currentColor") | None => accent,
@@ -454,6 +474,21 @@ pub(crate) fn paint(
     }
     thumb_ring(&thumb, bounds, radius, accent, palette, commands)?;
     Ok(slots)
+}
+
+/// Turns a horizontal slider's paint, drawn along the box's `[top, height]`, a quarter so the
+/// track's start sits at the bottom. `turn` is the box's top doubled plus its height. Every part
+/// is symmetric across the track, so only bounds move; a thumb's shadow keeps falling down.
+pub(crate) fn turn_up(commands: &mut [Paint], turn: f32) {
+    for paint in commands {
+        if let Paint::Rect { bounds, .. }
+        | Paint::Border { bounds, .. }
+        | Paint::Shadow { bounds, .. } = paint
+        {
+            let [x, y, w, h] = *bounds;
+            *bounds = [y, turn - x - w, h, w];
+        }
+    }
 }
 
 /// A thumb's `ring-*`: strokes around (or inside) the knob, `currentColor` being the accent.
@@ -505,6 +540,8 @@ pub(crate) struct Switch {
     pub center: f32,
     pub checked: bool,
     pub pressed: bool,
+    /// Right to left: on puts the thumb at the track's left, the end in that direction.
+    pub rtl: bool,
     /// The track when on, when on and pressed, and when off.
     pub on: [u8; 4],
     pub on_pressed: [u8; 4],
@@ -572,7 +609,7 @@ pub(crate) fn paint_switch(
         let deep = |c: u8| (f32::from(c) * 0.86).round() as u8;
         [deep(resting[0]), deep(resting[1]), deep(resting[2]), 255]
     };
-    slots.0[0] = Some(commands.len());
+    slots.slots[0] = Some(commands.len());
     commands.push(Paint::Rect {
         corners: None,
         color,
@@ -602,7 +639,7 @@ pub(crate) fn paint_switch(
         (size[0] + stretch) * thumb.scale[0],
         size[1] * thumb.scale[1],
     ];
-    let middle = if switch.checked {
+    let middle = if switch.checked != switch.rtl {
         left + width - gap - (size[0] + stretch) / 2.0
     } else {
         left + gap + (size[0] + stretch) / 2.0
@@ -627,7 +664,7 @@ pub(crate) fn paint_switch(
             });
         }
     }
-    slots.0[3] = Some(commands.len());
+    slots.slots[3] = Some(commands.len());
     commands.push(Paint::Rect {
         corners: None,
         color: fill(&thumb, palette.role(lingxia_theme::Role::Knob))?,
@@ -635,7 +672,7 @@ pub(crate) fn paint_switch(
         radius: round,
     });
     if thumb.border > 0.0 {
-        slots.0[4] = Some(commands.len());
+        slots.slots[4] = Some(commands.len());
         commands.push(Paint::Border {
             color: match thumb.border_color.as_deref() {
                 Some("currentColor") | None => switch.on,
@@ -667,7 +704,10 @@ mod tests {
 
     #[test]
     fn eased_parts_resize_about_their_centres_and_never_move_the_thumb() {
-        let slots = SliderPaint([Some(0), None, Some(1), Some(2), None]);
+        let slots = SliderPaint {
+            slots: [Some(0), None, Some(1), Some(2), None],
+            vertical: false,
+        };
         let rest = vec![
             rect([0; 4], [10.0, 23.0, 100.0, 2.0], 1.0),
             rect([0, 0, 255, 255], [10.0, 23.0, 40.0, 2.0], 1.0),
@@ -715,6 +755,7 @@ mod tests {
                 center: 20.0,
                 checked,
                 pressed: true,
+                rtl: false,
                 on: palette.role(Role::AccentSolid),
                 on_pressed: palette.role(Role::AccentSolidPressed),
                 off: palette.role(Role::Line),
@@ -782,6 +823,7 @@ mod tests {
                 center: 20.0,
                 checked: true,
                 pressed: true,
+                rtl: false,
                 on: palette.role(Role::AccentSolid),
                 on_pressed: palette.role(Role::AccentSolidPressed),
                 off: palette.role(Role::Line),

@@ -47,6 +47,27 @@ export function Price() {
   );
 }
 
+/** Money shown with its cents and grouping once the field is left, and checked then, not while it is typed. */
+export function Budget() {
+  const amount = useLocal<number | null>(1250);
+  const checked = useLocal<number | null>(1250);
+  const isOver = checked.value !== null && checked.value > 2000;
+  return (
+    <NumberInput
+      label="Monthly budget"
+      bind={amount}
+      min={0}
+      step={0.01}
+      prefix="$"
+      format={{ minimumFractionDigits: 2, maximumFractionDigits: 2 }}
+      hasSteppers={false}
+      onBlur={() => checked.set(amount.value)}
+      status={isOver ? { type: 'warning', message: 'More than last month\'s spending, $2,000.00.' } : undefined}
+      data-testid="budget"
+    />
+  );
+}
+
 export function Sizes() {
   const value = useLocal<number | null>(4);
   return (

@@ -9,7 +9,7 @@ const drawing = node => wire(node.props.vectorSource);
 const source = JSON.parse(readFileSync(new URL('../../icons/icons.json', import.meta.url), 'utf8'));
 const names = Object.keys(source.icons);
 
-test('Common: an icon is a 20 pt drawing on a 24 grid, stroked in the current colour, hidden from assistive tech', async () => {
+test('Common: an icon is a 20 pt drawing on a 24 grid, stroked in the current colour at 1.5 pt whatever its size, hidden from assistive tech', async () => {
   const screen = await renderExample('Icon/Icon', 'Common');
   const icon = screen.getByTestId('search');
   assert.equal(icon.tag, 'vector');
@@ -18,7 +18,7 @@ test('Common: an icon is a 20 pt drawing on a 24 grid, stroked in the current co
   assert.deepEqual(viewBox, [0, 0, 24, 24]);
   // One path for the handle and the glass, so an ink with alpha is laid once where they meet.
   assert.equal(paths.length, 1);
-  assert.ok(paths.every(path => path.fill === 'none' && path.stroke === 'currentColor' && path.strokeWidth === 1.8 && path.strokeLinecap === 'round'));
+  assert.ok(paths.every(path => path.fill === 'none' && path.stroke === 'currentColor' && path.strokeWidth === 1.5 && path.vectorEffect === 'non-scaling-stroke' && path.strokeLinecap === 'round'));
   assert.match(paths[0].d, /M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0z$/, 'a circle is drawn as two arcs');
 });
 

@@ -8,7 +8,7 @@ Runs an action when pressed, with variants, sizes and a loading state. Status: p
 import { Button } from '@liulidesign/core/Button';
 ```
 
-Button starts an action: save, send, delete, open a dialog. Its `label` is both its text and its accessible name, and it can wait on an async action with `clickAction`. To open a menu use DropdownMenu.
+Button starts an action: save, send, delete, open a dialog. Its `label` is both its text and its accessible name, and it can wait on an async action with `clickAction`. To open a menu use Menu.
 
 ## Examples
 
@@ -188,7 +188,7 @@ export function Floating() {
             </view>
           </scroll>
           <view className="absolute bottom-4 end-4">
-            <Button label="New note" variant="primary" size="lg" startIcon="add" isFloating onClick={() => say('Created a note')} data-testid="floating" />
+            <Button label="New note" variant="primary" size="lg" startIcon="add" className="shadow-raised" onClick={() => say('Created a note')} data-testid="floating" />
           </view>
         </view>
       )}
@@ -217,19 +217,18 @@ export function ToPage() {
 | `size` | `ButtonSize` | `'md'` | In a ButtonGroup the group's size, unless set here. |
 | `startIcon` | `IconRef` |  | An icon before the label, by name or as a definition; hidden from assistive tech, since the label names the button. |
 | `endIcon` | `IconRef` |  | An icon after the label: a chevron for a button that opens something, an arrow for one that goes on. |
-| `isIconOnly` | `boolean` | `false` | Draws `startIcon` alone in a square; `label` stays the accessible name. For a named icon button use IconButton. |
 | `endContent` | `Child` |  | Drawn after the label: a count, a shortcut hint. Hidden from assistive tech. |
-| `isFloating` | `boolean` | `false` | Lifts the button off the page with a shadow, for the one action that floats over scrolling content. |
 | `width` | `ButtonWidth` |  | `content` keeps its own width in a column; `fill` stretches across. Unset follows the parent. |
 | `edge` | `ButtonEdge` |  | For a ghost or link button at the edge of a row: its padding hangs past that side, so the label or the icon's drawing lines up with the content edge, as the text above and below does. |
 | `isFocusKept` | `boolean` | `false` | A press leaves the focused editor editing, its caret, selection and keyboard kept: for a format bar. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle attached to the button: to bring focus back to it after an action. |
 | `isDisabled` | `boolean` | `false` |  |
-| `disabledMessage` | `string` |  | Why it is disabled: read as the button's description while disabled; not drawn. |
+| `disabledMessage` | `string` |  | Why it is disabled. With it, a disabled button keeps its Tab stop, is described by the reason, and shows it as a hint under a resting pointer or a long press. |
 | `isLoading` | `boolean` | `false` | Shows a spinner and ignores presses; the button stays focusable and reports busy. |
 | `className` | `string` |  | Merged last, so its classes win over the recipe's. |
 | `id` | `string` |  | The element's id, for another element that names this button: `aria-actions`, `aria-controls`. |
 | `data-testid` | `string` |  |  |
-| `onClick` | `(() => void)` |  | Runs on press, before `clickAction`. |
+| `onClick` | `((event: PressEvent) => void)` |  | Runs on press, before `clickAction`; `event.timeStamp` is when the press arrived. |
 | `clickAction` | `(() => Promise<unknown>)` |  | An async action, such as a Logic action. The button shows loading until it settles; a rejection is logged with the label. |
 | `to` | `LinkTarget` |  | Makes it a link that goes there on press: `{ page, params }`, `{ tab }`, `{ back: 1 }`. Read as a link; Enter opens it and Space does not. |
 
@@ -249,7 +248,7 @@ export function ToPage() {
 
 - `className`: Merged last, so its classes win over the recipe's.
 - The recipe, `buttonRecipe` from `@liulidesign/core/Button/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
-- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--text-callout`, `--shadow-control`, `--shadow-control-solid`, `--shadow-raised`, `--radius-control`.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--text-callout`, `--shadow-control`, `--shadow-control-solid`, `--radius-control`.
 - Colour roles it paints with, set by the theme pack: `accent`, `accent-solid`, `accent-solid-hover`, `accent-solid-pressed`, `danger-solid`, `danger-solid-hover`, `danger-solid-pressed`, `focus`, `line`, `line-strong`, `on-accent-solid`, `on-danger-solid`, `surface`, `surface-overlay`, `text`, `text-muted`.
 
 ## Accessibility
@@ -297,6 +296,5 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 | --- | --- | --- |
 | The disabled reason shown to sighted users. | a focusable disabled state, so a hint note can open from it | The reason is read as the description; nothing is drawn. |
 | Announcing that loading started. | an announcement without a mounted live region | Busy state only; a page that needs speech keeps its own status line. |
-| A keyboard focus ring that shows on a filled button. | ring offset: a gap between the box and its ring | A ring on the fill blends into it, so Button draws no focus style of its own. |
 
-Related: IconButton, ButtonGroup, DropdownMenu, Dialog.
+Related: IconButton, ButtonGroup, Menu, Dialog.

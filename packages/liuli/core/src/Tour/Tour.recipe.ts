@@ -4,7 +4,7 @@ export const tourParts = {
   callout: 'view',
   caret: 'view',
   title: 'text',
-  text: 'text',
+  description: 'text',
   footer: 'view',
   count: 'text',
   actions: 'view',
@@ -34,7 +34,7 @@ export const tourRecipe = {
   title: {
     base: 'text-body font-semibold text-surface',
   },
-  text: {
+  description: {
     base: 'text-footnote text-surface whitespace-pre-line',
   },
   /** At large text the buttons wrap under the count, kept at the end. */

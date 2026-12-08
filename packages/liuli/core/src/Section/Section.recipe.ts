@@ -15,7 +15,7 @@ export const sectionRecipe = {
   },
   header: {
     base: 'flex-row items-start gap-3',
-    /** At large text: the action under the heading, at the start. */
+    /** At large text, or with an action too long to sit beside the heading: the action under it, at the start. */
     stacked: 'items-start gap-2',
   },
   heading: {

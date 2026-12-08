@@ -368,14 +368,15 @@ fn displayed_offsets_round_trip_without_splitting_unicode() {
     let value = "a\u{1f600}\r\n\u{4f60}e\u{301}";
     for secure in [false, true] {
         for single in [false, true] {
+            let map = crate::text::editing::ShownMap::plain(secure, single);
             for offset in 0..=value.encode_utf16().count() as u32 {
-                if let Some(byte) = display_byte(value, offset, secure, single) {
-                    assert_eq!(display_offset(value, byte, secure, single), Some(offset));
+                if let Some(byte) = map.display_byte(value, offset) {
+                    assert_eq!(map.display_offset(value, byte, false), Some(offset));
                 } else {
                     assert_eq!(offset, 2);
                 }
             }
-            assert_eq!(display_offset(value, usize::MAX, secure, single), None);
+            assert_eq!(map.display_offset(value, usize::MAX, false), None);
         }
     }
 }
@@ -795,6 +796,9 @@ fn long_inputs_reveal_selection_focus_without_resetting_the_viewport() {
 #[test]
 fn displayed_offsets_preserve_unicode_and_password_boundaries() {
     let text = "a\u{1f600}\n\u{2028}z";
+    let display_byte = |text: &str, offset: u32, secure: bool, single: bool| {
+        crate::text::editing::ShownMap::plain(secure, single).display_byte(text, offset)
+    };
     assert_eq!(display_byte(text, 2, false, true), None);
     assert_eq!(display_byte(text, 3, false, true), Some(5));
     assert_eq!(display_byte(text, 5, false, true), Some(7));
@@ -1036,20 +1040,6 @@ fn rebound_controls_match_fresh_geometry_paint_and_event_handles() {
             ],
         ),
         node(3, Some(4), "button", &[(8, json!(16))]),
-        node(
-            18,
-            Some(0),
-            "plot",
-            &[
-                (1, json!(100)),
-                (41, json!("Series")),
-                (51, json!([10, 20])),
-                (52, json!("line")),
-                (53, json!(["#123456"])),
-                (56, json!(17)),
-                (57, json!(-1)),
-            ],
-        ),
     ];
     let mut renderer = Renderer::default();
     let first = renderer.layout(&records, 240, 400, 1.0).unwrap();
@@ -1059,7 +1049,7 @@ fn rebound_controls_match_fresh_geometry_paint_and_event_handles() {
             .fields
             .iter()
             .filter(|(id, _)| {
-                matches!(*id, 8 | 26 | 27 | 40 | 46 | 56)
+                matches!(*id, 8 | 26 | 27 | 40 | 46)
                     || *id == crate::protocol::field::ON_SCROLL_EDGE
             })
             .map(|(id, value)| (*id, json!(value.as_u64().unwrap() + 100)))
@@ -1086,8 +1076,6 @@ fn rebound_controls_match_fresh_geometry_paint_and_event_handles() {
         (2, 39, json!(1)),
         (3, 42, json!(6)),
         (5, 9, json!(0)),
-        (6, 51, json!([20, 10])),
-        (6, 57, json!(1)),
         (0, 58, json!(0.5)),
         (0, 59, json!(8)),
         (0, 60, json!(8)),
@@ -1172,4 +1160,70 @@ fn a_tap_inside_a_value_places_the_caret_there_in_every_input_kind() {
             "{props}: {at:?}"
         );
     }
+}
+
+/// `value` drawn by a textarea whose shorthand runs (`s`) are hidden: it is not focused.
+fn hidden_shorthand(runs: &str, value: &str) -> (crate::DisplayList, usize) {
+    let module = crate::session::tests::source(&format!(
+        "function render(){{const s=t=>h('span',{{shorthand:true}},t);return h('view',{{}},h('textarea',{{value:{},'aria-label':'B',style:{{width:300,height:60,fontSize:20,padding:8}}}},{runs}))}}",
+        serde_json::to_string(value).unwrap()
+    ));
+    let mut page = crate::ViewSession::new(&module).unwrap();
+    let display = page.prepare_native(400, 100, 1.0, true, None, Ok).unwrap();
+    (display, 1)
+}
+
+/// The page point a fraction `at` across drawn byte range `bytes`, mid line.
+fn across(display: &crate::DisplayList, index: usize, bytes: [usize; 2], at: f32) -> [f32; 2] {
+    use parley::{Affinity, editing::Cursor};
+    let node = &display.nodes[index];
+    let shaped = display.retained.inputs[index].as_ref().unwrap();
+    let x = |byte| {
+        Cursor::from_byte_index(&shaped.layout, byte, Affinity::Downstream)
+            .geometry(&shaped.layout, 1.0)
+    };
+    let (a, b) = (x(bytes[0]), x(bytes[1]));
+    [
+        node.bounds[0] + shaped.padding[0] + a.x0 as f32 + (b.x0 - a.x0) as f32 * at,
+        node.bounds[1] + shaped.padding[1] + shaped.text_offset_y + ((a.y0 + a.y1) / 2.0) as f32,
+    ]
+}
+
+#[test]
+fn a_tap_beside_hidden_shorthand_lands_on_the_side_of_the_character_under_it() {
+    let (display, index) = hidden_shorthand(
+        "'a ',h('span',{},s('**'),'bold',s('**')),' c'",
+        "a **bold** c",
+    );
+    let shaped = display.retained.inputs[index].as_ref().unwrap();
+    assert_eq!(shaped.shown.shown_text("a **bold** c"), "a bold c");
+    let hits = InputHitMap::capture(&display);
+    let identity = &display.nodes[index].identity;
+    let tap = |bytes, at| hits.hit(identity, across(&display, index, bytes, at), false);
+    // Drawn "a bold c": `b` is drawn byte 2, `d` byte 5.
+    assert_eq!(
+        tap([2, 3], 0.25),
+        Some([4, 4]),
+        "left of b: after the opener, in the group"
+    );
+    assert_eq!(
+        tap([1, 2], 0.75),
+        Some([2, 2]),
+        "right of the space: before the opener"
+    );
+    assert_eq!(
+        tap([5, 6], 0.75),
+        Some([8, 8]),
+        "right of d: before the closer"
+    );
+    assert_eq!(
+        tap([6, 7], 0.25),
+        Some([10, 10]),
+        "left of the space after: past the closer"
+    );
+    // A word takes its shorthand with it.
+    assert_eq!(
+        hits.hit(identity, across(&display, index, [3, 4], 0.5), true),
+        Some([2, 10])
+    );
 }

@@ -166,6 +166,7 @@ export const LX_MOCK_SHAPE: Readonly<Record<string, 'namespace' | 'async' | 'syn
   "lx.nav.surface": "sync",
   "lx.network": "namespace",
   "lx.network.download": "sync",
+  "lx.network.sse": "sync",
   "lx.network.status": "namespace",
   "lx.network.status.get": "sync",
   "lx.network.status.watch": "sync",

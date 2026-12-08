@@ -158,9 +158,7 @@ impl PresentedFrame {
     /// point keeps it from everything beneath, its own backdrop included.
     pub fn hit(&self, point: [f32; 2]) -> Option<usize> {
         for (index, node) in self.reachable(point) {
-            if hit_target(node)
-                && contains(node, point, false)
-                && super::slider::takes(node, point[0])
+            if hit_target(node) && contains(node, point, false) && super::slider::takes(node, point)
             {
                 return Some(index);
             }
@@ -314,6 +312,34 @@ impl PresentedFrame {
             .map(|(index, _)| index)
     }
 
+    /// The cursor over a logical point: the topmost box there's, or `None` over a `<webview>`'s
+    /// content, which shows its own. Boxes passing the pointer through, and the full-surface
+    /// box holding a top layer's panel, are not what it rests on.
+    pub fn cursor_at(&self, point: [f32; 2]) -> Option<crate::interaction::cursor::Cursor> {
+        let layers: Vec<&str> = self
+            .nodes
+            .iter()
+            .filter(|node| node.panel)
+            .filter_map(|node| node.identity.rsplit_once('/').map(|(layer, _)| layer))
+            .collect();
+        for (_, node) in self.reachable(point) {
+            if node.webview.is_some()
+                && contains(node, point, true)
+                && contains_content(node, point)
+            {
+                return None;
+            }
+            if node.pointer_events_none
+                || layers.contains(&&*node.identity)
+                || !contains(node, point, false)
+            {
+                continue;
+            }
+            return Some(node.cursor);
+        }
+        Some(crate::interaction::cursor::Cursor::Default)
+    }
+
     /// The topmost `interestFor` trigger under a logical point, or the popover with id `hint`.
     pub fn interest_hit(&self, point: [f32; 2], hint: Option<&str>) -> Option<usize> {
         // The hint's top layer may span the page; only its panel descendants count as the hint.
@@ -379,19 +405,6 @@ impl PresentedFrame {
             .and_then(|(_, node)| node.scroll.as_ref().map(|s| s.id.clone()))
     }
 
-    /// Selected plots a tap at `point` dismisses because it lands outside their viewport.
-    pub fn outside_plot_selections(&self, point: [f32; 2]) -> Vec<String> {
-        if point.iter().any(|value| !value.is_finite()) {
-            return Vec::new();
-        }
-        self.nodes
-            .iter()
-            .filter(|node| plot_can_clear(node) && visible(node))
-            .filter(|node| !contains(node, point, false) || !contains_content(node, point))
-            .map(|node| node.identity.to_string())
-            .collect()
-    }
-
     /// The control with `previous`'s identity, if it can still be activated and is visible.
     pub fn press_target(&self, previous: &NodeSnapshot) -> Option<usize> {
         if editable(previous) || previous.identity.is_empty() {
@@ -434,20 +447,6 @@ pub fn slider_enabled(node: &NodeSnapshot) -> bool {
         .is_some_and(|range| range.enabled && range.on_change.is_some_and(|handle| handle > 0))
 }
 
-pub fn plot_enabled(node: &NodeSnapshot) -> bool {
-    node.plot
-        .as_ref()
-        .is_some_and(|plot| plot.on_select.is_some_and(|handle| handle > 0))
-}
-
-pub fn plot_can_clear(node: &NodeSnapshot) -> bool {
-    plot_enabled(node)
-        && node
-            .plot
-            .as_ref()
-            .is_some_and(|plot| plot.selected_index >= 0)
-}
-
 /// What a node can do, decided once here so every input path agrees.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Acts(u16);
@@ -455,7 +454,7 @@ pub struct Acts(u16);
 impl Acts {
     /// A control kind HTML focuses whatever its handlers: enabled unless authored disabled.
     pub const CONTROL: Self = Self(1);
-    /// A click, a choice or a plot selection runs a callback.
+    /// A click or a choice runs a callback.
     pub const ACTIVATE: Self = Self(1 << 1);
     pub const EDIT: Self = Self(1 << 2);
     /// A slider takes new values.
@@ -469,6 +468,13 @@ impl Acts {
     pub const STEP: Self = Self(1 << 7);
     /// An `onPinch` element: zoom keys and the assistive zoom actions reach it.
     pub const ZOOM: Self = Self(1 << 8);
+    /// A text or view `interestFor`: a resting pointer or a long press shows its hint; no Tab stop.
+    pub const HINT: Self = Self(1 << 9);
+    /// `aria-disabled`, or a read-only checkbox or switch: it takes a press, which does nothing,
+    /// so the press never reaches what lies beneath.
+    pub const STILL: Self = Self(1 << 10);
+    /// A `reorderHandle`: it takes the press that lifts its child, and keys move the child.
+    pub const REORDER: Self = Self(1 << 11);
 
     const FOCUS: Self = Self(
         Self::CONTROL.0
@@ -478,9 +484,18 @@ impl Acts {
             | Self::DRAG.0
             | Self::INTEREST.0
             | Self::STEP.0
-            | Self::ZOOM.0,
+            | Self::ZOOM.0
+            | Self::STILL.0
+            | Self::REORDER.0,
     );
-    const HIT: Self = Self(Self::ACTIVATE.0 | Self::EDIT.0 | Self::ADJUST.0 | Self::DRAG.0);
+    const HIT: Self = Self(
+        Self::ACTIVATE.0
+            | Self::EDIT.0
+            | Self::ADJUST.0
+            | Self::DRAG.0
+            | Self::STILL.0
+            | Self::REORDER.0,
+    );
 
     pub fn any(self, of: Self) -> bool {
         self.0 & of.0 != 0
@@ -509,29 +524,38 @@ pub fn acts(node: &NodeSnapshot) -> Acts {
             acts = acts | act;
         }
     };
+    // `aria-disabled` keeps the Tab stop (a link has none without a press) and drops the press.
     add(
-        !node.disabled && CONTROLS.contains(&node.tag),
+        !node.disabled && (CONTROLS.contains(&node.tag) || node.aria_disabled),
         Acts::CONTROL,
     );
     add(
-        node.on_click.is_some_and(|handle| handle != 0)
-            || plot_enabled(node)
-            || node
-                .select
-                .as_ref()
-                .is_some_and(|select| select.on_select.is_some()),
+        !node.aria_disabled
+            && !node.read_only
+            && (node.on_click.is_some_and(|handle| handle != 0)
+                || node
+                    .select
+                    .as_ref()
+                    .is_some_and(|select| select.on_select.is_some())),
         Acts::ACTIVATE,
     );
     add(editable(node), Acts::EDIT);
     add(slider_enabled(node), Acts::ADJUST);
     add(draggable(node), Acts::DRAG);
+    let hover_only = matches!(node.tag, "text" | "view");
     add(
-        !node.disabled && node.interest_for.is_some(),
+        !node.disabled && !hover_only && node.interest_for.is_some(),
         Acts::INTEREST,
+    );
+    add(hover_only && node.interest_for.is_some(), Acts::HINT);
+    add(
+        !node.disabled && (node.aria_disabled || node.read_only),
+        Acts::STILL,
     );
     add(node.on_pointer.iter().any(Option::is_some), Acts::CROSSING);
     add(steppable(node), Acts::STEP);
     add(zoomable(node), Acts::ZOOM);
+    add(node.reorder_handle && !node.disabled, Acts::REORDER);
     acts
 }
 
@@ -590,6 +614,15 @@ pub fn contains(node: &NodeSnapshot, point: [f32; 2], own_shape: bool) -> bool {
     if !node.hit_rects.is_empty() && !node.hit_rects.iter().any(|rect| inside_rect(*rect, point)) {
         return false;
     }
+    // A spotlight's hole lets the point through to what lies beneath.
+    if node
+        .spotlight
+        .as_ref()
+        .and_then(|spotlight| spotlight.hole)
+        .is_some_and(|hole| hole.contains(point))
+    {
+        return false;
+    }
     node.clips.iter().all(|clip| clip.contains(point))
 }
 
@@ -632,6 +665,15 @@ fn covered(boxes: &[(usize, &NodeSnapshot)], rank: usize, node: &NodeSnapshot) -
 /// about its centre, reaches it through every clip; a link's lines grow only vertically.
 fn reach(node: &NodeSnapshot, point: [f32; 2], minimum: f32) -> Option<f32> {
     if !visible(node) || !node.clips.iter().all(|clip| clip.contains(point)) {
+        return None;
+    }
+    // A finger in a spotlight's hole is for the page, however near the backdrop's box.
+    if node
+        .spotlight
+        .as_ref()
+        .and_then(|spotlight| spotlight.hole)
+        .is_some_and(|hole| hole.contains(point))
+    {
         return None;
     }
     let grow = |start: f32, size: f32| {
@@ -690,8 +732,5 @@ fn inside_rect([x, y, w, h]: [f32; 4], [px, py]: [f32; 2]) -> bool {
 fn stable_content(node: &NodeSnapshot) -> String {
     let mut node = node.clone();
     node.on_click = None;
-    if let Some(plot) = &mut node.plot {
-        plot.on_select = None;
-    }
     serde_json::to_string(&node).unwrap_or_default()
 }

@@ -535,6 +535,9 @@ fn attributes(node: &NodeSnapshot) -> Value {
         if let Some(text) = &range.text {
             out.insert("aria-valuetext".into(), json!(text));
         }
+        if range.vertical {
+            out.insert("aria-orientation".into(), json!("vertical"));
+        }
     } else if let Some(progress) = &node.progress {
         out.insert("aria-valuemin".into(), json!(progress.min.to_string()));
         out.insert("aria-valuemax".into(), json!(progress.max.to_string()));
@@ -682,6 +685,22 @@ pub fn describe(
         },
         "visibleRect": visible_rect,
         "targetRect": target_rect(node, projection.touch_target),
+        // The scroll a sticky box holds to on each axis, by its `data-testid` where it has one;
+        // null where it stays in place.
+        "sticky": node.sticky.as_ref().map(|axes| {
+            let [x, y] = axes.clone().map(|id| {
+                id.map(|id| {
+                    projection
+                        .frame
+                        .nodes
+                        .iter()
+                        .find(|n| n.scroll.as_ref().is_some_and(|s| s.id == id))
+                        .filter(|n| !n.test_id.is_empty())
+                        .map_or(id, |n| n.test_id.clone())
+                })
+            });
+            json!({ "x": x, "y": y })
+        }),
     })
 }
 

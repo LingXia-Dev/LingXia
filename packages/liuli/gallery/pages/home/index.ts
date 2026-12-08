@@ -1,8 +1,10 @@
 import { publish, pushEntryWhenNarrow, rememberEntry, rememberedEntry, signIn, takeHandedOff } from '../../logic/pages';
 import { definePage } from '@lingxia/logic';
+import { audioNext, audioPause, audioPlay, audioPrevious, audioRate, audioRepeat, audioSeek, audioSkipTo, player } from '../../logic/audio';
 
 export default definePage({
   data: { page: '' },
+  follow: { audio: player.state },
   setup(thisPage) {
     let unwatch = undefined as (() => void) | undefined;
     let covered = false;
@@ -18,6 +20,7 @@ export default definePage({
       async signIn() {
         await signIn();
       },
+      audioPlay, audioPause, audioSeek, audioNext, audioPrevious, audioSkipTo, audioRate, audioRepeat,
     };
     return {
       // `home?page=stat` opens on that page; without one, on the entry the workspace last showed.

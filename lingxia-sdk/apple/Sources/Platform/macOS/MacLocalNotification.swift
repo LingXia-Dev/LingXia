@@ -109,12 +109,15 @@ final class MacLocalNotification: NSObject, UNUserNotificationCenterDelegate {
                         done(false)
                         return
                     }
+                    // The answer arrives off the main actor; both callbacks run back on it.
+                    let reply = Box((finish, done))
                     UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) {
                         granted, error in
                         if let error {
                             setLastError(error.localizedDescription)
                         }
                         Task { @MainActor in
+                            let (finish, done) = reply.value
                             finish(granted ? .granted : .deniedPermanently)
                             done(granted)
                         }

@@ -165,9 +165,32 @@ gpu:
   a11y_level: "第 {level} 级"
   # A partly checked GPU page control (aria-checked="mixed"), where the platform has no such state.
   a11y_mixed: "部分选中"
+  # A GPU page control's own checked or on state, spoken first when the platform's state text is
+  # replaced by one that adds a phrase below.
+  a11y_checked: "已选中"
+  a11y_not_checked: "未选中"
+  a11y_on: "开启"
+  a11y_off: "关闭"
+  # A GPU page disclosure's state, where the platform reader has none of its own.
+  a11y_expanded: "已展开"
+  a11y_collapsed: "已折叠"
+  # A GPU page table header's sort order (aria-sort).
+  a11y_sorted_ascending: "升序排列"
+  a11y_sorted_descending: "降序排列"
+  # The current item of a GPU page set (aria-current), by kind.
+  a11y_current_page: "当前页"
+  a11y_current_step: "当前步骤"
+  a11y_current_location: "当前位置"
+  a11y_current_date: "当前日期"
+  a11y_current: "当前项"
+  # A GPU page control that shows its state but does not change (readOnly).
+  a11y_read_only: "只读"
   # 页面中可缩放元素（onPinch）的读屏操作。
   a11y_zoom_in: "放大"
   a11y_zoom_out: "缩小"
+  # 页面中排序把手的读屏操作：把所在项前移或后移一位。
+  a11y_move_backward: "前移"
+  a11y_move_forward: "后移"
   key_go: "前往"
   key_next: "下一项"
   key_search: "搜索"

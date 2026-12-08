@@ -4,6 +4,7 @@ pub(crate) mod grid;
 pub mod list;
 pub(crate) mod list_layout;
 pub(crate) mod persistent;
+pub(crate) mod scroll_anchor;
 pub(crate) mod style;
 #[cfg(test)]
 mod tests;
@@ -72,6 +73,8 @@ pub struct Renderer {
     pub(crate) editor_parts: HashMap<String, [[f32; 4]; 2]>,
     /// The drawings this page's canvases show, by canvas id.
     pub(crate) canvases: crate::scene::canvas::Store,
+    /// Pictures' own sizes by source, one pixel per point; a failed one is 0×0.
+    pub(crate) natural: HashMap<String, [f32; 2]>,
 }
 
 #[cfg(test)]
@@ -127,6 +130,7 @@ impl Default for Renderer {
             popover_caps: HashMap::new(),
             editor_parts: HashMap::new(),
             canvases: Default::default(),
+            natural: HashMap::new(),
         }
     }
 }
@@ -310,6 +314,7 @@ impl Renderer {
         );
         let mut ids = Vec::with_capacity(records.len());
         let mut children: Vec<Vec<usize>> = vec![Vec::new(); records.len()];
+        let mut pictures: Vec<Option<[f32; 2]>> = vec![None; records.len()];
         let spaced = self.em_spacing(records, &styles);
         for (index, record) in records.iter().enumerate() {
             let mut style = style::node_style(
@@ -381,7 +386,28 @@ impl Renderer {
                     (content + padding.left + padding.right + border.left + border.right).ceil();
                 style.min_size.width = length(authored.max(need));
             }
+            if record.tag == tag::IMAGE {
+                let picture = self.picture_size(record, &style);
+                // The picture's shape sets a free axis from the other, unless `aspect-*` does.
+                if let Some([w, h]) = picture
+                    && w > 0.0
+                    && h > 0.0
+                    && style.aspect_ratio.is_none()
+                    && free_axes(&style).contains(&true)
+                {
+                    style.aspect_ratio = Some(w / h);
+                }
+                pictures[index] = Some(picture.unwrap_or([0.0; 2]));
+            }
             let measure = match &layouts[index] {
+                _ if record.tag == tag::IMAGE => {
+                    use std::hash::{Hash, Hasher};
+                    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                    pictures[index]
+                        .map(|size| size.map(f32::to_bits))
+                        .hash(&mut hasher);
+                    Some(hasher.finish())
+                }
                 Some(text) => text.measure_key().map(|shape| {
                     use std::hash::{Hash, Hasher};
                     let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -411,6 +437,17 @@ impl Renderer {
                 let leading = record.number(field::LIST_LEADING).unwrap_or(0.0);
                 nodes.push(kept.spacer(&identities[parent], 0, leading)?);
                 nodes.extend(items.iter().map(|item| ids[*item]));
+                // A row kept apart from the window stands off it by the rows between.
+                if let Some(between) = record.number(field::LIST_PINNED_SPACER) {
+                    let row = |item: &usize| records[*item].number(field::LIST_ROW_INDEX);
+                    if let Some(at) = items
+                        .windows(2)
+                        .position(|pair| row(&pair[1]) != row(&pair[0]).map(|r| r + 1.0))
+                    {
+                        let spacer = kept.spacer(&identities[parent], 2, between)?;
+                        nodes.insert(at + 2, spacer);
+                    }
+                }
                 let trailing = record.number(field::LIST_TRAILING).unwrap_or(0.0);
                 nodes.push(kept.spacer(&identities[parent], 1, trailing)?);
             } else {
@@ -438,11 +475,15 @@ impl Renderer {
                     _ => {}
                 }
             }
+            let parent_size = inputs.parent_size;
             let mut output = taffy::compute_leaf_layout(
                 inputs,
                 style,
                 |_, _| 0.0,
                 |known, available| {
+                    if let Some(picture) = index.and_then(|i| pictures[i]) {
+                        return replaced(picture, known, style, parent_size);
+                    }
                     let tag = context.as_ref().map(|i| records[**i].tag).unwrap_or(0);
                     let control = context.as_ref().map(|i| &records[**i]);
                     let reserve = context
@@ -605,5 +646,98 @@ impl Renderer {
         )?;
         self.layout_tree = Some(kept);
         Arc::new(retained).compose(offsets)
+    }
+}
+
+impl Renderer {
+    /// An `<image>`'s own size: its picture's, else its placeholder's while both axes are
+    /// unsized; `None` until one is known.
+    fn picture_size(&self, record: &Record, style: &Style) -> Option<[f32; 2]> {
+        let source = |id| {
+            record
+                .string(id)
+                .and_then(|src| self.natural.get(src))
+                .copied()
+        };
+        source(field::IMAGE_SRC).or_else(|| {
+            (free_axes(style) == [true; 2])
+                .then(|| source(field::IMAGE_PLACEHOLDER))
+                .flatten()
+        })
+    }
+}
+
+/// The axes neither sized nor held by both insets: an `<image>` takes its picture's size there.
+fn free_axes(style: &Style) -> [bool; 2] {
+    let held = |a: LengthPercentageAuto, b: LengthPercentageAuto| {
+        style.position == Position::Absolute && !a.is_auto() && !b.is_auto()
+    };
+    [
+        style.size.width.is_auto() && !held(style.inset.left, style.inset.right),
+        style.size.height.is_auto() && !held(style.inset.top, style.inset.bottom),
+    ]
+}
+
+/// A replaced box's content size from its picture's: a known axis sets the other through the
+/// picture's shape, and the min and max sizes cap it keeping that shape, as CSS sizes an `<img>`.
+fn replaced(
+    [width, height]: [f32; 2],
+    known: Size<Option<f32>>,
+    style: &Style,
+    parent: Size<Option<f32>>,
+) -> Size<f32> {
+    use taffy::util::MaybeResolve;
+    if width <= 0.0 || height <= 0.0 {
+        return Size {
+            width: known.width.unwrap_or(0.0),
+            height: known.height.unwrap_or(0.0),
+        };
+    }
+    let ratio = style.aspect_ratio.unwrap_or(width / height);
+    match (known.width, known.height) {
+        (Some(w), Some(h)) => Size {
+            width: w,
+            height: h,
+        },
+        (Some(w), None) => Size {
+            width: w,
+            height: w / ratio,
+        },
+        (None, Some(h)) => Size {
+            width: h * ratio,
+            height: h,
+        },
+        (None, None) => {
+            let padding = style.padding.resolve_or_zero(parent.width, |_, _| 0.0);
+            let border = style.border.resolve_or_zero(parent.width, |_, _| 0.0);
+            let content = |value: Option<f32>, edge: f32| value.map(|v| (v - edge).max(0.0));
+            let across = padding.left + padding.right + border.left + border.right;
+            let down = padding.top + padding.bottom + border.top + border.bottom;
+            let resolve = |d: Dimension, of: Option<f32>| d.maybe_resolve(of, |_, _| 0.0);
+            let max_w = content(resolve(style.max_size.width, parent.width), across);
+            let max_h = content(resolve(style.max_size.height, parent.height), down);
+            let min_w = content(resolve(style.min_size.width, parent.width), across);
+            let min_h = content(resolve(style.min_size.height, parent.height), down);
+            let mut w = width;
+            if let Some(max) = max_w {
+                w = w.min(max);
+            }
+            if let Some(min) = min_w {
+                w = w.max(min);
+            }
+            let mut h = w / ratio;
+            if let Some(max) = max_h.filter(|max| h > *max) {
+                h = max;
+                w = h * ratio;
+            }
+            if let Some(min) = min_h.filter(|min| h < *min) {
+                h = min;
+                w = h * ratio;
+            }
+            Size {
+                width: w,
+                height: h,
+            }
+        }
     }
 }

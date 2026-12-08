@@ -61,3 +61,67 @@ test('edge: a trailing icon button hangs its inset past the edge, so the drawing
   `);
   assert.equal(screen.getByTestId('more').props.marginInlineEnd, -14.75);
 });
+
+test('hint: the label shows on hover and focus by default; hasTooltip={false} turns it off; a Tooltip around it is the only hint', async () => {
+  const screen = await renderPage(`
+    import { IconButton } from '@liulidesign/core/IconButton';
+    import { Tooltip } from '@liulidesign/core/Tooltip';
+    export function render() {
+      return <page><view className="flex-row">
+        <IconButton label="Undo" icon="undo" data-testid="undo" />
+        <IconButton label="Redo" icon="redo" hasTooltip={false} data-testid="redo" />
+        <Tooltip content="Share it" isOpen><IconButton label="Share" icon="share" data-testid="share" /></Tooltip>
+        <IconButton label="Settings" icon="settings" to={{ page: 'settings' }} data-testid="settings" />
+      </view></page>;
+    }
+  `);
+  assert.ok(screen.getByTestId('undo').props.interestFor);
+  assert.equal(screen.getByTestId('redo').props.interestFor, undefined);
+  assert.deepEqual([screen.getByTestId('settings').tag, Boolean(screen.getByTestId('settings').props.interestFor)], ['link-box', true], 'a link has its hint too');
+  // The open Tooltip's wiring reaches the button: no hint of its own sits between them.
+  assert.ok(screen.getByTestId('share').props.ariaDescribedBy);
+  assert.equal(screen.queryAll(node => node.props.hint === 1).length, 1);
+  assert.equal(screen.queryAll(node => node.tag === 'button').length, 3, 'no wrapper buttons');
+});
+
+test('hint: as a Menu trigger, the one button carries the menu\'s id and test id, opens it, and shows its hint', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { IconButton } from '@liulidesign/core/IconButton';
+    import { Menu } from '@liulidesign/core/Menu';
+    export function render() {
+      const open = useLocal(false);
+      return <page><Menu label="More" isOpen={open.value} onOpenChange={open.set} items={[{ id: 'a', label: 'Archive', onClick: () => {} }]} data-testid="menu">
+        <IconButton label="More" icon="more" />
+      </Menu></page>;
+    }
+  `);
+  const trigger = screen.getByTestId('menu');
+  assert.equal(trigger.tag, 'button');
+  assert.ok(trigger.props.elementId, 'carries the id an opened-from-code menu sits against');
+  assert.ok(trigger.props.interestFor);
+  assert.equal(screen.queryAll(node => node.tag === 'button').length, 1);
+  screen.press(trigger);
+  assert.ok(screen.queryAll(node => node.props.ariaLabel === 'Archive').length > 0);
+});
+
+test('a toolbar of icon buttons with hints, and one inside a Provider, does not re-run when state above them changes', async () => {
+  const screen = await renderPage(`
+    import { useLocal } from '@lingxia/view';
+    import { IconButton } from '@liulidesign/core/IconButton';
+    import { Button } from '@liulidesign/core/Button';
+    import { ButtonGroup } from '@liulidesign/core/ButtonGroup';
+    export function render() {
+      const count = useLocal(0);
+      return <page>
+        <text data-testid="count">{count.value}</text>
+        <Button label="Add" data-testid="add" onClick={() => count.set(count.value + 1)} />
+        {Array.from({ length: 10 }, (_, i) => <IconButton key={'b' + i} label={'Like ' + i} icon="heart" onClick={() => {}} />)}
+        <ButtonGroup variant="secondary"><IconButton label="Grouped" icon="heart" onClick={() => {}} /></ButtonGroup>
+      </page>;
+    }`);
+  screen.press(screen.getByTestId('add'));
+  assert.equal(textOf(screen.getByTestId('count')), '1');
+  // Before, every IconButton, its Tooltip and its Button ran again: 30.
+  assert.ok(screen.lastRender().components <= 3, `${screen.lastRender().components} components`);
+});

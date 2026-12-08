@@ -100,6 +100,26 @@ export function render() {
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
+test('a page\'s copy lands on screen.clipboard, and its promise settles as on a device', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-copy-'));
+  try {
+    await writeFile(join(root, 'lxapp.json'), '{}');
+    await writeFile(join(root, 'page.tsx'), `import { copy, useLocal } from '@lingxia/view';
+export function render() {
+  const copied = useLocal(false);
+  return <view><button data-testid="copy" onClick={async () => { await copy('ana@example.com'); copied.set(true); }}>Copy</button>
+    <text data-testid="state">{copied.value ? 'Copied' : 'Not yet'}</text></view>;
+}
+`);
+    const screen = await render(join(root, 'page.tsx'));
+    screen.press(screen.getByTestId('copy'));
+    await screen.settle();
+    assert.deepEqual(screen.clipboard, ['ana@example.com']);
+    assert.equal(textOf(screen.getByTestId('state')), 'Copied');
+    assert.deepEqual(screen.takeRequests(), [], 'the copy is answered, not left unanswered');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
 test('each render has its own runtime', () => withPage(async page => {
   const first = await render(page), second = await render(page);
   first.press(first.getByTestId('inc'));
@@ -130,12 +150,11 @@ export function render() {
     <select data-testid="size" value={size.value} onChange={(next: string) => size.set(next)} aria-label="Size"
       options={[{ value: 's', label: 'Small' }, { value: 'l', label: 'Large' }]} />
     <slider data-testid="seats" bind={seats} min={1} max={10} aria-label="Seats" />
-    <input data-testid="name" aria-label="Name" onInput={(text: string) => note('input ' + text)} onSubmit={(text: string) => note('submit ' + text)} />
+    <input data-testid="name" aria-label="Name" onInput={(text: string) => note('input ' + text)} onSubmit={({ value }) => note('submit ' + value)} />
     <scroll data-testid="feed" className="snap-x" snapBind={page} onScrollEdge={event => { if (event.at) note(event.edge); }}>
       <view className="snap-start w-10 h-10" /><view className="snap-start w-10 h-10" />
     </scroll>
     <image data-testid="photo" src="images/a.png" alt="A" onLoad={() => note('loaded')} />
-    <plot data-testid="chart" kind="bar" values={[1, 2]} aria-label="Sales" onSelect={(index: number) => note('point ' + index)} />
     <view data-testid="card" drag="x" dragSnapPoints={[0, 120]} snapBind={at} aria-label="Card" />
     <video data-testid="clip" src="https://example.com/a.mp4" onPlay={() => note('play')} />
     <text data-testid="state">{[on.value, size.value, seats.value, page.value, at.value].join(' ')}</text>
@@ -161,11 +180,10 @@ test('every event the elements define is reachable from the screen, with a phone
     screen.snap(get('feed'), 1);
     screen.scrollEdge(get('feed'), 'end');
     screen.image(get('photo'), 'load');
-    screen.selectPoint(get('chart'), 1);
     screen.drag(get('card'), { phase: 'settle', index: 1 });
     screen.video(get('clip'), {}, [{ type: 'play' }]);
     assert.equal(textOf(get('state')), 'true l 4 1 1');
-    assert.equal(textOf(get('log')), 'input Ada;submit Ada;end;loaded;point 1;play;');
+    assert.equal(textOf(get('log')), 'input Ada;submit Ada;end;loaded;play;');
     assert.equal(screen.escape(), true);
     assert.equal(screen.escape(), false);
     assert.equal(typeof screen.host.__lingxiaDispatch, 'function');
@@ -197,5 +215,97 @@ export function render() {
     assert.equal(textOf(screen.getByTestId('seen')), 'intro @intro');
     screen.visible(screen.getByTestId('scroll'), []);
     assert.equal(textOf(screen.getByTestId('seen')), ' @-');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('lastRender counts the components a render called: a reused one is not, a closed popover\'s are not', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-last-'));
+  try {
+    await writeFile(join(root, 'lxapp.json'), '{}');
+    await writeFile(join(root, 'page.tsx'), `import { useLocal } from '@lingxia/view';
+function Row({ n }: { n: number }) { return <text>Row {n}</text>; }
+function Panel() { return <view><Row n={1} /><Row n={2} /></view>; }
+export function render() {
+  const count = useLocal(0);
+  return <page>
+    <button data-testid="inc" onClick={() => count.set(count.value + 1)}>Add</button>
+    <Row n={count.value} />
+    <button data-testid="open" popoverTarget="p">Open</button>
+    <popover id="p"><Panel /></popover>
+  </page>;
+}
+`);
+    const screen = await render(join(root, 'page.tsx'));
+    assert.deepEqual(screen.lastRender(), { nodes: screen.nodes.length, components: 1 }, 'the visible Row only: the closed panel builds nothing');
+    screen.rerender({});
+    assert.equal(screen.lastRender().components, 0, 'the same Row is reused');
+    screen.press(screen.getByTestId('inc'));
+    assert.equal(screen.lastRender().components, 1, 'its props changed');
+    screen.press(screen.getByTestId('open'));
+    assert.equal(screen.lastRender().components, 3, 'the panel and its two rows, in the frame it opens');
+    assert.equal(textOf(screen.getByText('Row 2')), 'Row 2');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('a component whose result is a fragment is reused, and a Provider around it scopes each of its children', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-fragment-'));
+  try {
+    await writeFile(join(root, 'lxapp.json'), '{}');
+    await writeFile(join(root, 'page.tsx'), `import { useLocal, createContext, useContext } from '@lingxia/view';
+const Tone = createContext('plain');
+function Toned({ children }: { children: string }) { return <text>{useContext(Tone)} {children}</text>; }
+function Hinted({ name }: { name: string }) {
+  return <>
+    <button data-testid={name} popoverTarget={name + '-hint'}><Toned>{name}</Toned></button>
+    <popover id={name + '-hint'}><Toned>{name + ' hint'}</Toned></popover>
+  </>;
+}
+export function render() {
+  const count = useLocal(0);
+  return <page>
+    <button data-testid="inc" onClick={() => count.set(count.value + 1)}>{'Add ' + count.value}</button>
+    <Hinted name="a" />
+    <Tone.Provider value="loud"><Hinted name="b" /></Tone.Provider>
+  </page>;
+}
+`);
+    const screen = await render(join(root, 'page.tsx'));
+    assert.equal(textOf(screen.getByTestId('a')), 'plain a');
+    assert.equal(textOf(screen.getByTestId('b')), 'loud b', 'the Provider reaches the trigger');
+    screen.press(screen.getByTestId('inc'));
+    assert.equal(screen.lastRender().components, 1, 'only the Provider, which is never remembered: neither Hinted nor what it holds runs again');
+    screen.press(screen.getByTestId('b'));
+    assert.equal(textOf(screen.getByText('loud b hint')), 'loud b hint', 'the reused popover opens, scoped by the Provider');
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('a component holding a closed popover or a popover trigger is reused, and its trigger still says when that popover opens', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'lingxia-view-testing-layer-'));
+  try {
+    await writeFile(join(root, 'lxapp.json'), '{}');
+    await writeFile(join(root, 'page.tsx'), `
+function Own({ n }: { n: number }) {
+  return <view><button data-testid={'own-' + n} popoverTarget={'own-p-' + n}>Own {n}</button><popover id={'own-p-' + n}><text>Panel {n}</text></popover></view>;
+}
+function Opener() { return <view><button data-testid="opener" popoverTarget="shared">Shared</button></view>; }
+export function render() {
+  return <page><Own n={1} /><Own n={2} /><Opener /><popover id="shared"><text>Shared panel</text></popover></page>;
+}
+`);
+    const screen = await render(join(root, 'page.tsx'));
+    screen.rerender({});
+    assert.equal(screen.lastRender().components, 0, 'closed popovers and triggers do not keep a component from being reused');
+    screen.press(screen.getByTestId('opener'));
+    assert.equal(screen.lastRender().components, 0, 'the trigger is reused; the popover it opens sits outside it');
+    assert.equal(screen.getByTestId('opener').props.ariaExpanded, 1, 'and it says the popover is open');
+    assert.equal(textOf(screen.getByText('Shared panel')), 'Shared panel');
+    screen.press(screen.getByTestId('own-2'));
+    assert.equal(screen.lastRender().components, 1, 'the one whose own popover opened runs again; the other stands');
+    assert.equal(screen.getByTestId('opener').props.ariaExpanded, 0, 'an auto popover opening closes the other');
+    assert.equal(screen.getByTestId('own-2').props.ariaExpanded, 1);
+    assert.equal(screen.getByTestId('own-1').props.ariaExpanded, 0);
+    screen.press(screen.getByTestId('own-2'));
+    assert.equal(screen.getByTestId('own-2').props.ariaExpanded, 0);
+    assert.throws(() => screen.getByText('Panel 2'));
   } finally { await rm(root, { recursive: true, force: true }); }
 });

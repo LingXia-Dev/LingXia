@@ -25,30 +25,31 @@ import { FormLayout, FormSpan } from '@liulidesign/core/FormLayout';
 
 const countries = [{ value: 'pt', label: 'Portugal' }, { value: 'es', label: 'Spain' }, { value: 'fr', label: 'France' }];
 
-/** A delivery address: one column on a phone, two where there is room; the street and the notes take a whole line. Every field is needed but the one that says optional. */
+/** A delivery address: one column on a phone, two where there is room; the street and the notes take a whole line. Every field is needed but the notes, so the form marks the optional one instead of six asterisks. */
 export function Address() {
   const first = useLocal('Ana');
   const last = useLocal('Lima');
   const street = useLocal('');
   const city = useLocal('');
   const post = useLocal('');
-  const country = useLocal('pt');
+  const country = useLocal<string | null>('pt');
   const notes = useLocal('');
   return (
     <Said>
       {say => (
         <FormLayout
           columns={2}
+          marks="optional"
           actions={<><Button label="Cancel" onClick={() => say('Cancelled')} /><Button label="Save address" variant="primary" onClick={() => say('Saved the address')} /></>}
           data-testid="address"
         >
-          <TextInput label="First name" bind={first} autoComplete="given-name" isRequired hasRequiredMark={false} />
-          <TextInput label="Last name" bind={last} autoComplete="family-name" isRequired hasRequiredMark={false} />
-          <FormSpan><TextInput label="Street and number" bind={street} isRequired hasRequiredMark={false} data-testid="street" /></FormSpan>
-          <TextInput label="City" bind={city} isRequired hasRequiredMark={false} />
-          <TextInput label="Postcode" bind={post} isRequired hasRequiredMark={false} />
-          <Select label="Country" bind={country} items={countries} />
-          <FormSpan><TextArea label="Notes for the courier" optionalLabel="optional" bind={notes} /></FormSpan>
+          <TextInput label="First name" bind={first} autoComplete="given-name" isRequired />
+          <TextInput label="Last name" bind={last} autoComplete="family-name" isRequired />
+          <FormSpan><TextInput label="Street and number" bind={street} isRequired data-testid="street" /></FormSpan>
+          <TextInput label="City" bind={city} isRequired />
+          <TextInput label="Postcode" bind={post} isRequired />
+          <Select label="Country" bind={country} items={countries} isRequired />
+          <FormSpan><TextArea label="Notes for the courier" bind={notes} /></FormSpan>
         </FormLayout>
       )}
     </Said>
@@ -91,6 +92,8 @@ export function Profile() {
 | --- | --- | --- | --- |
 | `children` (required) | `Child` |  | The fields, in reading order; a `FormSpan` takes a whole line. |
 | `columns` | `1 \| 2` | `1` | The most columns the fields may take, where the form is wide enough for them. |
+| `labels` | `FieldLabelPosition` | `'above'` | `beside` puts each label in a column next to its control, for a settings form on a wide screen; narrower than a field needs, labels go above. |
+| `marks` | `FieldMarks` | `'required'` | Which fields carry a mark: `required` draws an asterisk on the required ones; `optional` writes "optional" after the others, for a form where most fields are needed. |
 | `actions` | `Child` |  | The buttons that submit or leave the form, drawn after the fields. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
@@ -139,7 +142,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Write the fields in the order people fill them in; pair only fields that belong together, such as first and last name.
 - Do: Give long fields a whole line with FormSpan: an address line, a note.
 - Do: Put the primary action last, at the end edge.
-- Do: Mark the fewer kind: where most fields are needed, label the optional ones; where most are optional, star the required ones.
+- Do: Mark the fewer kind: where most fields are needed, set `marks="optional"` and the others say optional by themselves; where most are optional, keep the default and the required ones are starred.
 - Don't: Use two columns for a long form of unrelated fields; one column is filled in faster.
 - Don't: Put a heading inside it for one or two fields; use Section around groups of fields.
 - Don't: Star required fields and label optional ones in the same form.

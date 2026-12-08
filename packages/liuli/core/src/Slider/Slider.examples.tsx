@@ -9,6 +9,35 @@ export function Volume() {
   return <Slider bind={volume} label="Volume" valueLabel={`${volume.value}%`} data-testid="volume" />;
 }
 
+/** Up the page, as faders: each runs from its minimum at the bottom. */
+export function Vertical() {
+  const [bass, voice, treble] = [useLocal(40), useLocal(65), useLocal(55)];
+  return (
+    <view className="flex-row gap-6">
+      {([['Bass', bass], ['Voice', voice], ['Treble', treble]] as const).map(([name, level]) => (
+        <Slider key={name} bind={level} label={name} valueLabel={`${level.value}`} orientation="vertical" data-testid={name.toLowerCase()} />
+      ))}
+    </view>
+  );
+}
+
+/** A range up the page: the bottom thumb is the lower end, and the words show both. */
+export function VerticalRange() {
+  const comfort = useLocal<readonly [number, number]>([19, 23]);
+  return (
+    <Slider
+      bind={comfort}
+      label="Comfort"
+      thumbLabels={['Lowest', 'Highest']}
+      valueLabel={`${comfort.value[0]} to ${comfort.value[1]} °C`}
+      min={14}
+      max={28}
+      orientation="vertical"
+      data-testid="comfort"
+    />
+  );
+}
+
 /** Whole steps: the value snaps to each one. */
 export function Stepped() {
   const size = useLocal(3);
@@ -35,6 +64,7 @@ export function Range() {
       thumbLabels={['Minimum price', 'Maximum price']}
       valueLabel={`€${price.value[0]} to €${price.value[1]}`}
       step={5}
+      minStepsBetweenThumbs={2}
       data-testid="price"
     />
   );
@@ -58,7 +88,7 @@ export function Position() {
   return (
     <view className="gap-1">
       <text className="text-body font-medium text-text">Interview with the architect</text>
-      <Slider bind={at} label="Position" isLabelHidden valueLabel={`${time(at.value)} of 3:10`} max={190} secondaryValue={132} size="sm" data-testid="position" />
+      <Slider bind={at} label="Position" isLabelHidden valueLabel={`${time(at.value)} of 3:10`} hasValueBubble max={190} bufferedValue={132} size="sm" data-testid="position" />
     </view>
   );
 }

@@ -1444,7 +1444,8 @@ pub(crate) fn transpile_module(path: &Path, source: &str) -> Result<String> {
 
     let mut codegen = Codegen::new();
     codegen = codegen.with_options(CodegenOptions::default());
-    Ok(codegen.build(&program).code)
+    crate::lxapp::regex_lowering::lower(&codegen.build(&program).code)
+        .with_context(|| format!("Failed to lower patterns in {}", path.display()))
 }
 
 fn resolve_local_import(
@@ -1768,6 +1769,23 @@ mod tests {
         assert!(
             error.contains("pages/home/index.ts:3: `lx` is not imported; add `import { lx } from '@lingxia/logic'`"),
             "{error}"
+        );
+    }
+
+    #[test]
+    fn a_logic_module_reaches_the_bundle_without_property_escapes() {
+        let temp = TempDir::new().unwrap();
+        write(
+            temp.path(),
+            "words.ts",
+            "export const ogham: RegExp = /^\\p{Script=Ogham}+$/u;\nexport const word = (tail: string) => new RegExp(`[\\\\p{Script=Ogham}${tail}]`, 'u');\n",
+        );
+        let bundle = build_test_bundle(temp.path(), "words.ts");
+        assert!(!bundle.contains("p{"), "{bundle}");
+        assert!(bundle.contains("/^[\\u{1680}-\\u{169C}]+$/u"), "{bundle}");
+        assert!(
+            bundle.contains("`[\\\\u{1680}-\\\\u{169C}${tail}]`"),
+            "{bundle}"
         );
     }
 

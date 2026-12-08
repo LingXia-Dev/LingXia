@@ -2,17 +2,18 @@
 import { Specimen as JinshuViewSpecimen } from '../../jinshu/src/JinshuView/JinshuView.examples';
 import { Specimen as JinshuEditorSpecimen } from '../../jinshu/src/JinshuEditor/JinshuEditor.examples';
 import { Specimen as JinshuDiffSpecimen } from '../../jinshu/src/JinshuDiff/JinshuDiff.examples';
-import { Specimen as JinshuOutlineSpecimen } from '../../jinshu/src/JinshuOutline/JinshuOutline.examples';
+import { t } from '@lingxia/view';
 import { Category, Tile } from '../components/Layout';
+import { doc } from '../components/docText';
 
 export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (
     <>
-      <text className="text-body text-muted">{"Structured documents that people and the app's agent read, edit and compare: a lesson, an article, a handbook."}</text>
-      <Category title={"4 components"}>
+      <text className="text-body text-muted">{t("category.documents.lead")}</text>
+      <Category title={t("count.components", { count: 3 })}>
         <Tile
           name={"JinshuView"}
-          tagline={"A document, read"}
+          tagline={doc("JinshuView.tagline", "A document, read")}
           page={"jinshu-view"}
           onSelect={onSelect}
           testId={"open-jinshu-view"}
@@ -21,7 +22,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"JinshuEditor"}
-          tagline={"A document, edited"}
+          tagline={doc("JinshuEditor.tagline", "A document, edited")}
           page={"jinshu-editor"}
           onSelect={onSelect}
           testId={"open-jinshu-editor"}
@@ -30,21 +31,13 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"JinshuDiff"}
-          tagline={"What changed"}
+          tagline={doc("JinshuDiff.tagline", "What changed")}
+          isWide
           page={"jinshu-diff"}
           onSelect={onSelect}
           testId={"open-jinshu-diff"}
         >
           <JinshuDiffSpecimen />
-        </Tile>
-        <Tile
-          name={"JinshuOutline"}
-          tagline={"Contents, progress"}
-          page={"jinshu-outline"}
-          onSelect={onSelect}
-          testId={"open-jinshu-outline"}
-        >
-          <JinshuOutlineSpecimen />
         </Tile>
       </Category>
     </>

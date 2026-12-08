@@ -91,4 +91,18 @@ argumentContracts({
       ['unknown target', ['chat', 'moon'], 'E_INVALID_ARG'],
     ],
   },
+  // Refused at the call, before a page is pushed.
+  'nav.open': {
+    refuseOnly: true,
+    rows: [
+      ['no target', [], 'E_INVALID_ARG'],
+      ['target not object', ['x'], 'E_INVALID_ARG'],
+      ['empty target', [{}], 'E_INVALID_ARG'],
+      ['number page', [{ page: 1 }], 'E_INVALID_ARG'],
+      ['url target', [{ url: 'https://example.com' }], 'E_INVALID_ARG'],
+      ['undeclared page', [{ page: 'nosuchpage' }], 'E_NOT_FOUND'],
+      ['options not object', [{ page: 'home' }, 'x'], 'E_INVALID_ARG'],
+      ['replace', [{ page: 'home' }, { replace: true }], 'E_INVALID_ARG'],
+    ],
+  },
 });

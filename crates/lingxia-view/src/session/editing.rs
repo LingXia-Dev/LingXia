@@ -1,5 +1,17 @@
 use super::*;
 
+/// What a paste carries; the page hears each flavour unless the editor or a plain paste refuses it.
+pub(crate) struct Paste {
+    pub text: String,
+    pub html: Option<String>,
+    pub plain: bool,
+    /// The platform left the html out to keep the request in budget.
+    pub html_omitted: bool,
+    pub files: Vec<crate::session::files::HostFile>,
+    /// The platform could not copy some files.
+    pub files_omitted: bool,
+}
+
 impl ViewSession {
     /// Ignore input from frames superseded while the event was queued.
     pub fn hit_test_input(
@@ -89,10 +101,10 @@ impl ViewSession {
         inputs.hold_keyboard(false);
         // The editor focus moved from hears `onBlur` before this one hears `onFocus`.
         if left.as_deref() != Some(identity) {
-            if let Some(left) = left {
-                self.focus_event(&left, false)?;
+            if let Some(left) = &left {
+                self.focus_event(left, false, Some(identity))?;
             }
-            self.focus_event(identity, true)?;
+            self.focus_event(identity, true, left.as_deref())?;
             // A keyboard already up does not change again: the newly focused field clears it now.
             self.reveal_input = true;
         }
@@ -398,16 +410,21 @@ impl ViewSession {
 
     /// A paste into an editor with `onPaste`: the page hears it first, and the plain text is
     /// inserted unless its handler called `preventDefault()`.
-    pub fn paste_input(
+    pub(crate) fn paste_input(
         &mut self,
         token: u64,
         identity: &str,
-        text: String,
-        html: Option<String>,
-        plain: bool,
-        html_omitted: bool,
+        paste: Paste,
     ) -> Result<Option<crate::InputReply>, String> {
         use crate::text::input::Edit;
+        let Paste {
+            text,
+            html,
+            plain,
+            html_omitted,
+            files,
+            files_omitted,
+        } = paste;
         self.check_input_active()?;
         if !self.inputs.valid(identity, token) || self.read_only(identity) {
             return Ok(None);
@@ -425,6 +442,11 @@ impl ViewSession {
             if html_omitted && !plain && !secure {
                 omitted.push("html");
             }
+            // A plain paste asked for text alone, and a secure editor takes nothing else.
+            let files = if plain || secure { Vec::new() } else { files };
+            if files_omitted && !plain && !secure {
+                omitted.push("files");
+            }
             let html = html
                 .filter(|_| !plain && !secure && !html_omitted)
                 .filter(|html| {
@@ -439,6 +461,7 @@ impl ViewSession {
                 "html": html,
                 "selection": [start, end],
                 "plain": plain,
+                "files": files,
                 "omitted": omitted,
             })
             .to_string();
@@ -463,6 +486,16 @@ impl ViewSession {
                 return Ok(reply);
             }
             handled = outcome == 1;
+        }
+        // A picture-only paste, or one whose files all failed, inserts nothing: an empty
+        // replace would delete the selection.
+        if text.is_empty() {
+            let mut reply = self.edit_input(token, identity, &[Edit::FinishComposition], false)?;
+            if handled && let Some(reply) = &mut reply {
+                reply.needs_view_render = true;
+                self.input_rebuild = true;
+            }
+            return Ok(reply);
         }
         // A single-line editor takes line breaks as spaces, as typing cannot enter them.
         let text = if multiline {
@@ -494,7 +527,7 @@ impl ViewSession {
         let mut inputs = self.inputs.clone();
         inputs.blur(&mut self.renderer)?;
         inputs.hold_keyboard(true);
-        self.focus_event(identity, false)?;
+        self.focus_event(identity, false, None)?;
         for (handle, text) in inputs.take_committed() {
             self.text_event(self.generation, handle, &text)?;
             self.input_rebuild = true;
@@ -517,14 +550,20 @@ impl ViewSession {
 
     /// Calls the editor's `onFocus` or `onBlur`; the View renders again if one ran. An
     /// editor's focus always shows, as `focus-visible:` paints it.
-    fn focus_event(&mut self, identity: &str, focused: bool) -> Result<(), String> {
+    fn focus_event(
+        &mut self,
+        identity: &str,
+        focused: bool,
+        other: Option<&str>,
+    ) -> Result<(), String> {
+        let related = self.element_id_of(other);
         let handle = self
             .retained
             .as_ref()
             .and_then(|retained| retained.nodes.iter().find(|node| node.identity == identity))
             .and_then(|node| node.on_focus[usize::from(!focused)]);
         if let Some(handle) = handle
-            && self.dispatch_focus(handle, true)?
+            && self.dispatch_focus(handle, true, related.as_deref())?
         {
             self.input_rebuild = true;
         }

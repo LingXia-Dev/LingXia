@@ -3,17 +3,19 @@ import { Specimen as ButtonSpecimen } from '../../core/src/Button/Button.example
 import { Specimen as ToggleButtonSpecimen } from '../../core/src/ToggleButton/ToggleButton.examples';
 import { Specimen as IconButtonSpecimen } from '../../core/src/IconButton/IconButton.examples';
 import { Specimen as ButtonGroupSpecimen } from '../../core/src/ButtonGroup/ButtonGroup.examples';
-import { Specimen as ToggleButtonGroupSpecimen } from '../../core/src/ToggleButtonGroup/ToggleButtonGroup.examples';
+import { Specimen as CopyButtonSpecimen } from '../../core/src/CopyButton/CopyButton.examples';
+import { t } from '@lingxia/view';
 import { Category, Tile } from '../components/Layout';
+import { doc } from '../components/docText';
 
 export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (
     <>
-      <text className="text-body text-muted">{"Buttons that start something, or turn a setting on and off."}</text>
-      <Category title={"5 components"}>
+      <text className="text-body text-muted">{t("category.actions.lead")}</text>
+      <Category title={t("count.components", { count: 5 })}>
         <Tile
           name={"Button"}
-          tagline={"Starts an action"}
+          tagline={doc("Button.tagline", "Starts an action")}
           page={"button"}
           onSelect={onSelect}
           testId={"open-button"}
@@ -22,7 +24,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"ToggleButton"}
-          tagline={"Stays down while on"}
+          tagline={doc("ToggleButton.tagline", "Stays down while on")}
           page={"toggle-button"}
           onSelect={onSelect}
           testId={"open-toggle-button"}
@@ -31,7 +33,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"IconButton"}
-          tagline={"An icon that acts"}
+          tagline={doc("IconButton.tagline", "An icon that acts")}
           page={"icon-button"}
           onSelect={onSelect}
           testId={"open-icon-button"}
@@ -40,7 +42,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"ButtonGroup"}
-          tagline={"Buttons together"}
+          tagline={doc("ButtonGroup.tagline", "Buttons together")}
           page={"button-group"}
           onSelect={onSelect}
           testId={"open-button-group"}
@@ -48,14 +50,14 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
           <ButtonGroupSpecimen />
         </Tile>
         <Tile
-          name={"ToggleButtonGroup"}
-          tagline={"Toggles together"}
+          name={"CopyButton"}
+          tagline={doc("CopyButton.tagline", "Copy to paste")}
           isWide
-          page={"toggle-button-group"}
+          page={"copy-button"}
           onSelect={onSelect}
-          testId={"open-toggle-button-group"}
+          testId={"open-copy-button"}
         >
-          <ToggleButtonGroupSpecimen />
+          <CopyButtonSpecimen />
         </Tile>
       </Category>
     </>

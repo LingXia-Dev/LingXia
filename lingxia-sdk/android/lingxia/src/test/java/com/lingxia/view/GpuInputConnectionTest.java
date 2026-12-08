@@ -156,6 +156,21 @@ public class GpuInputConnectionTest {
         assertEquals("abc",c.text()); assertEquals(0,c.connection.composeStart());
         c.connection.endBatchEdit(); assertEquals(63,c.batches.get(0).length());
     }
+    @Test public void aPageHearingPasteGetsTheClipboardsContentUrisButNotFileUrisTextOrASecureEditors() throws Exception {
+        Client c=new Client("abc",3,3); c.connection.onPaste=true;
+        android.net.Uri picture=android.net.Uri.parse("content://photos/item/1");
+        android.content.ClipData data=android.content.ClipData.newRawUri("",picture);
+        data.addItem(new android.content.ClipData.Item(android.net.Uri.parse("file:///data/data/private.db")));
+        clipboard().setPrimaryClip(data);
+        assertTrue(c.connection.performContextMenuAction(android.R.id.paste));
+        assertArrayEquals(new android.net.Uri[]{picture},c.pastedFiles.get(0));
+        assertFalse(c.connection.performContextMenuAction(android.R.id.pasteAsPlainText));
+        c.connection.secure=true;
+        assertFalse(c.connection.performContextMenuAction(android.R.id.paste));
+        c.connection.secure=false; clip("words");
+        assertTrue(c.connection.performContextMenuAction(android.R.id.paste));
+        assertNull(c.pastedFiles.get(1));
+    }
     @Test public void keyboardShortcutsAndMultiplePlainTextItems() throws Exception {
         Client c=new Client("old",3,3);
         assertTrue(c.connection.sendKeyEvent(new android.view.KeyEvent(0,0,0,android.view.KeyEvent.KEYCODE_A,0,android.view.KeyEvent.META_CTRL_ON)));
@@ -189,6 +204,8 @@ public class GpuInputConnectionTest {
             connection=new GpuInputConnection(new View(RuntimeEnvironment.getApplication()),"input",7,state(text,anchor,focus),this);
         }
         public void send(long revision,JSONArray edits,boolean submit) { batches.add(edits); this.submit=submit; }
+        final ArrayList<android.net.Uri[]> pastedFiles=new ArrayList<>();
+        public void paste(String text,String html,boolean plain,android.net.Uri[] files) { pastedFiles.add(files); }
         public void changed() { }
         String text() { return connection.getExtractedText(null,0).text.toString(); }
     }

@@ -194,7 +194,7 @@ export class Lingxia {
     // Tablets stay mobile for showOn; this only widens the compact tab strip.
     setPad(deviceInfo.deviceType === 'tablet');
 
-    const locale = Lingxia.getSystemLocale();
+    const languages = Lingxia.getPreferredLanguages();
 
     const hostAppearanceDark = context?.config?.colorMode ===
       ConfigurationConstant.ColorMode.COLOR_MODE_DARK;
@@ -203,7 +203,7 @@ export class Lingxia {
       dataDir,
       cacheDir,
       resourceManager,
-      locale,
+      languages,
       hostAppearanceDark
     );
 
@@ -271,7 +271,7 @@ export class Lingxia {
     }
     const callback: EnvironmentCallback = {
       onConfigurationUpdated: (config: Configuration): void => {
-        onHostLocaleChanged(Lingxia.getSystemLocale());
+        onHostLocaleChanged(Lingxia.getPreferredLanguages());
         Lingxia.pushHostRegion();
         // Under a pin the configuration carries the pin; the system's own scheme is unknown.
         if (Lingxia.hostColorMode === 'auto') {
@@ -323,7 +323,7 @@ export class Lingxia {
           return;
         }
         if (data?.event === commonEventManager.Support.COMMON_EVENT_LOCALE_CHANGED) {
-          onHostLocaleChanged(Lingxia.getSystemLocale());
+          onHostLocaleChanged(Lingxia.getPreferredLanguages());
         }
         Lingxia.pushHostRegion();
       });
@@ -386,6 +386,15 @@ export class Lingxia {
       const e = error as BusinessError;
       LxLog.w(TAG, `cancelSuspendDelay failed: code=${e.code} msg=${e.message}`);
     }
+  }
+
+  /** The user's preferred languages, `,`-joined, the system locale first. */
+  private static getPreferredLanguages(): string {
+    const first = Lingxia.getSystemLocale();
+    const systemLanguage = i18n.System.getSystemLanguage();
+    const rest = i18n.System.getPreferredLanguageList()
+      .filter((tag: string): boolean => tag !== systemLanguage && tag !== first);
+    return [first, ...rest].join(',');
   }
 
   private static getSystemLocale(): string {

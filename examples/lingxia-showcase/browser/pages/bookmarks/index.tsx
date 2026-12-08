@@ -1,8 +1,7 @@
 import { List, t, useAction, useLocal } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
-import { ContextMenu } from '@liulidesign/core/ContextMenu';
-import { Dialog } from '@liulidesign/core/Dialog';
-import { DropdownMenu, type DropdownMenuEntry } from '@liulidesign/core/DropdownMenu';
+import { AlertDialog, Dialog } from '@liulidesign/core/Dialog';
+import { Menu, type MenuEntry } from '@liulidesign/core/Menu';
 import { EmptyState } from '@liulidesign/core/EmptyState';
 import { Icon, type IconDefinition } from '@liulidesign/core/Icon';
 import { IconButton } from '@liulidesign/core/IconButton';
@@ -49,7 +48,7 @@ function Bookmarks({ data, actions }: View) {
   const problem = useLocal<string | null>(null);
   const formTitle = useLocal('');
   const formUrl = useLocal('');
-  const formGroup = useLocal<string>(UNGROUPED);
+  const formGroup = useLocal<string | null>(UNGROUPED);
   const formPinned = useLocal(false);
   const groupName = useLocal('');
 
@@ -119,7 +118,7 @@ function Bookmarks({ data, actions }: View) {
     dialog.set(`edit:${entry.id}`);
   };
 
-  const rowMenu = (entry: Bookmark, index: number): DropdownMenuEntry[] => {
+  const rowMenu = (entry: Bookmark, index: number): MenuEntry[] => {
     const pinned = data.pinnedIds.includes(entry.id);
     return [
       { label: t('bookmarks.open'), icon: 'external-link', onClick: () => { void openUrl.run({ url: entry.url }); } },
@@ -128,7 +127,7 @@ function Bookmarks({ data, actions }: View) {
       ...(canReorder ? [
         { label: t('bookmarks.moveUp'), icon: 'arrow-up', isDisabled: index === 0, onClick: () => { void shiftBookmark.run({ id: entry.id, delta: -1 }); } },
         { label: t('bookmarks.moveDown'), icon: 'arrow-down', isDisabled: index === visible.length - 1, onClick: () => { void shiftBookmark.run({ id: entry.id, delta: 1 }); } },
-      ] satisfies DropdownMenuEntry[] : []),
+      ] satisfies MenuEntry[] : []),
       { type: 'divider' },
       { label: t('common.delete'), icon: 'delete', variant: 'destructive', onClick: () => { void removeBookmark.run({ id: entry.id }); } },
     ];
@@ -138,7 +137,7 @@ function Bookmarks({ data, actions }: View) {
     const title = entry.title || entry.url;
     return (
       <view className="h-14">
-      <ContextMenu label={title} items={rowMenu(entry, index)} data-testid={`bookmark-${entry.id}`}>
+      <Menu openOn="context" label={title} items={rowMenu(entry, index)} data-testid={`bookmark-${entry.id}`}>
         <Item
           label={title}
           labelEnd={data.pinnedIds.includes(entry.id) ? <Icon icon={pinnedIcon} size="sm" label={t('bookmarks.pinned')} className="text-muted" /> : undefined}
@@ -150,12 +149,12 @@ function Bookmarks({ data, actions }: View) {
           endAction={{ label: t('bookmarks.editNamed', { title }), icon: 'more', onClick: () => openEdit(entry), 'data-testid': `bookmark-edit-${entry.id}` }}
           className="h-14 rounded-control"
         />
-      </ContextMenu>
+      </Menu>
       </view>
     );
   };
 
-  const groupMenu: DropdownMenuEntry[] = selectedGroup ? [
+  const groupMenu: MenuEntry[] = selectedGroup ? [
     { label: t('bookmarks.renameGroup'), icon: 'edit', onClick: () => { groupName.set(selectedGroup.name); dialog.set('renameGroup'); } },
     { label: t('bookmarks.moveGroupUp'), icon: 'arrow-up', isDisabled: groupIndex <= 0, onClick: () => { void shiftGroup.run({ id: selectedGroup.id, delta: -1 }); } },
     { label: t('bookmarks.moveGroupDown'), icon: 'arrow-down', isDisabled: groupIndex >= data.groups.length - 1, onClick: () => { void shiftGroup.run({ id: selectedGroup.id, delta: 1 }); } },
@@ -193,14 +192,14 @@ function Bookmarks({ data, actions }: View) {
 
         <view className="grow basis-0 min-w-0 min-h-0 px-6 pt-4 gap-3">
           <view className="flex-row items-center gap-2 min-h-control-md">
-            <text role="heading" headingLevel={2} className="grow shrink basis-0 min-w-0 truncate text-title font-semibold">{heading}</text>
+            <text role="heading" aria-level={2} className="grow shrink basis-0 min-w-0 truncate text-title font-semibold">{heading}</text>
             {selectedGroup ? (
-              <DropdownMenu label={t('bookmarks.groupActions', { name: selectedGroup.name })} size="sm" alignment="end" items={groupMenu}>
+              <Menu label={t('bookmarks.groupActions', { name: selectedGroup.name })} size="sm" alignment="end" items={groupMenu}>
                 <IconButton label={t('bookmarks.groupActions', { name: selectedGroup.name })} icon="edit" size="sm" data-testid="bookmarks-group-more" />
-              </DropdownMenu>
+              </Menu>
             ) : null}
             <Button label={t('bookmarks.add')} variant="primary" size="sm" startIcon="add" onClick={openAdd} data-testid="bookmarks-add" />
-            <DropdownMenu
+            <Menu
               label={t('bookmarks.more')}
               size="sm"
               alignment="end"
@@ -210,7 +209,7 @@ function Bookmarks({ data, actions }: View) {
               ]}
             >
               <IconButton label={t('bookmarks.more')} icon="more" size="sm" edge="end" data-testid="bookmarks-more" />
-            </DropdownMenu>
+            </Menu>
           </view>
           <SearchField label={t('bookmarks.search')} isLabelHidden placeholder={t('bookmarks.search')} bind={query} data-testid="bookmarks-search" />
           {data.selectedGroupId === PINNED ? (
@@ -262,7 +261,7 @@ function Bookmarks({ data, actions }: View) {
         }
       >
         <view className="gap-4">
-          <TextInput label={t('bookmarks.url')} bind={formUrl} type="text" inputMode="text" autoCapitalize="none" placeholder="https://" hasAutoFocus isRequired />
+          <TextInput translate="no" label={t('bookmarks.url')} bind={formUrl} type="text" inputMode="text" autoCapitalize="none" placeholder="https://" hasAutoFocus isRequired />
           <TextInput label={t('bookmarks.name')} bind={formTitle} optionalLabel={t('common.optional')} />
           {problemLine}
         </view>
@@ -289,7 +288,7 @@ function Bookmarks({ data, actions }: View) {
               variant="primary"
               clickAction={async () => {
                 if (!editing) return;
-                settle(await updateBookmark.run({ id: editing.id, title: formTitle.value, groupId: formGroup.value, pinned: formPinned.value }));
+                settle(await updateBookmark.run({ id: editing.id, title: formTitle.value, groupId: formGroup.value ?? UNGROUPED, pinned: formPinned.value }));
               }}
               data-testid="bookmarks-edit-save"
             />
@@ -332,24 +331,15 @@ function Bookmarks({ data, actions }: View) {
         </view>
       </Dialog>
 
-      <Dialog
+      <AlertDialog
         isOpen={dialog.value === 'deleteGroup' && selectedGroup !== undefined}
         onOpenChange={(open) => { if (!open) close(); }}
         label={t('bookmarks.deleteGroupConfirm', { name: selectedGroup?.name ?? '' })}
         description={t('bookmarks.deleteGroupHint')}
-        size="sm"
-        isAlert
-        dismissOn="closeRequest"
-        actions={
-          <>
-            <Button label={t('common.cancel')} onClick={close} />
-            <Button
-              label={t('bookmarks.deleteGroup')}
-              variant="destructive"
-              clickAction={async () => { if (selectedGroup) await deleteGroup.run({ id: selectedGroup.id }); close(); }}
-            />
-          </>
-        }
+        confirmLabel={t('bookmarks.deleteGroup')}
+        confirmAction={async () => { if (selectedGroup) await deleteGroup.run({ id: selectedGroup.id }); }}
+        isDestructive
+        cancelLabel={t('common.cancel')}
       />
     </view>
   );

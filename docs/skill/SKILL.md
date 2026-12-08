@@ -49,7 +49,9 @@ lingxia new hello -t native-app -p macos --package-id com.example.hello -y   # S
 
 The generated tree is the authoritative layout for your CLI version. In
 `pages/home/`, `index.ts` is Logic, `index.tsx` (or `.html`) is the
-View, `index.json` is page config. More forms: [`lingxia new`](./cli/lingxia.md#lingxia-new).
+View, `index.json` is page config. A GPU lxapp starts on Liuli, with
+`theme.json` and an `i18n/en.json` source catalogue; add a whole page with
+`lingxia ui scaffold <pattern> <page>` (`lingxia ui patterns` lists them). More forms: [`lingxia new`](./cli/lingxia.md#lingxia-new).
 `lingxia doctor` checks toolchains.
 
 ## The development loop
@@ -114,7 +116,7 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | Package | What it is | Imported by | Typical import |
 |---|---|---|---|
 | `@lingxia/view` | GPU View primitives' types, hooks and helpers | lxapp View (GPU) | `useLocal`, `useElement`, `useAction`, `useRequest`, `useChannel`, `List`, `t`; tests: `@lingxia/view/testing` |
-| `@liulidesign/core` | Liuli: accessible GPU components (buttons, fields, rows, sheets, icons) | lxapp View (GPU) | `import { Button } from '@liulidesign/core/Button'`; find a part with `lingxia ui search`, read it with `lingxia ui info <Part>`; its own skill installs into the project |
+| `@liulidesign/core` | Liuli: accessible GPU components (buttons, fields, rows, sheets, icons) | lxapp View (GPU) | `import { Button } from '@liulidesign/core/Button'`; find a part with `lingxia ui search`, read it with `lingxia ui info <Part>`, start a whole page from `lingxia ui scaffold`; its own skill installs into the project |
 | `@liulidesign/charts` | Liuli charts and stats | lxapp View (GPU) | `import { LineChart } from '@liulidesign/charts/LineChart'`; `lingxia ui` covers it too |
 | `@lingxia/webview` | WebView pages: DOM page API, `attachCanvas`; `/bridge` low-level bridge; `/react` hooks shaped as the GPU View's, `<Canvas>`; `/tailwind.css` role preset | lxapp View (React or HTML) | `/react`: `useView`, `useEnv`, `useAction`, `Canvas`; root: `pageReady`, `getView`, `subscribeView` |
 | `@lingxia/logic` | Logic's `lx`, `defineApp`, `definePage`, `type`, `LxError` and every API type; `/mocks`, `/automation` and `/testing` for tests | lxapp Logic, tsconfig `types`, mocks, tests | [Install typing](./lxapp/core.md#install-typing) |
@@ -137,7 +139,7 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | Pages: the `pages/` layout, `lxapp.json`, `definePage`, `defineApp`, stores, navigation, tab bar, page chrome | [lxapp/guide.md](./lxapp/guide.md) |
 | Text in several languages: catalogues, `t`, formatting, language choice | [lxapp/i18n.md](./lxapp/i18n.md) |
 | Hook order, what each navigation or restart fires | [lxapp/lifecycle.md](./lxapp/lifecycle.md) |
-| GPU View: elements, layout, hooks, events, dialogs, inputs, accessibility, video | [lxapp/gpu/authoring.md](./lxapp/gpu/authoring.md) |
+| GPU View: elements, layout, hooks, events, dialogs, inputs, accessibility, video; look up an element, prop, hook or `VIEW_*` code with `lingxia api` | [lxapp/gpu/authoring.md](./lxapp/gpu/authoring.md) |
 | GPU View: Tailwind classes, theme roles, `theme.json`, transitions, drag and snap | [lxapp/gpu/styling-motion.md](./lxapp/gpu/styling-motion.md) |
 | Page state, streams, channels | [lxapp/bridge.md](./lxapp/bridge.md) |
 | WebView pages: React/HTML hooks, host facts, leave guard, text inputs, page chrome CSS | [lxapp/webview/guide.md](./lxapp/webview/guide.md) |
@@ -188,5 +190,5 @@ A JS-Logic lxapp that calls Rust routes is still B. B's id rule:
 | A save did not update the running lxapp | [dev-reload.md](./cli/dev-reload.md) |
 | `lxdev test` takes too long / runs unrelated tests | [testing.md → Running](./lxapp/testing.md#running) |
 | TS doesn't know `lx.foo()` / `definePage` | [Install typing](./lxapp/core.md#install-typing) |
-| A GPU build error (`VIEW_*`) | [GPU authoring](./lxapp/gpu/authoring.md), [styling](./lxapp/gpu/styling-motion.md) |
+| A GPU build error (`VIEW_*`) | `lingxia api <code>` (when, fix); [GPU authoring](./lxapp/gpu/authoring.md), [styling](./lxapp/gpu/styling-motion.md) |
 | `E_PERMISSION_DENIED` naming a class | [control-app.md → Refusal](./app/control-app.md#refusal) |

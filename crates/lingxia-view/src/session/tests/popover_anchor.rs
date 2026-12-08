@@ -161,3 +161,25 @@ fn a_popover_keeps_its_margin_from_the_anchor_and_moves_by_its_translate() {
         "the facing margin beside it, the others centred: {c:?} {field:?}"
     );
 }
+
+#[test]
+fn a_popover_opened_on_the_first_frame_at_an_element_not_on_the_page_closes_and_the_page_is_told() {
+    let worker = ViewWorker::spawn("test-popover-missing").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source("function render(){const open=useLocal(true),seen=useLocal('-');return h('page',{},h('popover',{id:'tip',mode:'manual',anchor:'nowhere',open:open.value,onToggle(next){open.set(next);seen.set(String(next))},'data-testid':'tip',style:{width:60,height:40}},h('text',{},'Tip')),h('text',{'data-testid':'seen'},seen.value))}"),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 4);
+    assert!(
+        rect(&host, "tip").is_none(),
+        "not drawn at the page's corner"
+    );
+    let seen = host
+        .automation_request(&serde_json::json!({"op":"query","css":"[data-testid=\"seen\"]"}))
+        .unwrap();
+    assert_eq!(seen["text"], "false");
+}

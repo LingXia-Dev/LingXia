@@ -1,5 +1,5 @@
 import { useLocal } from '@lingxia/view';
-import { Said } from '../example';
+import { Said, unused } from '../example';
 import { Button } from '../Button/Button';
 import { Select } from '../Select/Select';
 import { TextInput } from '../TextInput/TextInput';
@@ -20,12 +20,30 @@ const currencies = [{ value: 'usd', label: 'USD' }, { value: 'eur', label: 'EUR'
 
 /** A currency and an amount entered as one price. */
 export function Price() {
-  const currency = useLocal('usd');
+  const currency = useLocal<string | null>('usd');
   const amount = useLocal('');
   return (
     <InputGroup label="Price" data-testid="price">
       <Select bind={currency} label="Currency" items={currencies} data-testid="currency" />
       <TextInput bind={amount} label="Amount" placeholder="0.00" inputMode="decimal" data-testid="amount" />
+    </InputGroup>
+  );
+}
+
+/** Help and a status for the price as a whole: every control takes the status's edge, and the message is said once. */
+export function Checked() {
+  const currency = useLocal<string | null>('jpy');
+  const amount = useLocal('12.50');
+  const isWhole = currency.value !== 'jpy' || !amount.value.includes('.');
+  return (
+    <InputGroup
+      label="Price"
+      description="Charged when the order ships."
+      status={isWhole ? undefined : { type: 'error', message: 'Yen has no cents: enter a whole amount.' }}
+      data-testid="checked"
+    >
+      <Select bind={currency} label="Currency" items={currencies} data-testid="checked-currency" />
+      <TextInput bind={amount} label="Amount" inputMode="decimal" data-testid="checked-amount" />
     </InputGroup>
   );
 }
@@ -42,6 +60,17 @@ export function Invite() {
         </InputGroup>
       )}
     </Said>
+  );
+}
+
+/** Disabled as a whole: every control in it, with the reason in place of the help. */
+export function StateDisabled() {
+  return (
+    <InputGroup label="Invite by email" isDisabled disabledMessage="Only owners can invite." data-testid="locked">
+      <InputGroupText>@</InputGroupText>
+      <TextInput value="" onChange={unused} label="Email" placeholder="name@example.com" data-testid="locked-email" />
+      <Button label="Invite" onClick={unused} data-testid="locked-send" />
+    </InputGroup>
   );
 }
 

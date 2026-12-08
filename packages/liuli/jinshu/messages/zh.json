@@ -263,6 +263,9 @@
   "@jinshu.editor.block.mediaName": {
     "defaultMessage": "{type, select, video {视频题注} audio {音频标题} other {文件名}}"
   },
+  "@jinshu.editor.block.move": {
+    "defaultMessage": "移动第 {number} 个块"
+  },
   "@jinshu.editor.block.moveDown": {
     "defaultMessage": "下移"
   },
@@ -274,6 +277,9 @@
   },
   "@jinshu.editor.block.moveUp": {
     "defaultMessage": "上移"
+  },
+  "@jinshu.editor.block.moved": {
+    "defaultMessage": "已移到第 {place} 位，共 {count} 位"
   },
   "@jinshu.editor.block.quoteBody": {
     "defaultMessage": "引用内容"
@@ -338,6 +344,9 @@
   "@jinshu.editor.conflict.theirs": {
     "defaultMessage": "采用对方"
   },
+  "@jinshu.editor.docTools": {
+    "defaultMessage": "文档工具"
+  },
   "@jinshu.editor.done": {
     "defaultMessage": "完成"
   },
@@ -356,8 +365,29 @@
   "@jinshu.editor.find.field": {
     "defaultMessage": "查找文本"
   },
+  "@jinshu.editor.find.invalid": {
+    "defaultMessage": "不是有效的正则表达式"
+  },
+  "@jinshu.editor.find.matchCase": {
+    "defaultMessage": "区分大小写"
+  },
+  "@jinshu.editor.find.next": {
+    "defaultMessage": "下一处"
+  },
   "@jinshu.editor.find.placeholder": {
     "defaultMessage": "查找"
+  },
+  "@jinshu.editor.find.position": {
+    "defaultMessage": "第 {at} 处，共 {count}{more, select, yes {+} other {}} 处"
+  },
+  "@jinshu.editor.find.previous": {
+    "defaultMessage": "上一处"
+  },
+  "@jinshu.editor.find.regex": {
+    "defaultMessage": "正则表达式"
+  },
+  "@jinshu.editor.find.replace": {
+    "defaultMessage": "替换"
   },
   "@jinshu.editor.find.replaceAll": {
     "defaultMessage": "全部替换"
@@ -458,9 +488,6 @@
   "@jinshu.editor.link.addressPlaceholder": {
     "defaultMessage": "https://… 或 #章节"
   },
-  "@jinshu.editor.link.insert": {
-    "defaultMessage": "插入链接"
-  },
   "@jinshu.editor.link.needsText": {
     "defaultMessage": "请先把光标放在段落或标题中"
   },
@@ -490,9 +517,6 @@
   },
   "@jinshu.editor.math.inline": {
     "defaultMessage": "行内"
-  },
-  "@jinshu.editor.math.insert": {
-    "defaultMessage": "插入公式"
   },
   "@jinshu.editor.math.source": {
     "defaultMessage": "LaTeX 公式源码"
@@ -665,6 +689,9 @@
   "@jinshu.editor.source.warnings": {
     "defaultMessage": "{count} 处内容无法原样保留："
   },
+  "@jinshu.editor.spaceCjk": {
+    "defaultMessage": "中英文之间加空格"
+  },
   "@jinshu.editor.suggestion.accept": {
     "defaultMessage": "接受"
   },
@@ -785,17 +812,29 @@
   "@jinshu.note.insertText": {
     "defaultMessage": "插入内容"
   },
+  "@jinshu.note.link": {
+    "defaultMessage": "将网址转为链接"
+  },
   "@jinshu.note.listExit": {
     "defaultMessage": "退出列表"
   },
+  "@jinshu.note.listIndent": {
+    "defaultMessage": "缩进列表项"
+  },
   "@jinshu.note.listItemDelete": {
     "defaultMessage": "删除列表项"
+  },
+  "@jinshu.note.listOutdent": {
+    "defaultMessage": "减少列表项缩进"
   },
   "@jinshu.note.listStyle": {
     "defaultMessage": "切换列表样式"
   },
   "@jinshu.note.mediaProps": {
     "defaultMessage": "更新媒体属性"
+  },
+  "@jinshu.note.merge": {
+    "defaultMessage": "合并两个块"
   },
   "@jinshu.note.moveDown": {
     "defaultMessage": "下移块"
@@ -824,6 +863,9 @@
   "@jinshu.note.source": {
     "defaultMessage": "编辑 Markdown 源码"
   },
+  "@jinshu.note.spaceCjk": {
+    "defaultMessage": "中英文之间加了空格"
+  },
   "@jinshu.note.streamStopped": {
     "defaultMessage": "停止前已写好的内容"
   },
@@ -841,15 +883,6 @@
   },
   "@jinshu.note.turnInto": {
     "defaultMessage": "转为{kind, select, paragraph {正文} heading {标题 {level}} bullet {无序列表} ordered {有序列表} task {任务列表} list {列表} quote {引用} callout {提示块} details {折叠块} columns {分栏} code {代码块} math {公式} table {表格} divider {分割线} image {图片} video {视频} audio {音频} file {文件} other {块}}"
-  },
-  "@jinshu.outline.status": {
-    "defaultMessage": "{heading}，{status, select, done {已完成} current {进行中} other {未解锁}}"
-  },
-  "@jinshu.outline.title": {
-    "defaultMessage": "目录"
-  },
-  "@jinshu.outline.untitled": {
-    "defaultMessage": "（无标题）"
   },
   "@jinshu.view.agent.changed": {
     "defaultMessage": "{name} 修改了 {count} 处"
@@ -887,9 +920,6 @@
   "@jinshu.view.audio.transcript": {
     "defaultMessage": "查看文字稿"
   },
-  "@jinshu.view.code.copied": {
-    "defaultMessage": "已复制"
-  },
   "@jinshu.view.code.copy": {
     "defaultMessage": "复制"
   },
@@ -901,6 +931,9 @@
   },
   "@jinshu.view.extensionFailed": {
     "defaultMessage": "扩展块渲染异常 ({type})"
+  },
+  "@jinshu.view.file.open": {
+    "defaultMessage": "打开"
   },
   "@jinshu.view.file.download": {
     "defaultMessage": "下载"

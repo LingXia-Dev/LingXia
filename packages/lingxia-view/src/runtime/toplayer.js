@@ -8,6 +8,7 @@ import { resolveClasses } from '../style/classes.js';
 import { limits } from '../generated/contract.js';
 import { report } from './actions.js';
 import { foldInsets, clearOfFold } from './fold.js';
+import { dropSlice } from './encode.js';
 
 /** Marks the panel a <dialog> or popover expands to, so resolution does not expand it again. */
 export const panelMark = Symbol('top-layer panel');
@@ -15,6 +16,8 @@ export const panelMark = Symbol('top-layer panel');
 export const dragClose = Symbol('drag close');
 /** Marks a backdrop that fades with how much of its dragged dialog is on screen. */
 export const scrimMark = Symbol('drag scrim');
+/** The padding of a backdrop's hole around its popover's anchor. */
+export const spotlightMark = Symbol('spotlight');
 /** The `{ starting, exit }` paint a dialog's backdrop enters from and leaves toward. */
 export const presenceStyle = Symbol('backdrop presence');
 /** Marks a panel whose `backdrop:` classes style its backdrop: a dialog's, or a light-dismiss popover's. */
@@ -41,6 +44,45 @@ export function resetTopLayer() {
 
 function collected() {
   return render.candidate.topLayer ??= { entries: [], popovers: new Map(), invokers: [], interests: [] };
+}
+
+/** Where the layer stands as a component starts, for `layerSince`. */
+export function layerMark() {
+  const top = render.candidate.topLayer;
+  return top ? [top.entries.length, top.popovers.size, top.invokers.length, top.interests.length] : [0, 0, 0, 0];
+}
+
+/**
+ * What a component's subtree added to the layer since `mark`: its closed popovers, invokers and
+ * interest triggers, which a recall of the subtree adds again. `null` when it holds an open overlay,
+ * which is never recalled.
+ */
+export function layerSince(mark) {
+  const top = render.candidate.topLayer;
+  if (!top) return undefined;
+  if (top.entries.length !== mark[0]) return null;
+  if (top.popovers.size === mark[1] && top.invokers.length === mark[2] && top.interests.length === mark[3]) return undefined;
+  // Copied: a toggle opens the committed entry in place.
+  const popovers = [...top.popovers].slice(mark[1]).map(([id, entry]) => [id, { ...entry, open: false }]);
+  return { popovers, invokers: top.invokers.slice(mark[2]), interests: top.interests.slice(mark[3]) };
+}
+
+/** Whether a recalled subtree's popovers are all still closed: one a press opened re-runs its component. */
+export function layerStill(layer) {
+  for (const [id, entry] of layer.popovers) if (!entry.controlled && uncontrolled.has(id)) return false;
+  return true;
+}
+
+/** A recalled subtree's part of the layer, as its popovers and triggers would have added it. */
+export function replayLayer(layer) {
+  const top = collected();
+  for (const [id, entry] of layer.popovers) {
+    if (top.popovers.has(id)) throw Error(`VIEW_ID: two popovers have the id "${id}"`);
+    top.popovers.set(id, { ...entry });
+    anchors.delete(id); submenus.delete(id);
+  }
+  for (const entry of layer.invokers) top.invokers.push(entry);
+  for (const entry of layer.interests) top.interests.push(entry);
 }
 
 // An open overlay takes a place in the layer, or is refused past the budget and stays closed.
@@ -176,7 +218,7 @@ function dialog(props, children, identity, parent) {
   if (!open || !admitted(identity)) return null;
   const bound = rest.drag !== undefined && rest.snapBind !== undefined ? cellOf(rest.snapBind) : undefined;
   if (opening && bound && typeof bound.cell.value === 'number') resting.set(identity, { ...bound, index: bound.cell.value });
-  const close = () => onClose?.();
+  const close = () => onClose?.(Object.freeze({ timeStamp: Date.now() }));
   collected().entries.push({ identity, kind: 'dialog', sequence: opened.get(identity), close: closedBy === 'none' ? null : close });
   // Placement and docking read the bars, insets and viewport.
   noteViewportRead();
@@ -197,7 +239,7 @@ function dialog(props, children, identity, parent) {
 
 function popover(props, children, identity, parent) {
   common(props, parent, '<popover>');
-  const { mode = 'auto', id, open, onToggle, onCloseRequest, closeAfter, anchor: anchorProp, ...rest } = props;
+  const { mode = 'auto', id, open, onToggle, onCloseRequest, closeAfter, openDelay, closeDelay, autoFocus, anchor: anchorProp, spotlight, ...rest } = props;
   const kind = mode === 'auto' || mode === 'manual' || mode === 'hint' ? mode : null;
   if (!kind) throw Error('VIEW_PROP: popover mode is "auto", "manual" or "hint"');
   if (kind === 'manual' && onCloseRequest !== undefined)
@@ -211,12 +253,26 @@ function popover(props, children, identity, parent) {
   const [, anchorId, anchorPart] = anchorProp === undefined ? [] : /^(.+?)(?::(caret|selection))?$/.exec(anchorProp);
   if (closeAfter !== undefined && (kind !== 'manual' || !Number.isInteger(closeAfter) || closeAfter < 1 || closeAfter > 60000))
     throw Error('VIEW_PROP: closeAfter takes 1..60000 ms on a <popover mode="manual">');
+  for (const [name, value] of [['openDelay', openDelay], ['closeDelay', closeDelay]])
+    if (value !== undefined && (kind !== 'hint' || !Number.isInteger(value) || value < 0 || value > 10000))
+      throw Error(`VIEW_PROP: ${name} takes 0..10000 ms on a <popover mode="hint">`);
+  if (autoFocus !== undefined && typeof autoFocus !== 'boolean') throw Error('VIEW_PROP: a popover\'s autoFocus is a boolean');
+  if (autoFocus === false && rest['aria-modal']) throw Error('VIEW_PROP: a modal popover keeps focus inside it, so it takes focus on opening; autoFocus={false} belongs on a non-modal one');
+  if (autoFocus === false && rest.role === 'menu') throw Error('VIEW_PROP: a menu takes focus on opening, so its arrow keys reach the items; autoFocus={false} belongs on a dialog popover');
+  if (autoFocus !== undefined && kind === 'hint') throw Error('VIEW_PROP: a hint never takes focus; autoFocus belongs on a popover of mode "auto" or "manual"');
+  if (spotlight !== undefined && (typeof spotlight !== 'number' || !(spotlight >= 0 && spotlight <= 64)))
+    throw Error('VIEW_PROP: spotlight is the hole\'s padding around the anchor, 0..64 points');
+  if (spotlight !== undefined && kind === 'hint') throw Error('VIEW_PROP: a hint never dims the page; spotlight belongs on a popover of mode "auto" or "manual"');
+  if (rest.drag !== undefined && kind === 'hint') throw Error('VIEW_PROP: a hint closes as the pointer leaves; drag belongs on a popover of mode "auto" or "manual"');
   const top = collected();
   if (top.popovers.has(id)) throw Error(`VIEW_ID: two popovers have the id "${id}"`);
   const controlled = open !== undefined;
   const shown = controlled ? open : uncontrolled.has(id);
   const scope = parent.popovers ?? [];
-  const entry = { kind, controlled, onToggle, open: false, ancestors: scope, anchorId };
+  // A closed hint has no node, so its triggers carry its delays to the core.
+  const delay = openDelay !== undefined || closeDelay !== undefined
+    ? { ...(openDelay !== undefined ? { open: openDelay } : {}), ...(closeDelay !== undefined ? { close: closeDelay } : {}) } : undefined;
+  const entry = { kind, controlled, onToggle, open: false, ancestors: scope, anchorId, ...(delay ? { delay } : {}), ...(rest.role === 'menu' ? { menu: true } : {}) };
   top.popovers.set(id, entry);
   if (!shown || !admitted(identity)) { anchors.delete(id); submenus.delete(id); return null; }
   entry.open = true;
@@ -224,22 +280,29 @@ function popover(props, children, identity, parent) {
   // unless it names the element it sits against.
   if (!anchors.has(id)) anchors.set(id, invoker?.id === id ? invoker.identity : null);
   const anchor = anchorId ?? anchors.get(id);
-  top.entries.push({ identity, kind, sequence: opened.get(identity), close: kind === 'manual' ? null : () => { if (onCloseRequest?.() !== false) toggle(id, false); } });
+  if (spotlight !== undefined && !anchor) throw Error('VIEW_PROP: spotlight cuts its hole around the popover\'s anchor; give it anchor="<id>" or open it from a popoverTarget');
+  const closeRequest = kind === 'manual' ? null : () => { if (onCloseRequest?.(Object.freeze({ timeStamp: Date.now() })) !== false) toggle(id, false); };
+  top.entries.push({ identity, kind, sequence: opened.get(identity), close: closeRequest });
   noteViewportRead();
   noteEnv('*');
   const env = envOf(render.view);
   const docking = anchor ? { layer: {}, panel: {} } : dock(rest, env, rtlOf(parent, env));
   // A light-dismiss popover's backdrop is clear unless its `backdrop:` classes paint it, as a sheet's scrim.
   const lit = kind === 'auto' && !submenus.has(id);
-  const classes = lit ? resolveClasses(rest.className, env) : undefined;
-  const backdrop = classes?.backdrop ? backdropOf(classes) : null;
+  // A spotlight's backdrop dims, as a dialog's does, and takes the presses outside its hole.
+  const caught = lit || spotlight !== undefined;
+  const classes = caught ? resolveClasses(rest.className, env) : undefined;
+  const backdrop = classes?.backdrop || spotlight !== undefined ? backdropOf(classes) : null;
+  const dim = spotlight !== undefined ? backdrop.style : { ...backdrop?.style, backgroundColor: 'transparent', ...classes?.backdrop?.base };
   const style = anchor ? { ...rest.style, position: 'absolute', top: 0, left: 0 } : { ...placement(rest, env), ...rest.style, ...docking.panel };
   const testId = props['data-testid'];
   const node = layerWith(docking.layer, identity, env,
-    lit && h('button', { key: 'backdrop', 'aria-hidden': true, 'data-testid': testId && `${testId}-backdrop`, onClick: () => toggle(id, false),
+    caught && h('button', { key: 'backdrop', 'aria-hidden': true, 'data-testid': testId && `${testId}-backdrop`, onClick: lit ? () => toggle(id, false) : () => {},
       ...(backdrop ? { [presenceStyle]: backdrop.presence } : {}),
-      style: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...(backdrop ? { ...backdrop.style, backgroundColor: 'transparent', ...classes.backdrop.base } : { backgroundColor: 'transparent' }) } }),
-    h('popover', { ...rest, id, key: 'panel', [panelMark]: true, ...(lit ? { [backdropOwner]: true } : {}), [popoverScope]: [...scope, id], style }, ...children));
+      ...(spotlight !== undefined ? { [spotlightMark]: spotlight } : {}),
+      ...(rest.drag !== undefined ? { [scrimMark]: true } : {}),
+      style: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, ...(backdrop ? dim : { backgroundColor: 'transparent' }) } }),
+    h('popover', { ...rest, id, key: 'panel', [panelMark]: true, ...(caught ? { [backdropOwner]: true } : {}), ...(closeRequest && rest.drag !== undefined ? { [dragClose]: closeRequest } : {}), [popoverScope]: [...scope, id], style }, ...children));
   return {
     node,
     finish: result => {
@@ -251,6 +314,7 @@ function popover(props, children, identity, parent) {
       if (closeAfter !== undefined) result.wire.push(['closeAfter', closeAfter]);
       const panel = result.children.find(child => child.props?.key === 'panel');
       if (anchor && panel) panel.wire.push(['anchorTo', anchorName(id) + (anchorPart ? `:${anchorPart}` : '')]);
+      if (autoFocus === false && panel) panel.wire.push(['noAutoFocus', 1]);
     },
   };
 }
@@ -357,12 +421,13 @@ export function invokerHandler(props, identity, scope) {
   };
 }
 
-/** A button's `interestFor`: hovering it or focusing it from a key shows that hint, as the core times it. */
-export function interestTrigger(props, identity, scope) {
+/** An `interestFor`: hovering the trigger or focusing it from a key shows that hint, as the core times it.
+ *  A `hoverOnly` trigger (text, view) is never focused, and its hint stays out of accessibility. */
+export function interestTrigger(props, identity, scope, hoverOnly = false) {
   const target = props.interestFor;
   if (target === undefined) return;
   if (typeof target !== 'string' || !target.length || target.length > 256 || /\s/.test(target)) throw Error('VIEW_ID: interestFor names a popover id');
-  collected().interests.push({ target, identity, scope });
+  collected().interests.push({ target, identity, scope, ...(hoverOnly ? { hoverOnly } : {}) });
 }
 
 /** The core's interest timer ran out for the `nth` trigger, in tree order, of hint `target`: show or hide it. True when it changed. */
@@ -390,13 +455,34 @@ export function finishTopLayerRow(row) {
   if (top) wireInvokers(top, row);
 }
 
+// The wire entries `wireInvokers` gave a node, by its wire array: a recalled node keeps them, and a copy
+// of a node (new children, same element) shares that array, so only a change is written.
+const decorations = new WeakMap();
+const sameDecoration = (a, b) => a.length === b.length && a.every((entry, i) => entry[0] === b[i][0] && entry[1] === b[i][1]);
+
 function wireInvokers(top, tree) {
+  const path = [];
+  // A node another render built may carry what this one gives it already; a change re-encodes it
+  // and the subtrees around it, which a recall would otherwise copy from their last encoding.
+  const decorate = (node, entries) => {
+    const old = decorations.get(node.wire) ?? [];
+    if (sameDecoration(old, entries)) return;
+    for (const entry of old) { const at = node.wire.indexOf(entry); if (at >= 0) node.wire.splice(at, 1); }
+    for (const entry of entries) node.wire.push(entry);
+    decorations.set(node.wire, entries);
+    for (const at of path) dropSlice(at);
+  };
   const invokers = new Map(top.invokers.map(entry => [entry.identity, entry]));
   const interests = new Map(top.interests.map(entry => [entry.identity, entry]));
   // Open popovers that name their anchor element, by that element's id.
   const named = new Map();
   for (const [id, entry] of top.popovers) if (entry.open && entry.anchorId) named.set(entry.anchorId, [...(named.get(entry.anchorId) ?? []), id]);
+  // Open hints a hover-only trigger opened: a longer form of text already read, so assistive tech skips them.
+  const hoverOnly = new Set(top.interests.filter(entry => entry.hoverOnly).map(entry => entry.identity));
+  const silent = new Set([...top.popovers].filter(([id, entry]) => entry.open && entry.kind === 'hint' && hoverOnly.has(anchors.get(id))).map(([id]) => id));
   const walk = node => {
+    path.push(node);
+    const entries = [];
     // One element may anchor several popovers: it carries every name, a line each.
     const names = [];
     const anchored = named.size && typeof node.props?.id === 'string' ? named.get(node.props.id) : undefined;
@@ -405,8 +491,10 @@ function wireInvokers(top, tree) {
     if (interest) {
       const target = top.popovers.get(interest.target);
       if (!target) throw Error(`VIEW_ID: interestFor "${interest.target}" names no popover on this page`);
+      // The core times interest; a half left out keeps its default there.
+      if (target.delay) entries.push(['interestDelay', target.delay]);
       // While it shows, the hint describes its trigger; the trigger keeps its own description if it has one.
-      if (target.open && node.props['aria-describedby'] === undefined) node.wire.push(['ariaDescribedBy', interest.target]);
+      if (target.open && !interest.hoverOnly && node.props['aria-describedby'] === undefined) entries.push(['ariaDescribedBy', interest.target]);
       if (!invokers.has(node.identity) && target.open && !target.anchorId && anchors.get(interest.target) === node.identity)
         names.push(anchorName(interest.target));
     }
@@ -414,12 +502,17 @@ function wireInvokers(top, tree) {
     if (entry && (node.element === 'button' || node.element === 'link')) {
       const target = top.popovers.get(entry.target);
       if (!target) throw Error(`VIEW_ID: popoverTarget "${entry.target}" names no popover on this page`);
-      if (node.props.accessibilityState?.expanded === undefined) node.wire.push(['ariaExpanded', +target.open]);
+      if (node.props.accessibilityState?.expanded === undefined) entries.push(['ariaExpanded', +target.open]);
+      // A press that opens a menu may slide onto an item and release there; a submenu's item opens on its own.
+      if (target.menu && !String(node.props.role ?? '').startsWith('menuitem')) entries.push(['menuTrigger', 1]);
       // The invoker that opened the popover carries the CSS anchor name it sits against.
       if (target.open && !target.anchorId && anchors.get(entry.target) === node.identity) names.push(anchorName(entry.target));
     }
-    if (names.length) node.wire.push(['anchorName', [...new Set(names)].join('\n')]);
+    if (names.length) entries.push(['anchorName', [...new Set(names)].join('\n')]);
+    if (node.element === 'popover' && silent.has(node.props?.id) && !node.props.ariaHidden) entries.push(['ariaHidden', 1]);
+    if (node.wire) decorate(node, entries);
     for (const child of node.children ?? []) walk(child);
+    path.pop();
   };
   walk(tree);
 }

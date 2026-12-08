@@ -1,4 +1,4 @@
-import { cx, reveal, useId, useLocal, type Local } from '@lingxia/view';
+import { cx, reveal, useId, useLocal, type Child, type Local } from '@lingxia/view';
 import type { IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';
 import { navListRecipe as r } from './NavList.recipe';
@@ -47,8 +47,18 @@ export type NavListProps = NavListBinding & {
   sections: readonly NavListSection[];
   /** Sections open at first, by id; leave it out to open every section. After that each remembers its own state. */
   defaultOpenSections?: readonly string[];
+  /**
+   * A rail: each row is its icon alone, named by its label, which shows beside it on hover and keyboard
+   * focus; a count sits on the icon and section headings become hairlines, every section open. @default false
+   */
+  isRail?: boolean;
+  /** Above the rows, staying put while they scroll: a workspace switcher, a search. */
+  header?: Child;
+  /** Under the rows, staying put while they scroll: the signed-in person, settings. */
+  footer?: Child;
+  /** On the outermost box: the list, or the column holding the header, the rows and the footer. */
   className?: string;
-  /** On the list; each row gets `<testid>-<value>`, each section heading `<testid>-section-<id>`. */
+  /** On the list; each row gets `<testid>-<value>`, its hint (a rail's, or a cut label's) `<testid>-<value>-hint`, each section heading `<testid>-section-<id>`. */
   'data-testid'?: string;
 };
 
@@ -57,19 +67,26 @@ export type NavListProps = NavListBinding & {
  * End go to the ends; a section heading opens and closes its rows, and the current row sits on an
  * accent wash.
  */
-export function NavList({ label, sections, bind, value: own, onChange: ownChange, defaultOpenSections, className, 'data-testid': testId, ...attributes }: NavListProps) {
+export function NavList({ label, sections, bind, value: own, onChange: ownChange, defaultOpenSections, isRail = false, header, footer, className, 'data-testid': testId, ...attributes }: NavListProps) {
   const value = bind ? bind.value : own;
   const onChange = (next: string) => bind ? bind.set(next) : ownChange?.(next);
   const closed = useLocal<readonly string[]>(defaultOpenSections === undefined ? [] : sections.filter(section => !defaultOpenSections.includes(section.id)).map(section => section.id));
   const baseId = useId();
   const rowId = (row: string) => `${baseId}-${row}`;
-  const isShown = value !== null && sections.some(section => (section.title === undefined || !closed.value.includes(section.id)) && section.items.some(item => item.value === value));
+  // A rail has no headings to open a section with, so every section shows.
+  const isOpenSection = (section: NavListSection) => isRail || section.title === undefined || !closed.value.includes(section.id);
+  const isShown = value !== null && sections.some(section => isOpenSection(section) && section.items.some(item => item.value === value));
   const toggle = (id: string) => closed.set(closed.value.includes(id) ? closed.value.filter(each => each !== id) : [...closed.value, id]);
-  return (
-    <view role="tree" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
-      {sections.flatMap(section => {
-        const isOpen = section.title === undefined || !closed.value.includes(section.id);
-        const level = section.title === undefined ? 1 : 2;
+  const hasSlots = header !== undefined || footer !== undefined;
+  const tree = (
+    <view role="tree" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, isRail && r.root.rail, !hasSlots && className)}>
+      {sections.flatMap((section, index) => {
+        const isOpen = isOpenSection(section);
+        const level = section.title === undefined || isRail ? 1 : 2;
+        if (isRail) {
+          const rule = index === 0 ? [] : [<view key={`rule-${section.id}`} aria-hidden className={r.rule.base} />];
+          return [...rule, ...section.items.flatMap(item => railRow(item))];
+        }
         const heading = section.title === undefined ? [] : [
           <button
             key={`section-${section.id}`}
@@ -84,29 +101,10 @@ export function NavList({ label, sections, bind, value: own, onChange: ownChange
             <Glyph name="chevron-down" className={cx(r.groupChevron.base, !isOpen && r.groupChevron.closed)} />
           </button>,
         ];
-        const rows = !isOpen ? [] : section.items.map(item => {
-          const isSelected = item.value === value;
-          return (
-            <button
-              key={item.value}
-              role="treeitem"
-              id={rowId(item.value)}
-              aria-level={level}
-              aria-selected={isSelected}
-              // The label is the row's name; the count follows it as the description.
-              aria-label={item.endText === undefined ? undefined : item.label}
-              aria-describedby={item.endText === undefined ? undefined : `${rowId(item.value)}-end`}
-              disabled={item.isDisabled}
-              onClick={() => onChange(item.value)}
-              data-testid={testId && `${testId}-${item.value}`}
-              className={cx(r.item.base, isSelected ? r.item.selected : r.item.idle)}
-            >
-              {item.icon !== undefined && <Glyph name={item.icon} side={20} className={cx(r.icon.base, isSelected && r.icon.selected)} />}
-              <text className={cx(r.label.base, isSelected && r.label.selected)}>{item.label}</text>
-              {item.endText !== undefined && <text id={`${rowId(item.value)}-end`} className={r.end.base}>{item.endText}</text>}
-            </button>
-          );
-        });
+        const rows = !isOpen ? [] : section.items.map(item => (
+          <NavRow key={item.value} item={item} id={rowId(item.value)} level={level} isSelected={item.value === value} onChange={onChange}
+            testId={testId && `${testId}-${item.value}`} />
+        ));
         return [...heading, ...rows];
       })}
       {/* A new mark for each current row: its first layout is the moment to bring that row into view,
@@ -114,4 +112,79 @@ export function NavList({ label, sections, bind, value: own, onChange: ownChange
       {isShown && <view key={`current-${value}`} aria-hidden onLayout={() => reveal(rowId(value))} data-testid={testId && `${testId}-reveal`} className={r.current.base} />}
     </view>
   );
+  if (!hasSlots) return tree;
+  return (
+    <view className={cx(r.frame.base, className)}>
+      {header !== undefined && <view className={cx(r.header.base, isRail && r.header.rail)}>{header}</view>}
+      <scroll className={r.body.base}>{tree}</scroll>
+      {footer !== undefined && <view className={cx(r.footer.base, isRail && r.footer.rail)}>{footer}</view>}
+    </view>
+  );
+
+  // The row as a square mark: the icon, or the label's first letter where there is none.
+  function railRow(item: NavListItem) {
+    const isSelected = item.value === value;
+    const id = rowId(item.value);
+    return [
+        <button
+          key={item.value}
+          role="treeitem"
+          id={id}
+          aria-level={1}
+          aria-selected={isSelected}
+          aria-current={isSelected ? 'page' : undefined}
+          aria-label={item.label}
+          aria-describedby={item.endText === undefined ? undefined : `${id}-end`}
+          interestFor={`${id}-hint`}
+          disabled={item.isDisabled}
+          onClick={() => onChange(item.value)}
+          data-testid={testId && `${testId}-${item.value}`}
+          className={cx(r.item.base, r.item.rail, isSelected ? r.item.selected : r.item.idle)}
+        >
+          {item.icon !== undefined
+            ? <Glyph name={item.icon} side={20} className={cx(r.icon.base, isSelected && r.icon.selected)} />
+            : <text aria-hidden className={cx(r.initial.base, isSelected && r.label.selected)}>{Array.from(item.label)[0] ?? ''}</text>}
+          {item.endText !== undefined && (
+            <view className={r.pill.base}><text id={`${id}-end`} className={r.pill.label}>{item.endText}</text></view>
+          )}
+        </button>,
+        <popover key={`${item.value}-hint`} id={`${id}-hint`} mode="hint" style={{ positionArea: 'inline-end' }} data-testid={testId && `${testId}-${item.value}-hint`} className={r.hint.base}>
+          <text aria-hidden className={r.hint.text}>{item.label}</text>
+        </popover>,
+    ];
+  }
+}
+
+/** A full row; a label cut short shows whole in a hint beside the row. */
+function NavRow({ item, id, level, isSelected, onChange, testId }: {
+  item: NavListItem; id: string; level: number; isSelected: boolean; onChange: (value: string) => void; testId?: string;
+}) {
+  // Only whether the label is cut: a sidebar resized by a drag re-renders no row until one flips.
+  const isCut = useLocal(false);
+  return <>
+    <button
+      role="treeitem"
+      id={id}
+      aria-level={level}
+      aria-selected={isSelected}
+      aria-current={isSelected ? 'page' : undefined}
+      // The label is the row's name; the count follows it as the description.
+      aria-label={item.endText === undefined ? undefined : item.label}
+      aria-describedby={item.endText === undefined ? undefined : `${id}-end`}
+      interestFor={isCut.value ? `${id}-hint` : undefined}
+      disabled={item.isDisabled}
+      onClick={() => onChange(item.value)}
+      data-testid={testId}
+      className={cx(r.item.base, isSelected ? r.item.selected : r.item.idle)}
+    >
+      {item.icon !== undefined && <Glyph name={item.icon} side={20} className={cx(r.icon.base, isSelected && r.icon.selected)} />}
+      <text onLayout={size => { if (size.truncated !== isCut.value) isCut.set(size.truncated); }} className={cx(r.label.base, isSelected && r.label.selected)}>{item.label}</text>
+      {item.endText !== undefined && <text id={`${id}-end`} className={r.end.base}>{item.endText}</text>}
+    </button>
+    {isCut.value && (
+      <popover id={`${id}-hint`} mode="hint" style={{ positionArea: 'inline-end' }} data-testid={testId && `${testId}-hint`} className={r.hint.base}>
+        <text aria-hidden className={r.hint.text}>{item.label}</text>
+      </popover>
+    )}
+  </>;
 }

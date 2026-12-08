@@ -24,7 +24,7 @@ const dataGeometry = new Set([
   'BarChart/HorizontalGrouped: height=26',
   // Standing bars: the marks' box starts below the figure lane and the rounded end, and the drawing reaches back over that end.
   ...['Highlight', 'Orders', 'Signed', 'Sizes', 'StateSelected', 'Target', 'Tones', 'Zone'].flatMap(example => [`BarChart/${example}: insetTop=23`, `BarChart/${example}: insetTop=-3`]),
-  ...['Grouped', 'Stacked'].flatMap(example => [`BarChart/${example}: insetTop=3`, `BarChart/${example}: insetTop=-3`]),
+  ...['Grouped', 'Stacked', 'Revenue', 'Errors'].flatMap(example => [`BarChart/${example}: insetTop=3`, `BarChart/${example}: insetTop=-3`]),
 ]);
 
 test('every length drawn is a theme step, so a pack reaches it, except the data geometry', () => {

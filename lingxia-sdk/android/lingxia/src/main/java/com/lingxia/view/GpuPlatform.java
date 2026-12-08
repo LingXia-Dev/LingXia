@@ -72,4 +72,6 @@ interface GpuPlatform {
     void textMenu(String menu);
     /** Put text on the clipboard: an accessibility Copy of a static selection. */
     void copyText(String text);
+    /** The mouse or stylus cursor over the page ({@code cursor} wire name), or null to leave it. */
+    void cursor(String name);
 }

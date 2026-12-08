@@ -1,15 +1,31 @@
 # Locale data for `Intl` on QuickJS and JSVM (`intl.postcard`), embedded in every host that runs either.
 # Regenerate with icu4x-datagen at `icu4x`, from the sources below, then update `sha256`:
-#   icu4x-datagen --format blob --locales full --markers <markers> --out intl.postcard
+#   icu4x-datagen --format blob --locales full --markers <markers> --include-collations search \
+#     --cldr-tag 49.0.0 --icuexport-tag release-79.1rc --unicode-tag 18.0.0 --tzdb-tag 2026e --out intl.postcard
+# with icu4x-datagen built with `--features unstable` (relative-time and compact markers need it).
+# Collation* and Normalizer* serve Intl.Collator, localeCompare and normalize; the search collations
+# serve `usage: "search"`.
 icu4x = "2.4.0"
 cldr = "49.0.0"
 icuexport = "release-79.1rc"
 ucd = "18.0.0"
 tzdata = "2026e"
 locales = "full"
-sha256 = "34f09e04df968c881a16e19cbfe85b036af096b95e350020a99f54c998e12aee"
+sha256 = "4f2776ab49415720554403791a3fa476989de1c66f308e5bffdbb5e902ff3fd2"
 markers = [
   "CalendarWeekV1",
+  "CaseMapV1",
+  "CollationDiacriticsV1",
+  "CollationJamoV1",
+  "CollationMetadataV1",
+  "CollationReorderingV1",
+  "CollationRootV1",
+  "CollationSpecialPrimariesV1",
+  "CollationTailoringV1",
+  "CurrencyEssentialsV1",
+  "CurrencyFractionsV1",
+  "CurrencyPatternsDataV1",
+  "CurrencySymbolsV1",
   "DatetimeNamesDayperiodV1",
   "DatetimeNamesMonthGregorianV1",
   "DatetimeNamesWeekdayV1",
@@ -41,6 +57,8 @@ markers = [
   "DatetimeRelativeYearLongV1",
   "DatetimeRelativeYearNarrowV1",
   "DatetimeRelativeYearShortV1",
+  "DecimalCompactLongV1",
+  "DecimalCompactShortV1",
   "DecimalDigitsV1",
   "DecimalPercentV1",
   "DecimalSymbolsV1",
@@ -52,7 +70,23 @@ markers = [
   "LocaleLikelySubtagsLanguageV1",
   "LocaleLikelySubtagsScriptRegionV1",
   "LocaleParentsV1",
+  "NormalizerNfcV1",
+  "NormalizerNfdDataV1",
+  "NormalizerNfdTablesV1",
+  "NormalizerNfkdDataV1",
+  "NormalizerNfkdTablesV1",
   "PluralsCardinalV1",
   "PluralsOrdinalV1",
   "PluralsRangesV1",
+  "SegmenterBreakGraphemeClusterV1",
+  "SegmenterBreakSentenceOverrideV1",
+  "SegmenterBreakSentenceV1",
+  "SegmenterBreakWordOverrideV1",
+  "SegmenterBreakWordV1",
 ]
+
+# `cjdict.postcard`: the Chinese and Japanese word dictionary for `Intl.Segmenter` (2.0 MB), a
+# second blob embedded only with lingxia-i18n's `cjdict` feature (`lingxia/intl-cjdict`). Without
+# it, Han and hiragana split one character a word. Regenerate from the same sources with:
+#   icu4x-datagen --format blob --locales und --markers SegmenterDictionaryAutoV2 --out cjdict.postcard
+cjdict_sha256 = "7c062511519e9cb43d7a3539345f2420d2ab2cb8e7a5b9a87c035a2dc7f052c0"

@@ -11,7 +11,7 @@ function start() {
 test('stream events, terminal result and listener isolation', async () => {
   const {stream, request, event} = start(), seen=[];
   assert.equal(request.method,'watch');
-  stream.on('data', () => {throw Error('listener');}).on('data', v => seen.push(v));
+  stream.on('data', () => {throw Error('listener');}); stream.on('data', v => seen.push(v));
   stream.on('end', v=>seen.push(v));
   event(0,{token:'one'}); event(1,{token:'two'});
   assert.deepEqual(seen,[{token:'one'},{token:'two'}]);
@@ -70,6 +70,13 @@ test('terminal bridge failure rejects readers and reports the original structure
   await assert.rejects(next,{code:'E_INTERNAL',message:'failed'});
   await assert.rejects(stream.result,{data:{stage:'generator'}});
   assert.equal(errors.length,1);
+});
+test('on returns the function that removes its listener', () => {
+  const {stream, event} = start(), seen=[];
+  const off = stream.on('data', v => seen.push(v));
+  event(0,'one'); off(); event(1,'two');
+  assert.deepEqual(seen,['one']);
+  stream.cancel();
 });
 test('cancellation still has capacity when all request slots are occupied', async () => {
   configureActions({__names:['watch'],__modes:{watch:'stream'}});

@@ -12,10 +12,10 @@ import {
   fieldNames,
   isBuiltinBlockType,
   type FieldSpec,
-} from './fields';
-import { inlineKind, newBlockId, paragraph } from './helpers';
-import { checkMarkdownProfile } from './profile';
-import { emptyRegistry, validateJsonSchema } from './registry';
+} from './fields.ts';
+import { inlineKind, newBlockId, paragraph } from './helpers.ts';
+import { checkMarkdownProfile } from './profile.ts';
+import { emptyRegistry, validateJsonSchema } from './registry.ts';
 import type {
   BlockSpec,
   CheckOptions,
@@ -26,8 +26,8 @@ import type {
   JinshuDocument,
   JinshuRegistry,
   Problem,
-} from './types';
-import { JINSHU_DOC_VERSION } from './types';
+} from './types.ts';
+import { JINSHU_DOC_VERSION } from './types.ts';
 
 const ID_RE = /^[a-z0-9_-]{1,32}$/;
 const EXT_TYPE_RE = /^x-[a-z0-9]+-[a-z0-9-]+$/;
@@ -852,6 +852,11 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
         if (Array.isArray(block.caption)) checkInlines(block.caption, id);
         checkNested(block.chapters, CHAPTER_FIELDS, 'video chapter', id);
         checkNested(block.subtitles, SUBTITLE_FIELDS, 'video subtitle', id);
+        for (const track of Array.isArray(block.subtitles) ? block.subtitles : []) {
+          if (!isRecord(track)) continue;
+          if (track.src === undefined && track.vtt === undefined) error('A video subtitle needs src or vtt.', id);
+          if (typeof track.vtt === 'string' && !/^\uFEFF?WEBVTT(?:[ \t\n]|$)/.test(track.vtt)) error('A video subtitle\'s vtt must be WebVTT text, starting "WEBVTT".', id);
+        }
         break;
       case 'audio':
         checkNested(block.chapters, CHAPTER_FIELDS, 'audio chapter', id);

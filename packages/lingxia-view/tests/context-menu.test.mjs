@@ -12,8 +12,8 @@ test('onContextMenu is a handler that receives the point and the pointer', () =>
   const nodes = render(() => h('page', {},
     h('view', { onContextMenu: event => seen.push(event), 'data-testid': 'row' }, h('text', {}, 'Row')),
     h('view', { 'data-testid': 'plain' }, h('text', {}, 'Plain'))));
-  dispatch(byId(nodes, 'row').props.onContextMenu, JSON.stringify({ x: 20, y: 15, pointer: 'touch' }));
-  assert.deepEqual(seen, [{ x: 20, y: 15, pointer: 'touch' }]);
+  dispatch(byId(nodes, 'row').props.onContextMenu, JSON.stringify({ x: 20, y: 15, pointer: 'touch' }), 5);
+  assert.deepEqual(seen, [{ x: 20, y: 15, pointer: 'touch', timeStamp: 5 }]);
   assert.ok(Object.isFrozen(seen[0]));
   assert.equal(byId(nodes, 'plain').props.onContextMenu, undefined);
 });

@@ -1,0 +1,7 @@
+{
+  "__KEY__.title": { "defaultMessage": "Watch", "description": "Title of the video page." },
+  "__KEY__.position": { "defaultMessage": "Episode {index} of {count}", "description": "Which episode is playing. index = its number, count = episodes." },
+  "__KEY__.next": { "defaultMessage": "Next: {title}", "description": "Button that plays the following episode. title = its title." },
+  "__KEY__.episodes": { "defaultMessage": "Episodes", "description": "Heading and accessible name of the playlist." },
+  "__KEY__.watched": { "defaultMessage": "Watched", "description": "Badge on an episode played to the end." }
+}

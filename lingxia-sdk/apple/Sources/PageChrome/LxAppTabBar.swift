@@ -643,6 +643,11 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
         return tabBarConfig
     }
 
+    /// A GPU page's palette; while that page is on screen it paints the bar in place of the configured colours.
+    var chrome: GpuHostChrome? {
+        didSet { if chrome != oldValue { refreshLayout() } }
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         setupView()
@@ -730,13 +735,20 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
 
     func refreshLayout() {
         // Get fresh config from Rust instead of using cached tabBarConfig
-        guard let freshConfig = getTabBar(appId) else {
+        guard var freshConfig = getTabBar(appId) else {
             dismissOverflowPanel()
             // If no config exists, hide the view.
             self.isHidden = true
             return
         }
 
+        if let chrome {
+            // An immersive bar stays see-through; the page draws its plate.
+            if (freshConfig.background_color >> 24) & 0xFF == 0xFF { freshConfig.background_color = chrome.bar.toARGB() }
+            freshConfig.color = chrome.contentMuted.toARGB()
+            freshConfig.selected_color = chrome.accent.toARGB()
+            freshConfig.border_style = chrome.barLine.toARGB()
+        }
         // Update cached config with fresh data
         self.tabBarConfig = freshConfig
 
@@ -799,6 +811,19 @@ class iOSTabBarWrapper: UIView, TabBarProtocol {
             containerView.bottomAnchor.constraint(
                 equalTo: isVertical ? bottomAnchor : safeAreaLayoutGuide.bottomAnchor)
         ])
+        // A GPU page's bottom bar meets the page with its bar line, as the navigation bar does.
+        if chrome != nil, !isVertical, isOpaque {
+            let line = UIView()
+            line.backgroundColor = PlatformColor(argb: config.border_style)
+            line.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(line)
+            NSLayoutConstraint.activate([
+                line.topAnchor.constraint(equalTo: topAnchor),
+                line.leadingAnchor.constraint(equalTo: leadingAnchor),
+                line.trailingAnchor.constraint(equalTo: trailingAnchor),
+                line.heightAnchor.constraint(equalToConstant: 0.5)
+            ])
+        }
         NotificationCenter.default.post(name: GpuHostChrome.barChanged, object: self)
     }
 

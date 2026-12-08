@@ -202,3 +202,213 @@ fn selectables_share_their_layouts_and_scale_linearly() {
         "1000: {half:?}, 2000: {full:?}"
     );
 }
+
+fn blocks() -> ViewSession {
+    // Three selectable paragraphs in separate blocks, a plain text between the last two.
+    let text = |id: &str, body: &str, select: bool| {
+        format!(
+            "h('text',{{'data-testid':'{id}',style:{{{}fontFamily:'monospace',fontSize:16,alignSelf:'flex-start'}}}},'{body}')",
+            if select { "userSelect:'text'," } else { "" }
+        )
+    };
+    ViewSession::new(&super::source(&format!(
+        "function render(){{return h('view',{{}},h('view',{{}},{}),h('view',{{}},{},{}),{})}}",
+        text("a", "alpha beta", true),
+        text("b", "gamma delta", true),
+        text("n", "plain", false),
+        text("c", "epsilon zeta", true),
+    )))
+    .unwrap()
+}
+
+/// The point at a monospace column of a text's line.
+fn middle(node: &crate::scene::node::NodeSnapshot, column: f32) -> [f32; 2] {
+    let advance = node.bounds[2] / node.text.chars().count() as f32;
+    [
+        node.bounds[0] + advance * column,
+        node.bounds[1] + node.bounds[3] / 2.0,
+    ]
+}
+
+fn highlights(display: &crate::DisplayList) -> usize {
+    let fill = display.retained.selection_fill;
+    display
+        .commands
+        .iter()
+        .filter(|paint| matches!(paint, crate::scene::paint::Paint::Rect { color, .. } if *color == fill))
+        .count()
+}
+
+#[test]
+fn a_handle_dragged_into_a_later_text_selects_every_text_between() {
+    let mut session = blocks();
+    let display = session.layout(320, 300, 1.0).unwrap();
+    let (a, c) = (node(&display, "a").clone(), node(&display, "c").clone());
+    assert!(
+        session
+            .select_text(session.generation(), &a.identity, middle(&a, 7.5))
+            .unwrap()
+    );
+    assert_eq!(session.selected_text().as_deref(), Some("beta"));
+    let unselected = highlights(&session.layout(320, 300, 1.0).unwrap());
+    assert!(
+        session
+            .move_text_selection(&a.identity, 1, middle(&c, 2.0))
+            .unwrap()
+    );
+    // The plain text between is skipped; paragraphs join with newlines.
+    assert_eq!(
+        session.selected_text().as_deref(),
+        Some("beta\ngamma delta\nep")
+    );
+    let selected = session.layout(320, 300, 1.0).unwrap();
+    let geometry = node(&selected, "a").text_selection.clone().unwrap();
+    assert!(node(&selected, "b").text_selection.is_none());
+    assert!(node(&selected, "c").text_selection.is_none());
+    assert_eq!(node(&selected, "b").selection_range, Some([0, 11]));
+    assert_eq!(node(&selected, "c").selection_range, Some([0, 2]));
+    assert_eq!(node(&selected, "n").selection_range, None);
+    // The caret handle sits in the last text; the content covers all three.
+    assert!(geometry.caret[1] >= c.bounds[1]);
+    assert!(geometry.content_bounds[1] + geometry.content_bounds[3] >= c.bounds[1] + 1.0);
+    assert!(highlights(&selected) >= unselected + 2);
+    // The anchor handle, driven through the first text, moves into the middle one.
+    let b = node(&selected, "b").clone();
+    assert!(
+        session
+            .move_text_selection(&a.identity, 0, middle(&b, 6.0))
+            .unwrap()
+    );
+    assert_eq!(session.selected_text().as_deref(), Some("delta\nep"));
+    let moved = session.layout(320, 300, 1.0).unwrap();
+    assert!(node(&moved, "a").selection_range.is_none());
+    assert!(node(&moved, "b").text_selection.is_some());
+    // Back into one text, the selection is a plain single-text one.
+    assert!(
+        session
+            .move_text_selection(&b.identity, 1, middle(&b, 11.0))
+            .unwrap()
+    );
+    assert_eq!(session.selected_text().as_deref(), Some("delta"));
+    assert!(session.clear_text_selection());
+    assert!(
+        session
+            .layout(320, 300, 1.0)
+            .unwrap()
+            .nodes
+            .iter()
+            .all(|n| n.selection_range.is_none())
+    );
+}
+
+#[test]
+fn a_mouse_drag_up_across_texts_selects_in_document_order() {
+    let mut session = blocks();
+    let display = session.layout(320, 300, 1.0).unwrap();
+    let (a, c) = (node(&display, "a").clone(), node(&display, "c").clone());
+    assert!(
+        session
+            .drag_select_text(
+                session.generation(),
+                &c.identity,
+                middle(&c, 2.0),
+                middle(&a, 6.0)
+            )
+            .unwrap()
+    );
+    assert_eq!(
+        session.selected_text().as_deref(),
+        Some("beta\ngamma delta\nep")
+    );
+    let selected = session.layout(320, 300, 1.0).unwrap();
+    // Geometry rides on the first text in tree order; ranges keep the drag's direction.
+    assert!(node(&selected, "a").text_selection.is_some());
+    assert_eq!(node(&selected, "c").selection_range, Some([2, 0]));
+    // A point past a text's line end, beside no other text, belongs to it.
+    let beside = [a.bounds[0] + a.bounds[2] + 40.0, middle(&a, 0.0)[1]];
+    assert!(
+        session
+            .drag_select_text(session.generation(), &a.identity, middle(&a, 0.0), beside)
+            .unwrap()
+    );
+    assert_eq!(session.selected_text().as_deref(), Some("alpha beta"));
+}
+
+#[test]
+fn a_selection_across_texts_stays_out_of_panels_and_inert_text() {
+    let text = |id: &str, body: &str, extra: &str| {
+        format!(
+            "h('text',{{'data-testid':'{id}',{extra}style:{{userSelect:'text',fontFamily:'monospace',fontSize:16,alignSelf:'flex-start'}}}},'{body}')"
+        )
+    };
+    let mut session = ViewSession::new(&super::source(&format!(
+        "function render(){{return h('page',{{}},{},h('popover',{{id:'tip',mode:'manual',open:true}},{}),h('view',{{inert:true}},{}),{})}}",
+        text("a", "alpha", ""),
+        text("p", "inside", ""),
+        text("i", "inert", ""),
+        text("b", "omega", ""),
+    )))
+    .unwrap();
+    let display = session.layout(320, 400, 1.0).unwrap();
+    let (a, p, b) = (
+        node(&display, "a").clone(),
+        node(&display, "p").clone(),
+        node(&display, "b").clone(),
+    );
+    // From the page to the page: the popover and the inert text between are not part of it.
+    assert!(
+        session
+            .drag_select_text(
+                session.generation(),
+                &a.identity,
+                middle(&a, 0.0),
+                middle(&b, 5.0)
+            )
+            .unwrap()
+    );
+    assert_eq!(
+        session.selected_text().as_deref(),
+        Some(
+            "alpha
+omega"
+        )
+    );
+    // From inside the popover, an end over page text (above it here) stays in the popover.
+    assert!(
+        session
+            .drag_select_text(
+                session.generation(),
+                &p.identity,
+                middle(&p, 6.0),
+                middle(&b, 5.0)
+            )
+            .unwrap()
+    );
+    assert_eq!(session.selected_text().as_deref(), Some("inside"));
+}
+
+#[test]
+fn a_page_change_to_an_end_text_drops_a_selection_across_texts() {
+    let mut session = ViewSession::new(&super::source(
+        "function render(){const t=useLocal('two');return h('view',{},h('text',{'data-testid':'a',style:{userSelect:'text'}},'one'),h('text',{'data-testid':'b',style:{userSelect:'text'}},t.value),h('button',{'data-testid':'x',onClick:()=>t.set('changed')},'Change'))}",
+    ))
+    .unwrap();
+    let display = session.layout(320, 200, 1.0).unwrap();
+    let (a, b) = (node(&display, "a").clone(), node(&display, "b").clone());
+    session
+        .drag_select_text(
+            session.generation(),
+            &a.identity,
+            middle(&a, 0.0),
+            middle(&b, 3.0),
+        )
+        .unwrap();
+    assert_eq!(session.selected_text().as_deref(), Some("one\ntwo"));
+    let button = node(&session.layout(320, 200, 1.0).unwrap(), "x")
+        .on_click
+        .unwrap();
+    session.click(session.generation(), button).unwrap();
+    let changed = session.layout(320, 200, 1.0).unwrap();
+    assert!(changed.nodes.iter().all(|n| n.selection_range.is_none()));
+    assert_eq!(session.selected_text(), None);
+}

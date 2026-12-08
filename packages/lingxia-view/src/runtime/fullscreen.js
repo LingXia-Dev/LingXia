@@ -27,7 +27,7 @@ function BareFullscreen({ name }) {
     'data-testid': 'lx-fullscreen-video',
     style: { width: '100%', height: '100%', maxWidth: '100%', maxHeight: '100%', marginTop: 0, marginBottom: 0, marginLeft: 0, marginRight: 0,
       paddingTop: 0, paddingBottom: 0, paddingLeft: 0, paddingRight: 0, borderRadius: 0, backgroundColor: '#000000' } },
-    h('video', { player, style: { width: '100%', flexGrow: 1, objectFit: 'contain' } }));
+    h('video', { ref: player, style: { width: '100%', flexGrow: 1, objectFit: 'contain' } }));
 }
 
 /** The bare full-window view of the player shown full screen, unless the page has drawn its own. */

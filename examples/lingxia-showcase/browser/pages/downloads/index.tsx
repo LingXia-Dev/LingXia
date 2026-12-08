@@ -6,7 +6,7 @@ import { Icon } from '@liulidesign/core/Icon';
 import { IconButton } from '@liulidesign/core/IconButton';
 import { ItemList } from '@liulidesign/core/Item';
 import { Link } from '@liulidesign/core/Link';
-import { ProgressBar } from '@liulidesign/core/ProgressBar';
+import { Progress } from '@liulidesign/core/Progress';
 import { SearchField } from '@liulidesign/core/SearchField';
 import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import { formatTimestamp } from '@liulidesign/core/Timestamp';
@@ -80,7 +80,7 @@ export function render({ data, actions }: View) {
     if (!isActive(item)) return line;
     return (
       <view className="gap-1 pt-1">
-        <ProgressBar
+        <Progress
           label={item.fileName}
           isLabelHidden
           value={item.totalBytes ? item.downloadedBytes : undefined}

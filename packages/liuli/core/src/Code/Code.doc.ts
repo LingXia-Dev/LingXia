@@ -9,7 +9,7 @@ export const doc: ComponentDoc = {
   description:
     'Code is a run inside a sentence, in the fixed-width face on a tint: a file name, a key, a value to type exactly. ' +
     'CodeBlock keeps lines of code as they were written: it scrolls sideways, or wraps them at its width with `isWrapped`, and it can carry a title, a copy button and one action of the app\'s. ' +
-    'It can number its lines, mark some of them, show a change as a unified diff, cap its height with `maxHeight`, and colour the code by its `language`: keywords, strings, numbers, types and comments, the rest in the text colour.',
+    'It can number its lines, mark some of them, show a change as a unified diff or the old file beside the new, cap its height with `maxHeight`, and colour the code by its `language`: keywords, strings, numbers, types and comments, the rest in the text colour.',
   keywords: ['code', 'code block', 'snippet', 'monospace', 'pre', 'terminal', 'command'],
   propsType: 'CodeBlockProps',
   recipe: { map: 'codeRecipe', parts: 'codeParts' },
@@ -17,12 +17,12 @@ export const doc: ComponentDoc = {
     { part: 'inline', required: false, description: 'Code: a fixed-width run on a tint, inside a `<text>`.' },
     { part: 'block', required: false, description: 'CodeBlock: a tinted box, a group named by `label`.' },
     { part: 'header', required: false, description: 'The title, the action and the copy button, over a hairline.' },
-    { part: 'copy', required: false, description: 'With `onCopy`: the copy button, which shows a tick and is named "Copied" for a moment after a copy.' },
-    { part: 'copied', required: false, description: '"Copied", in a bubble above the copy button, off the code, read as a status; it closes by itself.' },
+    { part: 'copy', required: false, description: 'A CopyButton at the end of the header, unless `isCopyable` is false: it puts the code on the clipboard and says "Copied".' },
     { part: 'title', required: false, description: 'A file name or a language.' },
     { part: 'scroll', required: false, description: 'The sideways scroll around the code.' },
     { part: 'wrap', required: false, description: 'With `isWrapped`: the box the wrapped code fills, in place of the sideways scroll.' },
     { part: 'capped', required: false, description: 'With `maxHeight`: the scroll up and down around the code, under the header.' },
+    { part: 'fold', required: false, description: 'With `collapsedLines`, under longer code: a hairline and the button that shows the rest or folds it again.' },
     { part: 'tint', required: false, description: 'A row behind one line: marked, added, removed, or a diff\'s header. In a diff a mark tints only an unchanged line.' },
     { part: 'gutter', required: false, description: 'The line numbers, before a hairline.' },
     { part: 'signs', required: false, description: 'In a diff, each line\'s `+`, `-` or space, in its own column.' },
@@ -64,8 +64,8 @@ export const doc: ComponentDoc = {
   guidance: {
     do: [
       'Use Code for what must be typed exactly; use plain emphasis for a term.',
-      'Give a block `onCopy` when people will paste it somewhere.',
-      'Cap a long file with `maxHeight` so the page around it stays in reach.',
+      'Turn the copy button off (`isCopyable={false}`) only for code people read and do not paste: an example response.',
+      'Cap a long file with `maxHeight` so the page around it stays in reach; in a feed of answers, fold it with `collapsedLines` so each one is short until asked.',
     ],
     dont: [
       'Put prose in a block to set it apart; that is a Card or a Banner.',
@@ -76,17 +76,19 @@ export const doc: ComponentDoc = {
   examples: [
     { name: 'Command', title: 'A command to copy' },
     { name: 'Capped', title: 'A long file under a height cap' },
+    { name: 'Folded', title: 'A long file folded to its first lines' },
     { name: 'Wrapped', title: 'Long lines wrapped' },
     { name: 'Plain', title: 'A block without a header' },
     { name: 'Numbered', title: 'Line numbers and marked lines' },
     { name: 'Diff', title: 'A change as a diff' },
+    { name: 'DiffFolded', title: 'A whole file\'s diff, unchanged runs folded' },
+    { name: 'DiffSplit', title: 'The old file beside the new' },
     { name: 'InSentence', title: 'In a sentence' },
   ],
   gaps: [],
   limits: [
     'Colouring reads tokens, not meaning: a name is coloured as a type by its capital, and a regular expression in JavaScript is not told from division.',
     'With numbers, a diff or marked lines, a line is never wrapped, even at large text; it scrolls. `isWrapped` does not go with them.',
-    'Copying is the app\'s: Liuli has no clipboard, so `onCopy` makes the call that puts the text on it.',
     'Code past 64 KiB or about 800 coloured runs is several texts, one under another; a selection stays inside one of them.',
   ],
   playground: { props: { code: 'npm run build', label: 'Build command', title: 'Terminal' } },
@@ -101,9 +103,12 @@ export const doc: ComponentDoc = {
       variants: [
         { name: 'Plain', title: 'No header; long lines scroll sideways' },
         { name: 'Capped', title: 'A long file, capped at 160 points' },
+        { name: 'Folded', title: 'A long file folded to six lines, the rest a press away' },
         { name: 'Wrapped', title: 'Long lines wrapped at the width' },
         { name: 'Numbered', title: 'Line numbers from 41, two lines marked' },
         { name: 'Diff', title: 'A change, with signs and tints' },
+        { name: 'DiffFolded', title: 'A whole file: unchanged runs fold into a row that shows them' },
+        { name: 'DiffSplit', title: 'Old beside new, on a wide screen' },
         { name: 'InSentence', title: 'Code, inside a sentence' },
       ],
     },

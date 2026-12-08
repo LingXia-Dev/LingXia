@@ -1,5 +1,6 @@
 import { cx, useId, useLocal, type Child, type Local } from '@lingxia/view';
 import type { IconRef } from '../Icon/Icon';
+import { useDensity, type Density } from '../density';
 import { Glyph } from '../internal/Glyph';
 import { treeListRecipe as r } from './TreeList.recipe';
 import { dataOf } from '../internal/data';
@@ -10,6 +11,8 @@ export interface TreeNode {
   label: string;
   /** An icon before the label, by name or as a definition. */
   icon?: IconRef;
+  /** Before the label, in place of `icon`: an Avatar, a StatusDot, a colour swatch. Not read, and not pressable on its own; the label names the row. */
+  startContent?: Child;
   /** A second line under the label: a path, a summary. Read as the row's description. */
   description?: string;
   /** Quiet text at the end of the row: a count, a size. Read after the label. */
@@ -49,6 +52,8 @@ export type TreeListProps = TreeListBinding & {
   defaultOpenBranches?: readonly string[];
   /** Hairlines down from each open branch's chevron beside its children, so deep levels read at a glance. @default false */
   hasLineGuides?: boolean;
+  /** `compact` rows are 28 pt tall, for a long tree on a desk with a pointer. @default the screen's density, 'comfortable' unless a DensityProvider says otherwise */
+  density?: Density;
   className?: string;
   'data-testid'?: string;
 };
@@ -58,8 +63,9 @@ type Guide = 1 | 2 | 3 | 4 | 5;
 
 /** Things inside things: folders, an outline, a file tree. Branches open in place. */
 export function TreeList({
-  label, items, bind, value: own, onChange: ownChange, openBranches, onOpenBranchesChange, defaultOpenBranches = [], hasLineGuides = false, className, 'data-testid': testId, ...attributes
+  label, items, bind, value: own, onChange: ownChange, openBranches, onOpenBranchesChange, defaultOpenBranches = [], hasLineGuides = false, density: ownDensity, className, 'data-testid': testId, ...attributes
 }: TreeListProps) {
+  const density = ownDensity ?? useDensity();
   const value = bind ? bind.value : own;
   const onChange = (next: string) => bind ? bind.set(next) : ownChange?.(next);
   const id = useId();
@@ -94,22 +100,25 @@ export function TreeList({
         aria-level={depth}
         aria-expanded={isBranch ? isOpen : undefined}
         aria-selected={isSelected}
-        aria-label={describedBy === undefined ? undefined : node.label}
+        aria-label={describedBy === undefined && node.startContent === undefined ? undefined : node.label}
         aria-describedby={describedBy}
         disabled={node.isDisabled}
         onClick={() => { if (isBranch) toggle(node.id); onChange(node.id); }}
         data-testid={testId && `${testId}-${node.id}`}
         className={cx(
           r.row.base,
+          r.row.density[density],
           r.row.level[Math.min(depth, 6) as Level],
           hasEnd ? r.row.inItem : isSelected ? r.row.selected : r.row.idle,
-          node.description !== undefined && r.row.described,
+          node.description !== undefined && r.row.described[density],
           hasLineGuides && r.row.guided,
         )}
       >
         {guides}
         {isBranch ? <Glyph name="chevron-down" className={cx(r.chevron.base, !isOpen && r.chevron.closed)} /> : <view className={r.spacer.base} />}
-        {node.icon !== undefined && <Glyph name={node.icon} className={r.icon.base} />}
+        {node.startContent !== undefined
+          ? <view aria-hidden className={r.startContent.base}>{node.startContent}</view>
+          : node.icon !== undefined && <Glyph name={node.icon} className={r.icon.base} />}
         {node.description === undefined
           ? <text className={cx(r.label.base, isSelected && r.label.selected)}>{node.label}</text>
           : (
@@ -133,7 +142,7 @@ export function TreeList({
     return isOpen ? [row, ...rows(node.children ?? [], depth + 1, isLast)] : [row];
   });
   return (
-    <view role="tree" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, className)}>
+    <view role="tree" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.density[density], className)}>
       {rows(items, 1, [])}
     </view>
   );

@@ -1,5 +1,5 @@
 import { cx, useView } from '@lingxia/view';
-import { iconGrid, iconPaths, useIcon, type IconRef } from '../Icon/Icon';
+import { iconGrid, iconPaths, useIconRef, type IconRef } from '../Icon/Icon';
 import { iconRecipe } from '../Icon/Icon.recipe';
 
 /** How far an icon beside text grows with the text size: up to half again. */
@@ -17,8 +17,7 @@ export function Glyph({ name, weight, className, side, cap = glyphGrowth }: {
   /** How far `side` grows; a glyph in a tile grows as the tile does. */
   cap?: number;
 }) {
-  const fromSet = useIcon(typeof name === 'string' ? name : 'close');
-  const icon = typeof name === 'string' ? fromSet : name;
+  const icon = useIconRef(name);
   const grown = useTextGrowth(side, cap);
   return <vector aria-hidden paths={iconPaths(icon, weight)} viewBox={iconGrid} style={grown} className={cx(icon.isMirrored && iconRecipe.glyph.mirrored, className)} />;
 }

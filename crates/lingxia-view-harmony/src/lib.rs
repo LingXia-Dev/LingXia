@@ -100,6 +100,10 @@ pub trait Shell: Send + Sync + 'static {
     fn paste(&self, done: Box<dyn FnOnce(Option<String>) + Send>);
     /// Show or move the text menu (frame-contract `TextMenu` JSON), or close it (empty).
     fn text_menu(&self, token: i64, menu: &str);
+    /// The mouse or pen cursor over the page (a `cursor` wire name), or empty to leave it.
+    fn cursor(&self, token: i64, cursor: &str) {
+        let _ = (token, cursor);
+    }
     /// Place the handles of a static-text selection (`{identity, color, ends}`), or remove
     /// them (empty).
     fn selection_handles(&self, token: i64, handles: &str);
@@ -380,13 +384,10 @@ pub fn focus_by_key(token: i64) {
     xcomponent::focus::by_key(token);
 }
 
-/// The localized phrases the accessibility provider speaks; ArkTS reads them from resources.
-pub fn set_accessibility_strings(suggestions: String, level: String, mixed: String) {
-    accessibility::set_strings(accessibility::Phrases {
-        suggestions,
-        level,
-        mixed,
-    });
+/// The localized phrases the accessibility provider speaks, a JSON object by phrase name;
+/// ArkTS reads them from resources.
+pub fn set_accessibility_strings(phrases: &str) {
+    accessibility::set_strings(accessibility::Phrases::from_json(phrases));
 }
 
 /// A drag an embedded `<webview>` yielded at its page's edge, which the page takes from where

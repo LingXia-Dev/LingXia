@@ -43,7 +43,7 @@ const currencies = [{ value: 'usd', label: 'USD' }, { value: 'eur', label: 'EUR'
 
 /** A currency and an amount entered as one price. */
 export function Price() {
-  const currency = useLocal('usd');
+  const currency = useLocal<string | null>('usd');
   const amount = useLocal('');
   return (
     <InputGroup label="Price" data-testid="price">
@@ -108,17 +108,26 @@ export function Sizes() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `label` (required) | `string` |  | What the joined controls enter together, read once as the group's name: "Website", "Price". Each control keeps its own name. |
 | `children` (required) | `Child` |  | TextInput, Select, Button, IconButton and InputGroupText elements, in reading order. |
 | `size` | `FieldSize` |  | The size of every control that sets none. By default `md`, or `sm` where the screen is compact. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
+| `label` (required) | `string` |  | The visible label and the control's accessible name. |
+| `isDisabled` | `boolean` | `false` |  |
+| `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
+| `isLabelHidden` | `boolean` | `false` | Hides the visible label; the control keeps it as its name. |
+| `description` | `string` |  | Help text under the control, read as the control's description. |
+| `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
+| `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
+| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
+| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
+| `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 
 ## Anatomy
 
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
-| root | `<view>` | yes | The row, a group assistive tech names by `label`. Each control rounds only the group's two ends. |
+| root | `<view>` | yes | The row, under the group's label, help and status as any field has them: a group named by `label` and described once by the help and the status. Each control rounds only the group's two ends. |
 | text | `<view>` | no | InputGroupText: fixed text on a sunken box with the field's edge, so it reads as part of the value. |
 | textLabel | `<text>` | no | The fixed text, muted and never cut short. |
 
@@ -127,13 +136,14 @@ export function Sizes() {
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `inputGroupRecipe` from `@liulidesign/core/InputGroup/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--text-callout`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `line-strong`, `surface-sunken`, `text-muted`.
+- Colour roles it paints with, set by the theme pack: `line-strong`, `surface-sunken`, `text-faint`, `text-muted`.
 
 ## Accessibility
 
 - Pattern: none.
 - Name: label.
-- Description: none.
+- Description: description, then status.
+- States: disabled (from isDisabled).
 - Tab: Moves through the controls in the group in reading order.
 - Role group, named by `label`; each control keeps its own name, so its visible label is left out and read instead.
 - A focused field keeps its accent on the edge it shares: the second pixel of its focus edge is drawn inside it.

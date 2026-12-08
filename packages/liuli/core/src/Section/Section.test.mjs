@@ -27,6 +27,24 @@ test('Nested: an inner section\'s heading is a level down and smaller', async ()
   assert.ok(title('outer').props.fontSize > title('inner').props.fontSize);
 });
 
+test('Recent with a long action label: past two fifths of the row the action goes under the heading, and stays there once measured', async () => {
+  const screen = await renderExample('Section/Section', 'Recent');
+  const header = () => screen.getByTestId('recent').children[0];
+  // Beside the heading the action's box follows the line's strut; under it, it is the action's own view.
+  const actionBox = () => { const action = header().children[1]; return action.children[0]?.tag === 'text' ? action.children.at(-1) : action; };
+  assert.equal(header().props.flexDirection, 'row');
+  // A 40% longer label, as German or the en-XA pseudo-language runs, in a 343 pt section.
+  screen.layout(header(), { width: 343, height: 40 });
+  screen.layout(actionBox(), { width: 120, height: 0, minContentWidth: 60, maxContentWidth: 120 });
+  assert.equal(header().props.flexDirection, 'row', '120 of 343: beside the heading');
+  screen.layout(actionBox(), { width: 160, height: 0, minContentWidth: 80, maxContentWidth: 160 });
+  assert.notEqual(header().props.flexDirection, 'row', '160 of 343 leaves the heading a word a line: under it');
+  // Under the heading the action is measured again at the same one-line width; it does not flip back.
+  screen.layout(actionBox(), { width: 343, height: 32, minContentWidth: 80, maxContentWidth: 160 });
+  assert.notEqual(header().props.flexDirection, 'row');
+  assert.equal(textOf(header().children[1]), 'See all');
+});
+
 test('Recent at large text: the action stands under the heading, a link\'s text flush with the title', async () => {
   for (const [textScale, isStacked] of [[1.4, false], [1.5, true], [2, true]]) {
     const screen = await renderExample('Section/Section', 'Recent', { env: { textScale } });

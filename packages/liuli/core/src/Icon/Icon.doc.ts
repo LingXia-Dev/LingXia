@@ -58,21 +58,12 @@ export const doc: ComponentDoc = {
     { name: 'Colours', title: 'Colour from the text around it' },
     { name: 'Labelled', title: 'Read, or silent' },
     { name: 'Mirrored', title: 'Right to left' },
+    { name: 'Filled', title: 'Closed shapes, filled' },
     { name: 'Custom', title: 'Your own icon, and a swapped one' },
     { name: 'Everything', title: 'The whole set' },
   ],
-  gaps: [
-    {
-      missing: 'A stroke that keeps one weight at every size.',
-      needs: 'nothing from the View; a decision on optical sizes',
-      today: 'The stroke scales with the icon: 1.2 px at 16, 1.5 px at 20, 1.8 px at 24.',
-    },
-    {
-      missing: 'Filled and two-tone variants of a name.',
-      needs: 'a second set and a variant on the name',
-      today: 'One outline per name; an app passes its own filled icon with `icon`.',
-    },
-  ],
+  gaps: [],
+
   playground: { props: { name: 'calendar', size: 'md' } },
   related: ['Button', 'Item'],
   gallery: {
@@ -83,6 +74,7 @@ export const doc: ComponentDoc = {
       lead: 'Use an icon to make an action or a kind of thing quick to spot, beside the word that names it.',
       hero: 'Common',
       variants: [
+        { name: 'Filled', title: 'Closed shapes, filled' },
         { name: 'Colours', title: 'An icon takes the colour of the text around it' },
         { name: 'Labelled', title: 'Alone, it needs a label; beside text that says the same, it stays silent' },
         { name: 'Mirrored', title: 'Left to right above, right to left below: the first three turn round, the search glass does not' },

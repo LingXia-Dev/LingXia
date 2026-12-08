@@ -6,7 +6,6 @@ pub(crate) use crate::protocol::Record;
 pub(crate) use crate::scene::display::*;
 pub(crate) use crate::scene::node::*;
 pub(crate) use crate::scene::paint::*;
-pub(crate) use crate::text::editing::*;
 pub(crate) use crate::text::shape::*;
 pub(crate) use serde_json::json;
 pub(crate) use std::{collections::HashMap, sync::Arc};

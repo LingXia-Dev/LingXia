@@ -18,7 +18,8 @@ import java.util.TreeMap;
 final class GpuInputConnection extends BaseInputConnection {
     interface Sink {
         void send(long revision, JSONArray edits, boolean submit);
-        void paste(String text, String html, boolean plain);
+        /** {@code files}: the clipboard's content URIs, for the host to copy, or null. */
+        void paste(String text, String html, boolean plain, android.net.Uri[] files);
         void changed();
     }
     // The core's editor limits; the mirror refuses what the core would reject.
@@ -289,6 +290,26 @@ final class GpuInputConnection extends BaseInputConnection {
             return validText(result) ? result : null;
         } catch (SecurityException | IllegalStateException unavailable) { return null; }
     }
+    /**
+     * The clipboard's content URIs (a copied picture or file), or null. Text that comes with a
+     * picture of itself is pasted as text, and only content URIs are read: a file URI could name
+     * this app's own private files.
+     */
+    static android.net.Uri[] clipboardFiles(android.content.ClipboardManager clipboard) {
+        if (clipboard == null) return null;
+        try {
+            android.content.ClipData clip = clipboard.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0 || clip.getItemCount() > GpuInput.LIMIT_CLIPBOARD_ITEMS) return null;
+            java.util.ArrayList<android.net.Uri> files = new java.util.ArrayList<>();
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                android.content.ClipData.Item item = clip.getItemAt(i);
+                if (item.getText() != null) return null;
+                android.net.Uri uri = item.getUri();
+                if (uri != null && android.content.ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) files.add(uri);
+            }
+            return files.isEmpty() ? null : files.toArray(new android.net.Uri[0]);
+        } catch (SecurityException | IllegalStateException unavailable) { return null; }
+    }
     /** HTML clipboard text within the editor limits, or null. */
     static String clipboardHtml(android.content.ClipboardManager clipboard) {
         if (clipboard == null) return null;
@@ -329,8 +350,9 @@ final class GpuInputConnection extends BaseInputConnection {
             if (onPaste) {
                 String value = pasteText();
                 String html = plain ? null : clipboardHtml(clipboard);
-                if (value == null && html == null) return false;
-                sink.paste(value == null ? "" : value, html, plain);
+                android.net.Uri[] files = plain || secure || value != null ? null : clipboardFiles(clipboard);
+                if (value == null && html == null && files == null) return false;
+                sink.paste(value == null ? "" : value, html, plain, files);
                 return true;
             }
             String value=pasteText();

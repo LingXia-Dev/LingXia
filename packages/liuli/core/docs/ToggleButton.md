@@ -48,7 +48,6 @@ export function Filters() {
 import { useLocal } from '@lingxia/view';
 import { ToggleButton } from '@liulidesign/core/ToggleButton';
 
-/** One view option, beside the thing it changes. */
 export function WordWrap() {
   const wrap = useLocal(true);
   return (
@@ -83,6 +82,29 @@ export function Icons() {
 }
 ```
 
+### Several in a ButtonGroup
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { ButtonGroup } from '@liulidesign/core/ButtonGroup';
+import { ToggleButton } from '@liulidesign/core/ToggleButton';
+
+/** One view option, beside the thing it changes. */
+/** Several toggles that belong together, attached in a ButtonGroup: one keyboard stop, the group's size and disabled state. */
+export function Group() {
+  const bold = useLocal(true);
+  const italic = useLocal(false);
+  const underline = useLocal(false);
+  return (
+    <ButtonGroup label="Text style" isAttached size="sm" data-testid="style">
+      <ToggleButton label="Bold" icon="bold" isLabelHidden bind={bold} data-testid="style-bold" />
+      <ToggleButton label="Italic" icon="italic" isLabelHidden bind={italic} data-testid="style-italic" />
+      <ToggleButton label="Underline" icon="underline" isLabelHidden bind={underline} data-testid="style-underline" />
+    </ButtonGroup>
+  );
+}
+```
+
 ### Sizes
 
 ```tsx
@@ -111,8 +133,8 @@ export function Sizes() {
 | `pressedIcon` | `IconRef` |  | The icon while on, where the icon itself shows the state: `volume` and `mute`. The fill and edge still show it too. |
 | `isLabelHidden` | `boolean` | `false` | Shows the icon alone, in a square, for a toolbar; the label still names it. |
 | `label` (required) | `string` |  | The text and the accessible name; it stays the same on and off ("Unread", not "Show unread"/"Hide unread"). |
-| `size` | `ToggleButtonSize` | `'md'` |  |
-| `variant` | `"ghost" \| "secondary"` | `'secondary'` | `ghost` for a toolbar beside icon buttons: no edge, the fill alone shows it on. |
+| `size` | `ToggleButtonSize` | `'md'` | In a ButtonGroup the group's size, unless set here. |
+| `variant` | `"ghost" \| "secondary"` | `'secondary'` | `ghost` for a toolbar beside icon buttons: no edge, the fill alone shows it on. In a ghost ButtonGroup, ghost unless set here. |
 | `isFocusKept` | `boolean` | `false` | A press leaves the focused editor editing, its caret, selection and keyboard kept: for a format bar. |
 | `isDisabled` | `boolean` | `false` |  |
 | `className` | `string` |  |  |
@@ -164,8 +186,9 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 - Do: Label the option, not the action: "Unread", not "Show unread".
 - Do: Put it next to what it changes, and apply the change at once.
+- Do: Put several that belong together in a ButtonGroup: one keyboard stop, and the group sets their size and disabled state.
 - Don't: Change the label with the state; the pressed state already says which.
-- Don't: Line up loose toggle buttons where only one may be on; that is a ToggleButtonGroup with `selectionMode="single"`, or a SegmentedControl for a setting.
+- Don't: Line up toggle buttons where only one may be on; that is a SegmentedControl.
 - Don't: Use it for a setting saved with a form; that is a Switch or a Checkbox.
 
-Related: ToggleButtonGroup, Button, SegmentedControl, Switch.
+Related: ButtonGroup, SegmentedControl, Button, Switch.

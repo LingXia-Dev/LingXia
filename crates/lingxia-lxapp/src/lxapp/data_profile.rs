@@ -1138,8 +1138,7 @@ mod switching {
 
         #[test]
         fn switching_waits_for_logic_to_stop_before_touching_data() {
-            #[cfg(target_vendor = "apple")]
-            let _host = crate::apple_host_stubs::headless_lifecycle();
+            let _host = crate::headless_lifecycle();
             let appid = format!("app.lingxia.profile-switch.{}", Uuid::new_v4());
             register_synthetic_lxapp(appid.clone());
             let root =

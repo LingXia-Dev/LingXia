@@ -97,6 +97,10 @@ use crate::session::FRAME_DECLINED as DECLINED;
 /// Declined frames retried at the next vsync with nothing else pending.
 const DECLINED_RETRIES: u32 = 4;
 
+/// Refused presents retried on their own; after them the host waits for the platform (a
+/// redraw, a changed or returning surface).
+pub const REFUSED_PRESENTS: u32 = 4;
+
 /// How long a shown page may owe a frame before a running test hears of it.
 pub const FRAME_GAP: Duration = Duration::from_secs(1);
 
@@ -141,6 +145,7 @@ struct Request {
     rebuild: bool,
     revision: u64,
     offsets: HashMap<String, f32>,
+    pinned_rows: HashMap<String, usize>,
     caret: bool,
     /// A hidden page's catch-up frame keeps animation time parked.
     visible: bool,
@@ -291,6 +296,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 rebuild: main.dirty || main.snapshot.is_none(),
                 revision: main.interaction.scroll().revision(),
                 offsets: main.interaction.offsets(),
+                pinned_rows: main.interaction.pinned_rows(),
                 caret: !main.caret.hidden,
                 visible: main.visible,
                 sample: Duration::ZERO,
@@ -392,6 +398,13 @@ impl<A: PlatformAdapter> Inner<A> {
                     inner.main().visible_unsettled = true;
                 }
                 inner.main().clock.step = session.clock_step();
+                // `useKeyCommand`s change only at a commit.
+                if rebuild && let Ok(Some(commands)) = session.take_key_commands() {
+                    inner.main().interaction.set_key_commands(&commands);
+                }
+                if rebuild && session.take_haptic().unwrap_or(false) {
+                    inner.main().haptic_due = true;
+                }
                 // A handler's `reveal(id)` waits for this frame: it may be the one that mounts the element.
                 if rebuild
                     && let Ok(ids) = session.take_reveals()
@@ -417,6 +430,11 @@ impl<A: PlatformAdapter> Inner<A> {
                 let measures = std::mem::take(&mut inner.main().frame_measures);
                 for (token, ms) in measures {
                     inner.frame_measure(token, ms);
+                }
+                if std::mem::take(&mut inner.main().haptic_due) {
+                    inner
+                        .adapter
+                        .apply(&[crate::interaction::view::Effect::Haptic]);
                 }
                 // After this frame: the page renders again only if a callback changed state.
                 if std::mem::take(&mut inner.main().boxes_due) {
@@ -736,6 +754,7 @@ impl<A: PlatformAdapter> Inner<A> {
         // A frame the target declines is a failed candidate: the session keeps its previous
         // commit (layout, viewport, generation) and the next attempt starts from it.
         session.set_offsets_revision(request.revision);
+        session.set_pinned_rows(request.pinned_rows.clone());
         let prepared = session.prepare_view_sampled(
             width,
             height,
@@ -1025,6 +1044,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.pending = true;
         }
         let mut retry = false;
+        let mut refused = false;
         if current {
             let Prepared {
                 frame,
@@ -1083,7 +1103,8 @@ impl<A: PlatformAdapter> Inner<A> {
                     )
                 }
                 Ok(false) => {
-                    retry = true;
+                    refused = true;
+                    retry = self.refused_present();
                     self.covered_refusal();
                     self.main().release_input(pacing.input);
                     if newer {
@@ -1093,14 +1114,14 @@ impl<A: PlatformAdapter> Inner<A> {
                 Err(error) => self.fail(error),
             }
         }
-        if retry {
+        if refused {
             // Frames built on the refused one cannot present either.
-            {
-                let mut main = self.main();
-                main.drop_prepared();
-                main.drop_ahead();
-                main.dirty = true;
-            }
+            let mut main = self.main();
+            main.drop_prepared();
+            main.drop_ahead();
+            main.dirty = true;
+        }
+        if retry {
             // The target refused a frame; try again on a later display frame.
             let host = self.clone();
             self.adapter
@@ -1109,11 +1130,24 @@ impl<A: PlatformAdapter> Inner<A> {
         let wanted = {
             let mut main = self.main();
             let declined = std::mem::take(&mut main.declined);
-            !main.disposed && (main.pending || declined || (main.animating && !retry))
+            !main.disposed && (main.pending || declined || (main.animating && !refused))
         };
         if wanted {
             self.schedule();
         }
+    }
+
+    /// Count a frame the target refused to show; false once the host should stop retrying.
+    fn refused_present(&self) -> bool {
+        let mut main = self.main();
+        main.refused_presents += 1;
+        if main.refused_presents == REFUSED_PRESENTS + 1 {
+            log::warn!(
+                target: "lingxia_view",
+                "the surface refused {REFUSED_PRESENTS} frames in a row; frames wait for it to return"
+            );
+        }
+        main.refused_presents <= REFUSED_PRESENTS
     }
 
     /// A presenter that keeps only the newest prepared frame refuses every frame with one
@@ -1180,6 +1214,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 snapshot, surface, page, revision, offsets, timing, vsync, pacing, flight,
             );
         } else {
+            let retry = shown || self.refused_present();
             if !shown {
                 self.covered_refusal();
             }
@@ -1189,7 +1224,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.drop_prepared();
             main.drop_ahead();
             main.dirty = true;
-            main.pending = true;
+            main.pending |= retry;
         }
         if self.main().prepared.is_some() {
             self.request_frame();
@@ -1246,9 +1281,17 @@ impl<A: PlatformAdapter> Inner<A> {
         let entered = Instant::now();
         let rebuild = timing.rebuild;
         let mut revealed = Vec::new();
-        let (presented, recovered, drawn_before, rehover) = {
+        let (presented, recovered, drawn_before, rehover, recursor) = {
             let mut main = self.main();
             // A scroll or new content under a resting pointer changes what it hovers.
+            // Content moving under a resting mouse or pen may change its cursor.
+            let recursor = main.cursor_point.is_some() && {
+                let at = (snapshot.frame.commit, offsets.clone());
+                main.cursor_frame.as_ref() != Some(&at) && {
+                    main.cursor_frame = Some(at);
+                    true
+                }
+            };
             let rehover = main.hover_point.filter(|_| {
                 let at = (snapshot.frame.commit, offsets.clone());
                 main.hover_frame.as_ref() != Some(&at) && {
@@ -1261,6 +1304,7 @@ impl<A: PlatformAdapter> Inner<A> {
             main.snapshot = Some(snapshot.clone());
             main.presented_flight = flight;
             main.declined_retries = 0;
+            main.refused_presents = 0;
             // Repainting an old frame (caret, scroll) is not recovery, nor is a frame started
             // before the failure.
             let failed = main.failure.is_some();
@@ -1294,7 +1338,7 @@ impl<A: PlatformAdapter> Inner<A> {
             {
                 *left = left.saturating_sub(1);
             }
-            (presented, recovered, drawn_before, rehover)
+            (presented, recovered, drawn_before, rehover, recursor)
         };
         if snapshot.canvas_stepped {
             self.step_frames();
@@ -1324,6 +1368,9 @@ impl<A: PlatformAdapter> Inner<A> {
         self.deliver(revealed);
         if let Some(point) = rehover {
             self.hover_at(Some(point), false);
+        }
+        if recursor {
+            self.sync_cursor();
         }
         if recovered {
             self.adapter.recovery(None);

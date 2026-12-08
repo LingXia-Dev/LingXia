@@ -1,0 +1,13 @@
+{
+  "about": "Names Logic does not have, each with a one-line note. `lingxia api` prints the note on a miss. A member the note names in backticks must exist in api.json.",
+  "absent": {
+    "WebSocket": "Not available in Logic yet.",
+    "XMLHttpRequest": "Use `fetch`.",
+    "window": "Logic has no DOM; the page is a View.",
+    "document": "Logic has no DOM; the page is a View.",
+    "localStorage": "Use `lx.storage`.",
+    "sessionStorage": "Use `lx.storage`.",
+    "require": "Logic has no Node globals; use ES `import`.",
+    "process": "Logic has no Node globals."
+  }
+}

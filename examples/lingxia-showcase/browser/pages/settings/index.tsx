@@ -3,7 +3,7 @@ import { Badge, type BadgeStatusTone } from '@liulidesign/core/Badge';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';
-import { CheckboxInput } from '@liulidesign/core/CheckboxInput';
+import { Checkbox } from '@liulidesign/core/Checkbox';
 import { IconButton } from '@liulidesign/core/IconButton';
 import { Item, ItemList } from '@liulidesign/core/Item';
 import { MetadataList } from '@liulidesign/core/MetadataList';
@@ -65,7 +65,7 @@ function SettingsCard({ title, description, status, children, testId }: { title:
     <Card variant="outlined" padding="lg" data-testid={testId}>
       <view className="flex-row items-start gap-3">
         <view className="grow basis-0 min-w-0 gap-1">
-          <text role="heading" headingLevel={2} className="text-callout font-semibold">{title}</text>
+          <text role="heading" aria-level={2} className="text-callout font-semibold">{title}</text>
           {description ? <text className="text-footnote text-muted">{description}</text> : null}
         </view>
         {status ?? null}
@@ -170,8 +170,8 @@ function Settings({ data, actions }: View) {
               {data.siteTabId ? (
                 <SettingsCard title={t('settings.privacy.site.title')} description={data.site?.host ?? ''} testId="settings-site">
                   <view className="gap-2">
-                    <CheckboxInput label={t('privacy.cache')} bind={siteCache} />
-                    <CheckboxInput label={t('privacy.siteData')} bind={siteData} />
+                    <Checkbox label={t('privacy.cache')} bind={siteCache} />
+                    <Checkbox label={t('privacy.siteData')} bind={siteData} />
                   </view>
                   <view className="flex-row">
                     <Button
@@ -213,10 +213,10 @@ function Settings({ data, actions }: View) {
                 <MetadataList
                   label={t('settings.about')}
                   items={[
-                    { key: 'version', label: t('settings.about.version'), value: data.appInfo.version },
-                    { key: 'sdk', label: t('settings.about.sdk'), value: data.appInfo.sdkVersion },
-                    { key: 'webui', label: t('settings.about.webui'), value: data.appInfo.webuiVersion },
-                    ...(data.appInfo.gitSha ? [{ key: 'commit', label: t('settings.about.commit'), value: data.appInfo.gitSha }] : []),
+                    { id: 'version', label: t('settings.about.version'), value: data.appInfo.version },
+                    { id: 'sdk', label: t('settings.about.sdk'), value: data.appInfo.sdkVersion },
+                    { id: 'webui', label: t('settings.about.webui'), value: data.appInfo.webuiVersion },
+                    ...(data.appInfo.gitSha ? [{ id: 'commit', label: t('settings.about.commit'), value: data.appInfo.gitSha }] : []),
                   ]}
                   className="grow basis-0 min-w-0"
                 />
@@ -311,7 +311,7 @@ function ProxySection({ proxy, listFailure, now, actions }: {
           items={PROXY_MODES.map(([value, hint, label]) => ({ value, label: t(label), description: t(`settings.proxy.mode.${hint}`) }))}
           data-testid="settings-proxy-mode"
         />
-        {setMode.error ? <Banner title={t('settings.proxy.state.error')} message={t('settings.proxy.failedHint')} tone="danger" /> : null}
+        {setMode.error ? <Banner title={t('settings.proxy.state.error')} description={t('settings.proxy.failedHint')} tone="danger" /> : null}
       </SettingsCard>
 
       {proxy.mode === 'gfw_list' ? (
@@ -324,6 +324,7 @@ function ProxySection({ proxy, listFailure, now, actions }: {
               {shownRules.map((rule, index) => (
                 <view key={`rule-${index}`} className="flex-row items-center gap-2" data-testid={`settings-proxy-rule-${index}`}>
                   <TextInput
+                    translate="no"
                     label={t('settings.proxy.rules.pattern')}
                     isLabelHidden
                     placeholder="example.com"
@@ -405,7 +406,7 @@ function ProxySection({ proxy, listFailure, now, actions }: {
               <Banner
                 title={listFailure ?? t('settings.proxy.list.failedHint')}
                 // A saved list keeps routing, so the Ready badge beside this banner still holds.
-                message={proxy.gfwlistUpdatedAt
+                description={proxy.gfwlistUpdatedAt
                   ? t('settings.proxy.list.stillUsing', { time: formatTimestamp(proxy.gfwlistUpdatedAt, now, 'date-time', isTwelveHour) })
                   : undefined}
                 tone="danger"

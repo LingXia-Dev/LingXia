@@ -226,12 +226,12 @@ mod bridge {
 
     extern "Rust" {
         #[swift_bridge(swift_name = "lingxiaInit")]
-        fn lingxia_init(data_dir: &str, cache_dir: &str, locale: &str) -> LingxiaInitResult;
+        fn lingxia_init(data_dir: &str, cache_dir: &str, languages: &str) -> LingxiaInitResult;
 
         // Dev sessions: pull the home lxapp's dev bundle before `lingxiaInit`, on a
         // background thread; init adopts the outcome. A no-op outside a dev session.
         #[swift_bridge(swift_name = "lingxiaPrepareDevBundles")]
-        fn lingxia_prepare_dev_bundles(data_dir: &str, cache_dir: &str, locale: &str);
+        fn lingxia_prepare_dev_bundles(data_dir: &str, cache_dir: &str, languages: &str);
 
         #[swift_bridge(swift_name = "launchHomeControlLogic")]
         fn launch_home_control_logic() -> bool;
@@ -252,7 +252,7 @@ mod bridge {
         fn get_display_language() -> String;
 
         #[swift_bridge(swift_name = "onHostLocaleChanged")]
-        fn on_host_locale_changed(locale: &str);
+        fn on_host_locale_changed(languages: &str);
 
         #[swift_bridge(swift_name = "onHostRegionChanged")]
         fn on_host_region_changed(time_zone: &str, hour_cycle: &str, first_weekday: u8);
@@ -1087,21 +1087,21 @@ fn product_run_cli_if_invoked(data_dir: &str) -> i32 {
 }
 
 /// Pull the home lxapp's dev bundle ahead of [`lingxia_init`], off the main thread.
-pub fn lingxia_prepare_dev_bundles(data_dir: &str, cache_dir: &str, locale: &str) {
+pub fn lingxia_prepare_dev_bundles(data_dir: &str, cache_dir: &str, languages: &str) {
     #[cfg(feature = "devtool")]
     {
         crate::logging::init();
         match lingxia_platform::Platform::new(
             data_dir.to_string(),
             cache_dir.to_string(),
-            locale.to_string(),
+            languages.to_string(),
         ) {
             Ok(platform) => crate::devtool::prepare_dev_bundles(platform),
             Err(e) => log::warn!("Dev bundle pull skipped: {e}"),
         }
     }
     #[cfg(not(feature = "devtool"))]
-    let _ = (data_dir, cache_dir, locale);
+    let _ = (data_dir, cache_dir, languages);
 }
 
 /// An lxapp the user opened is under maintenance or suspended: an alert on the feedback layer
@@ -1136,7 +1136,8 @@ fn show_lxapp_unavailable(status: lxapp::LxAppStatus) {
 }
 
 /// Initialize the Lingxia SDK for iOS/macOS
-pub fn lingxia_init(data_dir: &str, cache_dir: &str, locale: &str) -> bridge::LingxiaInitResult {
+/// `languages` is `Locale.preferredLanguages`, `,`-joined.
+pub fn lingxia_init(data_dir: &str, cache_dir: &str, languages: &str) -> bridge::LingxiaInitResult {
     crate::logging::init();
     install_browser_native_input_host();
     install_browser_present_handler();
@@ -1163,7 +1164,7 @@ pub fn lingxia_init(data_dir: &str, cache_dir: &str, locale: &str) -> bridge::Li
     let platform = match lingxia_platform::Platform::new(
         data_dir.to_string(),
         cache_dir.to_string(),
-        locale.to_string(),
+        languages.to_string(),
     ) {
         Ok(platform) => platform,
         Err(e) => {
@@ -1195,10 +1196,12 @@ pub fn get_display_language() -> String {
     crate::app::display_language().to_string()
 }
 
-/// Refresh the system input after Foundation reports a locale change.
-pub fn on_host_locale_changed(locale: &str) {
-    if let Err(error) = lxapp::refresh_display_language_system(locale) {
-        log::warn!("Ignoring invalid Apple host locale '{locale}': {error}");
+/// Refresh the system input after Foundation reports a locale change; `languages` is
+/// `Locale.preferredLanguages`, `,`-joined.
+pub fn on_host_locale_changed(languages: &str) {
+    let list = lingxia_platform::traits::app_runtime::split_languages(languages);
+    if let Err(error) = lxapp::refresh_display_language_system(&list) {
+        log::warn!("Ignoring invalid Apple host languages '{languages}': {error}");
     }
 }
 

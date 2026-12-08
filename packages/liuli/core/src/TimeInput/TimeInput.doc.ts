@@ -30,7 +30,7 @@ export const doc: ComponentDoc = {
     keyboard: [
       { keys: 'Enter, Space', effect: 'Opens the picker.' },
       { keys: 'Escape', effect: 'Closes the picker without a change.' },
-      { keys: 'Return', effect: 'In the picker, picks; then onSubmit runs.' },
+      { keys: 'Return', effect: 'In the picker, picks.' },
       { keys: 'Digits', effect: 'In the picker, fill HH:MM.' },
     ],
     target: { sm: 32, md: 40, lg: 48 },
@@ -63,7 +63,7 @@ export const doc: ComponentDoc = {
     { name: 'Sizes', title: 'Sizes' },
   ],
   gaps: [],
-  playground: { props: { value: '', label: 'Reminder' } },
+  playground: { props: { value: null, label: 'Reminder' } },
   related: ['DateInput', 'TextInput', 'Field'],
   gallery: {
     specimen: 'Specimen',

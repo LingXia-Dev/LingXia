@@ -1,8 +1,5 @@
 #![cfg_attr(not(feature = "js-appservice"), allow(dead_code, unused_imports))]
 
-#[cfg(all(test, target_vendor = "apple"))]
-use lingxia_platform::apple_host_stubs;
-
 mod appservice;
 mod archive;
 /// Shared automation lower half for devtool handlers and `lx.automation()`.
@@ -40,6 +37,29 @@ pub mod startup;
 pub mod terminal_automation;
 #[cfg(feature = "test-utils")]
 mod test_authority_harness;
+
+/// A headless host for a lifecycle test: navigation, bar updates and close succeed, and page
+/// WebViews stay requested, with no native UI on this thread until the guard drops.
+#[cfg(test)]
+pub(crate) fn headless_lifecycle() -> impl Sized {
+    let platform = lingxia_platform::headless_lifecycle();
+    #[cfg(not(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows",
+        target_env = "ohos"
+    )))]
+    return (platform, lingxia_webview::headless_creation());
+    #[cfg(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_os = "windows",
+        target_env = "ohos"
+    ))]
+    platform
+}
 #[cfg(all(feature = "test-utils", feature = "js-appservice"))]
 pub mod test_context;
 mod update;
@@ -112,9 +132,9 @@ pub use lxapp::{
     bundled_lxapp_asset_available, clear_active_display_language_session_override,
     clear_display_language_session_override, close_lxapp,
     config::LxAppInfo,
-    create_page_instance, display_language, display_language_state, display_language_state_update,
-    dispose_page_instance, dispose_page_instance_by_id, drain_lxapps,
-    end_display_language_test_run, ensure_builtin_lxapp, ensure_control_lxapp,
+    create_page_instance, display_language, display_language_preferences, display_language_state,
+    display_language_state_update, dispose_page_instance, dispose_page_instance_by_id,
+    drain_lxapps, end_display_language_test_run, ensure_builtin_lxapp, ensure_control_lxapp,
     ensure_control_surface_lxapp, ensure_host_surface_owner, ensure_lxapp, ensure_lxapp_ready,
     find_page_by_instance_id, find_page_by_webtag, get_current_lxapp, get_platform,
     host_appearance_dark, host_appearance_state, host_appearance_update, host_class, init,
@@ -160,10 +180,10 @@ pub use page::embedded_document::{
 };
 pub use page::show_dev_problems;
 pub use page::{
-    GpuBridgeError, GpuChunkReader, GpuHandlerFailure, GpuPageView, GpuPageViewFactory, GpuPatchOp,
-    GpuStateSignal, GpuStateWrite, GpuVideoCommand, GpuVideoRequest, GpuViewCreation, GpuViewEvent,
-    GpuViewGeneration, GpuViewMessage, GpuViewRequest, PageViewEnvironment,
-    register_gpu_page_view_factory,
+    GpuBridgeError, GpuChunkReader, GpuFileSource, GpuHandlerFailure, GpuPageView,
+    GpuPageViewFactory, GpuPatchOp, GpuStateSignal, GpuStateWrite, GpuVideoCommand,
+    GpuVideoRequest, GpuViewCreation, GpuViewEvent, GpuViewGeneration, GpuViewMessage,
+    GpuViewRequest, PageViewEnvironment, register_gpu_page_view_factory,
 };
 pub use page::{
     LeaveReason, NavigationType, PageAutomationState, PageInstance, PageInstanceId,

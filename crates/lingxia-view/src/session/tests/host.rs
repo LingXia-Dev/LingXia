@@ -42,6 +42,8 @@ struct Log {
     messages: Vec<(u64, String)>,
     signals: Vec<(u64, StateSignal)>,
     recovery: Vec<Option<Failure>>,
+    /// Connections the host asked to restart.
+    restarts: Vec<u64>,
     warnings: Vec<String>,
     loaded: usize,
     clicked: usize,
@@ -59,6 +61,7 @@ struct Log {
     /// Edits offered to the input method and what it answered.
     edits: Vec<(Effect, EditOutcome)>,
     menus: Vec<Option<crate::session::host::TextMenu>>,
+    cursors: Vec<Option<crate::interaction::cursor::Cursor>>,
     /// Threads that ran main-thread callbacks.
     main: Vec<ThreadId>,
     /// Generations of frames the fake target accepted.
@@ -391,7 +394,8 @@ impl HostEvents for Fake {
     fn state(&self, connection: ConnectionTicket, signal: StateSignal) {
         self.main().signals.push((connection.get(), signal));
     }
-    fn restart(&self, _: ConnectionTicket) -> bool {
+    fn restart(&self, connection: ConnectionTicket) -> bool {
+        self.log.lock().unwrap().restarts.push(connection.get());
         self.restart
     }
     fn recovery(&self, failure: Option<&Failure>) {
@@ -431,6 +435,9 @@ impl HostEvents for Fake {
     }
     fn text_menu(&self, menu: Option<&crate::session::host::TextMenu>) {
         self.main().menus.push(menu.cloned());
+    }
+    fn cursor(&self, cursor: Option<crate::interaction::cursor::Cursor>) {
+        self.main().cursors.push(cursor);
     }
     // Warnings may come from the worker, so they skip the main-thread record.
     fn warn(&self, message: &str) {
@@ -1780,7 +1787,7 @@ fn clicking_an_option_of_a_focused_combobox_keeps_the_field_editing() {
     assert_eq!(last["text"], "picked", "{last}");
 }
 
-/// A format bar's `keepsFocus` button runs its click and leaves the field editing; a plain one ends it.
+/// A format bar's `keepFocus` button runs its click and leaves the field editing; a plain one ends it.
 #[test]
 fn a_keeps_focus_button_leaves_the_field_editing() {
     let worker = ViewWorker::spawn("test-view").unwrap();
@@ -1788,7 +1795,7 @@ fn a_keeps_focus_button_leaves_the_field_editing() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('hello');const last=useLocal('none');return h('page',null,h('textarea',{'data-testid':'f',bind:v,'aria-label':'Body',onBlur:()=>last.set('blur'),style:{height:48}}),h('button',{'data-testid':'bold',keepsFocus:true,onClick:()=>last.set('bold')},'B'),h('button',{'data-testid':'done',onClick:()=>{}},'Done'),h('text',{'data-testid':'last'},last.value))}",
+            "function render(){const v=useLocal('hello');const last=useLocal('none');return h('page',null,h('textarea',{'data-testid':'f',bind:v,'aria-label':'Body',onBlur:()=>last.set('blur'),style:{height:48}}),h('button',{'data-testid':'bold',keepFocus:true,onClick:()=>last.set('bold')},'B'),h('button',{'data-testid':'done',onClick:()=>{}},'Done'),h('text',{'data-testid':'last'},last.value))}",
         ),
         false,
     );
@@ -1846,7 +1853,7 @@ fn a_bound_cell_sets_the_editor_selection_and_hears_it_move() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('hello world');const sel=useLocal('none');return h('page',null,h('textarea',{'data-testid':'f',bind:v,'aria-label':'Body',onSelectionChange:r=>sel.set(r.start+'-'+r.end),style:{height:48}}),h('button',{'data-testid':'pick',keepsFocus:true,onClick:()=>v.setSelection(0,5)},'P'),h('button',{'data-testid':'bold',keepsFocus:true,onClick:()=>v.replaceRange(0,5,'**hello**')},'B'),h('button',{'data-testid':'later',onClick:()=>v.setSelection(10,15)},'L'),h('text',{'data-testid':'sel'},sel.value))}",
+            "function render(){const v=useLocal('hello world');const sel=useLocal('none');return h('page',null,h('textarea',{'data-testid':'f',bind:v,'aria-label':'Body',onSelectionChange:r=>sel.set(r.start+'-'+r.end),style:{height:48}}),h('button',{'data-testid':'pick',keepFocus:true,onClick:()=>v.setSelection(0,5)},'P'),h('button',{'data-testid':'bold',keepFocus:true,onClick:()=>v.replaceRange(0,5,'**hello**')},'B'),h('button',{'data-testid':'later',onClick:()=>v.setSelection(10,15)},'L'),h('text',{'data-testid':'sel'},sel.value))}",
         ),
         false,
     );
@@ -1907,6 +1914,45 @@ fn a_bound_cell_sets_the_editor_selection_and_hears_it_move() {
         "the caret after the new text"
     );
     assert_eq!(reported(), "9-9");
+    // The page's edit is one undo step back to the selection before it; redo brings it again.
+    let history = |op: &str| {
+        let current: serde_json::Value =
+            serde_json::from_str(host.snapshot().unwrap().json()).unwrap();
+        let identity = current["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|node| node["testId"] == "f")
+            .unwrap()["identity"]
+            .clone();
+        let (tx, rx) = channel();
+        host.input(
+            serde_json::json!({"op": "focus", "identity": identity, "generation": current["generation"]})
+                .to_string(),
+            move |reply| {
+                let _ = tx.send(reply);
+            },
+        );
+        platform.settle(&[&host]);
+        let reply: serde_json::Value =
+            serde_json::from_str(&rx.recv_timeout(Duration::from_secs(5)).unwrap().unwrap())
+                .unwrap();
+        host.input(
+            serde_json::json!({"op": "edit", "identity": identity, "token": reply["token"], "submit": false, "edits": [{"op": op}]})
+                .to_string(),
+            |_| {},
+        );
+        platform.settle(&[&host]);
+        host.request_frame();
+        run_frames(&platform, &host, 3);
+    };
+    history("undo");
+    assert_eq!(editor(), ("hello world".into(), serde_json::json!([0, 5])));
+    history("redo");
+    assert_eq!(
+        editor(),
+        ("**hello** world".into(), serde_json::json!([9, 9]))
+    );
     // Unfocused, the editor keeps the range for its next focus.
     host.automation_request(
         &serde_json::json!({"op": "act", "css": "[data-testid=\"f\"]", "action": {"kind": "blur"}}),
@@ -1938,7 +1984,7 @@ fn a_popover_anchored_to_the_caret_follows_it() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('hello world');const cx=useLocal(-1);return h('page',null,h('textarea',{id:'f','data-testid':'f',bind:v,'aria-label':'Body',onSelectionChange:r=>cx.set(r.caret?Math.round(r.caret.x):-1),style:{width:92,height:48,fontSize:10,marginLeft:4}}),h('button',{'data-testid':'start',keepsFocus:true,onClick:()=>v.setSelection(0,0)},'S'),h('button',{'data-testid':'end',keepsFocus:true,onClick:()=>v.setSelection(11,11)},'E'),h('popover',{id:'menu',mode:'manual',open:true,anchor:'f:caret','data-testid':'menu',style:{width:16,height:20}}),h('text',{'data-testid':'cx'},String(cx.value)))}",
+            "function render(){const v=useLocal('hello world');const cx=useLocal(-1);return h('page',null,h('textarea',{id:'f','data-testid':'f',bind:v,'aria-label':'Body',onSelectionChange:r=>cx.set(r.caret?Math.round(r.caret.x):-1),style:{width:92,height:48,fontSize:10,marginLeft:4}}),h('button',{'data-testid':'start',keepFocus:true,onClick:()=>v.setSelection(0,0)},'S'),h('button',{'data-testid':'end',keepFocus:true,onClick:()=>v.setSelection(11,11)},'E'),h('popover',{id:'menu',mode:'manual',open:true,anchor:'f:caret','data-testid':'menu',style:{width:16,height:20}}),h('text',{'data-testid':'cx'},String(cx.value)))}",
         ),
         false,
     );
@@ -2774,6 +2820,30 @@ fn a_first_visit_reveals_with_its_first_frame_and_a_current_page_at_once() {
         [false, false],
         "a completed reveal's deadline is spent"
     );
+}
+
+/// A Logic page whose edit cannot swap in reloads through its host, which binds a new
+/// connection; reloading itself would leave it waiting for a bridge that never comes.
+#[cfg(feature = "hot-swap")]
+#[test]
+fn a_logic_page_whose_swap_rolls_back_restarts_its_connection() {
+    let worker = ViewWorker::spawn("test-swap-restart").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = source("function render(){return h('text',{},'before')}");
+    let host = platform.host(&worker, &page, true);
+    host.set_visible(true);
+    let connection = ConnectionTicket::new(1);
+    host.connect(connection);
+    deliver(
+        &host,
+        connection,
+        serde_json::json!({"v":2,"kind":"state.snapshot","rev":0,"state":{}}),
+    );
+    platform.settle(&[&host]);
+    assert_eq!(last(&host), ["before"]);
+    host.swap_module(source("function render(){throw Error('cannot swap')}"));
+    platform.settle(&[&host]);
+    assert_eq!(host.adapter().log.lock().unwrap().restarts, [1]);
 }
 
 /// A page whose root is `aria-busy` until its data says `ready`.
@@ -4237,6 +4307,71 @@ fn a_mouse_drag_selects_static_text_and_its_menu_waits_for_a_secondary_click() {
 }
 
 #[test]
+fn a_mouse_drag_across_paragraphs_selects_and_copies_them_joined() {
+    use crate::session::host::MenuAction;
+    let worker = ViewWorker::spawn("test-mouse-blocks").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source("function render(){return h('view',{},h('text',{style:{userSelect:'text',alignSelf:'flex-start'}},'first one'),h('view',{},h('text',{style:{userSelect:'text',alignSelf:'flex-start'}},'second')))}"),
+        false,
+    );
+    if let Some(environment) = host.adapter().environment.lock().unwrap().as_mut() {
+        environment.value.pointer = crate::protocol::env::Pointer::Fine;
+    }
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let texts = |host: &ViewHost<Fake>| -> Vec<_> {
+        host.snapshot()
+            .unwrap()
+            .frame
+            .nodes
+            .iter()
+            .filter(|n| n.selectable.is_some())
+            .cloned()
+            .collect()
+    };
+    let (first, second) = match &texts(&host)[..] {
+        [a, b] => (a.clone(), b.clone()),
+        _ => panic!("two texts"),
+    };
+    let at = |[x, y]: [f32; 2], phase| Pointer {
+        phase,
+        x: x * 2.0,
+        y: y * 2.0,
+        slop: 8.0,
+        velocity: [0.0; 2],
+        min_fling: 50.0,
+        ..Default::default()
+    };
+    let middle = |n: &crate::scene::node::NodeSnapshot| n.bounds[1] + n.bounds[3] / 2.0;
+    let start = [first.bounds[0] + 1.0, middle(&first)];
+    let end = [second.bounds[0] + second.bounds[2] - 1.0, middle(&second)];
+    assert!(host.pointer(at(start, PointerPhase::Down)));
+    assert!(host.pointer(at([start[0] + 20.0, start[1]], PointerPhase::Move)));
+    platform.settle(&[&host]);
+    // The drag goes on into the next paragraph after its first repaint.
+    assert!(host.pointer(at(end, PointerPhase::Move)));
+    assert!(host.pointer(at(end, PointerPhase::Up)));
+    platform.settle(&[&host]);
+    let (first, second) = match &texts(&host)[..] {
+        [a, b] => (a.clone(), b.clone()),
+        _ => panic!("two texts"),
+    };
+    assert_eq!(first.selection_range, Some([0, 9]));
+    assert_eq!(second.selection_range, Some([0, 6]));
+    // A secondary click on the second paragraph opens the menu of the whole selection.
+    assert!(host.context_menu([end[0] * 2.0 - 4.0, end[1] * 2.0]));
+    assert!(menu(&host).is_some_and(|m| m.actions.contains(&MenuAction::Copy)));
+    assert!(host.text_menu_action(MenuAction::Copy));
+    platform.settle(&[&host]);
+    assert_eq!(
+        host.adapter().log.lock().unwrap().copied,
+        ["first one\nsecond"]
+    );
+}
+
+#[test]
 fn a_double_click_selects_the_word_under_it() {
     let worker = ViewWorker::spawn("test-double-click").unwrap();
     let platform = Platform::new(&[&worker]);
@@ -4249,6 +4384,113 @@ fn a_double_click_selects_the_word_under_it() {
         Some([0, 5])
     );
     assert!(menu(&host).is_none());
+}
+
+#[test]
+fn mod_a_and_the_menus_select_all_take_every_selectable_text_of_the_page() {
+    use crate::interaction::view::Key;
+    use crate::session::host::MenuAction;
+    let worker = ViewWorker::spawn("test-select-all-texts").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source("function render(){const s={userSelect:'text',alignSelf:'flex-start'};return h('view',{},h('text',{style:s},'one'),h('text',{},'plain'),h('view',{},h('text',{style:s},'two')),h('text',{style:s},'three'))}"),
+        false,
+    );
+    if let Some(environment) = host.adapter().environment.lock().unwrap().as_mut() {
+        environment.value.pointer = crate::protocol::env::Pointer::Fine;
+    }
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let ranges = |host: &ViewHost<Fake>| -> Vec<_> {
+        host.snapshot()
+            .unwrap()
+            .frame
+            .nodes
+            .iter()
+            .filter(|n| n.selectable.is_some())
+            .map(|n| n.selection_range)
+            .collect()
+    };
+    let second = host
+        .snapshot()
+        .unwrap()
+        .frame
+        .nodes
+        .iter()
+        .filter(|n| n.selectable.is_some())
+        .nth(1)
+        .unwrap()
+        .bounds;
+    let word = [(second[0] + 2.0) * 2.0, (second[1] + 8.0) * 2.0];
+    // With nothing selected, Mod+A is not the page's to take.
+    assert!(!host.key(Key::Mod('A'), false, false));
+    host.select_word_at(word);
+    platform.settle(&[&host]);
+    assert_eq!(ranges(&host), [None, Some([0, 3]), None]);
+    assert!(host.key(Key::Mod('A'), false, false));
+    platform.settle(&[&host]);
+    assert_eq!(ranges(&host), [Some([0, 3]), Some([0, 3]), Some([0, 5])]);
+    host.clear_text_selection();
+    host.select_word_at(word);
+    platform.settle(&[&host]);
+    assert!(host.context_menu(word));
+    assert!(menu(&host).is_some_and(|m| m.actions.contains(&MenuAction::SelectAll)));
+    assert!(host.text_menu_action(MenuAction::SelectAll));
+    platform.settle(&[&host]);
+    assert!(host.context_menu(word));
+    assert!(host.text_menu_action(MenuAction::Copy));
+    platform.settle(&[&host]);
+    assert_eq!(
+        host.adapter().log.lock().unwrap().copied,
+        ["one\ntwo\nthree"]
+    );
+}
+
+#[test]
+fn a_selection_handle_held_at_a_scrolls_edge_scrolls_it_until_let_go() {
+    let worker = ViewWorker::spawn("test-handle-edge-scroll").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source("function render(){return h('scroll',{'data-testid':'s',style:{height:100,width:200}},[0,1,2,3,4,5,6,7,8,9].map(i=>h('text',{key:String(i),'data-testid':'t'+i,style:{userSelect:'text',height:20,flexShrink:0,alignSelf:'flex-start'}},'line '+i)))}"),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let node = |host: &ViewHost<Fake>, id: &str| {
+        host.snapshot()
+            .unwrap()
+            .frame
+            .nodes
+            .iter()
+            .find(|n| n.test_id == id)
+            .unwrap()
+            .clone()
+    };
+    let first = node(&host, "t1");
+    host.set_text_selection(first.identity.to_string(), 0, 4);
+    platform.settle(&[&host]);
+    assert_eq!(node(&host, "t1").selection_range, Some([0, 4]));
+    let viewport = node(&host, "s").visible_bounds;
+    host.text_handle_drag(true);
+    // Held in the scroll's bottom edge band.
+    host.move_text_selection(
+        first.identity.to_string(),
+        1,
+        [20.0, viewport[1] + viewport[3] - 3.0],
+    );
+    run_frames(&platform, &host, 5);
+    let offset = |host: &ViewHost<Fake>| node(host, "s").scroll.unwrap().offset;
+    let held = offset(&host);
+    assert!(held > 20.0, "the scroll moved: {held}");
+    // The focus end went on with the lines the scroll brought in.
+    assert!(node(&host, "t5").selection_range.is_some());
+    host.text_handle_drag(false);
+    run_frames(&platform, &host, 2);
+    let released = offset(&host);
+    run_frames(&platform, &host, 5);
+    assert_eq!(offset(&host), released);
 }
 
 #[test]
@@ -4671,6 +4913,45 @@ fn a_deferred_present_holds_the_next_frame_until_it_reaches_the_screen() {
     );
 }
 
+/// A surface that refuses every frame (suspended, never bound again) stops the frame loop after
+/// a few retries; the platform's redraw for a returning surface tries again.
+#[test]
+fn a_surface_refusing_every_frame_stops_the_frame_loop_until_the_platform_redraws() {
+    let worker = ViewWorker::spawn("test-refused-loop").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source("function render(){return h('text',{},'R')}"),
+        false,
+    );
+    host.adapter()
+        .defer
+        .store(true, std::sync::atomic::Ordering::Release);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let handed = || *host.adapter().log.lock().unwrap().handed.last().unwrap();
+    let mut retried = 0;
+    loop {
+        let refused = handed();
+        host.deferred_presented(refused, false);
+        run_frames(&platform, &host, 3);
+        if handed() == refused {
+            break;
+        }
+        retried += 1;
+        assert!(
+            retried < 20,
+            "frames keep coming for a surface that refuses them"
+        );
+    }
+    assert_eq!(retried, crate::session::host::REFUSED_PRESENTS);
+    host.redraw();
+    run_frames(&platform, &host, 3);
+    host.deferred_presented(handed(), true);
+    platform.settle(&[&host]);
+    assert_eq!(last(&host), ["R"]);
+}
+
 fn dark_notice() -> u32 {
     let dark = crate::theme::Palette::builtin(true);
     crate::interaction::chrome::FeedbackStyle::for_palette(&dark, true).notice_text
@@ -4965,14 +5246,13 @@ fn every_message_adapters_receive_matches_the_frame_schema() {
     let page = "function render(){
       const name=useLocal('Ada'), on=useLocal(true), level=useLocal(3), plan=useLocal('b');
       return h('scroll',{'data-testid':'page',style:{height:400}},
-        h('text',{'data-testid':'title',role:'heading',headingLevel:1,style:{userSelect:'text'}},'Frame contract'),
+        h('text',{'data-testid':'title',role:'heading','aria-level':1,style:{userSelect:'text'}},'Frame contract'),
         h('input',{'data-testid':'name',bind:name,'aria-label':'Name',autoFocus:true,type:'email',enterKeyHint:'next',maxLength:40,placeholder:'Name'}),
         h('input',{'data-testid':'day','aria-label':'Day',type:'date',min:'2024-01-01'}),
         h('textarea',{'data-testid':'note','aria-label':'Note',rows:2,maxRows:4,value:'line'}),
         h('select',{'data-testid':'plan',bind:plan,'aria-label':'Plan',options:[{value:'a',label:'A'},{value:'b',label:'B',disabled:true}]}),
         h('slider',{'data-testid':'level',bind:level,'aria-label':'Level',min:0,max:10,step:1}),
         h('checkbox',{'data-testid':'on',bind:on},'On'),
-        h('plot',{'data-testid':'chart',kind:'pie',values:[1,2,3],'aria-label':'Share',onSelect(){},style:{height:80}}),
         h('vector',{'data-testid':'icon','aria-hidden':true,paths:[{d:'M0 0H10V10Z'}],style:{width:10,height:10}}),
         h('image',{'data-testid':'photo',src:'a.png',alt:'Photo',style:{width:20,height:20,borderRadius:4}}),
         h('text',{},'Read the ',h('link',{onClick(){}},'terms')),
@@ -6681,6 +6961,8 @@ fn close_request_case(reduced: bool, blur: bool) {
 
 #[path = "appearance.rs"]
 mod appearance;
+#[path = "aria_states.rs"]
+mod aria_states;
 #[path = "automation_blur.rs"]
 mod automation_blur;
 #[path = "block_link.rs"]
@@ -6723,6 +7005,8 @@ mod range_slider;
 mod reveal_element;
 #[path = "space_key.rs"]
 mod space_key;
+#[path = "sticky_table.rs"]
+mod sticky_table;
 #[path = "submenu.rs"]
 mod submenu;
 #[path = "tree_keys.rs"]
@@ -7193,6 +7477,36 @@ fn an_interest_trigger_shows_its_hint_after_a_rest_and_hides_it_after_the_grace(
 }
 
 #[test]
+fn a_hints_open_and_close_delays_reach_the_core_while_it_is_closed() {
+    let worker = ViewWorker::spawn("test-interest-delay").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = source(
+        "function render(){return h('page',{},h('button',{interestFor:'tip','aria-label':'About',style:{width:100,height:40}}),h('popover',{id:'tip',mode:'hint',openDelay:0,closeDelay:1000,style:{width:60,height:30,backgroundColor:'#ff0000'}}))}",
+    );
+    let host = platform.host(&worker, &page, false);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let shown = |host: &ViewHost<Fake>| {
+        let rects = host.adapter().log.lock().unwrap().rects.clone();
+        rects.iter().any(|(color, _)| color[..3] == [255, 0, 0])
+    };
+    host.hover(Some([20.0, 20.0]));
+    platform.advance(Duration::ZERO);
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 4);
+    assert!(shown(&host), "openDelay={{0}} opens at once");
+    host.hover(None);
+    platform.advance(Duration::from_millis(900));
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 4);
+    assert!(shown(&host), "closeDelay keeps it past the default grace");
+    platform.advance(Duration::from_millis(100));
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 4);
+    assert!(!shown(&host), "it closes once closeDelay has passed");
+}
+
+#[test]
 fn a_fine_pointer_crossing_a_box_calls_its_enter_and_leave_without_bubbling() {
     let worker = ViewWorker::spawn("test-pointer-crossing").unwrap();
     let platform = Platform::new(&[&worker]);
@@ -7300,7 +7614,7 @@ mod touch_target;
 /// A page whose slider logs `onPressChange` as T/F; `extra` is spliced into its render.
 fn press_page(platform: &Platform, worker: &Arc<ViewWorker>, extra: &str) -> ViewHost<Fake> {
     let page = source(&format!(
-        "function render(){{const v=useLocal(5);const log=useLocal('');const gone=useLocal(false);const off=useLocal(false);const press=p=>{{log.set(log.value+(p?'T':'F'));{extra}}};return h('page',{{}},gone.value?h('view',{{style:{{height:40}}}}):h('slider',{{'data-testid':'s',bind:v,max:10,disabled:off.value,'aria-label':'Level',onPressChange:press,style:{{width:80,height:40}}}}),h('text',{{'data-testid':'log'}},log.value||'-'))}}"
+        "function render(){{const v=useLocal(5);const log=useLocal('');const gone=useLocal(false);const off=useLocal(false);const press=e=>{{log.set(log.value+(e.pressed?'T':'F'));{extra}}};return h('page',{{}},gone.value?h('view',{{style:{{height:40}}}}):h('slider',{{'data-testid':'s',bind:v,max:10,disabled:off.value,'aria-label':'Level',onPressChange:press,style:{{width:80,height:40}}}}),h('text',{{'data-testid':'log'}},log.value||'-'))}}"
     ));
     let host = platform.host(worker, &page, false);
     host.set_visible(true);
@@ -7359,7 +7673,7 @@ fn a_still_finger_stays_pressed_while_the_slider_re_renders_under_it() {
     let worker = ViewWorker::spawn("test-press-still").unwrap();
     let platform = Platform::new(&[&worker]);
     // The press moves the value, as a landed seek does, while the finger rests.
-    let host = press_page(&platform, &worker, "if(p)v.set(9);");
+    let host = press_page(&platform, &worker, "if(e.pressed)v.set(9);");
     let (held, released) = hold_slider(&platform, &host);
     assert_eq!(held, "T");
     assert_eq!(released, "TF");
@@ -7368,8 +7682,16 @@ fn a_still_finger_stays_pressed_while_the_slider_re_renders_under_it() {
 #[test]
 fn a_slider_removed_or_disabled_mid_press_still_hears_exactly_one_release() {
     for (name, worker, extra) in [
-        ("removed", "test-press-removed", "if(p)gone.set(true);"),
-        ("disabled", "test-press-disabled", "if(p)off.set(true);"),
+        (
+            "removed",
+            "test-press-removed",
+            "if(e.pressed)gone.set(true);",
+        ),
+        (
+            "disabled",
+            "test-press-disabled",
+            "if(e.pressed)off.set(true);",
+        ),
     ] {
         let worker = ViewWorker::spawn(worker).unwrap();
         let platform = Platform::new(&[&worker]);
@@ -7395,7 +7717,7 @@ fn webview_host_coalesces_messages_caps_fifo_queue_and_reconciles_fullscreen_wit
            const sheet=useLocal(false);\
            return h('page',{},\
              h('webview',{\
-               web,\
+               ref:web,\
                'aria-label':'Embed',\
                'data-testid':'wv',\
                src:'https://example.com',\
@@ -7408,7 +7730,7 @@ fn webview_host_coalesces_messages_caps_fifo_queue_and_reconciles_fullscreen_wit
              }),\
              h('button',{'data-testid':'open-sheet',onClick:()=>sheet.set(true)},'Sheet'),\
              h('dialog',{open:sheet.value,closedBy:'closerequest',onClose:()=>sheet.set(false),'aria-label':'Sheet',style:{width:'100%',height:'70%',marginTop:'auto',marginBottom:0,marginLeft:0,marginRight:0}},\
-               h('webview',{web,'aria-label':'Embed',style:{width:'100%',height:'100%'}})\
+               h('webview',{ref:web,'aria-label':'Embed',style:{width:'100%',height:'100%'}})\
              ),\
              h('text',{'data-testid':'log'},log.value||'-')\
            );\
@@ -8523,6 +8845,8 @@ fn one_tab_leaves_a_first_field_a_tap_focused() {
 
 #[path = "uncontrolled.rs"]
 mod uncontrolled;
+#[path = "vertical_slider.rs"]
+mod vertical_slider;
 
 /// A tab page measured again just before it shows builds that frame as hidden work, behind the
 /// hold kept for the page coming in; shown, it is that page and must not wait out the hold.
@@ -9074,3 +9398,125 @@ fn a_waiting_picture_polls_once_at_a_time_and_rejects_when_its_page_hides() {
         "a hidden page's picture settles"
     );
 }
+
+#[test]
+fn a_selection_change_says_which_laid_out_line_the_caret_is_on() {
+    let worker = ViewWorker::shared("test:caret-line").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){const v=useLocal('one two three four five six seven');const at=useLocal('-');return h('page',null,h('textarea',{'data-testid':'f',bind:v,'aria-label':'Body',onSelectionChange:r=>at.set(r.line+'/'+r.lineCount),style:{width:60,height:120,fontSize:10}}),h('button',{'data-testid':'start',keepFocus:true,onClick:()=>v.setSelection(0,0)},'S'),h('button',{'data-testid':'end',keepFocus:true,onClick:()=>v.setSelection(33,33)},'E'),h('text',{'data-testid':'at'},at.value))}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let current: serde_json::Value = serde_json::from_str(host.snapshot().unwrap().json()).unwrap();
+    let field = current["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["testId"] == "f")
+        .unwrap()["identity"]
+        .clone();
+    host.input(
+        serde_json::json!({"op": "focus", "identity": field, "generation": current["generation"]})
+            .to_string(),
+        |_| {},
+    );
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 2);
+    let at = |id: &str| {
+        host.automation_request(&serde_json::json!({"op": "act", "css": format!("[data-testid=\"{id}\"]"), "action": {"kind": "click"}}))
+            .unwrap();
+        platform.settle(&[&host]);
+        run_frames(&platform, &host, 3);
+        host.automation_request(&serde_json::json!({"op": "query", "css": "[data-testid=\"at\"]"}))
+            .unwrap()["text"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let start = at("start");
+    let end = at("end");
+    let count: u32 = start.split('/').nth(1).unwrap().parse().unwrap();
+    assert!(count > 2, "the text wraps: {start}");
+    assert_eq!(start, format!("0/{count}"));
+    assert_eq!(end, format!("{}/{count}", count - 1), "the last line");
+}
+
+#[test]
+fn a_file_drag_reaches_the_innermost_drop_target_and_its_drop_carries_the_temp_copies() {
+    let worker = ViewWorker::spawn("test-file-drop").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let page = source(
+        "function render(){const log=useLocal('');const add=s=>log.set(log.value+s);\
+         const zone=(n,size,...kids)=>h('view',{onDropOver:e=>add(n+(e.over?'+':'-')),onDrop:e=>add(n+'!'+e.files.map(f=>f.name+':'+f.path).join(',')+(e.omitted.length?'?':'')+';'),style:size},...kids);\
+         return h('page',{},zone('O',{width:200,height:100},zone('I',{width:80,height:40}),h('button',{onClick(){},style:{width:40,height:40}},'B')),h('text',{'data-testid':'log'},log.value||'-'))}",
+    );
+    let host = platform.host(&worker, &page, false);
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 3);
+    let log = |host: &ViewHost<Fake>| {
+        host.automation_request(&serde_json::json!({"op": "query", "css": "[data-testid=\"log\"]"}))
+            .unwrap()["text"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let settle = || {
+        platform.settle(&[&host]);
+        run_frames(&platform, &host, 2);
+    };
+    // Device pixels at scale 2: the 100-wide viewport clamps the outer zone; the inner one is 0..80 x 0..40, the button below it.
+    assert!(host.file_drag(Some([180.0, 160.0])));
+    settle();
+    assert_eq!(log(&host), "O+", "the outer zone only");
+    assert!(host.file_drag(Some([182.0, 162.0])));
+    settle();
+    assert_eq!(log(&host), "O+", "moving inside fires nothing");
+    assert!(host.file_drag(Some([40.0, 40.0])));
+    settle();
+    assert_eq!(log(&host), "O+O-I+", "a nested target takes the drag");
+    assert!(
+        host.file_drag(Some([40.0, 120.0])),
+        "a control inside the outer zone drops on it"
+    );
+    settle();
+    assert_eq!(log(&host), "O+O-I+I-O+");
+    assert!(
+        !host.file_drag(Some([600.0, 600.0])),
+        "nothing takes it here"
+    );
+    settle();
+    assert_eq!(log(&host), "O+O-I+I-O+O-");
+    let drop = serde_json::json!({
+        "files": [{"path": "lx://temp/0f3a", "type": "application/pdf", "name": "a.pdf", "size": 9}],
+        "omitted": ["files"],
+    })
+    .to_string();
+    assert!(host.file_drag(Some([40.0, 40.0])));
+    assert_eq!(host.file_drop([40.0, 40.0], &drop), Ok(true));
+    settle();
+    assert_eq!(
+        log(&host),
+        "O+O-I+I-O+O-I+I-I!a.pdf:lx://temp/0f3a?;",
+        "the drag ends before the drop lands"
+    );
+    assert_eq!(host.file_drop([600.0, 600.0], &drop), Ok(false));
+    let native = serde_json::json!({
+        "files": [{"path": "/Users/me/a.pdf", "type": "application/pdf", "size": 9}],
+    })
+    .to_string();
+    assert!(host.file_drop([40.0, 40.0], &native).is_err());
+    settle();
+    assert!(log(&host).ends_with("?;"), "a refused drop reaches no one");
+}
+
+#[path = "menu_drag.rs"]
+mod menu_drag;
+
+#[path = "cursor.rs"]
+mod cursor;

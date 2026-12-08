@@ -1,0 +1,5 @@
+{
+  "summary": "A task in steps: each step's fields checked before moving on, a review of every answer, and a submit Logic validates",
+  "packages": ["@liulidesign/core"],
+  "parts": ["Stepper", "FormLayout", "TextInput", "RadioGroup", "Checkbox", "MetadataList", "Button", "Banner", "EmptyState"]
+}

@@ -46,33 +46,32 @@ that directory.
 ## Components
 
 <!-- components:start -->
-87 components. Import any of them from `@liulidesign/core`, or from its own path; a second component in a row (`AvatarGroup`, `Spinner`) has a path of its own too:
+86 components. Import any of them from `@liulidesign/core`, or from its own path; a second component in a row (`AvatarGroup`, `Spinner`) has a path of its own too:
 
 | Import | Exports | What it is |
 | --- | --- | --- |
 | `@liulidesign/core/Button` | Button | Runs an action when pressed, with variants, sizes and a loading state |
 | `@liulidesign/core/ToggleButton` | ToggleButton | A button that turns one option on or off and stays down while on |
 | `@liulidesign/core/IconButton` | IconButton | A button that shows only an icon, with a name that is always read |
-| `@liulidesign/core/ButtonGroup` | ButtonGroup | Buttons that belong together, apart or joined edge to edge, as one keyboard stop |
-| `@liulidesign/core/ToggleButtonGroup` | ToggleButtonGroup | Toggle buttons that belong together, one on at a time or any number, as one keyboard stop |
+| `@liulidesign/core/ButtonGroup` | ButtonGroup, ButtonGroupDivider, ButtonGroupSpacer | Buttons that belong together, apart or joined edge to edge, as one keyboard stop |
+| `@liulidesign/core/CopyButton` | CopyButton | A button that puts text on the clipboard, for pasting in another app |
 | `@liulidesign/core/TextInput` | TextInput | Single-line text field with label, help text, status and an optional clear button |
 | `@liulidesign/core/TextArea` | TextArea | Multi-line text field that grows with its text, with label, help text and status |
-| `@liulidesign/core/DateInput` | DateInput | A labelled date field that opens a month picker |
+| `@liulidesign/core/DateInput` | DateInput | A labelled date field that opens a month picker, with an optional time of day |
 | `@liulidesign/core/TimeInput` | TimeInput | A labelled time field that opens an hour and minute picker |
 | `@liulidesign/core/Slider` | Slider | A value picked along a track, with its label and the value in words |
 | `@liulidesign/core/Field` | Field | Label, help text and validation status around one form control |
 | `@liulidesign/core/SearchField` | SearchField | A field for searching what is on the page, with a clear button and a line that says what was found |
 | `@liulidesign/core/NumberInput` | NumberInput | A number typed or nudged by steps, kept between a minimum and a maximum |
-| `@liulidesign/core/Calendar` | calendarWeekday, Calendar | A month of days in the page, to choose one day or a span |
+| `@liulidesign/core/Calendar` | Calendar | A month of days in the page, to choose one day or a span |
 | `@liulidesign/core/DateRangeInput` | DateRangeInput | A span of days in a form: a field that opens a calendar |
 | `@liulidesign/core/FormLayout` | FormLayout, FormSpan | A form's fields at one rhythm: a column on a phone, two where there is room |
-| `@liulidesign/core/DateTimeInput` | DateTimeInput | A day and a time of day as one value |
 | `@liulidesign/core/FileInput` | FileInput | Files the user chose, and a way to choose more |
 | `@liulidesign/core/Composer` | Composer | Where a message is written and sent |
 | `@liulidesign/core/ListInput` | ListInput | A field of rows the user adds and removes |
 | `@liulidesign/core/InputGroup` | InputGroup, InputGroupText | A field joined edge to edge with fixed text, a select or a button, as one control |
 | `@liulidesign/core/Tokenizer` | Tokenizer | Typed entries that become tokens |
-| `@liulidesign/core/CheckboxInput` | CheckboxInput | One on/off choice with a label, help text and status |
+| `@liulidesign/core/Checkbox` | Checkbox | One on/off choice with a label, help text and status |
 | `@liulidesign/core/RadioGroup` | RadioGroup | One choice from a short list, every option in view |
 | `@liulidesign/core/Switch` | Switch | A setting that turns on or off the moment it flips |
 | `@liulidesign/core/Select` | Select | One choice from a list that opens on demand |
@@ -81,7 +80,8 @@ that directory.
 | `@liulidesign/core/CheckboxList` | CheckboxList | Several on/off choices under one question, any number of which can be chosen |
 | `@liulidesign/core/Token` | Token, TokenList | One chosen thing as a pill |
 | `@liulidesign/core/MultiSelect` | MultiSelect | Several choices from a list, shown as tokens |
-| `@liulidesign/core/Tabs` | Tabs | A row of tabs over one panel, as an underline or a segmented control |
+| `@liulidesign/core/TransferList` | TransferList | Two lists, available and chosen, with checked items moved between them |
+| `@liulidesign/core/Tabs` | Tabs | A row of tabs over one panel |
 | `@liulidesign/core/NavList` | NavList | A sidebar's list of places, in sections that open and close, with the current one marked |
 | `@liulidesign/core/Breadcrumb` | Breadcrumb | Where a page sits: the levels above it, each a way back up |
 | `@liulidesign/core/Pagination` | pagesShown, Pagination | Moves through a long set a page at a time |
@@ -90,31 +90,27 @@ that directory.
 | `@liulidesign/core/PageControl` | PageControl | Dots for which page of a few is in view |
 | `@liulidesign/core/TreeList` | TreeList | Things inside things, opened in place |
 | `@liulidesign/core/TopBar` | TopBar | A page's own header row: a way back, its title, a control at the middle, its actions at the end |
+| `@liulidesign/core/Outline` | Outline | A page's headings as a contents list that moves the reader and shows each section's progress |
 | `@liulidesign/core/Badge` | Badge | A short status or category label in a tinted pill |
-| `@liulidesign/core/ProgressBar` | ProgressBar, Spinner | How much of a task is done, or a spinner while the amount is unknown |
+| `@liulidesign/core/Progress` | Progress, Spinner | How much of a task is done, as a bar or a ring, or a spinner while the amount is unknown |
 | `@liulidesign/core/Banner` | Banner | A message in the page about the page or the account, that stays until resolved |
 | `@liulidesign/core/EmptyState` | EmptyState | What a page or list shows when it has nothing in it yet, and the way forward |
 | `@liulidesign/core/Skeleton` | Skeleton, SkeletonGroup | Quiet shapes that stand in for content while it loads |
-| `@liulidesign/core/Toast` | Toast, useToast, ToastRegion | A short message about something that just happened, over the bottom of the screen |
-| `@liulidesign/core/CircularProgress` | CircularProgress, CircularProgressGroup | How much is done, as a ring |
+| `@liulidesign/core/Toast` | useToast, ToastRegion | A short message about something that just happened, over the bottom of the screen |
 | `@liulidesign/core/StatusDot` | StatusDot | How something stands, as a dot and a word |
-| `@liulidesign/core/Dialog` | Dialog, AlertDialog | Modal panel over the page for a decision or a short task |
-| `@liulidesign/core/DropdownMenu` | DropdownMenu, DropdownMenuItem, DropdownMenuCheckboxItem, DropdownMenuGroup, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSubmenu, DropdownMenuDivider | A short menu of actions that opens from its trigger |
+| `@liulidesign/core/Dialog` | Dialog, AlertDialog, useAlertDialog | A modal panel: centred, on a side edge, or a sheet on the bottom edge |
+| `@liulidesign/core/Menu` | Menu | A short menu of actions, opened from a trigger or asked for on a thing |
 | `@liulidesign/core/Tooltip` | Tooltip | A short hint naming its trigger, shown on hover, focus or a long press |
 | `@liulidesign/core/InfoTip` | InfoTip | An info button that opens a short note about what is beside it |
-| `@liulidesign/core/BottomSheet` | BottomSheet | A modal panel on the bottom edge that drags between detents and off to close |
 | `@liulidesign/core/ActionSheet` | ActionSheet | A short list of actions about one thing, with Cancel apart from them |
-| `@liulidesign/core/Popover` | Popover | A panel of content that opens beside its trigger, closed by a tap outside |
-| `@liulidesign/core/Drawer` | Drawer | A panel that slides in from a side edge |
-| `@liulidesign/core/HoverCard` | HoverCard | A preview of what a word names |
-| `@liulidesign/core/ContextMenu` | ContextMenu | A menu for one thing, asked for on the thing |
+| `@liulidesign/core/Popover` | Popover | A panel of content beside its trigger, opened by a press or shown on interest |
 | `@liulidesign/core/CommandPalette` | CommandPalette | Type to find a command or a place, and run it |
 | `@liulidesign/core/Tour` | Tour | A few callouts, one at a time, each pointing at something |
 | `@liulidesign/core/Card` | Card, ClickableCard, ClickableCardGroup | A surface that groups related content, or one pressable choice |
 | `@liulidesign/core/Item` | Item, ItemList | One row of a list: a label, a second line, and content at either end |
 | `@liulidesign/core/Details` | Details, DetailsGroup | A summary row that shows and hides the content under it |
 | `@liulidesign/core/Avatar` | Avatar, AvatarGroup | A person or team as a circle: their picture, or their initials |
-| `@liulidesign/core/Icon` | iconNames, iconKeywords, iconPaths, useIcon, Icon, IconSetProvider | An icon by what it means, from a set an app or theme can replace |
+| `@liulidesign/core/Icon` | iconNames, iconKeywords, iconPaths, useIcon, useIconRef, Icon, IconSetProvider | An icon by what it means, from a set an app or theme can replace |
 | `@liulidesign/core/Table` | Table | Records in rows and fields in columns, under headings that stay in view |
 | `@liulidesign/core/Markdown` | Markdown | Markdown text drawn as Liuli type: a message, a note, a help page |
 | `@liulidesign/core/MetadataList` | MetadataList | What is known about one thing, as labels and their values |
@@ -124,19 +120,22 @@ that directory.
 | `@liulidesign/core/Timer` | formatTimer, Timer | A length of time in steady digits |
 | `@liulidesign/core/Code` | Code, CodeBlock | Code as it was written, in a sentence or as a block |
 | `@liulidesign/core/Timestamp` | formatTimestamp, Timestamp | When something happened, in the words people use |
-| `@liulidesign/core/MessageBubble` | MessageBubble, MessageReasoning, MessageToolCall | One message of a conversation |
+| `@liulidesign/core/MessageBubble` | MessageBubble, MessageReasoning, MessageToolCall, MessageNote, MessageTyping, MessageDivider, MessageActions | One message of a conversation |
 | `@liulidesign/core/ListDetail` | ListDetailList, ListDetailDetail, ListDetail | A list and the detail of the row chosen in it: side by side on a wide screen, one over the other on a phone |
 | `@liulidesign/core/Split` | Split | The main content and a companion beside it: side by side on a wide screen, one above the other on a half-open fold, stacked or in a sheet on a phone |
+| `@liulidesign/core/Schedule` | Schedule | A day, a week or a month of events, placed by their time |
 | `@liulidesign/core/QRCode` | fitsQRCode, qrCodeSVG, QRCode | A code a phone camera reads |
 | `@liulidesign/core/OverflowList` | OverflowList | A line of items that keeps to one row, folding what does not fit into one element |
 | `@liulidesign/core/Citation` | CitationGroup, Citation | Where an answer's claims come from |
-| `@liulidesign/core/ConversationScrollButton` | useConversationScroll, ConversationScrollButton | Back to the newest message |
+| `@liulidesign/core/JumpToLatest` | useFollowLatest, JumpToLatest | Back to the newest message |
+| `@liulidesign/core/LogStream` | LogStream | A live log that follows new lines, filters by level and searches |
+| `@liulidesign/core/CommentThread` | CommentThread, CommentPin, CommentLayer | A discussion on one thing, its replies, and resolving it |
 | `@liulidesign/core/VideoPlayer` | parseWebVTT, VideoPlayer | A video with its controls, over the picture or under it, and full screen |
-| `@liulidesign/core/VideoControls` | VideoControls | Play, seek, mute, speed, quality and full screen for a useVideo player |
 | `@liulidesign/core/Carousel` | Carousel | A few pages to swipe through, one at a time |
 | `@liulidesign/core/Thumbnail` | Thumbnail | A small picture that stands for a bigger one |
-| `@liulidesign/core/Lightbox` | Lightbox | Pictures one at a time, over the whole screen |
+| `@liulidesign/core/Lightbox` | Lightbox | Pictures and videos one at a time, over the whole screen |
 | `@liulidesign/core/WebView` | WebView | An embedded web page, inline or expanded into a 70% sheet or full screen without reloading |
+| `@liulidesign/core/AudioPlayer` | AudioPlayer | Draws an lx.audio player: artwork, the scrubber, the transport, speed, repeat, chapters and the list |
 <!-- components:end -->
 
 Each component also exports its class recipe at `@liulidesign/core/<Name>/recipe`, for styling a raw
@@ -194,8 +193,9 @@ there is no switch at run time.
   touch minimum still takes a finger in a band around it, which the host adds without changing what
   is drawn.
 - Booleans are `is*`/`has*`; values are `value` + `onChange` or `bind`; overlays are `isOpen` + `onOpenChange`; sizes are `sm`/`md`/`lg`.
+- Handlers: `on<Prop>Change` takes the bare new value, the controlled form of `bind`; a handler that hands on a View event (`onReorder`, `onAttach`, a WebView's `onLoad`) passes that stamped event; a command (`onClick`, `onRemove`, `onRetry`) takes what it acts on, or nothing. A handler takes at most one argument: more than one fact travels as one object (`onSubmit({ text, pasted })`).
 - Choices that belong together sit in a group component, which owns the value and the keyboard:
-  `RadioGroup`, `ClickableCardGroup`, `DropdownMenuRadioGroup`. Rows that belong together sit in an
+  `RadioGroup`, `ClickableCardGroup`, a Menu's `radio` row. Rows that belong together sit in an
   `ItemList`, so each is read with its position.
 - Keyboard focus follows the shape: a row (list item, menu item, underline tab, checkbox, radio or
   switch row) fills with a rounded wash; a box (select, text field, card, segment, thumb) takes a ring.

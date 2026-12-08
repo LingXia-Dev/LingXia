@@ -11,6 +11,7 @@ export const doc: ComponentDoc = {
     'It takes rows and the names of their fields to draw, fields of the rows\' own type (`Row`), so a misspelt one fails to compile. ' +
     'A line fits the range of its data, so small changes show; an area is measured from zero, because its fill is an amount. ' +
     'A goal or an average can be drawn across the plot as a named reference line. ' +
+    'A series that names `lowField` and `highField` draws an error bar at each of its points, up to 40 rows; a stack draws none. ' +
     'Rows without a number are gaps, long series are reduced to the points that hold their shape, and several lines differ by dash as well as colour. ' +
     'A solid line draws in once the plot is laid out and moves to new data, and its end figure and the scale move with it; a dashed line appears whole. With reduced motion all of it is drawn at once.',
   keywords: ['line chart', 'area chart', 'trend', 'time series', 'series', 'history', 'chart', 'graph'],
@@ -51,6 +52,7 @@ export const doc: ComponentDoc = {
       'Then every row is read as a list item: "3 Nov: 71.2 kg", or "Apr: Free 492, Team 171, Pro 88". Past 60 rows only the summary is read.',
       'The second to fifth lines are dashed, each differently, and the legend draws the same dash, so series survive without colour.',
       'A reference (`references`) is a dashed line across the plot, named at the end edge with its value, and read after the values as "Target, 150". Its label sits above the line at the end edge, below it when that is taken, slid along the line toward the start when both are, and shows the value alone only when it cannot slide; it never covers another label, a line\'s latest point or the plot\'s edge. It takes no press or focus.',
+      'A place (`{ x }`) is a dashed line down the plot, a span (`{ x, to }`) shades between two, each named at its top and read after the values as "Release, 12 Sep". A trend (`{ auto: \'trend\' }`) is a dashed line from the first point to the last, named where it ends and read as "Trend, 2,100 to 3,050".',
       'The scale and the end figure are hidden from assistive tech: the same numbers are in the summary and the list.',
       'The fill under an area, the hairlines and the rule on the chosen row are decoration with no contrast minimum.',
       'The lines are one drawing whatever the number of points, rebuilt only for a new `rows` array or encoding; the chosen row\'s rule and dots are a second, small drawing, so a scrub never redraws the lines.',
@@ -76,6 +78,8 @@ export const doc: ComponentDoc = {
   examples: [
     { name: 'Weight', title: 'A line that fits its data' },
     { name: 'Goal', title: 'A goal drawn across the plot' },
+    { name: 'Marks', title: 'The highest and lowest, from the data' },
+    { name: 'Events', title: 'A release, an outage and the trend' },
     { name: 'Area', title: 'An area, from zero' },
     { name: 'Smooth', title: 'A smoothed line' },
     { name: 'Steps', title: 'A count that holds between changes' },
@@ -86,6 +90,7 @@ export const doc: ComponentDoc = {
     { name: 'Series', title: 'Three series, with a legend that hides them' },
     { name: 'Selected', title: 'Scrubbing chooses a row' },
     { name: 'Gaps', title: 'Missing readings' },
+    { name: 'LogScale', title: 'A count that grows a thousandfold, on a log scale' },
   ],
   gaps: [
     { missing: 'A tooltip beside the chosen point.', needs: 'nothing from the View', today: 'A rule and dots on the chosen row, and its values in the readout line above the plot, where a finger does not cover them.' },
@@ -93,6 +98,7 @@ export const doc: ComponentDoc = {
     { missing: 'A window to zoom and pan a long series.', needs: 'pointer coordinates on an element (`onPointer`)', today: 'Pass the rows of the period to show.' },
     { missing: 'Marker shapes per series.', needs: 'a laid-out box\'s size, readable in render (`useBox`)', today: 'Dashes; a shape drawn in a stretched drawing would be distorted.' },
   ],
+  limits: ['A trend is not drawn on a log scale or a stack.'],
   related: ['Chart', 'BarChart', 'Sparkline'],
   gallery: {
     specimen: 'Specimen',
@@ -105,8 +111,12 @@ export const doc: ComponentDoc = {
         { name: 'Area', title: 'An area: an amount, measured from zero' },
         { name: 'Smooth', title: 'Smoothed: through every reading, never beyond one' },
         { name: 'Series', title: 'Three series, told apart by dash and colour' },
+        { name: 'Marks', title: 'The highest and lowest, worked out from the data' },
         { name: 'Gaps', title: 'Missing readings stay gaps' },
         { name: 'Goal', title: 'A goal across the plot, named with its value' },
+        { name: 'Events', title: 'A release and an outage marked where they happened, and the trend' },
+        { name: 'Errors', title: 'Readings with their error bars' },
+        { name: 'LogScale', title: 'A log scale: each power of ten the same height' },
       ],
       sizes: [{ name: 'Sizes', title: 'Small without labels, and large' }],
       statesTitle: 'Selected, loading, empty and error',

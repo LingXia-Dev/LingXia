@@ -994,3 +994,53 @@ fn a_no_break_space_at_a_line_end_stays_in_the_text() {
     assert_eq!(lines.concat(), "aaaa\u{a0} bbbb", "{lines:?}");
     assert!(lines[0].starts_with("aaaa\u{a0}"), "{lines:?}");
 }
+
+#[test]
+fn an_address_at_a_line_end_moves_whole_while_it_fits_a_line() {
+    // "Write to us at desk@" fits 200 pt at 16 pt type; the whole address does too, alone.
+    for style in ["", ",overflowWrap:'anywhere'", ",overflowWrap:'break-word'"] {
+        assert_eq!(
+            lines_with("Write to us at desk@ferries.example", 200.0, style),
+            ["Write to us at ", "desk@ferries.example"],
+            "{style}"
+        );
+    }
+    // Too long for a line alone, it still breaks before its @, not mid-letter.
+    assert_eq!(
+        lines_with(
+            "Write to desk.office.manager@ferries.example",
+            200.0,
+            ",overflowWrap:'anywhere'"
+        ),
+        ["Write to ", "desk.office.manager", "@ferries.example"]
+    );
+}
+
+#[test]
+fn a_paragraph_of_many_styled_runs_lays_out_and_paints_each() {
+    // A long Markdown paragraph: 300 runs, alternating bold and italic.
+    let source = crate::session::tests::source(
+        "function render(){return h('view',{style:{width:300}},h('text',{'data-testid':'p',style:{fontSize:14}},...Array.from({length:300},(_,i)=>h('span',{style:i%2?{fontWeight:700}:{fontStyle:'italic'}},'w'+i+' '))))}",
+    );
+    let mut page = crate::ViewSession::new(&source).unwrap();
+    let display = page.layout(400, 4000, 1.0).unwrap();
+    let paragraph = display
+        .nodes
+        .iter()
+        .find(|node| node.test_id == "p")
+        .unwrap();
+    let expected: String = (0..300).map(|i| format!("w{i} ")).collect();
+    assert_eq!(paragraph.text, expected);
+    assert!(paragraph.bounds[3] > 14.0 * 20.0, "{:?}", paragraph.bounds);
+    let text_runs = display
+        .retained
+        .commands
+        .iter()
+        .filter(|p| matches!(p, Paint::Text { .. }))
+        .count();
+    assert!(
+        text_runs >= 300,
+        "every run painted in its own style: {text_runs}"
+    );
+    display.rasterize().unwrap();
+}

@@ -10,7 +10,7 @@ pub struct FrameCost {
     pub glyphs: usize,
     /// Glyphs the platform outlines (Apple hvgl faces), each filled as a path.
     pub outline_glyphs: usize,
-    /// Path elements of vectors, plots and strokes, outlined.
+    /// Path elements of vectors and strokes, outlined.
     pub vector_elements: usize,
     /// Opacity groups, clips and backdrops, each an offscreen or clip layer.
     pub layers: usize,
@@ -48,9 +48,7 @@ impl crate::DisplayList {
                 }
                 Paint::Vector { path, .. } => cost.vector_elements += path.elements().len(),
                 Paint::Canvas { drawing, .. } => cost.vector_elements += drawing.0.elements,
-                Paint::Area { points, .. } | Paint::Stroke { points, .. } => {
-                    cost.vector_elements += points.len()
-                }
+                Paint::Stroke { points, .. } => cost.vector_elements += points.len(),
                 Paint::Opacity { .. } | Paint::Clip(_) | Paint::WebHole { .. } => cost.layers += 1,
                 // The group, plus one blend layer per fade.
                 Paint::Mask { mask, .. } => cost.layers += 1 + mask.layers.len(),

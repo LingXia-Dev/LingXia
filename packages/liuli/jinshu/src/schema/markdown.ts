@@ -6,7 +6,7 @@
  * Markdown has no ids, so reading derives them from content and, given the previous document, keeps the
  * ids of blocks that are unchanged or stand in the same place.
  */
-import { hashString, newBlockId, paragraph } from './helpers';
+import { hashString, newBlockId, paragraph } from './helpers.ts';
 import {
   cellSource,
   headingSource,
@@ -23,9 +23,9 @@ import {
   type InlineDialect,
   type InlineImage,
   type LinkReference,
-} from './inlineMarkdown';
-import { CALLOUT_ALERTS, checkMarkdownProfile } from './profile';
-import { emptyRegistry } from './registry';
+} from './inlineMarkdown.ts';
+import { CALLOUT_ALERTS, checkMarkdownProfile } from './profile.ts';
+import { emptyRegistry } from './registry.ts';
 import type {
   CalloutTone,
   FormatRule,
@@ -38,9 +38,9 @@ import type {
   ListBlock,
   Problem,
   TableAlign,
-} from './types';
-import { JINSHU_DOC_VERSION } from './types';
-import { checkDocument, normalizeDocument, normalizeInlines } from './validate';
+} from './types.ts';
+import { JINSHU_DOC_VERSION } from './types.ts';
+import { checkDocument, normalizeDocument, normalizeInlines } from './validate.ts';
 
 // ============================================================================
 // Block parser (CommonMark container/leaf algorithm, plus GFM tables and `$$` math)

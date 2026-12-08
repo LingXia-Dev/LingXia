@@ -92,6 +92,35 @@ export function WithIconsAndDescriptions() {
 }
 ```
 
+### Searched, with select all, and a count past three
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { MultiSelect } from '@liulidesign/core/MultiSelect';
+
+/** A long list: searched by name, chosen all at once, and past three tokens the rest counted. */
+export function Team() {
+  const people = [
+    { value: 'ana', label: 'Ana Lima' }, { value: 'ben', label: 'Ben Ortiz' }, { value: 'chen', label: 'Chen Wei' },
+    { value: 'dara', label: 'Dara Singh' }, { value: 'eli', label: 'Eli Novak' }, { value: 'fay', label: 'Fay Adams' },
+    { value: 'gus', label: 'Gus Moreau' }, { value: 'hana', label: 'Hana Ito' },
+  ];
+  const chosen = useLocal<readonly string[]>(['ana', 'chen', 'eli', 'gus', 'hana']);
+  return (
+    <MultiSelect
+      bind={chosen}
+      label="Reviewers"
+      items={people}
+      addLabel="Add a reviewer"
+      hasSearch
+      hasSelectAll
+      maxTokens={3}
+      data-testid="team"
+    />
+  );
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -101,8 +130,8 @@ export function WithIconsAndDescriptions() {
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
 | `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
-| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label; turn it off on a form where every field is required. |
-| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, as the app writes it: "optional". Read before the help text. |
+| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
+| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
 | `isDisabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
@@ -114,6 +143,10 @@ export function WithIconsAndDescriptions() {
 | `placeholder` | `string` |  | Shown in the box while nothing is chosen. |
 | `addLabel` | `string` |  | The name of the button that opens the list: "Add a label". Defaults to "Add" in the page's language. |
 | `removeLabel` | `((label: string) => string)` |  | Each token's remove button, named with what it removes: `label => \`Remove ${label}\``. Defaults to "Remove <label>" in the page's language. |
+| `hasSearch` | `boolean` | `false` | A search field over the list that narrows it by label, for a long list. |
+| `hasSelectAll` | `boolean` | `false` | A first row that chooses every option the list shows, or clears them, half-checked while some are chosen. |
+| `selectAllLabel` | `string` |  | Names the row for all. Defaults to "Select all" in the page's language. |
+| `maxTokens` | `number` |  | Past this many tokens the rest are counted, "+3", in place of their tokens. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the box; the add button gets `<testid>-add`, each option `<testid>-<value>`. |
 
@@ -125,14 +158,14 @@ export function WithIconsAndDescriptions() {
 | --- | --- | --- | --- |
 | box | `<view>` | yes | The field box: a group named by the label, holding the tokens. |
 | placeholder | `<text>` | no | Shown while nothing is chosen. |
-| add | `<DropdownMenu>` | yes | A DropdownMenu at the end of the box, named by `addLabel`, with a checkbox item per option. |
+| add | `<Menu>` | yes | A Menu at the end of the box, named by `addLabel`, with a checkbox row per option. |
 
 ## What an app may override
 
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `multiSelectRecipe` from `@liulidesign/core/MultiSelect/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
-- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-body`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `danger`, `line-strong`, `surface`, `text`, `text-muted`, `warning`.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--spacing-control-sm`, `--spacing-control-md`, `--spacing-control-lg`, `--text-footnote`, `--text-body`, `--radius-control`.
+- Colour roles it paints with, set by the theme pack: `danger`, `line-strong`, `surface`, `text`, `text-faint`, `text-muted`, `warning`.
 
 ## Accessibility
 
@@ -165,7 +198,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Limits
 
-- The list is not searched by typing, and new values cannot be typed in: it chooses from the options given.
 - The error state colours the boundary but is not reported as invalid on the group.
 
 Related: Token, CheckboxList, Combobox, Select.

@@ -1,4 +1,4 @@
-import type { SegmentedControlSize } from './SegmentedControl';
+import type { SegmentedControlLayout, SegmentedControlSize } from './SegmentedControl';
 
 export const segmentedControlParts = {
   root: 'view',
@@ -11,7 +11,7 @@ export const segmentedControlParts = {
 } as const;
 
 /**
- * A sunken track of equal segments with one raised thumb that slides to the chosen segment; the
+ * A sunken track of segments, equal or hugging their labels, with one raised thumb that slides to the chosen segment; the
  * pieces are the segmented Tabs' too. A label never shrinks below its width: a long one widens its
  * segment, and a row that cannot hold them all stacks. Reduced motion lands the thumb at once.
  */
@@ -21,6 +21,7 @@ export const segmentedControlRecipe = {
     base: 'relative p-0.5 rounded-control bg-surface-sunken inset-ring inset-ring-line',
     row: 'flex-row',
     stacked: 'flex-col',
+    layout: { fill: '', hug: 'self-start' } satisfies Record<SegmentedControlLayout, string>,
   },
   /** Inside the padding, so a segment is exactly a share of the row; mirrors in right-to-left. */
   track: {
@@ -39,9 +40,10 @@ export const segmentedControlRecipe = {
     base: 'flex-row items-center-safe justify-center rounded-segment transition-colors duration-fast ease-standard focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:opacity-40',
     /** With the root's padding, the row is control-sm or control-md tall, level with a Button or field of that size. */
     size: { sm: 'min-h-7', md: 'min-h-9' } satisfies Record<SegmentedControlSize, string>,
-    /** Equal shares, but never narrower than the label. */
-    row: 'grow basis-0',
+    row: '',
     stacked: '',
+    /** Filled: equal shares, but never narrower than the label. Hugged: as wide as the label. */
+    layout: { fill: 'grow basis-0', hug: 'shrink-0' } satisfies Record<SegmentedControlLayout, string>,
   },
   /** The icon and the label, measured together: a segment never gets narrower than both. */
   content: {

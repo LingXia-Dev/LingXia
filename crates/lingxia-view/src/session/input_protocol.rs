@@ -51,7 +51,10 @@ enum Request {
         #[serde(default)]
         html: Option<String>,
         plain: bool,
-        /// Flavours the platform left out to keep the request in budget: `"html"`.
+        /// A pasted picture or copied files, already copied into the app's temp storage.
+        #[serde(default)]
+        files: Option<Vec<crate::session::files::HostFile>>,
+        /// Flavours the platform left out: `"html"` past the budget, `"files"` it could not copy.
         #[serde(default)]
         omitted: Option<Vec<String>>,
     },
@@ -200,14 +203,22 @@ impl ViewSession {
                 text,
                 html,
                 plain,
+                files,
                 omitted,
             } => {
+                use crate::session::files;
                 let omitted = omitted.unwrap_or_default();
-                if omitted.iter().any(|flavour| flavour != "html") {
-                    return Err("VIEW_INPUT: a paste omits only html".into());
-                }
-                let html_omitted = !omitted.is_empty();
-                self.paste_input(token, &identity, text, html, plain, html_omitted)?
+                let files = files.unwrap_or_default();
+                files::check(&files)?;
+                let paste = crate::session::editing::Paste {
+                    text,
+                    html,
+                    plain,
+                    html_omitted: files::omits(&omitted, &["html", "files"], "html")?,
+                    files,
+                    files_omitted: files::omits(&omitted, &["html", "files"], "files")?,
+                };
+                self.paste_input(token, &identity, paste)?
             }
         };
         serde_json::to_string(&reply).map_err(|e| e.to_string())
@@ -354,6 +365,31 @@ mod tests {
         assert_eq!(reply["state"]["text"], "one two");
     }
 
+    /// A paste with no text (a picture, or files that all failed to copy) leaves the selection
+    /// standing when the page does not take it.
+    #[test]
+    fn a_paste_without_text_keeps_the_selection() {
+        use serde_json::{Value, json};
+        let source = crate::session::tests::source(
+            "function render(){const doc=useLocal('abc');return h('textarea',{bind:doc,'aria-label':'Doc',style:{height:60},onPaste(){}})}",
+        );
+        let mut page = ViewSession::new(&source).unwrap();
+        let frame = page.prepare_native(300, 200, 1.0, true, None, Ok).unwrap();
+        let doc = frame.nodes[0].identity.to_string();
+        let generation = page.generation();
+        let token = page.focus_input(generation, &doc).unwrap().unwrap().token;
+        let mut request = |value: Value| -> Value {
+            serde_json::from_str(&page.input_request(&value.to_string()).unwrap()).unwrap()
+        };
+        request(
+            json!({"op":"edit","identity":doc,"token":token,"edits":[{"op":"selection","anchor":0,"focus":3}],"submit":false}),
+        );
+        let reply = request(
+            json!({"op":"paste","identity":doc,"token":token,"text":"","plain":false,"omitted":["files"]}),
+        );
+        assert_eq!(reply["state"]["text"], "abc");
+    }
+
     /// A platform that left the html out to stay in budget names it; the page hears that, and
     /// the plain text still goes in.
     #[test]
@@ -403,10 +439,55 @@ mod tests {
         assert!(
             request(
                 &mut page,
-                json!({"op":"paste","identity":doc,"token":token,"text":"x","plain":false,"omitted":["files"]}),
+                json!({"op":"paste","identity":doc,"token":token,"text":"x","plain":false,"omitted":["rtf"]}),
             )
             .is_err()
         );
+    }
+
+    /// A pasted picture reaches `onPaste` as its temp copy; a plain paste carries none, files
+    /// the platform could not copy are named, and a native path never reaches the page.
+    #[test]
+    fn a_pasted_picture_reaches_on_paste_as_its_temp_copy() {
+        use serde_json::{Value, json};
+        let source = crate::session::tests::source(
+            "function render(){const doc=useLocal(''),seen=useLocal('');return h('view',{},h('textarea',{bind:doc,'aria-label':'Doc',style:{height:60},onPaste:e=>seen.set(JSON.stringify([e.files,e.omitted]))}),h('text',{},seen.value))}",
+        );
+        let mut page = ViewSession::new(&source).unwrap();
+        let frame = page.prepare_native(300, 200, 1.0, true, None, Ok).unwrap();
+        let doc = frame
+            .nodes
+            .iter()
+            .find(|node| node.input.is_some())
+            .unwrap()
+            .identity
+            .to_string();
+        let generation = page.generation();
+        let token = page.focus_input(generation, &doc).unwrap().unwrap().token;
+        let paste = |page: &mut ViewSession, files: Value, plain: bool, omitted: Value| {
+            page.input_request(
+                &json!({"op":"paste","identity":doc,"token":token,"text":"","plain":plain,"files":files,"omitted":omitted})
+                    .to_string(),
+            )
+            .map(|_| {
+                let frame = page.prepare_native(300, 200, 1.0, true, None, Ok).unwrap();
+                let text = &frame.nodes.iter().rev().find(|n| n.tag == "text").unwrap().text;
+                serde_json::from_str::<Value>(text).unwrap()
+            })
+        };
+        let shot =
+            json!({"path":"lx://temp/0f3a","type":"image/png","name":"Screenshot.png","size":5120});
+        assert_eq!(
+            paste(&mut page, json!([shot]), false, json!(["files"])).unwrap(),
+            json!([[shot], ["files"]])
+        );
+        assert_eq!(
+            paste(&mut page, json!([shot]), true, Value::Null).unwrap(),
+            json!([[], []]),
+            "a plain paste asked for text alone"
+        );
+        let native = json!({"path":"/Users/me/Desktop/a.png","type":"image/png","size":1});
+        assert!(paste(&mut page, json!([native]), false, Value::Null).is_err());
     }
 
     #[test]

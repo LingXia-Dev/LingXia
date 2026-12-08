@@ -11,8 +11,6 @@ pub enum AccessibilityAction {
     SetProgress(f64),
     SetText(String),
     SetSelection(i32, i32),
-    ClearSelection,
-    SelectItem(usize),
     /// Copy the selection (static text or an editor's) to the clipboard.
     Copy,
     /// Copy an editor's selection, then delete it.
@@ -26,6 +24,9 @@ pub enum AccessibilityAction {
     /// An `onPinch` element's zoom, as the `+` and `-` keys send it.
     ZoomIn,
     ZoomOut,
+    /// A `reorderHandle`'s child one place earlier or later.
+    MoveBackward,
+    MoveForward,
 }
 
 impl ViewInteraction {
@@ -173,7 +174,7 @@ impl ViewInteraction {
                     .semantics()
                     .and_then(|semantics| semantics.action_targets(node).get(position).copied());
                 match target {
-                    Some(target) => (true, self.activate(target, None, false, None)),
+                    Some(target) => (true, self.activate(target, None, false)),
                     None => (false, Vec::new()),
                 }
             }
@@ -228,6 +229,19 @@ impl ViewInteraction {
                 let identity = node.identity.to_string();
                 let effects =
                     self.pointer_step(&identity, action == AccessibilityAction::ScrollForward);
+                (!effects.is_empty(), effects)
+            }
+            AccessibilityAction::MoveBackward | AccessibilityAction::MoveForward
+                if node.reorder_handle =>
+            {
+                let step = if action == AccessibilityAction::MoveForward {
+                    1
+                } else {
+                    -1
+                };
+                let effects = self
+                    .reorder_move(index, super::reorder::Place::By(step), true)
+                    .unwrap_or_default();
                 (!effects.is_empty(), effects)
             }
             AccessibilityAction::ZoomIn | AccessibilityAction::ZoomOut if frame::zoomable(node) => {
@@ -309,22 +323,13 @@ impl ViewInteraction {
                 }
                 (moved, effects)
             }
-            AccessibilityAction::ClearSelection if frame::plot_can_clear(node) => {
-                (true, self.activate(index, None, false, Some(-1)))
-            }
-            AccessibilityAction::SelectItem(item)
-                if frame::plot_enabled(node)
-                    && node.plot.as_ref().is_some_and(|p| p.selectable(item)) =>
-            {
-                (true, self.activate(index, None, false, Some(item as i64)))
-            }
             AccessibilityAction::Click if frame::hit_target(node) && node.range.is_none() => {
                 // As a tap: the keyboard focus and its ring leave whatever had them.
                 let mut effects = Vec::new();
                 if self.keyboard_focus.take().is_some() {
                     effects.push(Effect::ClearFocusRing);
                 }
-                effects.extend(self.activate(index, None, false, None));
+                effects.extend(self.activate(index, None, false));
                 (true, effects)
             }
             _ => (false, Vec::new()),

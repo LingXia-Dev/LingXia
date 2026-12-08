@@ -1,7 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { h, listTag, describe, prepare, commit, discard, dispatch, useLocal, useView, createView, readsHostContext, useVideo, hasLocalUpdates, reset } from '../src/internal.js';
-import { decode, rendered } from './support/wire.mjs';
+import { decode, rendered, byTestId } from './support/wire.mjs';
 import { field, ignorableFields } from '../src/generated/wire.js';
 
 // Uncompiled locals are keyed by call order, so each probe starts from an empty page.
@@ -17,7 +17,8 @@ test('image lifecycle callbacks are committed handles and retry keys are bounded
   prepare(render, {}); discard();
   assert.equal(dispatch(props.onImageLoad), true); assert.equal(loads, 1);
   assert.equal(dispatch(props.onImageError, JSON.stringify({ code: 'IMAGE_FORMAT', message: 'Bmp is not supported' })), true); assert.equal(errors, 1);
-  assert.deepEqual(heard, { code: 'IMAGE_FORMAT', message: 'Bmp is not supported' }); assert.ok(Object.isFrozen(heard));
+  const { timeStamp, ...error } = heard;
+  assert.deepEqual(error, { code: 'IMAGE_FORMAT', message: 'Bmp is not supported' }); assert.equal(typeof timeStamp, 'number'); assert.ok(Object.isFrozen(heard));
   describe(render, {}); assert.equal(dispatch(props.onImageLoad), false);
   for (const retryKey of [3, 'x'.repeat(257), '\0']) throwsOn(() => h('image', { src: 'photo.png', retryKey }), /VIEW_IMAGE/);
   throwsOn(() => h('image', { src: 'photo.png', onError: true }), /VIEW_IMAGE/);
@@ -97,7 +98,7 @@ test('useVideo names the player, re-renders only for read fields and rejects com
   const render = () => {
     const hero = useVideo();
     renders++;
-    return h('view', {}, h('video', { player: hero, src: 'a.mp4', onPlay: () => {} }), h('text', {}, hero.paused ? 'paused' : 'playing'));
+    return h('view', {}, h('video', { ref: hero, src: 'a.mp4', onPlay: () => {} }), h('text', {}, hero.paused ? 'paused' : 'playing'));
   };
   const [, video, label] = decode(describe(render, {}));
   assert.match(video.props.videoPlayer, /^name:lx-/);
@@ -114,7 +115,7 @@ test('useVideo names the player, re-renders only for read fields and rejects com
   assert.equal(hasLocalUpdates(), false);
   assert.equal(renders, before);
   let hero;
-  describe(() => { hero = useVideo(); return h('video', { player: hero }); }, {});
+  describe(() => { hero = useVideo(); return h('video', { ref: hero }); }, {});
   assert.equal(hero.currentTime, 2);
   await assert.rejects(hero.play(), error => error.code === 'VIDEO_NO_PLAYER');
   assert.equal(hero.quality, 'auto');
@@ -123,7 +124,7 @@ test('useVideo names the player, re-renders only for read fields and rejects com
   assert.throws(() => hero.setQuality(''), /VIEW_VIDEO/);
   assert.throws(() => hero.setVolume(3), /VIEW_VIDEO/);
   throwsOn(() => { useVideo('hero'); return h('text'); }, /VIEW_VIDEO: useVideo takes no arguments/);
-  throwsOn(() => h('video', { player: {} }), /VIEW_VIDEO/);
+  throwsOn(() => h('video', { ref: {} }), /VIEW_VIDEO/);
 });
 
 test('objectPosition lowers CSS keywords and percentages to box fractions on images only', () => {
@@ -187,7 +188,7 @@ test('vectors encode bounded path data, fit and dash patterns, and decorate comp
 test('property admission stays local to each element and rejects prototype names', () => {
   for (const [tag, property] of [
     ['text', 'onClick'], ['button', 'onInput'], ['view', 'disabled'], ['view', 'row'], ['scroll', 'count'],
-    ['image', 'columns'], ['view', 'src'], ['plot', 'onChange'], ['input', 'onClick'], ['textarea', 'onChange'], ['input', 'options'],
+    ['image', 'columns'], ['view', 'src'], ['input', 'onClick'], ['textarea', 'onChange'], ['input', 'options'],
     ['checkbox', 'min'], ['switch', 'placeholder'], ['slider', 'type'], ['view', 'lines'], ['scroll', 'onReachStart'], ['select', 'endInset'],
     ['text', 'lines'], ['view', 'columns'], ['image', 'fit'], ['button', 'enabled'],
   ]) {
@@ -464,13 +465,13 @@ test('a link outside text is a block link: a pressable box of any content', () =
 
 test('accessibility roles, heading levels, hidden subtrees and live regions are bounded props', () => {
   const tree = rendered(() => h('view', { role: 'list', 'aria-label': 'Bills' },
-    h('text', { role: 'heading', headingLevel: 2 }, 'Title'), h('view', { style: { flexDirection: 'row' }, role: 'listitem', 'aria-hidden': true }),
+    h('text', { role: 'heading', 'aria-level': 2 }, 'Title'), h('view', { style: { flexDirection: 'row' }, role: 'listitem', 'aria-hidden': true }),
     h('text', { role: 'status', 'aria-live': 'assertive' }, 'Saved')));
   assert.deepEqual([tree.props.role, tree.props.ariaLabel], ['list', 'Bills']);
   assert.deepEqual([tree.children[0].props.role, tree.children[0].props.headingLevel], ['heading', 2]);
   assert.equal(tree.children[1].props.ariaHidden, 1);
   assert.equal(tree.children[2].props.ariaLive, 'assertive');
-  for (const props of [{ role: 'banner' }, { headingLevel: 2 }, { role: 'heading', headingLevel: 7 }, { 'aria-hidden': 'yes' },
+  for (const props of [{ role: 'banner' }, { 'aria-level': 2 }, { role: 'heading', 'aria-level': 7 }, { 'aria-hidden': 'yes' },
     { 'aria-live': 'rude' }])
     throwsOn(() => h('view', props), /VIEW_PROP/);
 });
@@ -524,7 +525,7 @@ test('a host older than an accessibility-only field gets the page without it, wi
   // A host just below the first ignorable field; the banner decides separately whether it may run.
   const below = Math.min(...ignorableFields.map(key => field[key])) - 1;
   const warnings = [], current = globalThis.__lingxiaViewHost;
-  globalThis.__lingxiaViewHost = { viewAbi: 3, maxField: below, features: [] };
+  globalThis.__lingxiaViewHost = { viewAbi: 4, maxField: below, features: [] };
   globalThis.__lingxiaWarn = message => warnings.push(message);
   try {
     const zip = () => h('input', { 'aria-label': 'ZIP', 'aria-invalid': true, 'aria-required': true, 'aria-describedby': 'hint' });
@@ -552,16 +553,90 @@ test('composite roles: items on buttons, containers on views, aria-checked and a
     [() => h('view', { role: 'tab' }), /role="tab" belongs on a <button>/],
     [() => h('button', { role: 'tablist', onClick() {} }, 'x'), /role="tablist" belongs on a <view>/],
     [() => h('button', { 'aria-checked': true, onClick() {} }, 'x'), /aria-checked goes on role="radio"/],
-    [() => h('button', { role: 'tab', 'aria-level': 2, onClick() {} }, 'x'), /aria-level belongs on role="treeitem"/],
-    [() => h('button', { role: 'treeitem', 'aria-level': 40, onClick() {} }, 'x'), /aria-level is an integer 1..32/],
+    [() => h('button', { role: 'tab', 'aria-level': 2, onClick() {} }, 'x'), /aria-level belongs on role="heading", "treeitem", or a "row" inside role="grid"/],
+    [() => h('button', { role: 'treeitem', 'aria-level': 40, onClick() {} }, 'x'), /a tree item's or row's aria-level is an integer 1..32/],
   ]) assert.throws(() => describe(render, {}), pattern);
 });
 
-test('aria-current marks the current item on a button or link', () => {
+test('a grid row takes aria-level as its depth; a row outside a grid does not', () => {
+  const row = level => h('view', { role: 'row', 'aria-level': level, 'data-testid': 'row' }, h('text', { role: 'gridcell' }, 'src'));
+  // The grid may be any ancestor: a wrapper or a component between it and the row changes nothing.
+  const Wrapped = () => h('view', {}, row(2));
+  const nested = rendered(() => h('view', { role: 'grid', 'aria-label': 'Files' }, h(Wrapped)));
+  assert.deepEqual([byTestId(nested, 'row').props.ariaLevel, byTestId(nested, 'row').props.headingLevel], [2, undefined]);
+  // A <List role="grid"> passes its grid to the rows it renders later.
+  const list = rendered(() => h(listTag, { role: 'grid', 'aria-label': 'Files', count: 1, row: () => row(3) }));
+  assert.equal(byTestId(list, 'row').props.ariaLevel, 3);
+  throwsOn(() => h('view', { role: 'list' }, row(1)), /aria-level belongs on role="heading", "treeitem", or a "row" inside role="grid"/);
+  throwsOn(() => h('view', { role: 'grid', 'aria-label': 'Files' }, row(33)), /aria-level is an integer 1..32/);
+  // Widened to a number on <view>, the level is still bounded per role.
+  assert.equal(rendered(() => h('view', { role: 'heading', 'aria-level': 6 }, h('text', {}, 'T'))).props.headingLevel, 6);
+  for (const level of [0, 7, 2.5]) throwsOn(() => h('view', { role: 'heading', 'aria-level': level }, h('text', {}, 'T')), /a heading's aria-level is an integer 1..6/);
+  for (const level of [0, 33]) throwsOn(() => h('button', { role: 'treeitem', 'aria-level': level, onClick() {} }, 'a'), /aria-level is an integer 1..32/);
+});
+
+test('aria-current marks the current item of a set on a button, link, text or view', () => {
   assert.equal(rendered(() => h('button', { 'aria-current': 'page', onClick() {} }, 'Home')).props.ariaCurrent, 'page');
   assert.equal(rendered(() => h('link', { 'aria-current': true, to: { page: 'b' } }, h('text', {}, 'B'))).props.ariaCurrent, 'true');
   assert.equal(rendered(() => h('button', { 'aria-current': false, onClick() {} }, 'Other')).props.ariaCurrent, undefined);
-  assert.throws(() => describe(() => h('button', { 'aria-current': 'date', onClick() {} }, 'x'), {}), /aria-current is "page", "step" or a boolean/);
+  assert.equal(rendered(() => h('text', { 'aria-current': 'location' }, 'Invoices')).props.ariaCurrent, 'location');
+  assert.equal(rendered(() => h('view', { 'aria-current': 'date' }, h('text', {}, '5'))).props.ariaCurrent, 'date');
+  for (const value of ['true', 'time', 1]) throwsOn(() => h('button', { 'aria-current': value, onClick() {} }, 'x'), /aria-current is "page", "step", "location", "date" or a boolean/);
+  throwsOn(() => h('image', { src: 'a.png', 'aria-current': 'page' }), /aria-current is not a property of <image>/);
+});
+
+test('aria-sort marks a sorted column or row header on a text or button', () => {
+  assert.equal(rendered(() => h('text', { role: 'columnheader', 'aria-sort': 'ascending' }, 'Name')).props.ariaSort, 'ascending');
+  assert.equal(rendered(() => h('button', { role: 'rowheader', 'aria-sort': 'descending', onClick() {} }, 'Q3')).props.ariaSort, 'descending');
+  assert.equal(rendered(() => h('text', { role: 'columnheader' }, 'Size')).props.ariaSort, undefined);
+  throwsOn(() => h('text', { role: 'columnheader', 'aria-sort': 'none' }, 'Size'), /aria-sort is "ascending" or "descending"; leave it out while unsorted/);
+  throwsOn(() => h('button', { 'aria-sort': 'ascending', onClick() {} }, 'Sort'), /aria-sort belongs on role="columnheader" or "rowheader"/);
+});
+
+test('aria-disabled keeps the Tab stop, focus events and hint, and drops every press', () => {
+  const heard = [];
+  const button = rendered(() => h('page', {},
+    h('button', { 'aria-disabled': true, 'data-testid': 'save', interestFor: 'why', onClick: () => heard.push('click'), onContextMenu: () => heard.push('menu'),
+      onFocus: () => heard.push('focus'), onBlur() {} }, 'Save'),
+    h('popover', { id: 'why', mode: 'hint' }, h('text', {}, 'Fill in the name first'))));
+  const save = byTestId(button, 'save').props;
+  assert.deepEqual([save.ariaDisabled, save.enabled, save.onClick, save.onContextMenu, save.interestFor], [1, undefined, undefined, undefined, 'why']);
+  assert.ok(save.onFocus > 0 && save.onBlur > 0, 'it still hears focus');
+  const link = rendered(() => h('link', { 'aria-disabled': true, to: { page: 'b' } }, h('text', {}, 'Next'))).props;
+  assert.deepEqual([link.ariaDisabled, link.onClick], [1, undefined]);
+  const inline = rendered(() => h('text', {}, 'See ', h('link', { 'aria-disabled': true, onClick() {} }, 'terms')));
+  assert.deepEqual([inline.children[1].props.ariaDisabled, inline.children[1].props.onClick], [1, undefined]);
+  assert.equal(rendered(() => h('button', { 'aria-disabled': false, onClick() {} }, 'Go')).props.ariaDisabled, undefined);
+  assert.ok(rendered(() => h('button', { 'aria-disabled': false, disabled: false, onClick() {} }, 'Go')).props.onClick > 0);
+  throwsOn(() => h('button', { 'aria-disabled': true, disabled: true }, 'Save'), /disabled and aria-disabled both disable it/);
+  throwsOn(() => h('button', { 'aria-disabled': 'true' }, 'Save'), /aria-disabled is a boolean/);
+  throwsOn(() => h('input', { 'aria-label': 'Name', 'aria-disabled': true }), /aria-disabled is not a property of <input>/);
+});
+
+test('a read-only checkbox or switch shows its state, focuses and never calls onChange', () => {
+  let changes = 0;
+  for (const tag of ['checkbox', 'switch']) {
+    const props = rendered(() => h(tag, { 'aria-label': 'Synced', value: true, readOnly: true, onChange: () => changes++ })).props;
+    assert.deepEqual([props.readOnly, props.checked, props.enabled, props.onCheckedChange], [1, 1, undefined, undefined]);
+    // Unbound, it keeps its default and still needs no handler.
+    const unbound = rendered(() => h(tag, { 'aria-label': 'Synced', defaultValue: true, readOnly: true })).props;
+    assert.deepEqual([unbound.readOnly, unbound.onCheckedChange], [1, undefined]);
+  }
+  assert.equal(changes, 0);
+  assert.ok(rendered(() => h('checkbox', { 'aria-label': 'Synced', value: true, readOnly: false, onChange() {} })).props.onCheckedChange > 0);
+  throwsOn(() => h('switch', { 'aria-label': 'Synced', value: true, readOnly: 'yes' }), /VIEW_CHECK: readOnly is a boolean/);
+});
+
+test('interestFor on a text or view is a labelled, hover-only trigger', () => {
+  const page = rendered(() => h('page', {},
+    h('text', { interestFor: 'full', 'aria-label': '5 December 2026, 09:30', 'data-testid': 'when' }, '2h ago'),
+    h('view', { interestFor: 'names', 'aria-label': 'Ada, Grace and 3 others', 'data-testid': 'faces' }, h('text', {}, '+3')),
+    h('popover', { id: 'full', mode: 'hint' }, h('text', {}, '5 December 2026, 09:30')),
+    h('popover', { id: 'names', mode: 'hint' }, h('text', {}, 'Ada, Grace, Alan, Edsger, Barbara'))));
+  assert.equal(byTestId(page, 'when').props.interestFor, 'full');
+  assert.equal(byTestId(page, 'faces').props.interestFor, 'names');
+  for (const tag of ['text', 'view']) throwsOn(() => h('page', {}, h(tag, { interestFor: 'full' }, 'x'), h('popover', { id: 'full', mode: 'hint' })),
+    /interestFor on a <text> or <view> needs aria-label/);
 });
 
 test('a press and a media event carry the host\'s timeStamp', () => {
@@ -576,10 +651,10 @@ test('a press and a media event carry the host\'s timeStamp', () => {
   assert.deepEqual(seen, [['click', 1767225600000], ['pause', 'user', 1767225601000]]);
 });
 
-test('keepsFocus marks a button whose press leaves the focused editor editing', () => {
-  assert.equal(rendered(() => h('button', { keepsFocus: true, onClick() {} }, 'B')).props.keepsFocus, 1);
-  assert.equal(rendered(() => h('button', { keepsFocus: false, onClick() {} }, 'B')).props.keepsFocus, undefined);
-  assert.throws(() => describe(() => h('button', { keepsFocus: 'yes', onClick() {} }, 'B'), {}), /keepsFocus is a boolean/);
+test('keepFocus marks a button whose press leaves the focused editor editing', () => {
+  assert.equal(rendered(() => h('button', { keepFocus: true, onClick() {} }, 'B')).props.keepFocus, 1);
+  assert.equal(rendered(() => h('button', { keepFocus: false, onClick() {} }, 'B')).props.keepFocus, undefined);
+  assert.throws(() => describe(() => h('button', { keepFocus: 'yes', onClick() {} }, 'B'), {}), /keepFocus is a boolean/);
 });
 
 test('role="img" takes a <view> or <text> with an aria-label', () => {
@@ -608,6 +683,31 @@ test('select sends its options and shows the chosen label or its placeholder', (
   const cyclic = {}; cyclic.self = cyclic;
   assert.throws(() => describe(() => h('select', { options, placeholder: 10n, 'aria-label': 'Plan' }), {}), /VIEW_SELECT: placeholder takes a UTF-8 string up to 65536 bytes; got bigint/);
   assert.throws(() => describe(() => h('select', { options, placeholder: cyclic, 'aria-label': 'Plan' }), {}), /VIEW_SELECT: placeholder takes a UTF-8 string up to 65536 bytes; got object/);
+});
+
+test('select options carry their group; each group is one run, an ungrouped option ending it', () => {
+  const options = [{ value: 'any', label: 'Anywhere' }, { value: 'de', label: 'Germany', group: 'Europe' },
+    { value: 'fr', label: 'France', group: 'Europe' }, { value: 'jp', label: 'Japan', group: 'Asia' }, { value: 'x', label: 'Other' }];
+  assert.deepEqual(rendered(() => h('select', { options, 'aria-label': 'Region' })).props.selectOptions, options);
+  const heard = rendered(() => h('select', { options, 'aria-label': 'Region', onFocus() {}, onBlur() {} })).props;
+  assert.ok(heard.onFocus > 0 && heard.onBlur > 0);
+  assert.equal(rendered(() => h('select', { options, 'aria-label': 'Region', disabled: true, onFocus() {} })).props.onFocus, undefined);
+  for (const [bad, error] of [
+    [[{ value: 'a', label: 'A', group: 'G' }, { value: 'b', label: 'B', group: 'H' }, { value: 'c', label: 'C', group: 'G' }], /group "G" sit next to each other/],
+    [[{ value: 'a', label: 'A', group: 'G' }, { value: 'b', label: 'B' }, { value: 'c', label: 'C', group: 'G' }], /group "G" sit next to each other/],
+    [[{ value: 'a', label: 'A', group: '' }], /invalid or duplicate option/],
+    [[{ value: 'a', label: 'A', group: 3 }], /invalid or duplicate option/],
+    [[{ value: 'a', label: 'A', group: ' ' }], /invalid or duplicate option/],
+    [[{ value: 'a', label: 'A', group: 'x'.repeat(1025) }], /invalid or duplicate option/],
+    [[{ value: 'a', label: 'A', group: 'a\0b' }], /invalid or duplicate option/],
+  ]) assert.throws(() => describe(() => h('select', { options: bad, 'aria-label': 'Plan' }), {}), error);
+});
+
+test('a date input sends the days its picker will not choose', () => {
+  const field = props => rendered(() => h('input', { 'aria-label': 'Day', type: 'date', ...props })).props;
+  assert.deepEqual(field({ disabledDays: { weekdays: [7, 6, 7], dates: ['2026-12-25'] } }).disabledDays, { weekdays: [6, 7], dates: ['2026-12-25'] });
+  for (const bad of [{ type: 'time', disabledDays: {} }, { disabledDays: { weekdays: [0] } }, { disabledDays: { weekdays: [8] } }, { disabledDays: { dates: ['25.12.2026'] } }, { disabledDays: { holidays: [] } }, { disabledDays: [] }])
+    assert.throws(() => describe(() => h('input', { 'aria-label': 'Day', type: 'date', ...bad }), {}), /VIEW_INPUT: disabledDays/);
 });
 
 test('a textarea takes rows and maxRows as an autosizing range', () => {
@@ -657,4 +757,11 @@ test('vector paints take the colour grammar: short hex widens before native sees
   assert.deepEqual([source.paths[0].fill, source.paths[0].stroke], ['#ff0000', '#0000ff80']);
   assert.deepEqual(source.gradients.g.stops.map(stop => stop.color), ['#00ff0088', 'accent/40']);
   assert.throws(() => describe(() => h('vector', { paths: [{ d: 'M0 0', fill: 'url(#g)' }], gradients: { g: { type: 'linear', stops: [{ offset: 0, color: 'currentColor' }] } } }), {}), /VIEW_COLOR: a vector gradient stop: currentColor/);
+});
+
+test('a <text> over the text limit is refused where it is written, with the limit and what to do instead', () => {
+  const long = 'é'.repeat(40000);
+  throwsOn(() => h('text', {}, long), /UI_TEXT: <text> holds more than 64 KiB of text; split it across several <text> elements, or show a long transcript as a <List> of rows/);
+  throwsOn(() => h('text', {}, h('span', {}, 'a'.repeat(40000)), h('span', {}, 'b'.repeat(30000))), /UI_TEXT: <text> holds more than 64 KiB/);
+  assert.equal(rendered(() => h('text', {}, 'a'.repeat(60000))).tag, 'text');
 });

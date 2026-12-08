@@ -314,6 +314,15 @@ pub(super) fn build_framework_vars(
     } else {
         ""
     };
+    // A GPU page is built from Liuli's parts.
+    let fw_runtime_deps = if fw == "gpu" {
+        format!(
+            ",\n    \"@liulidesign/core\": \"{}\"",
+            crate::versions::liuli_range()
+        )
+    } else {
+        fw_runtime_deps.to_string()
+    };
     vars.insert("FRAMEWORK".to_string(), fw);
     vars.insert("FRAMEWORK_DISPLAY".to_string(), fw_display.to_string());
     vars.insert("FRAMEWORK_PKG".to_string(), fw_pkg.to_string());
@@ -323,10 +332,7 @@ pub(super) fn build_framework_vars(
         "APP_ROOT_SELECTOR".to_string(),
         fw_app_root_selector.to_string(),
     );
-    vars.insert(
-        "FRAMEWORK_RUNTIME_DEPS".to_string(),
-        fw_runtime_deps.to_string(),
-    );
+    vars.insert("FRAMEWORK_RUNTIME_DEPS".to_string(), fw_runtime_deps);
     vars.insert(
         "FRAMEWORK_DEV_DEPS_PREFIX".to_string(),
         fw_dev_deps_prefix.to_string(),
@@ -628,6 +634,54 @@ mod tests {
         assert!(ignore.contains(".lingxia/*"), "{ignore}");
     }
 
+    /// The GPU starter is built from Liuli, themed, and worded from its catalogue.
+    #[test]
+    fn the_gpu_scaffold_builds_its_page_from_liuli() {
+        for service in [AppServiceMode::Enabled, AppServiceMode::Disabled] {
+            let output = tempdir().unwrap();
+            let app = output.path().join("myapp");
+            create_lxapp_from_template(
+                &app,
+                "myapp",
+                "myapp",
+                "My App",
+                "gpu",
+                service,
+                &dummy_versions(),
+                "0.16.0",
+                None,
+            )
+            .unwrap();
+            let package: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(app.join("package.json")).unwrap())
+                    .unwrap();
+            assert_eq!(
+                package["dependencies"]["@liulidesign/core"],
+                crate::versions::liuli_range().as_str()
+            );
+            let theme: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(app.join("theme.json")).unwrap()).unwrap();
+            assert_eq!(theme["accent"]["derive"], true, "{theme}");
+            let manifest: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(app.join("lxapp.json")).unwrap()).unwrap();
+            assert_eq!(
+                manifest["languages"],
+                serde_json::json!(["en"]),
+                "{manifest}"
+            );
+            let messages: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(app.join("i18n/en.json")).unwrap())
+                    .unwrap();
+            let view = fs::read_to_string(app.join("pages/home/index.tsx")).unwrap();
+            assert!(view.contains("from '@liulidesign/core/"), "{view}");
+            // Every key the View words its text with is in the source catalogue.
+            for key in view.split("{t('").skip(1) {
+                let key = key.split('\'').next().unwrap();
+                assert!(messages.get(key).is_some(), "i18n/en.json lacks {key}");
+            }
+        }
+    }
+
     #[test]
     fn a_gpu_scaffold_without_app_service_has_a_view_only_page() {
         let output = tempdir().unwrap();
@@ -897,7 +951,13 @@ mod tests {
         assert_eq!(vars["FRAMEWORK_DISPLAY"], "GPU");
         assert_eq!(vars["FRAMEWORK_PKG"], "@lingxia/view");
         assert_eq!(vars["JSX_MODE"], "preserve");
-        assert_eq!(vars["FRAMEWORK_RUNTIME_DEPS"], "");
+        assert_eq!(
+            vars["FRAMEWORK_RUNTIME_DEPS"],
+            format!(
+                ",\n    \"@liulidesign/core\": \"{}\"",
+                crate::versions::liuli_range()
+            )
+        );
     }
 
     #[test]

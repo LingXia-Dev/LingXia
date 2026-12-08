@@ -34,58 +34,6 @@ fn subtree_translation_recovers_offscreen_paint_without_moving_siblings() {
 }
 
 #[test]
-fn transformed_plot_selection_uses_original_geometry_inside_static_scroll_clips() {
-    for kind in ["bar", "pie"] {
-        let source = format!(
-            "function render(){{return h('scroll',{{style:{{width:100,height:80,borderRadius:8}}}},h('view',{{'data-testid':'card',style:{{width:80,height:140}}}},h('plot',{{kind:'{kind}',values:[2,4,6],colors:['#123456'],'aria-label':'Series',onSelect:()=>{{}},style:{{width:80,height:60}}}})));}}"
-        );
-        let mut page = crate::ViewSession::new(&crate::session::tests::source(&source)).unwrap();
-        let original = page.layout(100, 100, 1.0).unwrap();
-        let scroll = original.nodes[0].scroll.as_ref().unwrap().id.clone();
-        let offsets = HashMap::from([(scroll, 10.0)]);
-        let original = original.retained.compose(&offsets).unwrap();
-        let owner = &original.nodes[1];
-        let visual = Visual {
-            opacity: Some(0.5),
-            transforms: vec![
-                Transform::Translate([4.0, -10.0]),
-                Transform::Scale([0.7, 0.6]),
-            ],
-            ..Default::default()
-        };
-        let [x, y, w, h] = owner.bounds.map(f64::from);
-        let matrix = visual.matrix([x + w / 2.0, y + h / 2.0]).unwrap();
-        let display = original
-            .retained
-            .compose_animated(
-                &offsets,
-                &BTreeMap::from([(owner.identity.clone(), visual)]),
-            )
-            .unwrap();
-        let plot = &display.nodes[2];
-        assert_eq!(plot.clips, original.nodes[2].clips);
-        let original_plot = original.nodes[2].plot.as_ref().unwrap();
-        for x in 5..75 {
-            for y in 5..45 {
-                // Stay away from exact bin edges: the host supplies f32 points.
-                let point = [x as f32 + 0.37, y as f32 + 0.29];
-                let mapped =
-                    matrix * vello_cpu::kurbo::Point::new(point[0] as f64, point[1] as f64);
-                let mapped = [mapped.x as f32, mapped.y as f32];
-                if plot.clips.iter().all(|clip| clip.contains(mapped)) {
-                    assert_eq!(
-                        plot.hit_test_plot(mapped),
-                        original_plot.hit_test(original.nodes[2].bounds, point),
-                        "kind={kind} point={point:?}"
-                    );
-                }
-            }
-        }
-        assert!(plot.hit_test_plot([-1.0, 20.0]).is_none());
-    }
-}
-
-#[test]
 fn animated_opacity_replaces_base_alpha_and_isolates_overlapping_children() {
     let mut page = crate::ViewSession::new(&crate::session::tests::source(
         "function render(){return h('view',{style:{display:'grid',width:40,height:40,opacity:0.8}},h('view',{style:{gridColumn:'1',gridRow:'1',width:40,height:40,backgroundColor:'#ff0000'}}),h('view',{style:{gridColumn:'1',gridRow:'1',width:40,height:40,backgroundColor:'#0000ff'}}));}"

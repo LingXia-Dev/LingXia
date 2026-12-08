@@ -87,19 +87,11 @@ pub enum Dispatch {
     Click {
         commit: CommitTicket,
         handle: u64,
+        /// Where the finger landed, logical: a press names the text under it.
+        point: Option<[f32; 2]>,
     },
-    /// Mode 0: point, 1: next item, 2: explicit index (-1 clears).
-    Plot {
-        commit: CommitTicket,
-        identity: String,
-        mode: u8,
-        point: [f32; 2],
-        index: i64,
-    },
-    DismissPlots {
-        commit: CommitTicket,
-        identities: Vec<String>,
-    },
+    /// A finger held on a text or view `interestFor`: its hint shows at once.
+    ShowHint { identity: String },
     /// Long-press on selectable text: the session selects there (`select_text`).
     SelectText {
         commit: CommitTicket,
@@ -107,11 +99,23 @@ pub enum Dispatch {
         point: [f32; 2],
     },
     /// A mouse drag over selectable text: the session selects `from..to` (`drag_select_text`).
+    /// Past its first move (`fresh` false) the drag keeps the anchor it set, wherever a
+    /// scroll has since taken the text under `from`.
     DragSelectText {
         commit: CommitTicket,
         identity: String,
         from: [f32; 2],
         to: [f32; 2],
+        fresh: bool,
+    },
+    /// An edge scroll moved `region` to `offset` under a held selection end: the session
+    /// moves the anchor (0) or focus (1) end to the text now at `point`
+    /// (`extend_text_selection_scrolled`), ahead of the frame that brings it the offset.
+    ExtendTextSelection {
+        which: u8,
+        point: [f32; 2],
+        region: String,
+        offset: f32,
     },
     /// A `<select>` chose option `index` without its picker (arrow keys, automation).
     Select {
@@ -139,13 +143,21 @@ pub enum Dispatch {
         identity: String,
         pressed: bool,
     },
-    /// A key an editor's `onKeyDown` lists.
+    /// A `repeat` button was held past the long-press time, or let go after.
+    RepeatPress {
+        commit: CommitTicket,
+        handle: u64,
+        /// The button, to find its `onClick` in a newer View.
+        identity: String,
+        held: bool,
+    },
+    /// A key an editor's `keys` lists.
     EditorKey {
         commit: CommitTicket,
         handle: u64,
         /// The editor, to find its callback in a newer View.
         identity: String,
-        key: &'static str,
+        key: String,
     },
     /// `onContextMenu`: a long press, a secondary click or the Menu key on an element.
     ContextMenu {
@@ -194,6 +206,26 @@ pub enum Dispatch {
         identity: String,
         enter: bool,
     },
+    /// A file drag on an `onDrop` element: its `onDropOver` with `over`, or with `over` absent
+    /// its `onDrop` with `payload`, the page's `DropEvent` JSON.
+    FileDrop {
+        commit: CommitTicket,
+        handle: u64,
+        /// The element, to find its callback in a newer View.
+        identity: String,
+        over: Option<bool>,
+        payload: String,
+    },
+    /// An `onReorder` container's drop: `{from, to}`.
+    Reorder {
+        commit: CommitTicket,
+        handle: u64,
+        /// The container, to find its callback in a newer View.
+        identity: String,
+        /// Its children's identities as the drop counted places in them.
+        order: Vec<String>,
+        payload: String,
+    },
     /// A `drag` element's `onDragEvent`: `{phase: start|end|settle, index, velocity}`.
     DragEvent {
         commit: CommitTicket,
@@ -201,10 +233,10 @@ pub enum Dispatch {
         identity: String,
         payload: String,
     },
+    /// A key a page's `useKeyCommand` binds, by name (`Mod+K`).
+    KeyCommand { key: String },
     /// A key for the View's open picker (`ArrowUp`, `Enter`, `Escape`, a character, ...).
-    PickerKey {
-        key: String,
-    },
+    PickerKey { key: String },
     /// A tap or activation of a `<select>`: the View opens its picker.
     OpenSelect {
         commit: CommitTicket,
@@ -217,9 +249,7 @@ pub enum Dispatch {
     },
     /// Automation's `blur()`, or keyboard focus moving off the editor: the session blurs it
     /// when it holds focus.
-    BlurEditor {
-        identity: String,
-    },
+    BlurEditor { identity: String },
     /// A tap outside the selection: the session drops it (`clear_text_selection`).
     ClearTextSelection,
     /// Edges reached by a presented frame.

@@ -6,7 +6,7 @@ test('kit video controls start a poster video on a tap, then pause, mute and scr
   await skipWhenCovered(t, 'spec-video');
   const view = t.app.view;
   const button = (name: string) => view.getByRole('button', { name });
-  const time = view.testId('lab-video-controls-time');
+  const time = view.testId('lab-video-player-controls-time');
   const seconds = async () => {
     const [, m, s] = /^(\d+):(\d+)/.exec(await time.textContent()) ?? [];
     return Number(m) * 60 + Number(s);
@@ -36,12 +36,12 @@ test('kit video controls start a poster video on a tap, then pause, mute and scr
 test('kit video controls show the player full screen and Escape brings it back', { start: { page: 'spec-video', params: { media: 'packaged' } } }, async (t) => {
   await skipWhenCovered(t, 'spec-video');
   const view = t.app.view;
-  await view.testId('lab-video-controls-play').click();
-  await view.testId('lab-video-controls-fullscreen').click();
-  const layer = view.testId('lab-video-controls-fullscreen-view');
+  await view.testId('lab-video-player-controls-play').click();
+  await view.testId('lab-video-player-controls-fullscreen').click();
+  const layer = view.testId('lab-video-player-controls-fullscreen-view');
   await expect(layer).toBeVisible();
   // The same player, so the full screen bar reads its time as it plays on.
-  const time = view.testId('lab-video-controls-full-time');
+  const time = view.testId('lab-video-player-controls-full-time');
   const seconds = async () => Number(/^\d+:(\d+)/.exec(await time.textContent())?.[1] ?? NaN);
   const start = await seconds();
   await expect.poll(seconds, { timeout: 5_000 }).toBeGreaterThan(start);
@@ -51,9 +51,9 @@ test('kit video controls show the player full screen and Escape brings it back',
   await layer.press('Escape');
   await expect(layer).not.toBeAttached();
   expect((await t.app.nav.current()).name).toBe('spec-video');
-  await view.testId('lab-video-controls-fullscreen').click();
+  await view.testId('lab-video-player-controls-fullscreen').click();
   await expect(layer).toBeVisible();
-  await view.testId('lab-video-controls-full-fullscreen').click();
+  await view.testId('lab-video-player-controls-full-fullscreen').click();
   await expect(layer).not.toBeAttached();
 });
 
@@ -69,12 +69,12 @@ test('a landscape full-screen video turns the window and leaving gives it back',
     if (now === before) break;
     before = now;
   }
-  await view.testId('lab-video-controls-play').click();
-  await view.testId('lab-video-controls-fullscreen').click();
-  const layer = view.testId('lab-video-controls-fullscreen-view');
+  await view.testId('lab-video-player-controls-play').click();
+  await view.testId('lab-video-player-controls-fullscreen').click();
+  const layer = view.testId('lab-video-player-controls-fullscreen-view');
   await expect(layer).toBeVisible();
   await expect.poll(wide, { timeout: 5_000 }).toBe(true);
-  await view.testId('lab-video-controls-full-fullscreen').click();
+  await view.testId('lab-video-player-controls-full-fullscreen').click();
   await expect(layer).not.toBeAttached();
   await expect.poll(wide, { timeout: 5_000 }).toBe(before);
 });

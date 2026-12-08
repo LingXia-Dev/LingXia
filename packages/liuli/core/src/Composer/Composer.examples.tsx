@@ -18,7 +18,7 @@ export function Reply() {
         bind={draft}
         label="Message"
         placeholder="Message Kai"
-        onSubmit={text => { sent.set([...sent.value, text]); draft.set(''); }}
+        onSubmit={({ text }) => { sent.set([...sent.value, text]); draft.set(''); }}
         data-testid="reply"
       />
     </view>
@@ -35,7 +35,7 @@ export function RowWithAttach() {
         bind={draft}
         label="Message"
         placeholder="Message Kai"
-        onSubmit={text => { said.set(`Sent "${text}"`); draft.set(''); }}
+        onSubmit={({ text }) => { said.set(`Sent "${text}"`); draft.set(''); }}
         startContent={<IconButton label="Attach a file" icon="attach" variant="ghost" onClick={() => said.set('Asked for a file')} />}
         data-testid="short"
       />
@@ -54,7 +54,7 @@ export function WithAttach() {
         bind={draft}
         label="Message"
         placeholder="Message Kai"
-        onSubmit={text => { said.set(`Sent ${text.split('\n').length} lines`); draft.set(''); }}
+        onSubmit={({ text }) => { said.set(`Sent ${text.split('\n').length} lines`); draft.set(''); }}
         startContent={<IconButton label="Attach a file" icon="attach" variant="ghost" onClick={() => said.set('Asked for a file')} />}
         data-testid="long"
       />
@@ -63,22 +63,27 @@ export function WithAttach() {
   );
 }
 
-/** What is attached sits inside the composer, over the text. */
+/** What is attached sits inside the composer, over the text; a long paste becomes a block beside it. */
 export function Attached() {
   const draft = useLocal('The route and the packing list.');
   const files = useLocal<readonly string[]>(['Route.gpx', 'Packing list.pdf']);
+  const sent = useLocal('');
   return (
+    <view className="gap-2">
     <Composer
       bind={draft}
       label="Message"
       placeholder="Message Kai"
-      onSubmit={() => { draft.set(''); files.set([]); }}
+      onSubmit={({ text, pasted }) => { sent.set(`Sent "${text}" with ${files.value.length} files and ${pasted.length} pasted`); draft.set(''); files.set([]); }}
       startContent={<IconButton label="Attach a file" icon="attach" variant="ghost" onClick={() => files.set([...files.value, `File ${files.value.length + 1}.pdf`])} />}
+      onAttach={({ files: added }) => files.set([...files.value, ...added.map(file => file.name ?? 'Pasted image')])}
       attachments={files.value.length === 0 ? undefined : files.value.map(name => (
         <Token key={name} label={name} onRemove={() => files.set(files.value.filter(each => each !== name))} />
       ))}
       data-testid="attached"
     />
+    {sent.value !== '' && <text role="status" className="text-footnote text-muted">{sent.value}</text>}
+    </view>
   );
 }
 
@@ -117,14 +122,15 @@ export function playground() {
 export function Triggers() {
   const draft = useLocal('');
   const said = useLocal('');
+  const isListening = useLocal(false);
   return (
     <view className="gap-2">
       <Composer
         bind={draft}
         label="Message the assistant"
         placeholder="Ask anything, / for commands, @ for people"
-        onSubmit={text => { said.set(`Sent "${text}"`); draft.set(''); }}
-        endActions={<IconButton label="Dictate" icon="microphone" variant="ghost" onClick={() => said.set('Listening')} data-testid="dictate" />}
+        onSubmit={({ text }) => { said.set(`Sent "${text}"`); draft.set(''); }}
+        dictation={{ isListening: isListening.value, onListeningChange: next => { isListening.set(next); said.set(next ? 'Listening' : 'Stopped listening'); } }}
         triggers={[
           {
             char: '/',

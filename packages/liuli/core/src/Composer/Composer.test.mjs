@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderExample } from '../testing/harness.mjs';
+import { renderExample, renderPage } from '../testing/harness.mjs';
+import { textOf } from '@lingxia/view/testing';
 // A wire prop as text, to match against: a structured one is its JSON.
 const text = value => typeof value === 'string' ? value : JSON.stringify(value);
 
@@ -153,9 +154,73 @@ test('Triggers: a command can act instead of inserting; a / inside a word opens 
 test('Triggers: the end actions sit before the send button, in its place', async () => {
   const screen = await renderExample('Composer/Composer', 'Triggers');
   const send = screen.getByTestId('prompt-send');
-  const dictate = screen.getByTestId('dictate');
-  const row = screen.queryAll(node => (node.children ?? []).includes(dictate))[0];
-  assert.ok(row.children.indexOf(dictate) < row.children.indexOf(send), 'before send, in one row');
-  screen.press(dictate);
+  const dictate = () => screen.getByTestId('prompt-dictate');
+  const row = screen.queryAll(node => (node.children ?? []).includes(dictate()))[0];
+  assert.ok(row.children.indexOf(dictate()) < row.children.indexOf(send), 'before send, in one row');
+  assert.equal(dictate().props.ariaLabel, 'Dictate');
+  screen.press(dictate());
   screen.getByText('Listening');
+  assert.equal(dictate().props.ariaLabel, 'Stop dictation', 'named for what a press does now');
+  assert.equal(dictate().props.background, 'accent-soft', 'lit while it listens');
+  screen.press(dictate());
+  screen.getByText('Stopped listening');
+  assert.equal(dictate().props.ariaLabel, 'Dictate');
+});
+
+test('Attached: a long paste becomes a block beside the draft that previews, removes, and is sent with it', async () => {
+  const screen = await renderExample('Composer/Composer', 'Attached');
+  const field = () => screen.getByTestId('attached');
+  const log = Array.from({ length: 40 }, (_, line) => `line ${line + 1}: ${'x'.repeat(30)}`).join('\n');
+  assert.equal(screen.paste(field(), { text: 'short' }).prevented, false, 'a short paste goes into the text');
+  assert.equal(screen.paste(field(), { text: log }).prevented, true);
+  assert.equal(screen.paste(field(), { text: log }).prevented, true);
+  const block = () => screen.getByTestId('attached-pasted-0');
+  assert.equal(screen.queryAll(node => node.testId?.startsWith('attached-pasted-') && !node.testId.endsWith('-remove')).length, 2, 'one block for each paste');
+  assert.ok(textOf(block()).includes('Pasted text, 40 lines'));
+  screen.press(screen.queryAll(node => node.tag === 'button' && node.props.ariaLabel === 'Pasted text, 40 lines')[0]);
+  assert.equal(screen.getByTestId('attached-preview').props.ariaLabel, 'Pasted text');
+  assert.ok(screen.getByText(log), 'the preview shows it as pasted');
+  screen.press(screen.getByTestId('attached-preview-close'));
+  screen.press(screen.getByTestId('attached-pasted-1-remove'));
+  assert.equal(screen.queryAll(node => node.testId === 'attached-pasted-1').length, 0);
+  screen.press(screen.getByTestId('attached-send'));
+  assert.ok(screen.getByText('Sent "The route and the packing list.short" with 2 files and 1 pasted'));
+  assert.equal(screen.queryAll(node => node.testId === 'attached-pasted-0').length, 0, 'sent blocks clear themselves');
+});
+
+test('Attached: a pasted picture or dropped files are attached, not typed, and the surface lights under a drag', async () => {
+  const screen = await renderExample('Composer/Composer', 'Attached');
+  const field = () => screen.getByTestId('attached');
+  const surface = () => partsOf(screen, 'attached').surface;
+  assert.equal(screen.paste(field(), { text: 'Screenshot.png', files: ['Screenshot.png'] }).prevented, true);
+  assert.equal(field().props.inputValue, 'The route and the packing list.', 'the file name is not typed');
+  screen.getByText('Screenshot.png');
+  const plain = surface().props.background;
+  screen.dragOver(surface());
+  assert.notDeepEqual(surface().props.background, plain, 'the drag lights the surface');
+  screen.drop(surface(), ['Itinerary.pdf', 'Map.png']);
+  assert.deepEqual(surface().props.background, plain);
+  screen.getByText('Itinerary.pdf');
+  screen.getByText('Map.png');
+  assert.equal(screen.paste(field(), { text: 'just words' }).prevented, false, 'text alone still goes in');
+});
+
+test('onAttach says how the files came and whether some were left out, on Composer and FileInput alike', async () => {
+  const screen = await renderPage(`
+    import { Composer } from '@liulidesign/core/Composer';
+    import { FileInput } from '@liulidesign/core/FileInput';
+    import { useLocal } from '@lingxia/view';
+    export function render() {
+      const seen = useLocal(''), draft = useLocal('');
+      const note = event => seen.set(seen.value + event.reason + ':' + event.files.length + ':' + event.omitted.join('') + ';');
+      return <page>
+        <Composer bind={draft} label="Message" onSubmit={() => {}} onAttach={note} data-testid="c" />
+        <FileInput label="Files" files={[]} onPick={() => {}} onRemove={() => {}} onAttach={note} data-testid="f" />
+        <text data-testid="seen">{seen.value}</text>
+      </page>;
+    }`);
+  screen.paste(screen.getByTestId('c'), { text: 'a.png', files: ['a.png'] });
+  screen.drop(screen.queryAll(n => n.props.onDrop)[1], ['b.pdf', 'c.pdf'], { omitted: true });
+  await screen.settle();
+  assert.equal(textOf(screen.getByTestId('seen')), 'paste:1:;drop:2:files;');
 });

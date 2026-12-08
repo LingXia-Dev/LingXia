@@ -73,6 +73,8 @@ final class GpuPageView: UIView {
     /// The touch now belongs to a pull; the core had it cancelled.
     private var pulling = false
     var menuChosen = false
+    /// A drop whose copies are still being made: its target keeps the drag-over look meanwhile.
+    var fileDropPending = false
     /// Static-text selection handles and the one a finger holds (end, grab offset).
     var handleLayer: CAShapeLayer?
     var handleGrab: (which: Int32, dx: CGFloat, dy: CGFloat)?
@@ -143,6 +145,7 @@ final class GpuPageView: UIView {
         addGestureRecognizer(webHandoff)
         isMultipleTouchEnabled = true
         installPointerRecognizers()
+        registerFileDrops()
     }
 
     /// A drag that starts on a web view whose page cannot scroll that way: the View page takes
@@ -1022,6 +1025,9 @@ final class GpuPageView: UIView {
     private let pointerPinch = UIPinchGestureRecognizer()
     private let pointerHover = UIHoverGestureRecognizer()
     private let pointerRule = GpuPointerRule()
+    /// The page's cursor name; the iPad pointer takes a text beam for `text`, the system look otherwise.
+    private var pointerCursor = ""
+    private var pointerLook: UIPointerInteraction?
     private var scrollTravel: CGPoint = .zero
     private var pinchScale: CGFloat = 1
     /// UIKit gives a scroll pan no momentum events: the glide after the fingers lift, sent as
@@ -1044,6 +1050,15 @@ final class GpuPageView: UIView {
             recognizer.delegate = pointerRule
             addGestureRecognizer(recognizer)
         }
+        let look = UIPointerInteraction(delegate: self)
+        addInteraction(look)
+        pointerLook = look
+    }
+
+    func showCursor(_ name: String) {
+        guard name != pointerCursor else { return }
+        pointerCursor = name
+        pointerLook?.invalidate()
     }
 
     @objc private func pointerScrolled(_ pan: UIPanGestureRecognizer) {
@@ -1216,7 +1231,7 @@ final class GpuPageView: UIView {
 }
 
 /// Colours for the host chrome around a GPU page, chosen by the core from its palette.
-struct GpuHostChrome {
+struct GpuHostChrome: Equatable {
     /// Posted on the main thread with the page view as object.
     static let changed = Notification.Name("LingXiaGpuHostChromeChanged")
     /// A host bar posts it, as object, after it changed what it draws.
@@ -1377,6 +1392,10 @@ public enum GpuPages {
         let menu = menu.toString()
         MainActor.assumeIsolated { views[token]?.showTextMenu(menu) }
     }
+    static func cursor(token: Int64, cursor: RustStr) {
+        let name = cursor.toString()
+        MainActor.assumeIsolated { views[token]?.showCursor(name) }
+    }
     static func hostChrome(token: Int64, canvas: UInt32, bar: UInt32, bar_line barLine: UInt32, content: UInt32, content_muted contentMuted: UInt32, accent: UInt32, dark: Bool) {
         MainActor.assumeIsolated {
             guard let view = views[token] else { return }
@@ -1466,6 +1485,16 @@ public enum GpuPages {
     /// The GPU page token of a page of the app, or 0 when it is not a GPU page.
     static func token(appId: String, sessionId: UInt64, pageInstanceId: String?) -> Int64 {
         pageBinding(appId, sessionId, pageInstanceId ?? "").gpu_token
+    }
+}
+
+extension GpuPageView: UIPointerInteractionDelegate {
+    func pointerInteraction(_ interaction: UIPointerInteraction, regionFor request: UIPointerRegionRequest, defaultRegion: UIPointerRegion) -> UIPointerRegion? {
+        UIPointerRegion(rect: bounds, identifier: pointerCursor as NSString)
+    }
+
+    func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? {
+        pointerCursor == "text" ? UIPointerStyle(shape: .verticalBeam(length: 20), constrainedAxes: []) : .system()
     }
 }
 #endif

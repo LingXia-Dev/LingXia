@@ -51,9 +51,46 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
 
     // MARK: Keys while an editor has focus
 
-    /// Key codes an editor's `onKeyDown` map may list, as the core numbers them: arrows up and
-    /// down, Home, End, Return and keypad Enter, Escape, Page Up and Page Down.
-    private static let pageKeys: [UInt16: Int64] = [126: 1, 125: 2, 115: 5, 119: 6, 36: 7, 76: 7, 53: 8, 116: 9, 121: 10]
+    /// Key codes an editor's `keys` map may list, as the core numbers them: arrows up and
+    /// down, Home, End, Return and keypad Enter, Escape, Page Up and Page Down, Backspace.
+    private static let pageKeys: [UInt16: Int64] = [126: 1, 125: 2, 115: 5, 119: 6, 36: 7, 76: 7, 53: 8, 116: 9, 121: 10, 51: 12]
+
+    /// ⌘ or ⇧⌘ with a printable ASCII key, as the core numbers chords: 0x20_0000 (0x40_0000 with
+    /// Shift) plus the key's unshifted character, so ⇧⌘/ is `Mod+Shift+/`, not `?`. Arrows and
+    /// Home/End carry function-key characters and stay out.
+    static func chordCode(_ event: NSEvent) -> Int64? {
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        guard flags == .command || flags == [.command, .shift],
+              let scalar = (event.characters(byApplyingModifiers: []) ?? event.charactersIgnoringModifiers)?
+                  .uppercased().unicodeScalars.first,
+              (0x21..<0x7F).contains(scalar.value)
+        else { return nil }
+        return (flags.contains(.shift) ? 0x40_0000 : 0x20_0000) + Int64(scalar.value)
+    }
+
+    /// ⇧⌘ or ⌥ with ↑ or ↓, as the core numbers them: 17 and 18 for ⇧⌘, 19 and 20 for ⌥.
+    static func arrowChordCode(_ event: NSEvent) -> Int64? {
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        let down: Int64 = switch event.keyCode {
+        case 126: 0
+        case 125: 1
+        default: -1
+        }
+        guard down >= 0 else { return nil }
+        if flags == [.command, .shift] { return 17 + down }
+        return flags == .option ? 19 + down : nil
+    }
+
+    /// ⌘↩ and ⇧⌘↩, as the core numbers them: 22 and 23; in an editor ⇧↩ too, 21.
+    static func returnChordCode(_ event: NSEvent, editing: Bool) -> Int64? {
+        guard event.keyCode == 36 || event.keyCode == 76 else { return nil }
+        switch event.modifierFlags.intersection([.command, .control, .option, .shift]) {
+        case .shift: return editing ? 21 : nil
+        case .command: return 22
+        case [.command, .shift]: return 23
+        default: return nil
+        }
+    }
 
     /// True when the focused editor took the key.
     func editorKeyDown(_ event: NSEvent) -> Bool {
@@ -62,18 +99,26 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
                 _ = self?.editorKeyDown(event)
             }
         }
-        // Tab leaves the editor for focus traversal.
+        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        // Tab and ⇧Tab go to the page when its `keys` list them; otherwise Tab leaves the editor
+        // for focus traversal.
         if event.keyCode == 48 {
+            if flags.isSubset(of: .shift), !hasMarkedText(), gpuPageEditorKey(token, flags.isEmpty ? 0 : 13, event.isARepeat) {
+                return true
+            }
             ime.clear(blur: true)
             return false
         }
-        // Keys the page's `onKeyDown` map lists go to the page while nothing is being composed;
-        // an Escape it does not list closes an open overlay. The rest stay with the editor.
-        let unmodified = event.modifierFlags.isDisjoint(with: [.command, .control, .option, .shift])
-        if unmodified, !hasMarkedText(), let key = Self.pageKeys[event.keyCode], gpuPageEditorKey(token, key) {
+        // Keys the page's `keys` map lists go to the page while nothing is being composed, then a
+        // chord the page's `useKeyCommand` binds; an Escape neither takes closes an open overlay.
+        // The rest stay with the editor.
+        if flags.isEmpty, !hasMarkedText(), let key = Self.pageKeys[event.keyCode], gpuPageEditorKey(token, key, event.isARepeat) {
             return true
         }
-        let flags = event.modifierFlags.intersection([.command, .control, .option, .shift])
+        if !hasMarkedText(), let chord = Self.chordCode(event) ?? Self.arrowChordCode(event) ?? Self.returnChordCode(event, editing: true),
+           gpuPageEditorKey(token, chord, event.isARepeat) {
+            return true
+        }
         if flags.contains(.command), let key = event.charactersIgnoringModifiers?.lowercased() {
             switch key {
             case "a": return editor.selectAll()
@@ -100,10 +145,39 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
 
     private func pasteEditor(plain: Bool = false) -> Bool {
         let board = NSPasteboard.general
-        guard let editor = ime.editor, let value = board.string(forType: .string),
-              GpuEditorMirror.valid(value) else { return false }
+        guard let editor = ime.editor else { return false }
+        let value = board.string(forType: .string).flatMap { GpuEditorMirror.valid($0) ? $0 : nil }
         let html = ime.hearsPaste && !plain ? board.string(forType: .html) : nil
-        return ime.paste(value, html: html, plain: plain) || editor.replace(value, composing: false, key: true)
+        let sources = ime.hearsPaste && !plain && !editor.secure ? Self.pastedFiles(board) : []
+        guard !sources.isEmpty else {
+            guard let value else { return false }
+            return ime.paste(value, html: html, plain: plain) || editor.replace(value, composing: false, key: true)
+        }
+        // The copies are made off the main thread; the page hears the paste once they exist.
+        GpuFileTransfer.copy(token, sources) { [weak self] files, omitted in
+            guard let self, self.ime.editor === editor else { return }
+            if !self.ime.paste(value ?? "", html: html, plain: false, files: files, filesOmitted: omitted),
+               let value {
+                _ = editor.replace(value, composing: false, key: true)
+            }
+        }
+        return true
+    }
+
+    /// Copied files, else a copied picture: what a paste hands the page as `files`.
+    static func pastedFiles(_ board: NSPasteboard) -> [GpuFileSource] {
+        let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        if !urls.isEmpty { return urls.map { .file($0) } }
+        // Text that comes with a picture of itself (cells, a chart) is pasted as text.
+        if board.string(forType: .string) != nil { return [] }
+        if let png = board.data(forType: .png) {
+            return [.data(png, name: "image.png", mime: "image/png")]
+        }
+        if let tiff = board.data(forType: .tiff),
+           let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            return [.data(png, name: "image.png", mime: "image/png")]
+        }
+        return []
     }
 
     /// Copy from the focused editor, or else the page's static-text selection.
@@ -114,7 +188,9 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
     @objc func cut(_ sender: Any?) { _ = copyEditor(cut: true) }
     @objc func paste(_ sender: Any?) { _ = pasteEditor() }
     @objc func pasteAsPlainText(_ sender: Any?) { _ = pasteEditor(plain: true) }
-    override func selectAll(_ sender: Any?) { _ = ime.editor?.selectAll() }
+    override func selectAll(_ sender: Any?) {
+        if let editor = ime.editor { _ = editor.selectAll() } else { _ = gpuPageSelectAllText(token) }
+    }
 
     // MARK: NSTextInputClient
 

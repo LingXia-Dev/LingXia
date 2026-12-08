@@ -1,4 +1,4 @@
-import { useLocal } from '@lingxia/view';
+import { useLocal, useNow } from '@lingxia/view';
 import { Button } from '../Button/Button';
 import { Timer } from './Timer';
 
@@ -27,6 +27,23 @@ export function Inline() {
       <view className="flex-row flex-wrap items-baseline gap-x-1.5">
         <text className="text-body text-text">On a call</text>
         <Timer seconds={4325} data-testid="call" />
+      </view>
+    </view>
+  );
+}
+
+/** Counting by itself from a moment: up from when a call began, down to when a code expires. */
+export function SelfCounting() {
+  const opened = useLocal(useNow('second'));
+  return (
+    <view className="gap-2">
+      <view className="flex-row flex-wrap items-baseline gap-x-1.5">
+        <text className="text-body text-text">On a call</text>
+        <Timer since={opened.value} data-testid="since" />
+      </view>
+      <view className="flex-row flex-wrap items-baseline gap-x-1.5">
+        <text className="text-footnote text-muted">Code expires in</text>
+        <Timer until={opened.value + 5 * 60_000} size="sm" data-testid="until" />
       </view>
     </view>
   );

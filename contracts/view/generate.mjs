@@ -82,7 +82,8 @@ function validate(schema) {
   if (admitted.join() !== schema.tags.join()) throw Error('schema.json: admission must list every tag in tag order');
   for (const [tag, entry] of Object.entries(schema.admission)) {
     if (!childKinds.includes(entry.children)) throw Error(`schema.json: tag ${tag} has unknown children ${entry.children}`);
-    if (entry.parent !== undefined && !schema.tags.includes(entry.parent)) throw Error(`schema.json: tag ${tag} names unknown parent ${entry.parent}`);
+    for (const parent of [].concat(entry.parent ?? []))
+      if (!schema.tags.includes(parent)) throw Error(`schema.json: tag ${tag} names unknown parent ${parent}`);
     for (const field of entry.requires ?? [])
       if (!keys.has(field)) throw Error(`schema.json: tag ${tag} requires unknown field ${field}`);
   }
@@ -475,11 +476,11 @@ function rust(schema) {
   const admission = schema.tags.map(name => {
     const entry = schema.admission[name];
     return `    TagAdmission { children: Children::${children(entry.children)}, content: ${Boolean(entry.content)}, `
-      + `parent: ${entry.parent ? `Some(${tagConst(entry.parent)})` : 'None'}, root: ${Boolean(entry.root)}, keyed: ${Boolean(entry.keyed)}, `
+      + `parents: &[${[].concat(entry.parent ?? []).map(tagConst).join(', ')}], root: ${Boolean(entry.root)}, keyed: ${Boolean(entry.keyed)}, `
       + `requires: &[${(entry.requires ?? []).map(fieldConst).join(', ')}] },`;
   }).join('\n');
   const fieldAdmission = schema.fields.map(field => `    FieldAdmission { tags: ${field.tags ? `Some(&[${field.tags.map(tagConst).join(', ')}])` : 'None'}, `
-    + `parent: ${field.parent ? `Some(${tagConst(field.parent)})` : 'None'} },`).join('\n');
+    + `parents: &[${[].concat(field.parent ?? []).map(tagConst).join(', ')}] },`).join('\n');
   const states = (schema.states ?? []).map(state => `    pub const ${screaming(state.key)}: usize = ${state.id};`).join('\n');
   const stateNames = (schema.states ?? []).map(state => JSON.stringify(state.key)).join(', ');
   const stateAdmission = (schema.states ?? []).map(state => `    ${state.tags ? `Some(&[${state.tags.map(tagConst).join(', ')}])` : 'None'},`).join('\n');
@@ -547,7 +548,7 @@ pub enum Children {
     Any,
     /// Virtual list row wrappers.
     Rows,
-    /// Inline text, or only run tags whose admission names this tag as parent.
+    /// Inline text, or only run tags whose admission names this tag among its parents.
     Runs,
 }
 
@@ -556,7 +557,8 @@ pub struct TagAdmission {
     pub children: Children,
     /// May sit inside a \`Children::Content\` control.
     pub content: bool,
-    pub parent: Option<usize>,
+    /// The tags it may sit directly under; empty for any.
+    pub parents: &'static [usize],
     pub root: bool,
     /// Requires a non-empty key.
     pub keyed: bool,
@@ -568,11 +570,11 @@ pub const TAG_ADMISSION: &[TagAdmission] = &[
 ${admission}
 ];
 
-/// The tags a field applies to (\`None\`: every tag) and the parent tag it requires.
+/// The tags a field applies to (\`None\`: every tag) and the parent tags it requires (empty: any).
 #[derive(Clone, Copy, Debug)]
 pub struct FieldAdmission {
     pub tags: Option<&'static [usize]>,
-    pub parent: Option<usize>,
+    pub parents: &'static [usize],
 }
 
 /// Indexed by field id.
@@ -584,6 +586,13 @@ ${schema.scales.map(slot => `    (${JSON.stringify(slot.name)}, ${JSON.stringify
 
 /// What a slider part record may carry: the wire fields of the \`part\` style group.
 pub const PART_FIELDS: &[usize] = &[${wireFields(schema.styleGroups.part).map(fieldConst).join(', ')}];
+/// What a \`display: contents\` view refuses: every style's wire fields but its inherited text and
+/// \`display\`, and the box fields lowering derives from them.
+pub const CONTENTS_REFUSED: &[usize] = &[${[...new Set([
+    ...wireFields(Object.keys(schema.style).filter(name => schema.style[name].group !== 'text' && name !== 'display')),
+    ...schema.fields.filter(field => ['dimension-percent', 'dimension-auto', 'sizing-keyword', 'dimension-ch'].includes(field.kind)
+      || ['padding', 'borderWidth', 'bleed'].includes(field.key)).map(field => field.key),
+  ])].sort((a, b) => id.get(a) - id.get(b)).map(fieldConst).join(', ')}];
 /// Paint-only fields a state delta may carry: the wire fields of every \`paint\` style.
 pub const FOCUS_PAINT_FIELDS: &[usize] = &[${wireFields(Object.keys(schema.style).filter(name => schema.style[name].paint)).map(fieldConst).join(', ')}];
 /// Absolute dimension fields paired with their percentage forms.
@@ -652,8 +661,14 @@ function validateAuthor(schema) {
       if (!schema.tags.includes(form.wire) || form.wire.startsWith('reserved-')) throw Error(`schema.json: element ${name} uses unknown tag ${form.wire}`);
       elementStyle(schema, form);
     }
+    // Every handler takes one event; a binding's change handler (the controlled form of `bind`) takes the value,
+    // and a canvas's `onFrame` draws rather than handles.
+    for (const [prop, { type }] of Object.entries({ ...element.props, ...element.component?.props }))
+      if (/^on[A-Z]/.test(prop) && !valueHandlers.has(prop) && !/^\(event: [^,]+\) =>/.test(type))
+        throw Error(`schema.json: ${name} ${prop} must take one event: (event: X) => ...`);
   }
 }
+const valueHandlers = new Set(['onSnapChange', 'onToggle', 'onFrame']);
 
 const propName = prop => /^[A-Za-z_$][\w$]*$/.test(prop) ? prop : JSON.stringify(prop);
 // TypeScript reads a JSDoc comment only when it starts a line.
@@ -775,7 +790,7 @@ function authoring(source, api) {
     const traitProps = new Set([...traits.flatMap(entry => [entry.key, ...entry.props]), ...groups.flatMap(entry => [...entry.props, ...Object.values(entry.with ?? {}).flat()])]);
     const flat = Object.entries(element.props).filter(([prop]) => !traitProps.has(prop)).map(([prop, entry]) => member(prop, entry));
     const unions = [...traits.map(entry => traitUnion(element, entry)), ...groups.map(entry => exclusiveUnion(element, entry))].join(' & ');
-    const base = `Omit<Props, ${omitted.map(prop => JSON.stringify(prop)).join(' | ')}> & { ${role}style?: ${type}Style; children?: ${children};${flat.join('')}\n}${unions ? ` & ${unions}` : ''}`;
+    const base = `Omit<Props, ${omitted.map(prop => JSON.stringify(prop)).join(' | ')}> & { ${role}style?: ${type}Style; ${element.childrenDoc ? `\n  /** ${element.childrenDoc} */\n  ` : ''}children?: ${children};${flat.join('')}\n}${unions ? ` & ${unions}` : ''}`;
     const binding = element.binding;
     if (binding) {
       const payload = binding.type;
@@ -849,7 +864,7 @@ declare global {
     type ElementType = keyof IntrinsicElements | ((props: any) => ComponentResult);
     interface Element { readonly __ui: unique symbol }
     interface IntrinsicAttributes {
-      key?: string;
+      key?: string | number;
       /** This subtree reads the same in every language, so it needs no catalogue key; build-time only. */
       translate?: "no";
     }
@@ -912,6 +927,8 @@ export const blocks = ${JSON.stringify(blocks)};
 /** An element or block kind by name. */
 export const kindOf = name => Object.hasOwn(elements, name) ? elements[name] : blocks[name];
 export const style = ${JSON.stringify(style)};
+/** What a \`display: contents\` view may carry: its inherited text styles and \`display\`. */
+export const contentsStyle = ${JSON.stringify(Object.keys(schema.style).filter(name => schema.style[name].group === 'text' || name === 'display'))};
 /** Page-wide bounds native decode enforces too. */
 export const limits = ${JSON.stringify(schema.limits)};
 /** Wire-tag nesting and the tags each restricted field applies to. */
@@ -951,7 +968,8 @@ async function nativeTestRuntime(generated) {
     builder.onLoad({ filter: /generated[\\/][^\\/]+\.js$/ }, ({ path }) => fresh.has(path) ? { contents: fresh.get(path), loader: 'js' } : undefined);
   } };
   const result = await build({ stdin: { contents: entry, resolveDir: packageRoot }, bundle: true, write: false, format: 'iife',
-    target: 'es2020', legalComments: 'none', absWorkingDir: packageRoot, plugins: [plugin] });
+    // Module comments name the linked path, not where a symlinked node_modules happens to point.
+    target: 'es2020', legalComments: 'none', preserveSymlinks: true, absWorkingDir: packageRoot, plugins: [plugin] });
   // Checkpointed as the page compiler links it: a stopped page keeps the state its cleanup would clear.
   const { insertCheckpoints } = await import(pathToFileURL(join(packageRoot, 'compiler/checkpoints.mjs')).href);
   return header + insertCheckpoints(result.outputFiles[0].text).code;
@@ -1018,7 +1036,7 @@ ${[...options('input-keyboard'), ...options('enter-key-hint'), ...options('auto-
   ...Object.entries(keys).map(([name, key]) => `    public static final String KEY_${constant(name)} = ${JSON.stringify(key)};`)].join('\n')}
 
     /** The core's editor limits; an input mirror holds itself to them. */
-${['editorTextBytes', 'inputRequestBytes', 'inputBatchEdits', 'clipboardItems', 'pasteHtmlBytes', 'pasteRequestBytes'].map(name => `    public static final int LIMIT_${constant(name)} = ${schema.limits[name]};`).join('\n')}
+${['editorTextBytes', 'inputRequestBytes', 'inputBatchEdits', 'clipboardItems', 'pasteHtmlBytes', 'pasteRequestBytes', 'transferFiles'].map(name => `    public static final int LIMIT_${constant(name)} = ${schema.limits[name]};`).join('\n')}
 
     /** The Android autofill hint for an HTML autocomplete token, or null. */
     public static String autofillHint(String token) {
@@ -1209,12 +1227,26 @@ function frameSwift(schema) {
   const fieldsOf = def => def.tagged
     ? Object.fromEntries([[def.tagged, 'string'], ...Object.values(def.variants).flatMap(fields => Object.entries(fields).map(([k, v]) => [k, v.endsWith('?') ? v : `${v}?`]))])
     : def;
+  // A struct the platform sends (inside a request, or named in `encodes`) encodes as well.
+  const encodable = new Set();
+  const reach = name => {
+    const def = types[name];
+    if (!def || def.enum) return;
+    for (const ty of def.tagged ? Object.values(def.variants).flatMap(Object.values) : Object.values(def)) {
+      const base = frameType(ty).base;
+      if (types[base] && !types[base].enum && !types[base].tagged && !encodable.has(base)) { encodable.add(base); reach(base); }
+    }
+  };
+  for (const name of [...(schema.frame.requests ?? []), ...(schema.frame.encodes ?? [])]) {
+    if (!types[name].tagged) encodable.add(name);
+    reach(name);
+  }
   const structs = Object.entries(types).filter(([, def]) => !def.enum).map(([name, def]) => {
     const fields = Object.entries(fieldsOf(def));
     const props = fields.map(([key, ty]) => `${fieldDocs[`${name}.${key}`] ? `    /// ${fieldDocs[`${name}.${key}`]}\n` : ''}    public let ${camel(key)}: ${swiftType(ty)}`);
     const keys = fields.map(([key]) => `        case ${camel(key)} = ${JSON.stringify(key)}`);
     return `/// \`${name}\` in the frame contract.
-public struct GpuFrame${name}: Decodable, Sendable {
+public struct GpuFrame${name}: ${encodable.has(name) ? 'Codable' : 'Decodable'}, Sendable {
 ${props.join('\n')}
 
     enum CodingKeys: String, CodingKey {
@@ -1285,7 +1317,7 @@ ${structs.join('\n\n')}
 
 /// The core's editor limits; an input mirror holds itself to them, since a rejected edit fails the session.
 public enum GpuFrameInputLimits {
-${['editorTextBytes', 'inputRequestBytes', 'inputBatchEdits', 'clipboardItems', 'pasteHtmlBytes', 'pasteRequestBytes'].map(name => `    public static let ${name} = ${schema.limits[name]}`).join('\n')}
+${['editorTextBytes', 'inputRequestBytes', 'inputBatchEdits', 'clipboardItems', 'pasteHtmlBytes', 'pasteRequestBytes', 'transferFiles'].map(name => `    public static let ${name} = ${schema.limits[name]}`).join('\n')}
 }
 
 /// A JSON key named at run time, for request encoders.

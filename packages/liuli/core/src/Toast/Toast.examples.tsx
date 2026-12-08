@@ -2,7 +2,8 @@ import { useLocal } from '@lingxia/view';
 import { Said } from '../example';
 import { Button } from '../Button/Button';
 import { Item, ItemList } from '../Item/Item';
-import { Toast, ToastRegion, useToast } from './Toast';
+import { ToastRegion, useToast } from './Toast';
+import { ToastFace } from '../internal/ToastFace';
 
 const allNotes = ['Q3 plan', 'Reading list', 'Interview notes'];
 
@@ -95,11 +96,11 @@ export function Faces() {
     <Said>
       {say => (
         <view className="gap-8 pb-8">
-          <Toast message="Note moved to Travel" onDismiss={() => say('Dismissed')} />
-          <Toast message="Changes saved" tone="success" onDismiss={() => say('Dismissed')} />
-          <Toast message="Exporting 24 notes" isBusy onDismiss={() => say('Dismissed')} />
-          <Toast message={'"Q3 plan" archived'} action={{ label: 'Undo', onClick: () => say('Undid the archive') }} onDismiss={() => say('Dismissed')} />
-          <Toast message="Could not save the note" tone="danger" action={{ label: 'Retry', onClick: () => say('Retried') }} onDismiss={() => say('Dismissed')} />
+          <ToastFace message="Note moved to Travel" onDismiss={() => say('Dismissed')} />
+          <ToastFace message="Changes saved" tone="success" onDismiss={() => say('Dismissed')} />
+          <ToastFace message="Exporting 24 notes" isBusy onDismiss={() => say('Dismissed')} />
+          <ToastFace message={'"Q3 plan" archived'} action={{ label: 'Undo', onClick: () => say('Undid the archive') }} onDismiss={() => say('Dismissed')} />
+          <ToastFace message="Could not save the note" tone="danger" action={{ label: 'Retry', onClick: () => say('Retried') }} onDismiss={() => say('Dismissed')} />
         </view>
       )}
     </Said>
@@ -108,5 +109,5 @@ export function Faces() {
 
 /** The home tile. */
 export function Specimen() {
-  return <Toast message="Saved" tone="success" className="w-full" />;
+  return <ToastFace message="Saved" tone="success" className="w-full" />;
 }

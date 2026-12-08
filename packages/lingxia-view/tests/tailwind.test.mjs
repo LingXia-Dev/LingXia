@@ -38,12 +38,34 @@ test('display utilities, fixed positioning and dynamic viewport units lower to d
   for (const name of ['block', 'inline-flex', 'inline-block']) assert.equal(classStyle(name).display, name);
   assert.equal(node('text', { className: 'hidden' }).display, 'none');
   assert.equal(node('image', { src: 'a.png', className: 'hidden' }).display, 'none');
-  for (const name of ['contents', 'table']) assert.throws(() => classStyle(name), /VIEW_CLASS/);
+  assert.throws(() => classStyle('table'), /VIEW_CLASS/);
   assert.equal(classStyle('sticky').position, 'sticky');
   assert.equal(classStyle('fixed').position, 'fixed');
   assert.deepEqual([classStyle('h-dvh').height, classStyle('min-h-svh').minHeight, classStyle('max-h-lvh').maxHeight, classStyle('w-dvw').width, classStyle('h-[50dvh]').height],
     ['100vh', '100vh', '100vh', '100vw', '50vh']);
   assert.equal(node('view', { className: 'h-dvh' }, { env: { viewport: { width: 400, height: 700 } } }).height, 700);
+});
+
+test('contents lays a view out in its parent and refuses what needs a box', async () => {
+  await use(['contents', 'p-2', 'text-sm', 'text-red-500', 'hover:text-red-500', 'space-y-2', 'divide-y', 'gap-2', 'grid']);
+  assert.deepEqual(classStyle('contents'), { display: 'contents' });
+  const pair = rendered(() => h('view', { className: 'grid gap-2' },
+    h('view', { className: 'contents text-sm text-red-500', role: 'listitem', 'aria-label': 'Owner' }, h('text', {}, 'Owner'), h('text', {}, 'Ada'))));
+  assert.equal(pair.children[0].props.display, 'contents');
+  assert.equal(pair.children[0].props.role, 'listitem');
+  assert.throws(() => node('view', { className: 'contents p-2' }), /VIEW_STYLE: display: contents draws no box and takes only text styles; padding\w* goes on its children/);
+  assert.throws(() => node('view', { className: 'contents', style: { width: 10 } }), /takes only text styles; width goes on/);
+  assert.throws(() => node('text', { className: 'contents' }), /applies only to <view>, not <text>/);
+  assert.throws(() => node('view', { className: 'contents', onPointer() {} }), /put onPointer on its children/);
+  assert.throws(() => node('view', { className: 'contents', tabIndex: -1 }), /put tabIndex on its children/);
+  assert.throws(() => node('view', { className: 'contents hover:text-red-500' }), /put hover: on its children/);
+  assert.throws(() => node('view', { className: 'contents', box: () => {} }), /put box on its children/);
+  // Wherever the contents child sits, the last included.
+  for (const spacing of ['space-y-2', 'divide-y']) for (const last of [false, true]) {
+    const pair = () => h('view', { className: 'contents' }, h('text', {}, 'a'));
+    assert.throws(() => rendered(() => h('view', { className: spacing }, ...(last ? [h('text', {}, 'b'), pair()] : [pair(), h('text', {}, 'b')]))),
+      /space-\*\/divide-\* with a display: contents child: use gap/);
+  }
 });
 
 test('static transforms compose per-axis variables, origins and rotations; skew and 3D fail', async () => {
@@ -313,6 +335,23 @@ test('state variants lower to state styles and disabled replaces the cascade', a
   assert.ok(rendered(() => h('input', { className: 'focus:bg-danger' })).props.stateStyles.focus.background);
   assert.deepEqual(resolveClasses('focus-visible:ring-2').focusVisible.ring, { outer: { width: 2, offset: 0, color: 'currentColor' } });
   assert.ok(rendered(() => h('button', { className: 'focus-visible:ring-2' }, 'Save')).props.stateStyles.focusVisible);
+});
+
+test('read-only: replaces the cascade while read-only, and disabled: also matches aria-disabled', async () => {
+  await use(['opacity-100', 'read-only:opacity-70', 'disabled:opacity-50', 'active:bg-surface-sunken', 'track:bg-line', 'read-only:track:bg-line-strong',
+    'checked:track:bg-success', 'read-only:p-2']);
+  const toggle = props => rendered(() => h('switch', { 'aria-label': 'Wi-Fi', value: true, className: 'opacity-100 read-only:opacity-70 disabled:opacity-50 track:bg-line read-only:track:bg-line-strong checked:track:bg-success', ...props })).props;
+  const pairs = flat => Object.values(Object.fromEntries(flat.reduce((out, v, i, all) => (i % 2 ? out : [...out, [v, all[i + 1]]]), [])));
+  assert.equal(toggle({ onChange() {} }).opacity, 1);
+  const locked = toggle({ readOnly: true });
+  assert.equal(locked.opacity, 0.7);
+  assert.ok(pairs(locked.trackStyle).includes('line-strong'), 'a part takes read-only: whole');
+  const plain = rendered(() => h('switch', { 'aria-label': 'Wi-Fi', value: true, readOnly: true, className: 'read-only:opacity-70 track:bg-line checked:track:bg-success' })).props;
+  assert.ok(pairs(plain.stateStyles.checked.trackStyle).includes('success'), 'checked: still lays over the read-only look');
+  assert.equal(toggle({ readOnly: true, disabled: true }).opacity, 0.5, 'disabled wins');
+  assert.equal(rendered(() => h('input', { 'aria-label': 'Name', value: 'Ada', readOnly: true, className: 'read-only:p-2' })).props.paddingTop, 8, 'read-only: may change layout, as disabled: does');
+  const button = rendered(() => h('button', { 'aria-disabled': true, className: 'opacity-100 disabled:opacity-50 active:bg-surface-sunken' }, 'Save')).props;
+  assert.deepEqual([button.opacity, button.stateStyles?.pressed], [0.5, undefined]);
 });
 
 test('starting and exit variants lower to presence states', async () => {
@@ -732,6 +771,20 @@ test('editor focus paint preserves cascade order without affecting base style', 
   assert.throws(() => describe(() => h('button', { className: 'focus:bg-danger' }, 'x'), {}), /focus: requires an editor/);
 });
 
+test('cursor-* lowers to one field, and active:cursor-* to the cursor any element shows while held', async () => {
+  await use(['cursor-col-resize', 'cursor-grab', 'active:cursor-grabbing', 'hover:cursor-pointer', 'focus-within:cursor-text', 'active:bg-danger']);
+  assert.deepEqual(classStyle('cursor-col-resize'), { cursor: 'col-resize' });
+  const pan = node('view', { className: 'cursor-grab active:cursor-grabbing', onPointer() {} });
+  assert.deepEqual([pan.cursor, pan.cursorActive, pan.stateStyles], ['grab', 'grabbing', undefined]);
+  const button = node('button', { className: 'active:cursor-grabbing active:bg-danger', onClick() {} });
+  assert.equal(button.cursorActive, 'grabbing');
+  assert.equal(button.cursor, undefined);
+  assert.equal(node('button', { className: 'active:cursor-grabbing', disabled: true, onClick() {} }).cursorActive, undefined);
+  for (const name of ['hover:cursor-pointer', 'focus-within:cursor-text'])
+    assert.throws(() => describe(() => h('view', { className: name }), {}), /supports paint properties only, not cursor/);
+  assert.throws(() => describe(() => h('view', { className: 'active:bg-danger' }), {}), /active: requires a control/);
+});
+
 test('every Tailwind breakpoint matches, including the escaped 2xl', async () => {
   await use(['sm:p-1', 'md:p-2', 'lg:p-3', 'xl:p-4', '2xl:p-5']);
   const at = width => classStyle('sm:p-1 md:p-2 lg:p-3 xl:p-4 2xl:p-5', env('light', width)).paddingTop;
@@ -740,12 +793,12 @@ test('every Tailwind breakpoint matches, including the escaped 2xl', async () =>
 
 test('relative variants, undrawn properties and no-op utilities fail with what to write instead', async () => {
   const rules = new Map((await compileUtilities(new Set(['*:p-2', '**:p-2', 'in-focus:p-2', 'group-hover:p-2', 'peer-checked:p-2',
-    'cursor-pointer', 'outline-2', 'sepia', 'translate-z-4', 'scale-z-50', 'transform', 'transform-cpu',
+    'cursor-ew-resize', 'cursor-wait', 'outline-2', 'sepia', 'translate-z-4', 'scale-z-50', 'transform', 'transform-cpu',
     'drop-shadow-red-500', 'text-shadow-red-500', 'mask-radial-at-center', 'space-x-reverse', 'divide-y-reverse', 'select-auto'])))
     .map(rule => [rule.name, rule.error?.message]));
   const expect = {
     '*:p-2': /places grid children only .*each child/, '**:p-2': /descendant variants/, 'in-focus:p-2': /ancestor-state variants .*focus-within:/,
-    'group-hover:p-2': /group-\*\/peer-\*/, 'peer-checked:p-2': /group-\*\/peer-\*/, 'cursor-pointer': /no pointer cursor/,
+    'group-hover:p-2': /group-\*\/peer-\*/, 'peer-checked:p-2': /group-\*\/peer-\*/, 'cursor-ew-resize': /use cursor-col-resize/, 'cursor-wait': /cursors are cursor-auto, .*cursor-row-resize/,
     'outline-2': /ring-\*/, sepia: /sets nothing/,
     'translate-z-4': /3D transforms/, 'scale-z-50': /3D transforms/, transform: /apply without it/, 'transform-cpu': /apply without it/,
     'drop-shadow-red-500': /shadow-<color>/, 'text-shadow-red-500': /text shadows/, 'mask-radial-at-center': /radial and conic masks/,
@@ -903,9 +956,9 @@ test('checked: lowers to a checked style the core lays over a switch part, and a
 });
 
 test('a slider takes a secondary value and reads its aria-valuetext', () => {
-  const props = rendered(() => h('slider', { 'aria-label': 'Seek', value: 10, secondaryValue: 140, max: 100, 'aria-valuetext': '0:10 of 1:40' })).props;
+  const props = rendered(() => h('slider', { 'aria-label': 'Seek', value: 10, bufferedValue: 140, max: 100, 'aria-valuetext': '0:10 of 1:40' })).props;
   assert.deepEqual([props.sliderSecondary, props.ariaValueText], [100, '0:10 of 1:40']);
-  assert.throws(() => describe(() => h('slider', { 'aria-label': 'x', secondaryValue: 'a' }), {}), /secondaryValue must be a finite number/);
+  assert.throws(() => describe(() => h('slider', { 'aria-label': 'x', bufferedValue: 'a' }), {}), /bufferedValue must be a finite number/);
 });
 
 test('text-[1.5em] and leading-[1.5em] are the parent\'s size, as CSS, not the element\'s own', async () => {

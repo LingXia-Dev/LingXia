@@ -1,4 +1,4 @@
-import { cx, useId, useLocal, type Local } from '@lingxia/view';
+import { cx, useId, useLocal, useView, type Local } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -41,6 +41,14 @@ export type NumberInputProps = FieldOwnProps & NumberInputBinding & {
   /** Fixed text after the number: a unit. Read with the description. */
   suffix?: string;
   placeholder?: string;
+  /**
+   * How the number shows while it is not being edited, in the page's language: `{ minimumFractionDigits: 2 }` for money,
+   * `{ style: 'percent' }`. Editing shows the plain number; the formatted one is also what is read.
+   */
+  format?: Intl.NumberFormatOptions;
+  onFocus?: () => void;
+  /** Runs on leaving the field, after it has settled its number into the range: the place to check it. */
+  onBlur?: () => void;
   className?: string;
   /** On the editor; the steppers are `<id>-decrement` and `<id>-increment`. */
   'data-testid'?: string;
@@ -67,8 +75,11 @@ const decimalsOf = (value: number) => {
 export function NumberInput(props: NumberInputProps) {
   const {
     label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
-    min, max, step = 1, decrementLabel = liuliText('@liuli.decrease'), incrementLabel = liuliText('@liuli.increase'), hasSteppers = true, prefix, suffix, placeholder, className, 'data-testid': testId,
+    min, max, step = 1, decrementLabel = liuliText('@liuli.decrease'), incrementLabel = liuliText('@liuli.increase'), hasSteppers = true, prefix, suffix, placeholder, format, onFocus, onBlur, className, 'data-testid': testId,
   } = props;
+  const { env } = useView();
+  const isEditing = useLocal(false);
+  const hasLeft = useLocal(false);
   const size = useControlSize(ownSize);
   const current = props.bind ? props.bind.value : props.value;
   const set = (value: number | null) => (props.bind ? props.bind.set(value) : props.onChange(value));
@@ -76,12 +87,18 @@ export function NumberInput(props: NumberInputProps) {
   // text ("1." on the way to "1.5"); once the value changes from outside, it shows the value.
   const typed = useLocal('');
   const typedFor = useLocal<number | null>(null);
-  const shown = typedFor.value === current && typed.value !== '' ? typed.value : current === null ? '' : String(current);
+  const formatted = current === null || format === undefined ? undefined : new Intl.NumberFormat(env.language, format).format(current);
+  const shown = typedFor.value === current && typed.value !== '' ? typed.value : current === null ? '' : !isEditing.value && formatted !== undefined ? formatted : String(current);
   const id = useId();
   const [prefixId, suffixId] = [`${id}-prefix`, `${id}-suffix`];
   const clamp = (value: number) => Math.min(max ?? Infinity, Math.max(min ?? -Infinity, value));
   const input = (text: string) => {
     const parsed = parse(text);
+    // Once left, the text is the engine's: a value snapped to the step. It changes the number, not what is shown.
+    if (hasLeft.value) {
+      if (parsed !== undefined && parsed !== current) set(parsed);
+      return;
+    }
     typed.set(text);
     typedFor.set(parsed === undefined ? current : parsed);
     if (parsed !== undefined && parsed !== current) set(parsed);
@@ -97,7 +114,10 @@ export function NumberInput(props: NumberInputProps) {
   // Leaving the field settles it: a typed number outside the range moves to its nearest end, and the text becomes the value's own.
   const settle = () => {
     typed.set('');
+    isEditing.set(false);
+    hasLeft.set(true);
     if (current !== null && clamp(current) !== current) set(clamp(current));
+    onBlur?.();
   };
   // Up and Down step as the buttons do, Page Up and Page Down by ten steps; Home and End go to an end the range has.
   const keys = {
@@ -105,7 +125,7 @@ export function NumberInput(props: NumberInputProps) {
     ...(min !== undefined ? { Home: () => jump(min) } : {}),
     ...(max !== undefined ? { End: () => jump(max) } : {}),
   };
-  const spoken = current === null ? undefined : [prefix, String(current), suffix].filter(part => part !== undefined).join(' ');
+  const spoken = current === null ? undefined : [prefix, formatted ?? String(current), suffix].filter(part => part !== undefined).join(' ');
   return (
     <Field
       label={label}
@@ -128,8 +148,9 @@ export function NumberInput(props: NumberInputProps) {
             dir="ltr"
             value={shown}
             onInput={input}
+            onFocus={() => { isEditing.set(true); hasLeft.set(false); onFocus?.(); }}
             onBlur={settle}
-            onKeyDown={isDisabled ? undefined : keys}
+            keys={isDisabled ? undefined : keys}
             role="spinbutton"
             aria-valuenow={current ?? undefined}
             aria-valuemin={min}
@@ -156,6 +177,7 @@ export function NumberInput(props: NumberInputProps) {
               <button
                 aria-label={decrementLabel}
                 disabled={isDisabled || (current !== null && min !== undefined && current <= min)}
+                repeat
                 onClick={() => nudge(-1)}
                 data-testid={testId && `${testId}-decrement`}
                 className={cx(r.stepper.base, r.stepper.size[size])}
@@ -166,6 +188,7 @@ export function NumberInput(props: NumberInputProps) {
               <button
                 aria-label={incrementLabel}
                 disabled={isDisabled || (current !== null && max !== undefined && current >= max)}
+                repeat
                 onClick={() => nudge(1)}
                 data-testid={testId && `${testId}-increment`}
                 className={cx(r.stepper.base, r.stepper.size[size], r.stepper.end)}

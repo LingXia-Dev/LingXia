@@ -25,6 +25,7 @@ test('a Provider wraps one element and holds plain values; useContext belongs to
   throws(() => h(Ctx.Provider, { value: 1 }, h('view'), h('view')), /VIEW_CONTEXT: a Provider wraps one element/);
   throws(() => h(Ctx.Provider, { value: 1 }, 'text'), /VIEW_CONTEXT: a Provider wraps one element/);
   function Pair() { return [h('view', { key: 'a' }), h('view', { key: 'b' })]; }
+  // At the page root nothing places a fragment, so the Provider cannot scope it.
   throws(() => h(Ctx.Provider, { value: 1 }, h(Pair)), /VIEW_CONTEXT: a Provider wraps one element/);
   throws(() => h(Ctx.Provider, {}, h('view')), /VIEW_CONTEXT: a Provider needs a value/);
   throws(() => h(Ctx.Provider, { value: 1, className: 'p-1' }, h('view')), /VIEW_CONTEXT: a Provider takes only value/);

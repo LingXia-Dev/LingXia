@@ -29,6 +29,15 @@ export const jinshuViewRecipe = {
   root: {
     base: 'w-full max-w-[65ch] gap-0',
     wide: 'w-full gap-0',
+    /** `isScrollable`: the app bounds it; the measure moves to each row, so the scroll spans the width. */
+    scrollable: 'w-full min-h-0 gap-0',
+  },
+  /** `isScrollable`: the list of blocks and the rows it builds near the screen. */
+  rows: {
+    list: 'grow basis-0 min-h-0',
+    row: 'w-full items-center',
+    measure: 'w-full max-w-[65ch]',
+    wide: 'w-full',
   },
   skeleton: {
     base: 'gap-4 py-2',
@@ -100,6 +109,8 @@ export const jinshuViewRecipe = {
     link: 'text-accent underline',
     math: 'font-serif italic text-body text-text',
     atom: 'text-footnote font-medium bg-accent-soft text-accent',
+    // The delimiters an open field shows around its marks.
+    syntax: 'text-muted',
   },
   quote: {
     base: 'border-s-2 border-accent ps-4 py-0.5 gap-2 text-muted',
@@ -196,8 +207,7 @@ export const jinshuViewRecipe = {
   },
   video: {
     base: 'w-full gap-2',
-    frame: 'relative overflow-hidden rounded-container bg-surface-sunken',
-    picture: 'w-full aspect-video',
+    frame: 'bg-surface-sunken',
     seekNote: 'text-caption text-faint',
   },
   chapters: {

@@ -15,6 +15,20 @@ export function Common() {
   );
 }
 
+/** The closed shapes that fill, beside their outlines: a filled one says chosen, starred, on. */
+export function Filled() {
+  return (
+    <view className="flex-row flex-wrap gap-5 text-text">
+      {(['heart', 'star', 'bookmark', 'folder', 'message', 'cloud', 'notifications', 'shield'] as const).map(name => (
+        <view key={name} className="flex-row gap-2">
+          <Icon name={name} />
+          <Icon name={`${name}-filled`} data-testid={`${name}-filled`} />
+        </view>
+      ))}
+    </view>
+  );
+}
+
 export function Sizes() {
   return (
     <view className="flex-row items-center gap-5 text-text">

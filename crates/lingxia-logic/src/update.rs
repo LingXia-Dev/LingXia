@@ -138,17 +138,11 @@ fn ensure_update_handlers(ctx: &JSContext) -> JSResult<()> {
 #[js_class(clone)]
 pub(crate) struct JSUpdateManager {
     appid: String,
-    on_ready: Vec<(UpdateSlotToken, JSFunc)>,
-    on_failed: Vec<(UpdateSlotToken, JSFunc)>,
 }
 
 impl JSUpdateManager {
     pub fn new(appid: String) -> Self {
-        Self {
-            appid,
-            on_ready: Vec::new(),
-            on_failed: Vec::new(),
-        }
+        Self { appid }
     }
 }
 
@@ -196,7 +190,7 @@ impl JSUpdateManager {
     /// Subscribes to a ready update and returns the unsubscribe fn.
     #[js_method(rename = "onUpdateReady")]
     fn on_update_ready(
-        &mut self,
+        &self,
         ctx: JSContext,
         cb: JSFunc,
         options: Optional<JSValue>,
@@ -204,7 +198,6 @@ impl JSUpdateManager {
         let scope = ctx.clone();
         lxapp::lx::subscribe(&scope, options.0, move || {
             let token = claim_slot_token(&ctx);
-            self.on_ready.push((token, cb.clone()));
             with_update_state(&ctx, |state| {
                 state.on_ready.push(UpdateListener {
                     token,
@@ -227,7 +220,7 @@ impl JSUpdateManager {
     /// Subscribes to a failed update and returns the unsubscribe fn.
     #[js_method(rename = "onUpdateFailed")]
     fn on_update_failed(
-        &mut self,
+        &self,
         ctx: JSContext,
         cb: JSFunc,
         options: Optional<JSValue>,
@@ -235,7 +228,6 @@ impl JSUpdateManager {
         let scope = ctx.clone();
         lxapp::lx::subscribe(&scope, options.0, move || {
             let token = claim_slot_token(&ctx);
-            self.on_failed.push((token, cb.clone()));
             with_update_state(&ctx, |state| {
                 state.on_failed.push(UpdateListener {
                     token,
@@ -253,16 +245,6 @@ impl JSUpdateManager {
                 state.on_failed.retain(|listener| listener.token != token);
             })
         })
-    }
-
-    #[js_method(gc_mark)]
-    fn gc_mark(&self, mut mark_fn: impl FnMut(&JSValue)) {
-        for (_, cb) in &self.on_ready {
-            mark_fn(cb.as_js_value());
-        }
-        for (_, cb) in &self.on_failed {
-            mark_fn(cb.as_js_value());
-        }
     }
 }
 
@@ -355,7 +337,7 @@ fn on_update_ready(
 ) -> JSResult<JSFunc> {
     let manager = get_update_manager(ctx.clone())?;
     manager
-        .borrow_mut::<JSUpdateManager>()?
+        .borrow::<JSUpdateManager>()?
         .on_update_ready(ctx, callback, options)
 }
 
@@ -367,7 +349,7 @@ fn on_update_failed(
 ) -> JSResult<JSFunc> {
     let manager = get_update_manager(ctx.clone())?;
     manager
-        .borrow_mut::<JSUpdateManager>()?
+        .borrow::<JSUpdateManager>()?
         .on_update_failed(ctx, callback, options)
 }
 

@@ -1,6 +1,5 @@
 import { useLocal } from '@lingxia/view';
 import { Held, unused } from '../example';
-import { Item } from '../Item/Item';
 import { Tabs, type TabsProps } from './Tabs';
 
 const sections = [
@@ -32,7 +31,7 @@ const settings = [
 
 const boxes = [
   { value: 'inbox', label: 'Inbox', icon: 'mail', badge: '3' },
-  { value: 'starred', label: 'Starred', icon: 'star' },
+  { value: 'starred', label: 'Starred', icon: 'star', selectedIcon: 'star-filled' },
   { value: 'sent', label: 'Sent', icon: 'send' },
 ] as const;
 
@@ -41,14 +40,14 @@ const layouts = [
   { value: 'grid', label: 'Grid', icon: 'grid', isLabelHidden: true },
 ] as const;
 
-/** Tabs that lead with an icon, one with a count read as part of its name; and icon-only segmented tabs. */
+/** Tabs that lead with an icon, one with a count read as part of its name; and icon-only tabs, still named by their labels. */
 export function Icons() {
   const box = useLocal('inbox');
   const layout = useLocal('list');
   return (
     <view className="gap-6">
       <Tabs label="Mail" items={boxes} bind={box} data-testid="mail" />
-      <Tabs label="Layout" variant="segmented" items={layouts} bind={layout} className="self-start" data-testid="layout" />
+      <Tabs label="Layout" items={layouts} bind={layout} className="self-start" data-testid="layout" />
     </view>
   );
 }
@@ -69,51 +68,8 @@ const ranges = [
   { value: 'month', label: 'Month' },
 ];
 
-/** Modes of one view: the thumb slides to the chosen segment. */
-export function Segmented() {
-  const range = useLocal('week');
-  const totals: Record<string, string> = { day: '42 minutes', week: '5 hours 10 minutes', month: '21 hours' };
-  return (
-    <Tabs label="Range" items={ranges} bind={range} variant="segmented" data-testid="range">
-      <view className="gap-0.5">
-        <text className="text-footnote text-muted">Time spent writing</text>
-        <text className="text-title font-semibold text-text tabular-nums">{totals[range.value]}</text>
-      </view>
-    </Tabs>
-  );
-}
-
-const notes = {
-  all: ['Q3 plan', 'Reading list', 'Interview notes'],
-  pinned: ['Q3 plan'],
-  shared: ['Interview notes'],
-};
-
-/** A list filtered by a segmented control above it. */
-export function Filter() {
-  const filter = useLocal('all');
-  return (
-    <Tabs
-      label="Show"
-      items={[{ value: 'all', label: 'All' }, { value: 'pinned', label: 'Pinned' }, { value: 'shared', label: 'Shared' }]}
-      bind={filter}
-      variant="segmented"
-      className="gap-3"
-      data-testid="filter"
-    >
-      <view className="-mx-5 -mb-5 divide-y divide-line border-t border-line">
-        {notes[filter.value as keyof typeof notes].map(note => <Item key={note} label={note} />)}
-      </view>
-    </Tabs>
-  );
-}
-
 export function StateUnderline() {
   return <Held value="notes">{(tab, set) => <Tabs label="Sections" items={[{ value: 'notes', label: 'Notes' }, { value: 'files', label: 'Files' }]} value={tab} onChange={set} />}</Held>;
-}
-
-export function StateSegmented() {
-  return <Held value="week">{(tab, set) => <Tabs label="Range" items={ranges.slice(0, 2)} value={tab} onChange={set} variant="segmented" />}</Held>;
 }
 
 export function StateDisabled() {
@@ -125,22 +81,6 @@ export function StateDisabled() {
           items={[{ value: 'notes', label: 'Notes' }, { value: 'billing', label: 'Billing', isDisabled: true }]}
           value={tab}
           onChange={set}
-        />
-      )}
-    </Held>
-  );
-}
-
-export function StateSegmentedDisabled() {
-  return (
-    <Held value="week">
-      {(tab, set) => (
-        <Tabs
-          label="Range"
-          items={[{ value: 'week', label: 'Week' }, { value: 'year', label: 'Year', isDisabled: true }]}
-          value={tab}
-          onChange={set}
-          variant="segmented"
         />
       )}
     </Held>

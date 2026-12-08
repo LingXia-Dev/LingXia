@@ -1,7 +1,7 @@
 //! The lxapp's own messages for text shown natively: `lx.app.t`, toasts and dialogs Logic opens.
 //! The build ships each `i18n/<tag>.json` beside the compiled page catalogues.
 
-use super::{LxApp, display_language};
+use super::{LxApp, display_language, display_language_preferences};
 use lingxia_i18n::Catalogue;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -41,7 +41,9 @@ impl LxApp {
         language: &str,
         args: &serde_json::Value,
     ) -> Option<String> {
-        let tag = self.content_language(language);
+        let tag = super::localized_text::narrow(&[language], &self.config().languages)
+            .unwrap_or(language)
+            .to_string();
         let entry = self.catalogue(&tag).ok()??.entries.get(key).cloned()?;
         Some(lingxia_i18n::format::format(&entry.message, &tag, args))
     }
@@ -91,7 +93,8 @@ impl LxApp {
                 "plugin '{plugin_id}' lxplugin.json declares no languages"
             ))
         })?;
-        let tag = super::localized_text::narrow(&display_language(), &locked.manifest.languages)
+        let preferred = display_language_preferences();
+        let tag = super::localized_text::narrow(&preferred, &locked.manifest.languages)
             .map_or_else(display_language, str::to_string);
         for candidate in [tag, source] {
             if let Some(entry) = self

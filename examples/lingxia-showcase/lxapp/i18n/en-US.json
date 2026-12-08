@@ -1531,14 +1531,6 @@
     "defaultMessage": "Play streams a sample every 100 ms from Logic; each one adds a segment to the trace without rendering the page. At the right edge the trace starts over.",
     "description": "What to try in a View lab demo."
   },
-  "lab.demo.drawing.plot.title": {
-    "defaultMessage": "Plot",
-    "description": "A View lab demo heading."
-  },
-  "lab.demo.drawing.plot.try": {
-    "defaultMessage": "Bars, a pie and a line drawn from numbers. Tap a bar to select it.",
-    "description": "What to try in a View lab demo."
-  },
   "lab.demo.drawing.rings.title": {
     "defaultMessage": "Rings around a box",
     "description": "A View lab demo heading."
@@ -2164,7 +2156,7 @@
     "description": "A View lab group."
   },
   "lab.group.drawing.line": {
-    "defaultMessage": "Gradients, borders, rings, vectors, transforms and plots",
+    "defaultMessage": "Gradients, borders, rings, vectors and transforms",
     "description": "What a View lab group holds."
   },
   "lab.group.drawing.title": {
@@ -3295,25 +3287,9 @@
     "defaultMessage": "Clause {n}",
     "description": "A clause heading in the long document."
   },
-  "lab.label.docSection": {
-    "defaultMessage": "section {n}",
-    "description": "A section reference in the long document."
-  },
-  "lab.label.docDefinedIn": {
-    "defaultMessage": " is defined in ",
-    "description": "A label inside a View lab demo."
-  },
-  "lab.label.docAndIts": {
-    "defaultMessage": " and its ",
-    "description": "A label inside a View lab demo."
-  },
-  "lab.label.docAnnexes": {
-    "defaultMessage": "annexes",
-    "description": "A label inside a View lab demo."
-  },
-  "lab.label.docEnd": {
-    "defaultMessage": ".",
-    "description": "A label inside a View lab demo."
+  "lab.label.docDefinition": {
+    "defaultMessage": "{body} <term>{word}</term> is defined in <ref>section {section}</ref> and its <annex>annexes</annex>.",
+    "description": "A clause in the long document: its body, then where its term is defined; word = the term, section = a section number."
   },
   "lab.label.selectHint": {
     "defaultMessage": "Long-press a word to select it, then drag the handles. Order reference: {ref}.",
@@ -3562,10 +3538,6 @@
   "lab.readout.pins": {
     "defaultMessage": "First pin {plain} · second pin {own}",
     "description": "The pins demo's state, in words."
-  },
-  "lab.readout.plot": {
-    "defaultMessage": "{selected, select, no {No bar selected} other {Hour {hour}: {value}}}",
-    "description": "The plot demo's state, in words."
   },
   "lab.readout.presses": {
     "defaultMessage": "Link pressed {n} times",

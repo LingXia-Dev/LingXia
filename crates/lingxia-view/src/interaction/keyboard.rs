@@ -28,10 +28,12 @@ pub fn active_dialog(frame: &PresentedFrame) -> Option<usize> {
         .rposition(|node| node.modal && super::frame::visible(node))
 }
 
-/// The topmost open dialog or menu: opening one from the keyboard moves focus into it.
+/// The topmost open dialog or menu that takes focus: opening one moves focus into it.
 pub fn active_overlay(frame: &PresentedFrame) -> Option<usize> {
     frame.nodes.iter().rposition(|node| {
-        matches!(node.role.as_deref(), Some("dialog" | "menu")) && super::frame::visible(node)
+        matches!(node.role.as_deref(), Some("dialog" | "menu"))
+            && !node.no_auto_focus
+            && super::frame::visible(node)
     })
 }
 

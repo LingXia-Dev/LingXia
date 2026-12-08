@@ -105,3 +105,97 @@ test('onChangeEnd hears a change made without a finger, such as a key', async ()
   screen.slide(screen.getByTestId('level'), 40);
   assert.equal(textOf(screen.getByTestId('ended')), '40');
 });
+
+test('Position: while the thumb is held its value shows in a bubble over it, not read; letting go hides it', async () => {
+  const screen = await renderExample('Slider/Slider', 'Position');
+  const bubbles = () => screen.queryAll(node => node.testId === 'position-bubble');
+  assert.equal(bubbles().length, 0);
+  screen.fire(screen.getByTestId('position'), 'onSliderPress');
+  screen.slide(screen.getByTestId('position'), 95);
+  const [bubble] = bubbles();
+  assert.equal(bubble.props.ariaHidden, 1);
+  assert.equal(textOf(bubble), '1:35 of 3:10');
+  assert.equal(bubble.children[0].props.widthPercent, 50, 'seated at the value');
+  screen.host.__lingxiaReleasePress();
+  screen.rerender({});
+  assert.equal(bubbles().length, 0);
+});
+
+test('Range: the thumb being moved stops two steps short of the other', async () => {
+  const screen = await renderExample('Slider/Slider', 'Range');
+  const [lower, upper] = screen.queryAll(node => node.tag === 'slider');
+  const words = () => screen.queryAll(node => /^€/.test(node.text ?? ''))[0].text;
+  screen.slide(lower, 55);
+  assert.equal(words(), '€50 to €60');
+  screen.slide(screen.queryAll(node => node.tag === 'slider')[1], 45);
+  assert.equal(words(), '€50 to €60', 'the upper thumb cannot come closer either');
+  screen.slide(screen.queryAll(node => node.tag === 'slider')[1], 80);
+  assert.equal(words(), '€50 to €80');
+});
+
+test('a slider takes the field props: an error marks it invalid and describes it, required shows the mark, info sits by the label', async () => {
+  const screen = await renderPage(`
+    import { Slider } from '@liulidesign/core/Slider';
+    export function render() {
+      return <page><Slider label="Budget" value={20} onChange={() => {}} description="Per month." status={{ type: 'error', message: 'Set at least 30.' }} isRequired info={{ label: 'About budgets', content: 'We never spend more.' }} data-testid="budget" /></page>;
+    }`);
+  const slider = screen.getByTestId('budget');
+  assert.equal(slider.props.ariaInvalid, 1);
+  assert.deepEqual(described(screen, slider), ['Per month.', 'Set at least 30.']);
+  assert.ok(screen.queryAll(node => node.tag === 'text' && textOf(node) === 'Budget *').length === 1, 'the required mark follows the label');
+  assert.ok(screen.queryAll(node => node.props.ariaLabel === 'About budgets').length === 1, 'the info button beside the label');
+});
+
+test('Vertical: each fader is a vertical slider named by its label', async () => {
+  const screen = await renderExample('Slider/Slider', 'Vertical');
+  const bass = screen.getByTestId('bass');
+  assert.equal(bass.tag, 'slider');
+  assert.equal(bass.props.vertical, 1);
+  assert.equal(bass.props.ariaLabel, 'Bass');
+  screen.slide(bass, 70);
+  assert.equal(screen.getByTestId('bass').props.ariaValueText, '70');
+});
+
+test('VerticalRange: two upright thumbs, the bottom one first, each named and reading its own value as it moves', async () => {
+  const screen = await renderExample('Slider/Slider', 'VerticalRange');
+  const group = () => screen.getByTestId('comfort');
+  assert.deepEqual([group().props.role, group().props.ariaLabel], ['group', 'Comfort']);
+  const thumbs = () => group().children.filter(node => node.tag === 'slider');
+  assert.deepEqual(thumbs().map(node => [node.testId, node.props.ariaLabel, node.props.sliderValue, node.props.vertical]),
+    [['comfort-lower', 'Lowest', 19, 1], ['comfort-upper', 'Highest', 23, 1]]);
+  assert.ok(thumbs().every(node => node.props.ariaValueText === undefined), 'each thumb reads its own number');
+  screen.slide(thumbs()[0], 16);
+  screen.slide(thumbs()[1], 26);
+  assert.deepEqual(thumbs().map(node => node.props.sliderValue), [16, 26]);
+  assert.ok(screen.queryAll(node => node.tag === 'text').some(node => textOf(node) === '16 to 26 °C'));
+  screen.slide(thumbs()[0], 27);
+  assert.deepEqual(thumbs().map(node => node.props.sliderValue), [26, 26], 'the bottom thumb stops at the top one');
+});
+
+test('a vertical range takes disabled to both thumbs and still refuses marks', async () => {
+  const screen = await renderPage(`
+    import { Slider } from '@liulidesign/core/Slider';
+    export function render() {
+      return <page><Slider value={[10, 20]} onChange={() => {}} thumbLabels={['From', 'To']} label="Price" orientation="vertical" isDisabled data-testid="p" /></page>;
+    }
+  `);
+  assert.deepEqual(['p-lower', 'p-upper'].map(id => screen.getByTestId(id).props.enabled), [0, 0]);
+  await assert.rejects(renderPage(`
+    import { Slider } from '@liulidesign/core/Slider';
+    export function render() {
+      return <page><Slider value={[10, 20]} onChange={() => {}} thumbLabels={['From', 'To']} label="Price" orientation="vertical" marks={[{ value: 0 }]} /></page>;
+    }
+  `), /leave them off a vertical one/);
+});
+
+test('Marks: the thumb ticks as it reaches or passes a mark, not between them', async () => {
+  const screen = await renderExample('Slider/Slider', 'Marks');
+  const slider = screen.getByTestId('marked');
+  screen.haptic();
+  screen.slide(slider, 3);
+  assert.equal(screen.haptic(), true, 'onto a mark');
+  screen.slide(screen.getByTestId('marked'), 3);
+  assert.equal(screen.haptic(), false, 'no move');
+  screen.slide(screen.getByTestId('marked'), 1);
+  assert.equal(screen.haptic(), true, 'past one');
+});

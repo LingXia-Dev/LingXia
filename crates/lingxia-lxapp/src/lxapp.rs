@@ -87,8 +87,8 @@ pub use display_language::{
     DisplayLanguageSessionOwner, DisplayLanguageState, DisplayLanguageStateUpdate, LanguageTag,
     add_display_language_effective_listener, begin_display_language_test_run,
     clear_active_display_language_session_override, clear_display_language_session_override,
-    display_language, display_language_state, display_language_state_update,
-    end_display_language_test_run, initialize_display_language,
+    display_language, display_language_preferences, display_language_state,
+    display_language_state_update, end_display_language_test_run, initialize_display_language,
     install_display_language_session_override, observe_display_language_state,
     refresh_display_language_system, set_display_language_preference,
     set_display_language_preference_in, subscribe_display_language_effective,
@@ -1893,23 +1893,33 @@ impl LxApp {
         self.config().renderer
     }
 
-    /// `display` narrowed to the languages lxapp.json lists; `display` itself when it lists none.
+    /// This lxapp's language while the host shows `display`: the user's preferred languages, then
+    /// `display`, narrowed to the languages lxapp.json lists; `display` itself when it lists none.
     pub fn content_language(&self, display: &str) -> String {
-        let config = self.config();
-        localized_text::narrow(display, &config.languages)
-            .map_or_else(|| display.to_string(), str::to_string)
+        self.content_language_for(&with_host_language(display))
     }
 
-    /// `display` narrowed to the owning plugin's `languages` when `page_path` is a plugin page,
-    /// or to this lxapp's `languages` otherwise.
+    fn content_language_for<S: AsRef<str>>(&self, preferred: &[S]) -> String {
+        let config = self.config();
+        narrowed(preferred, &config.languages)
+    }
+
+    /// [`Self::content_language`] for a page: a plugin page narrows to its plugin's `languages`.
     pub fn page_content_language(&self, page_path: &str, display: &str) -> String {
+        self.page_content_language_for(page_path, &with_host_language(display))
+    }
+
+    pub(crate) fn page_content_language_for<S: AsRef<str>>(
+        &self,
+        page_path: &str,
+        preferred: &[S],
+    ) -> String {
         if let Some((plugin_id, _)) = crate::plugin::parse_plugin_page_path(page_path)
             && let Some(locked) = self.locked_plugin(&plugin_id)
         {
-            return localized_text::narrow(display, &locked.manifest.languages)
-                .map_or_else(|| display.to_string(), str::to_string);
+            return narrowed(preferred, &locked.manifest.languages);
         }
-        self.content_language(display)
+        self.content_language_for(preferred)
     }
 
     pub(crate) fn config(&self) -> std::sync::MutexGuard<'_, LxAppConfig> {
@@ -5388,6 +5398,23 @@ fn has_uri_scheme(value: &str) -> bool {
 }
 
 /// Service env whose installs and data are in use; each env keeps its own.
+/// The host's list with `display` as the host language.
+fn with_host_language(display: &str) -> Vec<String> {
+    let mut preferred = display_language_preferences();
+    if !preferred.iter().any(|tag| tag == display) {
+        preferred.push(display.to_string());
+    }
+    preferred
+}
+
+/// `preferred` narrowed to `languages`; the most preferred itself when `languages` is empty.
+fn narrowed<S: AsRef<str>>(preferred: &[S], languages: &[String]) -> String {
+    localized_text::narrow(preferred, languages)
+        .or_else(|| preferred.first().map(AsRef::as_ref))
+        .unwrap_or_default()
+        .to_string()
+}
+
 pub(crate) fn service_env_scope() -> lingxia_host_config::AppEnv {
     #[cfg(test)]
     if let Some(scope) = test_service_env_scope::current() {
@@ -5748,8 +5775,7 @@ mod delayed_destroy_tests {
     #[test]
     fn native_close_recall_does_not_duplicate_the_landing_page() {
         use crate::delegate::LxAppDelegate;
-        #[cfg(target_vendor = "apple")]
-        let _host = crate::apple_host_stubs::headless_lifecycle();
+        let _host = crate::headless_lifecycle();
         let appid = format!("app.lingxia.close-recall.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
@@ -5798,8 +5824,7 @@ mod delayed_destroy_tests {
     #[test]
     fn a_reopen_of_a_live_lxapp_hands_its_logic_the_new_query_and_keeps_its_page() {
         use crate::delegate::LxAppDelegate;
-        #[cfg(target_vendor = "apple")]
-        let _host = crate::apple_host_stubs::headless_lifecycle();
+        let _host = crate::headless_lifecycle();
         let appid = format!("app.lingxia.reopen-query.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
@@ -5864,8 +5889,7 @@ mod delayed_destroy_tests {
     #[test]
     fn a_host_that_cannot_move_a_live_lxapp_refuses_before_changing_anything() {
         use lingxia_platform::traits::app_runtime::{LxAppOpenMode, LxAppRegionMoves};
-        #[cfg(target_vendor = "apple")]
-        let _host = crate::apple_host_stubs::headless_lifecycle();
+        let _host = crate::headless_lifecycle();
         let appid = format!("app.lingxia.region-move.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
@@ -5915,8 +5939,7 @@ mod delayed_destroy_tests {
 
     #[test]
     fn a_host_close_landing_on_a_quick_reopen_is_ignored_but_a_failed_first_open_releases() {
-        #[cfg(target_vendor = "apple")]
-        let _host = crate::apple_host_stubs::headless_lifecycle();
+        let _host = crate::headless_lifecycle();
         let appid = format!("app.lingxia.close-echo.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
@@ -5943,8 +5966,7 @@ mod delayed_destroy_tests {
 
     #[test]
     fn capsule_closed_app_is_recallable_but_retired_app_gets_a_new_session() {
-        #[cfg(target_vendor = "apple")]
-        let _host = crate::apple_host_stubs::headless_lifecycle();
+        let _host = crate::headless_lifecycle();
         let appid = format!("app.lingxia.retirement.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
@@ -7452,8 +7474,7 @@ mod manifest_reload_tests {
 
     #[test]
     fn back_and_home_follow_the_stack_through_reloads_restarts_and_appearance() {
-        #[cfg(target_vendor = "apple")]
-        let _host = crate::apple_host_stubs::headless_lifecycle();
+        let _host = crate::headless_lifecycle();
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let appid = format!("app.lingxia.stack-chrome.{}", Uuid::new_v4());
@@ -7584,8 +7605,7 @@ mod manifest_reload_tests {
 
     #[test]
     fn plugin_flow_enforces_single_open_isolates_nav_current_and_cancels_cleanly() {
-        #[cfg(target_vendor = "apple")]
-        let _host = crate::apple_host_stubs::headless_lifecycle();
+        let _host = crate::headless_lifecycle();
         let temp = tempfile::tempdir().unwrap();
         let host_root = temp.path().join("host");
         let plugin_root = temp.path().join("plugin-pay");

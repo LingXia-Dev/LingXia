@@ -27,16 +27,16 @@ export interface ComboboxOption {
 export type ComboboxBinding =
   | {
       /** A View-local cell the combobox reads and writes; use it or `value` with `onChange`. */
-      bind: Local<string>;
+      bind: Local<string | null>;
       value?: never;
       onChange?: never;
     }
   | {
       bind?: never;
-      /** The chosen option's value; `''` shows the placeholder. */
-      value: string;
-      /** Runs with the chosen option's value. */
-      onChange: (value: string) => void;
+      /** The chosen option's value; `null` shows the placeholder. */
+      value: string | null;
+      /** Runs with the chosen option's value, or `null` when cleared. */
+      onChange: (value: string | null) => void;
     };
 
 export type ComboboxProps = FieldOwnProps & ComboboxBinding & {
@@ -53,7 +53,7 @@ export type ComboboxProps = FieldOwnProps & ComboboxBinding & {
   /** Shown in the search field while it is empty. */
   searchPlaceholder?: string;
   /** Shown in place of the list when no option matches: "No country matches". Defaults to "No matches" in the page's language. */
-  emptyLabel?: string;
+  noMatchesLabel?: string;
   /** Shown under the list when more than fifty options match: "Keep typing to see more". */
   moreLabel?: string;
   /** Shows a close button in the sheet a finger gets; without it the sheet closes by a tap outside, a drag or Back. @default false */
@@ -67,6 +67,8 @@ export type ComboboxProps = FieldOwnProps & ComboboxBinding & {
   onQueryChange?: (query: string) => void;
   /** Shows a spinner in place of the list while the app fetches options. @default false */
   isLoading?: boolean;
+  /** Runs when the person leaves the field: the editor loses focus, or the sheet a finger gets closes. */
+  onBlur?: () => void;
   className?: string;
   /** On the trigger; the search field is `<id>-search`, an option `<id>-<value>`. */
   'data-testid'?: string;
@@ -100,7 +102,7 @@ function ranked(items: readonly ComboboxOption[], typed: string): readonly Combo
 interface OptionsProps {
   label: string;
   items: readonly ComboboxOption[];
-  current: string;
+  current: string | null;
   size: FieldSize;
   testId?: string;
   onChoose: (value: string) => void;
@@ -141,11 +143,11 @@ function Options({ label, items, current, size, testId, onChoose, listId, active
 interface PanelProps {
   label: string;
   items: readonly ComboboxOption[];
-  current: string;
+  current: string | null;
   size: FieldSize;
   searchLabel: string;
   searchPlaceholder?: string;
-  emptyLabel: string;
+  noMatchesLabel: string;
   moreLabel?: string;
   onQueryChange?: (query: string) => void;
   isLoading: boolean;
@@ -156,7 +158,7 @@ interface PanelProps {
 
 /** The sheet's search field and list. It lives inside the sheet, so what was typed is forgotten when that closes. */
 function ComboboxPanel({
-  label, items, current, size, searchLabel, searchPlaceholder, emptyLabel, moreLabel, onQueryChange, isLoading, listClass, testId, onChoose,
+  label, items, current, size, searchLabel, searchPlaceholder, noMatchesLabel, moreLabel, onQueryChange, isLoading, listClass, testId, onChoose,
 }: PanelProps) {
   const query = useLocal('');
   const typed = query.value.trim().toLowerCase();
@@ -169,7 +171,8 @@ function ComboboxPanel({
         <TextInput
           label={searchLabel}
           isLabelHidden
-          type="search"
+          startIcon="search"
+          enterKeyHint="search"
           size={size}
           placeholder={searchPlaceholder}
           value={query.value}
@@ -181,7 +184,7 @@ function ComboboxPanel({
         <scroll className={listClass}>
           {!isLoading && shown.length > 0 && <Options label={label} items={shown} current={current} size={size} testId={testId} onChoose={onChoose} />}
           {isLoading && <SpinnerMark className={r.spinner.base} />}
-          {!isLoading && shown.length === 0 && <text role="status" className={r.note.base}>{emptyLabel}</text>}
+          {!isLoading && shown.length === 0 && <text role="status" className={r.note.base}>{noMatchesLabel}</text>}
           {!isLoading && matches.length > shown.length && moreLabel !== undefined && <text className={r.note.base}>{moreLabel}</text>}
         </scroll>
       </view>
@@ -196,12 +199,12 @@ interface TypeaheadProps {
   control: { 'aria-label': string; 'aria-describedby'?: string; 'aria-invalid'?: boolean; 'aria-required'?: boolean; disabled?: boolean };
   label: string;
   items: readonly ComboboxOption[];
-  current: string;
+  current: string | null;
   size: FieldSize;
   statusType?: 'error' | 'warning' | 'success';
   isDisabled: boolean;
   placeholder?: string;
-  emptyLabel: string;
+  noMatchesLabel: string;
   moreLabel?: string;
   onQueryChange?: (query: string) => void;
   isLoading: boolean;
@@ -210,7 +213,8 @@ interface TypeaheadProps {
   data: Record<string, unknown>;
   hasClear: boolean;
   clearLabel?: string;
-  onChange: (value: string) => void;
+  onChange: (value: string | null) => void;
+  onBlur?: () => void;
 }
 
 /**
@@ -218,7 +222,7 @@ interface TypeaheadProps {
  * under it while focus stays in the text; the arrow keys move through the list and Return chooses.
  */
 function ComboboxTypeahead({
-  control, label, items, current, size, statusType, isDisabled, placeholder, emptyLabel, moreLabel, onQueryChange, isLoading, testId, data, hasClear, clearLabel, onChange,
+  control, label, items, current, size, statusType, isDisabled, placeholder, noMatchesLabel, moreLabel, onQueryChange, isLoading, testId, data, hasClear, clearLabel, onChange, onBlur,
 }: TypeaheadProps) {
   const id = useId();
   const [boxId, listId, panelId] = [`${id}-box`, `${id}-list`, `${id}-panel`];
@@ -233,7 +237,7 @@ function ComboboxTypeahead({
   const matches = onQueryChange || query.value === null ? items : ranked(items, typed);
   const shown = matches.slice(0, maxShown);
   const close = () => { open.set(false); query.set(null); active.set(-1); };
-  const choose = (value: string) => { onChange(value); close(); };
+  const choose = (value: string | null) => { onChange(value); close(); };
   const show = (index: number) => { open.set(true); active.set(index); if (index >= 0) reveal(optionId(listId, index)); };
   // The next option that can be chosen, from `from` in `direction`, stopping at the ends; -1 when none is.
   const step = (from: number, direction: 1 | -1) => {
@@ -277,15 +281,15 @@ function ComboboxTypeahead({
           onInput={text => { query.set(text); open.set(true); active.set(-1); onQueryChange?.(text); }}
           onFocus={() => open.set(true)}
           // Leaving with the text emptied clears the choice; anything else typed and not chosen is dropped.
-          onBlur={() => { if (query.value !== null && query.value.trim() === '' && current !== '') onChange(''); close(); }}
-          onKeyDown={keys}
+          onBlur={() => { if (query.value !== null && query.value.trim() === '' && current !== null) onChange(null); close(); onBlur?.(); }}
+          keys={keys}
           disabled={control.disabled}
           ref={field}
           data-testid={testId} {...data}
           className={cx(r.editor.base, r.value.size[size])}
         />
-        {hasClear && current !== '' && !isDisabled && (
-          <ClearButton label={label} clearLabel={clearLabel} onClear={() => choose('')} field={field} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
+        {hasClear && current !== null && !isDisabled && (
+          <ClearButton label={label} clearLabel={clearLabel} onClear={() => choose(null)} field={field} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
         )}
         <Glyph name="chevron-down" weight={chevronWeight} side={20} className={cx(r.chevron.base, isDisabled && r.chevron.disabled)} />
       </view>
@@ -303,7 +307,7 @@ function ComboboxTypeahead({
           <scroll className={r.list.popover}>
             {!isLoading && shown.length > 0 && <Options label={label} items={shown} current={current} size={size} testId={testId} onChoose={choose} listId={listId} active={active.value} />}
             {isLoading && <SpinnerMark className={r.spinner.base} />}
-            {!isLoading && shown.length === 0 && <text role="status" className={r.note.base}>{emptyLabel}</text>}
+            {!isLoading && shown.length === 0 && <text role="status" className={r.note.base}>{noMatchesLabel}</text>}
             {!isLoading && matches.length > shown.length && moreLabel !== undefined && <text className={r.note.base}>{moreLabel}</text>}
           </scroll>
         </LayerContext.Provider>
@@ -316,7 +320,7 @@ function ComboboxTypeahead({
 export function Combobox(props: ComboboxProps) {
   const {
     label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
-    items, placeholder, hasClear = false, clearLabel, searchLabel = liuliText('@liuli.search'), searchPlaceholder, emptyLabel = liuliText('@liuli.noMatches'), moreLabel, hasCloseButton = false, closeLabel = liuliText('@liuli.close'), onQueryChange, isLoading = false,
+    items, placeholder, hasClear = false, clearLabel, searchLabel = liuliText('@liuli.search'), searchPlaceholder, noMatchesLabel = liuliText('@liuli.noMatches'), moreLabel, hasCloseButton = false, closeLabel = liuliText('@liuli.close'), onQueryChange, isLoading = false, onBlur,
     className, 'data-testid': testId,
   } = props;
   const size = useControlSize(ownSize);
@@ -328,20 +332,21 @@ export function Combobox(props: ComboboxProps) {
   const valueId = `${id}-value`;
   const current = props.bind ? props.bind.value : props.value;
   const chosen = items.find(option => option.value === current);
-  const choose = (value: string) => {
+  const choose = (value: string | null) => {
     if (props.bind) props.bind.set(value);
     else props.onChange(value);
-    open.set(false);
+    leave();
   };
+  const leave = () => { open.set(false); onBlur?.(); };
   // The sheet's trigger is a button, so the clear button lies over it, in the lane its value keeps free.
   const dock = useClearDock(20);
   const field = useElement();
   const withClear = (trigger: Child) => !hasClear ? trigger : (
     <view className={r.clear.wrap}>
       {trigger}
-      {current !== '' && !isDisabled && (
+      {current !== null && !isDisabled && (
         <view className={cx(r.clear.dock, !dock && r.clear.dockEnd.chevron)} style={dock}>
-          <ClearButton label={label} clearLabel={clearLabel} onClear={() => choose('')} field={field} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
+          <ClearButton label={label} clearLabel={clearLabel} onClear={() => choose(null)} field={field} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
         </view>
       )}
     </view>
@@ -372,7 +377,7 @@ export function Combobox(props: ComboboxProps) {
           statusType={status?.type}
           isDisabled={isDisabled}
           placeholder={placeholder}
-          emptyLabel={emptyLabel}
+          noMatchesLabel={noMatchesLabel}
           moreLabel={moreLabel}
           onQueryChange={onQueryChange}
           isLoading={isLoading}
@@ -380,6 +385,7 @@ export function Combobox(props: ComboboxProps) {
           hasClear={hasClear}
           clearLabel={clearLabel}
           onChange={choose}
+          onBlur={onBlur}
         />
       ) : (
         <>
@@ -403,7 +409,7 @@ export function Combobox(props: ComboboxProps) {
           )}
           <dialog
             open={open.value}
-            onClose={() => open.set(false)}
+            onClose={leave}
             closedBy="any"
             aria-label={label}
             data-testid={testId && `${testId}-panel`}
@@ -411,9 +417,9 @@ export function Combobox(props: ComboboxProps) {
           >
             <view aria-hidden className={r.grabber.base} />
             <view className={r.header.base}>
-              <text role="heading" headingLevel={2} className={r.title.base}>{label}</text>
+              <text role="heading" aria-level={2} className={r.title.base}>{label}</text>
               {hasCloseButton && (
-                <button aria-label={closeLabel} onClick={() => open.set(false)} data-testid={testId && `${testId}-close`} className={r.close.base}>
+                <button aria-label={closeLabel} onClick={leave} data-testid={testId && `${testId}-close`} className={r.close.base}>
                   <Glyph name="close" className={r.close.icon} />
                 </button>
               )}
@@ -425,7 +431,7 @@ export function Combobox(props: ComboboxProps) {
               size={size}
               searchLabel={searchLabel}
               searchPlaceholder={searchPlaceholder}
-              emptyLabel={emptyLabel}
+              noMatchesLabel={noMatchesLabel}
               moreLabel={moreLabel}
               onQueryChange={onQueryChange}
               isLoading={isLoading}

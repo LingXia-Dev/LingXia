@@ -19,7 +19,9 @@ lingxia new my-terminal -t native-app --main terminal --control native -y
 
 - `lingxia new .` needs an empty directory or a fresh repository.
 - An lxapp's pages are a GPU View unless you pick React or HTML at the prompt;
-  `-y` takes the GPU View.
+  `-y` takes the GPU View. A GPU lxapp depends on Liuli (`@liulidesign/core`),
+  has a `theme.json` and declares `en` with its `i18n/en.json`; the starter page
+  is built from Liuli parts and worded from that catalogue.
 - `--main terminal|browser` is macOS/Windows only and defaults to native
   control; native control with an lxapp main is rejected.
 - `--template <name> -- <args>` scaffolds from an installed template provider,
@@ -148,11 +150,20 @@ background colour matched to the source, or pass a transparent `--foreground`.
 
 ## `lingxia api` and `lingxia ui`
 
-`lingxia api lx.network.download` (or a namespace, a type name, or words) looks
-up the Logic API instead of reading `logic.d.ts`. `lingxia ui search date range`
+`lingxia api lx.network.download` (or a namespace, type, View element, prop
+such as `textarea.maxLength`, hook, `VIEW_*` code, style key, or words) looks up
+the Logic and View APIs instead of reading `.d.ts` files. `lingxia ui search date range`
 finds a UI part by what the user sees, and `lingxia ui info Button` prints its
 import, props and doc path, from the catalogues of the project's direct npm
 dependencies.
+
+`lingxia ui scaffold settings prefs` writes a whole GPU page from a pattern
+(`lingxia ui patterns` lists them):
+`pages/prefs/` View and Logic, a `tests/pages/` device spec, a `tests/logic/` Node test, its keys (prefixed
+`prefs.`) in the source catalogue. It refuses,
+writing nothing, when any of these exists; other languages' catalogues are left
+to translate (`lingxia check` lists the keys). A pattern needing another Liuli
+package adds it to `package.json`: run `npm install`.
 
 ## `lingxia skill install`
 

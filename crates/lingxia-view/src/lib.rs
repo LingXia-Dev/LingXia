@@ -27,7 +27,6 @@ pub use layout::Renderer;
 pub use scene::cost::FrameCost;
 pub use scene::display::{ChromeEdge, DisplayList};
 pub use scene::node::Frame;
-pub use scene::plot::{PieLayout, PlotSelection, PlotSnapshot};
 pub use scene::slider::SliderSnapshot;
 pub use scene::webview::{WebViewInbound, WebViewMount, WebViewNode};
 pub use session::ViewSession;

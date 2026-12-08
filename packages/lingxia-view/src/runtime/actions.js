@@ -83,6 +83,36 @@ export function cancelActions() {
 
 export function resetActions() { cancelActions(); actionErrors = []; handlerFailure = ''; }
 
+/** Events the runtime made for a press: `onClick={actions.refresh}` calls the action without one. */
+export const pressEvents = new WeakSet();
+
+/** A press handler hears when the host took the press, in epoch ms, and the `<text>` with an id it landed on. */
+export const pressEvent = (timeStamp, text) => {
+  const event = { timeStamp: typeof timeStamp === 'number' ? timeStamp : Date.now() };
+  if (text && typeof text.id === 'string' && Number.isInteger(text.offset)) event.text = Object.freeze({ id: text.id, offset: text.offset });
+  Object.freeze(event);
+  pressEvents.add(event);
+  return event;
+};
+
+const isSignal = value => typeof globalThis.AbortSignal === 'function' && value instanceof globalThis.AbortSignal;
+const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) &&
+  [Object.prototype, null].includes(Object.getPrototypeOf(value));
+
+/**
+ * A call's payload and signal. A second argument is `{ signal? }`; a lone one is that only when it is
+ * `{ signal }` and nothing else, so a payload with a `signal` field of its own stays a payload.
+ */
+export function callArguments(args) {
+  if (args.length > 2) throw Error('VIEW_ACTION: expected (payload?, { signal? })');
+  let [params, options] = args;
+  if (args.length === 1 && plain(params) && Object.keys(params).length === 1 && isSignal(params.signal)) [params, options] = [undefined, params];
+  if (pressEvents.has(params)) params = undefined;
+  if (options !== undefined && !(plain(options) && Object.keys(options).every(key => key === 'signal') && (options.signal === undefined || isSignal(options.signal))))
+    throw Error('VIEW_ACTION: call options are { signal?: AbortSignal }');
+  return { params, signal: options?.signal };
+}
+
 function admit(what) {
   if (pendingActions.size + activeChannels.size >= 256 || requests.length >= 256) throw Error(`VIEW_LIMIT: too many pending ${what}`);
 }
@@ -153,42 +183,63 @@ export function configureActions(metadata) {
   for (const name of names) built[name] = (...args) => {
     outsideRender('action');
     if (epoch !== actionEpoch) throw bridgeError('E_ABORT', 'Stale page action');
-    if (args.length > 1) throw Error('VIEW_ACTION: expected at most one JSON payload');
+    const { params: input, signal } = callArguments(args);
     admit('actions');
-    const params = args.length && args[0] !== undefined ? bounded(args[0], 'action', name) : undefined;
+    const params = input !== undefined ? bounded(input, 'action', name) : undefined;
     const id = `ui-action:${nextRequest++}`;
     const encoded = { kind: 'req', id, method: name, params };
+    // Logic is told of a cancel as a stream's `cancel()` tells it; the call rejects with the reason.
+    const cancel = cause => {
+      if (!pendingActions.has(id)) return false;
+      // Reserve a bounded cancellation slot for every admitted request.
+      if (requests.length >= 512) throw Error('VIEW_LIMIT: too many pending cancellations');
+      requests.push({ kind: 'cancel', id });
+      const entry = pendingActions.get(id);
+      pendingActions.delete(id);
+      entry.reject(cause);
+      return true;
+    };
+    let canceled = false;
+    const onAbort = () => { canceled = true; cancel(signal.reason); };
+    const release = () => signal?.removeEventListener('abort', onAbort);
     if (modes[name] === 'stream') {
-      const stream = createStream(id, cause => {
-        if (!pendingActions.has(id)) return;
-        // Reserve a bounded cancellation slot for every admitted request.
-        if (requests.length >= 512) throw Error('VIEW_LIMIT: too many pending cancellations');
-        requests.push({ kind: 'cancel', id });
-        pendingActions.delete(id);
-        stream.reject(cause ?? bridgeError('E_ABORT', 'Stream canceled'));
-      }, reportLive, bridgeError);
+      const stream = createStream(id, cause => cancel(cause ?? bridgeError('E_ABORT', 'Stream canceled')), reportLive, bridgeError);
+      // Aborted before it was sent: nothing reaches Logic.
+      if (signal?.aborted) { stream.reject(signal.reason); return stream.handle; }
       pendingActions.set(id, { ...stream, sequence: -1 });
       requests.push(encoded);
+      if (signal) {
+        signal.addEventListener('abort', onAbort, { once: true });
+        Promise.prototype.then.call(stream.handle.result, release, release);
+      }
       return stream.handle;
     }
     let settle;
     const promise = new ActionPromise((resolve, reject) => { settle = { resolve, reject }; });
     pendingActions.set(id, {
-      resolve: settle.resolve,
+      resolve(value) { release(); settle.resolve(value); },
       reject(cause) {
+        release();
         // `App.onError` names the action a failed handler called.
         if (cause instanceof Error && cause.action === undefined) cause.action = name;
         settle.reject(cause);
         // Nobody awaited or caught it: the page log shows it instead of the failure vanishing.
         Promise.resolve().then(() => {
-          if (!promise.handled && cause?.code !== 'E_ABORT') {
+          if (!promise.handled && !canceled && cause?.code !== 'E_ABORT') {
             reportLive(`Unhandled rejection of action '${name}': ${cause?.message ?? String(cause)}`);
           }
         });
       },
     });
     Promise.prototype.then.call(promise, undefined, () => {});
+    if (signal?.aborted) {
+      // Aborted before it was sent: nothing reaches Logic.
+      pendingActions.delete(id);
+      settle.reject(signal.reason);
+      return promise;
+    }
     requests.push(encoded);
+    signal?.addEventListener('abort', onAbort, { once: true });
     return promise;
   };
   for (const name of names) { actionModes.set(built[name], modes[name]); actionNames.set(built[name], name); }
@@ -248,6 +299,17 @@ export function requestNavigation(to) {
   const promise = new Promise((resolve, reject) => pendingActions.set(id, { resolve, reject }));
   promise.catch(report);
   requests.push({ kind: 'req', id, method: 'nav.go', params: bounded(to, 'link') });
+}
+
+/** `copy(text)` from a handler: Logic puts the text on the system clipboard; settles when it has. */
+export function requestCopy(text) {
+  outsideRender('copy');
+  if (typeof text !== 'string') throw Error('UI_PROP: copy takes a string');
+  admit('actions');
+  const id = `ui-action:${nextRequest++}`;
+  const promise = new Promise((resolve, reject) => pendingActions.set(id, { resolve: () => resolve(), reject }));
+  requests.push({ kind: 'req', id, method: 'clipboard.writeText', params: bounded({ text }, 'copy') });
+  return promise;
 }
 
 // The `<page title>` last sent to the host; `undefined` until the page first declares one.

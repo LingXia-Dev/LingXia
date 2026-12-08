@@ -10,22 +10,23 @@ import { Specimen as NumberInputSpecimen } from '../../core/src/NumberInput/Numb
 import { Specimen as CalendarSpecimen } from '../../core/src/Calendar/Calendar.examples';
 import { Specimen as DateRangeInputSpecimen } from '../../core/src/DateRangeInput/DateRangeInput.examples';
 import { Specimen as FormLayoutSpecimen } from '../../core/src/FormLayout/FormLayout.examples';
-import { Specimen as DateTimeInputSpecimen } from '../../core/src/DateTimeInput/DateTimeInput.examples';
 import { Specimen as FileInputSpecimen } from '../../core/src/FileInput/FileInput.examples';
 import { Specimen as ComposerSpecimen } from '../../core/src/Composer/Composer.examples';
 import { Specimen as ListInputSpecimen } from '../../core/src/ListInput/ListInput.examples';
 import { Specimen as InputGroupSpecimen } from '../../core/src/InputGroup/InputGroup.examples';
 import { Specimen as TokenizerSpecimen } from '../../core/src/Tokenizer/Tokenizer.examples';
+import { t } from '@lingxia/view';
 import { Category, Tile } from '../components/Layout';
+import { doc } from '../components/docText';
 
 export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
   return (
     <>
-      <text className="text-body text-muted">{"Fields a person types into or sets: text, dates, times and amounts."}</text>
-      <Category title={"17 components"}>
+      <text className="text-body text-muted">{t("category.inputs.lead")}</text>
+      <Category title={t("count.components", { count: 16 })}>
         <Tile
           name={"TextInput"}
-          tagline={"One line of text"}
+          tagline={doc("TextInput.tagline", "One line of text")}
           page={"text-input"}
           onSelect={onSelect}
           testId={"open-text-input"}
@@ -34,7 +35,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"TextArea"}
-          tagline={"Several lines"}
+          tagline={doc("TextArea.tagline", "Several lines")}
           page={"text-area"}
           onSelect={onSelect}
           testId={"open-text-area"}
@@ -43,7 +44,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"DateInput"}
-          tagline={"One day"}
+          tagline={doc("DateInput.tagline", "One day")}
           page={"date-input"}
           onSelect={onSelect}
           testId={"open-date-input"}
@@ -52,7 +53,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"TimeInput"}
-          tagline={"A time of day"}
+          tagline={doc("TimeInput.tagline", "A time of day")}
           page={"time-input"}
           onSelect={onSelect}
           testId={"open-time-input"}
@@ -61,7 +62,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"Slider"}
-          tagline={"A value on a track"}
+          tagline={doc("Slider.tagline", "A value on a track")}
           page={"slider"}
           onSelect={onSelect}
           testId={"open-slider"}
@@ -70,7 +71,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"Field"}
-          tagline={"Label, help, status"}
+          tagline={doc("Field.tagline", "Label, help, status")}
           page={"field"}
           onSelect={onSelect}
           testId={"open-field"}
@@ -79,7 +80,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"SearchField"}
-          tagline={"Find in a list"}
+          tagline={doc("SearchField.tagline", "Find in a list")}
           page={"search-field"}
           onSelect={onSelect}
           testId={"open-search-field"}
@@ -88,7 +89,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"NumberInput"}
-          tagline={"A number, by steps"}
+          tagline={doc("NumberInput.tagline", "A number, by steps")}
           page={"number-input"}
           onSelect={onSelect}
           testId={"open-number-input"}
@@ -97,7 +98,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"Calendar"}
-          tagline={"A month of days"}
+          tagline={doc("Calendar.tagline", "A month of days")}
           page={"calendar"}
           onSelect={onSelect}
           testId={"open-calendar"}
@@ -106,7 +107,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"DateRangeInput"}
-          tagline={"From a day to a day"}
+          tagline={doc("DateRangeInput.tagline", "From a day to a day")}
           page={"date-range-input"}
           onSelect={onSelect}
           testId={"open-date-range-input"}
@@ -115,7 +116,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"FormLayout"}
-          tagline={"Fields in a rhythm"}
+          tagline={doc("FormLayout.tagline", "Fields in a rhythm")}
           page={"form-layout"}
           onSelect={onSelect}
           testId={"open-form-layout"}
@@ -123,17 +124,8 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
           <FormLayoutSpecimen />
         </Tile>
         <Tile
-          name={"DateTimeInput"}
-          tagline={"A day and a time"}
-          page={"date-time-input"}
-          onSelect={onSelect}
-          testId={"open-date-time-input"}
-        >
-          <DateTimeInputSpecimen />
-        </Tile>
-        <Tile
           name={"FileInput"}
-          tagline={"Choose files"}
+          tagline={doc("FileInput.tagline", "Choose files")}
           page={"file-input"}
           onSelect={onSelect}
           testId={"open-file-input"}
@@ -142,7 +134,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"Composer"}
-          tagline={"Write and send"}
+          tagline={doc("Composer.tagline", "Write and send")}
           page={"composer"}
           onSelect={onSelect}
           testId={"open-composer"}
@@ -151,7 +143,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"ListInput"}
-          tagline={"Rows to add"}
+          tagline={doc("ListInput.tagline", "Rows to add")}
           page={"list-input"}
           onSelect={onSelect}
           testId={"open-list-input"}
@@ -160,7 +152,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"InputGroup"}
-          tagline={"Joined fields"}
+          tagline={doc("InputGroup.tagline", "Joined fields")}
           page={"input-group"}
           onSelect={onSelect}
           testId={"open-input-group"}
@@ -169,8 +161,7 @@ export function Content({ onSelect }: { onSelect?: (page: string) => void }) {
         </Tile>
         <Tile
           name={"Tokenizer"}
-          tagline={"Words into tokens"}
-          isWide
+          tagline={doc("Tokenizer.tagline", "Words into tokens")}
           page={"tokenizer"}
           onSelect={onSelect}
           testId={"open-tokenizer"}

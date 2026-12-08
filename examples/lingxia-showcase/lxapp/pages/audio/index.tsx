@@ -3,7 +3,7 @@ import '../../theme/index.css';
 import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';
 import { Item, ItemList } from '@liulidesign/core/Item';
-import { ProgressBar } from '@liulidesign/core/ProgressBar';
+import { Progress } from '@liulidesign/core/Progress';
 import { Section } from '@liulidesign/core/Section';
 import { SegmentedControl } from '@liulidesign/core/SegmentedControl';
 import type { View } from './$types';
@@ -39,7 +39,7 @@ export function render({ data, actions }: View) {
         <text data-testid="audio-track" className="text-sm font-medium">
           {data.trackTitle || t('audio.nothingLoaded')}
         </text>
-        <ProgressBar label={t('audio.player')} isLabelHidden value={pct} />
+        <Progress label={t('audio.player')} isLabelHidden value={pct} />
         <view className="flex-row items-center justify-between">
           <text data-testid="audio-position" className="text-xs text-muted">{data.positionText}</text>
           <text data-testid="audio-status" className="text-xs font-medium text-muted">{data.playback}</text>

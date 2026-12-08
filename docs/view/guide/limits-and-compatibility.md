@@ -39,7 +39,7 @@ Both the View runtime and the host enforce fixed bounds on every frame; the curr
   page reloads when shown again. A busy machine does not count against it.
 
 Exceeding a limit fails the frame with `VIEW_LIMIT`, `VIEW_LIST` or `VIEW_TEXT`, and the previous frame stays.
-Per-element bounds (options, plot values, vector paths, gradient stops, grid tracks, shadow layers) are
+Per-element bounds (options, vector paths, gradient stops, grid tracks, shadow layers) are
 stated in each chapter and checked the same way.
 
 ## Host compatibility

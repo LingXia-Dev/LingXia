@@ -4,6 +4,7 @@ export const codeParts = {
   header: 'view',
   title: 'text',
   scroll: 'scroll',
+  split: 'view',
   lines: 'view',
   tints: 'view',
   tint: 'view',
@@ -16,9 +17,15 @@ export const codeParts = {
   chunks: 'view',
   wrap: 'view',
   capped: 'scroll',
-  copy: 'view',
-  copied: 'view',
-  copiedText: 'text',
+  fold: 'view',
+  runs: 'view',
+  runGap: 'view',
+  run: 'button',
+  runIcon: 'vector',
+  runLabel: 'text',
+  more: 'button',
+  moreLabel: 'text',
+  moreIcon: 'vector',
 } as const;
 
 /**
@@ -55,7 +62,13 @@ export const codeRecipe = {
    * same font size high per line, so the rows stay under their lines in any pack and at any text size.
    */
   lines: {
-    base: 'relative self-start min-w-full flex-row font-mono text-footnote',
+    base: 'relative self-start min-w-full flex-row text-footnote',
+  },
+  /** A split diff: the old file and the new side by side, each scrolling sideways on its own, a rule between them. */
+  split: {
+    base: 'flex-row items-start',
+    side: 'grow basis-0 min-w-0',
+    after: 'border-s border-line',
   },
   tints: {
     base: 'absolute inset-0',
@@ -67,6 +80,8 @@ export const codeRecipe = {
     removed: 'bg-danger-soft',
     header: 'bg-text/6',
     highlighted: 'bg-accent-soft',
+    /** A split diff's row with no line on this side, facing a line on the other. */
+    filler: 'bg-text/3',
   },
   gutter: {
     base: 'shrink-0 ps-3 pe-3 border-e border-line font-mono text-footnote leading-[1.5] text-end text-muted tabular-nums whitespace-pre select-none',
@@ -109,16 +124,6 @@ export const codeRecipe = {
   capped: {
     base: 'self-stretch overflow-y-auto overscroll-contain',
   },
-  copy: {
-    base: 'shrink-0',
-  },
-  /** "Copied": Tooltip's bubble, above the button, so it covers the block's edge or the page, never the code. */
-  copied: {
-    base: 'mb-1 max-w-64 px-3 py-2 rounded-control bg-text shadow-raised transition duration-fast ease-standard starting:opacity-0 exit:opacity-0 motion-safe:starting:translate-y-1',
-  },
-  copiedText: {
-    base: 'text-footnote text-surface',
-  },
   text: {
     base: 'font-mono text-footnote text-text',
     unwrapped: 'self-start whitespace-pre',
@@ -127,5 +132,34 @@ export const codeRecipe = {
     lined: 'shrink-0 pe-3 leading-[1.5]',
     start: 'ps-3',
     afterSign: 'ps-2',
+  },
+  /** A diff's folded run: the row over the code is a button, one line high, the rest of the layer lets presses through. */
+  runs: {
+    base: 'absolute inset-0 pointer-events-none',
+  },
+  runGap: {
+    base: 'h-[1.5em]',
+  },
+  run: {
+    base: 'h-[1.5em] self-stretch flex-row items-center gap-1.5 px-3 pointer-events-auto hover:bg-accent/6 active:bg-accent/10 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
+  },
+  runIcon: {
+    base: 'size-4 text-muted',
+  },
+  runLabel: {
+    base: 'text-footnote font-medium text-accent',
+  },
+  /** Under folded code: a hairline, and the button that shows the rest. */
+  fold: {
+    base: 'flex-row border-t border-line px-1.5 py-1',
+  },
+  more: {
+    base: 'min-h-9 px-2 flex-row items-center gap-1 rounded-control hover:bg-accent/6 active:bg-accent/10 focus-visible:ring-2 focus-visible:ring-focus',
+  },
+  moreLabel: {
+    base: 'text-footnote font-medium text-accent',
+  },
+  moreIcon: {
+    base: 'size-4 text-accent',
   },
 } as const;

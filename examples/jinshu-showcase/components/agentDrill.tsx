@@ -66,7 +66,7 @@ function LatestRun({ run, onOpenPage }: { readonly run: RunLog; readonly onOpenP
 export function AgentDrill({ runs, onRun, onOpenPage, onClose }: AgentDrillProps) {
   const latest = runs[runs.length - 1];
   const running = new Set(runs.filter(r => r.status === 'running').map(r => r.scenario));
-  const rows = (via: 'tools' | 'app') =>
+  const rows = (via: 'task' | 'tools' | 'app') =>
     SCENARIOS.filter(s => s.via === via).map(s => (
       <Item
         key={s.id}
@@ -83,14 +83,15 @@ export function AgentDrill({ runs, onRun, onOpenPage, onClose }: AgentDrillProps
     <view className="grow basis-0 min-h-0">
       <view className="shrink-0 flex-row items-start gap-2 px-4 pt-3 pb-2">
         <view className="grow min-w-0 gap-0.5">
-          <text role="heading" headingLevel={2} className="text-callout font-semibold text-text">Agent 演练</text>
-          <text className="text-caption text-muted">锦书没有 AI 界面。宿主里的 Agent 只通过应用注册的工具读写文档；这里替它发起调用。</text>
+          <text role="heading" aria-level={2} className="text-callout font-semibold text-text">模拟 Agent</text>
+          <text className="text-caption text-muted">这是模拟，不是真的 AI。宿主里的 Agent 只通过应用注册的 jinshu_* 工具读写文档；这里替它发起同样的调用，改动和同意、审阅都和真的一样。</text>
         </view>
         {onClose && <IconButton label="关闭" icon="close" size="sm" onClick={onClose} />}
       </view>
       <scroll className="grow basis-0 min-h-0">
         <view className="gap-5 px-3 pt-1 pb-4">
-          <ItemList title="Agent 通过工具" density="compact">{rows('tools')}</ItemList>
+          <ItemList title="交给 Agent 的任务" density="compact">{rows('task')}</ItemList>
+          <ItemList title="单个工具的行为" density="compact">{rows('tools')}</ItemList>
           <ItemList title="应用自己的代码" density="compact">{rows('app')}</ItemList>
         </view>
       </scroll>
@@ -122,7 +123,7 @@ export function RunStrip({
     <view className="shrink-0 gap-2 border-t border-line bg-surface ps-4 pe-2 pt-2.5 pb-3" role="status" data-testid="run-strip">
       <view className="flex-row items-center gap-2">
         <StatusDot tone={run.status === 'running' ? 'neutral' : run.status === 'done' ? 'success' : 'warning'} label={word} size="sm" />
-        <text className="grow min-w-0 text-footnote font-medium text-text truncate">{`Agent · ${titleOf(run.scenario)}`}</text>
+        <text className="grow min-w-0 text-footnote font-medium text-text truncate">{`模拟 Agent · ${titleOf(run.scenario)}`}</text>
         <Button label="详情" size="sm" variant="ghost" onClick={onDetails} data-testid="run-details" />
         <IconButton label="关闭" icon="close" size="sm" onClick={onDismiss} />
       </view>

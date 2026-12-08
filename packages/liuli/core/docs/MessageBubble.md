@@ -5,7 +5,7 @@
 One message of a conversation. Status: preview.
 
 ```ts
-import { MessageBubble, MessageReasoning, MessageToolCall } from '@liulidesign/core/MessageBubble';
+import { MessageBubble, MessageReasoning, MessageToolCall, MessageNote, MessageTyping, MessageDivider, MessageActions } from '@liulidesign/core/MessageBubble';
 ```
 
 MessageBubble draws one message: the user's own at the end edge in the accent's soft step, anyone else's at the start on a quiet tint, with a name and a face over the first of a run. Under it goes a line the app writes, the time or how the message stands, and for one that failed a way to send it again. A conversation is the View's list of these with a Composer under it; the Conversation pattern shows them together. MessageReasoning folds how an assistant got to its answer into one line above the message, and MessageToolCall each step it took with a tool: a line with where the run stands, its details behind it, and Allow and Deny while the step waits on the user.
@@ -27,6 +27,51 @@ export function Exchange() {
       <view className="h-2" />
       <MessageBubble side="end" text="Yes! Leaving at eight." isJoinedAfter data-testid="mine" />
       <MessageBubble side="end" text="The directions are at https://example.com/maps/place/a-very-long-address-that-does-not-fit-on-one-line" isJoinedBefore meta="09:42" data-testid="long" />
+    </view>
+  );
+}
+```
+
+### Mentions, topics and commands
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { MessageBubble } from '@liulidesign/core/MessageBubble';
+
+/** Mentions, topics and commands drawn in the text; a person's name opens them. */
+export function Tokens() {
+  const opened = useLocal('');
+  const tokens = [{ char: '@', onClick: (word: string) => opened.set(`Opened ${word}`) }, { char: '#' }, { char: '/' }];
+  return (
+    <view className="gap-1">
+      <MessageBubble author="Kai Chen" text="@Ana.Lima can you add the ferry times to #weekend-trip? Then try /summarize (or ask @sam_ortiz)." tokens={tokens} data-testid="mention" />
+      <MessageBubble side="end" text="On it, @Kai. Email me at ana@example.com." tokens={tokens} data-testid="reply" />
+      {opened.value !== '' && <text role="status" className="text-footnote text-muted">{opened.value}</text>}
+    </view>
+  );
+}
+```
+
+### Web and e-mail addresses as links
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { MessageBubble } from '@liulidesign/core/MessageBubble';
+
+/** Web and e-mail addresses in a message are links the app opens; a mention beside them stays a token. */
+export function Links() {
+  const opened = useLocal('');
+  return (
+    <view className="gap-1">
+      <MessageBubble
+        author="Kai Chen"
+        text="@Ana the ferry times are at www.ferries.example/summer, or mail desk@ferries.example."
+        tokens={[{ char: '@' }]}
+        onLinkClick={href => opened.set(`Opened ${href}`)}
+        data-testid="links"
+      />
+      <MessageBubble side="end" text="Got it: https://ferries.example/summer?day=sat" onLinkClick={href => opened.set(`Opened ${href}`)} data-testid="links-reply" />
+      {opened.value !== '' && <text role="status" className="text-footnote text-muted">{opened.value}</text>}
     </view>
   );
 }
@@ -121,12 +166,65 @@ export function ToolCalls() {
 }
 ```
 
+### A day, new messages, an answer to rate, and the other side typing
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { Avatar } from '@liulidesign/core/Avatar';
+import { MessageActions, MessageBubble, MessageDivider, MessageNote, MessageTyping, type MessageFeedback } from '@liulidesign/core/MessageBubble';
+
+/** The conversation's own lines: the day, where unread starts, an answer to copy, redo or rate, and the other side writing. */
+export function Conversation() {
+  const feedback = useLocal<MessageFeedback>(null);
+  const retried = useLocal(0);
+  const answer = 'Low tide on Saturday is at 11:40, so the causeway is open from about 10 until 13.';
+  return (
+    <view className="gap-1">
+      <MessageNote text="Today" data-testid="day" />
+      <MessageBubble side="end" text="When can we cross to the island?" meta="09:40" />
+      <MessageDivider data-testid="unread" />
+      <MessageBubble text={retried.value === 0 ? answer : `${answer} (written again)`} />
+      <MessageActions copyText={answer} onRetry={() => retried.set(retried.value + 1)} feedback={feedback.value} onFeedbackChange={next => feedback.set(next)} data-testid="answer" />
+      <MessageTyping label="Kai is typing" avatar={<Avatar name="Kai Chen" size="sm" isDecorative />} data-testid="typing" />
+    </view>
+  );
+}
+```
+
+### Emoji reactions under a message
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { Avatar } from '@liulidesign/core/Avatar';
+import { MessageActions, MessageBubble, type MessageReaction } from '@liulidesign/core/MessageBubble';
+
+/** Reactions under a message: press one to add or take back yours, or add another from the row of emoji. */
+export function Reactions() {
+  const reactions = useLocal<readonly MessageReaction[]>([{ emoji: '👍', count: 2 }, { emoji: '🎉', count: 1, isMine: true }]);
+  const react = ({ emoji, isMine }: { emoji: string; isMine: boolean }) => {
+    const found = reactions.value.find(each => each.emoji === emoji);
+    const next = found
+      ? reactions.value.map(each => (each.emoji === emoji ? { ...each, count: each.count + (isMine ? 1 : -1), isMine } : each))
+      : [...reactions.value, { emoji, count: 1, isMine: true }];
+    reactions.set(next.filter(each => each.count > 0));
+  };
+  return (
+    <view className="gap-1">
+      <MessageBubble author="Kai Chen" avatar={<Avatar name="Kai Chen" size="sm" isDecorative />} text="Booked the campsite for Saturday!" meta="09:40" />
+      <MessageActions hasAvatarSpace reactions={reactions.value} onReact={react} data-testid="trip" />
+    </view>
+  );
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `text` | `string` |  | The message. Long words and addresses break to fit. |
 | `children` | `Child` |  | In place of `text`: a Markdown, a Thumbnail, a file row. |
+| `tokens` | `readonly MessageToken[]` | `[]` | Words in `text` drawn as tokens, by the character that starts them: `[{ char: '@', onClick: openProfile }, { char: '#' }]`. |
+| `onLinkClick` | `((href: string) => void)` |  | Makes web and e-mail addresses in `text` links, opened with their address (`https://…`, `mailto:…`); check it is one to open. Without it they are text. |
 | `side` | `MessageSide` | `'start'` |  |
 | `author` | `string` |  | Who wrote it, shown over the first bubble of their run. |
 | `avatar` | `Child` |  | Their Avatar, at the bubble\'s start. For the other bubbles of a run pass `hasAvatarSpace` to keep the edge. |
@@ -169,6 +267,47 @@ export function ToolCalls() {
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the line; the details get `<testid>-details`, the answers `<testid>-allow` and `<testid>-deny`. |
 
+## MessageNote props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `text` (required) | `string` |  | What happened, as the app words it: "Today", "Kai joined", "Switched to the fast model". |
+| `className` | `string` |  |  |
+| `data-testid` | `string` |  |  |
+
+## MessageTyping props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `label` | `string` |  | Who is writing, read by a screen reader: "Kai is typing". Defaults to "Typing" in the page's language. |
+| `avatar` | `Child` |  | Their Avatar, at the start, as on their bubbles. |
+| `hasAvatarSpace` | `boolean` | `false` | Keeps the avatar's width empty. |
+| `className` | `string` |  |  |
+| `data-testid` | `string` |  |  |
+
+## MessageDivider props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `label` | `string` |  | Its words. Defaults to "New messages" in the page's language. |
+| `className` | `string` |  |  |
+| `data-testid` | `string` |  |  |
+
+## MessageActions props
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `copyText` | `string` |  | The answer's text: a copy button puts it on the clipboard. |
+| `onRetry` | `(() => void)` |  | Writes the answer again. |
+| `feedback` | `MessageFeedback` | `null` | What the person said of it; with `onFeedbackChange`, thumbs up and down, pressed again to take back. |
+| `onFeedbackChange` | `((feedback: MessageFeedback) => void)` |  |  |
+| `reactions` | `readonly MessageReaction[]` | `[]` | The emoji people answered with, each with how many and whether the person is among them. |
+| `onReact` | `((reaction: { emoji: string; isMine: boolean; }) => void)` |  | Makes each reaction a toggle of the person's own, and adds a button that offers `reactionChoices`. Runs with the emoji and whether the person now has it. |
+| `reactionChoices` | `readonly string[]` | `['👍', '❤️', '😂', '😮', '😢', '🙏']` | The emoji the add button offers. |
+| `hasAvatarSpace` | `boolean` | `false` | Keeps an avatar's width empty before it, so it lines up with the bubbles of a run. |
+| `className` | `string` |  |  |
+| `data-testid` | `string` |  | On the row; the buttons get `<testid>-copy`, `-retry`, `-good`, `-bad`, `-react`, each reaction `-reaction-<emoji>`. |
+
 ## Anatomy
 
 | Part | Element | Required | Description |
@@ -184,15 +323,25 @@ export function ToolCalls() {
 | toolLine | `<button>` | no | MessageToolCall's line: the mark for where it stands, the label, "Failed" or "Denied" in words, the meta; a button when it has details. |
 | toolDetails | `<view>` | no | Its details, behind the same rule as the reasoning; open while the step waits. |
 | toolAnswers | `<view>` | no | Deny, then Allow, while it waits. |
+| note | `<text>` | no | MessageNote: a quiet caption centred between the messages. |
+| typing | `<view>` | no | MessageTyping: their bubble with three dots that rise in turn, still where motion is reduced; read as a status. |
+| divider | `<view>` | no | MessageDivider: "New messages" between two accent hairlines. |
+| actions | `<view>` | no | MessageActions: reactions, copy, try again, and thumbs up and down that toggle. |
+| reaction | `<ToggleButton>` | no | A reaction: its emoji and count, a toggle of the person's own with `onReact`, read as "👍 2 reactions" without. |
+| choices | `<view>` | no | With `onReact`: the emoji the add button offers, in a popover. |
 
 ## What an app may override
 
 - `className`: classes merged after the recipe's, so they win.
 - `className` on MessageReasoning: classes merged after the recipe's, so they win.
 - `className` on MessageToolCall: classes merged after the recipe's, so they win.
+- `className` on MessageNote: classes merged after the recipe's, so they win.
+- `className` on MessageTyping: classes merged after the recipe's, so they win.
+- `className` on MessageDivider: classes merged after the recipe's, so they win.
+- `className` on MessageActions: classes merged after the recipe's, so they win.
 - The recipe, `messageBubbleRecipe` from `@liulidesign/core/MessageBubble/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
-- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--radius-control`, `--radius-container`, `--radius-checkbox`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `danger`, `focus`, `line`, `on-accent-soft`, `text`, `text-muted`.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--text-title`, `--radius-control`, `--radius-container`, `--radius-checkbox`, `--animate-typing-1`, `--animate-typing-2`, `--animate-typing-3`.
+- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `danger`, `focus`, `line`, `on-accent-soft`, `surface-sunken`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -230,7 +379,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Limits
 
-- No reactions, threads or read receipts.
-- No typing mark.
+- No threads or read receipts.
 
 Related: Composer, Avatar, Markdown.

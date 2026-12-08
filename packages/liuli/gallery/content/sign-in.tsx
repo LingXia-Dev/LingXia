@@ -1,8 +1,8 @@
-import { useLocal, useView, type View } from '@lingxia/view';
+import { t, useLocal, useView, type MessageKey, type View } from '@lingxia/view';
 import { Badge } from '@liulidesign/core/Badge';
 import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';
-import { CheckboxInput } from '@liulidesign/core/CheckboxInput';
+import { Checkbox } from '@liulidesign/core/Checkbox';
 import { FormLayout } from '@liulidesign/core/FormLayout';
 import { Link } from '@liulidesign/core/Link';
 import { TextInput } from '@liulidesign/core/TextInput';
@@ -11,14 +11,14 @@ type Actions = { signIn(): Promise<void> };
 
 // Errors show only after the first attempt, then follow the typing until they are fixed.
 function emailError(email: string) {
-  if (email.trim() === '') return 'Enter your email.';
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return 'Enter an email like ana@example.com.';
+  if (email.trim() === '') return t('content.signIn.enterEmail');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) return t('content.signIn.emailLike', { example: 'ana@example.com' });
   return undefined;
 }
 
 function passwordError(password: string) {
-  if (password === '') return 'Enter your password.';
-  if (password.length < 8) return 'Passwords here are at least 8 characters.';
+  if (password === '') return t('content.signIn.enterPassword');
+  if (password.length < 8) return t('content.signIn.passwordTooShort');
   return undefined;
 }
 
@@ -32,7 +32,7 @@ export function Content() {
   const remember = useLocal(true);
   const tried = useLocal(false);
   const signedIn = useLocal(false);
-  const last = useLocal('');
+  const last = useLocal<MessageKey | ''>('');
 
   const errors = { email: emailError(email.value), password: passwordError(password.value) };
   const status = (message: string | undefined) => (tried.value && message !== undefined ? { type: 'error' as const, message } : undefined);
@@ -50,12 +50,12 @@ export function Content() {
         <Card padding="lg">
           <view className="gap-4">
             <view className="flex-row items-center justify-between gap-3">
-              <text role="heading" headingLevel={1} className="text-title font-semibold tracking-tight text-text">You're in</text>
-              <Badge label="Signed in" tone="success" data-testid="signed-in" />
+              <text role="heading" aria-level={1} className="text-title font-semibold tracking-tight text-text">{t('content.signIn.youreIn')}</text>
+              <Badge label={t('content.signIn.signedIn')} tone="success" data-testid="signed-in" />
             </view>
-            <text className="text-body text-muted">{`Signed in as ${email.value.trim()}. Your notes are syncing.`}</text>
+            <text className="text-body text-muted">{t('content.signIn.signedInAs', { email: email.value.trim() })}</text>
             <Button
-              label="Sign out"
+              label={t('content.settings.signOut')}
               width="content"
               onClick={() => { signedIn.set(false); tried.set(false); password.set(''); }}
               data-testid="sign-out"
@@ -68,16 +68,16 @@ export function Content() {
   return (
     <view className={column}>
       <view className="gap-1.5 pt-2">
-        <text role="heading" headingLevel={1} className="text-display font-semibold tracking-tight text-text">Welcome back</text>
-        <text className="text-body text-muted">Sign in to sync your notes across devices.</text>
+        <text role="heading" aria-level={1} className="text-display font-semibold tracking-tight text-text">{t('content.signIn.welcomeBack')}</text>
+        <text className="text-body text-muted">{t('content.signIn.lead')}</text>
       </view>
       <FormLayout>
         <TextInput
           bind={email}
-          label="Email"
+          label={t('content.signIn.email')}
           type="email"
           autoComplete="email"
-          placeholder="ana@example.com"
+          placeholder={t('content.signIn.emailPlaceholder')}
           size="lg"
           isRequired
           hasRequiredMark={false}
@@ -86,33 +86,33 @@ export function Content() {
         />
         <TextInput
           bind={password}
-          label="Password"
+          label={t('content.signIn.password')}
           type="password"
           size="lg"
           isRequired
           hasRequiredMark={false}
-          description="At least 8 characters."
+          description={t('content.signIn.passwordHelp')}
           status={status(errors.password)}
           enterKeyHint="go"
           data-testid="password"
         />
-        <CheckboxInput
+        <Checkbox
           value={remember.value}
           onChange={next => remember.set(next)}
-          label="Remember me"
+          label={t('content.signIn.rememberMe')}
           size="lg"
-          description="On this device only."
+          description={t('content.signIn.rememberHelp')}
           data-testid="remember"
         />
       </FormLayout>
       <view className="gap-2">
-        <Button label="Sign in" variant="primary" size="lg" width="fill" clickAction={submit} data-testid="submit" />
-        <Button label="Forgot password?" variant="link" width="content" className="self-center" onClick={() => last.set('Sent a password reset link')} data-testid="forgot" />
+        <Button label={t('guide.signIn.title')} variant="primary" size="lg" width="fill" clickAction={submit} data-testid="submit" />
+        <Button label={t('content.signIn.forgotPassword')} variant="link" width="content" className="self-center" onClick={() => last.set('content.signIn.sentResetLink')} data-testid="forgot" />
       </view>
       <text className="text-center text-footnote text-muted">
-        New to Notes? <Link label="Create an account" onClick={() => last.set('Opened Create an account')} data-testid="create" />
+        {t('content.signIn.newToNotes')}{' '}<Link label={t('content.signIn.createAccount')} onClick={() => last.set('content.signIn.openedCreateAccount')} data-testid="create" />
       </text>
-      {last.value !== '' && <text role="status" className="text-center text-footnote text-muted">{last.value}</text>}
+      {last.value !== '' && <text role="status" className="text-center text-footnote text-muted">{t(last.value)}</text>}
     </view>
   );
 }

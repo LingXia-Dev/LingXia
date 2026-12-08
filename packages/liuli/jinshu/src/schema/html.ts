@@ -1,11 +1,11 @@
 // Pasted HTML (a web page, a word processor) read into Jinshu blocks. The HTML is untrusted: only a
 // fixed set of structure and marks is kept, written as Jinshu Markup and read back by `parseAgentMarkup`,
 // so links pass the same validation as an agent's. Everything else unwraps to its text or is dropped.
-import { parseAgentMarkup } from './markup';
-import { documentToMarkdown, markdownToBlocks } from './markdown';
-import { createDocument } from './helpers';
-import { validateLink } from './validate';
-import type { CheckOptions, JinshuBlock, JinshuFormat } from './types';
+import { parseAgentMarkup } from './markup.ts';
+import { documentToMarkdown, markdownToBlocks } from './markdown.ts';
+import { createDocument } from './helpers.ts';
+import { validateLink } from './validate.ts';
+import type { CheckOptions, JinshuBlock, JinshuFormat } from './types.ts';
 
 interface HtmlNode {
   readonly tag: string;
@@ -30,6 +30,9 @@ const BLOCK = new Set([
 const CLOSES_P = new Set([...BLOCK].filter(t => !['td', 'th', 'tr', 'tbody', 'thead', 'tfoot', 'caption', 'body', 'html', 'dd', 'dt'].includes(t)));
 const MAX_DEPTH = 200;
 const MAX_LIST_DEPTH = 6;
+// Word's list marker (the bullet or number it draws) sits between these conditionals; the reader keeps
+// it as this element so a list paragraph can tell an ordered list from a bulleted one.
+const WORD_MARKER = '#word-marker';
 
 const ENTITIES: Readonly<Record<string, string>> = {
   amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ensp: ' ', emsp: ' ', thinsp: ' ', shy: '',
@@ -94,15 +97,17 @@ function parseHtml(src: string): HtmlNode {
     }
     pushText(src.slice(pos, lt));
     pos = lt;
-    if (src.startsWith('<!--', pos)) {
-      const end = src.indexOf('-->', pos + 4);
-      pos = end < 0 ? src.length : end + 3;
-      continue;
-    }
     if (src[pos + 1] === '!' || src[pos + 1] === '?') {
-      // Doctype, CDATA, a word processor's `<![if ...]>`, or a processing instruction.
-      const end = src.indexOf('>', pos);
-      pos = end < 0 ? src.length : end + 1;
+      // A comment, doctype, CDATA, a word processor's `<![if ...]>`, or a processing instruction.
+      const comment = src.startsWith('<!--', pos);
+      const close = comment ? src.indexOf('-->', pos + 4) : src.indexOf('>', pos);
+      const body = src.slice(pos + (comment ? 4 : 2), close < 0 ? src.length : close).trim().toLowerCase();
+      pos = close < 0 ? src.length : close + (comment ? 3 : 1);
+      if (body === '[if !supportlists]') {
+        const node: HtmlNode = { tag: WORD_MARKER, attrs: {}, children: [] };
+        top().children.push(node);
+        if (stack.length < MAX_DEPTH) stack.push(node);
+      } else if (body === '[endif]' && top().tag === WORD_MARKER) stack.pop();
       continue;
     }
     const closing = src[pos + 1] === '/';
@@ -214,7 +219,7 @@ function styleOf(node: HtmlNode): Record<string, string> {
 }
 
 function isDropped(node: HtmlNode): boolean {
-  if (DROPPED.has(node.tag)) return true;
+  if (DROPPED.has(node.tag) || node.tag === WORD_MARKER) return true;
   if (node.attrs.hidden !== undefined || node.attrs['aria-hidden'] === 'true') return true;
   const style = styleOf(node);
   // A word processor's list bullets and hidden text.
@@ -363,6 +368,48 @@ function inlineRuns(nodes: readonly (HtmlNode | string)[], marks: Marks, ctx: Co
   return runs;
 }
 
+interface WordListEntry {
+  readonly node: HtmlNode;
+  readonly list: string;
+  level: number;
+  readonly ordered: boolean;
+  readonly start?: number;
+}
+
+function textOf(node: HtmlNode | string): string {
+  return typeof node === 'string' ? node : node.children.map(textOf).join('');
+}
+
+/** A Word list paragraph: its list, level and marker. Word writes its lists as paragraphs. */
+function wordListEntry(node: HtmlNode): WordListEntry | undefined {
+  if (!BLOCK.has(node.tag) || /^h[1-6]$/.test(node.tag) || ['ul', 'ol', 'li', 'table', 'pre', 'blockquote'].includes(node.tag)) return undefined;
+  const msoList = styleOf(node)['mso-list'] ?? '';
+  const level = /\blevel\s*(\d+)/.exec(msoList);
+  const find = (n: HtmlNode): HtmlNode | undefined => {
+    for (const c of n.children) {
+      if (typeof c === 'string') continue;
+      if (c.tag === WORD_MARKER || /ignore/.test(styleOf(c)['mso-list'] ?? '')) return c;
+      if (!BLOCK.has(c.tag)) {
+        const inner = find(c);
+        if (inner) return inner;
+      }
+    }
+    return undefined;
+  };
+  const markerNode = find(node);
+  if (!level && !(markerNode && /(?:^|\s)MsoListParagraph/i.test(node.attrs.class ?? ''))) return undefined;
+  const marker = markerNode ? textOf(markerNode).replace(/[\s\u00a0]+/g, ' ').trim() : '';
+  const ordered = /^\(?(?:\d{1,6}|[a-z]|[ivxlcdm]{1,8})[.)]$/i.test(marker);
+  const number = ordered ? /\d+/.exec(marker) : null;
+  return {
+    node,
+    list: /\b(l\d+)\b/.exec(msoList)?.[1] ?? '',
+    level: level ? Number(level[1]) : 1,
+    ordered,
+    start: number ? Number(number[0]) : undefined,
+  };
+}
+
 class BlockWriter {
   readonly blocks: string[] = [];
   private runs: Run[] = [];
@@ -379,7 +426,27 @@ class BlockWriter {
   }
 
   walk(nodes: readonly (HtmlNode | string)[], marks: Marks): void {
-    for (const node of nodes) {
+    for (let i = 0; i < nodes.length; i++) {
+      const node = nodes[i];
+      const entry = typeof node === 'string' || isDropped(node) ? undefined : wordListEntry(node);
+      if (entry) {
+        const entries = [entry];
+        let j = i + 1;
+        for (; j < nodes.length; j++) {
+          const next = nodes[j];
+          if (typeof next === 'string') {
+            if (next.trim()) break;
+            continue;
+          }
+          const e = isDropped(next) ? undefined : wordListEntry(next);
+          if (!e) break;
+          entries.push(e);
+        }
+        this.flush();
+        this.wordList(entries, marks);
+        i = j - 1;
+        continue;
+      }
       if (typeof node === 'string') pushText(this.runs, node, marks);
       else if (isDropped(node)) continue;
       else if (node.tag === 'br') this.runs.push({ br: true });
@@ -464,25 +531,77 @@ class BlockWriter {
     const isTask = items.some(item => checkboxOf(item));
     const written: string[] = [];
     for (const item of items) {
-      const inner = new BlockWriter({ ...ctx, inItem: true, inQuote: false, listDepth: ctx.listDepth + 1 });
-      inner.walk(item.children, marks);
-      inner.flush();
-      let runs = '';
-      let rest = inner.blocks;
-      if (rest[0]?.startsWith('<p>')) {
-        runs = rest[0].slice(3, -4);
-        rest = rest.slice(1);
-      }
       const box = isTask ? checkboxOf(item) : undefined;
-      const checked = box && box.attrs.checked !== undefined ? ' checked="true"' : '';
-      if (!runs && rest.length === 0 && !box) continue;
-      written.push(rest.length > 0 ? `<li${checked}><p>${runs}</p>${rest.join('')}</li>` : `<li${checked}>${runs}</li>`);
+      const li = this.item(item.children, marks, ctx.listDepth + 1, [], box ? (box.attrs.checked !== undefined ? 'checked' : 'unchecked') : undefined);
+      if (li) written.push(li);
     }
     if (written.length === 0) return;
     const style = isTask ? 'task' : node.tag === 'ol' ? 'ordered' : 'bullet';
     const start = Number(node.attrs.start);
     const startAttr = style === 'ordered' && Number.isInteger(start) && start >= 0 && start !== 1 && start < 1e6 ? ` start="${start}"` : '';
     this.blocks.push(`<list style="${style}"${startAttr}>${written.join('')}</list>`);
+  }
+
+  /** An `<li>` of `children`, with `after` (nested lists) following its own blocks; undefined when empty. */
+  private item(children: readonly (HtmlNode | string)[], marks: Marks, listDepth: number, after: readonly string[], box?: 'checked' | 'unchecked'): string | undefined {
+    const inner = new BlockWriter({ ...this.ctx, inItem: true, inQuote: false, listDepth });
+    inner.walk(children, marks);
+    inner.flush();
+    let runs = '';
+    let rest = [...inner.blocks, ...after];
+    if (inner.blocks[0]?.startsWith('<p>')) {
+      runs = inner.blocks[0].slice(3, -4);
+      rest = rest.slice(1);
+    }
+    const checked = box === 'checked' ? ' checked="true"' : '';
+    if (!runs && rest.length === 0 && !box) return undefined;
+    return rest.length > 0 ? `<li${checked}><p>${runs}</p>${rest.join('')}</li>` : `<li${checked}>${runs}</li>`;
+  }
+
+  /** Consecutive Word list paragraphs as lists, nested by their `level`; their markers are dropped. */
+  private wordList(entries: WordListEntry[], marks: Marks): void {
+    const { ctx } = this;
+    if (ctx.listDepth >= MAX_LIST_DEPTH) {
+      for (const e of entries) {
+        this.walk(e.node.children, marks);
+        this.flush();
+      }
+      return;
+    }
+    const maxDepth = MAX_LIST_DEPTH - ctx.listDepth - 1;
+    // Levels relative to the first paragraph, never more than one deeper than the one before.
+    const base = entries[0].level;
+    let previous = -1;
+    for (const e of entries) {
+      e.level = Math.min(Math.max(0, e.level - base), previous + 1, maxDepth);
+      previous = e.level;
+    }
+    let i = 0;
+    const lists = (depth: number): string[] => {
+      const out: string[] = [];
+      let items: string[] = [];
+      let first: WordListEntry | undefined;
+      const close = () => {
+        if (first && items.length > 0) {
+          const start = first.ordered && first.start !== undefined && first.start !== 1 && first.start < 1e6 ? ` start="${first.start}"` : '';
+          out.push(`<list style="${first.ordered ? 'ordered' : 'bullet'}"${start}>${items.join('')}</list>`);
+        }
+        items = [];
+        first = undefined;
+      };
+      while (i < entries.length && entries[i].level >= depth) {
+        const e = entries[i++];
+        // A change of kind, or another of Word's lists, starts a new list.
+        if (first && (first.ordered !== e.ordered || first.list !== e.list)) close();
+        first ??= e;
+        const nested = i < entries.length && entries[i].level > depth ? lists(depth + 1) : [];
+        const li = this.item(e.node.children, marksOf(e.node, marks, ctx.check), ctx.listDepth + depth + 1, nested);
+        if (li) items.push(li);
+      }
+      close();
+      return out;
+    };
+    this.blocks.push(...lists(0));
   }
 
   private table(node: HtmlNode, marks: Marks): void {

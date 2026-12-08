@@ -24,6 +24,9 @@ public class GpuImeTest {
         int frames;
         public void request(JSONObject value,Consumer<JSONObject> reply) { requests.add(value); replies.add(reply); }
         public void render(boolean rebuild) { this.rebuild|=rebuild; frames++; }
+        final ArrayList<android.net.Uri[]> imports=new ArrayList<>();
+        final ArrayList<java.util.function.BiConsumer<JSONObject[],Boolean>> imported=new ArrayList<>();
+        public void importFiles(android.net.Uri[] uris,java.util.function.BiConsumer<JSONObject[],Boolean> done) { imports.add(uris); imported.add(done); }
         final ArrayList<String> carets=new ArrayList<>();
         public void caret(boolean eligible,String text,int anchor,int focus,int start,int end) {
             carets.add(eligible+":"+text+":"+anchor+":"+focus+":"+start+":"+end);
@@ -62,6 +65,25 @@ public class GpuImeTest {
         assertTrue(host.requests.get(0).getBoolean("submit"));
         host.replies.get(0).accept(new JSONObject().put("token",7).put("state",state("hello")));
         assertTrue(ime.hasFocus());
+    }
+
+    @Test public void aPastedPictureReachesThePageOnceItsCopyExists() throws Exception {
+        Host host=new Host(); GpuIme ime=ime(host);
+        JSONObject node=node(7,""); node.getJSONObject("input").put("onPaste",3);
+        ime.presented(new JSONObject().put("nodes",new JSONArray().put(node)),ime.capture());
+        InputConnection connection=ime.create(new EditorInfo());
+        android.net.Uri picture=android.net.Uri.parse("content://photos/item/1");
+        ((android.content.ClipboardManager)RuntimeEnvironment.getApplication().getSystemService(android.content.Context.CLIPBOARD_SERVICE))
+            .setPrimaryClip(android.content.ClipData.newRawUri("",picture));
+        assertTrue(connection.performContextMenuAction(android.R.id.paste));
+        assertEquals(picture,host.imports.get(0)[0]);
+        assertTrue(host.requests.isEmpty());
+        JSONObject copy=new JSONObject().put("path","lx://temp/transfer/lx_1.png").put("type","image/png").put("size",4);
+        host.imported.get(0).accept(new JSONObject[]{copy},true);
+        JSONObject paste=host.requests.get(0);
+        assertEquals("paste",paste.getString("op"));
+        assertEquals("lx://temp/transfer/lx_1.png",paste.getJSONArray("files").getJSONObject(0).getString("path"));
+        assertEquals("files",paste.getJSONArray("omitted").getString(0));
     }
 
     @Test public void searchUsesSearchActionAndKeepsTheEditingConnectionAfterSubmit() throws Exception {

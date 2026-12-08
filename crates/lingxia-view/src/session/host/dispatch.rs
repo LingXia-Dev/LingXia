@@ -1,6 +1,5 @@
 //! Interaction effects and the worker dispatch they queue.
 use super::{Guard, Inner};
-use crate::PlotSelection;
 use crate::interaction::view::{Dispatch, Effect};
 use crate::platform::PlatformAdapter;
 use crate::session::ViewSession;
@@ -86,6 +85,8 @@ pub(super) struct InputRun<A: PlatformAdapter> {
     pub(super) changed: bool,
     /// Some input drew on a canvas: a frame repaints it without rendering the View.
     canvas: bool,
+    /// A handler that changed nothing asked for `haptic()`: no frame carries it, so it plays now.
+    haptic: bool,
     update: Result<super::bridge::Drained, String>,
 }
 
@@ -94,6 +95,8 @@ impl<A: PlatformAdapter> Inner<A> {
     pub(super) fn deliver(self: &Arc<Self>, mut effects: Vec<Effect>) {
         // Pointer, keys, assistive input and frames all hand drag releases over here.
         self.drag_later();
+        self.reorder_later();
+        self.select_scroll_later();
         self.snap_later();
         self.queue_edits(&mut effects);
         // Every input and presented frame passes here, so a held popover pauses at once.
@@ -325,7 +328,11 @@ impl<A: PlatformAdapter> Inner<A> {
                         }
                     }
                 }
-                Dispatch::Click { commit, handle } => {
+                Dispatch::Click {
+                    commit,
+                    handle,
+                    point,
+                } => {
                     let clicked = snapshot.as_ref().and_then(|snapshot| {
                         snapshot
                             .frame
@@ -342,7 +349,7 @@ impl<A: PlatformAdapter> Inner<A> {
                             .is_some_and(|(snapshot, clicked)| {
                                 controlled_by_focused_editor(&snapshot.frame.nodes, clicked)
                             });
-                    // A `keepsFocus` button (a format bar's) leaves the caret and keyboard too.
+                    // A `keepFocus` button (a format bar's) leaves the caret and keyboard too.
                     if !in_controlled_list && !clicked.is_some_and(|node| node.keeps_focus) {
                         self.adapter.activation();
                     }
@@ -353,40 +360,12 @@ impl<A: PlatformAdapter> Inner<A> {
                         page,
                         true,
                         identity.to_string(),
-                        Box::new(move |session| session.click_control(commit, handle, &identity)),
+                        Box::new(move |session| {
+                            session.click_control(commit, handle, &identity, point)
+                        }),
                     );
                 }
-                Dispatch::Plot {
-                    commit,
-                    identity,
-                    mode,
-                    point,
-                    index,
-                } => {
-                    self.adapter.activation();
-                    let selection = match mode {
-                        0 => PlotSelection::Point(point),
-                        1 => PlotSelection::Next,
-                        _ => PlotSelection::Index(index),
-                    };
-                    self.activate(
-                        page,
-                        true,
-                        Box::new(move |session| session.select_plot(commit, &identity, selection)),
-                    );
-                }
-                Dispatch::DismissPlots { commit, identities } => self.activate(
-                    page,
-                    false,
-                    Box::new(move |session| {
-                        let mut changed = false;
-                        for identity in &identities {
-                            changed |=
-                                session.select_plot(commit, identity, PlotSelection::Index(-1))?;
-                        }
-                        Ok(changed)
-                    }),
-                ),
+                Dispatch::ShowHint { identity } => self.interest_held(identity),
                 Dispatch::SelectText {
                     commit,
                     identity,
@@ -404,13 +383,36 @@ impl<A: PlatformAdapter> Inner<A> {
                     identity,
                     from,
                     to,
+                    fresh,
                 } => {
                     self.adapter.activation();
                     self.activate(
                         page,
                         false,
                         Box::new(move |session| {
+                            if !fresh && session.extend_text_selection(1, to)? {
+                                return Ok(true);
+                            }
                             session.drag_select_text(commit, &identity, from, to)
+                        }),
+                    );
+                }
+                Dispatch::ExtendTextSelection {
+                    which,
+                    point,
+                    region,
+                    offset,
+                } => {
+                    self.activate(
+                        page,
+                        false,
+                        Box::new(move |session| {
+                            session.extend_text_selection_scrolled(
+                                usize::from(which),
+                                point,
+                                &region,
+                                offset,
+                            )
                         }),
                     );
                 }
@@ -434,7 +436,7 @@ impl<A: PlatformAdapter> Inner<A> {
                 } => self.activate(
                     page,
                     false,
-                    Box::new(move |session| session.editor_key(commit, handle, &identity, key)),
+                    Box::new(move |session| session.editor_key(commit, handle, &identity, &key)),
                 ),
                 Dispatch::SubmitEditor { commit, identity } => self.activate(
                     page,
@@ -491,6 +493,16 @@ impl<A: PlatformAdapter> Inner<A> {
                     Box::new(move |session| {
                         session.slider_press(commit, handle, &identity, pressed)
                     }),
+                ),
+                Dispatch::RepeatPress {
+                    commit,
+                    handle,
+                    identity,
+                    held,
+                } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| session.repeat_press(commit, handle, &identity, held)),
                 ),
                 Dispatch::PointerEvent {
                     commit,
@@ -556,6 +568,32 @@ impl<A: PlatformAdapter> Inner<A> {
                         session.pointer_crossing(commit, handle, &identity, enter)
                     }),
                 ),
+                Dispatch::FileDrop {
+                    commit,
+                    handle,
+                    identity,
+                    over,
+                    payload,
+                } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| {
+                        session.file_drop_event(commit, handle, &identity, over, &payload)
+                    }),
+                ),
+                Dispatch::Reorder {
+                    commit,
+                    handle,
+                    identity,
+                    order,
+                    payload,
+                } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| {
+                        session.reorder_event(commit, handle, &identity, &order, &payload)
+                    }),
+                ),
                 Dispatch::DragEvent {
                     commit,
                     handle,
@@ -571,6 +609,11 @@ impl<A: PlatformAdapter> Inner<A> {
                 Dispatch::Escape => {
                     self.activate(page, false, Box::new(|session| session.escape()))
                 }
+                Dispatch::KeyCommand { key } => self.activate(
+                    page,
+                    false,
+                    Box::new(move |session| session.key_command(&key)),
+                ),
                 Dispatch::PickerKey { key } => self.activate(
                     page,
                     false,
@@ -813,6 +856,10 @@ impl<A: PlatformAdapter> Inner<A> {
             changed |= matches!(result, Some(Ok((_, true))));
             ran.push((done, result));
         }
+        let haptic = !changed
+            && panicked.is_none()
+            && !ran.is_empty()
+            && session.take_haptic().unwrap_or(false);
         let update = if let Some(error) = panicked {
             Err(error)
         } else if changed {
@@ -824,6 +871,7 @@ impl<A: PlatformAdapter> Inner<A> {
             ran,
             changed,
             canvas: session.canvas_due(),
+            haptic,
             update,
         }
     }
@@ -835,8 +883,13 @@ impl<A: PlatformAdapter> Inner<A> {
             ran,
             update,
             canvas,
+            haptic,
             ..
         } = run;
+        if haptic {
+            self.adapter
+                .apply(&[crate::interaction::view::Effect::Haptic]);
+        }
         if canvas && !rendered && !self.main().disposed {
             self.schedule();
         }

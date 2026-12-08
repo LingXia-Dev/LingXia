@@ -8,7 +8,7 @@ A span of days in a form: a field that opens a calendar. Status: preview.
 import { DateRangeInput } from '@liulidesign/core/DateRangeInput';
 ```
 
-DateRangeInput asks for a first and a last day: a stay, time off, a report's period. The field shows the span as the app formats it; pressing it opens a Calendar, in a panel under the field for a mouse and in a sheet from the bottom edge for a finger. The first press sets the start, the second the end, and the calendar closes. It takes Field's label, help text and status. For one day, use DateInput.
+DateRangeInput asks for a first and a last day: a stay, time off, a report's period. The field shows the span in the page's language, or as `format` writes it; pressing it opens a Calendar, in a panel under the field for a mouse and in a sheet from the bottom edge for a finger. The first press sets the start, the second the end, and the calendar closes. It takes Field's label, help text and status. For one day, use DateInput.
 
 ## Examples
 
@@ -20,7 +20,6 @@ import type { CalendarRange } from '@liulidesign/core/Calendar';
 import { DateRangeInput } from '@liulidesign/core/DateRangeInput';
 
 const today = '2026-11-15';
-const short = (date: string) => `${Number(date.slice(8))} ${months[Number(date.slice(5, 7)) - 1]}`;
 
 /** A span of days in a form: pressing the field opens a calendar, and the second day closes it. */
 export function Stay() {
@@ -30,9 +29,9 @@ export function Stay() {
       label="Stay"
       description="Check-in from 3 pm, check-out by 11 am."
       bind={stay}
-      format={short}
       today={today}
       min={today}
+      minRangeSpan={2}
       data-testid="stay"
     />
   );
@@ -47,12 +46,11 @@ import type { CalendarRange } from '@liulidesign/core/Calendar';
 import { DateRangeInput } from '@liulidesign/core/DateRangeInput';
 
 const today = '2026-11-15';
-const short = (date: string) => `${Number(date.slice(8))} ${months[Number(date.slice(5, 7)) - 1]}`;
 
 /** A span that can be taken back: the clear button empties it. */
 export function Clearable() {
   const stay = useLocal<CalendarRange>({ start: '2026-11-18', end: '2026-11-24' });
-  return <DateRangeInput label="Stay" bind={stay} format={short} today={today} placeholder="Any dates" hasClear data-testid="clearable" />;
+  return <DateRangeInput label="Stay" bind={stay} today={today} placeholder="Any dates" hasClear data-testid="clearable" />;
 }
 ```
 
@@ -64,7 +62,6 @@ import type { CalendarRange } from '@liulidesign/core/Calendar';
 import { DateRangeInput } from '@liulidesign/core/DateRangeInput';
 
 const today = '2026-11-15';
-const short = (date: string) => `${Number(date.slice(8))} ${months[Number(date.slice(5, 7)) - 1]}`;
 
 /** Named spans over the calendar: one pressed fills the field and closes the calendar. */
 export function Presets() {
@@ -73,7 +70,6 @@ export function Presets() {
     <DateRangeInput
       label="Report period"
       bind={period}
-      format={short}
       today={today}
       max={today}
       presets={[
@@ -96,7 +92,6 @@ import type { CalendarRange } from '@liulidesign/core/Calendar';
 import { DateRangeInput } from '@liulidesign/core/DateRangeInput';
 
 const today = '2026-11-15';
-const short = (date: string) => `${Number(date.slice(8))} ${months[Number(date.slice(5, 7)) - 1]}`;
 
 /** Nothing chosen yet, and required. */
 export function Empty() {
@@ -107,7 +102,6 @@ export function Empty() {
       placeholder="First and last day"
       isRequired
       bind={leave}
-      format={short}
       today={today}
       data-testid="leave"
     />
@@ -124,8 +118,8 @@ export function Empty() {
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
 | `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
-| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label; turn it off on a form where every field is required. |
-| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, as the app writes it: "optional". Read before the help text. |
+| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
+| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
 | `isDisabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
@@ -133,14 +127,16 @@ export function Empty() {
 | `bind` | `Local<CalendarRange>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
 | `value` | `CalendarRange` |  | The chosen span; both ends `null` shows the placeholder. |
 | `onChange` | `((range: CalendarRange) => void)` |  | Runs with each press in the calendar: the first day alone, then the finished span. |
-| `format` (required) | `(date: string) => string` |  | Turns a day into the text the field shows: "18 Nov". The app formats dates. |
-| `today` (required) | `string` |  | Today, from the page's Logic. |
+| `format` | `((date: string) => string)` |  | Turns a day into the text the field shows. By default the short month and day in the page's language, "Nov 18", with the year when it is not this one. |
+| `today` | `string` |  | The day marked as today. By default the page's day, in its time zone. |
 | `placeholder` | `string` |  | Shown while no day is chosen. |
 | `hasClear` | `boolean` | `false` | A button at the box's end that empties the span, shown while a day is chosen and the field is enabled. |
 | `clearLabel` | `string` |  | Names the clear button. Defaults to "Clear" and the field's label, in the page's language. |
 | `min` | `string` |  |  |
 | `max` | `string` |  |  |
-| `isDateDisabled` | `((date: string) => boolean)` |  |  |
+| `disabledDays` | `DisabledDays` |  | Days that cannot be chosen: closed weekdays (1 = Monday … 7 = Sunday) and up to 366 taken dates; keep them within `min` and `max`. |
+| `minRangeSpan` | `number` |  | The fewest days a span may cover, both ends counted: a two-night stay is 3. |
+| `maxRangeSpan` | `number` |  | The most days a span may cover, both ends counted. |
 | `firstWeekday` | `Weekday` | `the user's first weekday` | The calendar's first day of the week, as Calendar's `firstWeekday`: 1 is Monday to 7 is Sunday. |
 | `hasCloseButton` | `boolean` | `true` | Shows a close button in the calendar's sheet; without it the sheet closes by a tap outside, a drag or Back. |
 | `presets` | `readonly DateRangePreset[]` | `[]` | Spans offered by name over the calendar; one pressed fills the field and closes it. The one the field holds shows pressed. |
@@ -197,7 +193,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 ## Guidance
 
 - Do: Format days as the rest of the app does, short enough that a span fits the field: "18 Nov", not "Wednesday 18 November 2026".
-- Do: Rule out days that cannot be chosen with `min`, `max` and `isDateDisabled`, and say why in the help text.
+- Do: Rule out days that cannot be chosen with `min`, `max` and `disabledDays`, and say why in the help text.
 - Do: Check the finished span in the app (a minimum stay, a taken night) and say what is wrong in `status`.
 - Don't: Use it for one day; that is DateInput.
 - Don't: Use it for spans of months or years; two Selects or a DateInput each end reach further.

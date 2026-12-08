@@ -1,0 +1,10 @@
+{
+  "__KEY__.title": { "defaultMessage": "Documents", "description": "Title of the page and accessible name of its list." },
+  "__KEY__.new": { "defaultMessage": "New document", "description": "Button over the list that makes an empty document and opens it." },
+  "__KEY__.untitled": { "defaultMessage": "Untitled", "description": "The first heading of a new document, until the person renames it." },
+  "__KEY__.edited": { "defaultMessage": "Edited {when}", "description": "Under a document's title. when = the date and time it was last saved, already formatted." },
+  "__KEY__.none": { "defaultMessage": "No documents yet", "description": "Shown when the list is empty." },
+  "__KEY__.noneHelp": { "defaultMessage": "Start one with New document.", "description": "Help under No documents yet." },
+  "__KEY__.noneOpen": { "defaultMessage": "No document open", "description": "Editor pane before a document is chosen." },
+  "__KEY__.noneOpenHelp": { "defaultMessage": "Choose a document from the list.", "description": "Help in the empty editor pane." }
+}

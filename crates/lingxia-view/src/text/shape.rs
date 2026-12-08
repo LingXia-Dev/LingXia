@@ -596,8 +596,12 @@ impl Renderer {
                 layout
             };
             use crate::text::breaks::Rung;
-            let layout = shape(Rung::At);
-            // Lines that still overflow take this one, with the address's dots open too.
+            let layout = shape(Rung::Whole);
+            #[cfg(test)]
+            {
+                self.text_cache.shaped += 1;
+            }
+            // Where an address does not fit a line whole, this one, its `@` and dots open.
             let spans = crate::text::breaks::email_spans(shaped_text);
             let fallback = (!spans.is_empty()).then(|| (shape(Rung::Dots), spans));
             match key {

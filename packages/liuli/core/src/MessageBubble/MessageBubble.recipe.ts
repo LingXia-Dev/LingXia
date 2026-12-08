@@ -8,6 +8,20 @@ export const messageBubbleParts = {
   author: 'text',
   bubble: 'view',
   text: 'text',
+  note: 'text',
+  typing: 'view',
+  typingDot: 'view',
+  divider: 'view',
+  dividerLine: 'view',
+  dividerLabel: 'text',
+  actions: 'view',
+  actionsBad: 'button',
+  reactions: 'view',
+  reaction: 'ToggleButton',
+  choices: 'view',
+  choice: 'button',
+  token: 'span',
+  link: 'link',
   meta: 'view',
   metaText: 'text',
   statusIcon: 'vector',
@@ -65,6 +79,16 @@ export const messageBubbleRecipe = {
   text: {
     // A conversation is copied from: the words select, as they would on the Web.
     base: 'text-body wrap-anywhere select-text',
+  },
+  /** A mention, a topic or a command in the text: bolder, and on the other person's side in the accent. */
+  token: {
+    base: 'font-semibold',
+    side: { start: 'text-accent', end: '' } satisfies Record<MessageSide, string>,
+  },
+  /** A bare address in the text: underlined, and on the other person's side in the accent. */
+  link: {
+    base: 'underline',
+    side: { start: 'text-accent', end: '' } satisfies Record<MessageSide, string>,
   },
   meta: {
     base: 'flex-row items-center gap-1 px-1',
@@ -137,5 +161,52 @@ export const messageBubbleRecipe = {
   },
   toolAnswers: {
     base: 'flex-row flex-wrap gap-2 mt-1 mb-2 ps-3.5',
+  },
+  /** MessageNote: a quiet caption centred between the messages. */
+  note: {
+    base: 'self-center max-w-130 px-4 py-2 text-caption text-muted text-center',
+  },
+  /** MessageTyping: their bubble, as small as three dots allow. */
+  typing: {
+    base: 'flex-row items-center gap-1 h-9 px-3.5 rounded-container',
+  },
+  typingDot: {
+    base: 'size-1.5 rounded-full bg-muted',
+    phase: { one: 'motion-safe:animate-typing-1', two: 'motion-safe:animate-typing-2', three: 'motion-safe:animate-typing-3' },
+  },
+  /** MessageDivider: a hairline either side of its words, in the accent. */
+  divider: {
+    base: 'self-stretch flex-row items-center gap-3 py-2',
+  },
+  dividerLine: {
+    base: 'grow h-px bg-accent',
+  },
+  dividerLabel: {
+    base: 'shrink-0 text-caption font-medium text-accent',
+  },
+  /** MessageActions: a row of quiet buttons, level with the bubble's edge. */
+  actions: {
+    base: 'flex-row items-center gap-0.5 -ms-1.5',
+    afterAvatar: 'ms-8.5',
+  },
+  /** Thumbs down is thumbs up turned over. */
+  actionsBad: {
+    base: '-scale-y-100',
+  },
+  /** Reactions lead the row, each a pill of its emoji and count; the person's own is pressed. */
+  reactions: {
+    base: 'flex-row flex-wrap items-center gap-1 me-1',
+  },
+  reaction: {
+    base: 'rounded-full px-2 tabular-nums',
+    still: 'py-1 bg-surface-sunken text-footnote text-text',
+  },
+  /** The emoji to choose from, in one row. */
+  choices: {
+    base: 'flex-row gap-0.5',
+  },
+  choice: {
+    base: 'size-11 items-center justify-center rounded-control hover:bg-surface-sunken active:bg-surface-sunken focus-visible:ring-2 focus-visible:ring-focus',
+    emoji: 'text-title',
   },
 } as const;

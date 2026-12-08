@@ -76,7 +76,7 @@ export function Legends() {
   return (
     <view className="gap-5">
       <ChartLegend label="Plans" items={plans} data-testid="squares" />
-      <ChartLegend label="Plans, as lines" mark="line" items={plans.map(plan => ({ ...plan, isOff: hidden.value.includes(plan.key) }))} pressedState="shown" onItemPress={toggle} data-testid="lines" />
+      <ChartLegend label="Plans, as lines" mark="line" items={plans.map(plan => ({ ...plan, isOff: hidden.value.includes(plan.key) }))} pressedState="shown" onItemClick={toggle} data-testid="lines" />
     </view>
   );
 }

@@ -118,18 +118,18 @@ export const entries: GalleryEntry[] = [
     ]
   },
   {
-    "name": "ToggleButtonGroup",
-    "page": "toggle-button-group",
+    "name": "CopyButton",
+    "page": "copy-button",
     "category": "actions",
-    "summary": "Toggle buttons that belong together, one on at a time or any number, as one keyboard stop",
+    "summary": "A button that puts text on the clipboard, for pasting in another app",
     "keywords": [
-      "toggle button group",
-      "toggle group",
-      "toolbar",
-      "radio",
-      "filters",
-      "view switcher",
-      "pressed"
+      "copy",
+      "clipboard",
+      "copy button",
+      "copy to clipboard",
+      "copy link",
+      "share link",
+      "paste"
     ]
   },
   {
@@ -170,9 +170,13 @@ export const entries: GalleryEntry[] = [
     "name": "DateInput",
     "page": "date-input",
     "category": "inputs",
-    "summary": "A labelled date field that opens a month picker",
+    "summary": "A labelled date field that opens a month picker, with an optional time of day",
     "keywords": [
       "date input",
+      "date time",
+      "datetime",
+      "reminder",
+      "appointment",
       "date picker",
       "calendar",
       "day",
@@ -242,7 +246,11 @@ export const entries: GalleryEntry[] = [
       "filter",
       "find",
       "query",
-      "magnifier"
+      "magnifier",
+      "query builder",
+      "faceted search",
+      "advanced search",
+      "structured search"
     ]
   },
   {
@@ -306,20 +314,6 @@ export const entries: GalleryEntry[] = [
       "two column form",
       "form grid",
       "form actions"
-    ]
-  },
-  {
-    "name": "DateTimeInput",
-    "page": "date-time-input",
-    "category": "inputs",
-    "summary": "A day and a time of day as one value",
-    "keywords": [
-      "date time",
-      "datetime",
-      "date and time",
-      "schedule",
-      "reminder",
-      "appointment"
     ]
   },
   {
@@ -405,8 +399,8 @@ export const entries: GalleryEntry[] = [
     ]
   },
   {
-    "name": "CheckboxInput",
-    "page": "checkbox-input",
+    "name": "Checkbox",
+    "page": "checkbox",
     "category": "selection",
     "summary": "One on/off choice with a label, help text and status",
     "keywords": [
@@ -544,19 +538,33 @@ export const entries: GalleryEntry[] = [
     ]
   },
   {
+    "name": "TransferList",
+    "page": "transfer-list",
+    "category": "selection",
+    "summary": "Two lists, available and chosen, with checked items moved between them",
+    "keywords": [
+      "transfer list",
+      "dual list",
+      "shuttle",
+      "picklist",
+      "move items",
+      "assign",
+      "members",
+      "columns"
+    ]
+  },
+  {
     "name": "Tabs",
     "page": "tabs",
     "category": "navigation",
-    "summary": "A row of tabs over one panel, as an underline or a segmented control",
+    "summary": "A row of tabs over one panel",
     "keywords": [
       "tabs",
       "tab bar",
-      "segmented control",
-      "segments",
       "switcher",
       "sections",
-      "filter",
-      "range"
+      "pages",
+      "panels"
     ]
   },
   {
@@ -679,6 +687,22 @@ export const entries: GalleryEntry[] = [
     ]
   },
   {
+    "name": "Outline",
+    "page": "outline",
+    "category": "navigation",
+    "summary": "A page's headings as a contents list that moves the reader and shows each section's progress",
+    "keywords": [
+      "outline",
+      "table of contents",
+      "toc",
+      "contents",
+      "headings",
+      "on this page",
+      "sections",
+      "progress"
+    ]
+  },
+  {
     "name": "Badge",
     "page": "badge",
     "category": "feedback",
@@ -698,13 +722,17 @@ export const entries: GalleryEntry[] = [
     ]
   },
   {
-    "name": "ProgressBar",
-    "page": "progress-bar",
+    "name": "Progress",
+    "page": "progress",
     "category": "feedback",
-    "summary": "How much of a task is done, or a spinner while the amount is unknown",
+    "summary": "How much of a task is done, as a bar or a ring, or a spinner while the amount is unknown",
     "keywords": [
       "progress",
       "progressbar",
+      "progress bar",
+      "ring",
+      "circular",
+      "radial",
       "loading",
       "spinner",
       "busy",
@@ -779,21 +807,6 @@ export const entries: GalleryEntry[] = [
     ]
   },
   {
-    "name": "CircularProgress",
-    "page": "circular-progress",
-    "category": "feedback",
-    "summary": "How much is done, as a ring",
-    "keywords": [
-      "progress",
-      "ring",
-      "circular",
-      "radial",
-      "meter",
-      "gauge",
-      "donut"
-    ]
-  },
-  {
     "name": "StatusDot",
     "page": "status-dot",
     "category": "feedback",
@@ -811,31 +824,45 @@ export const entries: GalleryEntry[] = [
     "name": "Dialog",
     "page": "dialog",
     "category": "overlays",
-    "summary": "Modal panel over the page for a decision or a short task",
+    "summary": "A modal panel: centred, on a side edge, or a sheet on the bottom edge",
     "keywords": [
       "dialog",
+      "infinite scroll",
+      "virtualised list",
       "modal",
       "confirm",
       "alert",
       "popup",
       "overlay",
-      "prompt"
+      "prompt",
+      "drawer",
+      "side sheet",
+      "side panel",
+      "slide over",
+      "off-canvas",
+      "bottom sheet",
+      "sheet",
+      "detents"
     ]
   },
   {
-    "name": "DropdownMenu",
-    "page": "dropdown-menu",
+    "name": "Menu",
+    "page": "menu",
     "category": "overlays",
-    "summary": "A short menu of actions that opens from its trigger",
+    "summary": "A short menu of actions, opened from a trigger or asked for on a thing",
     "keywords": [
-      "dropdown",
       "menu",
+      "dropdown",
+      "dropdown menu",
       "more",
       "overflow",
       "kebab",
       "actions",
       "popover",
-      "context"
+      "context menu",
+      "right click",
+      "secondary click",
+      "long press"
     ]
   },
   {
@@ -870,22 +897,6 @@ export const entries: GalleryEntry[] = [
     ]
   },
   {
-    "name": "BottomSheet",
-    "page": "bottom-sheet",
-    "category": "overlays",
-    "summary": "A modal panel on the bottom edge that drags between detents and off to close",
-    "keywords": [
-      "bottom sheet",
-      "sheet",
-      "drawer",
-      "action sheet",
-      "detents",
-      "modal",
-      "panel",
-      "overlay"
-    ]
-  },
-  {
     "name": "ActionSheet",
     "page": "action-sheet",
     "category": "overlays",
@@ -905,7 +916,7 @@ export const entries: GalleryEntry[] = [
     "name": "Popover",
     "page": "popover",
     "category": "overlays",
-    "summary": "A panel of content that opens beside its trigger, closed by a tap outside",
+    "summary": "A panel of content beside its trigger, opened by a press or shown on interest",
     "keywords": [
       "popover",
       "popup",
@@ -914,49 +925,12 @@ export const entries: GalleryEntry[] = [
       "options",
       "share",
       "overlay",
-      "anchored"
-    ]
-  },
-  {
-    "name": "Drawer",
-    "page": "drawer",
-    "category": "overlays",
-    "summary": "A panel that slides in from a side edge",
-    "keywords": [
-      "drawer",
-      "side sheet",
-      "side panel",
-      "slide over",
-      "off-canvas",
-      "sidebar"
-    ]
-  },
-  {
-    "name": "HoverCard",
-    "page": "hover-card",
-    "category": "overlays",
-    "summary": "A preview of what a word names",
-    "keywords": [
+      "anchored",
       "hover card",
       "preview",
       "peek",
       "profile card",
-      "definition",
-      "hint"
-    ]
-  },
-  {
-    "name": "ContextMenu",
-    "page": "context-menu",
-    "category": "overlays",
-    "summary": "A menu for one thing, asked for on the thing",
-    "keywords": [
-      "context menu",
-      "long press",
-      "right click",
-      "secondary click",
-      "actions",
-      "menu"
+      "definition"
     ]
   },
   {
@@ -1255,6 +1229,23 @@ export const entries: GalleryEntry[] = [
     ]
   },
   {
+    "name": "Schedule",
+    "page": "schedule",
+    "category": "content",
+    "summary": "A day, a week or a month of events, placed by their time",
+    "keywords": [
+      "schedule",
+      "calendar",
+      "agenda",
+      "events",
+      "week view",
+      "day view",
+      "month view",
+      "timetable",
+      "bookings"
+    ]
+  },
+  {
     "name": "QRCode",
     "page": "qrcode",
     "category": "content",
@@ -1304,19 +1295,55 @@ export const entries: GalleryEntry[] = [
     ]
   },
   {
-    "name": "ConversationScrollButton",
-    "page": "conversation-scroll-button",
+    "name": "JumpToLatest",
+    "page": "jump-to-latest",
     "category": "content",
     "summary": "Back to the newest message",
     "keywords": [
       "scroll to bottom",
       "jump to latest",
+      "follow latest",
       "new messages",
       "conversation",
       "chat",
+      "log",
       "follow",
       "streaming",
       "unread"
+    ]
+  },
+  {
+    "name": "LogStream",
+    "page": "log-stream",
+    "category": "content",
+    "summary": "A live log that follows new lines, filters by level and searches",
+    "keywords": [
+      "log",
+      "logs",
+      "console",
+      "terminal output",
+      "build output",
+      "tail",
+      "follow",
+      "ansi",
+      "stream"
+    ]
+  },
+  {
+    "name": "CommentThread",
+    "page": "comment-thread",
+    "category": "content",
+    "summary": "A discussion on one thing, its replies, and resolving it",
+    "keywords": [
+      "comments",
+      "thread",
+      "reply",
+      "resolve",
+      "annotation",
+      "pin",
+      "feedback",
+      "review",
+      "discussion"
     ]
   },
   {
@@ -1369,7 +1396,13 @@ export const entries: GalleryEntry[] = [
       "compare",
       "grouped bars",
       "chart",
-      "graph"
+      "graph",
+      "combo chart",
+      "combination chart",
+      "bar and line",
+      "dual axis",
+      "two axes",
+      "pareto"
     ]
   },
   {
@@ -1423,6 +1456,191 @@ export const entries: GalleryEntry[] = [
     ]
   },
   {
+    "name": "RadarChart",
+    "page": "radar-chart",
+    "category": "charts",
+    "summary": "Several measures of one thing, or a few things compared, as shapes on a web",
+    "keywords": [
+      "radar chart",
+      "spider chart",
+      "web chart",
+      "star chart",
+      "skills",
+      "scores",
+      "profile",
+      "compare",
+      "chart",
+      "graph"
+    ]
+  },
+  {
+    "name": "Heatmap",
+    "page": "heatmap",
+    "category": "charts",
+    "summary": "A number for each pair of two categories, or for each day, as shaded cells",
+    "keywords": [
+      "heatmap",
+      "heat map",
+      "matrix",
+      "calendar heatmap",
+      "contributions",
+      "activity",
+      "density",
+      "chart",
+      "graph"
+    ]
+  },
+  {
+    "name": "ScatterChart",
+    "page": "scatter-chart",
+    "category": "charts",
+    "summary": "Points placed by two numbers, to show how one goes with the other",
+    "keywords": [
+      "scatter chart",
+      "scatter plot",
+      "bubble chart",
+      "xy chart",
+      "correlation",
+      "distribution",
+      "points",
+      "chart",
+      "graph"
+    ]
+  },
+  {
+    "name": "CandlestickChart",
+    "page": "candlestick-chart",
+    "category": "charts",
+    "summary": "Prices over time as candles: open, high, low and close",
+    "keywords": [
+      "candlestick chart",
+      "ohlc",
+      "stock chart",
+      "price chart",
+      "k line",
+      "finance",
+      "trading",
+      "chart",
+      "graph"
+    ]
+  },
+  {
+    "name": "SankeyChart",
+    "page": "sankey-chart",
+    "category": "charts",
+    "summary": "Amounts flowing between stages, each flow a band as wide as its amount",
+    "keywords": [
+      "sankey chart",
+      "sankey",
+      "flow chart",
+      "flows",
+      "funnel",
+      "budget",
+      "alluvial",
+      "chart",
+      "graph"
+    ]
+  },
+  {
+    "name": "FunnelChart",
+    "page": "funnel-chart",
+    "category": "charts",
+    "summary": "Stages that narrow in order, with the share kept from one to the next",
+    "keywords": [
+      "funnel chart",
+      "funnel",
+      "conversion",
+      "pipeline",
+      "stages",
+      "drop-off",
+      "chart",
+      "graph"
+    ]
+  },
+  {
+    "name": "WaterfallChart",
+    "page": "waterfall-chart",
+    "category": "charts",
+    "summary": "A starting amount, the changes that move it, and the totals they reach",
+    "keywords": [
+      "waterfall chart",
+      "bridge chart",
+      "profit and loss",
+      "breakdown",
+      "running total",
+      "variance",
+      "chart",
+      "graph"
+    ]
+  },
+  {
+    "name": "GaugeChart",
+    "page": "gauge-chart",
+    "category": "charts",
+    "summary": "How far a measure has come against its scale: a dial, rings or bullet bars",
+    "keywords": [
+      "gauge chart",
+      "gauge",
+      "dial",
+      "meter",
+      "progress ring",
+      "activity rings",
+      "bullet chart",
+      "target",
+      "kpi",
+      "chart"
+    ]
+  },
+  {
+    "name": "BoxplotChart",
+    "page": "boxplot-chart",
+    "category": "charts",
+    "summary": "How values spread within each group: median, middle half, range and outliers",
+    "keywords": [
+      "box plot",
+      "boxplot",
+      "box and whisker",
+      "distribution",
+      "quartiles",
+      "median",
+      "outliers",
+      "latency",
+      "chart"
+    ]
+  },
+  {
+    "name": "TreemapChart",
+    "page": "treemap-chart",
+    "category": "charts",
+    "summary": "Parts of a whole as tiles, each as large as its amount, in groups",
+    "keywords": [
+      "treemap",
+      "tree map",
+      "storage",
+      "budget",
+      "hierarchy",
+      "part of whole",
+      "chart"
+    ]
+  },
+  {
+    "name": "ChartOverview",
+    "page": "chart-overview",
+    "category": "charts",
+    "summary": "A whole series small, with a range that sets the part a chart shows",
+    "keywords": [
+      "overview",
+      "zoom",
+      "pan",
+      "brush",
+      "range",
+      "navigator",
+      "time series",
+      "window",
+      "scroll chart"
+    ]
+  },
+  {
     "name": "VideoPlayer",
     "page": "video-player",
     "category": "media",
@@ -1435,25 +1653,11 @@ export const entries: GalleryEntry[] = [
       "hls",
       "media",
       "playback",
-      "fullscreen"
-    ]
-  },
-  {
-    "name": "VideoControls",
-    "page": "video-controls",
-    "category": "media",
-    "summary": "Play, seek, mute, speed, quality and full screen for a useVideo player",
-    "keywords": [
-      "video",
-      "player",
+      "fullscreen",
       "controls",
       "scrubber",
-      "seek",
-      "skip",
-      "double tap",
-      "media",
-      "playback",
-      "fullscreen"
+      "captions",
+      "subtitles"
     ]
   },
   {
@@ -1489,12 +1693,13 @@ export const entries: GalleryEntry[] = [
     "name": "Lightbox",
     "page": "lightbox",
     "category": "media",
-    "summary": "Pictures one at a time, over the whole screen",
+    "summary": "Pictures and videos one at a time, over the whole screen",
     "keywords": [
       "lightbox",
       "image viewer",
       "gallery",
       "photo",
+      "video",
       "fullscreen",
       "zoom",
       "pinch",
@@ -1515,6 +1720,24 @@ export const entries: GalleryEntry[] = [
       "picker",
       "sheet",
       "web"
+    ]
+  },
+  {
+    "name": "AudioPlayer",
+    "page": "audio-player",
+    "category": "media",
+    "summary": "Draws an lx.audio player: artwork, the scrubber, the transport, speed, repeat, chapters and the list",
+    "keywords": [
+      "audio",
+      "player",
+      "podcast",
+      "music",
+      "voice message",
+      "now playing",
+      "chapters",
+      "queue",
+      "scrubber",
+      "lx.audio"
     ]
   },
   {
@@ -1565,22 +1788,6 @@ export const entries: GalleryEntry[] = [
       "version history",
       "track changes",
       "redline",
-      "jinshu"
-    ]
-  },
-  {
-    "name": "JinshuOutline",
-    "page": "jinshu-outline",
-    "category": "documents",
-    "summary": "A Jinshu document's headings as a contents list that moves the reader and shows each section's progress",
-    "keywords": [
-      "outline",
-      "table of contents",
-      "toc",
-      "contents",
-      "headings",
-      "navigation",
-      "sections",
       "jinshu"
     ]
   },
@@ -1651,7 +1858,7 @@ export const galleryCategories: GalleryCategory[] = [
     "icon": "text-input",
     "description": "Text, dates and amounts",
     "page": "category-inputs",
-    "count": 17
+    "count": 16
   },
   {
     "id": "selection",
@@ -1659,7 +1866,7 @@ export const galleryCategories: GalleryCategory[] = [
     "icon": "checklist",
     "description": "One, several, on or off",
     "page": "category-selection",
-    "count": 9
+    "count": 10
   },
   {
     "id": "navigation",
@@ -1667,7 +1874,7 @@ export const galleryCategories: GalleryCategory[] = [
     "icon": "compass",
     "description": "Tabs, steps and pages",
     "page": "category-navigation",
-    "count": 9
+    "count": 10
   },
   {
     "id": "feedback",
@@ -1675,7 +1882,7 @@ export const galleryCategories: GalleryCategory[] = [
     "icon": "notifications",
     "description": "Status and progress",
     "page": "category-feedback",
-    "count": 8
+    "count": 7
   },
   {
     "id": "overlays",
@@ -1683,7 +1890,7 @@ export const galleryCategories: GalleryCategory[] = [
     "icon": "layers",
     "description": "Dialogs, sheets and menus",
     "page": "category-overlays",
-    "count": 12
+    "count": 8
   },
   {
     "id": "content",
@@ -1691,7 +1898,7 @@ export const galleryCategories: GalleryCategory[] = [
     "icon": "rows",
     "description": "Cards, rows and tables",
     "page": "category-content",
-    "count": 21
+    "count": 24
   },
   {
     "id": "charts",
@@ -1699,13 +1906,13 @@ export const galleryCategories: GalleryCategory[] = [
     "icon": "chart",
     "description": "Figures and small charts",
     "page": "category-charts",
-    "count": 6
+    "count": 17
   },
   {
     "id": "media",
-    "title": "Media",
+    "title": "Media and embeds",
     "icon": "play",
-    "description": "Video and its controls",
+    "description": "Pictures, video, audio and web pages",
     "page": "category-media",
     "count": 6
   },
@@ -1715,7 +1922,7 @@ export const galleryCategories: GalleryCategory[] = [
     "icon": "document",
     "description": "Read, edit and compare",
     "page": "category-documents",
-    "count": 4
+    "count": 3
   },
   {
     "id": "patterns",
@@ -1728,4 +1935,4 @@ export const galleryCategories: GalleryCategory[] = [
 ];
 
 export const version = "0.1.0-preview.1";
-export const packageStatus = "Preview";
+export const packageStatus: 'preview' | 'stable' = "preview";

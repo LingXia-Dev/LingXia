@@ -50,6 +50,44 @@ const childKinds = {
   none: 'none',
 };
 
+/** What an element is: its children, placement and rules, then how it binds a value. */
+export function elementFacts(schema, name) {
+  const parents = Object.fromEntries(Object.entries(schema.admission).filter(([, entry]) => entry.parent).map(([tag, entry]) => [tag, [].concat(entry.parent).map(parent => code(`<${parent}>`)).join(', ').replace(/, ([^,]*)$/, ' or $1')]));
+  const element = schema.elements[name];
+  const admission = schema.admission[element.wire];
+  // A run may hold runs, but a link never holds another link.
+  const children = element.children === 'runs' && element.wire === 'link' ? 'text and `<span>` runs; links do not nest'
+    : element.children === 'runs' && element.childrenDoc ? 'text and `<span>` runs' : childKinds[element.children];
+  const facts = [element.block ? `Inside ${parents[element.wire]}, a run: children ${children}.` : `Children: ${children}.`];
+  if (element.childrenDoc) facts.push(element.childrenDoc);
+  if (element.wire !== name) facts.push(`Renders as ${code(element.wire)}.`);
+  if (element.block) facts.push(`Elsewhere, a block link (${code(element.block.wire)}): a pressable box whose children are ${childKinds[element.block.children]}, styled like \`<button>\`; a block link never sits inside another (\`VIEW_LINK\`).`);
+  else if (parents[element.wire]) facts.push(`Only inside ${parents[element.wire]}.`);
+  const run = rules(schema).run[name];
+  if (run) facts.push(`${element.block ? 'As a run it' : 'It'} takes, of the props every element takes, only ${run.filter(prop => prop !== 'children').map(code).join(', ')}; the rest go on its \`<text>\` (\`VIEW_PROP\`). Its \`data-testid\` finds the run itself: its rect is the run's own words, so a tap lands on them.`);
+  for (const trait of Object.values(rules(schema).trait).filter(entry => entry.on.includes(name))) {
+    const refused = (trait.forms ?? []).flatMap(form => Object.keys(form.without ?? {}).map(prop => `${code(prop)} not with ${form.values.map(value => code(`${trait.key}=${JSON.stringify(value)}`)).join(' or ')}`));
+    facts.push(`${trait.props.filter(prop => element.props[prop]).map(code).join(', ')} need ${code(trait.key)}${refused.length ? `; ${refused.join('; ')}` : ''}: ${typedTrait(element, trait) ? 'tsc and the build refuse' : 'the build refuses'} them otherwise (\`VIEW_PROP\`).`);
+  }
+  for (const group of Object.values(rules(schema).exclusive).filter(entry => entry.on.includes(name)))
+    facts.push(`At most one of ${group.props.map(prop => `${code(prop)}${group.with?.[prop] ? ` (and its ${group.with[prop].map(code).join(', ')})` : ''}`).join(' or ')} (\`VIEW_PROP\`).`);
+  if (name === 'link') facts.push('Needs `to`, `onClick`, `popoverTarget` or `interestFor`, disabled or not: `disabled` only stops the press (`VIEW_LINK`). Enter activates it; Space does not.');
+  if (admission.root) facts.push('The page root.');
+  // Controls nest inside a pressable control; scrolls, lists and webviews are refused there.
+  if (name === 'scroll' || element.wire === 'list' || name === 'webview') facts.push('Not allowed inside a pressable control (`VIEW_BUTTON`).');
+  if (name === 'webview') facts.push('Moves live with a translation. Under opacity, a mask, a blur, a scale or a rotation it shows a still picture of the page and takes no input until the effect ends. Scaling or rotating it outside entering and leaving fails the build (`VIEW_TRANSFORM`); a scale or rotation applied at run time shows the still picture.');
+  if (name === 'webview') facts.push('Its page\'s `prefers-color-scheme` follows the View page\'s appearance, live.');
+  const binding = [];
+  if (element.binding) {
+    const { type, event } = element.binding;
+    binding.push(`Binding: \`bind={local}\` with a \`useLocal<${type}>\` cell, or \`value\` plus \`${event}(value: ${type})\`, not \`value\` with \`bind\`. Beside \`bind\`, \`${event}\` hears each change after the cell took it and may rewrite the cell.${event === 'onInput' ? ' `onInput` runs on every value change, a composition included.' : ''}`);
+    const { end, pair } = element.binding;
+    if (end) binding.push(`\`${end}(value)\` runs once a change is finished: when the press that made it lifts, or at once for a key or assistive step.`);
+    if (pair) binding.push(`Two values: \`${pair.values}={[lower, upper]}\` with \`${pair.labels}={[name, name]}\` makes a control with two thumbs that cannot cross; \`${event}\`${end ? ` and \`${end}\`` : ''} then take \`[lower, upper]\`.`);
+  }
+  return { facts, binding, note: propNotes[name] };
+}
+
 async function elements(schema) {
   const common = (await apiMembers('Props')).filter(member => !['style', 'children'].includes(member.name));
   const out = [header, '# Elements', '',
@@ -58,38 +96,11 @@ async function elements(schema) {
     '## Props every element takes', '',
     table(['Prop', 'Type', 'Notes'], common.map(member => [code(member.name), code(member.type), member.docs])), '',
     '`style` takes the element\'s own style subset; `className` takes complete Tailwind utilities.', ''];
-  const parents = Object.fromEntries(Object.entries(schema.admission).filter(([, entry]) => entry.parent).map(([tag, entry]) => [tag, entry.parent]));
   for (const [name, element] of Object.entries(schema.elements)) {
-    const admission = schema.admission[element.wire];
     out.push(`## \`<${shown(schema, name)}>\``, '');
-    // A run may hold runs, but a link never holds another link.
-    const children = element.children === 'runs' && element.wire === 'link' ? 'text and `<span>` runs; links do not nest' : childKinds[element.children];
-    const facts = [element.block ? `Inside ${code(`<${parents[element.wire]}>`)}, a run: children ${children}.` : `Children: ${children}.`];
-    if (element.wire !== name) facts.push(`Renders as ${code(element.wire)}.`);
-    if (element.block) facts.push(`Elsewhere, a block link (${code(element.block.wire)}): a pressable box whose children are ${childKinds[element.block.children]}, styled like \`<button>\`; a block link never sits inside another (\`VIEW_LINK\`).`);
-    else if (parents[element.wire]) facts.push(`Only inside ${code(`<${parents[element.wire]}>`)}.`);
-    const run = rules(schema).run[name];
-    if (run) facts.push(`${element.block ? 'As a run it' : 'It'} takes, of the props every element takes, only ${run.filter(prop => prop !== 'children').map(code).join(', ')}; the rest go on its \`<text>\` (\`VIEW_PROP\`). Its \`data-testid\` finds the run itself: its rect is the run's own words, so a tap lands on them.`);
-    for (const trait of Object.values(rules(schema).trait).filter(entry => entry.on.includes(name))) {
-      const refused = (trait.forms ?? []).flatMap(form => Object.keys(form.without ?? {}).map(prop => `${code(prop)} not with ${form.values.map(value => code(`${trait.key}=${JSON.stringify(value)}`)).join(' or ')}`));
-      facts.push(`${trait.props.filter(prop => element.props[prop]).map(code).join(', ')} need ${code(trait.key)}${refused.length ? `; ${refused.join('; ')}` : ''}: ${typedTrait(element, trait) ? 'tsc and the build refuse' : 'the build refuses'} them otherwise (\`VIEW_PROP\`).`);
-    }
-    for (const group of Object.values(rules(schema).exclusive).filter(entry => entry.on.includes(name)))
-      facts.push(`At most one of ${group.props.map(prop => `${code(prop)}${group.with?.[prop] ? ` (and its ${group.with[prop].map(code).join(', ')})` : ''}`).join(' or ')} (\`VIEW_PROP\`).`);
-    if (name === 'link') facts.push('Needs `to`, `onClick`, `popoverTarget` or `interestFor`, disabled or not: `disabled` only stops the press (`VIEW_LINK`). Enter activates it; Space does not.');
-    if (admission.root) facts.push('The page root.');
-    // Controls nest inside a pressable control; scrolls, lists and webviews are refused there.
-    if (name === 'scroll' || element.wire === 'list' || name === 'webview') facts.push('Not allowed inside a pressable control (`VIEW_BUTTON`).');
-    if (name === 'webview') facts.push('Moves live with a translation. Under opacity, a mask, a blur, a scale or a rotation it shows a still picture of the page and takes no input until the effect ends. Scaling or rotating it outside entering and leaving fails the build (`VIEW_TRANSFORM`); a scale or rotation applied at run time shows the still picture.');
-    if (name === 'webview') facts.push('Its page\'s `prefers-color-scheme` follows the View page\'s appearance, live.');
+    const { facts, binding } = elementFacts(schema, name);
     out.push(facts.join(' '), '');
-    if (element.binding) {
-      const { type, event } = element.binding;
-      out.push(`Binding: \`bind={local}\` with a \`useLocal<${type}>\` cell, or \`value\` plus \`${event}(value: ${type})\`, not \`value\` with \`bind\`. Beside \`bind\`, \`${event}\` hears each change after the cell took it and may rewrite the cell.${event === 'onInput' ? ' `onInput` runs on every value change, a composition included.' : ''}`, '');
-      const { end, pair } = element.binding;
-      if (end) out.push(`\`${end}(value)\` runs once a change is finished: when the press that made it lifts, or at once for a key or assistive step.`, '');
-      if (pair) out.push(`Two values: \`${pair.values}={[lower, upper]}\` with \`${pair.labels}={[name, name]}\` makes a control with two thumbs that cannot cross; \`${event}\`${end ? ` and \`${end}\`` : ''} then take \`[lower, upper]\`.`, '');
-    }
+    for (const line of binding) out.push(line, '');
     if (element.component) out.push(`A component from \`@lingxia/view\`, rendered as the \`list\` element.`, '');
     const own = Object.entries(element.props).filter(([prop]) => !element.component?.replaces.includes(prop));
     const props = [...Object.entries(element.component?.props ?? {}), ...own];
@@ -101,16 +112,16 @@ async function elements(schema) {
 }
 
 // The name an author writes: `<List>` for the element behind that component.
-const shown = (schema, name) => schema.elements[name]?.component?.name ?? name;
+export const shown = (schema, name) => schema.elements[name]?.component?.name ?? name;
 
 // What a prop does where its type does not say it.
 const propNotes = {
-  checkbox: '`defaultValue`: where a checkbox without `value` or `bind` starts; it applies once, and a later change does nothing.',
-  switch: '`defaultValue`: where a switch without `value` or `bind` starts; it applies once, and a later change does nothing.',
+  checkbox: 'Its box sits at the start of the line, before the label: the right edge in a right-to-left layout. The check glyph does not mirror. `defaultValue`: where a checkbox without `value` or `bind` starts; it applies once, and a later change does nothing.',
+  switch: 'On moves the thumb toward the end of the track in the reading direction: the left in a right-to-left layout. `defaultValue`: where a switch without `value` or `bind` starts; it applies once, and a later change does nothing.',
   slider: '`defaultValue`: where a slider without `value` or `bind` starts, snapped to `step`; it applies once, and a later change does nothing.',
   select: '`defaultValue`: the option a select without `value` or `bind` starts on; it applies once, and a later change does nothing.',
   scroll: '`snapBind` and `snapIndex` are the index of the snap point a `scrollSnapType` scroll rests on, not its offset: `snapBind={local}` with a number `useLocal` cell, or `snapIndex={n}` with `onSnapChange(index)` to follow it from the page\'s or Logic\'s state. Not both (`VIEW_PROP`). After a swipe the element waits for the page\'s answer; if the page keeps its index, the element returns to it. The answer may come through a Logic action `onSnapChange` starts; the wait ends at 400 ms. Only actions the handler calls directly count: one started after an `await` or in a timer is not waited for, and the page is taken to keep its index after the next frame. The same holds on a dragged element.',
-  video: '`src` plays one file; `sources` offers the same video at several qualities; not both (`VIEW_PROP`). Props apply when they change: a new `src` or `sources` starts over from the beginning, showing the last frame until the new first one; `paused`, `muted`, `loop`, `playbackRate` and `volume`: each applies on mount and when its value changes; writing the same value again does nothing, so a handle\'s `play()` or `pause()` stands until that prop itself changes. To act, use the player handle. A named player is the advanced case: `player={useVideo()}` on the `<video>` that gives the source makes it the page\'s player, and another `<video player>` with no source, such as a full-screen one, shows that same player. A component that forwards a source types it with `VideoSourceProps` and spreads it whole.',
+  video: '`src` plays one file; `sources` offers the same video at several qualities; not both (`VIEW_PROP`). Props apply when they change: a new `src` or `sources` starts over from the beginning, showing the last frame until the new first one; `paused`, `muted`, `loop`, `playbackRate` and `volume`: each applies on mount and when its value changes; writing the same value again does nothing, so a handle\'s `play()` or `pause()` stands until that prop itself changes. To act, use the player handle. A named player is the advanced case: `ref={useVideo()}` on the `<video>` that gives the source makes it the page\'s player, and another `<video ref>` with that player and no source, such as a full-screen one, shows that same player. A component that forwards a source types it with `VideoSourceProps` and spreads it whole.',
   webview: '`handlesDrags`: the web page handles its own drags (a map, a canvas); a drag starting on it never passes to the page. Off by default. When the screen takes a drag the page had started, the page gets `pointercancel` and `touchcancel`; on HarmonyOS they are synthetic (`isTrusted` false), and the page\'s own overflow scrolling, fixed when the finger lands, keeps scrolling.',
 };
 
@@ -224,7 +235,8 @@ const sections = [
 // The last key decides: `truncate` ends in whiteSpace, `space-x-*` in a margin.
 const sectionOf = rule => sections.find(([, test]) => test.test(effects(rule).at(-1)))?.[0] ?? 'Other';
 
-function utilities(system, rules) {
+/** Every Tailwind utility grouped by family: what lowers (and the style keys it sets), what is inert, and why the rest is refused. */
+export function utilityFamilies(system, rules) {
   const names = system.getClassList().map(([name]) => name);
   const roots = [...system.utilities.keys('functional')].map(strip);
   const ok = new Map(), errors = new Map();
@@ -235,20 +247,30 @@ function utilities(system, rules) {
   const families = new Map();
   for (const name of names) {
     const key = family(name, roots);
-    if (!families.has(key)) families.set(key, { supported: [], inert: [], rejected: new Map(), section: undefined });
+    if (!families.has(key)) families.set(key, { supported: [], inert: [], rejected: new Map(), section: undefined, keys: new Set() });
     const entry = families.get(key);
     const rule = ok.get(name);
-    if (rule && effects(rule).length) { entry.supported.push(name); entry.section ??= sectionOf(rule); }
+    if (rule && effects(rule).length) {
+      entry.supported.push(name);
+      entry.section ??= sectionOf(rule);
+      for (const key of effects(rule)) entry.keys.add(key);
+    }
     else if (rule) entry.inert.push(name);
     else {
       const why = reason(errors.get(name) ?? 'not generated');
       entry.rejected.set(why, (entry.rejected.get(why) ?? 0) + 1);
     }
   }
+  return families;
+}
+
+/** A family's commonest refusal reasons, with counts. */
+export const refusals = map => [...map].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3)
+  .map(([why, count]) => `${why} (${count})`).join('; ');
+
+function utilities(families) {
   const sample = items => items.length <= 6 ? list(items) : `${list(items.slice(0, 5))}, … (${items.length})`;
   const total = map => [...map.values()].reduce((a, b) => a + b, 0);
-  const reasons = map => [...map].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 3)
-    .map(([why, count]) => `${why} (${count})`).join('; ');
   const grouped = {};
   for (const [key, entry] of [...families].sort(([a], [b]) => strip(a).localeCompare(strip(b)))) {
     const where = entry.supported.length ? entry.section : entry.rejected.size ? 'Refused' : 'Inert';
@@ -263,14 +285,14 @@ function utilities(system, rules) {
   for (const [title] of [...sections, ['Other']]) {
     const rows = grouped[title];
     if (rows?.length) out.push(`## ${title}`, '', table(['Family', 'Supported', 'Refused'],
-      rows.map(([key, entry]) => [code(key), sample(entry.supported), reasons(entry.rejected)])), '');
+      rows.map(([key, entry]) => [code(key), sample(entry.supported), refusals(entry.rejected)])), '');
   }
   const inert = [...families].filter(([, entry]) => entry.inert.length)
     .map(([key, entry]) => entry.inert.length === 1 ? code(entry.inert[0]) : `${code(key)} (${entry.inert.length})`);
   if (inert.length) out.push('## Accepted without effect', '', 'These compile but set nothing the renderer draws:', '', inert.join(', '), '');
   if (grouped.Refused?.length)
     out.push('## Not supported', '', table(['Family', 'Utilities', 'Reason'], grouped.Refused.map(([key, entry]) =>
-      [code(key), total(entry.rejected), reasons(entry.rejected)])), '');
+      [code(key), total(entry.rejected), refusals(entry.rejected)])), '');
   return out.join('\n');
 }
 
@@ -296,16 +318,18 @@ function variants(schema, system, rules) {
   const stateTags = state => schema.states.find(entry => entry.key === state).tags;
   const on = state => Object.entries(schema.elements).filter(([, element]) => stateTags(state).includes(element.wire)).map(([name]) => code(`<${shown(schema, name)}>`)).join(' ');
   const disableable = Object.entries(schema.elements).filter(([, element]) => element.props.disabled).map(([name]) => code(`<${name}>`)).join(' ');
+  const readOnly = Object.entries(schema.elements).filter(([, element]) => element.props.readOnly).map(([name]) => code(`<${name}>`)).join(' ');
   const line = part => `\`<slider>\`; its ${part}: \`bg-*\`, \`h-*\`, \`rounded-*\`; after \`active:\` \`hover:\` \`focus-visible:\` or \`disabled:\`, eased over 150 ms`;
-  const parts = { track: '`<slider>` and `<switch>`; its track: `bg-*`, `h-*`, `rounded-*`, and `w-*` on a switch; after `active:` `hover:` `focus-visible:` or `disabled:`, and `checked:` on a switch (while it reads checked, bound or not; another state may not keep part of its paint on the same part), eased over 150 ms',
-    range: line('range, min to value'), secondary: line('secondary range, min to `secondaryValue`'),
+  const parts = { track: '`<slider>` and `<switch>`; its track: `bg-*`, `h-*`, `rounded-*`, and `w-*` on a switch; after `active:` `hover:` `focus-visible:` or `disabled:`, `read-only:` and `checked:` on a switch (while it reads checked, bound or not; another state may not keep part of its paint on the same part), eased over 150 ms',
+    range: line('range, min to value'), secondary: line('secondary range, min to `bufferedValue`'),
     thumb: '`<slider>` and `<switch>`; its thumb: `bg-*`, `size-*`, `rounded-*`, `border-*`, `shadow-*`, `ring-*` (with `ring-offset-*`, `inset-ring-*`), `scale-*`; after a state like the track' };
   const admission = {
     focus: `${on('focus')}; paint only`, 'focus-visible': `${on('focusVisible')}; while focused from a key, switch or assistive tool (editors on any focus); paint only`, active: `${on('pressed')}; paint only`,
-    hover: 'any element, while a mouse, stylus or trackpad is over it; paint only', disabled: `${disableable}; replaces the whole class cascade`,
+    hover: 'any element, while a mouse, stylus or trackpad is over it; paint only', disabled: `${disableable}; also matches \`aria-disabled\`; replaces the whole class cascade`,
+    'read-only': `${readOnly} with \`readOnly\`; replaces the whole class cascade, below \`disabled:\``,
     placeholder: `editors; \`text-*\` color only`,
     dark: 'any element; not on colours, which follow appearance',
-    backdrop: '`<dialog>` only; styles its scrim, which fades in and out with a dialog that has `starting:`/`exit:` styles, on its timing; `backdrop:starting:`/`backdrop:exit:` (paint only) and `backdrop:duration-*`/`ease-*`/`delay-*` change that',
+    backdrop: '`<dialog>`, a `mode="auto"` popover (clear unless styled) and a popover with `spotlight`; styles its scrim, which fades in and out with a dialog that has `starting:`/`exit:` styles, on its timing; `backdrop:starting:`/`backdrop:exit:` (paint only) and `backdrop:duration-*`/`ease-*`/`delay-*` change that',
     'group-active': 'any element inside a pressable control; while that control is pressed; paint only',
     starting: 'any element; paint only, the values it enters from',
     has: 'any element, alone; `has-checked:` (a descendant checkbox or switch that reads checked, bound or not), `has-disabled:` (a disabled descendant) and `has-focus:`; paint only',
@@ -355,6 +379,7 @@ const limitNotes = {
   inputRequestBytes: 'One input-method request from the platform, as UTF-8 JSON.',
   pasteHtmlBytes: 'The HTML flavour an `onPaste` event carries; a larger one is listed in `omitted`.',
   pasteRequestBytes: 'One paste request from the platform, its text and HTML as UTF-8 JSON.',
+  transferFiles: 'Files one paste or drop carries; the platform leaves the rest out and names `files` in `omitted`.',
   inputBatchEdits: 'Edits in one input-method batch.',
   clipboardItems: 'Clipboard items one paste reads.',
   wireValues: 'Values in one encoded frame, counting every element of a nested array and every key of a nested object.',
@@ -367,7 +392,6 @@ const limitNotes = {
   vectorPathSegments: 'Segments of one path `d` (each move, line, curve and close; an arc may take several); past it the path fails at build when `d` is written out, at render otherwise. Split it into several paths.',
   vectorPathWork: 'Path elements one `<vector>` draws, strokes outlined.',
   vectorWork: 'Path elements all vectors of one frame draw.',
-  plotWork: 'Geometry all plots of one frame draw.',
   canvasOps: 'Commands one `<canvas>` drawing records; a `points` or `rects` call counts once. A `paint`, `onFrame` or `draw` past any `canvas*` limit keeps the previous picture and reports `VIEW_CANVAS` once, never throwing; each limit bounds one `append`, since a chain past it is first flattened into pixels.',
   canvasValues: 'Numbers one `<canvas>` drawing records, its commands and their arguments together.',
   canvasMarks: 'Dots and rectangles the `points` and `rects` calls of one drawing add.',
@@ -622,17 +646,19 @@ export async function docs(source, generated) {
   // One lowering pass covers every utility and every variant probe.
   const names = system.getClassList().map(([name]) => name);
   const rules = await compileUtilities(new Set([...names, ...variantCandidates(system).map(([, candidate]) => candidate), 'placeholder:text-muted', ...['track', 'range', 'secondary', 'thumb'].map(part => `${part}:bg-accent`)]));
+  const families = utilityFamilies(system, rules);
   const base = 'docs/view/reference';
   return {
     [`${base}/elements.md`]: await elements(schema),
     [`${base}/styles.md`]: styles(schema),
-    [`${base}/utilities.md`]: utilities(system, rules),
+    [`${base}/utilities.md`]: utilities(families),
     [`${base}/variants.md`]: variants(schema, system, rules),
     [`${base}/limits.md`]: limits(schema),
     'docs/internal/view-engine-limits.md': engineLimitsPage(schema),
     [`${base}/errors.md`]: await errors(schema),
     [`${base}/environment.md`]: await environment(schema),
     [`${base}/semantics.md`]: semantics(schema),
+    'packages/lingxia-view/api.json': (await import('./catalogue.mjs')).viewCatalogue(schema, generated, families),
   };
 }
 

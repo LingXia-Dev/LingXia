@@ -304,11 +304,11 @@ impl ViewSession {
             self.input_dirty = true;
         }
         if left.as_deref() != identity {
-            if let Some(left) = left {
-                self.control_focus_event(&left, false, was_visible)?;
+            if let Some(left) = &left {
+                self.control_focus_event(left, false, was_visible, identity)?;
             }
             if let Some(identity) = identity {
-                self.control_focus_event(identity, true, visible)?;
+                self.control_focus_event(identity, true, visible, left.as_deref())?;
             }
         }
         Ok(changed)
@@ -320,13 +320,28 @@ impl ViewSession {
         self.renderer.focus_visible
     }
 
+    /// The `id` of the element at `identity`, which a focus event names as where focus went or
+    /// came from.
+    pub(super) fn element_id_of(&self, identity: Option<&str>) -> Option<String> {
+        let identity = identity?;
+        self.retained
+            .as_ref()?
+            .nodes
+            .iter()
+            .find(|node| node.identity == identity)?
+            .element_id
+            .clone()
+    }
+
     /// A control's `onFocus` or `onBlur`; editors hear theirs from the editing session.
     fn control_focus_event(
         &mut self,
         identity: &str,
         focused: bool,
         visible: bool,
+        other: Option<&str>,
     ) -> Result<(), String> {
+        let related = self.element_id_of(other);
         let handle = self
             .retained
             .as_ref()
@@ -334,7 +349,7 @@ impl ViewSession {
             .filter(|node| node.input.is_none())
             .and_then(|node| node.on_focus[usize::from(!focused)]);
         if let Some(handle) = handle
-            && self.dispatch_focus(handle, visible)?
+            && self.dispatch_focus(handle, visible, related.as_deref())?
         {
             self.input_rebuild = true;
         }

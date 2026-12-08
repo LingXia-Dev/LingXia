@@ -35,7 +35,7 @@ configs name no renderer.
 | `session` | Page sessions, the view host, lifecycle tickets, candidate prepare/commit, images, metrics |
 | `layout` | Taffy styles, page root, virtual lists |
 | `text` | Computed text style, Parley shaping, editing geometry, text scaling |
-| `scene` | Node snapshots, display list, paint order, plots, vectors, canvas drawings, shadows |
+| `scene` | Node snapshots, display list, paint order, vectors, canvas drawings, shadows |
 | `interaction` | Hit testing, scroll, reach, sliders, keyboard, pointer state |
 | `semantics` | Composed control groups, accessibility projection, stable ids, role-contract check |
 | `renderer` | CPU raster and wgpu/Vello presentation |
@@ -148,6 +148,16 @@ engine boundary.
   `[head, tail, ...keys]` against the roster of the buffer the host still
   holds, so an unchanged long list costs two numbers. Anchors move the window
   without rendering skipped rows.
+- The interaction pins at most one row per list outside its window (a lifted
+  `onReorder` row, or the place a key move goes to): the window request carries
+  it as `pinned`, and the rows between it and the window lay out as one
+  `listPinnedSpacer`. Reorder places on a list are row indices; a list's lift
+  ends only when the lifted row's key leaves `from`.
+- A scroll that is not a list keeps the first node it shows in place when layout
+  above it changes, through the list's own row metrics (that node and its siblings are
+  the rows), and one resting at its end stays there; at its start it has no
+  anchor, as in CSS. A reveal in the same frame wins; the moved offset is held like
+  a reveal's until the host has it.
 - System text scaling is a sampled `[authorSize, logicalSize]` curve applied once
   to font size, line height and letter spacing; fixed author heights stay fixed.
 - System fonts split at the adapter. Core loads and names faces from the files or
@@ -163,7 +173,8 @@ multiplier recomputes per node; pixels inherit), letter spacing, alignment,
 decoration, transform, white-space, word-break and overflow-wrap. Shaping
 caches key on every input that changes glyphs. `lineClamp` and
 `textOverflow: ellipsis` truncate during shaping; semantics keep the authored
-string. Transforms (`uppercase` etc.) are paint-only.
+string, and the element's `onLayout` report says `truncated` (a line past the limit
+with no text on it does not count). Transforms (`uppercase` etc.) are paint-only.
 
 ## Paint
 
@@ -255,8 +266,6 @@ string. Transforms (`uppercase` etc.) are paint-only.
   Requests and answers swap with the isolate on a dev reload. A page without Logic
   asks the next frame itself when a frame leaves local state or a drawing pending.
 - Clips may carry an affine; rotated subtrees clip and hit-test their true shape.
-- Plots (bar, line, pie) are leaves: TS owns axes, legends and tooltips.
-  Geometry is bounded by a shared plot budget on both sides of the wire.
 
 GPU presenters on one device share one GPU context; caches stay per presenter.
 A presenter holds at least two in-flight targets: presenting a revision must not be
@@ -280,8 +289,8 @@ renderer. Never call host code while holding these locks.
 
 ## Interaction and semantics
 
-All hit testing, scrolling, reach, slider stepping, keyboard navigation and
-plot selection run in the shared core against the presented frame. Adapters
+All hit testing, scrolling, reach, slider stepping and keyboard navigation
+run in the shared core against the presented frame. Adapters
 convert OS events and report pointer state; they compute no geometry.
 
 - Dispatch uses committed handles; a handle from a discarded or superseded
@@ -302,12 +311,30 @@ convert OS events and report pointer state; they compute no geometry.
   engine's and is not checked there. `dev` builds run it on each new commit and log each
   violation once as `VIEW_A11Y <rule>`; release builds never run it.
 - Editor focus survives reorder by token; disable, removal and reset end it.
+- An editor's `<span>` runs style its value and nothing else: the value is the source, text
+  services, accessibility and every offset see it, and the paragraph is built from the runs
+  only when they spell it (else it draws plain). Typing shows before Logic re-renders, so
+  `apply_values` carries Logic's runs through each change the editor sent since Logic's value
+  (the run holding a change takes it; at a boundary the run before) until Logic's own runs
+  arrive; a batch that changed the text in two places draws plain for that frame.
+- Hidden shorthand: `apply_values` marks a group revealed (`shorthandGroup` gains a third
+  element, refused from the wire) when the focused selection touches it, and `needs_layout`
+  relayouts when that set differs from the drawn one, so a reveal lands in the frame the caret
+  moved. The paragraph leaves hidden runs out; `ShownMap` maps source offsets to drawn bytes and
+  back, a hidden stretch taking the side of the cursor's affinity, so a caret never rests inside
+  hidden text. Offsets, events and the accessible value stay the source; caret and IME rects are
+  what is drawn. A boundary keystroke goes to the run before unless that run is shorthand.
 - Pointers, pinch and wheel: the core owns the table of pointers that are down and every rule
   about a later finger (`interaction/view/pointers.rs`); adapters forward every pointer with the
   platform's id, its age and its coalesced samples, and never cancel on a second finger. The core
   assigns page ids. An `onPointer` report is never a recognised gesture; a `pointerHold` hold
   is (the long-press timer, as for a menu), and a menu's or selection's long press ends the
   report with `cancel`.
+- `<button repeat>`: the core recognises the hold on the long-press timer and dispatches one press
+  plus a start; the cadence after that is a View timer (`press.js` on the timers clock, found by
+  the `onClick` handle since native and JS identities differ), so no adapter knows about it. The
+  core sends the stop on release, cancel, sliding off and losing the press; the View also stops
+  when a commit drops the button's `onClick`.
 - `onPointer` is one finger and `onPinch` two or more: a pinch ends below two fingers and the
   finger left owns its gesture, reporting from its first move past the slop. A pinch's scales are lossless from where the second
   finger landed.
@@ -326,7 +353,9 @@ Loads are asynchronous and cancellable. Identity is `(src, retryKey)`; the sessi
 owns settled outcomes and delivers `onLoad`/`onError` once per identity, after
 presentation. Obsolete tokens cancel queued and running loads. Resource authority and
 byte caches stay in lxapp; a `data:image/…` source is decoded there with no authority, since it names no resource. SVG is rasterized by resvg with text, fonts and `<image>` hrefs disabled, and follows the box upward too. Decodes are sized to the painted box (half-octave steps per
-side; only growth re-requests) and shared through one process LRU (`decodedImageBytes`,
+side; only growth re-requests; an unsized `<image>` whose picture's size is not known
+yet has no box, so it decodes whole and that decode gives the size, which relays the
+page out without a View render) and shared through one process LRU (`decodedImageBytes`,
 keyed by content hash and size) that evicts, never errors. A page binds at most
 `visibleImageBytes` of painted sources; past it a source gets `onError` and a
 placeholder. Both schema limits are ~5% and ~3% of a 2 GB device. On Android the

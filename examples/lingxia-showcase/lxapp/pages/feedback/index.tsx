@@ -27,7 +27,7 @@ export function render({ actions }: View) {
       <scroll data-testid="page-scroll" className="grow basis-0">
         <view className="w-full max-w-3xl self-center px-4 pt-5 pb-10 gap-4">
           <view className="items-center gap-2 pb-1">
-            <text role="heading" headingLevel={1} className="text-2xl font-light text-center">{t('feedback.title')}</text>
+            <text role="heading" aria-level={1} className="text-2xl font-light text-center">{t('feedback.title')}</text>
             <text className="text-sm text-muted text-center line-clamp-3">{t('feedback.subtitle')}</text>
           </view>
           <SegmentedControl data-testid="feedback" label={t('feedback.about')} items={categories} bind={category} />

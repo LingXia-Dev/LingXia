@@ -147,6 +147,18 @@ fn reverse_rules_on(listing: &str, device_port: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+fn run_hdc_reverse_remove(device: Option<&str>, ports: Ports) -> Result<()> {
+    let output = hdc_command(device)
+        .args([
+            "fport",
+            "rm",
+            &format!("tcp:{} tcp:{}", ports.device, ports.host),
+        ])
+        .output()
+        .context("Failed to execute hdc fport rm")?;
+    ensure_command_success(output, "hdc fport rm")
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -159,16 +171,4 @@ mod tests {
             vec![("tcp:39189".to_owned(), "tcp:39453".to_owned())]
         );
     }
-}
-
-fn run_hdc_reverse_remove(device: Option<&str>, ports: Ports) -> Result<()> {
-    let output = hdc_command(device)
-        .args([
-            "fport",
-            "rm",
-            &format!("tcp:{} tcp:{}", ports.device, ports.host),
-        ])
-        .output()
-        .context("Failed to execute hdc fport rm")?;
-    ensure_command_success(output, "hdc fport rm")
 }

@@ -54,6 +54,9 @@ const boosted = pair => (needed(pair) >= 4.5 ? 7 : 4.5);
  * light and dark in dark, is what tells it from the track.
  */
 const highContrastGaps = new Set([
+  // LogStream draws the word in `text` there (`contrast-more:`), on the warning tint.
+  'LogStream: warning level (high-contrast-light)',
+  'LogStream: warning level (high-contrast-dark)',
   'Slider: thumb rim against the track (high-contrast-light)',
   'Slider: thumb rim against the track (high-contrast-dark)',
 ]);
@@ -71,7 +74,7 @@ test('the high-contrast looks reach every computable pair at the boosted minimum
 });
 
 /** Pairs that clear their minimum by under 0.1: a palette nudge can tip them, so each is named. */
-const tight = new Set(['Code: a sign and number on a removed line (light)', 'Item: chevron (light)', 'SegmentedControl: thumb edge, with icon-only segments (light)', 'Toast: action (dark)']);
+const tight = new Set(['Code: a sign and number on a removed line (light)', 'Item: chevron (light)', 'LogStream: error level (light)', 'SegmentedControl: thumb edge, with icon-only segments (light)', 'Toast: action (dark)']);
 
 test('the tight pairs are named and still clear their minimum', () => {
   const near = [];

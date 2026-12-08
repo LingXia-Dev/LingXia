@@ -50,7 +50,7 @@ export const describePage = (host, view = {}) =>
   host.__lingxiaDescribe(host.__lingxiaRender, { data: {}, env: {}, ...view });
 
 /** False when the handle is stale or the value is the wrong kind. */
-export const dispatch = (host, handle, value, timeStamp) => host.__lingxiaDispatch(handle, value, timeStamp);
+export const dispatch = (host, handle, value, timeStamp, detail) => host.__lingxiaDispatch(handle, value, timeStamp, detail);
 
 export function decode(buffer) {
   const nodes = [], offsets = new Map();
@@ -61,6 +61,7 @@ export function decode(buffer) {
     const props = {};
     for (let i = 0; i < count; i++) {
       const name = fieldNames[buffer[cursor + 6 + i * 2]], value = buffer[cursor + 7 + i * 2];
+      if (Object.hasOwn(props, name)) throw Error(`the native decoder refuses this page: ${name} twice on <${tagNames[tag]}>${testId ? ` data-testid="${testId}"` : ''}`);
       if (name === 'stateStyles') {
         const decoded = {};
         for (let j = 0; j < value.length; j += 2) decoded[stateNames[value[j]]] = pairs(value[j + 1]);
@@ -148,6 +149,18 @@ export function defaultEnv(overrides = {}) {
   };
 }
 
+// Files as the platform hands them over: a temp copy each, typed from its name unless given.
+const mimes = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', txt: 'text/plain', md: 'text/markdown', json: 'application/json', mp4: 'video/mp4', zip: 'application/zip' };
+let testFileSerial = 0;
+function testFiles(files) {
+  if (!Array.isArray(files) || files.length > limits.transferFiles) throw Error(`files is an array of at most ${limits.transferFiles}`);
+  return files.map(file => {
+    const { name, type, size = 1024, path } = typeof file === 'string' ? { name: file } : file;
+    const extension = typeof name === 'string' ? name.split('.').pop().toLowerCase() : '';
+    return { path: path ?? `lx://temp/test${(++testFileSerial).toString(16).padStart(8, '0')}`, type: type ?? mimes[extension] ?? 'application/octet-stream', ...(name !== undefined ? { name } : {}), size };
+  });
+}
+
 function screen(host, view, resolved) {
   let given = view.env ?? {};
   const { channels: served, now: pinned, ...rest } = view;
@@ -156,18 +169,24 @@ function screen(host, view, resolved) {
   let clock = typeof pinned === 'number' ? pinned : Date.now();
   // The page's shown time, which timers count on; it moves only by `advance`.
   let shownTime = 0;
-  const bridge = served ? serveChannels(host, served) : null;
-  if (bridge) current = { ...current, actions: { ...current.actions, ...bridge.actions }, channels: bridge.channels };
+  const clipboard = [];
+  const bridge = served ? serveChannels(host, served, clipboard) : serveCopies(host, clipboard);
+  if (served) current = { ...current, actions: { ...current.actions, ...bridge.actions }, channels: bridge.channels };
   // With `points`, every node's props read in points, as the built-in pack resolves them.
   const read = () => {
     host.__lingxiaSetNow?.(clock);
-    const decoded = decode(describePage(host, current));
+    let decoded = decode(describePage(host, current));
+    // As the engine does: a popover whose invoker or named anchor is not on the page closes, in this frame.
+    const owned = JSON.parse(host.__lingxiaOwnedOverlays?.() ?? '{"popovers":[]}').popovers;
+    const named = new Set(decoded.flatMap(node => node.props.anchorName?.split('\n') ?? []));
+    const orphans = owned.filter(id => !named.has(`--lx-popover-${id}`));
+    if (orphans.length) { host.__lingxiaCloseOrphans(false, orphans); decoded = decode(describePage(host, current)); }
     if (resolved) for (const node of decoded) node.props = points(node.props);
     return decoded;
   };
   let nodes = read();
-  const refresh = () => { nodes = read(); bridge?.pump(); };
-  bridge?.pump();
+  const refresh = () => { nodes = read(); bridge.pump(); };
+  bridge.pump();
   const single = (matches, what, onScreen) => {
     if (matches.length === 1) return matches[0];
     if (matches.length === 0) throw Error(`no node has ${what}; on screen: ${onScreen() || 'none'}`);
@@ -180,10 +199,10 @@ function screen(host, view, resolved) {
     return steps.reduce((at, index) => at?.children[index], nodes[0]);
   };
   const editorTags = new Set(['input', 'textarea']);
-  const fire = (node, prop, value) => {
+  const fire = (node, prop, value, relatedId) => {
     const handle = node.props[prop];
     if (handle === undefined || handle === 0) throw Error(`${label(node)} has no ${prop}`);
-    if (!dispatch(host, handle, value, clock)) throw Error(`${label(node)} refused ${prop}(${value === undefined ? '' : JSON.stringify(value)})`);
+    if (!dispatch(host, handle, value, clock, relatedId)) throw Error(`${label(node)} refused ${prop}(${value === undefined ? '' : JSON.stringify(value)})`);
     bridge?.pump();
     refresh();
   };
@@ -201,16 +220,25 @@ function screen(host, view, resolved) {
       `text ${JSON.stringify(text)}`, () => list(nodes.filter(node => node.text).map(node => JSON.stringify(node.text)))),
     queryAll: test => nodes.filter(test),
     fire,
-    press: node => fire(node, 'onClick'),
+    press: (node, at) => fire(node, 'onClick', undefined, at?.text),
+    haptic: () => host.__lingxiaTakeHaptic(),
+    /** A `<button repeat>` held for `ms` past the long-press time: a press now, one every 100 ms after, then the release. */
+    hold(node, ms) {
+      if (node.props.repeat !== 1) throw Error(`${label(node)} has no repeat: a held plain button presses once, so press it`);
+      fire(node, 'onClick');
+      host.__lingxiaRepeatPress((again(node) ?? node).props.onClick);
+      try { this.advance(ms); } finally { host.__lingxiaEndRepeat(); }
+      refresh();
+    },
     type: (node, text) => fire(node, 'onInput', text),
     /** A paste: `onPaste` hears it first; unless it called `preventDefault()`, the plain text goes in as `onInput`, as the host inserts it. */
-    paste(node, { text, html, plain = false, selection } = {}) {
-      if (typeof text !== 'string') throw Error('paste takes { text, html?, plain?, selection? }');
+    paste(node, { text, html, files = [], plain = false, selection } = {}) {
+      if (typeof text !== 'string') throw Error('paste takes { text, html?, files?, plain?, selection? }');
       const value = node.props.inputValue ?? '';
       const [start, end] = selection ? [selection.start, selection.end] : [value.length, value.length];
       let prevented = false;
       if (node.props.onPaste) {
-        const outcome = dispatch(host, node.props.onPaste, JSON.stringify({ text, ...(html !== undefined && !plain ? { html } : {}), selection: [start, end], plain, omitted: [] }), clock);
+        const outcome = dispatch(host, node.props.onPaste, JSON.stringify({ text, ...(html !== undefined && !plain ? { html } : {}), files: plain ? [] : testFiles(files), selection: [start, end], plain, omitted: [] }), clock);
         if (!outcome) throw Error(`${label(node)} refused onPaste`);
         prevented = outcome === 'prevented';
         bridge?.pump();
@@ -234,29 +262,42 @@ function screen(host, view, resolved) {
     },
     slide: (node, value) => fire(node, 'onSliderChange', value),
     select: (node, value) => fire(node, 'onSelect', value),
-    selectPoint: (node, index) => fire(node, 'onPlotSelect', index),
     visible: (node, items) => json(node, 'onVisibleChange', { items, timeStamp: clock }),
-    scrollEdge: (node, edge, at = true) => json(node, 'onScrollEdge', { edge, at }),
+    scrollEdge: (node, edge, at = true, reason = 'scroll') => json(node, 'onScrollEdge', { edge, at, reason }),
     image: (node, outcome, code = 'IMAGE_NETWORK') =>
       outcome === 'error' ? json(node, 'onImageError', { code, message: `${code} in a test` }) : fire(node, 'onImageLoad'),
     snap: (node, index) => fire(node, 'onSnapChange', String(index)),
     key: (node, key) => fire(node, 'onKeyDown', key),
-    selectText: (node, start, end = start) => json(node, 'onSelectionChange', { start, end, caret: null, rects: [] }),
+    selectText: (node, start, end = start, lines) => json(node, 'onSelectionChange', { start, end, caret: null, rects: [], ...(lines ? { line: lines.line, lineCount: lines.lineCount } : {}) }),
     // An editor's focus always shows; a control's shows when a key moved it.
-    focus: (node, { visible } = {}) => fire(node, 'onFocus', editorTags.has(node.tag) || visible === true),
-    blur: (node, { visible } = {}) => fire(node, 'onBlur', editorTags.has(node.tag) || visible === true),
-    layout: (node, { width, height, minContentWidth, maxContentWidth }) => json(node, 'onLayout', { width, height, minContentWidth, maxContentWidth }),
+    focus: (node, { visible, relatedId } = {}) => fire(node, 'onFocus', editorTags.has(node.tag) || visible === true, relatedId),
+    blur: (node, { visible, relatedId } = {}) => fire(node, 'onBlur', editorTags.has(node.tag) || visible === true, relatedId),
+    layout: (node, { width, height, minContentWidth, maxContentWidth, truncated = false }) => json(node, 'onLayout', { width, height, minContentWidth, maxContentWidth, truncated }),
     pointer: (node, { phase, x, y, width, height, pointerId = 0, pointer = 'touch', pressure, taps, velocityX, velocityY, shift, alt, meta, ctrl, samples, timeStamp = clock }) =>
       json(node, 'onPointer', { phase, pointerId, x, y, width, height, pointer, pressure, taps, velocityX, velocityY, shift, alt, meta, ctrl, samples, timeStamp }),
     pinch: (node, { phase = 'move', x, y, width, height, scale = 1, dx = 0, dy = 0, pointer = 'touch', velocityX, velocityY, timeStamp = clock }) =>
       json(node, 'onPinch', { phase, x, y, width, height, scale, dx, dy, pointer, velocityX, velocityY, timeStamp }),
     wheel: (node, { phase = 'move', x, y, width, height, dx = 0, dy = 0, momentum = false, shift, alt, meta, ctrl, timeStamp = clock }) =>
       json(node, 'onWheel', { phase, x, y, width, height, dx, dy, momentum, shift, alt, meta, ctrl, timeStamp }),
+    // The host sends a step on the pointer handler, as a keyboard pointer with no position.
+    adjust: (node, direction) => json(node, 'onPointer', { phase: direction, x: 0, y: 0, width: 0, height: 0, pointer: 'keyboard' }),
     drag: (node, event) => json(node, 'onDragEvent', event),
+    reorder: (node, from, to) => json(node, 'onReorder', { from, to }),
+    /** Files dragged from the desktop onto an `onDrop` view: `onDropOver` hears the drag come and go, then `onDrop` takes them. */
+    drop(node, files, { omitted = false } = {}) {
+      if (!node.props.onDrop) throw Error(`${label(node)} has no onDrop`);
+      if (node.props.onDropOver) fire(node, 'onDropOver', JSON.stringify({ over: true }));
+      const target = again(node) ?? node;
+      if (target.props.onDropOver) fire(target, 'onDropOver', JSON.stringify({ over: false }));
+      json(again(node) ?? node, 'onDrop', { files: testFiles(files), omitted: omitted ? ['files'] : [] });
+    },
+    /** A file drag over an `onDrop` view (`over`) or leaving it without a drop. */
+    dragOver: (node, over = true) => fire(node, 'onDropOver', JSON.stringify({ over })),
     video: (node, status, events = []) => json(node, 'onVideoEvent', { status, events }),
     webview: (node, events = []) => json(node, 'onWebEvent', { events }),
     /** The Back or Escape a device sends: closes the topmost overlay; false when none was open. */
     escape() { const closed = host.__lingxiaEscape(); refresh(); return closed; },
+    command(keys) { const ran = host.__lingxiaKeyCommand(keys); bridge?.pump(); refresh(); return ran; },
     /**
      * Moves the clock on by `ms`. Timers that come due on the way run at their own time, in
      * order, one a callback starts included, and the page re-renders after each due time, as on
@@ -290,8 +331,12 @@ function screen(host, view, resolved) {
       current = { ...current, ...next, data: { ...current.data, ...next.data }, env: defaultEnv(given) };
       refresh();
     },
-    /** With `channels`, the other messages the page sent (`nav.go`, …), unanswered, oldest first. */
-    takeRequests: () => bridge?.take() ?? [],
+    /** What the last render did: wire nodes sent, and component functions called (reused subtrees not counted). */
+    lastRender: () => ({ nodes: nodes.length, components: host.__lingxiaLastRenderComponents() }),
+    /** The other messages the page sent (`nav.go`, …), unanswered, oldest first. */
+    takeRequests: () => bridge.take(),
+    /** What the page put on the clipboard with `copy`, oldest first; each copy succeeds. */
+    get clipboard() { return [...clipboard]; },
     async settle() {
       for (let round = 0; round < 50; round++) {
         await new Promise(done => setImmediate(done));
@@ -304,8 +349,36 @@ function screen(host, view, resolved) {
   };
 }
 
+// Logic's answer to the page's `copy(text)`: the text lands on the test's clipboard.
+function answersCopy(message, clipboard, receive) {
+  if (message.kind !== 'req' || message.method !== 'clipboard.writeText') return false;
+  clipboard.push(message.params.text);
+  receive({ v: 2, kind: 'res', id: message.id, ok: true });
+  return true;
+}
+
+// A page rendered without channels: its copies are answered, the rest kept for `takeRequests`.
+function serveCopies(host, clipboard) {
+  const receive = frame => {
+    host.__lingxiaFrame = JSON.stringify(frame);
+    try { runInContext('__lingxiaReceiveActionResponse(JSON.parse(__lingxiaFrame))', host); } finally { delete host.__lingxiaFrame; }
+  };
+  const unanswered = [];
+  let handled = 0;
+  return {
+    count: () => handled,
+    take: () => unanswered.splice(0),
+    pump() {
+      for (let messages; (messages = host.__lingxiaTakeViewEvents()).length;) for (const message of messages) {
+        handled++;
+        if (!answersCopy(message, clipboard, receive)) unanswered.push(JSON.parse(JSON.stringify(message)));
+      }
+    },
+  };
+}
+
 // Plays Logic's side of the page's channels: each name opens through the page's own bridge, as on a device.
-function serveChannels(host, served) {
+function serveChannels(host, served, clipboard) {
   const names = Object.keys(served);
   for (const name of names) if (typeof served[name] !== 'function') throw Error(`render: channels.${name} must be a function (channel, params) => void`);
   host.__lingxiaConfigureActions({ __names: names, __modes: Object.fromEntries(names.map(name => [name, 'call'])) });
@@ -350,7 +423,7 @@ function serveChannels(host, served) {
           open.delete(message.id);
           const event = message.error === undefined ? {} : { error: copy(message.error) };
           for (const listener of [...listeners?.close ?? []]) listener(event);
-        } else unanswered.push(copy(message));
+        } else if (!answersCopy(message, clipboard, receive)) unanswered.push(copy(message));
       }
     },
   };

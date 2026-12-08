@@ -8,12 +8,13 @@ export const doc: ComponentDoc = {
   summary: 'A short message about something that just happened, over the bottom of the screen',
   description:
     'A toast confirms an action that worked away from where it was pressed, or offers to undo it: a note archived, a link ' +
-    'copied. A page holds one `ToastRegion`; `useToast()` shows a toast from anywhere inside it. One shows at a time and ' +
+    'copied. A page holds one `ToastRegion`; `useToast()` shows a toast from anywhere inside it, and `useAlertDialog().confirm()` asks a question there. One shows at a time and ' +
     'the rest wait in order; a toast with the same `id` replaces the one queued, so a running count updates in place. ' +
     'One without an action closes by itself after `duration`; one with an action stays until it is closed. A busy one, ' +
     'for work still under way, turns a spinner and stays until its result replaces it.',
   keywords: ['toast', 'snackbar', 'notification', 'undo', 'message', 'confirmation', 'feedback', 'status'],
-  propsType: 'ToastProps',
+  propsType: 'ToastRegionProps',
+  otherPropsTypes: ['ToastOptions'],
   recipe: { map: 'toastRecipe', parts: 'toastParts' },
   anatomy: [
     { part: 'region', required: true, description: 'The top-layer box the toast sits in, clear of the system bars and the keyboard.' },
@@ -71,7 +72,6 @@ export const doc: ComponentDoc = {
     { name: 'Faces', title: 'Each face, at phone width' },
   ],
   gaps: [],
-  playground: { props: { message: 'Changes saved', tone: 'success' } },
   related: ['Banner', 'Dialog'],
   gallery: {
     specimen: 'Specimen',

@@ -52,7 +52,7 @@ export function NoResults() {
 export function InCard() {
   return (
     <Card>
-      <text role="heading" headingLevel={3} className="text-callout font-semibold text-text">Shared with you</text>
+      <text role="heading" aria-level={3} className="text-callout font-semibold text-text">Shared with you</text>
       <EmptyState size="sm" headingLevel={4} title="Nothing shared yet" description="Notes others share with you appear here." data-testid="in-card" />
     </Card>
   );

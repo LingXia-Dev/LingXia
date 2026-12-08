@@ -64,7 +64,7 @@ set +e
 )
   test_status=$?
   set -e
-  "$lxdev" session || true
+  "$lxdev" sessions || true
 
   if (( test_status != 0 )); then
     # Capture the blocked native thread before cleanup kills the host. Limit

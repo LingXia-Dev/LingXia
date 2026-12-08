@@ -1,9 +1,21 @@
-import { cx, type LocalText } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, useTimer, useView, type Local, type LocalText } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
-import type { FieldSize } from '../Field/Field';
+import type { FieldInfo, FieldSize } from '../Field/Field';
 import { TextInput } from '../TextInput/TextInput';
+import { Button } from '../Button/Button';
+import { Field } from '../Field/Field';
+import { LayerContext } from '../internal/layer';
+import { DateInput } from '../DateInput/DateInput';
+import { Icon } from '../Icon/Icon';
+import { IconButton } from '../IconButton/IconButton';
+import { Menu } from '../Menu/Menu';
+import { Popover } from '../Popover/Popover';
+import { SegmentedControl } from '../SegmentedControl/SegmentedControl';
+import { Select } from '../Select/Select';
+import { Token } from '../Token/Token';
 import { SpinnerMark } from '../internal/spinner';
+import { ClearButton } from '../internal/ClearButton';
 import { glyphGrowth, useTextGrowth } from '../internal/Glyph';
 import { searchFieldRecipe as r } from './SearchField.recipe';
 import { dataOf } from '../internal/data';
@@ -26,6 +38,57 @@ export type SearchFieldBinding =
       onChange: (value: string) => void;
     };
 
+/** What a field holds, which sets its conditions and how its value is chosen. */
+export type SearchFilterKind = 'text' | 'choice' | 'number' | 'date';
+
+/**
+ * How a filter compares: text `contains`, `is`, `isNot`; a choice `is`, `isNot`; a number `is`,
+ * `greater`, `less`; a date `within` a span of days before today, `after` or `before` a day.
+ */
+export type SearchFilterOperator = 'contains' | 'is' | 'isNot' | 'greater' | 'less' | 'within' | 'after' | 'before';
+
+/** A field people can filter by. */
+export interface SearchFilterField {
+  /** Identifies the field in each filter, as its `field`. */
+  id: string;
+  /** Its name in the menu and in each filter: "Status". */
+  label: string;
+  kind: SearchFilterKind;
+  /** A choice field's values; typed text that matches one offers it as a filter. @default [] */
+  options?: readonly { value: string; label: string }[];
+  /** The spans in days a date filter offers, before today. @default [7, 30, 90, 365] */
+  spans?: readonly number[];
+}
+
+/**
+ * One filter: a field, how it compares, and the value, as text. A `within` value is a count of days,
+ * `after` and `before` a day as `YYYY-MM-DD`; the app turns it into a range in its own time zone.
+ */
+export interface SearchFilter {
+  field: string;
+  operator: SearchFilterOperator;
+  value: string;
+}
+
+/** Fields to filter by, and the filters: a View-local cell, or a value with its change handler. */
+export type SearchFilters = {
+  /** The fields that can be filtered by, in the order the menu lists them. */
+  fields: readonly SearchFilterField[];
+} & (
+  | {
+      /** A View-local cell holding the filters; use it or `value` with `onChange`. */
+      bind: Local<readonly SearchFilter[]>;
+      value?: never;
+      onChange?: never;
+    }
+  | {
+      bind?: never;
+      /** The filters, in the order they were added. */
+      value: readonly SearchFilter[];
+      onChange: (filters: readonly SearchFilter[]) => void;
+    }
+);
+
 export type SearchFieldProps = SearchFieldBinding & {
   /** The accessible name: what is searched ("Search notes"), drawn above the field unless `isLabelHidden`. */
   label: string;
@@ -33,8 +96,17 @@ export type SearchFieldProps = SearchFieldBinding & {
   isLabelHidden?: boolean;
   /** A hint shown while empty: "Search notes". */
   placeholder?: string;
-  /** The clear button's accessible name: "Clear search". The button shows while there is text. Defaults to "Clear search" in the page's language. */
+  /** Help text under the field, read as its description: what can be searched. */
+  description?: string;
+  /** An info button after the label that opens a note. */
+  info?: FieldInfo;
+  /** The clear button's accessible name: "Clear search". The button shows while there is text, or a filter, which it clears too. Defaults to "Clear search" in the page's language. */
   clearLabel?: string;
+  /**
+   * Narrows by fields as well as text: each filter a token, "Status is Open", added from a menu and
+   * edited in a small panel. Typed text that matches a choice offers it as a filter, three to a field.
+   */
+  filters?: SearchFilters;
   /** What the search found, as the app words it: "12 notes", "No notes match". Announced when it changes. */
   resultsLabel?: string;
   /** Keeps `resultsLabel` for assistive tech only, when the list under the field already shows it. @default false */
@@ -43,6 +115,10 @@ export type SearchFieldProps = SearchFieldBinding & {
   isLoading?: boolean;
   /** Runs on the keyboard's search key, or Enter. */
   onSubmit?: (value: string) => void;
+  /** Runs once typing pauses for `searchDelay`, and at once on submit or clear: the moment to fetch results. Not with `filters`, whose changes come through `onChange`. */
+  onSearch?: (value: string) => void;
+  /** The pause, in ms, before `onSearch` runs. @default 300 */
+  searchDelay?: number;
   /** Focus it when it first appears. @default false */
   hasAutoFocus?: boolean;
   /** @default 'md' */
@@ -50,40 +126,275 @@ export type SearchFieldProps = SearchFieldBinding & {
   /** @default false */
   isDisabled?: boolean;
   className?: string;
-  /** On the editor. */
+  /**
+   * On the editor. With `filters`: the box is `<id>-box`, a filter `<id>-filter-<index>`, the menu button `<id>-add`,
+   * a field in it `<id>-field-<field>`, the editor `<id>-editor`, its Apply and Remove `<id>-apply` and `<id>-remove`,
+   * the matches `<id>-panel`, a match `<id>-match-<field>-<value>` and a field's More row `<id>-more-<field>`.
+   */
   'data-testid'?: string;
 };
 
 /** A field for searching what is on the page: a magnifier, the text, a clear button, and a line that says what was found. */
 export function SearchField(props: SearchFieldProps) {
   const {
-    label, isLabelHidden = false, placeholder, clearLabel = liuliText('@liuli.clearSearch'), resultsLabel, isResultsLabelHidden = false, isLoading = false, onSubmit,
+    label, isLabelHidden = false, placeholder, description, info, clearLabel = liuliText('@liuli.clearSearch'), filters, resultsLabel, isResultsLabelHidden = false, isLoading = false, onSubmit: ownSubmit,
+    onSearch, searchDelay = 300,
     hasAutoFocus = false, size: ownSize, isDisabled = false, className, 'data-testid': testId,
   } = props;
   const size = useControlSize(ownSize);
   const mark = useTextGrowth(16, glyphGrowth);
+  const pause = useTimer();
+  // Typing waits for a pause; a submit or a clear searches at once.
+  const onText = onSearch && ((value: string, cleared: boolean) => {
+    if (cleared) { pause.cancel(); onSearch(value); } else pause.after(searchDelay, () => onSearch(value));
+  });
+  const onSubmit = onSearch ? (value: string) => { pause.cancel(); onSearch(value); ownSubmit?.(value); } : ownSubmit;
+  const spinner = isLoading ? <SpinnerMark style={mark} className={r.spinner.base} /> : undefined;
   const shared = {
     label,
     isLabelHidden,
-    type: 'search',
+    description,
+    info,
+    startIcon: 'search',
+    enterKeyHint: 'search',
     placeholder,
     hasClear: true,
     clearLabel,
-    startContent: isLoading ? <SpinnerMark style={mark} className={r.spinner.base} /> : undefined,
+    isLoading,
     onSubmit,
     hasAutoFocus,
     size,
     isDisabled,
     'data-testid': testId, ...dataOf(props),
+    ...{ lxSearch: true, lxOnText: onText },
   } as const;
   return (
     <view aria-busy={isLoading || undefined} className={cx(r.root.base, className)}>
-      {props.bind ? <TextInput {...shared} bind={props.bind} /> : <TextInput {...shared} value={props.value} onChange={props.onChange} />}
+      {filters ? <Filtered {...props} filters={filters} size={size} spinner={spinner} clearLabel={clearLabel} />
+        : props.bind ? <TextInput {...shared} bind={props.bind} /> : <TextInput {...shared} value={props.value} onChange={props.onChange} />}
       <text aria-hidden style={mark && { paddingInlineStart: 21 + mark.width }} className={cx(r.natural.base, r.natural.size[size])}>{natural}</text>
       {/* Always mounted: a status region announces a change, not its first appearance. */}
       <text role="status" data-testid={testId && `${testId}-results`} className={cx(r.results.base, (isResultsLabelHidden || resultsLabel === undefined) && r.results.hidden)}>
         {resultsLabel ?? ''}
       </text>
     </view>
+  );
+}
+
+const conditions: Record<SearchFilterKind, readonly SearchFilterOperator[]> = {
+  text: ['contains', 'is', 'isNot'],
+  choice: ['is', 'isNot'],
+  number: ['is', 'greater', 'less'],
+  date: ['within', 'after', 'before'],
+};
+const defaultSpans = [7, 30, 90, 365];
+// Value-only matches offered for one field before its More row.
+const matchesPerField = 3;
+
+interface Editing {
+  /** The filter edited, or `-1` for a new one. */
+  at: number;
+  field: string;
+  operator: SearchFilterOperator;
+  value: string;
+}
+
+type FilteredProps = SearchFieldProps & {
+  filters: SearchFilters;
+  size: FieldSize;
+  spinner: ReturnType<typeof SpinnerMark> | undefined;
+  clearLabel: string;
+};
+
+/** The filter box: the filters as tokens, then the text taking the rest of the line, then the button that adds a filter. */
+function Filtered(props: FilteredProps) {
+  const { label, placeholder, description, info, clearLabel, filters: own, isLoading = false, onSubmit, hasAutoFocus = false, size, spinner, isDisabled = false, isLabelHidden = false, 'data-testid': testId } = props;
+  const { fields } = own;
+  const { language } = useView().env;
+  const baseId = useId();
+  const boxId = `${baseId}-box`;
+  const editing = useLocal<Editing | null>(null);
+  const active = useLocal(-1);
+  // Escape hides the matches until the text changes.
+  const dismissed = useLocal(false);
+  const editor = useElement();
+  const filters = own.bind ? own.bind.value : own.value;
+  const set = (next: readonly SearchFilter[]) => (own.bind ? own.bind.set(next) : own.onChange(next));
+  const query = props.bind ? props.bind.value : props.value;
+  const setQuery = (next: string) => (props.bind ? props.bind.set(next) : props.onChange(next));
+  const id = (part: string) => (testId === undefined ? undefined : `${testId}-${part}`);
+  const fieldOf = (key: string) => fields.find(each => each.id === key);
+  const day = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' });
+
+  const valueText = (field: SearchFilterField, filter: { operator: SearchFilterOperator; value: string }) => {
+    if (field.kind === 'choice') return field.options?.find(option => option.value === filter.value)?.label ?? filter.value;
+    if (filter.operator === 'within') return liuliText('@liuli.filter.days', { count: Number(filter.value) });
+    const match = field.kind === 'date' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(filter.value) : null;
+    return match ? day.format(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))) : filter.value;
+  };
+  const words = (filter: SearchFilter) => {
+    const field = fieldOf(filter.field);
+    return field ? liuliText('@liuli.filter.token', { field: field.label, operator: liuliText(`@liuli.filter.${filter.operator}`), value: valueText(field, filter) }) : filter.value;
+  };
+  const begin = (field: SearchFilterField) => editing.set({ at: -1, field: field.id, operator: conditions[field.kind][0], value: field.kind === 'date' ? String((field.spans ?? defaultSpans)[0]) : '' });
+  const apply = () => {
+    const draft = editing.value;
+    if (!draft || draft.value.trim() === '') return;
+    const filter = { field: draft.field, operator: draft.operator, value: draft.value.trim() };
+    set(draft.at < 0 ? [...filters, filter] : filters.map((each, index) => (index === draft.at ? filter : each)));
+    editing.set(null);
+  };
+
+  // Typed text that names a choice offers "Field is Choice", a few to a field, then a row for the rest.
+  const typed = query.trim().toLowerCase();
+  const offered = typed === '' || dismissed.value || editing.value !== null ? [] : fields.flatMap(field => {
+    if (field.kind !== 'choice') return [];
+    const found = (field.options ?? []).filter(option => option.label.toLowerCase().includes(typed)
+      && !filters.some(each => each.field === field.id && each.operator === 'is' && each.value === option.value));
+    const rows = found.slice(0, matchesPerField).map(option => ({ kind: 'match' as const, field, option }));
+    return found.length > matchesPerField ? [...rows, { kind: 'more' as const, field, option: undefined }] : rows;
+  });
+  const choose = (row: (typeof offered)[number]) => {
+    active.set(-1);
+    if (row.kind === 'more') {
+      editing.set({ at: -1, field: row.field.id, operator: 'is', value: '' });
+      return;
+    }
+    set([...filters, { field: row.field.id, operator: 'is', value: row.option.value }]);
+    setQuery('');
+  };
+  const at = active.value >= 0 && active.value < offered.length ? active.value : -1;
+  const rowId = (index: number) => `${baseId}-match-${index}`;
+
+  const draft = editing.value;
+  const field = draft && fieldOf(draft.field);
+  const change = (next: Partial<Editing>) => draft && editing.set({ ...draft, ...next });
+  const valueInput = () => {
+    if (!draft || !field) return null;
+    const named = { label: field.label, isLabelHidden: true, value: draft.value, onChange: (value: string) => change({ value }) };
+    // A choice or a day is `null` until picked; the draft keeps `''`.
+    const picked = { ...named, value: draft.value === '' ? null : draft.value, onChange: (value: string | null) => change({ value: value ?? '' }) };
+    if (field.kind === 'choice') return <Select {...picked} items={field.options ?? []} placeholder={field.label} data-testid={id('value')} />;
+    if (field.kind === 'date' && draft.operator === 'within') {
+      return <SegmentedControl label={field.label} value={draft.value} onChange={value => change({ value })} size="sm" data-testid={id('value')}
+        items={(field.spans ?? defaultSpans).map(span => ({ value: String(span), label: liuliText('@liuli.filter.days', { count: span }) }))} />;
+    }
+    if (field.kind === 'date') return <DateInput {...picked} data-testid={id('value')} />;
+    return <TextInput {...named} type={field.kind === 'number' ? 'number' : 'text'} inputMode={field.kind === 'number' ? 'decimal' : undefined} onSubmit={apply} data-testid={id('value')} />;
+  };
+  const switchTo = (operator: string) => {
+    if (!draft || !field) return;
+    // A date's span and its day are different values: the other kind starts empty, or at the first span.
+    const isSpan = (each: string) => each === 'within';
+    const value = isSpan(operator) === isSpan(draft.operator) ? draft.value : isSpan(operator) ? String((field.spans ?? defaultSpans)[0]) : '';
+    change({ operator: operator as SearchFilterOperator, value });
+  };
+  const hasSomething = query !== '' || filters.length > 0;
+
+  return (
+    <>
+      <Field label={label} isLabelHidden={isLabelHidden} description={description} info={info} isDisabled={isDisabled} size={size}>
+        {control => (
+      <view id={boxId} role="group" aria-label={control['aria-label']} aria-describedby={control['aria-describedby']} data-testid={id('box')} className={cx(r.box.base, r.box.size[size], isDisabled && r.box.disabled)}>
+        {spinner ?? <Icon name="search" size="sm" className={r.icon.base} />}
+        <view className={r.entries.base}>
+          {filters.map((filter, index) => (
+            <Token
+              key={`${filter.field}-${index}`}
+              label={words(filter)}
+              size="sm"
+              isDisabled={isDisabled}
+              onClick={() => editing.set({ at: index, ...filter })}
+              removeLabel={liuliText('@liuli.removeNamed', { name: words(filter) })}
+              onRemove={() => set(filters.filter((_, other) => other !== index))}
+              data-testid={id(`filter-${index}`)}
+            />
+          ))}
+          <input
+            ref={editor}
+            type="search"
+            aria-label={label}
+            aria-busy={isLoading || undefined}
+            aria-activedescendant={at >= 0 ? rowId(at) : undefined}
+            value={query}
+            placeholder={filters.length === 0 ? placeholder : undefined}
+            enterKeyHint="search"
+            autoFocus={hasAutoFocus || undefined}
+            disabled={isDisabled}
+            onInput={next => { active.set(-1); dismissed.set(false); setQuery(next); }}
+            onSubmit={() => onSubmit?.(query)}
+            keys={{
+              ArrowDown: () => { if (offered.length === 0) return false; active.set((at + 1) % offered.length); return true; },
+              ArrowUp: () => { if (offered.length === 0) return false; active.set(at <= 0 ? offered.length - 1 : at - 1); return true; },
+              Enter: () => { if (at < 0) return false; choose(offered[at]); return true; },
+              Escape: () => { if (offered.length === 0) return false; dismissed.set(true); return true; },
+              // With nothing typed, Backspace takes the last filter back.
+              Backspace: () => {
+                if (query !== '' || filters.length === 0) return false;
+                set(filters.slice(0, -1));
+                return true;
+              },
+            }}
+            data-testid={testId} {...dataOf(props)}
+            className={r.editor.base}
+          />
+        </view>
+        {hasSomething && !isDisabled && (
+          <ClearButton label={label} clearLabel={clearLabel} onClear={() => { setQuery(''); set([]); }} field={editor} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
+        )}
+        <Menu label={liuliText('@liuli.filter.add')} items={fields.map(each => ({ id: each.id, label: each.label, onClick: () => begin(each), 'data-testid': id(`field-${each.id}`) }))}>
+          <IconButton icon="filter" label={liuliText('@liuli.filter.add')} size="sm" isDisabled={isDisabled} data-testid={id('add')} />
+        </Menu>
+      </view>
+        )}
+      </Field>
+      {/* A manual popover takes no focus, so the text keeps the keys while the matches show. */}
+      <popover id={`${baseId}-matches`} mode="manual" anchor={boxId} open={offered.length > 0} onToggle={isOpen => { if (!isOpen) active.set(-1); }} data-testid={id('panel')} className={r.matches.base}>
+        <LayerContext.Provider value="overlay">
+        <view role="listbox" aria-label={liuliText('@liuli.filter.matches')} className={r.matches.list}>
+          {offered.map((row, index) => (
+            <button
+              key={row.kind === 'match' ? `${row.field.id}-${row.option.value}` : `${row.field.id}-more`}
+              id={rowId(index)}
+              role="option"
+              aria-selected={index === at}
+              onClick={() => choose(row)}
+              data-testid={row.kind === 'match' ? id(`match-${row.field.id}-${row.option.value}`) : id(`more-${row.field.id}`)}
+              className={cx(r.match.base, index === at && r.match.active)}
+            >
+              <text className={r.match.label}>
+                {row.kind === 'match'
+                  ? liuliText('@liuli.filter.token', { field: row.field.label, operator: liuliText('@liuli.filter.is'), value: row.option.label })
+                  : liuliText('@liuli.filter.more', { field: row.field.label })}
+              </text>
+            </button>
+          ))}
+        </view>
+        </LayerContext.Provider>
+      </popover>
+      <Popover
+        anchor={boxId}
+        isOpen={draft !== null}
+        onOpenChange={isOpen => { if (!isOpen) editing.set(null); }}
+        {...(field ? { title: field.label } : { label })}
+        isModal
+        panelClassName={r.panel.width}
+        data-testid={id('editor')}
+        content={draft && field ? (
+          <view className={r.panel.base}>
+            <SegmentedControl label={liuliText('@liuli.filter.condition')} value={draft.operator} onChange={switchTo} size="sm" data-testid={id('condition')}
+              items={conditions[field.kind].map(operator => ({ value: operator, label: liuliText(`@liuli.filter.${operator}`) }))} />
+            {valueInput()}
+            <view className={r.actions.base}>
+              {draft.at >= 0 && (
+                <Button label={liuliText('@liuli.filter.remove')} variant="ghost" size="sm"
+                  onClick={() => { set(filters.filter((_, index) => index !== draft.at)); editing.set(null); }} data-testid={id('remove')} />
+              )}
+              <Button label={liuliText('@liuli.filter.apply')} variant="primary" size="sm" isDisabled={draft.value.trim() === ''} onClick={apply} data-testid={id('apply')} />
+            </view>
+          </view>
+        ) : <view />}
+      />
+    </>
   );
 }

@@ -1,8 +1,9 @@
-import { cx, useContext } from '@lingxia/view';
+import { cx, useContext, type ElementHandle } from '@lingxia/view';
 import { Button, ButtonGroupContext, type ButtonActions, type ButtonSize, type ButtonVariant, type ButtonEdge } from '../Button/Button';
 import type { IconRef } from '../Icon/Icon';
 import type { Press } from '../internal/press';
-import { registerPressable } from '../internal/trigger';
+import { PASSED_WIRING, registerPressable, registerTriggerWrapper, type TriggerWiring } from '../internal/trigger';
+import { Tooltip } from '../Tooltip/Tooltip';
 import { iconButtonRecipe as r } from './IconButton.recipe';
 
 export interface IconButtonOwnProps {
@@ -16,22 +17,34 @@ export interface IconButtonOwnProps {
   size?: ButtonSize;
   /** At the edge of a row: the square's inset hangs past that side, so the icon's drawing lines up with the content edge. */
   edge?: ButtonEdge;
+  /** A `useElement()` handle attached to the button: to bring focus back to it after an action. */
+  ref?: ElementHandle;
   /** @default false */
   isDisabled?: boolean;
   /** Why it is disabled: read as its description while disabled; not drawn. */
   disabledMessage?: string;
   /** Shows a spinner in place of the icon and ignores presses. @default false */
   isLoading?: boolean;
+  /** Shows `label` as a hint while a pointer rests on it or keyboard focus is on it. @default true */
+  hasTooltip?: boolean;
   className?: string;
   'data-testid'?: string;
 }
 
 export type IconButtonProps = IconButtonOwnProps & Press<ButtonActions>;
 
-/** A button that shows only an icon, with a name every assistive technology reads. */
-export function IconButton({ label, icon, variant, size, className, ...rest }: IconButtonProps) {
+/** A button that shows only an icon, with a name every assistive technology reads and a hint that shows it. */
+export function IconButton({ label, icon, variant, size, hasTooltip = true, className, ...rest }: IconButtonProps) {
+  // As an overlay's trigger it takes that overlay's wiring, and hands it to its own hint.
+  const { [PASSED_WIRING]: passed, ...own } = rest as typeof rest & { [PASSED_WIRING]?: TriggerWiring };
+  const group = useContext(ButtonGroupContext);
   // Quiet on its own; inside a group that sets a variant, the group's.
-  const grouped = useContext(ButtonGroupContext)?.variant;
-  return <Button {...rest} label={label} startIcon={icon} isIconOnly variant={variant ?? (grouped ? undefined : 'ghost')} size={size} className={cx(r.root.base, className)} />;
+  const button = <Button {...own} {...{ lxIconOnly: true }} label={label} startIcon={icon} variant={variant ?? (group?.variant ? undefined : 'ghost')} size={size} className={cx(r.root.base, className)} />;
+  // A menu row draws its label.
+  if (group?.isInMenu) return button;
+  // A Tooltip around it shows the hint instead.
+  const isHinted = hasTooltip && passed?.interestFor === undefined;
+  return <Tooltip content={label} isDisabled={!isHinted} data-testid={own['data-testid']} {...{ [PASSED_WIRING]: passed }}>{button}</Tooltip>;
 }
 registerPressable(IconButton);
+registerTriggerWrapper(IconButton);

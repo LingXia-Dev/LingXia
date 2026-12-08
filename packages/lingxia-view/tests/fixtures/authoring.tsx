@@ -71,8 +71,9 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
   // @ts-expect-error native text accepts text and runs, not objects
   const nestedText = <text>{{ arbitrary: true }}</text>;
   const rich = <text>Read <span className="font-bold">this</span> or <link onClick={() => {}}>that</link></text>;
-  // @ts-expect-error editors are leaves
-  const inputChildren = <input><text>invalid</text></input>;
+  // @ts-expect-error an editor's children are text runs, not objects
+  const inputChildren = <input value="x">{{ arbitrary: true }}</input>;
+  const inputRuns = <textarea value="a b"><span className="font-bold">a</span> b</textarea>;
   // @ts-expect-error the list element is reached only through <List>
   const rawList = <list count={0} row={() => <text/>}/>;
   const layout = <view className="flex flex-col md:flex-row" style={{flexDirection:'row-reverse'}}/>;
@@ -123,14 +124,14 @@ export function render(view: View<{ save(value: string): Promise<void> }, { titl
   const imageRole = <image src="a.png" alt="" role="img"/>;
   // @ts-expect-error a <scroll> takes container roles only.
   const scrollRole = <scroll role="tab"/>;
-  // @ts-expect-error headingLevel goes on a <view> or <text>.
-  const buttonHeading = <button headingLevel={2} onClick={() => {}}>Go</button>;
+  // @ts-expect-error a heading's aria-level is 1..6.
+  const deepHeading = <text role="heading" aria-level={7}>Go</text>;
   // @ts-expect-error a <dialog> keeps its own role.
   const dialogRole = <dialog role="group" aria-label="x"/>;
   // @ts-expect-error aria states are booleans.
   const state = <button aria-pressed="yes">Go</button>;
   // @ts-expect-error unknown style keys are refused.
-  const unknownStyle = <view style={{ cursor: 'pointer' }}/>;
+  const unknownStyle = <view style={{ float: 'left' }}/>;
   // @ts-expect-error sizeClass is compact or regular.
   const wide = useView().env.sizeClass === 'wide';
   return <Card>

@@ -1,6 +1,11 @@
-import { cx, useBox, useId, useLocal, type Child, type LocalText } from '@lingxia/view';
+import { cx, useBox, useId, useLocal, type Child, type DropEvent, type LocalText, type PasteEvent } from '@lingxia/view';
+import { attachOf, type AttachEvent } from '../internal/attach';
+
+export type { AttachEvent };
 import { liuliText } from '../i18n/text';
+import { Dialog } from '../Dialog/Dialog';
 import { IconButton } from '../IconButton/IconButton';
+import { Token } from '../Token/Token';
 import { composerRecipe as r } from './Composer.recipe';
 import { dataOf } from '../internal/data';
 import { LayerContext } from '../internal/layer';
@@ -50,31 +55,48 @@ export interface ComposerTrigger {
   onChoose?: (suggestion: ComposerSuggestion) => void;
 }
 
+/** Dictation the app runs: the composer draws its button and names it for its state. */
+export interface ComposerDictation {
+  /** While true the button is lit and named "Stop dictation"; the app writes what it hears into the draft. */
+  isListening: boolean;
+  /** Runs with `true` to start listening, `false` to stop. */
+  onListeningChange: (isListening: boolean) => void;
+}
+
 export type ComposerProps = ComposerBinding & ComposerStop & {
   /** The field\'s accessible name: "Message", "Reply to Kai". Not drawn. */
   label: string;
   /** A hint shown while the draft is empty. */
   placeholder?: string;
-  /** Runs with the draft, trimmed, from the send button or the keyboard\'s send key. The app sends it and empties the draft. */
-  onSubmit: (text: string) => void;
+  /**
+   * Runs with the draft, trimmed, and the long pastes held beside it, from the send button or the
+   * keyboard\'s send key. The app sends them and empties the draft; the pastes clear themselves.
+   */
+  onSubmit: (message: { text: string; pasted: readonly string[] }) => void;
+  /** A paste at least this many characters long is held beside the draft as a block, which a press previews and a button removes. @default 1000 */
+  longPasteLength?: number;
   /** The send button\'s name: "Send". Defaults to "Send" in the page's language. */
   sendLabel?: string;
   /** The send button shows a spinner and takes no press, or becomes the stop button with `onStop`; the draft stays editable. @default false */
   isSending?: boolean;
   /** Before the text, or under it at the start once the draft takes more than a line: an IconButton that attaches a file or a picture. */
   startContent?: Child;
-  /** Before the send button: IconButtons for the voice, a model or the mode to send in. */
-  endActions?: Child;
+  /** Before the send button: IconButtons for a model or the mode to send in. */
+  endContent?: Child;
+  /** The standard dictation button, after `endContent`: a microphone that the app's speech recognition turns on and off. */
+  dictation?: ComposerDictation;
   /** Lists that open at the caret when a word starts with their character, `/` or `@`: the arrow keys move through one, Return or a press puts the suggestion in the draft. */
   triggers?: readonly ComposerTrigger[];
   /** What is attached, shown inside the composer over the text: Tokens or Thumbnails, each with its own way to remove it. */
   attachments?: Child;
+  /** A pasted picture or copied files, and files dragged onto the composer from the desktop, as copies in the app's temp storage (`lx://temp/…`): the app attaches them. The surface lights while a drag is over it; a paste that brings files inserts no text. */
+  onAttach?: (event: AttachEvent) => void;
   /** @default false */
   isDisabled?: boolean;
   /** Why it is disabled, shown under the field: "Only members can reply." */
   disabledMessage?: string;
   className?: string;
-  /** On the field; the send button gets `<testid>-send`, a trigger's list `<testid>-suggestions`, a suggestion `<testid>-suggestion-<value>`. */
+  /** On the field; the send button gets `<testid>-send`, a trigger's list `<testid>-panel`, a suggestion `<testid>-suggestion-<value>`. */
   'data-testid'?: string;
 };
 
@@ -109,11 +131,33 @@ function suggestionsFor(trigger: ComposerTrigger, query: string): readonly Compo
 
 /** Where a message is written and sent: one surface holding the text, which grows to five lines, and its buttons. */
 export function Composer(props: ComposerProps) {
-  const { label, placeholder, onSubmit, sendLabel = liuliText('@liuli.send'), isSending = false, onStop, stopLabel = liuliText('@liuli.stop'), startContent, endActions, triggers, attachments, isDisabled = false, disabledMessage, className, 'data-testid': testId } = props;
+  const { label, placeholder, onSubmit, longPasteLength = 1000, sendLabel = liuliText('@liuli.send'), isSending = false, onStop, stopLabel = liuliText('@liuli.stop'), startContent, endContent, dictation, triggers, attachments, onAttach, isDisabled = false, disabledMessage, className, 'data-testid': testId } = props;
   const draft = props.bind ? props.bind.value : props.value;
   const text = draft.trim();
-  const send = () => { if (text !== '' && !isSending && !isDisabled) onSubmit(text); };
+  const pasted = useLocal<readonly string[]>([]);
+  const previewed = useLocal<number | null>(null);
+  const isEmpty = text === '' && pasted.value.length === 0;
+  const send = () => {
+    if (isEmpty || isSending || isDisabled) return;
+    onSubmit({ text, pasted: pasted.value });
+    pasted.set([]);
+  };
+  const paste = (event: PasteEvent) => {
+    if (onAttach && event.files.length > 0) {
+      event.preventDefault();
+      onAttach(attachOf(event, 'paste'));
+      return;
+    }
+    if (event.text.length < longPasteLength) return;
+    event.preventDefault();
+    pasted.set([...pasted.value, event.text]);
+  };
   const isStoppable = isSending && onStop !== undefined && !isDisabled;
+  const over = useLocal(false);
+  const drops = onAttach !== undefined && !isDisabled ? {
+    onDropOver: (event: { over: boolean }) => over.set(event.over),
+    onDrop: (event: DropEvent) => { over.set(false); onAttach(attachOf(event, 'drop')); },
+  } : {};
   const surface = useBox();
   const start = useBox();
   const end = useBox();
@@ -147,9 +191,11 @@ export function Composer(props: ComposerProps) {
   // One row while the draft fits on one line beside the buttons; past that the text takes the full
   // width and the buttons go under it. The test is the draft's own width against the composer's,
   // neither of which the choice changes, so typing at the boundary cannot flip it back and forth.
+  const hasEnd = endContent !== undefined || dictation !== undefined;
   const room = surface.value === null ? null
-    : surface.value.width - (endActions !== undefined ? end.value?.width ?? sendWidth * 2 : sendWidth) - gap - textInset - (startContent !== undefined ? (start.value?.width ?? sendWidth) + gap : 0);
-  const isStacked = attachments !== undefined || draft.includes('\n') || draft.length > longest
+    : surface.value.width - (hasEnd ? end.value?.width ?? sendWidth * 2 : sendWidth) - gap - textInset - (startContent !== undefined ? (start.value?.width ?? sendWidth) + gap : 0);
+  const hasAttachments = attachments !== undefined || pasted.value.length > 0;
+  const isStacked = hasAttachments || draft.includes('\n') || draft.length > longest
     || (room !== null && line.value !== null ? line.value.width > room : draft.length > 28);
   const editor = {
     id: editorId,
@@ -159,6 +205,7 @@ export function Composer(props: ComposerProps) {
     placeholder,
     enterKeyHint: 'send' as const,
     onSubmit: send,
+    onPaste: paste,
     disabled: isDisabled,
     ...(triggers !== undefined ? {
       onSelectionChange: (selection: { start: number; end: number }) => {
@@ -166,7 +213,7 @@ export function Composer(props: ComposerProps) {
         if (dismissed.value !== null && (selection.start <= dismissed.value || selection.start !== selection.end)) dismissed.set(null);
         active.set(0);
       },
-      onKeyDown: keys,
+      keys,
       // The editor keeps focus; a screen reader hears the suggestion the arrows reach.
       ...(isSuggesting ? { 'aria-controls': listId, 'aria-activedescendant': `${listId}-${at}` } : {}),
     } : {}),
@@ -178,7 +225,7 @@ export function Composer(props: ComposerProps) {
       label={isStoppable ? stopLabel : sendLabel}
       icon={isStoppable ? 'stop' : 'send'}
       variant="primary"
-      isDisabled={isDisabled || (text === '' && !isSending)}
+      isDisabled={isDisabled || (isEmpty && !isSending)}
       isLoading={isSending && !isStoppable}
       onClick={isStoppable ? onStop : send}
       className={classes}
@@ -187,15 +234,40 @@ export function Composer(props: ComposerProps) {
   );
   return (
     <view className={cx(r.root.base, className)}>
-      <view box={surface} className={cx(r.surface.base, isDisabled && r.surface.disabled)}>
-        {attachments !== undefined && <view className={r.attachments.base}>{attachments}</view>}
+      <view box={surface} {...drops} className={cx(r.surface.base, isDisabled && r.surface.disabled, over.value && onAttach !== undefined && !isDisabled && r.surface.over)}>
+        {hasAttachments && (
+          <view className={r.attachments.base}>
+            {pasted.value.map((block, index) => (
+              <Token
+                key={`pasted-${index}`}
+                label={liuliText('@liuli.composer.pasted', { count: block.replace(/\n+$/, '').split('\n').length })}
+                startIcon="document"
+                onClick={() => previewed.set(index)}
+                onRemove={() => pasted.set(pasted.value.filter((_, at) => at !== index))}
+                data-testid={testId && `${testId}-pasted-${index}`}
+              />
+            ))}
+            {attachments}
+          </view>
+        )}
         {startContent !== undefined && <view box={start} className={cx(r.start.base, isStacked && r.start.stacked)}>{startContent}</view>}
         <view className={cx(r.field.base, isStacked ? r.field.stacked : startContent !== undefined ? r.field.row : r.field.rowAlone)}>
           {props.bind ? <textarea {...editor} bind={props.bind} /> : <textarea {...editor} value={props.value} onInput={props.onChange} />}
         </view>
-        {endActions === undefined ? sendButton(cx(r.send.base, r.send.alone, isStacked && r.send.stacked)) : (
+        {!hasEnd ? sendButton(cx(r.send.base, r.send.alone, isStacked && r.send.stacked)) : (
           <view box={end} className={cx(r.end.base, isStacked && r.end.stacked)}>
-            {endActions}
+            {endContent}
+            {dictation && (
+              <IconButton
+                label={liuliText(dictation.isListening ? '@liuli.composer.stopDictation' : '@liuli.composer.dictate')}
+                icon="microphone"
+                variant="ghost"
+                isDisabled={isDisabled}
+                onClick={() => dictation.onListeningChange(!dictation.isListening)}
+                className={cx(r.dictate.base, dictation.isListening && r.dictate.listening)}
+                data-testid={testId && `${testId}-dictate`}
+              />
+            )}
             {sendButton(r.send.base)}
           </view>
         )}
@@ -205,9 +277,18 @@ export function Composer(props: ComposerProps) {
         </view>
       </view>
       {isDisabled && disabledMessage !== undefined && <text className={r.reason.base}>{disabledMessage}</text>}
+      <Dialog
+        isOpen={previewed.value !== null && pasted.value[previewed.value] !== undefined}
+        onOpenChange={open => { if (!open) previewed.set(null); }}
+        label={liuliText('@liuli.composer.pastedTitle')}
+        hasCloseButton
+        data-testid={testId && `${testId}-preview`}
+      >
+        <text className={r.pastedText.base}>{previewed.value === null ? '' : pasted.value[previewed.value] ?? ''}</text>
+      </Dialog>
       {triggers !== undefined && (
         // A manual popover at the caret takes no focus, so the text keeps the keys while the list is open.
-        <popover id={panelId} mode="manual" anchor={`${editorId}:caret`} open={isSuggesting} onToggle={open => { if (!open && found !== null) dismissed.set(found.start); }} data-testid={testId && `${testId}-suggestions`} className={r.suggestions.base}>
+        <popover id={panelId} mode="manual" anchor={`${editorId}:caret`} open={isSuggesting} onToggle={open => { if (!open && found !== null) dismissed.set(found.start); }} data-testid={testId && `${testId}-panel`} className={r.suggestions.base}>
           <LayerContext.Provider value="overlay">
             <view id={listId} role="listbox" aria-label={found?.trigger.label} className={r.suggestionList.base}>
               {suggestions.map((suggestion, index) => (

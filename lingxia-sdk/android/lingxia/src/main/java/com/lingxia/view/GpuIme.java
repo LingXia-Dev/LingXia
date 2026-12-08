@@ -26,6 +26,13 @@ final class GpuIme {
         default void editorChanged(String identity) { }
         /** The whole presented frame, read when an action moves to another editor; null: the one {@link #presented} got. */
         default JSONObject frame() { return null; }
+        /**
+         * Copies pasted content URIs into the page's app temp storage off the UI thread; {@code done}
+         * runs on it with the frame contract's {@code HostFile}s and whether any were left out.
+         */
+        default void importFiles(android.net.Uri[] uris, java.util.function.BiConsumer<JSONObject[], Boolean> done) {
+            done.accept(new JSONObject[0], uris.length > 0);
+        }
     }
     static final class Ticket {
         final long epoch, revision;
@@ -267,9 +274,17 @@ final class GpuIme {
                     host.render(needsViewRender(reply));
                 });
             }
-            @Override public void paste(String text,String html,boolean plain) {
+            @Override public void paste(String text,String html,boolean plain,android.net.Uri[] files) {
                 final GpuInputConnection current=connection;
-                JSONObject message=GpuFrame.InputRequest.paste(current.identity,current.token,text,html,plain,null);
+                if (files == null) { sendPaste(current,text,html,plain,null,false); return; }
+                // The page hears the paste once the copies exist.
+                host.importFiles(files,(copies,omitted) -> {
+                    if (created == epoch && current == connection) sendPaste(current,text,html,plain,copies,omitted);
+                });
+            }
+            private void sendPaste(GpuInputConnection current,String text,String html,boolean plain,JSONObject[] files,boolean omitted) {
+                JSONObject message=GpuFrame.InputRequest.paste(current.identity,current.token,text,html,plain,
+                    files == null || files.length == 0 ? null : files,omitted ? new String[]{"files"} : null);
                 host.request(message,reply -> {
                     if (created != epoch || current != connection) return;
                     if (reply == null || token(reply) != current.token) {

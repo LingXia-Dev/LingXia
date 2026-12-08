@@ -62,3 +62,32 @@ pub(crate) fn write_picture(token: Token, bytes: &[u8], extension: &str) -> Resu
     page.write_gpu_picture(bytes, extension)
         .map_err(|error| error.to_string())
 }
+
+/// Copies a pasted or dropped file into the page's lxapp temp storage; answers the frame
+/// contract's `HostFile` JSON, `mime` defaulting to `application/octet-stream`.
+pub(crate) fn import_file(
+    token: Token,
+    source: lxapp::GpuFileSource<'_>,
+    name: &str,
+    mime: &str,
+) -> Result<String, String> {
+    let page = page_of(token).ok_or("VIEW_INPUT: page closed")?;
+    let (path, size) = page
+        .import_gpu_file(source, name)
+        .map_err(|error| error.to_string())?;
+    let name = name.trim();
+    let mime = mime.trim();
+    let mut file = serde_json::json!({
+        "path": path,
+        "type": if mime.contains('/') && mime.len() <= 255 && mime.bytes().all(|b| b.is_ascii_graphic()) {
+            mime
+        } else {
+            "application/octet-stream"
+        },
+        "size": size,
+    });
+    if !name.is_empty() && name.len() <= 255 && !name.chars().any(char::is_control) {
+        file["name"] = name.into();
+    }
+    Ok(file.to_string())
+}

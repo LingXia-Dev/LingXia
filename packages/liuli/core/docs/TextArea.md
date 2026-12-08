@@ -101,6 +101,42 @@ export function Counted() {
 }
 ```
 
+### Read-only
+
+```tsx
+import { unused } from '../example';
+import { TextArea } from '@liulidesign/core/TextArea';
+
+/** Terms the reader can select and copy but not change. */
+export function ReadOnly() {
+  return <TextArea value={'Returns are free within 30 days.\nItems must be unused.'} onChange={unused} label="Return policy" rows={2} isReadOnly data-testid="policy" />;
+}
+```
+
+### Checked when the writer leaves it
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { TextArea } from '@liulidesign/core/TextArea';
+
+/** The note is checked once the writer leaves it, not at every key. */
+export function CheckedOnLeave() {
+  const note = useLocal('');
+  const left = useLocal(false);
+  const isShort = left.value && note.value.trim().length < 10;
+  return (
+    <TextArea
+      bind={note}
+      label="What went wrong"
+      onBlur={() => left.set(true)}
+      onFocus={() => left.set(false)}
+      status={isShort ? { type: 'error', message: 'Write at least 10 characters.' } : undefined}
+      data-testid="wrong"
+    />
+  );
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -110,8 +146,8 @@ export function Counted() {
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
 | `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
-| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label; turn it off on a form where every field is required. |
-| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, as the app writes it: "optional". Read before the help text. |
+| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
+| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
 | `isDisabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
@@ -130,7 +166,10 @@ export function Counted() {
 | `hasAutoFocus` | `boolean` | `false` | Focus it when it first appears. |
 | `maxLength` | `number` |  |  |
 | `hasCount` | `boolean` | `false` | Shows how much of `maxLength` is used, at the bottom end of the box: "118 / 280". Needs `maxLength`. |
+| `isReadOnly` | `boolean` | `false` | Shows the text without letting it be changed; it can still be selected, copied and focused. For a value that does not apply, use `isDisabled`. |
 | `onSubmit` | `((value: string) => void)` |  | The keyboard's action key, or Return when `enterKeyHint` makes it submit. |
+| `onFocus` | `(() => void)` |  | Runs when the editor takes focus. |
+| `onBlur` | `(() => void)` |  | Runs when the editor loses focus: the moment to check text the person has finished writing. |
 | `className` | `string` |  | Classes for the field column. |
 | `controlClassName` | `string` |  | Classes for the bordered box. |
 | `data-testid` | `string` |  | On the editor. |
@@ -150,7 +189,7 @@ export function Counted() {
 - `controlClassName`: Classes for the bordered box.
 - The recipe, `textAreaRecipe` from `@liulidesign/core/TextArea/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--text-callout`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent`, `danger`, `line-strong`, `surface`, `text`, `text-faint`, `text-muted`, `warning`.
+- Colour roles it paints with, set by the theme pack: `accent`, `danger`, `line`, `line-strong`, `surface`, `surface-sunken`, `text`, `text-faint`, `text-muted`, `warning`.
 
 ## Accessibility
 
@@ -180,12 +219,5 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: To move focus to this field from code — after a failed submit, say — call `focus()` on the cell it is bound to: `const ok = await actions.signIn(); if (!ok) password.focus();`.
 - Don't: Use it for a name, an email or a code; use TextInput.
 - Don't: Let it grow without a `maxRows` in a sheet or a short screen; the keyboard covers the rest.
-
-## Not yet
-
-| Missing | Needs | Meanwhile |
-| --- | --- | --- |
-| Read-only text that can still be selected and copied. | readOnly on editors | Show the value as selectable text instead. |
-| Validation on leaving the field. | focus and blur events on editors | Validate as the value changes, or on submit. |
 
 Related: TextInput, Field.

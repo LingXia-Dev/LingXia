@@ -1,4 +1,4 @@
-import type { JinshuProgress, Observation } from './types';
+import type { JinshuProgress, Observation } from './types.ts';
 
 const MAX_TRACKED_SESSIONS = 32;
 

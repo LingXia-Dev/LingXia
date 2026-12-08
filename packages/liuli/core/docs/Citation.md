@@ -53,7 +53,7 @@ export function Answer() {
 | `onOpen` (required) | `(source: CitationSource) => void` |  | Runs when a source's pill is pressed: the app opens the page or the document. |
 | `label` | `string` |  | Names the row of sources for assistive tech. Defaults to "Sources" in the page's language. |
 | `className` | `string` |  |  |
-| `data-testid` | `string` |  | On the group; a pill gets `<testid>-source-<id>`, a mark `<testid>-mark-<id>`, a card `<testid>-card-<id>`. |
+| `data-testid` | `string` |  | On the group; a pill gets `<testid>-source-<id>`, a mark `<testid>-mark-<id>`, a card `<testid>-panel-<id>`. |
 
 ## Citation props
 
@@ -118,4 +118,4 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - The card shows text only; a picture of the page is not drawn.
 - Marks are numbers; a source named in the words is a Link.
 
-Related: MessageBubble, Markdown, Link, HoverCard.
+Related: MessageBubble, Markdown, Link, Popover.

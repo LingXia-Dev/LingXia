@@ -37,12 +37,12 @@ test('handlesDrags reaches the wire only when set, and takes a boolean', () => {
 
 test('runtime validates <webview> and useWebView props and refuses children or pressable ancestors', () => {
   reset();
-  assert.throws(() => describe(() => h('webview', { 'aria-label': 'Map' }), {}), /VIEW_WEBVIEW: a <webview> needs src, or a web handle/);
+  assert.throws(() => describe(() => h('webview', { 'aria-label': 'Map' }), {}), /VIEW_WEBVIEW: a <webview> needs src, or a useWebView\(\) ref/);
   assert.throws(() => describe(() => h('webview', { src: '', 'aria-label': 'Map' }), {}), /VIEW_WEBVIEW: invalid source/);
   assert.throws(() => describe(() => h('webview', { src: 'a\0b', 'aria-label': 'Map' }), {}), /VIEW_WEBVIEW: invalid source/);
   assert.throws(() => describe(() => h('webview', { src: 'https://example.com' }), {}), /VIEW_WEBVIEW: aria-label is required/);
   assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': '   ' }), {}), /VIEW_WEBVIEW: aria-label is required/);
-  assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map', web: {} }), {}), /VIEW_WEBVIEW: web takes the handle useWebView/);
+  assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map', ref: {} }), {}), /VIEW_WEBVIEW: ref on <webview> takes the handle useWebView/);
   assert.throws(() => describe(() => { useWebView('map'); return h('page', {}); }, {}), /VIEW_WEBVIEW: useWebView takes no arguments/);
   assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map', onMessage: 42 }), {}), /VIEW_WEBVIEW: onMessage takes a function/);
   assert.throws(() => describe(() => h('webview', { src: 'https://example.com', 'aria-label': 'Map' }, 'child'), {}), /VIEW_CHILD: <webview> takes no children/);
@@ -51,6 +51,9 @@ test('runtime validates <webview> and useWebView props and refuses children or p
     /VIEW_BUTTON: a <webview> cannot sit inside a pressable control/,
   );
 });
+
+// Each event is frozen and stamped; the rest is what the test compares.
+const withoutTime = event => { assert.ok(Object.isFrozen(event)); const { timeStamp, ...rest } = event; assert.equal(typeof timeStamp, 'number'); return rest; };
 
 test('<webview> fans out load, message, blocked and error events and updates useWebView readers', () => {
   reset();
@@ -62,16 +65,16 @@ test('<webview> fans out load, message, blocked and error events and updates use
       h('text', { 'data-testid': 'title' }, handle.title || '-'),
       h('webview', {
         'data-testid': 'doc',
-        web: handle,
+        ref: handle,
         src: 'docs/terms.html#s2',
         'aria-label': 'Terms of service',
-        onLoad: e => seen.push(['load', e]),
+        onLoad: e => seen.push(['load', withoutTime(e)]),
         onMessage: e => {
-          seen.push(['message', e]);
+          seen.push(['message', withoutTime(e)]);
           if (e.data?.boom) throw Error('handler boom');
         },
-        onBlocked: e => seen.push(['blocked', e]),
-        onError: e => seen.push(['error', e]),
+        onBlocked: e => seen.push(['blocked', withoutTime(e)]),
+        onError: e => seen.push(['error', withoutTime(e)]),
       }),
     );
   };
@@ -103,7 +106,6 @@ test('<webview> fans out load, message, blocked and error events and updates use
     ['blocked', { url: 'tel:12345' }],
     ['error', { code: 'WEBVIEW_MESSAGE_DROPPED', message: 'dropped oldest' }],
   ]);
-  for (const [, payload] of seen) assert.equal(Object.isFrozen(payload), true);
 });
 
 test('useWebView shares one webSession across an inline card and a 70% <dialog> sheet with no runtime close button', () => {
@@ -115,7 +117,7 @@ test('useWebView shares one webSession across an inline card and a 70% <dialog> 
       h('view', { 'data-testid': 'card' },
         h('webview', {
           'data-testid': 'inline-map',
-          web: map,
+          ref: map,
           src: 'https://maps.example.com/pick',
           'aria-label': 'Location picker',
         }),
@@ -131,7 +133,7 @@ test('useWebView shares one webSession across an inline card and a 70% <dialog> 
       },
         h('webview', {
           'data-testid': 'sheet-map',
-          web: map,
+          ref: map,
           'aria-label': 'Location picker',
         }),
       ),

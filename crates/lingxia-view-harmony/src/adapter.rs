@@ -911,6 +911,10 @@ impl HostEvents for HarmonyAdapter {
             .unwrap_or_default();
         self.shell.text_menu(self.token, &json);
     }
+    fn cursor(&self, cursor: Option<lingxia_view::interaction::cursor::Cursor>) {
+        self.shell
+            .cursor(self.token, cursor.map_or("", |cursor| cursor.name()));
+    }
     fn revealed(&self, hold_surface: bool) {
         self.shell.revealed(self.token, hold_surface);
     }

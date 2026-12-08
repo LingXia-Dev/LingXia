@@ -6,7 +6,6 @@ use super::slider::{self, SliderInput};
 use super::view::*;
 use crate::SliderSnapshot;
 use crate::scene::node::{ClipSnapshot, InputSnapshot, NodeSnapshot, ScrollAxis, ScrollSnapshot};
-use crate::scene::plot::{PieLayout, PlotSnapshot};
 use crate::semantics::ids::SemanticIds;
 use crate::semantics::projection::{self, Action, Event, Projection, Role};
 use crate::session::lifecycle::{CommitTicket, PageTicket};
@@ -22,6 +21,7 @@ pub(crate) fn node(identity: &str, tag: &'static str, bounds: [f32; 4]) -> NodeS
         hint: None,
         close_after: None,
         drag_scrim: false,
+        spotlight: None,
         keeps_focus: false,
         list_row: None,
         touch_target_none: false,
@@ -29,9 +29,17 @@ pub(crate) fn node(identity: &str, tag: &'static str, bounds: [f32; 4]) -> NodeS
         disabled: false,
         element_id: None,
         interest_for: None,
+        interest_delay: [None; 2],
+        aria_disabled: false,
+        no_auto_focus: false,
+        repeat: false,
+        menu_trigger: false,
+        read_only: false,
         on_pointer: [None; 2],
+        on_drop: [None; 2],
         on_layout: None,
         intrinsic: None,
+        truncated: false,
         on_pointer_event: None,
         multi_pointer: false,
         pointer_hold: false,
@@ -48,6 +56,13 @@ pub(crate) fn node(identity: &str, tag: &'static str, bounds: [f32; 4]) -> NodeS
         autocomplete: None,
         rtl: false,
         drag: None,
+        reorder: None,
+        reorder_handle: false,
+        reorder_fixed: false,
+        cursor: Default::default(),
+        cursor_active: None,
+        sticky: None,
+        sticky_insets: [None; 4],
         tab_index: None,
         focus_request: None,
         identity: identity.into(),
@@ -66,6 +81,7 @@ pub(crate) fn node(identity: &str, tag: &'static str, bounds: [f32; 4]) -> NodeS
         heading_level: None,
         aria_level: None,
         aria_current: None,
+        aria_sort: None,
         live_region: None,
         states: [None; 7],
         progress: None,
@@ -79,7 +95,6 @@ pub(crate) fn node(identity: &str, tag: &'static str, bounds: [f32; 4]) -> NodeS
         on_page: None,
         webview: None,
         range: None,
-        plot: None,
         scroll_parent: None,
         accessibility_label: None,
         accessibility_hidden: None,
@@ -113,6 +128,7 @@ pub(crate) fn region(id: &str, parent: Option<&str>, offset: f32, max: f32) -> S
         parent: parent.map(str::to_owned),
         offset,
         max_offset: max,
+        extent: max,
         snap: Vec::new(),
         snap_stop: false,
         snap_index: None,
@@ -293,22 +309,25 @@ fn scroll_edge_reports_each_change_of_being_at_an_edge() {
     assert_eq!(
         told(&mut reach, 0.0, 0.0),
         [
-            r#"{"edge":"start","at":true}"#,
-            r#"{"edge":"end","at":true}"#
+            r#"{"edge":"start","at":true,"reason":"scroll"}"#,
+            r#"{"edge":"end","at":true,"reason":"scroll"}"#
         ],
         "content that fits is at both edges"
     );
     assert!(told(&mut reach, 0.0, 0.0).is_empty(), "once per change");
     assert_eq!(
         told(&mut reach, 0.0, 200.0),
-        [r#"{"edge":"end","at":false}"#],
-        "growing past the viewport leaves the end"
+        [
+            r#"{"edge":"start","at":true,"reason":"layout"}"#,
+            r#"{"edge":"end","at":false,"reason":"scroll"}"#
+        ],
+        "growing past the viewport leaves the end; the start it is still at reports again"
     );
     assert_eq!(
         told(&mut reach, 200.0, 200.0),
         [
-            r#"{"edge":"start","at":false}"#,
-            r#"{"edge":"end","at":true}"#
+            r#"{"edge":"start","at":false,"reason":"scroll"}"#,
+            r#"{"edge":"end","at":true,"reason":"scroll"}"#
         ]
     );
     assert!(
@@ -317,20 +336,30 @@ fn scroll_edge_reports_each_change_of_being_at_an_edge() {
     );
     assert_eq!(
         told(&mut reach, 200.0, 0.0),
-        [r#"{"edge":"start","at":true}"#],
+        [
+            r#"{"edge":"start","at":true,"reason":"scroll"}"#,
+            r#"{"edge":"end","at":true,"reason":"layout"}"#
+        ],
         "content that shrank to fit, before any scroll clamps the offset, is at both edges"
     );
     assert_eq!(
         told(&mut reach, 0.0, 300.0),
-        [r#"{"edge":"end","at":false}"#],
+        [
+            r#"{"edge":"start","at":true,"reason":"layout"}"#,
+            r#"{"edge":"end","at":false,"reason":"scroll"}"#
+        ],
         "content that grew with no scroll leaves the end"
+    );
+    assert!(
+        told(&mut reach, 150.0, 300.0).len() == 1 && told(&mut reach, 150.0, 400.0).is_empty(),
+        "growth in mid-scroll reports nothing"
     );
     let mut reach = ReachTracker::default();
     assert_eq!(
         told(&mut reach, 0.0, 200.0),
         [
-            r#"{"edge":"start","at":true}"#,
-            r#"{"edge":"end","at":false}"#
+            r#"{"edge":"start","at":true,"reason":"scroll"}"#,
+            r#"{"edge":"end","at":false,"reason":"scroll"}"#
         ],
         "a new scroll reports both edges it starts at: a remounted body corrects a stale end"
     );
@@ -397,6 +426,7 @@ pub(super) fn slider_node() -> NodeSnapshot {
         step: 3.0,
         value: 3.0,
         inset: [24.0; 2],
+        vertical: false,
         secondary: None,
         text: None,
         enabled: true,
@@ -411,8 +441,8 @@ pub(super) fn slider_node() -> NodeSnapshot {
 fn slider_values_snap_and_reach_both_endpoints() {
     let volume = slider_node();
     let range = volume.range.clone().unwrap();
-    assert_eq!(slider::value_at(&volume, 0.0), Some(0.0));
-    assert_eq!(slider::value_at(&volume, 300.0), Some(10.0));
+    assert_eq!(slider::value_at(&volume, [0.0, 0.0]), Some(0.0));
+    assert_eq!(slider::value_at(&volume, [300.0, 0.0]), Some(10.0));
     assert_eq!(slider::normalize(&range, 4.0), 3.0);
     assert_eq!(slider::normalize(&range, 9.6), 10.0);
     assert_eq!(slider::shift(&range, 10.0, -1), 9.0);
@@ -420,8 +450,17 @@ fn slider_values_snap_and_reach_both_endpoints() {
     assert_eq!(slider::shift(&range, 9.0, 1), 10.0);
     let mut bordered = volume.clone();
     bordered.control_bounds = Some([30.0, 25.0, 120.0, 38.0]);
-    assert_eq!(slider::value_at(&bordered, 54.0), Some(0.0));
-    assert_eq!(slider::value_at(&bordered, 126.0), Some(10.0));
+    assert_eq!(slider::value_at(&bordered, [54.0, 0.0]), Some(0.0));
+    assert_eq!(slider::value_at(&bordered, [126.0, 0.0]), Some(10.0));
+    // Turned up, with 30 more padding at the bottom than at the top: its start is the bottom end.
+    let mut up = volume.clone();
+    up.control_bounds = Some([10.0, 20.0, 48.0, 200.0]);
+    let range = up.range.as_mut().unwrap();
+    range.vertical = true;
+    range.inset = [24.0 + 30.0, 24.0];
+    assert_eq!(slider::value_at(&up, [0.0, 220.0 - 54.0]), Some(0.0));
+    assert_eq!(slider::value_at(&up, [0.0, 20.0 + 24.0]), Some(10.0));
+    assert!(slider::takes(&up, [0.0, 100.0]));
 }
 
 #[test]
@@ -602,7 +641,8 @@ fn taps_dispatch_against_the_frame_they_started_on() {
         interaction.take_dispatch(),
         [Dispatch::Click {
             commit: CommitTicket::new(1),
-            handle: 9
+            handle: 9,
+            point: Some([11.0, 11.0])
         }]
     );
     // A press that outlives a frame with only a new handle still dispatches the new handle.
@@ -619,7 +659,8 @@ fn taps_dispatch_against_the_frame_they_started_on() {
         interaction.take_dispatch(),
         [Dispatch::Click {
             commit: CommitTicket::new(2),
-            handle: 10
+            handle: 10,
+            point: Some([10.0, 10.0])
         }]
     );
     // A press whose label changed underneath it (a toggle the previous tap flipped) stays on
@@ -633,7 +674,8 @@ fn taps_dispatch_against_the_frame_they_started_on() {
         interaction.take_dispatch(),
         [Dispatch::Click {
             commit: CommitTicket::new(3),
-            handle: 11
+            handle: 11,
+            point: Some([10.0, 10.0])
         }]
     );
     // A press whose control went away is cancelled.
@@ -831,53 +873,33 @@ fn keyboard_tab_reveals_and_focuses_then_activates_on_enter() {
         interaction.take_dispatch(),
         [Dispatch::Click {
             commit: CommitTicket::new(2),
-            handle: 2
+            handle: 2,
+            point: None
         }]
     );
 }
 
 #[test]
 fn accessibility_actions_route_through_the_same_policy() {
-    let mut chart = node("chart", "plot", [10.0, 20.0, 100.0, 100.0]);
-    chart.accessibility_label = Some("Sales".into());
-    chart.plot = Some(PlotSnapshot {
-        kind: "pie".into(),
-        values: vec![10.0, 0.0, 10.0],
-        domain: [0.0, 10.0],
-        pie_layout: PieLayout::default(),
-        selected_index: 0,
-        on_select: Some(7),
-    });
+    let mut save = node("save", "button", [10.0, 20.0, 100.0, 40.0]);
+    save.text = "Save".into();
+    save.on_click = Some(7);
     let mut interaction = ViewInteraction::default();
     let page = PageTicket::new(1);
-    presented(&mut interaction, vec![chart.clone()], 1);
+    presented(&mut interaction, vec![save], 1);
     let id = interaction.semantics().unwrap().roots()[0];
-    let node = interaction.semantics().unwrap().node(id).unwrap();
-    assert!(node.actions.contains(&Action::ClearSelection));
-    assert!(
-        !node
-            .actions
-            .iter()
-            .any(|a| matches!(a, Action::SelectItem { index: 1, .. })),
-        "empty pie slices are not selectable"
-    );
     assert!(
         interaction
-            .accessibility(id, AccessibilityAction::ClearSelection, page)
+            .accessibility(id, AccessibilityAction::Click, page)
             .0
     );
-    assert!(matches!(
-        interaction.take_dispatch()[..],
-        [Dispatch::Plot {
-            mode: 2,
-            index: -1,
-            ..
+    assert_eq!(
+        interaction.take_dispatch(),
+        [Dispatch::Click {
+            commit: CommitTicket::new(1),
+            handle: 7,
+            point: None
         }]
-    ));
-    assert!(
-        !interaction
-            .accessibility(id, AccessibilityAction::SelectItem(1), page)
-            .0
     );
     let (focused, effects) = interaction.accessibility(id, AccessibilityAction::Focus, page);
     assert!(
@@ -896,32 +918,6 @@ fn accessibility_actions_route_through_the_same_policy() {
         !interaction
             .accessibility(id, AccessibilityAction::Click, page)
             .0
-    );
-}
-
-#[test]
-fn outside_taps_dismiss_selected_plots_without_activating_content() {
-    let mut chart = node("chart", "plot", [0.0, 0.0, 100.0, 100.0]);
-    chart.plot = Some(PlotSnapshot {
-        kind: "pie".into(),
-        values: vec![1.0, 2.0],
-        domain: [0.0, 2.0],
-        pie_layout: PieLayout::default(),
-        selected_index: 1,
-        on_select: Some(5),
-    });
-    let mut interaction = ViewInteraction::default();
-    let page = PageTicket::new(1);
-    presented(&mut interaction, vec![chart], 1);
-    let (consumed, _) = interaction.pointer(press(PointerPhase::Down, 400.0, 400.0), page);
-    assert!(consumed, "a selected plot claims the dismissal tap");
-    interaction.pointer(press(PointerPhase::Up, 400.0, 400.0), page);
-    assert_eq!(
-        interaction.take_dispatch(),
-        [Dispatch::DismissPlots {
-            commit: CommitTicket::new(1),
-            identities: vec!["chart".into()]
-        }]
     );
 }
 
@@ -953,6 +949,8 @@ fn long_press_on_selectable_text_selects_and_a_tap_clears() {
         content_bounds: [0.0, 0.0, 100.0, 20.0],
         selection: Vec::new(),
         composition: Vec::new(),
+        line: [0, 1],
+        end_clips: None,
     });
     presented(&mut interaction, vec![text], 2);
     interaction.pointer(press(PointerPhase::Down, 150.0, 150.0), page);
@@ -1166,4 +1164,27 @@ fn touch_exploration_skips_actions_a_swipe_row_covers() {
         touch_target: 0.0,
     };
     assert_eq!(semantics.hit([80.0, 20.0], 0.0), ids.id(0));
+}
+
+#[test]
+fn a_tapped_switch_ticks_and_a_tapped_button_or_clicked_switch_does_not() {
+    for (tag, kind, ticks) in [
+        ("switch", PointerKind::Touch, true),
+        ("button", PointerKind::Touch, false),
+        ("switch", PointerKind::Mouse, false),
+    ] {
+        let mut control = node("c", tag, [0.0, 0.0, 50.0, 50.0]);
+        control.on_click = Some(3);
+        let mut interaction = ViewInteraction::default();
+        let page = PageTicket::new(1);
+        presented(&mut interaction, vec![control], 1);
+        let at = |phase| Pointer {
+            kind,
+            ..press(phase, 20.0, 20.0)
+        };
+        interaction.pointer(at(PointerPhase::Down), page);
+        let (_, effects) = interaction.pointer(at(PointerPhase::Up), page);
+        assert!(effects.contains(&Effect::Dispatch), "{tag} {kind:?}");
+        assert_eq!(effects.contains(&Effect::Haptic), ticks, "{tag} {kind:?}");
+    }
 }

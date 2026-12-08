@@ -16,7 +16,7 @@ test('drag sends its axis, points and bound index; its events reach the callback
   const view = () => {
     cell = useLocal(1);
     return h('page', {}, h('view', { drag: 'y', dragSnapPoints: [0, '50%', 240], snapBind: cell, 'aria-label': 'Panel', 'data-testid': 'p',
-      onDragStart: () => seen.push('start'), onDragEnd: info => seen.push(info) }));
+      onDragStart: () => seen.push('start'), onDragEnd: ({ index, velocity }) => seen.push({ index, velocity }) }));
   };
   const panel = byId(render(view), 'p');
   assert.deepEqual(panel.props.drag, { axis: 'y', points: [0, '50%', 240], index: 1 });

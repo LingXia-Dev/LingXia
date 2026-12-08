@@ -275,10 +275,10 @@ test('onScrollEdge hands a scroll or list the edge it reached or left',()=>{
   const props=tag==='scroll'?{onScrollEdge:e=>seen.push(e)}:{count:3,onScrollEdge:e=>seen.push(e),row:i=>h('text',{},String(i))};
   const output=records(prepare(()=>h(tag,props),{},tag==='scroll'?undefined:window(0,3)));commit();
   const edge=output[0].fields.get('onScrollEdge');
-  assert.equal(dispatch(edge,'{"edge":"end","at":false}'),true);
+  assert.equal(dispatch(edge,'{"edge":"end","at":false,"reason":"layout"}',9),true);
   dispatch(edge,'{"edge":"middle","at":true}');
  }
- assert.deepEqual(seen,[{edge:'end',at:false},{edge:'end',at:false}],'an unknown edge is dropped');
+ assert.deepEqual(seen,[{edge:'end',at:false,reason:'layout',timeStamp:9},{edge:'end',at:false,reason:'layout',timeStamp:9}],'an unknown edge is dropped');
  assert.ok(Object.isFrozen(seen[0]));
  assert.throws(()=>prepare(()=>h('scroll',{onScrollEdge:1}),{}),/VIEW_PROP: onScrollEdge takes a function/);
 });

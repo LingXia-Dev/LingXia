@@ -13,8 +13,13 @@ export const commandPaletteParts = {
   optionLabel: 'text',
   optionDescription: 'text',
   optionEnd: 'text',
+  optionStart: 'view',
+  optionEndContent: 'view',
   optionShortcut: 'view',
   note: 'text',
+  footer: 'view',
+  footerHint: 'view',
+  footerText: 'text',
 } as const;
 
 /**
@@ -23,7 +28,10 @@ export const commandPaletteParts = {
  */
 export const commandPaletteRecipe = {
   panel: {
-    base: 'mb-auto p-0 gap-0 overflow-hidden border-line bg-surface-overlay shadow-modal transition duration-fast ease-standard starting:opacity-0 exit:opacity-0',
+    base: 'p-0 gap-0 overflow-hidden border-line',
+    dialog: 'mb-auto bg-surface-overlay shadow-modal transition duration-fast ease-standard starting:opacity-0 exit:opacity-0',
+    /** In the page: a card the size of what holds it. */
+    inline: 'self-stretch rounded-container border bg-surface',
     regular: 'w-[90%] max-w-140 max-h-[70vh] rounded-dialog border',
     compact: 'mt-0 w-full max-h-[92vh] rounded-none rounded-b-dialog border-b',
   },
@@ -68,10 +76,25 @@ export const commandPaletteRecipe = {
   optionEnd: {
     base: 'shrink-0 text-footnote text-muted tabular-nums',
   },
+  optionStart: {
+    base: 'shrink-0',
+  },
+  optionEndContent: {
+    base: 'shrink-0',
+  },
   optionShortcut: {
     base: 'shrink-0',
   },
   note: {
     base: 'px-4 py-6 text-center text-footnote text-muted',
+  },
+  footer: {
+    base: 'flex-row flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 border-t border-line',
+  },
+  footerHint: {
+    base: 'flex-row items-center gap-1.5',
+  },
+  footerText: {
+    base: 'text-caption text-muted',
   },
 } as const;

@@ -60,6 +60,9 @@ fs.mkdirSync(path.join(modules, '@lingxia'), { recursive: true });
 for (const name of ['view', 'logic', 'types', 'test']) {
   fs.symlinkSync(path.join(packages, `lingxia-${name}`), path.join(modules, '@lingxia', name), 'dir');
 }
+// The starter page is built from Liuli.
+fs.mkdirSync(path.join(modules, '@liulidesign'));
+fs.symlinkSync(path.join(packages, 'liuli/core'), path.join(modules, '@liulidesign/core'), 'dir');
 fs.symlinkSync(path.join(packages, 'node_modules/typescript'), path.join(modules, 'typescript'), 'dir');
 if (!fs.existsSync(path.join(app, '.git'))) {
   ok('git', ['init', '-q'], app);

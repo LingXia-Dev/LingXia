@@ -25,6 +25,25 @@ export function Tags() {
   return <Tokenizer bind={tags} label="Tags" placeholder="Add a tag" size="sm" data-testid="tags" />;
 }
 
+const topics = ['design', 'design systems', 'research', 'accessibility', 'animation', 'typography', 'colour', 'layout'];
+
+/** Topics for a profile: suggestions while typing, a new one added from the list, five at most, all cleared at once. */
+export function Topics() {
+  const chosen = useLocal<readonly string[]>(['research']);
+  return (
+    <Tokenizer
+      bind={chosen}
+      label="Topics"
+      placeholder="Add a topic"
+      description="Up to five."
+      suggestions={topics}
+      maxEntries={5}
+      hasClear
+      data-testid="topics"
+    />
+  );
+}
+
 /** Empty and required, after a failed send. */
 export function Empty() {
   const words = useLocal<readonly string[]>([]);

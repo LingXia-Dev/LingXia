@@ -153,3 +153,14 @@ test('a throwing or rejecting onBack fails as a handler does, and Back stays int
   assert.deepEqual(errors, []);
   assert.deepEqual(calls, [], 'the page does not leave');
 });
+
+test('Back asks the latest first: a back handler mounted after a guard takes Back and the guard is not asked; Home skips it', async () => {
+  const { guards, calls, failures, resource } = setup(), guard = resource(), back = guards.backHandler();
+  let closed = 0;
+  guard.commit({ enabled: true }); back.commit({ enabled: true, onBack: () => { closed++; } }); await flush(); calls.length = 0;
+  guards.request('back'); await flush();
+  assert.deepEqual([closed, guard.state.leaving, calls], [1, null, []]);
+  guards.request('home'); await flush();
+  assert.deepEqual([closed, guard.state.leaving], [1, 'home']);
+  assert.deepEqual(failures, []);
+});

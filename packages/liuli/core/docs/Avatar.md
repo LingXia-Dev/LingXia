@@ -157,7 +157,7 @@ export function Teams() {
 ### A hue for each person
 
 ```tsx
-import { hueFor } from '../hue';
+import { hueFor } from '@liulidesign/core/hue';
 import { Avatar } from '@liulidesign/core/Avatar';
 
 /** A rounded square for what is not a person: a team, a workspace. */

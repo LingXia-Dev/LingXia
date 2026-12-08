@@ -115,6 +115,7 @@ export function catalogue({ entries = false } = {}) {
           signatures: signatures.map(signature => ({
             text: unqualified(checker.signatureToString(signature, at, ts.TypeFormatFlags.NoTruncation)),
             written: writtenSignature(signature),
+            doc: ts.displayPartsToString(signature.getDocumentationComment(checker)),
             parameters: signature.getParameters().map(parameter => ({
               name: parameter.name,
               type: text(checker.getTypeOfSymbolAtLocation(parameter, at)),

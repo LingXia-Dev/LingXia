@@ -282,7 +282,36 @@ fn write_view_types(types_root: &Path, pages: &BTreeMap<PathBuf, String>) -> Res
         }
     }
     for (dir, types) in pages {
+        match_page_casing(types_root, dir)?;
         write_if_changed(&types_root.join(dir).join(VIEW_TYPES_FILE), types)?;
+    }
+    Ok(())
+}
+
+/// Renames a types directory spelled in another case to the page's own spelling: on a
+/// case-insensitive disk a write would land in the old one, and TypeScript then sees each
+/// type file under two names (TS1261).
+fn match_page_casing(types_root: &Path, page_dir: &Path) -> Result<()> {
+    let mut parent = types_root.to_path_buf();
+    for part in page_dir.components() {
+        let want = part.as_os_str();
+        let found = fs::read_dir(&parent).ok().and_then(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.file_name())
+                .find(|name| {
+                    name != want
+                        && name
+                            .to_string_lossy()
+                            .eq_ignore_ascii_case(&want.to_string_lossy())
+                })
+        });
+        if let Some(found) = found {
+            fs::rename(parent.join(&found), parent.join(want)).with_context(|| {
+                format!("rename {} to match the page", parent.join(&found).display())
+            })?;
+        }
+        parent.push(want);
     }
     Ok(())
 }
@@ -586,6 +615,25 @@ mod tests {
         assert!(root.join("pages.generated.d.ts").exists());
         assert_eq!(
             fs::read_to_string(root.join("pages/home").join(VIEW_TYPES_FILE)).unwrap(),
+            "next"
+        );
+    }
+
+    #[test]
+    fn a_types_directory_in_another_case_takes_the_page_spelling() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fs::create_dir_all(root.join("pages/pulltorefresh")).unwrap();
+        fs::write(root.join("pages/pulltorefresh/other.d.ts"), "").unwrap();
+        let pages = BTreeMap::from([(PathBuf::from("pages/pullToRefresh"), "next".to_string())]);
+        write_view_types(root, &pages).unwrap();
+        let names: Vec<_> = fs::read_dir(root.join("pages"))
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, ["pullToRefresh"]);
+        assert_eq!(
+            fs::read_to_string(root.join("pages/pullToRefresh").join(VIEW_TYPES_FILE)).unwrap(),
             "next"
         );
     }

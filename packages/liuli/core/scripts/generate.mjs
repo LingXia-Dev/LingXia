@@ -111,7 +111,9 @@ function choices(name, typeName) {
  * each, so an unrelated file can reorder them; a union of string literals is printed sorted.
  */
 function typeText(type) {
-  const text = checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope).replace(/ \| undefined$/, '');
+  // `NoInfer<V>` steers inference only; a reader sees `V`.
+  const text = checker.typeToString(type, undefined, ts.TypeFormatFlags.NoTruncation | ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope)
+    .replace(/ \| undefined$/, '').replace(/NoInfer<(\w+)>/g, '$1');
   return /^"[^"|]*"( \| "[^"|]*")+$/.test(text) ? text.split(' | ').sort().join(' | ') : text;
 }
 
@@ -138,7 +140,8 @@ function exampleSources(name) {
   const text = file.text;
   const imports = file.statements.filter(ts.isImportDeclaration).map(node => node.getText(file)
     .replace(/from '\.\/(\w+)'/, (_, module) => `from '${packageName}/${module}'`)
-    .replace(/from '\.\.\/(\w+)\/\w+'/, (_, module) => `from '${packageName}/${module}'`));
+    .replace(/from '\.\.\/(\w+)\/\w+'/, (_, module) => `from '${packageName}/${module}'`)
+    .replace(/from '\.\.\/(density|hue|reorder|gestures)'/, (_, module) => `from '${packageName}/${module}'`));
   const sources = new Map();
   const shared = file.statements.filter(node => ts.isVariableStatement(node) || ts.isTypeAliasDeclaration(node)).map(node => node.getText(file));
   for (const statement of file.statements) {
@@ -333,6 +336,25 @@ function reference(doc, entry) {
 }
 
 const jsx = text => `{${JSON.stringify(text)}}`;
+// A gallery string a translation can replace: `doc` shows the translation while its source hash
+// still matches this English.
+const docJsx = (key, text) => `{doc(${JSON.stringify(key)}, ${JSON.stringify(text)})}`;
+/** FNV-1a of the English, as `components/docText.ts` computes it: a translation names the text it translated. */
+const sourceHash = text => {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return hash.toString(16).padStart(8, '0');
+};
+/** The gallery strings of one component, by key: its lead, tagline and each shown example's title. */
+function galleryStrings(doc) {
+  const page = doc.gallery.page;
+  const strings = [[`${doc.name}.tagline`, doc.gallery.tagline]];
+  if (!page) return [...strings, ...doc.examples.map(example => [`${doc.name}.examples.${example.name}`, example.title])];
+  strings.push([`${doc.name}.lead`, page.lead]);
+  if (page.parts) strings.push([`${doc.name}.examples.${page.parts.name}`, page.parts.title]);
+  for (const key of ['variants', 'sizes', 'states', 'inContext']) for (const ref of page[key] ?? []) strings.push([`${doc.name}.examples.${ref.name}`, ref.title]);
+  return strings;
+}
 
 /** The names a component's gallery shows, in page order, each once. */
 function galleryNames(doc) {
@@ -347,30 +369,34 @@ function galleryContent(doc) {
   const lines = [
     `// ${generated}`,
     `import { ${galleryNames(doc).join(', ')} } from '../../${folder}/src/${doc.name}/${doc.name}.examples';`,
+    ...(page ? ["import { t } from '@lingxia/view';"] : []),
     `import { ${page ? 'Lead, ' : ''}PageSection, Stage${page?.states ? ', StageGrid' : ''} } from '../components/Layout';`,
+    "import { doc } from '../components/docText';",
     '',
     'export function Content() {',
     '  return (',
     '    <>',
   ];
   const bare = page?.stage === 'bare' ? ' bare' : '';
-  const stage = (ref, indent) => [`${indent}<Stage caption=${jsx(ref.title)}${bare}>`, `${indent}  <${ref.name} />`, `${indent}</Stage>`];
+  const caption = ref => docJsx(`${doc.name}.examples.${ref.name}`, ref.title);
+  const stage = (ref, indent) => [`${indent}<Stage caption=${caption(ref)}${bare}>`, `${indent}  <${ref.name} />`, `${indent}</Stage>`];
   // A state is always framed and named as one, so a loading or empty specimen never reads as the page failing.
-  const state = (ref, indent) => [`${indent}<Stage caption=${jsx(`State: ${ref.title}`)}>`, `${indent}  <${ref.name} />`, `${indent}</Stage>`];
+  const state = (ref, indent) => [`${indent}<Stage caption={t('section.stateCaption', { title: doc(${JSON.stringify(`${doc.name}.examples.${ref.name}`)}, ${JSON.stringify(ref.title)}) })}>`, `${indent}  <${ref.name} />`, `${indent}</Stage>`];
   if (!page) {
     for (const example of doc.examples)
-      lines.push(`      <PageSection title=${jsx(example.title)}>`, '        <Stage>', `          <${example.name} />`, '        </Stage>', '      </PageSection>');
+      lines.push(`      <PageSection title=${docJsx(`${doc.name}.examples.${example.name}`, example.title)}>`, '        <Stage>', `          <${example.name} />`, '        </Stage>', '      </PageSection>');
   } else {
-    lines.push(`      <Lead text=${jsx(page.lead)}${bare}>`, `        <${page.hero} />`, '      </Lead>');
+    lines.push(`      <Lead text=${docJsx(`${doc.name}.lead`, page.lead)}${bare}>`, `        <${page.hero} />`, '      </Lead>');
     if (page.parts)
-      lines.push('      <PageSection title="Parts">', `        <Stage caption=${jsx(page.parts.title)} bare>`, `          <${page.parts.name} />`, '        </Stage>', '      </PageSection>');
-    const sections = [['variants', 'Variants'], ['sizes', 'Sizes'], ['states', 'States'], ['inContext', 'In context']];
-    for (const [key, title] of sections) {
+      lines.push("      <PageSection title={t('section.parts')}>", `        <Stage caption=${caption(page.parts)} bare>`, `          <${page.parts.name} />`, '        </Stage>', '      </PageSection>');
+    for (const key of ['variants', 'sizes', 'states', 'inContext']) {
       const refs = page[key];
       if (!refs?.length) continue;
       // A staged state can pass for a fault, so its section says first that it is staged.
-      const note = key === 'states' ? page.statesNote ?? 'Each state is set by its props so you can see it. Nothing here is waiting, missing or broken.' : undefined;
-      lines.push(`      <PageSection title=${jsx(key === 'states' ? page.statesTitle ?? title : title)}${note ? ` note=${jsx(note)}` : ''}>`);
+      const own = key === 'states' && page.statesTitle ? `section.${camel(kebab(doc.name))}` : 'section';
+      const title = key === 'states' && page.statesTitle ? `${own}.states` : `section.${key}`;
+      const note = key === 'states' ? ` note={t('${own}.statesNote')}` : '';
+      lines.push(`      <PageSection title={t('${title}')}${note}>`);
       if (key === 'states') lines.push(page.statesLayout === 'stack' ? '        <StageGrid stack>' : '        <StageGrid>', ...refs.flatMap(ref => state(ref, '          ')), '        </StageGrid>');
       else lines.push(...refs.flatMap(ref => stage(ref, '        ')));
       lines.push('      </PageSection>');
@@ -388,9 +414,11 @@ function galleryContent(doc) {
 const pageLogic = page => [
   `// ${generated}`,
   "import { definePage } from '@lingxia/logic';",
+  "import { audioNext, audioPause, audioPlay, audioPrevious, audioRate, audioRepeat, audioSeek, audioSkipTo, player } from '../../logic/audio';",
   "import { publish, returnToWorkspaceWhenWide, signIn } from '../../logic/pages';",
   '',
   'export default definePage({',
+  '  follow: { audio: player.state },',
   '  setup(thisPage) {',
   '    let unwatch: (() => void) | undefined;',
   '    return {',
@@ -403,6 +431,7 @@ const pageLogic = page => [
   '      actions: {',
   '        publish,',
   '        signIn,',
+  '        audioPlay, audioPause, audioSeek, audioNext, audioPrevious, audioSkipTo, audioRate, audioRepeat,',
   '      },',
   '    };',
   '  },',
@@ -429,7 +458,6 @@ function pageWrapper(page, { isFilled = false } = {}) {
 
 // The package's own status, shown once on the home page.
 const packageStatus = 'preview';
-const statusTitles = { preview: 'Preview', stable: 'Stable' };
 // A tagline fits one line of a half-width home tile on a 360 pt screen at footnote size, in the
 // widest system face (HarmonyOS Sans).
 const taglineLimit = 19;
@@ -448,14 +476,16 @@ const categoryPage = id => `category-${id}`;
 // tile specimen in gallery/components/Specimens.tsx named after its page.
 const inCategory = (entries, category) => entries.filter(entry => entry.category === category).sort((a, b) => a.gallery.order - b.gallery.order);
 const pascal = page => page.replace(/(^|-)([a-z])/g, (_, __, letter) => letter.toUpperCase());
+// A message key's segment is camelCase.
+const camel = page => page.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
 const guideSpecimen = guide => `${pascal(guide.page)}Specimen`;
 
 /** A tile per member: its specimen, name and line, opening its page. */
 function tileLines({ name, tagline, isWide, page, specimen }) {
   return [
     '        <Tile',
-    `          name=${jsx(name)}`,
-    `          tagline=${jsx(tagline)}`,
+    `          name=${name}`,
+    `          tagline=${tagline}`,
     ...(isWide ? ['          isWide'] : []),
     `          page=${jsx(page)}`,
     '          onSelect={onSelect}',
@@ -471,13 +501,15 @@ function categoryContent(category, tiles, imports) {
   return [
     `// ${generated}`,
     ...imports,
+    "import { t } from '@lingxia/view';",
     "import { Category, Tile } from '../components/Layout';",
+    "import { doc } from '../components/docText';",
     '',
     'export function Content({ onSelect }: { onSelect?: (page: string) => void }) {',
     '  return (',
     '    <>',
-    `      <text className="text-body text-muted">${'{'}${JSON.stringify(category.lead ?? category.description)}${'}'}</text>`,
-    `      <Category title=${jsx(`${tiles.length} ${category.id === 'foundations' ? 'guides' : category.id === 'patterns' ? 'patterns' : tiles.length === 1 ? 'component' : 'components'}`)}>`,
+    `      <text className="text-body text-muted">{t(${JSON.stringify(`category.${category.id}.lead`)})}</text>`,
+    `      <Category title={t(${JSON.stringify(`count.${category.id === 'foundations' ? 'guides' : category.id === 'patterns' ? 'patterns' : 'components'}`)}, { count: ${tiles.length} })}>`,
     ...tiles.flatMap((tile, index) => tileLines({ ...tile, isWide: tiles.length % 2 === 1 && index === tiles.length - 1 })),
     '      </Category>',
     '    </>',
@@ -507,7 +539,7 @@ function indexModule(entries, guides) {
     `export const galleryCategories: GalleryCategory[] = ${JSON.stringify(counted, null, 2)};`,
     '',
     `export const version = ${JSON.stringify(JSON.parse(readFileSync(join(core, 'package.json'), 'utf8')).version)};`,
-    `export const packageStatus = ${JSON.stringify(statusTitles[packageStatus])};`,
+    `export const packageStatus: 'preview' | 'stable' = ${JSON.stringify(packageStatus)};`,
     '',
   ].join('\n');
 }
@@ -631,7 +663,7 @@ outputs.set(join(core, 'catalog.json'), `${JSON.stringify({ generated, component
     });
     return [`export { ${own.join(', ')} } from './${entry.name}/${entry.name}';`, `export type * from './${entry.name}/${entry.name}';`];
   });
-  const shared = isCore ? ['density', 'hue', 'gestures/index'].map(module => `export * from './${module}';`) : [];
+  const shared = isCore ? ['density', 'hue', 'reorder', 'gestures/index'].map(module => `export * from './${module}';`) : [];
   outputs.set(join(core, 'src', 'index.ts'), `// Generated by scripts/generate.mjs from the catalog; do not edit.\n${[...modules, ...shared].join('\n')}\n`);
 }
 
@@ -682,11 +714,11 @@ if (isCore) {
     // A component page would overwrite the guide's hand-written content file.
     if (componentPages.has(guide.page)) problems.push(`${where}: page collides with a component page of the same name`);
     if (!guide.tagline || guide.tagline.length > taglineLimit || guide.tagline.endsWith('.')) problems.push(`${where}: tagline must be 1 to ${taglineLimit} characters without a trailing period`);
-    if (!existsSync(join(gallery, 'pages', guide.page, 'index.json'))) problems.push(`${where}: pages/${guide.page}/index.json is missing`);
     const content = join(gallery, 'content', `${guide.page}.tsx`);
     if (!existsSync(content) || !/export function Content\b/.test(readFileSync(content, 'utf8'))) problems.push(`${where}: content/${guide.page}.tsx does not export Content`);
     outputs.set(join(gallery, 'pages', guide.page, 'index.tsx'), pageWrapper(guide.page, { isFilled: guide.layout === 'fill' }));
     outputs.set(join(gallery, 'pages', guide.page, 'index.ts'), pageLogic(guide.page));
+    outputs.set(join(gallery, 'pages', guide.page, 'index.json'), `{ "navigationBar": { "title": { "message": ${JSON.stringify(`guide.${camel(guide.page)}.title`)} } } }\n`);
     if (!new RegExp(`export function ${guideSpecimen(guide)}\\b`).test(specimens)) problems.push(`${where}: components/Specimens.tsx does not export ${guideSpecimen(guide)}`);
   }
   outputs.set(join(gallery, 'components', 'playground.generated.tsx'), playgroundModule(shown));
@@ -698,18 +730,71 @@ if (isCore) {
     if (!members.length) continue;
     if (!iconNames.has(category.icon)) problems.push(`gallery/categories.json: ${category.id}: icon ${JSON.stringify(category.icon)} is not in Liuli's icon set`);
     const tiles = isGuide
-      ? members.map(guide => ({ name: guide.title, tagline: guide.tagline, page: guide.page, specimen: guideSpecimen(guide) }))
-      : members.map(entry => ({ name: entry.name, tagline: entry.gallery.tagline, page: kebab(entry.name), specimen: `${entry.name}Specimen` }));
+      ? members.map(guide => ({ name: `{t(${JSON.stringify(`guide.${camel(guide.page)}.title`)})}`, tagline: `{t(${JSON.stringify(`guide.${camel(guide.page)}.tagline`)})}`, page: guide.page, specimen: guideSpecimen(guide) }))
+      : members.map(entry => ({ name: jsx(entry.name), tagline: docJsx(`${entry.name}.tagline`, entry.gallery.tagline), page: kebab(entry.name), specimen: `${entry.name}Specimen` }));
     const imports = isGuide
       ? [`import { ${members.map(guideSpecimen).join(', ')} } from '../components/Specimens';`]
       : members.map(entry => `import { ${entry.gallery.specimen} as ${entry.name}Specimen } from '../../${folderOf.get(entry)}/src/${entry.name}/${entry.name}.examples';`);
     const dir = join(gallery, 'pages', categoryPage(category.id));
     outputs.set(join(gallery, 'content', `${categoryPage(category.id)}.tsx`), categoryContent(category, tiles, imports));
     outputs.set(join(dir, 'index.tsx'), pageWrapper(categoryPage(category.id)));
-    outputs.set(join(dir, 'index.json'), `{ "navigationBar": { "title": ${JSON.stringify(category.title)} } }\n`);
+    outputs.set(join(dir, 'index.json'), `{ "navigationBar": { "title": { "message": ${JSON.stringify(`category.${category.id}.title`)} } } }\n`);
     outputs.set(join(dir, 'index.ts'), pageLogic(categoryPage(category.id)));
   }
   for (const id of Object.keys(categoryTitles)) if (!categories.some(category => category.id === id)) problems.push(`gallery/categories.json lacks ${id}`);
+  // The gallery's catalogue: categories.json and guides.json are the source of their English words,
+  // so their keys are written here; the rest of the catalogue is the gallery's own, kept as it is.
+  const catalogPath = join(gallery, 'i18n', 'en.json');
+  if (existsSync(catalogPath)) {
+    const own = Object.entries(JSON.parse(readFileSync(catalogPath, 'utf8'))).filter(([key]) => !/^(category|guide|section)\./.test(key));
+    const message = (defaultMessage, description) => ({ defaultMessage, description });
+    const words = [
+      ...categories.flatMap(category => [
+        [`category.${category.id}.title`, message(category.title, 'A gallery category: its home row, workspace heading and page title.')],
+        [`category.${category.id}.description`, message(category.description, `The line under ${category.title} on the home page; one short line on a phone.`)],
+        [`category.${category.id}.lead`, message(category.lead ?? category.description, `The sentence that opens the ${category.title} page.`)],
+      ]),
+      ...[...guides.foundations, ...guides.patterns].flatMap(guide => [
+        [`guide.${camel(guide.page)}.title`, message(guide.title, 'A guide page: its tile, workspace entry and page title.')],
+        [`guide.${camel(guide.page)}.tagline`, message(guide.tagline, `The line on the ${guide.title} tile; one line of a half-width phone tile.`)],
+        [`guide.${camel(guide.page)}.summary`, message(guide.summary ?? guide.tagline, `What a search result for ${guide.title} says it holds.`)],
+      ]),
+      ['section.parts', message('Parts', 'A component page heading: the labelled anatomy of the component.')],
+      ['section.variants', message('Variants', 'A component page heading: the forms the component takes.')],
+      ['section.sizes', message('Sizes', 'A component page heading: the component at each size.')],
+      ['section.states', message('States', 'A component page heading: the component in each of its states.')],
+      ['section.statesNote', message('Each state is set by its props so you can see it. Nothing here is waiting, missing or broken.', 'The note under States: the specimens are staged, so none reads as the page failing.')],
+      ['section.inContext', message('In context', 'A component page heading: the component inside a realistic screen.')],
+      ['section.stateCaption', message('State: {title}', 'Over a staged state on a component page. title = what the state is, such as "Disabled".')],
+      // A component that names its own states section.
+      ...shown.filter(entry => entry.gallery.page?.statesTitle).flatMap(({ name, gallery: { page } }) => [
+        [`section.${camel(kebab(name))}.states`, message(page.statesTitle, `The States heading of the ${name} page.`)],
+        [`section.${camel(kebab(name))}.statesNote`, message(page.statesNote ?? 'Each state is set by its props so you can see it. Nothing here is waiting, missing or broken.', `The note under the ${name} page's states; they are staged, so none reads as the page failing.`)],
+      ]),
+    ];
+    outputs.set(catalogPath, `${JSON.stringify(Object.fromEntries([...own, ...words]), null, 2)}\n`);
+  }
+  // Component pages' own words: en.json is the template translators copy, each entry with the hash of
+  // its English; a translation keeps that hash, so changed English shows as English until re-translated.
+  const docsDir = join(gallery, 'i18n', 'docs');
+  const english = Object.fromEntries(shown.flatMap(galleryStrings).sort(([a], [b]) => a.localeCompare(b)).map(([key, text]) => [key, { text, source: sourceHash(text) }]));
+  outputs.set(join(docsDir, 'en.json'), `${JSON.stringify(english, null, 2)}\n`);
+  const translations = {};
+  for (const file of existsSync(docsDir) ? readdirSync(docsDir).filter(name => name.endsWith('.json') && name !== 'en.json').sort() : []) {
+    const language = file.replace(/\.json$/, '');
+    const entries = Object.entries(JSON.parse(readFileSync(join(docsDir, file), 'utf8')));
+    // A key the English no longer has is pruned; a translation's text is never touched.
+    const kept = entries.filter(([key]) => key in english);
+    if (kept.length !== entries.length) outputs.set(join(docsDir, file), `${JSON.stringify(Object.fromEntries(kept), null, 2)}\n`);
+    translations[language] = Object.fromEntries(kept.map(([key, entry]) => [key, [entry.text, entry.source]]));
+  }
+  outputs.set(join(gallery, 'components', 'docWords.generated.ts'), [
+    `// ${generated}`,
+    '',
+    '/** Translations of component pages\' words by language: key → [text, hash of the English it translates]. */',
+    `export const docWords: Readonly<Record<string, Readonly<Record<string, readonly [string, string]>>>> = ${JSON.stringify(translations, null, 2)};`,
+    '',
+  ].join('\n'));
   // Every directory under pages/ is a page, so one no entry, category or guide owns is a leftover.
   const shownCategories = categories.filter(category => (guideCategories.has(category.id) ? guides[category.id] : inCategory(shown, category.id)).length);
   const owned = new Set(['home', ...shownCategories.map(category => categoryPage(category.id)), ...guides.foundations.map(guide => guide.page), ...Object.keys(categoryTitles).flatMap(category => inCategory(shown, category).map(entry => kebab(entry.name))), ...guides.patterns.map(guide => guide.page)]);

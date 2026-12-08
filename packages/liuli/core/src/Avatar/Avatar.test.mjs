@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { renderExample, renderPage } from '../testing/harness.mjs';
+import { hintOf, renderExample, renderPage } from '../testing/harness.mjs';
 import { appearances, format, palette, ratio } from '../../scripts/contrast.mjs';
 
 const texts = (screen, root) => screen.queryAll(node => node.tag === 'text' && node.props.ariaLabel !== undefined);
@@ -24,6 +24,18 @@ test('Group: a named group showing four, the rest as a count with the app\'s wor
   const more = screen.getByTestId('editors-overflow');
   assert.deepEqual([more.tag, more.props.ariaLabel], ['button', '2 more editors'], 'with onOverflowClick the count is a button');
   assert.equal(screen.getByText('+2').props.ariaHidden, 1);
+});
+
+test('Group: overlapped, each avatar is a picture named by its person, whose name is also a hint, not read again', async () => {
+  const screen = await renderExample('Avatar/Avatar', 'Group');
+  const named = screen.queryAll(node => node.tag === 'view' && node.props.role === 'img');
+  assert.deepEqual(named.map(node => node.props.ariaLabel), ['Ana Lima', 'Kai Chen', 'Mira Patel', 'Tomás Ruiz']);
+  for (const name of ['Ana Lima', 'Kai Chen']) {
+    const hint = await hintOf(screen, screen.queryAll(node => node.props.role === 'img' && node.props.ariaLabel === name)[0]);
+    assert.deepEqual([hint.children[0].text, hint.children[0].props.ariaHidden], [name, 1]);
+  }
+  assert.equal(screen.queryAll(node => node.tag === 'image' && node.props.imageAlt).length, 0, 'a photo inside is not named again');
+  assert.equal(screen.getByText('KC').props.ariaLabel, undefined);
 });
 
 test('WithName: a decorative avatar is hidden from assistive tech', async () => {

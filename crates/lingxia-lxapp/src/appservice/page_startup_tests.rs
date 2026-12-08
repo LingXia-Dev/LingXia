@@ -371,8 +371,7 @@ fn page_startup_headless_failed_reload_retains_service_and_pin() {
 
 #[test]
 fn page_startup_relaunch_builds_exactly_one_page() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_lifecycle();
     let f = Fixture::new();
     // Waits for an HTML load past `loads`, then drains the Logic queue behind it.
     let settle = |loads: usize| {

@@ -19,7 +19,7 @@ export interface InfoTipProps {
   isOpen?: boolean;
   onOpenChange?: (isOpen: boolean) => void;
   className?: string;
-  /** On the info button; the note gets `<testid>-content`. */
+  /** On the info button; the note gets `<testid>-panel`. */
   'data-testid'?: string;
 }
 
@@ -55,7 +55,7 @@ export function InfoTip({ label, content, placement = 'top', size = 'md', isOpen
         role="tooltip"
         open={isOpen}
         onToggle={toggle}
-        data-testid={testId && `${testId}-content`}
+        data-testid={testId && `${testId}-panel`}
         style={{ positionArea: areas[placement] }}
         className={cx(r.bubble.base, r.bubble.offset[placement])}
       >

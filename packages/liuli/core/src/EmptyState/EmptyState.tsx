@@ -27,7 +27,7 @@ export function EmptyState({ title, description, media, actions, headingLevel = 
     <view data-testid={testId} {...dataOf(attributes)} className={cx(r.root.base, r.root.size[size], className)}>
       {media !== undefined && <view aria-hidden className={cx(r.media.base, r.media.size[size])}>{media}</view>}
       <view className={r.text.base}>
-        <text role="heading" headingLevel={headingLevel} className={cx(r.title.base, r.title.size[size])}>{title}</text>
+        <text role="heading" aria-level={headingLevel} className={cx(r.title.base, r.title.size[size])}>{title}</text>
         {description !== undefined && <text className={cx(r.description.base, r.description.size[size])}>{description}</text>}
       </view>
       {actions !== undefined && <view className={r.actions.base}>{actions}</view>}

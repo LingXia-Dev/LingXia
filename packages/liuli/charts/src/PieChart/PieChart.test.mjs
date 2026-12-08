@@ -89,7 +89,7 @@ test('parts without a positive amount are left out; without otherLabel every par
   const screen = await renderPage(`
     import { PieChart } from '@liulidesign/charts/PieChart';
     const rows = [{ k: 'a', v: 3 }, { k: 'b', v: 0 }, { k: 'c', v: null }, { k: 'd', v: 1 }, { k: 'e', v: 1 }, { k: 'f', v: 1 }, { k: 'g', v: 1 }, { k: 'h', v: 1 }];
-    export function render() { return <page><PieChart rows={rows} nameField="k" valueField="v" label="Parts" data-testid="pie" /></page>; }
+    export function render() { return <page><PieChart rows={rows} x="k" y="v" label="Parts" data-testid="pie" /></page>; }
   `);
   assert.equal(slices(screen).length, 6);
   assert.deepEqual(screen.getByTestId('pie-legend').children.map(textOf), ['a3', 'd1', 'e1', 'f1', 'g1', 'h1']);
@@ -130,14 +130,14 @@ test('past 24 parts without otherLabel the rest are one part named Other; a maxP
   const many = await renderPage(`
     import { PieChart } from '@liulidesign/charts/PieChart';
     const rows = Array.from({ length: 30 }, (_, index) => ({ k: 'p' + index, v: 1 }));
-    export function render() { return <page><PieChart rows={rows} nameField="k" valueField="v" label="Parts" data-testid="pie" /></page>; }
+    export function render() { return <page><PieChart rows={rows} x="k" y="v" label="Parts" data-testid="pie" /></page>; }
   `);
   const rows = many.getByTestId('pie-legend').children.map(textOf);
   assert.deepEqual([rows.length, rows.at(-1)], [24, 'Other7']);
   const odd = await renderPage(`
     import { PieChart } from '@liulidesign/charts/PieChart';
     const rows = Array.from({ length: 8 }, (_, index) => ({ k: 'p' + index, v: 1 }));
-    export function render() { return <page><PieChart rows={rows} nameField="k" valueField="v" label="Parts" otherLabel="Rest" maxParts={NaN} data-testid="pie" /></page>; }
+    export function render() { return <page><PieChart rows={rows} x="k" y="v" label="Parts" otherLabel="Rest" maxParts={NaN} data-testid="pie" /></page>; }
   `);
   assert.deepEqual(odd.getByTestId('pie-legend').children.map(textOf), ['p01', 'p11', 'p21', 'p31', 'p41', 'Rest3']);
 });
@@ -146,7 +146,7 @@ test('without a legend each part is still read with its amount and share', async
   const screen = await renderPage(`
     import { PieChart } from '@liulidesign/charts/PieChart';
     const rows = [{ k: 'Rent', v: 3 }, { k: 'Food', v: 1 }];
-    export function render() { return <page><PieChart rows={rows} nameField="k" valueField="v" label="Spending" legendPosition="none" formatShare={share => Math.round(share * 100) + '%'} /></page>; }
+    export function render() { return <page><PieChart rows={rows} x="k" y="v" label="Spending" legendPosition="none" formatShare={share => Math.round(share * 100) + '%'} /></page>; }
   `);
   const list = screen.queryAll(node => node.props.role === 'list' && node.props.ariaLabel === 'Spending')[0];
   assert.deepEqual(list.children.map(textOf), ['Rent: 3, 75%', 'Food: 1, 25%']);
@@ -159,7 +159,7 @@ test('without a legend a chart that can choose a part offers each part to choose
     const rows = [{ k: 'Rent', v: 3 }, { k: 'Food', v: 1 }];
     export function render() {
       const chosen = useLocal<string | null>(null);
-      return <page><PieChart rows={rows} nameField="k" valueField="v" label="Spending" legendPosition="none" bind={chosen} data-testid="pie" /><text data-testid="chosen">{chosen.value ?? 'none'}</text></page>;
+      return <page><PieChart rows={rows} x="k" y="v" label="Spending" legendPosition="none" bind={chosen} data-testid="pie" /><text data-testid="chosen">{chosen.value ?? 'none'}</text></page>;
     }
   `);
   const part = key => screen.getByTestId(`pie-part-${key}`);
@@ -176,7 +176,7 @@ test('rows that share a key, or are keyed like the remainder, each keep a slice 
   const screen = await renderPage(`
     import { PieChart } from '@liulidesign/charts/PieChart';
     const rows = [{ k: 'a', id: 'same', v: 1 }, { k: 'b', id: 'same', v: 2 }, { k: 'c', id: '__other', v: 3 }, { k: 'd', id: '', v: 4 }, { k: 'e', v: 1 }, { k: 'f', v: 1 }, { k: 'g', v: 1 }];
-    export function render() { return <page><PieChart rows={rows} nameField="k" valueField="v" keyField="id" otherLabel="Rest" maxParts={4} data-testid="pie" /></page>; }
+    export function render() { return <page><PieChart rows={rows} x="k" y="v" keyField="id" otherLabel="Rest" maxParts={4} data-testid="pie" /></page>; }
   `);
   assert.deepEqual(screen.getByTestId('pie-legend').children.map(textOf), ['a1', 'b2', 'c3', 'd4', 'Rest3']);
 });
@@ -185,7 +185,7 @@ test('with defaultValue the chart keeps its own choice, and the legend rows choo
   const screen = await renderPage(`
     import { PieChart } from '@liulidesign/charts/PieChart';
     const rows = [{ k: 'Rent', v: 3 }, { k: 'Food', v: 1 }];
-    export function render() { return <page><PieChart rows={rows} nameField="k" valueField="v" label="Spending" defaultValue="Rent" data-testid="pie" /></page>; }
+    export function render() { return <page><PieChart rows={rows} x="k" y="v" label="Spending" defaultValue="Rent" data-testid="pie" /></page>; }
   `);
   const row = key => screen.getByTestId(`pie-legend-${key}`);
   assert.deepEqual([row('Rent').props.ariaPressed, row('Food').props.ariaPressed], [1, 0]);
@@ -199,8 +199,8 @@ test('totalLabel: a donut names its total "Total" by default; null leaves the ho
     const rows = [{ kind: 'Apps', gb: 21 }, { kind: 'Photos', gb: 9 }];
     export function render() {
       return <page>
-        <PieChart rows={rows} nameField="kind" valueField="gb" label="Storage" size="sm" legendPosition="none" data-testid="plain" />
-        <PieChart rows={rows} nameField="kind" valueField="gb" label="Storage" size="sm" legendPosition="none" totalLabel={null} data-testid="bare" />
+        <PieChart rows={rows} x="kind" y="gb" label="Storage" size="sm" legendPosition="none" data-testid="plain" />
+        <PieChart rows={rows} x="kind" y="gb" label="Storage" size="sm" legendPosition="none" totalLabel={null} data-testid="bare" />
       </page>;
     }
   `);

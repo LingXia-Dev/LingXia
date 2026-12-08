@@ -7,8 +7,6 @@ import { palette, ratio } from '../../scripts/contrast.mjs';
 const runs = node => (node.children.length ? node.children : [node]).map(child => [child.text, child.tag === 'span' ? child.props.color ?? null : null]);
 const textOf = node => runs(node).map(([text]) => text).join('');
 
-const tick = () => new Promise(resolve => setImmediate(resolve));
-const layer = screen => screen.queryAll(node => node.props.topLayer === 2)[0];
 
 test('Command: a named group with its title, a copy button, and the code unwrapped in a sideways scroll', async () => {
   const screen = await renderExample('Code/Code', 'Command');
@@ -21,50 +19,25 @@ test('Command: a named group with its title, a copy button, and the code unwrapp
   assert.equal(screen.getByTestId('install-copy').props.ariaLabel, 'Copy');
 });
 
-test('onCopy: gets the whole code; then the button says Copied, a status bubble shows, and both go when the host closes it', async () => {
+test('a block copies its whole code by default; onCopy hears it after, and isCopyable turns the button off', async () => {
   const screen = await renderPage(`
     import { useLocal } from '@lingxia/view';
     import { CodeBlock } from '@liulidesign/core/Code';
     function Page() {
-      const got = useLocal('');
+      const heard = useLocal(0);
       return <view>
-        <CodeBlock code={'a\\nb'} label="Sample" onCopy={code => got.set(code)} data-testid="sample" />
-        <text data-testid="got">{got.value}</text>
+        <CodeBlock code={'a\\nb'} label="Sample" onCopy={() => heard.set(heard.value + 1)} data-testid="sample" />
+        <CodeBlock code="c" label="Quiet" title="Output" isCopyable={false} data-testid="quiet" />
+        <text data-testid="heard">{String(heard.value)}</text>
       </view>;
     }
     export function render() { return <page><Page /></page>; }
   `);
-  assert.equal(layer(screen), undefined, 'no bubble before a copy');
   screen.press(screen.getByTestId('sample-copy'));
-  await tick();
-  screen.rerender();
-  assert.equal(screen.getByTestId('got').text, 'a\nb');
-  assert.equal(screen.getByTestId('sample-copy').props.ariaLabel, 'Copied');
-  const bubble = screen.getByTestId('sample-copied');
-  assert.equal(bubble.props.role, 'status');
-  assert.deepEqual([bubble.props.anchorArea, bubble.props.marginBottom], ['top', 4], 'above the button, off the code');
-  assert.equal(layer(screen).props.closeAfter, 1500);
-  screen.host.__lingxiaCloseAfter(bubble.props.elementId);
-  screen.rerender();
-  assert.equal(screen.getByTestId('sample-copy').props.ariaLabel, 'Copy');
-});
-
-test('onCopy: a rejected copy says nothing was copied', async () => {
-  const screen = await renderPage(`
-    import { CodeBlock } from '@liulidesign/core/Code';
-    export function render() { return <page><CodeBlock code="x" label="Sample" onCopy={() => Promise.reject(new Error('denied'))} data-testid="sample" /></page>; }
-  `);
-  const errors = console.error;
-  console.error = () => {};
-  try {
-    screen.press(screen.getByTestId('sample-copy'));
-    await tick();
-    screen.rerender();
-  } finally {
-    console.error = errors;
-  }
-  assert.equal(screen.getByTestId('sample-copy').props.ariaLabel, 'Copy');
-  assert.equal(layer(screen), undefined);
+  await screen.settle();
+  assert.deepEqual(screen.clipboard, ['a\nb']);
+  assert.equal(screen.getByTestId('heard').text, '1');
+  assert.equal(screen.queryAll(node => node.testId === 'quiet-copy').length, 0);
 });
 
 test('Capped: the code scrolls up and down inside maxHeight, under the header', async () => {
@@ -135,7 +108,7 @@ test('an unknown language, or none, draws the code plain in one run', async () =
       import { CodeBlock } from '@liulidesign/core/Code';
       export function render() { return <page><CodeBlock code={'const a = "x";\\nreturn a;'} ${language ? `language="${language}"` : ''} label="Sample" data-testid="block" /></page>; }
     `);
-    const text = screen.getByTestId('block').children[0].children[0];
+    const text = screen.getByTestId('block').children.at(-1).children[0];
     assert.deepEqual(runs(text), [['const a = "x";\nreturn a;', null]], String(language));
   }
 });
@@ -147,7 +120,7 @@ test('code past about 800 coloured runs is several texts, stacked, together the 
     const code = ${JSON.stringify(code)};
     export function render() { return <page><CodeBlock code={code} language="ts" hasLineNumbers label="Long" data-testid="block" /></page>; }
   `);
-  const column = screen.getByTestId('block').children[0].children[0].children[2];
+  const column = screen.getByTestId('block').children.at(-1).children[0].children[2];
   assert.equal(column.tag, 'view');
   const spans = column.children.map(text => text.children.length);
   assert.ok(spans.length > 1 && column.children.every(text => text.tag === 'text') && spans.every(count => count <= 800), `spans per text: ${spans}`);
@@ -162,7 +135,7 @@ test('a block that fits is one text: 120 coloured lines, under 800 spans', async
     const code = ${JSON.stringify(code)};
     export function render() { return <page><CodeBlock code={code} language="ts" hasLineNumbers label="Fits" data-testid="block" /></page>; }
   `);
-  const text = screen.getByTestId('block').children[0].children[0].children[2];
+  const text = screen.getByTestId('block').children.at(-1).children[0].children[2];
   assert.equal(text.tag, 'text');
   assert.ok(text.children.length > 256 && text.children.length <= 800, `${text.children.length} spans in one text`);
   assert.equal(textOf(text), code);
@@ -176,7 +149,7 @@ test('plain code past 64 KiB is several texts, each within it', async () => {
     const code = ${JSON.stringify(code)};
     export function render() { return <page><CodeBlock code={code} label="Big" data-testid="block" /></page>; }
   `);
-  const column = screen.getByTestId('block').children[0].children[0];
+  const column = screen.getByTestId('block').children.at(-1).children[0];
   assert.equal(column.tag, 'view');
   assert.ok(column.children.length === 2 && column.children.every(text => Buffer.byteLength(textOf(text)) <= 64 * 1024), `${column.children.length} texts`);
   assert.equal(column.children.map(textOf).join('\n'), code);
@@ -203,4 +176,62 @@ test('a sideways scroll fades each edge its lines run on under, and none while t
   assert.equal(end.length, 1);
   screen.fire(scroll(), 'onScrollEdge', JSON.stringify({ edge: 'start', at: false }));
   assert.notDeepEqual(masked(), end, 'mid-scroll: both edges');
+});
+
+test('Folded: the first lines and a button for the rest, which folds them again; copying gets the whole file', async () => {
+  const screen = await renderExample('Code/Code', 'Folded');
+  const code = () => screen.getByTestId('folded').children[1].children[0].children.at(-1);
+  const more = () => screen.getByTestId('folded-more');
+  assert.equal(textOf(code()).split('\n').length, 6);
+  assert.deepEqual([more().props.ariaLabel ?? textOf(more().children[0]), more().props.ariaExpanded], ['Show all 17 lines', 0]);
+  screen.press(more());
+  assert.equal(textOf(code()).split('\n').length, 17);
+  assert.deepEqual([textOf(more().children[0]), more().props.ariaExpanded], ['Show fewer', 1]);
+  screen.press(more());
+  assert.equal(textOf(code()).split('\n').length, 6);
+  screen.press(screen.getByTestId('folded-copy'));
+  await screen.settle();
+  assert.equal(screen.clipboard[0].split('\n').length, 17);
+});
+
+test('collapsedLines: code at most two lines longer is shown whole, with no button', async () => {
+  const screen = await renderPage(`
+    import { CodeBlock } from '@liulidesign/core/Code';
+    export function render() { return <page><CodeBlock code={'1\\n2\\n3\\n4\\n5'} label="Short" collapsedLines={3} data-testid="short" /></page>; }
+  `);
+  assert.equal(screen.queryAll(node => node.testId === 'short-more').length, 0);
+  assert.equal(screen.getByTestId('short').children.at(-1).children[0].text.split('\n').length, 5);
+});
+
+test('DiffFolded: unchanged lines far from a change fold into a row; pressing it shows them', async () => {
+  const screen = await renderExample('Code/Code', 'DiffFolded');
+  const code = () => screen.getByTestId('whole-diff').children[1].children[0].children[2];
+  const shown = () => textOf(code()).split('\n');
+  const unfold = screen.getByTestId('whole-diff-unfold-8');
+  assert.equal(textOf(unfold), 'Show 8 unchanged lines', 'three lines of context stay on each side of the run');
+  assert.deepEqual(shown().slice(4, 11), ['  count: number;', '}', '', '', '}', '', 'export function label(items: readonly Item[]) {'],
+    'the folded run is one empty row, the button over it, between three kept lines on each side');
+  assert.equal(shown().length, 21 - 8 + 1);
+  screen.press(unfold);
+  assert.equal(shown().length, 21, 'every line once opened');
+  assert.equal(shown()[8], '  let sum = 0;', 'the run comes back in its place');
+  assert.equal(screen.queryAll(node => node.testId === 'whole-diff-unfold-8').length, 0);
+});
+
+test('DiffSplit: on a wide screen the old file faces the new, each numbered from the hunk headers, a change padded to face its replacement', async () => {
+  const wide = { env: { sizeClass: 'regular', viewport: { width: 1100, height: 900 } } };
+  const screen = await renderExample('Code/Code', 'DiffSplit', wide);
+  const inside = (node, id) => { for (let up = node.parent; up; up = up.parent) if (up.testId === id) return true; return false; };
+  const columns = side => screen.queryAll(node => node.tag === 'text' && inside(node, `split-${side}`)).map(node => textOf(node).split('\n'));
+  const [oldNumbers, oldSigns, oldCode] = columns('old');
+  const [newNumbers, newSigns, newCode] = columns('new');
+  assert.equal(oldNumbers.length, newNumbers.length, 'the sides keep the same rows');
+  assert.deepEqual(oldNumbers.slice(3, 12), ['40', '41', '42', '43', '', '', '44', '45', '46']);
+  assert.deepEqual(newNumbers.slice(3, 12), ['40', '41', '42', '43', '44', '45', '46', '47', '48']);
+  assert.deepEqual([oldSigns[5], oldSigns[7], newSigns[5], newSigns[8]], ['-', ' ', '+', '+']);
+  assert.deepEqual([oldCode[6], newCode[6]], ['    sum += item.price;', '    if (item.count <= 0) continue;']);
+  assert.deepEqual([oldNumbers[13], newNumbers[13], oldNumbers[14], newNumbers[14]], ['60', '62', '61', ''], 'the second hunk restarts both counts');
+  assert.equal(oldCode[2], '@@ -40,7 +40,9 @@');
+  const phone = await renderExample('Code/Code', 'DiffSplit');
+  assert.throws(() => phone.getByTestId('split-old'), 'a phone shows the unified diff');
 });

@@ -181,6 +181,11 @@ pub trait HostEvents {
     ///
     /// [`ViewHost::cover`]: crate::session::host::ViewHost::cover
     fn uncover(&self) {}
+    /// Show `cursor` for the mouse or pen over the page; sent on change only. `None`: the pointer
+    /// left the page or rests on an embedded surface (`<webview>`), whose own cursor stands.
+    fn cursor(&self, cursor: Option<crate::interaction::cursor::Cursor>) {
+        let _ = cursor;
+    }
     /// Put `text` on the system clipboard (an accessibility Copy).
     fn copy_text(&self, text: &str) {
         let _ = text;

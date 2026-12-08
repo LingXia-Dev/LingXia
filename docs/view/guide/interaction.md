@@ -33,7 +33,7 @@ export function render() {
 ## What responds to touch
 
 Only controls receive input: `<button onClick>`, `<link onClick>`, `<checkbox>`, `<switch>`,
-the editors, `<slider>`, and `<plot onSelect>`. Containers, text and images have no `onClick`
+the editors and `<slider>`. Containers, text and images have no `onClick`
 (`VIEW_PROP`). To make a row, card or image tappable, make it the content of a `<button>`.
 
 ```tsx error VIEW_PROP
@@ -143,11 +143,11 @@ finger before the time cancels the hold. It works for touch, pen and a mouse's p
 cannot sit with `onContextMenu` on the same element; on different elements the innermost under the
 finger takes the long press. A hold needs a press-once alternative: let the same `<button>`
 toggle on click.
-Give the element `aria-valuenow` (with `aria-valuemin`, `aria-valuemax` and an `aria-valuetext` that
-reads the point, such as "March: 42") and it becomes a keyboard stop a screen reader can adjust:
-Left and Right (Up and Down with `pointerAxis="y"`) and the reader's increment and decrement call
-the handler with `phase` `increment` or `decrement`, `pointer: "keyboard"` and no position. Move
-your selection there, as a pointer's `x` does.
+Give the element `onAdjust` and `aria-valuenow` (with `aria-valuemin`, `aria-valuemax` and an
+`aria-valuetext` that reads the point, such as "March: 42") and it becomes a keyboard stop a screen
+reader can adjust: Left and Right (Up and Down with `pointerAxis="y"`) and the reader's increment and
+decrement call `onAdjust` with `direction` `increment` or `decrement`. Move your selection there, as a
+pointer's `x` does.
 
 Every event says which pointer (`pointerId`, 0 to 9), what it is (`pointer`: `touch`, `pen`,
 `mouse`, `keyboard`), a pen's `pressure`, the modifier keys held, and `timeStamp`, when the input
@@ -163,7 +163,8 @@ once; a game button acts on `down` (`onPointer={e => e.phase === 'down' && jump(
 `onClick` stays one press at a time. Controls at the screen edge lose to the system's edge
 gestures.
 
-In a Node test, `screen.pointer(node, { phase, x, y, width, height, pointerId? })` delivers an event
+In a Node test, `screen.pointer(node, { phase, x, y, width, height, pointerId? })` delivers a pointer and
+`screen.adjust(node, direction)` a step
 (`phase: 'hold'` too); a device spec drives one with `t.app.view.scrub(locator, { from, to })`, whose
 points are from the element's bounding box (the same point when the element has no padding or
 border), and a hold with `(await t.app.view.touch(at, { press: true })).hold(ms)`.
@@ -177,9 +178,8 @@ The host recognizes the gestures; the View receives their outcome:
 | tap | the control's handler (`onClick`, `onChange`, focus for editors) |
 | drag, fling | moves a `drag` element on its axis; else scrolls the innermost `<scroll>`/`<List>` on that axis; drags a `<slider>` |
 | long press | `hold` to a `pointerHold` element; `onContextMenu`; selects text where `select-text` is set; editors show their text menu |
-| tap on a `<plot>` | `onSelect(index)`, or `-1` when it clears the selection |
 
-There are no swipe handlers and no drag-and-drop: `onPointer` reports a release with its speed, and
+There are no swipe handlers and no drag-and-drop between elements (reordering a container's children is [`onReorder`](#reordering-children)): `onPointer` reports a release with its speed, and
 `pointerHold` a hold. Liuli's `useGesture` turns them into tap, double tap, hold, pan and swipe
 callbacks on one element, and `usePanZoom` into a pinch, pan and wheel zoom with limits.
 Build carousels from a horizontal `<scroll>`. A pager is one with `snap-x snap-always` and `snap-start`
@@ -232,7 +232,7 @@ page and reads 0. Pass `undefined` to give the wheel back, such as while a pictu
 | Event | `dx` positive means | In a pan |
 | --- | --- | --- |
 | `PinchEvent` | the content under the fingers moved right | `x += e.dx` |
-| `WheelEvent` | a scroll would move right (content moves left) | `x -= e.dx` |
+| `WheelInputEvent` | a scroll would move right (content moves left) | `x -= e.dx` |
 
 Who gets a finger is decided before the page hears anything: a scroll, sheet, slider or long
 press already under way keeps its finger and a second is ignored; two fingers on an `onPinch`
@@ -253,7 +253,7 @@ resolve after the page heard `end`.
 
 ## Dragging an element
 
-`drag="x"` or `drag="y"` lets the finger move a `<view>` or `<button>` along one axis, its whole subtree with it, between its `dragSnapPoints`: up to 8 offsets from
+`drag="x"` or `drag="y"` lets the finger move a `<view>`, `<button>`, `<dialog>` or `<popover>` along one axis, its whole subtree with it, between its `dragSnapPoints`: up to 8 offsets from
 where layout put it, in px or `%` of its own size (`x` offsets mirror in RTL, like `start`/`end`). The
 points are also its bounds: past the first or last it follows only part of the finger. On release it
 springs to the nearest point, carried on by the finger's speed; a flick moves at least one point on.
@@ -299,6 +299,60 @@ export function render() {
   adjustable whose value is its point, 1 to the number of points; increment and decrement step it.
   Focused, the arrow keys on its axis, Home and End do the same. Automation reads the point as the
   locator's value (`toHaveValue('2')`) and `drag: { axis, index, count }` in the accessibility tree.
+
+## Reordering children
+
+`onReorder` on a `<view>`, `<scroll>` or `<List>` lets the person put its children in order along its main axis
+(a row's or a horizontal scroll's x, else y; `row-reverse`, `column-reverse` and right-to-left count
+places in the children's own order):
+
+```tsx
+import { useLocal } from '@lingxia/view';
+
+export function render() {
+  const items = useLocal([{ id: 'm', label: 'Milk' }, { id: 'b', label: 'Bread' }, { id: 'e', label: 'Eggs' }]);
+  return (
+    <page className="p-4">
+      <view onReorder={({ from, to }) => {
+        const next = items.value.slice();
+        next.splice(to, 0, ...next.splice(from, 1));
+        items.set(next);
+      }}>
+        {items.value.map(item => (
+          <view key={item.id} className="flex-row items-center h-12">
+            <text className="grow">{item.label}</text>
+            <view reorderHandle aria-label={`Move ${item.label}`} className="w-10 self-stretch" />
+          </view>
+        ))}
+      </view>
+    </page>
+  );
+}
+```
+
+- On touch a long press on a child lifts it (with a haptic); it follows the finger above its siblings,
+  which slide to make room. Near the edge of the scroll around it the scroll scrolls. A child that
+  holds an `onContextMenu` keeps its long press for the menu and lifts only by its grip, and so does a
+  press held on an editor, a repeating button, selectable text or a hint inside a child.
+- A `reorderHandle` inside a child is its grip: any pointer that moves on it lifts the child at once,
+  and a mouse or pen lifts only by a grip. It needs `aria-label`; it cannot carry `onPointer` or `drag`.
+- `reorderFixed` on a child keeps it in place: it never lifts, and no child is dropped across it, by
+  pointer, key or reader. `from` and `to` still count it.
+- On release the child slides into its place, and only then does `onReorder` hear `{ from, to }`,
+  places among the container's children. A drop where it started reports nothing.
+- Apply the move and render the new order with the children keyed by data: the engine keeps its
+  offsets until the children it sees change order, then lets the layout place them. A page that does
+  not answer within a second sees them slide back. Don't give the children `transition-layout`: the
+  drop has already put them where they go.
+- Focused, a grip moves its child a place with the arrow keys on the container's axis, to the ends
+  with Home and End. A screen reader meets it as a button with "move earlier" and "move later"
+  actions (HarmonyOS and Windows readers use the keys). The moved child is scrolled into view and
+  focus stays on its grip. The engine says
+  nothing: announce the new place in a `role="status"` text.
+- On a `<List>` the places are item indices: a row dragged to the list's edge scrolls it past rows
+  not yet built and stays under the finger, and a grip's End moves its row after the last item.
+  Rows loaded meanwhile don't end the drag. A drop counts only while the moved row's key is still at
+  `from`; otherwise it is dropped.
 
 ## Asking for an element's menu
 

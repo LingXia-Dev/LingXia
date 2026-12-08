@@ -53,7 +53,7 @@ export const doc: ComponentDoc = {
     },
   ],
   playground: { props: {}, fixture: true },
-  related: ['ButtonGroup', 'Token', 'DropdownMenu', 'Breadcrumb'],
+  related: ['ButtonGroup', 'Token', 'Menu', 'Breadcrumb'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'One line, the rest',

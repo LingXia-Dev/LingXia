@@ -1,1 +1,1 @@
-{ "navigationBar": { "title": "Content" } }
+{ "navigationBar": { "title": { "message": "category.content.title" } } }

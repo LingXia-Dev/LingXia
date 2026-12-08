@@ -1293,16 +1293,20 @@ fn local_candidates(base: &Path) -> Vec<PathBuf> {
             candidates.push(base.to_path_buf());
             candidates.push(base.with_extension("mts"));
         }
-        Some(_) => candidates.push(base.to_path_buf()),
-        None => {
-            candidates.push(base.with_extension("ts"));
-            candidates.push(base.with_extension("js"));
-            candidates.push(base.with_extension("mts"));
-            candidates.push(base.with_extension("mjs"));
-            candidates.push(base.join("index.ts"));
-            candidates.push(base.join("index.js"));
-            candidates.push(base.join("index.mts"));
-            candidates.push(base.join("index.mjs"));
+        // A dotted name (`./catalog.generated`) is a file without its extension too.
+        Some(ext) if ["ts", "mts", "json"].contains(&ext) => candidates.push(base.to_path_buf()),
+        other => {
+            if other.is_some() {
+                candidates.push(base.to_path_buf());
+            }
+            for ext in ["ts", "js", "mts", "mjs"] {
+                let mut file = base.as_os_str().to_owned();
+                file.push(format!(".{ext}"));
+                candidates.push(PathBuf::from(file));
+            }
+            for index in ["index.ts", "index.js", "index.mts", "index.mjs"] {
+                candidates.push(base.join(index));
+            }
         }
     }
     candidates
@@ -1428,6 +1432,25 @@ fn relative_display(path: &Path, root: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dotted_module_name_resolves_to_its_typescript_file() {
+        let root = std::env::temp_dir().join(format!("lxdev-dotted-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("tests")).unwrap();
+        std::fs::create_dir_all(root.join("components")).unwrap();
+        std::fs::write(
+            root.join("components/catalog.generated.ts"),
+            "export const a = 1;",
+        )
+        .unwrap();
+        let from = root.join("tests/a.test.ts");
+        let found = resolve_local_import(&from, "../components/catalog.generated", &root).unwrap();
+        assert!(
+            found.ends_with("components/catalog.generated.ts"),
+            "{found:?}"
+        );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[cfg(unix)]
     #[test]

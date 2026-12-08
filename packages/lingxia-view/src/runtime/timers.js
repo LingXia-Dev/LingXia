@@ -31,8 +31,10 @@ function publish() {
   globalThis.__lingxiaTimersDue?.(due);
 }
 
-function schedule(owner, ms) {
-  const entry = { due: clock() + ms, seq: seq++, owner };
+function schedule(owner, ms) { scheduleAt(owner, clock() + ms); }
+
+function scheduleAt(owner, due) {
+  const entry = { due, seq: seq++, owner };
   let at = list.length;
   while (at > 0 && list[at - 1].due > entry.due) at--;
   list.splice(at, 0, entry);
@@ -185,6 +187,30 @@ export function useEvery(ms, fn, settings) {
     if (list.length + candidate.timerStarts > maxTimers) throw Error(`VIEW_TIMER: useEvery: the page already has ${maxTimers} timers pending`);
   }
   render.candidate.resources.set(cell, { resource: cell.every, definition: { ms: wait, fn, enabled } });
+}
+
+/** A repetition no component owns, on the same clock: a held `repeat` button. Answers its stop. */
+export function pageEvery(ms, what, fn) {
+  room(what);
+  // Each due time follows the last, not the frame that ran it; a late one resumes from now.
+  let due = clock() + ms;
+  const owner = { kind: what, where: what, entry: null, live: true,
+    fire() {
+      call(owner, fn);
+      if (!owner.live || owner.entry) return;
+      due = due + ms > clock() ? due + ms : clock() + ms;
+      scheduleAt(owner, due);
+    } };
+  scheduleAt(owner, due);
+  return () => { owner.live = false; unschedule(owner); };
+}
+
+/** A one-shot no component owns, on the same clock and bounds: `AbortSignal.timeout`. */
+export function pageTimer(ms, what, fn) {
+  const wait = duration(ms, what, 0);
+  room(what);
+  const owner = { kind: what, where: what, entry: null, fire() { call(owner, fn); } };
+  schedule(owner, turn === null ? wait : Math.max(wait, everyMs));
 }
 
 /**

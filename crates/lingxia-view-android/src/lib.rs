@@ -194,11 +194,19 @@ pub fn register_natives(env: &mut Env, class: &JClass) -> jni::errors::Result<()
         method!("nativeMagnify", "(JFFFI)Z", magnify),
         method!("nativeLongPress", "(J)V", long_press),
         method!("nativeKey", "(JIZZ)Z", key),
+        method!("nativeEditorKey", "(JIZ)Z", editor_key),
         method!("nativeCancel", "(J)V", cancel),
         method!("nativeFocusEntered", "(JZ)V", focus_entered),
         method!("nativeFocusLeft", "(J)V", focus_left),
         method!("nativeExplore", "(JZFF)Z", explore),
         method!("nativeHover", "(JZFF)V", hover),
+        method!("nativeFileDrag", "(JZFF)Z", file_drag),
+        method!("nativeFileDrop", "(JFFLjava/lang/String;)Z", file_drop),
+        method!(
+            "nativeImportFile",
+            "(JILjava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+            import_file
+        ),
         method!(
             "nativeAccessibility",
             "(JIIDLjava/lang/String;)Z",
@@ -909,6 +917,21 @@ extern "system" fn key<'a>(
     })
 }
 
+extern "system" fn editor_key<'a>(
+    mut env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    handle: jlong,
+    key: jint,
+    repeat: jboolean,
+) -> jboolean {
+    run(&mut env, |_| {
+        let Some(key) = Key::from_code(i64::from(key)) else {
+            return Ok(false);
+        };
+        Ok(host(handle)?.editor_key_repeating(key, Some(repeat)))
+    })
+}
+
 extern "system" fn focus_entered<'a>(
     mut env: EnvUnowned<'a>,
     _: JClass<'a>,
@@ -931,6 +954,76 @@ extern "system" fn explore<'a>(
 ) -> jboolean {
     run(&mut env, |_| {
         Ok(host(handle)?.explore(active.then_some([x, y])))
+    })
+}
+
+/// A file drag at a surface-pixel point, or gone (`inside` false): true when an `onDrop`
+/// element there takes a drop.
+extern "system" fn file_drag<'a>(
+    mut env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    handle: jlong,
+    inside: jboolean,
+    x: jfloat,
+    y: jfloat,
+) -> jboolean {
+    run(&mut env, |_| {
+        Ok(host(handle)?.file_drag(inside.then_some([x, y])))
+    })
+}
+
+/// Files dropped at a surface-pixel point: `drop` is the frame contract's `FileDrop` of
+/// `nativeImportFile` copies. True when an `onDrop` element took them.
+extern "system" fn file_drop<'a>(
+    mut env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    handle: jlong,
+    x: jfloat,
+    y: jfloat,
+    drop: JString<'a>,
+) -> jboolean {
+    run(&mut env, |env| {
+        let drop = text(env, &drop)?;
+        Ok(match host(handle)?.file_drop([x, y], &drop) {
+            Ok(taken) => taken,
+            Err(error) => {
+                adapter::log(&format!("file drop refused: {error}"));
+                false
+            }
+        })
+    })
+}
+
+/// Any thread: copies the file open as `fd`, which this call owns and closes, into the temp
+/// storage of the page `owner` names; the frame contract's `HostFile` JSON, empty when it could
+/// not.
+extern "system" fn import_file<'a>(
+    mut env: EnvUnowned<'a>,
+    _: JClass<'a>,
+    owner: jlong,
+    fd: jint,
+    name: JString<'a>,
+    mime: JString<'a>,
+) -> JString<'a> {
+    #[cfg(unix)]
+    // SAFETY: Java detached `fd` from its ParcelFileDescriptor and hands its ownership here.
+    let file =
+        (fd >= 0).then(|| unsafe { <std::fs::File as std::os::fd::FromRawFd>::from_raw_fd(fd) });
+    #[cfg(not(unix))]
+    let file: Option<std::fs::File> = {
+        let _ = fd;
+        None
+    };
+    run(&mut env, |env| {
+        let (name, mime) = (text(env, &name)?, text(env, &mime)?);
+        let json = file
+            .ok_or_else(|| "VIEW_INPUT: no file".to_owned())
+            .and_then(|file| adapter::import_file(owner, &file, &name, &mime))
+            .unwrap_or_else(|error| {
+                adapter::log(&format!("pasted or dropped file not copied: {error}"));
+                String::new()
+            });
+        Ok(env.new_string(json)?)
     })
 }
 
@@ -971,8 +1064,6 @@ extern "system" fn accessibility<'a>(
                 number as i32,
                 text(env, &argument)?.parse().unwrap_or(-1),
             ),
-            9 => AccessibilityAction::ClearSelection,
-            10 => AccessibilityAction::SelectItem(number as usize),
             11 => AccessibilityAction::Copy,
             12 => AccessibilityAction::Cut,
             13 => AccessibilityAction::Paste(text(env, &argument)?),
@@ -980,6 +1071,8 @@ extern "system" fn accessibility<'a>(
             15 => AccessibilityAction::Dismiss,
             16 => AccessibilityAction::ZoomIn,
             17 => AccessibilityAction::ZoomOut,
+            18 => AccessibilityAction::MoveBackward,
+            19 => AccessibilityAction::MoveForward,
             _ => return Err("VIEW_ACCESSIBILITY: unknown action".into()),
         };
         Ok(host(handle)?.accessibility(id as u32, action))

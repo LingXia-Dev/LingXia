@@ -26,7 +26,7 @@ fn vector(parent: &str, style: &str) -> [f32; 4] {
 
 #[test]
 fn a_self_stretched_vector_fills_its_line_and_keeps_its_own_size_along_it() {
-    // Across a column, as a chart's drawing in its plot.
+    // Across a column, as a chart's drawing in its plot area.
     assert_eq!(vector("", "alignSelf:'stretch'")[2..], [300.0, 24.0]);
     assert_eq!(
         vector("", "alignSelf:'stretch',flexGrow:1")[2..],
@@ -65,6 +65,7 @@ fn a_self_stretched_image_fills_its_line() {
             "i",
         )
     };
-    assert_eq!(image("")[2..], [64.0, 64.0]);
-    assert_eq!(image("alignSelf:'stretch'")[2..], [300.0, 64.0]);
+    // No picture yet: unsized, it is empty, and stretched only its line's width.
+    assert_eq!(image("")[2..], [0.0, 0.0]);
+    assert_eq!(image("alignSelf:'stretch'")[2..], [300.0, 0.0]);
 }

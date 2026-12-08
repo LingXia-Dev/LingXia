@@ -1,5 +1,6 @@
-import { useLocal } from '@lingxia/view';
+import { useLocal, useView } from '@lingxia/view';
 import { Held } from '@liulidesign/core/internal/example';
+import { numberFormat } from '../format';
 import { BarChart } from './BarChart';
 
 const week = [
@@ -24,7 +25,7 @@ export function Orders() {
   );
 }
 
-/** A target and the week's average across the bars; each label keeps clear of the other and of the figures. */
+/** A target and the week's average, worked out from the bars; each label keeps clear of the other and of the figures. */
 export function Target() {
   return (
     <BarChart
@@ -34,7 +35,7 @@ export function Target() {
       label="Orders by weekday"
       title="Orders"
       description="This week"
-      references={[{ value: 160, label: 'Target' }, { value: 132, label: 'Average' }]}
+      references={[{ value: 160, label: 'Target' }, { auto: 'average' }]}
       data-testid="target"
     />
   );
@@ -217,6 +218,27 @@ export function Month() {
   return <BarChart rows={days} x="day" y="steps" label="Steps by day in June" title="Steps" description="June" bind={day} data-testid="steps" />;
 }
 
+/** The month's trend over its days, and the week a step challenge ran. */
+export function Trend() {
+  return (
+    <BarChart rows={days} x="day" y="steps" label="Steps by day in June" title="Steps" description="June"
+      references={[{ x: '8 Jun', to: '14 Jun', label: 'Challenge' }, { auto: 'trend' }]} data-testid="trend" />
+  );
+}
+
+const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const revenue = months.map((month, index) => ({ month, revenue: 1180000 + index * 74300 + ((index * 5) % 7) * 41900 }));
+
+/** Money: the scale written short, "$2M"; the readout to the dollar. */
+export function Revenue() {
+  const { language } = useView().env;
+  return (
+    <BarChart rows={revenue} x="month" y="revenue" label="Revenue by month" title="Revenue" description="2026"
+      formatValue={numberFormat(language, { currency: 'USD', maximumFractionDigits: 0 })}
+      formatScale={numberFormat(language, { currency: 'USD', notation: 'compact' })} data-testid="revenue" />
+  );
+}
+
 export function Sizes() {
   return (
     <view className="gap-6">
@@ -243,6 +265,79 @@ export function StateError() {
 }
 
 /** The home tile. */
+const trials = [
+  { arm: 'Placebo', mean: 4.2, low: 3.1, high: 5.4 },
+  { arm: 'Low dose', mean: 6.8, low: 5.6, high: 8.1 },
+  { arm: 'High dose', mean: 9.1, low: 7.4, high: 10.6 },
+];
+
+/** Each bar's mean with its interval as an error bar; tap a bar to read both. */
+export function Errors() {
+  const arm = useLocal<string | null>(null);
+  return (
+    <BarChart
+      rows={trials}
+      x="arm"
+      y={[{ field: 'mean', label: 'Mean change', lowField: 'low', highField: 'high' }]}
+      label="Mean change by dose, with 95% intervals"
+      title="Change by dose"
+      description="Mean, with 95% interval"
+      bind={arm}
+      data-testid="errors"
+    />
+  );
+}
+
+
+
+const halfYear = [
+  { month: 'Jan', orders: 1240, rate: 0.031 }, { month: 'Feb', orders: 1380, rate: 0.034 }, { month: 'Mar', orders: 1610, rate: 0.029 },
+  { month: 'Apr', orders: 1490, rate: 0.036 }, { month: 'May', orders: 1820, rate: 0.041 }, { month: 'Jun', orders: 2050, rate: 0.044 },
+];
+
+/** With `lines`: orders as bars on their scale, the conversion rate as a line on its own: tap a month to read both. */
+export function WithLines() {
+  const { language } = useView().env;
+  const month = useLocal<string | null>('May');
+  return (
+    <BarChart
+      rows={halfYear}
+      x="month"
+      y={[{ field: 'orders', label: 'Orders' }]}
+      lines={[{ field: 'rate', label: 'Conversion' }]}
+      barsLabel="Orders"
+      linesLabel="Conversion"
+      formatLines={numberFormat(language, { isPercent: true, maximumFractionDigits: 1 })}
+      label="Orders and conversion by month"
+      title="Orders"
+      description="First half"
+      bind={month}
+      defaultHiddenSeries={[]}
+      data-testid="combo"
+    />
+  );
+}
+
+const weeks = Array.from({ length: 12 }, (_, index) => ({
+  week: `W${index + 1}`, online: 300 + ((index * 53) % 140), store: 220 + ((index * 31) % 90), target: 560 + index * 6,
+}));
+
+/** With `lines` on the bars' scale: two bar series and a target. */
+export function WithLinesShared() {
+  return (
+    <BarChart
+      rows={weeks}
+      x="week"
+      y={[{ field: 'online', label: 'Online' }, { field: 'store', label: 'In store' }]}
+      lines={[{ field: 'target', label: 'Target' }]}
+      linesScale="shared"
+      barsLabel="Sales"
+      label="Sales by week against target"
+      title="Weekly sales"
+      data-testid="weeks"
+    />
+  );
+}
 export function Specimen() {
   return <BarChart rows={week} x="day" y="orders" label="Orders" size="xs" xLabels="none" className="w-28 self-center" />;
 }

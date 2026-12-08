@@ -58,7 +58,7 @@ export const doc: ComponentDoc = {
     'The card shows text only; a picture of the page is not drawn.',
     'Marks are numbers; a source named in the words is a Link.',
   ],
-  related: ['MessageBubble', 'Markdown', 'Link', 'HoverCard'],
+  related: ['MessageBubble', 'Markdown', 'Link', 'Popover'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'An answer\'s sources',

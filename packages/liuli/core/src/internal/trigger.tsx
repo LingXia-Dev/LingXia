@@ -7,6 +7,8 @@ export interface TriggerWiring {
   popoverTarget?: string;
   interestFor?: string;
   describedBy?: string;
+  /** The id the trigger's element carries, so an overlay opened from code can sit against it; a run of text carries none. */
+  id?: string;
   /** The overlay's test id and `data-*`, for a pressable trigger that has no test id of its own. */
   identity?: Record<string, unknown>;
 }
@@ -18,8 +20,19 @@ const TriggerContext = createContext<TriggerWiring | null>(null);
 
 /** Liuli's own pressables, which take the wiring from context instead of being wrapped. */
 const pressables = new Set<unknown>();
-export function registerPressable(component: unknown) {
+/** Pressables drawn as a run of their text, which can carry no id of their own. */
+const runs = new Set<unknown>();
+export function registerPressable(component: unknown, form: 'element' | 'run' = 'element') {
   pressables.add(component);
+  if (form === 'run') runs.add(component);
+}
+
+/** Whether a trigger's element carries the wiring's `id`: not a run of text, such as a Link. */
+export function carriesId(children: Child): boolean {
+  const [node] = childrenToArray(children);
+  if (typeof node !== 'object' || node === null) return true;
+  // A wrapper (a Tooltip) hands the wiring on to a trigger its props hide; that is almost always a button.
+  return !runs.has(elementType(node));
 }
 
 /** Overlays that may stand as another overlay's trigger, so one button opens a panel and shows a hint. */
@@ -56,21 +69,25 @@ export function useTrigger() {
 /**
  * An overlay's `children`, wired as its trigger. A Liuli pressable reads the wiring from context;
  * any other element is wrapped in one unstyled button, one focus stop named by its content.
+ * Called as a function, not an element: it holds no state, so it costs an overlay no component.
  */
-export function Trigger({ children, wiring: own, passed, className, 'data-testid': testId, ...attributes }: { children: Child; wiring: TriggerWiring; passed?: TriggerWiring; className?: string; 'data-testid'?: string }) {
+export function wired({ children, wiring: own, passed, className, 'data-testid': testId, ...attributes }: { children: Child; wiring: TriggerWiring; passed?: TriggerWiring; className?: string; 'data-testid'?: string }) {
   const nodes = childrenToArray(children);
   if (nodes.length !== 1) throw Error('VIEW_PROP: an overlay takes one element as its trigger');
   const [child] = nodes;
   // An outer overlay this one is the trigger of hands its wiring down; the one button takes both.
   const wiring = passed ? { ...passed, ...own } : own;
+  // Without a test id of its own, the outer overlay's names the pressable.
+  const identity = testId === undefined && passed?.identity ? passed.identity : { 'data-testid': testId, ...dataOf(attributes) };
   if (typeof child === 'object' && wrappers.has(elementType(child))) {
-    return cloneElement(child as never, { [PASSED_WIRING]: wiring });
+    return cloneElement(child as never, { [PASSED_WIRING]: { ...wiring, identity } });
   }
   if (typeof child === 'object' && pressables.has(elementType(child))) {
-    return <TriggerContext.Provider value={{ ...wiring, identity: { 'data-testid': testId, ...dataOf(attributes) } }}>{child}</TriggerContext.Provider>;
+    return <TriggerContext.Provider value={{ ...wiring, identity }}>{child}</TriggerContext.Provider>;
   }
   return (
     <button
+      id={wiring.id}
       popoverTarget={wiring.popoverTarget}
       interestFor={wiring.interestFor}
       aria-describedby={wiring.describedBy}

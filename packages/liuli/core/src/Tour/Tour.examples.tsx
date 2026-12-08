@@ -6,9 +6,9 @@ import { SearchField } from '../SearchField/SearchField';
 import { Tour, type TourStep } from './Tour';
 
 const steps: TourStep[] = [
-  { target: 'tour-new', targetLabel: 'The New note button', title: 'Start a note', text: 'A note opens ready to type, and saves as you go.' },
-  { target: 'tour-search', targetLabel: 'The search field', title: 'Find anything', text: 'Search reads every note, list and photo.' },
-  { target: 'tour-share', targetLabel: 'The Share button', title: 'Share what you choose', text: 'A note is private until you invite someone.' },
+  { target: 'tour-new', targetLabel: 'The New note button', title: 'Start a note', description: 'A note opens ready to type, and saves as you go.' },
+  { target: 'tour-search', targetLabel: 'The search field', title: 'Find anything', description: 'Search reads every note, list and photo.' },
+  { target: 'tour-share', targetLabel: 'The Share button', title: 'Share what you choose', description: 'A note is private until you invite someone.' },
 ];
 
 /** Three things on a small screen, shown one at a time; the tour can be skipped or stepped back. */
@@ -36,6 +36,27 @@ export function Welcome() {
             steps={steps}
             bind={step}
             stepLabel={(at, count) => `${at + 1} of ${count}`}
+            data-testid="tour"
+          />
+        </view>
+      )}
+    </Said>
+  );
+}
+
+/** One step that must be seen first: the page dims but a hole around its target, which still takes a press. */
+export function Spotlight() {
+  const step = useLocal<number | null>(null);
+  return (
+    <Said>
+      {say => (
+        <view className="gap-4">
+          <view id="tour-spot-new" className="self-start"><Button label="New note" variant="primary" startIcon="add" onClick={() => say('Created a note')} /></view>
+          <Button label="Show me around" width="content" onClick={() => step.set(0)} data-testid="tour-start" />
+          <Tour
+            steps={[{ target: 'tour-spot-new', targetLabel: 'The New note button', title: 'Start a note', description: 'A note opens ready to type, and saves as you go.' }]}
+            bind={step}
+            hasSpotlight
             data-testid="tour"
           />
         </view>

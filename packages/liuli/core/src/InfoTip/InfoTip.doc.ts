@@ -34,7 +34,7 @@ export const doc: ComponentDoc = {
     ],
     notes: [
       'A tap anywhere else closes the note, and that tap reaches nothing else.',
-      'Put only words in the note; anything to press belongs in a DropdownMenu or a Dialog.',
+      'Put only words in the note; anything to press belongs in a Menu or a Dialog.',
     ],
   },
   guidance: {
@@ -67,7 +67,7 @@ export const doc: ComponentDoc = {
     },
   ],
   playground: { props: { isOpen: false, label: 'About seats', content: 'A seat is one person who can edit. People who only read are free.' } },
-  related: ['Tooltip', 'DropdownMenu', 'Dialog'],
+  related: ['Tooltip', 'Menu', 'Dialog'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'A note on demand',

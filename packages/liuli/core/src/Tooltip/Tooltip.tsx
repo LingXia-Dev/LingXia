@@ -1,18 +1,28 @@
 import { cx, useId, useLocal, type Child } from '@lingxia/view';
-import { PASSED_WIRING, Trigger, registerTriggerWrapper, type TriggerWiring } from '../internal/trigger';
+import { PASSED_WIRING, wired, registerTriggerWrapper, type TriggerWiring } from '../internal/trigger';
 import { tooltipRecipe as r } from './Tooltip.recipe';
 import { dataOf } from '../internal/data';
 
 export type TooltipPlacement = 'top' | 'bottom' | 'end' | 'start';
 
 export interface TooltipProps {
-  /** The trigger, usually an IconButton; any other element is wrapped in a plain button. */
+  /** The trigger; any element but a Liuli button is wrapped in a plain button. An IconButton shows its label as a hint by itself. */
   children: Child;
   /** The hint: the trigger's own name in words, a few at most. It never says what the trigger's label lacks. */
   content: string;
   /** Which side of the trigger the hint opens on. @default 'top' */
   placement?: TooltipPlacement;
-  /** On the trigger: the wrapper, or a Button or Link child without a test id of its own. The hint gets `<testid>-content`. */
+  /** Shows the hint from code; with `onOpenChange` to follow interest coming and going. */
+  isOpen?: boolean;
+  /** Runs when interest shows or hides the hint. */
+  onOpenChange?: (isOpen: boolean) => void;
+  /** Leaves the trigger as it is, with no hint: a hint that says nothing new in this state. @default false */
+  isDisabled?: boolean;
+  /** Milliseconds interest must rest before the hint opens; 500 unless set. */
+  openDelay?: number;
+  /** Milliseconds after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`. */
+  closeDelay?: number;
+  /** On the trigger: the wrapper, or a Button or Link child without a test id of its own. The hint gets `<testid>-panel`. */
   'data-testid'?: string;
 }
 
@@ -22,20 +32,24 @@ const areas = { top: 'top', bottom: 'bottom', end: 'inline-end', start: 'inline-
  * A short hint shown while a pointer rests on its trigger or keyboard focus is on it, and on a
  * long press on a phone; never on a tap. It goes away by itself and describes the trigger while shown.
  */
-export function Tooltip({ children, content, placement = 'top', 'data-testid': testId, ...attributes }: TooltipProps) {
+export function Tooltip({ children, content, placement = 'top', isOpen, onOpenChange, isDisabled = false, openDelay, closeDelay, 'data-testid': testId, ...attributes }: TooltipProps) {
   const id = useId();
   const textId = `${id}-text`;
   const open = useLocal(false);
   // Set when this tooltip is the trigger of a Popover or a menu: its button opens that one too.
   const passed = (attributes as Record<string, unknown>)[PASSED_WIRING] as TriggerWiring | undefined;
+  // Off, the trigger stays as it is; as another overlay's trigger it still opens that one.
+  if (isDisabled) return passed ? wired({ wiring: {}, passed, 'data-testid': testId, ...dataOf(attributes), children }) : <>{children}</>;
+  const shown = isOpen ?? open.value;
   return (
     <>
-      <Trigger wiring={{ interestFor: id, describedBy: open.value ? textId : undefined }} passed={passed} data-testid={testId} {...dataOf(attributes)}>{children}</Trigger>
+      {wired({ wiring: { interestFor: id, describedBy: shown ? textId : undefined }, passed, 'data-testid': testId, ...dataOf(attributes), children })}
       <popover
-        id={id} mode="hint"
+        id={id} mode="hint" openDelay={openDelay} closeDelay={closeDelay}
         role="tooltip"
-        onToggle={open.set}
-        data-testid={testId && `${testId}-content`}
+        open={isOpen}
+        onToggle={next => { open.set(next); onOpenChange?.(next); }}
+        data-testid={testId && `${testId}-panel`}
         style={{ positionArea: areas[placement] }}
         className={cx(r.bubble.base, r.bubble.offset[placement])}
       >

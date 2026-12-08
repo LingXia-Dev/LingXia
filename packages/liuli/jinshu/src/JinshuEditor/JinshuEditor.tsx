@@ -1,24 +1,32 @@
 import {
+  copy as copyText,
   cx,
   reveal,
+  useAbortSignal,
   useChannel,
   useId,
   useConfirmLeave,
+  useKeyCommand,
   useLocal,
+  useRef,
   useView,
   type Child,
   type PasteEvent,
+  type PastedFile,
+  type PressEvent,
 } from '@lingxia/view';
+import { splitInlinesAt } from '../schema/ops';
 import { Badge } from '@liulidesign/core/Badge';
 import { Button } from '@liulidesign/core/Button';
 import { Dialog } from '@liulidesign/core/Dialog';
 import { Lightbox } from '@liulidesign/core/Lightbox';
-import { DropdownMenu, type DropdownMenuEntry } from '@liulidesign/core/DropdownMenu';
+import { Menu, type MenuEntry } from '@liulidesign/core/Menu';
 import { Tooltip } from '@liulidesign/core/Tooltip';
 import { ToggleButton } from '@liulidesign/core/ToggleButton';
+import { Icon } from '@liulidesign/core/Icon';
 import { IconButton, type IconButtonProps } from '@liulidesign/core/IconButton';
 import { Popover } from '@liulidesign/core/Popover';
-import { ProgressBar } from '@liulidesign/core/ProgressBar';
+import { Progress } from '@liulidesign/core/Progress';
 import {
   callout,
   codeBlock,
@@ -63,10 +71,10 @@ import type {
 } from '../schema/types';
 import type { AgentActivity, AgentBatch, ChannelClientMsg, ChannelServerMsg } from '../source/types';
 import { BlockBody, JinshuSkeleton, blockTopSpacing, renderBlock, type BlockRenderContext, type CustomBlockRenderer } from '../internal/Blocks';
-import { renderInlineRuns, type InlineAtomRenderer } from '../internal/InlineRuns';
+import { renderEditorRuns, renderInlineRuns, shownToInlineOffset, type InlineAtomRenderer } from '../internal/InlineRuns';
 import { useJinshuChannelContext, type JinshuChannelAction } from '../internal/channel';
 import { MathFormulaView } from '../internal/MathView';
-import { scrollToInPage, type JinshuNavHandle } from '../internal/nav';
+import { blockElementId, scrollToInPage, setNavReader, type JinshuNavHandle } from '../internal/nav';
 import { jinshuViewRecipe as r } from '../JinshuView/JinshuView.recipe';
 import { formatLineWith, formatWordsWith } from '../i18n/formatWords';
 import { jinshuText } from '../i18n/text';
@@ -80,16 +88,24 @@ import {
   MediaBlockInspector,
   QuoteBlockEditor,
   TableBlockEditor,
+  joinOffset,
+  lastListItem,
+  leavesField,
   type BlockEditorCallbacks,
 } from './BlockEditors';
 import { jinshuEditorRecipe as e } from './JinshuEditor.recipe';
+import { cjkSpaceInserts, findMatches, findPattern, replacementFor, spaceCjkShorthand, type FindPattern } from './textTools';
 import { stableCallbacks } from '../internal/stable';
 import {
   linkAt,
   markSpanAt,
+  readLineStart,
+  urlEndingAt,
   SHORTHAND_MARKS,
   splitAt,
   toggleMarkAt,
+  changedSpan,
+  sourceMarks,
   type TextRange,
   atomsIn,
   inlinesToShorthand,
@@ -114,17 +130,21 @@ export interface JinshuEditorProps {
   readonly isReadOnly?: boolean;
   /** Pins the bottom formatting bar and any open top search or review bar while scrolling. @default true */
   readonly isToolbarSticky?: boolean;
+  /** Typewriter scrolling: while a text block is edited, the caret's line stays at the middle of the scroll. */
+  readonly isTypewriter?: boolean;
+  /** Focus mode: while a block is edited, every other block is dimmed. */
+  readonly isFocusMode?: boolean;
   /** Extra quiet action(s) beside the status controls at the end of the bottom bar. */
   readonly toolbarActions?: Child;
   /** Hands blocks to the app's agent as context; offered in each block's menu when set. */
   readonly onAskAgent?: (blockIds: readonly string[]) => void;
   /** Confirm before leaving (`useConfirmLeave`) while the draft has unsaved changes. @default true */
   readonly hasConfirmLeave?: boolean;
-  /** Unsaved changes, for the leave guard and the toolbar's Save; on a live `channel` the source's, else `saveStatus === 'dirty'`. */
-  readonly isDirty?: boolean;
-  /** Where saving stands; on a live `channel` the source sends it. The toolbar shows it, with Save or Retry. */
+  /** Where saving stands; on a live `channel` the source sends it. The toolbar shows it, with Save or Retry; anything but `saved` keeps the leave guard up. */
   readonly saveStatus?: 'saved' | 'dirty' | 'saving' | 'failed';
-  /** Shared with a `JinshuOutline` from `useJinshuNav()`. */
+  /** Saves a page-held `doc`: the toolbar's Save and the leave dialog's Save and leave call it. Return a promise to leave only once it resolves; a rejection stays. Without it (and without a `channel`) no Save is offered. */
+  readonly onSave?: () => Promise<unknown> | void;
+  /** From `useJinshuNav()`, shared with an `Outline` that lists its headings. Give `nav.onVisibleChange` to the `<scroll>` holding the editor and an agent change's View hides while the change is on screen. */
   readonly nav?: JinshuNavHandle;
   /** A top-level block to open at, once: where an agent's change landed (a tool result's `page`). */
   readonly openAt?: string;
@@ -141,9 +161,9 @@ export interface JinshuEditorProps {
   /** Renderers for the app's own inline atoms, keyed by `x-scope-name`. */
   readonly customInlines?: Readonly<Record<string, InlineAtomRenderer>>;
   /** As on JinshuView. */
-  readonly onLinkPress?: (info: { readonly blockId: string; readonly href: string }) => void;
+  readonly onLinkClick?: (href: string, blockId: string) => void;
   /** As on JinshuView. */
-  readonly onFileAction?: (info: { readonly blockId: string; readonly src: string; readonly action: 'download' }) => void;
+  readonly onFileAction?: (info: { readonly blockId: string; readonly src: string; readonly action: 'open' | 'download' }) => void;
   readonly className?: string;
   readonly 'data-testid'?: string;
 }
@@ -158,6 +178,7 @@ interface EditorLiveState {
   readonly canRedo: boolean;
   readonly filePolicy?: FilePolicy;
   readonly hasMedia?: boolean;
+  readonly takesFiles?: boolean;
   readonly format?: JinshuFormat;
   readonly autoSave?: boolean;
   /** Where saving stands, as the source sends it. */
@@ -210,12 +231,17 @@ const SLASH_ITEMS: readonly SlashItem[] = [
 
 // The block the person last worked in, per editor: a toolbar insert lands there, not at the end.
 const lastWorked = new WeakMap<object, string>();
+// The open field's text as its last input left it: a bound field holds the new text by the time its input arrives.
+const lastInput = new WeakMap<object, { readonly id: string; readonly text: string }>();
 // Where the caret or selection is in the open text field, by its draft cell; read when a format applies, so moving it renders nothing.
-const selections = new WeakMap<object, TextRange & { readonly id: string | null }>();
+const selections = new WeakMap<object, TextRange & { readonly id: string | null; readonly line?: number; readonly lineCount?: number }>();
 const MARKS = SHORTHAND_MARKS;
 // Block editors holding a field open, per editor, with how to save and close each.
 const openEditors = new WeakMap<object, Map<string, { readonly close: () => void; readonly save: () => void }>>();
 // A page-held document comes back only on the page's next render; edits made before then build on this copy.
+const unmountListened = new WeakSet<object>();
+// The top-level blocks the nav's scroll last showed, so scrolling re-renders only when a change's visibility flips.
+const shownBlocks = new WeakMap<object, ReadonlySet<string>>();
 const heldDocs = new WeakMap<object, { readonly from: JinshuDocument; readonly doc: JinshuDocument }>();
 
 function holdsBlock(doc: JinshuDocument | null, id: string): boolean {
@@ -670,12 +696,75 @@ function InsertBlockPanel({
   );
 }
 
-/** Each match of `needle` in `text`, ignoring case, left to right, as `[from, to]`. */
-function findMatches(text: string, needle: string): [number, number][] {
-  const out: [number, number][] = [];
-  const pattern = new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
-  for (const m of text.matchAll(pattern)) out.push([m.index, m.index + m[0].length]);
+/** The most matches Find counts and steps through; past it the count reads "999+". */
+const FIND_CAP = 999;
+
+/** A match in a field, with the top-level block it sits in. */
+interface FindHit {
+  readonly blockId: string;
+  readonly field: TextField;
+  readonly match: RegExpMatchArray;
+  readonly from: number;
+  readonly to: number;
+}
+
+/** Matches of `pattern` in reading order, at most `limit`. */
+function findHits(doc: JinshuDocument, pattern: FindPattern, limit = Infinity): FindHit[] {
+  const out: FindHit[] = [];
+  for (const blk of doc.blocks) {
+    for (const field of textFields(blk)) {
+      for (const match of findMatches(field.text, pattern, limit - out.length)) out.push({ blockId: blk.id, field, match, from: match.index!, to: match.index! + match[0].length });
+      if (out.length >= limit) return out;
+    }
+  }
   return out;
+}
+
+const sameTarget = (a: TextTarget, b: TextTarget) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Replacement text as a field holds it: a newline is a line break, and it takes the marks of the text it replaces. */
+function replacementInlines(field: TextField, from: number, text: string): Inline[] {
+  if (!field.runs) return text ? [{ text }] : [];
+  const marks = marksAt(field.runs, from);
+  const out: Inline[] = [];
+  // A matched atom's placeholder character is not text to write back.
+  text.replace(/\uFFFC/g, '').split('\n').forEach((line, i) => {
+    if (i > 0) out.push({ break: true });
+    if (line) out.push({ ...marks, text: line });
+  });
+  return out;
+}
+
+/**
+ * One text op for every match in a field, `texts[i]` replacing `hits[i]` (in order): a long document's
+ * matches as an op each would outgrow the channel's message.
+ */
+function fieldReplaceOp(field: TextField, hits: readonly FindHit[], texts: readonly string[]) {
+  const from = hits[0].from;
+  const to = hits[hits.length - 1].to;
+  const insert: Inline[] = [];
+  let at = from;
+  hits.forEach((hit, i) => {
+    if (field.runs) insert.push(...splitInlinesAt(splitInlinesAt(field.runs, at)[1], hit.from - at)[0]);
+    else if (hit.from > at) insert.push({ text: field.text.slice(at, hit.from) });
+    insert.push(...replacementInlines(field, hit.from, texts[i]));
+    at = hit.to;
+  });
+  return { op: 'text' as const, target: field.target, from, to, insert: field.runs ? insert : mergeText(insert) };
+}
+
+/** Code takes one plain run. */
+const mergeText = (items: readonly Inline[]): Inline[] => {
+  const text = items.map(item => (isInlineRun(item) ? item.text : '')).join('');
+  return text ? [{ text }] : [];
+};
+
+/** `block` drawn with the current match marked in its own text. */
+function withFoundMark(block: JinshuBlock, hit: FindHit | undefined): JinshuBlock {
+  if (!hit || (block.type !== 'paragraph' && block.type !== 'heading') || hit.field.target.blockId !== block.id || hit.field.target.field) return block;
+  const [before, rest] = splitInlinesAt(block.runs, hit.from);
+  const [inside, after] = splitInlinesAt(rest, hit.to - hit.from);
+  return { ...block, runs: [...before, ...inside.map(item => (isInlineRun(item) ? { ...item, highlight: 'accent' as const } : item)), ...after] };
 }
 
 /** The marks of the text run at `offset`, so replaced text keeps its look. */
@@ -695,7 +784,7 @@ function marksAt(runs: readonly Inline[], offset: number): Omit<InlineRun, 'text
 /**
  * Publication-grade block editor & AI co-authoring workspace:
  * - Bottom formatting & insert pill with word count and save status at the end; zero layout jump from reading.
- * - Floating `<Popover>` / `<DropdownMenu>` for block handles (`+` / `⋮`), Link insertion, Formula live preview, History, and `+ Add` Table Grid Picker.
+ * - Floating `<Popover>` / `<Menu>` for block handles (`+` / `⋮`), Link insertion, Formula live preview, History, and `+ Add` Table Grid Picker.
  * - Direct in-place editing with auto-growing `<textarea maxRows>`, table edge bars with a danger preview, and in-place AI suggestion diff review.
  */
 export function JinshuEditor(props: JinshuEditorProps) {
@@ -738,7 +827,10 @@ function DocumentEditor(props: JinshuEditorProps) {
   // Whether text is selected, and the marks around the caret: written only when they change.
   const caretMarks = useLocal('');
   const fieldId = useId();
-  const opening = useLocal<{ readonly id: string; readonly text: string } | null>(null);
+  const opening = useLocal<{ readonly id: string; readonly text: string; readonly item?: string } | null>(null);
+  const linkOpen = useLocal(false);
+  // Which link button the panel opens from: the bottom bar's, or the one beside the selection.
+  const linkPlace = useLocal<'toolbar' | 'bubble'>('toolbar');
   const hoveredId = useLocal<string | null>(null);
   const openedAt = useLocal('');
   const selectedNonTextId = useLocal<string | null>(null);
@@ -750,11 +842,20 @@ function DocumentEditor(props: JinshuEditorProps) {
   const showFind = useLocal<boolean>(false);
   const findQuery = useLocal<string>('');
   const replaceQuery = useLocal<string>('');
+  const matchCase = useLocal<boolean>(false);
+  const findRegex = useLocal<boolean>(false);
+  // Which match is current, in reading order; held past the end, it reads as the last.
+  const findAt = useLocal<number>(0);
   const queueCursor = useLocal<number>(0);
   const changeCursor = useLocal({ batch: '', at: 0 });
+  const shownEpoch = useLocal(0);
   // The selected block shows its inspector only after "properties".
   const inspecting = useLocal<boolean>(false);
   const previewId = useLocal<string | null>(null);
+  // Typewriter scrolling: a box as tall as the visible scroll, centred on the caret's line, revealed at the scroll's start.
+  const caretLineBox = useLocal<{ top: number; height: number }>({ top: 0, height: 0 });
+  const caretLineAt = useRef('');
+  const fieldHeight = useRef(0);
   // Source mode: the whole document as one Markdown text, parsed back on leaving.
   // `useLocal` cannot type a document (open records), so the state is held as `any` and read through SourceState.
   const source = useLocal<any>(null) as { value: SourceState | null; set(next: SourceState | null): void };
@@ -765,6 +866,17 @@ function DocumentEditor(props: JinshuEditorProps) {
   const linkHref = useLocal<string>('https://');
   const mathDraft = useLocal<string>('\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}');
   const gutterAddId = useLocal<string | null>(null);
+  // The last drag-reorder's place, said by a status line: the engine moves the block but says nothing.
+  const movedTo = useLocal({ place: 0, count: 0 });
+
+  // Before the channel, so it aborts first as the editor unmounts: an auto-saving editor's open field
+  // goes into the document while the channel can still take it, and the source saves it as the editor leaves.
+  const unmounted = useAbortSignal();
+  const onUnmount = useRef<(() => void) | null>(null);
+  if (!unmountListened.has(unmounted)) {
+    unmountListened.add(unmounted);
+    unmounted.addEventListener('abort', () => onUnmount.current?.(), { once: true });
+  }
 
   const chan = activeChannel
     ? useChannel(activeChannel, {
@@ -778,6 +890,7 @@ function DocumentEditor(props: JinshuEditorProps) {
               revision: msg.revision,
               filePolicy: msg.policy?.filePolicy ?? cur.filePolicy,
               hasMedia: msg.policy?.hasMedia ?? cur.hasMedia,
+              takesFiles: msg.policy?.takesFiles ?? cur.takesFiles,
               format: msg.policy?.format ?? cur.format,
               autoSave: msg.policy?.autoSave === true,
             });
@@ -851,7 +964,7 @@ function DocumentEditor(props: JinshuEditorProps) {
 
   const sourceSave = activeChannel ? (live.value as EditorLiveState).saveState : undefined;
   const saveStatus = props.saveStatus ?? sourceSave?.saveStatus;
-  const isDirty = props.isDirty ?? sourceSave?.dirty ?? saveStatus === 'dirty';
+  const isDirty = sourceSave?.dirty ?? (saveStatus !== undefined && saveStatus !== 'saved');
   // The save "Save and leave" waits for; the guard stays up meanwhile, or turning clean would answer "stay".
   const leaving = useLocal<string | null>(null);
   const guard = useConfirmLeave({
@@ -875,6 +988,15 @@ function DocumentEditor(props: JinshuEditorProps) {
     }
   };
 
+  onUnmount.current = () => {
+    if (!(live.value as EditorLiveState).autoSave) return;
+    try {
+      flushDrafts();
+    } catch {
+      // The channel already closed; the source saves what it has.
+    }
+  };
+
   const liveState = live.value as EditorLiveState;
   const doc = activeChannel ? liveState.doc : (props.doc ?? null);
   const suggestions = liveState.suggestions;
@@ -885,6 +1007,13 @@ function DocumentEditor(props: JinshuEditorProps) {
   const activities = liveState.activities ?? [];
   const agentBatches = liveState.agentBatches ?? [];
   const readOnly = props.isReadOnly === true;
+  useKeyCommand('Mod+F', () => showFind.set(true), { enabled: !readOnly });
+  // The block being edited, or the object selected, as the block shortcuts take it.
+  const currentId = activeId.value ?? selectedNonTextId.value;
+  // ⇧⌘↑ and ⇧⌘↓ (Ctrl+Shift elsewhere), as in Notion: the block menu's move, the caret kept.
+  useKeyCommand('Mod+Shift+ArrowUp', () => moveCurrent(-1), { enabled: !readOnly && currentId !== null });
+  useKeyCommand('Mod+Shift+ArrowDown', () => moveCurrent(1), { enabled: !readOnly && currentId !== null });
+  useKeyCommand('Mod+Shift+C', () => copyCurrent(), { enabled: currentId !== null });
   const stickyToolbar = props.isToolbarSticky !== false;
   const isDesktop = env.pointer === 'fine' && env.sizeClass === 'regular';
   const isCoarse = env.pointer === 'coarse';
@@ -951,6 +1080,36 @@ function DocumentEditor(props: JinshuEditorProps) {
     if (ops.length > 0) dispatchOps(ops, base);
   };
 
+  /** The current block's index in the document as sent, and the block with its open field's text. */
+  const currentBlock = (): { readonly doc: JinshuDocument; readonly idx: number; readonly block: JinshuBlock } | null => {
+    const cur = currentDoc();
+    const id = activeId.value ?? selectedNonTextId.value;
+    const idx = cur && id ? cur.blocks.findIndex(b => b.id === id) : -1;
+    if (!cur || idx < 0) return null;
+    const block = cur.blocks[idx];
+    const typed = block.id === activeId.value ? draftOps(block, draftText.value) : [];
+    const res = typed.length > 0 ? applyOps({ ...cur, blocks: [block] }, typed, undefined, { format: docFormat }) : null;
+    return { doc: cur, idx, block: res && !res.problems.some(p => p.severity === 'error') ? res.doc.blocks[0] : block };
+  };
+  /** Moves the current block one place; the typing before it is its own step, so undo takes back only the move. */
+  const moveCurrent = (step: -1 | 1) => {
+    const at = currentBlock();
+    const next = at?.doc.blocks[at.idx + step];
+    if (!at || !next) return;
+    const id = at.block.id;
+    const { start, end } = caretRange();
+    if (id === activeId.value) commitActiveDraft(at.doc.blocks[at.idx], draftText.value);
+    const to = step < 0 ? { before: next.id } : { after: next.id };
+    dispatchOps([{ op: 'move', id, to, noteWord: note(step < 0 ? '@jinshu.note.moveUp' : '@jinshu.note.moveDown') }]);
+    if (id === activeId.value) draftText.setSelection(start, end);
+  };
+  /** The current block as Markdown on the clipboard, with what is typed in it. */
+  const copyCurrent = () => {
+    const at = currentBlock();
+    if (!at) return;
+    void copyText(documentToMarkdown({ version: at.doc.version, blocks: [at.block] }).text.replace(/\n$/, ''));
+  };
+
   /**
    * Turning `block` into `kind`, with the open field's text written in first, as ops and the block they
    * make; null when it would lose content or the format cannot hold the result.
@@ -979,7 +1138,8 @@ function DocumentEditor(props: JinshuEditorProps) {
     selectedNonTextId.set(blockId);
   };
 
-  const focusBlock = (block: JinshuBlock) => {
+  /** `pressed`: the rendered text a tap landed on; the caret opens where it landed. */
+  const focusBlock = (block: JinshuBlock, pressed?: PressEvent['text']) => {
     if (readOnly) return;
     if (activeId.value && doc && activeId.value !== block.id) {
       const prev = doc.blocks.find(b => b.id === activeId.value);
@@ -990,7 +1150,17 @@ function DocumentEditor(props: JinshuEditorProps) {
     slashIndex.set(0);
     selectBlock(null);
     activeId.set(block.id);
-    draftText.set(shorthandOf(block, dialect));
+    const text = shorthandOf(block, dialect);
+    draftText.set(text);
+    lastInput.delete(draftText);
+    if (pressed && pressed.id === blockElementId(scope, block.id) && (block.type === 'paragraph' || block.type === 'heading')) {
+      // The shown text drops the marks; the caret goes past as much shorthand as the runs before the tap write.
+      const [before] = splitInlinesAt(block.runs, shownToInlineOffset(block.runs, pressed.offset));
+      const head = inlinesToShorthand(before, dialect);
+      let at = 0;
+      while (at < head.length && head[at] === text[at]) at += 1;
+      draftText.setSelection(at, at);
+    }
     sendMsg({ t: 'focus', blockIds: [block.id] });
   };
 
@@ -1005,6 +1175,14 @@ function DocumentEditor(props: JinshuEditorProps) {
   // Commit on blur but keep the block active: a tap on the format bar blurs the field first.
   const commitOnBlur = (block: JinshuBlock) => commitActiveDraft(block, draftText.value);
 
+  // Pasted or dropped files go in as media blocks the source uploads, where media is on.
+  const takesFiles = !readOnly && liveState.takesFiles === true;
+  const addFiles = (files: readonly PastedFile[], afterId: string | null) => {
+    if (!takesFiles || files.length === 0) return;
+    sendMsg({ t: 'media', action: 'files', files: files.map(f => ({ path: f.path, type: f.type, ...(f.name !== undefined ? { name: f.name } : {}), size: f.size })), at: afterId ? { after: afterId } : { end: 'doc' } });
+  };
+  const dropOver = useLocal(false);
+
   const pickMedia = (kind: MediaKind, afterId: string | null, replacingId?: string) => {
     if (readOnly) return;
     sendMsg({ t: 'media', action: 'pick', kind, at: afterId ? { after: afterId } : { end: 'doc' }, ...(replacingId ? { replacingId } : {}) });
@@ -1016,6 +1194,11 @@ function DocumentEditor(props: JinshuEditorProps) {
    * at the caret. Anything else, or a result the document refuses, is left to the field as typed text.
    */
   const handlePaste = (block: JinshuBlock, event: PasteEvent) => {
+    if (takesFiles && event.files.length > 0) {
+      event.preventDefault();
+      addFiles(event.files, block.id);
+      return;
+    }
     if (block.type !== 'paragraph' && block.type !== 'heading') return;
     const html = event.plain ? undefined : event.html;
     const pasted = html ? htmlToBlocks(html, { format: docFormat }) : event.text.includes('\n') ? markdownToBlocks(event.text, { format: docFormat }) : [];
@@ -1098,7 +1281,57 @@ function DocumentEditor(props: JinshuEditorProps) {
     opening.set({ id, text });
   };
 
+  /**
+   * The op that links the bare URL ending at `at` in `text`, the open field's shorthand for `block`;
+   * null when there is none, it is code or a link already, or the format has no links.
+   */
+  const urlLinkOp = (block: JinshuBlock, text: string, at: number): AnyJinshuOp | null => {
+    if ((block.type !== 'paragraph' && block.type !== 'heading') || !allows({ mark: 'link' })) return null;
+    const url = urlEndingAt(text, at);
+    if (!url) return null;
+    const runs = shorthandToInlines(text, { inHeading: block.type === 'heading', existingAtoms: atomsIn(block.runs), ...dialect });
+    const shown = text.slice(url.start, url.end);
+    // The same address earlier on the line is passed over: count its copies before this one.
+    let from = -1;
+    for (let copies = text.slice(0, url.start).split(shown).length; copies > 0; copies -= 1) {
+      from = inlinePlainProjection(runs).indexOf(shown, from + 1);
+      if (from < 0) return null;
+    }
+    const [inside] = splitInlinesAt(splitInlinesAt(runs, from)[1], shown.length);
+    if (!inside.every(r => isInlineRun(r) && !r.code && !r.link)) return null;
+    return { op: 'mark', target: { blockId: block.id }, from, to: from + shown.length, add: { link: url.href }, noteWord: note('@jinshu.note.link') };
+  };
+
+  /**
+   * A space typed after a bare URL links it, as its own step after the typing: undo takes the link
+   * off and keeps the text. True when it did.
+   */
+  const linkTyped = (block: JinshuBlock, before: string, next: string): boolean => {
+    if (next.length !== before.length + 1) return false;
+    let at = 0;
+    while (at < before.length && before[at] === next[at]) at += 1;
+    if (!/[ 　]/.test(next[at]) || next.slice(at + 1) !== before.slice(at)) return false;
+    const op = urlLinkOp(block, next, at);
+    if (!op) return false;
+    dispatchOps(draftOps(block, next));
+    dispatchOps([op]);
+    const linked = currentDoc()?.blocks.find(b => b.id === block.id);
+    if (!linked) return true;
+    const text = shorthandOf(linked, dialect);
+    // What follows the caret reads back as it was typed.
+    const caret = Math.max(0, text.length - (next.length - at - 1));
+    draftText.set(text);
+    lastInput.set(draftText, { id: block.id, text });
+    draftText.setSelection(caret, caret);
+    noteSelection(text, { start: caret, end: caret });
+    if (liveState.autoSave) sendMsg({ t: 'typing' });
+    return true;
+  };
+
   const handleLiveInput = (block: JinshuBlock, next: string) => {
+    const held = lastInput.get(draftText);
+    const typedBefore = held?.id === block.id ? held.text : shorthandOf(block, dialect);
+    lastInput.set(draftText, { id: block.id, text: next });
     if (block.type === 'paragraph' && next.startsWith('/')) {
       draftText.set(next);
       slashAfterId.set(block.id);
@@ -1113,71 +1346,84 @@ function DocumentEditor(props: JinshuEditorProps) {
     }
 
     if (block.type === 'paragraph') {
-      const hMatch = /^(#{1,4}) (.*)$/.exec(next);
+      // Matched on the marks as half-width; the words after a marker stay as typed.
+      const { text: line, typed } = readLineStart(next);
+      /** A rule's change, as its own step after the typing that made it: undo gives the marker back as text. */
+      const ruleStep = (ops: readonly AnyJinshuOp[]) => {
+        const typing = draftOps(block, next);
+        if (typing.length > 0) dispatchOps(typing);
+        dispatchOps(ops);
+      };
+      const hMatch = /^(#{1,4}) (.*)$/.exec(line);
       if (hMatch) {
         const level = hMatch[1].length as HeadingLevel;
-        const rest = hMatch[2];
-        dispatchOps([
+        const rest = typed(hMatch[2]);
+        ruleStep([
           { op: 'replace', id: block.id, blocks: [{ id: block.id, type: 'heading', level, runs: shorthandToInlines(rest, { inHeading: true, existingAtoms: atomsIn(block.runs), ...dialect }) }], noteWord: note('@jinshu.note.turnInto', { kind: 'heading', level }) },
         ]);
         draftText.set(rest);
+        lastInput.set(draftText, { id: block.id, text: rest });
         return;
       }
-      const task = /^(?:- \[( |x|X)\] |\[\] )(.*)$/.exec(next);
+      const task = /^(?:- \[( |x|X)\] |\[\] )(.*)$/.exec(line);
       if (task) {
         const checked = task[1] === 'x' || task[1] === 'X';
-        dispatchOps([{ op: 'replace', id: block.id, blocks: [list('task', [listItem(task[2], { checked })], { id: block.id })], noteWord: note('@jinshu.note.turnInto', { kind: 'task' }) }]);
-        openMade(block.id, task[2]);
-        return;
-      }
-      if (next.startsWith('- ') || next.startsWith('* ')) {
-        const rest = next.slice(2);
-        dispatchOps([{ op: 'replace', id: block.id, blocks: [list('bullet', [listItem(rest)], { id: block.id })], noteWord: note('@jinshu.note.turnInto', { kind: 'bullet' }) }]);
+        const rest = typed(task[2]);
+        ruleStep([{ op: 'replace', id: block.id, blocks: [list('task', [listItem(rest, { checked })], { id: block.id })], noteWord: note('@jinshu.note.turnInto', { kind: 'task' }) }]);
         openMade(block.id, rest);
         return;
       }
-      const ordered = /^(\d{1,4})[.)] (.*)$/.exec(next);
-      if (ordered) {
-        const start = Number(ordered[1]);
-        const blk = list('ordered', [listItem(ordered[2])], { id: block.id, ...(start !== 1 ? { start } : {}) });
-        dispatchOps([{ op: 'replace', id: block.id, blocks: [blk], noteWord: note('@jinshu.note.turnInto', { kind: 'ordered' }) }]);
-        openMade(block.id, ordered[2]);
+      if (line.startsWith('- ') || line.startsWith('* ')) {
+        const rest = typed(line.slice(2));
+        ruleStep([{ op: 'replace', id: block.id, blocks: [list('bullet', [listItem(rest)], { id: block.id })], noteWord: note('@jinshu.note.turnInto', { kind: 'bullet' }) }]);
+        openMade(block.id, rest);
         return;
       }
-      if (next === '$$') {
-        dispatchOps([{ op: 'replace', id: block.id, blocks: [mathBlock('', block.id)], noteWord: note('@jinshu.note.turnInto', { kind: 'math' }) }]);
+      const ordered = /^(\d{1,4})[.)] (.*)$/.exec(line);
+      if (ordered) {
+        const start = Number(ordered[1]);
+        const rest = typed(ordered[2]);
+        const blk = list('ordered', [listItem(rest)], { id: block.id, ...(start !== 1 ? { start } : {}) });
+        ruleStep([{ op: 'replace', id: block.id, blocks: [blk], noteWord: note('@jinshu.note.turnInto', { kind: 'ordered' }) }]);
+        openMade(block.id, rest);
+        return;
+      }
+      if (line === '$$') {
+        ruleStep([{ op: 'replace', id: block.id, blocks: [mathBlock('', block.id)], noteWord: note('@jinshu.note.turnInto', { kind: 'math' }) }]);
         draftText.set('');
         return;
       }
-      const alert = /^> \[!(note|tip|important|warning|caution)\] (.*)$/i.exec(next);
+      const alert = /^> \[!(note|tip|important|warning|caution)\] (.*)$/i.exec(line);
       if (alert) {
         const tone = ALERT_TONES[alert[1].toLowerCase()];
-        dispatchOps([{ op: 'replace', id: block.id, blocks: [callout(tone, [paragraph(alert[2])], { id: block.id })], noteWord: note('@jinshu.note.turnInto', { kind: 'callout' }) }]);
-        openMade(block.id, alert[2]);
+        const rest = typed(alert[2]);
+        ruleStep([{ op: 'replace', id: block.id, blocks: [callout(tone, [paragraph(rest)], { id: block.id })], noteWord: note('@jinshu.note.turnInto', { kind: 'callout' }) }]);
+        openMade(block.id, rest);
         return;
       }
-      if (docFormat === 'json' && next.startsWith('!> ')) {
-        const rest = next.slice(3);
-        dispatchOps([{ op: 'replace', id: block.id, blocks: [fitFormat(callout('info', [paragraph(rest)], { id: block.id }))], noteWord: note('@jinshu.note.turnInto', { kind: 'callout' }) }]);
+      if (docFormat === 'json' && line.startsWith('!> ')) {
+        const rest = typed(line.slice(3));
+        ruleStep([{ op: 'replace', id: block.id, blocks: [fitFormat(callout('info', [paragraph(rest)], { id: block.id }))], noteWord: note('@jinshu.note.turnInto', { kind: 'callout' }) }]);
         openMade(block.id, rest);
         return;
       }
       // `> [!NOTE]` is typed one key at a time: wait while the text after `> ` could still become it.
-      if (next.startsWith('> ') && !/^(?:\[(?:!\w*\]?)?)?$/.test(next.slice(2))) {
-        const rest = next.slice(2);
-        dispatchOps([{ op: 'replace', id: block.id, blocks: [quote([paragraph(rest)], block.id)], noteWord: note('@jinshu.note.turnInto', { kind: 'quote' }) }]);
+      if (line.startsWith('> ') && !/^(?:\[(?:!\w*\]?)?)?$/.test(line.slice(2))) {
+        const rest = typed(line.slice(2));
+        ruleStep([{ op: 'replace', id: block.id, blocks: [quote([paragraph(rest)], block.id)], noteWord: note('@jinshu.note.turnInto', { kind: 'quote' }) }]);
         openMade(block.id, rest);
         return;
       }
-      if (next === '---') {
+      if (line === '---') {
         const nextP = paragraph('');
-        dispatchOps([{ op: 'replace', id: block.id, blocks: [divider(block.id), nextP], noteWord: note('@jinshu.note.insert', { kind: 'divider' }) }]);
+        ruleStep([{ op: 'replace', id: block.id, blocks: [divider(block.id), nextP], noteWord: note('@jinshu.note.insert', { kind: 'divider' }) }]);
         activeId.set(nextP.id);
         draftText.set('');
         return;
       }
     }
 
+    if (linkTyped(block, typedBefore, next)) return;
     draftText.set(next);
     if (liveState.autoSave) sendMsg({ t: 'typing' });
   };
@@ -1208,6 +1454,9 @@ function DocumentEditor(props: JinshuEditorProps) {
   };
 
   const applySlashChoice = (targetBlockId: string, kind: string, replaceEmpty: boolean) => {
+    // Opened with Mod+/ on a line with text: the line keeps its text, and the new block goes below.
+    const target = replaceEmpty ? undefined : currentDoc()?.blocks.find(b => b.id === targetBlockId);
+    if (target && activeId.value === targetBlockId && isInlineTextBlock(target)) commitActiveDraft(target, draftText.value);
     const media = SLASH_ITEMS.find(item => item.id === kind)?.media;
     if (media) {
       // The typed `/query` paragraph becomes the picked media; a cancelled pick leaves it empty.
@@ -1223,9 +1472,9 @@ function DocumentEditor(props: JinshuEditorProps) {
   };
 
   /** Notes where the caret is; the bar re-renders only when a selection starts or ends, or the marks around it change. */
-  const noteSelection = (text: string, range: TextRange) => {
+  const noteSelection = (text: string, range: TextRange & { readonly line?: number; readonly lineCount?: number }) => {
     const id = activeId.value;
-    selections.set(draftText, { id, start: range.start, end: range.end });
+    selections.set(draftText, { id, start: range.start, end: range.end, line: range.line, lineCount: range.lineCount });
     const key = `${range.start < range.end ? 1 : 0}|${MARKS.filter(mark => markSpanAt(text, range, mark)).join(' ')}|${id ?? ''}`;
     if (caretMarks.value !== key) caretMarks.set(key);
   };
@@ -1235,9 +1484,10 @@ function DocumentEditor(props: JinshuEditorProps) {
     // Noted in another block, or before an edit shortened the text: the caret is taken to be at the end.
     return held && held.id === activeId.value && held.end <= length ? held : { start: length, end: length };
   };
-  /** Puts new text in the open field with the selection where it belongs, and saves it. */
+  /** Puts new text in the open field with the selection where it belongs, and saves it; the field's undo takes it back in one step. */
   const placeDraft = (blk: JinshuBlock, text: string, range: TextRange) => {
-    draftText.set(text);
+    const span = changedSpan(draftText.value, text);
+    if (span.start < span.end || span.text) draftText.replaceRange(span.start, span.end, span.text);
     draftText.setSelection(range.start, range.end);
     noteSelection(text, range);
     commitActiveDraft(blk, text);
@@ -1245,6 +1495,98 @@ function DocumentEditor(props: JinshuEditorProps) {
   const activeTextBlock = () => {
     const blk = doc && activeId.value ? doc.blocks.find(b => b.id === activeId.value) : undefined;
     return blk && (blk.type === 'paragraph' || blk.type === 'heading') ? blk : undefined;
+  };
+
+  /** The scroll's visible height, taken as the page's above the keyboard. */
+  const typewriterSpan = () => Math.max(1, Math.round((env.viewport?.height ?? 0) - env.keyboard.height));
+  /** Brings the caret's line to the middle of the scroll, once per line it moves to. */
+  const centerCaretLine = (blockId: string, sel: { readonly line?: number; readonly lineCount?: number }) => {
+    if (!props.isTypewriter || sel.line === undefined || !sel.lineCount) return;
+    const at = `${blockId}|${sel.line}|${sel.lineCount}`;
+    if (caretLineAt.current === at) return;
+    caretLineAt.current = at;
+    const middle = (fieldHeight.current * (sel.line + 0.5)) / sel.lineCount;
+    const height = typewriterSpan();
+    caretLineBox.set({ top: Math.round(middle - height / 2), height });
+    reveal(`jinshu-${scope}-caret-line`, { block: 'start' });
+  };
+
+  /** The open field's caret, for the line it is on; null when it was noted in another block. */
+  const heldCaret = () => {
+    const held = selections.get(draftText);
+    return held && held.id === activeId.value ? held : null;
+  };
+  /** Opens text block `id` holding `text`, the caret at `at`. */
+  const openTextAt = (id: string, text: string, at: number) => {
+    activeId.set(id);
+    draftText.set(text);
+    lastInput.set(draftText, { id, text });
+    const caret = Math.min(at, text.length);
+    draftText.setSelection(caret, caret);
+    noteSelection(text, { start: caret, end: caret });
+    sendMsg({ t: 'focus', blockIds: [id] });
+  };
+  /** The turn-into menu's change from a key, the caret kept where it was. */
+  const turnHere = (block: JinshuBlock, kind: string) => {
+    if (currentTurnInto(block) === kind || !allows({ block: blockOfKind(kind) })) return;
+    const { start, end } = caretRange();
+    turnInto(block, kind);
+    if (activeId.value !== block.id) return;
+    const length = draftText.value.length;
+    draftText.setSelection(Math.min(start, length), Math.min(end, length));
+  };
+  /**
+   * Backspace at the start of a paragraph or heading: it joins the text block above in one step, the
+   * caret at the join; an empty paragraph under a list goes, and the caret ends the list's last item.
+   */
+  const mergeUp = (block: JinshuBlock): boolean => {
+    const cur = currentDoc();
+    const idx = cur ? cur.blocks.findIndex(b => b.id === block.id) : -1;
+    const prev = cur && idx > 0 ? cur.blocks[idx - 1] : undefined;
+    if (!cur || !prev) return false;
+    if (prev.type === 'list' && block.type === 'paragraph' && draftText.value === '') {
+      const last = lastListItem(prev);
+      if (!last) return false;
+      dispatchOps([{ op: 'delete', id: block.id, noteWord: note('@jinshu.note.merge') }]);
+      activeId.set(prev.id);
+      draftText.set('');
+      opening.set({ id: prev.id, text: inlinesToShorthand(last.runs, dialect), item: last.id });
+      sendMsg({ t: 'focus', blockIds: [prev.id] });
+      return true;
+    }
+    if (prev.type !== 'paragraph' && prev.type !== 'heading') return false;
+    const ops: AnyJinshuOp[] = [...draftOps(block, draftText.value), { op: 'merge', id: block.id, noteWord: note('@jinshu.note.merge') }];
+    const res = applyOps({ ...cur, blocks: [prev, block] }, ops, undefined, { format: docFormat });
+    if (res.problems.some(p => p.severity === 'error')) return false;
+    const text = shorthandOf(res.doc.blocks[0], dialect);
+    dispatchOps(ops);
+    openTextAt(prev.id, text, joinOffset(shorthandOf(prev, dialect), text));
+    return true;
+  };
+  /** Mod+/: the slash menu, as `/` typed on an empty line opens it; elsewhere it opens below the line. */
+  const toggleSlash = (block: JinshuBlock) => {
+    if (slashAfterId.value === block.id) {
+      if (draftText.value === '/') draftText.set('');
+      slashAfterId.set(null);
+      slashQuery.set('');
+      return;
+    }
+    if (block.type === 'paragraph' && draftText.value === '') {
+      handleLiveInput(block, '/');
+      draftText.setSelection(1, 1);
+      return;
+    }
+    slashAfterId.set(block.id);
+    slashQuery.set('');
+    slashIndex.set(0);
+  };
+  /** Mod+K: the format bar's link panel, holding the selected words. */
+  const openLink = () => {
+    if (!activeTextBlock() || !allows({ mark: 'link' })) return;
+    const { start, end } = caretRange();
+    if (start < end) linkLabel.set(draftText.value.slice(start, end).trim());
+    linkPlace.set(env.pointer === 'fine' && start < end ? 'bubble' : 'toolbar');
+    linkOpen.set(true);
   };
 
   const applyFormatButton = (mark: string) => {
@@ -1314,38 +1656,114 @@ function DocumentEditor(props: JinshuEditorProps) {
         opening.set(null);
         sendMsg({ t: 'focus', blockIds: [] });
       },
-      onEditParagraph(blockId: string) {
-        activeId.set(blockId);
-        draftText.set('');
+      onEditParagraph(blockId: string, text = '', caret = 0) {
+        opening.set(null);
+        openTextAt(blockId, text, caret);
       },
     }),
   };
 
-  // Replaces what Find counts, ignoring case as it does, with the replacement as plain text taking
-  // the marks of the text it replaces. Matches go last to first so earlier offsets stay put.
-  const runReplaceAll = () => {
-    if (!findQuery.value) return;
-    // Open fields save first, so the replacement lands on what they hold and leaving them cannot write the old text back.
+  const findOf = (query = findQuery.value, options = { matchCase: matchCase.value, regex: findRegex.value }) => findPattern(query, options);
+  /** Makes match `at` current and scrolls its block into view. */
+  const showHit = (hits: readonly FindHit[], at: number) => {
+    findAt.set(at);
+    if (hits[at]) revealBlock(hits[at].blockId);
+  };
+  /** Starts over at the first match of a changed search. */
+  const restartFind = (query: string, options: { matchCase: boolean; regex: boolean }) => {
+    const pattern = findOf(query, options);
+    const cur = currentDoc();
+    showHit(pattern && cur ? findHits(cur, pattern, 1) : [], 0);
+  };
+  const stepFind = (by: 1 | -1) => {
+    const pattern = findOf();
+    const cur = currentDoc();
+    const hits = pattern && cur ? findHits(cur, pattern, FIND_CAP) : [];
+    if (hits.length === 0) return;
+    showHit(hits, (Math.min(findAt.value, hits.length - 1) + by + hits.length) % hits.length);
+  };
+  // Open fields save first, so a replacement lands on what they hold and leaving them cannot write the old text back.
+  const saveOpenFields = () => {
     closeOpenEditors();
     const open = activeTextBlock();
     if (open) commitActiveDraft(open, draftText.value);
-    const current = currentDoc();
-    if (!current) return;
-    const needle = findQuery.value;
-    const insert = replaceQuery.value;
-    const noteWord = note('@jinshu.note.replace', { text: needle });
+    return open;
+  };
+  // The open field takes the replaced text.
+  const refreshOpenField = (open: JinshuBlock | undefined) => {
+    const after = open && currentDoc()?.blocks.find(b => b.id === open.id);
+    if (after && activeId.value === after.id) draftText.set(shorthandOf(after, dialect));
+  };
+  /** One op per field holding a match, each match taking `texts[i]`, as one batch: one undo step. */
+  const replaceHits = (hits: readonly FindHit[], pattern: FindPattern) => {
+    const noteWord = note('@jinshu.note.replace', { text: findQuery.value });
     const ops: AnyJinshuOp[] = [];
-    for (const blk of current.blocks) {
-      for (const field of textFields(blk)) {
-        for (const [from, to] of findMatches(field.text, needle).reverse()) {
-          ops.push({ op: 'text', target: field.target, from, to, insert: insert ? [{ ...(field.runs ? marksAt(field.runs, from) : {}), text: insert }] : [], noteWord });
-        }
+    for (let i = 0; i < hits.length; ) {
+      let j = i;
+      while (j < hits.length && hits[j].field === hits[i].field) j++;
+      const group = hits.slice(i, j);
+      ops.push({ ...fieldReplaceOp(group[0].field, group, group.map(hit => replacementFor(replaceQuery.value, hit.match, pattern))), noteWord });
+      i = j;
+    }
+    if (ops.length > 0) dispatchOps(ops);
+  };
+  // The replacement is plain text taking the marks of the text it replaces.
+  const runReplaceOne = () => {
+    const pattern = findOf();
+    if (!pattern?.ok) return;
+    const open = saveOpenFields();
+    const cur = currentDoc();
+    const hits = cur ? findHits(cur, pattern, FIND_CAP) : [];
+    if (hits.length === 0) return;
+    const at = Math.min(findAt.value, hits.length - 1);
+    const hit = hits[at];
+    replaceHits([hit], pattern);
+    refreshOpenField(open);
+    // The next match is the one after the new text, so a replacement that matches again is not stepped on.
+    const end = hit.from + inlinePlainProjection(replacementInlines(hit.field, hit.from, replacementFor(replaceQuery.value, hit.match, pattern))).length;
+    const after = currentDoc();
+    const next = after ? findHits(after, pattern, FIND_CAP) : [];
+    const inside = next.filter(h => sameTarget(h.field.target, hit.field.target) && h.from >= hit.from && h.from < end).length;
+    showHit(next, at + inside < next.length ? at + inside : 0);
+  };
+  // Every match, uncapped, in one step.
+  const runReplaceAll = () => {
+    const pattern = findOf();
+    if (!pattern?.ok) return;
+    const open = saveOpenFields();
+    const cur = currentDoc();
+    if (!cur) return;
+    replaceHits(findHits(cur, pattern), pattern);
+    refreshOpenField(open);
+    findAt.set(0);
+  };
+
+  /**
+   * Adds a space between CJK and Latin text: in the open field's selection, in the selected block,
+   * or else in the whole document, as one undo step. Code, inline code and link targets stay as they are.
+   */
+  const runSpaceCjk = () => {
+    const blk = activeTextBlock();
+    const range = blk ? caretRange() : null;
+    if (blk && range && range.start < range.end) {
+      const next = spaceCjkShorthand(draftText.value, range.start, range.end);
+      if (next.count > 0) placeDraft(blk, next.text, next);
+      return;
+    }
+    const open = saveOpenFields();
+    const cur = currentDoc();
+    if (!cur) return;
+    const blocks = selectedNonTextId.value ? cur.blocks.filter(b => b.id === selectedNonTextId.value) : cur.blocks;
+    const noteWord = note('@jinshu.note.spaceCjk');
+    const ops: AnyJinshuOp[] = [];
+    for (const top of blocks) {
+      for (const field of textFields(top)) {
+        if (!field.runs) continue;
+        for (const { at, marks } of cjkSpaceInserts(field.runs).reverse()) ops.push({ op: 'text', target: field.target, from: at, to: at, insert: [{ ...marks, text: ' ' }], noteWord });
       }
     }
     if (ops.length > 0) dispatchOps(ops);
-    // The open field takes the replaced text.
-    const after = open && currentDoc()?.blocks.find(b => b.id === open.id);
-    if (after && activeId.value === after.id) draftText.set(shorthandOf(after, dialect));
+    refreshOpenField(open);
   };
 
   const renderCtx: BlockRenderContext = {
@@ -1360,7 +1778,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     targetBlockId: props.nav?.state.targetBlockId,
     ...stableCallbacks(live, {
       resolveSrc: props.resolveSrc,
-      onLinkPress: props.onLinkPress,
+      onLinkClick: props.onLinkClick,
       onInPageLink: (id: string) => {
         const held = currentDoc();
         if (held) scrollToInPage(held, id, scope, props.nav);
@@ -1390,15 +1808,12 @@ function DocumentEditor(props: JinshuEditorProps) {
   });
 
   // Matches by top-level block, counting text inside lists, tables, containers and columns.
-  const matchingBlockIds = new Set<string>();
-  let matchCount = 0;
-  if (showFind.value && findQuery.value && doc) {
-    for (const blk of doc.blocks) {
-      const n = textFields(blk).reduce((sum, field) => sum + findMatches(field.text, findQuery.value).length, 0);
-      if (n > 0) matchingBlockIds.add(blk.id);
-      matchCount += n;
-    }
-  }
+  const findPat = showFind.value ? findOf() : null;
+  const foundAll = findPat?.ok && doc ? findHits(doc, findPat, FIND_CAP + 1) : [];
+  const findCapped = foundAll.length > FIND_CAP;
+  const found = findCapped ? foundAll.slice(0, FIND_CAP) : foundAll;
+  const currentHit = found.length > 0 ? found[Math.min(findAt.value, found.length - 1)] : undefined;
+  const matchingBlockIds = new Set(found.map(hit => hit.blockId));
 
   // Text typed in the open field counts as a change before it reaches the document.
   const typedBlock = activeId.value && doc ? doc.blocks.find(blk => blk.id === activeId.value) : undefined;
@@ -1413,8 +1828,43 @@ function DocumentEditor(props: JinshuEditorProps) {
         : hasChanges
           ? jinshuText('@jinshu.editor.save.unsaved')
           : jinshuText('@jinshu.editor.save.saved');
+  const onSave = props.onSave;
+  const canSave = !!chan || onSave !== undefined;
+  const saveControl = !savesItself && (hasChanges || saveStatus === 'failed' || saveStatus === 'saving') ? (
+    <Button
+      label={saveStatus === 'saving' ? jinshuText('@jinshu.editor.save.saving') : saveStatus === 'failed' ? jinshuText('@jinshu.editor.save.retry') : jinshuText('@jinshu.editor.save')}
+      size="sm"
+      variant={saveStatus === 'failed' ? 'destructive' : 'primary'}
+      isDisabled={saveStatus === 'saving'}
+      onClick={() => {
+        if (chan) return sendMsg({ t: 'save', action: 'save' });
+        flushDrafts();
+        void onSave?.();
+      }}
+    />
+  ) : (
+    <view className={e.saved.base}>
+      {!hasChanges && saveStatus !== 'saving' && <vector aria-hidden paths={SAVED_PATH} viewBox={[0, 0, 16, 16]} className={e.saved.glyph} />}
+      <text className={e.saved.label}>{saveLabel}</text>
+    </view>
+  );
 
   const hasGutter = !readOnly && isDesktop;
+  /** A block's grip: a mouse or a finger drags the block by it, keys and a reader move it a place. */
+  const blockGrip = (idx: number, className: string) => (
+    <view reorderHandle aria-label={jinshuText('@jinshu.editor.block.move', { number: idx + 1 })} className={className}>
+      <Icon name="grip" size="sm" />
+    </view>
+  );
+  /** A block dropped among the others: the menu's move, so one undo step and an ordinary edit to the agent. */
+  const reorderBlocks = readOnly || !doc ? undefined : ({ from, to }: { from: number; to: number }) => {
+    const blocks = doc.blocks;
+    const block = blocks[from];
+    const target = blocks[to];
+    if (!block || !target || from === to) return;
+    dispatchOps([{ op: 'move', id: block.id, to: to < from ? { before: target.id } : { after: target.id }, noteWord: note(to < from ? '@jinshu.note.moveUp' : '@jinshu.note.moveDown') }]);
+    movedTo.set({ place: to + 1, count: movedTo.value.count + 1 });
+  };
   // Quiet, and left out on a phone, where the toolbar has no room for it.
   const wordCount = doc && isDesktop ? <text className={e.wordCount.base}>{jinshuText('@jinshu.editor.wordCount', { count: cachedWords(docKey, activeChannel ? liveState.revision : doc, doc) })}</text> : null;
 
@@ -1472,6 +1922,17 @@ function DocumentEditor(props: JinshuEditorProps) {
   const dropBatch = (batchId: string) =>
     live.set({ ...liveState, agentBatches: agentBatches.filter(b => b.batchId !== batchId) });
   const revealBlock = (blockId: string) => reveal(`jinshu-${scope}-r-${blockId}`);
+  // With a nav, View hides while every block of the change is already on screen.
+  const isChangeShown = (shown: ReadonlySet<string> | undefined) => shown !== undefined && latestOrder.length > 0 && latestOrder.every(id => shown.has(id));
+  const changeShown = isChangeShown(shownBlocks.get(changeCursor));
+  if (props.nav) {
+    const prefix = `jinshu-${scope}-r-`;
+    setNavReader(props.nav, 'editor', event => {
+      const shown = new Set(event.items.flatMap(item => (item.ratio > 0 && item.id.startsWith(prefix) ? [item.id.slice(prefix.length)] : [])));
+      shownBlocks.set(changeCursor, shown);
+      if (isChangeShown(shown) !== changeShown) shownEpoch.set(shownEpoch.value + 1);
+    });
+  }
   const nextChange = () => {
     if (!latestBatch || latestOrder.length === 0) return;
     const at = changeCursor.value.batch === latestBatch.batchId ? changeCursor.value.at % latestOrder.length : 0;
@@ -1605,7 +2066,7 @@ function DocumentEditor(props: JinshuEditorProps) {
           },
         };
       });
-  const turnIntoItems: DropdownMenuEntry[] = !canTurnInto
+  const turnIntoItems: MenuEntry[] = !canTurnInto
     ? []
     : activeBlock
       ? turnIntoEntries(activeBlock, turnIntoValue, true)
@@ -1615,11 +2076,11 @@ function DocumentEditor(props: JinshuEditorProps) {
           onClick: () => quickInsert(t.id),
         }));
 
-  const [, marksHere, markedIn] = caretMarks.value.split('|');
+  const [spanNoted, marksHere, markedIn] = caretMarks.value.split('|');
   const isHere = markedIn === (activeId.value ?? '');
   const onMarks = new Set(isHere ? marksHere?.split(' ') : []);
-  const markButton = (icon: IconButtonProps['icon'], label: string, mark: string) => (
-    <Tooltip content={label} placement="top">
+  const markButton = (icon: IconButtonProps['icon'], label: string, mark: string, tip: 'top' | 'bottom' = 'top') => (
+    <Tooltip content={label} placement={tip}>
       <ToggleButton
         label={label}
         icon={icon}
@@ -1729,14 +2190,16 @@ function DocumentEditor(props: JinshuEditorProps) {
     /></Tooltip>
   ));
 
-  const linkPopover = (place: string) => (
+  const linkPopover = (place: 'toolbar' | 'bubble') => (
     <Popover
       key={`link-pop-${place}-${popEpoch.value}`}
-      label={jinshuText('@jinshu.editor.link.insert')}
       placement="top"
+      isOpen={linkOpen.value && linkPlace.value === place}
       onOpenChange={isOpen => {
         const { start, end } = caretRange();
         if (isOpen && start < end) linkLabel.set(draftText.value.slice(start, end).trim());
+        if (isOpen) linkPlace.set(place);
+        linkOpen.set(isOpen);
       }}
       title={jinshuText('@jinshu.editor.link.title')}
       content={
@@ -1763,12 +2226,12 @@ function DocumentEditor(props: JinshuEditorProps) {
                   <button
                     key={headingItem.id}
                     onClick={() => {
-                      if (!linkLabel.value) linkLabel.set(headingItem.text);
+                      if (!linkLabel.value) linkLabel.set(headingItem.label);
                       linkHref.set(`#${headingItem.id}`);
                     }}
                     className={cx(e.link.section, linkHref.value === `#${headingItem.id}` && e.link.sectionSelected)}
                   >
-                    <text className={e.link.sectionText}>{headingItem.text}</text>
+                    <text className={e.link.sectionText}>{headingItem.label}</text>
                   </button>
                 ))}
               </view>
@@ -1784,6 +2247,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                 insertLink(linkHref.value.trim(), linkLabel.value.trim());
                 linkLabel.set('');
                 linkHref.set('https://');
+                linkOpen.set(false);
                 popEpoch.set(popEpoch.value + 1);
               }}
             />
@@ -1804,7 +2268,6 @@ function DocumentEditor(props: JinshuEditorProps) {
   const mathPopover = (place: string) => (
     <Popover
       key={`math-pop-${place}-${popEpoch.value}`}
-      label={jinshuText('@jinshu.editor.math.insert')}
       placement="top"
       onOpenChange={isOpen => {
         const { start, end } = caretRange();
@@ -1856,9 +2319,9 @@ function DocumentEditor(props: JinshuEditorProps) {
   /** Block type and inline marks in the bottom pill (matching `[🖼 ⊞ | Paragraph ▾ | B I <> S … | +]`). */
   const formatControls = (
     <>
-      <DropdownMenu label={jinshuText('@jinshu.editor.format.turnInto')} placement="top" size="sm" items={turnIntoItems}>
+      <Menu label={jinshuText('@jinshu.editor.format.turnInto')} placement="top" size="sm" items={turnIntoItems}>
         <Button label={turnIntoLabel} endIcon="chevron-down" size="sm" variant="ghost" isDisabled={!canTurnInto} data-testid={props['data-testid'] && `${props['data-testid']}-turn-into`} />
-      </DropdownMenu>
+      </Menu>
       <ToolbarSep />
       {allows({ mark: 'bold' }) && markButton('bold', jinshuText('@jinshu.editor.format.bold'), '**')}
       {allows({ mark: 'italic' }) && markButton('italic', jinshuText('@jinshu.editor.format.italic'), '*')}
@@ -1871,6 +2334,33 @@ function DocumentEditor(props: JinshuEditorProps) {
       {allows({ mark: 'script' }) && markButton('subscript', jinshuText('@jinshu.editor.format.subscript'), '~')}
       {mathPopover('toolbar')}
     </>
+  );
+
+  // On a fine pointer the marks also float beside the selected words; touch keeps its own selection menu.
+  const showsBubble =
+    env.pointer === 'fine' && !readOnly && inBlockMode && canFormatInline && isHere && (spanNoted === '1' || (linkOpen.value && linkPlace.value === 'bubble'));
+  const bubbleBar = showsBubble && (
+    <popover
+      id={`${fieldId}-format`}
+      mode="manual"
+      open
+      anchor={`${fieldId}:selection`}
+      autoFocus={false}
+      style={{ positionArea: 'top' }}
+      className={e.bubbleBar.panel}
+    >
+      <view role="toolbar" aria-label={jinshuText('@jinshu.editor.format.toolbar')} className={e.bubbleBar.base} data-testid={props['data-testid'] && `${props['data-testid']}-format-bubble`}>
+        {allows({ mark: 'bold' }) && markButton('bold', jinshuText('@jinshu.editor.format.bold'), '**', 'bottom')}
+        {allows({ mark: 'italic' }) && markButton('italic', jinshuText('@jinshu.editor.format.italic'), '*', 'bottom')}
+        {allows({ mark: 'code' }) && markButton('code', jinshuText('@jinshu.editor.format.code'), '`', 'bottom')}
+        {allows({ mark: 'strike' }) && markButton('strikethrough', jinshuText('@jinshu.editor.format.strike'), '~~', 'bottom')}
+        {allows({ mark: 'underline' }) && markButton('underline', jinshuText('@jinshu.editor.format.underline'), '++', 'bottom')}
+        {allows({ mark: 'highlight' }) && markButton('highlight', jinshuText('@jinshu.editor.format.highlight'), '==', 'bottom')}
+        {allows({ mark: 'link' }) && linkPopover('bubble')}
+        {allows({ mark: 'script' }) && markButton('superscript', jinshuText('@jinshu.editor.format.superscript'), '^', 'bottom')}
+        {allows({ mark: 'script' }) && markButton('subscript', jinshuText('@jinshu.editor.format.subscript'), '~', 'bottom')}
+      </view>
+    </popover>
   );
 
   const endEditing = () => {
@@ -1966,7 +2456,14 @@ function DocumentEditor(props: JinshuEditorProps) {
   );
 
   return (
-    <view data-testid={props['data-testid']} className={cx(e.root.base, props.className, isKeyboardBar && e.root.keyboardPad)}>
+    <view
+      data-testid={props['data-testid']}
+      className={cx(e.root.base, props.className, isKeyboardBar && e.root.keyboardPad, takesFiles && dropOver.value && e.root.dropOver)}
+      {...(takesFiles ? {
+        onDropOver: (event: { over: boolean }) => dropOver.set(event.over),
+        onDrop: (event: { files: readonly PastedFile[] }) => { dropOver.set(false); addFiles(event.files, activeId.value ?? selectedNonTextId.value); },
+      } : {})}
+    >
       {/* Top strip: absent at rest so switching from reading shifts nothing; pins find, agent changes and the review queue. */}
       {hasTopNotices && (
         <view className={cx(e.header.base, stickyToolbar && e.header.sticky)}>
@@ -1979,7 +2476,11 @@ function DocumentEditor(props: JinshuEditorProps) {
                   value={findQuery.value}
                   placeholder={jinshuText('@jinshu.editor.find.placeholder')}
                   autoFocus
-                  onInput={v => findQuery.set(v)}
+                  onInput={v => {
+                    findQuery.set(v);
+                    restartFind(v, { matchCase: matchCase.value, regex: findRegex.value });
+                  }}
+                  keys={{ Enter: () => stepFind(1), Escape: () => showFind.set(false) }}
                   className={e.findBar.field}
                 />
                 <input
@@ -1987,10 +2488,48 @@ function DocumentEditor(props: JinshuEditorProps) {
                   value={replaceQuery.value}
                   placeholder={jinshuText('@jinshu.editor.find.replaceWith')}
                   onInput={v => replaceQuery.set(v)}
+                  keys={{ Enter: runReplaceOne, Escape: () => showFind.set(false) }}
                   className={e.findBar.field}
                 />
-                {findQuery.value !== '' && <text className={e.findBar.count}>{jinshuText('@jinshu.editor.find.count', { count: matchCount })}</text>}
-                <Button label={jinshuText('@jinshu.editor.find.replaceAll')} size="sm" variant="tonal" isDisabled={!findQuery.value || matchCount === 0} onClick={runReplaceAll} />
+                {findPat && !findPat.ok ? (
+                  <text role="alert" className={e.findBar.error}>{jinshuText('@jinshu.editor.find.invalid')}</text>
+                ) : (
+                  findQuery.value !== '' && (
+                    <text className={e.findBar.count}>
+                      {found.length === 0
+                        ? jinshuText('@jinshu.editor.find.count', { count: 0 })
+                        : jinshuText('@jinshu.editor.find.position', { at: found.indexOf(currentHit!) + 1, count: found.length, more: findCapped ? 'yes' : 'no' })}
+                    </text>
+                  )
+                )}
+                <view className={e.findBar.group}>
+                  <Tooltip content={jinshuText('@jinshu.editor.find.previous')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.find.previous')} icon="chevron-up" size="sm" isDisabled={found.length === 0} onClick={() => stepFind(-1)} /></Tooltip>
+                  <Tooltip content={jinshuText('@jinshu.editor.find.next')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.find.next')} icon="chevron-down" size="sm" isDisabled={found.length === 0} onClick={() => stepFind(1)} /></Tooltip>
+                  <ToggleButton
+                    label={jinshuText('@jinshu.editor.find.matchCase')}
+                    variant="ghost"
+                    size="sm"
+                    value={matchCase.value}
+                    onChange={on => {
+                      matchCase.set(on);
+                      restartFind(findQuery.value, { matchCase: on, regex: findRegex.value });
+                    }}
+                  />
+                  <ToggleButton
+                    label={jinshuText('@jinshu.editor.find.regex')}
+                    variant="ghost"
+                    size="sm"
+                    value={findRegex.value}
+                    onChange={on => {
+                      findRegex.set(on);
+                      restartFind(findQuery.value, { matchCase: matchCase.value, regex: on });
+                    }}
+                  />
+                </view>
+                <view className={e.findBar.group}>
+                  <Button label={jinshuText('@jinshu.editor.find.replace')} size="sm" variant="ghost" isDisabled={found.length === 0} onClick={runReplaceOne} />
+                  <Button label={jinshuText('@jinshu.editor.find.replaceAll')} size="sm" variant="tonal" isDisabled={found.length === 0} onClick={runReplaceAll} />
+                </view>
               </view>
               <Tooltip content={jinshuText('@jinshu.editor.find.close')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.find.close')} icon="close" size="sm" onClick={() => showFind.set(false)} /></Tooltip>
             </view>
@@ -2006,7 +2545,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                 })}
               </text>
               <view className={e.agentBar.actions}>
-                {latestOrder.length > 0 && (
+                {latestOrder.length > 0 && !changeShown && (
                   <Button
                     label={jinshuText('@jinshu.editor.agent.view')}
                     size="sm"
@@ -2154,7 +2693,7 @@ function DocumentEditor(props: JinshuEditorProps) {
             rows={16}
             maxRows={80}
             onInput={text => source.set({ ...sourceState, text, warnings: undefined, refused: undefined })}
-            onKeyDown={{ Escape: () => { leaveSource(); return true; } }}
+            keys={{ Escape: () => { leaveSource(); return true; } }}
             className={e.source.field}
           />
         </view>
@@ -2177,7 +2716,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                     dispatchOps([{ op: 'setMeta', title: titleDraft.value, noteWord: note('@jinshu.note.title') }]);
                   }
                 }}
-                onKeyDown={{
+                keys={{
                   Enter: () => {
                     editingTitle.set(false);
                     if (titleDraft.value !== (doc.title ?? '')) {
@@ -2198,13 +2737,13 @@ function DocumentEditor(props: JinshuEditorProps) {
                 }}
                 className={e.title.button}
               >
-                <text role="heading" headingLevel={1} className={cx(r.docTitle.base, !doc.title && e.title.empty)}>
+                <text role="heading" aria-level={1} className={cx(r.docTitle.base, !doc.title && e.title.empty)}>
                   {doc.title || jinshuText('@jinshu.editor.title.untitled')}
                 </text>
               </button>
             ) : (
               doc.title && (
-                <text role="heading" headingLevel={1} className={r.docTitle.base}>
+                <text role="heading" aria-level={1} className={r.docTitle.base}>
                   {doc.title}
                 </text>
               )
@@ -2212,17 +2751,25 @@ function DocumentEditor(props: JinshuEditorProps) {
             </view>
           </view>
 
+          {reorderBlocks && (
+            <text role="status" className={e.moved.base}>
+              {movedTo.value.place > 0 ? jinshuText('@jinshu.editor.block.moved', { place: movedTo.value.place, count: doc.blocks.length }) + (movedTo.value.count % 2 ? '' : '\u200B') : ''}
+            </text>
+          )}
+          {/* The blocks alone, so a child's place is the block's index. */}
+          <view onReorder={reorderBlocks} className={e.blocks.base} data-testid={props['data-testid'] && `${props['data-testid']}-blocks`}>
           {doc.blocks.map((block, idx) => {
             const isActive = !readOnly && activeId.value === block.id;
             const isHovered = !readOnly && hoveredId.value === block.id;
             const isSlashOpen = !readOnly && slashAfterId.value === block.id;
             const isFindMatch = matchingBlockIds.has(block.id);
+            const isFindCurrent = currentHit?.blockId === block.id;
             const isNonTextSelected = !readOnly && selectedNonTextId.value === block.id;
             const prevType = idx > 0 ? doc.blocks[idx - 1].type : null;
             const spacing = blockTopSpacing(prevType, block.type);
             const showGutter = !readOnly && isDesktop && (isHovered || isActive || gutterAddId.value === block.id);
 
-            const blockMenuEntries: DropdownMenuEntry[] = [
+            const blockMenuEntries: MenuEntry[] = [
               // Worked out only where the menu can open: each choice is tried on the block.
               ...(currentTurnInto(block) !== null && (showGutter || isNonTextSelected)
                 ? ([
@@ -2232,7 +2779,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                       items: turnIntoEntries(block, currentTurnInto(block), false).map(entry => ({ ...entry, id: entry.id.replace('turn-', 't-') })),
                     },
                     { type: 'divider' },
-                  ] as DropdownMenuEntry[])
+                  ] as MenuEntry[])
                 : []),
               ...(idx > 0
                 ? [{ id: 'mv-up', label: jinshuText('@jinshu.editor.blockMenu.moveUp'), icon: 'arrow-up' as const, onClick: () => dispatchOps([{ op: 'move', id: block.id, to: { before: doc.blocks[idx - 1].id }, noteWord: note('@jinshu.note.moveUp') }]) }]
@@ -2293,15 +2840,16 @@ function DocumentEditor(props: JinshuEditorProps) {
                 }
                 onPointerEnter={isDesktop ? () => hoveredId.set(block.id) : undefined}
                 onPointerLeave={isDesktop ? () => { if (hoveredId.value === block.id) hoveredId.set(null); } : undefined}
-                className={cx(spacing, e.block.base, isFindMatch && e.block.findMatch)}
+                className={cx(spacing, e.block.base, isFindMatch && (isFindCurrent ? e.block.findCurrent : e.block.findMatch), props.isFocusMode && activeId.value !== null && !isActive && e.block.dimmed)}
               >
                 {markByBlock.has(block.id) && <view className={cx(hasGutter && e.gutter.indent)}>{renderActivity(markByBlock.get(block.id)!, false)}</view>}
                 <view className={e.row.base}>
-                  {/* Quiet left gutter: true floating Popover (+) and DropdownMenu (⋮) with zero layout shift */}
+                  {/* Quiet left gutter: true floating Popover (+) and Menu (⋮) with zero layout shift */}
                   {!readOnly && isDesktop && (
                     <view className={e.gutter.base}>
                       {showGutter && (
                         <view className={e.gutter.handles}>
+                          {blockGrip(idx, e.grip.gutter)}
                           <Popover
                             key={`gpop-${block.id}-${popEpoch.value}`}
                             label={jinshuText('@jinshu.editor.insert.below')}
@@ -2312,9 +2860,9 @@ function DocumentEditor(props: JinshuEditorProps) {
                             <Tooltip content={jinshuText('@jinshu.editor.insert.below')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.insert.below')} icon="add" size="sm" /></Tooltip>
                           </Popover>
 
-                          <DropdownMenu label={jinshuText('@jinshu.editor.blockMenu')} size="sm" items={blockMenuEntries}>
+                          <Menu label={jinshuText('@jinshu.editor.blockMenu')} size="sm" items={blockMenuEntries}>
                             <Tooltip content={jinshuText('@jinshu.editor.blockMenu')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.blockMenu')} icon="more-vertical" size="sm" /></Tooltip>
-                          </DropdownMenu>
+                          </Menu>
                         </view>
                       )}
                     </view>
@@ -2330,7 +2878,8 @@ function DocumentEditor(props: JinshuEditorProps) {
                         renderFallback={child => <view>{renderBlock(child, null, renderCtx)}</view>}
                       />
                     ) : !readOnly && block.type === 'list' ? (
-                      <ListBlockEditor block={block} cb={blockCb} />
+                      // Opened at an item from outside (a Backspace from below), the editor starts over to take it.
+                      <ListBlockEditor key={opening.value?.id === block.id ? `open-${opening.value.item ?? ''}` : 'list'} block={block} cb={blockCb} />
                     ) : !readOnly && block.type === 'callout' ? (
                       <CalloutBlockEditor block={block} cb={blockCb} />
                     ) : !readOnly && block.type === 'quote' ? (
@@ -2360,7 +2909,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                               if (liveState.autoSave) sendMsg({ t: 'typing' });
                             }}
                             onBlur={() => commitOnBlur(block)}
-                            onKeyDown={{
+                            keys={{
                               Escape: () => blurActive(block),
                             }}
                             className={e.mathEditor.field}
@@ -2372,7 +2921,15 @@ function DocumentEditor(props: JinshuEditorProps) {
                         </view>
                       </view>
                     ) : isActive && isInlineTextBlock(block) ? (
-                      <view className={e.textEditor.base}>
+                      <view className={e.textEditor.base} onLayout={props.isTypewriter ? ({ height }) => void (fieldHeight.current = height) : undefined}>
+                      {props.isTypewriter && (
+                        <view
+                          aria-hidden
+                          id={`jinshu-${scope}-caret-line`}
+                          className={e.textEditor.caretLine}
+                          style={{ top: caretLineBox.value.top, height: Math.max(1, caretLineBox.value.height) }}
+                        />
+                      )}
                       {/* Its own key: when a line-start rule makes a list or quote here, focus leaves this field for the new one. */}
                       <textarea
                         key="text-field"
@@ -2385,26 +2942,34 @@ function DocumentEditor(props: JinshuEditorProps) {
                         placeholder={block.type === 'paragraph' ? jinshuText('@jinshu.editor.text.placeholder') : jinshuText('@jinshu.editor.heading.placeholder')}
                         onInput={val => handleLiveInput(block, val)}
                         onPaste={event => handlePaste(block, event)}
-                        onSelectionChange={sel => noteSelection(draftText.value, sel)}
+                        onSelectionChange={sel => {
+                          noteSelection(draftText.value, sel);
+                          centerCaretLine(block.id, sel);
+                        }}
                         onBlur={() => commitOnBlur(block)}
-                        onKeyDown={{
+                        keys={{
                           Enter: () => {
                             if (isSlashOpen && filteredSlash.length > 0) {
                               const picked = filteredSlash[Math.min(slashIndex.value, filteredSlash.length - 1)];
-                              applySlashChoice(block.id, picked.id, true);
+                              applySlashChoice(block.id, picked.id, draftText.value.startsWith('/'));
                               return true;
                             }
                             // A fence waits for Enter, so its language can be typed after the backticks.
-                            const fence = block.type === 'paragraph' ? /^```([^\s`]*)$/.exec(draftText.value) : null;
+                            const fence = block.type === 'paragraph' ? /^```([^\s`]*)$/.exec(readLineStart(draftText.value).text) : null;
+                            // A rule's change is its own step after the typing, as for the rules typed in place.
+                            const ruleStep = (ops: readonly AnyJinshuOp[]) => {
+                              commitActiveDraft(block, draftText.value);
+                              dispatchOps(ops);
+                            };
                             if (fence) {
-                              dispatchOps([{ op: 'replace', id: block.id, blocks: [codeBlock(fence[1] || 'text', '', { id: block.id })], noteWord: note('@jinshu.note.turnInto', { kind: 'code' }) }]);
+                              ruleStep([{ op: 'replace', id: block.id, blocks: [codeBlock(fence[1] || 'text', '', { id: block.id })], noteWord: note('@jinshu.note.turnInto', { kind: 'code' }) }]);
                               openMade(block.id, '');
                               return true;
                             }
-                            const header = block.type === 'paragraph' ? pipeRow(draftText.value) : null;
+                            const header = block.type === 'paragraph' ? pipeRow(draftText.value.replace(/｜/g, '|')) : null;
                             if (header) {
                               const grid = table(header, [header.map(() => '')], { id: block.id });
-                              dispatchOps([{ op: 'replace', id: block.id, blocks: [grid], noteWord: note('@jinshu.note.turnInto', { kind: 'table' }) }]);
+                              ruleStep([{ op: 'replace', id: block.id, blocks: [grid], noteWord: note('@jinshu.note.turnInto', { kind: 'table' }) }]);
                               activeId.set(null);
                               return true;
                             }
@@ -2413,6 +2978,9 @@ function DocumentEditor(props: JinshuEditorProps) {
                             commitActiveDraft(block, before);
                             const nextP = paragraph(after ? shorthandToInlines(after, dialect) : '');
                             dispatchOps([{ op: 'insert', at: { after: block.id }, blocks: [nextP] }]);
+                            // A URL the break ends is linked last, so the first undo takes off only the link.
+                            const linking = urlLinkOp(block, before, before.length);
+                            if (linking) dispatchOps([linking]);
                             activeId.set(nextP.id);
                             draftText.set(after);
                             draftText.setSelection(0, 0);
@@ -2424,6 +2992,8 @@ function DocumentEditor(props: JinshuEditorProps) {
                               slashIndex.set((slashIndex.value - 1 + filteredSlash.length) % filteredSlash.length);
                               return true;
                             }
+                            // From the first line only: on a line below it the caret moves up within the block.
+                            if (!leavesField(heldCaret(), true)) return false;
                             if (idx > 0 && isInlineTextBlock(doc.blocks[idx - 1])) {
                               focusBlock(doc.blocks[idx - 1]);
                               return true;
@@ -2435,12 +3005,34 @@ function DocumentEditor(props: JinshuEditorProps) {
                               slashIndex.set((slashIndex.value + 1) % filteredSlash.length);
                               return true;
                             }
+                            if (!leavesField(heldCaret(), false)) return false;
                             if (idx < doc.blocks.length - 1 && isInlineTextBlock(doc.blocks[idx + 1])) {
                               focusBlock(doc.blocks[idx + 1]);
                               return true;
                             }
                             return false;
                           },
+                          // Only at the very start, with nothing selected: a heading turns back into text, a paragraph joins the block above.
+                          Backspace: () => {
+                            if (block.type === 'heading') {
+                              turnHere(block, 'paragraph');
+                              return true;
+                            }
+                            return mergeUp(block);
+                          },
+                          'Mod+B': () => {
+                            if (allows({ mark: 'bold' })) applyFormatButton('**');
+                          },
+                          'Mod+I': () => {
+                            if (allows({ mark: 'italic' })) applyFormatButton('*');
+                          },
+                          'Mod+K': () => openLink(),
+                          'Mod+1': () => turnHere(block, 'h1'),
+                          'Mod+2': () => turnHere(block, 'h2'),
+                          'Mod+3': () => turnHere(block, 'h3'),
+                          'Mod+4': () => turnHere(block, 'h4'),
+                          'Mod+0': () => turnHere(block, 'paragraph'),
+                          'Mod+/': () => toggleSlash(block),
                           Escape: () => {
                             if (isSlashOpen) {
                               slashAfterId.set(null);
@@ -2456,14 +3048,18 @@ function DocumentEditor(props: JinshuEditorProps) {
                             ? cx(e.textEditor.field, r.heading.base, r.heading.level[block.level])
                             : cx(e.textEditor.field, r.paragraph.base)
                         }
-                      />
+                      >
+                        {/* Its marks drawn as the read view draws them; a mark's shorthand shows, dimmed, while the caret touches it. */}
+                        {renderEditorRuns(sourceMarks(draftText.value, dialect.dialect, { existingAtoms: atomsIn('runs' in block ? block.runs : undefined) }), { inHeading: block.type === 'heading' })}
+                      </textarea>
+                      {bubbleBar}
                       </view>
                     ) : !readOnly && isInlineTextBlock(block) ? (
                       <view className={e.textBlock.base}>
-                        <BlockBody block={block} ctx={renderCtx} />
+                        <BlockBody block={isFindCurrent ? withFoundMark(block, currentHit) : block} ctx={renderCtx} />
                         <button
                           aria-label={jinshuText('@jinshu.editor.edit.block', { id: block.id })}
-                          onClick={() => focusBlock(block)}
+                          onClick={event => focusBlock(block, event.text)}
                           className={e.textBlock.hit}
                         />
                       </view>
@@ -2489,11 +3085,13 @@ function DocumentEditor(props: JinshuEditorProps) {
                             <BlockBody block={block} ctx={renderCtx} />
                           )}
                           {uploads[block.id] !== undefined && (
-                            <ProgressBar label={jinshuText('@jinshu.editor.uploading')} value={Math.round(uploads[block.id] * 100)} valueLabel={`${Math.round(uploads[block.id] * 100)}%`} size="sm" />
+                            <Progress label={jinshuText('@jinshu.editor.uploading')} value={Math.round(uploads[block.id] * 100)} valueLabel={`${Math.round(uploads[block.id] * 100)}%`} size="sm" />
                           )}
                         </view>
                         {isNonTextSelected && (
                           <view role="toolbar" aria-label={jinshuText('@jinshu.editor.selection.toolbar')} className={e.selectionBar.base} data-testid={props['data-testid'] && `${props['data-testid']}-selection-bar`}>
+                            {/* No gutter here: the selected block's bar carries its grip. */}
+                            {!isDesktop && blockGrip(idx, e.grip.bar)}
                             {idx > 0 && (
                               <Tooltip content={jinshuText('@jinshu.editor.object.moveUp')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.object.moveUp')} icon="arrow-up" size="sm" onClick={() => dispatchOps([{ op: 'move', id: block.id, to: { before: doc.blocks[idx - 1].id }, noteWord: note('@jinshu.note.moveUp') }])} /></Tooltip>
                             )}
@@ -2525,9 +3123,9 @@ function DocumentEditor(props: JinshuEditorProps) {
                               }}
                             /></Tooltip>
                             <view aria-hidden className={e.selectionBar.sep} />
-                            <DropdownMenu label={jinshuText('@jinshu.editor.blockMenu')} size="sm" items={blockMenuEntries.filter(entry => !('id' in entry) || !['mv-up', 'mv-dn', 'del', 'sel'].includes(entry.id ?? ''))}>
+                            <Menu label={jinshuText('@jinshu.editor.blockMenu')} size="sm" items={blockMenuEntries.filter(entry => !('id' in entry) || !['mv-up', 'mv-dn', 'del', 'sel'].includes(entry.id ?? ''))}>
                               <Tooltip content={jinshuText('@jinshu.editor.blockMenu')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.blockMenu')} icon="more" size="sm" /></Tooltip>
-                            </DropdownMenu>
+                            </Menu>
                             <Tooltip content={jinshuText('@jinshu.editor.selection.clear')} placement="bottom"><IconButton label={jinshuText('@jinshu.editor.selection.clear')} icon="close" size="sm" onClick={() => selectBlock(null)} /></Tooltip>
                           </view>
                         )}
@@ -2575,6 +3173,7 @@ function DocumentEditor(props: JinshuEditorProps) {
               </view>
             );
           })}
+          </view>
 
           {/* Clickable trailing canvas space */}
           {!readOnly && (
@@ -2597,6 +3196,8 @@ function DocumentEditor(props: JinshuEditorProps) {
               <text className={e.trailing.hint}>{jinshuText('@jinshu.editor.trailing.hint')}</text>
             </button>
           )}
+          {/* Room under the last line, so it too reaches the middle. */}
+          {props.isTypewriter && !readOnly && <view aria-hidden style={{ height: Math.round(typewriterSpan() / 2) }} />}
         </view>
       )}
 
@@ -2627,11 +3228,20 @@ function DocumentEditor(props: JinshuEditorProps) {
                     data-testid={props['data-testid'] && `${props['data-testid']}-source`}
                   /></Tooltip>
                 )}
+                {doc && !sourceState && (
+                  <Menu
+                    label={jinshuText('@jinshu.editor.docTools')}
+                    placement="top"
+                    size="sm"
+                    items={[{ id: 'space-cjk', label: jinshuText('@jinshu.editor.spaceCjk'), onClick: runSpaceCjk }]}
+                  >
+                    <Tooltip content={jinshuText('@jinshu.editor.docTools')} placement="top"><IconButton label={jinshuText('@jinshu.editor.docTools')} icon="more" size="sm" /></Tooltip>
+                  </Menu>
+                )}
                 <Tooltip content={jinshuText('@jinshu.editor.find.toggle')} placement="top"><IconButton label={jinshuText('@jinshu.editor.find.toggle')} icon="search" size="sm" variant={showFind.value ? 'tonal' : 'ghost'} onClick={() => showFind.set(!showFind.value)} /></Tooltip>
                 {chan && (
                   <>
                     <Popover
-                      label={jinshuText('@jinshu.editor.history')}
                       title={jinshuText('@jinshu.editor.history.titleCount', { count: history.length })}
                       placement="top"
                       alignment="end"
@@ -2664,23 +3274,11 @@ function DocumentEditor(props: JinshuEditorProps) {
                       <Tooltip content={jinshuText('@jinshu.editor.history')} placement="top"><IconButton label={jinshuText('@jinshu.editor.history')} icon="clock" size="sm" /></Tooltip>
                     </Popover>
                     {wordCount}
-                    {!savesItself && (hasChanges || saveStatus === 'failed' || saveStatus === 'saving') ? (
-                      <Button
-                        label={saveStatus === 'saving' ? jinshuText('@jinshu.editor.save.saving') : saveStatus === 'failed' ? jinshuText('@jinshu.editor.save.retry') : jinshuText('@jinshu.editor.save')}
-                        size="sm"
-                        variant={saveStatus === 'failed' ? 'destructive' : 'primary'}
-                        isDisabled={saveStatus === 'saving'}
-                        onClick={() => sendMsg({ t: 'save', action: 'save' })}
-                      />
-                    ) : (
-                      <view className={e.saved.base}>
-                        {!hasChanges && saveStatus !== 'saving' && <vector aria-hidden paths={SAVED_PATH} viewBox={[0, 0, 16, 16]} className={e.saved.glyph} />}
-                        <text className={e.saved.label}>{saveLabel}</text>
-                      </view>
-                    )}
+                    {saveControl}
                   </>
                 )}
                 {!chan && wordCount}
+                {!chan && onSave && saveControl}
               </view>
             )}
           </view>
@@ -2693,10 +3291,8 @@ function DocumentEditor(props: JinshuEditorProps) {
           onOpenChange={open => {
             if (!open) previewId.set(null);
           }}
-          index={0}
-          onIndexChange={() => previewId.set(previewId.value)}
           label={jinshuText('@jinshu.editor.selection.preview')}
-          images={[{ src: props.resolveSrc ? props.resolveSrc(previewImage.src) : previewImage.src, alt: previewImage.alt ?? '' }]}
+          items={[{ src: props.resolveSrc ? props.resolveSrc(previewImage.src) : previewImage.src, alt: previewImage.alt ?? '' }]}
         />
       )}
 
@@ -2713,18 +3309,34 @@ function DocumentEditor(props: JinshuEditorProps) {
         actions={
           <>
             <Button label={jinshuText('@jinshu.editor.leave.stay')} variant="secondary" onClick={() => guard.answer(false)} />
-            <Button
-              label={leaving.value !== null ? jinshuText('@jinshu.editor.save.saving') : jinshuText('@jinshu.editor.leave.save')}
-              variant="primary"
-              isDisabled={leaving.value !== null}
-              onClick={() => {
-                flushDrafts();
-                if (!chan) return guard.answer(true);
-                const requestId = newBlockId('save');
-                leaving.set(requestId);
-                sendMsg({ t: 'save', action: 'save', requestId });
-              }}
-            />
+            {canSave && (
+              <Button
+                label={leaving.value !== null ? jinshuText('@jinshu.editor.save.saving') : jinshuText('@jinshu.editor.leave.save')}
+                variant="primary"
+                isDisabled={leaving.value !== null}
+                onClick={() => {
+                  flushDrafts();
+                  const requestId = newBlockId('save');
+                  if (chan) {
+                    leaving.set(requestId);
+                    return sendMsg({ t: 'save', action: 'save', requestId });
+                  }
+                  const saved = onSave?.();
+                  if (!saved || typeof saved.then !== 'function') return guard.answer(true);
+                  leaving.set(requestId);
+                  saved.then(
+                    () => {
+                      if (leaving.value !== requestId) return;
+                      leaving.set(null);
+                      guard.answer(true);
+                    },
+                    () => {
+                      if (leaving.value === requestId) leaving.set(null);
+                    },
+                  );
+                }}
+              />
+            )}
             <Button label={jinshuText('@jinshu.editor.leave.discard')} variant="destructive" onClick={() => guard.answer(true)} />
           </>
         }

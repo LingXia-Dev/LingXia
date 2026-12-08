@@ -175,7 +175,7 @@ test('a long list shows fifty options and says there are more; loading shows a s
   const page = props => `
     import { Combobox } from '@liulidesign/core/Combobox';
     const options = Array.from({ length: 120 }, (_, index) => ({ value: String(index), label: 'Item ' + index }));
-    export function render() { return <page><Combobox label="Item" value="" onChange={() => {}} items={options} searchLabel="Search" emptyLabel="None" data-testid="item" ${props} /></page>; }
+    export function render() { return <page><Combobox label="Item" value={null} onChange={() => {}} items={options} searchLabel="Search" noMatchesLabel="None" data-testid="item" ${props} /></page>; }
   `;
   const screen = await renderPage(page('moreLabel="Keep typing to see more"'));
   screen.press(screen.getByTestId('item'));
@@ -225,7 +225,7 @@ test('Clearable: a clear button named "Clear Country" empties the field, and is 
 test('with a keyboard, no option that can be chosen leaves nothing active; Down never lands on a disabled choice', async () => {
   const page = items => `
     import { Combobox } from '@liulidesign/core/Combobox';
-    export function render() { return <page><Combobox label="Plan" value="a" onChange={() => {}} items={${items}} searchLabel="Search" emptyLabel="None" data-testid="plan" /></page>; }
+    export function render() { return <page><Combobox label="Plan" value="a" onChange={() => {}} items={${items}} searchLabel="Search" noMatchesLabel="None" data-testid="plan" /></page>; }
   `;
   const none = await renderPage(page(`[{ value: 'a', label: 'Alpha', isDisabled: true }, { value: 'b', label: 'Beta', isDisabled: true }]`), fine);
   const field = () => none.getByTestId('plan');
@@ -244,7 +244,36 @@ test('with a keyboard, no option that can be chosen leaves nothing active; Down 
 test('with a keyboard, the editor carries the field\'s data-* props', async () => {
   const screen = await renderPage(`
     import { Combobox } from '@liulidesign/core/Combobox';
-    export function render() { return <page><Combobox label="City" value="" onChange={() => {}} items={[{ value: 'a', label: 'Arles' }]} data-testid="city" data-field="city" /></page>; }`, fine);
+    export function render() { return <page><Combobox label="City" value={null} onChange={() => {}} items={[{ value: 'a', label: 'Arles' }]} data-testid="city" data-field="city" /></page>; }`, fine);
   assert.equal(screen.getByTestId('city').tag, 'input');
   assert.deepEqual(wire(screen.getByTestId('city').props.dataAttributes), { field: 'city' });
+});
+
+test('onBlur: the app hears the person leave, from the editor with a keyboard and from the sheet with a finger', async () => {
+  const page = `
+    import { useLocal } from '@lingxia/view';
+    import { Combobox } from '@liulidesign/core/Combobox';
+    const items = [{ value: 'ke', label: 'Kenya' }, { value: 'pt', label: 'Portugal' }];
+    export function render() {
+      const choice = useLocal<string | null>(null);
+      const left = useLocal(0);
+      return <page>
+        <Combobox label="Country" items={items} bind={choice} onBlur={() => left.set(left.value + 1)} data-testid="country" />
+        <text data-testid="left">{String(left.value)}</text>
+      </page>;
+    }
+  `;
+  const left = screen => textOf(screen.getByTestId('left'));
+  const keyboard = await renderPage(page, fine);
+  keyboard.focus(keyboard.getByTestId('country'));
+  assert.equal(left(keyboard), '0');
+  keyboard.blur(keyboard.getByTestId('country'));
+  assert.equal(left(keyboard), '1');
+  const finger = await renderPage(page);
+  finger.press(finger.getByTestId('country'));
+  finger.press(finger.getByTestId('country-pt'));
+  assert.equal(left(finger), '1', 'choosing closes the sheet');
+  finger.press(finger.getByTestId('country'));
+  finger.escape();
+  assert.equal(left(finger), '2', 'and so does leaving it');
 });

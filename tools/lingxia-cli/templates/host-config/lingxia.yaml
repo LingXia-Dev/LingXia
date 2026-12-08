@@ -58,11 +58,9 @@ capabilities:
 
 {{RESOURCES_SECTION}}
 # When capabilities.terminal is true, ship the published settings lxapp.
-# resources:
-#   bundles:
-#     - type: lxapp
-#       appId: app.lingxia.terminal-settings
-#       package: '@lingxia/terminal-settings'
+# terminal:
+#   settings:
+#     package: '@lingxia/terminal-settings'
 
 # Paths relative to the host project root; image/mark must be PNG.
 # The splash ground is the image's edge colour; without an image, the theme's canvas.

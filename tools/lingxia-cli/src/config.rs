@@ -3681,6 +3681,29 @@ route: /wrong
     }
 
     #[test]
+    fn the_host_template_terminal_example_validates_once_uncommented() {
+        let template = include_str!("../templates/host-config/lingxia.yaml");
+        let example: String = template
+            .lines()
+            .skip_while(|line| !line.starts_with("# When capabilities.terminal is true"))
+            .skip(1)
+            .take_while(|line| line.starts_with("# "))
+            .map(|line| format!("{}\n", &line[2..]))
+            .collect();
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Section {
+            terminal: Option<TerminalConfig>,
+        }
+        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
+        config.terminal = serde_yaml_ng::from_str::<Section>(&example)
+            .unwrap()
+            .terminal;
+        assert!(config.terminal.is_some(), "{example}");
+        config.validate().unwrap();
+    }
+
+    #[test]
     fn terminal_settings_takes_one_source() {
         let parsed: TerminalConfig =
             serde_yaml_ng::from_str("settings: { path: terminal-settings }").unwrap();

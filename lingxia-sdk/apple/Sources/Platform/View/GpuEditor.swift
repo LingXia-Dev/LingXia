@@ -625,21 +625,25 @@ final class GpuIme {
     var hearsPaste: Bool { editor != nil && input?.onPaste != nil }
 
     /// Sends a paste to an editor whose page hears it; the core inserts unless the page cancels.
-    /// False when it cannot go as one request: the caller inserts the text as before.
-    func paste(_ text: String, html: String?, plain: Bool) -> Bool {
+    /// False when it cannot go as one request: the caller inserts the text as before. `files` are
+    /// copies already in the app's temp storage; `filesOmitted` names those that could not be made.
+    func paste(_ text: String, html: String?, plain: Bool, files: [GpuFrameHostFile] = [],
+               filesOmitted: Bool = false) -> Bool {
         guard let editor, hearsPaste, GpuEditorMirror.valid(text) else { return false }
-        let message = { (html: String?, omitted: [String]?) in
+        let message = { (html: String?, omitted: [String]) in
             GpuFrameInputRequestMessage.paste(identity: editor.identity, token: editor.token, text: text,
-                                              html: html, plain: plain, omitted: omitted)
+                                              html: html, plain: plain, files: files.isEmpty ? nil : files,
+                                              omitted: omitted.isEmpty ? nil : omitted)
         }
         let fits = { (message: GpuFrameInputRequestMessage) in
             (try? JSONEncoder().encode(message)).map { $0.count <= GpuFrameInputLimits.pasteRequestBytes } == true
         }
         // Html past its cap or the request's budget is left out and named, never sent to be refused.
         let html = plain ? nil : html
-        var request = message(html, nil)
+        let omitted = filesOmitted ? ["files"] : []
+        var request = message(html, omitted)
         if let html, html.utf8.count > GpuFrameInputLimits.pasteHtmlBytes || !fits(request) {
-            request = message(nil, ["html"])
+            request = message(nil, ["html"] + omitted)
         }
         guard fits(request), let revision = editor.reservePaste() else { return false }
         let created = epoch

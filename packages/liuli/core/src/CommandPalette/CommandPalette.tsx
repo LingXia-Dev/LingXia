@@ -1,6 +1,6 @@
-import { cx, reveal, useId, useLocal, useView } from '@lingxia/view';
+import { cx, keyCaps, reveal, useId, useKeyCommand, useLocal, useView, type Child, type KeyCommandName } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
-import type { IconRef } from '../Icon/Icon';
+import type { IconDefinition, IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';
 import { SpinnerMark } from '../internal/spinner';
 import { Kbd } from '../Kbd/Kbd';
@@ -13,16 +13,26 @@ export interface CommandItem {
   label: string;
   /** A second line: where it leads, what it changes. */
   description?: string;
-  icon?: IconRef;
+  /** At the start: an icon by name or definition, or a node in its place, an avatar or a file's thumbnail. Not read; the label names the row. */
+  icon?: IconRef | JSX.Element;
   /** Other words it is found by, not shown: "remove" and "trash" for "Delete". A match here ranks after every match on a label. */
   keywords?: readonly string[];
-  /** Quiet text at the end of the row: a kind, a count. Read after the label. */
-  endText?: string;
-  /** Its keyboard shortcut, drawn as key caps at the end of the row and read after the label; left out on a phone. */
-  shortcut?: { keys: readonly string[]; label?: string };
+  /**
+   * Its keyboard shortcut, `Mod` being ⌘ on Apple and Ctrl elsewhere: pressing it runs the row whether or not the
+   * palette is open. Drawn as key caps at the end of the row and read after the label; left out on a phone.
+   */
+  shortcut?: KeyCommandName;
+  /**
+   * At the end of the row, before the shortcut, read after the label: quiet text, a kind or a count; or a node,
+   * a Badge, with the words it is read as.
+   */
+  endContent?: string | { content: Child; label: string };
   /** @default false */
   isDisabled?: boolean;
 }
+
+// A name or a definition draws the icon; anything else is a node in its place.
+const isIcon = (icon: IconRef | JSX.Element): icon is IconRef => typeof icon === 'string' || Array.isArray((icon as Partial<IconDefinition>).paths);
 
 export interface CommandGroup {
   /** The group\'s heading and accessible name: "Go to", "Actions". */
@@ -30,11 +40,23 @@ export interface CommandGroup {
   items: readonly CommandItem[];
 }
 
-export interface CommandPaletteProps {
-  /** Whether it is shown. A closed palette renders nothing, so it opens empty each time. */
-  isOpen: boolean;
-  /** Called with `false` on a close request and after a choice. */
-  onOpenChange: (isOpen: boolean) => void;
+export type CommandPalettePresentation =
+  | {
+      /** Whether it is shown. A closed palette renders nothing, so it opens empty each time. @default false */
+      isOpen: boolean;
+      /** Called with `false` on a close request and after a choice. */
+      onOpenChange: (isOpen: boolean) => void;
+      /** @default false */
+      isInline?: false;
+    }
+  | {
+      /** In the page instead of a dialog: a launcher or a search page. A choice runs and the palette stays. */
+      isInline: true;
+      isOpen?: never;
+      onOpenChange?: never;
+    };
+
+export type CommandPaletteProps = CommandPalettePresentation & {
   /** The palette\'s accessible name, and the search line\'s: "Search commands". */
   label: string;
   placeholder?: string;
@@ -46,10 +68,14 @@ export interface CommandPaletteProps {
   onQueryChange?: (query: string) => void;
   /** Shows a spinner in the search line while the app fetches. @default false */
   isLoading?: boolean;
-  /** Shown when nothing matches: "No commands match". Defaults to "No matches" in the page's language. */
-  emptyLabel?: string;
+  /** Shown when what is typed matches nothing: "No commands match". Defaults to "No matches" in the page's language. */
+  noMatchesLabel?: string;
+  /** Shown when nothing is typed and there is nothing to list yet: "Search people by name". Without it the space stays empty. */
+  promptLabel?: string;
+  /** Under the results, on a hairline: the keys that move, choose and close on a wide screen. `null` leaves it out; anything else replaces it. */
+  footer?: Child | null;
   'data-testid'?: string;
-}
+};
 
 const inWord = /[\p{L}\p{N}]/u;
 
@@ -82,7 +108,10 @@ function filtered(groups: readonly CommandGroup[], typed: string): readonly Comm
 }
 
 /** Type to find a command or a place, and run it from the keyboard. */
-export function CommandPalette({ isOpen, onOpenChange, label, placeholder, groups, onSelect, onQueryChange, isLoading = false, emptyLabel = liuliText('@liuli.noMatches'), 'data-testid': testId, ...attributes }: CommandPaletteProps) {
+export function CommandPalette({
+  isOpen = false, onOpenChange, isInline = false, label, placeholder, groups, onSelect, onQueryChange, isLoading = false,
+  noMatchesLabel = liuliText('@liuli.noMatches'), promptLabel, footer, 'data-testid': testId, ...attributes
+}: CommandPaletteProps) {
   const listId = useId();
   // Open and closed are two sites, and a skipped site drops its state: a palette closed from
   // outside opens again empty, at the first row.
@@ -93,8 +122,8 @@ export function CommandPalette({ isOpen, onOpenChange, label, placeholder, group
   const shown = onQueryChange ? groups : filtered(groups, query.value.trim().toLowerCase());
   const flat = shown.flatMap(group => group.items);
   const rowId = (index: number) => `${listId}-${index}`;
-  const close = () => { onOpenChange(false); query.set(''); active.set(-1); };
-  const choose = (item: CommandItem | undefined) => { if (item && !item.isDisabled) { onSelect(item.id); close(); } };
+  const close = () => { onOpenChange?.(false); query.set(''); active.set(-1); };
+  const choose = (item: CommandItem | undefined) => { if (item && !item.isDisabled) { onSelect(item.id); if (!isInline) close(); } };
   // The next row that can be chosen, from `from` in `direction`, stopping at the ends; -1 when none is.
   const step = (from: number, direction: 1 | -1) => {
     for (let index = from + direction; index >= 0 && index < flat.length; index += direction) if (!flat[index].isDisabled) return index;
@@ -112,17 +141,16 @@ export function CommandPalette({ isOpen, onOpenChange, label, placeholder, group
     Enter: () => choose(flat[at]),
   };
   let index = -1;
-  return (
-    <dialog
-      open={isOpen}
-      onClose={close}
-      closedBy="any"
-      aria-label={label}
-      data-testid={testId} {...dataOf(attributes)}
-      // On a wide screen it sits an eighth of the way down; on a phone it is docked to the top edge.
-      style={isCompact ? undefined : { marginTop: Math.round(env.viewport.height * 0.12) }}
-      className={cx(r.panel.base, isCompact ? r.panel.compact : r.panel.regular)}
-    >
+  const typed = query.value.trim() !== '';
+  const note = flat.length > 0 ? undefined : typed || !onQueryChange && groups.length > 0 ? noMatchesLabel : promptLabel;
+  const hints = footer === undefined ? (isCompact ? null : <KeyHints />) : footer;
+  // Bound while closed too: that is what a shortcut is for.
+  const shortcuts = groups.flatMap(group => group.items).filter(item => item.shortcut !== undefined).map(item => (
+    <ItemShortcut key={item.id} keys={item.shortcut!} isEnabled={!item.isDisabled}
+      run={() => { onSelect(item.id); if (isOpen && !isInline) close(); }} />
+  ));
+  const content = (
+    <>
       <view className={r.search.base}>
         <Glyph name="search" side={20} className={r.searchIcon.base} />
         <input
@@ -133,10 +161,10 @@ export function CommandPalette({ isOpen, onOpenChange, label, placeholder, group
           aria-activedescendant={at >= 0 ? rowId(at) : undefined}
           value={query.value}
           placeholder={placeholder}
-          autoFocus
+          autoFocus={!isInline}
           enterKeyHint="go"
           onInput={text => { query.set(text); active.set(-1); onQueryChange?.(text); }}
-          onKeyDown={keys}
+          keys={keys}
           onSubmit={() => choose(flat[at])}
           data-testid={testId && `${testId}-search`}
           className={r.input.base}
@@ -144,7 +172,7 @@ export function CommandPalette({ isOpen, onOpenChange, label, placeholder, group
         {isLoading && <SpinnerMark className={r.spinner.base} />}
       </view>
       {flat.length === 0 ? (
-        <text role="status" className={r.note.base}>{emptyLabel}</text>
+        note !== undefined && <text role="status" className={r.note.base}>{note}</text>
       ) : (
         <scroll className={r.list.base}>
           <view id={listId} role="listbox" aria-label={label} className={r.group.base}>
@@ -154,8 +182,8 @@ export function CommandPalette({ isOpen, onOpenChange, label, placeholder, group
                 {group.items.map(item => {
                   index += 1;
                   const mine = index;
-                  const shortcut = isCompact ? undefined : item.shortcut;
-                  const spoken = [item.endText, shortcut && (shortcut.label ?? shortcut.keys.join(' '))].filter(part => part !== undefined);
+                  const shortcut = isCompact || item.shortcut === undefined ? undefined : keyCaps(item.shortcut);
+                  const spoken = [typeof item.endContent === 'object' ? item.endContent.label : item.endContent, shortcut?.label].filter(part => part !== undefined);
                   return (
                     <button
                       key={item.id}
@@ -168,12 +196,15 @@ export function CommandPalette({ isOpen, onOpenChange, label, placeholder, group
                       data-testid={testId && `${testId}-${item.id}`}
                       className={cx(r.option.base, mine === at && r.option.active)}
                     >
-                      {item.icon !== undefined && <Glyph name={item.icon} className={r.optionIcon.base} />}
+                      {item.icon !== undefined && (isIcon(item.icon)
+                        ? <Glyph name={item.icon} className={r.optionIcon.base} />
+                        : <view aria-hidden className={r.optionStart.base}>{item.icon}</view>)}
                       <view className={r.optionText.base}>
                         <text className={r.optionLabel.base}>{item.label}</text>
                         {item.description !== undefined && <text className={r.optionDescription.base}>{item.description}</text>}
                       </view>
-                      {item.endText !== undefined && <text aria-hidden className={r.optionEnd.base}>{item.endText}</text>}
+                      {typeof item.endContent === 'string' && <text aria-hidden className={r.optionEnd.base}>{item.endContent}</text>}
+                      {typeof item.endContent === 'object' && <view aria-hidden className={r.optionEndContent.base}>{item.endContent.content}</view>}
                       {shortcut !== undefined && <Kbd keys={shortcut.keys} className={r.optionShortcut.base} />}
                     </button>
                   );
@@ -183,6 +214,50 @@ export function CommandPalette({ isOpen, onOpenChange, label, placeholder, group
           </view>
         </scroll>
       )}
+      {hints !== null && <view className={r.footer.base}>{hints}</view>}
+    </>
+  );
+  if (isInline) {
+    return <>{shortcuts}<view role="group" aria-label={label} data-testid={testId} {...dataOf(attributes)} className={cx(r.panel.base, r.panel.inline)}>{content}</view></>;
+  }
+  return (
+    <>
+    {shortcuts}
+    <dialog
+      open={isOpen}
+      onClose={close}
+      closedBy="any"
+      aria-label={label}
+      data-testid={testId} {...dataOf(attributes)}
+      // On a wide screen it sits an eighth of the way down; on a phone it is docked to the top edge.
+      style={isCompact ? undefined : { marginTop: Math.round(env.viewport.height * 0.12) }}
+      className={cx(r.panel.base, r.panel.dialog, isCompact ? r.panel.compact : r.panel.regular)}
+    >
+      {content}
     </dialog>
+    </>
+  );
+}
+
+/** Binds one row's shortcut; draws nothing. */
+function ItemShortcut({ keys, run, isEnabled }: { keys: KeyCommandName; run: () => void; isEnabled: boolean }) {
+  useKeyCommand(keys, run, { enabled: isEnabled });
+  return null;
+}
+
+/** The keys a palette answers on a wide screen, as key caps with their words. */
+function KeyHints() {
+  const hint = (keys: readonly string[], spoken: string, words: string) => (
+    <view className={r.footerHint.base}>
+      <Kbd keys={keys} label={spoken} size="sm" />
+      <text className={r.footerText.base}>{words}</text>
+    </view>
+  );
+  return (
+    <>
+      {hint(['↑', '↓'], liuliText('@liuli.key.arrows'), liuliText('@liuli.command.move'))}
+      {hint(['Enter'], liuliText('@liuli.key.enter'), liuliText('@liuli.command.choose'))}
+      {hint(['Esc'], liuliText('@liuli.key.escape'), liuliText('@liuli.close'))}
+    </>
   );
 }

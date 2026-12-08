@@ -37,14 +37,14 @@ export type BadgeProps = BadgeLook & {
   /** @default 'md' */
   size?: BadgeSize;
   /** An icon by name from the set, or a definition, before the label; hidden from assistive tech. */
-  startIcon?: IconRef;
+  icon?: IconRef;
   className?: string;
   'data-testid'?: string;
 };
 
 /** A short status or category label. */
 export function Badge(props: BadgeProps) {
-  const { label, size = 'md', startIcon, className, 'data-testid': testId } = props;
+  const { label, size = 'md', icon, className, 'data-testid': testId } = props;
   const hue = props.hue;
   const { highContrast } = useEnv();
   // Only a status tone comes solid, so `emphasis: 'solid'` alone says the badge is solid.
@@ -56,8 +56,8 @@ export function Badge(props: BadgeProps) {
       : props.emphasis === 'solid' ? r.root.solid[props.tone] : r.root.soft[props.tone];
   return (
     <view data-testid={testId} {...dataOf(props)} className={cx(r.root.base, r.root.size[size], look, highContrast && soft && r.root.highContrast, className)}>
-      {startIcon !== undefined && <Glyph name={startIcon} side={size === 'sm' ? 12 : 14} className={cx(r.icon.base, r.icon.size[size], hue !== undefined && r.icon.hue[hue])} />}
-      {startIcon === undefined && hue !== undefined && <view aria-hidden className={cx(r.dot.base, r.dot.size[size], r.dot.hue[hue])} />}
+      {icon !== undefined && <Glyph name={icon} side={size === 'sm' ? 12 : 14} className={cx(r.icon.base, r.icon.size[size], hue !== undefined && r.icon.hue[hue])} />}
+      {icon === undefined && hue !== undefined && <view aria-hidden className={cx(r.dot.base, r.dot.size[size], r.dot.hue[hue])} />}
       <text dir={dataDirection(label)} className={cx(r.label.base, r.label.size[size])}>{label}</text>
     </view>
   );

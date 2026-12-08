@@ -7,7 +7,8 @@ export const doc: ComponentDoc = {
   since: '2026-11-18',
   summary: 'A short hint naming its trigger, shown on hover, focus or a long press',
   description:
-    'Tooltip wraps a trigger, usually an IconButton, and shows its name in words while a pointer rests on it or keyboard focus is on it. ' +
+    'Tooltip wraps a trigger and shows its name in words while a pointer rests on it or keyboard focus is on it. ' +
+    'An IconButton already shows its label this way; wrap one only to open the hint on another side or show it from code. ' +
     'On a phone it shows on a long press and hides 1.5 s after release, never on a tap, so the tap still presses the trigger. For a note someone opens on purpose, use InfoTip.',
   keywords: ['tooltip', 'hint', 'hover', 'label', 'icon button', 'title'],
   propsType: 'TooltipProps',
@@ -36,7 +37,7 @@ export const doc: ComponentDoc = {
   guidance: {
     do: [
       'Use a `Link` as the trigger for words in a sentence: put the overlay in the `<text>`, around the Link, and the panel opens from the linked words.',
-      'Give every icon-only button in a toolbar a tooltip with its name.',
+      'Leave an IconButton to its own hint; wrap it only for `placement` or `isOpen`.',
       'Keep it to a few words: "Undo", "Share".',
       'On a phone a tooltip does not show: what someone needs to read there goes in an `InfoTip`, which opens on a tap.',
     ],
@@ -46,29 +47,29 @@ export const doc: ComponentDoc = {
     ],
   },
   examples: [
-    { name: 'Toolbar', title: 'On icon buttons' },
     { name: 'Below', title: 'Opening below' },
+    { name: 'Labelled', title: 'Off while the labels are drawn' },
     { name: 'OnWords', title: 'On words' },
     { name: 'InSentence', title: 'On a link in a sentence' },
   ],
   gaps: [
     {
-      missing: 'Showing on a long press on a phone and hiding 1.5 s after release, never on a tap; where a ContextMenu shares the trigger, the long press opens the menu instead.',
+      missing: 'Showing on a long press on a phone and hiding 1.5 s after release, never on a tap; where a context Menu shares the trigger, the long press opens the menu instead.',
       needs: 'a hint popover that interest shows on a long press on touch',
       today: 'Shown by the View\'s interest: a pointer resting or keyboard focus.',
     },
   ],
-  playground: { props: { content: 'Undo' }, fixture: true },
-  related: ['InfoTip', 'IconButton', 'HoverCard'],
+  playground: { props: { content: 'Undo', isOpen: false }, fixture: true },
+  related: ['InfoTip', 'IconButton', 'Popover'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'A hint on hover',
     order: 3,
     page: {
-      lead: 'Use a tooltip to name an icon button in words. Rest a pointer on the button, or long-press it on a phone.',
-      hero: 'Toolbar',
+      lead: 'Use a tooltip to name a trigger in words; an icon button names itself. Rest a pointer on the trigger, or long-press it on a phone.',
+      hero: 'Below',
       parts: { name: 'Parts', title: 'The hint' },
-      variants: [{ name: 'Below', title: 'Opening below, where there is no room above' }],
+      variants: [{ name: 'Labelled', title: 'Off while the labels are drawn: isDisabled' }],
       inContext: [{ name: 'OnWords', title: 'On words: wrapped in one plain button' }, { name: 'InSentence', title: 'On a link in a sentence' }],
     },
   },

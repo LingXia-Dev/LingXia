@@ -94,13 +94,33 @@ play with no Logic of its own behind it, and design it from that case.
 - Rich text selects as one paragraph.
 - A popover or dialog a run's component returns is lifted out of the
   paragraph and drawn in the top layer.
+- `<textarea>` and a text-like `<input>` (`text`, `search`, `email`, `tel`)
+  take the same runs over their value: strings and `<span>`s whose text, in
+  order, is exactly `value` (`VIEW_PROP` at the first differing offset
+  otherwise). They need `value` or `bind`, take no `<link>` (a tap places the
+  caret), and a password, number, date or time input takes none. Runs only
+  paint: events, offsets, `maxLength`, undo and the accessible value stay the
+  source string, and whitespace and `textTransform` are never applied to it.
+  `<span shorthand>` (editor runs only, never nested) hides while the
+  selection does not touch its group: the `<span>` directly holding it, else
+  the run itself, edges included; a blurred editor hides every group. The
+  runtime sends each run's group as `shorthandGroup` `[start, end]` in UTF-16
+  of the value.
+  The page derives them in render from the same value; the engine parses
+  nothing.
 
 ### Semantics
 
 Any element may set `role` (the schema's `options.role`, listed in
 `docs/view/reference/semantics.md`; `heading` takes `headingLevel`),
 `aria-hidden` (removes the subtree from semantics, not paint) and `aria-live`.
-Controls keep their own role. `alert` announces assertively and `status`
+Controls keep their own role. A row's `aria-level` needs a `role="grid"`
+ancestor (a `<List role="grid">` passes it to its rows), which only the runtime
+sees. `aria-disabled` and a read-only checkbox or switch keep their Tab stop
+and drop their press handlers in the runtime; `disabled:` and `read-only:`
+resolve there too. `interestFor` on a `<text>` or `<view>` is hover-only: no
+focus stop, no `aria-describedby`, and the hint it opens is `aria-hidden`, so
+it needs an `aria-label`. `alert` announces assertively and `status`
 politely by default; an alert also speaks when it appears, a status only when
 it changes. A composed control's accessible name comes from descendant text
 unless `aria-label` is given.
@@ -119,6 +139,12 @@ clamp and snap `min`/`max`/`step` on blur or submit and report the result as
 input, and hold only ISO values with `type="date|time"`. The Android adapter
 maps the attributes through generated Java constants.
 
+`replaceRange` on a focused editor is one undo step, a `setSelection` in the
+same handler included: the runtime marks its `selectionRequest` with a fourth
+`1`, and the engine applies the value as `Edit::PageValue` instead of
+`Edit::Value`. A `set()` in that handler, before or after, drops the mark, so a
+value from elsewhere still starts a new history.
+
 ## Hooks
 
 Signatures live in the `contracts/view/` TypeScript declarations; these are the rules the types
@@ -131,6 +157,10 @@ cannot state.
   the components around it, on every render. Memo records keep the environment fields their subtree read,
   by page code or by class lowering; a component nothing reads env in survives
   any environment change. Components that need typed page data take it through props.
+- A component returning a fragment resolves each child where its parent will place it (same identity,
+  slot or composed key, same parent context), inside the component's own memo frame and provider scope:
+  it is remembered like a one-node result, and a `Provider` around it scopes every child. Where nothing
+  places a fragment (the page root, a `<List>` row) it comes back unresolved and is refused.
 - Hook keys are compiler-stamped call sites: each keyed hook call runs inside
   `__lxIn(key)`/`__lxOut(…)`, `key` being its assigned variable when unique in
   the function, else `#<ordinal>`. Keys compose, so a custom hook's calls nest
@@ -144,8 +174,8 @@ cannot state.
 - A component's scope carries its `key`, also when another component returns it
   as its root (no sibling slot holds the key there), so a new key starts fresh state.
 - `useLocal(initial)` holds JSON state. `set` on a prepared candidate's cell
-  applies when that candidate commits; `set` on an unmounted cell throws
-  `VIEW_LOCAL` naming its scope.
+  applies when that candidate commits; `set` on an unmounted cell does nothing
+  (no reader is left), while `focus` and the selection calls throw `VIEW_LOCAL`.
 - `useRef(initial)` is a sealed `{ current }` on a site cell: writes never
   render, and a recalled subtree keeps it; hot swap carries `current` only when it
   round-trips as JSON, as a copy.
@@ -224,7 +254,7 @@ Every compiled file (page, shared chunk `_view/<id>.js`, catalogue
 JavaScriptCore's C API and JSVM cannot load modules:
 
 ```js
-// LingXia View module; {"viewAbi":3,"minField":110,"requiredFeatures":[…,"script-modules"],"compiler":"…","checkpoints":26,…}
+// LingXia View module; {"viewAbi":4,"minField":110,"requiredFeatures":[…,"script-modules"],"compiler":"…","checkpoints":26,…}
 (function (require, module, exports, __lx_abort, __lx_load) {"use strict"; {/* compatibility check */}
 /* esbuild format:'cjs' output; lx:view/* imports are require("lx:view/…") */
 })
@@ -257,8 +287,10 @@ front instead of failing mid-render.
   `maxField` fails that render with `VIEW_COMPAT`, which the host shows as
   "update the app".
 - Mark a new field `"ignorable": true` in `schema.json` only when it is
-  accessibility-only: on a host below it, the encoder leaves it out with one
-  `VIEW_COMPAT` warning. A field that changes layout, paint or behaviour (roles
+  accessibility-only, or a hint the runtime adds that the author never wrote
+  and whose absence keeps the older behaviour (`menuTrigger`, `interestDelay`):
+  on a host below it, the encoder leaves it out with one `VIEW_COMPAT` warning.
+  A field the author writes that changes layout, paint or behaviour (roles
   included) is never ignorable, because dropping it would draw a different
   page than the author wrote.
 

@@ -18,7 +18,7 @@ export default definePage({
       for (const key of docKeys()) {
         const doc = sources.peek(key)?.getState().doc;
         if (!doc) continue;
-        sections[key] = extractOutline(doc).filter(item => item.level <= 2).map(item => item.text);
+        sections[key] = extractOutline(doc).filter(item => item.level <= 2).map(item => item.label);
         excerpts[key] = { ...doc, blocks: doc.blocks.slice(0, 6) };
       }
       thisPage.update(d => {

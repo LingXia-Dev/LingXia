@@ -3,14 +3,15 @@ import { render, page, outsideRender } from './state.js';
 import { h, resetArena, clearArena } from './nodes.js';
 import { resolveNode, listTag, resetStyleWarnings } from './elements.js';
 import { encodeTree, copyTree, retainCells, renderRow, wireReset } from './encode.js';
-import { validInputText, isFrozen } from './data.js';
-import { report, failHandler, loudFailures, resetActions, actionEpochNow, hasActionEpoch, syncPageTitle, reportHandlerFailure } from './actions.js';
+import { validInputText, isFrozen, hostFiles } from './data.js';
+import { report, failHandler, loudFailures, resetActions, actionEpochNow, hasActionEpoch, syncPageTitle, reportHandlerFailure, pressEvent } from './actions.js';
 import { sited } from './errors.js';
 import { resetOverlays } from './overlay.js';
 import { resetFrameMeasures } from './frames.js';
 import { resetReveals } from './reveal.js';
+import { hapticTurn, resetHaptic } from './haptic.js';
 import { pickerNode, pickerAnchor, resetPicker } from './picker.js';
-import { envOf, ensureNormalizedView, resetEnvReads } from './hooks.js';
+import { envOf, ensureNormalizedView, hasLocalUpdates, resetEnvReads } from './hooks.js';
 import { keysOf } from './keys.js';
 import { finishTopLayer, resetTopLayer } from './toplayer.js';
 import { resetSnaps } from './snap.js';
@@ -22,6 +23,8 @@ import { commitClock, resetClock } from './clock.js';
 import { resetCanvas, commitCanvases } from './canvas.js';
 import { commitRefs, resetRefs } from './element.js';
 import { resetTimers } from './timers.js';
+import { resetKeyCommands } from './key-commands.js';
+import { resetScrollEdges } from './scroll-edge.js';
 
 // Candidate transactions: prepare renders and encodes without touching the
 // committed page; commit adopts the candidate, discard drops it.
@@ -56,8 +59,9 @@ function runCandidate(view, lookup, build, recall = null) {
   render.thrown = '';
   resetArena();
   Object.assign(render, { active: true, view, lookupLocals: lookup, recall: recall?.memo, recallClosures: recall?.closures });
+  if (render.candidate) page.pending = render.candidate.locals;
   render.candidate = { locals: new Map(), callbacks: new Map(), lists: new Map(), resources: new Map(), hookSites: new Set(), refs: new Map(), view,
-    memo: recall && new Map(), closures: recall && new Map(), closureCounts: new Map(), canvases: new Map() };
+    memo: recall && new Map(), closures: recall && new Map(), closureCounts: new Map(), canvases: new Map(), components: 0 };
   try { render.scope = 'root'; render.hookPath = []; return build(render.candidate); }
   // A render that throws reverts to the committed page: every pending update is dropped,
   // not only the one that threw, so state that makes render fail cannot wedge each retry.
@@ -165,7 +169,7 @@ function commitCandidate() {
   const previous = page.committed;
   for (const cell of candidate.locals.values()) if (page.updates.has(cell)) cell.value = page.updates.get(cell);
   commitClock();
-  page.locals = candidate.locals; page.callbacks = candidate.callbacks;
+  page.locals = candidate.locals; page.callbacks = candidate.callbacks; page.pending = new Map();
   page.committed = candidate; render.candidate = null; page.updates.clear(); page.invalidated = candidate.invalidateAfterCommit === true;
   // A closed dialog's bound drag cell goes back to its opening detent, unless its component went away.
   for (const { key, cell, index } of candidate.dragResets ?? []) {
@@ -232,9 +236,9 @@ export function probeListRow(testId) {
 
 export function discard(keepUpdates = false) {
   // A declined frame renders these updates again; its title goes to the host now, not with paint.
-  if (keepUpdates && render.candidate) syncPageTitle(pageTitleOf(render.candidate));
+  if (keepUpdates && render.candidate) { syncPageTitle(pageTitleOf(render.candidate)); page.pending = render.candidate.locals; }
   render.candidate = null;
-  if (!keepUpdates) page.updates.clear();
+  if (!keepUpdates) { page.updates.clear(); page.pending = new Map(); }
 }
 
 export function reset() {
@@ -243,7 +247,7 @@ export function reset() {
   for (const resource of page.resources.values()) resource.dispose();
   page.resources.clear();
   resetActions();
-  resetOverlays(); resetPicker(); resetTopLayer(); resetFrameMeasures(); resetReveals(); resetEnvReads(); resetVideos(); resetWebViews(); resetSnaps(); resetStyleWarnings(); resetClock(); resetCanvas(); resetRefs(); resetTimers();
+  resetOverlays(); resetPicker(); resetTopLayer(); resetFrameMeasures(); resetReveals(); resetHaptic(); resetEnvReads(); resetVideos(); resetWebViews(); resetSnaps(); resetStyleWarnings(); resetClock(); resetCanvas(); resetRefs(); resetTimers(); resetScrollEdges(); resetKeyCommands();
   wireReset();
 }
 
@@ -252,18 +256,17 @@ const accepts = (kind, value) => kind === 'number' ? typeof value === 'number' &
   : kind === 'paste' || kind === 'key' ? typeof value === 'string'
   : kind === 'check' || kind === 'focus' ? value === undefined || typeof value === 'boolean' : value === undefined;
 
-// A press handler hears when the host took the press, in epoch ms.
-const pressEvent = timeStamp => Object.freeze({ timeStamp: typeof timeStamp === 'number' ? timeStamp : Date.now() });
 
 // Focus reaching or leaving an element: whether it shows, and when.
-const focusEvent = (focusVisible, timeStamp) => Object.freeze({ focusVisible: focusVisible === true, timeStamp: typeof timeStamp === 'number' ? timeStamp : Date.now() });
+const focusEvent = (focusVisible, timeStamp, relatedId) => Object.freeze({ focusVisible: focusVisible === true, timeStamp: typeof timeStamp === 'number' ? timeStamp : Date.now(),
+  ...(typeof relatedId === 'string' ? { relatedId } : {}) });
 
 // A paste: `preventDefault()` counts only while the handler runs, as in the DOM.
 function pasteEvent(payload, timeStamp) {
-  const { text, html, selection, plain, omitted = [] } = JSON.parse(payload);
+  const { text, html, selection, plain, files = [], omitted = [] } = JSON.parse(payload);
   const state = { prevented: false, open: true };
   const event = Object.freeze({
-    text, ...(typeof html === 'string' ? { html } : {}), files: Object.freeze([]), omitted: Object.freeze([...omitted]),
+    text, ...(typeof html === 'string' ? { html } : {}), files: hostFiles(files), omitted: Object.freeze([...omitted]),
     selection: Object.freeze({ start: selection[0], end: selection[1] }), plain: plain === true,
     timeStamp: typeof timeStamp === 'number' ? timeStamp : Date.now(),
     get defaultPrevented() { return state.prevented; },
@@ -276,18 +279,20 @@ const where = ({ site }) => site
   ? `${site[0]} of <${site[1]}${typeof site[2] === 'string' ? ` data-testid="${site[2]}"` : ''}>` : 'A handler';
 const messageOf = error => error instanceof Error ? `${error.name === 'Error' ? '' : `${error.name}: `}${error.message}` : String(error);
 
-export function dispatch(handle, value, timeStamp) {
+export function dispatch(handle, value, timeStamp, detail) {
   outsideRender('dispatch');
   const entry = page.callbacks.get(handle);
   if (!entry || !accepts(entry.kind, value)) return false;
   const previous = entry.isolated ? new Map(page.updates) : undefined;
   try {
     const epoch = actionEpochNow();
+    hapticTurn(true);
     const paste = entry.kind === 'paste' ? pasteEvent(value, timeStamp) : null;
-    const result = entry.kind === 'void' ? entry.callback() : entry.kind === 'press' ? entry.callback(pressEvent(timeStamp))
-      : entry.kind === 'focus' ? entry.callback(focusEvent(value, timeStamp))
-      : paste ? entry.callback(paste.event) : entry.callback(value);
+    const result = entry.kind === 'void' || entry.kind === 'press' ? entry.callback(pressEvent(timeStamp, detail))
+      : entry.kind === 'focus' ? entry.callback(focusEvent(value, timeStamp, detail))
+      : paste ? entry.callback(paste.event) : entry.callback(value, typeof timeStamp === 'number' ? timeStamp : Date.now());
     if (paste) paste.state.open = false;
+    hapticTurn(false);
     if (result && typeof result.then === 'function') Promise.resolve(result).catch(thrown => {
       if (!hasActionEpoch(epoch)) return;
       reportHandlerFailure(entry.site, sited(thrown));
@@ -303,6 +308,7 @@ export function dispatch(handle, value, timeStamp) {
     if (error instanceof Error && entry.site) error.message = `VIEW_HANDLER: ${where(entry)} threw: ${error.message}`;
     // The writes of the turn that threw are discarded; the page keeps its last state.
     page.updates.clear();
+    resetHaptic();
     if (!entry.isolated && loudFailures()) throw error;
     if (!entry.isolated) { report(error instanceof Error ? error.message : String(error)); return true; }
     for (const [cell, kept] of previous) page.updates.set(cell, kept);

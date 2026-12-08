@@ -90,11 +90,27 @@ final class GpuWebView extends FrameLayout {
     }
 
     void cancelTouch() {
+        cancelTouch(null);
+    }
+
+    /**
+     * Ends the web page's touch sequence. Built from the stream's [current] event where there is
+     * one: the web engine ends a sequence only on a cancel of that sequence (its down time and
+     * pointers), so the page hears touchcancel rather than a touch that never ends.
+     */
+    void cancelTouch(MotionEvent current) {
         if (touchOwner == null) {
             return;
         }
-        long now = android.os.SystemClock.uptimeMillis();
-        MotionEvent cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0);
+        MotionEvent cancel;
+        if (current != null) {
+            cancel = MotionEvent.obtain(current);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            cancel.offsetLocation(-touchLeftPx, -touchTopPx);
+        } else {
+            long now = android.os.SystemClock.uptimeMillis();
+            cancel = MotionEvent.obtain(now, now, MotionEvent.ACTION_CANCEL, 0f, 0f, 0);
+        }
         try {
             touchOwner.dispatchTouchEvent(cancel);
         } finally {
@@ -157,7 +173,7 @@ final class GpuWebView extends FrameLayout {
                     ? web.canScrollVertically(dy > 0 ? -1 : 1)
                     : web.canScrollHorizontally(dx > 0 ? -1 : 1);
                 if (!scrolls) {
-                    cancelTouch();
+                    cancelTouch(event);
                     if (getParent() != null) {
                         getParent().requestDisallowInterceptTouchEvent(false);
                     }

@@ -12,9 +12,7 @@ type Actions = {
   copyFile(args: { as: 'file' | 'markdown' }): Promise<void>;
   closeFile(): void;
   dismissNotes(): void;
-  copyText(args: { text: string }): Promise<void>;
   run(args: { scenario: ScenarioId }): void;
-  pick(): void;
   openPage(args: { page: string }): Promise<void>;
   back(): Promise<void>;
 };
@@ -64,9 +62,7 @@ export function render({ data, actions }: View<Actions, Data>) {
       syncDoc={actions.syncDoc}
       onMode={mode => actions.setMode({ mode })}
       onObserve={events => actions.observe({ events })}
-      onCopy={text => void actions.copyText({ text })}
       onRun={scenario => actions.run({ scenario })}
-      onPick={() => actions.pick()}
       onOpenPage={page => void actions.openPage({ page })}
       onBack={() => void actions.back()}
     />

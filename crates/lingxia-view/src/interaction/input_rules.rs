@@ -11,14 +11,17 @@ pub(crate) struct Rules {
     min: Option<serde_json::Value>,
     max: Option<serde_json::Value>,
     step: Option<f64>,
+    disabled_days: Option<serde_json::Value>,
 }
 
 impl Rules {
-    /// What the View's picker needs for a `date` or `time` editor: kind, min, max and step.
+    /// What the View's picker needs for a `date` or `time` editor: kind, min, max, step and
+    /// the days it will not choose.
     pub fn picker_spec(&self) -> Option<serde_json::Value> {
         self.picker().then(|| {
             serde_json::json!({
                 "kind": self.keyboard, "min": self.min, "max": self.max, "step": self.step,
+                "disabledDays": self.disabled_days,
             })
         })
     }
@@ -126,6 +129,7 @@ impl Rules {
             min: value(field::INPUT_MIN),
             max: value(field::INPUT_MAX),
             step: record.number(field::INPUT_STEP).map(f64::from),
+            disabled_days: value(field::DISABLED_DAYS),
         }
     }
 
@@ -270,6 +274,7 @@ mod tests {
             min: (!min.is_null()).then_some(min),
             max: (!max.is_null()).then_some(max),
             step,
+            disabled_days: None,
         }
     }
 

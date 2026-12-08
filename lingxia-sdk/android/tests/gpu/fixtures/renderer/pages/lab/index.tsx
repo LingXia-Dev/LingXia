@@ -73,7 +73,7 @@ export function render() {
           </view>
           {longNote.value
             ? <textarea key="greeting-note" data-testid="greeting-input" aria-label="Greeting note" bind={greeting} placeholder="A little more to say…" style={{ backgroundColor: background, color: ink, fontSize: 18, fontFamily:'monospace', lineHeight:'28px', height: 112 }} />
-            : <input key="greeting" data-testid="greeting-input" aria-label="Greeting" bind={greeting} placeholder="Write a little hello" onSubmit={value => sentGreeting.set(value)} style={{ backgroundColor: background, color: ink, fontSize: 18 }} />}
+            : <input key="greeting" data-testid="greeting-input" aria-label="Greeting" bind={greeting} placeholder="Write a little hello" onSubmit={({ value }) => sentGreeting.set(value)} style={{ backgroundColor: background, color: ink, fontSize: 18 }} />}
           {!compact && <text style={{ fontSize: 17, lineHeight:'25px', color: muted }}>One tap. A little more warmth.</text>}
           <button data-testid="say-hello" onClick={() => greet(1)} style={{ backgroundColor: '#435DD9', color: '#FFFFFF', padding: compact ? 12 : 18, fontSize: 18, borderRadius: 14 }}>Say hello</button>
           <text data-testid="hello-count" style={{ fontSize: 15, color: muted }}>{count.value === 0 ? 'Your first hello starts here.' : `Hello received ${count.value} ${count.value === 1 ? 'time' : 'times'}.`}</text>
@@ -141,7 +141,7 @@ export function render() {
       ) : (
         <view key="discover-card" style={{ flexGrow: 1, flexBasis: 0, gap: 10 }}>
           <view className="flex-row" style={{ gap: 8, alignItems: 'center' }}>
-            <input type="search" key="moment-search" data-testid="moment-search" aria-label="Search moments" bind={query} onSubmit={applySearch} placeholder="Find a moment by number" style={{ flexGrow: 1, flexBasis: 0, backgroundColor: surface, color: ink, fontSize: 16 }} />
+            <input type="search" key="moment-search" data-testid="moment-search" aria-label="Search moments" bind={query} onSubmit={({ value }) => applySearch(value)} placeholder="Find a moment by number" style={{ flexGrow: 1, flexBasis: 0, backgroundColor: surface, color: ink, fontSize: 16 }} />
             {query.value && <button data-testid="clear-search" onClick={() => { query.set(''); applySearch(''); }} style={{ backgroundColor: surface, color: accent, padding: 12 }}>Clear</button>}
           </view>
           {!compact && <view className="flex-row" style={{ gap: 10 }}>

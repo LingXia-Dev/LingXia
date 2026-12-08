@@ -21,11 +21,11 @@ test('An icon grows with the text, up to half again: beside a label, in a field,
         return <page>
           <Button label="Run again" startIcon="refresh" onClick={() => {}} data-testid="button" />
           <IconButton icon="refresh" label="Run again" onClick={() => {}} data-testid="icon-only" />
-          <Badge label="Synced" startIcon="check" data-testid="badge" />
+          <Badge label="Synced" icon="check" data-testid="badge" />
           <Banner tone="info" title="Update ready" data-testid="banner" />
           <Item label="Wi-Fi" startIcon="wifi" data-testid="item" />
-          <view data-testid="date"><DateInput label="Due" value="" onChange={() => {}} /></view>
-          <view data-testid="time"><TimeInput label="Starts" value="" onChange={() => {}} /></view>
+          <view data-testid="date"><DateInput label="Due" value={null} onChange={() => {}} /></view>
+          <view data-testid="time"><TimeInput label="Starts" value={null} onChange={() => {}} /></view>
           <view data-testid="search"><SearchField label="Search" value="lamp" onChange={() => {}} /></view>
           <view data-testid="number"><NumberInput label="Guests" value={2} onChange={() => {}} /></view>
         </page>;
@@ -49,7 +49,7 @@ test('A picker\'s mark comes first, before the value, in both reading directions
       import { DateInput } from '@liulidesign/core/DateInput';
       import { TimeInput } from '@liulidesign/core/TimeInput';
       export function render() {
-        return <page><DateInput label="Due" value="" onChange={() => {}} data-testid="date" /><TimeInput label="Starts" value="" onChange={() => {}} data-testid="time" /></page>;
+        return <page><DateInput label="Due" value={null} onChange={() => {}} data-testid="date" /><TimeInput label="Starts" value={null} onChange={() => {}} data-testid="time" /></page>;
       }
     `, { env: { direction } });
     for (const id of ['date', 'time']) {

@@ -11,8 +11,10 @@ export type TimeInputProps = FieldOwnProps & PickerBinding & {
   max?: string;
   /** Seconds between the times offered: 300 offers every 5 minutes. @default 60 */
   step?: number;
-  /** Runs with the time picked, after `onChange`. */
-  onSubmit?: (value: string) => void;
+  /** Runs when the field takes focus. */
+  onFocus?: () => void;
+  /** Runs when the field loses focus: the moment to check a time the person has finished with. */
+  onBlur?: () => void;
   /** A button at the end that empties the field, shown while it holds a time and is enabled. @default false */
   hasClear?: boolean;
   /** Names the clear button. Defaults to "Clear" and the field's label, in the page's language. */
@@ -27,7 +29,7 @@ export type TimeInputProps = FieldOwnProps & PickerBinding & {
 
 /**
  * A labelled time field. A tap opens the View's time picker, in the user's 12- or 24-hour clock.
- * The value is `HH:MM` (or `HH:MM:SS`), or `''` while empty.
+ * The value is `HH:MM` (or `HH:MM:SS`), or `null` while empty.
  */
 export function TimeInput(props: TimeInputProps) {
   return <PickerField {...props} type="time" icon="clock" recipe={timeInputRecipe} />;

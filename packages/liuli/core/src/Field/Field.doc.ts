@@ -60,7 +60,7 @@ export const doc: ComponentDoc = {
     },
   ],
   playground: { props: { label: 'Billing period', description: 'You can change it later.' }, fixture: true },
-  related: ['TextInput', 'CheckboxInput'],
+  related: ['TextInput', 'Checkbox'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'Label, help, status',

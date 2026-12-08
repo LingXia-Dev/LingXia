@@ -1,4 +1,4 @@
-import { BLOCK_FIELDS, LIST_ITEM_FIELDS, attrFields, updatableFields, type FieldSpec } from './fields';
+import { BLOCK_FIELDS, LIST_ITEM_FIELDS, attrFields, updatableFields, type FieldSpec } from './fields.ts';
 import type {
   BuiltinBlockType,
   BlockSpec,
@@ -6,7 +6,7 @@ import type {
   InlineSpec,
   JinshuRegistry,
   JsonSchema,
-} from './types';
+} from './types.ts';
 
 export function defineBlock<TAttrs extends Record<string, unknown>>(spec: BlockSpec<TAttrs>): BlockSpec<TAttrs> {
   return Object.freeze({ ...spec });
@@ -213,7 +213,7 @@ const BLOCK_BODY: Partial<Record<BuiltinBlockType, string>> = {
   table: '<tr id><th|td>inline</th|td></tr> (headerRow="true": the first row is the header)',
   columns: '<col id>blocks</col>',
   image: '<caption>inline</caption>',
-  video: '<caption>inline</caption> <chapter atMs>title</chapter> <track src lang label/>',
+  video: '<caption>inline</caption> <chapter atMs>title</chapter> <track [src] lang label>[WebVTT text]</track>',
   audio: '<chapter atMs>title</chapter> transcript paragraphs',
 };
 

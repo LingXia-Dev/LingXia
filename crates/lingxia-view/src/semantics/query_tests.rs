@@ -22,7 +22,7 @@ fn interaction(render: &str) -> ViewInteraction {
     interaction
 }
 
-const PAGE: &str = "h('view',{},h('text',{'data-testid':'title',role:'heading',headingLevel:1},'Bills'),h('button',{'data-testid':'pay',onClick(){}},'Pay now'),h('button',{'data-testid':'off',disabled:true},'Later'),h('input',{'data-testid':'amount','aria-label':'Amount',value:'12'}),h('view',{'data-testid':'gone','aria-hidden':true},h('text',{},'x')),h('text',{},'Read ',h('link',{onClick(){}},'terms')))";
+const PAGE: &str = "h('view',{},h('text',{'data-testid':'title',role:'heading','aria-level':1},'Bills'),h('button',{'data-testid':'pay',onClick(){}},'Pay now'),h('button',{'data-testid':'off',disabled:true},'Later'),h('input',{'data-testid':'amount','aria-label':'Amount',value:'12'}),h('view',{'data-testid':'gone','aria-hidden':true},h('text',{},'x')),h('text',{},'Read ',h('link',{onClick(){}},'terms')))";
 
 #[test]
 fn typing_with_no_selector_reaches_the_editor_that_holds_focus() {
@@ -478,7 +478,7 @@ fn arrows_move_through_a_grid_by_row_and_column_past_cells_that_take_no_focus() 
 #[test]
 fn the_tree_nests_named_nodes_in_reading_order_with_their_states() {
     let i = interaction(
-        "h('view',{},h('text',{role:'heading',headingLevel:1},'Bills'),h('view',{role:'list','aria-label':'Due'},h('text',{'data-testid':'w',role:'listitem','aria-selected':true},'Water')),h('button',{'data-testid':'pay',disabled:true},'Pay'))",
+        "h('view',{},h('text',{role:'heading','aria-level':1},'Bills'),h('view',{role:'list','aria-label':'Due'},h('text',{'data-testid':'w',role:'listitem','aria-selected':true},'Water')),h('button',{'data-testid':'pay',disabled:true},'Pay'))",
     );
     let tree = i.automation_tree().unwrap();
     let nodes = tree["nodes"].as_array().unwrap();

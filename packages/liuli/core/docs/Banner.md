@@ -27,7 +27,7 @@ export function Payment() {
     <Banner
       tone="warning"
       title="Your card expires this month"
-      message="Update it before 30 June to keep syncing across devices."
+      description="Update it before 30 June to keep syncing across devices."
       action={{ label: updated.value ? 'Card updated' : 'Update card', onClick: () => updated.set(true) }}
       onDismiss={() => shown.set(false)}
       data-testid="payment"
@@ -44,11 +44,11 @@ import { Banner } from '@liulidesign/core/Banner';
 export function Tones() {
   return (
     <view className="gap-3">
-      <Banner tone="neutral" title="Read only" message="An admin locked this notebook." />
-      <Banner tone="info" title="Sharing is changing" message="From July, shared notebooks need a Team plan." />
+      <Banner tone="neutral" title="Read only" description="An admin locked this notebook." />
+      <Banner tone="info" title="Sharing is changing" description="From July, shared notebooks need a Team plan." />
       <Banner tone="success" title="All notes synced" />
-      <Banner tone="warning" title="Storage almost full" message="You have used 9.6 of 10 GB." />
-      <Banner tone="danger" title="Sync stopped" message="We could not reach the server. Your changes are kept on this device." />
+      <Banner tone="warning" title="Storage almost full" description="You have used 9.6 of 10 GB." />
+      <Banner tone="danger" title="Sync stopped" description="We could not reach the server. Your changes are kept on this device." />
     </view>
   );
 }
@@ -68,7 +68,7 @@ export function OverList() {
       <Banner
         tone="danger"
         title={retried.value ? 'Still offline' : 'Sync stopped'}
-        message="Changes are kept on this device until the connection returns."
+        description="Changes are kept on this device until the connection returns."
         action={{ label: 'Retry now', onClick: () => retried.set(true) }}
         data-testid="sync"
       />
@@ -96,7 +96,7 @@ export function Collapsible() {
         <Banner
           tone="warning"
           title="Scheduled maintenance on Sunday"
-          message="Sync pauses from 02:00 to 04:00 UTC. Notes you write then are kept on this device and sent when it ends."
+          description="Sync pauses from 02:00 to 04:00 UTC. Notes you write then are kept on this device and sent when it ends."
           action={{ label: 'See the schedule', onClick: () => say('Opened the schedule') }}
           isCollapsible
           isDefaultOpen={false}
@@ -136,13 +136,13 @@ export function Failure() {
 | --- | --- | --- | --- |
 | `onDismiss` | `(() => void)` |  | Removes the banner; the app stops rendering it. |
 | `dismissLabel` | `string` |  | The dismiss button's name: "Dismiss". Defaults to "Dismiss" in the page's language. |
-| `isCollapsible` | `boolean` | `false` | Folds the message and the action under the title, behind a chevron button. |
+| `isCollapsible` | `boolean` | `false` | Folds the description and the action under the title, behind a chevron button. |
 | `toggleLabel` | `string` |  | The chevron button's name: "Details". Read with whether it is open. Defaults to "Details" in the page's language. |
 | `isDefaultOpen` | `boolean` | `true` | Whether it starts unfolded. |
 | `title` | `string` |  | The point, in a few words. |
 | `error` | `{ readonly code?: string \| undefined; } \| null` |  | A failure, worded by its code as the title: `errorText(error, fallback)`. Nothing renders while it is null or undefined, or for a cancel (`E_ABORT`). |
 | `fallback` | `string` |  | The page's own words when the failure's code has none: "Couldn't load your notes". |
-| `message` | `string` |  | What it means or what to do, in a sentence. |
+| `description` | `string` |  | What it means or what to do, in a sentence. |
 | `tone` | `BannerTone` | `'info'` | `danger` when `error` is given. |
 | `action` | `{ label: string; onClick: () => void; }` |  | One action that resolves it: "Update card", "Retry". |
 | `className` | `string` |  |  |
@@ -156,9 +156,9 @@ export function Failure() {
 | --- | --- | --- | --- |
 | root | `<view>` | yes | The tinted box, in the tone's soft fill with a hairline of the tone. |
 | icon | `<vector>` | yes | The tone's glyph, hidden from assistive tech; the tone is never carried by colour alone. |
-| text | `<view>` | yes | The column holding title, message and action. |
+| text | `<view>` | yes | The column holding title, description and action. |
 | title | `<text>` | yes | The point, in a few words; with `error`, the failure in words chosen by its code. |
-| message | `<text>` | no | What it means or what to do, in a sentence. |
+| description | `<text>` | no | What it means or what to do, in a sentence. |
 | action | `<Button>` | no | One link button that resolves it. |
 | dismiss | `<button>` | no | A close button named by `dismissLabel`. |
 
@@ -180,12 +180,12 @@ export function Failure() {
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
-| title and message on neutral | `text` on `text/6` over `canvas` | 4.5:1 | 13.54:1 | 13.46:1 |
+| title and description on neutral | `text` on `text/6` over `canvas` | 4.5:1 | 13.54:1 | 13.46:1 |
 | neutral icon | `text-muted` on `text/6` over `canvas` | 3:1 | 4.90:1 | 6.45:1 |
-| title and message on info | `text` on `info-soft` | 4.5:1 | 14.25:1 | 11.26:1 |
-| title and message on success | `text` on `success-soft` | 4.5:1 | 14.33:1 | 11.76:1 |
-| title and message on warning | `text` on `warning-soft` | 4.5:1 | 14.59:1 | 11.36:1 |
-| title and message on danger | `text` on `danger-soft` | 4.5:1 | 14.12:1 | 12.22:1 |
+| title and description on info | `text` on `info-soft` | 4.5:1 | 14.25:1 | 11.26:1 |
+| title and description on success | `text` on `success-soft` | 4.5:1 | 14.33:1 | 11.76:1 |
+| title and description on warning | `text` on `warning-soft` | 4.5:1 | 14.59:1 | 11.36:1 |
+| title and description on danger | `text` on `danger-soft` | 4.5:1 | 14.12:1 | 12.22:1 |
 | action on neutral | `accent` on `text/6` over `canvas` | 4.5:1 | 4.68:1 | 6.01:1 |
 | action on info | `accent` on `info-soft` | 4.5:1 | 4.93:1 | 5.02:1 |
 | action on success | `accent` on `success-soft` | 4.5:1 | 4.95:1 | 5.25:1 |
@@ -196,7 +196,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Guidance
 
-- Do: Put it above the content it is about, and say what to do in `message` or `action`.
+- Do: Put it above the content it is about, and say what to do in `description` or `action`.
 - Do: Use neutral for a plain notice, and danger only when something has stopped working.
 - Do: Let people dismiss a banner that is news; keep one that blocks work until it is resolved.
 - Do: Show a failure kept as data with `error={load.error}` and a `fallback` in the page's words: it renders only while there is one, in danger.
@@ -204,4 +204,4 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Don't: Use a banner to confirm a small action that just worked; the control itself can show that.
 - Don't: Give it more than one action.
 
-Related: Badge, Dialog, ProgressBar.
+Related: Badge, Dialog, Progress.

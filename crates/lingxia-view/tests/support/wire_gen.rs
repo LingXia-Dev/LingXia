@@ -152,6 +152,10 @@ pub fn chaos(b: &mut Bytes, depth: u8) -> Value {
 /// A well-formed payload for the field, or `None` when the kind has no generator here.
 pub fn valid(b: &mut Bytes, id: usize) -> Option<Value> {
     let (name, kind) = FIELDS[id];
+    // Admitted only beside a header role the generator does not pick.
+    if id == field::ARIA_SORT {
+        return None;
+    }
     if let Some(choices) = options(kind) {
         return Some(json!(*b.pick(choices)));
     }
@@ -159,6 +163,20 @@ pub fn valid(b: &mut Bytes, id: usize) -> Option<Value> {
     Some(match kind {
         _ if name.contains("opacity") => json!(f64::from(b.byte()) / 255.0),
         _ if name == "fontWeight" => json!(100 * (1 + b.below(9))),
+        _ if name == "fontStretch" => json!(50 + b.below(151)),
+        // Names, data maps and images the generator has no valid shapes for.
+        _ if matches!(
+            name,
+            "fontFamily"
+                | "fontStyle"
+                | "anchorTry"
+                | "dataAttributes"
+                | "maskImage"
+                | "textScaleMax"
+        ) =>
+        {
+            return None;
+        }
         _ if name == "fontSize" || name == "lineHeight" => json!(1 + b.below(64)),
         "string" => json!(*b.pick(&[
             "accent",
@@ -201,6 +219,7 @@ pub fn valid(b: &mut Bytes, id: usize) -> Option<Value> {
         ])),
         "input-text" | "image-alt" => json!(*b.pick(&WORDS[26..30])),
         "label" => json!("Label"),
+        "interest-delay" => json!({"open": b.below(1000), "close": b.below(1000)}),
         _ => return None,
     })
 }
@@ -224,7 +243,8 @@ fn admitted(id: usize, tag: usize, parent: Option<usize>) -> bool {
         && FIELD_ADMISSION[id]
             .tags
             .is_none_or(|tags| tags.contains(&tag))
-        && FIELD_ADMISSION[id].parent.is_none_or(|p| Some(p) == parent)
+        && (FIELD_ADMISSION[id].parents.is_empty()
+            || parent.is_some_and(|p| FIELD_ADMISSION[id].parents.contains(&p)))
 }
 
 /// A wire buffer: usually admitted structure with shaped payloads, sometimes raw chaos.
@@ -291,12 +311,7 @@ pub fn buffer(data: &[u8]) -> Vec<Value> {
             .map(|&id| (id, value(&mut b, id)))
             .collect();
         // Controls a screen reader announces need a name before they are admitted.
-        if !hostile
-            && matches!(
-                tag,
-                tag::SLIDER | tag::INPUT | tag::TEXTAREA | tag::PLOT | tag::SELECT
-            )
-        {
+        if !hostile && matches!(tag, tag::SLIDER | tag::INPUT | tag::TEXTAREA | tag::SELECT) {
             fields.push((field::ARIA_LABEL, json!("Name")));
         }
         let parent_tag = parent.map(|p| nodes[p].0);

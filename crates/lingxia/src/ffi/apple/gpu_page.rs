@@ -153,9 +153,9 @@ mod bridge {
         fn gpu_page_key(token: i64, key: i64, shift: bool, repeating: bool) -> bool;
 
         // A hardware key while an editor has focus, offered before the editor and its input
-        // method; true when the page's `onKeyDown` map or an open overlay took it.
+        // method; true when the editor's `keys`, a page key command or an open overlay took it.
         #[swift_bridge(swift_name = "gpuPageEditorKey")]
-        fn gpu_page_editor_key(token: i64, key: i64) -> bool;
+        fn gpu_page_editor_key(token: i64, key: i64, repeating: bool) -> bool;
 
         // Keyboard focus moved into the page (`entered`, `backward` when by Shift-Tab) or out.
         #[swift_bridge(swift_name = "gpuPageFocus")]
@@ -168,6 +168,11 @@ mod bridge {
         // After a session failure the page takes no input, platform gestures included.
         #[swift_bridge(swift_name = "gpuPageInputBlocked")]
         fn gpu_page_input_blocked(token: i64) -> bool;
+
+        // Select All with no editor focused: every selectable text in the static selection's
+        // dialog, popover or page. False when there is no static selection.
+        #[swift_bridge(swift_name = "gpuPageSelectAllText")]
+        fn gpu_page_select_all_text(token: i64) -> bool;
 
         // An input-method protocol request (a generated `GpuFrameInputRequestMessage`); its
         // reply arrives through `GpuPages.inputReply` with `reply`, unless it went stale.
@@ -237,6 +242,28 @@ mod bridge {
         // A fine pointer moved over the page (device pixels), or left it (`inside` false).
         #[swift_bridge(swift_name = "gpuPageHover")]
         fn gpu_page_hover(token: i64, inside: bool, x: f32, y: f32);
+
+        // A file drag from the desktop at a device-pixel point, or gone (`inside` false): true
+        // when an `onDrop` element there takes a drop.
+        #[swift_bridge(swift_name = "gpuPageFileDrag")]
+        fn gpu_page_file_drag(token: i64, inside: bool, x: f32, y: f32) -> bool;
+
+        // Files dropped at a device-pixel point: `drop` is the frame contract's `FileDrop` of
+        // `gpuPageImportFile` copies. True when an `onDrop` element took them.
+        #[swift_bridge(swift_name = "gpuPageFileDrop")]
+        fn gpu_page_file_drop(token: i64, x: f32, y: f32, drop: &str) -> bool;
+
+        // Copies a pasted or dropped file (`path` on disk, else `bytes`) into the page's lxapp
+        // temp storage; the frame contract's `HostFile` JSON, empty when it could not. Off the
+        // main thread: a large file takes a while.
+        #[swift_bridge(swift_name = "gpuPageImportFile")]
+        fn gpu_page_import_file(
+            token: i64,
+            path: &str,
+            bytes: &[u8],
+            name: &str,
+            mime: &str,
+        ) -> String;
 
         // Empty strings when the token names no live page.
         #[swift_bridge(swift_name = "gpuPageInfo")]
@@ -413,6 +440,9 @@ mod bridge {
         // Show or move the text menu (frame-contract `TextMenu` JSON), or close it (empty).
         #[swift_bridge(swift_name = "GpuPages.textMenu")]
         fn gpu_pages_text_menu(token: i64, menu: &str);
+        // The mouse or pen cursor over the page, by `cursor` wire name; empty leaves it.
+        #[swift_bridge(swift_name = "GpuPages.cursor")]
+        fn gpu_pages_cursor(token: i64, cursor: &str);
         #[swift_bridge(swift_name = "GpuPages.haptic")]
         fn gpu_pages_haptic(token: i64);
         #[swift_bridge(swift_name = "GpuPages.uncover")]
@@ -819,6 +849,35 @@ fn gpu_page_hover(token: i64, inside: bool, x: f32, y: f32) {
     with_page(token, |page| page.host().hover(inside.then_some([x, y])));
 }
 
+fn gpu_page_file_drag(token: i64, inside: bool, x: f32, y: f32) -> bool {
+    let mut taken = false;
+    with_page(token, |page| {
+        taken = page.host().file_drag(inside.then_some([x, y]))
+    });
+    taken
+}
+
+fn gpu_page_file_drop(token: i64, x: f32, y: f32, drop: &str) -> bool {
+    let mut taken = false;
+    with_page(token, |page| match page.host().file_drop([x, y], drop) {
+        Ok(took) => taken = took,
+        Err(error) => log::warn!(target: "lingxia::gpu_page", "file drop refused: {error}"),
+    });
+    taken
+}
+
+fn gpu_page_import_file(token: i64, path: &str, bytes: &[u8], name: &str, mime: &str) -> String {
+    let source = if path.is_empty() {
+        lxapp::GpuFileSource::Bytes(bytes)
+    } else {
+        lxapp::GpuFileSource::Path(std::path::Path::new(path))
+    };
+    gpu_page::import_file(token, source, name, mime).unwrap_or_else(|error| {
+        log::warn!(target: "lingxia::gpu_page", "pasted or dropped file not copied: {error}");
+        String::new()
+    })
+}
+
 fn gpu_page_key(token: i64, key: i64, shift: bool, repeating: bool) -> bool {
     use lingxia_view_apple::lingxia_view::interaction::view::Key;
     let Some(key) = Key::from_code(key) else {
@@ -831,13 +890,15 @@ fn gpu_page_key(token: i64, key: i64, shift: bool, repeating: bool) -> bool {
     handled
 }
 
-fn gpu_page_editor_key(token: i64, key: i64) -> bool {
+fn gpu_page_editor_key(token: i64, key: i64, repeating: bool) -> bool {
     use lingxia_view_apple::lingxia_view::interaction::view::Key;
     let Some(key) = Key::from_code(key) else {
         return false;
     };
     let mut handled = false;
-    with_page(token, |page| handled = page.host().editor_key(key));
+    with_page(token, |page| {
+        handled = page.host().editor_key_repeating(key, Some(repeating))
+    });
     handled
 }
 
@@ -853,6 +914,12 @@ fn gpu_page_focus(token: i64, entered: bool, backward: bool) {
 
 fn gpu_page_window_focus(token: i64, focused: bool) {
     with_page(token, |page| page.host().window_focus(focused));
+}
+
+fn gpu_page_select_all_text(token: i64) -> bool {
+    let mut taken = false;
+    with_page(token, |page| taken = page.host().select_all_text());
+    taken
 }
 
 fn gpu_page_input_blocked(token: i64) -> bool {
@@ -1045,8 +1112,6 @@ fn gpu_page_accessibility(token: i64, id: u32, action: u8, number: f64, argument
         6 => A::SetProgress(number),
         7 => A::SetText(argument.to_owned()),
         8 => A::SetSelection(number as i32, argument.parse().unwrap_or(-1)),
-        9 => A::ClearSelection,
-        10 => A::SelectItem(number as usize),
         11 => A::Copy,
         12 => A::Cut,
         13 => A::Paste(argument.to_owned()),
@@ -1054,6 +1119,8 @@ fn gpu_page_accessibility(token: i64, id: u32, action: u8, number: f64, argument
         15 => A::Dismiss,
         16 => A::ZoomIn,
         17 => A::ZoomOut,
+        18 => A::MoveBackward,
+        19 => A::MoveForward,
         _ => return false,
     };
     let mut handled = false;
@@ -1331,6 +1398,9 @@ mod live {
         }
         fn text_menu(&self, token: i64, menu: &str) {
             super::bridge::gpu_pages_text_menu(token, menu);
+        }
+        fn cursor(&self, token: i64, cursor: &str) {
+            super::bridge::gpu_pages_cursor(token, cursor);
         }
         fn haptic(&self, token: i64) {
             super::bridge::gpu_pages_haptic(token);
@@ -1641,31 +1711,38 @@ mod live {
         }
     }
 
-    /// Answers automation `request` on page `token` after its presented frame.
+    /// Answers automation `request` on page `token` after its presented frame. A screenshot
+    /// is answered from the render thread: the main thread never waits for it.
     pub(super) fn automate(token: Token, request: serde_json::Value, reply: AutomationReply) {
         lingxia_view_apple::post_main(Box::new(move || {
-            let mut answer = None;
+            let mut reply = Some(reply);
             with_page(token, |page| {
-                answer = Some(if request["op"] != "screenshot" {
-                    page.host().automation_request(&request)
-                } else {
+                let Some(reply) = reply.take() else { return };
+                if request["op"] != "screenshot" {
+                    return reply(page.host().automation_request(&request));
+                }
+                let allow = request["allowNotReady"] == true;
+                if let Err(error) = page.host().prepare_web_capture(allow) {
+                    return reply(Err(error));
+                }
+                let not_ready = page
+                    .host()
+                    .first_frame_failure()
+                    .unwrap_or_else(|| "E_PAGE_NOT_READY: no presented frame".into());
+                page.screenshot_png(move |png| {
                     use base64::Engine;
-                    let allow = request["allowNotReady"] == true;
-                    page.host().prepare_web_capture(allow).and_then(|()| {
-                        match page.screenshot_png() {
-                            Ok(Some(png)) => Ok(serde_json::json!({
-                                "png": base64::engine::general_purpose::STANDARD.encode(png)
-                            })),
-                            Ok(None) => Err(page
-                                .host()
-                                .first_frame_failure()
-                                .unwrap_or_else(|| "E_PAGE_NOT_READY: no presented frame".into())),
-                            Err(error) => Err(error),
-                        }
+                    reply(match png {
+                        Ok(Some(png)) => Ok(serde_json::json!({
+                            "png": base64::engine::general_purpose::STANDARD.encode(png)
+                        })),
+                        Ok(None) => Err(not_ready),
+                        Err(error) => Err(error),
                     })
                 });
             });
-            reply(answer.unwrap_or_else(|| Err("page is not active".into())));
+            if let Some(reply) = reply {
+                reply(Err("page is not active".into()));
+            }
         }));
     }
 

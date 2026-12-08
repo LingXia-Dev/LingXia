@@ -5,10 +5,10 @@
 Buttons that belong together, apart or joined edge to edge, as one keyboard stop. Status: preview.
 
 ```ts
-import { ButtonGroup } from '@liulidesign/core/ButtonGroup';
+import { ButtonGroup, ButtonGroupDivider, ButtonGroupSpacer } from '@liulidesign/core/ButtonGroup';
 ```
 
-ButtonGroup lays out Buttons and IconButtons that act on the same thing. Apart, they keep a gap; attached, they share edges and read as one shape. Either wraps when it does not fit. The group gives its buttons a size and a variant, can disable them all, and is a toolbar for assistive tech: one Tab stop, with the arrow keys moving among the buttons.
+ButtonGroup lays out Buttons and IconButtons that act on the same thing. Apart, they keep a gap; attached, they share edges and read as one shape. Either wraps when it does not fit. The group gives its buttons a size and a variant, can disable them all, and is a toolbar for assistive tech: one Tab stop, with the arrow keys moving among the buttons. `ButtonGroupDivider` sets clusters apart with a hairline, and `ButtonGroupSpacer` sends the buttons after it to the group's end, so a whole toolbar stays one stop.
 
 ## Examples
 
@@ -115,21 +115,70 @@ export function Sizes() {
 import { Said } from '../example';
 import { Button } from '@liulidesign/core/Button';
 import { IconButton } from '@liulidesign/core/IconButton';
-import { ButtonGroup } from '@liulidesign/core/ButtonGroup';
+import { ButtonGroup, ButtonGroupDivider, ButtonGroupSpacer } from '@liulidesign/core/ButtonGroup';
 
-/** A toolbar over content: icon buttons in a quiet group, a labelled action apart from it. */
+/** A toolbar over a message: clusters split by a hairline, the labelled action in the end lane, all one stop for the keyboard. */
 export function Toolbar() {
   return (
     <Said>
       {say => (
-        <view className="flex-row flex-wrap items-center justify-between gap-3">
-          <ButtonGroup label="Message actions" size="sm" data-testid="message">
-            <IconButton label="Reply" icon="message" onClick={() => say('Replied')} />
-            <IconButton label="Forward" icon="send" onClick={() => say('Forwarded')} />
-            <IconButton label="Delete" icon="delete" onClick={() => say('Deleted the message')} />
-          </ButtonGroup>
-          <Button label="Archive" size="sm" startIcon="folder" onClick={() => say('Archived the message')} />
-        </view>
+        <ButtonGroup label="Message actions" size="sm" data-testid="message">
+          <IconButton label="Reply" icon="message" onClick={() => say('Replied')} data-testid="reply" />
+          <IconButton label="Forward" icon="send" onClick={() => say('Forwarded')} />
+          <ButtonGroupDivider />
+          <IconButton label="Delete" icon="delete" onClick={() => say('Deleted the message')} />
+          <ButtonGroupSpacer />
+          <Button label="Archive" startIcon="folder" onClick={() => say('Archived the message')} data-testid="archive" />
+        </ButtonGroup>
+      )}
+    </Said>
+  );
+}
+```
+
+### One line, the rest in a menu
+
+```tsx
+import { Said } from '../example';
+import { Button } from '@liulidesign/core/Button';
+import { ButtonGroup } from '@liulidesign/core/ButtonGroup';
+
+/** A formatting bar kept to one line: what does not fit moves, from the end, into a More menu. Narrow the window to see it. */
+export function Overflow() {
+  return (
+    <Said>
+      {say => (
+        <ButtonGroup label="Text style" isAttached overflow="menu" data-testid="style">
+          <Button label="Bold" startIcon="bold" onClick={() => say('Bold')} data-testid="bold" />
+          <Button label="Italic" startIcon="italic" onClick={() => say('Italic')} />
+          <Button label="Underline" startIcon="underline" onClick={() => say('Underline')} />
+          <Button label="Strikethrough" startIcon="strikethrough" onClick={() => say('Strikethrough')} />
+          <Button label="Code" startIcon="code" onClick={() => say('Code')} />
+          <Button label="Clear formatting" onClick={() => say('Cleared formatting')} data-testid="clear" />
+        </ButtonGroup>
+      )}
+    </Said>
+  );
+}
+```
+
+### Stacked
+
+```tsx
+import { Said } from '../example';
+import { Button } from '@liulidesign/core/Button';
+import { ButtonGroup } from '@liulidesign/core/ButtonGroup';
+
+/** Stacked: a column of actions, each as wide as the widest, attached as one shape. */
+export function Vertical() {
+  return (
+    <Said>
+      {say => (
+        <ButtonGroup label="Arrange" orientation="vertical" isAttached data-testid="arrange">
+          <Button label="Bring to front" startIcon="arrow-up" onClick={() => say('Brought to front')} data-testid="front" />
+          <Button label="Send back" startIcon="arrow-down" onClick={() => say('Sent back')} data-testid="back" />
+          <Button label="Group" onClick={() => say('Grouped')} data-testid="group" />
+        </ButtonGroup>
       )}
     </Said>
   );
@@ -141,10 +190,12 @@ export function Toolbar() {
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `label` (required) | `string` |  | What the buttons have in common, read once as the group's name: "Text style". |
-| `children` (required) | `Child` |  | Button and IconButton elements. |
+| `children` (required) | `Child` |  | Button, IconButton and ToggleButton elements; in a group that is not attached, ButtonGroupDivider and ButtonGroupSpacer between them. |
 | `isAttached` | `boolean` | `false` | Joins the buttons edge to edge, for actions of one kind. A row too long for one line comes apart and wraps, each button whole, as apart ones do. |
 | `size` | `ButtonSize` |  | The size of every button that sets none. |
 | `variant` | `ButtonVariant` |  | The variant of every button that sets none. |
+| `orientation` | `"horizontal" \| "vertical"` | `'horizontal'` | `vertical` stacks the buttons, each as wide as the widest; Up and Down move between them as Left and Right do. |
+| `overflow` | `"menu" \| "wrap"` | `'wrap'` | What a row too long for one line does. `wrap` breaks it onto more lines, each button whole; `menu` keeps one line and moves buttons, from the end, into a More menu, each a row of it. Not in a vertical group. |
 | `isDisabled` | `boolean` | `false` | Disables every button in the group. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
@@ -154,13 +205,15 @@ export function Toolbar() {
 | Part | Element | Required | Description |
 | --- | --- | --- | --- |
 | root | `<view>` | yes | The row, and the toolbar assistive tech names by `label`. In an attached group each Button rounds only the group's two ends. |
+| divider | `<view>` | no | `ButtonGroupDivider`: a hairline between clusters, across the line; hidden from assistive tech. |
+| spacer | `<view>` | no | `ButtonGroupSpacer`: the free length, between the start lane and the end lane. |
 
 ## What an app may override
 
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `buttonGroupRecipe` from `@liulidesign/core/ButtonGroup/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
 - It reads no Liuli scale token.
-- It paints with no colour role of its own.
+- Colour roles it paints with, set by the theme pack: `line`.
 
 ## Accessibility
 
@@ -173,7 +226,7 @@ export function Toolbar() {
 - Enter or Space: Presses the focused button.
 - Role toolbar, named by `label`; each button keeps its own name and state.
 - The shared edge of attached secondary buttons is decorative and below 3:1 by design: each button is told apart by its label or icon, not by the line.
-- A group is not a choice among values: nothing in it stays selected. For that use SegmentedControl or a ToggleButton.
+- A group is not a choice among values: for one value use a SegmentedControl. ToggleButtons in a group each keep their own on or off state.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
@@ -190,12 +243,5 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Don't: Attach a primary button to others; let it stand apart.
 - Don't: Use a group to choose a value or a view; that is a SegmentedControl or Tabs.
 - Don't: Put more buttons in an attached group than fit one line; it comes apart and no longer reads as one shape.
-
-## Not yet
-
-| Missing | Needs | Meanwhile |
-| --- | --- | --- |
-| An attached group that folds the buttons that do not fit into a menu. | reading a laid-out box's size (`useBox`) to fold buttons into a menu | An attached group that does not fit one line comes apart and wraps; keep it short. |
-| A vertical group. | nothing from the View | Rows only. |
 
 Related: Button, IconButton, SegmentedControl.

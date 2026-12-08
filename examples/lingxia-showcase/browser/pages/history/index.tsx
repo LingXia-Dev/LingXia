@@ -2,11 +2,11 @@ import { List, t, useAction, useLocal, useView } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { EmptyState } from '@liulidesign/core/EmptyState';
 import { IconButton } from '@liulidesign/core/IconButton';
+import { Menu } from '@liulidesign/core/Menu';
 import { SearchField } from '@liulidesign/core/SearchField';
 import { formatTimestamp } from '@liulidesign/core/Timestamp';
 import { ToastRegion, useToast } from '@liulidesign/core/Toast';
 import { ClearDataDialog } from '../../components/ClearDataDialog';
-import { RowMenu, type MenuAsk } from '../../components/RowMenu';
 import { SiteIcon } from '../../components/SiteIcon';
 import type { View } from './$types';
 
@@ -27,8 +27,6 @@ export function render(view: View) {
   );
 }
 
-type MenuTarget = { id: string; url: string; title: string };
-
 function dayLabel(day: string, data: Data, isTwelveHour: boolean): string {
   if (day === data.today) return t('history.today');
   if (day === data.yesterday) return t('history.yesterday');
@@ -38,7 +36,7 @@ function dayLabel(day: string, data: Data, isTwelveHour: boolean): string {
 function DayRow({ label }: { label: string }) {
   return (
     <view className="h-12 justify-end px-4 pb-2">
-      <text role="heading" headingLevel={2} className="text-footnote font-semibold text-muted">{label}</text>
+      <text role="heading" aria-level={2} className="text-footnote font-semibold text-muted">{label}</text>
     </view>
   );
 }
@@ -47,7 +45,7 @@ function DayRow({ label }: { label: string }) {
  * One visit. Props are plain values, so a row whose visit did not change is not rendered again; the
  * remove button mounts only under a hovering pointer, and the row's menu covers touch and keys.
  */
-function VisitRow({ id, url, title, host, icon, at, isTwelveHour, onOpen, onRemove, onMenu }: {
+function VisitRow({ id, url, title, host, icon, at, isTwelveHour, onOpen, onRemove }: {
   id: string;
   url: string;
   title: string;
@@ -57,7 +55,6 @@ function VisitRow({ id, url, title, host, icon, at, isTwelveHour, onOpen, onRemo
   isTwelveHour: boolean;
   onOpen: (url: string) => void;
   onRemove: (id: string) => void;
-  onMenu: (target: MenuTarget, at: MenuAsk) => void;
 }) {
   const hovered = useLocal(false);
   return (
@@ -67,17 +64,28 @@ function VisitRow({ id, url, title, host, icon, at, isTwelveHour, onOpen, onRemo
       className="h-11 flex-row items-center rounded-control hover:bg-text/4"
       data-testid={`history-row-${id}`}
     >
-      <button
-        aria-label={title}
-        onClick={() => onOpen(url)}
-        onContextMenu={(event) => onMenu({ id, url, title }, event)}
-        className="grow shrink basis-0 min-w-0 self-stretch flex-row items-center gap-3 px-4 rounded-control bg-transparent text-start active:bg-text/7 focus-visible:inset-ring-2 focus-visible:inset-ring-focus"
+      <Menu
+        openOn="context"
+        label={title}
+        items={[
+          { label: t('history.open'), icon: 'external-link', onClick: () => onOpen(url) },
+          { type: 'divider' },
+          { label: t('history.removeShort'), icon: 'delete', variant: 'destructive', onClick: () => onRemove(id) },
+        ]}
+        data-testid={`history-row-menu-${id}`}
+        className="grow shrink basis-0 min-w-0 self-stretch"
       >
-        <text className="w-20 shrink-0 text-footnote text-muted tabular-nums">{formatTimestamp(at, at, 'time', isTwelveHour)}</text>
-        <SiteIcon host={host} icon={icon} size="sm" />
-        <text className="shrink min-w-0 truncate text-body text-text">{title}</text>
-        <text className="shrink-[4] min-w-0 truncate text-footnote text-muted">{url}</text>
-      </button>
+        <button
+          aria-label={title}
+          onClick={() => onOpen(url)}
+          className="grow flex-row items-center gap-3 px-4 rounded-control bg-transparent text-start active:bg-text/7 focus-visible:inset-ring-2 focus-visible:inset-ring-focus"
+        >
+          <text className="w-20 shrink-0 text-footnote text-muted tabular-nums">{formatTimestamp(at, at, 'time', isTwelveHour)}</text>
+          <SiteIcon host={host} icon={icon} size="sm" />
+          <text className="shrink min-w-0 truncate text-body text-text">{title}</text>
+          <text className="shrink-[4] min-w-0 truncate text-footnote text-muted">{url}</text>
+        </button>
+      </Menu>
       {hovered.value ? (
         <IconButton
           label={t('history.remove', { title })}
@@ -95,7 +103,6 @@ function VisitRow({ id, url, title, host, icon, at, isTwelveHour, onOpen, onRemo
 function History({ data, actions }: View) {
   const query = useLocal('');
   const clearing = useLocal(false);
-  const menu = useLocal<{ target: MenuTarget; at: MenuAsk } | null>(null);
   const search = useAction(actions.search);
   const clearBrowsingData = useAction(actions.clearBrowsingData);
   const loadMore = useAction(actions.loadMore);
@@ -105,11 +112,9 @@ function History({ data, actions }: View) {
   // Rows call the actions themselves: a closure over them keeps its identity, so rows stay unrendered.
   const open = (url: string) => { void actions.openUrl({ url }); };
   const remove = (id: string) => { void actions.removeEntry({ id }); };
-  const ask = (target: MenuTarget, at: MenuAsk) => menu.set({ target, at });
   const renderRow = (row: Row) => (row.kind === 'day'
     ? <DayRow label={dayLabel(row.day, data, isTwelveHour)} />
-    : <VisitRow id={row.id} url={row.url} title={row.title || row.url} host={row.host} icon={row.icon} at={row.at} isTwelveHour={isTwelveHour} onOpen={open} onRemove={remove} onMenu={ask} />);
-  const target = menu.value?.target;
+    : <VisitRow id={row.id} url={row.url} title={row.title || row.url} host={row.host} icon={row.icon} at={row.at} isTwelveHour={isTwelveHour} onOpen={open} onRemove={remove} />);
 
   return (
     <view className="grow min-h-0">
@@ -159,17 +164,6 @@ function History({ data, actions }: View) {
         )}
       </view>
       </view>
-      <RowMenu
-        label={target ? target.title : t('history.title')}
-        at={menu.value?.at ?? null}
-        items={target ? [
-          { label: t('history.open'), icon: 'external-link', onClick: () => open(target.url) },
-          { type: 'divider' },
-          { label: t('history.removeShort'), icon: 'delete', variant: 'destructive', onClick: () => remove(target.id) },
-        ] : []}
-        onClose={() => menu.set(null)}
-        data-testid="history-row-menu"
-      />
       <ClearDataDialog
         isOpen={clearing.value}
         onOpenChange={(next) => clearing.set(next)}

@@ -7,7 +7,7 @@ export const toastParts = {
   spinner: 'view',
   stack: 'view',
   message: 'text',
-  action: 'Button',
+  action: 'view',
   dismiss: 'button',
   announcer: 'text',
   content: 'view',
@@ -62,8 +62,9 @@ export const toastRecipe = {
     base: 'grow shrink basis-0 min-w-0 py-1.5 text-body text-text whitespace-pre-line',
     under: 'self-stretch py-1.5 text-body text-text whitespace-pre-line',
   },
+  /** The action's box: its own width beside the message or under it. */
   action: {
-    base: 'shrink-0',
+    base: 'shrink-0 items-start',
   },
   dismiss: {
     base: 'size-9 shrink-0 items-center justify-center rounded-full text-muted hover:bg-text/6 active:bg-text/10 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',

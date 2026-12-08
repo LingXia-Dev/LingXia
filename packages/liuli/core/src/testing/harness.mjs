@@ -72,3 +72,13 @@ export function described(screen, node) {
 
 /** The spinner mark: the box that turns, whatever draws inside it. */
 export const isSpinner = node => /"name":"spin"/.test(JSON.stringify(node.props.animation ?? ''));
+
+/** The hint `node` names in `interestFor`, opened as the core's interest timer opens it; `undefined` when it names none. */
+export async function hintOf(screen, node) {
+  const id = node.props.interestFor;
+  if (id === undefined) return undefined;
+  screen.host.__lingxiaInterest(id, 0, true);
+  await screen.settle();
+  const [hint] = screen.queryAll(other => other.props.elementId === id);
+  return hint;
+}

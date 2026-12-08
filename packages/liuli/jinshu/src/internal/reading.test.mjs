@@ -29,6 +29,38 @@ test('readVisibility: dwell when a block leaves or has gathered a second, with t
   assert.equal(out.headingId, 'h2');
 });
 
+test('readVisibility: a block counts while at least half of it shows; below that it reports and stops, still on screen', () => {
+  const state = newReadingState();
+  readVisibility(state, doc, 0, [{ id: 'h1', ratio: 1, top: 0 }, { id: 'p1', ratio: 0.3, top: 700 }]);
+  let out = readVisibility(state, doc, 3000, [{ id: 'h1', ratio: 0.4, top: -60 }, { id: 'p1', ratio: 0.6, top: 600 }]);
+  assert.deepEqual(out.facts.filter(f => f.kind === 'dwell').map(f => [f.blockId, f.dwellMs]), [['h1', 3000]], 'p1 at a third did not count');
+  assert.deepEqual(out.left, [], 'h1 is under half, not gone');
+  out = readVisibility(state, doc, 5000, [{ id: 'p1', ratio: 1, top: 0 }]);
+  assert.deepEqual(out.facts.filter(f => f.kind === 'dwell').map(f => [f.blockId, f.dwellMs]), [['p1', 2000]], 'p1 from when it reached half');
+  assert.deepEqual(out.left, ['h1']);
+});
+
+test('readVisibility: a block taller than the screen counts while it fills half of it', () => {
+  const state = newReadingState();
+  const clock = { viewportHeight: 800 };
+  // A fifth of p1 shows, but it covers 600 of 800 points; h2 below shows a sliver of its own.
+  readVisibility(state, doc, 0, [{ id: 'p1', ratio: 0.2, top: -100 }, { id: 'h2', ratio: 0.1, top: 600 }], clock);
+  const out = readVisibility(state, doc, 2000, [{ id: 'p1', ratio: 0.2, top: -900 }, { id: 'h2', ratio: 1, top: -100 }, { id: 'p2', ratio: 0.2, top: 0 }], clock);
+  assert.deepEqual(out.facts.filter(f => f.kind === 'dwell').map(f => [f.blockId, f.dwellMs]), [['p1', 2000]]);
+  // Alone on screen with no viewport known, it fills it.
+  const bare = newReadingState();
+  readVisibility(bare, doc, 0, [{ id: 'p1', ratio: 0.1, top: -500 }]);
+  assert.deepEqual(readVisibility(bare, doc, 1500, []).facts.filter(f => f.kind === 'dwell').map(f => f.dwellMs), [1500]);
+});
+
+test('readVisibility: time the page spent hidden does not count; the shown ticks cap the dwell', () => {
+  const state = newReadingState();
+  readVisibility(state, doc, 0, [{ id: 'h1', ratio: 1, top: 0 }], { shownTicks: 0 });
+  // Two seconds shown, a minute hidden, then a scroll: two ticks, so at most three seconds.
+  const out = readVisibility(state, doc, 62_000, [{ id: 'p1', ratio: 1, top: 0 }], { shownTicks: 2 });
+  assert.deepEqual(out.facts.filter(f => f.kind === 'dwell').map(f => [f.blockId, f.dwellMs]), [['h1', 3000]]);
+});
+
 test('revealTargetId: items, rows and blocks are their own target; an atom resolves to what holds it', () => {
   const linked = createDocument({
     blocks: [

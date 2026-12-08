@@ -231,7 +231,11 @@ mod tests {
         assert!(ensure_project(dir.path()).is_ok());
 
         // A current copy at the host root must not conceal the bundled lxapp.
-        install(dir.path(), "webview", &format!("{tool_major}.{tool_minor}.7"));
+        install(
+            dir.path(),
+            "webview",
+            &format!("{tool_major}.{tool_minor}.7"),
+        );
         install(&dir.path().join("lxapp"), "webview", "0.1.0");
         let err = ensure_project(dir.path()).unwrap_err().to_string();
         assert!(err.contains("@lingxia/webview 0.1.0"), "{err}");

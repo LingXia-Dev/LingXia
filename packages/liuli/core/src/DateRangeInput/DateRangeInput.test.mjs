@@ -6,14 +6,14 @@ import { described, renderExample, renderPage } from '../testing/harness.mjs';
 const fine = { env: { pointer: 'fine' } };
 const panel = (screen, id) => screen.queryAll(node => node.testId === `${id}-panel`);
 
-test('Stay: the field is a button named by its label, with the span as the app formats it read after the name', async () => {
+test('Stay: the field is a button named by its label, with the span in the page\'s language read after the name', async () => {
   const screen = await renderExample('DateRangeInput/DateRangeInput', 'Stay');
   const field = screen.getByTestId('stay');
   assert.equal(field.tag, 'button');
   assert.equal(field.props.ariaLabel, 'Stay');
-  assert.equal(textOf(field), '18 Nov – 24 Nov');
+  assert.equal(textOf(field), 'Nov 18 – Nov 24');
   assert.equal(field.children[0].props.fontVariantNumeric, 'tabular-nums');
-  assert.deepEqual(described(screen, field), ['18 Nov – 24 Nov', 'Check-in from 3 pm, check-out by 11 am.']);
+  assert.deepEqual(described(screen, field), ['Nov 18 – Nov 24', 'Check-in from 3 pm, check-out by 11 am.']);
   assert.equal(panel(screen, 'stay').length, 0, 'closed, no calendar is rendered');
 });
 
@@ -29,14 +29,15 @@ test('Stay, on touch: a sheet titled by the label; the first day starts a span a
   assert.equal(day('2026-11-10').props.onClick, undefined, 'before the minimum');
   screen.press(day('2026-11-20'));
   assert.equal(panel(screen, 'stay').length, 1, 'still open after the first day');
-  assert.equal(textOf(field()), '20 Nov – ', 'a span in progress shows an open end');
+  assert.equal(textOf(field()), 'Nov 20 – ', 'a span in progress shows an open end');
+  assert.equal(day('2026-11-20').props.onClick, undefined, 'a stay is at least one night: two days, both ends counted');
   screen.press(day('2026-11-27'));
   assert.equal(panel(screen, 'stay').length, 0);
-  assert.equal(textOf(field()), '20 Nov – 27 Nov');
+  assert.equal(textOf(field()), 'Nov 20 – Nov 27');
   screen.press(field());
   screen.press(screen.getByTestId('stay-close'));
   assert.equal(panel(screen, 'stay').length, 0);
-  assert.equal(textOf(field()), '20 Nov – 27 Nov', 'closing keeps the span');
+  assert.equal(textOf(field()), 'Nov 20 – Nov 27', 'closing keeps the span');
 });
 
 test('Stay, with a mouse: the calendar is in a panel under the field', async () => {
@@ -48,7 +49,7 @@ test('Stay, with a mouse: the calendar is in a panel under the field', async () 
   screen.press(screen.getByTestId('stay-calendar-2026-11-19'));
   screen.press(screen.getByTestId('stay-calendar-2026-11-16'));
   assert.equal(panel(screen, 'stay').length, 0);
-  assert.equal(textOf(screen.getByTestId('stay')), '16 Nov – 19 Nov', 'the earlier day first');
+  assert.equal(textOf(screen.getByTestId('stay')), 'Nov 16 – Nov 19', 'the earlier day first');
 });
 
 test('Stay, with a mouse and room: two months side by side, paged together, and a span chosen across their seam', async () => {
@@ -65,7 +66,7 @@ test('Stay, with a mouse and room: two months side by side, paged together, and 
   screen.press(screen.getByTestId('stay-calendar-previous'));
   screen.press(screen.getByTestId('stay-calendar-2026-11-28'));
   screen.press(screen.getByTestId('stay-calendar-next-2026-12-03'));
-  assert.equal(textOf(screen.getByTestId('stay')), '28 Nov – 3 Dec');
+  assert.equal(textOf(screen.getByTestId('stay')), 'Nov 28 – Dec 3');
 });
 
 test('Empty and states: the placeholder is muted; an error marks the edge and is read; disabled takes no press', async () => {
@@ -75,7 +76,7 @@ test('Empty and states: the placeholder is muted; an error marks the edge and is
   assert.equal(field.children[0].props.color, 'text-muted');
   const invalid = await renderExample('DateRangeInput/DateRangeInput', 'StateInvalid');
   assert.equal(invalid.getByTestId('invalid').props.borderColor, 'danger');
-  assert.deepEqual(described(invalid, invalid.getByTestId('invalid')), ['1 Dec – 5 Dec', 'These nights are taken.']);
+  assert.deepEqual(described(invalid, invalid.getByTestId('invalid')), ['Dec 1 – Dec 5', 'These nights are taken.']);
   const disabled = (await renderExample('DateRangeInput/DateRangeInput', 'StateDisabled')).getByTestId('disabled');
   assert.equal(disabled.props.onClick, undefined);
 });
@@ -110,7 +111,7 @@ test('Presets: named spans over the calendar; the one held reports pressed, and 
   assert.equal(preset('Last month').props.ariaPressed, 0);
   screen.press(preset('Last month'));
   assert.equal(panel(screen, 'period').length, 0, 'a finished span closes the sheet');
-  assert.equal(textOf(screen.getByTestId('period')), '1 Oct – 31 Oct');
+  assert.equal(textOf(screen.getByTestId('period')), 'Oct 1 – Oct 31');
   screen.press(screen.getByTestId('period'));
   assert.deepEqual(['Last 7 days', 'Last month'].map(name => preset(name).props.ariaPressed), [0, 1], 'the held span reports pressed');
 });

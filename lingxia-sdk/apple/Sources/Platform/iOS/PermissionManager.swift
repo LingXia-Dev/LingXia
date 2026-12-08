@@ -29,8 +29,10 @@ enum PermissionManager {
                 completion(false)
                 return
             }
+            let reply = MainActorReply((finish, completion))
             AVCaptureDevice.requestAccess(for: .video) { granted in
                 Task { @MainActor in
+                    let (finish, completion) = reply.value
                     finish(granted ? .granted : .deniedPermanently)
                     completion(granted)
                 }
@@ -93,8 +95,10 @@ enum PermissionManager {
                 completion(false)
                 return
             }
+            let reply = MainActorReply((finish, completion))
             PHPhotoLibrary.requestAuthorization(for: level) { newStatus in
                 Task { @MainActor in
+                    let (finish, completion) = reply.value
                     let granted = newStatus == .authorized || newStatus == .limited
                     finish(granted ? .granted : .deniedPermanently)
                     completion(granted)
@@ -172,3 +176,10 @@ private final class LocationPermissionRequester: NSObject {
 
 extension LocationPermissionRequester: @preconcurrency CLLocationManagerDelegate {}
 #endif
+
+/// Main-actor callbacks carried through a system completion that runs on another queue; they
+/// are only called back on the main actor.
+final class MainActorReply<T>: @unchecked Sendable {
+    let value: T
+    init(_ value: T) { self.value = value }
+}

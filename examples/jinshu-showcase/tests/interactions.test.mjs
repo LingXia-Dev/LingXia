@@ -182,19 +182,19 @@ test('heading and paragraph markdown shortcuts convert in place', async () => {
 
 /** Mounts the reader. */
 async function mountReader(data) {
-  const copied = [];
-  const screen = await render(resolve(root, 'tests/reader-harness.page.tsx'), { env: desk, data, actions: { copy: c => copied.push(c) } }, { root });
-  return { screen, copied };
+  const screen = await render(resolve(root, 'tests/reader-harness.page.tsx'), { env: desk, data }, { root });
+  return { screen };
 }
 
-test('reader: code copy appears only when the host can copy, and copies the code', async () => {
+test('reader: a code block copies its code by default; isCodeCopyable={false} takes the button away', async () => {
   const doc = createDocument({ blocks: [codeBlock('ts', 'const x = 1;\nconsole.log(x);', { id: 'code' })] });
-  const without = await mountReader({ doc });
-  assert.equal(without.screen.queryAll(n => textOf(n) === '复制' && n.tag === 'button').length, 0, 'no fake copy button');
-  const withCopy = await mountReader({ doc, withCopy: true });
-  pressText(withCopy.screen, '复制');
-  assert.deepEqual(withCopy.copied, ['const x = 1;\nconsole.log(x);']);
-  assert.ok(withCopy.screen.getByText('已复制'));
+  const { screen } = await mountReader({ doc });
+  pressText(screen, '复制');
+  await screen.settle();
+  assert.deepEqual(screen.clipboard, ['const x = 1;\nconsole.log(x);']);
+  assert.ok(screen.getByText('已复制'), 'the bubble says it is copied');
+  const quiet = await mountReader({ doc, noCopy: true });
+  assert.equal(quiet.screen.queryAll(n => textOf(n) === '复制').length, 0);
 });
 
 test('reader: code is syntax-highlighted in one selectable text', async () => {
@@ -223,10 +223,10 @@ test('reader: resume offers to continue at the last position', async () => {
 test('reader: a closed details block holds its body until opened', async () => {
   const doc = createDocument({ blocks: [details('查看解析', [paragraph('因为分母趋于 0', 'd1')], { id: 'd' })] });
   const { screen } = await mountReader({ doc });
-  const hiddenBody = () => screen.queryAll(n => n.props.ariaHidden === 1 && n.props.height === 0 && textOf(n).includes('因为分母趋于 0'));
-  assert.equal(hiddenBody().length, 1, 'closed body is collapsed and hidden');
+  const body = () => screen.queryAll(n => n.text === '因为分母趋于 0');
+  assert.equal(body().length, 0, 'a closed body is not drawn');
   screen.press(screen.getByText('查看解析').parent.parent);
-  assert.equal(hiddenBody().length, 0, 'opens on press');
+  assert.equal(body().length, 1, 'it opens on press');
 });
 
 test('bottom toolbar: docked sticky at the bottom and inserts a 3x4 table from the visual grid picker', async () => {

@@ -1,6 +1,9 @@
 //! The record walk: header, parent links, fields and page-wide budgets.
 use super::scales::{self, Scales};
-use super::{FIELDS, Record, SCALE_STEP_FIELDS, TAGS, admission, field, limits, tag, values};
+use super::{
+    CONTENTS_REFUSED, FIELDS, Record, SCALE_STEP_FIELDS, TAGS, admission, field, limits, tag,
+    values,
+};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -59,6 +62,27 @@ impl Wire {
 
 /// A buffer's trailing serial header, and a header standing for nodes of the previous buffer.
 const WIRE_SERIAL: i64 = -3;
+/// Input a `display: contents` view, which has no box of its own, cannot take.
+const CONTENTS_INPUT: &[usize] = &[
+    field::ON_CLICK,
+    field::ON_POINTER,
+    field::ON_POINTER_ENTER,
+    field::ON_POINTER_LEAVE,
+    field::ON_DROP,
+    field::ON_DROP_OVER,
+    field::ON_CONTEXT_MENU,
+    field::ON_WHEEL,
+    field::ON_PINCH,
+    field::DRAG,
+    field::ON_FOCUS,
+    field::ON_BLUR,
+    field::ON_KEY_DOWN,
+    field::TAB_INDEX,
+    field::STATE_STYLES,
+    field::ON_LAYOUT,
+    field::ANCHOR_NAME,
+    field::INTEREST_FOR,
+];
 const WIRE_REUSE: i64 = -2;
 
 /// Strict: a refused field fails the whole buffer, with its placed message.
@@ -691,40 +715,10 @@ fn budgets(records: &[Record]) -> Result<(), String> {
             ));
         }
     }
-    let mut plot_work = 0;
-    for record in records.iter().filter(|r| r.tag == tag::PLOT) {
-        let plot =
-            crate::scene::plot::Plot::from_record(record, &crate::theme::Palette::builtin(false))
-                .map_err(|error| placed(error, record))?;
-        plot_work += plot.work();
-        if plot_work > limits::PLOT_WORK {
-            return Err(placed(
-                format!(
-                    "VIEW_LIMIT: the page's plot geometry budget ({} units) runs out here; plot fewer points",
-                    limits::PLOT_WORK
-                ),
-                record,
-            ));
-        }
-    }
     for record in records
         .iter()
         .filter(|r| r.string(field::POSITION) == Some("sticky"))
     {
-        let mut ancestor = record.parent;
-        loop {
-            match ancestor.map(|a| records[a].tag) {
-                // A list row's sticky box pins inside its row while the row is in view.
-                Some(tag::SCROLL | tag::LIST) => break,
-                Some(_) => ancestor = records[ancestor.unwrap()].parent,
-                None => {
-                    return Err(placed(
-                        "VIEW_STYLE: sticky needs an ancestor scroll".into(),
-                        record,
-                    ));
-                }
-            }
-        }
         let percent = [
             field::INSET_TOP,
             field::INSET_RIGHT,
@@ -738,6 +732,64 @@ fn budgets(records: &[Record]) -> Result<(), String> {
         if percent || record.fields.iter().any(|(id, _)| *id == field::TRANSFORM) {
             return Err(placed(
                 "VIEW_STYLE: sticky takes pixel insets and no transform".into(),
+                record,
+            ));
+        }
+    }
+    for record in records
+        .iter()
+        .filter(|r| r.string(field::DISPLAY) == Some("contents"))
+    {
+        if record.tag != tag::VIEW {
+            return Err(placed(
+                "VIEW_STYLE: display: contents applies only to <view>".into(),
+                record,
+            ));
+        }
+        if record.number(field::LIST_ROW_INDEX).is_some() {
+            return Err(placed(
+                "VIEW_STYLE: a List row needs a box; display: contents cannot be its root".into(),
+                record,
+            ));
+        }
+        if let Some((id, _)) = record
+            .fields
+            .iter()
+            .find(|(id, _)| CONTENTS_REFUSED.contains(id))
+        {
+            return Err(placed(
+                format!(
+                    "VIEW_STYLE: display: contents draws no box and takes only text styles; {} goes on its children, or on the parent that lays them out",
+                    FIELDS[*id].0
+                ),
+                record,
+            ));
+        }
+        if record
+            .fields
+            .iter()
+            .any(|(id, _)| CONTENTS_INPUT.contains(id))
+        {
+            return Err(placed(
+                "VIEW_STYLE: display: contents draws no box to press, focus, hover, measure or anchor; put handlers, tabIndex, state styles, onLayout and anchorName on its children".into(),
+                record,
+            ));
+        }
+    }
+    let mut units: HashMap<usize, usize> = HashMap::new();
+    for record in records.iter().filter(|r| r.has(field::SHORTHAND)) {
+        let parent = record.parent.unwrap();
+        let length = *units.entry(parent).or_insert_with(|| {
+            let value = records[parent].string(field::INPUT_VALUE).unwrap_or("");
+            value.encode_utf16().count()
+        });
+        let end = record
+            .fields
+            .get(field::SHORTHAND)
+            .and_then(|v| v[1].as_u64());
+        if end.is_none_or(|end| end as usize > length) {
+            return Err(placed(
+                "VIEW_FIELD: shorthand group outside the value".into(),
                 record,
             ));
         }

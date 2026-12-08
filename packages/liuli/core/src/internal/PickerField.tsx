@@ -1,4 +1,4 @@
-import { cx, useElement, type Local } from '@lingxia/view';
+import { cx, useElement, type DisabledDays, type FocusChangeEvent, type Local } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps, type FieldSize, type FieldStatusType } from '../Field/Field';
 import type { IconRef } from '../Icon/Icon';
@@ -6,20 +6,20 @@ import { Glyph } from './Glyph';
 import { dataOf } from './data';
 import { ClearButton } from './ClearButton';
 
-/** Controlled by the app (`value` + `onChange`), or bound to a View-local cell (`bind`); ISO text, `''` while empty. */
+/** Controlled by the app (`value` + `onChange`), or bound to a View-local cell (`bind`); ISO text, `null` while empty. */
 export type PickerBinding =
   | {
       /** A View-local cell the field reads and writes; use it or `value` with `onChange`. */
-      bind: Local<string>;
+      bind: Local<string | null>;
       value?: never;
       onChange?: never;
     }
   | {
       bind?: never;
       /** The app's value; pass `onChange` with it. */
-      value: string;
-      /** Runs with the value picked; the app passes it back as `value`. */
-      onChange: (value: string) => void;
+      value: string | null;
+      /** Runs with the value picked, or `null` when emptied; the app passes it back as `value`. */
+      onChange: (value: string | null) => void;
     };
 
 interface PickerRecipe {
@@ -37,10 +37,14 @@ export type PickerFieldProps = FieldOwnProps & PickerBinding & {
   min?: string;
   max?: string;
   step?: number;
-  onSubmit?: (value: string) => void;
+  disabledDays?: DisabledDays;
+  onFocus?: (event: FocusChangeEvent) => void;
+  onBlur?: (event: FocusChangeEvent) => void;
+  /** The editor's `id`, which a focus event names when focus moves straight to or from it. */
+  id?: string;
   hasClear?: boolean;
   clearLabel?: string;
-  /** A clear button that empties more than this field: a DateTimeInput's, in its time part. Replaces `hasClear`. */
+  /** A clear button that empties more than this field: a DateInput's with a time, in its time part. Replaces `hasClear`. */
   clearsGroup?: { isShown: boolean; label: string; onClear: () => void; testId?: string };
   className?: string;
   controlClassName?: string;
@@ -54,10 +58,10 @@ export const pickerMark = 16;
 export function PickerField(props: PickerFieldProps) {
   const {
     label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
-    type, icon, recipe: r, placeholder, min, max, step, onSubmit, hasClear = false, clearLabel, clearsGroup, className, controlClassName, 'data-testid': testId,
+    type, icon, recipe: r, placeholder, min, max, step, disabledDays, onFocus, onBlur, id, hasClear = false, clearLabel, clearsGroup, className, controlClassName, 'data-testid': testId,
   } = props;
   const value = props.bind ? props.bind.value : props.value;
-  const clear = () => (props.bind ? props.bind.set('') : props.onChange(''));
+  const set = (next: string | null) => (props.bind ? props.bind.set(next) : props.onChange(next));
   const size = useControlSize(ownSize);
   const field = useElement();
   const inputClass = cx(r.input.base, r.input.size[size]);
@@ -87,21 +91,24 @@ export function PickerField(props: PickerFieldProps) {
           'data-testid': testId, ...dataOf(props),
           placeholder,
           min,
+          disabledDays,
           max,
           step,
           disabled: control.disabled,
-          onSubmit,
+          onFocus,
+          onBlur,
+          id,
           ref: field,
           className: inputClass,
         };
         return (
           <view className={cx(r.box.base, r.box.size[size], status && r.box.status[status.type], isDisabled && r.box.disabled, controlClassName)}>
             <Glyph name={icon} side={pickerMark} className={r.icon.base} />
-            {props.bind ? <input bind={props.bind} {...shared} /> : <input value={props.value} onInput={props.onChange} {...shared} />}
+            <input value={value ?? ''} onInput={next => set(next === '' ? null : next)} {...shared} />
             {clearsGroup ? clearsGroup.isShown && (
               <ClearButton label={clearsGroup.label} clearLabel={clearLabel} onClear={clearsGroup.onClear} field={field} testId={clearsGroup.testId} className={r.clear.base} iconClassName={r.clear.icon} />
-            ) : hasClear && value !== '' && !isDisabled && (
-              <ClearButton label={label} clearLabel={clearLabel} onClear={clear} field={field} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
+            ) : hasClear && value !== null && !isDisabled && (
+              <ClearButton label={label} clearLabel={clearLabel} onClear={() => set(null)} field={field} testId={testId} className={r.clear.base} iconClassName={r.clear.icon} />
             )}
           </view>
         );

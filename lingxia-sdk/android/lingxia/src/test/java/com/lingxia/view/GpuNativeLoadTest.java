@@ -83,6 +83,7 @@ public class GpuNativeLoadTest {
         }
         final ArrayList<String> menus = new ArrayList<>();
         public void textMenu(String menu) { menus.add(menu); }
+        public void cursor(String name) {}
 
         /** Run posted work and vsyncs until {@code done} holds. */
         void pump(long host, java.util.function.BooleanSupplier done) throws InterruptedException {

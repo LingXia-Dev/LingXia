@@ -54,12 +54,13 @@ export const doc: ComponentDoc = {
     ],
     dont: [
       'Use radios for more than about six options; use a Select.',
-      'Use radios for a choice that takes effect at once in a toolbar; use Tabs in the segmented variant.',
+      'Use radios for a choice that takes effect at once in a toolbar; use a SegmentedControl.',
     ],
   },
   examples: [
     { name: 'Delivery', title: 'Options with a second line' },
     { name: 'Plans', title: 'Cards' },
+    { name: 'Divided', title: 'Rows ruled apart, with icons' },
     { name: 'Plain', title: 'Short options with help text' },
     { name: 'Required', title: 'Required, with an error' },
     { name: 'Sizes', title: 'Sizes' },
@@ -67,7 +68,7 @@ export const doc: ComponentDoc = {
   ],
   gaps: [],
   playground: { props: { label: 'Delivery', value: 'standard' }, fixture: true },
-  related: ['CheckboxInput', 'Field', 'Tabs'],
+  related: ['Checkbox', 'Field', 'Tabs'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'One of a few',
@@ -77,6 +78,7 @@ export const doc: ComponentDoc = {
       hero: 'Delivery',
       variants: [
         { name: 'Plans', title: 'Cards: the whole card chooses' },
+        { name: 'Divided', title: 'Divided rows, each led by an icon' },
         { name: 'Plain', title: 'A plain list with help text' },
         { name: 'Inline', title: 'Horizontal, for two or three short options' },
       ],

@@ -87,6 +87,46 @@ impl ViewSession {
         serde_json::from_str(&json).map_err(|e| e.to_string())
     }
 
+    /// Whether a handler asked for `haptic()` since the last call.
+    pub(crate) fn take_haptic(&self) -> Result<bool, String> {
+        self.execute(|| {
+            self.context
+                .eval(Source::from_bytes(
+                    "typeof __lingxiaTakeHaptic === 'function' && __lingxiaTakeHaptic()",
+                ))
+                .map_err(|e| crate::engine::js_error(&self.context, e))
+        })
+    }
+
+    /// The keys the page's `useKeyCommand`s bind, when they changed since the last call.
+    pub(crate) fn take_key_commands(&self) -> Result<Option<Vec<String>>, String> {
+        let json: String = self.execute(|| {
+            self.context
+                .eval(Source::from_bytes(
+                    "typeof __lingxiaTakeKeyCommands === 'function' ? __lingxiaTakeKeyCommands() : 'null'",
+                ))
+                .map_err(|e| crate::engine::js_error(&self.context, e))
+        })?;
+        serde_json::from_str(&json).map_err(|e| e.to_string())
+    }
+
+    /// A key the page's newest `useKeyCommand` for it runs, as a handler; true when one ran.
+    pub fn key_command(&mut self, key: &str) -> Result<bool, String> {
+        let key = serde_json::to_string(key).map_err(|e| e.to_string())?;
+        let call = format!(
+            "typeof __lingxiaKeyCommand === 'function' && __lingxiaKeyCommand({key},{})",
+            self.event_time()
+        );
+        self.send_loudness()?;
+        let ran: bool = self.execute(|| {
+            self.context
+                .eval(Source::from_bytes(call.as_bytes()))
+                .map_err(|e| crate::engine::js_error(&self.context, e))
+        })?;
+        self.take_handler_failure()?;
+        Ok(ran)
+    }
+
     /// Element ids the View asked to `reveal` since the last call: `(id, block_start)`.
     pub(crate) fn take_reveals(&self) -> Result<Vec<(String, bool)>, String> {
         let json: String = self.execute(|| {

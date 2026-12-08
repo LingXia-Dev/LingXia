@@ -307,7 +307,7 @@ impl Renderer {
                 .iter()
                 .any(|w| *w > 0.0)
                 .then_some(geometry.clone());
-            let clips_content = matches!(record.tag, tag::PLOT | tag::CANVAS);
+            let clips_content = record.tag == tag::CANVAS;
             let content_clip =
                 (border.is_some() || corners.is_some() || clips_content).then(|| ClipSnapshot {
                     bounds: geometry.inner.bounds.map(|v| v as f32),
@@ -328,7 +328,26 @@ impl Renderer {
                     ScrollAxis::Horizontal => layout.scroll_width(),
                     ScrollAxis::Vertical => layout.scroll_height(),
                 };
+                let horizontal = axis == ScrollAxis::Horizontal;
+                let span = tree
+                    .children(ids[index])
+                    .unwrap_or_default()
+                    .into_iter()
+                    .fold((f32::INFINITY, f32::NEG_INFINITY), |(start, end), child| {
+                        let Ok(child) = tree.layout(child) else {
+                            return (start, end);
+                        };
+                        let (at, size, before, after) = if horizontal {
+                            let m = child.margin;
+                            (child.location.x, child.size.width, m.left, m.right)
+                        } else {
+                            let m = child.margin;
+                            (child.location.y, child.size.height, m.top, m.bottom)
+                        };
+                        (start.min(at - before), end.max(at + size + after))
+                    });
                 ScrollSnapshot {
+                    extent: (span.1 - span.0).max(0.0),
                     row_gap: if record.tag == tag::LIST {
                         record.number(field::GAP).unwrap_or(0.0)
                     } else {
@@ -405,15 +424,9 @@ impl Renderer {
                             .collect()
                     })
                     .unwrap_or_default();
-                let named = target.starts_with("--").then(|| {
-                    records
-                        .iter()
-                        .position(|other| crate::protocol::anchors(other, target))
-                        .map(|other| identities[other].to_string())
-                });
                 let m = layout.margin;
                 crate::scene::anchor::Anchoring {
-                    target: named.flatten().unwrap_or_else(|| target.to_owned()),
+                    target: anchor_identity(records, identities, target),
                     area: crate::scene::anchor::Area::parse(area, directions[index]),
                     fallbacks,
                     margin: [m.top, m.right, m.bottom, m.left],
@@ -466,16 +479,23 @@ impl Renderer {
                     }
                     scroll
                 };
-                let scroll = [along(0), along(1)];
+                let insets = [
+                    record.number(field::INSET_TOP),
+                    record.number(side(field::INSET_RIGHT, false)),
+                    record.number(field::INSET_BOTTOM),
+                    record.number(side(field::INSET_LEFT, true)),
+                ];
+                // An axis with no inset holds to nothing: a sticky first column moves with its row.
+                let held = |axis: usize, a: usize, b: usize| {
+                    (insets[a].is_some() || insets[b].is_some())
+                        .then(|| along(axis))
+                        .flatten()
+                };
+                let scroll = [held(0, 1, 3), held(1, 0, 2)];
                 let parent = parents[index].unwrap_or(0);
                 crate::scene::sticky::Sticky {
-                    scroll: scroll.map(|scroll| scroll.unwrap_or(0)),
-                    insets: [
-                        record.number(field::INSET_TOP),
-                        record.number(side(field::INSET_RIGHT, false)),
-                        record.number(field::INSET_BOTTOM),
-                        record.number(side(field::INSET_LEFT, true)),
-                    ],
+                    scroll,
+                    insets,
                     container: Some(content_boxes[parent]),
                     contained: scroll.map(|scroll| scroll != Some(parent)),
                 }
@@ -736,42 +756,14 @@ impl Renderer {
                     bounds: content,
                 });
             }
-            let mut plot_snapshot = None;
-            if record.tag == tag::PLOT {
-                let plot = crate::scene::plot::Plot::from_record(record, palette)?;
-                plot_snapshot = Some(plot.snapshot());
-                for shape in plot.shapes(control_bounds) {
-                    commands.push(match shape {
-                        crate::scene::plot::Shape::Area(points, range, color) => Paint::Area {
-                            points,
-                            range,
-                            color,
-                        },
-                        crate::scene::plot::Shape::Circle(bounds, color) => Paint::Rect {
-                            corners: None,
-                            color,
-                            bounds,
-                            radius: bounds[2] / 2.0,
-                        },
-                        crate::scene::plot::Shape::Bar(bounds, color) => Paint::Vector {
-                            color,
-                            gradient: None,
-                            bounds,
-                            path: Arc::new(plot_bar_path(bounds)),
-                        },
-                        crate::scene::plot::Shape::Stroke(points, width, color) => Paint::Stroke {
-                            color,
-                            points,
-                            width,
-                            round: plot.kind != "pie",
-                        },
-                    });
-                }
-            }
             let range = if record.tag == tag::SLIDER {
                 let mut range = crate::SliderSnapshot::from_record(record)?;
                 let half = crate::scene::slider::widest_thumb(record)? / 2.0;
-                range.inset = [layout.padding.left + half, layout.padding.right + half];
+                range.inset = if range.vertical {
+                    [layout.padding.bottom + half, layout.padding.top + half]
+                } else {
+                    [layout.padding.left + half, layout.padding.right + half]
+                };
                 Some(range)
             } else {
                 None
@@ -781,23 +773,40 @@ impl Renderer {
                     Some("currentColor") => paint_style.foreground,
                     value => color(value.unwrap_or("accent-solid"))?,
                 };
-                let center = control_bounds[1]
-                    + layout.padding.top
-                    + (control_bounds[3] - layout.padding.top - layout.padding.bottom).max(0.0)
-                        / 2.0;
-                paint_style.slider = Some(crate::scene::slider::paint(
+                let [x, y, w, h] = control_bounds;
+                let first = commands.len();
+                // A vertical slider is the horizontal one drawn along its height, then turned.
+                let frame = if range.vertical {
+                    let center = x
+                        + layout.padding.left
+                        + (w - layout.padding.left - layout.padding.right).max(0.0) / 2.0;
+                    [y, h, center]
+                } else {
+                    let center = y
+                        + layout.padding.top
+                        + (h - layout.padding.top - layout.padding.bottom).max(0.0) / 2.0;
+                    [x, w, center]
+                };
+                let mut parts = crate::scene::slider::paint(
                     range,
                     record,
-                    [control_bounds[0], control_bounds[2], center],
+                    frame,
                     accent,
                     palette,
                     &mut commands,
-                )?);
+                )?;
+                if range.vertical {
+                    crate::scene::slider::turn_up(&mut commands[first..], 2.0 * y + h);
+                    parts.vertical = true;
+                }
+                paint_style.slider = Some(parts);
             }
             let mut text_offset_y = 0.0;
             let mut full_input = None;
             let mut highlights = Vec::new();
             let text_start = commands.len();
+            // Whether the text shows less than all of itself: cut with an ellipsis or at its line limit.
+            let mut truncated = false;
             if let Some(text) = &mut layouts[index] {
                 let started = std::time::Instant::now();
                 let content_width = (layout.size.width
@@ -837,6 +846,7 @@ impl Renderer {
                         },
                     )
                 {
+                    truncated = true;
                     // Taps and caret placement still map against the whole value.
                     if record.tag == tag::INPUT {
                         let mut full = std::mem::replace(text, short);
@@ -870,7 +880,9 @@ impl Renderer {
                 let [r, g, b, a] = color(tint)?;
                 self.text_time += started.elapsed();
 
-                let label_x = if record.tag == tag::CHECKBOX {
+                let label_x = if matches!(record.tag, tag::CHECKBOX | tag::SWITCH)
+                    && crate::layout::style::mark_on_left(record, directions[index])
+                {
                     check_reserve(record)
                 } else {
                     0.0
@@ -895,12 +907,16 @@ impl Renderer {
                 };
                 text_offset_y = label_y;
                 let broken = text.broken_id();
-                for (line_at, line) in text.lines().enumerate().take(
-                    record
-                        .number(field::TEXT_LINES)
-                        .map(|n| n as usize)
-                        .unwrap_or(usize::MAX),
-                ) {
+                let shown_lines = record
+                    .number(field::TEXT_LINES)
+                    .map(|n| n as usize)
+                    .unwrap_or(usize::MAX);
+                // A line past the limit with nothing on it, as after a final newline, loses nothing.
+                truncated |= text
+                    .lines()
+                    .skip(shown_lines)
+                    .any(|line| !line.text_range().is_empty());
+                for (line_at, line) in text.lines().enumerate().take(shown_lines) {
                     let metrics = line.metrics();
                     for (item_at, item) in line.items().enumerate() {
                         if let PositionedLayoutItem::GlyphRun(glyph_run) = item {
@@ -1112,9 +1128,11 @@ impl Renderer {
                 layouts[index]
                     .as_ref()
                     .filter(|_| {
-                        // Truncated text paints a different string than it holds.
+                        // Truncated text paints a different string than it holds. A text with an
+                        // `id` keeps its layout too, so a press over it can say where it landed.
                         record.tag == tag::TEXT
-                            && styles[index].select != 0
+                            && (styles[index].select != 0
+                                || record.get(field::ELEMENT_ID).is_some())
                             && record.string(field::TEXT_OVERFLOW) != Some("ellipsis")
                             && !collapsed[index]
                     })
@@ -1169,8 +1187,10 @@ impl Renderer {
             {
                 let checked = record.number(field::CHECKED) == Some(1.0);
                 let mixed = record.number(field::MIXED) == Some(1.0);
+                // A read-only control has no handler, yet draws at full strength.
                 let enabled = record.number(field::ENABLED) != Some(0.0)
-                    && record.number(field::ON_CHECKED_CHANGE).is_some();
+                    && (record.number(field::ON_CHECKED_CHANGE).is_some()
+                        || record.number(field::READ_ONLY) == Some(1.0));
                 // A disabled control that is on stays recognisably on, at reduced strength.
                 let accent = {
                     let [r, g, b, a] = palette.role(Role::AccentSolid);
@@ -1220,7 +1240,11 @@ impl Renderer {
                     ([0.0; 4], 0.0)
                 };
                 if record.tag == tag::CHECKBOX {
-                    let cx = x + layout.padding.left;
+                    let cx = if crate::layout::style::mark_on_left(record, directions[index]) {
+                        x + layout.padding.left
+                    } else {
+                        x + layout.size.width - layout.padding.right - 24.0
+                    };
                     commands.push(Paint::Rect {
                         corners: None,
                         color: if checked || mixed { fill } else { neutral },
@@ -1230,14 +1254,12 @@ impl Renderer {
                     if mixed {
                         // Partly checked: a dash in the check mark's ink.
                         commands.push(Paint::Stroke {
-                            round: true,
                             color: palette.role(Role::OnAccentSolid),
                             points: vec![[cx + 7.0, cy], [cx + 17.0, cy]],
                             width: 2.5,
                         });
                     } else if checked {
                         commands.push(Paint::Stroke {
-                            round: true,
                             color: palette.role(Role::OnAccentSolid),
                             points: vec![
                                 [cx + 6.0, cy],
@@ -1265,15 +1287,22 @@ impl Renderer {
                 } else {
                     let (slots, track, radius) = crate::scene::slider::paint_switch(
                         &crate::scene::slider::Switch {
-                            right: x + layout.size.width - layout.padding.right
-                                + if crate::layout::style::composed_switch(records, index) {
-                                    check_reserve(record)
+                            right: {
+                                // Composed, the reserve is in the padding on the track's side.
+                                let composed =
+                                    crate::layout::style::composed_switch(records, index);
+                                let reserve = if composed { check_reserve(record) } else { 0.0 };
+                                if crate::layout::style::mark_on_left(record, directions[index]) {
+                                    x + layout.padding.left - reserve
+                                        + crate::scene::slider::switch_track(record)[0]
                                 } else {
-                                    0.0
-                                },
+                                    x + layout.size.width - layout.padding.right + reserve
+                                }
+                            },
                             center: cy,
                             checked,
                             pressed,
+                            rtl: directions[index],
                             on: accent,
                             on_pressed: accent_pressed,
                             off: neutral,
@@ -1497,6 +1526,16 @@ impl Renderer {
                         (layout.size.height - layout.padding.top - layout.padding.bottom).max(0.0),
                     ],
                     color: color(colors[index])?,
+                    shown: crate::text::editing::ShownMap {
+                        secure: record.number(field::SECURE) == Some(1.0),
+                        single_line: record.tag == tag::INPUT,
+                        shorthand: paragraphs[index]
+                            .as_ref()
+                            .map_or_else(Default::default, |p| p.shorthand.as_slice().into()),
+                        hidden: paragraphs[index]
+                            .as_ref()
+                            .map_or_else(Vec::new, |p| p.hidden.clone()),
+                    },
                 })
             } else {
                 None
@@ -1609,12 +1648,54 @@ impl Renderer {
                 .and_then(|p| nodes.get(p))
                 .is_some_and(|n| n.inert);
             let node_inert = parent_inert || record.number(field::INERT) == Some(1.0);
+            let sticky = stickies[index]
+                .as_ref()
+                .map(|sticky: &crate::scene::sticky::Sticky| {
+                    sticky.scroll.map(|scroll| {
+                        scroll.and_then(|scroll| {
+                            nodes.get(scroll)?.scroll.as_ref().map(|s| s.id.clone())
+                        })
+                    })
+                });
             nodes.push(NodeSnapshot {
                 pointer_events_none,
                 inert: node_inert,
+                sticky,
+                sticky_insets: stickies[index]
+                    .as_ref()
+                    .map_or([None; 4], |sticky| sticky.insets),
                 drag: record.get(field::DRAG).and_then(|source| {
                     drag_snapshot(source, record, [bounds[2], bounds[3]], directions[index])
                 }),
+                reorder: record
+                    .fields
+                    .iter()
+                    .find(|(field, _)| *field == field::ON_REORDER)
+                    .and_then(|(_, value)| value.as_u64())
+                    .filter(|handle| *handle != 0)
+                    .map(|handle| crate::scene::node::ReorderSnapshot {
+                        handle,
+                        axis: reorder_axis(record),
+                        items: (index + 1..records.len())
+                            .filter(|child| {
+                                records[*child].parent == Some(index) && !hidden[*child]
+                            })
+                            .collect(),
+                        rows: (record.tag == crate::protocol::tag::LIST)
+                            .then(|| record.number(field::LIST_COUNT).unwrap_or(0.0) as usize),
+                    }),
+                reorder_handle: record.number(field::REORDER_HANDLE) == Some(1.0),
+                // A `<List>` row's wrapper takes the flag of the element its item renders.
+                cursor: Default::default(),
+                cursor_active: record
+                    .string(field::CURSOR_ACTIVE)
+                    .and_then(crate::interaction::cursor::Cursor::parse),
+                reorder_fixed: record.number(field::REORDER_FIXED) == Some(1.0)
+                    || (record.number(field::LIST_ROW_INDEX).is_some()
+                        && records.get(index + 1).is_some_and(|child| {
+                            child.parent == Some(index)
+                                && child.number(field::REORDER_FIXED) == Some(1.0)
+                        })),
                 tab_index: record.number(field::TAB_INDEX).map(|n| n as i8),
                 focus_request: record
                     .fields
@@ -1645,9 +1726,9 @@ impl Renderer {
                             .string(field::BORDER_COLOR)
                             .and_then(|v| palette.resolve(v).ok())
                             .map(hex),
-                        opacity: record.number(field::OPACITY).map(|n| n as f32),
-                        font_size: record.number(field::FONT_SIZE).map(|n| n as f32),
-                        font_weight: record.number(field::FONT_WEIGHT).map(|n| n as f32),
+                        opacity: record.number(field::OPACITY),
+                        font_size: record.number(field::FONT_SIZE),
+                        font_weight: record.number(field::FONT_WEIGHT),
                         font_family: record.string(field::FONT_FAMILY).map(str::to_owned),
                     };
                     (style != Default::default()).then_some(style)
@@ -1657,7 +1738,20 @@ impl Renderer {
                 opacity: 1.0,
                 modal: record.number(field::MODAL) == Some(1.0),
                 drag_scrim: record.number(field::DRAG_SCRIM) == Some(1.0),
-                keeps_focus: record.number(field::KEEPS_FOCUS) == Some(1.0),
+                // The hole goes around what the backdrop's own panel is anchored to.
+                spotlight: record.number(field::SPOTLIGHT).and_then(|padding| {
+                    let anchored = records
+                        .iter()
+                        .filter(|other| other.parent.is_some() && other.parent == record.parent)
+                        .find_map(|other| other.string(field::ANCHOR_TO))?;
+                    let (target, _) = crate::scene::anchor::AnchorPart::split(anchored);
+                    Some(crate::scene::node::Spotlight {
+                        target: anchor_identity(records, identities, target),
+                        padding,
+                        hole: None,
+                    })
+                }),
+                keeps_focus: record.number(field::KEEP_FOCUS) == Some(1.0),
                 list_row: record.number(field::LIST_ROW_INDEX).map(|row| row as u32),
                 touch_target_none: record.string(field::TOUCH_TARGET) == Some("none"),
                 panel: !matches!(record.tag, tag::BUTTON | tag::LINK_BOX)
@@ -1693,6 +1787,19 @@ impl Renderer {
                     .string(field::INTEREST_FOR)
                     .filter(|_| !piece)
                     .map(str::to_owned),
+                interest_delay: ["open", "close"].map(|half| {
+                    record
+                        .get(field::INTEREST_DELAY)
+                        .and_then(|delay| delay[half].as_u64())
+                        .map(|ms| ms as u32)
+                }),
+                aria_disabled: record.number(field::ARIA_DISABLED) == Some(1.0),
+                no_auto_focus: record.number(field::NO_AUTO_FOCUS) == Some(1.0),
+                repeat: record.number(field::REPEAT) == Some(1.0),
+                menu_trigger: record.number(field::MENU_TRIGGER) == Some(1.0),
+                read_only: (matches!(record.tag, tag::CHECKBOX | tag::SWITCH)
+                    || (record.tag == tag::BUTTON && record.string(field::ROLE) == Some("radio")))
+                    && record.number(field::READ_ONLY) == Some(1.0),
                 on_press: record
                     .fields
                     .iter()
@@ -1700,6 +1807,14 @@ impl Renderer {
                     .and_then(|(_, value)| value.as_u64())
                     .filter(|handle| *handle != 0),
                 on_pointer: [field::ON_POINTER_ENTER, field::ON_POINTER_LEAVE].map(|id| {
+                    record
+                        .fields
+                        .iter()
+                        .find(|(field, _)| *field == id)
+                        .and_then(|(_, value)| value.as_u64())
+                        .filter(|handle| *handle != 0)
+                }),
+                on_drop: [field::ON_DROP, field::ON_DROP_OVER].map(|id| {
                     record
                         .fields
                         .iter()
@@ -1774,6 +1889,7 @@ impl Renderer {
                     .and_then(|(_, value)| value.as_u64())
                     .filter(|handle| *handle != 0),
                 intrinsic: self.intrinsic.get(&index).copied(),
+                truncated,
                 content_box: {
                     let [left, top, width, height] = content_boxes[index];
                     let (x, y) = origins[index];
@@ -1815,17 +1931,11 @@ impl Renderer {
                 focus_visible_style: record.has_state(crate::protocol::state::FOCUS_VISIBLE),
                 order: 0,
                 radii: corners,
-                plot: plot_snapshot,
                 content_clip,
                 control_bounds: (border.is_some()
                     && matches!(
                         record.tag,
-                        tag::IMAGE
-                            | tag::SLIDER
-                            | tag::PLOT
-                            | tag::VIDEO
-                            | tag::WEBVIEW
-                            | tag::CANVAS
+                        tag::IMAGE | tag::SLIDER | tag::VIDEO | tag::WEBVIEW | tag::CANVAS
                     ))
                 .then_some(control_bounds),
                 scroll_parent,
@@ -1835,19 +1945,23 @@ impl Renderer {
                     .filter(|label| !label.is_empty())
                     .map(str::to_owned),
                 hit_rects,
-                selectable: selectables.last().and_then(Option::as_ref).map(|_| {
-                    if styles[index].select == 2 {
-                        "all"
-                    } else {
-                        "text"
-                    }
-                }),
+                selectable: (styles[index].select != 0)
+                    .then(|| selectables.last().and_then(Option::as_ref))
+                    .flatten()
+                    .map(|_| {
+                        if styles[index].select == 2 {
+                            "all"
+                        } else {
+                            "text"
+                        }
+                    }),
                 text_selection: None,
                 selection_range: None,
                 role: record.string(field::ROLE).map(str::to_owned),
                 heading_level: record.number(field::HEADING_LEVEL).map(|level| level as u8),
                 aria_level: record.number(field::ARIA_LEVEL).map(|level| level as u8),
                 aria_current: record.string(field::ARIA_CURRENT).map(str::to_owned),
+                aria_sort: record.string(field::ARIA_SORT).map(str::to_owned),
                 select: (record.tag == tag::SELECT).then(|| {
                     let value = record.string(field::INPUT_VALUE).unwrap_or("");
                     let options: Vec<SelectOption> = record
@@ -1860,6 +1974,7 @@ impl Renderer {
                             value: option["value"].as_str().unwrap_or("").to_owned(),
                             label: option["label"].as_str().unwrap_or("").to_owned(),
                             enabled: option["disabled"] != true,
+                            group: option["group"].as_str().map(str::to_owned),
                         })
                         .collect();
                     SelectSnapshot {
@@ -2017,6 +2132,11 @@ impl Renderer {
                         .to_owned()
                 } else if matches!(record.tag, tag::INPUT | tag::TEXTAREA) {
                     texts[index].clone()
+                } else if record.tag == tag::LINK
+                    && let Some(label) = record.string(field::ARIA_LABEL)
+                {
+                    // An inline link's `aria-label` names it, as a block link's does: its runs are what is drawn.
+                    label.to_owned()
                 } else if link_group.len() > 1 {
                     link_group
                         .iter()
@@ -2053,8 +2173,49 @@ impl Renderer {
                         .and_then(|(_, value)| value.as_u64())
                 },
             });
+            let parent_cursor = record.parent.and_then(|p| nodes.get(p)).map(|n| n.cursor);
+            if let Some(node) = nodes.last_mut() {
+                node.cursor = crate::interaction::cursor::resolve(
+                    record.string(field::CURSOR),
+                    node,
+                    parent_cursor,
+                );
+            }
         }
         self.webviews.retain_live(&live_webviews);
+        // A `contents` view has no box: its hit, focus and reveal area is its children's union,
+        // the gaps between them included. Children come later in tree order, so a reverse pass
+        // finishes a nested one before its parent reads it.
+        if records.iter().any(is_contents) {
+            let mut unions: Vec<Option<[f32; 4]>> = vec![None; records.len()];
+            for index in (0..records.len()).rev() {
+                if let Some([x, y, w, h]) = unions[index] {
+                    nodes[index].bounds = [x, y, w - x, h - y];
+                    nodes[index].visible_bounds = intersect(nodes[index].bounds, viewport);
+                }
+                let Some(parent) = records[index].parent.filter(|&p| is_contents(&records[p]))
+                else {
+                    continue;
+                };
+                let [x, y, w, h] = nodes[index].bounds;
+                let record = &records[index];
+                // A popover, a fixed or an absolute child is not part of the pair's area.
+                if hidden[index]
+                    || (w <= 0.0 && h <= 0.0)
+                    || record.number(field::TOP_LAYER).is_some()
+                    || matches!(record.string(field::POSITION), Some("absolute" | "fixed"))
+                {
+                    continue;
+                }
+                let edges = unions[parent].get_or_insert([x, y, x + w, y + h]);
+                *edges = [
+                    edges[0].min(x),
+                    edges[1].min(y),
+                    edges[2].max(x + w),
+                    edges[3].max(y + h),
+                ];
+            }
+        }
         snap_points(records, &mut nodes);
         // The first node of an identity owns it, as the lookups it replaced found.
         let mut identity_index = std::collections::HashMap::with_capacity(nodes.len());
@@ -2176,17 +2337,18 @@ fn snap_points(records: &[crate::protocol::Record], nodes: &mut [NodeSnapshot]) 
         let max = scroll.max_offset.max(0.0);
         // Snap areas are the region's children, or the children of a wrapper that has no
         // alignment of its own (a horizontal scroll's content row).
-        let area = |child: &crate::protocol::Record| {
-            child.parent == Some(index)
-                || child.parent.is_some_and(|parent| {
-                    records[parent].parent == Some(index)
+        let area = |child: usize| {
+            let parent = flow_parent(records, child);
+            parent == Some(index)
+                || parent.is_some_and(|parent| {
+                    flow_parent(records, parent) == Some(index)
                         && records[parent].string(field::SNAP_ALIGN).is_none()
                 })
         };
         let mut points: Vec<f32> = records
             .iter()
             .enumerate()
-            .filter(|(_, child)| area(child))
+            .filter(|(child, _)| area(*child))
             .filter_map(|(child, record)| {
                 let start = nodes[child].bounds[axis] - origin;
                 let size = nodes[child].bounds[axis + 2];
@@ -2204,6 +2366,25 @@ fn snap_points(records: &[crate::protocol::Record], nodes: &mut [NodeSnapshot]) 
         if let Some(scroll) = nodes[index].scroll.as_mut() {
             scroll.snap = points;
         }
+    }
+}
+
+/// The axis an `onReorder` container's children move along: a scroll's, else its main axis.
+fn reorder_axis(record: &Record) -> crate::scene::node::ScrollAxis {
+    let row = if record.tag == crate::protocol::tag::LIST {
+        false
+    } else if record.tag == crate::protocol::tag::SCROLL {
+        record.string(field::SCROLL_AXIS) == Some("horizontal")
+    } else {
+        matches!(
+            record.string(field::FLEX_DIRECTION),
+            Some("row" | "row-reverse")
+        )
+    };
+    if row {
+        crate::scene::node::ScrollAxis::Horizontal
+    } else {
+        crate::scene::node::ScrollAxis::Vertical
     }
 }
 
@@ -2267,4 +2448,21 @@ pub(crate) fn trim_ink(
         cache.retain(|_, (_, used)| *used == last);
     }
     *pass += 1;
+}
+
+/// The identity an `anchorTo` names: the element carrying that anchor name, else the name itself.
+fn anchor_identity(
+    records: &[crate::protocol::Record],
+    identities: &[crate::scene::node::Identity],
+    target: &str,
+) -> String {
+    target
+        .starts_with("--")
+        .then(|| {
+            records
+                .iter()
+                .position(|other| crate::protocol::anchors(other, target))
+        })
+        .flatten()
+        .map_or_else(|| target.to_owned(), |other| identities[other].to_string())
 }

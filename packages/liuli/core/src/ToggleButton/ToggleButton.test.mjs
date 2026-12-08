@@ -36,10 +36,10 @@ test('Sizes: heights come from the control tokens', async () => {
 test('off: the page\'s surface on a page, the overlay\'s in a sheet\'s footer; on keeps its fill', async () => {
   const screen = await renderPage(`
     import { ToggleButton } from '@liulidesign/core/ToggleButton';
-    import { BottomSheet } from '@liulidesign/core/BottomSheet';
+    import { Dialog } from '@liulidesign/core/Dialog';
     export function render() { return <page>
       <ToggleButton label="Bold" value={false} onChange={() => {}} data-testid="page" />
-      <BottomSheet isOpen onOpenChange={() => {}} label="Format" actions={<><ToggleButton label="Italic" value={false} onChange={() => {}} data-testid="off" /><ToggleButton label="Mono" value onChange={() => {}} data-testid="on" /></>} />
+      <Dialog placement="bottom" isOpen onOpenChange={() => {}} label="Format" actions={<><ToggleButton label="Italic" value={false} onChange={() => {}} data-testid="off" /><ToggleButton label="Mono" value onChange={() => {}} data-testid="on" /></>} />
     </page>; }`);
   assert.equal(screen.getByTestId('page').props.background, 'surface');
   assert.equal(screen.getByTestId('off').props.background, 'surface-overlay');
@@ -71,4 +71,23 @@ test('Toolbar: a ghost toggle has no edge or fill while off, like the icon butto
   screen.press(italic);
   assert.equal(screen.getByTestId('toolbar-italic').props.ariaPressed, 1);
   assert.equal(screen.getByTestId('toolbar-italic').props.background, 'accent-soft');
+});
+
+test('Group: toggles in a ButtonGroup take its size and each keep their own state', async () => {
+  const screen = await renderExample('ToggleButton/ToggleButton', 'Group');
+  assert.equal(screen.getByTestId('style').props.role, 'toolbar');
+  const pressed = id => screen.getByTestId(`style-${id}`).props.ariaPressed;
+  assert.equal(screen.getByTestId('style-bold').props.width, 32, 'the group\'s small square');
+  assert.deepEqual(['bold', 'italic'].map(pressed), [1, 0]);
+  screen.press(screen.getByTestId('style-italic'));
+  assert.deepEqual(['bold', 'italic'].map(pressed), [1, 1]);
+});
+
+test('a ToggleButton in a disabled ButtonGroup is disabled', async () => {
+  const screen = await renderPage(`
+    import { ButtonGroup } from '@liulidesign/core/ButtonGroup';
+    import { ToggleButton } from '@liulidesign/core/ToggleButton';
+    export function render() { return <page><ButtonGroup label="Style" isDisabled><ToggleButton label="Bold" value={false} onChange={() => {}} data-testid="b" /></ButtonGroup></page>; }
+  `);
+  assert.equal(screen.getByTestId('b').props.enabled, 0);
 });

@@ -116,6 +116,24 @@ test('Faces: at accessibility text sizes an action goes under its message; at th
   }
 });
 
+test('Faces: an action label too long to sit beside the message goes under it, as at large text', async () => {
+  const screen = await renderExample('Toast/Toast', 'Faces');
+  const message = 'Could not save the note';
+  const words = () => screen.queryAll(node => node.tag === 'text' && textOf(node) === message)[0];
+  const face = () => { let at = words().parent; while (at.props.flexDirection !== 'row') at = at.parent; return at; };
+  const beside = () => words().parent === face();
+  // The action's own box, around its button.
+  const action = () => screen.queryAll(node => node.tag === 'view' && node.children.length === 1 && node.children[0].tag === 'button' && textOf(node) === 'Retry')[0];
+  assert.ok(beside());
+  screen.layout(face(), { width: 358, height: 48 });
+  screen.layout(action(), { width: 60, height: 32, minContentWidth: 60, maxContentWidth: 60 });
+  assert.ok(beside(), 'a short label: beside the message');
+  // "Retry" in a language 40% longer and more, on a phone's card: the message would be left a few words a line.
+  screen.layout(action(), { width: 170, height: 32, minContentWidth: 170, maxContentWidth: 170 });
+  assert.ok(!beside(), 'a long label: under the message, which keeps the card\'s width');
+  assert.equal(textOf(action()), 'Retry');
+});
+
 test('like the reference, the toast sits in the bottom end corner on any screen, as wide as the region up to 400 pt', async () => {
   for (const pointer of ['coarse', 'fine']) {
     const screen = await renderExample('Toast/Toast', 'Tones', { env: { pointer } });

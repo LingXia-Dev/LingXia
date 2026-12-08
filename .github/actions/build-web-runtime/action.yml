@@ -1,7 +1,8 @@
 name: Build embedded web runtime
 description: >
-  Install deps and build the bridge runtime in @lingxia/webview. lingxia-cli's
-  build.rs embeds this JS runtime at compile time, so every job that compiles
+  Install deps, build the bridge runtime in @lingxia/webview, and build
+  @lingxia/logic, whose dist View's runtime imports. lingxia-cli's build.rs
+  embeds the bridge runtime at compile time, so every job that compiles
   lingxia-cli — the CLI binary, the macOS runner, or `cargo {check,test,clippy}
   --workspace` — needs their dist output present first.
 
@@ -23,3 +24,5 @@ runs:
         set -euo pipefail
         npm ci
         npm run build:bridge-runtime --workspace @lingxia/webview
+        # View's runtime imports @lingxia/logic subpaths, which resolve to its built dist.
+        npm run build --workspace @lingxia/logic

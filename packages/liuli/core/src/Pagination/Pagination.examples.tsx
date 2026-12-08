@@ -27,6 +27,12 @@ export function Compact() {
   return <Pagination label="Pages" variant="compact" bind={page} pageCount={4} {...words} data-testid="compact" />;
 }
 
+/** A long set read out of order: type a page and go there. */
+export function Jump() {
+  const page = useLocal(37);
+  return <Pagination label="Pages" variant="input" bind={page} pageCount={120} {...words} data-testid="jump" />;
+}
+
 /** Page numbers in a row too narrow for them: the neighbours go first, then the numbers give way to the position. */
 export function Narrow() {
   const page = useLocal(6);

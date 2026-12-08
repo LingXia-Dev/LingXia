@@ -28,7 +28,7 @@ const countries = [
 
 /** A label, a placeholder until chosen, and help text. */
 export function Country() {
-  const country = useLocal('');
+  const country = useLocal<string | null>(null);
   return (
     <Select
       bind={country}
@@ -50,7 +50,7 @@ import { Select } from '@liulidesign/core/Select';
 
 /** Required: an error after a send with nothing chosen, cleared by a choice. */
 export function Required() {
-  const role = useLocal('');
+  const role = useLocal<string | null>(null);
   const tried = useLocal(true);
   return (
     <Select
@@ -59,7 +59,7 @@ export function Required() {
       isRequired
       placeholder="Choose a role"
       items={[{ value: 'viewer', label: 'Can view' }, { value: 'editor', label: 'Can edit' }, { value: 'owner', label: 'Owner', isDisabled: true }]}
-      status={tried.value && role.value === '' ? { type: 'error', message: 'Choose a role for the invite.' } : undefined}
+      status={tried.value && role.value === null ? { type: 'error', message: 'Choose a role for the invite.' } : undefined}
       description="Only an owner can add another owner."
       data-testid="role"
     />
@@ -74,7 +74,7 @@ import { useLocal } from '@lingxia/view';
 import { Select } from '@liulidesign/core/Select';
 
 export function Sizes() {
-  const zone = useLocal('cet');
+  const zone = useLocal<string | null>('cet');
   const options = [{ value: 'cet', label: 'Central European Time' }, { value: 'utc', label: 'Coordinated Universal Time' }];
   return (
     <view className="gap-4">
@@ -82,6 +82,34 @@ export function Sizes() {
       <Select bind={zone} label="Medium" items={options} />
       <Select bind={zone} label="Large" size="lg" items={options} />
     </view>
+  );
+}
+```
+
+### Options under group headings
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { Select } from '@liulidesign/core/Select';
+
+/** Time zones under their regions; UTC stands before the groups. */
+export function Grouped() {
+  const zone = useLocal<string | null>('Europe/Berlin');
+  return (
+    <Select
+      bind={zone}
+      label="Time zone"
+      items={[
+        { value: 'UTC', label: 'Coordinated Universal Time' },
+        { value: 'Europe/Berlin', label: 'Berlin', group: 'Europe' },
+        { value: 'Europe/London', label: 'London', group: 'Europe' },
+        { value: 'Europe/Paris', label: 'Paris', group: 'Europe' },
+        { value: 'Asia/Shanghai', label: 'Shanghai', group: 'Asia' },
+        { value: 'Asia/Tokyo', label: 'Tokyo', group: 'Asia' },
+        { value: 'America/New_York', label: 'New York', group: 'Americas' },
+      ]}
+      data-testid="zone"
+    />
   );
 }
 ```
@@ -95,19 +123,21 @@ export function Sizes() {
 | `description` | `string` |  | Help text under the control, read as the control's description. |
 | `status` | `FieldStatus` |  | An `error` status marks the control invalid; its message is read as the control's description. |
 | `isRequired` | `boolean` | `false` | Marks the label with an asterisk and the control as required. Validation is the app's. |
-| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label; turn it off on a form where every field is required. |
-| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, as the app writes it: "optional". Read before the help text. |
+| `hasRequiredMark` | `boolean` | `true` | Draws the asterisk on a required label. In a FormLayout, its `marks` decides. |
+| `optionalLabel` | `string` |  | A word after the label for a field that may be left empty, read before the help text. In a FormLayout with `marks="optional"`, "optional" in the page's language unless set. |
 | `info` | `FieldInfo` |  | An info button after the label that opens a note. For what most people need, use `description`: it is always in view. |
 | `isDisabled` | `boolean` | `false` |  |
 | `disabledMessage` | `string` |  | Shown in place of `description` while disabled. |
 | `size` | `FieldSize` | `'md'` |  |
-| `bind` | `Local<string>` |  | A View-local cell the select reads and writes; use it or `value` with `onChange`. |
-| `value` | `string` |  | The chosen option's value; `''` shows the placeholder. |
-| `onChange` | `((value: string) => void)` |  | Runs with the chosen option's value. |
-| `items` (required) | `readonly SelectOption[]` |  | The choices, in order; the platform shows them as a list or a menu. |
+| `bind` | `Local<V \| null>` |  | A View-local cell the select reads and writes; use it or `value` with `onChange`. |
+| `value` | `V \| null` |  | The chosen option's value; `null` shows the placeholder. |
+| `onChange` | `((value: V \| null) => void)` |  | Runs with the chosen option's value, or `null` when cleared. |
+| `items` (required) | `readonly SelectOption<V>[]` |  | The choices, in order; the platform shows them as a list or a menu. Their values are `V`: the union `bind` holds, or that `onChange` names, else any string. |
 | `placeholder` | `string` |  | Shown in the box while nothing is chosen. |
 | `hasClear` | `boolean` | `false` | Show a clear button before the chevron when a choice is selected. |
 | `clearLabel` | `string` |  | Accessible name for the clear button; defaults to "Clear <label>". |
+| `onFocus` | `(() => void)` |  | Runs when a key or assistive tech moves focus to the select; a press does not focus it. |
+| `onBlur` | `(() => void)` |  | Runs when that focus leaves it. Check a choice in `onChange`: a tap never focuses or blurs the select. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the select. |
 
@@ -139,6 +169,7 @@ export function Sizes() {
 - Press target: sm 32 px, md 40 px, lg 48 px.
 - The placeholder is never the name: the label is, and it stays when the label is hidden.
 - The open list is a listbox of options: a popover under the box with a fine pointer, a modal sheet on touch, where a tap picks and Done commits.
+- Options with a `group` are listed under its heading, which is read as the name of a group around them.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
@@ -153,7 +184,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Use a select for seven or more options, or when the options matter less than the space.
 - Do: Write the placeholder as an instruction ("Choose a country"), not as an option.
 - Don't: Use a select for two to six options that fit; use a RadioGroup so they can be compared.
-- Don't: Use a select to run an action; use a DropdownMenu.
+- Don't: Use a select to run an action; use a Menu.
 - Don't: Ask a select to search; that is a Combobox.
 
-Related: Combobox, RadioGroup, DropdownMenu, Field.
+Related: Combobox, RadioGroup, Menu, Field.

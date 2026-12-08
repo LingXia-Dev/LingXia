@@ -7,7 +7,7 @@ import { build } from './support/build.mjs';
 import { maxField } from '../src/generated/wire.js';
 import { loadScripts } from './support/script.mjs';
 
-globalThis.__lingxiaViewHost = { viewAbi: 3, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
+globalThis.__lingxiaViewHost = { viewAbi: 4, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules'] };
 
 // Builds `files`, renders the page with `data.on` set, and returns the page's class names.
 async function built(files) {

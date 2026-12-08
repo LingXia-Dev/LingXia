@@ -11,6 +11,11 @@ export const sliderParts = {
   tick: 'view',
   markLabel: 'text',
   description: 'text',
+  held: 'view',
+  bubbleRow: 'view',
+  bubbleSeat: 'view',
+  bubble: 'view',
+  bubbleText: 'text',
 } as const;
 
 /**
@@ -34,7 +39,9 @@ export const sliderRecipe = {
     hidden: 'sr-only',
   },
   value: {
-    base: 'tabular-nums text-muted',
+    base: 'tabular-nums text-muted transition-opacity duration-fast ease-standard',
+    /** The bubble says it while the thumb is held. */
+    held: 'opacity-0',
     variant: { standalone: 'text-footnote', row: 'text-body' } satisfies Record<SliderVariant, string>,
   },
   control: {
@@ -42,6 +49,11 @@ export const sliderRecipe = {
     size: {
       sm: '-mx-2 h-control-sm track:h-0.75 range:h-0.75 secondary:h-0.75 thumb:size-4',
       md: '-mx-2.5 h-control-md track:h-1 range:h-1 secondary:h-1 thumb:size-5',
+    } satisfies Record<SliderSize, string>,
+    /** Up the page, under the label row: a part's height is still the line's thickness. */
+    vertical: {
+      sm: 'w-control-sm h-32 track:h-0.75 range:h-0.75 secondary:h-0.75 thumb:size-4',
+      md: 'w-control-md h-40 track:h-1 range:h-1 secondary:h-1 thumb:size-5',
     } satisfies Record<SliderSize, string>,
   },
   /** Ticks under the track, each at its value's share of the width; the thumb's centre travels the same span. */
@@ -63,5 +75,23 @@ export const sliderRecipe = {
   },
   description: {
     base: 'text-footnote text-muted whitespace-pre-line',
+  },
+  held: {
+    base: 'relative',
+  },
+  /** Over the thumb while it is held, above the label row, in the tooltip's colours. */
+  bubbleRow: {
+    base: 'absolute inset-x-0 bottom-full flex-row pointer-events-none',
+    // Just over the thumb, which sits in the middle of the control's height.
+    size: { sm: '-mb-2', md: '-mb-1.5' } satisfies Record<SliderSize, string>,
+  },
+  bubbleSeat: {
+    base: 'w-0 items-center',
+  },
+  bubble: {
+    base: 'px-2.5 py-1 rounded-full bg-text shadow-raised starting:opacity-0 starting:scale-90 transition duration-fast ease-standard',
+  },
+  bubbleText: {
+    base: 'text-footnote font-medium text-surface tabular-nums whitespace-nowrap',
   },
 } as const;

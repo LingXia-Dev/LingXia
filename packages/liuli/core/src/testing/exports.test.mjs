@@ -20,8 +20,8 @@ test('exports: the root entry gives every component module\'s exports, the value
     assert.ok(index.includes(`export type * from './${name}/${name}';`), `${name}'s types are in the root entry`);
   }
   const root = await renderPage(`
-    import { Button, DensityProvider, calendarWeekday, hueFor, iconNames } from '@liulidesign/core';
-    export function render() { return <page><DensityProvider value="compact"><Button label={String(calendarWeekday('2026-11-23')) + hueFor('a') + iconNames.length} onClick={() => {}} /></DensityProvider></page>; }`);
+    import { Button, DensityProvider, hueFor, iconNames } from '@liulidesign/core';
+    export function render() { return <page><DensityProvider value="compact"><Button label={String(hueFor('a')) + iconNames.length} onClick={() => {}} /></DensityProvider></page>; }`);
   assert.equal(root.queryAll(node => node.tag === 'button').length, 1);
   await assert.rejects(renderPage(`
     import { MenuSize } from '@liulidesign/core';
@@ -37,7 +37,8 @@ test('exports: every component the catalog lists has its own path, to the file t
 });
 
 test('exports: no component path the catalog does not know', () => {
-  const known = new Set(components.flatMap(entry => entry.exports.filter(isComponent)));
+  // A module's own path is known even when it exports no component of its name (Toast gives ToastRegion).
+  const known = new Set(components.flatMap(entry => [entry.name, ...entry.exports.filter(isComponent)]));
   const paths = Object.keys(exports).filter(key => /^\.\/[A-Z]\w*$/.test(key)).map(key => key.slice(2));
   assert.deepEqual(paths.filter(name => !known.has(name)), []);
 });

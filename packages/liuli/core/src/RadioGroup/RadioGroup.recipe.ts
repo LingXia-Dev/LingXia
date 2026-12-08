@@ -9,6 +9,7 @@ export const radioGroupParts = {
   ghost: 'text',
   circle: 'view',
   dot: 'view',
+  start: 'view',
   text: 'view',
   top: 'view',
   label: 'text',
@@ -20,15 +21,17 @@ export const radioGroupParts = {
 export const radioGroupRecipe = {
   group: {
     base: '',
-    variant: { list: 'gap-1', card: 'gap-2' } satisfies Record<RadioGroupVariant, string>,
+    variant: { list: 'gap-1', divided: 'divide-y divide-line', card: 'gap-2' } satisfies Record<RadioGroupVariant, string>,
     /** Side by side: plain rows keep a wide gap so each label stays with its own circle. */
-    horizontal: { list: 'flex-row flex-wrap gap-x-6 gap-y-1', card: 'flex-row flex-wrap gap-2' } satisfies Record<RadioGroupVariant, string>,
+    horizontal: { list: 'flex-row flex-wrap gap-x-6 gap-y-1', divided: '', card: 'flex-row flex-wrap gap-2' } satisfies Record<RadioGroupVariant, string>,
   },
   option: {
     base: 'flex-row items-start gap-3 text-start',
     variant: {
       /** A row: keyboard focus rings it, with room past the circle and text. */
       list: '-mx-2 px-2 py-1.5 rounded-control transition-colors duration-fast ease-standard hover:bg-text/4 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
+      /** A taller row between hairlines, flush with the label above so the marks line up; the focus ring sits inside so the rules stay whole. */
+      divided: 'py-3 transition-colors duration-fast ease-standard hover:bg-text/4 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
       card: 'p-4 rounded-container border bg-surface transition-colors duration-fast ease-standard hover:bg-text/3 active:bg-text/6 focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2',
     } satisfies Record<RadioGroupVariant, string>,
     /** A card's edge carries the choice: the accent ring, beside the filled circle. */
@@ -63,6 +66,11 @@ export const radioGroupRecipe = {
     base: 'size-[0.53em] rounded-full bg-on-accent-solid transition duration-fast ease-standard starting:scale-50 starting:opacity-0',
     disabled: 'bg-muted',
   },
+  /** Between the circle and the label, centred on the label's first line. */
+  start: {
+    base: 'shrink-0 flex-row items-center gap-2 text-muted',
+    disabled: 'text-faint',
+  },
   text: {
     base: 'grow shrink min-w-0 gap-0.5',
   },
@@ -80,7 +88,7 @@ export const radioGroupRecipe = {
     /** Beside `endContent`: the label takes the line and wraps. */
     beside: 'grow shrink min-w-0',
     disabled: 'text-faint',
-    variant: { list: '', card: 'font-medium' } satisfies Record<RadioGroupVariant, string>,
+    variant: { list: '', divided: '', card: 'font-medium' } satisfies Record<RadioGroupVariant, string>,
     size: { sm: 'text-footnote', md: 'text-body', lg: 'text-callout' } satisfies Record<FieldSize, string>,
   },
   description: {

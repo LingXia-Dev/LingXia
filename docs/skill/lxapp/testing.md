@@ -94,7 +94,7 @@ everything once before pushing.
 | Logic or DOM eval | `t.app.logic.eval`, `t.app.view.eval`: [Logic eval](#logic-eval) |
 | Wait for a value | `t.waitFor(read, { until })` returns it; `expect.poll(read).toBe(x)` asserts it |
 | Expect a rejection | `await t.reject(() => op(), { code?, message? })` |
-| Fake Logic `fetch` / `Rong.SSE` | `t.app.network.route(pattern, handler)`: [Faking the network](#faking-the-network) |
+| Fake Logic `fetch` / `lx.network.sse` | `t.app.network.route(pattern, handler)`: [Faking the network](#faking-the-network) |
 | OS pickers, share, open external | `t.app.system.answer(kind, { files \| cancel \| denied … })` before the action; `.requests(kind)` reads what the app asked |
 | Swipe, drag, pull to refresh, edge back | `t.app.view.swipe` / `.drag` / `.pullToRefresh`, `t.app.gesture.*`: [Gestures](./testing-reference.md#gestures) |
 | Toasts, confirm dialogs, action sheets | `t.app.dialogs`: [Dialogs](./testing-reference.md#dialogs) |
@@ -166,7 +166,7 @@ const slow = await t.app.logic.eval({ timeout: 30_000 }, async ({ lx }, key: str
 
 ## Faking the network
 
-`t.app.network` answers the app's Logic `fetch` and `Rong.SSE`, so tests reach
+`t.app.network` answers the app's Logic `fetch` and `lx.network.sse`, so tests reach
 error, loading and streaming states through the real data layer; never add test
 hooks to product code. WebView requests are not routed, and hosts outside the
 app's [network grant](../native/permissions.md) are never faked.
@@ -192,8 +192,9 @@ test('rename shows the not-implemented error', async (t) => {
   merge-patched), `{ hang: true }`, `{ sequence: [a, b, c] }` (call order, the
   last repeats), or `{ sse: [...] }`.
 - `{ sse: [{ event?, data, id? }, { delayMs }, { drop: true }] }` plays a
-  stream; without `drop` it stays open. After a `drop`, `Rong.SSE` reconnects
-  with `Last-Event-ID`, answered by the next item of a `sequence`.
+  stream; without `drop` it stays open. After a `drop`, a reconnecting
+  `lx.network.sse` sends `Last-Event-ID`, answered by the next item of a
+  `sequence`. The route sees the stream's method and body.
 - Answer strings expand `{{now}}`, `{{now-2h}}`, `{{nowMs}}` from real time,
   not the test clock.
 - `route.waitForCall()` resolves with the next call not yet returned, including

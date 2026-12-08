@@ -2,10 +2,12 @@ export const composerParts = {
   root: 'view',
   surface: 'view',
   attachments: 'view',
+  pastedText: 'text',
   start: 'view',
   field: 'view',
   editor: 'textarea',
   end: 'view',
+  dictate: 'IconButton',
   send: 'IconButton',
   measure: 'view',
   line: 'text',
@@ -30,10 +32,16 @@ export const composerRecipe = {
   surface: {
     base: 'grid grid-cols-[auto_1fr_auto] items-center gap-x-1 gap-y-1 p-1.5 rounded-container border border-line-strong bg-surface transition-size duration-base ease-standard focus-within:border-accent focus-within:inset-ring-1 focus-within:inset-ring-accent',
     disabled: 'bg-text/5 border-text/8',
+    /** A file drag is over it. */
+    over: 'border-accent bg-accent-soft',
   },
   /** Over the text, the whole width. */
   attachments: {
     base: 'col-span-3 flex-row flex-wrap gap-1.5 px-1.5 pt-1.5',
+  },
+  /** A pasted block in its preview, as it was pasted. */
+  pastedText: {
+    base: 'text-body text-text whitespace-pre-wrap select-text',
   },
   start: {
     base: 'col-start-1 flex-row items-center',
@@ -54,6 +62,11 @@ export const composerRecipe = {
   end: {
     base: 'col-start-3 flex-row items-center gap-1',
     stacked: 'order-3',
+  },
+  /** Dictation: lit in the accent while it listens, so the user sees the microphone is on. */
+  dictate: {
+    base: 'rounded-[calc(var(--radius-container)-6px)]',
+    listening: 'bg-accent-soft text-accent',
   },
   send: {
     // Concentric with the box: the pack's container corner less the 6 px padding.

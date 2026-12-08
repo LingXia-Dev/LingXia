@@ -5,10 +5,11 @@
 import { h } from './nodes.js';
 import { dateParts } from '@lingxia/logic/time';
 import { render, page } from './state.js';
+import { haptic } from './haptic.js';
 import { envOf } from './hooks.js';
 import { listTag } from './elements.js';
 import { monthGrid, weekday, weekdayOrder, moveDate, within, clampDate, compare, addMonths, parseDate, parseTime, iso, timeIso,
-  hourValues, minuteValues, secondValues, wordsFor, clockText } from './calendar.js';
+  hourValues, minuteValues, secondValues, wordsFor, clockText, normalizeLocale } from './calendar.js';
 
 let picker = null, results = [], nextKey = 1;
 
@@ -39,13 +40,14 @@ const snappedNow = () => {
  * A date or time editor asked for its picker: `{identity, kind, value, min, max, step}` from native,
  * `identity` being the editor's native key, returned with the result. False for any other kind.
  */
-export function openPicker({ identity, kind, value, min, max, step, today: day, options, selected, label, anchorWidth } = {}) {
+export function openPicker({ identity, kind, value, min, max, step, today: day, options, selected, label, anchorWidth, disabledDays } = {}) {
   if (typeof identity !== 'string' || !['date', 'time', 'select'].includes(kind)) return false;
   fixedToday = parseDate(day);
   const key = nextKey++;
   if (kind === 'select') {
     const list = Array.isArray(options) ? options.slice(0, 1024).map(option => ({
-      value: String(option.value), label: String(option.label), enabled: option.enabled !== false })) : [];
+      value: String(option.value), label: String(option.label), enabled: option.enabled !== false,
+      group: typeof option.group === 'string' ? option.group : undefined })) : [];
     if (!list.length) return false;
     const chosen = Number.isInteger(selected) && list[selected] ? selected : -1;
     // As wide as its field up to 360 pt, never narrower than its options.
@@ -57,8 +59,10 @@ export function openPicker({ identity, kind, value, min, max, step, today: day, 
   if (kind === 'date') {
     const low = parseDate(min), high = parseDate(max);
     // `pick` is the day a tap chose, apart from `focus`: an empty field opens on today with nothing chosen.
-    picker = { kind, key, identity, min: low, max: high, value: parseDate(value), pick: parseDate(value), keyed: false,
-      focus: clampDate(parseDate(value) ?? today(), low, high) };
+    picker = { kind, key, identity, min: low, max: high, value: parseDate(value), pick: parseDate(value), keyed: false, typed: '', typedAt: 0,
+      focus: clampDate(parseDate(value) ?? today(), low, high),
+      weekdays: new Set(Array.isArray(disabledDays?.weekdays) ? disabledDays.weekdays : []),
+      dates: new Set(Array.isArray(disabledDays?.dates) ? disabledDays.dates : []) };
   } else {
     const seconds = secondValues(Number(step));
     const { hour, minute, second } = parseTime(value) ?? { hour: 9, minute: 0 };
@@ -70,6 +74,30 @@ export function openPicker({ identity, kind, value, min, max, step, today: day, 
 }
 
 const daySeconds = ({ hour, minute, second = 0 }) => hour * 3600 + minute * 60 + second;
+
+// A day the date picker offers: within min and max, and not ruled out by `disabledDays`.
+const dayAllowed = date => within(date, picker.min, picker.max) && !picker.dates.has(iso(date))
+  && !picker.weekdays.has(weekday(date.year, date.month, date.day) || 7);
+
+// Typed digits fill a date in the language's order of day, month and year, as a desktop date field does.
+function typedDate(digits, language) {
+  let order;
+  try {
+    // Years are typed in the Gregorian calendar, whatever the field shows.
+    order = new Intl.DateTimeFormat(normalizeLocale(language), { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC', calendar: 'gregory' })
+      .formatToParts(new Date(Date.UTC(2000, 0, 1))).map(part => part.type).filter(type => type === 'year' || type === 'month' || type === 'day');
+  } catch { order = ['year', 'month', 'day']; }
+  if (order.length !== 3) order = ['year', 'month', 'day'];
+  const parts = {};
+  let at = 0;
+  for (const type of order) {
+    const width = type === 'year' ? 4 : 2;
+    parts[type] = Number(digits.slice(at, at + width));
+    at += width;
+  }
+  const date = { year: parts.year, month: parts.month, day: parts.day };
+  return parseDate(iso(date)) && date.year > 0 ? date : null;
+}
 
 // `min` after `max` is a range across midnight, as an HTML time field reads it.
 function timeAllowed(time) {
@@ -150,7 +178,20 @@ export function pickerKey(key, rtl = false) {
   if (key === 'Escape') { settle(null); return true; }
   if (picker.kind === 'select') return selectKey(key);
   if (picker.kind === 'date') {
-    if (key === 'Enter') { if (within(picker.focus, picker.min, picker.max)) settle(iso(picker.focus)); return true; }
+    if (key === 'Enter') { if (dayAllowed(picker.focus)) settle(iso(picker.focus)); return true; }
+    if (/^[0-9]$/.test(key)) {
+      // Eight digits make a date; one in range takes the keyboard focus, and Enter chooses it. A pause
+      // of a second, or any other key, starts the entry again.
+      const now = Date.now();
+      picker.typed = (now - picker.typedAt < 1000 ? picker.typed : '') + key;
+      picker.typedAt = now;
+      if (picker.typed.length < 8) return true;
+      const date = typedDate(picker.typed, envOf(render.active ? render.view : page.committed?.view)?.language);
+      picker.typed = '';
+      if (date && within(date, picker.min, picker.max)) { picker.focus = date; picker.keyed = true; }
+      return true;
+    }
+    picker.typed = '';
     const moved = moveDate(picker.focus, key, rtl);
     if (!moved) return false;
     picker.focus = clampDate(moved, picker.min, picker.max);
@@ -202,13 +243,13 @@ function dateBody(words, env, titled) {
   const cells = monthGrid(focus, first);
   const rows = Array.from({ length: 6 }, (_, week) => cells.slice(week * 7, week * 7 + 7));
   const cell = ({ date, inMonth }) => {
-    const id = iso(date), enabled = within(date, min, max);
+    const id = iso(date), enabled = dayAllowed(date);
     // On touch a tap picks and Done commits, so the picked day shows as chosen; today is only a ring.
     const selected = titled ? value && compare(date, value) === 0 : picker.pick !== null && compare(date, picker.pick) === 0;
     const focused = (titled || picker.keyed) && compare(date, focus) === 0, isToday = compare(date, now) === 0;
     const name = words.full(date.day, words.months[date.month - 1], date.year, words.longDays[weekday(date.year, date.month, date.day)]);
     return h('button', { key: id, 'data-testid': `lx-picker-day-${id}`, role: 'gridcell', 'aria-label': name, 'aria-selected': Boolean(selected),
-      disabled: !enabled, onClick: () => { if (titled) settle(id); else picker.pick = picker.focus = date; },
+      disabled: !enabled, onClick: () => { if (!enabled) return; if (titled) settle(id); else picker.pick = picker.focus = date; },
       style: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
         backgroundColor: selected ? 'accent-solid' : focused ? 'surface-sunken' : 'transparent',
         borderWidth: isToday && !selected ? 1 : 0, borderColor: 'accent',
@@ -245,7 +286,7 @@ function timeColumn(testId, label, values, selected, format, choose, cyclic = fa
         // Automation names the middle copy's rows; the others are its repeats.
         const id = copy === middle ? `${testId}-${value}` : `${testId}-${value}-${copy}`;
         return h('button', { key: `${copy}:${value}`, 'data-testid': id, role: 'option', 'aria-selected': on && copy === middle,
-          'aria-hidden': copy !== middle, disabled: !live, onClick: () => choose(value),
+          'aria-hidden': copy !== middle, disabled: !live, onClick: () => { haptic(); choose(value); },
           style: { height: ROW, alignItems: 'center', justifyContent: 'center', borderRadius: 8, scrollSnapAlign: 'center',
             backgroundColor: on ? 'accent/12' : 'transparent', color: on ? 'accent' : live ? 'text' : 'text-faint',
             fontSize: 17, fontWeight: on ? 600 : 400, fontVariantNumeric: 'tabular-nums' } }, format(value));
@@ -291,8 +332,7 @@ function selectBody(touch, words) {
   const selected = touch ? picker.pick : picker.selected;
   const check = 'M4 10.5l4 4 8-9';
   // The band follows the keyboard; the trailing check marks the choice.
-  return h('view', { role: 'listbox', 'aria-label': picker.label || words.options, style: { gap: 2, minWidth: Math.max(160, picker.width - 24) } },
-    ...options.map((option, index) => h('button', { key: `o${index}`, 'data-testid': `lx-picker-option-${index}`, role: 'option',
+  const row = (option, index) => h('button', { key: `o${index}`, 'data-testid': `lx-picker-option-${index}`, role: 'option',
       'aria-selected': index === selected, disabled: !option.enabled, onClick: () => { if (touch) picker.pick = picker.focus = index; else settleSelect(index); },
       style: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36, paddingLeft: 12, paddingRight: 10, borderRadius: 8,
         backgroundColor: index === focus ? 'surface-sunken' : 'transparent', color: option.enabled ? 'text' : 'text-faint', fontSize: 15 } },
@@ -300,7 +340,22 @@ function selectBody(touch, words) {
       index === selected
         ? h('vector', { 'aria-hidden': true, paths: [{ d: check, fill: 'none', stroke: 'currentColor', strokeWidth: 2,
           strokeLinecap: 'round', strokeLinejoin: 'round' }], style: { width: 18, height: 18, color: 'accent' } })
-        : h('view', { style: { width: 18, height: 18 } }))));
+        : h('view', { style: { width: 18, height: 18 } }));
+  // Each run of one group sits under its heading, which names the group and is not a choice.
+  const runs = [];
+  options.forEach((option, index) => {
+    const last = runs.at(-1);
+    if (last && last.group === option.group) last.rows.push(row(option, index));
+    else runs.push({ group: option.group, rows: [row(option, index)] });
+  });
+  return h('view', { role: 'listbox', 'aria-label': picker.label || words.options, style: { gap: 2, minWidth: Math.max(160, picker.width - 24) } },
+    // Ungrouped options after a group stand apart from it, under a rule.
+    ...runs.flatMap(({ group, rows }, at) => group === undefined ? (at ? [h('view', { key: `r${at}`, 'aria-hidden': true,
+      style: { height: 1, marginTop: 4, marginBottom: 4, marginLeft: 12, marginRight: 10, backgroundColor: 'line' } }), ...rows] : rows) : [
+      h('view', { key: `g${at}`, role: 'group', 'aria-label': group, style: { gap: 2 } },
+        h('text', { 'aria-hidden': true, style: { paddingLeft: 12, paddingRight: 10, paddingTop: at ? 8 : 4, paddingBottom: 2,
+          color: 'text-muted', fontSize: 13, fontWeight: 600 } }, group),
+        ...rows)]));
 }
 
 /** The popover's anchor: the editor it opened from, or null for a sheet. */
@@ -316,7 +371,7 @@ export function pickerNode(env) {
   const touch = (env?.pointer ?? 'coarse') === 'coarse';
   const body = picker.kind === 'date' ? dateBody(words, env, !touch) : picker.kind === 'time' ? timeBody(words, env) : selectBody(touch, words);
   // Done waits for a day on an empty date field, and for a time in range.
-  const unpicked = picker.kind === 'date' ? picker.pick === null : picker.kind === 'time' && !timeAllowed(picker.value);
+  const unpicked = picker.kind === 'date' ? picker.pick === null || !dayAllowed(picker.pick) : picker.kind === 'time' && !timeAllowed(picker.value);
   const commit = () => unpicked ? undefined : picker.kind === 'date' ? settle(iso(picker.pick))
     : picker.kind === 'time' ? settle(timeIso(picker.value)) : picker.pick >= 0 ? settleSelect(picker.pick) : settle(null);
   const cancel = style => h('button', { 'data-testid': 'lx-picker-cancel', onClick: () => settle(null), style }, words.cancel);
@@ -335,7 +390,7 @@ export function pickerNode(env) {
   const button = { paddingTop: 8, paddingBottom: 8, paddingLeft: 14, paddingRight: 14, borderRadius: 8, fontSize: 15 };
   const clearButton = style => h('button', { 'data-testid': 'lx-picker-clear', onClick: () => settle(''), style }, words.clear);
   const currentDay = picker.kind === 'date' ? today() : null;
-  const todayAllowed = currentDay !== null && within(currentDay, picker.min, picker.max);
+  const todayAllowed = currentDay !== null && dayAllowed(currentDay);
   const todayButton = style => h('button', { 'data-testid': 'lx-picker-today', disabled: !todayAllowed,
     onClick: () => { if (!todayAllowed) return; if (touch) picker.pick = picker.focus = currentDay; else settle(iso(currentDay)); },
     style: todayAllowed ? style : { ...style, color: 'text-faint' } }, words.today);

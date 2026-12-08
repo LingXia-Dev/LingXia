@@ -328,7 +328,9 @@ fn show_webview_handler_for_mode(
             present_webview_in_active_group(&handler.webtag())
         }
         LxAppOpenMode::Normal => show_webview_window(&handler.webtag(), host_title, activate),
-        LxAppOpenMode::Sheet => Err("presentation: 'sheet' is not supported on Windows".into()),
+        LxAppOpenMode::Sheet => Err(lingxia_webview::WebViewError::Unsupported(
+            "presentation: 'sheet'".to_string(),
+        )),
     };
     if let Err(err) = result {
         log::warn!(

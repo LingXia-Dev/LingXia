@@ -1,4 +1,4 @@
-import type { Problem } from '../schema/types';
+import type { Problem } from '../schema/types.ts';
 
 type Words = (key: `@jinshu.${string}`, args?: Readonly<Record<string, unknown>>) => string;
 

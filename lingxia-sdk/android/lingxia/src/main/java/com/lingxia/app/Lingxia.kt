@@ -137,7 +137,7 @@ object Lingxia {
             val ctx = activity.applicationContext
             Thread({
                 try {
-                    NativeApi.prepareDevBundles(ctx.filesDir.absolutePath, ctx.cacheDir.absolutePath, ctx.assets, ctx, getSystemLocale())
+                    NativeApi.prepareDevBundles(ctx.filesDir.absolutePath, ctx.cacheDir.absolutePath, ctx.assets, ctx, getPreferredLanguages())
                 } catch (error: Throwable) {
                     Log.w(TAG, "Dev bundle prefetch failed; init pulls it", error)
                 }
@@ -254,7 +254,7 @@ object Lingxia {
                 ctx.cacheDir.absolutePath,
                 ctx.assets,
                 ctx,
-                getSystemLocale()
+                getPreferredLanguages()
             )
 
             if (initResultString != null) {
@@ -311,6 +311,15 @@ object Lingxia {
     // The host has narrowed it to a product language; resource lookup picks the nearest values-*.
     private fun localeForDisplayLanguage(tag: String): Locale =
         Locale.forLanguageTag(tag.replace('_', '-'))
+
+    /** The user's preferred languages, `,`-joined, most preferred first. */
+    private fun getPreferredLanguages(): String {
+        if (android.os.Build.VERSION.SDK_INT >= 24) {
+            val list = android.os.LocaleList.getDefault().toLanguageTags()
+            if (list.isNotEmpty()) return list
+        }
+        return getSystemLocale()
+    }
 
     private fun getSystemLocale(): String {
         return try {
@@ -656,7 +665,7 @@ object Lingxia {
                 }
             }
             override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
-                NativeApi.onHostLocaleChanged(getSystemLocale())
+                NativeApi.onHostLocaleChanged(getPreferredLanguages())
                 pushHostRegion(application)
                 val newNightBit = newConfig.uiMode and
                     android.content.res.Configuration.UI_MODE_NIGHT_MASK
@@ -677,7 +686,7 @@ object Lingxia {
         val regionReceiver = object : android.content.BroadcastReceiver() {
             override fun onReceive(context: Context, intent: android.content.Intent) {
                 if (intent.action == android.content.Intent.ACTION_LOCALE_CHANGED) {
-                    NativeApi.onHostLocaleChanged(getSystemLocale())
+                    NativeApi.onHostLocaleChanged(getPreferredLanguages())
                 }
                 pushHostRegion(application)
             }

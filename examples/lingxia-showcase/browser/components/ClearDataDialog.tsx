@@ -1,6 +1,6 @@
 import { t, useLocal } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
-import { CheckboxInput } from '@liulidesign/core/CheckboxInput';
+import { Checkbox } from '@liulidesign/core/Checkbox';
 import { Dialog } from '@liulidesign/core/Dialog';
 import { Select } from '@liulidesign/core/Select';
 import type { ClearBrowsingDataInput, TimeRange } from '@lingxia/native';
@@ -16,7 +16,7 @@ export interface ClearDataDialogProps {
 
 /** The browser's "Clear browsing data" form: a time range and what to clear. */
 export function ClearDataDialog({ isOpen, onOpenChange, onClear }: ClearDataDialogProps) {
-  const range = useLocal<string>('last24Hours');
+  const range = useLocal<string | null>('last24Hours');
   const history = useLocal(true);
   const cache = useLocal(true);
   const siteData = useLocal(false);
@@ -39,7 +39,7 @@ export function ClearDataDialog({ isOpen, onOpenChange, onClear }: ClearDataDial
             disabledMessage={t('privacy.clear.nothingSelected')}
             data-testid="clear-data-confirm"
             clickAction={async () => {
-              await onClear({ timeRange: range.value as TimeRange, history: history.value, cache: cache.value, siteData: siteData.value });
+              await onClear({ timeRange: (range.value ?? 'last24Hours') as TimeRange, history: history.value, cache: cache.value, siteData: siteData.value });
               onOpenChange(false);
             }}
           />
@@ -53,9 +53,9 @@ export function ClearDataDialog({ isOpen, onOpenChange, onClear }: ClearDataDial
           items={TIME_RANGES.map((value) => ({ value, label: t(`privacy.range.${value}`) }))}
         />
         <view className="gap-2">
-          <CheckboxInput label={t('privacy.history')} bind={history} />
-          <CheckboxInput label={t('privacy.cache')} bind={cache} />
-          <CheckboxInput label={t('privacy.siteData')} bind={siteData} />
+          <Checkbox label={t('privacy.history')} bind={history} />
+          <Checkbox label={t('privacy.cache')} bind={cache} />
+          <Checkbox label={t('privacy.siteData')} bind={siteData} />
         </view>
       </view>
     </Dialog>

@@ -604,22 +604,29 @@ In a host project, it checks `lxapp/` and the host's platform wiring.")]
         action: commands::store::StoreAction,
     },
 
-    /// Look up the Logic API: a member, a namespace, a type, or words
+    /// Look up the Logic or View API: a member, element, prop, hook, error code, type, or words
     #[command(after_long_help = "\
 Examples:
-  lingxia api                        the namespaces, one line each
+  lingxia api                        the Logic namespaces and the View API at a glance
   lingxia api lx.network             a namespace: its members with a summary
   lingxia api lx.network.download    a member: signature, docs, option and result
                                      types, platforms, permission, errors
   lingxia api definePage             a bare name or a type name (DownloadOptions)
-  lingxia api pick a file            words: the five best matches
+  lingxia api textarea               a View element: its props, binding and styles
+  lingxia api onReorder              a View prop: its type, elements and event
+  lingxia api textarea.maxLength     one element's prop (or `textarea maxLength`)
+  lingxia api useLocal               a View hook or function: signature and result type
+  lingxia api VIEW_PROP              a View error code: when it is raised, the fix
+  lingxia api cursor                 a style key and its classes (`class cursor`)
+  lingxia api pick a file            words: the best matches in both APIs
   lingxia api lx.nav.go --json       the catalogue entries as JSON
 
-Reads @lingxia/logic from the project's node_modules, else the copy this CLI
-carries, and names the version it answered from. A miss exits 1 and names
-the nearest members.")]
+Reads @lingxia/logic and @lingxia/view from the project's node_modules, else
+the copies this CLI carries, and names the version it answered from. A web
+global (fetch) says so. A miss exits 1 and names a name Logic lacks, or the
+nearest names.")]
     Api {
-        /// `lx.network.download`, `lx.network`, `download`, `DownloadOptions`, or words
+        /// `lx.network.download`, `download`, `DownloadOptions`, `textarea`, `useLocal`, or words
         query: Vec<String>,
 
         /// Print the matching catalogue entries as JSON
@@ -627,10 +634,12 @@ the nearest members.")]
         json: bool,
     },
 
-    /// Find and read the UI parts your dependencies' catalogues declare
+    /// Find and read the UI parts your dependencies' catalogues declare, or write a whole page
+    /// from a pattern
     #[command(
-        after_long_help = "Searches the catalogues of the project's direct npm dependencies \
-that declare `lingxia.catalog` in their package.json.\n\n\
+        after_long_help = "`search` and `info` read the catalogues of the project's direct npm \
+dependencies that declare `lingxia.catalog` in their package.json; `patterns` and `scaffold` \
+need none.\n\n\
 Exit status: 0 found, 1 nothing matched, 2 no dependency declares a catalogue.\n\
 Data goes to stdout; messages go to stderr."
     )]

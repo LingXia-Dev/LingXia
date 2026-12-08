@@ -15,7 +15,7 @@ use lxapp::{
     try_get,
 };
 use rong::{
-    Class, HostError, IntoJSObject, JSContext, JSContextService, JSFunc, JSObject, JSResult,
+    Class, Held, HostError, IntoJSObject, JSContext, JSContextService, JSFunc, JSObject, JSResult,
     JSValue, Promise,
     function::{Optional, Rest, This},
     js_class, js_method,
@@ -120,7 +120,8 @@ struct JSSurfaceVisibility {
 struct JSSurface {
     /// Empty while a page handle's open is pending.
     id: RefCell<String>,
-    message_port: JSObject,
+    /// Held by this surface's object, as is `peer`.
+    message_port: Held<JSObject>,
     /// Bus for surface lifecycle events: "show", "hide", "close". Single
     /// emitter shared across event names — EventKey discriminates listeners.
     event_emitter: EventEmitter,
@@ -128,7 +129,7 @@ struct JSSurface {
     /// `show()/hide()` the event must also fire on the page-side Surface JS
     /// object so observers there see the visibility transition, and vice
     /// versa. Filled after both instances exist; before that it is None.
-    peer: RefCell<Option<JSObject>>,
+    peer: RefCell<Option<Held<JSObject>>>,
     /// Last-known visibility, mirrored from native. Reads through the JS
     /// `visible` property; we update both this cell and the JS-visible field
     /// in lockstep so consumers can branch on `surface.visible` declaratively.
@@ -164,8 +165,8 @@ impl JSSurface {
     }
 
     #[js_method(rename = "send")]
-    fn post_message(&self, payload: JSValue) -> JSResult<()> {
-        crate::message_port::emit_message(&self.message_port, payload)
+    fn post_message(&self, ctx: JSContext, payload: JSValue) -> JSResult<()> {
+        crate::message_port::emit_message(&self.port(&ctx)?, payload)
     }
 
     #[js_method(rename = "onMessage")]
@@ -176,7 +177,7 @@ impl JSSurface {
         options: Optional<JSValue>,
     ) -> JSResult<JSFunc> {
         lxapp::lx::subscribe(&ctx, options.0, || {
-            crate::message_port::add_message_listener(&self.message_port, handler)
+            crate::message_port::add_message_listener(&self.port(&ctx)?, handler)
         })
     }
 
@@ -186,37 +187,26 @@ impl JSSurface {
         handler: JSFunc,
         options: Optional<JSValue>,
     ) -> JSResult<JSFunc> {
-        let target = (*this).clone();
-        let ctx = target.context();
+        let ctx = this.context();
         lxapp::lx::subscribe(&ctx, options.0, || {
-            let handler_for_off = handler.clone();
-            <Self as EmitterExt>::add_event_listener(
-                this,
-                EventKey::String("close".to_string()),
-                handler,
-                false,
-                false,
-            )?;
-            JSFunc::new(&ctx, move || {
-                <JSSurface as EmitterExt>::remove_event_listener(
-                    This(target.clone()),
-                    EventKey::String("close".to_string()),
-                    handler_for_off.clone(),
-                )
-            })
+            add_event_listener_for(&this, "close", handler)
         })
     }
 
-    #[js_method(gc_mark)]
-    fn gc_mark_with<F>(&self, mut mark_fn: F)
-    where
-        F: FnMut(&JSValue),
-    {
-        mark_fn(self.message_port.as_js_value());
-        if let Some(peer) = self.peer.borrow().as_ref() {
-            mark_fn(peer.as_js_value());
-        }
-        self.event_emitter.gc_mark_with(mark_fn);
+    #[js_method(adopt)]
+    fn adopt(&self, owner: &JSObject) -> JSResult<()> {
+        self.message_port.adopt(owner)
+    }
+}
+
+impl JSSurface {
+    fn port(&self, ctx: &JSContext) -> JSResult<JSObject> {
+        self.message_port.get(ctx)?.ok_or_else(closed_surface_error)
+    }
+
+    fn peer(&self, ctx: &JSContext) -> JSResult<Option<JSObject>> {
+        let peer = self.peer.borrow().clone();
+        Ok(peer.map(|peer| peer.get(ctx)).transpose()?.flatten())
     }
 }
 
@@ -641,7 +631,7 @@ fn prepared_page_handle(
     let (opener_port, page_port) = crate::message_port::pair(ctx)?;
     let surface = Class::lookup::<JSSurface>(ctx)?.instance(JSSurface {
         id: RefCell::default(),
-        message_port: opener_port,
+        message_port: Held::unowned(ctx, opener_port),
         event_emitter: EventEmitter::default(),
         peer: RefCell::new(None),
         visible: Cell::new(false),
@@ -732,39 +722,45 @@ fn attach_pending_controls(
     surface: &JSObject,
     gate: Rc<OpenGate>,
 ) -> JSResult<()> {
-    let close_gate = gate.clone();
-    let close_surface = surface.clone();
-    surface.set(
-        "close",
-        JSFunc::new(ctx, move |ctx: JSContext| -> JSResult<Promise> {
-            close_gate.cancel();
-            let ended = close_gate.wait();
-            let surface = close_surface.clone();
+    let close = {
+        let held = Held::unowned(ctx, surface.clone());
+        let (target, gate) = (held.clone(), gate.clone());
+        let close = JSFunc::new(ctx, move |ctx: JSContext| -> JSResult<Promise> {
+            gate.cancel();
+            let ended = gate.wait();
+            let surface = target.get(&ctx)?;
             Promise::from_future(&ctx, None, async move {
                 // The open won before close() ran: close the open surface.
-                if ended.await.unwrap_or(false) {
+                if let Some(surface) = surface
+                    && ended.await.unwrap_or(false)
+                {
                     call_control(&surface, "close").await?;
                 }
                 Ok(())
             })
-        })?,
-    )?;
+        })?;
+        held.adopt(&close)?;
+        close
+    };
+    surface.set("close", close)?;
     for name in ["show", "hide"] {
-        let gate = gate.clone();
-        let target = surface.clone();
-        surface.set(
-            name,
-            JSFunc::new(ctx, move |ctx: JSContext| -> JSResult<Promise> {
-                let ended = gate.wait();
-                let surface = target.clone();
-                Promise::from_future(&ctx, None, async move {
-                    if !ended.await.unwrap_or(false) {
-                        return Err(closed_surface_error());
-                    }
-                    call_control(&surface, name).await
-                })
-            })?,
-        )?;
+        let held = Held::unowned(ctx, surface.clone());
+        let (target, gate) = (held.clone(), gate.clone());
+        let control = JSFunc::new(ctx, move |ctx: JSContext| -> JSResult<Promise> {
+            let ended = gate.wait();
+            let surface = target.get(&ctx)?;
+            Promise::from_future(&ctx, None, async move {
+                let Some(surface) = surface else {
+                    return Err(closed_surface_error());
+                };
+                if !ended.await.unwrap_or(false) {
+                    return Err(closed_surface_error());
+                }
+                call_control(&surface, name).await
+            })
+        })?;
+        held.adopt(&control)?;
+        surface.set(name, control)?;
     }
     Ok(())
 }
@@ -1196,10 +1192,10 @@ fn finish_handle(
     // narrows it on `kind`. Stamp it here or `this.surface.kind` reads
     // undefined for the one caller that cannot reach the opener's handle.
     // Clone the peer out first — never hold the class borrow across a set().
-    let peer = handle
-        .borrow::<JSSurface>()
-        .ok()
-        .and_then(|inner| inner.peer.borrow().clone());
+    let peer = match handle.borrow::<JSSurface>() {
+        Ok(inner) => inner.peer(ctx)?,
+        Err(_) => None,
+    };
     if let Some(peer) = peer {
         peer.set("kind", kind)?;
         if let Some(placement) = placement {
@@ -1238,12 +1234,11 @@ fn browser_tab_handle(
         }
         // A docked aside owns its surface, so `activate` is "bring it
         // forward" — the owned `scope: 'tab'` branch promises the method.
-        let show_handle = handle.clone();
         handle.set(
             "activate",
-            JSFunc::new(ctx, move |ctx: JSContext| {
-                let show: JSResult<JSFunc> = show_handle.get("show");
-                let target = show_handle.clone();
+            JSFunc::new(ctx, move |ctx: JSContext, this: This<JSObject>| {
+                let show: JSResult<JSFunc> = this.get("show");
+                let target = (*this).clone();
                 Promise::from_future(&ctx, None, async move {
                     // `show` is itself async: awaiting its promise is what
                     // makes `await activate()` mean "it is forward now", and
@@ -1999,7 +1994,7 @@ fn lxapp_surface_handle(
     let (message_port, _) = crate::message_port::pair(ctx)?;
     let handle = Class::lookup::<JSSurface>(ctx)?.instance(JSSurface {
         id: RefCell::new(app_id.clone()),
-        message_port,
+        message_port: Held::unowned(ctx, message_port),
         event_emitter: EventEmitter::default(),
         peer: RefCell::new(None),
         visible: Cell::new(visible),
@@ -2245,7 +2240,7 @@ fn managed_surface_handle(
     let (message_port, _) = crate::message_port::pair(ctx)?;
     let handle = Class::lookup::<JSSurface>(ctx)?.instance(JSSurface {
         id: RefCell::new(id.clone()),
-        message_port,
+        message_port: Held::unowned(ctx, message_port),
         event_emitter: EventEmitter::default(),
         peer: RefCell::new(None),
         visible: Cell::new(visible),
@@ -2772,7 +2767,7 @@ async fn open_surface(
             let (opener_port, page_port) = crate::message_port::pair(&ctx)?;
             let surface = Class::lookup::<JSSurface>(&ctx)?.instance(JSSurface {
                 id: RefCell::new(surface_id.clone()),
-                message_port: opener_port,
+                message_port: Held::unowned(&ctx, opener_port),
                 event_emitter: EventEmitter::default(),
                 peer: RefCell::new(None),
                 visible: Cell::new(true),
@@ -2784,20 +2779,13 @@ async fn open_surface(
         }
     };
     surface.set("visible", true)?;
-    attach_surface_controls(
-        &ctx,
-        &surface,
-        lxapp.clone(),
-        surface_id.clone(),
-        surface.clone(),
-        "opener",
-    )?;
+    attach_surface_controls(&ctx, &surface, lxapp.clone(), surface_id.clone(), "opener")?;
     let mut page_surface_for_close = None;
     let mut result = None;
     if let Some(page_svc) = page_svc.as_ref() {
         let page_surface = Class::lookup::<JSSurface>(&ctx)?.instance(JSSurface {
             id: RefCell::new(surface_id.clone()),
-            message_port: page_port,
+            message_port: Held::unowned(&ctx, page_port),
             event_emitter: EventEmitter::default(),
             peer: RefCell::new(None),
             visible: Cell::new(true),
@@ -2811,7 +2799,6 @@ async fn open_surface(
             &page_surface,
             lxapp.clone(),
             surface_id.clone(),
-            page_surface.clone(),
             "page",
         )?;
         // A floated page reaches its opener as a pushed page does.
@@ -2832,11 +2819,11 @@ async fn open_surface(
         // across the JSObject.clone() call.
         {
             let opener_inner = surface.borrow::<JSSurface>()?;
-            *opener_inner.peer.borrow_mut() = Some(page_surface.clone());
+            *opener_inner.peer.borrow_mut() = Some(Held::new(&surface, page_surface.clone())?);
         }
         {
             let page_inner = page_surface.borrow::<JSSurface>()?;
-            *page_inner.peer.borrow_mut() = Some(surface.clone());
+            *page_inner.peer.borrow_mut() = Some(Held::new(&page_surface, surface.clone())?);
         }
         // `openPage` stamped its handle before this page existed.
         for field in ["kind", "placement", "key"] {
@@ -2871,7 +2858,6 @@ fn attach_surface_controls(
     surface: &JSObject,
     lxapp: Arc<LxApp>,
     surface_id: String,
-    surface_ref: JSObject,
     side: &'static str,
 ) -> JSResult<()> {
     let close_lxapp = lxapp.clone();
@@ -2890,148 +2876,126 @@ fn attach_surface_controls(
         })?,
     )?;
 
-    let show_lxapp = lxapp.clone();
-    let show_id = surface_id.clone();
-    let show_self = surface_ref.clone();
-    surface.set(
-        "show",
-        JSFunc::new(ctx, move |ctx: JSContext| {
-            let lxapp = show_lxapp.clone();
-            let id = show_id.clone();
-            let self_obj = show_self.clone();
+    for (name, visible) in [("show", true), ("hide", false)] {
+        let held = Held::unowned(ctx, surface.clone());
+        let target = held.clone();
+        let (lxapp, id) = (lxapp.clone(), surface_id.clone());
+        let control = JSFunc::new(ctx, move |ctx: JSContext| {
+            let (lxapp, id) = (lxapp.clone(), id.clone());
+            let surface = target.get(&ctx)?;
             Promise::from_future(&ctx, None, async move {
-                ensure_surface_object_open(&self_obj)?;
-                lxapp
-                    .show_surface(&id)
-                    .map_err(|err| surface_lifecycle_error("show", err))?;
-                // Emit AFTER the platform call resolves so `await surface.show()`
-                // returning implies listeners have been notified. Only fires on
-                // state change so consumers don't see duplicate events.
-                let _ = mark_visible(&self_obj, true, side);
+                let surface = surface.ok_or_else(closed_surface_error)?;
+                ensure_surface_object_open(&surface)?;
+                let shown = if visible {
+                    lxapp.show_surface(&id)
+                } else {
+                    lxapp.hide_surface(&id)
+                };
+                shown.map_err(|err| surface_lifecycle_error(name, err))?;
+                // Emit after the platform call resolves so `await surface.show()`
+                // returning implies listeners have been notified; only on a change.
+                let _ = mark_visible(&surface, visible, side);
                 Ok(())
             })
-        })?,
-    )?;
-
-    let hide_lxapp = lxapp.clone();
-    let hide_id = surface_id.clone();
-    let hide_self = surface_ref.clone();
-    surface.set(
-        "hide",
-        JSFunc::new(ctx, move |ctx: JSContext| {
-            let lxapp = hide_lxapp.clone();
-            let id = hide_id.clone();
-            let self_obj = hide_self.clone();
-            Promise::from_future(&ctx, None, async move {
-                ensure_surface_object_open(&self_obj)?;
-                lxapp
-                    .hide_surface(&id)
-                    .map_err(|err| surface_lifecycle_error("hide", err))?;
-                let _ = mark_visible(&self_obj, false, side);
-                Ok(())
-            })
-        })?,
-    )?;
+        })?;
+        held.adopt(&control)?;
+        surface.set(name, control)?;
+    }
 
     Ok(())
 }
 
 /// `send`, `onMessage` and the lifecycle subscriptions; they work while a
-/// page handle's open is still pending.
+/// page handle's open is still pending. Each reaches its surface through a
+/// `Held` the function owns, so a surface nothing else reaches is collected.
 fn attach_surface_listeners(ctx: &JSContext, surface: &JSObject) -> JSResult<()> {
-    let surface_ref = surface.clone();
-    let post_surface = surface_ref.clone();
-    surface.set(
-        "send",
-        JSFunc::new(ctx, move |payload: JSValue| {
-            let surface = post_surface.borrow::<JSSurface>()?;
-            if !surface.alive.get() {
+    let send = {
+        let held = Held::unowned(ctx, surface.clone());
+        let target = held.clone();
+        let send = JSFunc::new(ctx, move |ctx: JSContext, payload: JSValue| {
+            let surface = target.get(&ctx)?.ok_or_else(closed_surface_error)?;
+            let inner = surface.borrow::<JSSurface>()?;
+            if !inner.alive.get() {
                 return Err(closed_surface_error());
             }
-            crate::message_port::emit_message(&surface.message_port, payload)
-        })?,
-    )?;
+            crate::message_port::emit_message(&inner.port(&ctx)?, payload)
+        })?;
+        held.adopt(&send)?;
+        send
+    };
+    surface.set("send", send)?;
 
-    let listen_surface = surface_ref.clone();
-    surface.set(
-        "onMessage",
-        JSFunc::new(
+    let on_message = {
+        let held = Held::unowned(ctx, surface.clone());
+        let target = held.clone();
+        let on_message = JSFunc::new(
             ctx,
             move |ctx: JSContext, handler: JSFunc, options: Optional<JSValue>| {
                 lxapp::lx::subscribe(&ctx, options.0, || {
-                    let surface = listen_surface.borrow::<JSSurface>()?;
-                    crate::message_port::add_message_listener(&surface.message_port, handler)
+                    let surface = target.get(&ctx)?.ok_or_else(closed_surface_error)?;
+                    let port = surface.borrow::<JSSurface>()?.port(&ctx)?;
+                    crate::message_port::add_message_listener(&port, handler)
                 })
             },
-        )?,
-    )?;
+        )?;
+        held.adopt(&on_message)?;
+        on_message
+    };
+    surface.set("onMessage", on_message)?;
 
-    let on_close_surface = surface_ref.clone();
-    surface.set(
-        "onClose",
-        JSFunc::new(
+    for (prop, event_name) in [("onClose", "close"), ("onShow", "show"), ("onHide", "hide")] {
+        let held = Held::unowned(ctx, surface.clone());
+        let target = held.clone();
+        let subscribe = JSFunc::new(
             ctx,
             move |ctx: JSContext, handler: JSFunc, options: Optional<JSValue>| {
                 lxapp::lx::subscribe(&ctx, options.0, || {
-                    add_event_listener_for(&on_close_surface, "close", handler)
+                    let surface = target.get(&ctx)?.ok_or_else(closed_surface_error)?;
+                    add_event_listener_for(&surface, event_name, handler)
                 })
             },
-        )?,
-    )?;
-
-    let on_show_surface = surface_ref.clone();
-    surface.set(
-        "onShow",
-        JSFunc::new(
-            ctx,
-            move |ctx: JSContext, handler: JSFunc, options: Optional<JSValue>| {
-                lxapp::lx::subscribe(&ctx, options.0, || {
-                    add_event_listener_for(&on_show_surface, "show", handler)
-                })
-            },
-        )?,
-    )?;
-
-    let on_hide_surface = surface_ref;
-    surface.set(
-        "onHide",
-        JSFunc::new(
-            ctx,
-            move |ctx: JSContext, handler: JSFunc, options: Optional<JSValue>| {
-                lxapp::lx::subscribe(&ctx, options.0, || {
-                    add_event_listener_for(&on_hide_surface, "hide", handler)
-                })
-            },
-        )?,
-    )?;
+        )?;
+        held.adopt(&subscribe)?;
+        surface.set(prop, subscribe)?;
+    }
 
     Ok(())
 }
 
+/// Subscribes `handler`; the returned unsubscribe holds the surface and the
+/// handler through itself, so a handler that keeps its `off` is no cycle.
 fn add_event_listener_for(
     surface: &JSObject,
     event_name: &str,
     handler: JSFunc,
 ) -> JSResult<JSFunc> {
-    let target = surface.clone();
-    let ctx = target.context();
-    let handler_for_off = handler.clone();
-    let name_owned = event_name.to_string();
-    let name_for_off = name_owned.clone();
+    let ctx = surface.context();
+    let off_target = Held::unowned(&ctx, surface.clone());
+    let off_handler = Held::unowned(&ctx, handler.clone());
     <JSSurface as EmitterExt>::add_event_listener(
-        This(target.clone()),
-        EventKey::String(name_owned),
+        This(surface.clone()),
+        EventKey::String(event_name.to_string()),
         handler,
         false,
         false,
     )?;
-    JSFunc::new(&ctx, move || {
-        <JSSurface as EmitterExt>::remove_event_listener(
-            This(target.clone()),
-            EventKey::String(name_for_off.clone()),
-            handler_for_off.clone(),
-        )
-    })
+    let name = event_name.to_string();
+    let off = {
+        let (target, handler) = (off_target.clone(), off_handler.clone());
+        JSFunc::new(&ctx, move |ctx: JSContext| {
+            let (Some(target), Some(handler)) = (target.get(&ctx)?, handler.get(&ctx)?) else {
+                return Ok(());
+            };
+            <JSSurface as EmitterExt>::remove_event_listener(
+                This(target),
+                EventKey::String(name.clone()),
+                handler,
+            )
+        })?
+    };
+    off_target.adopt(&off)?;
+    off_handler.adopt(&off)?;
+    Ok(off)
 }
 
 fn ensure_surface_object_open(surface: &JSObject) -> JSResult<()> {
@@ -3087,7 +3051,7 @@ fn mark_visible(surface: &JSObject, visible: bool, source: &str) -> JSResult<()>
         if changed {
             inner.visible.set(visible);
         }
-        let peer = inner.peer.borrow().clone();
+        let peer = inner.peer(&surface.context())?;
         (inner.id.borrow().clone(), peer, changed)
     };
     if !changed {
@@ -3821,6 +3785,98 @@ fn surface_error(code: SurfaceErrorCode, detail: impl std::fmt::Display) -> rong
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rong::{JSEngine, RongJS};
+
+    /// Handlers that keep their own unsubscribe, through the listener props and the class method.
+    const SUBSCRIBE: &str = "(surface, method) => {
+        const offClose = surface.onClose(() => offClose());
+        const offShow = surface.onShow(() => offShow());
+        const offMethod = method.call(surface, () => offMethod());
+    }";
+
+    /// A surface over a fresh port pair, its own port holding one tracked message, with its
+    /// listeners, pending controls and self-unsubscribing handlers attached.
+    fn surface_with_a_message(
+        ctx: &JSContext,
+        drops: &std::rc::Rc<std::cell::Cell<usize>>,
+    ) -> JSObject {
+        let (port, other) = crate::message_port::pair(ctx).unwrap();
+        let message = crate::gc_probe::tracked(ctx, drops);
+        crate::message_port::emit_message(&other, message.into_js_value()).unwrap();
+        let surface = Class::lookup::<JSSurface>(ctx)
+            .unwrap()
+            .instance(JSSurface {
+                id: RefCell::default(),
+                message_port: Held::unowned(ctx, port),
+                event_emitter: EventEmitter::default(),
+                peer: RefCell::new(None),
+                visible: Cell::new(true),
+                alive: Cell::new(true),
+            });
+        attach_surface_listeners(ctx, &surface).unwrap();
+        attach_pending_controls(ctx, &surface, Rc::new(OpenGate::new())).unwrap();
+        let subscribe: JSFunc = ctx.global().get("__subscribe").unwrap();
+        let method = JSFunc::new(ctx, |this: This<JSObject>, handler: JSFunc| {
+            JSSurface::on_close(this, handler, Optional(None))
+        })
+        .unwrap();
+        subscribe
+            .call::<_, ()>(None, (surface.clone(), method))
+            .unwrap();
+        surface
+    }
+
+    /// Two surfaces linked as opener and page, each port holding a tracked message.
+    fn linked(ctx: &JSContext, drops: &std::rc::Rc<std::cell::Cell<usize>>) -> JSObject {
+        let opener = surface_with_a_message(ctx, drops);
+        let page = surface_with_a_message(ctx, drops);
+        *opener.borrow::<JSSurface>().unwrap().peer.borrow_mut() =
+            Some(Held::new(&opener, page.clone()).unwrap());
+        *page.borrow::<JSSurface>().unwrap().peer.borrow_mut() =
+            Some(Held::new(&page, opener.clone()).unwrap());
+        opener
+    }
+
+    /// Out of line, so no stack slot of the test keeps a surface: JavaScriptCore scans the stack.
+    #[inline(never)]
+    fn churn_and_keep(
+        ctx: &JSContext,
+        released: &std::rc::Rc<std::cell::Cell<usize>>,
+        kept: &std::rc::Rc<std::cell::Cell<usize>>,
+    ) {
+        for _ in 0..50 {
+            linked(ctx, released);
+        }
+        ctx.global().set("__kept", linked(ctx, kept)).unwrap();
+    }
+
+    #[inline(never)]
+    fn the_kept_peer_and_its_port_live(ctx: &JSContext) -> bool {
+        let opener: JSObject = ctx.global().get("__kept").unwrap();
+        let peer = opener.borrow::<JSSurface>().unwrap().peer(ctx).unwrap();
+        peer.is_some_and(|peer| peer.borrow::<JSSurface>().unwrap().port(ctx).is_ok())
+    }
+
+    /// A surface's port and peer live exactly as long as the surface: linked surfaces nothing
+    /// reaches go with their ports' messages, their own methods and handlers notwithstanding, while a reachable opener keeps its peer, reachable
+    /// only through it, with the peer's port and message, through the same collections.
+    #[test]
+    fn a_surface_holds_its_port_and_peer_while_it_lives() {
+        let runtime = RongJS::runtime();
+        let ctx = runtime.context();
+        crate::message_port::init(&ctx).unwrap();
+        ctx.register_hidden_class::<JSSurface>().unwrap();
+        let subscribe: JSFunc = ctx.eval(rong::Source::from_bytes(SUBSCRIBE)).unwrap();
+        ctx.global().set("__subscribe", subscribe).unwrap();
+        let released = std::rc::Rc::new(std::cell::Cell::new(0));
+        let kept = std::rc::Rc::new(std::cell::Cell::new(0));
+        churn_and_keep(&ctx, &released, &kept);
+        crate::gc_probe::collect_until(&runtime, "releasing linked surfaces' messages", || {
+            released.get() >= 80
+        });
+        assert_eq!(kept.get(), 0, "a reachable surface lost a held value");
+        assert!(the_kept_peer_and_its_port_live(&ctx));
+    }
 
     #[test]
     fn error_code_alone_tells_role_capability_and_lookup_failures_apart() {

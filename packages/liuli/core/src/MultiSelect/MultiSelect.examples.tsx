@@ -78,3 +78,25 @@ export function WithIconsAndDescriptions() {
     />
   );
 }
+
+/** A long list: searched by name, chosen all at once, and past three tokens the rest counted. */
+export function Team() {
+  const people = [
+    { value: 'ana', label: 'Ana Lima' }, { value: 'ben', label: 'Ben Ortiz' }, { value: 'chen', label: 'Chen Wei' },
+    { value: 'dara', label: 'Dara Singh' }, { value: 'eli', label: 'Eli Novak' }, { value: 'fay', label: 'Fay Adams' },
+    { value: 'gus', label: 'Gus Moreau' }, { value: 'hana', label: 'Hana Ito' },
+  ];
+  const chosen = useLocal<readonly string[]>(['ana', 'chen', 'eli', 'gus', 'hana']);
+  return (
+    <MultiSelect
+      bind={chosen}
+      label="Reviewers"
+      items={people}
+      addLabel="Add a reviewer"
+      hasSearch
+      hasSelectAll
+      maxTokens={3}
+      data-testid="team"
+    />
+  );
+}

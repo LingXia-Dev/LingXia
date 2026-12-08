@@ -111,14 +111,14 @@ impl TabBarItem {
     /// Re-resolve [`Self::text`] for the effective display language. An
     /// override wins; clearing it falls back to the declaration.
     fn localize(&mut self) {
-        self.localize_for(&super::display_language());
+        self.localize_for(&super::display_language_preferences());
     }
 
-    fn localize_for(&mut self, language: &str) {
+    fn localize_for<S: AsRef<str>>(&mut self, preferred: &[S]) {
         self.text = self.text_override.clone().or_else(|| {
             self.declared_text
                 .as_ref()
-                .map(|text| text.resolve(language).to_string())
+                .map(|text| text.resolve(preferred).to_string())
         });
     }
 
@@ -550,9 +550,9 @@ impl TabBar {
     /// Re-resolve every label for the effective display language, after it
     /// changed. Runtime overrides are kept.
     pub(crate) fn localize(&mut self) {
-        let language = super::display_language();
+        let preferred = super::display_language_preferences();
         for item in &mut self.items {
-            item.localize_for(&language);
+            item.localize_for(&preferred);
         }
     }
 
@@ -899,17 +899,17 @@ mod tests {
                 Some(if tag == "zh-CN" { "节点" } else { "Profiles" }.to_string())
             });
         item.initialize_runtime(Path::new("/app"));
-        item.localize_for("zh-Hans-CN");
+        item.localize_for(&["zh-Hans-CN"]);
         assert_eq!(item.text.as_deref(), Some("节点"));
-        item.localize_for("en-GB");
+        item.localize_for(&["en-GB"]);
         assert_eq!(item.text.as_deref(), Some("Profiles"));
 
         item.set_text_override(Some("Inbox".into()));
         // An override survives a language change until it is cleared.
-        item.localize_for("zh-CN");
+        item.localize_for(&["zh-CN"]);
         assert_eq!(item.text.as_deref(), Some("Inbox"));
         item.set_text_override(None);
-        item.localize_for("zh-CN");
+        item.localize_for(&["zh-CN"]);
         assert_eq!(item.text.as_deref(), Some("节点"));
     }
 

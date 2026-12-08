@@ -1,0 +1,59 @@
+# Liuli
+
+Liuli (琉璃) is LingXia's design system for GPU pages. Its components are `@lingxia/view` TSX and
+Tailwind classes, compiled with your pages and drawn natively on iOS, Android, HarmonyOS, macOS and
+Windows: the same component is the same pixels and the same accessibility tree everywhere, with no
+browser underneath.
+
+Status: preview. Contracts still change, directly, with every call site in the same commit.
+
+## Packages
+
+| Package | What it holds |
+| --- | --- |
+| [`core`](core) · `@liulidesign/core` | Actions, fields, selection, overlays, navigation, lists and tables, feedback, media, conversation |
+| [`charts`](charts) · `@liulidesign/charts` | Stat, Sparkline, line, bar and pie charts, with a spoken summary for each |
+| [`jinshu`](jinshu) · `@liulidesign/jinshu` | Jinshu (锦书), a block document that people and agents edit together |
+| [`gallery`](gallery) | The lxapp with a page per component; its `zz-tests` are the device specs |
+| [`themes`](themes) | Theme packs beyond the default, such as `warm` |
+
+Each package is source: no build step, no stylesheet import, no provider. Colours come from the app's
+theme roles, and every visible or spoken string is a prop or a catalogue word the app can override.
+
+## Working on it
+
+```sh
+# in packages/liuli/core (charts and jinshu are the same)
+npm test                  # every component's unit tests, in Node
+npm run check             # icons, conventions, generated docs, types, gallery pages
+npm run generate          # after a .doc.ts change: catalog.json, docs/, gallery pages
+
+# words live in i18n/liuli/{en,zh}.json; from the repository root
+lingxia gen i18n --no-rust --no-android --no-ios --no-harmony --no-view
+
+# the gallery in the desktop Runner, then drive it
+cd packages/liuli/gallery && lingxia dev -p macos
+lxdev test zz-tests/gallery.test.ts
+```
+
+A component lives in one folder: `X.tsx`, the recipe (`X.recipe.ts`, every class it draws), the doc
+(`X.doc.ts`, read by people, the gallery and agents), examples and tests. A class change also
+refreshes the View's real-app class snapshot in the same commit.
+
+## Astryx
+
+Liuli started from [Astryx](https://github.com/meta/astryx), Meta's open-source React design system,
+and still measures itself against it: every part Astryx offers, Liuli offers too, unless the host
+shell, Tailwind on `<view>` / `<text>`, or a View mechanism already covers it. From Astryx it takes
+its range of components, the `is*` / `has*` prop vocabulary, and the idea that each component's doc
+(anatomy, keyboard, contrast, guidance) is data that agents read as well as people.
+
+Where Liuli differs, on purpose:
+
+- One renderer on five platforms, not the DOM: native popovers, dialogs, sheets and virtualised lists
+  come from the View, and touch and pointer get their own presentation of the same part.
+- State in the View: `bind` to a local cell, `clickAction` / `changeAction` for a Logic call that
+  shows busy and failure without app code.
+- Fewer, sharper concepts: one Combobox for searching and complex pickers, one card group for
+  single and multiple choice, a composed Tooltip rather than a `tooltip` prop on every part.
+- App chrome (tab bar, navigation stack, pull to refresh) belongs to the host shell, not to the page.

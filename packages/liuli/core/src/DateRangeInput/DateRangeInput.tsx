@@ -1,4 +1,4 @@
-import { cx, useElement, useId, useLocal, useView, type Local } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, useView, type DisabledDays, type Local } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Calendar, type CalendarDate, type CalendarRange, type CalendarWeekday } from '../Calendar/Calendar';
 import { shiftMonth, toDate } from '../Calendar/dates';
@@ -9,6 +9,7 @@ import { Glyph } from '../internal/Glyph';
 import { LayerContext } from '../internal/layer';
 import { dateRangeInputRecipe as r } from './DateRangeInput.recipe';
 import { dataOf } from '../internal/data';
+import { useToday } from '../internal/clock';
 import { ClearButton, useClearDock } from '../internal/ClearButton';
 
 export type DateRangeInputBinding =
@@ -33,10 +34,10 @@ export interface DateRangePreset {
 }
 
 export type DateRangeInputProps = FieldOwnProps & DateRangeInputBinding & {
-  /** Turns a day into the text the field shows: "18 Nov". The app formats dates. */
-  format: (date: CalendarDate) => string;
-  /** Today, from the page's Logic. */
-  today: CalendarDate;
+  /** Turns a day into the text the field shows. By default the short month and day in the page's language, "Nov 18", with the year when it is not this one. */
+  format?: (date: CalendarDate) => string;
+  /** The day marked as today. By default the page's day, in its time zone. */
+  today?: CalendarDate;
   /** Shown while no day is chosen. */
   placeholder?: string;
   /** A button at the box's end that empties the span, shown while a day is chosen and the field is enabled. @default false */
@@ -45,7 +46,12 @@ export type DateRangeInputProps = FieldOwnProps & DateRangeInputBinding & {
   clearLabel?: string;
   min?: CalendarDate;
   max?: CalendarDate;
-  isDateDisabled?: (date: CalendarDate) => boolean;
+  /** Days that cannot be chosen: closed weekdays (1 = Monday … 7 = Sunday) and up to 366 taken dates; keep them within `min` and `max`. */
+  disabledDays?: DisabledDays;
+  /** The fewest days a span may cover, both ends counted: a two-night stay is 3. */
+  minRangeSpan?: number;
+  /** The most days a span may cover, both ends counted. */
+  maxRangeSpan?: number;
   /** The calendar's first day of the week, as Calendar's `firstWeekday`: 1 is Monday to 7 is Sunday. @default the user's first weekday */
   firstWeekday?: CalendarWeekday;
   /** Shows a close button in the calendar's sheet; without it the sheet closes by a tap outside, a drag or Back. @default true */
@@ -59,16 +65,25 @@ export type DateRangeInputProps = FieldOwnProps & DateRangeInputBinding & {
   'data-testid'?: string;
 };
 
+/** "18 Nov" in the page's language, with the year when it is not today's. */
+function shortDay(date: CalendarDate, today: CalendarDate, language: string): string {
+  const [year, month, day] = date.split('-').map(Number);
+  const withYear = date.slice(0, 4) !== today.slice(0, 4);
+  return new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}), timeZone: 'UTC' }).format(Date.UTC(year, month - 1, day));
+}
+
 /** A span of days in a form: a field that opens a calendar and closes once both ends are chosen. */
 export function DateRangeInput(props: DateRangeInputProps) {
   const {
     label, isLabelHidden, description, status, isRequired, hasRequiredMark, optionalLabel, info, isDisabled = false, disabledMessage, size: ownSize,
-    format, today, placeholder, hasClear = false, clearLabel, min, max, isDateDisabled, firstWeekday, hasCloseButton = true, closeLabel = liuliText('@liuli.close'), presets = [], className, 'data-testid': testId,
+    format: givenFormat, today: givenToday, placeholder, hasClear = false, clearLabel, min, max, disabledDays, minRangeSpan, maxRangeSpan, firstWeekday, hasCloseButton = true, closeLabel = liuliText('@liuli.close'), presets = [], className, 'data-testid': testId,
   } = props;
   const range = props.bind ? props.bind.value : props.value;
   const onRangeChange = (next: CalendarRange) => props.bind ? props.bind.set(next) : props.onChange(next);
   const size = useControlSize(ownSize);
   const { env } = useView();
+  const today = givenToday ?? useToday().date;
+  const format = givenFormat ?? ((date: CalendarDate) => shortDay(date, today, env.language));
   // A finger gets a sheet; a mouse gets the calendar in a panel under the field.
   const isSheet = env.pointer === 'coarse';
   const open = useLocal(false);
@@ -120,7 +135,9 @@ export function DateRangeInput(props: DateRangeInputProps) {
                 onChange={choose}
                 min={min}
                 max={max}
-                isDateDisabled={isDateDisabled}
+                disabledDays={disabledDays}
+                minRangeSpan={minRangeSpan}
+                maxRangeSpan={maxRangeSpan}
                 firstWeekday={firstWeekday}
                 monthButtons={offset ? 'next' : 'previous'}
                 {...month(after(first.value, offset), offset)}
@@ -138,7 +155,9 @@ export function DateRangeInput(props: DateRangeInputProps) {
             onChange={choose}
             min={min}
             max={max}
-            isDateDisabled={isDateDisabled}
+            disabledDays={disabledDays}
+            minRangeSpan={minRangeSpan}
+            maxRangeSpan={maxRangeSpan}
             firstWeekday={firstWeekday}
             data-testid={testId && `${testId}-calendar`}
           />
@@ -203,7 +222,7 @@ export function DateRangeInput(props: DateRangeInputProps) {
             >
               <view aria-hidden className={c.grabber.base} />
               <view className={c.header.base}>
-                <text role="heading" headingLevel={2} className={c.title.base}>{label}</text>
+                <text role="heading" aria-level={2} className={c.title.base}>{label}</text>
                 {hasCloseButton && (
                   <button aria-label={closeLabel} onClick={() => open.set(false)} data-testid={testId && `${testId}-close`} className={c.close.base}>
                     <Glyph name="close" className={c.close.icon} />

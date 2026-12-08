@@ -404,7 +404,7 @@ impl PrepareJob {
                     first,
                     &bindings,
                     crate::renderer::gpu::pass::Target {
-                        size: size.clone(),
+                        size,
                         view: &view,
                         depth: self.depth.as_ref(),
                         init: vello_gpu::TargetInit::Clear(vello_gpu::ClearSettings::default()),
@@ -429,7 +429,7 @@ impl PrepareJob {
                 scene,
                 &bindings,
                 crate::renderer::gpu::pass::Target {
-                    size: size.clone(),
+                    size,
                     view: target,
                     depth: self.depth.as_ref(),
                     init: if first && damage.is_none() {

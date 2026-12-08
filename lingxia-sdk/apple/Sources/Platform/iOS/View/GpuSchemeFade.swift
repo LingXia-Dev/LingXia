@@ -16,20 +16,20 @@ extension GpuPageView {
     func beginSchemeFade() {
         guard schemeFade == nil, window != nil, !isHidden,
               let host = schemeHost, host.bounds.width > 0, host.bounds.height > 0,
+              // A snapshot can leave a Metal layer blank, so without the page's last frame
+              // (the render thread is busy) the scheme changes without the fade.
+              let frame = lastFrame(),
               let picture = host.snapshotView(afterScreenUpdates: false)
         else { return }
         picture.frame = host.bounds
         picture.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         picture.isUserInteractionEnabled = false
         picture.accessibilityElementsHidden = true
-        // A snapshot can leave a Metal layer blank; the page's last frame fills it.
-        if let frame = lastFrame() {
-            let page = CALayer()
-            page.contents = frame
-            page.contentsGravity = .resize
-            page.frame = convert(bounds, to: host)
-            picture.layer.addSublayer(page)
-        }
+        let page = CALayer()
+        page.contents = frame
+        page.contentsGravity = .resize
+        page.frame = convert(bounds, to: host)
+        picture.layer.addSublayer(page)
         host.addSubview(picture)
         schemeFade = picture
         schemeFadeStarted = CACurrentMediaTime()

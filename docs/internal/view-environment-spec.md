@@ -542,7 +542,8 @@ it as `env.insets`. One rule on every page and platform:
   `<page>` children may pass `bleed` (`boolean | 'top' | 'bottom' | 'horizontal'`)
   to extend to the physical screen edge beneath bars and cutouts.
 - `useBackHandler(onBack, { enabled })`: while enabled (the default), Back calls `onBack` and
-  the page stays. The most recently mounted enabled handler takes the press.
+  the page stays. The most recently mounted enabled handler or leave guard is
+  asked first; a handler takes the press there.
   Home is never intercepted. On the home app's first page only a back handler
   takes Back; a leave guard there does not, and Back backgrounds the app.
 - A page with no `pageOrientation` does not lock the orientation; the host's

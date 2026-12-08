@@ -1,10 +1,11 @@
-import { cx, useLocal, useView, type Local, type Weekday } from '@lingxia/view';
+import { cx, useLocal, useView, type DisabledDays, type Local, type Weekday } from '@lingxia/view';
 import { liuliText, monthName, weekdayInitial, weekdayName } from '../i18n/text';
 import { Icon } from '../Icon/Icon';
 import { IconButton } from '../IconButton/IconButton';
 import { calendarRecipe as r } from './Calendar.recipe';
-import { isDate, parts, shiftMonth, toDate, weekdayOf, weeksOf, type CalendarDate } from './dates';
+import { dayNumber, isDate, isoWeekOf, parts, shiftMonth, toDate, weekdayOf, weeksOf, type CalendarDate } from './dates';
 import { dataOf } from '../internal/data';
+import { useToday } from '../internal/clock';
 
 export type { CalendarDate } from './dates';
 
@@ -57,34 +58,35 @@ export type CalendarProps = CalendarSelection & {
   /** The earliest and latest day that can be chosen. */
   min?: CalendarDate;
   max?: CalendarDate;
-  /** Days that cannot be chosen: closed days, taken days. */
-  isDateDisabled?: (date: CalendarDate) => boolean;
-  /** The day marked as today, and the month shown when nothing is chosen. A View takes the time from its page, not from a clock. */
-  today: CalendarDate;
+  /** Days that cannot be chosen, besides those outside `min` and `max`: closed weekdays (1 = Monday … 7 = Sunday) and up to 366 taken dates, as on `DateInput`. For more, pass the shown months' dates, following `month` and `onMonthChange`. */
+  disabledDays?: DisabledDays;
+  /** The day marked as today, and the month shown when nothing is chosen. By default the page's day, in its time zone. */
+  today?: CalendarDate;
   /** Which month buttons it shows; paired months show previous on the first and next on the second, and both still page by keyboard. @default 'both' */
   monthButtons?: 'both' | 'previous' | 'next';
   /** The week's first day, 1 is Monday to 7 is Sunday, for a week that is the app's own (a school timetable). @default the user's first weekday */
   firstWeekday?: CalendarWeekday;
+  /** Shows each week's ISO 8601 number before it, for plans counted in weeks. @default false */
+  hasWeekNumbers?: boolean;
+  /** With `isRange`: the fewest days a span may cover, both ends counted; once a span is started, days that would make it shorter cannot be chosen. */
+  minRangeSpan?: number;
+  /** With `isRange`: the most days a span may cover, both ends counted. */
+  maxRangeSpan?: number;
   className?: string;
   /** On the calendar; a day is `<id>-<YYYY-MM-DD>`, the month buttons `<id>-previous` and `<id>-next`, the title `<id>-title`; choosing a month, a month is `<id>-<YYYY-MM>`. */
   'data-testid'?: string;
 };
-
-/** A day's weekday, 1 for Monday to 7 for Sunday: for an `isDateDisabled` that rules out weekends. */
-export function calendarWeekday(date: CalendarDate): CalendarWeekday {
-  return ((weekdayOf(...parts(date)) + 6) % 7 + 1) as CalendarWeekday;
-}
 
 /**
  * A month of days to choose one day or a span from, drawn in the page. Its words follow the page's
  * language and its weeks start on the user's first weekday.
  */
 export function Calendar(props: CalendarProps) {
-  const { label, min, max, isDateDisabled, className, monthButtons: buttons = 'both', 'data-testid': testId } = props;
+  const { label, min, max, disabledDays, hasWeekNumbers = false, minRangeSpan, maxRangeSpan, className, monthButtons: buttons = 'both', 'data-testid': testId } = props;
   const userFirst = useView().env.firstWeekday;
   // `weekdayOf` counts 0 = Sunday.
   const firstDay = (props.firstWeekday ?? userFirst ?? 7) % 7;
-  const now = props.today;
+  const now = props.today ?? useToday().date;
   const span = props.isRange ? (props.bind ? props.bind.value : props.value) : undefined;
   const day = props.isRange ? null : props.bind ? props.bind.value : props.value;
   const chooseDay = (next: CalendarDate) => {
@@ -120,9 +122,25 @@ export function Calendar(props: CalendarProps) {
     if (from !== null && to === null) return chooseSpan(date < from ? { start: date, end: from } : { start: from, end: date });
     return chooseSpan({ start: date, end: null });
   };
+  // A row's week is the week of its Thursday, found from any day in the row by its column.
+  const weekNumber = (week: (number | null)[]) => {
+    const column = week.findIndex(each => each !== null);
+    const thursdayColumn = (4 - firstDay + 7) % 7;
+    return isoWeekOf(dayNumber(toDate(year, month, week[column] as number)) + thursdayColumn - column, year);
+  };
   const ordered = Array.from({ length: 7 }, (_, index) => weekdayInitial((firstDay + index) % 7));
   const title = liuliText('@liuli.calendar.title', { monthName: monthName(month), year: String(year) });
-  const isOff = (date: CalendarDate) => (min !== undefined && date < min) || (max !== undefined && date > max) || isDateDisabled?.(date) === true;
+  // While a span is started, the days that would end it too short or too long.
+  const pending = span && span.start !== null && span.end === null ? dayNumber(span.start) : null;
+  if ((disabledDays?.dates?.length ?? 0) > 366) throw Error('Calendar: disabledDays takes up to 366 dates; pass the shown months\' dates');
+  const isRuledOut = (date: CalendarDate) => disabledDays !== undefined
+    && ((disabledDays.weekdays?.includes((weekdayOf(...parts(date)) || 7) as Weekday) ?? false) || (disabledDays.dates?.includes(date) ?? false));
+  const isTooShortOrLong = (date: CalendarDate) => {
+    if (pending === null) return false;
+    const days = Math.abs(dayNumber(date) - pending) + 1;
+    return (minRangeSpan !== undefined && days < minRangeSpan) || (maxRangeSpan !== undefined && days > maxRangeSpan);
+  };
+  const isOff = (date: CalendarDate) => (min !== undefined && date < min) || (max !== undefined && date > max) || isRuledOut(date) || isTooShortOrLong(date);
   const [previous, following] = [shiftMonth(year, month, -1), shiftMonth(year, month, 1)];
   // A month wholly outside the range is not paged to, by the buttons or by a swipe or key on the grid.
   const [hasPrevious, hasNext] = [min === undefined || toDate(previous[0], previous[1], 31) >= min, max === undefined || toDate(following[0], following[1], 1) <= max];
@@ -151,7 +169,7 @@ export function Calendar(props: CalendarProps) {
           <IconButton label={liuliText('@liuli.calendar.previousYear')} icon="chevron-start" size="sm" isDisabled={!hasPreviousYear} onClick={() => pickYear.set(shownYear - 1)} data-testid={testId && `${testId}-previous`} />
           <IconButton label={liuliText('@liuli.calendar.nextYear')} icon="chevron-end" size="sm" isDisabled={!hasNextYear} onClick={() => pickYear.set(shownYear + 1)} data-testid={testId && `${testId}-next`} />
         </view>
-        <view role="grid" aria-label={String(shownYear)} onPage={direction => { if (direction === 'next' ? hasNextYear : hasPreviousYear) pickYear.set(shownYear + (direction === 'next' ? 1 : -1)); }} className={r.monthGrid.base}>
+        <view role="grid" aria-label={String(shownYear)} onPage={({ direction }) => { if (direction === 'next' ? hasNextYear : hasPreviousYear) pickYear.set(shownYear + (direction === 'next' ? 1 : -1)); }} className={r.monthGrid.base}>
           {[0, 1, 2, 3].map(row => (
             <view key={String(row)} role="row" className={r.monthRow.base}>
               {months.slice(row * 3, row * 3 + 3).map(m => {
@@ -207,12 +225,14 @@ export function Calendar(props: CalendarProps) {
           />
         )}
       </view>
-      <view role="grid" aria-label={title} onPage={direction => { if (direction === 'next' ? hasNext : hasPrevious) go(direction === 'next' ? 1 : -1); }} className={r.grid.base}>
+      <view role="grid" aria-label={title} onPage={({ direction }) => { if (direction === 'next' ? hasNext : hasPrevious) go(direction === 'next' ? 1 : -1); }} className={r.grid.base}>
         <view aria-hidden className={r.week.base}>
+          {hasWeekNumbers && <view className={r.weekNumber.base} />}
           {ordered.map((name, index) => <text key={String(index)} className={r.weekday.base}>{name}</text>)}
         </view>
         {weeksOf(year, month, firstDay).map((week, row) => (
           <view key={String(row)} role="row" className={r.week.base}>
+            {hasWeekNumbers && <text aria-hidden className={r.weekNumber.base}>{String(weekNumber(week))}</text>}
             {week.map((day, column) => {
               if (day === null) return <view key={`blank-${column}`} className={r.slot.base} />;
               const date = toDate(year, month, day);
@@ -227,8 +247,9 @@ export function Calendar(props: CalendarProps) {
                   <button
                     role="gridcell"
                     aria-label={liuliText('@liuli.calendar.day', {
-                      today: date === now ? 'yes' : 'no', weekdayName: weekdayName(weekdayOf(year, month, day)), day, monthName: monthName(month), year: String(year),
+                      weekdayName: weekdayName(weekdayOf(year, month, day)), day, monthName: monthName(month), year: String(year),
                     })}
+                    aria-current={date === now ? 'date' : undefined}
                     aria-selected={isChosen || isBetween}
                     disabled={isOff(date)}
                     onClick={() => press(date)}

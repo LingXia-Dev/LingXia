@@ -12,7 +12,7 @@ const handlers = {
   onHoldEnd: "e => add(`holdend ${e.dx},${e.dy} ${e.cancelled}`)",
   onPan: "e => add(`pan ${e.phase} ${e.dx},${e.dy} ${e.totalX},${e.totalY}${e.velocityX === undefined ? '' : ` v${e.velocityX},${e.velocityY}`}`)",
   onSwipe: "e => add(`swipe ${e.direction} ${e.inline} ${e.velocity} from ${e.fromX},${e.fromY}`)",
-  onStep: 'delta => add(`step ${delta}`)',
+  onAdjust: 'e => add(`adjust ${e.direction}`)',
 };
 
 /** A page with one gesture surface, its callbacks named in `given`, writing what they hear to a log. */
@@ -173,11 +173,11 @@ test('swipe: inline follows the reading direction; a pan release can swipe too',
   assert.deepEqual(log().slice(-2), ['pan end 0,0 50,0 v900,0', 'swipe right end 900 from 0,0']);
 });
 
-test('step: increments and decrements from keys and screen readers', async () => {
-  const { send, log } = await surface(['onStep']);
+test('adjust: increments and decrements from keys and screen readers', async () => {
+  const { send, log } = await surface(['onAdjust']);
   send('increment', 0, 0, { pointer: 'keyboard' });
   send('decrement', 0, 0, { pointer: 'keyboard' });
-  assert.deepEqual(log(), ['step 1', 'step -1']);
+  assert.deepEqual(log(), ['adjust increment', 'adjust decrement']);
 });
 
 test('zone: columns from the reading side, clamped at the edges', () => {

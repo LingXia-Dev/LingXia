@@ -1,5 +1,6 @@
 use crate::protocol::field;
 pub mod app;
+pub mod files;
 pub mod host;
 pub mod image_requests;
 pub(crate) mod input_protocol;
@@ -101,10 +102,11 @@ pub struct ViewSession {
     retained: Option<Arc<crate::scene::retained::RetainedLayout>>,
     /// Bumped whenever a frame commits a different retained layout.
     layout_revision: u64,
-    /// The content size last reported to each `onLayout` element, by identity.
-    boxes: HashMap<String, [f32; 4]>,
+    /// The content size last reported to each `onLayout` element, by identity, and whether its
+    /// text was cut.
+    boxes: HashMap<String, ([f32; 4], bool)>,
     /// Sizes that changed in the committed layout and wait for delivery.
-    boxes_due: Vec<(String, [f32; 4])>,
+    boxes_due: Vec<(String, ([f32; 4], bool))>,
     /// What each `onVisibleChange` scroll last reported and last showed.
     visibility: visibility::Visibility,
     /// The first commit of the current layout revision.
@@ -131,6 +133,10 @@ pub struct ViewSession {
     /// The host's scroll input revision for the frame being prepared, when it has one.
     offsets_revision: Option<u64>,
     lists: crate::layout::list_layout::Lists,
+    /// `<List>` rows the interaction keeps built outside their window, by list id.
+    pinned_rows: crate::layout::list_layout::Pinned,
+    /// What each plain scroll showed first in the last committed frame.
+    anchors: crate::layout::scroll_anchor::Anchors,
     images: HashMap<String, crate::scene::image::Bitmap>,
     image_sources: std::collections::HashSet<String>,
     image_status: HashMap<crate::ImageSource, Result<(), crate::scene::image::ImageError>>,
@@ -544,6 +550,8 @@ impl ViewSession {
             active_shown: None,
             offsets_revision: None,
             lists: HashMap::new(),
+            pinned_rows: HashMap::new(),
+            anchors: HashMap::new(),
             images: HashMap::new(),
             image_sources: Default::default(),
             image_status: Default::default(),
@@ -637,6 +645,7 @@ impl ViewSession {
         self.viewport = None;
         self.scroll_offsets.clear();
         self.revealed_offsets.clear();
+        self.anchors.clear();
         self.images.clear();
         self.image_sources.clear();
         self.image_status.clear();

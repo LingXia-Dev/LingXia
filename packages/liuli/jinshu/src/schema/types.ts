@@ -94,8 +94,13 @@ export interface MediaChapter {
 export interface VideoSubtitle {
   readonly lang: string;
   readonly label: string;
-  readonly src: string;
+  /** The track's file, for export. A page cannot load it, so the reader shows `vtt`. */
+  readonly src?: string;
+  /** The track itself, as WebVTT text. */
+  readonly vtt?: string;
 }
+
+export type MediaSeek = 'any' | 'played-only' | 'none';
 
 export type CalloutTone = 'info' | 'tip' | 'warning' | 'danger';
 export type ListStyle = 'bullet' | 'ordered' | 'task';
@@ -191,6 +196,10 @@ export interface VideoBlock extends BlockBase {
   readonly caption?: readonly Inline[];
   readonly chapters?: readonly MediaChapter[];
   readonly subtitles?: readonly VideoSubtitle[];
+  /** Tightens the reader's `mediaPolicy.seek` for this video; it never loosens it. */
+  readonly seek?: MediaSeek;
+  /** Tightens the reader's `mediaPolicy.maxRate` for this video. */
+  readonly maxRate?: number;
 }
 
 export interface AudioBlock extends BlockBase {
@@ -576,7 +585,7 @@ export interface FilePolicy {
 }
 
 export interface MediaPolicy {
-  readonly seek?: 'any' | 'played-only' | 'none';
+  readonly seek?: MediaSeek;
   readonly maxRate?: number;
 }
 
@@ -597,7 +606,7 @@ export interface JinshuProgress {
 export interface OutlineItem {
   readonly id: string;
   readonly level: HeadingLevel;
-  readonly text: string;
+  readonly label: string;
 }
 
 export interface TemplateSlot {

@@ -17,9 +17,9 @@ pub fn normalize(range: &SliderSnapshot, value: f64) -> f64 {
     snapped.clamp(range.limit[0], range.limit[1])
 }
 
-/// Whether a press at logical `x` is this slider's. Two thumbs on one track split it half way
-/// between them, so the nearer thumb takes the press.
-pub fn takes(node: &NodeSnapshot, x: f32) -> bool {
+/// Whether a press at a logical point is this slider's. Two thumbs on one track split it half
+/// way between them, so the nearer thumb takes the press.
+pub fn takes(node: &NodeSnapshot, point: [f32; 2]) -> bool {
     let Some((range, (other, upper))) = node
         .range
         .as_ref()
@@ -27,7 +27,7 @@ pub fn takes(node: &NodeSnapshot, x: f32) -> bool {
     else {
         return true;
     };
-    let [left, _, width, _] = track(node);
+    let ([left, width], x) = along(node, point);
     let width = width - range.inset[0] - range.inset[1];
     let at = |value: f64| {
         left + range.inset[0] + width * ((value - range.min) / (range.max - range.min)) as f32
@@ -40,10 +40,21 @@ fn track(node: &NodeSnapshot) -> [f32; 4] {
     node.control_bounds.unwrap_or(node.bounds)
 }
 
-/// The value under a logical x coordinate along the track.
-pub fn value_at(node: &NodeSnapshot, x: f32) -> Option<f64> {
+/// The track's start and length and the point's place on it, as on a horizontal slider: a
+/// vertical one is that slider turned a quarter, its start at the bottom.
+fn along(node: &NodeSnapshot, [x, y]: [f32; 2]) -> ([f32; 2], f32) {
+    let [left, top, width, height] = track(node);
+    if node.range.as_ref().is_some_and(|range| range.vertical) {
+        ([top, height], 2.0 * top + height - y)
+    } else {
+        ([left, width], x)
+    }
+}
+
+/// The value under a logical point along the track.
+pub fn value_at(node: &NodeSnapshot, point: [f32; 2]) -> Option<f64> {
     let range = node.range.as_ref()?;
-    let [left, _, width, _] = track(node);
+    let ([left, width], x) = along(node, point);
     let width = f64::from(width - range.inset[0] - range.inset[1]);
     if width <= 0.0 {
         return Some(range.value);
@@ -187,13 +198,18 @@ impl SliderInput {
         self.gesture.as_ref().map(|gesture| &gesture.node)
     }
 
-    /// Horizontal movement past slop claims the drag; vertical movement yields to scrolling.
+    /// Movement along the track past slop claims the drag; across it yields to scrolling.
     pub fn moved(&mut self, point: [f32; 2], slop: f32) -> bool {
         let Some(gesture) = &mut self.gesture else {
             return false;
         };
-        let dx = (point[0] - gesture.down[0]).abs();
-        let dy = (point[1] - gesture.down[1]).abs();
+        let vertical = gesture
+            .node
+            .range
+            .as_ref()
+            .is_some_and(|range| range.vertical);
+        let [dx, dy] = [0, 1].map(|axis| (point[axis] - gesture.down[axis]).abs());
+        let [dx, dy] = if vertical { [dy, dx] } else { [dx, dy] };
         if !gesture.claimed && dy > slop && dy > dx {
             self.cancel();
             return false;

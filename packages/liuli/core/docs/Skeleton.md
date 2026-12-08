@@ -115,4 +115,4 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Don't: Keep it up when the answer is "nothing"; show an EmptyState.
 - Don't: Skeleton text the person must read; a label or a value that is known now is drawn now.
 
-Related: EmptyState, ProgressBar.
+Related: EmptyState, Progress.

@@ -11,7 +11,7 @@ test('a newline in a description or message breaks the line; a newline in a labe
     export function render() {
       return <page>
         <ItemList label="Device"><Item label="Printer" description={'Firmware 2.1.0\\nUptime 3 days 4 hr'} /></ItemList>
-        <Banner title="Update" message={'Restarting.\\nBack in a minute.'} />
+        <Banner title="Update" description={'Restarting.\\nBack in a minute.'} />
         <Button label={'Save\\nnow'} onClick={() => {}} data-testid="save" />
       </page>;
     }

@@ -1,5 +1,5 @@
 import { cx, t, List, useVideo, useView } from '@lingxia/view';
-import { VideoControls } from '@liulidesign/core/VideoControls';
+import { VideoPlayer } from '@liulidesign/core/VideoPlayer';
 import '../../theme/index.css';
 import { PUBLIC_STREAM, PUBLIC_VIDEO } from '../../components/public-video';
 import type { View } from './$types';
@@ -14,13 +14,9 @@ const sources = [{ src: 'public/video/q360.mp4', label: '360p' }, { src: 'public
 function Portrait() {
   const video = useVideo();
   return (
-    <view className="gap-2">
-      <view className="items-center">
-        <video data-testid="video-portrait" data-size={`${video.videoWidth}x${video.videoHeight}`} player={video} src="public/video/portrait.mp4" muted loop aria-label={t('video.portraitClip')} className="w-36 rounded-xl" />
-      </view>
-      {/* Under the clip at full width: beside it the bar ran out of room for full screen. */}
-      <VideoControls player={video} variant="bar" data-testid="video-portrait-controls" />
-    </view>
+    // The bar under the clip at full width: beside it the bar ran out of room for full screen.
+    <VideoPlayer data-testid="video-portrait" data-size={`${video.videoWidth}x${video.videoHeight}`} ref={video} src="public/video/portrait.mp4"
+      isMuted isLooping label={t('video.portraitClip')} variant="bar" className="w-36 self-center" />
   );
 }
 
@@ -28,10 +24,9 @@ function Hero({ actions }: { actions: View['actions'] }) {
   const hero = useVideo();
   return (
     <view className="gap-2">
-      {/* Unsized: a full-width 16:9 box. */}
-      <video id="hero" data-testid="video-hero" data-size={`${hero.videoWidth}x${hero.videoHeight}`} player={hero} src={clips[0]} autoPlay muted loop aria-label={t('video.testPattern')} className="rounded-2xl" />
-      {/* A wide clip: full screen turns a phone. */}
-      <VideoControls player={hero} variant="bar" data-testid="video-hero-controls" />
+      {/* Unsized: a full-width 16:9 box. A wide clip: full screen turns a phone. */}
+      <VideoPlayer id="hero" data-testid="video-hero" data-size={`${hero.videoWidth}x${hero.videoHeight}`} ref={hero} src={clips[0]}
+        isAutoPlay isMuted isLooping label={t('video.testPattern')} variant="bar" />
       <view className="flex-row items-center justify-between gap-3">
         <text data-testid="video-hero-state" data-state={hero.paused ? 'paused' : 'playing'} className="text-muted">
           {t('video.heroState', { state: hero.paused ? t('video.paused') : t('video.playing'), time: hero.currentTime.toFixed(1), duration: (hero.duration ?? 0).toFixed(1) })}
@@ -62,7 +57,7 @@ function Quality({ actions }: { actions: View['actions'] }) {
   const video = useVideo();
   return (
     <view className="gap-2">
-      <video id="quality" data-testid="video-quality" player={video} sources={sources} autoPlay muted loop aria-label={t('video.qualityTest')} className="rounded-2xl" />
+      <video id="quality" data-testid="video-quality" ref={video} sources={sources} autoPlay muted loop aria-label={t('video.qualityTest')} className="rounded-2xl" />
       <view className="flex-row items-center justify-between gap-2">
         <text data-testid="video-quality-state" className="text-muted">
           {t('video.qualityState', { quality: video.quality, height: String(video.videoHeight), time: video.currentTime.toFixed(1) })}
@@ -92,7 +87,7 @@ function PublicQuality() {
   const video = useVideo();
   return (
     <view className="gap-2">
-      <video data-testid="video-public" player={video} sources={PUBLIC_VIDEO} autoPlay muted loop aria-label={t('video.bigBuckBunny')} className="rounded-2xl" />
+      <video data-testid="video-public" ref={video} sources={PUBLIC_VIDEO} autoPlay muted loop aria-label={t('video.bigBuckBunny')} className="rounded-2xl" />
       <text data-testid="video-public-state" className="text-muted">
         {t('video.renditions', { quality: video.quality, height: String(video.videoHeight), qualities: video.qualities.join('/') })}{video.error ? ` · ${video.error.code}` : ''}
       </text>
@@ -117,7 +112,7 @@ function Stream() {
   const video = useVideo();
   return (
     <view className="gap-2">
-      <video data-testid="video-stream" player={video} src={PUBLIC_STREAM} autoPlay muted loop aria-label={t('video.hlsTest')} className="rounded-2xl" />
+      <video data-testid="video-stream" ref={video} src={PUBLIC_STREAM} autoPlay muted loop aria-label={t('video.hlsTest')} className="rounded-2xl" />
       <text data-testid="video-stream-state" className="text-muted">
         {t('video.renditionsAt', { quality: video.quality, height: String(video.videoHeight), qualities: video.qualities.join('/'), time: video.currentTime.toFixed(1) })}{video.error ? ` · ${video.error.code}` : ''}
       </text>

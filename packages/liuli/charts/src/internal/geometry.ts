@@ -309,34 +309,75 @@ export function knockOuts(y: number, labels: ReadonlyArray<Extent | undefined>, 
 }
 
 /**
- * Where a reference's label sits: above or below its line, `inset` points in from the end edge, with its
- * name or its value alone.
+ * Where a reference's label sits, with its name or its value alone. On a level or a slope: above or below
+ * the line, `inset` points in from the end edge; on a slope `at` is the height it stands on. On a line down
+ * the plot: after or before it, `inset` points down from the top.
  */
-export interface ReferencePlace { side: 'above' | 'below'; inset: number; isShort: boolean }
+export interface ReferencePlace { side: 'above' | 'below' | 'after' | 'before'; inset: number; isShort: boolean; at?: number }
+
+/** A label's line: a level's height, a slope from one point to another, or a line down the plot at `x`; all in points. */
+export type ReferenceLine = number | { from: readonly [number, number]; to: readonly [number, number] } | { x: number };
 
 const overlaps = (a: Extent, b: Extent) => a.start < b.end && b.start < a.end && a.top < b.bottom && b.top < a.bottom;
 
 /**
  * Each reference label, in order, where it covers no other label, nothing in `taken` and no edge of the
  * plot: at the end edge above its line, else below it; else slid along its line toward the start, just
- * clear of what is in the way; only then its value alone, tried the same way.
- * `lines` are the lines' heights in points; widths and the line height are the labels' measured sizes.
+ * clear of what is in the way; only then its value alone, tried the same way. A slope's label stands on
+ * the line, or over (under) whatever is drawn above (below) it there, and follows the line as it slides. A line down the plot is named at its top, reading
+ * on from it, else before it, else lower down.
+ * Widths and the line height are the labels' measured sizes.
  */
 export function placeReferences(
-  lines: readonly number[], plot: { width: number; height: number }, label: { full: readonly number[]; short: readonly number[]; height: number },
+  lines: readonly ReferenceLine[], plot: { width: number; height: number }, label: { full: readonly number[]; short: readonly number[]; height: number },
   taken: readonly Extent[], gap: number,
 ): ReferencePlace[] {
   const placed: Extent[] = [...taken];
-  return lines.map((y, index) => {
+  return lines.map((line, index) => {
+    const widthOf = (isShort: boolean) => (isShort ? label.short : label.full)[index] ?? 0;
+    const fits = (box: Extent) => box.start >= 0 && box.end <= plot.width && box.top >= 0 && box.bottom <= plot.height && !placed.some(other => overlaps(box, other));
+    if (typeof line === 'object' && 'x' in line) {
+      const box = (place: ReferencePlace): Extent => {
+        const width = widthOf(place.isShort);
+        const start = place.side === 'after' ? line.x + gap : line.x - gap - width;
+        return { start, end: start + width, top: place.inset, bottom: place.inset + label.height };
+      };
+      const rows = Math.max(1, Math.floor(plot.height / (label.height + gap)));
+      const tries = (isShort: boolean) => (['after', 'before'] as const).flatMap(side => Array.from({ length: rows }, (_, row) => ({ side, inset: row * (label.height + gap), isShort })));
+      const place = [...tries(false), ...tries(true)].find(each => fits(box(each))) ?? { side: 'after', inset: 0, isShort: true };
+      placed.push(box(place));
+      return place;
+    }
+    if (typeof line === 'object') {
+      const [[x0, y0], [x1, y1]] = [line.from, line.to];
+      const yAt = (x: number) => (x1 === x0 ? y1 : y0 + ((Math.min(x1, Math.max(x0, x)) - x0) / (x1 - x0)) * (y1 - y0));
+      const box = (place: ReferencePlace): Extent & { at: number } => {
+        const width = widthOf(place.isShort);
+        const [start, end] = [plot.width - place.inset - width, plot.width - place.inset];
+        // Above the line and everything drawn over its span, or below them all.
+        const within = placed.filter(other => other.start < end && start < other.end);
+        const at = place.side === 'above'
+          ? Math.min(yAt(start), yAt(end), ...within.map(other => other.top))
+          : Math.max(yAt(start), yAt(end), ...within.map(other => other.bottom));
+        const top = place.side === 'above' ? at - gap - label.height : at + gap;
+        return { start, end, top, bottom: top + label.height, at };
+      };
+      // Along a slope nothing lines up with what is in the way, so it steps a few points at a time.
+      const steps = Math.max(0, Math.floor(plot.width / 4));
+      const tries = (isShort: boolean) => Array.from({ length: steps + 1 }, (_, step) => (['above', 'below'] as const).map(side => ({ side, inset: step * 4, isShort }))).flat();
+      const found = [...tries(false), ...tries(true)].find(each => fits(box(each)));
+      const place = found ?? { side: 'above' as const, inset: 0, isShort: true };
+      const { at, ...extent } = box(place);
+      placed.push(extent);
+      return { ...place, at };
+    }
+    const y = line;
     const extent = (place: ReferencePlace): Extent => {
       const width = (place.isShort ? label.short : label.full)[index] ?? 0;
       const top = place.side === 'above' ? y - gap - label.height : y + gap;
       return { start: plot.width - place.inset - width, end: plot.width - place.inset, top, bottom: top + label.height };
     };
-    const fits = (place: ReferencePlace) => {
-      const box = extent(place);
-      return box.start >= 0 && box.top >= 0 && box.bottom <= plot.height && !placed.some(other => overlaps(box, other));
-    };
+    const clear = (place: ReferencePlace) => fits(extent(place));
     // The insets that put the label's end just before something in its band, nearest the end edge first.
     const slides = (side: ReferencePlace['side'], isShort: boolean) => {
       const band = extent({ side, inset: 0, isShort });
@@ -348,7 +389,7 @@ export function placeReferences(
       { side: 'above', inset: 0, isShort }, { side: 'below', inset: 0, isShort }, ...slides('above', isShort), ...slides('below', isShort),
     ];
     // Nothing fits: the value alone at the end edge, on the side the plot has room for.
-    const place = [...tries(false), ...tries(true)].find(fits)
+    const place = [...tries(false), ...tries(true)].find(clear)
       ?? { side: extent({ side: 'above', inset: 0, isShort: true }).top >= 0 ? 'above' : 'below', inset: 0, isShort: true };
     placed.push(extent(place));
     return place;

@@ -47,16 +47,6 @@
       "height": 2556,
       "sha256": "dfc2c2d92d51d3759204ca700a6335381ba6471ca6bead74bbdba8dd8b11f0f2"
     },
-    "iphone-15-pro/bottom-sheet-dark.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "e25c579933659fc907cd6ad1860d34edff1ed4fe4187157d79cf895d5b064cfb"
-    },
-    "iphone-15-pro/bottom-sheet-light.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "cd4f35f18770f1a47fe11dff7d6ab992bb83af999d40f95f37bbdb960e603347"
-    },
     "iphone-15-pro/breadcrumb-dark.png": {
       "width": 1179,
       "height": 2556,
@@ -217,16 +207,6 @@
       "height": 2556,
       "sha256": "88de9f6d1aed845fa539deee9601bbcc9ddd6f6a414a3e8a00aea7c4a7fba308"
     },
-    "iphone-15-pro/checkbox-input-dark.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "fe4c3d7bee06f46a378d4b8062e96cd0bfad6ba21578e9492050c80b8bf643c4"
-    },
-    "iphone-15-pro/checkbox-input-light.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "673169fc3617401f29119718b97e256f99389bb54b81ff80ca823cf63e56d9a7"
-    },
     "iphone-15-pro/checkbox-list-dark.png": {
       "width": 1179,
       "height": 2556,
@@ -236,16 +216,6 @@
       "width": 1179,
       "height": 2556,
       "sha256": "8ecfcd36315dac55ab9c4de9fd2a37503e6ce589dd2793e7cb0f42598ecdebb5"
-    },
-    "iphone-15-pro/circular-progress-dark.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "4a12f844c26ee3c321a1305abe7d5ecb165550a5aa691ab6e1a3c8a6a92d3f80"
-    },
-    "iphone-15-pro/circular-progress-light.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "f27d36d45985089c86e65671a51925fcf3ffe61c3353566fad1a7500d6a690d6"
     },
     "iphone-15-pro/code-dark.png": {
       "width": 1179,
@@ -297,16 +267,6 @@
       "height": 2556,
       "sha256": "63f774a4c405fcd51fbc141bd6d1f59e754e821424879530a2cacfc5180c8d39"
     },
-    "iphone-15-pro/context-menu-dark.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "905baa914e3810bccbb48d13f12157dd413fbc1d3a918e4a57522d4644cdf697"
-    },
-    "iphone-15-pro/context-menu-light.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "a17b75f79a67758aeababe50c7c437a3ddb58c5a1fe6cb460ea869752dd95637"
-    },
     "iphone-15-pro/conversation-dark.png": {
       "width": 1179,
       "height": 2556,
@@ -347,16 +307,6 @@
       "height": 2556,
       "sha256": "57c6a1c8feaed07099bd90d7a6d458ecef6cade3f1fe64229f1d69cffcaca0d3"
     },
-    "iphone-15-pro/date-time-input-dark.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "7428807234d1394045125e62542f9712ad3571bd03b3fb883270a5f37188d8a4"
-    },
-    "iphone-15-pro/date-time-input-light.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "d6d40f92206ec8fba63fc7fe1ab5639f7b98b1dc514545e3adb5a9b8f2626e71"
-    },
     "iphone-15-pro/details-dark.png": {
       "width": 1179,
       "height": 2556,
@@ -386,26 +336,6 @@
       "width": 1179,
       "height": 2556,
       "sha256": "67e5d81f902fe27624ad990ac231bf80605d36c1edf4b04399bcd26abd4a9814"
-    },
-    "iphone-15-pro/drawer-dark.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "672bd4aafac4003a30d26e2e41a903d22664ad7fac42467f33e2cfd7b605adc8"
-    },
-    "iphone-15-pro/drawer-light.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "ba2083cc33623a06a4db329766f65c67b53360f0b0b5e5ea3f7e39254ce72300"
-    },
-    "iphone-15-pro/dropdown-menu-dark.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "7a9570686ac176554930b3a80aaf989a22caccc561bd8b1faac748d953732fec"
-    },
-    "iphone-15-pro/dropdown-menu-light.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "d2790cd4b293671511b13070007e6ca3fda0c75bacefa33a477b859ae7d60342"
     },
     "iphone-15-pro/elevation-dark.png": {
       "width": 1179,
@@ -466,16 +396,6 @@
       "width": 1179,
       "height": 2556,
       "sha256": "62da8aae5b9ea0ef763699b5b30da1724d27b903958abcc2cc27f7a9de904177"
-    },
-    "iphone-15-pro/hover-card-dark.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "2a38b98d382598bc38e9ea97dfe12c3e244e271e14d97f5abc5acbe300cdcf04"
-    },
-    "iphone-15-pro/hover-card-light.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "ed5431ac5e022cea923d15c20b632875396873f41281fcd1c63d47ea46a5a6f7"
     },
     "iphone-15-pro/icon-button-dark.png": {
       "width": 1179,
@@ -686,16 +606,6 @@
       "width": 1179,
       "height": 2556,
       "sha256": "5fd9400014dc35757f83180dce8c367112d63deb0126fc04631b84e644244b47"
-    },
-    "iphone-15-pro/progress-bar-dark.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "f9010b5d0a5d315a41fc2e11d0c8295dc5c13378067e17d12c40d6dd4ebb302c"
-    },
-    "iphone-15-pro/progress-bar-light.png": {
-      "width": 1179,
-      "height": 2556,
-      "sha256": "b3c9645e2df0419f1a88a110fef9406ea76b1941f00a7dc95ddeba23c0c8c278"
     },
     "iphone-15-pro/radio-group-dark.png": {
       "width": 1179,
@@ -1047,16 +957,6 @@
       "height": 1412,
       "sha256": "0853387b3cc1318f5eaca339dbf97b1cad7545d88ed25b67a3fbd6b239d56deb"
     },
-    "desktop-1280/bottom-sheet-dark.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "3ccc1ec9b07ea9d7bad95db00f02b8e3f64d2223c6786d5721c28c8211a0b505"
-    },
-    "desktop-1280/bottom-sheet-light.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "40cb91a4b9f3492f3df50f2f00380497b05f84fe89ea933ad81ccbda854607a7"
-    },
     "desktop-1280/breadcrumb-dark.png": {
       "width": 2536,
       "height": 1412,
@@ -1217,16 +1117,6 @@
       "height": 1412,
       "sha256": "cea37591969b651f93dac4a1d5511e2939bd0968fd926e7059522ac8b4889377"
     },
-    "desktop-1280/checkbox-input-dark.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "c04b1f59aac9e68c9a5c1c26f0aad02af357da792b29075135e6a65ee5f6bd2e"
-    },
-    "desktop-1280/checkbox-input-light.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "4a557e8a99241a0d133cacb9e8894d003abce3f6986da39063d1b06ca6aaeb47"
-    },
     "desktop-1280/checkbox-list-dark.png": {
       "width": 2536,
       "height": 1412,
@@ -1236,16 +1126,6 @@
       "width": 2536,
       "height": 1412,
       "sha256": "b5a91df7a10e2309d5e6cab7c4e9c45b83a964f4fc38f83372ade3e65812a99e"
-    },
-    "desktop-1280/circular-progress-dark.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "0c3113e025fcdd8509c74bb34f62195d5ab0333c3ea7ca18aab63acf745f59b4"
-    },
-    "desktop-1280/circular-progress-light.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "55a280f989c02fa9ee8b0689f31078a1624022cd93ca232946efcfda8e734ef0"
     },
     "desktop-1280/code-dark.png": {
       "width": 2536,
@@ -1297,16 +1177,6 @@
       "height": 1412,
       "sha256": "ace348e0e16f5f105604b0b52e6491ae3b44a4b3ff27a96f5bfa93e9ff50a2d2"
     },
-    "desktop-1280/context-menu-dark.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "f3e2b0db9f717d34a454b4797fbd59e9638c628b12d90a6a127c216a0cad8288"
-    },
-    "desktop-1280/context-menu-light.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "419ad387cfd5bd9ffc9fa95e43697081b2e4dca4b60ff6e1b1475e9c16e051a7"
-    },
     "desktop-1280/conversation-dark.png": {
       "width": 2536,
       "height": 1412,
@@ -1347,16 +1217,6 @@
       "height": 1412,
       "sha256": "f694ee3900463cbda181f02c3b41cee4ace3fad51abbd7dfb22e193a99a154f4"
     },
-    "desktop-1280/date-time-input-dark.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "cb5db8cbfc60cb4b1a14d7e0e64ac019daba96759895dd59ccf612bbc9299be0"
-    },
-    "desktop-1280/date-time-input-light.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "6509c1a91b211a544553c3b8a51ced8e1a3c2d06bd0a3c8a5021c27557c013e3"
-    },
     "desktop-1280/details-dark.png": {
       "width": 2536,
       "height": 1412,
@@ -1386,26 +1246,6 @@
       "width": 2536,
       "height": 1412,
       "sha256": "6c33e3dd910f80d7b7490831f1512d037641f432dbf0a05541f06d38010a08a4"
-    },
-    "desktop-1280/drawer-dark.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "055694a7220acfdff7f54c88eeb0810afe42f45c423c34074b893f96887d7cdd"
-    },
-    "desktop-1280/drawer-light.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "3aa17f558279a29ddbd56af590e1c2c844d487bcb4c80bb2afc1fec439fb97b8"
-    },
-    "desktop-1280/dropdown-menu-dark.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "15272a5872565f90586b1809af7501490ff47bdf577ac42e8742c4aff03381f4"
-    },
-    "desktop-1280/dropdown-menu-light.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "5f804d3cb48fe87c7c200bf71abf50cca22cbfb2451d415d8662bbfd27b55a2c"
     },
     "desktop-1280/elevation-dark.png": {
       "width": 2536,
@@ -1466,16 +1306,6 @@
       "width": 2536,
       "height": 1488,
       "sha256": "067c7b0178a8e999e9b32f6639424010f08c79cc1e2425bcc6a81c6d96486fed"
-    },
-    "desktop-1280/hover-card-dark.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "e8bb47f9e1571a8a3327563542c5ee647830c124f0de9144e3212d86b31d49ac"
-    },
-    "desktop-1280/hover-card-light.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "bc95fdc55f4b31a6caa37dcd4f33d80398dea4334c7fb769be2479208b9d1a9f"
     },
     "desktop-1280/icon-button-dark.png": {
       "width": 2536,
@@ -1686,16 +1516,6 @@
       "width": 2536,
       "height": 1412,
       "sha256": "05a1579af625f57f007bec41e75d7c0fc02683974495c173afec7e0b73cb0742"
-    },
-    "desktop-1280/progress-bar-dark.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "797365c543858f3a4e56cfcc6de0ef9c182559027a65a7cf5222932871c3423e"
-    },
-    "desktop-1280/progress-bar-light.png": {
-      "width": 2536,
-      "height": 1412,
-      "sha256": "a7501c57e1c364a9b8513d8f69486307b661785f92eb251bd574b8d1af15ead3"
     },
     "desktop-1280/radio-group-dark.png": {
       "width": 2536,

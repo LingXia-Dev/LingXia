@@ -16,7 +16,8 @@ pub struct Platform {
     java_asset_manager: Global<JObject<'static>>,
     data_dir: String,
     cache_dir: String,
-    locale: String,
+    /// Preferred languages, `,`-joined, most preferred first.
+    languages: String,
 }
 
 impl Clone for Platform {
@@ -33,7 +34,7 @@ impl Clone for Platform {
             java_asset_manager,
             data_dir: self.data_dir.clone(),
             cache_dir: self.cache_dir.clone(),
-            locale: self.locale.clone(),
+            languages: self.languages.clone(),
         }
     }
 }
@@ -328,7 +329,7 @@ impl Platform {
         java_application_context_obj: jobject,
         data_dir: String,
         cache_dir: String,
-        locale: String,
+        languages: String,
     ) -> Result<Self, String> {
         // Get the native asset manager pointer from the Java AssetManager
         let asset_manager_ptr = unsafe {
@@ -362,7 +363,7 @@ impl Platform {
             java_asset_manager,
             data_dir,
             cache_dir,
-            locale,
+            languages,
         })
     }
 
@@ -453,7 +454,11 @@ impl AppRuntime for Platform {
     }
 
     fn get_system_locale(&self) -> &str {
-        &self.locale
+        crate::traits::app_runtime::first_language(&self.languages)
+    }
+
+    fn preferred_languages(&self) -> Vec<String> {
+        crate::traits::app_runtime::split_languages(&self.languages)
     }
 
     fn show_lxapp(&self, request: ShowLxApp) -> Result<(), Error> {

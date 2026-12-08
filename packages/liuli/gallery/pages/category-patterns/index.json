@@ -1,1 +1,1 @@
-{ "navigationBar": { "title": "Patterns" } }
+{ "navigationBar": { "title": { "message": "category.patterns.title" } } }

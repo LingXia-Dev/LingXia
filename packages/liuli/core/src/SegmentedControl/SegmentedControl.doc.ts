@@ -9,8 +9,8 @@ export const doc: ComponentDoc = {
   description:
     'SegmentedControl sets one value from two to five short choices that fit a row: a unit, a theme, a sort order. It is a ' +
     'radio group drawn as equal segments, with a raised thumb that slides to the chosen one. A label is never cut: a long ' +
-    'one widens its segment, and when the row cannot hold them the segments stack. It sets a value; to switch ' +
-    'what a panel shows, use Tabs.',
+    'one widens its segment, and when the row cannot hold them the segments stack. It sets a value or switches one view ' +
+    'between modes, such as a filter over a list; to switch between sections of a page, use Tabs.',
   keywords: ['segmented control', 'segments', 'radio', 'choice', 'switcher', 'units', 'mode', 'picker'],
   propsType: 'SegmentedControlProps',
   recipe: { map: 'segmentedControlRecipe', parts: 'segmentedControlParts' },
@@ -52,7 +52,7 @@ export const doc: ComponentDoc = {
       'Apply the choice at once, where people can see what it changed.',
     ],
     dont: [
-      'Use it to switch between panels of content; that is Tabs.',
+      'Use it to switch between sections of a page; that is Tabs.',
       'Use it for more than five choices or long labels; use a Select or a RadioGroup.',
       'Use it for an action; each segment is a value, not a command.',
     ],
@@ -62,6 +62,7 @@ export const doc: ComponentDoc = {
     { name: 'Appearance', title: 'A setting row' },
     { name: 'Icons', title: 'Icons, alone or beside labels' },
     { name: 'Sizes', title: 'Sizes' },
+    { name: 'Filter', title: 'A filter over a list' },
   ],
   gaps: [],
   playground: { props: { label: 'Units', value: 'km' }, fixture: true },
@@ -73,14 +74,14 @@ export const doc: ComponentDoc = {
     page: {
       lead: 'Use a segmented control to set one value from a few short choices, applied at once.',
       hero: 'Units',
-      variants: [{ name: 'Icons', title: 'A view switcher of icons alone, and icons beside labels' }],
+      variants: [{ name: 'Icons', title: 'A view switcher of icons alone, and icons beside labels' }, { name: 'Hug', title: 'As wide as its segments, above what it sorts' }],
       sizes: [{ name: 'Sizes', title: 'Small and medium' }],
       states: [
         { name: 'StateTwo', title: 'Two choices' },
         { name: 'StateFive', title: 'Five choices' },
         { name: 'StateDisabled', title: 'A disabled segment' },
       ],
-      inContext: [{ name: 'Appearance', title: 'At the end of a setting row' }],
+      inContext: [{ name: 'Appearance', title: 'At the end of a setting row' }, { name: 'Filter', title: 'Filtering a list' }],
     },
   },
 };

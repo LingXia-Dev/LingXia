@@ -18,7 +18,7 @@ export const doc: ComponentDoc = {
     { part: 'input', required: true, description: 'The editor, in tabular figures; the element assistive tech names by `label`.' },
     { part: 'adornment', required: false, description: '`prefix` and `suffix`: fixed text beside the number, read with the description.' },
     { part: 'steppers', required: false, description: 'Minus and plus at the end of the box, behind a hairline.' },
-    { part: 'stepper', required: false, description: 'One stepper: a square as tall as the box, named by `decrementLabel` or `incrementLabel`, disabled at its end of the range.' },
+    { part: 'stepper', required: false, description: 'One stepper: a square as tall as the box, named by `decrementLabel` or `incrementLabel`, disabled at its end of the range. Held, it keeps stepping until it lifts or reaches that end.' },
   ],
   accessibility: {
     pattern: 'textbox',
@@ -30,7 +30,7 @@ export const doc: ComponentDoc = {
       { keys: 'Page Up and Page Down', effect: 'In the number: ten steps' },
       { keys: 'Home and End', effect: 'In the number: to `min` or `max`, where the range has that end' },
       { keys: 'Tab', effect: 'Moves from the number to the minus stepper, then the plus stepper' },
-      { keys: 'Enter or Space', effect: 'On a stepper: one step down or up' },
+      { keys: 'Enter or Space', effect: 'On a stepper: one step down or up; held, it keeps stepping' },
     ],
     target: { sm: 32, md: 40, lg: 48 },
     contrast: [
@@ -94,6 +94,7 @@ export const doc: ComponentDoc = {
       variants: [
         { name: 'Weight', title: 'A unit after the number, and steps of a tenth' },
         { name: 'Price', title: 'A typed number: a currency sign, no steppers, marked optional' },
+        { name: 'Budget', title: 'Formatted once left, and checked then' },
       ],
       sizes: [{ name: 'Sizes', title: 'Small, medium and large' }],
       states: [

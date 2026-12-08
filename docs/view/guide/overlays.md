@@ -73,6 +73,12 @@ takes the same steps.
 - A component inside `<text>` may return its `<link>` trigger and its popover or `<dialog>` together, so
   the trigger sits mid-sentence: the panel takes no space in the line. A `<text>` holding one cannot be the page root.
 - `anchor="<element id>"` places a popover against that element, as against the button that opens one, even when it opens from `open`. With `mode="manual"` it has no backdrop, so a field under it keeps its taps and its focus: a list of suggestions under an editor. It closes if its anchor unmounts.
+- `spotlight={8}` on an anchored popover dims the page but a hole that many points around its anchor, with
+  corners that follow the anchor's own: a tour step. The hole follows the anchor as layout moves and scrolls it (not through a
+  `transform` or `scale-*`/`rotate-*`), and
+  goes while the anchor is scrolled out of view. A press inside it reaches the anchor; a press on the dimmed
+  rest does nothing (or closes a `mode="auto"` popover). `backdrop:` classes style the dimming. The page stays
+  readable to assistive tech and keeps its Tab order.
 - A popover closes, with `onToggle(false)`, when the button that opened it unmounts; one opened from
   state stays. A date, time or select picker closes with its field the same way.
 - Escape and back close only the topmost dialog or popover.
@@ -117,6 +123,12 @@ A dialog is centred by auto margins; `mt-auto mb-0 w-full` sits it on the bottom
 comes to rest wholly off screen calls `onClose` (unless `closedBy="none"`), and its backdrop fades with
 how much of it shows. Its `exit:` styles have nothing left to show by then.
 
+A sheet that leaves the page in use, as results over a map do, is a `<popover mode="manual" role="dialog">`
+with the same classes and `drag`: no backdrop, so taps beside it reach the page, and Escape and back leave
+it open. Coming to rest off screen closes nothing for a manual popover; hear it from `onSnapChange` and set
+`open` to false there. A `mode="auto"` popover with `drag` asks to close instead, and its `backdrop:` fades
+as a dialog's does.
+
 ## Focus and assistive tech
 
 - A dialog is modal: taps outside reach only its backdrop, Tab stays inside, and assistive tech reads
@@ -125,6 +137,8 @@ how much of it shows. Its `exit:` styles have nothing left to show by then.
   Tab can leave it and the page stays readable. `aria-modal` makes it modal like a `<dialog>`.
 - With a hardware keyboard, opening a dialog moves focus to its first control and closing it returns
   focus to what had it before. Opened by touch, it leaves focus and the focus ring alone.
+- `autoFocus={false}` on a non-modal dialog popover leaves focus where it is as it opens, for
+  suggestions under a field the person is still typing in. Tab reaches it after the page's controls.
 - The `popoverTarget` button or link reports `aria-expanded`.
 - `role="menu"` names a popover of actions; a `<button role="menuitem">` closes its popover after its
   `onClick`. Inside a menu the arrow keys, Home, End and a typed letter move between items

@@ -66,23 +66,26 @@ export interface JinshuNavHandle {
   readonly state: JinshuNavState;
   scrollTo(blockId: string): void;
   setActiveHeading(headingId: string | null): void;
-  /** For the `<scroll>` holding the reader: tracks the heading being read and feeds `onObserve`. */
+  /** For the `<scroll>` holding the reader: tracks the heading being read and feeds `onObserve`; tells an editor which changes are on screen. */
   onVisibleChange(event: VisibleChangeEvent): void;
 }
 
 type NavFns = Pick<JinshuNavHandle, 'scrollTo' | 'setActiveHeading' | 'onVisibleChange'>;
 const handles = new WeakMap<object, NavFns>();
-// The reader a nav drives, keyed by the nav's stable `scrollTo`; set while it renders.
-const readers = new WeakMap<object, (event: VisibleChangeEvent) => void>();
+type NavReader = (event: VisibleChangeEvent) => void;
+// What a nav drives, by kind (a reader, an editor), keyed by the nav's stable `scrollTo`; set while each renders.
+const readers = new WeakMap<object, Map<string, NavReader>>();
 
-/** Routes the nav's scroll visibility to the reader it drives. */
-export function setNavReader(nav: JinshuNavHandle, reader: (event: VisibleChangeEvent) => void): void {
-  readers.set(nav.scrollTo, reader);
+/** Routes the nav's scroll visibility to what it drives; `kind` keeps a reader and an editor on one nav apart. */
+export function setNavReader(nav: JinshuNavHandle, kind: string, reader: NavReader): void {
+  let byKind = readers.get(nav.scrollTo);
+  if (!byKind) readers.set(nav.scrollTo, (byKind = new Map()));
+  byKind.set(kind, reader);
 }
 
 /**
  * Pure-data navigation handle backed by `useLocal` (no `useRef` needed).
- * Connects `<JinshuOutline>` and `<JinshuView>`. Its functions keep their identity across renders,
+ * Connects an `<Outline>` and a `<JinshuView>`. Its functions keep their identity across renders,
  * so a view it drives is not drawn again while its state holds.
  */
 export function useJinshuNav(name = 'jinshu-nav'): JinshuNavHandle {
@@ -107,13 +110,15 @@ export function useJinshuNav(name = 'jinshu-nav'): JinshuNavHandle {
         local.set({ targetBlockId: local.value.targetBlockId, seq: local.value.seq, activeHeadingId: headingId });
       },
       onVisibleChange(event: VisibleChangeEvent) {
-        const reader = readers.get(own.scrollTo);
-        if (!reader) return;
-        try {
-          reader(event);
-        } catch {
-          // The reader unmounted; its state cells are gone.
-          readers.delete(own.scrollTo);
+        const byKind = readers.get(own.scrollTo);
+        if (!byKind) return;
+        for (const [kind, reader] of byKind) {
+          try {
+            reader(event);
+          } catch {
+            // It unmounted; its state cells are gone.
+            byKind.delete(kind);
+          }
         }
       },
     };

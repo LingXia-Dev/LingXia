@@ -57,19 +57,10 @@ export const doc: ComponentDoc = {
     { name: 'Reply', title: 'A reply box that sends on Return' },
     { name: 'Invalid', title: 'Required, with an error' },
     { name: 'Counted', title: 'With a character count' },
+    { name: 'ReadOnly', title: 'Read-only' },
+    { name: 'CheckedOnLeave', title: 'Checked when the writer leaves it' },
   ],
-  gaps: [
-    {
-      missing: 'Read-only text that can still be selected and copied.',
-      needs: 'readOnly on editors',
-      today: 'Show the value as selectable text instead.',
-    },
-    {
-      missing: 'Validation on leaving the field.',
-      needs: 'focus and blur events on editors',
-      today: 'Validate as the value changes, or on submit.',
-    },
-  ],
+  gaps: [],
   playground: { props: { value: '', label: 'Comment', placeholder: 'Add a comment' } },
   related: ['TextInput', 'Field'],
   gallery: {
@@ -79,13 +70,14 @@ export const doc: ComponentDoc = {
     page: {
       lead: 'Use a text area when the answer may run to several lines: a note, a comment, a reply.',
       hero: 'Bound',
-      variants: [{ name: 'Reply', title: 'A reply box that sends on Return' }, { name: 'Counted', title: 'A character count against the limit' }],
+      variants: [{ name: 'Reply', title: 'A reply box that sends on Return' }, { name: 'Counted', title: 'A character count against the limit' }, { name: 'CheckedOnLeave', title: 'Checked when the writer leaves it' }],
       sizes: [{ name: 'Sizes', title: 'Small, medium and large' }],
       states: [
         { name: 'StateEmpty', title: 'Empty' },
         { name: 'StateFilled', title: 'Filled' },
         { name: 'StateInvalid', title: 'Invalid' },
         { name: 'StateDisabled', title: 'Disabled' },
+        { name: 'ReadOnly', title: 'Read-only' },
       ],
       inContext: [{ name: 'Invalid', title: 'Required, with an error' }],
     },

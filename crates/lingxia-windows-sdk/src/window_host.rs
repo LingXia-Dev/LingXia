@@ -10483,7 +10483,7 @@ fn navigate_with_snapshot_slide(
         }
         let result = present();
         swap_presented();
-        return result;
+        result
     }
     #[cfg(not(feature = "components"))]
     {
@@ -11730,9 +11730,12 @@ fn create_webview_parent_window(webtag: &WebTag) -> StdResult<WindowsWebViewNati
             | WM_DWMCOLORIZATIONCOLORCHANGED => {
                 #[cfg(feature = "components")]
                 {
-                    let locale = lingxia_platform::windows::current_locale();
-                    if let Err(error) = lxapp::refresh_display_language_system(&locale) {
-                        log::warn!("Ignoring invalid Windows host locale '{locale}': {error}");
+                    let languages = lingxia_platform::windows::current_languages();
+                    let list = lingxia_platform::traits::app_runtime::split_languages(&languages);
+                    if let Err(error) = lxapp::refresh_display_language_system(&list) {
+                        log::warn!(
+                            "Ignoring invalid Windows host languages '{languages}': {error}"
+                        );
                     }
                 }
                 #[cfg(feature = "runtime")]

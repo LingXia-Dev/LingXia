@@ -134,3 +134,30 @@ test('a step written in scientific notation moves by that step, not by a rounded
   screen.press(screen.getByTestId('n-increment'));
   assert.equal(textOf(screen.getByTestId('out')), '2e-7');
 });
+
+test('Budget: formatted while not edited and read so; plain while edited; checked on leaving, after settling', async () => {
+  const screen = await renderExample('NumberInput/NumberInput', 'Budget');
+  const field = () => screen.getByTestId('budget');
+  assert.deepEqual([field().props.inputValue, field().props.ariaValueText], ['1,250.00', '$ 1,250.00']);
+  screen.focus(field());
+  assert.equal(field().props.inputValue, '1250');
+  screen.type(field(), '2400.5');
+  assert.equal(field().props.ariaInvalid, undefined, 'not checked while typing');
+  screen.blur(field());
+  assert.equal(field().props.inputValue, '2,400.50');
+  assert.deepEqual(described(screen, field()).at(-1), 'More than last month\'s spending, $2,000.00.');
+  // The engine snaps a typed value to the step as the field is left: the number changes, the formatting stays.
+  screen.type(field(), '2400.555');
+  assert.equal(field().props.inputValue, '2,400.56');
+});
+
+test('Guests: a held stepper keeps stepping and stops at the end', async () => {
+  const screen = await renderExample('NumberInput/NumberInput', 'Guests');
+  const more = () => screen.getByTestId('guests-increment');
+  screen.hold(more(), 450);
+  assert.equal(value(screen, 'guests'), '7', 'a press, then one every 100 ms');
+  screen.hold(more(), 2000);
+  assert.equal(value(screen, 'guests'), '12', 'it stops where the stepper is disabled');
+  screen.hold(screen.getByTestId('guests-decrement'), 250);
+  assert.equal(value(screen, 'guests'), '9');
+});

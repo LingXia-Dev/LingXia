@@ -351,6 +351,10 @@
     "defaultMessage": "{type, select, video {Video caption} audio {Audio title} other {File name}}",
     "description": "Accessible name and placeholder of the media inspector's first field."
   },
+  "@jinshu.editor.block.move": {
+    "defaultMessage": "Move block {number}",
+    "description": "Accessible name of a block's drag handle; number is its place in the document."
+  },
   "@jinshu.editor.block.moveDown": {
     "defaultMessage": "Move down",
     "description": "Table toolbar: move the selected row down."
@@ -366,6 +370,10 @@
   "@jinshu.editor.block.moveUp": {
     "defaultMessage": "Move up",
     "description": "Table toolbar: move the selected row up."
+  },
+  "@jinshu.editor.block.moved": {
+    "defaultMessage": "Moved to place {place} of {count}",
+    "description": "Announced after a block was dragged or moved by its handle."
   },
   "@jinshu.editor.block.quoteBody": {
     "defaultMessage": "Quote text",
@@ -451,6 +459,10 @@
     "defaultMessage": "Use theirs",
     "description": "Resolves a save conflict by taking the server's version."
   },
+  "@jinshu.editor.docTools": {
+    "defaultMessage": "Document tools",
+    "description": "Toolbar menu of commands over the whole document."
+  },
   "@jinshu.editor.done": {
     "defaultMessage": "Done",
     "description": "Ends editing a block."
@@ -469,15 +481,43 @@
   },
   "@jinshu.editor.find.count": {
     "defaultMessage": "{count, plural, one {# match} other {# matches}}",
-    "description": "Number of blocks that match the search."
+    "description": "Number of matches of the search."
   },
   "@jinshu.editor.find.field": {
     "defaultMessage": "Find text",
     "description": "Accessible name of the search field."
   },
+  "@jinshu.editor.find.invalid": {
+    "defaultMessage": "Not a valid regular expression",
+    "description": "Shown in the find bar when the search is not a regular expression."
+  },
+  "@jinshu.editor.find.matchCase": {
+    "defaultMessage": "Match case",
+    "description": "Toggle: find only text with the same upper and lower case."
+  },
+  "@jinshu.editor.find.next": {
+    "defaultMessage": "Next match",
+    "description": "Moves to the match after the current one."
+  },
   "@jinshu.editor.find.placeholder": {
     "defaultMessage": "Find",
     "description": "Placeholder of the search field."
+  },
+  "@jinshu.editor.find.position": {
+    "defaultMessage": "{at} of {count}{more, select, yes {+} other {}}",
+    "description": "Which match is current, and how many there are; more is yes when there are more than are counted."
+  },
+  "@jinshu.editor.find.previous": {
+    "defaultMessage": "Previous match",
+    "description": "Moves to the match before the current one."
+  },
+  "@jinshu.editor.find.regex": {
+    "defaultMessage": "Regular expression",
+    "description": "Toggle: the search is a regular expression, and $1 in the replacement is its first group."
+  },
+  "@jinshu.editor.find.replace": {
+    "defaultMessage": "Replace",
+    "description": "Replaces the current match."
   },
   "@jinshu.editor.find.replaceAll": {
     "defaultMessage": "Replace all",
@@ -611,10 +651,6 @@
     "defaultMessage": "https://… or #section",
     "description": "Placeholder of the link address field."
   },
-  "@jinshu.editor.link.insert": {
-    "defaultMessage": "Insert link",
-    "description": "Accessible name of the link popover."
-  },
   "@jinshu.editor.link.needsText": {
     "defaultMessage": "Put the caret in a paragraph or heading first",
     "description": "Why the toolbar's Link button is disabled: no text block is being edited."
@@ -654,10 +690,6 @@
   "@jinshu.editor.math.inline": {
     "defaultMessage": "Inline",
     "description": "Inserts the equation inside the text."
-  },
-  "@jinshu.editor.math.insert": {
-    "defaultMessage": "Insert equation",
-    "description": "Accessible name of the equation popover."
   },
   "@jinshu.editor.math.source": {
     "defaultMessage": "LaTeX source",
@@ -887,6 +919,10 @@
     "defaultMessage": "{count, plural, one {# thing} other {# things}} will not come through exactly:",
     "description": "Heading of the warnings shown before Markdown text is applied."
   },
+  "@jinshu.editor.spaceCjk": {
+    "defaultMessage": "Space Chinese and Latin text",
+    "description": "Command: adds a space between Chinese or Japanese text and Latin letters or digits, in the selection or the whole document."
+  },
   "@jinshu.editor.suggestion.accept": {
     "defaultMessage": "Accept",
     "description": "Accepts one suggestion."
@@ -1047,12 +1083,24 @@
     "defaultMessage": "Inserted text",
     "description": "History note."
   },
+  "@jinshu.note.link": {
+    "defaultMessage": "Made a link of an address",
+    "description": "History note: a URL typed in text became a link when a space or Enter followed it."
+  },
   "@jinshu.note.listExit": {
     "defaultMessage": "Left the list",
     "description": "History note."
   },
+  "@jinshu.note.listIndent": {
+    "defaultMessage": "Indented a list item",
+    "description": "History note."
+  },
   "@jinshu.note.listItemDelete": {
     "defaultMessage": "Deleted a list item",
+    "description": "History note."
+  },
+  "@jinshu.note.listOutdent": {
+    "defaultMessage": "Outdented a list item",
     "description": "History note."
   },
   "@jinshu.note.listStyle": {
@@ -1061,6 +1109,10 @@
   },
   "@jinshu.note.mediaProps": {
     "defaultMessage": "Changed media settings",
+    "description": "History note."
+  },
+  "@jinshu.note.merge": {
+    "defaultMessage": "Joined two blocks",
     "description": "History note."
   },
   "@jinshu.note.moveDown": {
@@ -1099,6 +1151,10 @@
     "defaultMessage": "Edited the Markdown source",
     "description": "History note: the person changed the document through its Markdown text."
   },
+  "@jinshu.note.spaceCjk": {
+    "defaultMessage": "Spaced Chinese and Latin text",
+    "description": "History note: spaces added between Chinese and Latin text."
+  },
   "@jinshu.note.streamStopped": {
     "defaultMessage": "Text written before a stop",
     "description": "History/suggestion note: what an agent had written when the person stopped it."
@@ -1122,18 +1178,6 @@
   "@jinshu.note.turnInto": {
     "defaultMessage": "Turned into {kind, select, paragraph {text} heading {heading {level}} bullet {a bulleted list} ordered {a numbered list} task {a task list} list {a list} quote {a quote} callout {a callout} details {a toggle} columns {columns} code {a code block} math {an equation} table {a table} divider {a divider} image {an image} video {a video} audio {audio} file {a file} other {a block}}",
     "description": "History note: a block changed kind."
-  },
-  "@jinshu.outline.status": {
-    "defaultMessage": "{heading}, {status, select, done {done} current {in progress} other {locked}}",
-    "description": "Accessible name of an outline entry that shows a section's progress; `heading` is its text."
-  },
-  "@jinshu.outline.title": {
-    "defaultMessage": "Contents",
-    "description": "Default heading and accessible name of the outline."
-  },
-  "@jinshu.outline.untitled": {
-    "defaultMessage": "(Untitled)",
-    "description": "Outline entry for a heading with no text."
   },
   "@jinshu.view.agent.changed": {
     "defaultMessage": "{name} changed {count, plural, one {# block} other {# blocks}}",
@@ -1183,10 +1227,6 @@
     "defaultMessage": "Transcript",
     "description": "Disclosure that shows an audio block's transcript."
   },
-  "@jinshu.view.code.copied": {
-    "defaultMessage": "Copied",
-    "description": "The copy button once the code is copied."
-  },
   "@jinshu.view.code.copy": {
     "defaultMessage": "Copy",
     "description": "Button that copies a code block."
@@ -1202,6 +1242,10 @@
   "@jinshu.view.extensionFailed": {
     "defaultMessage": "Couldn't render this block ({type})",
     "description": "Shown when an app's custom block renderer fails; type is the block's type."
+  },
+  "@jinshu.view.file.open": {
+    "defaultMessage": "Open",
+    "description": "Button that opens a file block in the system's viewer."
   },
   "@jinshu.view.file.download": {
     "defaultMessage": "Download",

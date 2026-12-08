@@ -80,6 +80,7 @@ export const doc: ComponentDoc = {
       variants: [
         { name: 'Pages', title: 'Page numbers: first, last, the current page and its neighbours' },
         { name: 'Compact', title: 'The arrows and the position' },
+        { name: 'Jump', title: 'A page to type: go straight to it' },
         { name: 'Narrow', title: 'Page numbers at 280 and 232 points: fewer neighbours, then the position' },
         { name: 'Cursor', title: 'A cursor: no count, Next stops where nothing follows' },
         { name: 'PageSize', title: 'Rows per page, keeping the first row in view' },

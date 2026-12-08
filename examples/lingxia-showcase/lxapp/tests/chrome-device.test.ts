@@ -18,9 +18,11 @@ test('the nav bar takes the GPU page palette in light and in dark', {
   const device = harmonyDevice(t);
   const previous = await app.logic.eval(({ lx }) => lx.host.appearancePreference.get() ?? null);
   if (previous === null) t.skip('only the Control app sets the appearance');
+  // The View tab titles its bar after the group it shows.
+  const shown = (await app.info()).navigationBar?.title ?? '';
   const colours = async () => {
     const layout = await device.nodes();
-    const title = layout.filter(node => ['View lab', '视图实验'].includes(node.text)).sort((a, b) => a.bounds[1] - b.bounds[1])[0];
+    const title = layout.filter(node => node.text === shown).sort((a, b) => a.bounds[1] - b.bounds[1])[0];
     // The Dialog card's status line: its row just past the words is the card's own surface.
     const card = layout.find(node => node.text === 'Last: none');
     if (!title || !card) throw new Error('no nav title or dialog card on screen');

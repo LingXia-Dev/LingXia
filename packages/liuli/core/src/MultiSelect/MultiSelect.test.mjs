@@ -47,3 +47,27 @@ test('a chosen option that is disabled keeps its token, with no way to remove it
   assert.equal(screen.getByTestId('labels-token-archive-remove').props.onClick, undefined, 'a disabled choice cannot be removed');
   assert.ok(screen.getByTestId('labels-token-travel-remove').props.onClick);
 });
+
+test('Team: past three tokens the rest are counted, named for assistive tech', async () => {
+  const screen = await renderExample('MultiSelect/MultiSelect', 'Team');
+  assert.deepEqual(screen.queryAll(node => /^team-token-[a-z]+$/.test(node.testId ?? '')).map(node => node.testId), ['team-token-ana', 'team-token-chen', 'team-token-eli']);
+  const more = screen.getByTestId('team-more');
+  assert.deepEqual([more.text, more.props.ariaLabel], ['+2', '2 more']);
+});
+
+test('Team: the search narrows the list by name; select all reaches only the options listed, half-checked while some are chosen', async () => {
+  const screen = await renderExample('MultiSelect/MultiSelect', 'Team');
+  const listed = () => screen.queryAll(node => node.props.role === 'menuitemcheckbox').map(node => node.props.ariaLabel);
+  const chosen = () => screen.queryAll(node => /^team-token-[a-z-]+$/.test(node.testId ?? '') && !node.testId.endsWith('-remove')).length + Number((screen.queryAll(node => node.testId === 'team-more')[0]?.text ?? '+0').slice(1));
+  screen.press(screen.getByTestId('team-add'));
+  screen.type(screen.getByTestId('team-search'), 'an');
+  assert.deepEqual(listed(), ['Select all', 'Ana Lima', 'Hana Ito']);
+  assert.equal(screen.getByTestId('team-all').props.ariaChecked, 1, 'both listed are chosen');
+  screen.type(screen.getByTestId('team-search'), 'o');
+  assert.deepEqual(listed(), ['Select all', 'Ben Ortiz', 'Eli Novak', 'Gus Moreau', 'Hana Ito']);
+  assert.equal(screen.getByTestId('team-all').props.mixed, 1, 'some listed are chosen');
+  screen.press(screen.getByTestId('team-all'));
+  assert.equal(chosen(), 6, 'every listed one chosen, the others kept');
+  screen.press(screen.getByTestId('team-all'));
+  assert.equal(chosen(), 2, 'the listed ones cleared: Ana and Chen stay');
+});

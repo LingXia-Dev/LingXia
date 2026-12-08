@@ -40,9 +40,9 @@ function Held() {
   return (
     <view>
       <view id="spot"><text>Spot</text></view>
-      <Stepper label="Steps" steps={[{ key: 'a', label: 'Cart' }, { key: 'b', label: 'Pay' }, { key: 'c', label: 'Done' }]} value={at.value} onChange={at.set} data-testid="steps" />
+      <Stepper label="Steps" steps={[{ id: 'a', label: 'Cart' }, { id: 'b', label: 'Pay' }, { id: 'c', label: 'Done' }]} value={at.value} onChange={at.set} data-testid="steps" />
       <Table label="Rows" columns={[{ key: 'name', header: 'Name' }]} rows={[{ name: 'Ada' }, { name: 'Lin' }]} keyField="name" value={row.value} onChange={row.set} data-testid="rows" />
-      <Tour steps={[{ target: 'spot', targetLabel: 'The spot', title: 'One', text: 'First.' }, { target: 'spot', targetLabel: 'The spot', title: 'Two', text: 'Second.' }]} value={step.value} onChange={step.set} data-testid="tour" />
+      <Tour steps={[{ target: 'spot', targetLabel: 'The spot', title: 'One', description: 'First.' }, { target: 'spot', targetLabel: 'The spot', title: 'Two', description: 'Second.' }]} value={step.value} onChange={step.set} data-testid="tour" />
       <text data-testid="held">{\`\${at.value} \${row.value} \${step.value}\`}</text>
     </view>
   );

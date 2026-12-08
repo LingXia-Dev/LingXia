@@ -1,11 +1,16 @@
-import { useLocal, useView, type View } from '@lingxia/view';
+import { List, useLocal, useView, type ScrollEdgeEvent, type View } from '@lingxia/view';
 import { Said, unused } from '../example';
 import { Button } from '../Button/Button';
 import { LayerContext } from '../internal/layer';
 import { TextArea } from '../TextArea/TextArea';
 import { TextInput } from '../TextInput/TextInput';
 import { Switch } from '../Switch/Switch';
-import { AlertDialog, Dialog, type DialogProps } from './Dialog';
+import { CheckboxList } from '../CheckboxList/CheckboxList';
+import { IconButton } from '../IconButton/IconButton';
+import { Item, ItemList } from '../Item/Item';
+import { RadioGroup } from '../RadioGroup/RadioGroup';
+import { ToastRegion } from '../Toast/Toast';
+import { AlertDialog, Dialog, useAlertDialog, type DialogProps } from './Dialog';
 import { dialogRecipe } from './Dialog.recipe';
 
 /** A confirmation that interrupts: Escape and back cancel, a backdrop tap does not; the destructive action is last. */
@@ -16,23 +21,37 @@ export function Confirm() {
     <view className="gap-2">
       <Button label="Delete note" variant="destructive" width="content" onClick={() => open.set(true)} data-testid="confirm-open" />
       {deleted.value && <text role="status" data-testid="outcome" className="text-footnote text-muted">Deleted</text>}
-      <Dialog
+      <AlertDialog
         isOpen={open.value}
         onOpenChange={next => open.set(next)}
         label="Delete this note?"
         description="It leaves every device you are signed in on."
-        size="sm"
-        isAlert
+        confirmLabel="Delete"
+        confirmAction={async () => deleted.set(true)}
+        isDestructive
         data-testid="confirm-dialog"
-        actions={
-          <>
-            <Button label="Cancel" onClick={() => open.set(false)} data-testid="cancel" />
-            <Button label="Delete" variant="destructive" onClick={() => { deleted.set(true); open.set(false); }} data-testid="confirm" />
-          </>
-        }
       />
     </view>
   );
+}
+
+function ArchiveButton() {
+  const alert = useAlertDialog();
+  const archived = useLocal(0);
+  const archive = async () => {
+    if (await alert.confirm({ label: 'Archive 3 chats?', description: 'They leave the list but stay searchable.', confirmLabel: 'Archive' })) archived.set(archived.value + 3);
+  };
+  return (
+    <view className="gap-2">
+      <Button label="Archive chats" width="content" onClick={archive} data-testid="ask-open" />
+      <text role="status" data-testid="ask-outcome" className="text-footnote text-muted">{`${archived.value} archived`}</text>
+    </view>
+  );
+}
+
+/** A confirmation from a handler in one line: `await useAlertDialog().confirm(…)` answers true or false. The page's ToastRegion shows it. */
+export function Ask() {
+  return <ToastRegion><ArchiveButton /></ToastRegion>;
 }
 
 type Actions = { publish(): Promise<void> };
@@ -119,6 +138,270 @@ export function Hero() {
  * The tile: the panel at rest with real buttons, since a real dialog covers the page. shadow-modal's
  * two layers are scaled down so the shadow stays inside the stage.
  */
+/** Filters for the list behind it: the list stays in view while they are chosen. */
+export function Filters() {
+  const open = useLocal(false);
+  const sort = useLocal<string | null>('edited');
+  const kinds = useLocal<readonly string[]>(['notes', 'lists']);
+  return (
+    <view className="items-start gap-2">
+      <Button label="Filters" startIcon="filter" onClick={() => open.set(true)} data-testid="filters-open" />
+      <Dialog
+        placement="end"
+        isOpen={open.value}
+        onOpenChange={next => open.set(next)}
+        label="Filters"
+        data-testid="filters"
+        actions={
+          <>
+            <Button label="Clear" onClick={() => { kinds.set([]); sort.set('edited'); }} />
+            <Button label="Show results" variant="primary" onClick={() => open.set(false)} data-testid="filters-apply" />
+          </>
+        }
+      >
+        <RadioGroup bind={sort} label="Sort by" items={[{ value: 'edited', label: 'Last edited' }, { value: 'created', label: 'Created' }, { value: 'title', label: 'Title' }]} />
+        <CheckboxList
+          label="Show"
+          value={kinds.value}
+          onChange={next => kinds.set(next)}
+          items={[{ value: 'notes', label: 'Notes' }, { value: 'lists', label: 'Lists' }, { value: 'photos', label: 'Photos' }, { value: 'archived', label: 'Archived' }]}
+        />
+      </Dialog>
+    </view>
+  );
+}
+
+/** From the start edge, for the places of an app. */
+export function Navigation() {
+  const open = useLocal(false);
+  return (
+    <view className="items-start">
+      <Button label="Menu" startIcon="menu" onClick={() => open.set(true)} data-testid="nav-open" />
+      <Dialog placement="start" isOpen={open.value} onOpenChange={next => open.set(next)} label="Notes" description="ana@example.com" size="sm" data-testid="nav">
+        <ItemList label="Places">
+          <Item label="All notes" startIcon="file" onClick={() => open.set(false)} data-testid="nav-all" />
+          <Item label="Shared with me" startIcon="users" onClick={() => open.set(false)} />
+          <Item label="Archive" startIcon="folder" onClick={() => open.set(false)} />
+          <Item label="Settings" startIcon="settings" onClick={() => open.set(false)} />
+        </ItemList>
+      </Dialog>
+    </view>
+  );
+}
+
+const historyEnd = 120;
+/** The next page of changes, 30 at most, from row `from` on. */
+const historyRows = (from: number) => Array.from({ length: Math.min(30, historyEnd - from) }, (_, offset) => {
+  const index = from + offset;
+  const who = ['Ana', 'Kai', 'Mira', 'Leo'][index % 4];
+  const what = ['edited', 'commented on', 'shared', 'renamed'][index % 4];
+  const note = ['Trip plan', 'Q3 budget', 'Reading list', 'Hiring notes', 'Garden'][index % 5];
+  return { id: `h${index}`, text: `${who} ${what} ${note}`, when: `${index + 1} h ago` };
+});
+
+/**
+ * A long history beside the page: the panel hands its body to a List, which builds only the rows on screen and
+ * pages in the next ones as it reaches its end.
+ */
+export function History() {
+  const open = useLocal(false);
+  const rows = useLocal(historyRows(0));
+  const loadMore = async ({ edge, at }: ScrollEdgeEvent) => {
+    if (edge !== 'end' || !at || rows.value.length >= historyEnd) return;
+    // An app awaits its Logic action here; the next page arrives at once in the gallery.
+    const next = await Promise.resolve(historyRows(rows.value.length));
+    rows.set([...rows.value, ...next]);
+  };
+  return (
+    <view className="items-start">
+      <Button label="History" startIcon="clock" onClick={() => open.set(true)} data-testid="history-open" />
+      <Dialog
+        placement="end"
+        isOpen={open.value}
+        onOpenChange={next => open.set(next)}
+        label="History"
+        hasScrollingContent
+        actions={<Button label="Done" variant="primary" onClick={() => open.set(false)} />}
+        data-testid="history"
+      >
+        <List
+          aria-label="Changes"
+          items={rows.value}
+          getKey={row => row.id}
+          onScrollEdge={loadMore}
+          renderItem={row => (
+            <view className="gap-0.5 py-2" data-testid={`history-${row.id}`}>
+              <text className="text-body text-text">{row.text}</text>
+              <text className="text-footnote text-muted">{row.when}</text>
+            </view>
+          )}
+          className="overscroll-contain"
+          data-testid="history-list"
+        />
+      </Dialog>
+    </view>
+  );
+}
+
+const moveTargets = ['Inbox', 'Travel', 'Work', 'Recipes'];
+
+const comments = [
+  ['Ana', 'Can we move the review to Thursday?'],
+  ['Kai', 'Thursday works. I will update the plan.'],
+  ['Mira', 'Added the budget numbers under Q3.'],
+  ['Ana', 'Thanks. The hiring section still needs dates.'],
+  ['Kai', 'I will add them after the sync.'],
+  ['Mira', 'Linked the research notes as well.'],
+] as const;
+
+const places = ['Harbour café', 'Pier bakery', 'Old town market', 'Lighthouse museum', 'Ferry terminal', 'Botanic garden', 'Hill viewpoint', 'River walk'];
+
+/** Choosing where a note goes: a sheet as tall as its list, dragged down or tapped outside to cancel. */
+export function MoveTo() {
+  const open = useLocal(false);
+  const folder = useLocal('Inbox');
+  return (
+    <view className="gap-3">
+      <Button label="Move note" width="content" onClick={() => open.set(true)} data-testid="move-open" />
+      <text className="text-footnote text-muted" data-testid="folder">{`In ${folder.value}`}</text>
+      <Dialog placement="bottom" isOpen={open.value} onOpenChange={next => open.set(next)} label="Move to"
+        headerAction={<IconButton icon="add" label="New folder" size="sm" onClick={unused} data-testid="move-new-folder" />}
+        data-testid="move"
+      >
+        <ItemList label="Folders">
+          {moveTargets.map(name => (
+            <Item key={name} label={name} onClick={() => { folder.set(name); open.set(false); }} data-testid={`folder-${name}`} />
+          ))}
+        </ItemList>
+      </Dialog>
+    </view>
+  );
+}
+
+/** A long list: the sheet opens halfway and drags up to nearly the full height. */
+export function Comments() {
+  const open = useLocal(false);
+  return (
+    <view className="gap-3">
+      <Button label="Show comments" width="content" onClick={() => open.set(true)} data-testid="comments-open" />
+      <Dialog
+        placement="bottom"
+        isOpen={open.value}
+        onOpenChange={next => open.set(next)}
+        label="Comments"
+        hasCloseButton
+        detents="expandable"
+        data-testid="comments"
+      >
+        {comments.map(([who, text], index) => (
+          <view key={`c${index}`} className="gap-0.5" data-testid={`comment-${index}`}>
+            <text className="text-footnote font-semibold text-text">{who}</text>
+            <text className="text-body text-text">{text}</text>
+          </view>
+        ))}
+      </Dialog>
+    </view>
+  );
+}
+
+/** Results over a map: the sheet rests low, at half or high, so the map stays in view while the list is browsed. */
+export function Detents() {
+  const open = useLocal(false);
+  return (
+    <view className="gap-3">
+      <Button label="Show nearby" width="content" onClick={() => open.set(true)} data-testid="nearby-open" />
+      <Dialog placement="bottom" isOpen={open.value} onOpenChange={next => open.set(next)} label="Nearby" detents={[0.25, 0.5, 0.9]} hasCloseButton data-testid="nearby">
+        <ItemList label="Places">
+          {places.map(name => <Item key={name} label={name} onClick={() => open.set(false)} />)}
+        </ItemList>
+      </Dialog>
+    </view>
+  );
+}
+
+/** A sheet that leaves the page in use: no scrim, and the button beside it still counts while it rests low. */
+export function Beside() {
+  const open = useLocal(false);
+  const zoom = useLocal(1);
+  return (
+    <view className="gap-3">
+      <Button label="Show places" width="content" onClick={() => open.set(true)} data-testid="beside-open" />
+      <Button label={`Zoom ${zoom.value}×`} width="content" variant="secondary" onClick={() => zoom.set(zoom.value + 1)} data-testid="beside-zoom" />
+      <Dialog placement="bottom" isModal={false} isOpen={open.value} onOpenChange={next => open.set(next)} label="Places" detents={[0.25, 0.6]} hasCloseButton data-testid="beside">
+        <ItemList label="Places">
+          {places.map(name => <Item key={name} label={name} onClick={() => open.set(false)} />)}
+        </ItemList>
+      </Dialog>
+    </view>
+  );
+}
+
+/** A form taller than the sheet: the fields scroll between the title and the actions, which stay put. */
+export function TallForm() {
+  const open = useLocal(false);
+  const name = useLocal('Game server');
+  const external = useLocal('25565');
+  const address = useLocal('192.168.1.24');
+  const internal = useLocal('25565');
+  const note = useLocal('');
+  const allowed = useLocal('');
+  const protocol = useLocal('TCP');
+  return (
+    <view className="gap-3">
+      <Button label="New port rule" width="content" onClick={() => open.set(true)} data-testid="rule-open" />
+      <Dialog
+        placement="bottom"
+        isOpen={open.value}
+        onOpenChange={next => open.set(next)}
+        label="New port rule"
+        hasCloseButton
+        actions={
+          <>
+            <Button label="Cancel" onClick={() => open.set(false)} data-testid="rule-cancel" />
+            <Button label="Save" variant="primary" onClick={() => open.set(false)} data-testid="rule-save" />
+          </>
+        }
+        data-testid="rule"
+      >
+        <TextInput bind={name} label="Name" data-testid="rule-name" />
+        <TextInput bind={protocol} label="Protocol" description="TCP, UDP or both." autoCapitalize="characters" data-testid="rule-protocol" />
+        <TextInput bind={external} label="External port" inputMode="numeric" data-testid="rule-external" />
+        <TextInput bind={address} label="Device address" inputMode="decimal" description="The device on your network that takes the traffic." data-testid="rule-address" />
+        <TextInput bind={internal} label="Device port" inputMode="numeric" data-testid="rule-internal" />
+        <TextInput bind={allowed} label="Allowed from" placeholder="Any address" isRequired={false} description="Leave empty to accept traffic from anywhere." data-testid="rule-allowed" />
+        <TextInput bind={note} label="Note" placeholder="What it is for" data-testid="rule-note" />
+      </Dialog>
+    </view>
+  );
+}
+
+/** A step that must be answered: no drag off, no tap outside. */
+export function Required() {
+  const open = useLocal(false);
+  const answer = useLocal('');
+  return (
+    <view className="gap-3">
+      <Button label="Leave notebook" variant="destructive" width="content" onClick={() => open.set(true)} data-testid="leave-open" />
+      {answer.value !== '' && <text className="text-footnote text-muted" data-testid="answer">{answer.value}</text>}
+      <Dialog
+        placement="bottom"
+        isOpen={open.value}
+        onOpenChange={next => open.set(next)}
+        label="Leave this notebook?"
+        description="You lose access to its notes until someone invites you again."
+        dismissOn="none"
+        data-testid="leave"
+        actions={
+          <>
+            <Button label="Stay" onClick={() => { answer.set('Stayed'); open.set(false); }} data-testid="stay" />
+            <Button label="Leave" variant="destructive" onClick={() => { answer.set('Left'); open.set(false); }} data-testid="leave-confirm" />
+          </>
+        }
+      />
+    </view>
+  );
+}
+
 export function Specimen() {
   return (
     <view className="p-2.5 gap-2 rounded-container border border-line bg-surface-overlay shadow-[0_2px_4px_--alpha(var(--color-shadow)/10%),0_6px_14px_--alpha(var(--color-shadow)/18%)]">

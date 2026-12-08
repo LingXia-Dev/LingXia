@@ -17,6 +17,7 @@ import { sortIcon } from './icons/sort';
 import { moreIcon } from './icons/more';
 import { moreVerticalIcon } from './icons/more-vertical';
 import { menuIcon } from './icons/menu';
+import { sidebarIcon } from './icons/sidebar';
 import { settingsIcon } from './icons/settings';
 import { sendIcon } from './icons/send';
 import { saveIcon } from './icons/save';
@@ -87,6 +88,7 @@ import { stopIcon } from './icons/stop';
 import { volumeIcon } from './icons/volume';
 import { muteIcon } from './icons/mute';
 import { microphoneIcon } from './icons/microphone';
+import { addReactionIcon } from './icons/add-reaction';
 import { videoIcon } from './icons/video';
 import { wifiIcon } from './icons/wifi';
 import { paletteIcon } from './icons/palette';
@@ -125,6 +127,7 @@ import { formulaIcon } from './icons/formula';
 import { alignStartIcon } from './icons/align-start';
 import { alignCenterIcon } from './icons/align-center';
 import { alignEndIcon } from './icons/align-end';
+import { gripIcon } from './icons/grip';
 import { zoomInIcon } from './icons/zoom-in';
 import { zoomOutIcon } from './icons/zoom-out';
 import { transferIcon } from './icons/transfer';
@@ -135,7 +138,7 @@ import { noteIcon } from './icons/note';
 import { boltIcon } from './icons/bolt';
 import { circleIcon } from './icons/circle';
 
-/** The default set: 134 icons from Lucide. */
+/** The default set: 137 icons from Lucide. */
 export const lucide: IconSet = {
   'add': addIcon,
   'remove': removeIcon,
@@ -154,6 +157,7 @@ export const lucide: IconSet = {
   'more': moreIcon,
   'more-vertical': moreVerticalIcon,
   'menu': menuIcon,
+  'sidebar': sidebarIcon,
   'settings': settingsIcon,
   'send': sendIcon,
   'save': saveIcon,
@@ -224,6 +228,7 @@ export const lucide: IconSet = {
   'volume': volumeIcon,
   'mute': muteIcon,
   'microphone': microphoneIcon,
+  'add-reaction': addReactionIcon,
   'video': videoIcon,
   'wifi': wifiIcon,
   'palette': paletteIcon,
@@ -262,6 +267,7 @@ export const lucide: IconSet = {
   'align-start': alignStartIcon,
   'align-center': alignCenterIcon,
   'align-end': alignEndIcon,
+  'grip': gripIcon,
   'zoom-in': zoomInIcon,
   'zoom-out': zoomOutIcon,
   'transfer': transferIcon,

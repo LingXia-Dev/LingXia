@@ -1233,7 +1233,7 @@ export type NetworkSseItem =
 /**
  * Answer with a `text/event-stream` (status 200) that plays `sse`. Without a
  * final `{ drop: true }` the stream stays open after its last item, like a
- * live server, until the route is removed. `Rong.SSE` in Logic receives the
+ * live server, until the route is removed. `lx.network.sse` receives the
  * events and, after a drop, reconnects with `Last-Event-ID`, which the next
  * answer of a `sequence` can serve. `delay` (0..=30000 ms) holds the response
  * before it opens.
@@ -1292,7 +1292,7 @@ type ScenarioRuleCommon = {
 };
 
 /**
- * A rule for the app's Logic `fetch` / `Rong.SSE`: `http` is
+ * A rule for the app's Logic `fetch` / `lx.network.sse`: `http` is
  * `"METHOD url-glob"` (`*` for any method; the URL may be `/regex/flags`),
  * and the answer is a route handler (or `bodyBase64`).
  */
@@ -1557,7 +1557,7 @@ export interface NetworkCaptureOptions {
 }
 
 /**
- * Test-only routing of the selected lxapp's Logic `fetch` and `Rong.SSE`.
+ * Test-only routing of the selected lxapp's Logic `fetch` and `lx.network.sse`.
  * Available only in a host automation run (`lxdev test`); every route is
  * removed when that run ends. The newest matching route handles a request; unmatched requests are
  * untouched. A fulfillment never answers a host the app's network policy

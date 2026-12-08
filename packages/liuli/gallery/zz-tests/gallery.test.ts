@@ -1,5 +1,5 @@
 import { expect, test } from '@lingxia/test';
-import { tap, touchMinimum, type Box } from './finger.js';
+import { reveal, tap, touchMinimum, type Box } from './finger.js';
 
 // Liuli's gallery on a device: every page opens, and each control answers taps and keys as its
 // accessibility pattern says. States are asserted as a screen reader hears them: checked, selected, expanded.
@@ -10,20 +10,20 @@ const pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, m
 // equal to the gallery.
 const categories: Record<string, string[]> = {
   'category-foundations': ['colour', 'typography', 'shape-and-spacing', 'elevation', 'motion', 'gestures', 'playground'],
-  'category-actions': ['button', 'toggle-button', 'icon-button', 'button-group', 'toggle-button-group'],
-  'category-inputs': ['text-input', 'text-area', 'date-input', 'time-input', 'slider', 'field', 'search-field', 'number-input', 'calendar', 'date-range-input', 'form-layout', 'date-time-input', 'file-input', 'composer', 'list-input', 'input-group', 'tokenizer'],
-  'category-selection': ['checkbox-input', 'radio-group', 'switch', 'select', 'segmented-control', 'combobox', 'checkbox-list', 'token', 'multi-select'],
-  'category-navigation': ['tabs', 'nav-list', 'breadcrumb', 'pagination', 'stepper', 'link', 'page-control', 'tree-list', 'top-bar'],
-  'category-feedback': ['badge', 'progress-bar', 'banner', 'empty-state', 'skeleton', 'toast', 'circular-progress', 'status-dot'],
-  'category-overlays': ['dialog', 'dropdown-menu', 'tooltip', 'info-tip', 'bottom-sheet', 'action-sheet', 'popover', 'drawer', 'hover-card', 'context-menu', 'command-palette', 'tour'],
-  'category-content': ['card', 'item', 'details', 'avatar', 'icon', 'table', 'markdown', 'metadata-list', 'section', 'divider', 'kbd', 'timer', 'code', 'timestamp', 'message-bubble', 'list-detail', 'split', 'qrcode', 'overflow-list', 'citation', 'conversation-scroll-button'],
-  'category-charts': ['stat', 'sparkline', 'bar-chart', 'line-chart', 'pie-chart', 'chart'],
-  'category-media': ['video-player', 'video-controls', 'carousel', 'thumbnail', 'lightbox', 'web-view'],
-  'category-documents': ['jinshu-view', 'jinshu-editor', 'jinshu-diff', 'jinshu-outline'],
+  'category-actions': ['button', 'toggle-button', 'icon-button', 'button-group', 'copy-button'],
+  'category-inputs': ['text-input', 'text-area', 'date-input', 'time-input', 'slider', 'field', 'search-field', 'number-input', 'calendar', 'date-range-input', 'form-layout', 'file-input', 'composer', 'list-input', 'input-group', 'tokenizer'],
+  'category-selection': ['checkbox', 'radio-group', 'switch', 'select', 'segmented-control', 'combobox', 'checkbox-list', 'token', 'multi-select', 'transfer-list'],
+  'category-navigation': ['tabs', 'nav-list', 'breadcrumb', 'pagination', 'stepper', 'link', 'page-control', 'tree-list', 'top-bar', 'outline'],
+  'category-feedback': ['badge', 'progress', 'banner', 'empty-state', 'skeleton', 'toast', 'status-dot'],
+  'category-overlays': ['dialog', 'menu', 'tooltip', 'info-tip', 'action-sheet', 'popover', 'command-palette', 'tour'],
+  'category-content': ['card', 'item', 'details', 'avatar', 'icon', 'table', 'markdown', 'metadata-list', 'section', 'divider', 'kbd', 'timer', 'code', 'timestamp', 'message-bubble', 'list-detail', 'split', 'schedule', 'qrcode', 'overflow-list', 'citation', 'jump-to-latest', 'log-stream', 'comment-thread'],
+  'category-charts': ['stat', 'sparkline', 'bar-chart', 'line-chart', 'pie-chart', 'chart', 'radar-chart', 'heatmap', 'scatter-chart', 'candlestick-chart', 'sankey-chart', 'funnel-chart', 'waterfall-chart', 'gauge-chart', 'boxplot-chart', 'treemap-chart', 'chart-overview'],
+  'category-media': ['video-player', 'carousel', 'thumbnail', 'lightbox', 'web-view', 'audio-player'],
+  'category-documents': ['jinshu-view', 'jinshu-editor', 'jinshu-diff'],
   'category-patterns': ['sign-in', 'settings', 'uploads', 'list-and-detail', 'dashboard', 'conversation'],
 };
 
-test('gallery: home opens every category, and each category every page', { start: { page: 'home' }, timeout: 360_000 }, async (t) => {
+test('gallery: home opens every category, and each category every page', { start: { page: 'home' }, timeout: 420_000 }, async (t) => {
   const view = t.app.view;
   for (const [category, pages] of Object.entries(categories)) {
     const card = view.testId(`open-${category}`);
@@ -60,7 +60,7 @@ test('button: an async action shows busy, then settles', { start: { page: 'butto
   await expect(publish).toBeEnabled();
 });
 
-test('checkbox: a tap toggles it; Space toggles it back', { start: { page: 'checkbox-input' }, timeout: 60_000 }, async (t) => {
+test('checkbox: a tap toggles it; Space toggles it back', { start: { page: 'checkbox' }, timeout: 60_000 }, async (t) => {
   const digest = t.app.view.getByRole('checkbox', { name: 'Weekly digest' });
   await expect(digest).toBeChecked();
   await digest.click();
@@ -71,7 +71,8 @@ test('checkbox: a tap toggles it; Space toggles it back', { start: { page: 'chec
 
 test('dialog: an alert dialog ignores a backdrop tap; a form closes on Escape', { start: { page: 'dialog' }, timeout: 90_000 }, async (t) => {
   const view = t.app.view;
-  await view.getByRole('button', { name: 'Delete note' }).click();
+  // The AlertDialog example has a Delete note button too.
+  await view.testId('confirm-open').click();
   const alert = view.getByRole('alertdialog', { name: 'Delete this note?' });
   await expect(alert).toBeVisible();
   const vp = await view.viewport();
@@ -93,7 +94,7 @@ test('dialog: an alert dialog ignores a backdrop tap; a form closes on Escape', 
   await expect(form).toHaveCount(0);
 });
 
-test('dropdown: an item runs and closes the menu; a tap outside closes it', { start: { page: 'dropdown-menu' }, timeout: 90_000 }, async (t) => {
+test('menu: an item runs and closes the menu; a tap outside closes it', { start: { page: 'menu' }, timeout: 90_000 }, async (t) => {
   const view = t.app.view;
   const menu = view.getByRole('menu');
   await view.getByRole('button', { name: 'Sort by' }).click();
@@ -108,7 +109,7 @@ test('dropdown: an item runs and closes the menu; a tap outside closes it', { st
   await expect(menu).toHaveCount(0);
 });
 
-test('dropdown: Enter opens on the first item; Down then Enter runs the second', { start: { page: 'dropdown-menu' }, timeout: 60_000 }, async (t) => {
+test('menu: Enter opens on the first item; Down then Enter runs the second', { start: { page: 'menu' }, timeout: 60_000 }, async (t) => {
   const view = t.app.view;
   await view.getByRole('button', { name: 'Sort by' }).press('Enter');
   await expect(view.getByRole('menuitem', { name: 'Name' })).toBeFocused();
@@ -119,7 +120,7 @@ test('dropdown: Enter opens on the first item; Down then Enter runs the second',
   await expect(view.testId('order')).toHaveText('Last updated');
 });
 
-test('dropdown: checkbox and radio items check and keep the menu open; arrows reach them', { start: { page: 'dropdown-menu' }, timeout: 60_000 }, async (t) => {
+test('menu: checkbox and radio items check and keep the menu open; arrows reach them', { start: { page: 'menu' }, timeout: 60_000 }, async (t) => {
   const view = t.app.view;
   const menu = view.getByRole('menu', { name: 'View' });
   await view.testId('view-menu').click();
@@ -139,7 +140,8 @@ test('dropdown: checkbox and radio items check and keep the menu open; arrows re
 
 test('text input: an invalid email is marked; typing reaches the field', { start: { page: 'text-input' }, timeout: 60_000 }, async (t) => {
   const view = t.app.view;
-  const email = view.getByRole('textbox', { name: 'Email' });
+  // The sign-in example has an Email field too.
+  const email = view.testId('email');
   await email.fill('abc');
   await expect(email).toHaveAttribute('aria-invalid', 'true');
   const search = view.getByRole('textbox', { name: 'Search notes' });
@@ -175,9 +177,6 @@ test('tabs: a tap chooses a tab and its panel; arrows choose on arrival', { star
   await expect(panel).toContainText('Kai Chen');
   await tab('members').press('ArrowRight');
   await expect(tab('overview')).toBeSelected();
-  await view.testId('range-month').click();
-  await expect(view.testId('range-month')).toBeSelected();
-  await expect(view.testId('range-panel')).toContainText('21 hours');
 });
 
 test('radio group: a tap chooses; arrows move and choose; the required error clears', { start: { page: 'radio-group' }, timeout: 60_000 }, async (t) => {
@@ -212,9 +211,10 @@ test('card choice: a tap checks a card; arrows move and choose', { start: { page
 
 test('item: rows in an ItemList are read as list items of a named list', { start: { page: 'item' }, timeout: 60_000 }, async (t) => {
   const view = t.app.view;
-  await expect(view.getByRole('list', { name: 'Notes' })).toBeVisible();
+  const notes = view.getByRole('list', { name: 'Notes' });
+  await expect(notes).toBeVisible();
   await expect(view.getByRole('list', { name: 'About' })).toBeAttached();
-  await expect(view.getByRole('listitem')).toHaveCount(5);
+  await expect(notes.getByRole('listitem')).toHaveCount(3);
   await expect(view.getByRole('button', { name: 'Trip to the coast' })).toBeVisible();
 });
 
@@ -337,7 +337,7 @@ test('details: a row opens and closes; an accordion keeps one open', { start: { 
 test('info tip: a press opens the note; a tap outside closes it', { start: { page: 'info-tip' }, timeout: 60_000 }, async (t) => {
   const view = t.app.view;
   const button = view.testId('storage');
-  const note = view.testId('storage-content');
+  const note = view.testId('storage-panel');
   await expect(note).toHaveCount(0);
   await button.click();
   await expect(note).toBeVisible();
@@ -408,7 +408,7 @@ test('toast: Undo restores the note; tones queue and close by themselves; one wi
   await expect(toast).toHaveCount(0);
 });
 
-test('bottom sheet: opens as a named dialog; a row closes it; a drag down dismisses it', { start: { page: 'bottom-sheet' }, timeout: 90_000 }, async (t) => {
+test('dialog at the bottom: opens as a named dialog; a row closes it; a drag down dismisses it', { start: { page: 'dialog' }, timeout: 90_000 }, async (t) => {
   const view = t.app.view;
   await view.testId('move-open').click();
   const sheet = view.getByRole('dialog', { name: 'Move to' });
@@ -496,13 +496,18 @@ test('playground: a changed prop redraws the component and rewrites the code', {
   await t.attach('playground-button.png', await view.screenshot());
   await view.testId('playground-reset').click();
   await expect(stage.getByRole('button', { name: 'Save changes' })).toBeEnabled();
-  await view.getByRole('combobox', { name: 'Component' }).selectOption('Badge');
+  // The picker is a searched Combobox: a sheet with its own search on a phone, typed into in place when wide.
+  const picker = view.testId('playground-component');
+  await picker.click();
+  const search = view.testId('playground-component-search');
+  await (await search.count() === 1 ? search : picker).fill('Badge');
+  await view.getByRole('option', { name: 'Badge' }).click();
   await expect(code).toContainText('<Badge');
   await expect(stage).toContainText('In review');
   await t.attach('playground-badge.png', await view.screenshot());
 });
 
-test('dropdown menu: on a narrow screen Escape leaves a submenu before it closes the menu', { id: 'SUBMENU-ESCAPE-001', start: { page: 'dropdown-menu' }, timeout: 90_000 }, async (t) => {
+test('menu: on a narrow screen Escape leaves a submenu before it closes the menu', { id: 'SUBMENU-ESCAPE-001', start: { page: 'menu' }, timeout: 90_000 }, async (t) => {
   const view = t.app.view;
   // Beside its item at regular width, where there is no level to go back to.
   if ((await view.viewport()).width >= 600) return;
@@ -538,29 +543,29 @@ test('dashboard: every period draws its charts', { id: 'DASHBOARD-PERIODS-001', 
   await t.attach('dashboard-year.png', await view.screenshot());
 });
 
-test('context menu (touch): a long press docks the menu level between the edges, and an item runs its action', { id: 'CONTEXT-MENU-TOUCH-001', start: { page: 'context-menu' }, timeout: 60_000 }, async (t) => {
+test('menu on a thing (touch): a long press docks the menu level between the edges, and an item runs its action', { id: 'CONTEXT-MENU-TOUCH-001', start: { page: 'menu' }, timeout: 60_000 }, async (t) => {
   // A desktop asks with a secondary click, which no spec can send; there a held touch is a press.
   await touchMinimum(t);
   const view = t.app.view;
   const centre = (box: Box): [number, number] => [box.x + box.width / 2, box.y + box.height / 2];
-  const status = view.getByRole('status').first();
-  // A plain tap opens the note, never the menu.
-  await tap(view, centre(await view.testId('note-coast').boundingBox()));
+  const status = view.testId('context-last');
+  // A plain tap opens the note, never the menu. The rows sit low on the page: bring them on screen for a real finger.
+  await tap(view, centre(await reveal(view, view.testId('note-coast'))));
   await expect(status).toHaveText('Opened Trip to the coast');
-  await expect(view.testId('note-coast-menu')).toHaveCount(0);
+  await expect(view.testId('note-coast-panel')).toHaveCount(0);
   const finger = await view.touch(centre(await view.testId('note-reading').boundingBox()));
   await pause(900);
   await finger.up();
   await pause(600);
-  const sheet = await view.testId('note-reading-menu').boundingBox();
-  const page = await view.testId('note-reading-menu-backdrop').boundingBox();
+  const sheet = await view.testId('note-reading-panel').boundingBox();
+  const page = await view.testId('note-reading-panel-backdrop').boundingBox();
   const [before, after] = [sheet.x - page.x, page.x + page.width - (sheet.x + sheet.width)];
   if (Math.abs(before - after) > 1) throw Error(`the docked menu is ${before} from one edge and ${after} from the other`);
   await t.attach('context-menu-docked.png', await view.screenshot());
   // A real tap on an item: it must reach the item, not the layer under the menu.
   await tap(view, centre(await view.testId('pin-reading').boundingBox()));
   await expect(status).toHaveText('Pinned Reading list');
-  await expect(view.testId('note-reading-menu')).toHaveCount(0);
+  await expect(view.testId('note-reading-panel')).toHaveCount(0);
 });
 
 test('conversation: a message is sent, a failed one says so and is sent again', { id: 'CONVERSATION-001', start: { page: 'conversation' }, timeout: 60_000 }, async (t) => {

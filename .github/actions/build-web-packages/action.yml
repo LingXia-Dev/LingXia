@@ -2,8 +2,9 @@ name: Build web packages
 description: >
   Install and build the @lingxia npm packages the example lxapps import: Logic,
   the WebView package (whose bridge runtime lingxia-cli's build.rs embeds) and
-  the test SDK the example lxapps' specs import, so `lingxia build`'s lxapp
-  bundling can resolve the @lingxia/* imports. Superset of build-web-runtime.
+  the test SDK the example lxapps' specs import, then install the showcase's
+  lxapps, so `lingxia build`'s lxapp bundling can resolve their imports.
+  Superset of build-web-runtime.
 
 runs:
   using: composite
@@ -15,6 +16,8 @@ runs:
         cache-dependency-path: |
           packages/package-lock.json
           examples/lingxia-showcase/browser/package-lock.json
+          examples/lingxia-showcase/lxapp/package-lock.json
+          examples/lingxia-showcase/terminal-settings/package-lock.json
 
     - name: Install + build @lingxia web packages
       shell: bash
@@ -33,3 +36,6 @@ runs:
           (cd "packages/$pkg" && npm run build)
           echo "::endgroup::"
         done
+        # The showcase's lxapps import @lingxia/* and Liuli through their own node_modules.
+        npm ci --prefix examples/lingxia-showcase/lxapp
+        npm ci --prefix examples/lingxia-showcase/terminal-settings

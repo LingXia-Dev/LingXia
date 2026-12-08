@@ -29,6 +29,12 @@ pub enum Edit {
     Focus,
     Blur,
     Value(String),
+    /// A value the page made from the editor's own (`replaceRange`), with the selection to show
+    /// after it: while focused it is one undo step; otherwise as `Value`.
+    PageValue {
+        value: String,
+        selection: [u32; 2],
+    },
     Selection {
         anchor: u32,
         focus: u32,
@@ -84,6 +90,9 @@ pub struct Editor {
     unechoed: std::collections::VecDeque<String>,
     /// Values already echoed; one arriving again out of order must not end a composition.
     echoed: std::collections::VecDeque<String>,
+    /// Hashes of values sent from a batch that changed the text in more than one place; runs
+    /// cannot follow such a change.
+    scattered: std::collections::VecDeque<u64>,
     focused: bool,
     /// No `value` from Logic: the text is the editor's own, as an uncontrolled DOM input's.
     uncontrolled: bool,
@@ -136,6 +145,7 @@ impl Editor {
             published: value.into(),
             unechoed: Default::default(),
             echoed: Default::default(),
+            scattered: Default::default(),
             focused: false,
             uncontrolled: false,
             history: History::default(),
@@ -145,6 +155,14 @@ impl Editor {
     /// The text shown, typed or installed.
     pub(crate) fn text(&self) -> &str {
         self.visual.raw_text()
+    }
+
+    /// The selection in UTF-16 units, low end first, while focused.
+    pub(crate) fn focused_selection(&self) -> Option<[u32; 2]> {
+        let text = self.visual.raw_text();
+        let [a, b] = self.selection;
+        self.focused
+            .then(|| [utf16_offset(text, a.min(b)), utf16_offset(text, a.max(b))])
     }
 
     pub(crate) fn uncontrolled(&self) -> bool {
@@ -224,6 +242,7 @@ impl Editor {
         }
         let mut next = self.clone();
         let mut input = None;
+        let mut changes = 0;
         for edit in edits {
             // Leaving finishes the composition: Logic hears the composed text before blur
             // shows the controlled value, which Logic then answers with.
@@ -236,11 +255,18 @@ impl Editor {
             }
             let record_history = !matches!(
                 edit,
-                Edit::Focus | Edit::Blur | Edit::Value(_) | Edit::Undo | Edit::Redo
+                Edit::Focus
+                    | Edit::Blur
+                    | Edit::Value(_)
+                    | Edit::PageValue { .. }
+                    | Edit::Undo
+                    | Edit::Redo
             );
             let before = record_history.then(|| next.history_point());
             let composing = next.composition.is_some();
+            let was = (edits.len() > 1).then(|| next.visual.raw_text().to_owned());
             next.edit(edit.clone())?;
+            changes += usize::from(was.is_some_and(|was| was != next.visual.raw_text()));
             if let Some(before) = before {
                 next.record_edit(edit, before, composing, Instant::now());
             }
@@ -251,6 +277,14 @@ impl Editor {
                 next.publish(text.clone());
                 input = Some(text);
             }
+        }
+        if changes > 1
+            && let Some(text) = &input
+        {
+            if next.scattered.len() == MAX_UNECHOED {
+                next.scattered.pop_front();
+            }
+            next.scattered.push_back(text_hash(text));
         }
         // Restore exact composition and its approximate visual selection together.
         let sync_compose = next.visual.raw_compose() != &next.composition;
@@ -264,6 +298,27 @@ impl Editor {
         driver.select_byte_range(next.selection[0], next.selection[1]);
         let snapshot = next.snapshot();
         Ok((Some(next), Change { snapshot, input }))
+    }
+
+    /// The values the editor's text went through after Logic's `value`, ending with its text,
+    /// and whether one of those steps changed it in more than one place.
+    pub(crate) fn steps_from(&self, value: &str) -> (Vec<&str>, bool) {
+        let text = self.visual.raw_text();
+        if value == text {
+            return (Vec::new(), false);
+        }
+        let mut steps: Vec<&str> = if value == self.controlled {
+            self.unechoed.iter().map(String::as_str).collect()
+        } else {
+            Vec::new()
+        };
+        if steps.last() != Some(&text) {
+            steps.push(text);
+        }
+        let scattered = steps
+            .iter()
+            .any(|step| self.scattered.contains(&text_hash(step)));
+        (steps, scattered)
     }
 
     /// Rendering uses Parley's layout, caret and selection geometry, not another text shaper.
@@ -327,6 +382,45 @@ impl Editor {
                     self.controlled = self.visual.raw_text().to_owned();
                 } else {
                     self.install_value(self.controlled.clone());
+                }
+                return Ok(false);
+            }
+            Edit::PageValue { value, selection } => {
+                if !self.focused {
+                    return self.edit(Edit::Value(value));
+                }
+                let changes = value != self.visual.raw_text();
+                let before = self.history_point();
+                if changes {
+                    check_size(&value)?;
+                    // Shown as a value from Logic is, but kept in the history it would clear.
+                    let history = std::mem::take(&mut self.history);
+                    self.edit(Edit::Value(value.clone()))?;
+                    self.history = history;
+                    self.history.pending = None;
+                    // An echo the editor is already past: the page's offsets name older text.
+                    if self.visual.raw_text() != value {
+                        return Ok(false);
+                    }
+                }
+                self.history.boundary();
+                let text = self.visual.raw_text();
+                let boundary = |at: u32| {
+                    let mut units = 0;
+                    let mut bytes = 0;
+                    for ch in text.chars() {
+                        if units + ch.len_utf16() as u32 > at {
+                            break;
+                        }
+                        units += ch.len_utf16() as u32;
+                        bytes += ch.len_utf8();
+                    }
+                    bytes
+                };
+                self.selection = selection.map(boundary);
+                if changes {
+                    let after = self.history_point();
+                    self.history.record(before, after, false, Instant::now());
                 }
                 return Ok(false);
             }
@@ -547,6 +641,13 @@ impl Editor {
     }
 }
 
+fn text_hash(text: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
+}
+
 fn check_size(text: &str) -> Result<(), Error> {
     if text.len() > MAX_TEXT_BYTES {
         Err(Error::TooLong)
@@ -555,9 +656,8 @@ fn check_size(text: &str) -> Result<(), Error> {
     }
 }
 
-/// Where byte offset `at` of `old` lands in `new`, the change being what their common prefix
-/// and suffix leave: a caret at the start of replaced text stays before it.
-fn map_through_change(old: &str, new: &str, at: usize) -> usize {
+/// The bytes `old` and `new` share at their start and at their end, never overlapping.
+pub(crate) fn common_ends(old: &str, new: &str) -> (usize, usize) {
     let shorter = old.len().min(new.len());
     let prefix = old
         .char_indices()
@@ -571,6 +671,13 @@ fn map_through_change(old: &str, new: &str, at: usize) -> usize {
         }
         suffix += a.len_utf8();
     }
+    (prefix, suffix)
+}
+
+/// Where byte offset `at` of `old` lands in `new`, the change being what their common prefix
+/// and suffix leave: a caret at the start of replaced text stays before it.
+fn map_through_change(old: &str, new: &str, at: usize) -> usize {
+    let (prefix, suffix) = common_ends(old, new);
     let end = old.len() - suffix;
     if at <= prefix && at < end {
         at
@@ -731,6 +838,62 @@ mod tests {
         c.edit(Edit::Blur).unwrap();
         assert!(!c.editor.snapshot().can_undo);
         assert!(!c.editor.snapshot().can_redo);
+    }
+
+    #[test]
+    fn a_page_edit_while_focused_is_one_undo_step_and_a_set_value_clears_history() {
+        let mut c = Client::new("hello world");
+        c.replace("!", false);
+        c.edit(Edit::Selection {
+            anchor: 0,
+            focus: 5,
+        })
+        .unwrap();
+        // Mod+B: the page wraps "hello" and selects it inside the delimiters.
+        let change = c
+            .edit(Edit::PageValue {
+                value: "**hello** world!".into(),
+                selection: [2, 7],
+            })
+            .unwrap();
+        assert_eq!(change.input, None, "the page's own value is no input");
+        assert_eq!(change.snapshot.selection, [2, 7]);
+        assert!(change.snapshot.can_undo);
+        let undone = c.edit(Edit::Undo).unwrap();
+        assert_eq!(undone.snapshot.text, "hello world!");
+        assert_eq!(undone.snapshot.selection, [0, 5], "the selection before it");
+        assert_eq!(undone.input.as_deref(), Some("hello world!"));
+        let redone = c.edit(Edit::Redo).unwrap();
+        assert_eq!(redone.snapshot.text, "**hello** world!");
+        assert_eq!(redone.snapshot.selection, [2, 7]);
+        // The typing before it is still its own step.
+        c.edit(Edit::Undo).unwrap();
+        assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "hello world");
+        // `set()` while focused still starts a new history.
+        c.edit(Edit::Value("other".into())).unwrap();
+        assert!(!c.editor.snapshot().can_undo);
+        // Unfocused, a page edit is a plain value.
+        c.edit(Edit::Blur).unwrap();
+        c.edit(Edit::PageValue {
+            value: "x".into(),
+            selection: [1, 1],
+        })
+        .unwrap();
+        assert_eq!(c.editor.snapshot().text, "x");
+    }
+
+    #[test]
+    fn a_page_edit_that_keeps_the_text_still_moves_the_caret_and_adds_no_step() {
+        let mut c = Client::new("ab😀c");
+        c.replace("d", false);
+        let change = c
+            .edit(Edit::PageValue {
+                value: "ab😀cd".into(),
+                selection: [2, 2],
+            })
+            .unwrap();
+        assert_eq!(change.snapshot.selection, [2, 2]);
+        assert_eq!(c.edit(Edit::Undo).unwrap().snapshot.text, "ab😀c");
     }
 
     struct Client {

@@ -10,10 +10,10 @@ import {
   attrFields,
   isBuiltinBlockType,
   type FieldSpec,
-} from './fields';
-import { extractOutline, inlineKind, newBlockId, plainText } from './helpers';
-import { emptyRegistry } from './registry';
-import { isRecord, normalizeInlines, validateLink } from './validate';
+} from './fields.ts';
+import { extractOutline, inlineKind, newBlockId, plainText } from './helpers.ts';
+import { emptyRegistry } from './registry.ts';
+import { isRecord, normalizeInlines, validateLink } from './validate.ts';
 import type {
   ExtensionBlock,
   HeadingLevel,
@@ -25,7 +25,7 @@ import type {
   JinshuRegistry,
   Problem,
   CheckOptions,
-} from './types';
+} from './types.ts';
 
 type Rec = Record<string, unknown>;
 
@@ -118,6 +118,11 @@ function jsonChild(tag: string, value: unknown, indent: string): string {
 // ============================================================================
 // Serializer
 // ============================================================================
+
+function trackToMarkup(track: Rec, indent: string): string {
+  const attrs = fieldAttrs(track, SUBTITLE_FIELDS);
+  return typeof track.vtt === 'string' && track.vtt !== '' ? `${indent}<track${attrs}>${escapeText(track.vtt)}</track>` : `${indent}<track${attrs}/>`;
+}
 
 function atomToMarkup(atom: InlineAtom): string {
   const raw = atom as unknown as Rec;
@@ -269,7 +274,7 @@ export function toBlockMarkup(
       return wrap(indent, `<video${attrs}>`, '</video>', [
         ...(Array.isArray(block.caption) && block.caption.length > 0 ? [`${inner}<caption>${inlinesToMarkup(block.caption)}</caption>`] : []),
         ...chapterParts(block.chapters, inner),
-        ...(Array.isArray(block.subtitles) ? block.subtitles.map(t => `${inner}<track${fieldAttrs(t as unknown as Rec, SUBTITLE_FIELDS)}/>`) : []),
+        ...(Array.isArray(block.subtitles) ? block.subtitles.map(t => trackToMarkup(t as unknown as Rec, inner)) : []),
       ]);
     case 'audio':
       return wrap(indent, `<audio${attrs}>`, '</audio>', [
@@ -350,7 +355,7 @@ export function toAgentView(doc: JinshuDocument, options?: AgentViewOptions): st
     const outline = extractOutline(doc);
     const header = doc.title ? `# ${doc.title}\n` : '';
     if (outline.length === 0) return `${header}(No headings; ${doc.blocks.length} top-level blocks)`;
-    return header + outline.map(item => `${'  '.repeat(item.level - 1)}- [h${item.level} id="${item.id}"] ${item.text}`).join('\n');
+    return header + outline.map(item => `${'  '.repeat(item.level - 1)}- [h${item.level} id="${item.id}"] ${item.label}`).join('\n');
   }
 
   let selectedBlocks = [...doc.blocks];
@@ -739,6 +744,8 @@ function parseChapter(node: XmlNode): Rec {
 function parseTrack(node: XmlNode): Rec {
   const out: Rec = {};
   readFieldAttrs(node.attrs ?? {}, SUBTITLE_FIELDS, out);
+  const vtt = textOf(node.children ?? []).replace(/\r\n?/g, '\n');
+  if (vtt !== '') out.vtt = vtt;
   return out;
 }
 

@@ -1,1 +1,1 @@
-{ "navigationBar": { "title": "Uploads" } }
+{ "navigationBar": { "title": { "message": "guide.uploads.title" } } }

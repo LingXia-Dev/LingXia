@@ -1,50 +1,49 @@
+import { t, type MessageKey } from '@lingxia/view';
 import { PageSection } from '../components/Layout';
 
 // Each level drawn as Liuli's components use it: a lifted surface keeps its hairline in both
 // themes, since a shadow alone barely shows on a dark page.
 
-const levels = [
-  { name: 'Flat', use: 'Cards and lists: a hairline, no shadow', className: 'rounded-container border border-line bg-surface' },
-  { name: 'Resting', use: 'A raised card: a contact shadow, one surface step up in dark', className: 'rounded-container border border-line bg-surface-raised shadow-contact' },
-  { name: 'Raised', use: 'Menus and anything that floats over the page: a further step up in dark', className: 'rounded-container border border-line bg-surface-overlay shadow-raised' },
+const levels: { name: MessageKey; use: MessageKey; className: string }[] = [
+  { name: 'content.elevation.flat', use: 'content.elevation.flatUse', className: 'rounded-container border border-line bg-surface' },
+  { name: 'content.elevation.resting', use: 'content.elevation.restingUse', className: 'rounded-container border border-line bg-surface-raised shadow-contact' },
+  { name: 'content.elevation.raised', use: 'content.elevation.raisedUse', className: 'rounded-container border border-line bg-surface-overlay shadow-raised' },
 ];
 
 export function Content() {
   return (
     <>
-      <text className="text-body text-muted">
-        Most of the page stays flat; cards rest on it with a contact shadow, and only overlays (menus, popovers, dialogs, sheets) float with the raised shadow. A shadow says a thing sits above the page and will go away; each one is a tight contact shadow under a wide soft one, over a hairline that keeps the edge in dark.
-      </text>
-      <PageSection title="The two levels">
+      <text className="text-body text-muted">{t('content.elevation.lead')}</text>
+      <PageSection title={t('content.elevation.twoLevels')}>
         <view className="flex-row gap-4 py-2">
           <view className="grow basis-0 gap-2">
             <view className="h-28 items-center-safe justify-center-safe rounded-container border border-line bg-surface-overlay shadow-raised">
-              <text className="text-footnote font-medium text-muted">Raised</text>
+              <text className="text-footnote font-medium text-muted">{t('content.elevation.raised')}</text>
             </view>
-            <text className="text-footnote text-muted">A menu over the page</text>
+            <text className="text-footnote text-muted">{t('content.elevation.menuOverPage')}</text>
           </view>
           <view className="grow basis-0 gap-2">
             <view className="h-28 justify-center-safe rounded-container bg-scrim px-3">
               <view className="h-20 items-center-safe justify-center-safe rounded-dialog border border-line bg-surface-overlay shadow-modal">
-                <text className="text-footnote font-medium text-muted">Modal</text>
+                <text className="text-footnote font-medium text-muted">{t('content.elevation.modal')}</text>
               </view>
             </view>
-            <text className="text-footnote text-muted">A dialog over the scrim</text>
+            <text className="text-footnote text-muted">{t('content.elevation.dialogOverScrim')}</text>
           </view>
         </view>
       </PageSection>
-      <PageSection title="When to use each">
+      <PageSection title={t('content.elevation.whenToUse')}>
         <view className="gap-6 py-2">
           {levels.map(level => (
             <view key={level.name} className={`min-h-24 justify-end gap-0.5 p-4 ${level.className}`}>
-              <text className="text-body font-medium text-text">{level.name}</text>
-              <text className="text-footnote text-muted">{level.use}</text>
+              <text className="text-body font-medium text-text">{t(level.name)}</text>
+              <text className="text-footnote text-muted">{t(level.use)}</text>
             </view>
           ))}
           <view className="rounded-container bg-scrim p-4">
             <view className="min-h-24 justify-end gap-0.5 p-4 rounded-dialog border border-line bg-surface-overlay shadow-modal">
-              <text className="text-body font-medium text-text">Modal</text>
-              <text className="text-footnote text-muted">Dialogs, over a scrim that dims the page</text>
+              <text className="text-body font-medium text-text">{t('content.elevation.modal')}</text>
+              <text className="text-footnote text-muted">{t('content.elevation.modalUse')}</text>
             </view>
           </view>
         </view>

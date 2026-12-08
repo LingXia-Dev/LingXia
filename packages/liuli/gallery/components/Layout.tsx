@@ -1,6 +1,6 @@
 import type { ConfiguredPageName } from '@lingxia/logic';
 import { cardRecipe } from '@liulidesign/core/Card/recipe';
-import { createContext, cx, useBox, useContext, useLocal, useView, type Child } from '@lingxia/view';
+import { createContext, cx, t, useBox, useContext, useLocal, useView, type Child, type MessageKey } from '@lingxia/view';
 
 // The gallery's one page skeleton: every page takes its rhythm from these, never its own classes.
 
@@ -21,6 +21,9 @@ export function GalleryPage({ children, isFilled = false }: { children: Child; i
           </view>
         </scroll>
       )}
+      {/* Test probes: specs read the top and bottom insets from their heights (inset + 1); no handlers, so taps pass through. */}
+      <view aria-hidden data-testid="safe-area-top" className="absolute start-0 top-0 w-px" style={{ height: env.insets.top + 1 }} />
+      <view aria-hidden data-testid="safe-area-bottom" className="absolute start-0 bottom-0 w-px" style={{ height: env.insets.bottom + 1 }} />
       {/* Test probe: which form the page has taken, so a capture can refuse the wrong one. */}
       <view aria-hidden data-testid={env.sizeClass === 'regular' ? 'form-regular' : 'form-compact'} className="absolute start-0 top-0 size-px" />
       {/* Test probe: the appearance the page is drawn in, so a capture waits until a pinned one has taken. */}
@@ -34,7 +37,7 @@ export function PageSection({ title, note, children }: { title: string; note?: s
   return (
     <view className="gap-3">
       <view className="gap-1">
-        <text role="heading" headingLevel={2} className="text-footnote font-medium text-muted">{title}</text>
+        <text role="heading" aria-level={2} className="text-footnote font-medium text-muted">{title}</text>
         {note !== undefined && <text className="text-footnote text-muted">{note}</text>}
       </view>
       <view className="gap-6">{children}</view>
@@ -87,7 +90,7 @@ export function StageGrid({ children, stack = false }: { children: Child; stack?
   return (
     <view>
       <view aria-hidden className="h-0 overflow-hidden">
-        <text box={em} className="self-start text-body">M</text>
+        <text box={em} translate="no" className="self-start text-body">M</text>
       </view>
       {/* One to a row, the stages do not measure, so a specimen wraps to its stage instead of running past the screen. */}
       <StageFit.Provider value={isOneColumn ? null : report}>
@@ -108,7 +111,7 @@ export function Lead({ text, bare = false, children }: { text: string; bare?: bo
 }
 
 /** The home page's opening block. */
-export function Masthead({ version, status }: { version: string; status: string }) {
+export function Masthead({ version, status }: { version: string; status: 'preview' | 'stable' }) {
   const { env } = useView();
   // The title row shares the top with the host's capsule: a long title stops 8 short of it, on the
   // side it floats (less the page's 16 gutter). Nothing else sits in that band.
@@ -120,13 +123,13 @@ export function Masthead({ version, status }: { version: string; status: string 
       : { paddingLeft: Math.max(0, capsule.x + capsule.width - 16 + 8) };
   return (
     <view className="gap-1">
-      <view className="flex-row items-baseline gap-2" style={clear}>
+      <view translate="no" className="flex-row items-baseline gap-2" style={clear}>
         <text className="text-display font-semibold tracking-tight text-text">Liuli</text>
         <text className="text-title text-muted">琉璃</text>
       </view>
       <view className="flex-row flex-wrap items-baseline gap-x-2">
-        <text className="text-body text-muted">LingXia's design system for GPU pages.</text>
-        <text className="text-footnote text-faint" data-testid="masthead-version">{`${version} · ${status}`}</text>
+        <text className="text-body text-muted">{t('masthead.tagline')}</text>
+        <text className="text-footnote text-faint" data-testid="masthead-version">{`${version} · ${t(`status.${status}` as MessageKey)}`}</text>
       </view>
     </view>
   );
@@ -136,7 +139,7 @@ export function Masthead({ version, status }: { version: string; status: string 
 export function Category({ title, children }: { title: string; children: Child }) {
   return (
     <view className="gap-3">
-      <text role="heading" headingLevel={2} className="text-footnote font-medium text-muted">{title}</text>
+      <text role="heading" aria-level={2} className="text-footnote font-medium text-muted">{title}</text>
       <view className="grid grid-cols-1 min-[360px]:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">{children}</view>
     </view>
   );

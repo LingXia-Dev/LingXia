@@ -18,6 +18,7 @@ export const doc: ComponentDoc = {
     { part: 'row', required: true, description: 'One node: a tree item set in by its level.' },
     { part: 'chevron', required: false, description: 'On a branch; it turns when the branch opens. A leaf keeps its width empty.' },
     { part: 'icon', required: false, description: 'An icon before the label; not read.' },
+    { part: 'startContent', required: false, description: 'A node\'s own content in place of the icon: an Avatar, a StatusDot; not read.' },
     { part: 'label', required: true, description: 'The node\'s name, cut short with an ellipsis.' },
     { part: 'description', required: false, description: 'A second line under the label, muted and cut short.' },
     { part: 'end', required: false, description: 'A count or a size at the end of the row.' },
@@ -38,6 +39,7 @@ export const doc: ComponentDoc = {
       { keys: 'Right', effect: 'Opens a closed branch; on an open one, moves to its first child (Left, right to left)' },
       { keys: 'Left', effect: 'Closes an open branch; on any other row, moves to its parent (Right, right to left)' },
       { keys: 'Enter or Space', effect: 'Selects the row; on a branch it also opens or closes it' },
+      { keys: 'A letter', effect: 'Moves to the next row in view whose label starts with it' },
     ],
     target: { md: 36 },
     contrast: [
@@ -57,6 +59,7 @@ export const doc: ComponentDoc = {
     do: [
       'Keep it to a few levels; past six, rows stop stepping in.',
       'Open the branches that lead to the current row, so it is in view.',
+      'Use `compact` rows (or a compact DensityProvider) for a long tree on a desk with a pointer; keep the comfortable ones for touch.',
     ],
     dont: [
       'Use a tree for a flat list in groups; that is NavList.',
@@ -68,6 +71,7 @@ export const doc: ComponentDoc = {
     { name: 'Outline', title: 'An outline, opened from outside' },
     { name: 'Guides', title: 'Line guides' },
     { name: 'Described', title: 'A second line, and content at the end' },
+    { name: 'People', title: 'Compact rows with an avatar before each name' },
   ],
   gaps: [],
   limits: [
@@ -86,6 +90,7 @@ export const doc: ComponentDoc = {
         { name: 'Outline', title: 'Without icons, three levels deep' },
         { name: 'Guides', title: 'A hairline down each open branch' },
         { name: 'Described', title: 'A second line, a status and a button at the end' },
+        { name: 'People', title: 'Compact, an avatar before each name' },
       ],
     },
   },

@@ -2,30 +2,6 @@ use crate::protocol::field;
 use crate::scene::test_prelude::*;
 
 #[test]
-fn bar_paths_stay_inside_short_narrow_and_zero_bounds() {
-    use vello_cpu::kurbo::Shape;
-    for (width, height) in [
-        (36.0, 30.0),
-        (1.0, 30.0),
-        (36.0, 0.5),
-        (0.25, 0.125),
-        (36.0, 0.0),
-    ] {
-        let path = plot_bar_path([10.0, 20.0, width, height]);
-        assert_eq!(path.elements().len(), 8);
-        let bounds = path.bounding_box();
-        for (actual, expected) in [
-            (bounds.x0, 10.0),
-            (bounds.y0, 20.0),
-            (bounds.x1, 10.0 + f64::from(width)),
-            (bounds.y1, 20.0 + f64::from(height)),
-        ] {
-            assert!((actual - expected).abs() < 1e-9);
-        }
-        assert!(path.area().is_finite());
-    }
-}
-#[test]
 fn retained_scroll_combines_axes_and_reveals_through_nested_regions() {
     let module = crate::session::tests::source(
         "function render(){return h('scroll',{'data-testid':'outer',style:{width:180,height:140,backgroundColor:'#ffffff'}},h('view',{style:{height:30}}),h('scroll',{'data-testid':'inner',style:{overflowX:'auto',width:180,height:80,borderWidth:2,borderColor:'#000000',borderRadius:12}},h('view',{style:{flexDirection:'row',width:400,height:60}},h('view',{style:{width:220}}),h('button',{'data-testid':'target',onClick:()=>{},style:{width:80,height:50,backgroundColor:'#0000ff',color:'#ffffff'}},'Target'))),h('view',{style:{height:300}}))}",
@@ -609,7 +585,7 @@ fn scene_key_compares_paint_content_and_not_semantic_metadata() {
     let mut page = crate::ViewSession::new(&module).unwrap();
     let mut display = page.layout(240, 100, 1.0).unwrap();
     let key = SceneKey::capture(&display).unwrap();
-    display.nodes[0].test_id = "new-semantics".into();
+    std::sync::Arc::make_mut(&mut display.nodes)[0].test_id = "new-semantics".into();
     assert!(key.matches(&display));
     for index in 0..display.commands.len() {
         let original = display.commands[index].clone();

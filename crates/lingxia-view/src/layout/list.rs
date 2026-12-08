@@ -1,5 +1,8 @@
 //! Row geometry for windowed lists. Owners commit a candidate index with its View frame.
-use std::{collections::HashSet, ops::Range};
+use std::{
+    collections::{HashMap, HashSet},
+    ops::Range,
+};
 
 pub const MAX_ROWS: usize = crate::protocol::limits::LIST_ROWS;
 const MAX_HEIGHT: f64 = 16_384.0;
@@ -214,6 +217,44 @@ impl ListMetrics {
         Ok(self.restore(position, viewport))
     }
 
+    /// Rows keyed `old` become `new`: a row keeps its measurement wherever its key moved, and
+    /// the first visible row (or the first after it that stayed) keeps its pixel, so rows
+    /// inserted or removed above the reader do not move what they read.
+    pub fn rekey(
+        &mut self,
+        old: &[String],
+        new: &[String],
+        offset: f64,
+        viewport: f64,
+    ) -> Result<f64, String> {
+        validate_count(new.len())?;
+        validate_viewport(offset, viewport)?;
+        if old.len() != self.len() {
+            return self.resize(new.len(), offset, viewport);
+        }
+        let (index, within) = self.position(offset, viewport);
+        let at: HashMap<&str, usize> = new
+            .iter()
+            .enumerate()
+            .map(|(row, key)| (key.as_str(), row))
+            .collect();
+        let kept = old[index.min(old.len())..]
+            .iter()
+            .enumerate()
+            .find_map(|(n, key)| Some((*at.get(key.as_str())?, if n == 0 { within } else { 0.0 })));
+        let mut measured = vec![None; new.len()];
+        for (row, key) in old.iter().enumerate() {
+            if let Some(&to) = at.get(key.as_str()) {
+                measured[to] = self.measured[row];
+            }
+        }
+        self.measured = measured;
+        self.measured_total = self.measured.iter().flatten().sum();
+        self.measured_rows = self.measured.iter().flatten().count();
+        self.rebuild();
+        Ok(self.restore(kept.unwrap_or((new.len(), 0.0)), viewport))
+    }
+
     /// Width/font changes invalidate measurements while preserving the first visible row index.
     pub fn invalidate(&mut self, estimate: f64, offset: f64, viewport: f64) -> Result<f64, String> {
         validate_estimate(estimate)?;
@@ -388,6 +429,28 @@ mod tests {
     }
 
     #[test]
+    fn rekeyed_rows_keep_their_heights_and_the_row_the_reader_sees() {
+        let keys = |names: &str| names.split(' ').map(str::to_owned).collect::<Vec<_>>();
+        let mut list = ListMetrics::new(6, 100.0).unwrap();
+        let all: Vec<_> = (0..6).map(|row| (row, 50.0)).collect();
+        let offset = list.measure(&all, 110.0, 100.0).unwrap();
+        assert_eq!(list.position(offset, 100.0), (1, 10.0));
+        // Two rows loaded above: row b is still 10 px into the top.
+        let old = keys("a b c d e f");
+        let grown = keys("y z a b c d e f");
+        let offset = list.rekey(&old, &grown, offset, 100.0).unwrap();
+        assert_eq!(offset, 2.0 * 100.0 + 50.0 + 10.0);
+        assert_eq!(list.height(3), 50.0, "b kept its height");
+        // b removed: the next row that stayed takes its place, at its top.
+        let shrunk = keys("y z a c d e f");
+        let offset = list.rekey(&grown, &shrunk, offset, 100.0).unwrap();
+        assert_eq!(list.position(offset, 100.0), (3, 0.0));
+        // Everything from there on removed: the list rests at its end.
+        let offset = list.rekey(&shrunk, &keys("y z a"), offset, 100.0).unwrap();
+        assert_eq!(offset, 250.0 - 100.0);
+    }
+
+    #[test]
     fn anchor_alignment_and_count_changes_use_measured_geometry() {
         let mut list = ListMetrics::new(10, 100.0).unwrap();
         list.measure(&[(0, 200.0), (8, 300.0)], 0.0, 200.0).unwrap();
@@ -537,7 +600,7 @@ mod tests {
                 }
                 4 | 5 => {
                     // Mostly appends, as a chat grows; sometimes a cut.
-                    let count = if (random >> 12) % 4 == 0 {
+                    let count = if (random >> 12).is_multiple_of(4) {
                         (random >> 16) as usize % (heights.len() + 1)
                     } else {
                         heights.len() + 1 + (random >> 16) as usize % 3

@@ -69,14 +69,13 @@ need no props; the flags `bindJinshuPage` keeps in `data` are for the page's own
 `JinshuView` reads the same channel, or takes a `doc` directly when nothing edits it.
 
 <!-- components:start -->
-4 components, each at its own import path, and all of their exports from `@liulidesign/jinshu`:
+3 components, each at its own import path, and all of their exports from `@liulidesign/jinshu`:
 
 | Import | Exports | What it is |
 | --- | --- | --- |
-| `@liulidesign/jinshu/JinshuView` | JinshuProvider, JinshuView | A Jinshu document, read: text, media, tables and the app's own blocks, with resume and reading observations |
+| `@liulidesign/jinshu/JinshuView` | JinshuProvider, useJinshuNav, extractOutline, JinshuView | A Jinshu document, read: text, media, tables and the app's own blocks, with resume and reading observations |
 | `@liulidesign/jinshu/JinshuEditor` | JinshuProvider, JinshuEditor | A Jinshu document, edited block by block, with history, saving, and a review of what an agent changed or asks |
 | `@liulidesign/jinshu/JinshuDiff` | JinshuDiff | What changed between two versions of a Jinshu document, block by block, with words struck and inserted |
-| `@liulidesign/jinshu/JinshuOutline` | useJinshuNav, extractOutline, JinshuOutline | A Jinshu document's headings as a contents list that moves the reader and shows each section's progress |
 <!-- components:end -->
 
 | Import | What it is |

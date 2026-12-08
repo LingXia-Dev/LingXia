@@ -9,6 +9,7 @@ import { handlesIssued, skipHandle } from './elements.js';
 import { sliceable } from './encode.js';
 import { lookup } from './context.js';
 import { noteClock } from './clock.js';
+import { layerMark, layerSince, layerStill, replayLayer } from './toplayer.js';
 
 // Comparing two prop sets stops after this many objects; past it they count as different.
 const compareBudget = 256;
@@ -67,7 +68,7 @@ function sameFields(a, b, old, budget) {
   return count === 0;
 }
 
-const contextKeys = ['tag', 'direction', 'inControl', 'inText', 'inLink', 'inBlockLink'];
+const contextKeys = ['tag', 'direction', 'inControl', 'inText', 'inLink', 'inBlockLink', 'inGrid'];
 function sameContext(a, b, old) {
   for (let i = 0; i < contextKeys.length; i++) if (a[contextKeys[i]] !== b[contextKeys[i]]) return false;
   const budget = { left: compareBudget };
@@ -95,10 +96,6 @@ function passContexts(reads, chain, outer) {
   for (const [id, read] of reads) if (!outer.contextReads.has(id) && lookup(chain, id) === lookup(outer.contexts, id)) outer.contextReads.set(id, read);
 }
 
-const topLayerSize = () => {
-  const top = render.candidate.topLayer;
-  return top ? top.entries.length + top.popovers.size + top.invokers.length : 0;
-};
 
 /** The subtree `scope` resolved last time, when nothing it was built from changed; else undefined. */
 export function recall(scope, tag, props, children, parent) {
@@ -109,14 +106,17 @@ export function recall(scope, tag, props, children, parent) {
 function recallTimed(scope, tag, props, children, parent) {
   const record = render.recall?.get(scope);
   if (!record || record.tag !== tag || tag.__lxVolatile || !sameView(record.view, viewStamp(render.view)) || !sameEnv(record.env, render.view)) return undefined;
+  if (record.layer && !layerStill(record.layer)) return undefined;
   for (const cell of record.reads) if (page.updates.has(cell)) return undefined;
   for (const cell of record.cells.values()) if (page.updates.has(cell)) return undefined;
   const budget = { left: compareBudget };
   if (!withoutReads(() => sameFields(props, record.props, record.arena, budget) && same(children, record.children, record.arena, budget) &&
       sameContext(parent, record.parent, record.arena) && sameContexts(record.contextReads, parent.contexts, record.arena, budget) &&
       (!record.lists || sameChain(parent.contexts, record.parent.contexts, record.arena, budget)))) return undefined;
+  // Its closed popovers and triggers are in this render's layer, as running it would have put them.
+  if (record.layer) replayLayer(record.layer);
   // A list's copy is what this render encodes and commits, so the next recall starts from it.
-  const fresh = { ...record, props, children, parent, arena: currentArena(), result: record.lists ? reuse(record.result) : record.result };
+  const fresh = { ...record, props, children, parent, arena: currentArena(), result: record.lists ? reuseResult(record.result) : record.result };
   keep(fresh);
   const frame = render.frames[render.frames.length - 1];
   if (frame) {
@@ -135,6 +135,8 @@ function recallTimed(scope, tag, props, children, parent) {
   if (record.lists) render.lists++;
   return fresh.result;
 }
+
+const reuseResult = result => result.fragment ? { fragment: result.fragment.map(entry => entry.node ? { ...entry, node: reuse(entry.node) } : entry) } : reuse(result);
 
 // Encoding writes list state into the node, so a reused list gets its own copy, keeping only the
 // rows that read nothing but their item.
@@ -166,7 +168,7 @@ function keep(record) {
 
 /** Starts tracking what the component at `scope` builds from. */
 export function enter(scope, contexts) {
-  const frame = { scope, contexts, contextReads: new Map(), cells: new Map(), reads: new Set(), env: new Set(), view: false, nested: [], closures: [], canvases: new Map(), refs: new Map(), handles: handlesIssued(), top: topLayerSize(), lists: render.lists };
+  const frame = { scope, contexts, contextReads: new Map(), cells: new Map(), reads: new Set(), env: new Set(), view: false, nested: [], closures: [], canvases: new Map(), refs: new Map(), handles: handlesIssued(), top: layerMark(), lists: render.lists };
   render.frames.push(frame);
   render.collectors.push(frame.cells);
   return frame;
@@ -210,14 +212,15 @@ export function leave(frame) {
 
 /** Remembers the subtree `frame` resolved, when it can stand in for a later render. */
 export function remember(frame, tag, props, children, parent, result) {
-  if (frame.view || result?.fragment || topLayerSize() !== frame.top || !render.candidate.memo) return;
+  const layer = layerSince(frame.top);
+  if (frame.view || result?.unresolved || layer === null || !render.candidate.memo) return;
   const record = { scope: frame.scope, tag, props, children, parent, arena: currentArena(), result,
     cells: frame.cells, reads: frame.reads, contextReads: frame.contextReads, nested: frame.nested, closures: frame.closures, canvases: frame.canvases, refs: frame.refs, view: viewStamp(render.view),
     env: new Map([...(frame.env.has('*') ? ['*'] : frame.env)].map(key => [key, envValue(render.view, key)])),
-    handles: handlesIssued() !== frame.handles, lists: render.lists !== frame.lists };
+    handles: handlesIssued() !== frame.handles, lists: render.lists !== frame.lists, layer };
   render.candidate.memo.set(frame.scope, record);
   render.frames[render.frames.length - 1]?.nested.push(record);
-  if (result && !record.lists) sliceable.add(result);
+  if (result && !record.lists) for (const node of result.fragment ? result.fragment.map(entry => entry.node) : [result]) if (node) sliceable.add(node);
 }
 
 /**

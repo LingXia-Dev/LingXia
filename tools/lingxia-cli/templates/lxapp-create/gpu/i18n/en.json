@@ -1,0 +1,11 @@
+{
+  "home.title": { "defaultMessage": "Home", "description": "Title of the home page." },
+  "home.heading": { "defaultMessage": "Hello, LingXia", "description": "Heading of the starter page." },
+  "home.lead": { "defaultMessage": "Built from Liuli parts. Type a name and the page Logic streams a greeting back.", "description": "Line under the starter page's heading." },
+  "home.name": { "defaultMessage": "Your name", "description": "Label of the name field." },
+  "home.namePlaceholder": { "defaultMessage": "Ada Lovelace", "description": "Example name shown in the empty name field." },
+  "home.greet": { "defaultMessage": "Say hello", "description": "Button that asks the Logic for a greeting." },
+  "home.greeted": { "defaultMessage": "{count, plural, one {Greeted once} other {Greeted # times}}", "description": "How many greetings this session has asked for. count = greetings." },
+  "home.reset": { "defaultMessage": "Reset", "description": "Button that sets the greeting count back to zero." },
+  "home.noLogic": { "defaultMessage": "This host runs without AppService, so the page has no Logic: no data and no actions.", "description": "Shown on the starter page of a host app whose pages have no Logic." }
+}

@@ -1,6 +1,7 @@
-import { useLocal } from '@lingxia/view';
+import { useLocal, useRef, useTimer } from '@lingxia/view';
+import { reorder } from '../reorder';
 import { Badge } from '../Badge/Badge';
-import { Table, type TableColumn, type TableRow, type TableProps, type TableSort } from './Table';
+import { Table, type TableColumn, type TableField, type TableRow, type TableProps, type TableSort } from './Table';
 
 const invoices = [
   { id: 'INV-1042', customer: 'Northwind', due: '3 Nov', amount: 1280, status: 'Paid' },
@@ -22,6 +23,23 @@ const columns: TableColumn[] = [
 /** Records in rows, with the number column at the end edge so its digits line up. */
 export function Invoices() {
   return <Table label="Invoices" columns={columns} rows={invoices} keyField="id" data-testid="invoices" />;
+}
+
+/** A summary under a column's heading that stays with it: the invoices' total, and how many there are. */
+export function Totals() {
+  return (
+    <Table
+      label="Invoices"
+      columns={[
+        { ...columns[0], summary: list => `${list.length} invoices` },
+        columns[1],
+        { ...columns[2], summary: list => money(list.reduce((sum, row) => sum + Number(row.amount), 0)) },
+      ]}
+      rows={invoices}
+      keyField="id"
+      data-testid="totals"
+    />
+  );
 }
 
 /** Each row is one button that opens its record; the open one is selected. A cell can draw a badge. */
@@ -54,12 +72,28 @@ const memberColumns: TableColumn[] = [
 
 /** Four columns do not fit a phone, so each record is stacked: its name and number on one line, the rest under them. */
 export function Members() {
-  return <Table label="Members" columns={memberColumns} rows={members} data-testid="members" />;
+  return <Table label="Members" columns={memberColumns} rows={members} keyField="name" data-testid="members" />;
+}
+
+/** A priority order the reader sets: each row's grip moves it; the page keeps the rows in the new order. */
+export function Reorder() {
+  const order = useLocal<readonly (typeof members)[number][]>(members);
+  return (
+    <Table
+      label="Escalation order"
+      columns={memberColumns.slice(0, 2)}
+      rows={order.value}
+      keyField="name"
+      onReorder={event => order.set(reorder(order.value, event))}
+      reorderLabel={index => `Move ${order.value[index]?.name ?? ''}`}
+      data-testid="escalation"
+    />
+  );
 }
 
 /** The same table held in columns, as a wide screen shows it. */
 export function MembersColumns() {
-  return <Table label="Members" columns={memberColumns} rows={members} layout="columns" data-testid="members-columns" />;
+  return <Table label="Members" columns={memberColumns} rows={members} keyField="name" layout="columns" data-testid="members-columns" />;
 }
 
 const cities = [
@@ -82,6 +116,29 @@ const sortableColumns: TableColumn[] = [
   { field: 'amount', header: 'Amount', align: 'end', format: value => (value === null ? '—' : money(value)), isSortable: true },
 ];
 
+/** Each row's actions in a menu: a button at each row's end; a long press or secondary click opens the same menu. */
+export function RowMenu() {
+  const said = useLocal('');
+  return (
+    <view className="gap-2">
+      <Table
+        label="Invoices"
+        columns={columns}
+        rows={invoices}
+        keyField="id"
+        rowMenu={invoice => [
+          { label: 'Send reminder', isDisabled: invoice.status === 'Paid', onClick: () => said.set(`Reminded ${invoice.customer}`) },
+          { label: 'Download PDF', onClick: () => said.set(`Downloaded ${invoice.id}`) },
+          { type: 'divider' },
+          { label: 'Void', variant: 'destructive', onClick: () => said.set(`Voided ${invoice.id}`) },
+        ]}
+        data-testid="row-menu"
+      />
+      {said.value !== '' && <text role="status" className="text-footnote text-muted">{said.value}</text>}
+    </view>
+  );
+}
+
 /** Headings that order the rows: a press sorts by that column, a second press the other way. A row without an amount stays last. */
 export function Sortable() {
   return <Table label="Invoices" columns={sortableColumns} rows={bills} keyField="id" data-testid="sortable" />;
@@ -89,7 +146,7 @@ export function Sortable() {
 
 /** The order held by the page, here starting with the latest due date, so it can be kept or sent to a server. */
 export function SortControlled() {
-  const sort = useLocal<TableSort>({ field: 'dueOn', direction: 'descending' });
+  const sort = useLocal<TableSort | null>({ field: 'dueOn', direction: 'descending' });
   return <Table label="Invoices" columns={sortableColumns} rows={bills} keyField="id" sort={sort.value} onSortChange={sort.set} data-testid="sort-controlled" />;
 }
 
@@ -133,9 +190,42 @@ export function Scrolling() {
       label="Cities by population"
       columns={[{ field: 'city', header: 'City' }, { field: 'country', header: 'Country' }, { field: 'people', header: 'Millions', align: 'end', width: 72, format: value => Number(value).toFixed(1) }]}
       rows={cities}
+      keyField="city"
       density="compact"
       maxHeight={216}
       data-testid="cities"
+    />
+  );
+}
+
+const plans = [
+  { plan: 'Starter', price: 0, seats: 3, storage: '5 GB', support: 'Community forum', uptime: '99.5%', history: '30 days' },
+  { plan: 'Team', price: 12, seats: 25, storage: '100 GB', support: 'Email, next working day', uptime: '99.9%', history: '1 year' },
+  { plan: 'Business', price: 29, seats: 250, storage: '1 TB', support: 'Chat and phone, any hour', uptime: '99.95%', history: 'Unlimited' },
+  { plan: 'Enterprise', price: 59, seats: 5000, storage: 'Unlimited', support: 'A named account manager', uptime: '99.99%', history: 'Unlimited' },
+];
+
+/** Plans compared across seven columns: on a phone the columns scroll sideways under the plan's name, which stays. */
+export function Wide() {
+  const picked = useLocal<string[]>([]);
+  return (
+    <Table
+      label="Plans"
+      layout="scroll"
+      columns={[
+        { field: 'plan', header: 'Plan', isSortable: true },
+        { field: 'price', header: 'Per seat', align: 'end', isSortable: true, format: value => (value === 0 ? 'Free' : `$${value}`) },
+        { field: 'seats', header: 'Seats', align: 'end', format: value => Number(value).toLocaleString('en') },
+        { field: 'storage', header: 'Storage' },
+        { field: 'support', header: 'Support', width: '2fr' },
+        { field: 'uptime', header: 'Uptime', align: 'end' },
+        { field: 'history', header: 'History' },
+      ]}
+      rows={plans}
+      keyField="plan"
+      checkedRows={picked.value}
+      onCheckedRowsChange={picked.set}
+      data-testid="plans"
     />
   );
 }
@@ -161,17 +251,225 @@ export function Long() {
   );
 }
 
+const activity = Array.from({ length: 90 }, (_, index) => ({
+  id: `EV-${String(index + 1).padStart(3, '0')}`,
+  event: ['Signed in', 'Exported a report', 'Changed a password', 'Invited a member', 'Paid an invoice'][index % 5],
+  person: ['Ana Lima', 'Kai Chen', 'Noor Haddad'][index % 3],
+}));
+
+/** A log without a known end: the next 30 rows load as the reader reaches the last, until there are none. */
+export function LoadMore() {
+  const shown = useLocal(30);
+  return (
+    <Table
+      label="Activity"
+      columns={[{ field: 'id', header: 'Event', width: 72 }, { field: 'event', header: 'What' }, { field: 'person', header: 'Who' }]}
+      rows={activity.slice(0, shown.value)}
+      keyField="id"
+      density="compact"
+      maxHeight={288}
+      hasMore={shown.value < activity.length}
+      // An app's loader fetches the next page; here the next thirty are at hand.
+      onLoadMore={async () => shown.set(Math.min(activity.length, shown.value + 30))}
+      data-testid="activity"
+    />
+  );
+}
+
+const lines: Readonly<Record<string, readonly string[]>> = {
+  'INV-1042': ['Brand workshop, 2 days', 'Travel'],
+  'INV-1043': ['Logo refresh'],
+  'INV-1045': ['Website build', 'Hosting, 12 months', 'Training session'],
+};
+
+/** A row that opens in place: its disclosure shows the invoice's lines under it. An invoice with no lines has nothing to open. */
+export function Expandable() {
+  return (
+    <Table
+      label="Invoices"
+      columns={columns}
+      rows={invoices}
+      keyField="id"
+      rowDetail={invoice => {
+        const items = lines[String(invoice.id)];
+        return items ? <view className="gap-1">{items.map(item => <text key={item} className="text-footnote text-muted">{item}</text>)}</view> : null;
+      }}
+      data-testid="expandable"
+    />
+  );
+}
+
+interface Spend { name: string; owner: string; spend: number; teams?: readonly Spend[] }
+const spend: readonly Spend[] = [
+  { name: 'Engineering', owner: 'Ana Lima', spend: 48200, teams: [
+    { name: 'Platform', owner: 'Kai Chen', spend: 30100, teams: [{ name: 'Build tools', owner: 'Ravi Patel', spend: 9100 }, { name: 'Runtime', owner: 'Kai Chen', spend: 21000 }] },
+    { name: 'Apps', owner: 'Noor Haddad', spend: 18100 },
+  ] },
+  { name: 'Design', owner: 'Ben Okafor', spend: 12400, teams: [{ name: 'Brand', owner: 'Chloé Martin', spend: 5200 }, { name: 'Product design', owner: 'Ben Okafor', spend: 7200 }] },
+  { name: 'Support', owner: 'Sam Ito', spend: 6300 },
+];
+
+/** Things inside things: each department's teams under it, a level in. Sorting orders each level on its own. */
+export function Tree() {
+  return (
+    <Table
+      label="Spend by team"
+      columns={[
+        { field: 'name', header: 'Team', width: '2fr', isSortable: true },
+        { field: 'owner', header: 'Owner' },
+        { field: 'spend', header: 'Spend', align: 'end', isSortable: true, format: value => `$${grouped(value, 0)}` },
+      ]}
+      rows={spend}
+      keyField="name"
+      rowChildren={team => team.teams}
+      data-testid="tree"
+    />
+  );
+}
+
+interface Unit { name: string; owner: string; spend: number; hasTeams: boolean }
+const unitOf = ({ teams, ...team }: Spend): Unit => ({ ...team, hasTeams: teams !== undefined });
+const teamsOf = (name: string, list: readonly Spend[] = spend): readonly Spend[] | undefined =>
+  list.reduce<readonly Spend[] | undefined>((found, team) => found ?? (team.name === name ? team.teams : teamsOf(name, team.teams ?? [])), undefined);
+
+/** A tree that fetches a branch's rows as it opens; a loading line stands in until they arrive. Design fails once, to show the retry. */
+export function LazyTree() {
+  const loaded = useLocal<Readonly<Record<string, readonly Unit[]>>>({});
+  // The app keeps a failure as text; rowChildren turns it into the line with a retry.
+  const errors = useLocal<Readonly<Record<string, string>>>({});
+  const waiting = useRef<string[]>([]);
+  const hasFailed = useRef(false);
+  const wait = useTimer();
+  // Stands in for a request: the rows of every branch asked for arrive together.
+  const fetchTeams = (name: string) => {
+    waiting.current.push(name);
+    wait.after(800, () => {
+      const failing: string[] = hasFailed.current ? [] : waiting.current.filter(each => each === 'Design');
+      if (failing.length > 0) hasFailed.current = true;
+      const arrived = Object.fromEntries(waiting.current.filter(each => !failing.includes(each)).map(each => [each, (teamsOf(each) ?? []).map(unitOf)]));
+      waiting.current = [];
+      loaded.set({ ...loaded.value, ...arrived });
+      errors.set({ ...errors.value, ...Object.fromEntries(failing.map(each => [each, 'Could not reach the server'])) });
+    });
+  };
+  return (
+    <Table
+      label="Spend by team"
+      columns={[
+        { field: 'name', header: 'Team', width: '2fr' },
+        { field: 'owner', header: 'Owner' },
+        { field: 'spend', header: 'Spend', align: 'end', format: value => `$${grouped(value, 0)}` },
+      ]}
+      rows={spend.map(unitOf)}
+      keyField="name"
+      rowChildren={team => {
+        if (!team.hasTeams) return undefined;
+        const error = errors.value[team.name];
+        // Clearing the error brings the loading line back, which asks for the rows again.
+        return error
+          ? { error, onRetry: () => errors.set(Object.fromEntries(Object.entries(errors.value).filter(([name]) => name !== team.name))) }
+          : loaded.value[team.name] ?? 'loading';
+      }}
+      onRowChildrenNeeded={team => fetchTeams(team.name)}
+      data-testid="lazy-tree"
+    />
+  );
+}
+
+/** The invoices under a heading for each status; sorting orders the rows inside each group. */
+export function Grouped() {
+  return <Table label="Invoices" columns={sortableColumns} rows={bills.map((bill, at) => ({ ...bill, status: invoices[at]?.status ?? 'Draft' }))} keyField="id" groupBy={bill => String(bill.status)} data-testid="grouped" />;
+}
+
+/** The reader picks which columns to compare: the Columns menu over the headings shows or hides those that can go. */
+export function ColumnVisibility() {
+  const hidden = useLocal<TableField<(typeof plans)[number]>[]>(['history']);
+  return (
+    <Table
+      label="Plans"
+      layout="columns"
+      columns={[
+        { field: 'plan', header: 'Plan' },
+        { field: 'price', header: 'Per seat', align: 'end', isHideable: true, format: value => (value === 0 ? 'Free' : `$${value}`) },
+        { field: 'storage', header: 'Storage', isHideable: true },
+        { field: 'uptime', header: 'Uptime', align: 'end', isHideable: true },
+        { field: 'history', header: 'History', isHideable: true },
+      ]}
+      rows={plans}
+      keyField="plan"
+      hiddenColumns={hidden.value}
+      onHiddenColumnsChange={hidden.set}
+      data-testid="column-visibility"
+    />
+  );
+}
+
+/** Check rows, then act on them all: a bar over the headings counts them and holds the actions. */
+export function BulkActions() {
+  const shown = useLocal<readonly (typeof bills)[number][]>(bills);
+  const picked = useLocal<string[]>([]);
+  const said = useLocal('');
+  const discard = (keys: string[]) => { shown.set(shown.value.filter(bill => !keys.includes(bill.id))); picked.set([]); };
+  return (
+    <view className="self-stretch gap-2">
+      <Table
+        label="Invoices"
+        columns={[sortableColumns[0], sortableColumns[2]]}
+        rows={shown.value}
+        keyField="id"
+        checkedRows={picked.value}
+        onCheckedRowsChange={picked.set}
+        bulkActions={[
+          { label: 'Send reminders', icon: 'mail', onClick: keys => said.set(`Reminded ${keys.length}`) },
+          { label: 'Delete', icon: 'delete', variant: 'destructive', onClick: discard },
+        ]}
+        emptyLabel="No invoices"
+        data-testid="bulk"
+      />
+      {said.value !== '' && <text className="text-footnote text-muted">{said.value}</text>}
+    </view>
+  );
+}
+
+/** Headings whose end edge a drag, or the arrow keys, moves: the reader widens the column they read. */
+export function Resizable() {
+  const kept = useLocal('');
+  return (
+    <view className="self-stretch gap-2">
+      <Table
+        label="Members"
+        layout="columns"
+        columns={[
+          { field: 'name', header: 'Name', isResizable: true },
+          { field: 'role', header: 'Role', isResizable: true },
+          { field: 'joined', header: 'Joined', width: 112, isResizable: true },
+        ]}
+        rows={members}
+        keyField="name"
+        onColumnWidthChange={({ field, width }) => kept.set(`${field}: ${width} pt`)}
+        data-testid="resizable"
+      />
+      {kept.value !== '' && <text className="text-footnote text-muted">{kept.value}</text>}
+    </view>
+  );
+}
+
 export function StateEmpty() {
-  return <Table label="Invoices" columns={columns} rows={[]} emptyLabel="No invoices yet" data-testid="empty" />;
+  return <Table label="Invoices" columns={columns} rows={[]} keyField="id" emptyLabel="No invoices yet" emptyHint="Invoices you send appear here." data-testid="empty" />;
+}
+
+export function StateFailed() {
+  const tries = useLocal(0);
+  return <Table label="Invoices" columns={columns} rows={[]} keyField="id" error="The invoices could not load." onRetry={() => tries.set(tries.value + 1)} data-testid="failed" />;
 }
 
 /** The home tile. */
 export function Specimen() {
   // Short values: a tile is too narrow for a name beside a price, and a table wraps its text rather than cutting it.
-  return <Table label="Cities by population" columns={[{ field: 'city', header: 'City' }, { field: 'people', header: 'Millions', align: 'end', format: value => Number(value).toFixed(1) }]} rows={cities.slice(0, 1)} density="compact" className="w-full" />;
+  return <Table label="Cities by population" columns={[{ field: 'city', header: 'City' }, { field: 'people', header: 'Millions', align: 'end', format: value => Number(value).toFixed(1) }]} rows={cities.slice(0, 1)} keyField="city" density="compact" className="w-full" />;
 }
 
 /** The playground's props that are not plain values. */
 export function playground() {
-  return { value: null, columns, rows: invoices } satisfies Partial<TableProps>;
+  return { value: null, columns, rows: invoices, keyField: 'id' } satisfies Partial<TableProps>;
 }

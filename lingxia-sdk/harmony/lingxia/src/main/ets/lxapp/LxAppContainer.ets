@@ -131,6 +131,13 @@ function slideProbe(progress: number) {
   .backgroundColor(slideProbeFrame(progress))
 }
 
+interface CapsuleColors {
+  background: number;
+  foreground: number;
+  divider: number;
+  interaction: number;
+}
+
 @Component
 export struct LxAppContainer {
   @Prop appId: string
@@ -972,10 +979,10 @@ export struct LxAppContainer {
                 CapsuleButton({
                   statusBarHeight: this.getChromeStatusInset(),
                   standalone: false,
-                  capsuleBackgroundColor: this.pageConfig?.capsuleBackgroundColor ?? 0xFFFFFFFF,
-                  capsuleForegroundColor: this.pageConfig?.capsuleForegroundColor ?? 0xFF000000,
-                  capsuleDividerColor: this.pageConfig?.capsuleDividerColor ?? 0xFFD1D1D6,
-                  capsuleInteractionColor: this.pageConfig?.capsuleInteractionColor ?? 0xFFE5E5EA,
+                  capsuleBackgroundColor: this.capsuleColors().background,
+                  capsuleForegroundColor: this.capsuleColors().foreground,
+                  capsuleDividerColor: this.capsuleColors().divider,
+                  capsuleInteractionColor: this.capsuleColors().interaction,
                   onMorePressed: () => this.handleCapsuleMore(),
                   onClosePressed: () => this.handleCapsuleClose()
                 })
@@ -1012,10 +1019,10 @@ export struct LxAppContainer {
               statusBarHeight: this.getChromeStatusInset(),
               standalone: true,
               underTopLayer: this.gpuRaised && this.capsuleCopied,
-              capsuleBackgroundColor: this.pageConfig?.capsuleBackgroundColor ?? 0xFFFFFFFF,
-              capsuleForegroundColor: this.pageConfig?.capsuleForegroundColor ?? 0xFF000000,
-              capsuleDividerColor: this.pageConfig?.capsuleDividerColor ?? 0xFFD1D1D6,
-              capsuleInteractionColor: this.pageConfig?.capsuleInteractionColor ?? 0xFFE5E5EA,
+              capsuleBackgroundColor: this.capsuleColors().background,
+              capsuleForegroundColor: this.capsuleColors().foreground,
+              capsuleDividerColor: this.capsuleColors().divider,
+              capsuleInteractionColor: this.capsuleColors().interaction,
               onMorePressed: () => this.handleCapsuleMore(),
               onClosePressed: () => this.handleCapsuleClose()
             })
@@ -1154,6 +1161,10 @@ export struct LxAppContainer {
           pageCanvasColor: resolveCanvasColor(this.appId, this.appearanceDark),
           bottomInset: this.isTabBarVertical() ? 0 : this.bottomIndicatorInset,
           covered: this.isGpuTopLayer() || this.hidden,
+          themeBar: this.currentGpuChrome()?.bar ?? 0,
+          themeMuted: this.currentGpuChrome()?.contentMuted ?? 0,
+          themeAccent: this.currentGpuChrome()?.accent ?? 0,
+          themeLine: this.currentGpuChrome()?.barLine ?? 0,
           onTabSelected: (appId: string, index: number, item: TabBarItem): void => this.handleTabSelected(index)
         })
           // Above the left-edge swipe strip so the first tab stays tappable.
@@ -1246,6 +1257,7 @@ export struct LxAppContainer {
       statusBarHeight: this.getChromeStatusInset(),
       themeBar: this.currentGpuChrome()?.bar ?? 0,
       themeContent: this.currentGpuChrome()?.content ?? 0,
+      themeLine: this.currentGpuChrome()?.barLine ?? 0,
       onNavigationClick: (appId: string, isHomeButton: boolean): boolean => {
         // A GPU page's top layer covers the bar: a touch on its button belongs to the page.
         if (!this.isGpuTopLayer()) {
@@ -2131,6 +2143,25 @@ export struct LxAppContainer {
   }
 
   /** The GPU page on screen has a dialog open: the page then lies over the host bars, scrim and all. */
+  /** The capsule sits on the bar: a GPU page's palette, its press a wash of the content colour. */
+  private capsuleColors(): CapsuleColors {
+    const chrome = this.currentGpuChrome();
+    if (chrome !== null) {
+      return {
+        background: chrome.bar,
+        foreground: chrome.content,
+        divider: chrome.barLine,
+        interaction: ((0x1F << 24) | (chrome.content & 0x00FFFFFF)) >>> 0
+      };
+    }
+    return {
+      background: this.pageConfig?.capsuleBackgroundColor ?? 0xFFFFFFFF,
+      foreground: this.pageConfig?.capsuleForegroundColor ?? 0xFF000000,
+      divider: this.pageConfig?.capsuleDividerColor ?? 0xFFD1D1D6,
+      interaction: this.pageConfig?.capsuleInteractionColor ?? 0xFFE5E5EA
+    };
+  }
+
   /** The palette chrome of the shown GPU page; null on a WebView page, which keeps its config. */
   private currentGpuChrome(): GpuChrome | null {
     void this.gpuChangeKey;

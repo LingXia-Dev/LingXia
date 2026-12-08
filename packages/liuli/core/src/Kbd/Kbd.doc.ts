@@ -52,7 +52,7 @@ export const doc: ComponentDoc = {
     'The keys are whatever the app passes; Liuli does not know the platform\'s modifier names.',
   ],
   playground: { props: { label: 'Command K' }, fixture: true },
-  related: ['Tooltip', 'DropdownMenu'],
+  related: ['Tooltip', 'Menu'],
   gallery: {
     specimen: 'Specimen',
     tagline: 'Keys of a shortcut',

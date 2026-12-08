@@ -8,7 +8,7 @@ A sidebar's list of places, in sections that open and close, with the current on
 import { NavList } from '@liulidesign/core/NavList';
 ```
 
-NavList is the column of places beside a workspace: mailboxes, projects, the pages of a document. Rows sit in sections; a section with a title opens and closes from its heading and remembers it. The current row sits on an accent wash and is read as selected.
+NavList is the column of places beside a workspace: mailboxes, projects, the pages of a document. Rows sit in sections; a section with a title opens and closes from its heading and remembers it. The current row sits on an accent wash and is read as selected. With `isRail` it folds to a rail of icons, each named by its label, which shows beside it on hover and keyboard focus; `header` and `footer` stay put while the rows scroll.
 
 ## Examples
 
@@ -95,6 +95,65 @@ export function Icons() {
 }
 ```
 
+### Folded to a rail, with a header and a footer
+
+```tsx
+import { useLocal } from '@lingxia/view';
+import { Avatar } from '@liulidesign/core/Avatar';
+import { IconButton } from '@liulidesign/core/IconButton';
+import { NavList } from '@liulidesign/core/NavList';
+
+const mailboxes = [
+  { id: 'mail', items: [
+    { value: 'inbox', label: 'Inbox', icon: 'mail', endText: '12' },
+    { value: 'starred', label: 'Starred', icon: 'star' },
+    { value: 'sent', label: 'Sent', icon: 'send' },
+    { value: 'drafts', label: 'Drafts', icon: 'document', endText: '3' },
+  ] },
+  { id: 'labels', title: 'Labels', items: [
+    { value: 'work', label: 'Work', icon: 'tag' },
+    { value: 'travel', label: 'Travel', icon: 'tag' },
+  ] },
+] as const;
+
+/** A sidebar that folds to a rail of icons; the header and footer stay put while the rows scroll. */
+export function Rail() {
+  const current = useLocal<string>('inbox');
+  const isRail = useLocal(false);
+  const toggle = (
+    <IconButton
+      label={isRail.value ? 'Show sidebar' : 'Hide sidebar'}
+      icon="sidebar"
+      variant="ghost"
+      onClick={() => isRail.set(!isRail.value)}
+      data-testid="rail-toggle"
+    />
+  );
+  return (
+    <NavList
+      label="Mailboxes"
+      sections={mailboxes}
+      bind={current}
+      isRail={isRail.value}
+      header={isRail.value ? toggle : (
+        <view className="flex-row items-center gap-2 ps-3">
+          <text className="grow text-callout font-semibold text-text">Mail</text>
+          {toggle}
+        </view>
+      )}
+      footer={(
+        <view className="flex-row items-center gap-2 px-1.5">
+          <Avatar name="Ada Park" size="sm" />
+          {!isRail.value && <text className="grow truncate text-body text-text">Ada Park</text>}
+        </view>
+      )}
+      className={isRail.value ? 'w-14 h-80' : 'w-60 h-80'}
+      data-testid="rail"
+    />
+  );
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -105,8 +164,11 @@ export function Icons() {
 | `label` (required) | `string` |  | Names the list for assistive tech: "Mailboxes", "Components". |
 | `sections` (required) | `readonly NavListSection[]` |  | The rows, in sections. |
 | `defaultOpenSections` | `readonly string[]` |  | Sections open at first, by id; leave it out to open every section. After that each remembers its own state. |
-| `className` | `string` |  |  |
-| `data-testid` | `string` |  | On the list; each row gets `<testid>-<value>`, each section heading `<testid>-section-<id>`. |
+| `isRail` | `boolean` | `false` | A rail: each row is its icon alone, named by its label, which shows beside it on hover and keyboard focus; a count sits on the icon and section headings become hairlines, every section open. |
+| `header` | `Child` |  | Above the rows, staying put while they scroll: a workspace switcher, a search. |
+| `footer` | `Child` |  | Under the rows, staying put while they scroll: the signed-in person, settings. |
+| `className` | `string` |  | On the outermost box: the list, or the column holding the header, the rows and the footer. |
+| `data-testid` | `string` |  | On the list; each row gets `<testid>-<value>`, its hint (a rail's, or a cut label's) `<testid>-<value>-hint`, each section heading `<testid>-section-<id>`. |
 
 - `bind` | `value` + `onChange`: props from one side only.
 
@@ -119,16 +181,16 @@ export function Icons() {
 | groupLabel | `<text>` | no | The section title, small and muted. |
 | groupChevron | `<vector>` | no | Points down while open, along the line while closed; mirrors for right-to-left text. |
 | item | `<button>` | yes | One row per place: a treeitem, on the accent wash when current. |
-| label | `<text>` | yes | The row's text; one line, cut with an ellipsis. |
+| label | `<text>` | yes | The row's text; one line, cut with an ellipsis, and then shown whole in a hint beside the row on hover. |
 | end | `<view>` | no | `endText`: a count or short value, read as part of the row's name. |
 | current | `<view>` | no | An unseen mark, one per current row: its layout is when the row is brought into view. |
 
 ## What an app may override
 
-- `className`: classes merged after the recipe's, so they win.
+- `className`: On the outermost box: the list, or the column holding the header, the rows and the footer.
 - The recipe, `navListRecipe` from `@liulidesign/core/NavList/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
-- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--radius-control`.
-- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `focus`, `text`, `text-muted`.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-caption`, `--text-footnote`, `--text-body`, `--shadow-raised`, `--radius-control`.
+- Colour roles it paints with, set by the theme pack: `accent`, `accent-soft`, `focus`, `line`, `on-accent`, `surface`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -140,7 +202,7 @@ export function Icons() {
 - Up, Down: The previous or next row or heading..
 - Home, End: The first or last row..
 - Enter, Space: Opens the row, or opens or closes a section..
-- The current row is read as selected, the others as not selected; a page that is current is not yet announced as "current page".
+- The current row is read as selected and as the current page; the others as not selected.
 - Rows are 36 px tall; on touch screens the View grows each press target to the platform minimum.
 - A row with `endText` is named "Inbox, 12", so the count is read once.
 - In a sidebar that scrolls, the current row is brought into view when the list first appears and whenever another row becomes current from outside the list; a row in a closed section stays where it is.
@@ -151,6 +213,7 @@ export function Icons() {
 | section titles and counts | `text-muted` on `canvas` | 4.5:1 | 5.50:1 | 7.33:1 |
 | current row text | `text` on `accent-soft` | 4.5:1 | 14.25:1 | 11.26:1 |
 | current row count | `text-muted` on `accent-soft` | 4.5:1 | 5.16:1 | 5.39:1 |
+| rail count | `on-accent` on `accent` | 4.5:1 | 5.62:1 | 7.12:1 |
 
 Ratios are computed from @lingxia/view/theme and rounded down.
 
@@ -167,7 +230,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
-| The current row read as "current page" | `aria-current` in the View | Read as selected |
 | Typing a name to jump to its row | Type-ahead in a View `tree`, as `menu` has | Arrows, Home and End |
 
 Related: Tabs, Item.

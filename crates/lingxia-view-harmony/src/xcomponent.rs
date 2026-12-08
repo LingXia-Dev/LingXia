@@ -473,23 +473,37 @@ fn key(host: &pages::Host, page: i64, input: *mut sys::ArkUI_UIInputEvent) {
         return;
     }
     let shift = modifiers & sys::ARKUI_MODIFIER_KEY_SHIFT != 0;
-    let Some(view_key) = view_key(code, unicode, shift) else {
+    let ctrl = modifiers & sys::ARKUI_MODIFIER_KEY_CTRL != 0;
+    let alt = modifiers & sys::ARKUI_MODIFIER_KEY_ALT != 0;
+    // A Ctrl chord: an editor's `keys` or a page key command may take it.
+    let chord = (ctrl && !alt).then(|| chord_key(code, shift)).flatten();
+    let Some(view_key) = chord.or_else(|| view_key(code, unicode, shift)) else {
         return;
     };
     // Ctrl+Home and Ctrl+End reach a grid's ends.
     let view_key = match view_key {
-        Key::Home if modifiers & sys::ARKUI_MODIFIER_KEY_CTRL != 0 => Key::ModHome,
-        Key::End if modifiers & sys::ARKUI_MODIFIER_KEY_CTRL != 0 => Key::ModEnd,
+        Key::Home if ctrl => Key::ModHome,
+        Key::End if ctrl => Key::ModEnd,
         key => key,
     };
-    // An open editor takes typing through the input method; Tab still moves focus. A key its
-    // page listed in `onKeyDown` goes to the page first.
-    if view_key != Key::Tab && crate::ime::editing(page) {
-        if !shift && host.editor_key(view_key) {
+    // An open editor takes typing through the input method; Tab still moves focus. A key the
+    // editor's `keys` list, or a chord the page binds, goes to the page first.
+    if crate::ime::editing(page) {
+        let offered = match view_key {
+            Key::Tab if ctrl || alt => None,
+            Key::Tab if shift => Some(Key::ShiftTab),
+            Key::Mod(_) | Key::ModShift(_) => Some(view_key),
+            _ if shift || ctrl || alt => None,
+            key => Some(key),
+        };
+        if offered.is_some_and(|key| host.editor_key_repeating(key, Some(repeat))) {
             // SAFETY: as above.
             unsafe { sys::OH_ArkUI_KeyEvent_SetConsumed(input, true) };
+            return;
         }
-        return;
+        if view_key != Key::Tab {
+            return;
+        }
     }
     if host.key(view_key, shift, repeat) {
         // SAFETY: as above.
@@ -513,6 +527,7 @@ fn view_key(code: i32, unicode: u32, shift: bool) -> Option<Key> {
         2070 => Key::Escape,
         2068 => Key::PageUp,
         2069 => Key::PageDown,
+        2055 => Key::Backspace,
         _ => Key::Char(match char::from_u32(unicode).filter(|c| !c.is_control()) {
             Some(c) => c,
             None => match code {
@@ -524,6 +539,23 @@ fn view_key(code: i32, unicode: u32, shift: bool) -> Option<Key> {
                 _ => return None,
             },
         }),
+    })
+}
+
+/// A Ctrl chord's key by its ArkUI code (digits, letters, `/`, `,`, `.`), as the core names it.
+fn chord_key(code: i32, shift: bool) -> Option<Key> {
+    let key = match code {
+        2000..=2009 => char::from(b'0' + (code - 2000) as u8),
+        2017..=2042 => char::from(b'A' + (code - 2017) as u8),
+        2043 => ',',
+        2044 => '.',
+        2064 => '/',
+        _ => return None,
+    };
+    Some(if shift {
+        Key::ModShift(key)
+    } else {
+        Key::Mod(key)
     })
 }
 

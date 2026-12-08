@@ -55,3 +55,11 @@ export function ToPage() {
     </text>
   );
 }
+
+export function ToWebsite() {
+  return (
+    <text className="text-body text-text">
+      Read the full <Link label="terms of service" to={{ url: 'https://example.com/terms' }} data-testid="to-terms" /> before you sign.
+    </text>
+  );
+}

@@ -9,7 +9,7 @@ const byId = (nodes, id) => nodes.find(node => node.testId === id);
 test('onPage on a grid hears previous and next', () => {
   reset();
   const seen = [];
-  const nodes = render(() => h('page', {}, h('view', { role: 'grid', 'aria-label': 'Days', onPage: direction => seen.push(direction), 'data-testid': 'days' },
+  const nodes = render(() => h('page', {}, h('view', { role: 'grid', 'aria-label': 'Days', onPage: ({ direction }) => seen.push(direction), 'data-testid': 'days' },
     h('view', { role: 'row' }, h('button', { role: 'gridcell', onClick() {} }, '1')))));
   dispatch(byId(nodes, 'days').props.onPage, 'next');
   dispatch(byId(nodes, 'days').props.onPage, 'previous');

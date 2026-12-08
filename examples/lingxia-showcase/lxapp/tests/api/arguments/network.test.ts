@@ -55,4 +55,17 @@ argumentContracts({
     // Subscribing on a host without Wi-Fi is inert rather than refused.
     rows: [['no callback', [], 'E_INVALID_ARG'], ['number callback', [1], 'E_INVALID_ARG']],
   },
+  // Refused at the call, before a connection opens.
+  'network.sse': {
+    refuseOnly: true,
+    rows: [
+      ['object url', [{ url }], 'E_INVALID_ARG'],
+      ['relative url', ['/relative'], 'E_INVALID_ARG'],
+      ['ftp url', ['ftp://example.com/a'], 'E_INVALID_ARG'],
+      ['options not object', [url, 'x'], 'E_INVALID_ARG'],
+      ['unknown method', [url, { method: 'NOT A METHOD' }], 'E_INVALID_ARG'],
+      ['negative timeout', [url, { timeout: -1 }], 'E_INVALID_ARG'],
+      ['signal not a signal', [url, { signal: {} }], 'E_INVALID_ARG'],
+    ],
+  },
 });

@@ -8,9 +8,11 @@ import { marksDropped } from './dropped.js';
 
 const sources = new WeakMap(), kinds = new WeakMap();
 let attached = new Set();
+const pendingFocus = new Set();
 
 /** The element half every handle has: `box`, `focus()` and `reveal()`. */
 export function elementMembers(cell, describe) {
+  cell.describe = describe;
   const reach = what => {
     outsideRender(what);
     if (attached.has(cell)) return true;
@@ -24,7 +26,9 @@ export function elementMembers(cell, describe) {
   return {
     box: { enumerable: true, get: () => cell.box ?? null },
     focus: { enumerable: true, value() {
-      if (!reach('focus')) return;
+      outsideRender('focus');
+      // An element the render this handler causes brings on (a panel's first control) takes it then.
+      if (!attached.has(cell)) pendingFocus.add(cell);
       cell.focusCount = (cell.focusCount ?? 0) + 1;
       // The element sends the bumped request; re-rendering whoever attached it carries it.
       page.updates.set(cell, page.updates.has(cell) ? page.updates.get(cell) : cell.value);
@@ -72,5 +76,16 @@ export function attachRef(tag, props, wire) {
 }
 
 /** The handles the committed page attached. */
-export function commitRefs(refs) { attached = new Set(refs.keys()); }
-export function resetRefs() { attached = new Set(); }
+export function commitRefs(refs) {
+  attached = new Set(refs.keys());
+  // A request whose element did not come with the commit lapses, so a later mount does not take it.
+  for (const cell of pendingFocus) if (!attached.has(cell)) {
+    cell.focusCount -= 1;
+    if (!cell.warned && marksDropped()) {
+      cell.warned = true;
+      globalThis.__lingxiaWarn?.(`VIEW_REF: focus() on ${cell.describe()} did nothing: its element is not on the page`);
+    }
+  }
+  pendingFocus.clear();
+}
+export function resetRefs() { attached = new Set(); pendingFocus.clear(); }

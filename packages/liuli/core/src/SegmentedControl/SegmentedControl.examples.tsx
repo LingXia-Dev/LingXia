@@ -1,5 +1,6 @@
 import { useLocal } from '@lingxia/view';
 import { Held, unused } from '../example';
+import { Item, ItemList } from '../Item/Item';
 import { SegmentedControl, type SegmentedControlProps } from './SegmentedControl';
 
 /** A unit for the numbers below it, bound to a View-local cell. */
@@ -63,6 +64,24 @@ export function Icons() {
   );
 }
 
+/** Hugged: as wide as its segments, each as wide as its label, above a list it sorts. */
+export function Hug() {
+  const order = useLocal('newest');
+  return (
+    <view className="gap-3">
+      <text className="text-body font-semibold text-text">Comments</text>
+      <SegmentedControl
+        label="Sort"
+        layout="hug"
+        size="sm"
+        items={[{ value: 'newest', label: 'Newest' }, { value: 'oldest', label: 'Oldest' }, { value: 'liked', label: 'Most liked' }]}
+        bind={order}
+        data-testid="sort"
+      />
+    </view>
+  );
+}
+
 export function Sizes() {
   return (
     <view className="gap-3">
@@ -106,6 +125,30 @@ export function StateDisabled() {
         />
       )}
     </Held>
+  );
+}
+
+const notes = {
+  all: ['Q3 plan', 'Reading list', 'Interview notes'],
+  pinned: ['Q3 plan'],
+  shared: ['Interview notes'],
+};
+
+/** Modes of one view: the control filters the list under it. */
+export function Filter() {
+  const filter = useLocal('all');
+  return (
+    <view className="gap-3">
+      <SegmentedControl
+        label="Show"
+        items={[{ value: 'all', label: 'All' }, { value: 'pinned', label: 'Pinned' }, { value: 'shared', label: 'Shared' }]}
+        bind={filter}
+        data-testid="filter"
+      />
+      <ItemList label="Notes">
+        {notes[filter.value as keyof typeof notes].map(note => <Item key={note} label={note} />)}
+      </ItemList>
+    </view>
   );
 }
 

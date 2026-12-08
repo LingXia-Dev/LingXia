@@ -1,7 +1,11 @@
 import type { Layer } from '../internal/layer';
-import type { TableAlign, TableDensity } from './Table';
+import type { Density } from '../density';
+import type { TableAlign } from './Table';
 
 export const tableParts = {
+  summary: 'view',
+  more: 'view',
+  grip: 'view',
   root: 'view',
   header: 'view',
   heading: 'text',
@@ -19,7 +23,10 @@ export const tableParts = {
   cell: 'view',
   text: 'text',
   custom: 'view',
-  empty: 'text',
+  empty: 'view',
+  moreRow: 'view',
+  childLine: 'view',
+  failed: 'view',
   block: 'view',
   lead: 'view',
   leadCell: 'view',
@@ -30,6 +37,14 @@ export const tableParts = {
   pairValue: 'text',
   measure: 'view',
   sample: 'text',
+  scroll: 'scroll',
+  pin: 'view',
+  disclosure: 'button',
+  chevron: 'vector',
+  detail: 'view',
+  group: 'view',
+  toolbar: 'view',
+  resize: 'view',
 } as const;
 
 /**
@@ -47,7 +62,7 @@ export const tableRecipe = {
     line: 'border-b border-line self-stretch',
     grow: 'grow shrink min-w-0',
     select: 'flex-row items-stretch',
-    density: { comfortable: 'min-h-control-md', compact: 'min-h-control-sm' } satisfies Record<TableDensity, string>,
+    density: { comfortable: 'min-h-control-md', compact: 'min-h-control-sm' } satisfies Record<Density, string>,
     // The rows pass under a heading that stays, so it carries the table's surface.
     layer: { page: 'bg-surface', overlay: 'bg-surface-overlay' } satisfies Record<Layer, string>,
     sticky: 'sticky top-0 z-10',
@@ -61,7 +76,44 @@ export const tableRecipe = {
   },
   /** A row's checkbox, in its own cell before the row's grid, centred on the row or the whole record. */
   select: {
-    base: 'shrink-0 justify-center ps-4',
+    base: 'shrink-0 flex-row items-center justify-center gap-1 ps-4',
+  },
+  /** The button at a row's start that shows its details or its own rows; a row with none keeps its room. */
+  disclosure: {
+    base: 'w-6 self-stretch shrink-0 items-center justify-center rounded-control hover:bg-text/4 active:bg-text/7 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
+    slot: 'w-6 shrink-0',
+  },
+  chevron: {
+    base: 'size-4 shrink-0 text-muted transition-transform duration-base ease-standard',
+    /** Points along the line while the row is collapsed, mirrored for right-to-left text. */
+    closed: '-rotate-90 rtl:rotate-90',
+  },
+  /** An expanded row's details, under it and set in to its first column. */
+  detail: {
+    base: 'items-stretch pb-3',
+    /** Scrolling sideways: as wide as the table and held at its start, so the details do not scroll away. */
+    held: 'sticky start-0',
+  },
+  /** A group's heading row: its name and how many rows it holds, on a quiet band. */
+  group: {
+    base: 'flex-row items-baseline gap-2 self-stretch py-1.5 bg-surface-sunken',
+    header: 'flex-row items-baseline gap-2',
+    label: 'text-footnote font-semibold text-text',
+    count: 'text-footnote text-muted tabular-nums',
+  },
+  /** Over the headings: how many rows are checked and what to do with them, and the Columns menu at the end. */
+  toolbar: {
+    base: 'flex-row items-center gap-2 py-1 min-h-control-md border-b border-line self-stretch',
+    bulk: 'flex-row flex-wrap items-center gap-2 grow shrink min-w-0',
+    count: 'text-footnote font-medium text-text tabular-nums',
+    end: 'flex-row items-center gap-1 ms-auto',
+  },
+  /** A resizable heading's end edge, over the gap to the next column: a drag or the arrow keys change the width. */
+  resize: {
+    heading: 'relative self-stretch justify-center',
+    handle: 'absolute inset-y-0 end-0 w-3 -me-3 items-center cursor-col-resize',
+    line: 'h-full w-0.5 transition-colors duration-fast ease-standard',
+    state: { rest: 'bg-transparent', hover: 'bg-line-strong', held: 'bg-accent' },
   },
   /** A selectable row: the checkbox's cell, then the row; the checked tint covers both. */
   selectable: {
@@ -86,6 +138,14 @@ export const tableRecipe = {
     off: 'text-faint',
   },
   /** Stacked: the sort menu's trigger and the order's button at the top of the records, over the hairline the heading would draw. */
+  /** Each column's summary, under its heading: a total, in the text colour so it reads as a result. */
+  summary: {
+    base: 'grid items-center gap-x-3',
+    text: 'text-footnote font-semibold text-text tabular-nums',
+    /** Stacked: each summary beside its heading, in a line under the sort bar. */
+    stacked: 'flex-row flex-wrap gap-x-4 gap-y-1 py-2 border-b border-line self-stretch',
+    pair: 'flex-row items-baseline gap-1.5',
+  },
   sortBar: {
     base: 'flex-row items-center gap-3 py-1 border-b border-line self-stretch',
   },
@@ -99,15 +159,40 @@ export const tableRecipe = {
     row: 'self-stretch',
     divided: 'border-b border-line',
   },
+  /** The button at a row's end that opens its menu, and its room under the headings: tighter with a mouse. */
+  more: {
+    base: 'shrink-0 items-center justify-center',
+    pointer: { fine: 'w-9 pe-1', coarse: 'w-11 pe-2' },
+  },
+  /** The room a row's reorder grip takes at its end, kept over the headings and summaries too. */
+  grip: {
+    slot: 'shrink-0 w-10',
+  },
   rowgroup: {
     base: 'self-stretch',
   },
   row: {
     base: 'grid items-center gap-x-3 self-stretch text-start',
-    density: { comfortable: 'min-h-11 py-2', compact: 'min-h-9 py-1.5' } satisfies Record<TableDensity, string>,
+    density: { comfortable: 'min-h-11 py-2', compact: 'min-h-9 py-1.5' } satisfies Record<Density, string>,
     pressable: 'transition-colors duration-fast ease-standard',
     idle: 'hover:bg-text/4 active:bg-text/7 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
     selected: 'bg-accent-soft hover:bg-accent/16 active:bg-accent/20 focus-visible:inset-ring-2 focus-visible:inset-ring-focus',
+  },
+  /** `layout="scroll"`: the columns scroll sideways inside the table's border. */
+  scroll: {
+    base: 'self-stretch overflow-x-auto',
+    content: 'items-stretch',
+  },
+  /** The first column, and a row's checkbox, held at the start while the rest scroll under them. */
+  pin: {
+    base: 'sticky z-[1]',
+    select: 'start-0',
+    // Held where it rests, its background reaching back over the inset before it, so nothing scrolls by on either side of it.
+    // Stretched to the row's height, so a taller cell scrolling under it does not show above or below, its content
+    // centred as the grid centres the others. After the checkbox cell, held at that cell's measured width.
+    first: { full: 'start-0 -ms-4 ps-4 self-stretch justify-center', afterSelect: '-ms-3 ps-3 self-stretch justify-center' },
+    layer: { page: 'bg-surface', overlay: 'bg-surface-overlay' } satisfies Record<Layer, string>,
+    selected: 'bg-accent-soft',
   },
   cell: {
     // The text takes the cell's width, so a long value wraps inside its column.
@@ -115,8 +200,8 @@ export const tableRecipe = {
   },
   text: {
     base: 'text-body text-text wrap-anywhere',
-    lead: 'font-medium',
-    figureUnder: 'text-start tabular-nums',
+    // Whole words, so its longest one is what pushes the figure to the next line.
+    lead: 'font-medium wrap-break-word',
     align: { start: 'text-start', end: 'text-end tabular-nums whitespace-nowrap' } satisfies Record<TableAlign, string>,
   },
   custom: {
@@ -127,15 +212,18 @@ export const tableRecipe = {
   // number, so numbers still line up down the table; the other fields wrap under it by whole pairs.
   block: {
     base: 'gap-1 self-stretch text-start',
-    density: { comfortable: 'min-h-11 py-2.5 justify-center', compact: 'min-h-9 py-1.5 justify-center' } satisfies Record<TableDensity, string>,
+    density: { comfortable: 'min-h-11 py-2.5 justify-center', compact: 'min-h-9 py-1.5 justify-center' } satisfies Record<Density, string>,
   },
   lead: {
-    base: 'flex-row items-baseline gap-x-3 self-stretch',
-    /** At accessibility text sizes: the name, then the figure under it. */
+    // The figure wraps under the name only when the name's longest word and the figure cannot
+    // share the line, as at large text.
+    base: 'flex-row flex-wrap items-baseline gap-x-3 gap-y-1 self-stretch',
+    /** Loading bars, which have no words to wrap: at accessibility text sizes the figure bar goes under. */
     large: 'gap-1 self-stretch',
   },
   leadCell: {
-    base: 'grow shrink basis-0 min-w-0 items-stretch',
+    // From nothing, but never under its longest word: that is what wraps the figure.
+    base: 'flex-1 items-stretch',
   },
   figure: {
     base: 'shrink-0',
@@ -164,8 +252,28 @@ export const tableRecipe = {
     /** The bone's shape; its size is the small checkbox's own box, so the two match at every text size. */
     box: 'rounded-checkbox',
   },
+  /** No rows: the line, and under it a quieter hint. */
   empty: {
-    base: 'px-4 py-6 text-body text-muted text-center',
+    base: 'items-center gap-0.5 px-4 py-6',
+    label: 'text-body text-muted text-center',
+    hint: 'text-footnote text-faint text-center',
+  },
+  /** The row after the last while more load: a spinner and words, or what failed and a retry. */
+  moreRow: {
+    base: 'flex-row items-center justify-center gap-2 py-3',
+    spinner: 'size-4',
+    text: 'text-footnote text-muted',
+  },
+  /** The rows could not be shown: an error mark over the words, and the retry button centred under them. */
+  childLine: {
+    base: 'flex-row items-center gap-2 py-2',
+    text: 'text-footnote text-muted',
+  },
+  failed: {
+    base: 'items-center gap-2 px-4 py-6',
+    icon: 'text-danger',
+    message: 'text-center text-body text-text',
+    action: 'self-stretch flex-row justify-center pt-1',
   },
   /** A line of body type measured and never seen: how wide a character is at the reader's text size. */
   measure: {

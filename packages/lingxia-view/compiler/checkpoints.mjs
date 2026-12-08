@@ -59,22 +59,98 @@ export function lowerPattern(pattern, flags) {
   return { pattern: lowered, flags: sets ? flags.replace('v', 'u') : flags };
 }
 
-/** The edit that lowers a regular expression literal or `new RegExp('…', '…')`, if it needs one. */
+/**
+ * The pieces of a pattern built at run time, with each property escape in their fixed text spelled
+ * out, or `null` when there is none. An interpolation is taken to stay in the class it sits in, as
+ * an escaped character list does.
+ */
+export function lowerPatternParts(parts, flags) {
+  if (!parts.some(part => PROPERTY_ESCAPE.test(part)) || !/[uv]/.test(flags)) return null;
+  const sets = flags.includes('v');
+  let depth = 0;
+  return parts.map(part => {
+    let out = '';
+    for (let at = 0; at < part.length; at++) {
+      const char = part[at];
+      if (char === '\\') {
+        const escape = /^\\[pP]\{[^}]*\}/.exec(part.slice(at));
+        if (!escape) { out += part.slice(at, at + 2); at++; continue; }
+        const lowered = rewritePattern(`[${escape[0]}]`, flags, { unicodePropertyEscapes: 'transform' });
+        // A u class takes the ranges as members; a v class takes a nested class.
+        out += depth > 0 && !sets ? lowered.slice(1, -1) : lowered;
+        at += escape[0].length - 1;
+      } else if (char === '[' && (depth === 0 || sets)) { depth++; out += char; }
+      else if (char === ']' && depth > 0) { depth--; out += char; }
+      else out += char;
+    }
+    return out;
+  });
+}
+
+const templateText = text => text.replace(/\\|`|\$\{/g, match => `\\${match}`);
+
+/**
+ * The fixed pieces of a pattern argument, each with the source range its text is written back
+ * to, or `null` when it has none. Run-time operands and interpolations are left in place.
+ */
+function patternPieces(node, file) {
+  if (ts.isStringLiteral(node)) {
+    return [{ text: node.text, at: node.getStart(file), end: node.end, write: JSON.stringify }];
+  }
+  if (ts.isNoSubstitutionTemplateLiteral(node)) {
+    return [{ text: node.text, at: node.getStart(file) + 1, end: node.end - 1, write: templateText }];
+  }
+  if (ts.isTemplateExpression(node)) {
+    // A head opens with a backtick and ends with `${`; a middle opens with `}`; a tail ends with a backtick.
+    const quasis = [node.head, ...node.templateSpans.map(span => span.literal)];
+    if (quasis.some(quasi => quasi.text === undefined)) return null;
+    return quasis.map(quasi => ({
+      text: quasi.text,
+      at: quasi.getStart(file) + 1,
+      end: quasi.end - (ts.isTemplateTail(quasi) ? 1 : 2),
+      write: templateText,
+    }));
+  }
+  if (ts.isParenthesizedExpression(node)) return patternPieces(node.expression, file);
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.PlusToken) {
+    const left = patternPieces(node.left, file), right = patternPieces(node.right, file);
+    return left || right ? [...(left ?? []), ...(right ?? [])] : null;
+  }
+  return null;
+}
+
+/**
+ * The edits that lower a regular expression literal or a `RegExp` built from fixed text, if it
+ * needs any; `nested` says whether the node's children still need a visit.
+ */
 function loweredRegex(node, file) {
   if (ts.isRegularExpressionLiteral(node)) {
     const text = node.text;
     const close = text.lastIndexOf('/');
     const lowered = lowerPattern(text.slice(1, close), text.slice(close + 1));
     if (!lowered) return null;
-    return { at: node.getStart(file), remove: text.length, text: `/${lowered.pattern}/${lowered.flags}` };
+    return { edits: [{ at: node.getStart(file), remove: text.length, text: `/${lowered.pattern}/${lowered.flags}` }], nested: false };
   }
   if ((ts.isNewExpression(node) || ts.isCallExpression(node)) && ts.isIdentifier(node.expression) && node.expression.text === 'RegExp') {
     const [source, flags] = node.arguments ?? [];
-    if (!source || !flags || !ts.isStringLiteralLike(source) || !ts.isStringLiteralLike(flags)) return null;
-    const lowered = lowerPattern(source.text, flags.text);
+    if (!source || !flags || !ts.isStringLiteralLike(flags)) return null;
+    if (ts.isStringLiteralLike(source)) {
+      const lowered = lowerPattern(source.text, flags.text);
+      if (!lowered) return null;
+      const start = source.getStart(file);
+      return { edits: [{ at: start, remove: flags.end - start, text: `${JSON.stringify(lowered.pattern)},${JSON.stringify(lowered.flags)}` }], nested: false };
+    }
+    const pieces = patternPieces(source, file);
+    const lowered = pieces && lowerPatternParts(pieces.map(piece => piece.text), flags.text);
     if (!lowered) return null;
-    const start = source.getStart(file);
-    return { at: start, remove: flags.end - start, text: `${JSON.stringify(lowered.pattern)},${JSON.stringify(lowered.flags)}` };
+    const edits = [];
+    for (const [index, piece] of pieces.entries()) {
+      if (lowered[index] === piece.text) continue;
+      // An edit never spans a line break, so the source map shifts columns only.
+      if (/[\r\n\u2028\u2029]/.test(file.text.slice(piece.at, piece.end))) return null;
+      edits.push({ at: piece.at, remove: piece.end - piece.at, text: piece.write(lowered[index]) });
+    }
+    return { edits, nested: true };
   }
   return null;
 }
@@ -109,7 +185,10 @@ export function insertCheckpoints(code) {
   };
   const visit = node => {
     const regex = loweredRegex(node, file);
-    if (regex) { add(regex.at, regex.text, regex.remove); return; }
+    if (regex) {
+      for (const edit of regex.edits) add(edit.at, edit.text, edit.remove);
+      if (!regex.nested) return;
+    }
     let closer = null;
     if (isFunction(node) && node.body) {
       if (ts.isBlock(node.body)) intoBody(node.body);

@@ -162,7 +162,8 @@ test('Month: thirty bars are still buttons, with a smaller corner, the top of th
   assert.deepEqual([chosen.paths[0].strokeWidth, chosen.marks.insetTop], [2, 1]);
   const labels = screen.queryAll(node => node.tag === 'text' && / Jun$/.test(node.text ?? '') && node.props.fontSize === 12 && node.props.opacity !== 0);
   assert.deepEqual(labels.map(label => label.text), ['1 Jun', '30 Jun']);
-  screen.getByText('15,000');
+  // The scale goes compact once its numbers reach ten thousand; the readout keeps them whole.
+  screen.getByText('15K');
 });
 
 test('a chart costs one element per bar and a fixed handful more, however many bars it has', async () => {
@@ -271,7 +272,7 @@ test('past 36 categories the plot is one stop that a drag, a tap, the arrow keys
   const plot = () => screen.getByTestId('chart-plot');
   const readout = () => textOf(screen.queryAll(node => node.props.role === 'status')[0]);
   assert.deepEqual([plot().props.ariaValueNow, plot().props.ariaValueMin, plot().props.ariaValueMax, plot().props.ariaValueText], [39, 0, 39, '39: 40'], 'it rests on the last category');
-  const step = phase => screen.pointer(plot(), { phase, x: 0, y: 0, width: 0, height: 0, pointer: 'keyboard' });
+  const step = direction => screen.adjust(plot(), direction);
   step('decrement');
   assert.equal(readout(), '3839');
   assert.equal(plot().props.ariaValueText, '38: 39');
@@ -689,4 +690,103 @@ test('HorizontalGrouped: without figures the lines read against a round scale, a
   assert.ok(ticks.length >= 3 && ticks[0] === '$0k', `a scale from zero: ${ticks}`);
   const grid = screen.queryAll(node => node.props.background === 'line' && node.props.insetInlineStart !== undefined);
   assert.equal(grid.length, ticks.length * 4, 'a hairline at each tick, zero too as nothing goes below it, through every line');
+});
+
+test('Target: the week\'s average is worked out from the bars, a whole count for whole counts, named in the page language', async () => {
+  const en = await renderExample('BarChart/BarChart', 'Target');
+  en.getByText('Average, 132');
+  const zh = await renderExample('BarChart/BarChart', 'Target', { env: { language: 'zh-CN' } });
+  zh.getByText('平均, 132');
+});
+
+test('Revenue: the scale is money written short; each bar is read to the dollar', async () => {
+  const screen = await renderExample('BarChart/BarChart', 'Revenue');
+  // Dec: 1,180,000 + 11 × 74,300 + 6 × 41,900 = 2,248,700; the scale's top rounds up past it.
+  assert.ok(screen.queryAll(node => node.tag === 'text' && /^\$\d(\.\d)?M$/.test(textOf(node))).length >= 1);
+  assert.ok(screen.queryAll(node => node.props.role === 'listitem').some(node => node.props.ariaLabel === 'Dec: $2,248,700'));
+});
+
+test('Errors: a whisker over each bar reaches its interval, the scale holds the highest end, and each bar reads its mean and interval', async () => {
+  const screen = laidOut(await renderExample('BarChart/BarChart', 'Errors'));
+  const all = screen.queryAll(node => node.tag === 'vector' && node.props.vectorSource !== undefined).flatMap(node => JSON.parse(typeof node.props.vectorSource === 'string' ? node.props.vectorSource : JSON.stringify(node.props.vectorSource)).paths);
+  const whiskers = all.find(path => path.key === 'mean-error');
+  assert.equal((whiskers.d.match(/M/g) ?? []).length, 9);
+  const tops = [...whiskers.d.matchAll(/M([\d.]+) ([\d.-]+)V/g)].map(match => Number(match[2]));
+  assert.ok(Math.min(...tops) >= 0, 'the highest end stays inside the plot');
+  const nameOf = node => node.props.ariaLabel ?? node.props['aria-label'] ?? '';
+  const names = screen.queryAll(node => nameOf(node).startsWith('High dose')).map(nameOf);
+  assert.deepEqual(names, ['High dose: Mean change 9.1 (7.4–10.6)']);
+});
+
+const comboPaths = screen => screen.queryAll(node => node.tag === 'vector' && node.props.vectorSource !== undefined).flatMap(node => wire(node.props.vectorSource).paths);
+const comboItems = screen => screen.queryAll(node => node.props.role === 'listitem' && /: /.test(textOf(node))).map(node => textOf(node));
+const comboTexts = screen => screen.queryAll(node => node.tag === 'text').map(node => textOf(node));
+
+test('WithLines: the bars and the line each have their scale, the rate written as a percent; each month reads both', async () => {
+  const screen = await renderExample('BarChart/BarChart', 'WithLines');
+  assert.ok(comboTexts(screen).includes('2,000'), 'the orders scale at the start');
+  assert.ok(comboTexts(screen).some(text => /^\d(\.\d)?%$/.test(text)), 'the conversion scale at the end');
+  assert.ok(comboTexts(screen).includes('Orders') && comboTexts(screen).includes('Conversion'), 'both scales titled');
+  assert.equal(comboItems(screen)[0], 'Jan: Orders 1,240, Conversion 3.1%');
+  assert.equal((comboPaths(screen).find(path => path.key === 'dots-rate').d.match(/M/g) ?? []).length, 6);
+});
+
+test('WithLines: the chosen month is read out and its bar stays full while the rest step back; a tap chooses another', async () => {
+  const screen = await renderExample('BarChart/BarChart', 'WithLines');
+  assert.match(textOf(screen.queryAll(node => node.props.role === 'status')[0]), /^May.*1,820.*4\.1%/);
+  assert.equal(comboPaths(screen).find(path => path.key === 'bar-orders').fill, 'chart-1/40');
+  assert.equal(comboPaths(screen).find(path => path.key === 'chosen-orders').fill, 'chart-1');
+  screen.pointer(screen.getByTestId('combo-plot'), { phase: 'up', x: 10, y: 50, width: 300, height: 176 });
+  assert.match(textOf(screen.queryAll(node => node.props.role === 'status')[0]), /^Jan/);
+});
+
+test('WithLines: hiding the line in the legend drops it and its reading, and keeps the bars\' scale', async () => {
+  const screen = await renderExample('BarChart/BarChart', 'WithLines');
+  screen.press(screen.getByTestId('combo-legend-rate'));
+  assert.equal(comboPaths(screen).some(path => path.key === 'line-rate'), false);
+  assert.equal(comboItems(screen)[0], 'Jan: Orders 1,240');
+  assert.ok(comboTexts(screen).includes('2,000'));
+});
+
+test('WithLinesShared: one scale for all; twelve weeks labelled every other one', async () => {
+  const screen = await renderExample('BarChart/BarChart', 'WithLinesShared');
+  assert.equal(comboTexts(screen).some(text => /%$/.test(text)), false);
+  assert.ok(comboTexts(screen).includes('W1') && comboTexts(screen).includes('W3') && !comboTexts(screen).includes('W2'));
+  assert.equal(comboItems(screen).length, 12);
+  assert.match(comboItems(screen)[0], /^W1: Online \d+, In store \d+, Target 560$/);
+});
+
+test('WithLines: a reference widens the bars\' scale and is drawn and read with its value', async () => {
+  const screen = await renderPage(`
+    import { BarChart } from '@liulidesign/charts/BarChart';
+    const rows = [{ m: 'Jan', orders: 120, rate: 0.03 }, { m: 'Feb', orders: 140, rate: 0.04 }];
+    export function render() {
+      return <page><BarChart rows={rows} x="m" y="orders" lines="rate" label="Orders" references={[{ value: 300, label: 'Goal' }]} /></page>;
+    }
+  `);
+  assert.ok(comboTexts(screen).includes('300'), 'the scale reaches the goal');
+  assert.ok(comboPaths(screen).some(path => path.key === 'reference-0'));
+  assert.ok(comboTexts(screen).includes('Goal, 300'));
+});
+
+test('color: a single y field draws in the colour given', async () => {
+  const screen = laidOut(await renderPage(`
+    import { BarChart } from '@liulidesign/charts/BarChart';
+    const rows = [3, 5, 4].map((v, index) => ({ t: 'd' + index, v }));
+    export function render() { return <page><BarChart rows={rows} x="t" y="v" label="Chart" color={4} data-testid="c" /></page>; }
+  `));
+  assert.deepEqual(drawings(screen.getByTestId('c'))[0].paths.map(path => path.fill), ['chart-4']);
+});
+
+test('Trend: a span shades its bars whole and a trend runs from the first bar\'s middle to the last\'s; both are read after the values', async () => {
+  const screen = await renderExample('BarChart/BarChart', 'Trend');
+  screen.getByText('Challenge, 8 Jun–14 Jun');
+  assert.ok(screen.queryAll(node => /^Trend, [\d,]+ to [\d,]+$/.test(textOf(node))).length > 0);
+  const paths = Object.fromEntries(screen.queryAll(node => node.tag === 'vector').flatMap(node => JSON.parse(typeof node.props.vectorSource === 'string' ? node.props.vectorSource : JSON.stringify(node.props.vectorSource)).paths).map(path => [path.key, path.d]));
+  const xs = d => [...d.matchAll(/(?:M|H)(-?[\d.]+)/g)].map(match => Number(match[1]));
+  const [first, last] = [...paths['trend-0'].matchAll(/[ML](-?[\d.]+)/g)].map(match => Number(match[1]));
+  const bar = (last - first) / 29;
+  const [from, to] = xs(paths['span-zone-0']);
+  assert.ok(Math.abs(from - (first - bar / 2 + 7 * bar)) < 0.05, 'from the eighth bar\'s start');
+  assert.ok(Math.abs(to - (first - bar / 2 + 14 * bar)) < 0.05, 'to the fourteenth bar\'s end');
 });

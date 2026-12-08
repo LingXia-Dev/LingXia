@@ -91,7 +91,7 @@ enum LxAppAppearanceRegistry {
             queue: .main
         ) { _ in
             Task { @MainActor in
-                onHostLocaleChanged(Locale.current.identifier)
+                onHostLocaleChanged(Locale.lingxiaPreferredLanguages)
                 pushHostRegion()
             }
         }

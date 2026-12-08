@@ -54,6 +54,7 @@ test('every element with a binding takes a cell of its type from useLocal', () =
   const extra = {
     radio: ' options={[]}', select: ' options={[]}', slider: ' aria-label="x"', dialog: ' aria-label="x" drag="y" dragSnapPoints={[0, 100]}',
     view: ' drag="y" dragSnapPoints={[0, 100]}', button: ' drag="y" dragSnapPoints={[0, 100]}',
+    popover: ' id="p" aria-label="x" drag="y" dragSnapPoints={[0, 100]}',
   };
   const lines = [];
   for (const [name, element] of Object.entries(schema.elements)) {

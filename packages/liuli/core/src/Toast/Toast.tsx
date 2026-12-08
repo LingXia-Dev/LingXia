@@ -1,17 +1,12 @@
 import { createContext, cx, errorText, useContext, useId, useLocal, useView, type Child, type Local } from '@lingxia/view';
-import { liuliText } from '../i18n/text';
 import type { BannerTone } from '../Banner/Banner';
-import { Button } from '../Button/Button';
-import { Glyph } from '../internal/Glyph';
-import { useLargeText } from '../internal/largeText';
-import { SpinnerMark } from '../internal/spinner';
-import { FirstLine } from '../internal/firstLine';
+import { ToastFace } from '../internal/ToastFace';
+import { AlertHostContext, type AlertDialogHost, type ConfirmOptions } from '../internal/alertHost';
+import { AlertDialog } from '../Dialog/Dialog';
 import { toastRecipe as r } from './Toast.recipe';
-import { dataOf } from '../internal/data';
 
 export type ToastTone = BannerTone;
 
-const toneGlyph = { neutral: null, info: 'info', success: 'success', warning: 'warning', danger: 'error' } as const;
 
 export interface ToastAction {
   /** A verb for undoing or following up: "Undo", "View". */
@@ -61,53 +56,8 @@ export interface ToastRegionProps {
   dismissLabel?: string;
   /** How long a toast without an action, and not busy, shows, in ms. @default 5000 */
   duration?: number;
-  /** The page's content, one element or several, a page-bottom `<scroll>` among them; `useToast()` anywhere inside it reaches this region. */
+  /** The page's content, one element or several, a page-bottom `<scroll>` among them; `useToast()` and `useAlertDialog()` anywhere inside it reach this region. */
   children: Child;
-}
-
-export type ToastProps = {
-  message: string;
-  /** @default 'neutral' */
-  tone?: ToastTone;
-  action?: ToastAction;
-  /** A spinner in the tone's glyph's place, and the toast reported busy. @default false */
-  isBusy?: boolean;
-  /** Shows a dismiss button. */
-  onDismiss?: () => void;
-  /** The dismiss button's name, with `onDismiss`. */
-  dismissLabel?: string;
-  className?: string;
-  /** On the toast; the action gets `<testid>-action`, the dismiss button `<testid>-dismiss`. */
-  'data-testid'?: string;
-};
-
-/** The toast as drawn. Pages show toasts through `ToastRegion` and `useToast()`; this is its face. */
-export function Toast({ message, tone = 'neutral', action, isBusy = false, onDismiss, dismissLabel = liuliText('@liuli.dismiss'), className, 'data-testid': testId, ...attributes }: ToastProps) {
-  const glyph = toneGlyph[tone];
-  // At accessibility text sizes the action goes under the message, so the message keeps the card's width.
-  const isUnder = useLargeText() && action !== undefined;
-  const words = <text className={isUnder ? r.message.under : r.message.base}>{message}</text>;
-  const follow = action !== undefined && (
-    <Button label={action.label} onClick={action.onClick} variant="link" size="sm" className={r.action.base} data-testid={testId && `${testId}-action`} />
-  );
-  return (
-    <view data-testid={testId} {...dataOf(attributes)} aria-busy={isBusy || undefined} className={cx(r.toast.base, onDismiss === undefined && r.toast.plain, className)}>
-      {(isBusy || glyph) && (
-        // One slot for the glyph and the spinner, on the message's first line.
-        <FirstLine strut={r.message.type}>
-          {isBusy
-            ? <SpinnerMark side={20} className={cx(r.icon.base, r.icon.tone[tone], r.spinner.base)} />
-            : glyph && <Glyph name={glyph} side={20} className={cx(r.icon.base, r.icon.tone[tone])} />}
-        </FirstLine>
-      )}
-      {isUnder ? <view className={r.stack.base}>{words}{follow}</view> : <>{words}{follow}</>}
-      {onDismiss !== undefined && (
-        <button aria-label={dismissLabel} onClick={onDismiss} data-testid={testId && `${testId}-dismiss`} className={r.dismiss.base}>
-          <Glyph name="close" className={r.dismissIcon.base} />
-        </button>
-      )}
-    </view>
-  );
 }
 
 interface Entry {
@@ -186,6 +136,40 @@ function isToastOptions(value: unknown): value is ToastOptions {
   return typeof code !== 'string' && typeof message === 'string';
 }
 
+/** The question `confirm` shows; its action and answer are kept beside it, as functions. */
+type Asked = Omit<ConfirmOptions, 'action'> & { seq: number; isOpen: boolean };
+
+interface Asking { seq: number; action?: () => Promise<unknown>; isConfirmed: boolean; resolve: (yes: boolean) => void }
+
+const hosts = new WeakMap<object, { host: AlertDialogHost; settle: () => void; current: () => Asking | null }>();
+
+function hostFor(asked: Local<Asked | null>) {
+  const known = hosts.get(asked);
+  if (known) return known;
+  let asking: Asking | null = null;
+  let seq = 0;
+  const settle = () => {
+    const done = asking;
+    asking = null;
+    if (asked.value) asked.set({ ...asked.value, isOpen: false });
+    done?.resolve(done.isConfirmed);
+  };
+  const host: AlertDialogHost = {
+    confirm({ action, ...options }) {
+      // One question at a time: a newer one answers the open one with no.
+      asking?.resolve(false);
+      seq += 1;
+      return new Promise<boolean>(resolve => {
+        asking = { seq, action, isConfirmed: false, resolve };
+        asked.set({ ...options, seq, isOpen: true });
+      });
+    },
+  };
+  const made = { host, settle, current: () => asking };
+  hosts.set(asked, made);
+  return made;
+}
+
 /** The nearest `ToastRegion`'s toaster. */
 export function useToast(): Toaster {
   return useContext(ToastContext);
@@ -229,7 +213,7 @@ function Shown({ entry, regionId, position, inset, dismissLabel, duration, toast
         onDragEnd={({ index }) => { if (index !== 1) close(); }}
         className={r.toast.width}
       >
-        <Toast
+        <ToastFace
           message={entry.message}
           tone={entry.tone}
           isBusy={entry.isBusy}
@@ -254,6 +238,9 @@ export function ToastRegion({ position = 'bottomEnd', inset, dismissLabel, durat
   const seq = useLocal(0);
   const slot = useLocal(0);
   const { toaster, actions } = regionFor(queue, seq, slot);
+  const asked = useLocal<Asked | null>(null);
+  const { host, settle, current } = hostFor(asked);
+  const question = asked.value;
   const head = queue.value[0];
   const urgent = head?.tone === 'danger';
   // Each live text speaks only when its own text changes. A new toast takes the other one of each
@@ -261,11 +248,32 @@ export function ToastRegion({ position = 'bottomEnd', inset, dismissLabel, durat
   const say = (which: number, danger: boolean) => (head && urgent === danger && slot.value === which ? head.message : '');
   return (
     <>
-      <ToastContext.Provider value={toaster}><view className={r.content.base}>{children}</view></ToastContext.Provider>
+      <AlertHostContext.Provider value={host}>
+        <ToastContext.Provider value={toaster}><view className={r.content.base}>{children}</view></ToastContext.Provider>
+      </AlertHostContext.Provider>
       <text role="status" className={r.announcer.base}>{say(0, false)}</text>
       <text role="status" className={r.announcer.base}>{say(1, false)}</text>
       <text role="alert" className={r.announcer.base}>{say(0, true)}</text>
       <text role="alert" className={r.announcer.base}>{say(1, true)}</text>
+      {question && (
+        <AlertDialog
+          key={`a${question.seq}`}
+          isOpen={question.isOpen}
+          onOpenChange={open => { if (!open && current()?.seq === question.seq) settle(); }}
+          label={question.label}
+          description={question.description}
+          confirmLabel={question.confirmLabel}
+          isDestructive={question.isDestructive}
+          cancelLabel={question.cancelLabel}
+          failedMessage={question.failedMessage}
+          confirmAction={async () => {
+            const asking = current();
+            await asking?.action?.();
+            if (asking) asking.isConfirmed = true;
+          }}
+          data-testid="alert"
+        />
+      )}
       {head && <Shown key={`t${head.seq}`} entry={head} regionId={regionId} position={position} inset={inset} dismissLabel={dismissLabel} duration={duration} toaster={toaster} actions={actions} />}
     </>
   );

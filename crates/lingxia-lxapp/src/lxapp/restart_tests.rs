@@ -170,8 +170,7 @@ async fn cold_restart_refuses_an_app_without_a_live_surface() {
 
 #[tokio::test]
 async fn channel_switch_waits_for_the_only_logic_worker_and_blocks_early_opens() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_lifecycle();
     let f = Fixture::new();
     let switch = f
         .manager
@@ -212,8 +211,7 @@ async fn channel_switch_waits_for_the_only_logic_worker_and_blocks_early_opens()
 
 #[tokio::test]
 async fn failed_channel_worker_ack_does_not_poison_later_opens() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_lifecycle();
     let f = Fixture::new();
     let switch = f
         .manager
@@ -414,8 +412,7 @@ async fn restart_does_not_hold_admission_while_waiting_for_the_worker() {
 
 #[tokio::test]
 async fn restart_survives_the_old_session_being_destroyed_during_the_wait() {
-    #[cfg(target_vendor = "apple")]
-    let _host = crate::apple_host_stubs::headless_lifecycle();
+    let _host = crate::headless_lifecycle();
     for acknowledge in [true, false] {
         let f = Fixture::new();
         let restart =

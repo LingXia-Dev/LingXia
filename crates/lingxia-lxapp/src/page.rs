@@ -454,6 +454,10 @@ impl std::fmt::Display for PageInstanceId {
     }
 }
 
+/// What a GPU page's paste or drop hands over: the clipboard's bytes, a file on disk, or an
+/// open descriptor (an Android content URI's).
+pub type GpuFileSource<'a> = lingxia_service::storage::TempFileSource<'a>;
+
 impl PageInstance {
     /// Reconstruct a PageInstance from a shared inner (used by scheme handler closures).
     pub(crate) fn from_inner(inner: Arc<PageInstanceInner>) -> Self {
@@ -2463,6 +2467,51 @@ impl PageInstance {
         app.to_uri(&path)
             .map(|uri| uri.to_string())
             .ok_or_else(|| lingxia_error::Error::internal("VIEW_CANVAS: the picture has no uri"))
+    }
+
+    /// Copies a file the user pasted or dropped on a GPU page into the owning lxapp's temp
+    /// storage, under its temp quota; answers the copy's `lx://temp` uri and its size. `name`
+    /// gives the copy its extension. A partial copy is never left behind.
+    pub fn import_gpu_file(
+        &self,
+        source: GpuFileSource<'_>,
+        name: &str,
+    ) -> Result<(String, u64), lingxia_error::Error> {
+        use lingxia_error::Error;
+        use lingxia_service::storage::TempCopyError;
+        let app = self.owning_lxapp();
+        if self.renderer() != PageRenderer::Gpu || app.temp_dir.as_os_str().is_empty() {
+            return Err(Error::internal("VIEW_INPUT: no temp storage"));
+        }
+        let dir = app.temp_dir.join("transfer");
+        std::fs::create_dir_all(&dir).map_err(|e| Error::io(e.to_string()))?;
+        let mut random = [0u8; 8];
+        SystemRandom::new()
+            .fill(&mut random)
+            .map_err(|_| Error::internal("VIEW_INPUT: no randomness"))?;
+        let mut file = format!("lx_{:016x}", u64::from_ne_bytes(random));
+        if let Some(extension) = std::path::Path::new(name)
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .filter(|extension| {
+                extension.len() <= 16 && extension.bytes().all(|b| b.is_ascii_alphanumeric())
+            })
+        {
+            file.push('.');
+            file.push_str(&extension.to_ascii_lowercase());
+        }
+        let path = dir.join(&file);
+        let size = lingxia_service::storage::copy_into_temp(&app.temp_dir, &path, source).map_err(
+            |error| match error {
+                TempCopyError::Quota(err) => Error::new(lingxia_error::code::QUOTA, err.detail()),
+                TempCopyError::NotAFile => Error::invalid_arg("VIEW_INPUT: not a file"),
+                TempCopyError::Io(error) => Error::io(error.to_string()),
+            },
+        )?;
+        let uri = app
+            .to_uri(&path)
+            .ok_or_else(|| Error::internal("VIEW_INPUT: the copy has no uri"))?;
+        Ok((uri.to_string(), size))
     }
 
     pub fn gpu_video_url(&self, source: &str) -> Result<String, lingxia_error::Error> {

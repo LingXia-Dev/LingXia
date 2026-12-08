@@ -428,6 +428,65 @@ interface Console {
 }
 declare var console: Console;
 
+interface RongSSEOptions {
+  /** Request method; default `"GET"`. */
+  method?: string;
+  /** Request body, sent again on every reconnect. */
+  body?: string | ArrayBuffer | Uint8Array;
+  /** Request headers; values must be strings. A caller header replaces the default of the same name. */
+  headers?: Record<string, string>;
+  /** Wait for the response head, in ms; default 60000. */
+  requestTimeoutMs?: number;
+  /** An open stream silent (comments included) this long counts as dropped. */
+  idleTimeoutMs?: number;
+  signal?: AbortSignal;
+  reconnect?: {
+    enabled?: boolean;
+    maxRetries?: number;
+    baseDelayMs?: number;
+    maxDelayMs?: number;
+  };
+}
+
+/** `error.data` when the server refused the stream (`reason` `http_status` or `content_type`). */
+interface RongSSEErrorResponse {
+  readonly status: number;
+  readonly statusText: string;
+  /** Lowercase names; repeated headers joined with `", "`. */
+  readonly headers: Record<string, string>;
+  /** The body as text, at most 64 KiB of it. */
+  readonly body: string;
+  readonly bodyTruncated: boolean;
+}
+
+interface RongSSEEvent {
+  readonly type: string;
+  readonly data: string;
+  /** The event's `id:` field, or `""`. */
+  readonly id: string;
+  readonly origin: string;
+}
+
+/** A server-sent event stream; iterate it with `for await`. */
+interface RongSSE extends AsyncIterableIterator<RongSSEEvent> {
+  readonly url: string;
+  close(): void;
+  next(): Promise<IteratorResult<RongSSEEvent, undefined>>;
+  return(): Promise<IteratorResult<RongSSEEvent, undefined>>;
+  [Symbol.asyncIterator](): this;
+}
+
+interface RongSSEConstructor {
+  new (url: string, options?: RongSSEOptions): RongSSE;
+  readonly prototype: RongSSE;
+}
+
+/** Host APIs on the `Rong` namespace that every Rong Logic runtime installs. */
+interface RongLogicNamespace {
+  readonly SSE: RongSSEConstructor;
+}
+declare var Rong: RongLogicNamespace;
+
 interface ReadableStreamDefaultController<R> {
   readonly desiredSize: number | null;
   enqueue(chunk: R): void;

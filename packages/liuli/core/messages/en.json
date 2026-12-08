@@ -36,8 +36,8 @@
     "description": "Accessible name of the time part of a date and time field."
   },
   "@liuli.chooseFiles": {
-    "defaultMessage": "{multiple, select, yes {Choose files} other {Choose a file}}",
-    "description": "Button that opens the file picker; `multiple` is yes when it takes several files."
+    "defaultMessage": "Choose files",
+    "description": "Button that opens the file picker."
   },
   "@liuli.removeNamed": {
     "defaultMessage": "Remove {name}",
@@ -54,6 +54,14 @@
   "@liuli.removeItem": {
     "defaultMessage": "Remove item {number}",
     "description": "Button that removes the list item at position `number`, from 1."
+  },
+  "@liuli.reorderItem": {
+    "defaultMessage": "Reorder item {number}",
+    "description": "The grip that drags or moves the list item at position `number`, from 1, to another place."
+  },
+  "@liuli.movedTo": {
+    "defaultMessage": "Moved to place {place} of {count}",
+    "description": "Announced after a list item was moved: its new position `place`, from 1, among `count` items."
   },
   "@liuli.remove": {
     "defaultMessage": "Remove",
@@ -99,10 +107,6 @@
     "defaultMessage": "Clear search",
     "description": "Button that empties a search field."
   },
-  "@liuli.clear": {
-    "defaultMessage": "Clear",
-    "description": "Button that empties a text field."
-  },
   "@liuli.hidePassword": {
     "defaultMessage": "Hide password",
     "description": "Button in a password field that hides the typed password again."
@@ -140,8 +144,8 @@
     "description": "A calendar's month title; `monthName` comes from Intl."
   },
   "@liuli.calendar.day": {
-    "defaultMessage": "{today, select, yes {Today, } other {}}{weekdayName} {day} {monthName} {year}",
-    "description": "A calendar day's accessible name; `today` is yes for today."
+    "defaultMessage": "{weekdayName} {day} {monthName} {year}",
+    "description": "A calendar day's accessible name."
   },
   "@liuli.calendar.previousMonth": {
     "defaultMessage": "Previous month",
@@ -267,10 +271,6 @@
     "defaultMessage": "Done",
     "description": "Spoken state of a finished step in a stepper."
   },
-  "@liuli.step.current": {
-    "defaultMessage": "Current step",
-    "description": "Spoken state of the step in progress."
-  },
   "@liuli.step.upcoming": {
     "defaultMessage": "Not started",
     "description": "Spoken state of a step not yet reached."
@@ -278,6 +278,10 @@
   "@liuli.step.error": {
     "defaultMessage": "Needs attention",
     "description": "Spoken state of a step that has a problem to fix."
+  },
+  "@liuli.step.optional": {
+    "defaultMessage": "Optional",
+    "description": "Under a step a task may skip."
   },
   "@liuli.cancel": {
     "defaultMessage": "Cancel",
@@ -293,27 +297,19 @@
   },
   "@liuli.copy": {
     "defaultMessage": "Copy",
-    "description": "Button on a code block that copies its code."
+    "description": "A copy button's name: a code block's, a CopyButton's."
   },
   "@liuli.copied": {
     "defaultMessage": "Copied",
-    "description": "Shown for a moment after a code block's code is copied; also the copy button's name meanwhile."
+    "description": "Shown for a moment after a copy; also an icon copy button's name meanwhile."
+  },
+  "@liuli.copyFailed": {
+    "defaultMessage": "Could not copy",
+    "description": "Shown for a moment when the platform refused a copy."
   },
   "@liuli.sort": {
     "defaultMessage": "Sort",
     "description": "The sort control's name in a stacked Table, and its menu's; the trigger's label before a column is chosen."
-  },
-  "@liuli.sortBy": {
-    "defaultMessage": "Sort by {column}",
-    "description": "A sortable Table heading's name while the rows are not ordered by it; `column` is the heading."
-  },
-  "@liuli.sortedAscending": {
-    "defaultMessage": "{column}, sorted ascending",
-    "description": "A Table heading's name while the rows are ordered by it, smallest or first first; `column` is the heading."
-  },
-  "@liuli.sortedDescending": {
-    "defaultMessage": "{column}, sorted descending",
-    "description": "A Table heading's name while the rows are ordered by it, largest or last first; `column` is the heading."
   },
   "@liuli.sortAscending": {
     "defaultMessage": "Sort ascending",
@@ -323,9 +319,13 @@
     "defaultMessage": "Sort descending",
     "description": "Button beside a stacked Table's sort menu while the order is ascending: turns it round."
   },
+  "@liuli.sortNone": {
+    "defaultMessage": "Unsorted",
+    "description": "First option in a stacked Table's sort menu: the rows as given, in no column's order."
+  },
   "@liuli.selectAll": {
-    "defaultMessage": "Select all rows",
-    "description": "The checkbox above a selectable Table's rows; checked when every row is, mixed when some are."
+    "defaultMessage": "Select all",
+    "description": "A first option that chooses every option shown, or clears them; half-checked while some are chosen."
   },
   "@liuli.resizePane": {
     "defaultMessage": "Resize {name}",
@@ -341,7 +341,7 @@
   },
   "@liuli.chart.total": {
     "defaultMessage": "Total",
-    "description": "Names the total in a donut chart's hole."
+    "description": "Names a total: in a donut chart's hole, and a waterfall chart's running total in its readout."
   },
   "@liuli.chart.other": {
     "defaultMessage": "Other",
@@ -403,6 +403,86 @@
     "defaultMessage": "Try again",
     "description": "Button that loads something again after it failed."
   },
+  "@liuli.breadcrumb.more": {
+    "defaultMessage": "More levels",
+    "description": "Names the menu that holds a breadcrumb trail's folded middle levels."
+  },
+  "@liuli.breadcrumb.switch": {
+    "defaultMessage": "Switch {label}",
+    "description": "Button after a breadcrumb level that opens its siblings to switch to; `label` is the level's name."
+  },
+  "@liuli.table.rowActions": {
+    "defaultMessage": "Actions for {row}",
+    "description": "A Table row's trailing button on touch that opens its menu; `row` is the row's first field."
+  },
+  "@liuli.table.loadingMore": {
+    "defaultMessage": "Loading more rows",
+    "description": "The last row of a Table while it loads the next rows."
+  },
+  "@liuli.table.loadMoreFailed": {
+    "defaultMessage": "Could not load more rows",
+    "description": "The last row of a Table when loading the next rows failed; a retry button follows."
+  },
+  "@liuli.table.loadingRows": {
+    "defaultMessage": "Loading rows",
+    "description": "Under an open Table tree row while its own rows load."
+  },
+  "@liuli.table.summary": {
+    "defaultMessage": "Summary",
+    "description": "Names a Table's line of column summaries, such as totals, under its headings."
+  },
+  "@liuli.table.rowDetails": {
+    "defaultMessage": "Details for {row}",
+    "description": "The button at a Table row's start that shows or hides its details; `row` is the row's first field. Read with expanded or collapsed."
+  },
+  "@liuli.table.rowChildren": {
+    "defaultMessage": "Rows under {row}",
+    "description": "The button at a Table tree row's start that shows or hides its own rows; `row` is the row's first field. Read with expanded or collapsed."
+  },
+  "@liuli.table.group": {
+    "defaultMessage": "{group}, {count, plural, one {# row} other {# rows}}",
+    "description": "A Table group heading as read: the group's name and how many rows it holds."
+  },
+  "@liuli.table.columns": {
+    "defaultMessage": "Columns",
+    "description": "The menu over a Table that shows or hides its columns, and its button."
+  },
+  "@liuli.table.bulkActions": {
+    "defaultMessage": "Selected rows",
+    "description": "Names the bar over a Table that holds actions on the checked rows."
+  },
+  "@liuli.table.checkedCount": {
+    "defaultMessage": "{count} selected",
+    "description": "In the bar over a Table: how many rows are checked."
+  },
+  "@liuli.table.clearChecked": {
+    "defaultMessage": "Clear selection",
+    "description": "The button in the bar over a Table that unchecks every row."
+  },
+  "@liuli.table.resizeColumn": {
+    "defaultMessage": "Resize {column}",
+    "description": "The edge of a Table heading that a drag or the arrow keys widen or narrow; `column` is the heading, such as Amount."
+  },
+  "@liuli.composer.dictate": {
+    "defaultMessage": "Dictate",
+    "description": "A Composer's button that starts turning speech into the draft."
+  },
+  "@liuli.composer.stopDictation": {
+    "defaultMessage": "Stop dictation",
+    "description": "The same button while it listens: it stops."
+  },
+  "@liuli.message.addReaction": {
+    "defaultMessage": "Add a reaction",
+    "description": "A message's button that opens a row of emoji to react with."
+  },
+  "@liuli.message.reactions": {
+    "defaultMessage": "Reactions",
+    "description": "Names the row of emoji to choose a reaction from."
+  },
+  "@liuli.message.reaction": {
+    "defaultMessage": "{emoji} {count, plural, one {# reaction} other {# reactions}}",
+    "description": "A reaction on a message, read: the emoji, then how many reacted with it."
+  },
   "@liuli.datePresets": {
     "defaultMessage": "Quick ranges",
     "description": "Name of the row of preset spans (\"Last 7 days\") over a date range calendar."
@@ -438,5 +518,549 @@
   "@liuli.conversation.latest": {
     "defaultMessage": "{count, plural, =0 {Jump to the latest message} one {Jump to the latest message, # new} other {Jump to the latest message, # new}}",
     "description": "Button that scrolls a conversation back to its newest message; `count` is how many arrived out of view."
+  },
+  "@liuli.showAll": {
+    "defaultMessage": "Show all {count}",
+    "description": "Button under a shortened list that shows all of it; `count` is how many there are in all."
+  },
+  "@liuli.showFewer": {
+    "defaultMessage": "Show fewer",
+    "description": "Button under a list shown in full that shortens it again."
+  },
+  "@liuli.pageOf": {
+    "defaultMessage": "Page, of {count}",
+    "description": "Name of the box to type a page number into; `count` is how many pages there are."
+  },
+  "@liuli.optional": {
+    "defaultMessage": "optional",
+    "description": "Word after a form field's label for a field that may be left empty."
+  },
+  "@liuli.code.showLines": {
+    "defaultMessage": "Show all {count} lines",
+    "description": "Button under code folded to its first lines."
+  },
+  "@liuli.opensWebsite": {
+    "defaultMessage": "{label}, opens a website",
+    "description": "A Link's name when it goes to a web address: `label` is the linked words."
+  },
+  "@liuli.code": {
+    "defaultMessage": "Code",
+    "description": "Name of a code block in Markdown whose fence names no language."
+  },
+  "@liuli.key.arrows": {
+    "defaultMessage": "Up and down arrows",
+    "description": "Spoken name of the up and down arrow key caps in a list of key hints."
+  },
+  "@liuli.key.enter": {
+    "defaultMessage": "Enter",
+    "description": "Spoken name of the Enter key cap in a list of key hints."
+  },
+  "@liuli.key.escape": {
+    "defaultMessage": "Escape",
+    "description": "Spoken name of the Escape key cap in a list of key hints."
+  },
+  "@liuli.command.move": {
+    "defaultMessage": "Move",
+    "description": "Key hint in a command palette: the arrow keys move the highlight."
+  },
+  "@liuli.command.choose": {
+    "defaultMessage": "Choose",
+    "description": "Key hint in a command palette: Return runs the highlighted command."
+  },
+  "@liuli.listDetail.hideList": {
+    "defaultMessage": "Hide {list}",
+    "description": "Button on a wide screen that hides a list beside its detail; `list` is the list's name, such as Orders."
+  },
+  "@liuli.listDetail.showList": {
+    "defaultMessage": "Show {list}",
+    "description": "The same button while the list is hidden: it brings the list back."
+  },
+  "@liuli.code.showUnchanged": {
+    "defaultMessage": "{count, plural, one {Show # unchanged line} other {Show # unchanged lines}}",
+    "description": "Row in a diff where unchanged lines are folded away; pressing it shows them."
+  },
+  "@liuli.markdown.notes": {
+    "defaultMessage": "Notes",
+    "description": "Names the list of footnotes at the end of a Markdown text."
+  },
+  "@liuli.multiSelect.more": {
+    "defaultMessage": "{count} more",
+    "description": "Names the count that stands for the chosen options past the last token shown in a multi-select, read after the tokens."
+  },
+  "@liuli.tokenizer.create": {
+    "defaultMessage": "Add “{name}”",
+    "description": "A row in a token field's suggestions that adds what the person typed as a new token."
+  },
+  "@liuli.tokenizer.max": {
+    "defaultMessage": "Up to {count} entries",
+    "description": "The error under a field of typed entries when one more would pass its limit."
+  },
+  "@liuli.composer.pasted": {
+    "defaultMessage": "{count, plural, one {Pasted text, # line} other {Pasted text, # lines}}",
+    "description": "A long paste the composer holds as one block, beside the message: its chip's name, with its line count."
+  },
+  "@liuli.composer.pastedTitle": {
+    "defaultMessage": "Pasted text",
+    "description": "The title of the preview of a pasted block in the composer."
+  },
+  "@liuli.message.typing": {
+    "defaultMessage": "Typing",
+    "description": "The typing indicator's name, read while the other side writes a reply."
+  },
+  "@liuli.message.unread": {
+    "defaultMessage": "New messages",
+    "description": "The divider over the first message not yet read."
+  },
+  "@liuli.message.good": {
+    "defaultMessage": "Good response",
+    "description": "The thumbs-up button under an assistant's message."
+  },
+  "@liuli.message.bad": {
+    "defaultMessage": "Bad response",
+    "description": "The thumbs-down button under an assistant's message."
+  },
+  "@liuli.outline.title": {
+    "defaultMessage": "Contents",
+    "description": "Default heading and accessible name of the outline."
+  },
+  "@liuli.outline.untitled": {
+    "defaultMessage": "(Untitled)",
+    "description": "Outline entry for a heading with no text."
+  },
+  "@liuli.outline.status": {
+    "defaultMessage": "{heading}, {status, select, done {done} current {in progress} other {locked}}",
+    "description": "Accessible name of an outline entry that shows a section's progress; `heading` is its text."
+  },
+  "@liuli.log.debug": {
+    "defaultMessage": "Debug",
+    "description": "A log level: detail for developers; a filter toggle and part of a line's spoken name."
+  },
+  "@liuli.log.info": {
+    "defaultMessage": "Info",
+    "description": "A log level: ordinary progress; a filter toggle and part of a line's spoken name."
+  },
+  "@liuli.log.warn": {
+    "defaultMessage": "Warnings",
+    "description": "A log level: something to look at; a filter toggle and part of a line's spoken name."
+  },
+  "@liuli.log.error": {
+    "defaultMessage": "Errors",
+    "description": "A log level: something failed; a filter toggle and part of a line's spoken name."
+  },
+  "@liuli.log.levels": {
+    "defaultMessage": "Levels",
+    "description": "Names the group of toggles that filter a log by level."
+  },
+  "@liuli.log.search": {
+    "defaultMessage": "Search the log",
+    "description": "Hidden label of the search field above a log."
+  },
+  "@liuli.log.pause": {
+    "defaultMessage": "Pause the log",
+    "description": "Button that stops new log lines from showing."
+  },
+  "@liuli.log.resume": {
+    "defaultMessage": "{count, plural, =0 {Resume the log} one {Resume the log, # new line} other {Resume the log, # new lines}}",
+    "description": "Button that shows the log lines held while paused; `count` is how many are waiting."
+  },
+  "@liuli.log.latest": {
+    "defaultMessage": "{count, plural, =0 {Jump to the latest line} one {Jump to the latest line, # new} other {Jump to the latest line, # new}}",
+    "description": "Button that scrolls a log back to its newest line; `count` is how many arrived out of view."
+  },
+  "@liuli.log.empty": {
+    "defaultMessage": "Nothing logged yet",
+    "description": "Shown in a log with no lines."
+  },
+  "@liuli.log.noMatch": {
+    "defaultMessage": "No lines match",
+    "description": "Shown when the level toggles and search hide every log line."
+  },
+  "@liuli.transfer.source": {
+    "defaultMessage": "Available",
+    "description": "Title of a transfer list's pane of items not chosen."
+  },
+  "@liuli.transfer.target": {
+    "defaultMessage": "Chosen",
+    "description": "Title of a transfer list's pane of chosen items."
+  },
+  "@liuli.transfer.total": {
+    "defaultMessage": "{count, plural, one {# item} other {# items}}",
+    "description": "How many items a transfer list pane holds."
+  },
+  "@liuli.transfer.checked": {
+    "defaultMessage": "{checked} of {total} checked",
+    "description": "How many of a transfer list pane's items are checked."
+  },
+  "@liuli.transfer.search": {
+    "defaultMessage": "Search {list}",
+    "description": "Hidden label of a transfer list pane's search; `list` is the pane's title."
+  },
+  "@liuli.transfer.move": {
+    "defaultMessage": "{count, plural, =0 {Move to {list}} one {Move # item to {list}} other {Move # items to {list}}}",
+    "description": "Button that moves the checked items to the other pane; `list` is that pane's title."
+  },
+  "@liuli.transfer.empty": {
+    "defaultMessage": "Nothing here",
+    "description": "Shown in a transfer list pane with no items."
+  },
+  "@liuli.transfer.noMatch": {
+    "defaultMessage": "No matches",
+    "description": "Shown when a transfer list pane's search matches no item."
+  },
+  "@liuli.chart.mark": {
+    "defaultMessage": "{mark, select, max {Highest} min {Lowest} trend {Trend} other {Average}}",
+    "description": "A chart's reference line worked out from its data; the chart writes the value after it."
+  },
+  "@liuli.chart.trendReading": {
+    "defaultMessage": "{label}, {from} to {to}",
+    "description": "A chart's trend line read aloud: its name, then its value at the first and the last point."
+  },
+  "@liuli.chart.markOf": {
+    "defaultMessage": "{mark, select, max {Highest {series}} min {Lowest {series}} trend {{series} trend} other {Average {series}}}",
+    "description": "A chart's reference line worked out from one of several series; `series` is that series' name."
+  },
+  "@liuli.chart.less": {
+    "defaultMessage": "Less",
+    "description": "Before a heatmap key's shades, at the lightest end."
+  },
+  "@liuli.chart.more": {
+    "defaultMessage": "More",
+    "description": "After a heatmap key's shades, at the darkest end."
+  },
+  "@liuli.chart.summary.points": {
+    "defaultMessage": "{count} points. {x} from {xMin} to {xMax}, {y} from {yMin} to {yMax}. {trend, select, up {{y} tends to rise with {x}.} down {{y} tends to fall as {x} rises.} other {No clear pattern.}}",
+    "description": "A scatter chart's summary: how many points, each axis's range, and which way they lean."
+  },
+  "@liuli.chart.open": {
+    "defaultMessage": "Open",
+    "description": "A candlestick's opening price, labelling its value in a readout."
+  },
+  "@liuli.chart.high": {
+    "defaultMessage": "High",
+    "description": "A candlestick's highest price."
+  },
+  "@liuli.chart.low": {
+    "defaultMessage": "Low",
+    "description": "A candlestick's lowest price."
+  },
+  "@liuli.chart.close": {
+    "defaultMessage": "Close",
+    "description": "A candlestick's closing price."
+  },
+  "@liuli.chart.ohlc": {
+    "defaultMessage": "open {open}, high {high}, low {low}, close {close}",
+    "description": "A period's prices, read after its date."
+  },
+  "@liuli.chart.volume": {
+    "defaultMessage": "volume {volume}",
+    "description": "A period's traded volume, read after its prices."
+  },
+  "@liuli.chart.flowTo": {
+    "defaultMessage": "to {name} {value}",
+    "description": "A flow out of a stage in a flow chart, read after the stage's amount."
+  },
+  "@liuli.chart.flowFrom": {
+    "defaultMessage": "from {name} {value}",
+    "description": "A flow into a final stage in a flow chart, read after its amount."
+  },
+  "@liuli.chart.summary.flows": {
+    "defaultMessage": "{stages} stages joined by {links} flows, {total} in all. The largest flow, {value}, runs from {from} to {to}.",
+    "description": "A flow chart's summary."
+  },
+  "@liuli.chart.ofPrevious": {
+    "defaultMessage": "{share} of the stage before",
+    "description": "A funnel stage's count against the stage before it, read after the count."
+  },
+  "@liuli.chart.ofFirst": {
+    "defaultMessage": "{share} of the first",
+    "description": "A funnel stage's count against the first stage."
+  },
+  "@liuli.chart.summary.funnel": {
+    "defaultMessage": "{count} stages from {first} to {last}; {kept} of {first} reach {last}.",
+    "description": "A funnel chart's summary."
+  },
+  "@liuli.chart.summary.drop": {
+    "defaultMessage": "The largest drop, {share}, comes after {after}.",
+    "description": "The funnel stage after which the most is lost, in a funnel chart's summary."
+  },
+  "@liuli.chart.change": {
+    "defaultMessage": "Change",
+    "description": "A step's change, labelling its value in a waterfall chart's readout."
+  },
+  "@liuli.chart.totalSoFar": {
+    "defaultMessage": "total {total}",
+    "description": "The running total after a step, read after the step's change in a waterfall chart."
+  },
+  "@liuli.chart.summary.waterfall": {
+    "defaultMessage": "{count} steps, ending at {end}.",
+    "description": "A waterfall chart's summary."
+  },
+  "@liuli.chart.summary.rise": {
+    "defaultMessage": "The largest rise, {value}, is {x}.",
+    "description": "The step that adds the most, in a waterfall chart's summary."
+  },
+  "@liuli.chart.summary.fall": {
+    "defaultMessage": "The largest fall, {value}, is {x}.",
+    "description": "The step that takes away the most, in a waterfall chart's summary."
+  },
+  "@liuli.chart.ofMax": {
+    "defaultMessage": "{value} of {max}",
+    "description": "A measure's value against the top of its scale, in a gauge."
+  },
+  "@liuli.chart.ofMaxShort": {
+    "defaultMessage": "of {max}",
+    "description": "Under a gauge's figure: the top of its scale."
+  },
+  "@liuli.chart.target": {
+    "defaultMessage": "target {target}",
+    "description": "A measure's target, read after its value in a gauge."
+  },
+  "@liuli.chart.summary.sentence": {
+    "defaultMessage": "{text}.",
+    "description": "Ends one reading of a chart's summary as a sentence."
+  },
+  "@liuli.chart.boxReading": {
+    "defaultMessage": "median {median}, middle half {q1}–{q3}, range {low}–{high}",
+    "description": "A group's spread in a box plot, read after its name."
+  },
+  "@liuli.chart.outliers": {
+    "defaultMessage": "{count, plural, one {# outlier} other {# outliers}}",
+    "description": "How many values lie far outside a group's range in a box plot."
+  },
+  "@liuli.chart.median": {
+    "defaultMessage": "Median",
+    "description": "Labels a group's median in a box plot's readout."
+  },
+  "@liuli.chart.middleHalf": {
+    "defaultMessage": "Middle half",
+    "description": "Labels the range of the middle half of a group's values (its quartiles) in a box plot's readout."
+  },
+  "@liuli.chart.range": {
+    "defaultMessage": "Range",
+    "description": "Labels the range of a group's values, outliers aside, in a box plot's readout."
+  },
+  "@liuli.chart.summary.boxes": {
+    "defaultMessage": "{count} groups. The highest median, {high}, is {highAt}; the lowest, {low}, is {lowAt}.",
+    "description": "A box plot's summary."
+  },
+  "@liuli.buttonGroup.more": {
+    "defaultMessage": "More: {group}",
+    "description": "The name of the button that opens the menu of a button group's buttons that did not fit on its line; {group} is the group's own name."
+  },
+  "@liuli.schedule.view": {
+    "defaultMessage": "View",
+    "description": "Names the switch between a day, a week and a month on a schedule."
+  },
+  "@liuli.schedule.day": {
+    "defaultMessage": "Day",
+    "description": "A schedule view of one day."
+  },
+  "@liuli.schedule.week": {
+    "defaultMessage": "Week",
+    "description": "A schedule view of one week."
+  },
+  "@liuli.schedule.month": {
+    "defaultMessage": "Month",
+    "description": "A schedule view of one month."
+  },
+  "@liuli.schedule.list": {
+    "defaultMessage": "List",
+    "description": "A Schedule view: the week's events listed by day."
+  },
+  "@liuli.schedule.until": {
+    "defaultMessage": "until {time}",
+    "description": "A Schedule list row for an event that began on an earlier day: the time it ends."
+  },
+  "@liuli.schedule.noEvents": {
+    "defaultMessage": "Nothing this week",
+    "description": "A Schedule's list view when the week has no events."
+  },
+  "@liuli.schedule.today": {
+    "defaultMessage": "Today",
+    "description": "The button that brings a schedule back to today."
+  },
+  "@liuli.schedule.previousDay": {
+    "defaultMessage": "Previous day",
+    "description": "Pages a day schedule back a day."
+  },
+  "@liuli.schedule.nextDay": {
+    "defaultMessage": "Next day",
+    "description": "Pages a day schedule on a day."
+  },
+  "@liuli.schedule.previousWeek": {
+    "defaultMessage": "Previous week",
+    "description": "Pages a week schedule back a week."
+  },
+  "@liuli.schedule.nextWeek": {
+    "defaultMessage": "Next week",
+    "description": "Pages a week schedule on a week."
+  },
+  "@liuli.schedule.allDay": {
+    "defaultMessage": "All day",
+    "description": "Labels the row of events that take whole days, above the hours."
+  },
+  "@liuli.schedule.more": {
+    "defaultMessage": "{count} more",
+    "description": "Under a day in a month schedule: how many more events it has than it lists."
+  },
+  "@liuli.schedule.newOn": {
+    "defaultMessage": "New event, {day}",
+    "description": "Names a day in a month schedule as a button that starts an event on it."
+  },
+  "@liuli.comments.resolve": {
+    "defaultMessage": "Resolve",
+    "description": "Button on a comment thread that marks it done and folds it away."
+  },
+  "@liuli.comments.reopen": {
+    "defaultMessage": "Reopen",
+    "description": "Button on a resolved comment thread that opens it again."
+  },
+  "@liuli.comments.resolved": {
+    "defaultMessage": "Resolved",
+    "description": "Badge on a comment thread marked done."
+  },
+  "@liuli.comments.reply": {
+    "defaultMessage": "Reply",
+    "description": "Name and hint of the field for a reply in a comment thread."
+  },
+  "@liuli.comments.replies": {
+    "defaultMessage": "{count, plural, one {# reply} other {# replies}}",
+    "description": "How many replies a folded comment thread holds."
+  },
+  "@liuli.comments.edited": {
+    "defaultMessage": "Edited",
+    "description": "Beside a comment's time when it was changed after it was posted."
+  },
+  "@liuli.comments.pin": {
+    "defaultMessage": "Comment by {name}",
+    "description": "Accessible name of a comment pin on a picture: who opened the thread."
+  },
+  "@liuli.comments.pinReplies": {
+    "defaultMessage": "Comment by {name}, {count, plural, one {# reply} other {# replies}}",
+    "description": "Accessible name of a comment pin whose thread has replies."
+  },
+  "@liuli.comments.place": {
+    "defaultMessage": "Tap to add a comment here",
+    "description": "Hint on a picture that takes comment pins."
+  },
+  "@liuli.filter.add": {
+    "defaultMessage": "Add filter",
+    "description": "Button at the end of a structured search box: opens the list of fields to filter by."
+  },
+  "@liuli.filter.apply": {
+    "defaultMessage": "Apply",
+    "description": "Button that puts an edited filter into the search."
+  },
+  "@liuli.filter.remove": {
+    "defaultMessage": "Remove filter",
+    "description": "Button in a filter's editor that takes it out of the search."
+  },
+  "@liuli.filter.condition": {
+    "defaultMessage": "Condition",
+    "description": "Name of the switch between a filter's conditions: is, is not, contains."
+  },
+  "@liuli.filter.token": {
+    "defaultMessage": "{field} {operator} {value}",
+    "description": "A filter in a structured search, as shown and read: \"Status is Open\"."
+  },
+  "@liuli.filter.contains": {
+    "defaultMessage": "contains",
+    "description": "Filter condition: the text holds the value."
+  },
+  "@liuli.filter.is": {
+    "defaultMessage": "is",
+    "description": "Filter condition: equals the value."
+  },
+  "@liuli.filter.isNot": {
+    "defaultMessage": "is not",
+    "description": "Filter condition: differs from the value."
+  },
+  "@liuli.filter.greater": {
+    "defaultMessage": "is more than",
+    "description": "Filter condition on a number."
+  },
+  "@liuli.filter.less": {
+    "defaultMessage": "is less than",
+    "description": "Filter condition on a number."
+  },
+  "@liuli.filter.within": {
+    "defaultMessage": "in the last",
+    "description": "Filter condition on a date: within a span before today."
+  },
+  "@liuli.filter.after": {
+    "defaultMessage": "after",
+    "description": "Filter condition on a date."
+  },
+  "@liuli.filter.before": {
+    "defaultMessage": "before",
+    "description": "Filter condition on a date."
+  },
+  "@liuli.filter.days": {
+    "defaultMessage": "{count, plural, one {# day} other {# days}}",
+    "description": "A span of days in a date filter: \"in the last 7 days\"."
+  },
+  "@liuli.filter.matches": {
+    "defaultMessage": "Matching filters",
+    "description": "Name of the list of filters the typed text matches, under a search box."
+  },
+  "@liuli.filter.more": {
+    "defaultMessage": "More in {field}…",
+    "description": "Last row of a field's matches when there are more than shown: opens the field's filter panel."
+  },
+  "@liuli.chart.overviewStart": {
+    "defaultMessage": "First shown",
+    "description": "Name of the overview slider's start thumb: the first row the chart shows."
+  },
+  "@liuli.chart.overviewEnd": {
+    "defaultMessage": "Last shown",
+    "description": "Name of the overview slider's end thumb: the last row the chart shows."
+  },
+  "@liuli.chart.span": {
+    "defaultMessage": "{from} – {to}",
+    "description": "A span of a chart's rows, from the first to the last: \"Mar 1 – Mar 14\"."
+  },
+  "@liuli.audio.previous": {
+    "defaultMessage": "Previous",
+    "description": "Audio player button: the previous track, or the start of this one."
+  },
+  "@liuli.audio.next": {
+    "defaultMessage": "Next",
+    "description": "Audio player button: the next track."
+  },
+  "@liuli.audio.repeat": {
+    "defaultMessage": "Repeat",
+    "description": "Audio player button, repeat off: pressing it repeats the whole list."
+  },
+  "@liuli.audio.repeatAll": {
+    "defaultMessage": "Repeat all",
+    "description": "Audio player button while the whole list repeats."
+  },
+  "@liuli.audio.repeatOne": {
+    "defaultMessage": "Repeat one",
+    "description": "Audio player button while one track repeats."
+  },
+  "@liuli.audio.failed": {
+    "defaultMessage": "This audio cannot play right now",
+    "description": "Shown in an audio player when the track fails to load or play."
+  },
+  "@liuli.audio.chapters": {
+    "defaultMessage": "Chapters",
+    "description": "Heading of an audio player's list of chapters."
+  },
+  "@liuli.audio.queue": {
+    "defaultMessage": "Up next",
+    "description": "Heading of an audio player's list of tracks."
+  },
+  "@liuli.table.selectAll": {
+    "defaultMessage": "Select all rows",
+    "description": "The checkbox above a selectable Table's rows; checked when every row is, mixed when some are."
+  },
+  "@liuli.markdown.taskDone": {
+    "defaultMessage": "Done",
+    "description": "Spoken for a ticked task in a Markdown list, before its text."
+  },
+  "@liuli.markdown.taskOpen": {
+    "defaultMessage": "Not done",
+    "description": "Spoken for an empty task in a Markdown list, before its text."
   }
 }

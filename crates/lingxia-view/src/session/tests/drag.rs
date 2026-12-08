@@ -161,6 +161,57 @@ fn a_dragged_dialog_knows_which_points_hide_it_and_its_scrim_follows_how_much_sh
 }
 
 #[test]
+fn a_manual_popover_drags_between_its_points_and_leaves_the_page_pressable() {
+    let module = super::source(
+        "function render(){return h('page',{},h('button',{'data-testid':'map',onClick(){},style:{height:60}},'Map'),h('popover',{id:'panel',mode:'manual',open:true,'aria-label':'Places','data-testid':'panel',drag:'y',dragSnapPoints:[0,'50%','100%'],style:{marginTop:'auto',marginBottom:0,width:'100%',height:100}},h('text',{},'Hi')))}",
+    );
+    let mut session = ViewSession::new(&module).unwrap();
+    let display = session.layout(100, 200, 1.0).unwrap();
+    let panel = display.nodes.iter().find(|n| n.test_id == "panel").unwrap();
+    let drag = panel.drag.as_ref().unwrap();
+    assert_eq!(drag.points, [0.0, 50.0, 100.0]);
+    assert_eq!(drag.hides, [false, false, true]);
+    assert!(
+        !display.nodes.iter().any(|n| n.test_id == "panel-backdrop"),
+        "no scrim"
+    );
+    let frame = crate::interaction::frame::PresentedFrame::new(
+        crate::session::lifecycle::CommitTicket::new(1),
+        1.0,
+        display.nodes.clone(),
+    );
+    let map = display
+        .nodes
+        .iter()
+        .position(|n| n.test_id == "map")
+        .unwrap();
+    assert_eq!(frame.hit([50.0, 30.0]), Some(map), "the page stays usable");
+    let identity = panel.identity.clone();
+    let half = HashMap::from([(DragSnapshot::key(&identity), 50.0)]);
+    let top = panel.bounds[1];
+    let moved = session
+        .prepare_native(100, 200, 1.0, false, Some(&half), Ok)
+        .unwrap();
+    let panel = moved.nodes.iter().find(|n| n.test_id == "panel").unwrap();
+    assert_eq!(panel.bounds[1], top + 50.0);
+}
+
+#[test]
+fn a_light_dismiss_popover_with_drag_fades_its_backdrop_with_it() {
+    let module = super::source(
+        "function render(){return h('page',{},h('popover',{id:'panel',open:true,'aria-label':'Sort','data-testid':'panel',drag:'y',dragSnapPoints:[0,'100%'],style:{marginTop:'auto',marginBottom:0,height:100}},h('text',{},'Hi')))}",
+    );
+    let mut session = ViewSession::new(&module).unwrap();
+    let display = session.layout(100, 200, 1.0).unwrap();
+    let backdrop = display
+        .nodes
+        .iter()
+        .find(|n| n.test_id == "panel-backdrop")
+        .unwrap();
+    assert!(backdrop.drag_scrim);
+}
+
+#[test]
 fn a_pager_snaps_on_the_pages_inside_its_content_row() {
     let module = super::source(
         "function render(){const at=useLocal(0);return h('page',{},h('scroll',{'data-testid':'pager',snapBind:at,style:{width:100,height:50,overflowX:'auto',scrollSnapType:'x',scrollSnapStop:'always'}},h('view',{style:{flexDirection:'row'}},['a','b','c'].map(k=>h('view',{key:k,style:{width:100,height:50,flexShrink:0,scrollSnapAlign:'start'}})))))}",

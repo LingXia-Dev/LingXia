@@ -50,7 +50,7 @@ const translucentInk = /^(?:[a-z-]+:)*text-[a-z][a-z0-9-]*\/\d+$/;
 // The names every icon set answers to; an icon asked for by another name would have nothing to draw.
 const iconNames = new Set(Object.keys(JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../icons/icons.json'), 'utf8')).icons));
 const iconProps = new Set(['startIcon', 'endIcon']);
-const replacedProps = new Set(['disabled', 'checked', 'open', 'onPress', 'onClose', 'onValueChange', 'style', 'ref']);
+const replacedProps = new Set(['disabled', 'checked', 'open', 'onPress', 'onClose', 'onValueChange', 'style']);
 
 // Colours are theme roles and fonts the theme's steps, so every part follows every pack; an app may use any CSS colour, Liuli may not.
 const namedColors = new Set(Object.keys((await import('../../../lingxia-view/src/style/css-color.js')).namedColors));
@@ -67,7 +67,7 @@ const pressed = new Set(['Button', 'IconButton', 'Link']);
 // `to` answers by going to its page.
 const answering = new Set(['onClick', 'clickAction', 'to', 'isDisabled', 'isLoading']);
 // An overlay's trigger answers a press by opening it.
-const overlays = new Set(['Popover', 'HoverCard', 'Tooltip', 'DropdownMenu']);
+const overlays = new Set(['Popover', 'Tooltip', 'Menu']);
 const fixtureOf = node => {
   while (node && !ts.isSatisfiesExpression(node)) node = node.parent;
   return node ? /^Partial<(\w+)Props>$/.exec(node.type.getText())?.[1] : undefined;
@@ -92,7 +92,7 @@ function answers(file, report) {
 // The gallery's hand-written pages are specimens too; its generated ones repeat the examples.
 const galleryDir = resolve(core, '../gallery');
 if (basename(core) === 'core' && existsSync(galleryDir)) {
-  for (const path of ['content', 'shared'].flatMap(dir => walk(join(galleryDir, dir))).filter(path => path.endsWith('.tsx'))) {
+  for (const path of ['content', 'components'].flatMap(dir => walk(join(galleryDir, dir))).filter(path => path.endsWith('.tsx'))) {
     const text = readFileSync(path, 'utf8');
     if (text.startsWith('// Generated')) continue;
     const file = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);

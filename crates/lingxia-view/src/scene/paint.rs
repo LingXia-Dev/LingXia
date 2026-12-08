@@ -2,7 +2,6 @@
 use crate::scene::node::*;
 use std::sync::Arc;
 use vello_cpu::Glyph;
-use vello_cpu::color::{AlphaColor, Srgb};
 use vello_cpu::kurbo::Affine;
 
 pub(crate) fn check_path(points: &[[f32; 2]]) -> vello_cpu::kurbo::BezPath {
@@ -14,56 +13,10 @@ pub(crate) fn check_path(points: &[[f32; 2]]) -> vello_cpu::kurbo::BezPath {
     path
 }
 
-pub(crate) fn check_stroke(width: f32, round: bool) -> vello_cpu::kurbo::Stroke {
+pub(crate) fn check_stroke(width: f32) -> vello_cpu::kurbo::Stroke {
     vello_cpu::kurbo::Stroke::new(width as f64)
-        .with_caps(if round {
-            vello_cpu::kurbo::Cap::Round
-        } else {
-            vello_cpu::kurbo::Cap::Butt
-        })
+        .with_caps(vello_cpu::kurbo::Cap::Round)
         .with_join(vello_cpu::kurbo::Join::Round)
-}
-
-pub(crate) fn plot_bar_path(bounds: [f32; 4]) -> vello_cpu::kurbo::BezPath {
-    let [x, y, w, h] = bounds.map(f64::from);
-    let r = 4.0_f64.min(w / 2.0).min(h);
-    let k = r * 0.552_284_749_830_793_6;
-    let mut path = vello_cpu::kurbo::BezPath::new();
-    path.move_to((x + r, y));
-    path.line_to((x + w - r, y));
-    path.curve_to((x + w - r + k, y), (x + w, y + r - k), (x + w, y + r));
-    path.line_to((x + w, y + h));
-    path.line_to((x, y + h));
-    path.line_to((x, y + r));
-    path.curve_to((x, y + r - k), (x + r - k, y), (x + r, y));
-    path.close_path();
-    path
-}
-
-pub(crate) fn area_path(points: &[[f32; 2]]) -> vello_cpu::kurbo::BezPath {
-    let mut path = check_path(points);
-    path.close_path();
-    path
-}
-
-pub(crate) fn area_gradient(
-    [top, zero, bottom]: [f32; 3],
-    [r, g, b, a]: [u8; 4],
-) -> vello_cpu::peniko::Gradient {
-    let color = AlphaColor::<Srgb>::from_rgba8(r, g, b, a);
-    let clear = AlphaColor::<Srgb>::from_rgba8(r, g, b, 0);
-    let gradient = vello_cpu::peniko::Gradient::new_linear((0.0, top as f64), (0.0, bottom as f64));
-    if zero <= top {
-        gradient.with_stops([(0.0, clear), (1.0, color)])
-    } else if zero >= bottom {
-        gradient.with_stops([(0.0, color), (1.0, clear)])
-    } else {
-        gradient.with_stops([
-            (0.0, color),
-            ((zero - top) / (bottom - top), clear),
-            (1.0, color),
-        ])
-    }
 }
 
 pub(crate) fn checked_paint_transform(transform: Affine) -> Result<Affine, String> {
@@ -185,13 +138,7 @@ pub(crate) enum Paint {
         corners: Option<[[f32; 2]; 4]>,
         style: crate::scene::border::LineStyle,
     },
-    Area {
-        points: Vec<[f32; 2]>,
-        range: [f32; 3],
-        color: [u8; 4],
-    },
     Stroke {
-        round: bool,
         color: [u8; 4],
         points: Vec<[f32; 2]>,
         width: f32,

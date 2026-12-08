@@ -4,7 +4,7 @@ import {
   blockFields,
   updatableFields,
   type FieldSpec,
-} from './fields';
+} from './fields.ts';
 import {
   inlineKind,
   isInlineRun,
@@ -14,7 +14,7 @@ import {
   plainText,
   tableColumnCount,
   walkBlocks,
-} from './helpers';
+} from './helpers.ts';
 import {
   blockFingerprint,
   collectAtoms,
@@ -23,9 +23,9 @@ import {
   toAgentView,
   parseInlineMarkup,
   toBlockMarkup,
-} from './markup';
-import { emptyRegistry, validateJsonSchema } from './registry';
-import { checkDocument, checkFieldValue, isRecord, normalizeDocument, normalizeInlines, readOnlyReasons } from './validate';
+} from './markup.ts';
+import { emptyRegistry, validateJsonSchema } from './registry.ts';
+import { checkDocument, checkFieldValue, isRecord, normalizeDocument, normalizeInlines, readOnlyReasons } from './validate.ts';
 import type {
   AnyJinshuOp,
   ApplyOpsOptions,
@@ -56,7 +56,7 @@ import type {
   TableRow,
   VideoBlock,
   CheckOptions,
-} from './types';
+} from './types.ts';
 
 function hydrateBlockInput(input: BlockInput, registry: JinshuRegistry): JinshuBlock {
   if (!isRecord(input) || typeof input.type !== 'string') return input as unknown as JinshuBlock;

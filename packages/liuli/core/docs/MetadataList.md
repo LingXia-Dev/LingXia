@@ -24,11 +24,11 @@ export function Invoice() {
     <MetadataList
       label="Invoice details"
       items={[
-        { key: 'customer', label: 'Customer', value: 'Blue Harbor Ltd' },
-        { key: 'status', label: 'Status', value: <Badge label="Overdue" tone="danger" size="sm" /> },
-        { key: 'issued', label: 'Issued', value: '9 October 2026' },
-        { key: 'due', label: 'Due', value: '9 November 2026' },
-        { key: 'address', label: 'Billing address', value: '14 Quay Street, Harbour Buildings, Unit 3, Bristol BS1 4DA' },
+        { id: 'customer', label: 'Customer', value: 'Blue Harbor Ltd' },
+        { id: 'status', label: 'Status', value: <Badge label="Overdue" tone="danger" size="sm" /> },
+        { id: 'issued', label: 'Issued', value: '9 October 2026' },
+        { id: 'due', label: 'Due', value: '9 November 2026' },
+        { id: 'address', label: 'Billing address', value: '14 Quay Street, Harbour Buildings, Unit 3, Bristol BS1 4DA' },
       ]}
       data-testid="invoice"
     />
@@ -48,10 +48,10 @@ export function Stacked() {
       label="File details"
       layout="stacked"
       items={[
-        { key: 'size', label: 'Size', value: '4.2 MB' },
-        { key: 'kind', label: 'Kind', value: 'PDF document' },
-        { key: 'created', label: 'Created', value: '12 March 2026' },
-        { key: 'owner', label: 'Owner', value: 'Ana Lima' },
+        { id: 'size', label: 'Size', value: '4.2 MB' },
+        { id: 'kind', label: 'Kind', value: 'PDF document' },
+        { id: 'created', label: 'Created', value: '12 March 2026' },
+        { id: 'owner', label: 'Owner', value: 'Ana Lima' },
       ]}
       data-testid="file"
     />
@@ -67,6 +67,7 @@ export function Stacked() {
 | `items` (required) | `readonly MetadataItem[]` |  |  |
 | `layout` | `MetadataListLayout` | `'rows'` | `rows` puts each label beside its value; `stacked` puts it above, in `columns`. |
 | `columns` | `1 \| 2 \| 3` | `2` | With `stacked`: how many pairs share a line. |
+| `maxItems` | `number` |  | Shows this many pairs and a "Show all" for the rest; never hides a single pair. Unset shows all. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |
 
@@ -74,7 +75,7 @@ export function Stacked() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `key` (required) | `string` |  | Identifies the pair; its value carries the test id `<id>-<key>`. |
+| `id` (required) | `string` |  | Identifies the pair; its value carries the test id `<testid>-<id>`. |
 | `label` (required) | `string` |  | What the value is: "Owner", "Created". |
 | `value` (required) | `Child` |  | The value. Text is read with its label as one phrase, "Owner: Ana Lima"; anything else (a Badge, an Avatar with a name) is read as itself after the label. |
 
@@ -85,15 +86,15 @@ export function Stacked() {
 | root | `<view>` | yes | The pairs, a list named by `label`. |
 | item | `<view>` | yes | One pair; with a text value, read as "Label: value". |
 | label | `<text>` | yes | What the value is, in muted footnote type. |
-| value | `<text>` | yes | A text value; it wraps rather than truncating. It carries the test id `<id>-<key>`. |
-| content | `<view>` | no | Holds a value that is not text: a Badge, an Avatar with a name. It carries the test id `<id>-<key>`. |
+| value | `<text>` | yes | A text value; it wraps rather than truncating. It carries the test id `<testid>-<id>`. |
+| content | `<view>` | no | Holds a value that is not text: a Badge, an Avatar with a name. It carries the test id `<testid>-<id>`. |
 
 ## What an app may override
 
 - `className`: classes merged after the recipe's, so they win.
 - The recipe, `metadataListRecipe` from `@liulidesign/core/MetadataList/recipe`: the classes of each part, to style an element of your own to match. The component does not read a changed copy.
-- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`.
-- Colour roles it paints with, set by the theme pack: `text`, `text-muted`.
+- Scale tokens it reads, set in the app's stylesheet under `@theme`: `--text-footnote`, `--text-body`, `--radius-control`.
+- Colour roles it paints with, set by the theme pack: `accent`, `focus`, `text`, `text-muted`.
 
 ## Accessibility
 
@@ -116,7 +117,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Order the pairs by what people look for first, not by the record's fields.
 - Do: Use `rows` for a list that may have long values; `stacked` for a handful of short ones.
 - Do: Format dates and amounts as the rest of the app does.
-- Do: At large text, a label word wider than its third widens the label column; keep labels to short words.
+- Do: Keep labels short: the label column is as wide as the widest one, up to 40% of the list, where longer labels wrap.
 - Don't: Use it for fields people edit; that is a form.
 - Don't: Leave a pair with an empty value; leave the pair out, or say "None".
 
@@ -124,7 +125,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
-| A label column as wide as its longest label. | text measurement before layout | A third of the row. |
 | A value that can be copied with a press. | nothing from the View | The app puts an IconButton beside the text in `value`. |
 
 Related: Table, Item, Badge.

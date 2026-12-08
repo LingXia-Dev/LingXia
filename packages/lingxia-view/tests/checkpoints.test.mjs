@@ -12,7 +12,7 @@ import { audit } from '../compiler/index.mjs';
 import { loadScripts, manifestOf } from './support/script.mjs';
 
 const C = CHECKPOINT;
-const host = { viewAbi: 3, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules', 'view-chunks'] };
+const host = { viewAbi: 4, maxField, features: ['candidate-transactions', 'bounded-jobs', 'script-modules', 'view-chunks'] };
 globalThis.__lingxiaViewHost = host;
 
 for (const [name, source, expected] of [
@@ -67,7 +67,7 @@ test('a View script is a manifest line and a wrapper function', () => {
   const lines = text.split('\n');
   const manifest = manifestOf(text);
   assert.deepEqual(manifest, {
-    viewAbi: 3, minField: 7, requiredFeatures: ['candidate-transactions', 'bounded-jobs', 'script-modules'], compiler: '1.2.3', checkpoints: 1,
+    viewAbi: 4, minField: 7, requiredFeatures: ['candidate-transactions', 'bounded-jobs', 'script-modules'], compiler: '1.2.3', checkpoints: 1,
   });
   assert.match(lines[1], /^\(function \(require, module, exports, __lx_abort, __lx_load\) \{"use strict"; \{const host = globalThis\.__lingxiaViewHost/);
   assert.equal(lines[2], `exports.answer = (() => {${C}return 42})();`);
@@ -140,6 +140,29 @@ test('Unicode property escapes are spelled out as ranges, keeping what the patte
   assert.deepEqual(['Ünïcødé', 'Χ', '名前', 'x1'].map(text => text.match(a)?.[0]), ['Ünïcødé', 'Χ', '名前', 'x']);
   assert.deepEqual(['é', '5', '٣', '-', ' '].map(text => b.test(text)), [true, true, true, false, false]);
   assert.deepEqual(['a', 'A', 'É'].map(text => c.test(text)), [true, false, false]);
+});
+
+test('a pattern built from a template or a concatenation has the property escapes of its fixed text spelled out', () => {
+  // MessageBubble's shape: the interpolation sits inside a class and carries a checkpointed callback.
+  const source = 'const esc=c=>c.replace(/[\\\\^$.*+?()[\\]{}|-]/g,"\\\\$&");'
+    + 'const a=new RegExp(`(^|[\\\\s(\\\\[])([${tokens.map(each=>esc(each)).join("")}][\\\\p{L}\\\\p{N}_](?:[\\\\p{L}\\\\p{N}_.-]*[\\\\p{L}\\\\p{N}_])?)`,"gu");'
+    + 'const b=RegExp("[" + extra + "\\\\p{Lu}]" + `\\\\P{L}`, "u");'
+    + 'const c=new RegExp(`[${extra}[\\\\p{L}--\\\\p{Lu}]]`, "v");'
+    + 'const d=new RegExp(`^\\\\p{Script=Greek}+$`, "iu");';
+  const { code } = insertCheckpoints(source);
+  assert.doesNotMatch(code, /\\\\?\\[pP]\{/);
+  assert.match(code, /each=>\{if\(__lx_load/, 'the callback inside the interpolation keeps its checkpoint');
+  const run = text => runInNewContext(`${text};({a,b,c,d})`, { tokens: ['@', '#'], extra: '$', __lx_load: () => 0, __lx_abort: [0] });
+  const lowered = run(code), authored = run(source);
+  const words = ['say @Zoë hi', '(#名前.x)', 'mail a@b', '@_x-', 'no tokens'];
+  assert.deepEqual(words.map(text => [...text.matchAll(lowered.a)].map(match => match[2])),
+    words.map(text => [...text.matchAll(authored.a)].map(match => match[2])));
+  assert.deepEqual(words.map(text => [...text.matchAll(lowered.a)].map(match => match[2])), [['@Zoë'], ['#名前.x'], [], ['@_x'], []]);
+  for (const name of ['b', 'c', 'd']) {
+    assert.equal(lowered[name].flags, authored[name].flags);
+    for (const text of ['$1', 'É1', 'É-', 'a-', '$', 'é', 'É', '5', 'αβΓ', 'αb'])
+      assert.equal(lowered[name].test(text), authored[name].test(text), `${name} on ${text}`);
+  }
 });
 
 test('a built page holds no Unicode property escape, and its map still names the author column', async () => {
