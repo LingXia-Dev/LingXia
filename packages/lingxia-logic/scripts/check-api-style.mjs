@@ -134,25 +134,34 @@ const isGuard = field => field.name.startsWith("__@") || field.type === "undefin
 // A key's root is the namespace it guards; these members are guarded by a key from elsewhere,
 // because the capability they need belongs to another subject.
 const supportsRootExceptions = new Map([
-  // Asking for notification permission needs the host to post notifications at all.
+  // The notification permission exists only where the host posts notifications: one fact, one key.
   ["lx.device.permission.get", "host.notification"],
   ["lx.device.permission.request", "host.notification"],
-  // `lx.nav.open` places a page in a window or an app as a sheet; the keys name the placement.
-  ["lx.nav.open", "nav."],
-  // Picking reads the camera and the file system the `pick.*` keys answer for.
-  ["lx.media.pick", "pick."],
 ]);
-// The fire-and-forget calls: nothing to wait for, and the outcome is Logic's or moot.
+// The fire-and-forget calls, each settled in Logic or with nobody left to hear a result.
 const syncVoid = new Set([
+  // A pulse with nothing to wait for; a device without a vibrator throws at once.
   "lx.device.haptics",
-  // The product exits or restarts: nobody is left to hear a result.
+  // The product exits or the lxapp restarts: no caller is left to hear a result.
   "lx.control.exit", "lx.app.update.apply",
-  // Settings of a host-drawn object; its next draw shows them.
-  "lx.app.moreActions.replace", "lx.control.tray.update", "lx.control.tray.menu.replace",
-  "lx.control.activate", "lx.control.update.claim",
+  // Logic owns the list; the host draws it from there and cannot refuse it.
+  "lx.app.moreActions.replace",
+  // A request to the window system, which reports neither raising nor declining.
+  "lx.control.activate",
+  // A flag in this process: the built-in update flow stands aside.
+  "lx.control.update.claim",
 ]);
-// Helpers whose shape is the one a reader expects of them: a predicate, a timer, a combinator.
-const argumentShapeExceptions = new Set(["isLxError", "page.after", "page.every", "derive", "defineStore"]);
+// Helpers whose shape is the one a reader expects of them.
+const argumentShapeExceptions = new Set([
+  // A type guard: the value under test, then the code to narrow to.
+  "isLxError",
+  // Timers read as `setTimeout` does: the delay, then the callback.
+  "page.after", "page.every",
+  // A combinator: its sources, then the function of their values.
+  "derive",
+  // The trailing rest is a type guard that resolves to `[options?]`.
+  "defineStore",
+]);
 // The one call that resolves a handle, because the host says which kind it is.
 const handleReturnExceptions = new Set(["lx.control.workspace.openDeclared"]);
 const settlesAsync = returns => /^Promise<|^\w*Task\b/.test(returns);

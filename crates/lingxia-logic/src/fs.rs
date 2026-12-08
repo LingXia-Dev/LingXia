@@ -2020,7 +2020,7 @@ rong::js_api! {
         namespace Lx = ctx.global().get::<_, rong::JSObject>("lx")?;
         fn openFile(
             ts_params = "path: ManagedPath, options?: OpenFileOptions",
-            ts_return = "void"
+            ts_return = "Promise<void>"
         ) = open_file;
     }
 }

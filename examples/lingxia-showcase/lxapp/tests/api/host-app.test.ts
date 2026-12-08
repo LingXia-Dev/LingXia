@@ -106,7 +106,7 @@ test('tell a hidden tray from a shown one in what badge.set reports', {
   const { app } = bindFixture(t, 'HOSTAPP-BADGE-004');
   t.defer(async () => {
     await app.logic.eval(async ({ lx }) => {
-      try { await lx.control.badge.clear(); lx.control.tray.update({ visible: false }); } catch {} return true;
+      try { await lx.control.badge.clear(); await lx.control.tray.update({ visible: false }); } catch {} return true;
     });
   });
 
@@ -114,10 +114,10 @@ test('tell a hidden tray from a shown one in what badge.set reports', {
   // `visible: true`, so "the item took the value" is not "the user can see it".
   // A host without a tray rejects `E_NOT_SUPPORTED`, which reads as not painted.
   const hidden = await app.logic.eval(async ({ lx }) => {
-    try { lx.control.tray.update({ visible: false }); return (await lx.control.badge.set(4, { surface: 'tray' })).painted; } catch { return false; }
+    try { await lx.control.tray.update({ visible: false }); return (await lx.control.badge.set(4, { surface: 'tray' })).painted; } catch { return false; }
   });
   const shown = await app.logic.eval(async ({ lx }) => {
-    try { lx.control.tray.update({ visible: true }); return (await lx.control.badge.set(4, { surface: 'tray' })).painted; } catch { return false; }
+    try { await lx.control.tray.update({ visible: true }); return (await lx.control.badge.set(4, { surface: 'tray' })).painted; } catch { return false; }
   });
 
   // A hidden item is never a painted badge, whatever the platform. `shown` is
@@ -633,30 +633,30 @@ test('show, label, and retract the host tray item', {
   const { app } = bindFixture(t, 'HOSTAPP-TRAY-001');
   t.defer(async () => {
     await app.logic.eval(async ({ lx }) => {
-      try { lx.control.tray.update({ visible: false }); } catch {} return true;
+      try { await lx.control.tray.update({ visible: false }); } catch {} return true;
     });
   });
 
   const result = await app.logic.eval(async ({ lx }) => {
     if (!lx.supports('control.tray')) {
       try {
-        lx.control.tray.update({ visible: true });
+        await lx.control.tray.update({ visible: true });
         return { supported: false, refusal: 'resolved' };
       } catch (error) {
         return { supported: false, refusal: (error as { code?: string }).code ?? String(error) };
       }
     }
-    lx.control.tray.update({ visible: true, title: 'LX', icon: 'public/showcase-icon.svg' });
-    lx.control.tray.menu.replace([
+    await lx.control.tray.update({ visible: true, title: 'LX', icon: 'public/showcase-icon.svg' });
+    await lx.control.tray.menu.replace([
       { label: 'Open Showcase', onSelect: () => {} },
       { separator: true },
       { label: 'Disabled', disabled: true },
     ]);
     const off = lx.control.tray.onClick(() => {});
     off();
-    lx.control.tray.update({ title: null, visible: false });
+    await lx.control.tray.update({ title: null, visible: false });
     // Hiding a hidden tray stays a no-op.
-    lx.control.tray.update({ visible: false });
+    await lx.control.tray.update({ visible: false });
     return { supported: true, unsubscribe: typeof off };
   });
 

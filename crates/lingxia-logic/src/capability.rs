@@ -287,7 +287,7 @@ pub(crate) fn unsupported_namespace(
 ///
 /// @example
 /// ```ts
-/// if (lx.supports('control.tray')) lx.control.tray.update({ visible: true });
+/// if (lx.supports('control.tray')) await lx.control.tray.update({ visible: true });
 /// ```
 fn supports(ctx: JSContext, feature: String) -> JSResult<bool> {
     Ok(exposes(&ctx, &feature))

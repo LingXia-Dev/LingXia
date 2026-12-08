@@ -45,11 +45,13 @@ struct JSTrayPatch {
 }
 
 /// Change the tray item: its icon (a bundled resource), the text beside it
-/// (the tooltip on Windows; `null` or `''` clears it), and whether it shows.
+/// (the tooltip on Windows; `null` or `''` clears it), and whether it shows. Resolves once
+/// the host has applied it.
 ///
 /// @supports control.tray
+/// @throws {E_INVALID_ARG} A `title` that is not a string or `null`.
 /// @throws {E_NOT_SUPPORTED} Off the desktop.
-fn update(ctx: JSContext, patch: JSTrayPatch) -> JSResult<()> {
+async fn update(ctx: JSContext, patch: JSTrayPatch) -> JSResult<()> {
     let lxapp = authorization::require(&ctx, LogicRoute::TrayUpdate)?.lxapp();
     let title = match patch.title {
         None => None,
@@ -114,11 +116,12 @@ fn on_click(ctx: JSContext, handler: JSFunc, options: Optional<JSValue>) -> JSRe
 }
 
 /// Replace the tray's dropdown menu. A picked item runs its `onSelect`.
+/// Resolves once the host has applied it; a refused item leaves the menu as it was.
 ///
 /// @supports control.tray
 /// @throws {E_INVALID_ARG} An item without a non-empty `label`, or a field of the wrong type.
 /// @throws {E_NOT_SUPPORTED} Off the desktop.
-fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
+async fn replace_menu(ctx: JSContext, items: Vec<JSObject>) -> JSResult<()> {
     let lxapp = authorization::require(&ctx, LogicRoute::TrayMenuReplace)?.lxapp();
     let appid = lxapp.appid.clone();
 
@@ -210,7 +213,7 @@ rong::js_api! {
     fn register_tray_api(ctx) {
         namespace TrayApi = tray_namespace(ctx)?;
         const menu: "TrayMenuApi" = menu_namespace(ctx)?;
-        fn update(ts_params = "patch: TrayPatch") = update;
+        fn update(ts_params = "patch: TrayPatch", ts_return = "Promise<void>") = update;
         fn onClick(
             ts_params = "callback: () => unknown, options?: SignalOptions",
             ts_return = "() => void"
@@ -221,6 +224,9 @@ rong::js_api! {
 rong::js_api! {
     fn register_menu_api(ctx) {
         namespace TrayMenuApi = menu_namespace(ctx)?;
-        fn replace(ts_params = "items: readonly (TrayMenuItem | TrayMenuSeparator)[]") = replace_menu;
+        fn replace(
+            ts_params = "items: readonly (TrayMenuItem | TrayMenuSeparator)[]",
+            ts_return = "Promise<void>"
+        ) = replace_menu;
     }
 }
