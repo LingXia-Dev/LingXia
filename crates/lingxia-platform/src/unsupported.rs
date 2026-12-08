@@ -15,10 +15,7 @@ use crate::traits::clipboard::{
     ClipboardContents, ClipboardReadRequest, ClipboardService, ClipboardTypes, ClipboardWrite,
 };
 use crate::traits::device::{Device, DeviceHardware};
-use crate::traits::file::{
-    FileDialogResult, FileService, OpenFileRequest, PickDirectoryRequest, PickFileRequest,
-    RevealInFileManagerRequest,
-};
+use crate::traits::file::{Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath};
 use crate::traits::gesture::{
     AppGesture, AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureInput,
     GestureTarget, HostCapability, PullRefreshIndicator, WindowFrame,
@@ -370,39 +367,36 @@ impl AppGesture for Platform {
     }
 }
 
-impl FileService for Platform {
-    fn review_file(
-        &self,
-        _request: OpenFileRequest,
-    ) -> impl Future<Output = Result<(), Error>> + Send {
-        async { not_supported("review_file") }
+impl Files for Platform {
+    fn preview_file(&self, _request: OpenFile) -> impl Future<Output = Result<(), Error>> + Send {
+        async { not_supported("preview_file") }
     }
 
-    fn open_external(
+    fn open_in_other_app(
         &self,
-        _request: OpenFileRequest,
+        _request: OpenFile,
     ) -> impl Future<Output = Result<(), Error>> + Send {
-        async { not_supported("open_external") }
+        async { not_supported("open_in_other_app") }
     }
 
     fn reveal_in_file_manager(
         &self,
-        _request: RevealInFileManagerRequest,
+        _path: &std::path::Path,
     ) -> impl Future<Output = Result<(), Error>> + Send {
         async { not_supported("reveal_in_file_manager") }
     }
 
-    fn pick_file(
+    fn pick_files(
         &self,
-        _request: PickFileRequest,
-    ) -> impl Future<Output = Result<FileDialogResult, Error>> + Send {
-        async { not_supported("pick_file") }
+        _request: PickFiles,
+    ) -> impl Future<Output = Result<PickedFiles, Error>> + Send {
+        async { not_supported("pick_files") }
     }
 
     fn pick_directory(
         &self,
-        _request: PickDirectoryRequest,
-    ) -> impl Future<Output = Result<FileDialogResult, Error>> + Send {
+        _request: PickDirectory,
+    ) -> impl Future<Output = Result<crate::traits::UserChoice<PickedPath>, Error>> + Send {
         async { not_supported("pick_directory") }
     }
 }

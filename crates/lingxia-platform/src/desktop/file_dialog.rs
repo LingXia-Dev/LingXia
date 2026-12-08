@@ -1,6 +1,5 @@
-use crate::traits::file::{
-    FileDialogFilter, FileDialogResult, PickDirectoryRequest, PickFileRequest, PickedPath,
-};
+use crate::traits::UserChoice;
+use crate::traits::file::{FileDialogFilter, PickDirectory, PickFiles, PickedFiles, PickedPath};
 use lingxia_error::Error;
 
 // Async dialogs, deliberately: the sync `rfd::FileDialog` runs `runModal` on
@@ -10,7 +9,7 @@ use lingxia_error::Error;
 // dialog presents the same panel through a completion-driven future instead,
 // so the runloop (and everything on it) stays live while the user decides.
 
-pub async fn pick_file_desktop(request: PickFileRequest) -> Result<FileDialogResult, Error> {
+pub async fn pick_file_desktop(request: PickFiles) -> Result<PickedFiles, Error> {
     let dialog = apply_filters(
         apply_common_options(
             rfd::AsyncFileDialog::new(),
@@ -41,12 +40,12 @@ pub async fn pick_file_desktop(request: PickFileRequest) -> Result<FileDialogRes
     if request.multiple {
         match dialog.pick_files().await {
             Some(handles) => Ok(completed(handles)),
-            None => Ok(FileDialogResult::canceled()),
+            None => Ok(PickedFiles::Dismissed),
         }
     } else {
         match dialog.pick_file().await {
             Some(handle) => Ok(completed([handle])),
-            None => Ok(FileDialogResult::canceled()),
+            None => Ok(PickedFiles::Dismissed),
         }
     }
 }
@@ -54,7 +53,7 @@ pub async fn pick_file_desktop(request: PickFileRequest) -> Result<FileDialogRes
 #[cfg(feature = "dev")]
 fn booked_file_result(
     answer: crate::system_answer::SystemDialogAnswer,
-) -> Result<FileDialogResult, Error> {
+) -> Result<PickedFiles, Error> {
     if answer.denied {
         return Err(Error::new(
             lingxia_error::code::PERMISSION_DENIED,
@@ -65,11 +64,10 @@ fn booked_file_result(
         return Err(Error::invalid_arg("selected files exceed limit"));
     }
     if answer.cancel {
-        return Ok(FileDialogResult::canceled());
+        return Ok(PickedFiles::Dismissed);
     }
-    Ok(FileDialogResult {
-        canceled: false,
-        entries: answer
+    Ok(PickedFiles::Chosen(
+        answer
             .files
             .into_iter()
             .map(|path| {
@@ -84,34 +82,32 @@ fn booked_file_result(
                 }
             })
             .collect(),
-    })
+    ))
 }
 
 pub async fn pick_directory_desktop(
-    request: PickDirectoryRequest,
-) -> Result<FileDialogResult, Error> {
+    request: PickDirectory,
+) -> Result<UserChoice<PickedPath>, Error> {
     let dialog = apply_common_options(
         rfd::AsyncFileDialog::new(),
         &request.title,
         &request.default_path,
     );
     match dialog.pick_folder().await {
-        Some(handle) => Ok(completed([handle])),
-        None => Ok(FileDialogResult::canceled()),
+        Some(handle) => Ok(UserChoice::Chosen(picked(handle))),
+        None => Ok(UserChoice::Dismissed),
     }
 }
 
-fn completed(handles: impl IntoIterator<Item = rfd::FileHandle>) -> FileDialogResult {
-    FileDialogResult {
-        canceled: false,
-        entries: handles
-            .into_iter()
-            .map(|handle| PickedPath {
-                path: handle.path().to_string_lossy().into_owned(),
-                name: Some(handle.file_name()),
-                size: None,
-            })
-            .collect(),
+fn completed(handles: impl IntoIterator<Item = rfd::FileHandle>) -> PickedFiles {
+    PickedFiles::Chosen(handles.into_iter().map(picked).collect())
+}
+
+fn picked(handle: rfd::FileHandle) -> PickedPath {
+    PickedPath {
+        path: handle.path().to_string_lossy().into_owned(),
+        name: Some(handle.file_name()),
+        size: None,
     }
 }
 

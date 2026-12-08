@@ -5,47 +5,41 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 
 pub use lingxia_service::file::{
-    FileDialogFilter, FileDialogResult, OpenFileRequest, PickDirectoryRequest, PickFileRequest,
-    PickedPath, RevealInFileManagerRequest,
+    FileDialogFilter, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath, UserChoice,
 };
 
 /// Opens a file for in-app review using the platform's preview UI.
-pub async fn review(app: &crate::LxApp, request: OpenFileRequest) -> crate::Result<()> {
-    lingxia_service::file::review_file(&*app.runtime, request).await
+pub async fn review(app: &crate::LxApp, request: OpenFile) -> crate::Result<()> {
+    lingxia_service::file::preview_file(&*app.runtime, request).await
 }
 
 /// Opens a file or URL in an external app chosen by the host platform.
-pub async fn open_external(app: &crate::LxApp, request: OpenFileRequest) -> crate::Result<()> {
-    lingxia_service::file::open_external(&*app.runtime, request).await
+pub async fn open_external(app: &crate::LxApp, request: OpenFile) -> crate::Result<()> {
+    lingxia_service::file::open_in_other_app(&*app.runtime, request).await
 }
 
 /// Reveals a file or directory in the host platform's file manager.
-pub async fn reveal_in_file_manager(
-    app: &crate::LxApp,
-    request: RevealInFileManagerRequest,
-) -> crate::Result<()> {
-    lingxia_service::file::reveal_in_file_manager(&*app.runtime, request).await
+pub async fn reveal_in_file_manager(app: &crate::LxApp, path: &Path) -> crate::Result<()> {
+    lingxia_service::file::reveal_in_file_manager(&*app.runtime, path).await
 }
 
-/// Presents a file picker and returns the selected entries.
+/// Presents a file picker; `Dismissed` when the person closes it.
 ///
 /// Each entry's `path` may be an opaque platform reference (for example an
 /// Android `content://` URI), so its tail is not a file name; use `name`.
 /// Desktop returns the original file, iOS a copy, Android and Harmony a
 /// reference to the original.
-pub async fn pick_file(
-    app: &crate::LxApp,
-    request: PickFileRequest,
-) -> crate::Result<FileDialogResult> {
-    lingxia_service::file::pick_file(&*app.runtime, request).await
+pub async fn pick_file(app: &crate::LxApp, request: PickFiles) -> crate::Result<PickedFiles> {
+    lingxia_service::file::pick_files(&*app.runtime, request).await
 }
 
-/// Presents a directory picker and returns the selected entry. `name` is
-/// the directory's display name; `path` may be an opaque platform reference.
+/// Presents a directory picker; `Dismissed` when the person closes it.
+/// `name` is the directory's display name; `path` may be an opaque platform
+/// reference.
 pub async fn pick_directory(
     app: &crate::LxApp,
-    request: PickDirectoryRequest,
-) -> crate::Result<FileDialogResult> {
+    request: PickDirectory,
+) -> crate::Result<UserChoice<PickedPath>> {
     lingxia_service::file::pick_directory(&*app.runtime, request).await
 }
 

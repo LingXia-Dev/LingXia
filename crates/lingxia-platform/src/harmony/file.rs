@@ -1,14 +1,12 @@
 use super::app::Platform;
-use crate::traits::file::{
-    FileDialogResult, FileService, OpenFileRequest, PickDirectoryRequest, PickFileRequest,
-    RevealInFileManagerRequest,
-};
+use crate::traits::UserChoice;
+use crate::traits::file::{Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath};
 use lingxia_error::Error;
 use serde::Deserialize;
 use std::path::Path;
 
-impl FileService for Platform {
-    async fn review_file(&self, request: OpenFileRequest) -> Result<(), Error> {
+impl Files for Platform {
+    async fn preview_file(&self, request: OpenFile) -> Result<(), Error> {
         if !supports_native_review(&request) {
             return Err(Error::not_supported(
                 "review_file is only supported for PDF and images on HarmonyOS".to_string(),
@@ -21,7 +19,7 @@ impl FileService for Platform {
         crate::rt::blocking(move || review_file_sync(request)).await
     }
 
-    async fn open_external(&self, request: OpenFileRequest) -> Result<(), Error> {
+    async fn open_in_other_app(&self, request: OpenFile) -> Result<(), Error> {
         #[cfg(feature = "dev")]
         if let Some(result) = crate::system_answer::try_open_file(&request) {
             return result;
@@ -29,7 +27,7 @@ impl FileService for Platform {
         crate::rt::blocking(move || open_external_sync(request)).await
     }
 
-    async fn pick_file(&self, request: PickFileRequest) -> Result<FileDialogResult, Error> {
+    async fn pick_files(&self, request: PickFiles) -> Result<PickedFiles, Error> {
         #[cfg(feature = "dev")]
         if let Some(result) = crate::system_answer::try_pick_file(&request) {
             return result;
@@ -59,8 +57,8 @@ impl FileService for Platform {
 
     async fn pick_directory(
         &self,
-        request: PickDirectoryRequest,
-    ) -> Result<FileDialogResult, Error> {
+        request: PickDirectory,
+    ) -> Result<UserChoice<PickedPath>, Error> {
         let payload = crate::rt::native_call(|callback_id| {
             let callback_id = callback_id.to_string();
             let title = request.title.clone().unwrap_or_default();
@@ -83,13 +81,10 @@ impl FileService for Platform {
                 err
             }
         })?;
-        parse_file_dialog_result(&payload)
+        parse_file_dialog_result(&payload)?.into_directory()
     }
 
-    async fn reveal_in_file_manager(
-        &self,
-        _request: RevealInFileManagerRequest,
-    ) -> Result<(), Error> {
+    async fn reveal_in_file_manager(&self, _path: &Path) -> Result<(), Error> {
         Err(Error::not_supported(
             "reveal in file manager on HarmonyOS".to_string(),
         ))
@@ -104,7 +99,7 @@ struct HarmonyFileDialogResult {
     names: Option<Vec<Option<String>>>,
 }
 
-fn supports_native_review(request: &OpenFileRequest) -> bool {
+fn supports_native_review(request: &OpenFile) -> bool {
     if request.is_pdf_like() {
         return true;
     }
@@ -127,7 +122,7 @@ fn supports_native_review(request: &OpenFileRequest) -> bool {
         .unwrap_or(false)
 }
 
-fn review_file_sync(request: OpenFileRequest) -> Result<(), Error> {
+fn review_file_sync(request: OpenFile) -> Result<(), Error> {
     let mime = request.mime_type.unwrap_or_default();
     let show_menu_flag = request.show_menu.unwrap_or(true);
     let show_menu = if show_menu_flag { "1" } else { "0" };
@@ -139,7 +134,7 @@ fn review_file_sync(request: OpenFileRequest) -> Result<(), Error> {
     .map_err(|e| Error::internal(format!("Failed to review file on HarmonyOS: {}", e)))
 }
 
-fn open_external_sync(request: OpenFileRequest) -> Result<(), Error> {
+fn open_external_sync(request: OpenFile) -> Result<(), Error> {
     let mime = request.mime_type.unwrap_or_default();
     let show_menu_flag = request.show_menu.unwrap_or(true);
     let show_menu = if show_menu_flag { "1" } else { "0" };
@@ -151,7 +146,7 @@ fn open_external_sync(request: OpenFileRequest) -> Result<(), Error> {
     .map_err(|e| Error::internal(format!("Failed to open file externally: {}", e)))
 }
 
-fn parse_file_dialog_result(payload: &str) -> Result<FileDialogResult, Error> {
+fn parse_file_dialog_result(payload: &str) -> Result<PickedFiles, Error> {
     let parsed: HarmonyFileDialogResult = serde_json::from_str(payload)
         .map_err(|e| Error::internal(format!("parse file dialog result failed: {e}")))?;
     // The system picker reports URIs whose tail is the percent-encoded file
@@ -166,7 +161,7 @@ fn parse_file_dialog_result(payload: &str) -> Result<FileDialogResult, Error> {
                 .collect(),
         )
     });
-    FileDialogResult::from_wire(parsed.canceled, parsed.paths, names)
+    PickedFiles::from_wire(parsed.canceled, parsed.paths, names)
 }
 
 fn uri_tail_name(uri: &str) -> Option<String> {

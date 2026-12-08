@@ -6,7 +6,7 @@ use crate::AssetFileEntry;
 use super::PlatformFuture;
 use super::clipboard::ClipboardService;
 use super::device::{Device, DeviceHardware};
-use super::file::FileService;
+use super::file::Files;
 use super::location::Location;
 use super::media_interaction::MediaInteraction;
 use super::media_runtime::MediaRuntime;
@@ -393,7 +393,7 @@ pub trait AppRuntime:
     + DeviceHardware
     + SecureStore
     + ShareService
-    + FileService
+    + Files
     + Location
     + UIUpdate
     + UpdateService

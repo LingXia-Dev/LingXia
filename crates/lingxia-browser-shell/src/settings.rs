@@ -1,6 +1,6 @@
 use crate::host::{HostCancel, await_or_cancel};
 use lingxia_host_config::app_config;
-use lingxia_service::file::PickDirectoryRequest;
+use lingxia_service::file::PickDirectory;
 use lxapp::LxApp;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -78,7 +78,7 @@ async fn choose_download_directory(
     let result = await_or_cancel(&mut cancel, async move {
         lingxia_service::file::pick_directory(
             &*app_for_picker.runtime,
-            PickDirectoryRequest {
+            PickDirectory {
                 title: Some("Choose Download Folder".to_string()),
                 default_path: Some(current_dir),
                 owner: app_for_picker.dialog_owner(),
@@ -88,10 +88,8 @@ async fn choose_download_directory(
     })
     .await?;
 
-    if !result.canceled
-        && let Some(path) = result.paths().next()
-    {
-        lingxia_service::downloads::set_dir(&app.app_data_dir(), PathBuf::from(path))
+    if let Some(picked) = result.chosen() {
+        lingxia_service::downloads::set_dir(&app.app_data_dir(), PathBuf::from(picked.path))
             .map_err(|e| lingxia_error::Error::internal(e.to_string()))?;
     }
 

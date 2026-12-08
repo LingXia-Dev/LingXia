@@ -4,15 +4,14 @@ use super::ffi::reveal_in_file_manager;
 use super::ffi::{open_document_external, review_document};
 #[cfg(target_os = "ios")]
 use super::ffi::{pick_directory, pick_file};
-use crate::traits::file::{
-    FileDialogResult, FileService, OpenFileRequest, PickDirectoryRequest, PickFileRequest,
-    RevealInFileManagerRequest,
-};
+use crate::traits::UserChoice;
+use crate::traits::file::{Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath};
 use lingxia_error::Error;
 #[cfg(target_os = "ios")]
 use serde::Deserialize;
+use std::path::Path;
 
-fn review_file_sync(request: OpenFileRequest) -> Result<(), Error> {
+fn review_file_sync(request: OpenFile) -> Result<(), Error> {
     let mime = request.mime_type.unwrap_or_default();
     let show_menu = request.show_menu.unwrap_or(true);
     if review_document(&request.path, &mime, show_menu) {
@@ -24,7 +23,7 @@ fn review_file_sync(request: OpenFileRequest) -> Result<(), Error> {
     }
 }
 
-fn open_external_sync(request: OpenFileRequest) -> Result<(), Error> {
+fn open_external_sync(request: OpenFile) -> Result<(), Error> {
     let mime = request.mime_type.unwrap_or_default();
     let show_menu = request.show_menu.unwrap_or(true);
     if open_document_external(&request.path, &mime, show_menu) {
@@ -36,10 +35,10 @@ fn open_external_sync(request: OpenFileRequest) -> Result<(), Error> {
     }
 }
 
-fn reveal_in_file_manager_sync(request: RevealInFileManagerRequest) -> Result<(), Error> {
+fn reveal_in_file_manager_sync(path: String) -> Result<(), Error> {
     #[cfg(target_os = "macos")]
     {
-        if reveal_in_file_manager(&request.path) {
+        if reveal_in_file_manager(&path) {
             Ok(())
         } else {
             Err(Error::internal(
@@ -49,7 +48,7 @@ fn reveal_in_file_manager_sync(request: RevealInFileManagerRequest) -> Result<()
     }
     #[cfg(target_os = "ios")]
     {
-        let _ = request;
+        let _ = path;
         Err(Error::not_supported(
             "reveal_in_file_manager is not supported on iOS".to_string(),
         ))
@@ -66,14 +65,14 @@ struct AppleFileDialogResult {
 }
 
 #[cfg(target_os = "ios")]
-fn parse_file_dialog_result(payload: &str) -> Result<FileDialogResult, Error> {
+fn parse_file_dialog_result(payload: &str) -> Result<PickedFiles, Error> {
     let parsed: AppleFileDialogResult = serde_json::from_str(payload)
         .map_err(|e| Error::internal(format!("parse file dialog result failed: {e}")))?;
-    FileDialogResult::from_wire(parsed.canceled, parsed.paths, parsed.names)
+    PickedFiles::from_wire(parsed.canceled, parsed.paths, parsed.names)
 }
 
 #[cfg(target_os = "ios")]
-async fn pick_file_ios(request: PickFileRequest) -> Result<FileDialogResult, Error> {
+async fn pick_file_ios(request: PickFiles) -> Result<PickedFiles, Error> {
     let payload = crate::rt::native_call(|callback_id| {
         let title = request.title.clone().unwrap_or_default();
         let default_path = request.default_path.clone().unwrap_or_default();
@@ -104,7 +103,7 @@ async fn pick_file_ios(request: PickFileRequest) -> Result<FileDialogResult, Err
 }
 
 #[cfg(target_os = "ios")]
-async fn pick_directory_ios(request: PickDirectoryRequest) -> Result<FileDialogResult, Error> {
+async fn pick_directory_ios(request: PickDirectory) -> Result<PickedFiles, Error> {
     let payload = crate::rt::native_call(|callback_id| {
         let title = request.title.clone().unwrap_or_default();
         let default_path = request.default_path.clone().unwrap_or_default();
@@ -120,8 +119,8 @@ async fn pick_directory_ios(request: PickDirectoryRequest) -> Result<FileDialogR
     parse_file_dialog_result(&payload)
 }
 
-impl FileService for Platform {
-    async fn review_file(&self, request: OpenFileRequest) -> Result<(), Error> {
+impl Files for Platform {
+    async fn preview_file(&self, request: OpenFile) -> Result<(), Error> {
         #[cfg(feature = "dev")]
         if let Some(result) = crate::system_answer::try_open_file(&request) {
             return result;
@@ -129,7 +128,7 @@ impl FileService for Platform {
         crate::rt::blocking(move || review_file_sync(request)).await
     }
 
-    async fn open_external(&self, request: OpenFileRequest) -> Result<(), Error> {
+    async fn open_in_other_app(&self, request: OpenFile) -> Result<(), Error> {
         #[cfg(feature = "dev")]
         if let Some(result) = crate::system_answer::try_open_file(&request) {
             return result;
@@ -137,20 +136,18 @@ impl FileService for Platform {
         crate::rt::blocking(move || open_external_sync(request)).await
     }
 
-    async fn reveal_in_file_manager(
-        &self,
-        request: RevealInFileManagerRequest,
-    ) -> Result<(), Error> {
-        crate::rt::blocking(move || reveal_in_file_manager_sync(request)).await
+    async fn reveal_in_file_manager(&self, path: &Path) -> Result<(), Error> {
+        let path = path.to_string_lossy().into_owned();
+        crate::rt::blocking(move || reveal_in_file_manager_sync(path)).await
     }
 
     #[cfg(target_os = "macos")]
-    async fn pick_file(&self, request: PickFileRequest) -> Result<FileDialogResult, Error> {
+    async fn pick_files(&self, request: PickFiles) -> Result<PickedFiles, Error> {
         crate::desktop::file_dialog::pick_file_desktop(request).await
     }
 
     #[cfg(target_os = "ios")]
-    async fn pick_file(&self, request: PickFileRequest) -> Result<FileDialogResult, Error> {
+    async fn pick_files(&self, request: PickFiles) -> Result<PickedFiles, Error> {
         #[cfg(feature = "dev")]
         if let Some(result) = crate::system_answer::try_pick_file(&request) {
             return result;
@@ -161,16 +158,16 @@ impl FileService for Platform {
     #[cfg(target_os = "macos")]
     async fn pick_directory(
         &self,
-        request: PickDirectoryRequest,
-    ) -> Result<FileDialogResult, Error> {
+        request: PickDirectory,
+    ) -> Result<UserChoice<PickedPath>, Error> {
         crate::desktop::file_dialog::pick_directory_desktop(request).await
     }
 
     #[cfg(target_os = "ios")]
     async fn pick_directory(
         &self,
-        request: PickDirectoryRequest,
-    ) -> Result<FileDialogResult, Error> {
-        pick_directory_ios(request).await
+        request: PickDirectory,
+    ) -> Result<UserChoice<PickedPath>, Error> {
+        pick_directory_ios(request).await?.into_directory()
     }
 }

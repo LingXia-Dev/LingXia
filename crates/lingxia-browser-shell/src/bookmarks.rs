@@ -10,7 +10,7 @@ use crate::bookmarks_html::{ImportedBookmark, export_netscape_html, parse_netsca
 use crate::host::{HostCancel, await_or_cancel};
 use crate::url_match::normalize_url;
 use lingxia_platform::traits::app_runtime::AppRuntime;
-use lingxia_service::file::{FileDialogFilter, PickFileRequest};
+use lingxia_service::file::{FileDialogFilter, PickFiles};
 use lxapp::LxApp;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -1079,9 +1079,9 @@ async fn import_html_bookmarks(
     let filter_name = lingxia_platform::i18n::text("browser.bookmark_html_filter", "Bookmark HTML");
     let title = lingxia_platform::i18n::text("browser.import_bookmarks", "Import Bookmarks");
     let selected = await_or_cancel(&mut cancel, async move {
-        lingxia_service::file::pick_file(
+        lingxia_service::file::pick_files(
             &*app_for_picker.runtime,
-            PickFileRequest {
+            PickFiles {
                 multiple: false,
                 filters: vec![FileDialogFilter {
                     name: Some(filter_name),
@@ -1095,12 +1095,15 @@ async fn import_html_bookmarks(
         .await
     })
     .await?;
-    if selected.canceled {
+    let Some(selected) = selected.chosen() else {
         return Ok(None);
-    }
-    let path = selected.paths().next().ok_or_else(|| {
-        lingxia_error::Error::invalid_arg("bookmark import did not return a file")
-    })?;
+    };
+    let path = selected
+        .first()
+        .map(|entry| entry.path.as_str())
+        .ok_or_else(|| {
+            lingxia_error::Error::invalid_arg("bookmark import did not return a file")
+        })?;
     let metadata = std::fs::metadata(path)
         .map_err(|error| lingxia_error::Error::io(format!("read {path}: {error}")))?;
     if metadata.len() > MAX_IMPORT_FILE_BYTES {

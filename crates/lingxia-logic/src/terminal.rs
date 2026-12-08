@@ -329,7 +329,7 @@ async fn schemes_import_file(
 ) -> JSResult<JSObject> {
     let (app, data_dir, _) = context(&ctx, LogicRoute::TerminalSchemesImportFile)?;
     let overwrite = options.0.unwrap_or_default().overwrite.unwrap_or(false);
-    let request = lingxia_service::file::PickFileRequest {
+    let request = lingxia_service::file::PickFiles {
         multiple: false,
         filters: vec![lingxia_service::file::FileDialogFilter {
             name: None,
@@ -344,7 +344,7 @@ async fn schemes_import_file(
     };
     let picker = app.clone();
     let work = async move {
-        lingxia_service::file::pick_file(&*picker.runtime, request)
+        lingxia_service::file::pick_files(&*picker.runtime, request)
             .await
             .map_err(|error| crate::i18n::js_error(error))
     };
@@ -353,15 +353,13 @@ async fn schemes_import_file(
         None,
         crate::ui::owner_end(&app),
         work,
-        lingxia_service::file::FileDialogResult::canceled,
+        || lingxia_service::file::PickedFiles::Dismissed,
         |_| {},
     )
     .await?;
     let Some(entry) = picked
-        .entries
-        .into_iter()
-        .next()
-        .filter(|_| !picked.canceled)
+        .chosen()
+        .and_then(|entries| entries.into_iter().next())
     else {
         return crate::dismissal::canceled(&ctx);
     };

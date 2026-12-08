@@ -10,6 +10,7 @@ pub type PlatformFuture = Pin<Box<dyn Future<Output = Result<(), Error>> + Send 
 pub mod app_runtime;
 pub mod audio;
 pub mod capabilities;
+pub mod choice;
 pub mod clipboard;
 pub mod device;
 pub mod file;
@@ -31,13 +32,15 @@ pub mod update;
 pub mod video_player;
 pub mod wifi;
 
+pub use choice::UserChoice;
+
 pub mod prelude {
     pub use super::app_runtime::AppRuntime;
     pub use super::audio::AudioBackend;
     pub use super::capabilities::HostCapabilities;
     pub use super::clipboard::ClipboardService;
     pub use super::device::{Device, DeviceHardware};
-    pub use super::file::FileService;
+    pub use super::file::Files;
     pub use super::gesture::AppGesture;
     pub use super::keyboard::{
         AppKeyboard, AppKeyboardAction, AppKeyboardModifier, AppKeyboardRequest,

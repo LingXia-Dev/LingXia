@@ -4,7 +4,7 @@ use lingxia_platform::traits::app_runtime::{AppRuntime, OpenUrlRequest, OpenUrlT
 use lingxia_service::downloads::{
     DownloadEvent, DownloadRecord, DownloadStatus, DownloadsError, DownloadsSnapshot,
 };
-use lingxia_service::file::{OpenFileRequest, RevealInFileManagerRequest};
+use lingxia_service::file::OpenFile;
 use lxapp::LxApp;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -74,10 +74,12 @@ fn download_fallback_dir(path: &Path) -> Result<PathBuf, lingxia_error::Error> {
         .ok_or_else(|| lingxia_error::Error::invalid_arg("download has no parent directory"))
 }
 
-async fn open_file_for_user(app: &LxApp, request: OpenFileRequest) -> Result<(), Error> {
-    match lingxia_service::file::review_file(&*app.runtime, request.clone()).await {
+async fn open_file_for_user(app: &LxApp, request: OpenFile) -> Result<(), Error> {
+    match lingxia_service::file::preview_file(&*app.runtime, request.clone()).await {
         Ok(()) => Ok(()),
-        Err(_review_error) => lingxia_service::file::open_external(&*app.runtime, request).await,
+        Err(_review_error) => {
+            lingxia_service::file::open_in_other_app(&*app.runtime, request).await
+        }
     }
 }
 
@@ -190,7 +192,7 @@ async fn open_download_route(
     await_or_cancel(&mut cancel, async move {
         open_file_for_user(
             &app,
-            OpenFileRequest {
+            OpenFile {
                 path: record.target_path,
                 mime_type: record.mime_type,
                 show_menu: Some(false),
@@ -222,14 +224,7 @@ async fn reveal_download_route(
     let fallback_dir = download_fallback_dir(&reveal_path)?;
 
     await_or_cancel(&mut cancel, async move {
-        match lingxia_service::file::reveal_in_file_manager(
-            &*app.runtime,
-            RevealInFileManagerRequest {
-                path: reveal_path.to_string_lossy().to_string(),
-            },
-        )
-        .await
-        {
+        match lingxia_service::file::reveal_in_file_manager(&*app.runtime, &reveal_path).await {
             Ok(()) => Ok(()),
             Err(e) if e.is(lingxia_error::code::NOT_SUPPORTED) => app
                 .runtime

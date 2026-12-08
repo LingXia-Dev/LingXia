@@ -25,10 +25,7 @@ use crate::traits::clipboard::{
     ClipboardContents, ClipboardReadRequest, ClipboardService, ClipboardTypes, ClipboardWrite,
 };
 use crate::traits::device::{Device, DeviceHardware};
-use crate::traits::file::{
-    FileDialogResult, FileService, OpenFileRequest, PickDirectoryRequest, PickFileRequest,
-    RevealInFileManagerRequest,
-};
+use crate::traits::file::{Files, OpenFile, PickDirectory, PickFiles, PickedFiles, PickedPath};
 use crate::traits::gesture::{
     AppGesture, AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection, GestureInput,
     GestureTarget, HostCapability, PullRefreshIndicator, WindowFrame,
@@ -727,45 +724,42 @@ impl AppGesture for FakePlatform {
     }
 }
 
-impl FileService for FakePlatform {
-    fn review_file(
-        &self,
-        _request: OpenFileRequest,
-    ) -> impl Future<Output = Result<(), Error>> + Send {
-        let result = self.other("review_file");
+impl Files for FakePlatform {
+    fn preview_file(&self, _request: OpenFile) -> impl Future<Output = Result<(), Error>> + Send {
+        let result = self.other("preview_file");
         async move { result }
     }
 
-    fn open_external(
+    fn open_in_other_app(
         &self,
-        _request: OpenFileRequest,
+        _request: OpenFile,
     ) -> impl Future<Output = Result<(), Error>> + Send {
-        let result = self.other("open_file_external");
+        let result = self.other("open_in_other_app");
         async move { result }
     }
 
     fn reveal_in_file_manager(
         &self,
-        _request: RevealInFileManagerRequest,
+        _path: &std::path::Path,
     ) -> impl Future<Output = Result<(), Error>> + Send {
         let result = self.other("reveal_in_file_manager");
         async move { result }
     }
 
-    fn pick_file(
+    fn pick_files(
         &self,
-        _request: PickFileRequest,
-    ) -> impl Future<Output = Result<FileDialogResult, Error>> + Send {
-        let result = self.other("pick_file");
-        async move { result.map(|()| FileDialogResult::canceled()) }
+        _request: PickFiles,
+    ) -> impl Future<Output = Result<PickedFiles, Error>> + Send {
+        let result = self.other("pick_files");
+        async move { result.map(|()| PickedFiles::Dismissed) }
     }
 
     fn pick_directory(
         &self,
-        _request: PickDirectoryRequest,
-    ) -> impl Future<Output = Result<FileDialogResult, Error>> + Send {
+        _request: PickDirectory,
+    ) -> impl Future<Output = Result<crate::traits::UserChoice<PickedPath>, Error>> + Send {
         let result = self.gated("pick_directory", self.caps.pickers.directory);
-        async move { result.map(|()| FileDialogResult::canceled()) }
+        async move { result.map(|()| crate::traits::UserChoice::Dismissed) }
     }
 }
 
@@ -1319,7 +1313,7 @@ mod tests {
             assert_eq!(absent(fake.banner_dismiss("b")), !desktop.banner);
             assert_eq!(absent(fake.set_app_badge("1")), !caps.badge.app_icon);
             assert_eq!(absent(fake.set_tray_badge("1")), !caps.badge.tray);
-            let request = PickDirectoryRequest {
+            let request = PickDirectory {
                 title: None,
                 default_path: None,
                 owner: None,
