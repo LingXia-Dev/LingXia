@@ -90,6 +90,10 @@ pub fn complete_from(mut pack: Pack, base: &Pack) -> Pack {
 pub struct Pack {
     pub name: String,
     pub version: u32,
+    /// Where the design system's names for the generated tokens come from: a names map file or a
+    /// package. The build reads it; the runtime ignores it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub names: Option<String>,
     #[serde(default)]
     pub appearance: Appearances,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

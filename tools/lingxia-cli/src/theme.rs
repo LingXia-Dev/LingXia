@@ -96,8 +96,7 @@ pub fn load_from(path: &Path, base: &Pack) -> Result<Pack> {
     checked(lingxia_theme::complete_from(pack, base))
 }
 
-/// A theme file as written, without the keys that are not the pack (`$schema`, `names`), and
-/// the id it `extends`.
+/// A theme file as written, without `$schema`, and the id it `extends`.
 fn read_value(path: &Path) -> Result<(Value, Option<String>)> {
     let text = fs::read_to_string(path).with_context(|| format!("read {}", path.display()))?;
     let mut value: Value =
@@ -106,7 +105,6 @@ fn read_value(path: &Path) -> Result<(Value, Option<String>)> {
         .as_object_mut()
         .with_context(|| format!("{} is not a JSON object", path.display()))?;
     object.remove("$schema");
-    object.remove("names");
     let extends = match object.remove("extends") {
         None => None,
         Some(Value::String(id)) => Some(id),
@@ -402,7 +400,6 @@ fn new(id: &str, seed: Option<&str>, extends: Option<&str>, out: &Path) -> Resul
     if let Some(object) = written.as_object_mut() {
         object.remove("$schema");
         object.remove("extends");
-        object.remove("names");
     }
     checked(lingxia_theme::complete_from(
         serde_json::from_value(written).context("the new theme parses")?,
