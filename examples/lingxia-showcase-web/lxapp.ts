@@ -11,7 +11,7 @@ function moreFeedbackLabel(tag: string): string {
 }
 
 function applyMoreActions(tag = lx.app.language.get()) {
-  lx.app.moreActions.replace([
+  void lx.app.moreActions.replace([
     {
       icon: 'public/chat.png',
       label: moreFeedbackLabel(tag),
@@ -32,7 +32,7 @@ function applyMoreActions(tag = lx.app.language.get()) {
         }
       },
     },
-  ]);
+  ]).catch((error) => console.warn('more actions update failed', error));
 }
 
 /** What a reopen delivered, for the showcase desktop specs. */

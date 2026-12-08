@@ -88,7 +88,7 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
     onSelect: () => lx.control.preferences.language.set(language.startsWith('zh') ? 'en-US' : 'zh-CN'),
   });
   await lx.control.sidebarActions.replace(sidebarActions);
-  lx.app.moreActions.replace([{
+  await lx.app.moreActions.replace([{
     icon: 'public/showcase-icon.png',
     label: t('app.moreFeedback'),
     onSelect: openFeedback,

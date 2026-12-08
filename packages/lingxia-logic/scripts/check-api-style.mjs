@@ -150,8 +150,6 @@ const syncVoid = new Set([
   "lx.device.haptics",
   // The product exits or the lxapp restarts: no caller is left to hear a result.
   "lx.control.exit", "lx.app.update.apply",
-  // Logic owns the list; the host draws it from there and cannot refuse it.
-  "lx.app.moreActions.replace",
   // A request to the window system, which reports neither raising nor declining.
   "lx.control.activate",
   // A flag in this process: the built-in update flow stands aside.
