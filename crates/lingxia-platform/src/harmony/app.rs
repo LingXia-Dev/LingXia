@@ -589,8 +589,9 @@ impl NativeHost for Platform {
     }
 
     // A live lxapp cannot move between main and the side panel yet.
+    // `presentLayout` places asides from the plan, as on Android.
     fn lxapp_region_moves(&self) -> crate::traits::app_runtime::LxAppRegionMoves {
-        crate::traits::app_runtime::LxAppRegionMoves::Unsupported
+        crate::traits::app_runtime::LxAppRegionMoves::FromPlan
     }
 
     // The plan alone drives presentation here; there is no cover to replace.
