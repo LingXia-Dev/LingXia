@@ -283,6 +283,8 @@ fn library_route_crates(
         if !features.is_empty() {
             command.arg("--features").arg(features.join(","));
         }
+        // Routes come from the LingXia source the build compiles, a `lingxia pin` one included.
+        crate::pin::overrides::apply(&mut command, crate_dir)?;
         command.output().context("run cargo metadata")
     };
     let mut output = metadata(true)?;
