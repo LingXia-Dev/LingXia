@@ -21,7 +21,7 @@ setLx(
     },
     ui: {
       toast: message => void toasts.push(message),
-      confirm: async options => (consent.asked.push(options), consent.answer),
+      confirm: async (title, options) => (consent.asked.push({ title, ...options }), consent.answer),
     },
     app: { language: { get: () => 'zh-CN', watch: () => () => {} } },
     nav: { go: target => (went.push(target), { opened: Promise.resolve() }), back: async () => {} },
