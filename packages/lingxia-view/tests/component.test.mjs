@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Fragment } from '../src/runtime/nodes.js';
 import { rendered } from './support/wire.mjs';
 import { audit } from '../compiler/index.mjs';
-import { h, List, childrenToArray, elementType, cloneElement, describe, prepare, discard, reset, dispatch, useLocal, useRequest, configureActions, createView, takeActionRequests } from '../src/internal.js';
+import { h, List, childrenToArray, elementType, elementKey, cloneElement, describe, prepare, discard, reset, dispatch, useLocal, useRequest, configureActions, createView, takeActionRequests } from '../src/internal.js';
 
 beforeEach(() => reset());
 
@@ -42,6 +42,15 @@ test('elementType names an intrinsic, a component or a fragment, and nothing els
     return h('text', {}, 'x');
   }, {});
   assert.deepEqual(seen, ['view', Button, Fragment, undefined, undefined, undefined, undefined]);
+});
+
+test('elementKey reads the key a child was written with, as a string', () => {
+  const seen = [];
+  describe(() => {
+    seen.push(elementKey(h('view', { key: 'a' })), elementKey(h('view', { key: 7 })), elementKey(h('view')), elementKey('text'), elementKey(null), elementKey([h('view', { key: 'b' })]));
+    return h('text', {}, 'x');
+  }, {});
+  assert.deepEqual(seen, ['a', '7', undefined, undefined, undefined, undefined]);
 });
 
 test('a stale element handle cannot be read or cloned', () => {

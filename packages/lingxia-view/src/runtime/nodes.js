@@ -39,6 +39,7 @@ export function h(tag, props, ...children) {
 
 /** An element's intrinsic tag or component; undefined for anything that is not an element. */
 export const elementType = child => isNode(child) ? readNode(child)[0] : undefined;
+export const elementKey = child => { const key = nodeKey(child); return key === undefined || key === null ? undefined : String(key); };
 
 const tagName = tag => typeof tag === 'string' ? `<${tag}>` : `<${tag?.name || 'component'}>`;
 

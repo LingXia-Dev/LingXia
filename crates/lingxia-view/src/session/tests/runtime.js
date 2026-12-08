@@ -24,6 +24,7 @@
     describe: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return describe},
     discard: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return discard},
     dispatch: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return dispatch2},
+    elementKey: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return elementKey},
     elementType: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return elementType},
     enableHotSwap: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return enableHotSwap},
     h: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return h},
@@ -177,6 +178,10 @@
     return push([tag, attributes, children.length ? children : supplied === void 0 ? [] : [supplied], location]);
   }
   var elementType = (child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return isNode(child) ? readNode(child)[0] : void 0};
+  var elementKey = (child) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const key = nodeKey(child);
+    return key === void 0 || key === null ? void 0 : String(key);
+  };
   var tagName = (tag) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return typeof tag === "string" ? `<${tag}>` : `<${tag?.name || "component"}>`};
   function cloneElement(element, props, options3) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     if (!isNode(element)) throw Error("VIEW_PROP: cloneElement takes one element; use childrenToArray first");

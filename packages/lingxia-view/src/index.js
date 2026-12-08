@@ -1,5 +1,5 @@
 // Public authoring entry. Runtime internals live behind `@lingxia/view/internal`.
-export { childrenToArray, elementType, cloneElement, Fragment } from './runtime/nodes.js';
+export { childrenToArray, elementType, elementKey, cloneElement, Fragment } from './runtime/nodes.js';
 export { List } from './runtime/tree.js';
 export { useLocal, useRef, useAction, useRequest, useChannel, useConfirmLeave, useBackHandler, SizeClassScope, useView, useEnv, useId } from './runtime/hooks.js';
 export { useElement } from './runtime/element.js';

@@ -18,6 +18,8 @@ export declare function Fragment(props: { key?: string | number; children?: Chil
 export declare function childrenToArray(children: Child): readonly Exclude<Child, readonly Child[] | boolean | null | undefined>[];
 /** What `child` is: an intrinsic tag name, the component it renders, `Fragment`, or undefined for text, null, booleans and arrays. Compare a component by identity: `elementType(c) === Button`. */
 export declare function elementType(child: Child): string | Component<any> | undefined;
+/** The `key` written on `child`, as a string; undefined for an element without one, text, null, booleans and arrays. Lets a wrapper keep each child's identity: `key={elementKey(child) ?? index}`. */
+export declare function elementKey(child: Child): string | undefined;
 /** A copy of `element` with `props` merged over its own, in the original's place: its key, children and local state stay. `className` is joined, not replaced. A handler (`on*`) the element already has is replaced only when named in `override`; otherwise it throws `VIEW_PROP`. Anything but one element (text, null, an array) throws `VIEW_PROP`. */
 export declare function cloneElement<P = Record<string, unknown>>(
   element: Child,
