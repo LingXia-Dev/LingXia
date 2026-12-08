@@ -149,7 +149,14 @@ export interface AutomationPageRef {
   /** The page instance the call resolved to, when it still resolves. */
   instanceId?: string;
   /** The page that was current when the call failed. */
-  current?: { name: string | null; path: string; instanceId: string };
+  current?: {
+    /** Configured page name, or null for an unnamed page. */
+    name: string | null;
+    /** Page path. */
+    path: string;
+    /** Its live instance. */
+    instanceId: string;
+  };
 }
 
 /**
@@ -224,16 +231,19 @@ export interface PageEvent {
   seq: number;
   /** Host milliseconds since the run started. */
   atMs: number;
+  /** What happened. */
   kind: PageEventKind;
   /** Absent for a host `error_log` record no app wrote. */
   appId?: string;
   /** Page path, when the event belongs to a page. */
   page?: string;
+  /** The page instance, when the event belongs to one. */
   instance?: string;
   /** Overlay or surface id. */
   surface?: string;
   /** The error code, e.g. `VIEW_TIMEOUT`, when there is one. */
   code?: string;
+  /** What the host or the page reported. */
   message: string;
   /** `frame_gap`: how long the frame was owed; `blank_page`: how long the page showed blank; in ms. */
   gapMs?: number;
@@ -256,78 +266,141 @@ export interface PageEventDriver {
 
 // ========================== terminal tier ==========================
 
+/** Where a new terminal pane opens beside the focused one. */
 export type TerminalSplitDirection = 'left' | 'right' | 'up' | 'down';
 
+/** Names the terminal surface a call acts on. */
 export interface TerminalSurfaceRef {
   /** Runtime surface id, looked up in `surfaceLayout().identities`. */
   surface: string;
 }
 
+/** One terminal pane as the native host laid it out. */
 export interface TerminalPaneSnapshot {
+  /** Stable id of the pane. */
   paneId: string;
+  /** Whether the pane has focus within its tab. */
   active: boolean;
+  /** Whether the pane is on screen. */
   visible: boolean;
-  frame: { x: number; y: number; width: number; height: number };
+  /** Its box within the surface, in points. */
+  frame: {
+    /** Left edge. */
+    x: number;
+    /** Top edge. */
+    y: number;
+    /** Width. */
+    width: number;
+    /** Height. */
+    height: number;
+  };
+  /** Its cell grid and cursor. */
   grid: {
+    /** Columns of cells. */
     cols: number;
+    /** Rows of cells. */
     rows: number;
+    /** Increments on every change to the grid's cells. */
     generation: number;
+    /** Increments on every change to its images. */
     imageGeneration: number;
+    /** Images the grid holds. */
     imageCount: number;
+    /** Places those images are drawn. */
     imagePlacementCount: number;
+    /** Text colour of a cell that sets none. */
     defaultForeground: number;
+    /** Background colour of a cell that sets none. */
     defaultBackground: number;
+    /** Cursor row, from 0. */
     cursorRow: number;
+    /** Cursor column, from 0. */
     cursorCol: number;
+    /** Whether the cursor is drawn. */
     cursorVisible: boolean;
+    /** How the cursor is drawn. */
     cursorStyle: 'block' | 'bar' | 'underline' | 'block-hollow';
   };
 }
 
+/** A tab's panes: one pane, or a split of two subtrees. */
 export type TerminalPaneTree =
-  | { kind: 'leaf'; pane: TerminalPaneSnapshot }
   | {
+    /** A single pane. */
+    kind: 'leaf';
+    /** The pane. */
+    pane: TerminalPaneSnapshot;
+  }
+  | {
+    /** Two subtrees side by side or stacked. */
     kind: 'split';
     /** `horizontal` places children left/right; `vertical` stacks them. */
     axis: 'horizontal' | 'vertical';
     children: TerminalPaneTree[];
   };
 
+/** One terminal tab. */
 export interface TerminalTabSnapshot {
+  /** Stable id of the tab. */
   id: string;
+  /** Whether it is the shown tab. */
   active: boolean;
+  /** Its focused pane. */
   activePaneId?: string;
+  /** Panes it holds. */
   paneCount: number;
+  /** How its panes are split. */
   tree?: TerminalPaneTree;
 }
 
 /** Semantic state published by the native terminal host after layout. */
 export interface TerminalWorkspaceSnapshot {
+  /** Runtime surface id of the terminal. */
   surfaceId: string;
+  /** Whether it is the main surface or an aside. */
   presentation: 'main' | 'aside';
+  /** Whether the surface is on screen. */
   visible: boolean;
   /** Expanded to the full content area rather than its docked size. */
   maximized: boolean;
+  /** The shown tab. */
   activeTabId?: string;
+  /** Tabs it holds. */
   tabCount: number;
+  /** Panes across every tab. */
   paneCount: number;
+  /** Increments when its settings change. */
   configGeneration: number;
+  /** Increments when what it draws changes. */
   visualGeneration: number;
+  /** Its settings as applied. */
   config: TerminalSettingsValue;
+  /** Resolved chrome colours, each `#rrggbb`. */
   chrome: {
+    /** Surface background. */
     surface: string;
+    /** Tab header background. */
     header: string;
+    /** Pane separators. */
     separator: string;
+    /** Text. */
     text: string;
+    /** Secondary text. */
     textMuted: string;
+    /** The cursor. */
     cursor: string;
+    /** Selected text background. */
     selectionBackground: string;
+    /** Selected text. */
     selectionForeground: string;
   };
+  /** Its tabs, in order. */
   tabs: readonly TerminalTabSnapshot[];
 }
 
+/** Options of `split`. */
 export interface TerminalSplitOptions extends TerminalSurfaceRef {
+  /** Side of the focused pane the new pane opens on. */
   direction: TerminalSplitDirection;
 }
 
@@ -336,21 +409,47 @@ export interface TerminalSplitOptions extends TerminalSurfaceRef {
  * (a host automation run needs none) and a host with a native terminal.
  */
 export interface TerminalDriver {
+  /**
+   * Read the terminal surface's current state.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} The host has no native terminal, or no terminal is on `surface`.
+   */
   snapshot(options: TerminalSurfaceRef): Promise<TerminalWorkspaceSnapshot>;
-  /** Send text to the focused pane, as if typed into its PTY. */
+  /**
+   * Send text to the focused pane, as if typed into its PTY.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} The host has no native terminal, or no terminal is on `surface`.
+   */
   input(options: TerminalInputOptions): Promise<TerminalWorkspaceSnapshot>;
+  /**
+   * Split the focused pane and focus the new one. Resolves with the snapshot that follows.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} The host has no native terminal, or no terminal is on `surface`.
+   */
   split(options: TerminalSplitOptions): Promise<TerminalWorkspaceSnapshot>;
-  /** Open a tab and activate it. Resolves with the snapshot that follows. */
+  /**
+   * Open a tab and activate it. Resolves with the snapshot that follows.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} The host has no native terminal, or no terminal is on `surface`.
+   */
   newTab(options: TerminalSurfaceRef): Promise<TerminalWorkspaceSnapshot>;
-  /** Expand to the full content area, or return to the docked size. */
+  /**
+   * Expand to the full content area, or return to the docked size.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} The host has no native terminal, or no terminal is on `surface`.
+   */
   setMaximized(options: TerminalMaximizeOptions): Promise<TerminalWorkspaceSnapshot>;
 }
 
+/** Options of `input`. */
 export interface TerminalInputOptions extends TerminalSurfaceRef {
+  /** Text to send; `\r` is Enter. */
   text: string;
 }
 
+/** Options of `setMaximized`. */
 export interface TerminalMaximizeOptions extends TerminalSurfaceRef {
+  /** `true` to fill the content area, `false` for the docked size. */
   maximized: boolean;
 }
 
@@ -371,6 +470,7 @@ export type AutomationShellPin =
     key: string;
   };
 
+/** One Pin and whether it should be kept. */
 export type SetAutomationShellPinOptions = AutomationShellPin & {
   pinned: boolean;
 };
@@ -380,14 +480,24 @@ export type SetAutomationShellPinOptions = AutomationShellPin & {
  * customize the production shell; use `lx.control` for app behavior.
  */
 export interface ShellDriver {
-  /** Ordered shortcuts exactly as projected into the host sidebar. */
+  /**
+   * Ordered shortcuts exactly as projected into the host sidebar.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} The host has no shell.
+   */
   pins(): Promise<readonly AutomationShellPin[]>;
-  /** Submit every current Pin exactly once, in the desired mixed order. */
+  /**
+   * Submit every current Pin exactly once, in the desired mixed order.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} `items` is not every current Pin exactly once, or the host has no shell.
+   */
   reorderPins(items: readonly AutomationShellPin[]): Promise<readonly AutomationShellPin[]>;
   /**
    * Idempotently persist or remove one shortcut. New Pins append to the
    * existing order; adding beyond the host limit rejects without mutation.
    * Returns the resulting complete order.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   * @throws {E_AUTOMATION} Adding would pass the host's limit, or the host has no shell.
    */
   setPin(options: SetAutomationShellPinOptions): Promise<readonly AutomationShellPin[]>;
 }
@@ -396,34 +506,42 @@ export interface ShellDriver {
 
 /** Fields common to every page action; `page` defaults to the current page. */
 export interface PageRef {
-  /** Configured page name or live instance_id; defaults to the current page. */
+  /** Configured page name or live instance id; the current page when absent. */
   page?: string;
 }
 
+/** Options of `screenshot`. */
 export interface PageScreenshotOptions extends PageRef {
   /**
    * Take the picture while a `<webview>` has not drawn its content yet, showing its
-   * placeholder. Without it, the capture waits for every web view and then fails with
-   * `E_WEBVIEW_NOT_READY`.
+   * placeholder. Without it, the capture waits for every web view, and the call fails
+   * when one never draws.
    */
   allowNotReady?: boolean;
 }
 
+/** Options of `eval`. */
 export interface PageEvalOptions extends PageRef {
   /** JavaScript expression or function body evaluated in the page WebView. */
   script: string;
+  /** Milliseconds the script may take. */
   timeoutMs?: number;
 }
 
+/** Options of `action`. */
 export interface PageActionOptions extends PageRef {
   /** Name of a unary action of the page; stream (generator) actions are refused. */
   name: string;
   /** The action's one JSON argument, passed as is; omit for none. */
   payload?: unknown;
-  /** Budget for the page to become ready and the action to settle (default 5000). */
+  /**
+   * Milliseconds for the page to become ready and the action to settle.
+   * @default 5000
+   */
   timeoutMs?: number;
 }
 
+/** Options of `query`. */
 export interface PageQueryOptions extends PageRef {
   /** CSS selector. */
   css: string;
@@ -431,22 +549,30 @@ export interface PageQueryOptions extends PageRef {
   index?: number;
   /** Return every match as `{ total, items }` instead of a single element. */
   all?: boolean;
-  /** Cap text/value length (default 4096). */
+  /**
+   * Longest text and value returned, in characters.
+   * @default 4096
+   */
   maxText?: number;
   /** Return untruncated text/value (ignores `maxText`). */
   full?: boolean;
 }
 
+/** Selects one element: the nth match of a CSS selector. */
 export interface PageSelectorOptions extends PageRef {
+  /** CSS selector. */
   css: string;
   /** Target the nth match. */
   index?: number;
 }
 
+/** Options of `type`. */
 export interface PageTypeOptions extends PageSelectorOptions {
+  /** Text to type. */
   text: string;
 }
 
+/** Options of `click`. */
 export interface PageClickOptions extends PageSelectorOptions {
   /**
    * Dispatch to the element itself, without the in-viewport and hit-test
@@ -456,20 +582,26 @@ export interface PageClickOptions extends PageSelectorOptions {
   force?: boolean;
 }
 
+/** Options of `fill`. */
 export interface PageFillOptions extends PageTypeOptions {
   /** Write without the in-viewport check; see `PageClickOptions.force`. */
   force?: boolean;
 }
 
+/** Options of `selectOption`. */
 export interface PageSelectOptionOptions extends PageRef {
   /** CSS selector of the `<select>`. */
   css: string;
   /** Option value, else label. */
   value: string;
-  /** Which match (default the first). */
+  /**
+   * Which match.
+   * @default 0
+   */
   index?: number;
 }
 
+/** Options of `press`. */
 export interface PagePressOptions extends PageRef {
   /** Key name, e.g. `Enter`, `Escape`, `Tab`. */
   key: string;
@@ -479,6 +611,7 @@ export interface PagePressOptions extends PageRef {
   index?: number;
 }
 
+/** Options of `scroll`. */
 export interface PageScrollOptions extends PageRef {
   /** Horizontal delta in CSS pixels. */
   dx?: number;
@@ -486,27 +619,42 @@ export interface PageScrollOptions extends PageRef {
   dy?: number;
 }
 
+/** Options of `scrollTo`. */
 export interface PageScrollToOptions extends PageRef {
   /** CSS selector of the element to reveal. */
   css: string;
-  /** Which match to reveal (default the first); a WebView page reveals only the first. */
+  /**
+   * Which match to reveal; a WebView page reveals only the first.
+   * @default 0
+   */
   index?: number;
 }
 
 /** One node of a page's accessibility tree; states appear only when the node has them. */
 export interface PageTreeNode {
+  /** ARIA role. */
   role: string;
+  /** Accessible name. */
   name: string;
+  /** Its `data-testid`. */
   testId?: string;
   /** Left, top, width, height in page logical pixels. */
   bounds: readonly [number, number, number, number];
+  /** Present when it is disabled. */
   disabled?: true;
+  /** Present when it has focus. */
   focused?: true;
+  /** Present when it lies outside the viewport. */
   offscreen?: true;
+  /** Checked state of a checkbox, radio or switch. */
   checked?: boolean;
+  /** Pressed state of a toggle button. */
   pressed?: boolean;
+  /** Selected state of an option or tab. */
   selected?: boolean;
+  /** Expanded state of a disclosure. */
   expanded?: boolean;
+  /** Present while it is busy. */
   busy?: boolean;
   /** Heading level. */
   level?: number;
@@ -514,27 +662,35 @@ export interface PageTreeNode {
   description?: string;
   /** Test ids of the mounted nodes `aria-controls` names. */
   controls?: readonly string[];
+  /** `'list'` when it offers suggestions in a list. */
   autocomplete?: 'list';
   /** The keyboard an editor asks for, as `getAttribute('inputmode')` reads it; plain text has none. */
   inputmode?: 'numeric' | 'decimal' | 'tel' | 'email' | 'search';
+  /** Current value of a control. */
   value?: string | number;
   /** Scroll offset and its maximum along the region's axis. */
   scroll?: readonly [number, number];
+  /** Child nodes in reading order. */
   children?: readonly PageTreeNode[];
 }
 
 /** `page.tree()`: roots in reading order. */
 export interface PageTree {
+  /** `'gpu'` on a native View page; absent on a WebView page. */
   renderer?: 'gpu';
+  /** Root nodes. */
   nodes: readonly PageTreeNode[];
 }
 
 /** `page.uiFrame()`: a GPU page's presentation counters. */
 export interface PageUiFrame {
+  /** Always `'gpu'`: only a GPU page reports frames. */
   renderer: 'gpu';
   /** How the View core was compiled. */
   profile: 'debug' | 'release';
+  /** The page reported on. */
   page: string;
+  /** The View commit it presents. */
   commit: number;
   /** Milliseconds since the page opened; `null` until it first presents. */
   firstPresentAt: number | null;
@@ -543,21 +699,73 @@ export interface PageUiFrame {
   /** `lastPresentAt` on the same wall clock as `firstPresentEpochMs`. */
   lastPresentEpochMs: number | null;
   /** The page clear of system bars and host chrome, in page points, and the floor colour (`#rrggbb`) it shows there when empty. */
-  contentArea: { area: { left: number; top: number; width: number; height: number }; canvas: string } | null;
+  contentArea: {
+    /** The area, in page points. */
+    area: PageArea;
+    /** The floor colour, `#rrggbb`. */
+    canvas: string;
+  } | null;
+  /** Milliseconds since the page opened to its latest present; `null` until it first presents. */
   lastPresentAt: number | null;
+  /** Frames presented since the page opened. */
   frames: number;
   /** A shown page still owes a frame (a state write or an environment push not yet drawn). */
   owed: boolean;
-  workerQueueUs: { last: number; p50: number; max: number };
-  evalMs: { last: number; max: number };
+  /** Microseconds frames waited for the View worker. */
+  workerQueueUs: {
+    /** The latest frame's wait. */
+    last: number;
+    /** The median wait. */
+    p50: number;
+    /** The longest wait. */
+    max: number;
+  };
+  /** Milliseconds spent evaluating the page's View code per frame. */
+  evalMs: {
+    /** The latest frame's. */
+    last: number;
+    /** The longest. */
+    max: number;
+  };
+  /** Bytes the page's decoded images hold. */
   imageCacheBytes: number;
+  /** Decoded images the page holds. */
   imageCacheEntries: number;
+  /** Frames an animation asked for. */
   animationFrames: number;
+  /** Times the View worker woke for this page. */
   wakeups: number;
-  /** `covers`: returns shown under the host's snapshot of the last frame; `snapshotShown`: one is up now; `lastCoverMs`: how long the last stayed. */
-  reveal: { deadlines: number; watchdogs: number; windowCovered: boolean; covers: number; snapshotShown: boolean; lastCoverMs: number | null; blanks: number; lastBlankMs: number | null; lastReveal: { reason: string; atMs: number } | null };
+  /** How the page came on screen. */
+  reveal: {
+    /** Reveals that waited for a busy first frame until its deadline. */
+    deadlines: number;
+    /** Reveals the watchdog forced. */
+    watchdogs: number;
+    /** Other windows hide the page; it stays live. */
+    windowCovered: boolean;
+    /** Returns shown under the host's snapshot of the last frame. */
+    covers: number;
+    /** A snapshot is up now. */
+    snapshotShown: boolean;
+    /** Milliseconds the last snapshot stayed up. */
+    lastCoverMs: number | null;
+    /** Times the page showed with no frame of its own. */
+    blanks: number;
+    /** Milliseconds the last of those lasted. */
+    lastBlankMs: number | null;
+    /** Why and when, since the page opened, it was last revealed. */
+    lastReveal: {
+      /** What revealed it. */
+      reason: string;
+      /** Milliseconds since the page opened. */
+      atMs: number;
+    } | null;
+  };
   /** Frames dropped since the page loaded for finishing past the View budget. */
-  budget: { overruns: number };
+  budget: {
+    /** Frames that finished past the budget. */
+    overruns: number;
+  };
   /** The frame-statistics HUD is drawn over the page. */
   hud: boolean;
   /** Nodes the presented frame laid out; `null` before the first frame. */
@@ -580,11 +788,13 @@ export interface PageUiFrame {
 
 /** A host push or pop slide, timed on the same clock as `firstPresentAt`. */
 export interface PageTransition {
+  /** Whether a page was pushed on or popped off. */
   kind: 'push' | 'pop';
   /** Start to end of the slide; `null` while it runs. */
   durationMs: number | null;
   /** Display frames sampled during the slide, and those where the page had moved. */
   frames: number;
+  /** Of those, the frames where the page had moved. */
   movingFrames: number;
   /** Start to the first frame that moved the page; `null` if none did. */
   firstMoveMs: number | null;
@@ -594,21 +804,34 @@ export interface PageTransition {
 
 /** Per-stage medians, ms, of presented frames: `build` is the presenter's scene encode. */
 export interface PageStageMedians {
+  /** Frames the medians are over. */
   frames: number;
+  /** A frame's whole preparation. */
   total: number;
+  /** Running the View. */
   view: number;
+  /** Of `view`, evaluating the page's View code. */
   viewEval: number;
+  /** Layout. */
   layout: number;
+  /** Text shaping. */
   text: number;
+  /** Composing the scene. */
   compose: number;
+  /** Encoding the scene. */
   build: number;
+  /** View passes per frame. */
   viewPasses: number;
+  /** Layout passes per frame. */
   layoutPasses: number;
   /** Scheduling to the worker starting, the worker's whole frame, prepared to vsync, and vsync
    *  to the end of the main thread's present: where a frame's time goes outside its stages. */
   queue: number;
+  /** The worker's whole frame. */
   worker: number;
+  /** Prepared to vsync. */
   wait: number;
+  /** Vsync to the end of the main thread's present. */
   main: number;
 }
 
@@ -616,33 +839,69 @@ export interface PageStageMedians {
 export interface PageCompositeStats {
   /** Scene draws, each one renderer pass and one queue submit, and their target pixels. */
   draws: number;
+  /** Pixels those draws covered. */
   drawPixels: number;
+  /** Building the content scene. */
   contentSceneUs: number;
+  /** Building the composite scene. */
   compositeSceneUs: number;
+  /** Encoding command buffers. */
   encodeUs: number;
+  /** Submitting to the queue. */
   submitUs: number;
   /** Queue submits besides the draws': clears, copies, saturation. */
   submits: number;
+  /** Clears submitted. */
   clears: number;
+  /** Copies submitted. */
   copies: number;
+  /** Pixels those copies moved. */
   copyPixels: number;
+  /** Backdrops served from the cache. */
   backdropHits: number;
+  /** Backdrops captured anew. */
   backdropMisses: number;
   /** Pixels missed backdrops captured, and blurred at the filter's resolution. */
   capturePixels: number;
+  /** Pixels blurred at the filter's resolution. */
   filterPixels: number;
   /** Nested groups the texture budget drew flattened; nonzero is a visual downgrade. */
   flattened: number;
 }
 
+/** Filtered backdrop images of a GPU page. */
 export interface PageBackdropCache {
+  /** Backdrop images filtered so far. */
   filtered: number;
+  /** Images held for later frames. */
   cached: number;
+  /** Bytes those images hold. */
   cachedBytes: number;
 }
 
 /** Nearest-rank percentiles, in ms. */
-export interface PagePercentiles { p50: number; p95: number; p99: number; max: number }
+export interface PagePercentiles {
+  /** The median. */
+  p50: number;
+  /** The 95th percentile. */
+  p95: number;
+  /** The 99th percentile. */
+  p99: number;
+  /** The largest sample. */
+  max: number;
+}
+
+/** A box in page points. */
+export interface PageArea {
+  /** Left edge. */
+  left: number;
+  /** Top edge. */
+  top: number;
+  /** Width. */
+  width: number;
+  /** Height. */
+  height: number;
+}
 
 /**
  * Frames a GPU page showed in a window. A frame time is the gap between two frames shown back to
@@ -651,26 +910,44 @@ export interface PagePercentiles { p50: number; p95: number; p99: number; max: n
  * for. `null` where the window holds no sample.
  */
 export interface PageFramePacing {
+  /** Milliseconds the window reaches back. */
   windowMs: number;
+  /** Frames shown in the window. */
   frames: number;
+  /** Frame times in the window. */
   samples: number;
+  /** The display's refresh interval. */
   refreshMs: number | null;
+  /** Frame times. */
   frameTimeMs: PagePercentiles | null;
   /** Derived from the frame times. */
   fps: number | null;
+  /** Display refreshes skipped. */
   dropped: number;
+  /** Frame times over twice the refresh interval. */
   jank: number;
+  /** Frames shown after the refresh they were meant for. */
   late: number;
   /** View worker time per frame: View, layout, encode and submit. */
   cpuMs: PagePercentiles | null;
+  /** Scheduling a frame to the worker starting it. */
   queueMs: PagePercentiles | null;
   /** `null` where the backend reports no GPU time. */
   gpuMs: PagePercentiles | null;
   /** Pointer, wheel and key input until the frame showing it. */
-  inputToPresent: { count: number; lastMs: number | null; ms: PagePercentiles | null };
+  inputToPresent: {
+    /** Inputs measured. */
+    count: number;
+    /** The latest one's latency. */
+    lastMs: number | null;
+    /** Their latencies. */
+    ms: PagePercentiles | null;
+  };
   /** The latest reveal's wait for a frame; 0 when its frame was already on the surface. */
   firstPresentMs: number | null;
+  /** `frame` when the reveal waited for a new frame, `current` when the one on the surface served. */
   firstPresentReason: 'frame' | 'current' | null;
+  /** Reveals in the window. */
   reveals: number;
   /** Each reveal's wait for a frame, over the window. */
   revealMs: PagePercentiles | null;
@@ -678,7 +955,10 @@ export interface PageFramePacing {
 
 /** `page.uiFrame()` options. */
 export interface PageFrameOptions extends PageRef {
-  /** How far back `pacing` reaches (default 5000). */
+  /**
+   * Milliseconds `pacing` reaches back.
+   * @default 5000
+   */
   windowMs?: number;
 }
 
@@ -702,11 +982,19 @@ export type PageWaitState =
   | 'enabled'
   | 'editable';
 
+/** Options of `waitFor`. */
 export interface PageWaitForOptions extends PageRef {
+  /** CSS selector. */
   css: string;
-  /** Condition to await (default `visible`). */
+  /**
+   * Condition to await.
+   * @default 'visible'
+   */
   state?: PageWaitState;
-  /** Timeout in ms (default 30000, capped at 60000). */
+  /**
+   * Milliseconds to wait, at most 60000.
+   * @default 30000
+   */
   timeoutMs?: number;
 }
 
@@ -717,33 +1005,51 @@ export interface PageWaitForOptions extends PageRef {
  *  `DesktopWindowInfo.scale`.
  */
 export interface ElementRect {
+  /** Left edge. */
   left: number;
+  /** Top edge. */
   top: number;
+  /** Width. */
   width: number;
+  /** Height. */
   height: number;
+  /** Right edge. */
   right: number;
+  /** Bottom edge. */
   bottom: number;
+  /** Horizontal centre. */
   centerX: number;
+  /** Vertical centre. */
   centerY: number;
+  /** The viewport's width. */
   viewportWidth: number;
+  /** The viewport's height. */
   viewportHeight: number;
 }
 
 /** A matched element. Uses JavaScript field names. */
 export interface PageElement {
+  /** Always `true` for a match. */
   exists: true;
   /** `gpu` on a native View page; absent on a WebView page. */
   renderer?: 'gpu';
+  /** Its position among the selector's matches. */
   index: number;
   /** Total number of matches for the selector. */
   total: number;
+  /** Tag name, lowercase. */
   tag: string;
   /** `<input>` type, else null. */
   type: string | null;
+  /** Its `id`, else null. */
   id: string | null;
+  /** Its `name`, else null. */
   name: string | null;
+  /** Its ARIA role, else null. */
   role: string | null;
+  /** Its `aria-label`, else null. */
   ariaLabel: string | null;
+  /** Its `placeholder`, else null. */
   placeholder: string | null;
   /**
    * Rendered: a non-empty box that is not `display:none` or
@@ -754,52 +1060,76 @@ export interface PageElement {
   inViewport: boolean;
   /** As drawn, 0 to 1: its own, its ancestors' and a running transition's opacity multiplied. */
   opacity: number;
+  /** Neither disabled nor inside a disabled control. */
   enabled: boolean;
+  /** Takes typed text. */
   editable: boolean;
+  /** Its text, cut to `maxText`. */
   text: string;
+  /** `text` was cut. */
   textTruncated: boolean;
+  /** Its form value, cut to `maxText`; null for an element without one. */
   value: string | null;
+  /** `value` was cut. */
   valueTruncated: boolean;
+  /** Its box in the viewport. */
   rect: ElementRect;
   /** On a GPU page: the part of `rect` a finger reaches, past scroll clips and host bars; null when none. */
-  visibleRect?: { left: number; top: number; width: number; height: number } | null;
+  visibleRect?: PageArea | null;
   /** On a GPU page: the box a finger reaches when nothing else lies under it. A control smaller than the platform's touch target is grown to it around its centre; the drawn box otherwise, and for a mouse. */
-  targetRect?: { left: number; top: number; width: number; height: number };
+  targetRect?: PageArea;
   /** On a GPU page: a focused editor's selection as `[start, end]` offsets into its value, equal at a caret; null or absent otherwise. */
   selection?: readonly [number, number] | null;
 }
 
 /** Returned when no element matches (single-element mode). */
 export interface PageElementMiss {
+  /** Always `false` for a miss. */
   exists: false;
+  /** The match position asked for. */
   index: number;
+  /** Matches the selector has. */
   total: number;
+  /** Always `false` for a miss. */
   visible: false;
+  /** Always `false` for a miss. */
   inViewport: false;
+  /** Always `false` for a miss. */
   enabled: false;
+  /** Always `false` for a miss. */
   editable: false;
 }
 
+/** One element, or the miss when none matches. */
 export type PageQueryResult = PageElement | PageElementMiss;
 
 /** Returned by `query` when `all: true`. */
 export interface PageQueryAll {
+  /** Matches the selector has. */
   total: number;
+  /** Every match, in document order. */
   items: readonly PageElement[];
 }
 
+/** A PNG picture. */
 export interface Screenshot {
+  /** Always `'png'`. */
   format: 'png';
   /** Base64-encoded PNG bytes. */
   base64: string;
+  /** Width in pixels. */
   width: number;
+  /** Height in pixels. */
   height: number;
 }
 
 /** `page.environment()`: the pin in force and what a visual baseline records. */
 export interface PageTestEnvironment {
+  /** Pinned appearance; `null` follows the device. */
   appearance: "light" | "dark" | null;
+  /** Motion is stilled: reduced motion on, caret steady. */
   still: boolean;
+  /** Pinned contrast; `null` follows the device. */
   contrast: "standard" | "high" | null;
   /** The pinned clock, epoch ms; `null`: the wall clock (or, with `still`, stopped where it was). */
   now: number | null;
@@ -809,17 +1139,24 @@ export interface PageTestEnvironment {
   language: string | null;
 }
 
-/** {@link LxAppDriver.feedback}. With no layer open a query matches nothing; other calls reject `E_PAGE_NOT_READY`. */
 /** Model state of the window feedback overlay (`toast`, `dialog`, `blocksInput`, `focused`). */
 export interface FeedbackState {
+  /** The toast showing, or `null`. */
   toast: {
+    /** Changes with each toast shown. */
     key: number;
+    /** Its text. */
     title: string;
+    /** It blocks taps on the page. */
     modal: boolean;
+    /** Its tone. */
     tone: 'neutral' | 'success' | 'danger';
+    /** Shown with a spinner. */
     loading: boolean;
+    /** Where it shows. */
     position: 'top' | 'center' | 'bottom';
   } | null;
+  /** The open dialog's model, or `null`. */
   dialog: Record<string, unknown> | null;
   /** True while a dialog or `modal` toast blocks taps on the page below. */
   blocksInput: boolean;
@@ -827,6 +1164,10 @@ export interface FeedbackState {
   focused: boolean;
 }
 
+/**
+ * The window feedback layer: toasts and dialogs drawn over every page. With
+ * no layer open a query matches nothing; other calls reject `E_PAGE_NOT_READY`.
+ */
 export type FeedbackDriver = Pick<PageDriver, "query" | "click" | "dblclick" | "blur" | "semanticAction" | "type" | "fill" | "press" | "selectOption" | "scrollTo" | "tree" | "uiFrame" | "screenshot"> & {
   /** Read the feedback layer's model state (`toast`, `dialog`, `blocksInput`, `focused`). */
   state(): Promise<FeedbackState>;
@@ -844,10 +1185,15 @@ export type SystemDialogKind =
 
 /** Booked answer for a system UI dialog (`t.app.system.answer`). */
 export interface SystemDialogAnswer {
+  /** Files a picker answers with. */
   files?: readonly string[];
+  /** The person cancels. */
   cancel?: boolean;
+  /** The platform denies access. */
   denied?: boolean;
+  /** The pick passes the limit the app set. */
   overLimit?: boolean;
+  /** Text a code scanner answers with. */
   text?: string;
   /** Inline fixture payload for pickers (`'empty'` stages a 0-byte temp file). */
   data?: 'empty';
@@ -855,81 +1201,277 @@ export interface SystemDialogAnswer {
 
 /** Normalized native request captured right before presenting a system UI dialog. */
 export interface RecordedSystemRequest {
+  /** The dialog kind. */
   kind: SystemDialogKind | (string & {});
+  /** The platform that recorded it. */
   platform: string;
+  /** The request as the native side received it. */
   request: Record<string, unknown>;
 }
 
 /** Dev-only platform-edge system dialog booking & request inspection (`t.app.system`). */
 export interface SystemDialogDriver {
+  /**
+   * Book the answer the next `kind` dialog gets.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` privilege.
+   * @throws {E_NOT_SUPPORTED} The host was built without dev dialog booking.
+   */
   answer(kind: SystemDialogKind, answer: SystemDialogAnswer): Promise<void>;
+  /**
+   * Requests recorded so far, of `kind` or every kind; `clear` empties the record.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` privilege.
+   * @throws {E_NOT_SUPPORTED} The host was built without dev dialog booking.
+   */
   requests(kind?: SystemDialogKind, options?: { clear?: boolean }): Promise<RecordedSystemRequest[]>;
+  /**
+   * Drop every booked answer and recorded request.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `automation` privilege.
+   * @throws {E_NOT_SUPPORTED} The host was built without dev dialog booking.
+   */
   clear(): Promise<void>;
 }
 
-/** Element-level automation of the selected lxapp's page WebViews. */
+/** Options of `semanticAction`. */
+export interface PageSemanticActionOptions extends PageClickOptions {
+  /** The action: an `aria-actions` control's name, `increment`, `decrement` or `dismiss`. */
+  name: string;
+}
+
+/** Options of `hud`. */
+export interface PageHudOptions extends PageRef {
+  /** `true` to draw the HUD, `false` to stop. */
+  on: boolean;
+}
+
+/** What `hud` left in force. */
+export interface PageHudState {
+  /** The HUD is drawn. */
+  hud: boolean;
+}
+
+/** Options of `environment` that pin the page. */
+export interface PageEnvironmentPin extends PageRef {
+  /** Appearance to draw in. */
+  appearance?: "light" | "dark";
+  /** Still motion: reduced motion on, caret steady. */
+  still?: boolean;
+  /** Text size, as a multiple of the default. */
+  textScale?: number;
+  /** Contrast to draw in. */
+  contrast?: "standard" | "high";
+  /** Clock to show, epoch ms. */
+  now?: number;
+}
+
+/** Options of `environment`: a pin, `{ clear: true }` to lift it, or `{ read: true }` to read it. */
+export type PageEnvironmentOptions =
+  | PageEnvironmentPin
+  | (PageRef & {
+    /** Lift the pin. */
+    clear: true;
+  })
+  | (PageRef & {
+    /** Read the pin with the page's text scale and language. */
+    read: true;
+  });
+
+/** Options of `pinState`. */
+export interface PagePinStateOptions extends PageRef {
+  /** CSS selector. */
+  css: string;
+  /** Which match. */
+  index?: number;
+  /** `true` to hold it hovered, `false` to lift it. */
+  hover: boolean;
+}
+
+/** Options of `advanceMotion`: milliseconds to move the animation clock by, or `{ clear: true }`. */
+export type PageAdvanceMotionOptions = (PageRef & {
+  /** Milliseconds to advance by. */
+  ms: number;
+}) | (PageRef & {
+  /** Back to real time. */
+  clear: true;
+});
+
+/** Options of `advanceFrames`. */
+export interface PageAdvanceFramesOptions extends PageRef {
+  /** Canvas frames to run, 1 to 600. */
+  frames: number;
+  /** Milliseconds between them, 0 to 1000. */
+  deltaMs: number;
+}
+
+/** Options of `advanceTime`. */
+export interface PageAdvanceTimeOptions extends PageRef {
+  /** Milliseconds to move by. */
+  ms: number;
+}
+
+/**
+ * Element-level automation of the selected lxapp's pages. Every call needs
+ * the `automation` privilege for the caller's own lxapp and `host` for another
+ * (`E_AUTOMATION_PRIVILEGE`), and rejects with `E_PAGE_NOT_ACTIVE` when
+ * `page` is not open.
+ */
 export interface PageDriver {
-  /** Evaluate in the page WebView. T describes the expected JSON result; it is not runtime validation. */
+  /**
+   * Evaluate in the page WebView. T describes the expected JSON result; it is not runtime validation.
+   * @throws {E_EVAL_SCRIPT} The script threw.
+   * @throws {E_EVAL_TIMEOUT} It did not settle within `timeoutMs`.
+   * @throws {E_PAGE_NOT_READY} The page has no WebView yet.
+   */
   eval<T = unknown>(options: PageEvalOptions): Promise<T>;
   /**
    * Invoke a page action as the View would and resolve to its JSON result.
    * Waits for the page's runtime within `timeoutMs`. A rejection keeps the
-   * action's own `code` and message (`data.cause` has what it rejected with);
-   * `E_PAGE_NOT_READY` if the page never loaded its actions,
-   * `E_TIMEOUT` if the action did not settle in time.
+   * action's own `code` and message (`data.cause` has what it rejected with).
+   * @throws {E_PAGE_NOT_READY} The page never loaded its actions.
+   * @throws {E_TIMEOUT} The action did not settle in time.
+   * @throws {E_PAGE_ACTION} The action rejected without a code of its own.
    */
   action<T = unknown>(options: PageActionOptions): Promise<T>;
-  /** Query one element's info. */
-  query(options: PageQueryOptions & { all?: false }): Promise<PageQueryResult>;
-  /** Query every matching element. */
-  query(options: PageQueryOptions & { all: true }): Promise<PageQueryAll>;
+  /**
+   * Query one element's info.
+   * @throws {E_SELECTOR_UNSUPPORTED} A GPU page cannot answer this selector form.
+   * @throws {E_PAGE_NOT_READY} The page has nothing to query yet.
+   */
+  query(options: PageQueryOptions & {
+    /** Off: one element. */
+    all?: false;
+  }): Promise<PageQueryResult>;
+  /**
+   * Query every matching element.
+   * @throws {E_SELECTOR_UNSUPPORTED} A GPU page cannot answer this selector form.
+   * @throws {E_PAGE_NOT_READY} The page has nothing to query yet.
+   */
+  query(options: PageQueryOptions & {
+    /** Every match. */
+    all: true;
+  }): Promise<PageQueryAll>;
+  /**
+   * Query one element, or every match with `all: true`.
+   * @throws {E_SELECTOR_UNSUPPORTED} A GPU page cannot answer this selector form.
+   * @throws {E_PAGE_NOT_READY} The page has nothing to query yet.
+   */
   query(options: PageQueryOptions): Promise<PageQueryResult | PageQueryAll>;
-  /** Single dispatch; test locators provide actionability waiting. */
+  /**
+   * Single dispatch; test locators provide actionability waiting.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   * @throws {E_ELEMENT_NOT_INTERACTABLE} The match is disabled, off screen or covered.
+   * @throws {E_ACT_DROPPED} A GPU page dropped it: the control went away first.
+   */
   click(options: PageClickOptions): Promise<void>;
-  /** Double-click: on text and editors, select the word at the element's center. */
+  /**
+   * Double-click: on text and editors, select the word at the element's center.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   * @throws {E_ELEMENT_NOT_INTERACTABLE} The match is disabled, off screen or covered.
+   */
   dblclick(options: PageClickOptions): Promise<void>;
-  /** Take keyboard focus from the element when it holds it; an editor hears its blur. */
+  /**
+   * Take keyboard focus from the element when it holds it; an editor hears its blur.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   */
   blur(options: PageSelectorOptions): Promise<void>;
-  /** A semantic action by name, as assistive tech performs it: an `aria-actions` control's name, `increment`, `decrement` or `dismiss` (GPU pages). */
-  semanticAction(options: PageClickOptions & { name: string }): Promise<void>;
-  /** Type text into an element without clearing existing content. */
+  /**
+   * A semantic action by name, as assistive tech performs it (GPU pages).
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   * @throws {E_NOT_SUPPORTED} A WebView page, or a control without that action.
+   */
+  semanticAction(options: PageSemanticActionOptions): Promise<void>;
+  /**
+   * Type text into an element without clearing existing content.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   * @throws {E_ELEMENT_NOT_INTERACTABLE} The match is disabled or takes no text.
+   */
   type(options: PageTypeOptions): Promise<void>;
-  /** Replace an element's current value. */
+  /**
+   * Replace an element's current value.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   * @throws {E_ELEMENT_NOT_INTERACTABLE} The match is disabled or takes no text.
+   */
   fill(options: PageFillOptions): Promise<void>;
+  /**
+   * Press a key on the focused element, or on `css` after focusing it.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   * @throws {E_NOT_SUPPORTED} The key has no meaning on a GPU page.
+   */
   press(options: PagePressOptions): Promise<void>;
-  /** Scroll the first matching element into view. */
+  /**
+   * Scroll the first matching element into view.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   */
   scrollTo(options: PageScrollToOptions): Promise<void>;
-  /** Choose a `<select>` option by value, else by label, as the user would. */
+  /**
+   * Choose a `<select>` option by value, else by label, as the user would.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   * @throws {E_ELEMENT_NOT_INTERACTABLE} The `<select>` is disabled, or has no such option.
+   */
   selectOption(options: PageSelectOptionOptions): Promise<void>;
-  /** Scroll the page DOM by a pixel delta (nearest scrollable container). */
+  /**
+   * Scroll the page DOM by a pixel delta (nearest scrollable container).
+   * @throws {E_PAGE_NOT_READY} The page has nothing to scroll yet.
+   */
   scroll(options?: PageScrollOptions): Promise<void>;
-  /** Poll until the selector reaches `state`, else reject on timeout. */
+  /**
+   * Poll until the selector reaches `state`, else reject on timeout.
+   * @throws {E_TIMEOUT} `state` was not reached in `timeoutMs`: `reason` `'automationWaitTimedOut'`.
+   */
   waitFor(options: PageWaitForOptions): Promise<void>;
+  /**
+   * Picture the page as a PNG.
+   * @throws {E_PAGE_NOT_READY} The page has not drawn yet.
+   * @throws {E_AUTOMATION} A `<webview>` never drew and `allowNotReady` is off.
+   */
   screenshot(options?: PageScreenshotOptions): Promise<Screenshot>;
-  /** The page's accessibility tree: role, name, test id, state and bounds in reading order. */
+  /**
+   * The page's accessibility tree: role, name, test id, state and bounds in reading order.
+   * @throws {E_PAGE_NOT_READY} The page has nothing to read yet.
+   */
   tree(options?: PageRef): Promise<PageTree>;
-  /** A GPU page's presentation counters; `E_NOT_SUPPORTED` on a WebView page. */
+  /**
+   * A GPU page's presentation counters.
+   * @throws {E_NOT_SUPPORTED} A WebView page.
+   */
   uiFrame(options?: PageFrameOptions): Promise<PageUiFrame>;
-  /** Draw the renderer's frame-statistics HUD over a GPU page, or stop. */
-  hud(options: PageRef & { on: boolean }): Promise<{ hud: boolean }>;
+  /**
+   * Draw the renderer's frame-statistics HUD over a GPU page, or stop.
+   * @throws {E_NOT_SUPPORTED} A WebView page.
+   */
+  hud(options: PageHudOptions): Promise<PageHudState>;
   /**
    * Pin a GPU page's appearance and still its motion (reduced motion on, caret steady)
    * for this test run, or `clear`; device settings are untouched. The attempt's
    * end and the run's end clear it. Only inside a host automation run, except `{ read: true }`.
+   * @throws {E_NOT_SUPPORTED} A WebView page.
+   * @throws {E_AUTOMATION} A pin or `clear` outside a host automation run.
    */
-  environment(options: PageRef & ({ appearance?: "light" | "dark"; still?: boolean; textScale?: number; contrast?: "standard" | "high"; now?: number } | { clear: true } | { read: true })): Promise<PageTestEnvironment>;
+  environment(options: PageEnvironmentOptions): Promise<PageTestEnvironment>;
   /**
    * Hold the `index`th match of `css` on a GPU page hovered, as a resting pointer would (its
    * `hover:` look, an `interestFor` hint after the usual rest), or lift it with `hover: false`.
    * The attempt's end and the run's end lift it. Only inside a host automation run.
+   * @throws {E_NOT_FOUND} Nothing matches `css`: `reason` `'elementNotFound'`.
+   * @throws {E_NOT_SUPPORTED} A WebView page, or a host built without pointer pinning.
    */
-  pinState(options: PageRef & { css: string; index?: number; hover: boolean }): Promise<void>;
-  /** Freeze and advance the GPU page's animation clock by `ms`, or restore real time (`clear: true`). */
-  advanceMotion(options: PageRef & ({ ms: number } | { clear: true })): Promise<void>;
-  /** On a still GPU page, run `frames` canvas frames `deltaMs` apart; resolves once the last presented. */
-  advanceFrames(options: PageRef & { frames: number; deltaMs: number }): Promise<void>;
-  /** On a still GPU page, move its timers, clock and `closeAfter` countdowns by `ms`; resolves once the last timer's frame presented. */
-  advanceTime(options: PageRef & { ms: number }): Promise<void>;
+  pinState(options: PagePinStateOptions): Promise<void>;
+  /**
+   * Freeze and advance the GPU page's animation clock by `ms`, or restore real time (`clear: true`).
+   * @throws {E_NOT_SUPPORTED} A WebView page.
+   */
+  advanceMotion(options: PageAdvanceMotionOptions): Promise<void>;
+  /**
+   * On a still GPU page, run `frames` canvas frames `deltaMs` apart; resolves once the last presented.
+   * @throws {E_NOT_SUPPORTED} A WebView page.
+   * @throws {E_AUTOMATION} `frames` or `deltaMs` is out of range, or the page is not stilled in a host run.
+   */
+  advanceFrames(options: PageAdvanceFramesOptions): Promise<void>;
+  /**
+   * On a still GPU page, move its timers, clock and `closeAfter` countdowns by `ms`; resolves once the last timer's frame presented.
+   * @throws {E_NOT_SUPPORTED} A WebView page.
+   * @throws {E_AUTOMATION} The page is not stilled in a host run.
+   */
+  advanceTime(options: PageAdvanceTimeOptions): Promise<void>;
   /** App-window pointer input at page coordinates (`lxdev host pointer`). */
   readonly pointer: PagePointer;
   /** App-window keyboard input (`lxdev host key`). */
@@ -952,13 +1494,18 @@ export type NavWaitUntil = 'commit' | 'ready';
 
 /** Nav wait options available to app Logic: only `'commit'`. */
 export interface LogicNavWaitOptions {
+  /** When the call resolves; only `'commit'` from app Logic. */
   waitUntil?: 'commit';
 }
 
 /** Nav wait options of a host automation run. */
 export interface NavWaitOptions {
+  /** When the call resolves. */
   waitUntil?: NavWaitUntil;
-  /** Bound for `waitUntil: 'ready'` in ms (default 15000, capped at 60000). */
+  /**
+   * Milliseconds `waitUntil: 'ready'` waits, at most 60000.
+   * @default 15000
+   */
   timeoutMs?: number;
 }
 
@@ -967,19 +1514,31 @@ export type NavButton = 'back' | 'home';
 
 /** A configured page (from lxapp.json) with its params, or a tab. */
 export type NavDriverTarget =
-  | { page: string; params?: Record<string, unknown> }
-  | { tab: string };
+  | {
+    /** Configured page name. */
+    page: string;
+    /** Its query params. */
+    params?: Record<string, unknown>;
+  }
+  | {
+    /** Tab bar page name. */
+    tab: string;
+  };
 
 /** `replace: true` replaces the current page; a tab cannot replace one. */
 export interface LogicNavGoOptions extends LogicNavWaitOptions {
+  /** Replace the current page instead of pushing. */
   replace?: boolean;
 }
+/** Options of a host run's `nav.go`. */
 export interface NavGoOptions extends NavWaitOptions {
+  /** Replace the current page instead of pushing. */
   replace?: boolean;
 }
 
 /** A page's runtime position. */
 export interface PageInfo {
+  /** Page path. */
   path: string;
   /** Configured page name, if the path maps to one. */
   name: string | null;
@@ -989,7 +1548,9 @@ export interface PageInfo {
    * entry.
    */
   instanceId: string | null;
+  /** It is the current page. */
   current: boolean;
+  /** It holds a place in the page stack. */
   inStack: boolean;
   /** Whether the page has dispatched `onReady` (what `waitUntil: 'ready'` awaits). */
   ready: boolean;
@@ -1005,19 +1566,48 @@ export interface PageInfo {
  * destination is ready.
  */
 export interface LogicNavDriver {
+  /**
+   * Open `target`: push a page, replace the current one, or switch to a tab. Resolves with the landed page.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
+   * @throws {E_AUTOMATION} `target` names no configured page or tab, or the navigation was refused.
+   */
   go(target: NavDriverTarget, options?: LogicNavGoOptions): Promise<PageInfo>;
-  /** Unload every page (cached tab pages included) and open a fresh instance of the target. */
+  /**
+   * Unload every page (cached tab pages included) and open a fresh instance of the target.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
+   * @throws {E_AUTOMATION} `target` names no configured page or tab, or the navigation was refused.
+   */
   reset(target: NavDriverTarget, options?: LogicNavWaitOptions): Promise<PageInfo>;
-  /** Pop `n` pages (default 1) programmatically, as `lx.nav.back(n)`; a leave guard is not asked. */
+  /**
+   * Pop `n` pages programmatically, as `lx.nav.back(n)`; a leave guard is not asked.
+   * @default 1
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
+   * @throws {E_AUTOMATION} The lxapp refused the navigation.
+   */
   back(n?: number, options?: LogicNavWaitOptions): Promise<PageInfo>;
   /**
    * Press a navigation bar button as the user does. A page holding the leave
    * guard stays and is asked, so this resolves to the same page.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
+   * @throws {E_AUTOMATION} `button` is not `back` or `home`.
    */
   press(button: NavButton, options?: LogicNavWaitOptions): Promise<PageInfo>;
+  /**
+   * The current page.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
+   * @throws {E_PAGE_NOT_READY} No page is open yet.
+   */
   current(): Promise<PageInfo>;
-  /** Status of a configured page by name; omit `page` for the current page. */
+  /**
+   * Status of a configured page by name; omit `page` for the current page.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
+   * @throws {E_PAGE_NOT_ACTIVE} `page` is not open.
+   */
   info(options?: PageRef): Promise<PageInfo>;
+  /**
+   * The page stack, root first.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the privilege the target lxapp needs.
+   */
   stack(): Promise<readonly PageInfo[]>;
 }
 
@@ -1027,9 +1617,28 @@ export interface LogicNavDriver {
  * landed page's `onReady`.
  */
 export interface NavDriver extends LogicNavDriver {
+  /**
+   * Open `target`; `waitUntil: 'ready'` also waits for the landed page's `onReady`.
+   * @throws {E_TIMEOUT} `onReady` did not come within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
+   * @throws {E_PAGE_NOT_ACTIVE} The landed page was disposed or replaced before it was ready.
+   */
   go(target: NavDriverTarget, options?: NavGoOptions): Promise<PageInfo>;
+  /**
+   * Start a new stack at `target`; `waitUntil: 'ready'` also waits for its `onReady`.
+   * @throws {E_TIMEOUT} `onReady` did not come within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
+   * @throws {E_PAGE_NOT_ACTIVE} The landed page was disposed or replaced before it was ready.
+   */
   reset(target: NavDriverTarget, options?: NavWaitOptions): Promise<PageInfo>;
+  /**
+   * Pop `n` pages; `waitUntil: 'ready'` also waits for the landed page's `onReady`.
+   * @default 1
+   * @throws {E_TIMEOUT} `onReady` did not come within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
+   */
   back(n?: number, options?: NavWaitOptions): Promise<PageInfo>;
+  /**
+   * Press a navigation bar button; `waitUntil: 'ready'` also waits for the landed page's `onReady`.
+   * @throws {E_TIMEOUT} `onReady` did not come within `timeoutMs`: `reason` `'automationWaitTimedOut'`.
+   */
   press(button: NavButton, options?: NavWaitOptions): Promise<PageInfo>;
 }
 
