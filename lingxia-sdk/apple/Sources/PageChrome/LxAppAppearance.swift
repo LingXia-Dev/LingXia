@@ -198,6 +198,12 @@ enum LxAppAppearanceRegistry {
         NotificationCenter.default.post(name: .tabBarStateChanged, object: appId)
     }
 
+    /// Forget an app whose session ended; its next session applies afresh.
+    static func clear(appId: String) {
+        schemes.removeValue(forKey: appId)
+        webViews.removeValue(forKey: appId)
+    }
+
     static func apply(_ dark: Bool, to webView: WKWebView) {
         #if os(iOS)
         webView.overrideUserInterfaceStyle = dark ? .dark : .light

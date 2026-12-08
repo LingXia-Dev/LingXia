@@ -128,6 +128,12 @@ object LxApp {
         return true
     }
 
+    /** Forget an app whose session ended; its next session applies afresh. */
+    @JvmStatic
+    fun clearAppearance(appId: String) {
+        appearanceByApp.remove(appId)
+    }
+
     private fun restyle(activity: LxAppActivity, appId: String, dark: Boolean) {
         activity.runOnUiThread {
             if (!activity.canPresentLxApp) return@runOnUiThread

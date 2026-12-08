@@ -26,8 +26,9 @@ impl Appearance for Platform {
         }
     }
 
-    // The SDK keeps the last scheme per app; the next session's apply replaces it.
-    fn clear_lxapp_appearance(&self, _appid: &str) {}
+    fn clear_lxapp_appearance(&self, appid: &str) {
+        ffi::clear_appearance(appid);
+    }
 }
 
 impl NativeLaunchFace for Platform {

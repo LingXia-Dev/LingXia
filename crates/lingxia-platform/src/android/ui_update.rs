@@ -65,8 +65,21 @@ impl Appearance for Platform {
         })
     }
 
-    // The SDK keeps the last scheme per app; the next session's apply replaces it.
-    fn clear_lxapp_appearance(&self, _appid: &str) {}
+    fn clear_lxapp_appearance(&self, appid: &str) {
+        let Ok(lxapp_class) = super::get_cached_class(super::CachedClass::LxApp) else {
+            return;
+        };
+        let _ = super::with_env(|env| {
+            let appid = env.new_string(appid)?;
+            env.call_static_method(
+                lxapp_class,
+                jni_str!("clearAppearance"),
+                jni_sig!("(Ljava/lang/String;)V"),
+                &[JValue::Object(&appid)],
+            )
+            .map(|_| ())
+        });
+    }
 }
 
 impl NativeLaunchFace for Platform {
