@@ -60,8 +60,10 @@ Each entry in the schema's `elements` table lists its children kind (`any`,
 `content`, `runs`, `none`), its props, an optional binding (`bind`, or `value`
 plus `onChange`, the `BindingProps` forms; the overlays' `open`/`bind` are `OpenProps`) and the style groups it renders. Beside `bind`, the
 event handler hears each change after the cell has taken it, and may rewrite the
-cell; an editor needs `bind` for its cell's `focus`, `setSelection` and
-`replaceRange` to reach it. `view` is a
+cell. An editor's commands (`focus`, `setSelection`, `replaceRange`,
+`showPicker`) live on its `useEditor()` handle, attached with `ref`, and work
+with all three binding forms: a controlled `replaceRange` writes through
+`onChange` and its caret request rides the render that brings the value back. `view` is a
 column. Controls take `disabled`; there is no `enabled`. Grid tracks, line
 clamps and image fit are style (`gridTemplateColumns`, `lineClamp`,
 `objectFit`), not props.
@@ -162,8 +164,9 @@ maps the attributes through generated Java constants.
 `replaceRange` on a focused editor is one undo step, a `setSelection` in the
 same handler included: the runtime marks its `selectionRequest` with a fourth
 `1`, and the engine applies the value as `Edit::PageValue` instead of
-`Edit::Value`. A `set()` in that handler, before or after, drops the mark, so a
-value from elsewhere still starts a new history.
+`Edit::Value`. A `set()` of the bound cell in that handler, before or after,
+drops the mark, so a value from elsewhere still starts a new history; a
+controlled editor's value always comes back through `onChange`, so it keeps it.
 
 ## Hooks
 

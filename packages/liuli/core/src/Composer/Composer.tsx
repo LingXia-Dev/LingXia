@@ -1,4 +1,4 @@
-import { cx, useElement, useId, useLocal, type Child, type DropEvent, type LocalText, type PasteEvent, type ElementHandle, type EditorKeys } from '@lingxia/view';
+import { cx, useEditor, useElement, useId, useLocal, type Child, type DropEvent, type Editor, type Local, type PasteEvent, type EditorKeys } from '@lingxia/view';
 import { attachOf, type AttachEvent } from '../attach';
 
 export type { AttachEvent };
@@ -10,26 +10,19 @@ import { Token } from '../Token/Token';
 import { composerRecipe as r } from './Composer.recipe';
 import { dataOf } from '../internal/data';
 import { LayerContext } from '../internal/layer';
-import { warnOnce } from '../internal/warn';
 
 export type ComposerBinding =
   | {
-      /** A text cell (`useLocal('')`) holding the draft; its `focus()` focuses the field. Use it or `value` with `onChange`. */
-      bind: LocalText;
+      /** A text cell (`useLocal('')`) holding the draft. Use it or `value` with `onChange`. */
+      bind: Local<string>;
       value?: never;
       onChange?: never;
-      /**
-       * Lists that open at the caret when a word starts with their character, `/` or `@`: the arrow keys move through one, Return or a press puts the suggestion in the draft.
-       * They take `bind`: the suggestion goes in at the caret through the cell, as one undo step with the caret after it.
-       */
-      triggers?: readonly ComposerTrigger[];
     }
   | {
       bind?: never;
       /** The draft; pass `onChange` with it. */
       value: string;
       onChange: (value: string) => void;
-      triggers?: never;
     };
 
 export type ComposerStop =
@@ -72,8 +65,13 @@ export interface ComposerDictation {
 }
 
 export type ComposerProps = ComposerBinding & ComposerStop & {
-  /** A `useElement()` handle on the text box: to focus it from code, as a Popover's `initialFocus`. */
-  ref?: ElementHandle;
+  /** A `useEditor()` handle on the text box: to focus it or edit the draft from code, as a Popover's `initialFocus`. */
+  ref?: Editor;
+  /**
+   * Lists that open at the caret when a word starts with their character, `/` or `@`: the arrow keys move through one, Return or a press puts the suggestion in the draft,
+   * as one undo step with the caret after it.
+   */
+  triggers?: readonly ComposerTrigger[];
   /** The field\'s accessible name: "Message", "Reply to Kai". Not drawn. */
   label: string;
   /** A hint shown while the draft is empty. */
@@ -140,9 +138,9 @@ function suggestionsFor(trigger: ComposerTrigger, query: string): readonly Compo
 /** Where a message is written and sent: one surface holding the text, which grows to five lines, and its buttons. */
 export function Composer(props: ComposerProps) {
   const { label, placeholder, onSubmit, longPasteLength = 1000, sendLabel = liuliText('@liuli.send'), sending = false, onStop, stopLabel = liuliText('@liuli.stop'), startContent, endContent, dictation, attachments, onAttach, disabled = false, disabledMessage, className, 'data-testid': testId } = props;
-  // A list without the cell could not put its choice at the caret.
-  if (props.triggers !== undefined && !props.bind) warnOnce('Composer: `triggers` take `bind`; with `value` they are left off');
-  const triggers = props.bind ? props.triggers : undefined;
+  const { triggers } = props;
+  const own = useEditor();
+  const field = props.ref ?? own;
   const draft = props.bind ? props.bind.value : props.value;
   const text = draft.trim();
   const pasted = useLocal<readonly string[]>([]);
@@ -187,8 +185,8 @@ export function Composer(props: ComposerProps) {
     if (found === null) return;
     const to = Math.min(caret.value ?? draft.length, draft.length);
     const text = suggestion.insert ?? `${found.trigger.char}${suggestion.label} `;
-    // Through the cell, so the caret lands after the suggestion; a value set from outside would move it to the end.
-    props.bind?.replaceRange(found.start, to, text);
+    // Through the editor, so the caret lands after the suggestion; a value set from outside would move it to the end.
+    field.replaceRange(found.start, to, text);
     caret.set(found.start + text.length);
     active.set(0);
     found.trigger.onSelect?.(suggestion);
@@ -209,7 +207,7 @@ export function Composer(props: ComposerProps) {
   const isStacked = hasAttachments || draft.includes('\n') || draft.length > longest
     || (room !== null && line.box !== null ? line.box.width > room : draft.length > 28);
   const editor = {
-    ref: props.ref,
+    ref: field,
     id: editorId,
     rows: 1,
     maxRows: 5,

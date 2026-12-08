@@ -1,4 +1,4 @@
-import { cx, useElement, useEnv, useId, useLocal, useTimer, type Local, type LocalText, type ElementHandle } from '@lingxia/view';
+import { cx, useElement, useEnv, useId, useLocal, useTimer, type Local, type Editor, type ElementHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import type { FieldInfo, FieldSize } from '../Field/Field';
@@ -25,8 +25,8 @@ const natural = '0'.repeat(20);
 
 export type SearchFieldBinding =
   | {
-      /** A text cell (`useLocal('')`) the field reads and writes; its `focus()` focuses the field. Use it or `value` with `onChange`. */
-      bind: LocalText;
+      /** A text cell (`useLocal('')`) the field reads and writes. Use it or `value` with `onChange`. */
+      bind: Local<string>;
       value?: never;
       onChange?: never;
     }
@@ -90,8 +90,8 @@ export type SearchFilters = {
 );
 
 export type SearchFieldProps = SearchFieldBinding & {
-  /** A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`. */
-  ref?: ElementHandle;
+  /** A `useElement()` or `useEditor()` handle on the text field: to focus it, or edit its text, from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle | Editor;
   /** The accessible name: what is searched ("Search notes"), drawn above the field unless `labelHidden`. */
   label: string;
   /** Reads the label without drawing it: a search field at the top of a list is usually named by its place and placeholder alone. @default false */

@@ -290,7 +290,7 @@ mod tests {
     fn a_paste_reaches_on_paste_and_inserts_unless_cancelled() {
         use serde_json::{Value, json};
         let source = crate::session::tests::source(
-            "function render(){const doc=useLocal('ab'),line=useLocal(''),seen=useLocal('');return h('view',{},h('textarea',{bind:doc,'aria-label':'Doc',style:{height:60},onPaste:e=>{seen.set(JSON.stringify([e.text,e.html??null,e.selection.start,e.selection.end,e.plain,e.omitted]));if(e.html){e.preventDefault();doc.replaceRange(e.selection.start,e.selection.end,'<'+e.text+'>')}}}),h('input',{bind:line,'aria-label':'Line',style:{height:30}}),h('text',{},seen.value))}",
+            "function render(){const doc=useLocal('ab'),line=useLocal(''),seen=useLocal(''),editor=useEditor();return h('view',{},h('textarea',{bind:doc,ref:editor,'aria-label':'Doc',style:{height:60},onPaste:e=>{seen.set(JSON.stringify([e.text,e.html??null,e.selection.start,e.selection.end,e.plain,e.omitted]));if(e.html){e.preventDefault();editor.replaceRange(e.selection.start,e.selection.end,'<'+e.text+'>')}}}),h('input',{bind:line,'aria-label':'Line',style:{height:30}}),h('text',{},seen.value))}",
         );
         let mut page = ViewSession::new(&source).unwrap();
         let frame = page.prepare_native(300, 200, 1.0, true, None, Ok).unwrap();

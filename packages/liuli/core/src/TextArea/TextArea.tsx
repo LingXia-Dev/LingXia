@@ -1,4 +1,4 @@
-import { cx, type AutoComplete, type ElementHandle } from '@lingxia/view';
+import { cx, type AutoComplete, type Editor, type ElementHandle } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
 import type { TextInputBinding } from '../TextInput/TextInput';
@@ -10,8 +10,8 @@ export type TextAreaEnterKeyHint = 'enter' | 'done' | 'go' | 'next' | 'previous'
 export type TextAreaAutoCapitalize = 'none' | 'sentences' | 'words' | 'characters';
 
 export type TextAreaProps = FieldOwnProps & TextInputBinding & {
-  /** A `useElement()` handle on the text area: to focus it from code, as a Popover's `initialFocus`. */
-  ref?: ElementHandle;
+  /** A `useElement()` or `useEditor()` handle on the text area: to focus it, or edit its text, from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle | Editor;
   /** A hint shown while empty; never a substitute for `label`. */
   placeholder?: string;
   /** Lines shown while empty or short. @default 3 */

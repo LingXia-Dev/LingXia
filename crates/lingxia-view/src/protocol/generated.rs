@@ -4,7 +4,7 @@
 pub const VIEW_ABI: u32 = 6;
 
 /// The exact View contract: a bundle loads only on a host built from the same schema.
-pub const VIEW_CONTRACT: &str = "b8d1f0fca8cffd4b";
+pub const VIEW_CONTRACT: &str = "55c2dc497d31eb4a";
 
 /// `haptics(kind)`'s kinds, from Logic's `HapticKind`.
 pub const HAPTIC_KINDS: &[&str] = &["selection", "short", "long"];

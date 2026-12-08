@@ -1,4 +1,4 @@
-import { useLocal } from '@lingxia/view';
+import { useElement, useLocal } from '@lingxia/view';
 import { Held, unused } from '../example';
 import { Button } from '../Button/Button';
 import { IconButton } from '../IconButton/IconButton';
@@ -115,12 +115,13 @@ export function ReadOnly() {
 export function SignIn() {
   const email = useLocal('ana@example.com');
   const password = useLocal('');
+  const passwordField = useElement();
   const checked = useLocal('');
   const failed = useLocal(false);
   const signIn = () => {
     const ok = password.value.length >= 8;
     failed.set(!ok);
-    if (!ok) password.focus();
+    if (!ok) passwordField.focus();
   };
   return (
     <view className="gap-4">
@@ -137,6 +138,7 @@ export function SignIn() {
       />
       <TextInput
         bind={password}
+        ref={passwordField}
         label="Password"
         type="password"
         autoComplete="current-password"

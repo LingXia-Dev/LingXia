@@ -8,7 +8,7 @@ one that exports a default component is a WebView page. All pages of an lxapp mu
 build stops. Add `@lingxia/view` as a dependency.
 There is no DOM. The host owns navbar and tabbar. Build controls, rows, fields and sheets from
 Liuli (`@liulidesign/core`) before composing primitives: `lingxia ui search <what the user sees>`, then `lingxia ui info <Part>`.
-To focus a Liuli control from code, pass it `ref={useElement()}` and call `focus()`; it works on a controlled field too.
+To focus a Liuli control from code, pass it `ref={useElement()}` and call `focus()`; a text field also takes `useEditor()` for its selection and edits. Both work on a controlled field too.
 A whole page of a common shape starts from `lingxia ui scaffold <pattern> <page>` (`lingxia ui patterns` lists them); edit what it writes rather than rebuilding it by hand.
 
 ```tsx
@@ -74,11 +74,11 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
 - There are no effects. A handler acts, also after an `await`: `if (!(await signIn.run(form)).ok) passwordField.focus()`, a `useElement()` handle given as `ref`. Its closure keeps the old render's `data`, so let the action's result answer.
 - View timers (`useTimer`, `useEvery`, `AbortSignal.timeout`) count shown time only; polling belongs in Logic.
 - Call Logic through `useAction(actions.x).run`, which never rejects and resolves `{ ok, value | error }`; a bare `await actions.x()` rejects and a handler that throws or rejects fails the page under `lingxia dev` and tests (a shipped app logs `VIEW_HANDLER`). A sync throw discards that turn's writes. `useRead` loads after commit and again when `params` change. Resources are unions on `status`: narrow on `'done'`/`'failed'` before reading `value`/`error`.
-- Element handles (`useElement`, `useCanvas`, `useWebView`, `LocalText`) and `haptics()`, `reveal(id)`, `copy(text)` act from handlers, never in render (`VIEW_RENDER`). `haptics(kind = 'selection')` after an `await` plays nothing; a haptic for a result comes from Logic's `lx.device.haptics()`.
+- Element handles (`useElement`, `useEditor`, `useCanvas`, `useWebView`) and `haptics()`, `reveal(id)`, `copy(text)` act from handlers, never in render (`VIEW_RENDER`). `haptics(kind = 'selection')` after an `await` plays nothing; a haptic for a result comes from Logic's `lx.device.haptics()`.
 - Every `on*` handler gets one event object `<X>Event` (`onSubmit` → `SubmitEvent`) with `timeStamp` (stamp observations with it, not `Date.now()`). A callback takes the bare value if and only if the element has a prop it writes back (`value`, `open`, `snapIndex`): `onChange`, `onOpenChange`, `onSnapIndexChange`.
 - `onClick`'s `ClickEvent` has `shiftKey`/`altKey`/`metaKey`/`ctrlKey`, `detail` (clicks in a row, as the web's: `detail === 2` is a double click) and `source` (`touch`, `mouse`, `pen`, `keyboard`, `assistive`).
 - A control takes `bind={cell}` or `value` + `onChange(value)`, never both. Unbound, it keeps its own state and still calls `onChange`. Components forward the forms whole as `BindingProps<T>` (`RangeBindingProps` for a two-thumb slider).
-- A format command edits through `replaceRange` on the `LocalText` (one undo step); `set()` while focused starts a new undo history.
+- An `<input>`/`<textarea>`'s commands are on `useEditor()` given as `ref`: `setSelection`, `showPicker`, and `replaceRange` for a format command (one undo step, also with `value` + `onChange`); a cell's `set()` while focused starts a new undo history.
 - Keyed lists keep the row the reader sees in place when items are inserted above. `onScrollEdge` returns the load's Promise; the edge is asked again once it settles.
 
 ## Pointer and gestures

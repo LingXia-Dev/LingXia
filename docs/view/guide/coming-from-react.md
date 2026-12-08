@@ -84,8 +84,9 @@ Unknown tags fail the build (`VIEW_TAG`). Text must be inside `<text>`; a bare s
 | `useEffect` subscriptions, WebSockets, streamed responses | `useChannel`; `useAction` or `useRead` on an `async *` action |
 | `useContext` | `createContext` and `useContext`, `useView()` for the page data, or `useEnv()` for the environment |
 | `useRef` | `useRef(initial)`, React's `{ current }`; a dev hot swap keeps a value only when it is plain data, and anything else starts again from `initial` |
-| `ref` | takes a handle from `useElement()` or, on a `<canvas>`, `useCanvas()`; the handle is never null and is not a `{ current }` box |
+| `ref` | takes a handle from `useElement()`, on an `<input>` or `<textarea>` also `useEditor()`, and on a `<canvas>` `useCanvas()`; the handle is never null and is not a `{ current }` box |
 | `useRef<HTMLElement>(null)` + `ref.current?.focus()` | `const field = useElement()`, `ref={field}`, then `field.focus()` or `field.reveal()` from a handler |
+| `inputRef.current.setSelectionRange(…)`, `setRangeText(…)`, `showPicker()` | `const editor = useEditor()` on an `<input>` or `<textarea>`, then `editor.setSelection`, `editor.replaceRange`, `editor.showPicker()` |
 | `useMemo`, `useCallback`, `memo` | not needed: a component re-runs only when its props, the cells it reads or the environment change, and closures keep their identity while what they capture is unchanged |
 | a hook's return value, new each render | the same object on every render, its fields live: capture it or pass it as a prop freely |
 | `useReducer` | a `useLocal` cell and plain functions |
@@ -94,7 +95,7 @@ Unknown tags fail the build (`VIEW_TAG`). Text must be inside `<text>`; a bare s
 
 There are no effects and no lifecycle callbacks in the View. Side effects happen in event handlers and
 in Logic. A handler may act after an `await` too: await the action, then act on its answer
-(`cell.focus()`, `.set`, `reveal`); see [after a server error](inputs-and-forms.md#after-a-server-error).
+(`field.focus()`, `.set`, `reveal`); see [after a server error](inputs-and-forms.md#after-a-server-error).
 The handler's closure keeps the `data` of the render that made it, so the action must answer for itself
 (its result says whether it passed) rather than the handler reading `data` afterwards.
 A handler that throws or rejects fails the page in a `lingxia dev` build and under test, so it cannot

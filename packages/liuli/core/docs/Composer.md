@@ -199,13 +199,13 @@ export function Triggers() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bind` | `LocalText<string>` |  | A text cell (`useLocal('')`) holding the draft; its `focus()` focuses the field. Use it or `value` with `onChange`. |
+| `bind` | `Local<string>` |  | A text cell (`useLocal('')`) holding the draft. Use it or `value` with `onChange`. |
 | `value` | `string` |  | The draft; pass `onChange` with it. |
 | `onChange` | `((value: string) => void)` |  |  |
-| `triggers` | `readonly ComposerTrigger[]` |  | Lists that open at the caret when a word starts with their character, `/` or `@`: the arrow keys move through one, Return or a press puts the suggestion in the draft. They take `bind`: the suggestion goes in at the caret through the cell, as one undo step with the caret after it. |
 | `onStop` | `(() => void)` |  | While sending, the send button becomes a stop button that runs this, as when a reply is being written. |
 | `stopLabel` | `string` |  | The stop button's name: "Stop". Defaults to "Stop" in the page's language. |
-| `ref` | `ElementHandle` |  | A `useElement()` handle on the text box: to focus it from code, as a Popover's `initialFocus`. |
+| `ref` | `Editor` |  | A `useEditor()` handle on the text box: to focus it or edit the draft from code, as a Popover's `initialFocus`. |
+| `triggers` | `readonly ComposerTrigger[]` |  | Lists that open at the caret when a word starts with their character, `/` or `@`: the arrow keys move through one, Return or a press puts the suggestion in the draft, as one undo step with the caret after it. |
 | `label` (required) | `string` |  | The field\'s accessible name: "Message", "Reply to Kai". Not drawn. |
 | `placeholder` | `string` |  | A hint shown while the draft is empty. |
 | `onSubmit` (required) | `(message: { text: string; pasted: readonly string[]; }) => void` |  | Runs with the draft, trimmed, and the long pastes held beside it, from the send button or the keyboard\'s send key. The app sends them and empties the draft; the pastes clear themselves. |
@@ -222,7 +222,7 @@ export function Triggers() {
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the field; the send button gets `<testid>-send`, a trigger's list `<testid>-panel`, a suggestion `<testid>-suggestion-<value>`. |
 
-- `bind` + `triggers` | `value` + `onChange`: props from one side only.
+- `bind` | `value` + `onChange`: props from one side only.
 
 ## ComposerTrigger props
 
@@ -291,7 +291,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Empty the draft when the message has been taken, and keep it when sending fails.
 - Do: Say in `placeholder` who or what it goes to: "Message Kai".
 - Do: Give `onStop` when what is sent can be stopped, such as a reply being written.
-- Do: To move focus to this field from code — after a failed submit, say — call `focus()` on the cell it is bound to: `const ok = await actions.send(); if (!ok) draft.focus();`.
+- Do: To move focus to this field from code — after a failed submit, say — give it a `useEditor()` handle as `ref` and call its `focus()`: `const ok = await actions.send(); if (!ok) field.focus();`.
 - Don't: Use it for a long text with a title; that is a form with a TextArea.
 - Don't: Disable it without saying why; give `disabledMessage`.
 

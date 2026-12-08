@@ -1845,7 +1845,7 @@ fn a_bound_cell_sets_the_editor_selection_and_hears_it_move() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('hello world');const sel=useLocal('none');return h('page',null,h('textarea',{'data-testid':'f',bind:v,'aria-label':'Body',onSelectionChange:r=>sel.set(r.start+'-'+r.end),style:{height:48}}),h('button',{'data-testid':'pick',keepFocus:true,onClick:()=>v.setSelection(0,5)},'P'),h('button',{'data-testid':'bold',keepFocus:true,onClick:()=>v.replaceRange(0,5,'**hello**')},'B'),h('button',{'data-testid':'later',onClick:()=>v.setSelection(10,15)},'L'),h('text',{'data-testid':'sel'},sel.value))}",
+            "function render(){const v=useLocal('hello world'),e=useEditor();const sel=useLocal('none');return h('page',null,h('textarea',{'data-testid':'f',bind:v,ref:e,'aria-label':'Body',onSelectionChange:r=>sel.set(r.start+'-'+r.end),style:{height:48}}),h('button',{'data-testid':'pick',keepFocus:true,onClick:()=>e.setSelection(0,5)},'P'),h('button',{'data-testid':'bold',keepFocus:true,onClick:()=>e.replaceRange(0,5,'**hello**')},'B'),h('button',{'data-testid':'later',onClick:()=>e.setSelection(10,15)},'L'),h('text',{'data-testid':'sel'},sel.value))}",
         ),
         false,
     );
@@ -1976,7 +1976,7 @@ fn a_popover_anchored_to_the_caret_follows_it() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('hello world');const cx=useLocal(-1);return h('page',null,h('textarea',{id:'f','data-testid':'f',bind:v,'aria-label':'Body',onSelectionChange:r=>cx.set(r.caret?Math.round(r.caret.x):-1),style:{width:92,height:48,fontSize:10,marginLeft:4}}),h('button',{'data-testid':'start',keepFocus:true,onClick:()=>v.setSelection(0,0)},'S'),h('button',{'data-testid':'end',keepFocus:true,onClick:()=>v.setSelection(11,11)},'E'),h('popover',{id:'menu',mode:'manual',open:true,anchor:'f:caret','data-testid':'menu',style:{width:16,height:20}}),h('text',{'data-testid':'cx'},String(cx.value)))}",
+            "function render(){const v=useLocal('hello world'),e=useEditor();const cx=useLocal(-1);return h('page',null,h('textarea',{id:'f','data-testid':'f',bind:v,ref:e,'aria-label':'Body',onSelectionChange:r=>cx.set(r.caret?Math.round(r.caret.x):-1),style:{width:92,height:48,fontSize:10,marginLeft:4}}),h('button',{'data-testid':'start',keepFocus:true,onClick:()=>e.setSelection(0,0)},'S'),h('button',{'data-testid':'end',keepFocus:true,onClick:()=>e.setSelection(11,11)},'E'),h('popover',{id:'menu',mode:'manual',open:true,anchor:'f:caret','data-testid':'menu',style:{width:16,height:20}}),h('text',{'data-testid':'cx'},String(cx.value)))}",
         ),
         false,
     );
@@ -6619,7 +6619,7 @@ fn show_picker_opens_a_date_editors_picker_as_a_press_does_and_only_once() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const day=useLocal('2026-10-29'),off=useLocal('2026-10-29'),fixed=useLocal('2026-10-29'),n=useLocal(0);return h('view',{},h('input',{'data-testid':'day',type:'date',bind:day,'aria-label':'Day'}),h('input',{type:'date',bind:off,disabled:true,'aria-label':'Off'}),h('input',{type:'date',bind:fixed,readOnly:true,'aria-label':'Fixed'}),h('button',{'data-testid':'open',onClick:()=>day.showPicker()},'Open'),h('button',{'data-testid':'open-off',onClick:()=>off.showPicker()},'Off'),h('button',{'data-testid':'open-fixed',onClick:()=>fixed.showPicker()},'Fixed'),h('button',{'data-testid':'bump',onClick:()=>n.set(n.value+1)},String(n.value)))}",
+            "function render(){const day=useLocal('2026-10-29'),n=useLocal(0),dayEditor=useEditor(),offEditor=useEditor(),fixedEditor=useEditor();return h('view',{},h('input',{'data-testid':'day',type:'date',bind:day,ref:dayEditor,'aria-label':'Day'}),h('input',{type:'date',value:'2026-10-29',ref:offEditor,disabled:true,'aria-label':'Off'}),h('input',{type:'date',defaultValue:'2026-10-29',ref:fixedEditor,readOnly:true,'aria-label':'Fixed'}),h('button',{'data-testid':'open',onClick:()=>dayEditor.showPicker()},'Open'),h('button',{'data-testid':'open-off',onClick:()=>offEditor.showPicker()},'Off'),h('button',{'data-testid':'open-fixed',onClick:()=>fixedEditor.showPicker()},'Fixed'),h('button',{'data-testid':'bump',onClick:()=>n.set(n.value+1)},String(n.value)))}",
         ),
         false,
     );
@@ -9443,7 +9443,7 @@ fn a_selection_change_says_which_laid_out_line_the_caret_is_on() {
     let host = platform.host(
         &worker,
         &source(
-            "function render(){const v=useLocal('one two three four five six seven');const at=useLocal('-');return h('page',null,h('textarea',{'data-testid':'f',bind:v,'aria-label':'Body',onSelectionChange:r=>at.set(r.line+'/'+r.lineCount),style:{width:60,height:120,fontSize:10}}),h('button',{'data-testid':'start',keepFocus:true,onClick:()=>v.setSelection(0,0)},'S'),h('button',{'data-testid':'end',keepFocus:true,onClick:()=>v.setSelection(33,33)},'E'),h('text',{'data-testid':'at'},at.value))}",
+            "function render(){const v=useLocal('one two three four five six seven'),e=useEditor();const at=useLocal('-');return h('page',null,h('textarea',{'data-testid':'f',bind:v,ref:e,'aria-label':'Body',onSelectionChange:r=>at.set(r.line+'/'+r.lineCount),style:{width:60,height:120,fontSize:10}}),h('button',{'data-testid':'start',keepFocus:true,onClick:()=>e.setSelection(0,0)},'S'),h('button',{'data-testid':'end',keepFocus:true,onClick:()=>e.setSelection(33,33)},'E'),h('text',{'data-testid':'at'},at.value))}",
         ),
         false,
     );

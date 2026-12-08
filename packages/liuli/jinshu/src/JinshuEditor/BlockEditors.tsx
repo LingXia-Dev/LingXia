@@ -1,4 +1,4 @@
-import { cx, useEnv, useLocal, useRef, type JSX } from '@lingxia/view';
+import { cx, useEditor, useEnv, useLocal, useRef, type JSX } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Icon } from '@liulidesign/core/Icon';
 import { Tooltip } from '@liulidesign/core/Tooltip';
@@ -275,6 +275,7 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
   const opening = openingText(cb, block.id);
   const activeItemId = useLocal<string | null>(opening !== undefined ? (cb.opening?.item ?? block.items[0]?.id ?? null) : null);
   const itemDraft = useLocal<string>(opening ?? '');
+  const itemEditor = useEditor();
   // What the open item was opened from: a change someone else made since then refuses the write, never lost under it.
   const draftBase = useLocal<number>(cb.revision ?? 0);
   const openedText = useRef<string | null>(null);
@@ -320,7 +321,7 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
     itemDraft.set(text);
     draftBase.set(cb.revision ?? 0);
     openedText.current = text;
-    if (at) itemDraft.setSelection(Math.min(at.start, text.length), Math.min(at.end, text.length));
+    if (at) itemEditor.setSelection(Math.min(at.start, text.length), Math.min(at.end, text.length));
   };
   const focusRow = (row: ListRow | undefined) => {
     if (row) openItem(row.item.id, inlinesToShorthand(row.item.runs, cb.format));
@@ -397,6 +398,7 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
                 <textarea
                   aria-label={jinshuText('@jinshu.editor.block.editItem', { index: rowIdx + 1 })}
                   bind={itemDraft}
+                  ref={itemEditor}
                   autoFocus
                   rows={1}
                   maxRows={8}
@@ -1297,6 +1299,7 @@ export function ColumnsBlockEditor({
   const env = useEnv();
   const activeChildId = useLocal<string | null>(null);
   const childDraft = useLocal<string>('');
+  const childEditor = useEditor();
   // The child last touched, which the bar's block actions apply to.
   const focusedId = useLocal<string | null>(null);
   const inspectingId = useLocal<string | null>(null);
@@ -1357,7 +1360,7 @@ export function ColumnsBlockEditor({
     onEditParagraph: (id, text = '', at = 0) => {
       openParagraph(id, text);
       const caret = Math.min(at, text.length);
-      childDraft.setSelection(caret, caret);
+      childEditor.setSelection(caret, caret);
       columnCarets.set(childDraft, { id, start: caret, end: caret });
     },
   };
@@ -1370,7 +1373,7 @@ export function ColumnsBlockEditor({
     const next = paragraph(after ? shorthandToInlines(after, cb.format, {}) : '');
     cb.dispatchOps([...inlineOps(child, before), { op: 'insert', at: { after: child.id }, blocks: [next] }]);
     openParagraph(next.id, after);
-    childDraft.setSelection(0, 0);
+    childEditor.setSelection(0, 0);
     columnCarets.set(childDraft, { id: next.id, start: 0, end: 0 });
   };
   const insertBelow = (afterId: string) => {
@@ -1419,6 +1422,7 @@ export function ColumnsBlockEditor({
             <textarea
               aria-label={jinshuText('@jinshu.editor.block.editInColumn', { type: child.type })}
               bind={childDraft}
+              ref={childEditor}
               autoFocus
               rows={1}
               maxRows={18}

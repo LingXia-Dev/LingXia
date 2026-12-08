@@ -1,4 +1,4 @@
-import { cx, useId, type Child, type ElementHandle } from '@lingxia/view';
+import { cx, useId, type Child, type Editor, type ElementHandle } from '@lingxia/view';
 import { IconButton } from '../IconButton/IconButton';
 import { liuliText } from '../i18n/text';
 import { LayerContext } from '../internal/layer';
@@ -43,7 +43,7 @@ export type PopoverOnPress = PopoverAnchoring & {
    * where it was, for a panel that follows typing or a pointer elsewhere, such as suggestions under a field;
    * Tab then reaches the panel after the page's own controls. A modal panel always takes focus.
    */
-  initialFocus?: ElementHandle | false;
+  initialFocus?: ElementHandle | Editor | false;
   /** Keeps focus and assistive tech inside the panel until it closes, for a short task that must be finished or left: a form to fill in. A tap outside still closes it. @default false */
   modal?: boolean;
   disabled?: never;

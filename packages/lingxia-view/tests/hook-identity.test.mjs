@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { h, prepare, commit, reset, configureActions, createView, useAction, useRead, useChannel, useConfirmLeave, useVideo, useWebView, useView, useLocal } from '../src/internal.js';
+import { h, prepare, commit, reset, configureActions, createView, useAction, useRead, useChannel, useConfirmLeave, useVideo, useWebView, useView, useLocal, useEditor } from '../src/internal.js';
 
 test('a hook returns the same object from its call site on every render, its fields live', () => {
   reset();
@@ -9,7 +9,7 @@ test('a hook returns the same object from its call site on every render, its fie
   const seen = [];
   let bump;
   const page = () => {
-    const n = useLocal(0);
+    const n = useLocal(0), note = useLocal('');
     bump = () => n.set(n.value + 1);
     const { actions } = useView();
     seen.push({
@@ -21,8 +21,9 @@ test('a hook returns the same object from its call site on every render, its fie
       leave: useConfirmLeave({ enabled: false }),
       video: useVideo(),
       web: useWebView(),
+      editor: useEditor(),
     });
-    return h('page', {}, h('text', {}, String(n.value)));
+    return h('page', {}, h('text', {}, String(n.value)), h('input', { ref: seen.at(-1).editor, bind: note, 'aria-label': 'Note' }));
   };
   prepare(page, view); commit();
   bump();

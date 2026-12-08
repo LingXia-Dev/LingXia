@@ -26,7 +26,7 @@ Styles each element accepts are in [styles.md](styles.md).
 | `"aria-required"` | `boolean` | A field that must be filled in. |
 | `"aria-describedby"` | `string` | Ids of elements (1..8, space-separated) whose text is read after the name, as a hint or error. |
 | `tabIndex` | `-1` | `-1` makes a non-interactive element programmatically focusable without entering the Tab order. |
-| `ref` | `ElementHandle` | A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element. One handle per element; a component forwards its caller's with `ref={props.ref ?? own}`. |
+| `ref` | `ElementHandle` | A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element; an `<input>` or `<textarea>` also takes `useEditor()`. One handle per element; a component forwards its caller's with `ref={props.ref ?? own}`. |
 
 `style` takes the element's own style subset; `className` takes complete Tailwind utilities.
 
@@ -236,6 +236,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
+| `ref` | `ElementHandle \| Editor` |  | The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, and an `<input>` or `<textarea>` also `useEditor()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. |
 | `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `aria-valuenow` | `number` |  | The value of a `progressbar`, a `spinbutton` or an `onAdjust` element, between `aria-valuemin` and `aria-valuemax`; leave it out while a progressbar's amount is unknown. On an `onAdjust` element it is the value arrows and a screen reader step. |
 | `aria-valuemin` | `number` |  | The lowest value; 0 unless set. |
@@ -248,8 +249,8 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `readOnly` | `boolean` |  | The text can be selected and copied but not changed. |
 | `onFocus` | `(event: FocusChangeEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
 | `onBlur` | `(event: FocusChangeEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |
-| `onSelectionChange` | `(event: SelectionChangeEvent) => void` |  | Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page px. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell. |
-| `onPaste` | `(event: PasteEvent) => void` |  | Called when the user pastes, before anything is inserted: `text` raw, `html` as the source app wrote it (unsanitised; absent for a plain paste or a secure editor). Call `event.preventDefault()` synchronously to insert your own result, usually with `replaceRange(selection.start, selection.end, …)`; otherwise the plain text is inserted, a single-line editor taking newlines as spaces. A pasted picture or copied files arrive in `files`, copies in the lxapp's temp storage (`lx://temp/…`); a plain paste and a secure editor carry none. |
+| `onSelectionChange` | `(event: SelectionChangeEvent) => void` |  | Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page px. To place a menu at the caret, anchor a popover to `<id>:caret` instead. |
+| `onPaste` | `(event: PasteEvent) => void` |  | Called when the user pastes, before anything is inserted: `text` raw, `html` as the source app wrote it (unsanitised; absent for a plain paste or a secure editor). Call `event.preventDefault()` synchronously to insert your own result, usually with a `useEditor()` handle's `replaceRange(selection.start, selection.end, …)`; otherwise the plain text is inserted, a single-line editor taking newlines as spaces. A pasted picture or copied files arrive in `files`, copies in the lxapp's temp storage (`lx://temp/…`); a plain paste and a secure editor carry none. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
 | `placeholder` | `string` |  | Shown while the value is empty. |
 | `type` | `"text" \| "password" \| "email" \| "number" \| "tel" \| "search" \| "date" \| "time"` |  | The kind of value: picks the keyboard, masking, and the date or time picker. |
@@ -275,6 +276,7 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 
 | Prop | Type | Required | Notes |
 | --- | --- | --- | --- |
+| `ref` | `ElementHandle \| Editor` |  | The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, and an `<input>` or `<textarea>` also `useEditor()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. |
 | `onLayout` | `(event: LayoutEvent) => void` |  | Called with its laid-out size after each change, one render behind. |
 | `aria-activedescendant` | `string` |  | The id of the option the editor's keys point at while focus stays in the text; a screen reader hears that option as it changes. |
 | `aria-controls` | `string` |  | On a `role="combobox"` or an editor whose keys move through a list: the ids (1..8, space-separated) of the list it opens. Assistive tech and automation read them; an id that names no element is left out. |
@@ -282,8 +284,8 @@ Binding: `bind={local}` with a `useLocal<string>` cell, `value` plus `onChange(v
 | `readOnly` | `boolean` |  | The text can be selected and copied but not changed. |
 | `onFocus` | `(event: FocusChangeEvent) => void` |  | Called when it takes focus, from a key, a press or code. `focusVisible` says whether focus shows, as the `focus-visible:` variant: always for an editor, for a control only when a key, switch or assistive tool moved it. |
 | `onBlur` | `(event: FocusChangeEvent) => void` |  | Called when focus leaves it; `focusVisible` is how it showed while it was there. |
-| `onSelectionChange` | `(event: SelectionChangeEvent) => void` |  | Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page px. To place a menu at the caret, anchor a popover to `<id>:caret` instead. Needs `bind` for `setSelection` and `replaceRange` on the cell. |
-| `onPaste` | `(event: PasteEvent) => void` |  | Called when the user pastes, before anything is inserted: `text` raw, `html` as the source app wrote it (unsanitised; absent for a plain paste or a secure editor). Call `event.preventDefault()` synchronously to insert your own result, usually with `replaceRange(selection.start, selection.end, …)`; otherwise the plain text is inserted, a single-line editor taking newlines as spaces. A pasted picture or copied files arrive in `files`, copies in the lxapp's temp storage (`lx://temp/…`); a plain paste and a secure editor carry none. |
+| `onSelectionChange` | `(event: SelectionChangeEvent) => void` |  | Called at most once a frame when the caret moves, the selection changes or where it shows changes: `start` and `end` are UTF-16 offsets, as `value.slice(start, end)` reads them; `caret` and `rects` are in page px. To place a menu at the caret, anchor a popover to `<id>:caret` instead. |
+| `onPaste` | `(event: PasteEvent) => void` |  | Called when the user pastes, before anything is inserted: `text` raw, `html` as the source app wrote it (unsanitised; absent for a plain paste or a secure editor). Call `event.preventDefault()` synchronously to insert your own result, usually with a `useEditor()` handle's `replaceRange(selection.start, selection.end, …)`; otherwise the plain text is inserted, a single-line editor taking newlines as spaces. A pasted picture or copied files arrive in `files`, copies in the lxapp's temp storage (`lx://temp/…`); a plain paste and a secure editor carry none. |
 | `rows` | `number` |  | Lines it shows when empty; it grows with its text up to `maxRows`. |
 | `maxRows` | `number` |  | Lines it grows to before it scrolls. |
 | `aria-label` | `string` |  | The accessible name, spoken in place of its text. |
@@ -510,5 +512,5 @@ Children: none. `multiPointer`, `pointerHold` need `onPointer`: the build refuse
 | `paint` | `(ctx: CanvasContext, size: CanvasSize) => void` |  | Records the picture: on each render, a resize and a text-size change, once laid out; an identical recording changes nothing. |
 | `paintFrame` | `(ctx: CanvasContext, frame: CanvasFrame) => void` |  | Records a whole picture each presented frame while the page is shown and the canvas is on screen; removing it keeps the last frame. |
 | `frameRate` | `number` |  | The most frames a second `paintFrame` runs at; default the display's rate. |
-| `ref` | `Canvas` |  | The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. |
+| `ref` | `Canvas` |  | The `useElement()` handle this element attaches, for `focus`, `reveal` and `box`; a `<canvas>` takes `useCanvas()`, and an `<input>` or `<textarea>` also `useEditor()`. One handle per element: a component forwards its caller's with `ref={props.ref ?? own}`. |
 | `aria-label` | `string` | yes | The accessible name, spoken in place of its text. |

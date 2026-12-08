@@ -50,6 +50,7 @@ const translucentInk = /^(?:[a-z-]+:)*text-[a-z][a-z0-9-]*\/\d+$/;
 // The names every icon set answers to; an icon asked for by another name would have nothing to draw.
 const iconNames = new Set(Object.keys(JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../icons/icons.json'), 'utf8')).icons));
 const iconProps = new Set(['startIcon', 'endIcon']);
+const refTypes = new Set(['ElementHandle', 'Editor', 'ElementHandle | Editor']);
 const replacedProps = new Set(['checked', 'onPress', 'onClose', 'onValueChange', 'style']);
 
 // Colours are theme roles and fonts the theme's steps, so every part follows every pack; an app may use any CSS colour, Liuli may not.
@@ -323,8 +324,8 @@ function checkProps(node, report) {
     const name = member.name.getText().replace(/^['"]|['"]$/g, '');
     if (replacedProps.has(name)) report(member, 'props', `${name}: Liuli uses value and on*Change forms`);
     if (/^(left|right)[A-Z]/.test(name)) report(member, 'props', `${name}: use start/end`);
-    // `ref` is the View's element handle; a player or a session goes by its own name (`player`, `webView`).
-    if (name === 'ref' && member.type?.getText() !== 'ElementHandle') report(member, 'props', 'ref is an ElementHandle from useElement(); name another handle for what it is');
+    // `ref` is the View's element or editor handle; a player or a session goes by its own name (`player`, `webView`).
+    if (name === 'ref' && !refTypes.has(member.type?.getText())) report(member, 'props', 'ref is an ElementHandle from useElement() or an Editor from useEditor(); name another handle for what it is');
   }
 }
 

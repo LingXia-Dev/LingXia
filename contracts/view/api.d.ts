@@ -81,8 +81,9 @@ export interface Props extends DataAttributes {
   /** `-1` makes a non-interactive element programmatically focusable without entering the Tab order. */
   tabIndex?: -1;
   /**
-   * A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element. One
-   * handle per element; a component forwards its caller's with `ref={props.ref ?? own}`.
+   * A `useElement()` handle to attach: its `focus()`, `reveal()` and `box` then reach this element; an
+   * `<input>` or `<textarea>` also takes `useEditor()`. One handle per element; a component forwards its
+   * caller's with `ref={props.ref ?? own}`.
    */
   ref?: ElementHandle;
 }
@@ -231,6 +232,34 @@ export interface ElementMembers {
 export interface ElementHandle extends ElementMembers { readonly [handleKind]: "element" }
 /** A handle to the element `ref` attaches it to; each handle attaches to one element. */
 export declare function useElement(): ElementHandle;
+/**
+ * `<input>` and `<textarea>`'s own handle, attached with `ref`: the element's members and the
+ * editor's commands, whichever of `bind`, `value` with `onChange`, or `defaultValue` holds its text.
+ */
+export interface Editor extends ElementMembers {
+  /**
+   * Select `start..end` (UTF-16 offsets, `start <= end`; equal for a caret). A focused editor shows it
+   * on the next frame; an unfocused one keeps it for its next focus. An editor the same handler's
+   * render brings on takes it as it arrives, checked against the text it opens with.
+   */
+  setSelection(start: number, end: number): void;
+  /**
+   * Replace `start..end` of the text with `text` and leave the caret after it, as typing over a
+   * selection would. A `bind` or `defaultValue` text changes at once; a controlled one through
+   * `onChange`. The caret moves on the next frame, once the text is back. On a focused editor it is one
+   * undo step, a `setSelection` after it in the same handler included; a `set()` of the bound cell
+   * while focused starts a new undo history, so a page edit that should undo goes through here.
+   */
+  replaceRange(start: number, end: number, text: string): void;
+  /**
+   * Open a date or time editor's picker, as a tap does, on the next frame; nothing while it is
+   * disabled or read-only. The picker closes itself.
+   */
+  showPicker(): void;
+  readonly [handleKind]: "editor";
+}
+/** A handle to the `<input>` or `<textarea>` `ref` attaches it to; each handle attaches to one editor. */
+export declare function useEditor(): Editor;
 
 /** A cell of component-local state: `useLocal`'s result, and what an element's `bind` takes. */
 export interface Local<T> {
@@ -262,30 +291,8 @@ export type RangeBindingProps =
 export type OpenProps =
   | { bind: Local<boolean>; open?: never }
   | { bind?: never; open: boolean };
-/** A text cell (`useLocal('')`): a `Local` an editor can bind, so it can focus that editor. */
-export interface LocalText<T extends string = string> extends Local<T> {
-  /** Focus the editor this cell is bound to (`bind`), on the next frame. */
-  focus(): void;
-  /**
-   * Open the picker of the date or time editor this cell is bound to, as a tap does, on the next
-   * frame; nothing while it is disabled or read-only. The picker closes itself.
-   */
-  showPicker(): void;
-  /**
-   * Select `start..end` (UTF-16 offsets, `start <= end`; equal for a caret) in the editor this cell
-   * is bound to. A focused editor shows it on the next frame; an unfocused one keeps it for its next focus.
-   */
-  setSelection(start: number, end: number): void;
-  /**
-   * Replace `start..end` of the value with `text` and leave the caret after it, as typing over a
-   * selection would; the value changes at once, the editor's caret on the next frame. On a focused
-   * editor it is one undo step, a `setSelection` after it in the same handler included; `set()`
-   * while focused still starts a new undo history, so a page edit that should undo goes through here.
-   */
-  replaceRange(start: number, end: number, text: string): void;
-}
 /** Local state of this call site in the component; it survives reordered calls and hot edits. */
-export declare function useLocal<T>(initial: T, ...invalid: [T] extends [LocalData<T>] ? [] : [never]): [T] extends [string] ? LocalText<T & string> : Local<T>;
+export declare function useLocal<T>(initial: T, ...invalid: [T] extends [LocalData<T>] ? [] : [never]): Local<T>;
 
 /** A value a `Provider` hands its subtree: plain data, functions or handles such as `Local`. */
 export interface Context<T> {

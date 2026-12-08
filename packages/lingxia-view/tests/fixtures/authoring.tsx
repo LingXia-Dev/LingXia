@@ -1,4 +1,4 @@
-import { cx, List, useEnv, useLocal, useRead, useAction, useChannel, useConfirmLeave, useElement, useCanvas, useView, type Channel, type PageChannel, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type Local, type JSX, type BindingProps, type RangeBindingProps, type OpenProps } from '../../src/index.js';
+import { cx, List, useEnv, useLocal, useRead, useAction, useChannel, useConfirmLeave, useElement, useEditor, useCanvas, useView, type Channel, type PageChannel, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type Local, type JSX, type BindingProps, type RangeBindingProps, type OpenProps } from '../../src/index.js';
 
 // A role is typed per element, so a component forwarding to a <view> takes ViewProps.
 function Card(props: ViewProps) { return <view {...props}/>; }
@@ -272,16 +272,15 @@ export async function readonlyResources() {
   // @ts-expect-error actions with more than one argument are not callable from the View
   typedView.actions.bad('a', 1);
   const textCell = useLocal('hello');
+  // @ts-expect-error a cell holds state; focus is on an element or editor handle
   textCell.focus();
-  const numCell = useLocal(0);
-  // @ts-expect-error focus belongs only on string cells an editor can bind
-  numCell.focus();
-  const boolCell = useLocal(false);
-  // @ts-expect-error focus belongs only on string cells an editor can bind
-  boolCell.focus();
-  const objCell = useLocal({ a: 1 });
-  // @ts-expect-error focus belongs only on string cells an editor can bind
-  objCell.focus();
+  const editor = useEditor();
+  editor.setSelection(0, 1);
+  editor.replaceRange(0, 1, 'x');
+  editor.focus();
+  <input aria-label="Note" bind={textCell} ref={editor}/>;
+  // @ts-expect-error only an input or textarea takes an editor handle
+  <view ref={editor}/>;
   request.stale satisfies boolean;
   const direct = watch();
   // @ts-expect-error direct stream promise results are frozen

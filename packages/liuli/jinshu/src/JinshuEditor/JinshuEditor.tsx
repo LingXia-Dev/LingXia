@@ -6,6 +6,7 @@ import {
   useChannel,
   useId,
   useConfirmLeave,
+  useEditor,
   useKeyCommand,
   useLocal,
   useRef,
@@ -853,6 +854,8 @@ function DocumentEditor(props: JinshuEditorProps) {
   const titleDraft = useLocal<string>('');
   const activeId = useLocal<string | null>(null);
   const draftText = useLocal<string>('');
+  // The open block's editor: the caret and page edits go through it.
+  const draftEditor = useEditor();
   // Which ends of the bottom toolbar's scroll are reached; a cut end fades to say there is more.
   const barEdges = useLocal<{ start: boolean; end: boolean }>({ start: true, end: true });
   // Measured, since a row that grows (the phone bar opening) runs under its end without a scroll event.
@@ -1150,7 +1153,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     if (id === activeId.value) commitActiveDraft(at.doc.blocks[at.idx], draftText.value);
     const to = step < 0 ? { before: next.id } : { after: next.id };
     dispatchOps([{ op: 'move', id, to, noteWord: note(step < 0 ? '@jinshu.note.moveUp' : '@jinshu.note.moveDown') }]);
-    if (id === activeId.value) draftText.setSelection(start, end);
+    if (id === activeId.value) draftEditor.setSelection(start, end);
   };
   /** The current block as Markdown on the clipboard, with what is typed in it. */
   const copyCurrent = () => {
@@ -1208,7 +1211,7 @@ function DocumentEditor(props: JinshuEditorProps) {
       const head = inlinesToShorthand(before, dialect);
       let at = 0;
       while (at < head.length && head[at] === text[at]) at += 1;
-      draftText.setSelection(at, at);
+      draftEditor.setSelection(at, at);
     }
     sendMsg({ t: 'focus', blockIds: [block.id] });
   };
@@ -1319,7 +1322,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     const at = caretAfter(caret.prefix, text);
     activeId.set(landed.id);
     draftText.set(text);
-    draftText.setSelection(at, at);
+    draftEditor.setSelection(at, at);
     noteSelection(text, { start: at, end: at });
   };
 
@@ -1371,7 +1374,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     const caret = Math.max(0, text.length - (next.length - at - 1));
     draftText.set(text);
     lastInput.set(draftText, { id: block.id, text });
-    draftText.setSelection(caret, caret);
+    draftEditor.setSelection(caret, caret);
     noteSelection(text, { start: caret, end: caret });
     if (liveState.autoSave) sendMsg({ t: 'typing' });
     return true;
@@ -1536,8 +1539,8 @@ function DocumentEditor(props: JinshuEditorProps) {
   /** Puts new text in the open field with the selection where it belongs, and saves it; the field's undo takes it back in one step. */
   const placeDraft = (blk: JinshuBlock, text: string, range: TextRange) => {
     const span = changedSpan(draftText.value, text);
-    if (span.start < span.end || span.text) draftText.replaceRange(span.start, span.end, span.text);
-    draftText.setSelection(range.start, range.end);
+    if (span.start < span.end || span.text) draftEditor.replaceRange(span.start, span.end, span.text);
+    draftEditor.setSelection(range.start, range.end);
     noteSelection(text, range);
     commitActiveDraft(blk, text);
   };
@@ -1571,7 +1574,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     draftText.set(text);
     lastInput.set(draftText, { id, text });
     const caret = Math.min(at, text.length);
-    draftText.setSelection(caret, caret);
+    draftEditor.setSelection(caret, caret);
     noteSelection(text, { start: caret, end: caret });
     sendMsg({ t: 'focus', blockIds: [id] });
   };
@@ -1582,7 +1585,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     turnInto(block, kind);
     if (activeId.value !== block.id) return;
     const length = draftText.value.length;
-    draftText.setSelection(Math.min(start, length), Math.min(end, length));
+    draftEditor.setSelection(Math.min(start, length), Math.min(end, length));
   };
   /**
    * Backspace at the start of a paragraph or heading: it joins the text block above in one step, the
@@ -1622,7 +1625,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     }
     if (block.type === 'paragraph' && draftText.value === '') {
       handleLiveInput(block, '/');
-      draftText.setSelection(1, 1);
+      draftEditor.setSelection(1, 1);
       return;
     }
     slashAfterId.set(block.id);
@@ -1653,7 +1656,7 @@ function DocumentEditor(props: JinshuEditorProps) {
       const text = draftText.value;
       const caret = start + snippet.length;
       placeDraft(blk, text.slice(0, start) + snippet + text.slice(end), { start: caret, end: caret });
-      draftText.focus();
+      draftEditor.focus();
       return;
     }
     const nextP = paragraph(shorthandToInlines(snippet, dialect));
@@ -1668,7 +1671,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     }
     const next = linkAt(draftText.value, caretRange(), href, label);
     placeDraft(blk, next.text, next);
-    draftText.focus();
+    draftEditor.focus();
   };
 
   const blockCb: BlockEditorCallbacks = {
@@ -2998,6 +3001,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                         id={fieldId}
                         aria-label={jinshuText('@jinshu.editor.edit.source', { type: block.type })}
                         bind={draftText}
+                        ref={draftEditor}
                         autoFocus
                         rows={1}
                         maxRows={24}
@@ -3048,7 +3052,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                             if (linking) dispatchOps([linking]);
                             activeId.set(nextP.id);
                             draftText.set(after);
-                            draftText.setSelection(0, 0);
+                            draftEditor.setSelection(0, 0);
                             noteSelection(after, { start: 0, end: 0 });
                             event.preventDefault();
                           },

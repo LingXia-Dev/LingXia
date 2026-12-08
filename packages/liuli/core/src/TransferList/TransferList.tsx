@@ -1,4 +1,4 @@
-import { cx, useEnv, useLocal, type Local, type LocalText } from '@lingxia/view';
+import { cx, useEnv, useLocal, type Local } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { CheckboxList } from '../CheckboxList/CheckboxList';
 import { IconButton } from '../IconButton/IconButton';
@@ -54,7 +54,7 @@ interface PaneProps {
   title: string;
   items: readonly TransferListItem[];
   ticks: Local<readonly string[]>;
-  query: LocalText;
+  query: Local<string>;
   hasSearch: boolean;
   disabled: boolean;
   isWide: boolean;

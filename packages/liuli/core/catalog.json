@@ -6616,9 +6616,9 @@
       "props": [
         {
           "name": "bind",
-          "type": "LocalText<string>",
+          "type": "Local<string>",
           "required": false,
-          "description": "A text cell (`useLocal('')`) holding the draft; its `focus()` focuses the field. Use it or `value` with `onChange`."
+          "description": "A text cell (`useLocal('')`) holding the draft. Use it or `value` with `onChange`."
         },
         {
           "name": "value",
@@ -6631,12 +6631,6 @@
           "type": "((value: string) => void)",
           "required": false,
           "description": ""
-        },
-        {
-          "name": "triggers",
-          "type": "readonly ComposerTrigger[]",
-          "required": false,
-          "description": "Lists that open at the caret when a word starts with their character, `/` or `@`: the arrow keys move through one, Return or a press puts the suggestion in the draft. They take `bind`: the suggestion goes in at the caret through the cell, as one undo step with the caret after it."
         },
         {
           "name": "onStop",
@@ -6652,9 +6646,15 @@
         },
         {
           "name": "ref",
-          "type": "ElementHandle",
+          "type": "Editor",
           "required": false,
-          "description": "A `useElement()` handle on the text box: to focus it from code, as a Popover's `initialFocus`."
+          "description": "A `useEditor()` handle on the text box: to focus it or edit the draft from code, as a Popover's `initialFocus`."
+        },
+        {
+          "name": "triggers",
+          "type": "readonly ComposerTrigger[]",
+          "required": false,
+          "description": "Lists that open at the caret when a word starts with their character, `/` or `@`: the arrow keys move through one, Return or a press puts the suggestion in the draft, as one undo step with the caret after it."
         },
         {
           "name": "label",
@@ -6808,8 +6808,7 @@
       "choices": [
         [
           [
-            "bind",
-            "triggers"
+            "bind"
           ],
           [
             "value",
@@ -17715,7 +17714,7 @@
         },
         {
           "name": "initialFocus",
-          "type": "false | ElementHandle",
+          "type": "false | ElementHandle | Editor",
           "required": false,
           "description": "Where focus lands on opening, when the control the panel is for is not its first: a `useElement()` handle on a slider under a heading's button. Without it the first control takes focus. `false` leaves focus where it was, for a panel that follows typing or a pointer elsewhere, such as suggestions under a field; Tab then reaches the panel after the page's own controls. A modal panel always takes focus."
         },
@@ -19518,9 +19517,9 @@
       "props": [
         {
           "name": "bind",
-          "type": "LocalText<string>",
+          "type": "Local<string>",
           "required": false,
-          "description": "A text cell (`useLocal('')`) the field reads and writes; its `focus()` focuses the field. Use it or `value` with `onChange`."
+          "description": "A text cell (`useLocal('')`) the field reads and writes. Use it or `value` with `onChange`."
         },
         {
           "name": "value",
@@ -19536,9 +19535,9 @@
         },
         {
           "name": "ref",
-          "type": "ElementHandle",
+          "type": "ElementHandle | Editor",
           "required": false,
-          "description": "A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`."
+          "description": "A `useElement()` or `useEditor()` handle on the text field: to focus it, or edit its text, from code, as a Popover's `initialFocus`."
         },
         {
           "name": "label",
@@ -23956,9 +23955,9 @@
         },
         {
           "name": "bind",
-          "type": "LocalText<string>",
+          "type": "Local<string>",
           "required": false,
-          "description": "A text cell (`useLocal('')`) the control reads and writes; its `focus()` focuses the field. Use it or `value` with `onChange`."
+          "description": "A text cell (`useLocal('')`) the control reads and writes. Use it or `value` with `onChange`."
         },
         {
           "name": "value",
@@ -23974,9 +23973,9 @@
         },
         {
           "name": "ref",
-          "type": "ElementHandle",
+          "type": "ElementHandle | Editor",
           "required": false,
-          "description": "A `useElement()` handle on the text area: to focus it from code, as a Popover's `initialFocus`."
+          "description": "A `useElement()` or `useEditor()` handle on the text area: to focus it, or edit its text, from code, as a Popover's `initialFocus`."
         },
         {
           "name": "placeholder",
@@ -24456,9 +24455,9 @@
         },
         {
           "name": "bind",
-          "type": "LocalText<string>",
+          "type": "Local<string>",
           "required": false,
-          "description": "A text cell (`useLocal('')`) the control reads and writes; its `focus()` focuses the field. Use it or `value` with `onChange`."
+          "description": "A text cell (`useLocal('')`) the control reads and writes. Use it or `value` with `onChange`."
         },
         {
           "name": "value",
@@ -24474,9 +24473,9 @@
         },
         {
           "name": "ref",
-          "type": "ElementHandle",
+          "type": "ElementHandle | Editor",
           "required": false,
-          "description": "A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`."
+          "description": "A `useElement()` or `useEditor()` handle on the text field: to focus it, or edit its text, from code, as a Popover's `initialFocus`."
         },
         {
           "name": "hasClear",
@@ -24804,7 +24803,7 @@
         {
           "name": "SignIn",
           "title": "A password, shown on request, and focus back on it after a failed sign-in",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { TextInput } from '@liulidesign/core/TextInput';\n\n/** Signing in: the password hides what is typed until its button shows it, and a failed sign-in moves focus back to it. */\nexport function SignIn() {\n  const email = useLocal('ana@example.com');\n  const password = useLocal('');\n  const checked = useLocal('');\n  const failed = useLocal(false);\n  const signIn = () => {\n    const ok = password.value.length >= 8;\n    failed.set(!ok);\n    if (!ok) password.focus();\n  };\n  return (\n    <view className=\"gap-4\">\n      <TextInput\n        bind={email}\n        label=\"Email\"\n        type=\"email\"\n        autoComplete=\"email\"\n        autoCapitalize=\"none\"\n        enterKeyHint=\"next\"\n        onBlur={() => checked.set(email.value)}\n        status={checked.value !== '' && !checked.value.includes('@') ? { type: 'error', message: 'Add the part after @, such as example.com.' } : undefined}\n        data-testid=\"sign-in-email\"\n      />\n      <TextInput\n        bind={password}\n        label=\"Password\"\n        type=\"password\"\n        autoComplete=\"current-password\"\n        enterKeyHint=\"go\"\n        onSubmit={signIn}\n        status={failed.value ? { type: 'error', message: 'Passwords here are at least 8 characters.' } : undefined}\n        data-testid=\"password\"\n      />\n      <Button label=\"Sign in\" variant=\"primary\" width=\"content\" onClick={signIn} data-testid=\"sign-in\" />\n    </view>\n  );\n}"
+          "source": "import { useElement, useLocal } from '@lingxia/view';\nimport { Button } from '@liulidesign/core/Button';\nimport { TextInput } from '@liulidesign/core/TextInput';\n\n/** Signing in: the password hides what is typed until its button shows it, and a failed sign-in moves focus back to it. */\nexport function SignIn() {\n  const email = useLocal('ana@example.com');\n  const password = useLocal('');\n  const passwordField = useElement();\n  const checked = useLocal('');\n  const failed = useLocal(false);\n  const signIn = () => {\n    const ok = password.value.length >= 8;\n    failed.set(!ok);\n    if (!ok) passwordField.focus();\n  };\n  return (\n    <view className=\"gap-4\">\n      <TextInput\n        bind={email}\n        label=\"Email\"\n        type=\"email\"\n        autoComplete=\"email\"\n        autoCapitalize=\"none\"\n        enterKeyHint=\"next\"\n        onBlur={() => checked.set(email.value)}\n        status={checked.value !== '' && !checked.value.includes('@') ? { type: 'error', message: 'Add the part after @, such as example.com.' } : undefined}\n        data-testid=\"sign-in-email\"\n      />\n      <TextInput\n        bind={password}\n        ref={passwordField}\n        label=\"Password\"\n        type=\"password\"\n        autoComplete=\"current-password\"\n        enterKeyHint=\"go\"\n        onSubmit={signIn}\n        status={failed.value ? { type: 'error', message: 'Passwords here are at least 8 characters.' } : undefined}\n        data-testid=\"password\"\n      />\n      <Button label=\"Sign in\" variant=\"primary\" width=\"content\" onClick={signIn} data-testid=\"sign-in\" />\n    </view>\n  );\n}"
         },
         {
           "name": "ShareLink",
@@ -24822,11 +24821,6 @@
           "missing": "Dirty tracking.",
           "needs": "a record of the value the field started with",
           "today": "Keep the starting value beside the draft and compare."
-        },
-        {
-          "missing": "Moving focus to the next field from code when the app owns the value.",
-          "needs": "a focus handle for controlled editors",
-          "today": "Bound fields chain with enterKeyHint=\"next\" or cell.focus()."
         }
       ],
       "playground": {

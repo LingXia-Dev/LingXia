@@ -7,7 +7,7 @@ import { lowerStyle, paintOnly, mergeStyle } from '../style/lower.js';
 import { h, readNode, isNode, isFragment, entries } from './nodes.js';
 import { render, page } from './state.js';
 import { cellOf, editorEcho, local, envOf, scopedSizeClass, noteViewportRead } from './hooks.js';
-import { attachRef, layoutReached } from './element.js';
+import { attachRef, editorRequest, layoutReached } from './element.js';
 import { located } from './errors.js';
 import { pageFamily } from './fonts.js';
 import { requestNavigation } from './actions.js';
@@ -146,6 +146,7 @@ function bind(tag, element, props, identity) {
     const binding = props.bind, heard = props[event];
     props.value = binding.value;
     props[event] = heard ? value => { editorEcho(binding, value); heard(value); } : value => editorEcho(binding, value);
+    return binding;
   } else if (props.defaultValue !== undefined && !nativeDefaultTags.has(tag)) {
     if (typeof props.defaultValue !== type) throw Error(`${code}: defaultValue must be ${type}`);
     if (props.value !== undefined) throw Error(`${code}: defaultValue starts a control without value or bind`);
@@ -153,6 +154,7 @@ function bind(tag, element, props, identity) {
     const heard = props[event];
     props.value = binding.value;
     props[event] = heard ? value => { editorEcho(binding, value); heard(value); } : value => editorEcho(binding, value);
+    return binding;
   }
   if (props[event] !== undefined && typeof props[event] !== 'function') throw Error(`${code}: ${event}`);
 }
@@ -654,7 +656,8 @@ function resolveElement(tag, original, children, identity, depth, parent) {
   // Controls nest inside a pressable control and take presses in their own bounds; scrolls and webviews do not.
   if (parent.inControl && (tag === 'scroll' || tag === 'list' || tag === 'webview'))
     throw Error(`VIEW_BUTTON: a ${tag === 'webview' ? '<webview>' : 'scroll or list'} cannot sit inside a pressable control`);
-  if (element.binding) bind(tag, element, props, identity);
+  // The cell an editor's `bind` or `defaultValue` writes, for its `useEditor` handle.
+  const binding = element.binding ? bind(tag, element, props, identity) : undefined;
   const editor = tag === 'input' || tag === 'textarea';
   if (props.dir !== undefined && !['ltr', 'rtl', 'auto'].includes(props.dir)) throw Error('VIEW_PROP: dir must be "ltr", "rtl" or "auto"');
   // `dir` overrides the direction inherited from the environment for its subtree. `auto` takes the
@@ -717,11 +720,8 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     interestTrigger(props, identity, parent.popovers ?? [], true);
     wire('interestFor', props.interestFor);
   }
-  const refCell = props.ref === undefined ? undefined : attachRef(tag, props, wire);
-  if (refCell) {
-    const total = (refCell.focusCount ?? 0) + (props.bind !== undefined ? (cellOf(props.bind)?.cell.focus ?? 0) : 0);
-    if (total > 0) wire('focusRequest', total);
-  }
+  const refCell = props.ref === undefined ? undefined : attachRef(tag, props, wire, binding);
+  if (refCell?.focusCount > 0) wire('focusRequest', refCell.focusCount);
   if (props.drag !== undefined) dragElement(tag, props, wire, on, style.release, `${identity}#drag`);
   // A snapping scroll's index: `snapIndex` from the page's own state, told back through `onSnapIndexChange`.
   if (tag === 'scroll' && props.snapIndex !== undefined) {
@@ -1027,11 +1027,11 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       if (props.autoFocus !== undefined) wire('autoFocus', +props.autoFocus);
       // A textarea whose Return key names an action submits instead of breaking the line.
       if (tag === 'textarea' && ['done', 'go', 'search', 'send'].includes(props.enterKeyHint)) wire('submitOnEnter', 1);
-      if (props.bind !== undefined && cellOf(props.bind).cell.focus && props.ref === undefined) wire('focusRequest', cellOf(props.bind).cell.focus);
-      if (props.bind !== undefined && cellOf(props.bind).cell.selection) wire('selectionRequest', cellOf(props.bind).cell.selection);
-      if (props.bind !== undefined && cellOf(props.bind).cell.picker) {
-        const request = cellOf(props.bind).cell.picker;
-        if (keyboard === 'date' || keyboard === 'time') { if (!disabled && props.readOnly !== true) wire('pickerRequest', request); }
+      // A `useEditor` handle's commands.
+      const selection = refCell && editorRequest(refCell);
+      if (selection) wire('selectionRequest', selection);
+      if (refCell?.picker) {
+        if (keyboard === 'date' || keyboard === 'time') { if (!disabled && props.readOnly !== true) wire('pickerRequest', refCell.picker); }
         else warnNoPicker(identity, tag, keyboard);
       }
       for (const [key, value] of attributes) wire(key, value);
