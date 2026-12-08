@@ -3177,34 +3177,61 @@ export interface DeviceDriver {
 
 /** Selects a browser tab by id; defaults to the current tab. */
 export interface BrowserTabRef {
-  /** Tab id, or `"current"` (default). */
+  /**
+   * Tab id, or `"current"`.
+   * @default 'current'
+   */
   tab?: string;
 }
 
+/** Options of `open`. */
 export interface BrowserOpenOptions {
+  /** The page to open. */
   url: string | URL;
   /** Reuse an existing tab id instead of opening a new one. */
   tab?: string;
 }
 
+/** Options of `eval`. */
 export interface BrowserEvalOptions extends BrowserTabRef {
+  /** JavaScript evaluated in the tab's page. */
   js: string;
   /** After the eval, wait for a navigation it triggers. */
   waitNavigation?: boolean;
   /** With `waitNavigation`: wait until the load completes. */
   complete?: boolean;
+  /** Milliseconds the script and any navigation may take. */
   timeoutMs?: number;
 }
 
+/** Options of `query`. */
 export interface BrowserQueryOptions extends BrowserTabRef {
+  /** CSS selector. */
   css: string;
+  /** Longest text and value returned, in characters. */
   maxText?: number;
   /** Return untruncated text/value (ignores `maxText`). */
   full?: boolean;
 }
 
 /** An element: a `ref` from `snapshot`, or a CSS selector with `index` among its matches (default 0). */
-export type BrowserTarget = { ref: string; css?: never; index?: never } | { css: string; index?: number; ref?: never };
+export type BrowserTarget =
+  | {
+    /** A ref from `snapshot`. */
+    ref: string;
+    css?: never;
+    index?: never;
+  }
+  | {
+    /** CSS selector. */
+    css: string;
+    /**
+     * Which match.
+     * @default 0
+     */
+    index?: number;
+    ref?: never;
+  };
 
 /** A target where the element is optional (the whole page when omitted). */
 export type BrowserOptionalTarget = BrowserTarget | { ref?: never; css?: never; index?: never };
@@ -3215,6 +3242,10 @@ export type BrowserOptionalTarget = BrowserTarget | { ref?: never; css?: never; 
  * editable (text input), uncovered (pointer input) and stable.
  */
 export type BrowserActionOptions = BrowserTabRef & BrowserTarget & {
+  /**
+   * Milliseconds to wait for the target, at most 60000.
+   * @default 5000
+   */
   timeoutMs?: number;
   /** Add a snapshot of the page after the action: what changed (`diff`) or all of it (`full`). */
   snapshot?: 'diff' | 'full';
@@ -3222,42 +3253,97 @@ export type BrowserActionOptions = BrowserTabRef & BrowserTarget & {
 
 /** After the action, wait for the navigation it starts (within `timeoutMs`); `complete` waits for its load. */
 export interface BrowserNavigationOptions {
+  /** Wait for the navigation the action starts. */
   waitNavigation?: boolean;
+  /** With `waitNavigation`, wait for its load to complete. */
   complete?: boolean;
 }
 
+/** Options of `click`. */
 export type BrowserClickOptions = BrowserActionOptions & BrowserNavigationOptions & {
+  /**
+   * Mouse button.
+   * @default 'left'
+   */
   button?: 'left' | 'right' | 'middle';
+  /**
+   * Clicks in the sequence; 2 double-clicks.
+   * @default 1
+   */
   clickCount?: number;
 };
 
-export type BrowserDragOptions = BrowserActionOptions & { to: BrowserTarget };
+/** Options of `drag`. */
+export type BrowserDragOptions = BrowserActionOptions & {
+  /** Where to drop. */
+  to: BrowserTarget;
+};
 
-export type BrowserFillOptions = BrowserActionOptions & { text: string };
+/** Options of `fill`. */
+export type BrowserFillOptions = BrowserActionOptions & {
+  /** The value to set. */
+  text: string;
+};
 
 /** Types key by key into the element; `clear` empties it first. */
-export type BrowserTypeOptions = BrowserActionOptions & { text: string; clear?: boolean };
+export type BrowserTypeOptions = BrowserActionOptions & {
+  /** Text to type. */
+  text: string;
+  /** Empty the field first. */
+  clear?: boolean;
+};
 
 /** Without a target the key goes to the focused element. */
 export type BrowserPressOptions = BrowserTabRef & BrowserOptionalTarget & BrowserNavigationOptions & {
   /** A key name (`Enter`, `ArrowDown`) or a chord (`Control+a`). */
   key: string;
+  /**
+   * Milliseconds to wait for the target, at most 60000.
+   * @default 5000
+   */
   timeoutMs?: number;
+  /** Add a snapshot of the page after the key: what changed (`diff`) or all of it (`full`). */
   snapshot?: 'diff' | 'full';
 };
 
 /** One `<option>`: a bare string matches a value first, then a label. */
-export type BrowserOptionChoice = string | { value: string } | { label: string } | { index: number };
+export type BrowserOptionChoice =
+  | string
+  | {
+    /** The option's value. */
+    value: string;
+  }
+  | {
+    /** The option's label. */
+    label: string;
+  }
+  | {
+    /** The option's position. */
+    index: number;
+  };
 
-export type BrowserSelectOptionOptions = BrowserActionOptions & { options: BrowserOptionChoice[] };
+/** Options of `selectOption`. */
+export type BrowserSelectOptionOptions = BrowserActionOptions & {
+  /** The options to select; several for a multiple `<select>`. */
+  options: readonly BrowserOptionChoice[];
+};
 
 /** Host file paths for a file input; the host decides which paths it may read. */
-export type BrowserSetInputFilesOptions = BrowserActionOptions & { files: string[] };
+export type BrowserSetInputFilesOptions = BrowserActionOptions & {
+  /** Paths on the host. */
+  files: readonly string[];
+};
 
+/** Options of `snapshot`. */
 export type BrowserSnapshotOptions = BrowserTabRef & BrowserOptionalTarget & {
-  /** `text` (default) is the indented outline; `json` the node tree; `both`. */
+  /**
+   * `text` is the indented outline; `json` the node tree; `both`.
+   * @default 'text'
+   */
   format?: 'text' | 'json' | 'both';
+  /** Most nodes to report. */
   maxNodes?: number;
+  /** Most characters of outline to report. */
   maxChars?: number;
   /** Report only what changed since the previous snapshot of the same scope in this document. */
   sinceLast?: boolean;
@@ -3265,42 +3351,96 @@ export type BrowserSnapshotOptions = BrowserTabRef & BrowserOptionalTarget & {
 
 /** One snapshot node (`format: 'json'`). */
 export interface BrowserSnapshotNode {
+  /** ARIA role. */
   role: string;
+  /** Accessible name. */
   name?: string;
+  /** Ref an action can target, for an interactive node. */
   ref?: string;
+  /** Heading level. */
   level?: number;
+  /** A control's value. */
   value?: string;
+  /** A link's target. */
   url?: string;
+  /** It lies outside the viewport. */
   offscreen?: boolean;
+  /** The frame it is in, for a node inside an iframe. */
   frame?: string;
+  /** ARIA states it has, such as `checked` or `expanded`. */
   states?: Record<string, boolean | 'mixed'>;
-  options?: ReadonlyArray<{ label: string; value?: string; selected?: boolean; disabled?: boolean }>;
+  /** A `<select>`'s options. */
+  options?: ReadonlyArray<{
+    /** Its label. */
+    label: string;
+    /** Its value. */
+    value?: string;
+    /** It is selected. */
+    selected?: boolean;
+    /** It is disabled. */
+    disabled?: boolean;
+  }>;
+  /** `options` was cut. */
   optionsTruncated?: boolean;
+  /** Child nodes. */
   children?: readonly BrowserSnapshotNode[];
 }
 
+/** The tab's page as an accessibility outline. */
 export interface BrowserSnapshot {
+  /** The page URL. */
   url: string;
+  /** The page title. */
   title: string;
   /** The outline (`format: 'text' | 'both'`), one `- role "name" [ref=e3]` line per node. */
   text?: string;
+  /** The node tree (`format: 'json' | 'both'`). */
   nodes?: readonly BrowserSnapshotNode[];
+  /** `maxNodes` or `maxChars` cut it. */
   truncated: boolean;
+  /** Nodes reported. */
   nodeCount: number;
+  /** Refs issued. */
   refCount: number;
   /** The document that issued the refs; a navigation starts a new one. */
   generation: string;
-  viewport: { width: number; height: number; scrollX: number; scrollY: number; devicePixelRatio: number };
+  /** The viewport, in CSS pixels. */
+  viewport: {
+    /** Width. */
+    width: number;
+    /** Height. */
+    height: number;
+    /** Horizontal scroll offset. */
+    scrollX: number;
+    /** Vertical scroll offset. */
+    scrollY: number;
+    /** Device pixels per CSS pixel. */
+    devicePixelRatio: number;
+  };
   /** With `sinceLast`: `null` when there was no previous snapshot (`diffReason` says why). */
-  diff?: { unchanged: boolean; added: readonly string[]; removed: readonly string[]; text: string } | null;
+  diff?: {
+    /** Nothing changed. */
+    unchanged: boolean;
+    /** Outline lines added. */
+    added: readonly string[];
+    /** Outline lines removed. */
+    removed: readonly string[];
+    /** The change as text. */
+    text: string;
+  } | null;
+  /** Why `diff` is `null`. */
   diffReason?: string;
 }
 
 /** A rect in viewport CSS pixels. */
 export interface BrowserRect {
+  /** Left edge. */
   x: number;
+  /** Top edge. */
   y: number;
+  /** Width. */
   width: number;
+  /** Height. */
   height: number;
 }
 
@@ -3313,12 +3453,27 @@ export interface BrowserActionResult {
   /** The field's value after `fill`/`type` (omitted for passwords). */
   value?: string;
   /** `selectOption`: the options now selected. */
-  selected?: ReadonlyArray<{ label: string; value: string; index: number }>;
-  /** `check`/`uncheck`: the state after, and whether the action changed it. */
+  selected?: ReadonlyArray<{
+    /** Its label. */
+    label: string;
+    /** Its value. */
+    value: string;
+    /** Its position. */
+    index: number;
+  }>;
+  /** `check`/`uncheck`: the state after. */
   checked?: boolean;
+  /** `check`/`uncheck`: the action changed the state. */
   changed?: boolean;
   /** `setInputFiles`: what the input now holds. */
-  files?: ReadonlyArray<{ name: string; size: number; type: string }>;
+  files?: ReadonlyArray<{
+    /** File name. */
+    name: string;
+    /** Size in bytes. */
+    size: number;
+    /** MIME type. */
+    type: string;
+  }>;
   /** `drag`: the drop target's ref. */
   to?: string;
   /** `scrollTo`: the element's rect after scrolling. */
@@ -3326,54 +3481,83 @@ export interface BrowserActionResult {
   /** The document the action ran in. */
   generation?: string;
   /** With `snapshot`; `navigated` when the action led to another document (then a full snapshot). */
-  snapshot?: BrowserSnapshot & { navigated?: boolean };
+  snapshot?: BrowserSnapshot & {
+    /** The action led to another document. */
+    navigated?: boolean;
+  };
   /** With `waitNavigation`. */
   navigation?: BrowserWaitResult;
 }
 
+/** Options of `text`. */
 export type BrowserTextOptions = BrowserTabRef & BrowserOptionalTarget & {
+  /** Most characters to return. */
   maxChars?: number;
   /** Include navigation, header, footer and sidebars, not just the main content. */
   all?: boolean;
 };
 
+/** A page's readable content as Markdown. */
 export interface BrowserText {
+  /** The content. */
   markdown: string;
+  /** `maxChars` cut it. */
   truncated: boolean;
+  /** Characters before the cut. */
   totalChars: number;
+  /** The page URL. */
   url: string;
+  /** The page title. */
   title: string;
 }
 
+/** One console entry of a tab. */
 export interface BrowserConsoleEntry {
   /** Increases per tab; pass the last one seen as `since`. */
   seq: number;
+  /** `log`, `warn`, `error`, … */
   level: string;
+  /** The message. */
   text: string;
   /** The page that logged it. */
   url?: string;
+  /** Epoch milliseconds. */
   timestampMs: number;
 }
 
+/** Options of `console.list`. */
 export interface BrowserConsoleListOptions extends BrowserTabRef {
   /** Only entries after this `seq`. */
   since?: number;
+  /** Only these levels. */
   levels?: readonly string[];
 }
 
+/** Entries `console.list` read. */
 export interface BrowserConsoleList {
+  /** The entries, oldest first. */
   entries: readonly BrowserConsoleEntry[];
   /** Entries pushed out of the per-tab ring before they were read. */
   dropped: number;
+  /** Pass as `since` to read only newer entries. */
   nextSeq: number;
 }
 
 /** What the tab's pages logged and threw, kept across navigations. */
 export interface BrowserConsole {
+  /**
+   * Entries recorded for the tab.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   list(options?: BrowserConsoleListOptions): Promise<BrowserConsoleList>;
+  /**
+   * Drop the tab's entries.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   clear(options?: BrowserTabRef): Promise<void>;
 }
 
+/** Options of `screenshot`. */
 export type BrowserScreenshotOptions = BrowserTabRef & BrowserOptionalTarget & {
   /** The whole scrollable page, not just the viewport. */
   fullPage?: boolean;
@@ -3383,23 +3567,52 @@ export type BrowserScreenshotOptions = BrowserTabRef & BrowserOptionalTarget & {
   timeoutMs?: number;
 };
 
+/** A picture of a tab. */
 export interface BrowserScreenshot extends Screenshot {
+  /** What it pictures. */
   scope: 'viewport' | 'full_page' | 'element';
   /** `annotate`: the boxes drawn. */
-  marks?: ReadonlyArray<{ ref: string; role: string; name?: string; box: BrowserRect }>;
+  marks?: ReadonlyArray<{
+    /** The node's ref. */
+    ref: string;
+    /** Its role. */
+    role: string;
+    /** Its name. */
+    name?: string;
+    /** Its box. */
+    box: BrowserRect;
+  }>;
+  /** `marks` was cut. */
   marksTruncated?: boolean;
-  viewport?: { width: number; height: number; devicePixelRatio: number };
+  /** The viewport, in CSS pixels. */
+  viewport?: {
+    /** Width. */
+    width: number;
+    /** Height. */
+    height: number;
+    /** Device pixels per CSS pixel. */
+    devicePixelRatio: number;
+  };
   /** `fullPage`: the page size. */
-  page?: { width: number; height: number };
-  /** Element target: its ref and rect. */
+  page?: {
+    /** Width. */
+    width: number;
+    /** Height. */
+    height: number;
+  };
+  /** Element target: its ref. */
   ref?: string;
+  /** Element target: its rect. */
   rect?: BrowserRect;
   /** Cut at a platform limit (very tall pages, elements larger than the viewport on Apple). */
   clipped?: boolean;
 }
 
+/** Options of `scroll`. */
 export interface BrowserScrollOptions extends BrowserTabRef {
+  /** Horizontal delta in CSS pixels. */
   dx?: number;
+  /** Vertical delta in CSS pixels; positive scrolls down. */
   dy?: number;
 }
 
@@ -3431,7 +3644,10 @@ interface BrowserWaitFields extends BrowserTabRef {
   fromUrl?: string;
   /** With `navigation`: wait until the load completes. */
   complete?: boolean;
-  /** Timeout in ms (default 10000, capped at 60000). */
+  /**
+   * Milliseconds to wait, at most 60000.
+   * @default 10000
+   */
   timeoutMs?: number;
 }
 
@@ -3445,65 +3661,112 @@ export type BrowserWaitOptions = Pick<BrowserWaitFields, 'tab' | 'timeoutMs' | '
 
 /** Browser query payload; it does not carry lxapp-only identity/index fields. */
 export interface BrowserElementInfo {
+  /** Something matched. */
   exists: boolean;
+  /** It is rendered. */
   visible: boolean;
+  /** It is enabled. */
   enabled: boolean;
+  /** It takes typed text. */
   editable: boolean;
+  /** Its text, cut to `maxText`. */
   text?: string;
+  /** `text` was cut. */
   textTruncated?: boolean;
+  /** Its form value, cut to `maxText`. */
   value?: string;
+  /** `value` was cut. */
   valueTruncated?: boolean;
+  /** Its box in the viewport. */
   rect?: ElementRect;
 }
 
+/** What a browser wait saw when it was met. */
 export interface BrowserWaitResult {
+  /** Milliseconds it waited. */
   elapsedMs: number;
+  /** The URL when it was met. */
   currentUrl?: string;
+  /** The element, for a selector condition. */
   element?: BrowserElementInfo;
+  /** The expression's value, for `js`. */
   value?: unknown;
 }
 
+/** What `eval` with `waitNavigation` resolves to. */
 export interface BrowserEvalResult<T = unknown> {
+  /** The script's value. */
   value: T;
+  /** The navigation it waited for. */
   navigation: BrowserWaitResult;
 }
 
+/** One browser tab. */
 export interface BrowserTab {
+  /** Its id. */
   tabId: string;
+  /** Its surface path. */
   path: string;
+  /** Its session. */
   sessionId: number;
+  /** The page URL. */
   currentUrl?: string;
+  /** The page title. */
   title?: string;
+  /** It has history to go back to. */
   canGoBack: boolean;
+  /** It has history to go forward to. */
   canGoForward: boolean;
 }
 
+/** What `open` opened. */
 export interface BrowserOpenResult {
+  /** The tab id. */
   tab: string;
 }
 
+/** A cookie's `SameSite` policy. */
 export type CookieSameSite = 'Lax' | 'Strict' | 'None';
 
+/** Options of `cookies.set`. */
 export interface CookieSetOptions extends BrowserTabRef {
+  /** Cookie name. */
   name: string;
+  /** Cookie value. */
   value: string;
+  /** The URL the cookie belongs to; the tab's URL when absent. */
   url?: string | URL;
+  /** Domain it is sent to. */
   domain?: string;
-  /** Cookie path (default `/`). */
+  /**
+   * Cookie path.
+   * @default '/'
+   */
   path?: string;
+  /** Only sent over HTTPS. */
   secure?: boolean;
+  /** Hidden from page scripts. */
   httpOnly?: boolean;
+  /** Expiry, epoch ms; a session cookie when absent. */
   expiresUnixMs?: number;
+  /** `SameSite` policy. */
   sameSite?: CookieSameSite;
 }
 
+/** Options of `cookies.delete`. */
 export interface CookieDeleteOptions extends BrowserTabRef {
+  /** Cookie name. */
   name: string;
+  /** Its domain. */
   domain: string;
-  /** Cookie path (default `/`). */
+  /**
+   * Cookie path.
+   * @default '/'
+   */
   path?: string;
 }
 
+/** Options of `cookies.list`. */
 export interface CookieListOptions extends BrowserTabRef {
   /** List cookies for every domain, not just the tab's URL. */
   all?: boolean;
@@ -3511,22 +3774,49 @@ export interface CookieListOptions extends BrowserTabRef {
 
 /** A cookie from the WebView store. */
 export interface BrowserCookie {
+  /** Cookie name. */
   name: string;
+  /** Cookie value. */
   value: string;
+  /** Its domain. */
   domain: string;
+  /** Its path. */
   path: string;
+  /** Sent only to its exact host. */
   hostOnly?: boolean;
+  /** Only sent over HTTPS. */
   secure: boolean;
+  /** Hidden from page scripts. */
   httpOnly: boolean;
+  /** Expires with the session. */
   session: boolean;
+  /** Expiry, epoch ms. */
   expiresUnixMs?: number;
+  /** `SameSite` policy. */
   sameSite?: CookieSameSite;
 }
 
+/** The tab's WebView cookie store. */
 export interface BrowserCookies {
+  /**
+   * Cookies for the tab's URL, or every domain with `all`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   list(options?: CookieListOptions): Promise<readonly BrowserCookie[]>;
+  /**
+   * Set a cookie.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   set(options: CookieSetOptions): Promise<void>;
+  /**
+   * Delete a cookie.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   delete(options: CookieDeleteOptions): Promise<void>;
+  /**
+   * Delete every cookie.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   clear(options?: BrowserTabRef): Promise<void>;
 }
 
@@ -3542,42 +3832,155 @@ export interface BrowserCookies {
  * `timeoutMs` when the action waited its whole budget.
  */
 export interface BrowserDriver {
+  /**
+   * Open a URL in a new tab, or in `tab`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   open(options: BrowserOpenOptions): Promise<BrowserOpenResult>;
+  /**
+   * Every tab.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   tabs(): Promise<readonly BrowserTab[]>;
+  /**
+   * The shown tab, or `null`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   current(): Promise<BrowserTab | null>;
+  /**
+   * Show a tab.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   activate(options?: BrowserTabRef): Promise<BrowserTab>;
+  /**
+   * Close a tab.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   close(options?: BrowserTabRef): Promise<void>;
+  /**
+   * Reload a tab.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   reload(options?: BrowserTabRef): Promise<void>;
+  /**
+   * Go back in a tab's history.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   back(options?: BrowserTabRef): Promise<void>;
+  /**
+   * Go forward in a tab's history.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   forward(options?: BrowserTabRef): Promise<void>;
-  /** Evaluate JS; with `waitNavigation` resolves to `{ value, navigation }`. */
-  eval<T = unknown>(options: BrowserEvalOptions & {waitNavigation: true}): Promise<BrowserEvalResult<T>>;
-  eval<T = unknown>(options: BrowserEvalOptions & {waitNavigation?: false}): Promise<T>;
+  /**
+   * Evaluate JS; with `waitNavigation` resolves to `{ value, navigation }`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
+  eval<T = unknown>(options: BrowserEvalOptions & {
+    /** Wait for a navigation the script triggers. */
+    waitNavigation: true;
+  }): Promise<BrowserEvalResult<T>>;
+  /**
+   * Evaluate JS; resolves to its value.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
+  eval<T = unknown>(options: BrowserEvalOptions & {
+    /** Off: resolve to the value alone. */
+    waitNavigation?: false;
+  }): Promise<T>;
+  /**
+   * Evaluate JS; resolves to its value, or with `waitNavigation` to `{ value, navigation }`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   eval<T = unknown>(options: BrowserEvalOptions): Promise<T | BrowserEvalResult<T>>;
+  /**
+   * Read an element's state.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege.
+   */
   query(options: BrowserQueryOptions): Promise<BrowserElementInfo>;
-  /** Wait for a condition (pass exactly one condition field). */
+  /**
+   * Wait for a condition (pass exactly one condition field).
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   wait(options: BrowserWaitOptions): Promise<BrowserWaitResult>;
-  /** The page's (or a subtree's) accessibility outline with element refs. */
+  /**
+   * The page's (or a subtree's) accessibility outline with element refs.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   snapshot(options?: BrowserSnapshotOptions): Promise<BrowserSnapshot>;
+  /**
+   * Click an element.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   click(options: BrowserClickOptions): Promise<BrowserActionResult>;
+  /**
+   * Rest the pointer on an element.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   hover(options: BrowserActionOptions): Promise<BrowserActionResult>;
+  /**
+   * Drag an element onto another.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   drag(options: BrowserDragOptions): Promise<BrowserActionResult>;
-  /** Set the field's value in one step. */
+  /**
+   * Set the field's value in one step.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   fill(options: BrowserFillOptions): Promise<BrowserActionResult>;
+  /**
+   * Type into an element key by key.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   type(options: BrowserTypeOptions): Promise<BrowserActionResult>;
+  /**
+   * Press a key or chord.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   press(options: BrowserPressOptions): Promise<BrowserActionResult>;
-  /** Scroll the viewport by `dx`/`dy` CSS pixels. */
+  /**
+   * Scroll the viewport by `dx`/`dy` CSS pixels.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   scroll(options: BrowserScrollOptions): Promise<void>;
+  /**
+   * Scroll an element into view.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   scrollTo(options: BrowserActionOptions): Promise<BrowserActionResult>;
+  /**
+   * Select options of a `<select>`.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   selectOption(options: BrowserSelectOptionOptions): Promise<BrowserActionResult>;
-  /** Check a checkbox, radio or switch (or the one a label controls); a no-op when already checked. */
+  /**
+   * Check a checkbox, radio or switch (or the one a label controls); a no-op when already checked.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   check(options: BrowserActionOptions): Promise<BrowserActionResult>;
+  /**
+   * Clear a checkbox or switch; a no-op when already clear.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   uncheck(options: BrowserActionOptions): Promise<BrowserActionResult>;
+  /**
+   * Set the files of a file input.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   setInputFiles(options: BrowserSetInputFilesOptions): Promise<BrowserActionResult>;
-  /** The page's main readable content (or an element's) as Markdown. */
+  /**
+   * The page's main readable content (or an element's) as Markdown.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   text(options?: BrowserTextOptions): Promise<BrowserText>;
+  /**
+   * Picture the viewport, the whole page, or an element.
+   * @throws {E_AUTOMATION_PRIVILEGE} The caller lacks the `host` privilege. Other failures carry a `BrowserFailureKind` `code`.
+   */
   screenshot(options?: BrowserScreenshotOptions): Promise<BrowserScreenshot>;
+  /** The tabs' console logs. */
   readonly console: BrowserConsole;
+  /** The tabs' cookies. */
   readonly cookies: BrowserCookies;
 }
 
