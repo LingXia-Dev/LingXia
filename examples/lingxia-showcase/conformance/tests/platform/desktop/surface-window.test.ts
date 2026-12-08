@@ -273,19 +273,23 @@ test('open a page window with system chrome and with full chrome', {
   }
 });
 
-function captionButtonNames(
+/**
+ * How a caption button is found. macOS names its traffic lights in the system language,
+ * so they are found by their fixed order (close, minimize, zoom); Windows by name.
+ */
+type CaptionTarget = { label: string; names: string[] } | { label: string; order: number };
+
+function captionTarget(
   platform: string,
   kind: 'minimize' | 'maximize' | 'close',
   maximized = false,
-): string[] {
+): CaptionTarget {
   if (platform === 'macos') {
-    if (kind === 'close') return ['close'];
-    if (kind === 'minimize') return ['minimize'];
-    return ['zoom', 'full screen'];
+    return { label: kind, order: kind === 'close' ? 0 : kind === 'minimize' ? 1 : 2 };
   }
-  if (kind === 'close') return ['Close'];
-  if (kind === 'minimize') return ['Minimize'];
-  return maximized ? ['Restore'] : ['Maximize'];
+  if (kind === 'close') return { label: kind, names: ['Close'] };
+  if (kind === 'minimize') return { label: kind, names: ['Minimize'] };
+  return { label: kind, names: maximized ? ['Restore'] : ['Maximize'] };
 }
 
 function nameMatchesKeyword(name: string, keyword: string): boolean {
@@ -310,13 +314,26 @@ function inWindowCaption(window: DesktopWindowInfo, node: DesktopAxNode): boolea
 async function captionButton(
   desktop: Automation['desktop'],
   window: DesktopWindowInfo,
-  names: string[],
+  target: CaptionTarget,
 ): Promise<DesktopAxNode> {
-  let observation = `no node matching ${names.join('|')}`;
+  let observation = 'no caption button';
   const node = await eventually(
     async () => {
       const current = await desktop.window.status({ window: window.id });
-      for (const name of names) {
+      if ('order' in target) {
+        const nodes = await desktop.ax.query({ window: current.id, match: 'role:button', all: true })
+          .catch(() => [] as DesktopAxNode[]);
+        // The tree may list a button more than once; one per place.
+        const caption = nodes
+          .filter((candidate) => inWindowCaption(current, candidate))
+          .filter((candidate, index, all) => all.findIndex((other) => (
+            other.rect.x === candidate.rect.x && other.rect.y === candidate.rect.y
+          )) === index)
+          .sort((a, b) => a.rect.x - b.rect.x);
+        observation = caption.map((node) => `${node.name}@${node.rect.x}`).join(', ') || 'none';
+        return caption.length >= 3 ? caption[target.order] : undefined;
+      }
+      for (const name of target.names) {
         const nodes = await desktop.ax.query({
           window: current.id,
           match: `name:${name}`,
@@ -331,18 +348,18 @@ async function captionButton(
       return undefined;
     },
     (node): node is DesktopAxNode => node !== undefined,
-    { timeoutMs: 10_000, describe: `caption ${names.join('/')}` },
+    { timeoutMs: 10_000, describe: `caption ${target.label}` },
   );
-  if (!node) throw new Error(`caption ${names.join('/')} was not found; last AX: ${observation}`);
+  if (!node) throw new Error(`caption ${target.label} was not found; last AX: ${observation}`);
   return node;
 }
 
 async function invokeCaption(
   desktop: Automation['desktop'],
   window: DesktopWindowInfo,
-  names: string[],
+  target: CaptionTarget,
 ): Promise<void> {
-  const node = await captionButton(desktop, window, names);
+  const node = await captionButton(desktop, window, target);
   await desktop.ax.invoke({ window: window.id, match: `id:${node.id}` });
 }
 
@@ -379,11 +396,11 @@ test('caption buttons stay on top and can close both chrome modes', {
     expect((await captionButton(
       desktop,
       current,
-      captionButtonNames(platform, 'close'),
+      captionTarget(platform, 'close'),
     )).name.trim().length).toBeGreaterThan(0);
 
     if (platform === 'windows') {
-      await invokeCaption(desktop, current, captionButtonNames(platform, 'maximize', false));
+      await invokeCaption(desktop, current, captionTarget(platform, 'maximize', false));
       await eventually(
         () => desktop.window.status({ window: opened.id }),
         (status) => status.maximized,
@@ -392,7 +409,7 @@ test('caption buttons stay on top and can close both chrome modes', {
       await invokeCaption(
         desktop,
         await desktop.window.status({ window: opened.id }),
-        captionButtonNames(platform, 'maximize', true),
+        captionTarget(platform, 'maximize', true),
       );
       await eventually(
         () => desktop.window.status({ window: opened.id }),
@@ -402,7 +419,7 @@ test('caption buttons stay on top and can close both chrome modes', {
       await invokeCaption(
         desktop,
         await desktop.window.status({ window: opened.id }),
-        captionButtonNames(platform, 'minimize'),
+        captionTarget(platform, 'minimize'),
       );
       await eventually(
         () => desktop.window.status({ window: opened.id }),
@@ -425,7 +442,7 @@ test('caption buttons stay on top and can close both chrome modes', {
     }, key, captionKey);
     const closable = await desktop.window.status({ window: opened.id });
     await desktop.window.activate({ window: closable.id });
-    await invokeCaption(desktop, closable, captionButtonNames(platform, 'close'));
+    await invokeCaption(desktop, closable, captionTarget(platform, 'close'));
     const state = await eventually(
       () => app.logic.eval((_, captionKey) => {
         const state = (globalThis as unknown as Record<string, HeldSurface | undefined>)[captionKey]!;
