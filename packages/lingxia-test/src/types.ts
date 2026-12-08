@@ -1,4 +1,4 @@
-/// <reference types="@lingxia/logic/catalogue" preserve="true" />
+/// <reference types="@lingxia/logic/internal/catalogue" preserve="true" />
 /// <reference types="@lingxia/logic/globals" preserve="true" />
 import type { JsonData, PageApi, PageDefinition } from "@lingxia/logic/page";
 export type { PageDefinition } from "@lingxia/logic/page";

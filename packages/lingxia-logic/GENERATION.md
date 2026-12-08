@@ -32,8 +32,8 @@ input, not a second public declaration tree.
 paths, overload resolution, and representative complex return types; a type the
 generator drops shows as an `api.json` diff, which `emit-api-json --check` fails on.
 
-`src/testing/public-api.ts` (the `./catalogue` export) is the runtime inventory
-the showcase and `@lingxia/test` walk: each surface's members plus what `api.json`
+`src/internal/catalogue.ts` (the `./internal/catalogue` export, unstable) is the
+runtime inventory the showcase and `@lingxia/test` walk: each surface's members plus what `api.json`
 does not know (layer, members injected only where they apply, fixtures,
 factories). Its member lists are hand-written but pinned to the generated types
 by `Exact` assertions, so tsc fails when they drift.

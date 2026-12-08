@@ -1,8 +1,8 @@
 import type { Lx, UnhandledFailure } from "./dist/index.js";
 import type { PageApi, PageDefinition } from "@lingxia/logic/page";
 
-export { createLxMock } from "@lingxia/logic/catalogue";
-export type { LxMockOverrides } from "@lingxia/logic/catalogue";
+export { createLxMock } from "./dist/testing/mock.js";
+export type { LxMockOverrides } from "./dist/testing/mock.js";
 
 /** Replaces the `lx` that Logic modules imported from `@lingxia/logic` see, in a Node test. */
 export declare function setLx(value: Lx | undefined): void;

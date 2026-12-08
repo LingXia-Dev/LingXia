@@ -1,3 +1,5 @@
+// The runtime inventory the showcase and `@lingxia/test` walk (`@lingxia/logic/internal/catalogue`).
+// Internal and unstable: it changes with any release, without notice.
 import type {
   Automation,
   BrowserConsole,
@@ -1127,7 +1129,5 @@ export type LxRuntimeKindGate = [
   AssertNever<Exclude<keyof RuntimeSurfaceTypes, RuntimeSurfaceName>>,
 ];
 
-export { createLxMock } from './mock.js';
 /** Every published `lx` member path and its kind, from the catalogue. */
-export { LX_MOCK_SHAPE as LX_CATALOGUE_KINDS } from './lx-mock-shape.js';
-export type { LxMockOverrides } from './mock.js';
+export { LX_MOCK_SHAPE as LX_CATALOGUE_KINDS } from '../testing/lx-mock-shape.js';

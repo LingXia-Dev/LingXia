@@ -3,7 +3,7 @@ import { rawAutomation } from '@lingxia/test/runner';
 import { SHOWCASE_APP_ID } from '@lingxia/test/showcase/helpers/app.js';
 import { waitForCurrentPageVisible } from '@lingxia/test/showcase/helpers/page.js';
 import { bindFixture, eventually } from '@lingxia/test/showcase/helpers/poll.js';
-import { LX_CATALOGUE_KINDS } from '@lingxia/logic/catalogue';
+import { LX_CATALOGUE_KINDS } from '@lingxia/logic/internal/catalogue';
 import { LX_RETURNED_OBJECT_SURFACES, LX_RUNTIME_SURFACES } from './manifest.js';
 
 /** A host that did not build a driver throws on the getter rather than

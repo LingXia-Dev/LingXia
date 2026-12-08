@@ -1,7 +1,7 @@
 import {
   LX_RETURNED_OBJECT_SURFACES,
   LX_RUNTIME_SURFACES,
-} from "@lingxia/logic/catalogue";
+} from "@lingxia/logic/internal/catalogue";
 
 export type CapabilityLayer = "logic" | "automation" | "object";
 

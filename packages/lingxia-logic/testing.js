@@ -4,7 +4,7 @@ import { LxError } from "@lingxia/logic/error";
 import { lx as importedLx, setLx, setPluginMock, clearPluginMocks } from "./node.js";
 
 export { setLx, setPluginMock, clearPluginMocks } from "./node.js";
-export { createLxMock } from "@lingxia/logic/catalogue";
+export { createLxMock } from "./dist/testing/mock.js";
 
 // The page runtime the Logic worker runs, copied in by `npm run build`.
 let runtimeSource;
