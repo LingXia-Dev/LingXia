@@ -318,7 +318,8 @@ export function dispatch(handle, value, timeStamp, detail) {
     if (cancel) { cancel.state.open = false; refuseBoolean(result, where(entry), entry.kind === 'key' ? 'keep the key from the editor' : 'take the paste'); }
     hapticTurn(false);
     if (result && typeof result.then === 'function') Promise.resolve(result).catch(thrown => {
-      if (!hasActionEpoch(epoch)) return;
+      // A cancel is not a failure: a handler that awaits a hook its component no longer has ends here.
+      if (!hasActionEpoch(epoch) || thrown?.code === 'E_ABORT') return;
       reportHandlerFailure(entry.site, sited(thrown));
       const message = `VIEW_HANDLER: ${where(entry)} rejected: ${messageOf(sited(thrown))}`;
       if (entry.isolated) report(message); else failHandler(message);

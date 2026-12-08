@@ -6819,8 +6819,17 @@
       if (render.active) reader.read.add(field2);
       return field2 === "fullscreen" ? fullscreenName === name2 : binding.value[field2];
     } });}
-    const command = (op, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const { key: id } = cellOf(binding);
+    const gone = (what) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       outsideRender("video command");
+      if (page.locals.get(id) === cell || render.candidate?.locals.get(id) === cell) return null;
+      if (!cell.warned && marksDropped()) {
+        cell.warned = true;
+        globalThis.__lingxiaWarn?.(`VIEW_VIDEO: ${what}() did nothing: its useVideo is no longer mounted`);
+      }
+      return Promise.reject(abortReason("The component is no longer mounted"));
+    };
+    const command = (op, value) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
       const failure2 = globalThis.__lingxiaVideoCommand?.(`name:${name2}`, op, typeof value === "number" ? value : 0, typeof value === "string" ? value : "") ?? "VIDEO_NO_PLAYER: this host plays no video";
       if (!failure2) return Promise.resolve();
       const [code] = failure2.split(":", 1);
@@ -6832,27 +6841,28 @@
       return value;
     };
     Object.assign(handle2, {
-      play: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("play")},
-      pause: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("pause")},
-      seek: (seconds) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("seek", number2("seek", seconds, 0, 1e7))},
+      play: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gone("play") ?? command("play")},
+      pause: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gone("pause") ?? command("pause")},
+      seek: (seconds) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gone("seek") ?? command("seek", number2("seek", seconds, 0, 1e7))},
       setMuted: (muted) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const left = gone("setMuted");
+        if (left) return left;
         if (typeof muted !== "boolean") throw Error("VIEW_VIDEO: setMuted takes a boolean");
         return command("muted", +muted);
       },
-      setVolume: (volume) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("volume", number2("setVolume", volume, 0, 1))},
-      setPlaybackRate: (rate) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("rate", number2("setPlaybackRate", rate, 0.25, 4))},
+      setVolume: (volume) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gone("setVolume") ?? command("volume", number2("setVolume", volume, 0, 1))},
+      setPlaybackRate: (rate) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gone("setPlaybackRate") ?? command("rate", number2("setPlaybackRate", rate, 0.25, 4))},
       setQuality: (quality) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        const left = gone("setQuality");
+        if (left) return left;
         if (typeof quality !== "string" || !quality) throw Error('VIEW_VIDEO: setQuality takes "auto" or a label of sources');
         return command("quality", quality);
       },
-      retry: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return command("retry")},
-      requestFullscreen: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        outsideRender("video command");
-        setFullscreen(name2);
-        return Promise.resolve();
-      },
+      retry: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gone("retry") ?? command("retry")},
+      requestFullscreen: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return gone("requestFullscreen") ?? (setFullscreen(name2), Promise.resolve())},
       exitFullscreen: () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        outsideRender("video command");
+        const left = gone("exitFullscreen");
+        if (left) return left;
         if (fullscreenName === name2) setFullscreen(null);
         return Promise.resolve();
       }
@@ -12463,7 +12473,7 @@
       }
       hapticTurn(false);
       if (result && typeof result.then === "function") Promise.resolve(result).catch((thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (!hasActionEpoch(epoch2)) return;
+        if (!hasActionEpoch(epoch2) || thrown2?.code === "E_ABORT") return;
         reportHandlerFailure(entry.site, sited(thrown2));
         const message = `VIEW_HANDLER: ${where(entry)} rejected: ${messageOf4(sited(thrown2))}`;
         if (entry.isolated) report(message);

@@ -595,7 +595,11 @@ export interface Video {
   /** One player at a time; back or `exitFullscreen()` leaves. */
   requestFullscreen(): Promise<void>; exitFullscreen(): Promise<void>;
 }
-/** A player this page owns, for one or more `<video player>` to show. */
+/**
+ * A player this page owns, for one or more `<video player>` to show. With no `<video>` showing it, a
+ * command rejects `E_NOT_SUPPORTED` (`videoPlayerMissing`); once the calling component unmounts, a
+ * command does nothing and rejects `E_ABORT`.
+ */
 export declare function useVideo(): Video;
 
 /** Where a `<link to>` goes: a target of `lx.nav.go`, or `{ back: n }`. Logic navigates. */

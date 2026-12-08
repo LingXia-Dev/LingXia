@@ -2,6 +2,8 @@
 import { local, cellOf, hookKey, siteName } from './hooks.js';
 import { render, page, outsideRender } from './state.js';
 import { report } from './actions.js';
+import { abortReason } from './abort.js';
+import { marksDropped } from './dropped.js';
 
 const fields = ['paused', 'ended', 'buffering', 'seeking', 'loadState', 'currentTime', 'duration', 'bufferedAhead',
   'videoWidth', 'videoHeight', 'playbackRate', 'volume', 'muted', 'quality', 'qualities', 'error', 'fullscreen'];
@@ -107,8 +109,19 @@ function player(key, name) {
     if (render.active) reader.read.add(field);
     return field === 'fullscreen' ? fullscreenName === name : binding.value[field];
   } });
-  const command = (op, value) => {
+  const { key: id } = cellOf(binding);
+  // After its component unmounts a command does nothing and settles as a cancel, as every hook's does;
+  // dev builds say so once. A mounted player that no <video> shows still rejects `videoPlayerMissing`.
+  const gone = what => {
     outsideRender('video command');
+    if (page.locals.get(id) === cell || render.candidate?.locals.get(id) === cell) return null;
+    if (!cell.warned && marksDropped()) {
+      cell.warned = true;
+      globalThis.__lingxiaWarn?.(`VIEW_VIDEO: ${what}() did nothing: its useVideo is no longer mounted`);
+    }
+    return Promise.reject(abortReason('The component is no longer mounted'));
+  };
+  const command = (op, value) => {
     const failure = globalThis.__lingxiaVideoCommand?.(`name:${name}`, op, typeof value === 'number' ? value : 0, typeof value === 'string' ? value : '')
       ?? 'VIDEO_NO_PLAYER: this host plays no video';
     if (!failure) return Promise.resolve();
@@ -121,20 +134,28 @@ function player(key, name) {
     return value;
   };
   Object.assign(handle, {
-    play: () => command('play'),
-    pause: () => command('pause'),
-    seek: seconds => command('seek', number('seek', seconds, 0, 1e7)),
-    setMuted: muted => { if (typeof muted !== 'boolean') throw Error('VIEW_VIDEO: setMuted takes a boolean'); return command('muted', +muted); },
-    setVolume: volume => command('volume', number('setVolume', volume, 0, 1)),
-    setPlaybackRate: rate => command('rate', number('setPlaybackRate', rate, 0.25, 4)),
+    play: () => gone('play') ?? command('play'),
+    pause: () => gone('pause') ?? command('pause'),
+    seek: seconds => gone('seek') ?? command('seek', number('seek', seconds, 0, 1e7)),
+    setMuted: muted => {
+      const left = gone('setMuted');
+      if (left) return left;
+      if (typeof muted !== 'boolean') throw Error('VIEW_VIDEO: setMuted takes a boolean');
+      return command('muted', +muted);
+    },
+    setVolume: volume => gone('setVolume') ?? command('volume', number('setVolume', volume, 0, 1)),
+    setPlaybackRate: rate => gone('setPlaybackRate') ?? command('rate', number('setPlaybackRate', rate, 0.25, 4)),
     setQuality: quality => {
+      const left = gone('setQuality');
+      if (left) return left;
       if (typeof quality !== 'string' || !quality) throw Error('VIEW_VIDEO: setQuality takes "auto" or a label of sources');
       return command('quality', quality);
     },
-    retry: () => command('retry'),
-    requestFullscreen: () => { outsideRender('video command'); setFullscreen(name); return Promise.resolve(); },
+    retry: () => gone('retry') ?? command('retry'),
+    requestFullscreen: () => gone('requestFullscreen') ?? (setFullscreen(name), Promise.resolve()),
     exitFullscreen: () => {
-      outsideRender('video command');
+      const left = gone('exitFullscreen');
+      if (left) return left;
       if (fullscreenName === name) setFullscreen(null);
       return Promise.resolve();
     },
