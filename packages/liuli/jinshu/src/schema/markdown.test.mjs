@@ -632,3 +632,39 @@ describe('Jinshu shorthand tones', () => {
     assert.equal(inlinesToShorthand(runs), '=={warning} warm!==');
   });
 });
+
+describe('An edited Markdown paragraph keeps what Jinshu reads as text', () => {
+  const fix = (text, from, to) => {
+    const { doc, source } = read(text);
+    const d = structuredClone(doc);
+    for (const b of d.blocks) if (b.runs) b.runs = b.runs.map(r => ('text' in r ? { ...r, text: r.text.replace(from, to) } : r));
+    return documentToMarkdown(d, { source }).text;
+  };
+
+  it('an inline image, raw HTML and a footnote reference stay as written', () => {
+    assert.equal(fix('Badge ![build](https://ci/badge.svg) and teh text\n', 'teh', 'the'), 'Badge ![build](https://ci/badge.svg) and the text\n');
+    assert.equal(fix('Press <kbd>Ctrl</kbd> and teh key<br>next\n', 'teh', 'the'), 'Press <kbd>Ctrl</kbd> and the key<br>next\n');
+    assert.equal(fix('See teh note[^1].\n\n[^1]: The note.\n', 'teh', 'the'), 'See the note[^1].\n\n[^1]: The note.\n');
+  });
+
+  it('a level 5 or 6 heading keeps its level when edited', () => {
+    const out = fix('# T\n\n##### Five\n\n###### Six\n\np\n', /Five|Six/, m => (m === 'Five' ? 'Fünf' : 'Sechs'));
+    assert.equal(out, '# T\n\n##### Fünf\n\n###### Sechs\n\np\n');
+  });
+});
+
+describe('Shorthand keeps a mark on a leading or trailing space', () => {
+  it('round-trips marks whose edge is a space', () => {
+    for (const runs of [
+      [{ text: 'word ', bold: true }, { text: 'next' }],
+      [{ text: 'a' }, { text: ' b', bold: true }],
+      [{ text: 'Hello ', italic: true }, { text: 'world', bold: true, italic: true }],
+      [{ text: ' x ', strike: true }],
+    ]) {
+      for (const dialect of ['jinshu', 'markdown']) {
+        const sh = inlinesToShorthand(runs, { dialect });
+        assert.deepEqual(shorthandToInlines(sh, { dialect }), runs, `${dialect}: ${sh}`);
+      }
+    }
+  });
+});

@@ -3,7 +3,7 @@ import { Button } from '@liulidesign/core/Button';
 import { Icon } from '@liulidesign/core/Icon';
 import { Tooltip } from '@liulidesign/core/Tooltip';
 import { IconButton } from '@liulidesign/core/IconButton';
-import { newBlockId, paragraph, plainText, tableColumnCount } from '../schema/helpers';
+import { inlineLength, newBlockId, paragraph, plainText, tableColumnCount } from '../schema/helpers';
 import { formatAllows } from '../schema/index';
 import { normalizeInlines } from '../schema/validate';
 import type {
@@ -51,7 +51,10 @@ export interface BlockEditorCallbacks {
   readonly testScope?: string;
   /** The document's file format: fields it cannot hold are not offered, and shorthand follows its dialect. */
   readonly format?: JinshuFormat;
-  readonly dispatchOps: (ops: readonly AnyJinshuOp[]) => void;
+  /** `base` is the revision the edit was made against; the latest when absent. */
+  readonly dispatchOps: (ops: readonly AnyJinshuOp[], base?: number) => void;
+  /** The document revision this render shows: an editor opening a field keeps it as the base of what it writes. */
+  readonly revision?: number;
   readonly onFocusBlock: (blockId: string) => void;
   readonly onBlurBlock: () => void;
   /** Opens paragraph `blockId`, once a batch has made it, holding `text` (empty by default) with the caret at `caret` (its start). */
@@ -272,8 +275,16 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
   const opening = openingText(cb, block.id);
   const activeItemId = useLocal<string | null>(opening !== undefined ? (cb.opening?.item ?? block.items[0]?.id ?? null) : null);
   const itemDraft = useLocal<string>(opening ?? '');
+  // What the open item was opened from: a change someone else made since then refuses the write, never lost under it.
+  const draftBase = useLocal<number>(cb.revision ?? 0);
+  const openedText = useRef<string | null>(null);
   const caret = useRef<FieldCaret | null>(null);
   const rows = listRows(block);
+  // The whole list is rebuilt from what the page shows now; only a change to the open item since it opened makes that stale.
+  const shapeBase = () => {
+    const row = rows.find(rw => rw.item.id === activeItemId.value);
+    return row && openedText.current !== null && inlinesToShorthand(row.item.runs, cb.format) !== openedText.current ? draftBase.value || undefined : cb.revision;
+  };
 
   // Left with one empty item, the list was only started: it goes, as an empty quote or code block does.
   const isAbandoned = () => rows.length === 1 && itemDraft.value.trim() === '' && !block.items[0].blocks?.length;
@@ -281,10 +292,11 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
   const runsOf = (item: ListItem, text: string) => shorthandToInlines(text, cb.format, { existingAtoms: atomsIn(item.runs) });
   /** The list with `text` written into item `itemId`. */
   const withText = (itemId: string, text: string) => mapItems(block, it => (it.id === itemId ? { ...it, runs: runsOf(it, text) } : it));
+  // The item alone: a change elsewhere in the list is no conflict.
   const commitItem = (itemId: string, text: string) => {
     const row = rows.find(rw => rw.item.id === itemId);
     if (!row || inlinesToShorthand(row.item.runs, cb.format) === text) return;
-    cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [withText(itemId, text)] }]);
+    cb.dispatchOps([{ op: 'text', target: { blockId: itemId }, from: 0, to: inlineLength(row.item.runs), insert: runsOf(row.item, text) }], draftBase.value || undefined);
   };
 
   cb.holdOpen?.(
@@ -306,6 +318,8 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
   const openItem = (itemId: string, text: string, at?: { readonly start: number; readonly end: number }) => {
     activeItemId.set(itemId);
     itemDraft.set(text);
+    draftBase.set(cb.revision ?? 0);
+    openedText.current = text;
     if (at) itemDraft.setSelection(Math.min(at.start, text.length), Math.min(at.end, text.length));
   };
   const focusRow = (row: ListRow | undefined) => {
@@ -313,7 +327,7 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
   };
   /** A change to the list's shape, in one step, with the open item's text written in. */
   const reshape = (next: ListBlock, noteKey: '@jinshu.note.listIndent' | '@jinshu.note.listOutdent' | '@jinshu.note.merge' | null) =>
-    cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [next], ...(noteKey ? { noteWord: { key: noteKey } } : {}) }]);
+    cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [next], ...(noteKey ? { noteWord: { key: noteKey } } : {}) }], shapeBase());
   /** The caret's offsets in the open item, kept across a move that lays the item out somewhere else. */
   const caretIn = (itemId: string) => (caret.current?.id === itemId ? caret.current : { start: itemDraft.value.length, end: itemDraft.value.length });
 
@@ -329,7 +343,7 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
       paragraph(runsOf(row.item, text), exitId),
       ...(after.length > 0 ? [{ ...rest, id: newBlockId('l'), items: after }] : []),
     ];
-    cb.dispatchOps([{ op: 'replace', id: block.id, blocks, noteWord: { key: '@jinshu.note.listExit' } }]);
+    cb.dispatchOps([{ op: 'replace', id: block.id, blocks, noteWord: { key: '@jinshu.note.listExit' } }], shapeBase());
     activeItemId.set(null);
     cb.onEditParagraph?.(exitId, text, at);
   };
@@ -392,7 +406,7 @@ export function ListBlockEditor({ block, cb }: { readonly block: ListBlock; read
                     const box = list === block && block.style === 'bullet' && rows.length === 1 ? /^\[( |x|X)\] (.*)$/.exec(v) : null;
                     if (box) {
                       const checked = box[1] !== ' ';
-                      cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [{ ...block, style: 'task', items: [{ ...item, checked, runs: runsOf(item, box[2]) }] }], noteWord: { key: '@jinshu.note.listStyle' } }]);
+                      cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [{ ...block, style: 'task', items: [{ ...item, checked, runs: runsOf(item, box[2]) }] }], noteWord: { key: '@jinshu.note.listStyle' } }], shapeBase());
                       itemDraft.set(box[2]);
                       return;
                     }
@@ -567,12 +581,15 @@ export function CalloutBlockEditor({ block, cb }: { readonly block: CalloutBlock
   const editing = useLocal(opening !== undefined);
   const titleDraft = useLocal('');
   const bodyDraft = useLocal(opening ?? '');
+  // The body is written whole, so a change someone made after it opened refuses the write rather than going under it.
+  const draftBase = useLocal<number>(cb.revision ?? 0);
   const body = containerBodyText(block.blocks, cb.format);
 
   const openEdit = () => {
     cb.onFocusBlock(block.id);
     titleDraft.set(block.title ? inlinesToShorthand(block.title, cb.format) : '');
     bodyDraft.set(body.text);
+    draftBase.set(cb.revision ?? 0);
     editing.set(true);
   };
 
@@ -583,7 +600,7 @@ export function CalloutBlockEditor({ block, cb }: { readonly block: CalloutBlock
       const next: Record<string, unknown> = { ...block, blocks: rebuildContainerBody(block.blocks, bodyDraft.value, cb.format) };
       if (nextTitle) next.title = nextTitle;
       else delete next.title;
-      cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [next as unknown as CalloutBlock], noteWord: { key: '@jinshu.note.editCallout' } }]);
+      cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [next as unknown as CalloutBlock], noteWord: { key: '@jinshu.note.editCallout' } }], draftBase.value || undefined);
     }
   };
   const commit = () => {
@@ -661,11 +678,13 @@ export function QuoteBlockEditor({ block, cb }: { readonly block: QuoteBlock; re
   const opening = openingText(cb, block.id);
   const editing = useLocal(opening !== undefined);
   const draft = useLocal(opening ?? '');
+  // The body is written whole, so a change someone made after it opened refuses the write rather than going under it.
+  const draftBase = useLocal<number>(cb.revision ?? 0);
   const body = containerBodyText(block.blocks, cb.format);
 
   const save = () => {
     if (draft.value !== body.text) {
-      cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [{ ...block, blocks: rebuildContainerBody(block.blocks, draft.value, cb.format) }], noteWord: { key: '@jinshu.note.editQuote' } }]);
+      cb.dispatchOps([{ op: 'replace', id: block.id, blocks: [{ ...block, blocks: rebuildContainerBody(block.blocks, draft.value, cb.format) }], noteWord: { key: '@jinshu.note.editQuote' } }], draftBase.value || undefined);
     }
   };
   const commit = () => {
@@ -688,6 +707,7 @@ export function QuoteBlockEditor({ block, cb }: { readonly block: QuoteBlock; re
           onClick={() => {
             cb.onFocusBlock(block.id);
             draft.set(body.text);
+            draftBase.set(cb.revision ?? 0);
             editing.set(true);
           }}
           className={b.quote.previewButton}

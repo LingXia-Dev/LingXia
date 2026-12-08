@@ -61,6 +61,7 @@ import type {
   SnapshotPolicy,
 } from './types.ts';
 import { blockFields } from '../schema/fields.ts';
+import { remintedIds } from '../schema/sidecar.ts';
 import { timeoutSignal, type AbortSignalLike } from './signal.ts';
 
 interface LogRecord {
@@ -72,8 +73,8 @@ interface LogRecord {
   // Rewritten in place when an upload lands, so undo and redo never bring back the local file.
   ops: readonly AnyJinshuOp[];
   readonly touchedIds: readonly string[];
+  // The draft this batch applies on, given the batches undone before it; kept so by undo and redo.
   beforeDoc: JinshuDocument;
-  afterDoc: JinshuDocument;
   readonly note?: string;
   readonly noteWord?: NoteWord;
   undone: boolean;
@@ -133,22 +134,115 @@ function extractOpTargetIds(op: AnyJinshuOp): string[] {
   }
 }
 
+/** Undo history kept per document; older batches can no longer be undone. */
+const MAX_HISTORY = 200;
+const OFFSET_OPS: ReadonlySet<string> = new Set(['text', 'mark', 'split']);
+
+interface Touch {
+  readonly rev: number;
+  readonly by: object | undefined;
+  readonly otherRev: number;
+}
+
+interface DocIndex {
+  /** The parent of every nested block, list item and column; top-level blocks have none. */
+  readonly parents: ReadonlyMap<string, string>;
+  readonly ids: ReadonlySet<string>;
+}
+
+// Documents are never changed in place, so each is indexed once.
+const docIndexes = new WeakMap<JinshuDocument, DocIndex>();
+
+function indexDoc(d: JinshuDocument): DocIndex {
+  const cached = docIndexes.get(d);
+  if (cached) return cached;
+  const parents = new Map<string, string>();
+  const ids = new Set<string>();
+  const visit = (blocks: readonly JinshuBlock[] | undefined, parent?: string) => {
+    for (const b of blocks ?? []) {
+      ids.add(b.id);
+      if (parent !== undefined) parents.set(b.id, parent);
+      if (b.type === 'list') {
+        for (const item of b.items) {
+          ids.add(item.id);
+          parents.set(item.id, b.id);
+          visit(item.blocks, item.id);
+        }
+      } else if (b.type === 'columns') {
+        for (const col of b.columns) {
+          ids.add(col.id);
+          parents.set(col.id, b.id);
+          visit(col.blocks, col.id);
+        }
+      } else if (b.type === 'quote' || b.type === 'callout' || b.type === 'details') visit(b.blocks, b.id);
+      else if (b.type === 'audio') visit(b.transcript, b.id);
+      else if (b.type.startsWith('x-')) visit((b as { blocks?: readonly JinshuBlock[] }).blocks, b.id);
+    }
+  };
+  visit(d.blocks);
+  const index = { parents, ids };
+  docIndexes.set(d, index);
+  return index;
+}
+
+/** `ids` with every block, item or column holding one of them, in any of `docs`. */
+function withAncestors(ids: Iterable<string>, docs: readonly JinshuDocument[]): Set<string> {
+  const out = new Set<string>();
+  for (const id of ids) {
+    out.add(id);
+    for (const d of docs) {
+      const { parents } = indexDoc(d);
+      for (let p = parents.get(id); p !== undefined && !out.has(p); p = parents.get(p)) out.add(p);
+    }
+  }
+  return out;
+}
+
+/** Whether two sets of ids reach the same content: one id, or one inside the other. */
+function overlaps(a: readonly string[], b: readonly string[], docs: readonly JinshuDocument[]): boolean {
+  if (a.length === 0 || b.length === 0) return false;
+  const upA = withAncestors(a, docs);
+  if (b.some(id => upA.has(id))) return true;
+  const upB = withAncestors(b, docs);
+  return a.some(id => upB.has(id));
+}
+
+/** The ids an op works on in `d`; a rewrite works on every block. */
+function opTargets(op: AnyJinshuOp, d: JinshuDocument): string[] {
+  return op.op === 'rewrite' ? d.blocks.map(b => b.id) : extractOpTargetIds(op);
+}
+
+/** Same content: blocks the two share are compared by identity, the rest by value. */
+function sameContent(a: JinshuDocument, b: JinshuDocument): boolean {
+  if (a === b) return true;
+  if (a.blocks.length !== b.blocks.length) return false;
+  const { blocks: _a, ...metaA } = a;
+  const { blocks: _b, ...metaB } = b;
+  if (JSON.stringify(metaA) !== JSON.stringify(metaB)) return false;
+  return a.blocks.every((block, i) => block === b.blocks[i] || JSON.stringify(block) === JSON.stringify(b.blocks[i]));
+}
+
 /**
  * The ids a batch touched: the blocks it edited and, for an insert, the blocks it added rather than
  * its anchor, which is what the change marks and undo name. Outermost new blocks only: a new callout
  * is one change, not one per paragraph inside it.
  */
 function touchedBy(prevDoc: JinshuDocument, nextDoc: JinshuDocument, ops: readonly AnyJinshuOp[]): string[] {
-  const existed = new Set(listBlocks(prevDoc).map(b => b.id));
+  const existed = indexDoc(prevDoc).ids;
+  const shared = new Set(prevDoc.blocks);
   const added: string[] = [];
   const inside = new Set<string>();
-  walkBlocks(nextDoc.blocks, (block, parentId) => {
+  // A top-level block the batch left as it was holds no new block.
+  walkBlocks(nextDoc.blocks.filter(b => !shared.has(b)), (block, parentId) => {
     if (existed.has(block.id)) return;
     if (!inside.has(parentId)) added.push(block.id);
     inside.add(block.id);
     if (block.type === 'list') for (const item of block.items) inside.add(item.id);
   });
-  const edited = ops.filter(op => op.op !== 'insert').flatMap(extractOpTargetIds);
+  // A rewrite replaces every block, nested ones included.
+  const edited = ops.some(op => op.op === 'rewrite')
+    ? [...existed]
+    : ops.filter(op => op.op !== 'insert').flatMap(extractOpTargetIds);
   // A merge also changes the block it folds into, its previous sibling.
   const merged = new Set(ops.flatMap(op => (op.op === 'merge' ? [op.id] : [])));
   if (merged.size > 0) {
@@ -283,12 +377,14 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       : options.template
         ? migrateDocument(options.template.doc, registry)
         : createDocument();
+  // A template block whose id was replaced on load keeps its slot.
+  const slotIds = options.template && !options.initialDoc && !initial?.doc ? remintedIds.get(doc) : undefined;
+  const slotBlock = (block: string): string => slotIds?.get(block) ?? block;
 
   let revision = 1;
   let savedRevision = 1;
   // The content last saved or loaded: a draft edited back to it (undo, retyping) is clean again.
   let savedDoc: JinshuDocument = doc;
-  let savedText: string | undefined;
   let cleanCheckedAt = 0;
   let baseVersion = options.initialVersion ?? 'v1';
   let saving = false;
@@ -344,10 +440,15 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   let replacedAt = 0;
   const redoStack: { readonly rec: LogRecord; readonly by: Origin }[] = [];
   const reviewLog: ReviewRecord[] = [];
-  const blockLastModifiedRev = new Map<string, number>();
-  // The editor channel that made that change: an editor shows its own edits at once, so its next
-  // batch already knows them and is never stale because of them.
-  const blockLastModifiedBy = new Map<string, object>();
+  // The last change to each id, and the last change somewhere inside it. `by` is the editor channel that
+  // made it: an editor shows its own edits at once, so its next batch already knows them; `otherRev` is
+  // the last change by anyone else, which that editor has not necessarily seen.
+  const changedAt = new Map<string, Touch>();
+  const changedWithin = new Map<string, Touch>();
+  // The last revision whose content changed: a rewrite replaces everything, so it is stale after any change.
+  let contentRev = 0;
+  // An upload only swaps a local src for the stored one, so it makes no base stale; a batch written before it may still hold the local src.
+  const landedUploads: { readonly id: string; readonly tempSrc: string; readonly fields: Readonly<Record<string, unknown>> }[] = [];
   const listeners = new Set<(state: JinshuSourceState) => void>();
   const channels = new Set<MinimalChannelEndpoint>();
   const channelCleanups = new Set<() => void>();
@@ -356,8 +457,8 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   function startHistory(): void {
     log.length = 0;
     redoStack.length = 0;
-    blockLastModifiedRev.clear();
-    blockLastModifiedBy.clear();
+    changedAt.clear();
+    changedWithin.clear();
     awayBatches = [];
     readerAway = [];
     replacedAt = revision;
@@ -476,17 +577,13 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   function settleClean(): void {
     if (revision === savedRevision || cleanCheckedAt === revision) return;
     cleanCheckedAt = revision;
-    if (doc !== savedDoc) {
-      savedText ??= JSON.stringify(savedDoc);
-      if (JSON.stringify(doc) !== savedText) return;
-    }
+    if (!sameContent(doc, savedDoc)) return;
     savedRevision = revision;
   }
 
   function markSaved(rev: number, content: JinshuDocument): void {
     savedRevision = rev;
     savedDoc = content;
-    savedText = undefined;
   }
 
   function notify(): void {
@@ -527,21 +624,48 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     });
   }
 
-  function markStaleSuggestions(touchedIds: readonly string[]): void {
+  /** Records that `ids` changed at `rev`; the blocks holding them (in `docs`) changed inside. */
+  function recordTouch(ids: readonly string[], rev: number, by: object | undefined, docs: readonly JinshuDocument[]): void {
+    const touch = (map: Map<string, Touch>, id: string) => {
+      const prev = map.get(id);
+      const otherRev = !prev ? 0 : by !== undefined && prev.by === by ? prev.otherRev : prev.rev;
+      map.set(id, { rev, by, otherRev });
+    };
+    for (const id of ids) touch(changedAt, id);
+    const own = new Set(ids);
+    for (const id of withAncestors(ids, docs)) if (!own.has(id)) touch(changedWithin, id);
+    contentRev = rev;
+  }
+
+  /** The latest change a batch based at `base` from `from` has not seen on `id`, inside it, or on a block holding it; 0 if none. */
+  function unseenChange(id: string, base: number, from: object | undefined): number {
+    let latest = replacedAt > base ? replacedAt : 0;
+    const consider = (touch: Touch | undefined) => {
+      if (!touch) return;
+      const rev = from !== undefined && touch.by === from ? touch.otherRev : touch.rev;
+      if (rev > Math.max(base, latest)) latest = rev;
+    };
+    consider(changedAt.get(id));
+    consider(changedWithin.get(id));
+    const { parents } = indexDoc(doc);
+    for (let p = parents.get(id); p !== undefined; p = parents.get(p)) consider(changedAt.get(p));
+    return latest;
+  }
+
+  function markStaleSuggestions(touchedIds: readonly string[], docs: readonly JinshuDocument[]): void {
     if (touchedIds.length === 0 || suggestions.length === 0) return;
-    const touched = new Set(touchedIds);
     let changed = false;
     const next: Suggestion[] = [];
     for (const s of suggestions) {
       if (s.kind === 'range') {
-        if (touched.has(s.block)) {
-          // Drop invalidated range suggestion when human edits the same block
+        if (overlaps([s.block], touchedIds, docs)) {
+          // Its offsets no longer point at the text it was made for.
           changed = true;
           continue;
         }
         next.push(s);
       } else {
-        const affects = s.ops.some(op => extractOpTargetIds(op).some(id => touched.has(id)));
+        const affects = s.ops.some(op => op.op === 'rewrite' || overlaps(extractOpTargetIds(op), touchedIds, docs));
         if (affects && s.status !== 'stale') {
           next.push({ ...s, status: 'stale' });
           changed = true;
@@ -558,8 +682,8 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
 
   function checkTemplateConstraints(ops: readonly AnyJinshuOp[], origin: Origin): Problem[] {
     if (!options.template || origin.kind !== 'agent') return [];
-    const allowedBlocks = new Set(Object.values(options.template.slots).map(s => s.block));
-    const slotByBlock = new Map(Object.values(options.template.slots).map(s => [s.block, s]));
+    const allowedBlocks = new Set(Object.values(options.template.slots).map(s => slotBlock(s.block)));
+    const slotByBlock = new Map(Object.values(options.template.slots).map(s => [slotBlock(s.block), s]));
     const errs: Problem[] = [];
     ops.forEach((op, opIndex) => {
       if (op.op === 'rewrite' || op.op === 'delete' || op.op === 'move') {
@@ -599,6 +723,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   }
 
   function apply(batch: OpBatch, from?: object): { revision: number; batchId: string; problems: Problem[]; suggestionId?: string } {
+    batch = withLandedUploads(batch);
     if (batch.origin.kind === 'agent' && stopped.has(batch.origin.id)) {
       return {
         revision,
@@ -608,11 +733,16 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     }
     // 1. Block-level rebasing check
     for (let i = 0; i < batch.ops.length; i++) {
-      const targetIds = extractOpTargetIds(batch.ops[i]);
-      for (const id of targetIds) {
-        const modRev = Math.max(blockLastModifiedRev.get(id) ?? 0, replacedAt);
-        const own = from !== undefined && blockLastModifiedBy.get(id) === from;
-        if (modRev > batch.base && !own) {
+      if (batch.ops[i].op === 'rewrite' && Math.max(contentRev, replacedAt) > batch.base) {
+        return {
+          revision,
+          batchId: batch.batchId,
+          problems: [{ code: 'STALE_BLOCK', severity: 'error', opIndex: i, message: `The document changed at revision ${Math.max(contentRev, replacedAt)} after base ${batch.base}; a rewrite would undo that. Re-read and retry.` }],
+        };
+      }
+      for (const id of extractOpTargetIds(batch.ops[i])) {
+        const modRev = unseenChange(id, batch.base, from);
+        if (modRev > 0) {
           const currentBlk = findBlockById(doc, id);
           return {
             revision,
@@ -635,10 +765,10 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     // 2. Determine effective mode (focusIds downgrade + prompt-injection guard)
     let mode: 'direct' | 'suggest' = batch.mode ?? 'direct';
     let downgraded: 'focus' | 'large' | undefined;
-    const allTargetIds = batch.ops.flatMap(extractOpTargetIds);
     if (batch.origin.kind === 'agent' && mode === 'direct') {
       const focused = focusIds();
-      if (focused.length > 0 && allTargetIds.some(id => focused.includes(id))) {
+      // Inside the block the person is in, or holding it, counts as that block.
+      if (focused.length > 0 && overlaps(batch.ops.flatMap(op => opTargets(op, doc)), focused, [doc])) {
         mode = 'suggest';
         downgraded = 'focus';
       }
@@ -804,11 +934,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     saveError = undefined;
 
     const touchedIds = touchedBy(prevDoc, doc, batch.ops);
-    for (const id of touchedIds) {
-      blockLastModifiedRev.set(id, revision);
-      if (from) blockLastModifiedBy.set(id, from);
-      else blockLastModifiedBy.delete(id);
-    }
+    recordTouch(touchedIds, revision, from, [prevDoc, doc]);
 
     const now = Date.now();
     // Logic-side 500ms coalescing for rapid human text edits on the same block
@@ -831,7 +957,6 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
         revision,
         timestampMs: now,
         ops: [...lastLog.ops, ...resolvedOps],
-        afterDoc: doc,
       };
     } else {
       log.push({
@@ -842,11 +967,11 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
         ops: resolvedOps,
         touchedIds,
         beforeDoc: prevDoc,
-        afterDoc: doc,
         note: expandedOps.find(o => o.note)?.note,
         noteWord: expandedOps.find(o => o.noteWord)?.noteWord,
         undone: false,
       });
+      trimHistory();
     }
 
     if (batch.origin.kind === 'human') {
@@ -861,7 +986,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       if (editors.size === 0) awayBatches = [...awayBatches, channels.size > 0 ? shown : { ...shown, away: true }];
     }
 
-    markStaleSuggestions(touchedIds);
+    markStaleSuggestions(touchedIds, [prevDoc, doc]);
     pushSnapshotAndMeta();
     notify();
     if (batch.origin.kind === 'human') {
@@ -883,7 +1008,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   function undo(
     batchId?: string,
     origin?: Origin,
-    opts?: { readonly force?: boolean },
+    opts?: { readonly force?: boolean; readonly by?: object },
   ): { revision: number; problems: Problem[] } {
     const actor = origin ?? DEFAULT_HUMAN;
     let idx = -1;
@@ -907,60 +1032,78 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     }
 
     const target = log[idx];
-    // Refuse partial rollback if another origin later modified any of the same blocks
     if (!opts?.force) {
-      const targetSet = new Set(target.touchedIds);
-      for (let i = idx + 1; i < log.length; i++) {
-        const later = log[i];
-        if (later.undone) continue;
-        if (later.origin.id !== target.origin.id && later.touchedIds.some(id => targetSet.has(id))) {
-          return {
-            revision,
-            problems: [
-              {
-                code: 'REJECTED',
-                severity: 'error',
-                message: `Cannot undo batch "${target.batchId}" because a later edit by ${later.origin.label ?? later.origin.id} modified overlapping blocks.`,
-              },
-            ],
-          };
-        }
+      const later = laterOverlap(idx);
+      if (later) {
+        return {
+          revision,
+          problems: [
+            {
+              code: 'REJECTED',
+              severity: 'error',
+              message: `Cannot undo batch "${target.batchId}" because a later edit by ${later.origin.label ?? later.origin.id} modified overlapping blocks.`,
+            },
+          ],
+        };
       }
     }
 
     target.undone = true;
-    // Rebuild from before the first undone batch: a later batch's beforeDoc still holds earlier undone edits.
-    let from = 0;
-    while (!log[from].undone) from++;
-    let nextDoc = log[from].beforeDoc;
-    for (let i = from + 1; i < log.length; i++) {
-      if (log[i].undone) continue;
-      const replayed = applyOps(nextDoc, log[i].ops, registry, options);
-      if (replayed.problems.some(p => p.severity === 'error')) {
-        target.undone = false;
-        return {
-          revision,
-          problems: [{ code: 'REJECTED', severity: 'error', message: `Cannot cleanly undo batch "${target.batchId}" due to structural dependency with later edits.` }],
-        };
-      }
-      nextDoc = replayed.doc;
+    const prevDoc = doc;
+    if (!replayFrom(idx)) {
+      target.undone = false;
+      return {
+        revision,
+        problems: [{ code: 'REJECTED', severity: 'error', message: `Cannot cleanly undo batch "${target.batchId}" due to structural dependency with later edits.` }],
+      };
     }
-
-    doc = normalizeDocument(nextDoc, registry);
-    revision += 1;
     redoStack.push({ rec: target, by: actor });
-    for (const id of target.touchedIds) {
-      blockLastModifiedRev.set(id, revision);
-      blockLastModifiedBy.delete(id);
-    }
-    recordTakeBack('undone', target, origin);
-    pushSnapshotAndMeta();
-    notify();
-    if ((origin?.kind ?? 'human') === 'human') scheduleAutoSave();
+    afterTakeBack(target, 'undone', origin, prevDoc, opts?.by);
     return { revision, problems: [] };
   }
 
-  function redo(origin?: Origin): { revision: number; problems: Problem[] } {
+  /** A later batch, not undone, that changed what the batch at `idx` changed; by the same origin only when its ops hold offsets. */
+  function laterOverlap(idx: number): LogRecord | undefined {
+    const target = log[idx];
+    for (let i = idx + 1; i < log.length; i++) {
+      const later = log[i];
+      if (later.undone) continue;
+      // Offsets replayed over a changed text land on other characters, whoever wrote them.
+      if (later.origin.id === target.origin.id && !later.ops.some(op => OFFSET_OPS.has(op.op))) continue;
+      if (overlaps(target.touchedIds, later.touchedIds, [doc, target.beforeDoc, later.beforeDoc])) return later;
+    }
+    return undefined;
+  }
+
+  /** Rebuilds the draft from batch `idx` on, keeping each `beforeDoc` in step; false, changing nothing, if a batch no longer applies. */
+  function replayFrom(idx: number): boolean {
+    let next = log[idx].beforeDoc;
+    const befores: JinshuDocument[] = [];
+    for (let i = idx; i < log.length; i++) {
+      befores.push(next);
+      if (log[i].undone) continue;
+      const replayed = applyOps(next, log[i].ops, registry, options);
+      if (replayed.problems.some(p => p.severity === 'error')) return false;
+      next = replayed.doc;
+    }
+    befores.forEach((before, k) => (log[idx + k].beforeDoc = before));
+    doc = next;
+    return true;
+  }
+
+  /** What follows an undo or redo of `rec`: a new revision, its blocks marked changed and its suggestions re-checked. */
+  function afterTakeBack(rec: LogRecord, kind: 'undone' | 'redone', origin: Origin | undefined, prevDoc: JinshuDocument, by?: object): void {
+    revision += 1;
+    // Taken back from an editor, it counts as that editor's own change, so its next edit is not stale.
+    recordTouch(rec.touchedIds, revision, by, [prevDoc, doc]);
+    recordTakeBack(kind, rec, origin);
+    markStaleSuggestions(rec.touchedIds, [prevDoc, doc]);
+    pushSnapshotAndMeta();
+    notify();
+    if ((origin?.kind ?? 'human') === 'human') scheduleAutoSave();
+  }
+
+  function redo(origin?: Origin, by?: object): { revision: number; problems: Problem[] } {
     const actor = origin ?? DEFAULT_HUMAN;
     let at = redoStack.length - 1;
     while (at >= 0 && !sameActor(actor, redoStack[at].by)) at--;
@@ -968,33 +1111,51 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       return { revision, problems: [{ code: 'NOT_FOUND', severity: 'error', message: 'Nothing to redo.' }] };
     }
     const { rec } = redoStack[at];
-    // It must still apply on top of the draft; the draft then comes from replaying history in order, as
-    // undo rebuilds it, so the batch lands where it was rather than after later batches.
-    const onTop = applyOps(doc, rec.ops, registry, options);
-    if (onTop.problems.some(p => p.severity === 'error')) {
-      return { revision, problems: [...onTop.problems] };
+    const idx = log.indexOf(rec);
+    // Put back where it was, as undo took it out, and only when nothing changed what it changed since.
+    const later = idx >= 0 ? laterOverlap(idx) : undefined;
+    if (later) {
+      return {
+        revision,
+        problems: [{ code: 'REJECTED', severity: 'error', message: `Cannot redo batch "${rec.batchId}" because a later edit by ${later.origin.label ?? later.origin.id} modified overlapping blocks.` }],
+      };
     }
-    const from = log.findIndex(r => r.undone);
     rec.undone = false;
-    let replayed: JinshuDocument | undefined = from >= 0 ? log[from].beforeDoc : undefined;
-    for (let i = from; replayed && i < log.length; i++) {
-      if (log[i].undone) continue;
-      const step = applyOps(replayed, log[i].ops, registry, options);
-      replayed = step.problems.some(p => p.severity === 'error') ? undefined : step.doc;
+    const prevDoc = doc;
+    if (idx < 0 || !replayFrom(idx)) {
+      rec.undone = true;
+      return {
+        revision,
+        problems: [{ code: 'REJECTED', severity: 'error', message: `Cannot redo batch "${rec.batchId}": later edits changed what it built on.` }],
+      };
     }
-    const res = replayed ? { doc: normalizeDocument(replayed, registry) } : onTop;
     redoStack.splice(at, 1);
-    doc = res.doc;
-    revision += 1;
-    for (const id of rec.touchedIds) {
-      blockLastModifiedRev.set(id, revision);
-      blockLastModifiedBy.delete(id);
-    }
-    recordTakeBack('redone', rec, origin);
-    pushSnapshotAndMeta();
-    notify();
-    if ((origin?.kind ?? 'human') === 'human') scheduleAutoSave();
+    afterTakeBack(rec, 'redone', origin, prevDoc, by);
     return { revision, problems: [] };
+  }
+
+  /** `batch` with the local srcs of uploads that landed since written as the stored ones. */
+  function withLandedUploads(batch: OpBatch): OpBatch {
+    if (landedUploads.length === 0) return batch;
+    const attr = (v: unknown) => `src="${String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')}"`;
+    let ops = batch.ops;
+    for (const u of landedUploads) {
+      ops = withUploaded(ops, u.id, u.tempSrc, u.fields);
+      if (typeof u.fields.src !== 'string') continue;
+      const from = attr(u.tempSrc);
+      const to = attr(u.fields.src);
+      if (ops.some(op => op.op === 'rewrite' && typeof op.markup === 'string' && op.markup.includes(from))) ops = ops.map(op => (op.op === 'rewrite' && typeof op.markup === 'string' && op.markup.includes(from) ? { ...op, markup: op.markup.split(from).join(to) } : op));
+    }
+    return ops === batch.ops ? batch : { ...batch, ops };
+  }
+
+  /** Drops the oldest batches past the cap; the invariant on `beforeDoc` makes any of them safe to drop. */
+  function trimHistory(): void {
+    while (log.length > MAX_HISTORY) {
+      const dropped = log.shift()!;
+      const at = redoStack.findIndex(e => e.rec === dropped);
+      if (at >= 0) redoStack.splice(at, 1);
+    }
   }
 
   function acceptSuggestion(suggestionId: string, humanOrigin: Origin = DEFAULT_HUMAN): { revision: number; problems: Problem[] } {
@@ -1039,10 +1200,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     saveError = undefined;
     redoStack.length = 0;
     const touchedIds = touchedBy(prevDoc, doc, opsToApply);
-    for (const id of touchedIds) {
-      blockLastModifiedRev.set(id, revision);
-      blockLastModifiedBy.delete(id);
-    }
+    recordTouch(touchedIds, revision, undefined, [prevDoc, doc]);
 
     // Accepting a suggestion creates a `human` transaction carrying `acceptedFrom: suggestion.origin`
     log.push({
@@ -1054,15 +1212,15 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       ops: res.ops ?? opsToApply,
       touchedIds,
       beforeDoc: prevDoc,
-      afterDoc: doc,
       ...(sug.note ? { note: sug.note } : {}),
       noteWord: sug.noteWord ?? { key: '@jinshu.note.accepted', args: { name: sug.origin.label ?? sug.origin.id } },
       undone: false,
     });
+    trimHistory();
 
     suggestions = suggestions.filter(s => s.id !== suggestionId);
     reviewLog.push({ revision, kind: 'suggestion', suggestionId, accepted: true });
-    markStaleSuggestions(touchedIds);
+    markStaleSuggestions(touchedIds, [prevDoc, doc]);
     broadcast({ t: 'suggestions', suggestions });
     pushSnapshotAndMeta();
     notify();
@@ -1490,12 +1648,9 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     const wasStopped = opts?.origin ? stopped.delete(opts.origin.id) : false;
     let rawView: string;
     if (opts?.since !== undefined) {
+      // Read from the touch map, not the capped log, so an old `since` still sees every change.
       const changedIds = new Set<string>();
-      for (const rec of log) {
-        if (rec.revision > opts.since) {
-          for (const id of rec.touchedIds) changedIds.add(id);
-        }
-      }
+      for (const [id, touch] of changedAt) if (touch.rev > opts.since) changedIds.add(id);
       if (changedIds.size === 0) {
         rawView = '<!-- No blocks changed since requested revision. -->';
       } else {
@@ -1647,7 +1802,6 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       for (const rec of log) {
         rec.ops = withUploaded(rec.ops, tempBlockId, tempSrc, fields);
         rec.beforeDoc = withUploaded(rec.beforeDoc, tempBlockId, tempSrc, fields);
-        rec.afterDoc = withUploaded(rec.afterDoc, tempBlockId, tempSrc, fields);
       }
       const nextSuggestions = withUploaded(suggestions, tempBlockId, tempSrc, fields);
       if (nextSuggestions !== suggestions) {
@@ -1655,6 +1809,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
         broadcast({ t: 'suggestions', suggestions });
       }
       broadcast({ t: 'uploadProgress', blockId: tempBlockId, ratio: 1 });
+      landedUploads.push({ id: tempBlockId, tempSrc, fields });
       if (nextDoc !== doc) {
         doc = nextDoc;
         revision += 1;
@@ -1738,9 +1893,9 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
           else if (msg.action === 'rejectAll') rejectAllSuggestions();
           break;
         case 'history':
-          if (msg.action === 'undo') undo();
-          else if (msg.action === 'redo') redo();
-          else if (msg.action === 'undoBatch' && msg.batchId) undo(msg.batchId);
+          if (msg.action === 'undo') undo(undefined, undefined, { by: channel });
+          else if (msg.action === 'redo') redo(undefined, channel);
+          else if (msg.action === 'undoBatch' && msg.batchId) undo(msg.batchId, undefined, { by: channel });
           break;
         case 'save':
           if (msg.action === 'save') {
@@ -1806,8 +1961,8 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     save,
     restoreDraft,
     apply,
-    undo,
-    redo,
+    undo: (batchId?: string, origin?: Origin, opts?: { readonly force?: boolean }) => undo(batchId, origin, opts?.force ? { force: true } : undefined),
+    redo: (origin?: Origin) => redo(origin),
     acceptSuggestion,
     rejectSuggestion,
     acceptAllSuggestions,

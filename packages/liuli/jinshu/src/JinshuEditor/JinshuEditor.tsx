@@ -250,6 +250,25 @@ function holdsBlock(doc: JinshuDocument | null, id: string): boolean {
   return found;
 }
 
+/** The top-level blocks holding what `ops` name. */
+function topIdsOf(doc: JinshuDocument | null, ops: readonly AnyJinshuOp[]): string[] {
+  const named = new Set<string>();
+  for (const op of ops) {
+    const o = op as { id?: unknown; target?: { blockId?: unknown }; into?: unknown };
+    for (const v of [o.id, o.target?.blockId, o.into]) if (typeof v === 'string') named.add(v);
+  }
+  if (!doc || named.size === 0) return [];
+  return doc.blocks
+    .filter(top => {
+      let hit = false;
+      walkBlocks([top], blk => {
+        if (named.has(blk.id) || (blk.type === 'list' && blk.items.some(item => named.has(item.id)))) hit = true;
+      });
+      return hit;
+    })
+    .map(top => top.id);
+}
+
 /** A field the reader sees, with the text op target that edits it. */
 interface TextField {
   readonly target: TextTarget;
@@ -859,6 +878,10 @@ function DocumentEditor(props: JinshuEditorProps) {
   // Source mode: the whole document as one Markdown text, parsed back on leaving.
   // `useLocal` cannot type a document (open records), so the state is held as `any` and read through SourceState.
   const source = useLocal<any>(null) as { value: SourceState | null; set(next: SourceState | null): void };
+  // A block edit the source refused: the page is back to Logic's copy, and says why.
+  // It stays until dismissed or until an edit to one of its blocks lands.
+  const refused = useLocal<{ readonly stale: boolean; readonly words: readonly string[]; readonly blocks: readonly string[] } | null>(null);
+  const sentOps = useRef(new Map<string, readonly AnyJinshuOp[]>());
 
   // Link & Equation popover state (triggers own open/close via native popoverTarget; incrementing epoch closes after insert)
   const popEpoch = useLocal<number>(0);
@@ -941,6 +964,11 @@ function DocumentEditor(props: JinshuEditorProps) {
             source.set({ text: msg.text, entered: cur.doc as JinshuDocument, enteredText: msg.text, base: msg.revision });
           } else if (msg.t === 'ack' && source.value?.pending === msg.batchId) {
             source.set(null);
+          } else if (msg.t === 'ack') {
+            const ops = sentOps.current.get(msg.batchId);
+            sentOps.current.delete(msg.batchId);
+            const shown = refused.value;
+            if (shown && ops && topIdsOf(cur.doc as JinshuDocument, ops).some(id => shown.blocks.includes(id))) refused.set(null);
           } else if (msg.t === 'reject' && leaving.value !== null && source.value?.pending !== msg.batchId) {
             // A flushed draft was refused: leaving now would lose it.
             leaving.set(null);
@@ -951,12 +979,11 @@ function DocumentEditor(props: JinshuEditorProps) {
             const stale = msg.problems.some(p => p.code === 'STALE_BLOCK');
             source.set({ ...source.value, pending: undefined, refused: { stale, words: formatWordsWith(msg.problems, jinshuText) } });
             if (msg.snapshot) live.set({ ...cur, doc: msg.snapshot as JinshuDocument, revision: msg.revision ?? cur.revision });
-          } else if (msg.t === 'reject' && msg.snapshot) {
-            live.set({
-              ...cur,
-              doc: msg.snapshot as JinshuDocument,
-              revision: msg.revision ?? cur.revision,
-            });
+          } else if (msg.t === 'reject') {
+            const ops = sentOps.current.get(msg.batchId) ?? [];
+            sentOps.current.delete(msg.batchId);
+            refused.set({ stale: msg.problems.some(p => p.code === 'STALE_BLOCK'), words: formatWordsWith(msg.problems, jinshuText), blocks: topIdsOf(cur.doc as JinshuDocument, ops) });
+            if (msg.snapshot) live.set({ ...cur, doc: msg.snapshot as JinshuDocument, revision: msg.revision ?? cur.revision });
           }
         },
       })
@@ -1055,6 +1082,7 @@ function DocumentEditor(props: JinshuEditorProps) {
       // Logic's snapshot replaces this copy. A batch the page cannot apply alone waits for Logic.
       if (applied) live.set({ ...(live.value as EditorLiveState), doc: applied.doc });
       const batch: OpBatch = { batchId: newBlockId('ed'), origin: HUMAN_ORIGIN, base, ops: sent, mode: 'direct' };
+      sentOps.current.set(batch.batchId, sent);
       sendMsg({ t: 'ops', batch });
       return batch.batchId;
     }
@@ -1625,6 +1653,7 @@ function DocumentEditor(props: JinshuEditorProps) {
   const blockCb: BlockEditorCallbacks = {
     testScope: props['data-testid'],
     format: docFormat,
+    ...(chan ? { revision: liveState.revision } : {}),
     ...(opening.value ? { opening: opening.value } : {}),
     ...stableCallbacks(opening, {
       dispatchOps,
@@ -2409,7 +2438,7 @@ function DocumentEditor(props: JinshuEditorProps) {
   const isKeyboardBar = !isDesktop && isEditingText;
   const showFormatInPill = isWide || isEditingText;
   const keyboardInset = env.keyboard.height;
-  const hasTopNotices = (!readOnly && showFind.value) || Boolean(latestBatch) || topMarks.length > 0 || Boolean(queueItem);
+  const hasTopNotices = (!readOnly && showFind.value) || Boolean(latestBatch) || topMarks.length > 0 || Boolean(queueItem) || Boolean(refused.value);
 
   const barOverflows = barWidths.value.row > barWidths.value.frame + 0.5;
   const barUnder = !barOverflows ? undefined : barEdges.value.start ? 'end' : barEdges.value.end ? 'start' : 'both';
@@ -2569,6 +2598,16 @@ function DocumentEditor(props: JinshuEditorProps) {
           )}
 
           {topMarks.map(act => renderActivity(act, true))}
+
+          {refused.value && (
+            <view role="status" className={e.source.notice}>
+              <text className={e.source.noticeTitle}>{jinshuText(refused.value.stale ? '@jinshu.editor.refused.stale' : '@jinshu.editor.refused')}</text>
+              {!refused.value.stale && refused.value.words.length > 0 && <text className={e.source.noticeItem}>{refused.value.words.join(jinshuText('@jinshu.format.separator'))}</text>}
+              <view className={e.source.actions}>
+                <Button label={jinshuText('@jinshu.editor.agent.dismiss')} size="sm" variant="ghost" onClick={() => refused.set(null)} />
+              </view>
+            </view>
+          )}
 
           {/* Everything waiting for the person, one item at a time; nothing an agent asks for opens a modal */}
           {queueItem && (

@@ -572,6 +572,12 @@
   "@jinshu.editor.redo": {
     "defaultMessage": "重做"
   },
+  "@jinshu.editor.refused": {
+    "defaultMessage": "你最后的修改无法应用。"
+  },
+  "@jinshu.editor.refused.stale": {
+    "defaultMessage": "你编辑期间有人修改了这里，你最后的修改未应用。"
+  },
   "@jinshu.editor.review.acceptAll": {
     "defaultMessage": "全部接受"
   },

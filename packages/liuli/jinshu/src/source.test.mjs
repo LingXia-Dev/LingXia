@@ -543,6 +543,26 @@ describe('an upload finishing never brings back the local file', () => {
     assert.deepEqual(srcs(source), ['https://cdn.example/a.png']);
   });
 
+  for (const [what, write] of [
+    // As Source mode leaves: each changed block written back from the text it showed, the local src included.
+    ['a block replace', img => ({ op: 'replace', id: img.id, blocks: [{ ...img, alt: 'A' }] })],
+    ['a rewrite', img => ({ op: 'rewrite', markup: `<h1 id="h">Week 3</h1><p id="p1">First paragraph.</p><p id="p2">Second paragraph.</p><image id="${img.id}" src="${img.src}" alt="A"/>` })],
+  ]) {
+    it(`${what} written before the upload landed is not stale for it, and keeps the uploaded src`, async () => {
+      const { source, ch, done } = uploading();
+      ch.emit({ t: 'media', action: 'pick', kind: 'image', at: { after: 'p2' } });
+      await wait(0);
+      const before = source.getState();
+      const img = before.doc.blocks.find(b => b.type === 'image');
+      done('https://cdn.example/a.png');
+      await wait(0);
+      const res = source.apply({ batchId: 'w', origin: HUMAN, base: before.revision, ops: [write(img)] });
+      assert.deepEqual(res.problems.filter(p => p.severity === 'error'), []);
+      assert.deepEqual(srcs(source), ['https://cdn.example/a.png']);
+      assert.equal(source.getState().doc.blocks.find(b => b.type === 'image').alt, 'A');
+    });
+  }
+
   it('undoing an earlier batch replays the uploaded src', async () => {
     const { source, ch, done } = uploading();
     source.apply({ batchId: 'e', origin: HUMAN, base: 1, ops: [{ op: 'edit', id: 'p1', find: 'First', replace: 'Opening' }] });
@@ -693,5 +713,161 @@ describe('a draft edited back to what was saved is clean', () => {
     source.apply({ batchId: 'a', origin: HUMAN, base: 1, ops: [{ op: 'text', target: { blockId: 'p1' }, from: 0, to: 5, insert: [{ text: 'Only' }] }] });
     source.apply({ batchId: 'b', origin: HUMAN, base: source.getState().revision, ops: [{ op: 'text', target: { blockId: 'p1' }, from: 0, to: 4, insert: [{ text: 'First' }] }] });
     assert.equal(source.getState().dirty, false);
+  });
+});
+
+describe('concurrent edits: rewrite, undo, redo and nesting see each other', () => {
+  const AGENT = { kind: 'agent', id: 'bot' };
+  let n = 0;
+  const batch = (origin, base, ops, mode) => ({ batchId: `cc${++n}`, origin, base, ops, mode });
+  const two = (a = 'Hello world', b = 'x') => createDocument({ blocks: [paragraph(a, 'p'), paragraph(b, 'q')] });
+  const text = (source, id) => {
+    let found;
+    const walk = blocks => blocks.forEach(b => {
+      if (b.id === id) found = b.runs;
+      if (b.items) b.items.forEach(i => { if (i.id === id) found = i.runs; });
+      if (b.blocks) walk(b.blocks);
+    });
+    walk(source.getState().doc.blocks);
+    return plainText(found);
+  };
+
+  it('a rewrite based before a later edit is refused, even on a one-block document', () => {
+    const source = createJinshuSource({ key: 'rw1', initialDoc: createDocument({ blocks: [paragraph('Draft', 'p')] }) });
+    const agentBase = source.getState().revision;
+    source.apply(batch(HUMAN, agentBase, [{ op: 'text', target: { blockId: 'p' }, from: 5, to: 5, insert: [{ text: ' with my edits' }] }]));
+    const res = source.apply(batch(AGENT, agentBase, [{ op: 'rewrite', markup: '<p id="p">Agent version</p>' }]));
+    assert.ok(res.problems.some(p => p.severity === 'error'));
+    assert.equal(text(source, 'p'), 'Draft with my edits');
+  });
+
+  it('a rewrite touches every block it replaces: history names them, and a later edit to one is stale', () => {
+    const source = createJinshuSource({ key: 'rw2', guardLargeAgentEdits: false, initialDoc: two('One', 'Two') });
+    const before = source.getState().revision;
+    source.apply(batch(AGENT, before, [{ op: 'rewrite', markup: '<p id="p">One!</p><p id="q">Two</p>' }]));
+    assert.deepEqual([...source.getState().history.at(-1).blockIds].sort(), ['p', 'q']);
+    const stale = source.apply(batch(HUMAN, before, [{ op: 'text', target: { blockId: 'q' }, from: 3, to: 3, insert: [{ text: '?' }] }]));
+    assert.ok(stale.problems.some(p => p.severity === 'error'));
+    assert.equal(text(source, 'q'), 'Two');
+  });
+
+  it('a suggested rewrite goes stale when any block changes after it', () => {
+    const source = createJinshuSource({ key: 'rw3', initialDoc: two('One', 'Two') });
+    source.apply(batch(AGENT, source.getState().revision, [{ op: 'rewrite', markup: '<p id="p">One!</p><p id="q">Two!</p>' }], 'suggest'));
+    source.apply(batch(HUMAN, source.getState().revision, [{ op: 'text', target: { blockId: 'q' }, from: 3, to: 3, insert: [{ text: ' mine' }] }]));
+    assert.deepEqual(source.getState().suggestions.map(s => s.status), ['stale']);
+    source.acceptAllSuggestions(HUMAN);
+    assert.equal(text(source, 'q'), 'Two mine');
+  });
+
+  it('undo moves text under a pending suggestion, so the suggestion goes stale instead of landing at old offsets', () => {
+    const source = createJinshuSource({ key: 'un1', initialDoc: two() });
+    source.apply(batch(HUMAN, source.getState().revision, [{ op: 'text', target: { blockId: 'p' }, from: 0, to: 0, insert: [{ text: 'Well, ' }] }]));
+    source.apply(batch(AGENT, source.getState().revision, [{ op: 'edit', id: 'p', find: 'world', replace: 'there' }], 'suggest'));
+    source.undo(undefined, HUMAN);
+    assert.equal(text(source, 'p'), 'Hello world');
+    const pending = (source.getState().suggestions ?? []).filter(s => s.status !== 'stale');
+    assert.equal(pending.length, 0);
+  });
+
+  it('redo over a later change by someone else is refused, not replayed at old positions', () => {
+    const source = createJinshuSource({ key: 'un2', initialDoc: two() });
+    source.apply(batch(HUMAN, source.getState().revision, [{ op: 'text', target: { blockId: 'p' }, from: 5, to: 5, insert: [{ text: ', dear' }] }]));
+    source.undo(undefined, HUMAN);
+    source.apply(batch(AGENT, source.getState().revision, [{ op: 'edit', id: 'p', find: 'Hello world', replace: 'Goodbye' }]));
+    const res = source.redo(HUMAN);
+    assert.ok(res.problems.some(p => p.code === 'REJECTED'));
+    assert.equal(text(source, 'p'), 'Goodbye');
+  });
+
+  it('an edit inside a list or quote based before a change to its container is refused', () => {
+    const doc = createDocument({ blocks: [
+      { id: 'l', type: 'list', style: 'bullet', items: [{ id: 'li1', runs: [{ text: 'Buy milk' }] }] },
+      { id: 'qt', type: 'quote', blocks: [paragraph('Quoted text', 'p1')] },
+      paragraph('z', 'z'),
+    ] });
+    const source = createJinshuSource({ key: 'nest1', initialDoc: doc });
+    const base = source.getState().revision;
+    source.apply(batch(AGENT, base, [
+      { op: 'replace', id: 'l', markup: '<list id="l" style="bullet"><li id="li1">Buy oat milk and bread</li></list>' },
+      { op: 'replace', id: 'qt', markup: '<quote id="qt"><p id="p1">A</p></quote>' },
+    ]));
+    const res = source.apply(batch(HUMAN, base, [
+      { op: 'text', target: { blockId: 'li1' }, from: 8, to: 8, insert: [{ text: '!' }] },
+      { op: 'text', target: { blockId: 'p1' }, from: 11, to: 11, insert: [{ text: '!' }] },
+    ]));
+    assert.ok(res.problems.some(p => p.severity === 'error'));
+    assert.equal(text(source, 'li1'), 'Buy oat milk and bread');
+    assert.equal(text(source, 'p1'), 'A');
+  });
+
+  it('an agent edit inside a focused list or quote becomes a suggestion; a block outside the focus does not', () => {
+    const doc = createDocument({ blocks: [
+      { id: 'l', type: 'list', style: 'bullet', items: [{ id: 'li1', runs: [{ text: 'Buy milk' }] }, { id: 'li2', runs: [{ text: 'x' }] }] },
+      { id: 'qt', type: 'quote', blocks: [paragraph('Quoted', 'p1')] },
+      paragraph('Plain', 'p'),
+    ] });
+    const source = createJinshuSource({ key: 'nest2', initialDoc: doc });
+    source.setFocus(['l', 'qt']);
+    const edit = (id, find) => source.apply(batch(AGENT, source.getState().revision, [{ op: 'edit', id, find, replace: 'CHANGED' }]));
+    assert.ok(edit('li1', 'milk').suggestionId);
+    assert.ok(edit('p1', 'Quoted').suggestionId);
+    assert.equal(edit('p', 'Plain').suggestionId, undefined);
+    assert.equal(text(source, 'p'), 'CHANGED');
+  });
+
+  it("an editor's own undo is its own change: its next edit based before it is not stale", () => {
+    const source = createJinshuSource({ key: 'w3', initialDoc: two('One', 'Two') });
+    const editor = fakeChannel();
+    source.serve(editor, { doc: 'w3', role: 'editor' });
+    const opened = source.getState().revision;
+    editor.emit({ t: 'ops', batch: batch(HUMAN, opened, [{ op: 'text', target: { blockId: 'q' }, from: 3, to: 3, insert: [{ text: '!' }] }]) });
+    editor.emit({ t: 'history', action: 'undo' });
+    assert.equal(text(source, 'q'), 'Two');
+    editor.emit({ t: 'ops', batch: batch(HUMAN, opened, [{ op: 'text', target: { blockId: 'q' }, from: 0, to: 3, insert: [{ text: 'Three' }] }]) });
+    assert.equal(text(source, 'q'), 'Three');
+    // Another editor still sees the undo as a change it has not read.
+    const stale = source.apply(batch(HUMAN, opened, [{ op: 'text', target: { blockId: 'q' }, from: 0, to: 0, insert: [{ text: 'y' }] }]));
+    assert.ok(stale.problems.some(p => p.severity === 'error'));
+  });
+
+  it('undoing a batch is refused when a later batch from the same origin holds offsets into what it changed', () => {
+    const source = createJinshuSource({ key: 'so1', initialDoc: two('The quick fox', 'z') });
+    source.apply(batch(AGENT, source.getState().revision, [{ op: 'edit', id: 'p', find: 'quick', replace: 'very quick brown' }]));
+    const a1 = source.getState().history.at(-1).batchId;
+    source.apply(batch(AGENT, source.getState().revision, [{ op: 'mark', target: { blockId: 'p' }, from: 21, to: 24, add: { bold: true } }]));
+    const res = source.undo(a1, HUMAN);
+    assert.ok(res.problems.some(p => p.code === 'REJECTED'));
+    assert.deepEqual(source.getState().doc.blocks[0].runs, [{ text: 'The very quick brown ' }, { text: 'fox', bold: true }]);
+  });
+
+  it('a read since a revision older than the kept history still shows every block changed since', () => {
+    const source = createJinshuSource({ key: 'since', initialDoc: createDocument({ blocks: [paragraph('Early', 'p'), paragraph('', 'q'), paragraph('', 'r')] }) });
+    const since = source.getState().revision;
+    source.apply(batch(HUMAN, since, [{ op: 'text', target: { blockId: 'p' }, from: 5, to: 5, insert: [{ text: '!' }] }]));
+    for (let i = 0; i < 220; i++) {
+      const id = i % 2 ? 'q' : 'r';
+      const at = Math.floor(i / 2);
+      source.apply(batch(HUMAN, source.getState().revision, [{ op: 'text', target: { blockId: id }, from: at, to: at, insert: [{ text: 'a' }] }]));
+    }
+    assert.ok(!source.getState().history.some(h => h.blockIds.includes('p')), 'the first batch left the history');
+    assert.match(source.forAgent({ since }).view, /Early!/);
+  });
+
+  it('history keeps the latest batches only, and undo still works after the cap', () => {
+    const source = createJinshuSource({ key: 'cap', initialDoc: two('', '') });
+    // Alternating blocks keeps typing from coalescing into one batch.
+    for (let i = 0; i < 260; i++) {
+      const id = i % 2 ? 'q' : 'p';
+      const at = Math.floor(i / 2);
+      source.apply(batch(HUMAN, source.getState().revision, [{ op: 'text', target: { blockId: id }, from: at, to: at, insert: [{ text: 'a' }] }]));
+    }
+    let undone = 0;
+    while (source.getState().canUndo && undone < 400) {
+      source.undo(undefined, HUMAN);
+      undone++;
+    }
+    assert.ok(undone >= 100 && undone < 260, `undid ${undone}`);
+    assert.equal(text(source, 'p').length + text(source, 'q').length, 260 - undone);
   });
 });

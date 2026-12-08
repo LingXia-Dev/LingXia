@@ -416,8 +416,13 @@ interface XmlNode {
   readonly rawBody?: string;
 }
 
+// Deeper than any document Jinshu holds; the parser and the readers after it recurse once per level.
+const MAX_MARKUP_DEPTH = 64;
+
 class XmlParser {
   private pos = 0;
+  private depth = 0;
+  private tooDeep = false;
   private readonly src: string;
   readonly problems: Problem[] = [];
 
@@ -484,7 +489,7 @@ class XmlParser {
         nodes.push({ kind: 'text', text: unescapeXml(raw) });
       }
     }
-    if (stopTag) {
+    if (stopTag && !this.tooDeep) {
       this.problems.push({ code: 'PARSE', severity: 'error', message: `Unclosed tag <${stopTag}>.` });
     }
     return nodes;
@@ -555,7 +560,15 @@ class XmlParser {
       return { kind: 'element', tag, attrs, rawBody };
     }
 
+    if (this.depth >= MAX_MARKUP_DEPTH) {
+      this.problems.push({ code: 'LIMIT', severity: 'error', message: `Markup nests deeper than ${MAX_MARKUP_DEPTH} elements.` });
+      this.tooDeep = true;
+      this.pos = this.src.length;
+      return null;
+    }
+    this.depth += 1;
     const children = this.parseNodes(tag);
+    this.depth -= 1;
     return { kind: 'element', tag, attrs, children };
   }
 

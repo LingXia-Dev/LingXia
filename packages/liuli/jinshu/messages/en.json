@@ -763,6 +763,14 @@
     "defaultMessage": "Redo",
     "description": "Toolbar button."
   },
+  "@jinshu.editor.refused": {
+    "defaultMessage": "Your last change could not be applied.",
+    "description": "Shown when the document refused an edit made in the blocks; the reasons follow."
+  },
+  "@jinshu.editor.refused.stale": {
+    "defaultMessage": "Someone changed this while you were editing, so your last change was not applied.",
+    "description": "Shown when an edit made in the blocks is refused because someone changed the same content meanwhile."
+  },
   "@jinshu.editor.review.acceptAll": {
     "defaultMessage": "Accept all",
     "description": "Accepts every pending suggestion."

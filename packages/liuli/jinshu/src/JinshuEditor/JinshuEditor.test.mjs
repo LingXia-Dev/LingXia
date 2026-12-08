@@ -2122,3 +2122,81 @@ test('the bar beside the selection opens the link panel there, offers only what 
   assert.equal(phone.screen.queryAll(n => n.testId === 'w3-format-bubble').length, 0);
   assert.ok(hasLabel(phone.screen, 'Bold'), 'the bottom bar keeps its marks');
 });
+
+test('an open list item saves itself alone: a change to another item made meanwhile stays', async () => {
+  const doc = createDocument({ blocks: [list('bullet', [listItem('Buy milk', { id: 'i1' }), listItem('Eggs', { id: 'i2' })], { id: 'l' }), paragraph('End', 'z')] });
+  const source = createJinshuSource({ key: 'w3', initialDoc: doc });
+  const { screen, settle } = await mountLive(source);
+  screen.press(byLabel(screen, 'Edit item 1'));
+  await settle();
+  screen.type(byLabel(screen, 'Edit item 1'), 'Buy oat milk');
+  // The other change lands before the page has heard of it, so the page saves from the list it last saw.
+  const other = { kind: 'external', id: 'sync' };
+  assert.deepEqual(source.apply({ batchId: 'x', origin: other, base: source.getState().revision, ops: [{ op: 'edit', id: 'i2', find: 'Eggs', replace: 'Bread' }] }).problems, []);
+  screen.key(byLabel(screen, 'Edit item 1'), 'Escape');
+  await settle();
+  assert.deepEqual(source.getState().doc.blocks[0].items.map(item => plainText(item.runs)), ['Buy oat milk', 'Bread']);
+});
+
+test('Enter in an open list item after the page has shown a change to another item keeps the typed line', async () => {
+  const doc = createDocument({ blocks: [list('bullet', [listItem('Buy milk', { id: 'i1' }), listItem('Eggs', { id: 'i2' })], { id: 'l' }), paragraph('End', 'z')] });
+  const source = createJinshuSource({ key: 'w3', initialDoc: doc });
+  const { screen, settle } = await mountLive(source);
+  screen.press(byLabel(screen, 'Edit item 1'));
+  await settle();
+  source.apply({ batchId: 'x', origin: { kind: 'external', id: 'sync' }, base: source.getState().revision, ops: [{ op: 'edit', id: 'i2', find: 'Eggs', replace: 'Bread' }] });
+  await settle();
+  screen.type(byLabel(screen, 'Edit item 1'), 'Buy oat milk');
+  screen.key(byLabel(screen, 'Edit item 1'), 'Enter');
+  await settle();
+  assert.deepEqual(source.getState().doc.blocks[0].items.map(item => plainText(item.runs)), ['Buy oat milk', '', 'Bread']);
+  assert.ok(!hasText(screen, 'Someone changed this while you were editing, so your last change was not applied.'));
+});
+
+test("the person's own undo does not make their next list edit stale", async () => {
+  const doc = createDocument({ blocks: [list('bullet', [listItem('Buy milk', { id: 'i1' }), listItem('Eggs', { id: 'i2' })], { id: 'l' }), paragraph('End', 'z')] });
+  const source = createJinshuSource({ key: 'w3', initialDoc: doc });
+  const { screen, settle } = await mountLive(source);
+  screen.press(byLabel(screen, 'Edit item 1'));
+  await settle();
+  screen.type(byLabel(screen, 'Edit item 1'), 'Buy oat milk');
+  screen.key(byLabel(screen, 'Edit item 1'), 'Escape');
+  await settle();
+  screen.press(byLabel(screen, 'Edit item 2'));
+  await settle();
+  screen.press(byLabel(screen, 'Undo'));
+  await settle();
+  assert.deepEqual(source.getState().doc.blocks[0].items.map(item => plainText(item.runs)), ['Buy milk', 'Eggs']);
+  screen.type(byLabel(screen, 'Edit item 2'), 'Typed after undo');
+  screen.key(byLabel(screen, 'Edit item 2'), 'Enter');
+  await settle();
+  assert.deepEqual(source.getState().doc.blocks[0].items.map(item => plainText(item.runs)), ['Buy milk', 'Typed after undo', '']);
+});
+
+test('a quote saved over a change made after it opened is refused, and the editor says so instead of reverting silently', async () => {
+  const doc = createDocument({ blocks: [quote([paragraph('Said', 'q1')], 'q'), paragraph('End', 'z')] });
+  const source = createJinshuSource({ key: 'w3', initialDoc: doc });
+  const { screen, settle } = await mountLive(source);
+  screen.press(byLabel(screen, 'Edit quote q'));
+  await settle();
+  screen.type(byLabel(screen, 'Quote text'), 'Said by me');
+  const other = { kind: 'external', id: 'sync' };
+  source.apply({ batchId: 'x', origin: other, base: source.getState().revision, ops: [{ op: 'edit', id: 'q1', find: 'Said', replace: 'Said elsewhere' }] });
+  await settle();
+  assert.ok(!hasText(screen, 'Someone changed this while you were editing, so your last change was not applied.'));
+  screen.key(byLabel(screen, 'Quote text'), 'Escape');
+  await settle();
+  assert.equal(plainText(source.getState().doc.blocks[0].blocks[0].runs), 'Said elsewhere', 'the other change is not written over');
+  assert.ok(hasText(screen, 'Someone changed this while you were editing, so your last change was not applied.'));
+  // An edit elsewhere landing does not take the notice away.
+  screen.press(byLabel(screen, 'Edit block z'));
+  await settle();
+  screen.type(byLabel(screen, 'Edit paragraph'), 'The end');
+  screen.key(byLabel(screen, 'Edit paragraph'), 'Escape');
+  await settle();
+  assert.equal(plainText(source.getState().doc.blocks[1].runs), 'The end');
+  assert.ok(hasText(screen, 'Someone changed this while you were editing, so your last change was not applied.'));
+  pressText(screen, 'Dismiss');
+  await settle();
+  assert.ok(!hasText(screen, 'Someone changed this while you were editing, so your last change was not applied.'));
+});

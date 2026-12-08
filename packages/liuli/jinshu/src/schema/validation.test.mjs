@@ -2,6 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  applyOps,
+  checkDocument,
   createDocument,
   createRegistry,
   defineInline,
@@ -56,5 +58,48 @@ describe('schema and validation rules', () => {
     assert.equal(refused.blocks[0].runs.some(run => run.link), false);
     const inline = parseInlineMarkup('<a href="lx://notes/today">today</a>', { check: { allowedLxApps: ['notes'] } });
     assert.equal(inline.runs[0].link, 'lx://notes/today');
+  });
+});
+
+describe('ids that do not fit the pattern, and old faults in untouched blocks', () => {
+  it('loading re-mints a bad id and moves links to it', () => {
+    const uuid = '3f2b8c1e-9a4d-4e6b-8c2f-1a2b3c4d5e6f';
+    const doc = migrateDocument({
+      version: 1,
+      blocks: [
+        { id: 'Intro Part', type: 'paragraph', runs: [{ text: 'x' }] },
+        { id: uuid, type: 'paragraph', runs: [{ text: 'y' }] },
+        { id: 'p', type: 'paragraph', runs: [{ text: 'see', link: '#Intro Part' }, { text: ' and ' }, { text: 'that', link: `#${uuid}` }] },
+      ],
+    });
+    const [a, b, p] = doc.blocks;
+    assert.match(a.id, /^[a-z0-9][a-z0-9-]*$/);
+    assert.match(b.id, /^[a-z0-9][a-z0-9-]*$/);
+    assert.notEqual(a.id, b.id);
+    assert.deepEqual(p.runs.map(r => r.link).filter(Boolean), [`#${a.id}`, `#${b.id}`]);
+    assert.deepEqual(checkDocument(doc).filter(x => x.severity === 'error'), []);
+  });
+
+  it('an id that cannot be fitted gets the same new id on every load', () => {
+    const raw = () => ({ version: 1, blocks: [{ id: '介绍', type: 'paragraph', runs: [{ text: 'x' }] }, { id: '', type: 'paragraph', runs: [{ text: 'y', link: '#介绍' }] }] });
+    const [a, b] = [migrateDocument(raw()), migrateDocument(raw())];
+    assert.deepEqual(a.blocks.map(x => x.id), b.blocks.map(x => x.id));
+    assert.notEqual(a.blocks[0].id, a.blocks[1].id);
+    assert.equal(a.blocks[1].runs[0].link, `#${a.blocks[0].id}`);
+  });
+
+  it('an edit to one block is not refused for a fault the batch did not touch', () => {
+    const doc = { version: 1, blocks: [{ id: 'Intro', type: 'paragraph', runs: [{ text: 'x' }] }, { id: 'p', type: 'paragraph', runs: [{ text: 'hello' }] }] };
+    const res = applyOps(doc, [{ op: 'edit', id: 'p', find: 'hello', replace: 'bye' }]);
+    assert.deepEqual(res.problems.filter(x => x.severity === 'error'), []);
+    assert.equal(res.doc.blocks[1].runs[0].text, 'bye');
+    const touched = applyOps(doc, [{ op: 'edit', id: 'Intro', find: 'x', replace: 'y' }]);
+    assert.ok(touched.problems.some(x => x.severity === 'error'), 'a block the batch writes is still checked');
+  });
+
+  it('inline markup nested past the limit is refused, not a stack overflow', () => {
+    const res = parseInlineMarkup('<b>'.repeat(10000) + 'x');
+    assert.ok(res.problems.some(x => x.code === 'LIMIT'));
+    assert.equal(parseInlineMarkup('<b><i>ok</i></b>').problems.length, 0);
   });
 });

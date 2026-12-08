@@ -369,6 +369,13 @@ function scanInline(source: string, options: InlineParseOptions): PNode[] {
   const escapable = (c: string | undefined) =>
     c !== undefined && (isAsciiPunct(c) || (!strict && (c === ' ' || c === '\t' || (jinshu && (c === '⟦' || c === '⟧')))));
 
+  const escapedSpaceBefore = (at: number): boolean => {
+    if (strict || at < 2 || (src[at - 1] !== ' ' && src[at - 1] !== '\t')) return false;
+    let slashes = 0;
+    while (at - 2 - slashes >= 0 && src[at - 2 - slashes] === '\\') slashes++;
+    return slashes % 2 === 1;
+  };
+
   const removeDelim = (d: Delim) => {
     if (d.prev) d.prev.next = d.next;
     if (d.next) d.next.prev = d.prev;
@@ -687,7 +694,8 @@ function scanInline(source: string, options: InlineParseOptions): PNode[] {
           tone = t[1] as HighlightTone;
         }
       }
-      const prev = pos === 0 ? undefined : charBefore(src, pos);
+      // A space escaped in shorthand (`**word\ **`) is text, so it lets the run close as a letter would.
+      const prev = pos === 0 ? undefined : escapedSpaceBefore(pos) ? 'a' : charBefore(src, pos);
       const next = charAt(src, pos + n + suffix.length);
       const run = c.repeat(n) + suffix;
       if (!delimiterRunOk(c, n, dialect)) {
@@ -1008,6 +1016,11 @@ export interface InlineWriteOptions {
   readonly context: InlineContext;
   /** Called once per thing the dialect cannot write (a mark, an atom, a break in a cell). */
   readonly onLoss?: (what: string) => void;
+  /**
+   * Source the text was read from as text (an inline image, raw HTML, a footnote reference): written as it
+   * stands, unescaped, where that reads back the same.
+   */
+  readonly literals?: readonly string[];
 }
 
 interface Variant {
@@ -1142,7 +1155,22 @@ export function trimLineEdges(inlines: readonly Inline[]): Inline[] {
   return kept;
 }
 
-function buildCells(inlines: readonly Inline[], options: InlineWriteOptions, variant: Variant): Cell[] {
+/** Offsets of `text` that fall inside one of `literals`, leftmost and longest first. */
+function literalSpans(text: string, literals: readonly string[] | undefined): boolean[] | null {
+  if (!literals?.length) return null;
+  const inside: boolean[] = new Array(text.length).fill(false);
+  let any = false;
+  for (const lit of [...literals].sort((a, b) => b.length - a.length)) {
+    for (let at = text.indexOf(lit); at >= 0; at = text.indexOf(lit, at + lit.length)) {
+      if (inside.slice(at, at + lit.length).some(Boolean)) continue;
+      inside.fill(true, at, at + lit.length);
+      any = true;
+    }
+  }
+  return any ? inside : null;
+}
+
+function buildCells(inlines: readonly Inline[], options: InlineWriteOptions, variant: Variant, literals?: readonly string[]): Cell[] {
   const { dialect } = options;
   const shorthand = options.context === 'shorthand';
   const cells: Cell[] = [];
@@ -1247,10 +1275,20 @@ function buildCells(inlines: readonly Inline[], options: InlineWriteOptions, var
         syn(`⟦${fallback}#${atom.id}⟧`, { role: 'atom' });
         break;
       }
-      case 'text':
-        if (run.code) syn(codeSpan(run.text), { role: 'code' });
-        else for (const ch of run.text) cells.push({ kind: 'text', ch, out: ch, inLink, seg });
+      case 'text': {
+        if (run.code) {
+          syn(codeSpan(run.text), { role: 'code' });
+          break;
+        }
+        const verbatim = literalSpans(run.text, literals);
+        let at = 0;
+        for (const ch of run.text) {
+          // A verbatim character counts as already written: nothing escapes or encodes it.
+          cells.push({ kind: 'text', ch, out: ch, inLink, seg, ...(verbatim?.[at] ? { encoded: true } : {}) });
+          at += ch.length;
+        }
         break;
+      }
     }
   }
   while (stack.length) close();
@@ -1485,11 +1523,14 @@ export function writeInlines(inlines: readonly Inline[], options: InlineWriteOpt
   const want = JSON.stringify(normalizeInlines(fitted, { inHeading: options.context === 'heading' }));
   const variants = options.dialect === 'markdown' && options.context === 'block' ? VARIANTS : VARIANTS.filter(v => !v.bare);
   let fallback: string | undefined;
-  for (const variant of variants) {
-    const text = renderCells(buildCells(fitted, options, variant), options);
+  // Source read as text is first tried as it stood, then escaped like any other text.
+  const plain = variants.map(v => [v, undefined] as const);
+  const tries = options.literals?.length ? [...variants.map(v => [v, options.literals] as const), ...plain] : plain;
+  for (const [variant, literals] of tries) {
+    const text = renderCells(buildCells(fitted, options, variant, literals), options);
     const reads = (o: InlineParseOptions) => JSON.stringify(readInlineContext(text, o, options.context)) === want;
     if (reads(parseOptions) && (!strict || reads({ ...parseOptions, symbolsAsText: true }))) return { text, exact: true };
-    fallback ??= variant.bare ? undefined : text;
+    fallback ??= variant.bare || literals ? undefined : text;
   }
   return { text: fallback!, exact: false };
 }

@@ -26,6 +26,7 @@ import {
 } from './markup.ts';
 import { emptyRegistry, validateJsonSchema } from './registry.ts';
 import { checkDocument, checkFieldValue, isRecord, normalizeDocument, normalizeInlines, readOnlyReasons } from './validate.ts';
+import { untouchedTops } from './sidecar.ts';
 import type {
   AnyJinshuOp,
   ApplyOpsOptions,
@@ -137,6 +138,78 @@ interface ListItemRef {
 
 function cloneDoc(doc: JinshuDocument): JinshuDocument {
   return JSON.parse(JSON.stringify(doc)) as JinshuDocument;
+}
+
+// The top-level block holding each id, per document; documents are never changed in place.
+const topIndexes = new WeakMap<JinshuDocument, Map<string, number>>();
+
+function topIndexOf(doc: JinshuDocument): Map<string, number> {
+  let index = topIndexes.get(doc);
+  if (index) return index;
+  const map = new Map<string, number>();
+  doc.blocks.forEach((top, i) => {
+    map.set(top.id, i);
+    walkBlocks([top], block => {
+      map.set(block.id, i);
+      if (block.type === 'list') for (const item of block.items) map.set(item.id, i);
+      else if (block.type === 'columns') for (const col of block.columns) map.set(col.id, i);
+    });
+  });
+  topIndexes.set(doc, map);
+  return map;
+}
+
+/**
+ * The working copy of a batch: the top-level array is copied, and a top-level block is copied only before an
+ * op changes something in it, so every block the batch leaves alone stays shared with the input document.
+ */
+class Working {
+  readonly doc: JinshuDocument;
+  private readonly source: JinshuDocument;
+  private readonly copies = new Map<JinshuBlock, JinshuBlock>();
+
+  constructor(source: JinshuDocument) {
+    this.source = source;
+    this.doc = { ...source, blocks: [...source.blocks] };
+  }
+
+  /** Copies the top-level block holding `id`, the block itself when it is top-level. */
+  own(id: unknown): void {
+    if (typeof id !== 'string') return;
+    const at = topIndexOf(this.source).get(id);
+    if (at === undefined) return;
+    const original = this.source.blocks[at];
+    if (this.copies.has(original)) return;
+    const blocks = this.doc.blocks as JinshuBlock[];
+    const i = blocks.indexOf(original);
+    // Gone from the top level (deleted or replaced earlier in the batch): nothing shared is left to copy.
+    if (i < 0) return;
+    const copy = cloneDoc({ blocks: [original] } as unknown as JinshuDocument).blocks[0];
+    this.copies.set(original, copy);
+    blocks[i] = copy;
+  }
+
+  /** Copies every top-level block an op may change before it runs. */
+  ownFor(op: AnyJinshuOp): void {
+    if (!isRecord(op)) return;
+    const anchor = (at: unknown) => {
+      if (!isRecord(at)) return;
+      for (const key of ['before', 'after', 'start', 'end']) if (at[key] !== 'doc') this.own(at[key]);
+    };
+    const raw = op as unknown as Record<string, unknown>;
+    this.own(raw.id);
+    if (isRecord(raw.target)) this.own(raw.target.blockId);
+    anchor(raw.at);
+    anchor(raw.to);
+  }
+
+  /** Indexes of top-level blocks still shared with the input document. */
+  shared(): Set<number> {
+    const original = new Set(this.source.blocks);
+    const out = new Set<number>();
+    this.doc.blocks.forEach((b, i) => { if (original.has(b)) out.add(i); });
+    return out;
+  }
 }
 
 function findBlockLocation(blocks: JinshuBlock[], id: string): BlockListRef | null {
@@ -623,7 +696,8 @@ export function applyOps(
     if (!Array.isArray(ops)) {
       return rejected(doc, [{ code: 'INVALID', severity: 'error', message: 'ops must be an array.' }]);
     }
-    const working = cloneDoc(doc);
+    const work = new Working(doc);
+    const working = work.doc;
     const resolved: AnyJinshuOp[] = [];
     for (opIndex = 0; opIndex < ops.length; opIndex++) {
       const op = ops[opIndex];
@@ -631,11 +705,14 @@ export function applyOps(
         problems.push({ code: 'INVALID', severity: 'error', opIndex, message: 'Each op must be an object with an "op" name.' });
         return rejected(doc, problems);
       }
+      work.ownFor(op as unknown as AnyJinshuOp);
       const failure = applyOne(working, op as unknown as AnyJinshuOp, opIndex, registry, options, problems, resolved);
       if (failure) return rejected(doc, problems);
     }
 
     const normalized = normalizeDocument(working, registry);
+    // Normalizing keeps the blocks' order and count, so the shared indexes still name the same blocks.
+    if (normalized.blocks.length === working.blocks.length) untouchedTops.set(normalized, work.shared());
     problems.push(...checkDocument(normalized, registry, options));
     if (problems.some(p => p.severity === 'error') || options?.dryRun) return rejected(doc, problems);
     return { doc: normalized, problems, ops: resolved };

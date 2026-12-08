@@ -13,7 +13,7 @@ import {
   isBuiltinBlockType,
   type FieldSpec,
 } from './fields.ts';
-import { inlineKind, newBlockId, paragraph } from './helpers.ts';
+import { hashString, inlineKind, newBlockId, paragraph } from './helpers.ts';
 import { checkMarkdownProfile } from './profile.ts';
 import { emptyRegistry, validateJsonSchema } from './registry.ts';
 import type {
@@ -28,6 +28,7 @@ import type {
   Problem,
 } from './types.ts';
 import { JINSHU_DOC_VERSION } from './types.ts';
+import { remintedIds, untouchedTops } from './sidecar.ts';
 
 const ID_RE = /^[a-z0-9_-]{1,32}$/;
 const EXT_TYPE_RE = /^x-[a-z0-9]+-[a-z0-9-]+$/;
@@ -224,6 +225,10 @@ function safeFallback(spec: BlockSpec<any> | InlineSpec<any>, attrs: unknown, cu
   return typeof current === 'string' ? current : undefined;
 }
 
+// Top-level blocks normalizeDocument made, with their registry: documents are never changed in place, so
+// one an edit left alone is reused as it is.
+const normalizedTops = new WeakMap<object, JinshuRegistry>();
+
 function normalizeBlock(block: JinshuBlock, registry: JinshuRegistry): JinshuBlock {
   if (!isRecord(block)) return block;
   let raw = block as unknown as Rec;
@@ -281,6 +286,8 @@ interface Visitor {
   block?(block: Rec): void;
   /** Ids of list items, columns and table rows. */
   nestedId?(id: unknown): void;
+  /** List items, columns and table rows themselves. */
+  nested?(item: Rec): void;
   inlines?(list: unknown[]): void;
 }
 
@@ -306,6 +313,7 @@ function visitRecord(raw: Rec, fields: readonly FieldSpec[], visitor: Visitor): 
       for (const item of v) {
         if (!isRecord(item)) continue;
         visitor.nestedId?.(item.id);
+        visitor.nested?.(item);
         visitRecord(item, nested, visitor);
       }
     }
@@ -321,14 +329,38 @@ function visitBlocks(blocks: readonly unknown[], visitor: Visitor): void {
   }
 }
 
-/** Gives every inline atom an id unique across the document (missing, malformed and repeated ids are replaced). */
-function assignAtomIds(blocks: readonly JinshuBlock[]): void {
+/** Gives every inline atom a document-unique id; the `reused` (shared) blocks keep theirs unless that clashes, then they are copied. */
+function assignAtomIds(blocks: JinshuBlock[], reused: Set<number>, registry: JinshuRegistry): void {
+  let fresh = false;
+  visitBlocks(blocks.filter((_, i) => !reused.has(i)), {
+    inlines: list => { if (!fresh) fresh = list.some(item => inlineKind(item) === 'atom'); },
+  });
+  // Atoms of reused blocks already have ids unique in the document they came from; a duplicate validation reports.
+  if (!fresh && reused.size > 0) return;
   const taken = new Set<string>();
   visitBlocks(blocks, {
     block: b => { if (typeof b.id === 'string') taken.add(b.id); },
     nestedId: id => { if (typeof id === 'string') taken.add(id); },
   });
-  visitBlocks(blocks, {
+  for (const i of reused) {
+    const atoms: string[] = [];
+    let clash = false;
+    visitBlocks([blocks[i]], {
+      inlines: list => {
+        for (const item of list) {
+          if (inlineKind(item) !== 'atom') continue;
+          const id = (item as Rec).id;
+          if (typeof id !== 'string' || !ID_RE.test(id) || taken.has(id) || atoms.includes(id)) clash = true;
+          else atoms.push(id);
+        }
+      },
+    });
+    if (clash) {
+      reused.delete(i);
+      blocks[i] = normalizeBlock(blocks[i], registry);
+    } else for (const id of atoms) taken.add(id);
+  }
+  visitBlocks(blocks.filter((_, i) => !reused.has(i)), {
     inlines: list => {
       for (const item of list) {
         if (inlineKind(item) !== 'atom') continue;
@@ -351,10 +383,18 @@ function assignAtomIds(blocks: readonly JinshuBlock[]): void {
 export function normalizeDocument(doc: JinshuDocument, registry: JinshuRegistry = emptyRegistry): JinshuDocument {
   if (!isRecord(doc)) return doc;
   const raw = doc as unknown as Rec;
+  const reused = new Set<number>();
   const blocks = Array.isArray(raw.blocks) && raw.blocks.length > 0
-    ? (raw.blocks as JinshuBlock[]).map(b => normalizeBlock(b, registry))
+    ? (raw.blocks as JinshuBlock[]).map((b, i) => {
+        if (isRecord(b) && normalizedTops.get(b) === registry) {
+          reused.add(i);
+          return b;
+        }
+        return normalizeBlock(b, registry);
+      })
     : [paragraph()];
-  assignAtomIds(blocks);
+  assignAtomIds(blocks, reused, registry);
+  blocks.forEach((b, i) => { if (!reused.has(i) && isRecord(b)) normalizedTops.set(b, registry); });
   const out = normalizeRecord({ ...raw, version: raw.version ?? JINSHU_DOC_VERSION, blocks }, DOC_FIELDS, (_s, v) => v);
   if (!own(out, 'version')) out.version = JINSHU_DOC_VERSION;
   return out as unknown as JinshuDocument;
@@ -364,7 +404,8 @@ function migrateBlock(block: JinshuBlock, registry: JinshuRegistry): JinshuBlock
   if (!isRecord(block)) return block;
   const raw = block as unknown as Rec;
   const fields = blockFields(raw.type);
-  if (!fields) return block;
+  // A copy even so: ids are fixed in place on what this returns.
+  if (!fields) return { ...raw } as unknown as JinshuBlock;
   const next: Rec = { ...raw };
   for (const f of fields) {
     const v = raw[f.name];
@@ -391,10 +432,49 @@ function migrateBlock(block: JinshuBlock, registry: JinshuRegistry): JinshuBlock
   return next as unknown as JinshuBlock;
 }
 
-/** Runs registered extension `migrate` functions, of blocks and inline atoms, up to their spec versions, then normalizes. Never throws. */
+/** Re-ids, in place, every block, item, column and row whose id breaks the pattern, and moves `#id` links with it. */
+function remintIds(doc: JinshuDocument): Map<string, string> {
+  const renamed = new Map<string, string>();
+  const bad: { rec: Rec; prefix: string }[] = [];
+  const taken = new Set<string>();
+  const note = (rec: Rec, prefix: string) => {
+    if (typeof rec.id === 'string' && ID_RE.test(rec.id)) taken.add(rec.id);
+    else bad.push({ rec, prefix });
+  };
+  visitBlocks(doc.blocks, { block: b => note(b, typeof b.type === 'string' ? b.type.replace(/^x-/, '').slice(0, 4) : 'b'), nested: item => note(item, 'i') });
+  if (bad.length === 0) return renamed;
+  bad.forEach(({ rec, prefix }, at) => {
+    const fitted = typeof rec.id === 'string' ? rec.id.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) : '';
+    // Derived from the old id and its place, so loading the same file twice gives the same ids.
+    const derived = (salt: number) => `${prefix}-${hashString(`${String(rec.id ?? '')}\u0000${at}\u0000${salt}`)}`;
+    let salt = 0;
+    let next = ID_RE.test(fitted) && !taken.has(fitted) ? fitted : derived(salt);
+    while (taken.has(next)) next = derived(++salt);
+    taken.add(next);
+    if (typeof rec.id === 'string' && !renamed.has(rec.id)) renamed.set(rec.id, next);
+    rec.id = next;
+  });
+  visitBlocks(doc.blocks, {
+    inlines: list => {
+      for (const item of list) {
+        const link = isRecord(item) && typeof item.link === 'string' ? item.link.trim() : '';
+        const target = link.startsWith('#') ? renamed.get(link.slice(1)) : undefined;
+        if (target !== undefined) (item as Rec).link = `#${target}`;
+      }
+    },
+  });
+  return renamed;
+}
+
+/**
+ * Runs registered extension `migrate` functions, of blocks and inline atoms, up to their spec versions, then
+ * normalizes; ids that do not match the id pattern get new ones. Never throws.
+ */
 export function migrateDocument(doc: JinshuDocument, registry: JinshuRegistry = emptyRegistry): JinshuDocument {
   if (!isRecord(doc) || !Array.isArray(doc.blocks)) return normalizeDocument(doc, registry);
   const out = normalizeDocument({ ...doc, blocks: doc.blocks.map(b => migrateBlock(b, registry)) }, registry);
+  const renamed = remintIds(out);
+  if (renamed.size > 0) remintedIds.set(out, renamed);
   // The normalized atoms are the document's own copies, so they are migrated in place.
   visitBlocks(out.blocks, {
     inlines: list => {
@@ -496,6 +576,9 @@ export function validateLink(href: string, options?: CheckOptions): string | nul
  * Reasons this document cannot be edited by this code: a newer document `version`, or an extension block
  * or inline atom newer than its registered spec. Rendering is unaffected.
  */
+// Per top-level block and registry: documents are never changed in place.
+const readOnlyTops = new WeakMap<object, { readonly registry: JinshuRegistry; readonly problems: readonly Problem[] }>();
+
 export function readOnlyReasons(doc: JinshuDocument, registry: JinshuRegistry = emptyRegistry): Problem[] {
   const out: Problem[] = [];
   if (!isRecord(doc)) return out;
@@ -506,9 +589,25 @@ export function readOnlyReasons(doc: JinshuDocument, registry: JinshuRegistry = 
       message: `Document version ${doc.version} is newer than supported ${JINSHU_DOC_VERSION}; it is read-only here.`,
     });
   }
+  if (!Array.isArray(doc.blocks)) return out;
+  for (const block of doc.blocks as unknown[]) {
+    const cached = isRecord(block) ? readOnlyTops.get(block) : undefined;
+    if (cached && cached.registry === registry) {
+      out.push(...cached.problems);
+      continue;
+    }
+    const problems = blockReadOnlyReasons(block, registry);
+    if (isRecord(block)) readOnlyTops.set(block, { registry, problems });
+    out.push(...problems);
+  }
+  return out;
+}
+
+function blockReadOnlyReasons(block: unknown, registry: JinshuRegistry): Problem[] {
+  const out: Problem[] = [];
   const versionOf = (r: Rec) => (typeof r.version === 'number' ? r.version : 1);
-  if (Array.isArray(doc.blocks)) {
-    visitBlocks(doc.blocks, {
+  {
+    visitBlocks([block], {
       block: b => {
         const spec = typeof b.type === 'string' ? registry.blocks.get(b.type) : undefined;
         if (spec && versionOf(b) > spec.version) {
@@ -554,6 +653,25 @@ interface BlockContext {
   readonly listDepth: number;
 }
 
+/** What checking one top-level block found, in order; what depends on the rest of the document is settled when merged. */
+type CheckEntry =
+  | { readonly p: Problem }
+  | { readonly id: string }
+  | { readonly heading: number; readonly at: string | undefined }
+  | { readonly link: string; readonly owner: string | undefined }
+  | { readonly block: true };
+
+interface TopCheck {
+  readonly registry: JinshuRegistry;
+  readonly src: CheckOptions['allowedSrcSchemes'];
+  readonly apps: CheckOptions['allowedLxApps'];
+  readonly entries: readonly CheckEntry[];
+  readonly bytes: number;
+}
+
+// Per top-level block: a document edited one block at a time re-checks only the blocks that changed.
+const topChecks = new WeakMap<object, TopCheck>();
+
 /** Validates a `JinshuDocument` without throwing, returning errors & warnings. */
 export function checkDocument(
   doc: JinshuDocument,
@@ -569,15 +687,15 @@ export function checkDocument(
 
 function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, options?: CheckOptions): Problem[] {
   const problems: Problem[] = [];
-  const seenIds = new Set<string>();
   const inPageLinks: { target: string; owner?: string }[] = [];
-  let totalBlocks = 0;
-  let lastHeadingLevel = 0;
+  // Where a top-level block's findings go while it is checked; the document's own go straight to `problems`.
+  let sink: CheckEntry[] | null = null;
 
+  const emit = (p: Problem) => (sink ? sink.push({ p }) : problems.push(p));
   const error = (message: string, id?: string, code: Problem['code'] = 'INVALID') =>
-    problems.push({ code, severity: 'error', ...(id !== undefined ? { id } : {}), message });
+    emit({ code, severity: 'error', ...(id !== undefined ? { id } : {}), message });
   const warn = (message: string, id?: string, code: Problem['code'] = 'INVALID') =>
-    problems.push({ code, severity: 'warning', ...(id !== undefined ? { id } : {}), message });
+    emit({ code, severity: 'warning', ...(id !== undefined ? { id } : {}), message });
 
   if (!isRecord(doc)) {
     return [{ code: 'INVALID', severity: 'error', message: 'Document must be an object.' }];
@@ -596,11 +714,7 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
       error(`${label} id "${String(id)}" must match [a-z0-9_-]{1,32}.`, typeof id === 'string' ? id : undefined);
       return;
     }
-    if (seenIds.has(id)) {
-      error(`Duplicate id "${id}" found in document; every block, list item, column, table row and inline atom id must be unique.`, id);
-    } else {
-      seenIds.add(id);
-    }
+    sink?.push({ id });
   }
 
   /** Type/enum/URL/required checks from the field table, plus warnings for unknown keys. */
@@ -616,7 +730,8 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
       const err = checkFieldValue(v, f, options);
       if (err) error(`${label}: ${err}.`, ownerId);
       else if (f.url === 'link' && typeof v === 'string' && v.trim().startsWith('#')) {
-        inPageLinks.push({ target: v.trim().slice(1), owner: ownerId });
+        if (sink) sink.push({ link: v.trim().slice(1), owner: ownerId });
+        else inPageLinks.push({ target: v.trim().slice(1), owner: ownerId });
       }
     }
     for (const key of Object.keys(raw)) {
@@ -686,13 +801,7 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
   }
 
   function checkBlock(blockValue: unknown, context: BlockContext): void {
-    totalBlocks += 1;
-    if (totalBlocks > MAX_BLOCKS) {
-      if (totalBlocks === MAX_BLOCKS + 1) {
-        error(`Document exceeds maximum limit of ${MAX_BLOCKS} blocks.`, undefined, 'LIMIT');
-      }
-      return;
-    }
+    sink?.push({ block: true });
     if (!isRecord(blockValue)) {
       error('Block must be an object.');
       return;
@@ -733,12 +842,7 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
         break;
       case 'heading': {
         const level = block.level as number;
-        if (typeof level === 'number' && [1, 2, 3, 4].includes(level)) {
-          if (lastHeadingLevel > 0 && level > lastHeadingLevel + 1) {
-            warn(`Heading skips level from h${lastHeadingLevel} to h${level}.`, id);
-          }
-          lastHeadingLevel = level;
-        }
+        if (typeof level === 'number' && [1, 2, 3, 4].includes(level)) sink?.push({ heading: level, at: id });
         checkInlines(block.runs, id, true);
         break;
       }
@@ -906,9 +1010,60 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
     if (Array.isArray(raw.blocks)) for (const child of raw.blocks) checkBlock(child, context);
   }
 
-  for (const block of doc.blocks) {
-    checkBlock(block, { listDepth: 0 });
-  }
+  const topCheck = (block: unknown): TopCheck => {
+    const cached = isRecord(block) ? topChecks.get(block) : undefined;
+    if (cached && cached.registry === registry && cached.src === options?.allowedSrcSchemes && cached.apps === options?.allowedLxApps) return cached;
+    const entries: CheckEntry[] = [];
+    sink = entries;
+    try {
+      checkBlock(block, { listDepth: 0 });
+    } finally {
+      sink = null;
+    }
+    const made = { registry, src: options?.allowedSrcSchemes, apps: options?.allowedLxApps, entries, bytes: JSON.stringify(block)?.length ?? 0 };
+    if (isRecord(block)) topChecks.set(block, made);
+    return made;
+  };
+
+  // A batch's result: what was already wrong in blocks it did not touch is reported, not held against it.
+  const untouched = untouchedTops.get(doc);
+  const quiet = (p: Problem, top: number, also = top): Problem =>
+    p.severity === 'error' && untouched?.has(top) && untouched.has(also) ? { ...p, severity: 'warning' } : p;
+  const seenIds = new Map<string, number>();
+  let totalBlocks = 0;
+  let lastHeadingLevel = 0;
+  let bytes = JSON.stringify({ ...doc, blocks: [] }).length + Math.max(0, doc.blocks.length - 1);
+  doc.blocks.forEach((block, top) => {
+    const checked = topCheck(block);
+    bytes += checked.bytes;
+    for (const entry of checked.entries) {
+      if (totalBlocks > MAX_BLOCKS) break;
+      if ('block' in entry) {
+        totalBlocks += 1;
+        if (totalBlocks > MAX_BLOCKS) problems.push({ code: 'LIMIT', severity: 'error', message: `Document exceeds maximum limit of ${MAX_BLOCKS} blocks.` });
+      } else if ('p' in entry) {
+        problems.push(quiet(entry.p, top));
+      } else if ('id' in entry) {
+        const first = seenIds.get(entry.id);
+        if (first === undefined) seenIds.set(entry.id, top);
+        else {
+          problems.push(quiet({
+            code: 'INVALID',
+            severity: 'error',
+            id: entry.id,
+            message: `Duplicate id "${entry.id}" found in document; every block, list item, column, table row and inline atom id must be unique.`,
+          }, top, first));
+        }
+      } else if ('heading' in entry) {
+        if (lastHeadingLevel > 0 && entry.heading > lastHeadingLevel + 1) {
+          problems.push({ code: 'INVALID', severity: 'warning', ...(entry.at !== undefined ? { id: entry.at } : {}), message: `Heading skips level from h${lastHeadingLevel} to h${entry.heading}.` });
+        }
+        lastHeadingLevel = entry.heading;
+      } else {
+        inPageLinks.push({ target: entry.link, owner: entry.owner });
+      }
+    }
+  });
 
   for (const link of inPageLinks) {
     if (!seenIds.has(link.target)) {
@@ -918,10 +1073,9 @@ function checkDocumentUnsafe(doc: JinshuDocument, registry: JinshuRegistry, opti
 
   if (options?.format === 'markdown') problems.push(...checkMarkdownProfile(doc));
 
-  // Approximate canonical JSON byte size limit
-  const serializedLen = JSON.stringify(doc).length;
-  if (serializedLen > MAX_DOC_BYTES) {
-    error(`Document size (${serializedLen} chars) exceeds 2 MB limit.`, undefined, 'LIMIT');
+  // Approximate canonical JSON byte size limit: the document's JSON length, its blocks' counted once each.
+  if (bytes > MAX_DOC_BYTES) {
+    error(`Document size (${bytes} chars) exceeds 2 MB limit.`, undefined, 'LIMIT');
   }
 
   return problems;

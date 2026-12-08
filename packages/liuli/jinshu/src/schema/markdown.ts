@@ -6,7 +6,7 @@
  * Markdown has no ids, so reading derives them from content and, given the previous document, keeps the
  * ids of blocks that are unchanged or stand in the same place.
  */
-import { hashString, newBlockId, paragraph } from './helpers.ts';
+import { hashString, newBlockId, paragraph, walkBlocks } from './helpers.ts';
 import {
   cellSource,
   headingSource,
@@ -1157,10 +1157,18 @@ export function markdownToBlocks(text: string, options?: { readonly format?: Jin
 interface WriteState {
   exact: boolean;
   readonly inexact: Set<string>;
+  /** Per block id, what its source held: text read from source as text, and a heading's own level past 4. */
+  readonly from?: ReadonlyMap<string, SourceHints>;
+}
+
+interface SourceHints {
+  readonly literals: readonly string[];
+  readonly hashes?: 5 | 6;
 }
 
 function inline(runs: readonly Inline[], context: InlineContext, state: WriteState, id: string): string {
-  const res = writeInlines(runs, { dialect: 'markdown', context });
+  const literals = state.from?.get(id)?.literals;
+  const res = writeInlines(runs, { dialect: 'markdown', context, ...(literals?.length ? { literals } : {}) });
   if (!res.exact) state.inexact.add(id);
   return res.text;
 }
@@ -1205,7 +1213,9 @@ function writeBlock(block: JinshuBlock, state: WriteState, alternate: boolean): 
     }
     case 'heading': {
       const content = inline(block.runs, 'heading', state, block.id);
-      return [`${'#'.repeat(block.level)}${content ? ` ${content}` : ''}`];
+      // A level 5 or 6 heading is read as 4; edited, it keeps the level its file gave it.
+      const hashes = block.level === 4 ? (state.from?.get(block.id)?.hashes ?? 4) : block.level;
+      return [`${'#'.repeat(hashes)}${content ? ` ${content}` : ''}`];
     }
     case 'quote': {
       const lines = writeBlocks(block.blocks, state);
@@ -1388,13 +1398,44 @@ function meaning(title: string | undefined, frontMatter: string | undefined, blo
   return JSON.stringify(stripIds([doc.title ?? null, frontMatter ?? null, doc.blocks.filter(b => !isBlank(b))]));
 }
 
+// What the reader keeps as text although Markdown gives it meaning: inline images, raw HTML, footnote references.
+const LITERAL_RES: readonly RegExp[] = [
+  /!\[[^\]\n]*\]\([^()\s]*(?:\([^()\s]*\)[^()\s]*)*(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\)/g,
+  /<\/?[A-Za-z][A-Za-z0-9-]*(?:\s+[A-Za-z_:][A-Za-z0-9_.:-]*(?:\s*=\s*(?:[^"'=<>`\s]+|'[^'\n]*'|"[^"\n]*"))?)*\s*\/?>/g,
+  /\[\^[^\]\s]+\](?!:)/g,
+];
+
+/** For each block of a source segment: the literal text its bytes held, and the level of a `#####` or `######` heading. */
+function sourceHints(d: JinshuDocument, source: MarkdownSource): Map<string, SourceHints> {
+  const out = new Map<string, SourceHints>();
+  const blocks = new Map(d.blocks.map(b => [b.id, b]));
+  for (const sg of source.segments) {
+    if (sg.kind !== 'blocks' || sg.ids.length === 0) continue;
+    const raw = source.text.slice(sg.start, sg.end);
+    const literals = [...new Set(LITERAL_RES.flatMap(re => raw.match(re) ?? []))];
+    const atx = sg.ids.length === 1 ? /^ {0,3}(#{5,6})(?:[ \t]|$)/.exec(raw) : null;
+    const hints: SourceHints = { literals, ...(atx ? { hashes: atx[1].length as 5 | 6 } : {}) };
+    for (const id of sg.ids) {
+      out.set(id, hints);
+      const top = blocks.get(id);
+      if (top) {
+        walkBlocks([top], b => {
+          out.set(b.id, hints);
+          if (b.type === 'list') for (const item of b.items) out.set(item.id, hints);
+        });
+      }
+    }
+  }
+  return out;
+}
+
 /** Writes `d` keeping the original bytes of every part that did not change; null when that cannot be done safely. */
 function writeWithSource(d: JinshuDocument, source: MarkdownSource): string | null {
   const raw = source.text;
   const segs = source.segments;
   const eol = raw.includes('\r\n') ? '\r\n' : '\n';
   const bom = raw.startsWith('﻿') ? '﻿' : '';
-  const scratch: WriteState = { exact: true, inexact: new Set() };
+  const scratch: WriteState = { exact: true, inexact: new Set(), from: sourceHints(d, source) };
   const banned = new Set<number>();
   const fm = frontMatterOf(d);
 
