@@ -176,7 +176,7 @@ app's [network grant](../native/permissions.md) are never faked.
 test('rename shows the not-implemented error', async (t) => {
   const patch = await t.app.network.route(
     { url: '**/v1/devices/*', method: 'PATCH', times: 1 },
-    { status: 501, json: { error: 'not_implemented' }, delay: 300 },
+    { status: 501, json: { error: 'not_implemented' }, delayMs: 300 },
   );
   await t.app.network.route('**/v1/clients', { abort: 'failed' });
   await t.app.view.testId('rename-input').fill('Office');
@@ -188,7 +188,7 @@ test('rename shows the not-implemented error', async (t) => {
 
 - Pattern: a glob over the whole URL (`**` any, `*` no `/`, `{a,b}`), a
   `RegExp`, or `{ url, method?, times? }`. The newest matching route wins.
-- Handler: fulfill (`status`, `headers`, `body` or `json`, `delay`),
+- Handler: fulfill (`status`, `headers`, `body` or `json`, `delayMs`),
   `{ abort: 'failed' }`, `{ continue: true, patchJson? }` (the real response,
   merge-patched), `{ hang: true }`, `{ sequence: [a, b, c] }` (call order, the
   last repeats), or `{ sse: [...] }`.

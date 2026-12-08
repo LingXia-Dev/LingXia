@@ -65,8 +65,8 @@ test('greets through real page input and the Logic bridge', async (t) => {
 });
 
 // Labels both showcases' tab sets share; their order and other tabs differ.
-function hasTabLabels(state: { items: { text?: string | null }[] }, labels: string[]): boolean {
-  const shown = state.items.map((item) => item.text);
+function hasTabLabels(state: { items: readonly { label: string | null }[] }, labels: string[]): boolean {
+  const shown = state.items.map((item) => item.label);
   return labels.every((label) => shown.includes(label));
 }
 

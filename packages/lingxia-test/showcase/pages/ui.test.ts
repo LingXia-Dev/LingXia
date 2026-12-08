@@ -125,10 +125,9 @@ test("apply TabBar visibility, style, item, icon, badge, and red-dot updates", {
   const assetPath = (value: string | null | undefined) => (value ?? '').replace(/\\/g, '/');
   const styled = await waitForTabBar(
     (state) => (
-      state.items[1]?.text === 'Automation'
-      && assetPath(state.items[1]?.iconPath).endsWith('/public/mark.png')
+      state.items[1]?.label === 'Automation'
+      && assetPath(state.items[1]?.icon).endsWith('/public/mark.png')
       && state.items[1]?.badge === '7'
-      && state.items[1]?.redDot === false
     ),
     'TabBar text and badge update',
   );
@@ -166,7 +165,7 @@ test("apply TabBar visibility, style, item, icon, badge, and red-dot updates", {
     });
   });
   await waitForTabBar(
-    (state) => state.items[1]?.badge === null && state.items[1]?.redDot === true,
+    (state) => state.items[1]?.badge === true,
     'TabBar badge replacement by a red dot',
   );
 

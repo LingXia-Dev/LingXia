@@ -230,6 +230,7 @@ struct PointerButtonAt {
 struct PointerClick {
     at: Vec<f64>,
     button: Option<String>,
+    #[js_name = "clickCount"]
     count: Option<u8>,
     window: Option<String>,
 }
@@ -283,7 +284,7 @@ impl JSPagePointer {
         let button = mouse_button(&o.button)?;
         let click_count = o.count.unwrap_or(1);
         if click_count == 0 {
-            return Err(auto_err("count must be greater than zero"));
+            return Err(auto_err("clickCount must be greater than zero"));
         }
         app_mouse(
             &ctx,

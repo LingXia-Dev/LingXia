@@ -78,7 +78,7 @@ function createDialogs() {
     showModal({ title = "", content = "", confirmText, cancelText, showCancel = true }) {
       if (!watch) return "presented";
       const confirm = watch.modalAnswers.shift();
-      const record = { title, content, answer: confirm === undefined ? null : { confirm } };
+      const record = { title, message: content, answer: confirm === undefined ? null : { confirm } };
       if (confirmText !== undefined) record.confirmText = confirmText;
       if (cancelText !== undefined && showCancel) record.cancelText = cancelText;
       watch.modals.push(record);
@@ -87,7 +87,7 @@ function createDialogs() {
         return { drawn: true, close: (choice) => { record.answer = { confirm: choice }; } };
       }
       if (confirm !== undefined) return { confirm };
-      const message = `a modal appeared with no answer queued: title ${JSON.stringify(title)}, content ${JSON.stringify(content)}`;
+      const message = `a modal appeared with no answer queued: title ${JSON.stringify(title)}, message ${JSON.stringify(content)}`;
       fail(message);
       throw new Error(message);
     },
@@ -288,13 +288,13 @@ export function createWorld(options = {}) {
       }
       if (all) {
         return {
-          count: pairs.length,
+          total: pairs.length,
           items: pairs.map(([element, globalIndex]) => serialize(element, globalIndex, pairs.length)),
         };
       }
       const pair = pairs[index];
       if (!pair) {
-        return { exists: false, index, count: pairs.length, visible: false, enabled: false, editable: false };
+        return { exists: false, index, total: pairs.length, visible: false, enabled: false, editable: false };
       }
       return serialize(pair[0], pair[1], pairs.length);
     },
@@ -471,7 +471,7 @@ export function createWorld(options = {}) {
         releaseType: "developer",
         sessionId: 1,
         status: "running",
-        isHome: true,
+        home: true,
         inStack: true,
         currentPage: currentPage.path,
         initialRoute: "pages/home/index",
@@ -522,11 +522,11 @@ export function createWorld(options = {}) {
     },
   };
 
-  function serialize(element, index, count) {
+  function serialize(element, index, total) {
     return {
       exists: true,
       index,
-      count,
+      total,
       tag: element.tag ?? "div",
       type: element.type ?? null,
       id: element.id ?? null,

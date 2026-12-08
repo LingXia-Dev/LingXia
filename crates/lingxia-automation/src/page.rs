@@ -352,6 +352,7 @@ async fn pin_state(
 struct JSAdvanceFramesOptions {
     page: Option<String>,
     #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
+    #[js_name = "frames"]
     count: Option<f64>,
     #[cfg_attr(not(feature = "runtime"), allow(dead_code))]
     #[js_name = "deltaMs"]
@@ -369,7 +370,7 @@ async fn advance_frames(
     let count = options
         .count
         .filter(|n| n.fract() == 0.0 && (1.0..=600.0).contains(n))
-        .ok_or("E_INVALID_ARG: advanceFrames takes a count of 1 to 600")?;
+        .ok_or("E_INVALID_ARG: advanceFrames takes frames of 1 to 600")?;
     let delta = options
         .delta_ms
         .filter(|ms| ms.is_finite() && (0.0..=1000.0).contains(ms))
@@ -1014,7 +1015,7 @@ impl JSPageDriver {
         let value = auto::page_frame(&app, options.page.as_deref(), options.window_ms)
             .await
             .map_err(fail(&app, options.page.as_deref()))?;
-        json_to_js(&ctx, &value)
+        json_to_js(&ctx, &crate::js_payload::ui_frame(value))
     }
 
     /// Draw the renderer's frame-statistics HUD over a GPU page, or stop.
@@ -1062,7 +1063,7 @@ impl JSPageDriver {
         Ok(())
     }
 
-    /// On a still GPU page, run `count` canvas frames `deltaMs` apart.
+    /// On a still GPU page, run `frames` canvas frames `deltaMs` apart.
     #[js_method(rename = "advanceFrames")]
     async fn advance_frames(
         &self,
@@ -1321,7 +1322,7 @@ impl JSFeedbackDriver {
         let options = options.0.unwrap_or_default();
         let layer = self.layer(&ctx, &options.page)?;
         let value = layer.metrics(options.window_ms).await.map_err(auto_err)?;
-        json_to_js(&ctx, &value)
+        json_to_js(&ctx, &crate::js_payload::ui_frame(value))
     }
 
     #[js_method]

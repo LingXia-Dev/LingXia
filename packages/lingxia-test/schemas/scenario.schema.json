@@ -65,7 +65,7 @@
           "items": { "$ref": "#/$defs/httpAnswer" }
         },
         "status": true, "statusText": true, "headers": true, "body": true, "json": true,
-        "bodyBase64": true, "contentType": true, "delay": true,
+        "bodyBase64": true, "contentType": true, "delayMs": true,
         "abort": true, "continue": true, "hang": true, "patchJson": true, "sse": true
       },
       "additionalProperties": false,
@@ -75,7 +75,7 @@
       "type": "object",
       "properties": {
         "status": true, "statusText": true, "headers": true, "body": true, "json": true,
-        "bodyBase64": true, "contentType": true, "delay": true,
+        "bodyBase64": true, "contentType": true, "delayMs": true,
         "abort": true, "continue": true, "hang": true, "patchJson": true, "sse": true
       },
       "additionalProperties": false,
@@ -90,7 +90,7 @@
         "json": { "description": "Serialized as the JSON body." },
         "bodyBase64": { "type": "string", "description": "A binary body." },
         "contentType": { "type": "string" },
-        "delay": { "$ref": "#/$defs/delay" },
+        "delayMs": { "$ref": "#/$defs/delay" },
         "abort": { "const": "failed" },
         "continue": { "const": true },
         "hang": { "const": true },
@@ -129,11 +129,11 @@
         "result": { "description": "The route's result." },
         "error": { "$ref": "#/$defs/nativeError" },
         "events": { "$ref": "#/$defs/nativeEvents" },
-        "delay": { "$ref": "#/$defs/delay" }
+        "delayMs": { "$ref": "#/$defs/delay" }
       },
       "additionalProperties": false,
       "oneOf": [{ "required": ["sequence"] }, { "required": ["result"] }, { "required": ["error"] }],
-      "not": { "anyOf": [{ "required": ["sequence", "delay"] }, { "required": ["sequence", "events"] }, { "required": ["error", "events"] }] }
+      "not": { "anyOf": [{ "required": ["sequence", "delayMs"] }, { "required": ["sequence", "events"] }, { "required": ["error", "events"] }] }
     },
     "nativeAnswer": {
       "type": "object",
@@ -141,7 +141,7 @@
         "result": {},
         "error": { "$ref": "#/$defs/nativeError" },
         "events": { "$ref": "#/$defs/nativeEvents" },
-        "delay": { "$ref": "#/$defs/delay" }
+        "delayMs": { "$ref": "#/$defs/delay" }
       },
       "additionalProperties": false,
       "oneOf": [{ "required": ["result"] }, { "required": ["error"] }],
@@ -185,7 +185,7 @@
         "result": { "description": "The Function's result." },
         "error": { "$ref": "#/$defs/functionError" },
         "fault": { "$ref": "#/$defs/fault" },
-        "delay": { "$ref": "#/$defs/delay" }
+        "delayMs": { "$ref": "#/$defs/delay" }
       },
       "additionalProperties": false,
       "oneOf": [
@@ -194,7 +194,7 @@
         { "required": ["error"] },
         { "required": ["fault"] }
       ],
-      "not": { "required": ["sequence", "delay"] }
+      "not": { "required": ["sequence", "delayMs"] }
     },
     "functionAnswer": {
       "type": "object",
@@ -202,7 +202,7 @@
         "result": {},
         "error": { "$ref": "#/$defs/functionError" },
         "fault": { "$ref": "#/$defs/fault" },
-        "delay": { "$ref": "#/$defs/delay" }
+        "delayMs": { "$ref": "#/$defs/delay" }
       },
       "additionalProperties": false,
       "oneOf": [{ "required": ["result"] }, { "required": ["error"] }, { "required": ["fault"] }]

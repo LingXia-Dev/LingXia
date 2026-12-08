@@ -194,8 +194,8 @@ test('every tab page ends its content above the tab bar', { covers: ['view:scrol
     todo: ['todo', 'todo-page'], desktop: ['desktop', 'desktop-page'],
   };
   const shown = ((await t.app.info()).tabBar?.items ?? []).map((item) => {
-    const icon = /tab-([a-z]+)\.svg$/.exec(item.iconPath ?? '')?.[1] ?? '';
-    if (!known[icon]) throw new Error(`a tab this spec does not know: ${item.text} (${item.iconPath})`);
+    const icon = /tab-([a-z]+)\.svg$/.exec(item.icon ?? '')?.[1] ?? '';
+    if (!known[icon]) throw new Error(`a tab this spec does not know: ${item.label} (${item.icon})`);
     return known[icon];
   });
   expect(shown.length, 'the tab bar lists its tabs').toBeGreaterThanOrEqual(5);

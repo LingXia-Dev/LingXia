@@ -76,10 +76,10 @@ test("read the host surface plan with JavaScript-shaped fields", { id: "AUT-003"
     if (rootId !== undefined) {
       const root = layout.mainSwitcher.items.find((item) => item.surfaceId === rootId);
       expect(root?.root).toBeTruthy();
-      if (root?.content.kind !== 'lxapp') {
-        throw new Error(`expected an lxapp root, got ${root?.content.kind ?? 'missing'}`);
+      if (root?.target.kind !== 'lxapp') {
+        throw new Error(`expected an lxapp root, got ${root?.target.kind ?? 'missing'}`);
       }
-      expect(root.content.appId).toBe(SHOWCASE_APP_ID);
+      expect(root.target.appId).toBe(SHOWCASE_APP_ID);
     } else {
       expect(layout.mainSwitcher.items.some((item) => item.root)).toBeFalsy();
     }

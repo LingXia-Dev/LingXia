@@ -65,16 +65,16 @@ fn handler_binary_body_replaces_the_json_view() {
 
 #[test]
 fn handler_delay_is_bounded() {
-    assert_eq!(fulfilled(json!({ "delay": 250 })).delay_ms, 250);
+    assert_eq!(fulfilled(json!({ "delayMs": 250 })).delay_ms, 250);
     assert_eq!(
-        fulfilled(json!({ "delay": MAX_DELAY_MS })).delay_ms,
+        fulfilled(json!({ "delayMs": MAX_DELAY_MS })).delay_ms,
         MAX_DELAY_MS
     );
     for bad in [
-        json!({ "delay": MAX_DELAY_MS + 1 }),
-        json!({ "delay": -1 }),
-        json!({ "delay": 1.5 }),
-        json!({ "delay": "10" }),
+        json!({ "delayMs": MAX_DELAY_MS + 1 }),
+        json!({ "delayMs": -1 }),
+        json!({ "delayMs": 1.5 }),
+        json!({ "delayMs": "10" }),
     ] {
         assert!(handler(bad.clone()).is_err(), "{bad} should be rejected");
     }
@@ -106,7 +106,7 @@ fn handler_patch_and_hang() {
         json!({ "patchJson": {} }),
         json!({ "continue": true, "patchJson": {}, "status": 200 }),
         json!({ "hang": true, "continue": true }),
-        json!({ "hang": true, "delay": 10 }),
+        json!({ "hang": true, "delayMs": 10 }),
         json!({ "hang": true, "abort": "failed" }),
         json!({ "hang": false }),
         json!({ "hang": 1 }),
@@ -135,8 +135,11 @@ fn patch_applies_to_json_bodies_only() {
 fn handler_kinds_are_exclusive() {
     let err = handler(json!({ "status": 500, "abort": "failed" })).unwrap_err();
     assert!(err.contains("abort") && err.contains("'status'"), "{err}");
-    let err = handler(json!({ "continue": true, "delay": 5 })).unwrap_err();
-    assert!(err.contains("continue") && err.contains("'delay'"), "{err}");
+    let err = handler(json!({ "continue": true, "delayMs": 5 })).unwrap_err();
+    assert!(
+        err.contains("continue") && err.contains("'delayMs'"),
+        "{err}"
+    );
     let err = handler(json!({ "abort": "failed", "continue": true })).unwrap_err();
     assert!(err.contains("choose one"), "{err}");
 }
@@ -526,10 +529,10 @@ ${{error && error.stack}}` }});
             OWNER,
             r#"(async () => { try {
               const out = {};
-              __route('https://api.test/echo', { status: 201, delay: 60 });
+              __route('https://api.test/echo', { status: 201, delayMs: 60 });
               __route('https://api.test/bytes', { body: new Uint8Array([0, 1, 255]) });
               __route('https://api.test/buffer', { body: new Uint8Array([7, 8]).buffer });
-              __route('https://api.test/slow', { delay: 5000 });
+              __route('https://api.test/slow', { delayMs: 5000 });
               try {
                 __route('https://api.test/x', { status: 500, abort: 'failed' });
                 out.mixed = 'accepted';

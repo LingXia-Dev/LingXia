@@ -3557,7 +3557,7 @@ test('migrates one keyed workspace across aside edges and main exactly once', {
   expect(mainItem?.active).toBeTruthy();
   expect(mainItem?.root).toBeFalsy();
   expect(mainItem?.closable).toBeTruthy();
-  expect(mainItem?.content).toEqual({ kind: 'native', capability: 'terminal' });
+  expect(mainItem?.target).toEqual({ kind: 'native', capability: 'terminal' });
   expect(result.roleAfterMain).toBe('main');
   expect(result.hideError).toContain('main surface cannot be hidden');
   expect(result.afterRejectedHide.mainSwitcher.revision)

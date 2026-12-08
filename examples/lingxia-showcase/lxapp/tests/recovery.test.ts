@@ -164,7 +164,7 @@ test('a page that has not drawn shows the outgoing page or its own canvas until 
   for (const look of preference === null ? ['as set'] : ['light', 'dark']) {
     if (preference !== null) await t.app.logic.eval(({ lx }, look) => lx.control.preferences.appearance.set(look as 'light' | 'dark'), look);
     await t.app.view.testId('lab-recovery-stall').scrollIntoView();
-    const canvas = (await t.app.metrics()).content?.canvas;
+    const canvas = (await t.app.metrics()).contentArea?.canvas;
     if (!canvas) return t.skip('the host reports no canvas colour');
     const floor = [1, 3, 5].map((i) => parseInt(canvas.slice(i, i + 2), 16));
     // The outgoing page as it rests, scrolled to the button and drawn in this appearance.

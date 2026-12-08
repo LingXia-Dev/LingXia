@@ -658,7 +658,7 @@ fn parse_url_matcher(value: JSValue) -> JSResult<UrlMatcher> {
     }
 }
 
-/// `{ status?, statusText?, headers?, body? | json?, contentType?, delay? }`
+/// `{ status?, statusText?, headers?, body? | json?, contentType?, delayMs? }`
 /// fulfills; `{ abort: 'failed' }` rejects like a network error;
 /// `{ continue: true, patchJson? }` passes the request through, optionally
 /// merge-patching the real JSON response; `{ hang: true }` never answers;
@@ -714,7 +714,7 @@ const FULFILL_KEYS: [&str; 7] = [
     "body",
     "json",
     "contentType",
-    "delay",
+    "delayMs",
 ];
 
 fn parse_handler_value(value: &Value, binary: Option<Vec<u8>>) -> Result<RouteAction, String> {
@@ -853,7 +853,7 @@ fn parse_fulfill(
             return Err(format!("a {status} response cannot have a body"));
         }
     }
-    let delay_ms = parse_delay(fields.get("delay"), "route delay")?;
+    let delay_ms = parse_delay(fields.get("delayMs"), "route delayMs")?;
     Ok(Fulfill {
         status,
         status_text,
@@ -899,14 +899,14 @@ fn parse_delay(value: Option<&Value>, what: &str) -> Result<u32, String> {
 /// Items one SSE answer may list.
 const MAX_SSE_ITEMS: usize = 1_000;
 
-/// `{ sse: [...], headers?, delay? }`: a `text/event-stream` answer.
+/// `{ sse: [...], headers?, delayMs? }`: a `text/event-stream` answer.
 fn parse_sse(fields: &serde_json::Map<String, Value>, items: &Value) -> Result<SseAnswer, String> {
     if let Some(other) = fields
         .keys()
-        .find(|key| !["sse", "headers", "delay"].contains(&key.as_str()))
+        .find(|key| !["sse", "headers", "delayMs"].contains(&key.as_str()))
     {
         return Err(format!(
-            "route handler cannot combine sse with '{other}'; an sse answer takes only headers and delay"
+            "route handler cannot combine sse with '{other}'; an sse answer takes only headers and delayMs"
         ));
     }
     let Value::Array(items) = items else {
@@ -947,7 +947,7 @@ fn parse_sse(fields: &serde_json::Map<String, Value>, items: &Value) -> Result<S
     Ok(SseAnswer {
         headers,
         steps,
-        delay_ms: parse_delay(fields.get("delay"), "route delay")?,
+        delay_ms: parse_delay(fields.get("delayMs"), "route delayMs")?,
         hold: 0,
     })
 }

@@ -22,7 +22,7 @@ test("route Logic fetch to a faked error and a transport failure", {
   );
   await app.network.route(`${BASE}/clients`, { abort: 'failed' });
   await app.network.route(`${BASE}/icon`, { body: new Uint8Array([137, 80, 78, 71]), contentType: 'image/png' });
-  await app.network.route(`${BASE}/slow`, { status: 202, delay: 200 });
+  await app.network.route(`${BASE}/slow`, { status: 202, delayMs: 200 });
 
   const result = await app.logic.eval(async (_scope, base) => {
     const patched = await fetch(`${base}/devices/d1`, {

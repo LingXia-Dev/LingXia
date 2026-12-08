@@ -149,7 +149,7 @@ const windowMismatch = async (t: Fixture) => {
   const hostShot = await t.automation.lxapps.screenshot();
   const host = await decodePng(hostShot.base64);
   const own = await decodePng(ownShot.base64);
-  const { content } = await t.app.metrics();
+  const { contentArea: content } = await t.app.metrics();
   const scale = own.width / viewport.width;
   // The page sits at the window's bottom right, below any bar the host keeps out of its frame.
   const [dx, dy] = [host.width - own.width, host.height - own.height];

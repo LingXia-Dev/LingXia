@@ -131,6 +131,11 @@ struct JSEvalOptions {
     capture_calls: Option<bool>,
 }
 
+#[derive(FromJSObject)]
+struct JSAsideCollapseOptions {
+    collapsed: bool,
+}
+
 #[derive(Debug, Clone, IntoJSObject)]
 struct JSPageConfig {
     name: String,
@@ -262,6 +267,7 @@ impl JSLxAppDriver {
         let mut layout = serde_json::to_value(layout)
             .map_err(|err| crate::auto_err(format!("serialize surface layout: {err}")))?;
         normalize_surface_layout_keys(&mut layout);
+        crate::js_payload::surface_layout(&mut layout);
         attach_surface_identities(&app, &mut layout);
         json_to_js(&ctx, &layout)
     }
@@ -272,10 +278,10 @@ impl JSLxAppDriver {
         &self,
         ctx: JSContext,
         slot: String,
-        collapsed: bool,
+        options: JSAsideCollapseOptions,
     ) -> JSResult<bool> {
         let app = upgrade_authorized(&ctx, &self.lxapp)?;
-        Ok(app.set_shell_slot_collapsed(&slot, collapsed))
+        Ok(app.set_shell_slot_collapsed(&slot, options.collapsed))
     }
 
     /// Evaluate in the selected lxapp's Logic runtime. A driver created by a

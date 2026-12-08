@@ -165,8 +165,13 @@ const argumentShapeExceptions = new Set([
 // The one call that resolves a handle, because the host says which kind it is.
 const handleReturnExceptions = new Set(["lx.control.workspace.openDeclared"]);
 const settlesAsync = returns => /^Promise<|^\w*Task\b/.test(returns);
-// `fetch`'s request fields keep their Web names on a type that is a projection of it.
-const fetchTwin = fields => fields.some(field => field.name === "method") && fields.some(field => field.name === "headers");
+// A request's or response's `body` keeps its Web name on a type that projects one.
+const fetchTwin = fields => fields.some(field => field.name === "method" || field.name === "status");
+// Fields that repeat a View contract record field for field, so the two read alike.
+const viewTwinFields = new Set([
+  // The View's `FrameStats.inputToPresent`, which `measureFrames` resolves on the page.
+  "PageFramePacing.inputToPresent.count",
+]);
 
 // The automation drivers are held to the shape rules; their docs are not yet complete enough
 // for the doc rules (summaries, `@throws` per call), which stay off for them.
@@ -234,7 +239,7 @@ function checkFields(type, fields) {
       if (!field.summary) find("summary", path);
       checkDoc(path, field);
     }
-    const webName = field.name === "body" && fetchTwin(fields);
+    const webName = (field.name === "body" && fetchTwin(fields)) || viewTwinFields.has(path);
     const method = /^\(.*\) => /.test(field.type);
     if (!method && ((staleFieldName.test(field.name) && !webName) || /^is[A-Z]/.test(field.name) || (field.name === "style" && /^"/.test(field.type)))) find("field-name", path);
     if (!method && isMutableArray(field.type)) find("readonly-array-field", path);

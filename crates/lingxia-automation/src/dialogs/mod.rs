@@ -185,7 +185,7 @@ impl DialogHook for Hook {
             let answer = watch.modal_answers.pop_front();
             let mut record = json!({
                 "title": modal.title,
-                "content": modal.content,
+                "message": modal.content,
                 "answer": answer.map(|confirm| json!({ "confirm": confirm })),
             });
             if let Some(text) = &modal.confirm_text {
@@ -203,7 +203,7 @@ impl DialogHook for Hook {
                 Some(confirm) => DialogDecision::Answer(confirm),
                 None => {
                     let message = format!(
-                        "a modal appeared with no answer queued: title {:?}, content {:?}; \
+                        "a modal appeared with no answer queued: title {:?}, message {:?}; \
                          queue one before the action that opens it with \
                          t.app.dialogs.answerNextModal({{ confirm }})",
                         modal.title, modal.content
@@ -467,7 +467,7 @@ impl JSDialogDriver {
         self.records(&ctx, |watch| watch.toasts.iter().cloned().collect())
     }
 
-    /// Modals since the watch started, oldest first: `{ title, content,
+    /// Modals since the watch started, oldest first: `{ title, message,
     /// confirmText?, cancelText?, answer, drawn? }`; a drawn one's `answer`
     /// is the user's once it closed.
     #[js_method]
@@ -627,7 +627,7 @@ mod tests {
         });
         assert_eq!(
             modals[0].1,
-            json!({ "title": "Sign out?", "content": "Really?", "confirmText": "Delete", "drawn": true, "answer": { "confirm": false } })
+            json!({ "title": "Sign out?", "message": "Really?", "confirmText": "Delete", "drawn": true, "answer": { "confirm": false } })
         );
         assert_eq!(
             modals[1].1["answer"],
@@ -702,7 +702,7 @@ mod tests {
         let modals = with_watches(|watches| watches["dialogs-modal"].modals.clone());
         assert_eq!(
             modals[0].1,
-            json!({ "title": "One", "content": "Really?", "confirmText": "Delete", "answer": { "confirm": true } })
+            json!({ "title": "One", "message": "Really?", "confirmText": "Delete", "answer": { "confirm": true } })
         );
         assert_eq!(modals[2].1["answer"], Value::Null);
         // The first unanswered dialog is the one reported.

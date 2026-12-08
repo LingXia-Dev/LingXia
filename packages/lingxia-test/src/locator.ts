@@ -31,7 +31,7 @@ import { runnerSetTimeout } from "./pending.js";
 
 export interface QueryMatch {
   exists: boolean;
-  count: number;
+  total: number;
   index?: number;
   visible?: boolean;
   /** Rendered and intersecting the viewport. */
@@ -607,7 +607,7 @@ export class PageLocator implements Locator {
     const picked = pick === undefined ? undefined : matches[pick];
     const items: QueryMatch[] = pick === undefined ? matches : picked ? [picked] : [];
     const narrowed = hasText !== undefined || name !== undefined || selected !== undefined;
-    const count = pick !== undefined ? items.length : narrowed ? items.length : (all.count ?? items.length);
+    const count = pick !== undefined ? items.length : narrowed ? items.length : (all.total ?? items.length);
     const visibleItems = items.filter((item) => item.visible);
     const visibleCount = visibleItems.length;
     let resolved: LocatorResolve;

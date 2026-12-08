@@ -28,16 +28,16 @@ pub const VARIANT_KEYS: [&str; 2] = ["description", "rules"];
 /// Keys every rule may have besides its answer.
 pub const RULE_KEYS: [&str; 6] = ["http", "native", "function", "match", "times", "note"];
 /// Answer keys of a `function` rule.
-pub const FUNCTION_ANSWER_KEYS: [&str; 4] = ["result", "error", "fault", "delay"];
+pub const FUNCTION_ANSWER_KEYS: [&str; 4] = ["result", "error", "fault", "delayMs"];
 /// Answer keys of a `native` rule.
-pub const NATIVE_ANSWER_KEYS: [&str; 4] = ["result", "error", "events", "delay"];
+pub const NATIVE_ANSWER_KEYS: [&str; 4] = ["result", "error", "events", "delayMs"];
 /// `fault` values of a `function` rule.
 pub const FUNCTION_FAULTS: [&str; 2] = ["notRun", "unknown"];
 /// Rules one resolved scenario may hold.
 pub const MAX_RULES: usize = 200;
 /// Answers one `sequence` may list.
 pub const MAX_SEQUENCE: usize = 100;
-/// Longest `delay` an answer may ask for, in milliseconds.
+/// Longest `delayMs` an answer may ask for.
 pub const MAX_DELAY_MS: u64 = 30_000;
 
 /// Owner of the scenario a dev session installed (`lxdev mock use`).
@@ -548,7 +548,7 @@ pub fn check_rule(rule: &Value) -> Result<(), String> {
             }
             if let Some(key) = FUNCTION_ANSWER_KEYS
                 .iter()
-                .filter(|key| **key != "delay")
+                .filter(|key| **key != "delayMs")
                 .find(|key| answer.contains_key(**key))
             {
                 return Err(format!(
@@ -679,11 +679,11 @@ fn check_error(error: &Value) -> Result<(), String> {
 }
 
 fn check_delay(answer: &Map<String, Value>) -> Result<(), String> {
-    match answer.get("delay") {
+    match answer.get("delayMs") {
         None | Some(Value::Null) => Ok(()),
         Some(Value::Number(n)) if n.as_u64().is_some_and(|ms| ms <= MAX_DELAY_MS) => Ok(()),
         Some(other) => Err(format!(
-            "delay must be milliseconds between 0 and {MAX_DELAY_MS}, got {other}"
+            "delayMs must be milliseconds between 0 and {MAX_DELAY_MS}, got {other}"
         )),
     }
 }
@@ -1121,7 +1121,7 @@ mod tests {
                 { "http": "* /^https:\\/\\/h\\/x$/", "status": 503 },
                 { "http": "patch **/devices/*", "match": { "json": { "name": "Office" } }, "status": 409, "times": 2, "note": "n" },
                 { "function": "coupons.apply", "match": { "args": { "code": "SPRING" } }, "error": { "code": "COUPON_EXPIRED" } },
-                { "function": "orders.submit", "fault": "unknown", "delay": 100 },
+                { "function": "orders.submit", "fault": "unknown", "delayMs": 100 },
                 { "function": "orders.status", "sequence": [ { "result": { "state": "pending" } }, { "result": null } ] }
             ]
         }));
@@ -1193,7 +1193,7 @@ mod tests {
         let file = parse_file(&json!({
             "rules": [
                 { "native": "notes.delete", "match": { "input": { "id": 7 } }, "error": { "code": "LOCKED" } },
-                { "native": "notes.import", "events": [{ "done": 1 }], "result": { "imported": 1 }, "delay": 10 },
+                { "native": "notes.import", "events": [{ "done": 1 }], "result": { "imported": 1 }, "delayMs": 10 },
                 { "native": "notes.*", "sequence": [{ "result": [] }, { "error": { "code": "E", "data": {} } }], "times": 2 },
             ]
         }))
@@ -1291,8 +1291,8 @@ mod tests {
                 "fault must be one of \"notRun\", \"unknown\"",
             ),
             (
-                json!({ "function": "f", "result": 1, "delay": 40000 }),
-                "delay must be milliseconds",
+                json!({ "function": "f", "result": 1, "delayMs": 40000 }),
+                "delayMs must be milliseconds",
             ),
             (
                 json!({ "function": "f", "match": { "json": {} }, "result": 1 }),
@@ -1339,8 +1339,8 @@ mod tests {
                 "sequence must list",
             ),
             (
-                json!({ "function": "f", "sequence": [{ "result": 1 }], "delay": 1 }),
-                "move 'delay' into its items",
+                json!({ "function": "f", "sequence": [{ "result": 1 }], "delayMs": 1 }),
+                "move 'delayMs' into its items",
             ),
             (
                 json!({ "function": "f", "sequence": [{ "sequence": [] }] }),
@@ -1355,7 +1355,7 @@ mod tests {
             assert!(message.contains(expected), "{rule}: {message}");
         }
         check_rule(&json!({ "function": "f", "fault": "notRun" })).unwrap();
-        check_rule(&json!({ "http": "* **", "continue": true, "delay": 5 })).unwrap();
+        check_rule(&json!({ "http": "* **", "continue": true, "delayMs": 5 })).unwrap();
     }
 
     #[test]

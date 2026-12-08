@@ -177,7 +177,7 @@ Exactly as for `http` rules:
   declared business error, delivered as the Function would), `fault:
   "notRun"` (the call fails before the Function runs) or `"unknown"` (the
   call's outcome is lost to the client after it ran), each with an optional
-  `delay` (ms, ≤ 30000).
+  `delayMs` (≤ 30000).
 - `sequence` answers in call order per rule, the last repeating; `times: n`
   retires a rule after n answers.
 - Strings may hold `{{now}}`, `{{now±N<unit>}}` (ISO-8601 UTC) and

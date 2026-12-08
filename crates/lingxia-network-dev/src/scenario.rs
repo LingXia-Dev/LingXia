@@ -9,7 +9,7 @@
 //! last one repeating; files may also carry `bodyBase64`. String values may
 //! contain `{{now}}`, `{{now-2h}}`, `{{now+30m}}` (ISO-8601 UTC) and
 //! `{{nowMs}}`, rendered each time the answer is served. `native` rules
-//! answer native route calls (`result`, `error`, `events`, `delay`, or a
+//! answer native route calls (`result`, `error`, `events`, `delayMs`, or a
 //! `sequence`); `function` rules belong to the dev session's companion.
 
 use super::parse_handler_value;
@@ -143,7 +143,7 @@ fn native_answer(value: &Value) -> NativeAnswer {
     NativeAnswer {
         events,
         outcome,
-        delay_ms: value.get("delay").and_then(Value::as_u64).unwrap_or(0),
+        delay_ms: value.get("delayMs").and_then(Value::as_u64).unwrap_or(0),
     }
 }
 

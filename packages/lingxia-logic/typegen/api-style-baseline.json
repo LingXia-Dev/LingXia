@@ -1,27 +1,7 @@
 {
   "no-get-read": [],
   "subscription-shape": [],
-  "field-name": [
-    "DesktopPointerClickOptions.count",
-    "LxAppRuntimeInfo.isHome",
-    "LxAppRuntimeTabBarInfo.items.iconPath",
-    "LxAppRuntimeTabBarInfo.items.redDot",
-    "ModalRecord.content",
-    "NetworkResponseRecord.body",
-    "NetworkRouteFulfillFields.delay",
-    "NetworkRouteSequence.sequence.body",
-    "NetworkRouteSse.delay",
-    "PageElement.count",
-    "PageElementMiss.count",
-    "PageFramePacing.inputToPresent.count",
-    "PageQueryAll.count",
-    "PageUiFrame.content",
-    "PointerClickOptions.count",
-    "ScenarioCall.body",
-    "ScenarioHttpBinary.delay",
-    "SurfaceSwitcherItem.content",
-    "automation().lxapp().page.advanceFrames(options).count"
-  ],
+  "field-name": [],
   "status-values": [],
   "readonly-array-param": [
     "automation().shell.reorderPins(items)"
@@ -32,9 +12,7 @@
   "tags": [],
   "doc-length": [],
   "jargon": [],
-  "argument-shape": [
-    "automation().lxapp().setAsideCollapsed"
-  ],
+  "argument-shape": [],
   "literal-case": [],
   "readonly-array-field": [
     "ActionSheetRecord.items",

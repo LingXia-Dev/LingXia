@@ -13,7 +13,7 @@ import type {
 
 const fulfill: NetworkRouteHandler = { status: 501, json: { error: 'not_implemented' } };
 const text: NetworkRouteHandler = { status: 404, body: 'missing', contentType: 'text/plain' };
-const bytes: NetworkRouteHandler = { body: new Uint8Array([1, 2]), delay: 250 };
+const bytes: NetworkRouteHandler = { body: new Uint8Array([1, 2]), delayMs: 250 };
 const buffer: NetworkRouteHandler = { body: new ArrayBuffer(2) };
 const empty: NetworkRouteHandler = { status: 204 };
 const abort: NetworkRouteHandler = { abort: 'failed' };
@@ -59,7 +59,7 @@ const stream: NetworkRouteHandler = {
     { drop: true },
   ],
   headers: { 'x-trace': 't' },
-  delay: 50,
+  delayMs: 50,
 };
 const sequence: NetworkRouteHandler = {
   sequence: [{ status: 503 }, { json: { up: true, at: '{{now-5m}}' } }, { abort: 'failed' }, { sse: [{ data: 'x' }] }],
@@ -84,7 +84,7 @@ const outage: ScenarioDefinition = {
     { http: 'GET **/events', sse: [{ data: 'hello' }] },
     { http: 'PATCH **/devices/*', match: { json: { name: 'Office' } }, status: 409, json: { error: 'conflict' } },
     { function: 'coupons.apply', match: { args: { code: 'SPRING' } }, error: { code: 'COUPON_EXPIRED' } },
-    { function: 'orders.submit', fault: 'unknown', delay: 200 },
+    { function: 'orders.submit', fault: 'unknown', delayMs: 200 },
     { function: 'orders.status', sequence: [{ result: { state: 'pending' } }, { result: { state: 'paid' } }] },
   ],
   variants: {

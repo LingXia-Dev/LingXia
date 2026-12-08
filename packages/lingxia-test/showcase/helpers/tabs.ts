@@ -6,10 +6,10 @@ import type { TestApp } from '@lingxia/test';
  * spec never assumes an index.
  */
 export async function tabIndex(app: TestApp, labels: readonly string[]): Promise<number | undefined> {
-  return (await app.info()).tabBar?.items.find((item) => item.text !== null && labels.includes(item.text))?.index;
+  return (await app.info()).tabBar?.items.find((item) => item.label !== null && labels.includes(item.label))?.index;
 }
 
 /** The current label of the tab `index` names, or null. */
 export async function tabLabel(app: TestApp, index: number | undefined): Promise<string | null> {
-  return (await app.info()).tabBar?.items.find((item) => item.index === index)?.text ?? null;
+  return (await app.info()).tabBar?.items.find((item) => item.index === index)?.label ?? null;
 }

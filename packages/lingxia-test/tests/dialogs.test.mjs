@@ -53,8 +53,8 @@ test("a queued answer answers the next modal, and every modal is recorded", asyn
   assert.equal(protocol.passed, 1, JSON.stringify(finished(events)));
   assert.deepEqual(answers, [{ confirm: true }, { confirm: false }]);
   assert.deepEqual(modals, [
-    { title: "Delete?", content: "It cannot be undone.", confirmText: "Delete", answer: { confirm: true } },
-    { title: "Delete?", content: "It cannot be undone.", confirmText: "Delete", answer: { confirm: false } },
+    { title: "Delete?", message: "It cannot be undone.", confirmText: "Delete", answer: { confirm: true } },
+    { title: "Delete?", message: "It cannot be undone.", confirmText: "Delete", answer: { confirm: false } },
   ]);
 });
 
@@ -78,7 +78,7 @@ test("in strict mode, a modal with no answer queued fails the spec at once, nami
   const protocol = await globalThis.__LINGXIA_TEST__.run();
   const [failed] = finished(events);
   assert.equal(failed.status, "failed");
-  assert.match(failed.error.message, /^Unanswered dialog: a modal appeared with no answer queued: title "Delete\?", content "Gone for good\."/);
+  assert.match(failed.error.message, /^Unanswered dialog: a modal appeared with no answer queued: title "Delete\?", message "Gone for good\."/);
   assert.ok(Date.now() - started < 5_000, "the spec fails when the modal appears, not at its timeout");
   assert.equal(next, true);
   assert.equal(protocol.passed, 1);
@@ -107,7 +107,7 @@ test("a spec that queues no answer sees modals and action sheets drawn and recor
 
   const protocol = await globalThis.__LINGXIA_TEST__.run();
   assert.equal(protocol.passed, 1, JSON.stringify(finished(events)));
-  assert.deepEqual(modals, [{ title: "Sign out?", content: "", confirmText: "Sign out", drawn: true, answer: { confirm: true } }]);
+  assert.deepEqual(modals, [{ title: "Sign out?", message: "", confirmText: "Sign out", drawn: true, answer: { confirm: true } }]);
   assert.deepEqual(sheets, [{ items: ["Edit", "Delete"], drawn: true, answer: { index: 1 } }]);
 });
 

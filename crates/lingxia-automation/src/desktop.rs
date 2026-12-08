@@ -140,7 +140,7 @@ fn pointer_click_count(count: Option<u32>) -> JSResult<u32> {
     let count = count.unwrap_or(1);
     if !(1..=POINTER_CLICK_MAX_COUNT).contains(&count) {
         return Err(usage(format!(
-            "count must be between 1 and {POINTER_CLICK_MAX_COUNT}"
+            "clickCount must be between 1 and {POINTER_CLICK_MAX_COUNT}"
         )));
     }
     Ok(count)
@@ -598,6 +598,7 @@ struct DesktopPointerButton {
 struct DesktopPointerClick {
     at: Vec<f64>,
     button: Option<String>,
+    #[js_name = "clickCount"]
     count: Option<u32>,
     window: Option<String>,
     pid: Option<u32>,

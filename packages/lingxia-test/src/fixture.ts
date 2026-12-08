@@ -1309,11 +1309,11 @@ export class LiveFixture implements Fixture {
       aside: {
         collapse: (options?: { slot?: "panel" | "native" }) => {
           const slot = options?.slot ?? "panel";
-          return this.act("app.aside.collapse", slot, () => driver().setAsideCollapsed(slot, true));
+          return this.act("app.aside.collapse", slot, () => driver().setAsideCollapsed(slot, { collapsed: true }));
         },
         restore: (options?: { slot?: "panel" | "native" }) => {
           const slot = options?.slot ?? "panel";
-          return this.act("app.aside.restore", slot, () => driver().setAsideCollapsed(slot, false));
+          return this.act("app.aside.restore", slot, () => driver().setAsideCollapsed(slot, { collapsed: false }));
         },
       },
       metrics: (options?: { page?: string; windowMs?: number }) => this.act("app.metrics", summarise(options), async () => {
@@ -1335,7 +1335,7 @@ export class LiveFixture implements Fixture {
           backdropCache: frame.backdropCache,
           stagesMs: frame.stagesMs,
           transition: frame.transition,
-          content: frame.content,
+          contentArea: frame.contentArea,
         } satisfies TestMetrics;
       }),
       hud: (on: boolean, options?: { page?: string }) => this.act("app.hud", String(on), async () => {
@@ -1684,7 +1684,7 @@ export class LiveFixture implements Fixture {
           throw new TypeError("view.advanceFrames() takes deltaMs of 0 to 1000");
         }
         const driver = page();
-        await driver.advanceFrames({ count, deltaMs, ...target });
+        await driver.advanceFrames({ frames: count, deltaMs, ...target });
       }),
       advanceTime: (ms: number) => this.act("page.advanceTime", `${ms}ms`, async () => {
         if (typeof ms !== "number" || !Number.isFinite(ms) || ms < 0 || ms > 600_000) {
@@ -1718,7 +1718,7 @@ export class LiveFixture implements Fixture {
           backdropCache: frame.backdropCache,
           stagesMs: frame.stagesMs,
           transition: frame.transition,
-          content: frame.content,
+          contentArea: frame.contentArea,
         } satisfies TestMetrics;
       }),
       hud: (on: boolean) => this.act("view.hud", on ? "on" : "off", async () => {

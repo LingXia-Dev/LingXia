@@ -429,7 +429,7 @@ export interface PageQueryOptions extends PageRef {
   css: string;
   /** Target the nth match (single-element mode). */
   index?: number;
-  /** Return every match as `{ count, items }` instead of a single element. */
+  /** Return every match as `{ total, items }` instead of a single element. */
   all?: boolean;
   /** Cap text/value length (default 4096). */
   maxText?: number;
@@ -543,7 +543,7 @@ export interface PageUiFrame {
   /** `lastPresentAt` on the same wall clock as `firstPresentEpochMs`. */
   lastPresentEpochMs: number | null;
   /** The page clear of system bars and host chrome, in page points, and the floor colour (`#rrggbb`) it shows there when empty. */
-  content: { area: { left: number; top: number; width: number; height: number }; canvas: string } | null;
+  contentArea: { area: { left: number; top: number; width: number; height: number }; canvas: string } | null;
   lastPresentAt: number | null;
   frames: number;
   /** A shown page still owes a frame (a state write or an environment push not yet drawn). */
@@ -736,7 +736,7 @@ export interface PageElement {
   renderer?: 'gpu';
   index: number;
   /** Total number of matches for the selector. */
-  count: number;
+  total: number;
   tag: string;
   /** `<input>` type, else null. */
   type: string | null;
@@ -773,7 +773,7 @@ export interface PageElement {
 export interface PageElementMiss {
   exists: false;
   index: number;
-  count: number;
+  total: number;
   visible: false;
   inViewport: false;
   enabled: false;
@@ -784,7 +784,7 @@ export type PageQueryResult = PageElement | PageElementMiss;
 
 /** Returned by `query` when `all: true`. */
 export interface PageQueryAll {
-  count: number;
+  total: number;
   items: PageElement[];
 }
 
@@ -926,8 +926,8 @@ export interface PageDriver {
   pinState(options: PageRef & { css: string; index?: number; hover: boolean }): Promise<void>;
   /** Freeze and advance the GPU page's animation clock by `ms`, or restore real time (`clear: true`). */
   advanceMotion(options: PageRef & ({ ms: number } | { clear: true })): Promise<void>;
-  /** On a still GPU page, run `count` canvas frames `deltaMs` apart; resolves once the last presented. */
-  advanceFrames(options: PageRef & { count: number; deltaMs: number }): Promise<void>;
+  /** On a still GPU page, run `frames` canvas frames `deltaMs` apart; resolves once the last presented. */
+  advanceFrames(options: PageRef & { frames: number; deltaMs: number }): Promise<void>;
   /** On a still GPU page, move its timers, clock and `closeAfter` countdowns by `ms`; resolves once the last timer's frame presented. */
   advanceTime(options: PageRef & { ms: number }): Promise<void>;
   /** App-window pointer input at page coordinates (`lxdev host pointer`). */
@@ -1097,7 +1097,8 @@ export type SurfaceSwitcherContent =
 
 export interface SurfaceSwitcherItem {
   surfaceId: string;
-  content: SurfaceSwitcherContent;
+  /** What the item shows. */
+  target: SurfaceSwitcherContent;
   title?: string;
   icon?: SurfaceLayoutIcon;
   active: boolean;
@@ -1215,7 +1216,7 @@ type NetworkRouteFulfillKey =
   | 'contentType'
   | 'body'
   | 'json'
-  | 'delay';
+  | 'delayMs';
 type NetworkRouteForbid<K extends string> = Partial<Record<K, never>>;
 
 interface NetworkRouteFulfillFields {
@@ -1229,7 +1230,7 @@ interface NetworkRouteFulfillFields {
    * Milliseconds to wait before the response resolves, 0..=30000; an
    * `AbortSignal` passed to `fetch` still rejects it early.
    */
-  delay?: number;
+  delayMs?: number;
 }
 
 /**
@@ -1290,13 +1291,13 @@ export type NetworkSseItem =
  * final `{ drop: true }` the stream stays open after its last item, like a
  * live server, until the route is removed. `lx.network.sse` receives the
  * events and, after a drop, reconnects with `Last-Event-ID`, which the next
- * answer of a `sequence` can serve. `delay` (0..=30000 ms) holds the response
+ * answer of a `sequence` can serve. `delayMs` (0..=30000) holds the response
  * before it opens.
  */
 export type NetworkRouteSse = {
   sse: NetworkSseItem[];
   headers?: Record<string, string>;
-  delay?: number;
+  delayMs?: number;
 } & NetworkRouteForbid<
   'status' | 'statusText' | 'contentType' | 'body' | 'json' | 'abort' | 'continue' | 'patchJson' | 'hang' | 'sequence'
 >;
@@ -1359,7 +1360,7 @@ export type ScenarioHttpRule = ScenarioRuleCommon & {
 } & (NetworkRouteHandler | ScenarioHttpBinary);
 
 /** How a `function` rule answers one call. */
-export type ScenarioFunctionAnswer = { delay?: number } & (
+export type ScenarioFunctionAnswer = { delayMs?: number } & (
   | { result: unknown; error?: never; fault?: never }
   | { error: { code: string; [key: string]: unknown }; result?: never; fault?: never }
   | { fault: 'notRun' | 'unknown'; result?: never; error?: never }
@@ -1376,11 +1377,11 @@ export type ScenarioFunctionRule = ScenarioRuleCommon & {
   match?: { args: ScenarioMatchValue };
 } & (
   | (ScenarioFunctionAnswer & { sequence?: never })
-  | { sequence: ScenarioFunctionAnswer[]; result?: never; error?: never; fault?: never; delay?: never }
+  | { sequence: ScenarioFunctionAnswer[]; result?: never; error?: never; fault?: never; delayMs?: never }
 );
 
 /** How a `native` rule answers one call: its result (after a stream route's events), or its error. */
-export type ScenarioNativeAnswer = { delay?: number } & (
+export type ScenarioNativeAnswer = { delayMs?: number } & (
   | { result: unknown; events?: unknown[]; error?: never }
   | { error: { code: string; message?: string; data?: unknown }; result?: never; events?: never }
 );
@@ -1394,7 +1395,7 @@ export type ScenarioNativeRule = ScenarioRuleCommon & {
   match?: { input: ScenarioMatchValue };
 } & (
   | (ScenarioNativeAnswer & { sequence?: never })
-  | { sequence: ScenarioNativeAnswer[]; result?: never; error?: never; events?: never; delay?: never }
+  | { sequence: ScenarioNativeAnswer[]; result?: never; error?: never; events?: never; delayMs?: never }
 );
 
 export type ScenarioRule = ScenarioHttpRule | ScenarioNativeRule | ScenarioFunctionRule;
@@ -1733,7 +1734,7 @@ export interface ClockUninstallResult {
  * construction, `Date()`, `Date.now()`), `setTimeout` / `setInterval` and
  * their `clear*`, and `performance.now()` read test time, and those timers
  * fire only from `tick` / `runAll`, in time order. The page WebView, native
- * work, real network requests, test route `delay` / `hang` and timers started
+ * work, real network requests, test route `delayMs` / `hang` and timers started
  * before `install` keep real time. The run's end, or the app reopening,
  * returns the app to real time.
  */
@@ -1790,7 +1791,7 @@ export interface ModalAnswer {
  */
 export interface ModalRecord {
   title: string;
-  content: string;
+  message: string;
   /** Only when the app set it (the default is localized). */
   confirmText?: string;
   /** Only when the modal has a cancel button and the app set its text. */
@@ -1859,7 +1860,7 @@ export interface LogicLxAppDriver {
   /** Authoritative host surface render plan, for end-to-end assertions. */
   surfaceLayout(): Promise<SurfaceLayoutSnapshot>;
   /** Collapse or restore a shell aside slot (`"panel"` or `"native"`). */
-  setAsideCollapsed(slot: 'panel' | 'native', collapsed: boolean): Promise<boolean>;
+  setAsideCollapsed(slot: 'panel' | 'native', options: { collapsed: boolean }): Promise<boolean>;
   /**
    * Logic-runtime eval of another lxapp; evaluating the calling Logic runtime
    * itself rejects. `T` describes the expected JSON result; it is not
@@ -1944,7 +1945,8 @@ export interface LxAppRuntimeInfo {
   status: string;
   /** True while the lxapp holds a place in the host's page stack. */
   inStack: boolean;
-  isHome: boolean;
+  /** The host's home lxapp. */
+  home: boolean;
   currentPage: string | null;
   initialRoute: string;
   pagesCount: number;
@@ -1974,10 +1976,10 @@ export interface LxAppRuntimeTabBarInfo {
   selectedIndex: number;
   items: Array<{
     index: number;
-    text: string | null;
-    iconPath: string | null;
-    badge: string | null;
-    redDot: boolean;
+    label: string | null;
+    icon: string | null;
+    /** Text in a badge, `true` for a dot without text, or `null`. */
+    badge: string | true | null;
   }>;
 }
 
@@ -2560,7 +2562,7 @@ export interface PointerButtonOptions extends PointerAtOptions {
 
 export interface PointerClickOptions extends PointerButtonOptions {
   /** Number of clicks to report in the event (default 1). */
-  count?: number;
+  clickCount?: number;
 }
 
 export interface PointerDragOptions extends WindowRef {
@@ -2880,7 +2882,8 @@ export interface DesktopPointerButtonOptions extends DesktopPointerAtOptions {
 }
 
 export interface DesktopPointerClickOptions extends DesktopPointerButtonOptions {
-  count?: number;
+  /** Clicks in the sequence, 1 to 32 (default 1). */
+  clickCount?: number;
 }
 
 export interface DesktopPointerDragOptions extends DesktopInputTarget {

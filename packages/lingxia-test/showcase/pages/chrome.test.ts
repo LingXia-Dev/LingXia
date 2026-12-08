@@ -346,13 +346,13 @@ test("assert tabBar failure codes, resets, and button-driven patches", {
 
   await t.step('drive showcase badge and red-dot buttons', async () => {
     await ui.view.testId('tabbar-reddot-show').click();
-    await waitForTabBar(app, (state) => state.items[1]?.redDot === true, 'red dot from button');
+    await waitForTabBar(app, (state) => state.items[1]?.badge === true, 'red dot from button');
     await ui.view.testId('tabbar-badge-input').fill('9');
     await ui.view.testId('tabbar-badge-set').click();
     await waitForTabBar(app, (state) => state.items[1]?.badge === '9', 'badge from button');
     await ui.view.testId('tabbar-item-text').fill('API+');
     await ui.view.testId('tabbar-item-update').click();
-    await waitForTabBar(app, (state) => state.items[1]?.text === 'API+', 'item text from button');
+    await waitForTabBar(app, (state) => state.items[1]?.label === 'API+', 'item text from button');
   });
 
   await t.step('patch the selected tab and a second item together', async () => {
@@ -403,12 +403,12 @@ test("assert tabBar failure codes, resets, and button-driven patches", {
     });
     const after = await waitForTabBar(
       app,
-      (state) => state.items[1]?.text === 'First' || state.items[1]?.text === 'Second',
+      (state) => state.items[1]?.label === 'First' || state.items[1]?.label === 'Second',
       'one of the concurrent tabBar writes',
     );
     const item = after.items[1];
-    const consistent = (item?.text === 'First' && item?.badge === 'A')
-      || (item?.text === 'Second' && item?.badge === 'B');
+    const consistent = (item?.label === 'First' && item?.badge === 'A')
+      || (item?.label === 'Second' && item?.badge === 'B');
     expect(consistent).toBeTruthy();
   });
 
@@ -423,7 +423,7 @@ test("assert tabBar failure codes, resets, and button-driven patches", {
       (item) => item.selectedIndex === todoIndex && item.effectiveVisible,
       'todo tab selected',
     );
-    expect(state.items[1]?.text === 'API+' || state.items[1]?.text === 'Second' || state.items[1]?.text === 'First')
+    expect(state.items[1]?.label === 'API+' || state.items[1]?.label === 'Second' || state.items[1]?.label === 'First')
       .toBeTruthy();
   });
 });
