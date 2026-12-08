@@ -180,17 +180,24 @@ function deepEqual(a: unknown, b: unknown): boolean {
     && deepEqual((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key]));
 }
 
-/** Watchers of one value: the first `watch` call runs at once, a signal ends one. */
+/**
+ * Watchers of one value: the first `watch` call runs at once, a signal ends one. Every call,
+ * the first included, reports a throw or a rejection as `{ kind: 'callback', api }`.
+ */
 class Watchers<V> {
-  private readonly callbacks = new Set<(value: V) => void>();
+  private readonly callbacks = new Set<(value: V) => unknown>();
 
-  constructor(private readonly onFirst?: () => void, private readonly onLast?: () => void) {}
+  constructor(
+    private readonly api: string,
+    private readonly onFirst?: () => void,
+    private readonly onLast?: () => void,
+  ) {}
 
   get size(): number {
     return this.callbacks.size;
   }
 
-  add(current: () => V, callback: (value: V) => void, options?: SignalOptions): () => void {
+  add(current: () => V, callback: (value: V) => unknown, options?: SignalOptions): () => void {
     if (typeof callback !== 'function') throw new TypeError('watch takes a callback: watch(value => { … })');
     const signal = options?.signal;
     if (signal?.aborted) return () => {};
@@ -204,27 +211,36 @@ class Watchers<V> {
       if (this.callbacks.size === 0) this.onLast?.();
     };
     signal?.addEventListener('abort', stop, { once: true });
-    callback(current());
+    this.call(callback, current());
     return stop;
   }
 
-  notify(value: V, label: string): void {
-    for (const callback of [...this.callbacks]) {
-      try {
-        callback(value);
-      } catch (error) {
-        reportStoreFailure(`${label}: a watcher threw`, error);
-      }
+  notify(value: V): void {
+    for (const callback of [...this.callbacks]) this.call(callback, value);
+  }
+
+  private call(callback: (value: V) => unknown, value: V): void {
+    const failed = (error: unknown) => reportFailure(`${this.api}: a watcher failed`, error, { kind: 'callback', api: this.api });
+    try {
+      const result = callback(value);
+      if (isThenable(result)) Promise.resolve(result).catch(failed);
+    } catch (error) {
+      failed(error);
     }
   }
 }
 
-type FailureReporter = (failure: { error: unknown; source: { kind: 'app'; hook: 'store' } }, page: null) => void;
+function isThenable(value: unknown): value is PromiseLike<unknown> {
+  return typeof (value as PromiseLike<unknown> | null)?.then === 'function';
+}
+
+type FailureSource = { kind: 'callback'; api: string } | { kind: 'app'; hook: 'store' };
+type FailureReporter = (failure: { error: unknown; source: FailureSource }, page: null) => void;
 
 // Through `App.onError` when the runtime has one; logged otherwise.
-function reportStoreFailure(message: string, error: unknown): void {
+function reportFailure(message: string, error: unknown, source: FailureSource): void {
   const report = (globalThis as { __LX_REPORT_FAILURE__?: FailureReporter }).__LX_REPORT_FAILURE__;
-  if (typeof report === 'function') report({ error, source: { kind: 'app', hook: 'store' } }, null);
+  if (typeof report === 'function') report({ error, source }, null);
   else console.error(message, error);
 }
 
@@ -255,7 +271,7 @@ export function defineStore<T>(initial: T, ...rest: unknown[]): Store<T> | Persi
   const label = options?.name ?? persistKey ?? definedAt();
   const adapter = options?.persist !== undefined ? persistence(options.persist, label) : undefined;
   let value = frozenJson(initial, `${label}: the initial value`) as DeepReadonly<T>;
-  const watchers = new Watchers<DeepReadonly<T>>();
+  const watchers = new Watchers<DeepReadonly<T>>('defineStore().watch');
   // Counts changes made here, so a load that finishes after one is dropped.
   let changes = 0;
   let loaded = adapter === undefined;
@@ -268,7 +284,7 @@ export function defineStore<T>(initial: T, ...rest: unknown[]): Store<T> | Persi
       changes += 1;
       scheduleSave();
     }
-    watchers.notify(value, label);
+    watchers.notify(value);
   };
 
   // One save in flight at most; a change meanwhile marks it dirty and the next save takes the
@@ -276,7 +292,7 @@ export function defineStore<T>(initial: T, ...rest: unknown[]): Store<T> | Persi
   let saving = false;
   let dirty = false;
   let savedValue: PersistResult = { ok: true };
-  const savedWatchers = new Watchers<PersistResult>();
+  const savedWatchers = new Watchers<PersistResult>('defineStore().saved.watch');
   function scheduleSave() {
     if (!adapter) return;
     dirty = true;
@@ -299,7 +315,7 @@ export function defineStore<T>(initial: T, ...rest: unknown[]): Store<T> | Persi
       )
       .then((result) => {
         savedValue = result;
-        savedWatchers.notify(result, label);
+        savedWatchers.notify(result);
         if (dirty) runSave();
         else saving = false;
       });
@@ -359,6 +375,7 @@ export function defineStore<T>(initial: T, ...rest: unknown[]): Store<T> | Persi
       let stopSource: (() => void) | undefined;
       // Unwatched, a pick holds no subscription; `get` reads the store afresh.
       const pickedWatchers: Watchers<U> = new Watchers<U>(
+        'defineStore().pick().watch',
         () => {
           picked = select(value);
           let first = true;
@@ -367,7 +384,7 @@ export function defineStore<T>(initial: T, ...rest: unknown[]): Store<T> | Persi
             const next = select(current);
             if (deepEqual(next, picked)) return;
             picked = next;
-            pickedWatchers.notify(picked, label);
+            pickedWatchers.notify(picked);
           });
         },
         () => {
@@ -392,7 +409,7 @@ export function defineStore<T>(initial: T, ...rest: unknown[]): Store<T> | Persi
     reload: load,
     saved: Object.freeze({
       get: () => savedValue,
-      watch: (callback: (result: PersistResult) => void, watchOptions?: SignalOptions) =>
+      watch: (callback: (result: PersistResult) => unknown, watchOptions?: SignalOptions) =>
         savedWatchers.add(() => savedValue, callback, watchOptions),
     }),
   });
@@ -421,6 +438,7 @@ export function derive<const Sources extends readonly Live<unknown>[], U>(
   let result: U;
   let stops: (() => void)[] = [];
   const watchers: Watchers<U> = new Watchers<U>(
+    'derive().watch',
     () => {
       values = sources.map((source) => source.get());
       result = run(values);
@@ -432,12 +450,12 @@ export function derive<const Sources extends readonly Live<unknown>[], U>(
         try {
           next = run(values);
         } catch (error) {
-          reportStoreFailure('derive: the compute function threw', error);
+          reportFailure('derive: the compute function threw', error, { kind: 'app', hook: 'store' });
           return;
         }
         if (deepEqual(next, result)) return;
         result = next;
-        watchers.notify(result, 'derive');
+        watchers.notify(result);
       }));
       ready = true;
     },
@@ -448,6 +466,6 @@ export function derive<const Sources extends readonly Live<unknown>[], U>(
   );
   return Object.freeze({
     get: () => (stops.length > 0 ? result : run(sources.map((source) => source.get()))),
-    watch: (callback: (value: U) => void, options?: SignalOptions) => watchers.add(() => result, callback, options),
+    watch: (callback: (value: U) => unknown, options?: SignalOptions) => watchers.add(() => result, callback, options),
   });
 }

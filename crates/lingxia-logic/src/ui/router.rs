@@ -528,7 +528,7 @@ fn push(
         .as_ref()
         .map(|turn| (turn.joins.clone(), turn.ticket.id(), turn.started.clone()));
 
-    let (handle, page_port) = message_port::pair(ctx)?;
+    let (handle, page_port) = message_port::pair(ctx, "lx.nav.open({ page })")?;
     let pushed: Rc<RefCell<Option<PageSvc>>> = Rc::default();
     let gate = Rc::new(OpenGate::new());
     let (result_tx, result_rx) = oneshot::channel::<JSResult<JSObject>>();
@@ -1042,6 +1042,7 @@ fn current_get(ctx: JSContext) -> JSResult<JSValue> {
 
 /// Follow `lx.nav.current`, starting with the current value: once per navigation.
 fn current_watch(ctx: JSContext, callback: JSFunc, options: Optional<JSValue>) -> JSResult<JSFunc> {
+    let callback = crate::callback::reported(&ctx, "lx.nav.current.watch", callback)?;
     let scope = ctx.clone();
     lxapp::lx::subscribe(&scope, options.0, move || {
         let last_revision = Rc::new(std::cell::Cell::new(0u64));
@@ -1178,7 +1179,7 @@ fn plugin_push(
         .as_ref()
         .map(|turn| (turn.joins.clone(), turn.ticket.id(), turn.started.clone()));
 
-    let (handle, page_port) = message_port::pair(ctx)?;
+    let (handle, page_port) = message_port::pair(ctx, "lx.plugin.nav.open({ page })")?;
     let pushed: Rc<RefCell<Option<PageSvc>>> = Rc::default();
     let gate = Rc::new(OpenGate::new());
     let (result_tx, result_rx) = oneshot::channel::<JSResult<JSObject>>();
@@ -1449,6 +1450,8 @@ pub(crate) fn plugin_nav_namespace(
     let current_watch = JSFunc::new(
         ctx,
         move |ctx: JSContext, callback: JSFunc, options: Optional<JSValue>| -> JSResult<JSFunc> {
+            let callback =
+                crate::callback::reported(&ctx, "lx.plugin.nav.current.watch", callback)?;
             let pid = watch_plugin_id.clone();
             let event_name = format!("{}::{pid}", lxapp::NAV_CURRENT_CHANGE_EVENT);
             let sub_ctx = ctx.clone();

@@ -55,6 +55,7 @@ fn get(ctx: JSContext) -> JSResult<String> {
 /// Follow the scheme this lxapp renders in, starting with the current value.
 /// Returns an unsubscribe.
 fn watch(ctx: JSContext, callback: JSFunc, options: Optional<JSValue>) -> JSResult<JSFunc> {
+    let callback = crate::callback::reported(&ctx, "lx.app.appearance.watch", callback)?;
     let scope = ctx.clone();
     lxapp::lx::subscribe(&scope, options.0, move || {
         let last_revision = Rc::new(Cell::new(0));
@@ -131,6 +132,8 @@ fn watch_preference(
                     .map_err(|error| error.at_argument(1))
             },
         )?;
+        let callback =
+            crate::callback::reported(&ctx, "lx.host.appearancePreference.watch", callback)?;
         let last_revision = Rc::new(Cell::new(0));
         let last: Rc<std::cell::RefCell<Option<String>>> = Rc::default();
         let event_revision = last_revision.clone();

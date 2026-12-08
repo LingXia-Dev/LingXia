@@ -416,11 +416,11 @@ rong::js_api! {
         namespace LxAppUpdateApi = update_namespace(ctx)?;
         fn apply(ts_return = "void") = apply_update;
         fn onReady(
-            ts_params = "callback: (info: UpdateReadyInfo) => void, options?: SignalOptions",
+            ts_params = "callback: (info: UpdateReadyInfo) => unknown, options?: SignalOptions",
             ts_return = "() => void"
         ) = on_update_ready;
         fn onFailed(
-            ts_params = "callback: (info: UpdateFailedInfo) => void, options?: SignalOptions",
+            ts_params = "callback: (info: UpdateFailedInfo) => unknown, options?: SignalOptions",
             ts_return = "() => void"
         ) = on_update_failed;
     }
@@ -442,6 +442,7 @@ fn on_update_ready(
     callback: JSFunc,
     options: Optional<JSValue>,
 ) -> JSResult<JSFunc> {
+    let callback = crate::callback::reported(&ctx, "lx.app.update.onReady", callback)?;
     let manager = get_update_manager(ctx.clone())?;
     manager
         .borrow::<JSUpdateManager>()?
@@ -454,6 +455,7 @@ fn on_update_failed(
     callback: JSFunc,
     options: Optional<JSValue>,
 ) -> JSResult<JSFunc> {
+    let callback = crate::callback::reported(&ctx, "lx.app.update.onFailed", callback)?;
     let manager = get_update_manager(ctx.clone())?;
     manager
         .borrow::<JSUpdateManager>()?

@@ -51,17 +51,17 @@ rong::js_api! {
      */
     onOpen?: (link: OpenLink) => NavTarget | void | Promise<NavTarget | void>;
     /** Runs each time the lxapp comes to the front. */
-    onShow?: (args?: AppLifecycleEventArgs) => void | Promise<void>;
+    onShow?: (args?: AppLifecycleEventArgs) => unknown;
     /** Runs each time the lxapp leaves the front. */
-    onHide?: (args?: AppLifecycleEventArgs) => void | Promise<void>;
+    onHide?: (args?: AppLifecycleEventArgs) => unknown;
     /** Runs after the person takes a screenshot while the lxapp is in front. */
-    onScreenshot?: () => void | Promise<void>;
+    onScreenshot?: () => unknown;
     /**
      * Sees each failure nothing handled, one call at a time and never inside the failing stack;
      * it observes only (the return is ignored). Development builds still fail loudly. Its own
      * throw is logged, not reported again.
      */
-    onError?: (failure: UnhandledFailure) => void | Promise<void>;
+    onError?: (failure: UnhandledFailure) => unknown;
 }"###;
 
         /// A failure nothing handled, as `App.onError` receives it. A rejected promise nothing
@@ -103,6 +103,16 @@ rong::js_api! {
     kind: 'app';
     /** `onLaunch`, `onShow`, `onHide`, `onOpen`, `onScreenshot` or `store`; `null` when it cannot be placed. */
     hook: string | null;
+} | {
+    /** A callback the framework calls (a listener, an `onSelect`) threw or its promise rejected. */
+    kind: 'callback';
+    /**
+     * Where the developer passed it, as written: an `lx` function's path
+     * (`lx.app.language.watch`), a method of the handle a call returned
+     * (`lx.nav.open({ page }).onClose`, `page.opener.onMessage`), or an options
+     * type's field (`ShellSidebarAction.onSelect`).
+     */
+    api: string;
 }"###;
 
         /// Runtime-managed app download path, usually under `lx://userdata`.
@@ -727,7 +737,7 @@ rong::js_api! {
         scope?: 'font' | 'theme';
     }): Promise<TerminalSettingsSnapshot>;
     /** Fires after saved settings, effective appearance, or fonts change. */
-    onChange(listener: (snapshot: TerminalSettingsSnapshot) => void, options?: SignalOptions): () => void;
+    onChange(listener: (snapshot: TerminalSettingsSnapshot) => unknown, options?: SignalOptions): () => void;
 }"###;
 
         /// The terminal color schemes: list, import and preview.
@@ -974,7 +984,7 @@ rong::js_api! {
     /** Visible action label. */
     label: string;
     /** Runs when the person picks it, after the menu has closed. */
-    onSelect: () => void | Promise<void>;
+    onSelect: () => unknown;
 }"###;
 
         /// Options for `lx.pick.directory`.
@@ -1514,7 +1524,7 @@ rong::js_api! {
 }"###;
 
         /// Receives each hardware key event.
-        type KeyEventCallback = r###"(event: KeyEvent) => void"###;
+        type KeyEventCallback = r###"(event: KeyEvent) => unknown"###;
 
         /// Which channel an lxapp build came from: a release or a draft.
         type LxAppReleaseType = r###"'release' | 'draft'"###;
@@ -1656,7 +1666,7 @@ rong::js_api! {
      */
     send(message: unknown): void;
     /** Receives what the other side sends. Returns a function that removes the handler. */
-    onMessage(handler: (message: unknown) => void, options?: SignalOptions): () => void;
+    onMessage(handler: (message: unknown) => unknown, options?: SignalOptions): () => void;
 }"###;
 
         /// A pushed or surface page's outcome. `canceled` means it left without a
@@ -1707,7 +1717,7 @@ rong::js_api! {
     /** The item on screen now. */
     readonly current: PreviewMediaChange;
     /** Fires when the shown item changes; `current` holds the latest. Returns a function that removes the listener. */
-    onChange(listener: (change: PreviewMediaChange) => void, options?: SignalOptions): () => void;
+    onChange(listener: (change: PreviewMediaChange) => unknown, options?: SignalOptions): () => void;
     /** Settles when the preview closes. */
     readonly completed: Promise<PreviewMediaResult>;
 }"###;
@@ -2200,7 +2210,7 @@ true
      */
     close(): Promise<void>;
     /** Fires once when the surface closes, whoever closed it. Returns a function that removes the handler. */
-    onClose(handler: (event: SurfaceClosedEvent) => void, options?: SignalOptions): () => void;
+    onClose(handler: (event: SurfaceClosedEvent) => unknown, options?: SignalOptions): () => void;
 }"###;
 
         /// Surfaces the host can hide, focus and restore without losing page state.
@@ -2219,9 +2229,9 @@ true
      */
     hide(): Promise<void>;
     /** Fires on a real transition to visible, whichever side drove it. */
-    onShow(handler: (event: SurfaceVisibilityEvent) => void, options?: SignalOptions): () => void;
+    onShow(handler: (event: SurfaceVisibilityEvent) => unknown, options?: SignalOptions): () => void;
     /** Fires on a real transition to hidden, whichever side drove it. */
-    onHide(handler: (event: SurfaceVisibilityEvent) => void, options?: SignalOptions): () => void;
+    onHide(handler: (event: SurfaceVisibilityEvent) => unknown, options?: SignalOptions): () => void;
 }"###;
 
         /// Two-way messaging, available when both sides are lxapp pages.
@@ -2235,7 +2245,7 @@ true
      */
     send(message: unknown): void;
     /** Receives what the other side sends. Returns a function that removes the handler. */
-    onMessage(handler: (message: unknown) => void, options?: SignalOptions): () => void;
+    onMessage(handler: (message: unknown) => unknown, options?: SignalOptions): () => void;
 }"###;
 
 
@@ -2554,7 +2564,7 @@ true
     /** Text shown. */
     label: string;
     /** Runs when the person picks this item. */
-    onSelect?: () => void;
+    onSelect?: () => unknown;
     /** Greys it out. */
     disabled?: boolean;
     /** Draw a check mark. */
@@ -2781,7 +2791,7 @@ true
 }"###;
 
         /// Receives each Wi-Fi connection change.
-        type WifiConnectedCallback = r###"(info: WifiConnectedInfo) => void"###;
+        type WifiConnectedCallback = r###"(info: WifiConnectedInfo) => unknown"###;
 
         /// A Wi-Fi network and whether the device is joined to it.
         type WifiConnectedInfo = r###"WifiInfo & {
@@ -2918,7 +2928,7 @@ true
      * Called once for each enabled mouse, keyboard, accessibility, shortcut, or
      * automation activation. Explicitly open or navigate to the desired content.
      */
-    onSelect: () => void;
+    onSelect: () => unknown;
 }"###;
 
         /// Mutable presentation fields for an existing sidebar action. The patch
@@ -3275,11 +3285,11 @@ true
      */
     setOutput(output: AudioOutput): Promise<void>;
     /** Subscribe to queue item transitions. */
-    onItemChange(listener: (event: AudioItemChange) => void, options?: SignalOptions): () => void;
+    onItemChange(listener: (event: AudioItemChange) => unknown, options?: SignalOptions): () => void;
     /** Subscribe to load and playback failures. */
-    onError(listener: (event: AudioPlayerError) => void, options?: SignalOptions): () => void;
+    onError(listener: (event: AudioPlayerError) => unknown, options?: SignalOptions): () => void;
     /** Subscribe to calls, other apps, focus loss, and the lxapp hiding, as they pause and release this player. */
-    onInterruption(listener: (event: AudioInterruption) => void, options?: SignalOptions): () => void;
+    onInterruption(listener: (event: AudioInterruption) => unknown, options?: SignalOptions): () => void;
     /** Release the native player and its focus; idempotent. */
     dispose(): void;
 }"###;

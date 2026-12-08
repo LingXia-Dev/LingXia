@@ -59,6 +59,7 @@ fn get(ctx: JSContext) -> JSResult<String> {
 /// Logic needs this for the strings it hands to native chrome — modal and action-sheet text —
 /// which nothing re-renders on its behalf.
 fn watch(ctx: JSContext, callback: JSFunc, options: Optional<JSValue>) -> JSResult<JSFunc> {
+    let callback = crate::callback::reported(&ctx, "lx.app.language.watch", callback)?;
     let scope = ctx.clone();
     lxapp::lx::subscribe(&scope, options.0, move || {
         let app = lxapp::LxApp::from_ctx(&ctx)?;
@@ -138,6 +139,8 @@ fn watch_preference(
                     .map_err(|error| error.at_argument(1))
             },
         )?;
+        let callback =
+            crate::callback::reported(&ctx, "lx.host.languagePreference.watch", callback)?;
         let last_revision = Rc::new(Cell::new(0));
         let last_preference: Rc<RefCell<Option<String>>> = Rc::default();
         let event_revision = last_revision.clone();

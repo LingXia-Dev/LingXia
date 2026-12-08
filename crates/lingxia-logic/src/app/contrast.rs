@@ -62,6 +62,8 @@ fn watch(ctx: JSContext, callback: JSValue, options: Optional<JSValue>) -> JSRes
                     .map_err(|error| error.at_argument(1))
             },
         )?;
+        let callback =
+            crate::callback::reported(&ctx, "lx.host.contrastPreference.watch", callback)?;
         let last_revision = Rc::new(Cell::new(0));
         let last: Rc<RefCell<Option<String>>> = Rc::default();
         let event_revision = last_revision.clone();

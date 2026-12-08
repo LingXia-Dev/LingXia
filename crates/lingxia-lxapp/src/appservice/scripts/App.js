@@ -19,7 +19,7 @@ const failures = (() => {
   }
 
   function sourceKey(source) {
-    return [source.kind, source.hook, source.action, source.prop].join(":");
+    return [source.kind, source.hook, source.action, source.prop, source.api].join(":");
   }
 
   function deliver(failure) {
@@ -66,6 +66,23 @@ const failures = (() => {
 // The host reports here too a promise rejection nothing handled, where the engine tracks them,
 // as `{ kind: "app", hook: null }`: the engine's event names no page or action.
 globalThis.__LX_REPORT_FAILURE__ = failures;
+
+// A callback the framework calls (a listener, an `onSelect`): a throw or a rejection reaches
+// `App.onError` as `{ kind: "callback", api }` and goes no further, so callers need no `.catch`.
+globalThis.__LX_CALLBACK__ = function (api, callback) {
+  return function (...args) {
+    const failed = (error) => failures({ error, source: { kind: "callback", api } }, null);
+    let result;
+    try {
+      result = callback.apply(this, args);
+    } catch (error) {
+      failed(error);
+      return undefined;
+    }
+    if (result && typeof result.then === "function") return Promise.resolve(result).then(undefined, failed);
+    return result;
+  };
+};
 
 // A thrown or rejected App hook is reported, then fails as before.
 function reportingHook(appInstance, name) {

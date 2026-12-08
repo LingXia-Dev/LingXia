@@ -83,3 +83,9 @@ defineStore<Session>(null, {
 // @ts-expect-error persist is a key or load and save
 defineStore(0, { persist: { load: async () => 0 } });
 void persisted; void readyResult; void lastSave;
+
+// A watch callback may return anything: an expression body, a value, a promise.
+const seen: number[] = [];
+count.watch(n => seen.push(n));
+count.watch(async n => { seen.push(n); });
+cart.pick(c => c.note).watch(note => note ?? 'none');

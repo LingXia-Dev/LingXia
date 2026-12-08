@@ -4,6 +4,7 @@ use std::sync::OnceLock;
 
 mod app;
 mod authorization;
+mod callback;
 mod capability;
 mod clipboard;
 mod device;

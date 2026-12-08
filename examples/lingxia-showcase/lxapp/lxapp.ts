@@ -34,9 +34,8 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
       placement: 'header',
       icon: 'public/sidebar-downloads.svg',
       label: t('app.sidebar.downloads'),
-      onSelect: () => {
-        void lx.nav.go({ app: 'app.lingxia.browser', page: 'downloads' }, { placement: 'main' })
-          .catch((error) => console.warn('downloads action failed', error));
+      onSelect: async () => {
+        await lx.nav.go({ app: 'app.lingxia.browser', page: 'downloads' }, { placement: 'main' });
       },
     },
     {
@@ -44,9 +43,8 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
       placement: 'footer',
       icon: 'public/sidebar-chat.svg',
       label: t('app.sidebar.chat'),
-      onSelect: () => {
-        void lx.host.workspace.openDeclared('lingxia-showcase-web')
-          .catch((error) => console.warn('chat action failed', error));
+      onSelect: async () => {
+        await lx.host.workspace.openDeclared('lingxia-showcase-web');
       },
     },
   ];
@@ -56,9 +54,8 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
       placement: 'footer',
       icon: 'public/sidebar-terminal-settings.svg',
       label: t('app.sidebar.terminalSettings'),
-      onSelect: () => {
-        void lx.nav.go({ app: 'app.lingxia.terminal-settings' }, { placement: 'aside', edge: 'right' })
-          .catch((error) => console.warn('terminal settings action failed', error));
+      onSelect: async () => {
+        await lx.nav.go({ app: 'app.lingxia.terminal-settings' }, { placement: 'aside', edge: 'right' });
       },
     });
     sidebarActions.push({
@@ -66,9 +63,8 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
       placement: 'footer',
       icon: 'public/sidebar-terminal.svg',
       label: t('app.sidebar.terminal'),
-      onSelect: () => {
-        void lx.host.terminal.open()
-          .catch((error) => console.warn('terminal action failed', error));
+      onSelect: async () => {
+        await lx.host.terminal.open();
       },
     });
   }
@@ -89,11 +85,7 @@ async function applyHostChrome(os: typeof lx.host.info.os) {
     icon: 'public/sidebar-language.svg',
     label: t('app.sidebar.language'),
     value: t('app.sidebar.languageName'),
-    onSelect: () => {
-      const next = language.startsWith('zh') ? 'en-US' : 'zh-CN';
-      void lx.host.languagePreference.set(next)
-        .catch((error) => console.warn('language action failed', error));
-    },
+    onSelect: () => lx.host.languagePreference.set(language.startsWith('zh') ? 'en-US' : 'zh-CN'),
   });
   await lx.shell.sidebarActions.replace(sidebarActions);
   lx.app.moreActions.replace([{
@@ -110,11 +102,8 @@ export default defineApp({
     appState.lifecycle.launches++;
     appState.lifecycle.last = 'launch';
     const { os } = lx.host.info;
-    const applyChrome = () => {
-      void applyHostChrome(os)
-        .catch((error) => console.warn('host chrome language update failed', error));
-    };
-    lx.app.language.watch(() => applyChrome());
+    // A failure here reaches `onError`, as every framework-called callback's does.
+    lx.app.language.watch(() => applyHostChrome(os));
 
     lx.app.update.onFailed((info) => {
       console.warn('Update failed', info);

@@ -358,6 +358,8 @@ fn install_on_change(
         ctx,
         move |ctx: JSContext, listener: JSFunc, options: Optional<JSValue>| -> JSResult<JSFunc> {
             lxapp::lx::subscribe(&ctx, options.0, || {
+                let listener =
+                    crate::callback::reported(&ctx, "lx.media.preview().onChange", listener)?;
                 let slot = {
                     let mut slots = listeners.borrow_mut();
                     slots.push(Some(listener));

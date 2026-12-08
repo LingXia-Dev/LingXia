@@ -10,6 +10,7 @@ const KEY_UP_EVENT: &str = "KeyUp";
 fn on_key_down(ctx: JSContext, callback: JSFunc, options: Optional<JSValue>) -> JSResult<JSFunc> {
     let scope = ctx.clone();
     lxapp::lx::subscribe(&scope, options.0, move || {
+        let callback = crate::callback::reported(&ctx, "lx.device.onKeyDown", callback)?;
         let token = register_app_handler(&ctx, KEY_DOWN_EVENT, callback)?;
         let lxapp = LxApp::from_ctx(&ctx)?;
         key_events::inc_key_down(&lxapp.appid, lxapp.session_id());
@@ -32,6 +33,7 @@ fn on_key_down(ctx: JSContext, callback: JSFunc, options: Optional<JSValue>) -> 
 fn on_key_up(ctx: JSContext, callback: JSFunc, options: Optional<JSValue>) -> JSResult<JSFunc> {
     let scope = ctx.clone();
     lxapp::lx::subscribe(&scope, options.0, move || {
+        let callback = crate::callback::reported(&ctx, "lx.device.onKeyUp", callback)?;
         let token = register_app_handler(&ctx, KEY_UP_EVENT, callback)?;
         let lxapp = LxApp::from_ctx(&ctx)?;
         key_events::inc_key_up(&lxapp.appid, lxapp.session_id());

@@ -651,6 +651,11 @@ fn install_on_change(
                 let listener = listener
                     .to_rust::<JSFunc>()
                     .map_err(|error| error.at_argument(1))?;
+                let listener = crate::callback::reported(
+                    &ctx,
+                    "lx.host.terminal.settings.onChange",
+                    listener,
+                )?;
                 let slot = {
                     let mut slots = listeners.borrow_mut();
                     slots.push(Some(listener));

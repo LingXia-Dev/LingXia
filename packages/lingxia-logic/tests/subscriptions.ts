@@ -70,3 +70,9 @@ lx.network.status().then(() => {});
 lx.network.watch(() => {});
 export type NetworkGate = [typeof network, typeof networkNow];
 export type LiveGate = [typeof appearance, typeof appearancePreference, typeof contrastPreference, typeof language, typeof orientation, typeof orientationNow];
+
+// A framework-called callback returns `unknown`: expression bodies and async callbacks both fit.
+const languages: string[] = [];
+lx.app.language.watch(language => languages.push(language));
+lx.device.onKeyDown(async () => {});
+updates.onReady(info => info.version);

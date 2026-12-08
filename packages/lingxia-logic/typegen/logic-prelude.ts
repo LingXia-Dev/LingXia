@@ -62,7 +62,7 @@ export interface Live<T> {
    * first callback runs before `watch` returns, so the unsubscribe is not yet
    * bound inside it.
    */
-  watch(callback: (value: T) => void, options?: SignalOptions): () => void;
+  watch(callback: (value: T) => unknown, options?: SignalOptions): () => void;
 }
 
 /**
@@ -215,7 +215,7 @@ export type PageHandle<R = JsonValue, M = never> = {
      */
     send(message: MessageIn<M>): void;
     /** Receives what the page sends with `page.opener.send`. Returns a function that removes the handler. */
-    onMessage(handler: (message: MessageOut<M>) => void, options?: SignalOptions): () => void;
+    onMessage(handler: (message: MessageOut<M>) => unknown, options?: SignalOptions): () => void;
     /**
      * Leave the page; rejects for a pushed page that is not on top. Called
      * before `opened` settles, it stops the open instead.

@@ -30,6 +30,8 @@ pub(crate) struct JSMessagePort {
     pending: RefCell<VecDeque<Held<JSValue>>>,
     delivery: Cell<Delivery>,
     warned_overflow: Cell<bool>,
+    /// Where the developer reaches this side; a failing listener is reported under it.
+    api: &'static str,
 }
 
 #[js_class]
@@ -55,7 +57,10 @@ impl JSMessagePort {
         handler: JSFunc,
         options: Optional<JSValue>,
     ) -> JSResult<JSFunc> {
-        lxapp::lx::subscribe(&this.context(), options.0, || {
+        let ctx = this.context();
+        lxapp::lx::subscribe(&ctx, options.0, || {
+            let api = format!("{}.onMessage", this.borrow::<JSMessagePort>()?.api);
+            let handler = crate::callback::reported(&ctx, &api, handler)?;
             add_message_listener(&this, handler)
         })
     }
@@ -71,8 +76,9 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     ctx.register_hidden_class::<JSMessagePort>()
 }
 
-fn port() -> JSMessagePort {
+fn port(api: &'static str) -> JSMessagePort {
     JSMessagePort {
+        api,
         event_emitter: EventEmitter::default(),
         peer: RefCell::new(None),
         pending: RefCell::new(VecDeque::new()),
@@ -81,9 +87,10 @@ fn port() -> JSMessagePort {
     }
 }
 
-pub(crate) fn pair(ctx: &JSContext) -> JSResult<(JSObject, JSObject)> {
-    let first = Class::lookup::<JSMessagePort>(ctx)?.instance(port());
-    let second = Class::lookup::<JSMessagePort>(ctx)?.instance(port());
+/// The opener's port, reached as `opener_api`, and the page's, reached as `page.opener`.
+pub(crate) fn pair(ctx: &JSContext, opener_api: &'static str) -> JSResult<(JSObject, JSObject)> {
+    let first = Class::lookup::<JSMessagePort>(ctx)?.instance(port(opener_api));
+    let second = Class::lookup::<JSMessagePort>(ctx)?.instance(port("page.opener"));
 
     first
         .borrow::<JSMessagePort>()?
@@ -246,7 +253,11 @@ fn attach_methods(ctx: &JSContext, port: &JSObject) -> JSResult<()> {
                     )
                     .into());
                 };
-                lxapp::lx::subscribe(&ctx, options.0, || add_message_listener(&port, handler))
+                lxapp::lx::subscribe(&ctx, options.0, || {
+                    let api = format!("{}.onMessage", port.borrow::<JSMessagePort>()?.api);
+                    let handler = crate::callback::reported(&ctx, &api, handler)?;
+                    add_message_listener(&port, handler)
+                })
             },
         )?
     };
@@ -270,7 +281,7 @@ mod tests {
                 let runtime = RongJS::runtime();
                 let ctx = runtime.context();
                 init(&ctx).unwrap();
-                let (opener, page) = pair(&ctx).unwrap();
+                let (opener, page) = pair(&ctx, "test").unwrap();
                 let seen = std::rc::Rc::new(RefCell::new(Vec::<i32>::new()));
 
                 emit_message(&opener, JSValue::from_rust(&ctx, 1)).unwrap();
@@ -301,7 +312,7 @@ mod tests {
                 let runtime = RongJS::runtime();
                 let ctx = runtime.context();
                 init(&ctx).unwrap();
-                let (opener, page) = pair(&ctx).unwrap();
+                let (opener, page) = pair(&ctx, "test").unwrap();
                 let seen = std::rc::Rc::new(RefCell::new(Vec::<i32>::new()));
 
                 emit_message(&opener, JSValue::from_rust(&ctx, 1)).unwrap();
@@ -326,7 +337,7 @@ mod tests {
                 let runtime = RongJS::runtime();
                 let ctx = runtime.context();
                 init(&ctx).unwrap();
-                let (opener, page) = pair(&ctx).unwrap();
+                let (opener, page) = pair(&ctx, "test").unwrap();
                 let seen = std::rc::Rc::new(RefCell::new(Vec::<i32>::new()));
 
                 emit_message(&opener, JSValue::from_rust(&ctx, 1)).unwrap();
@@ -350,7 +361,7 @@ mod tests {
         ctx: &JSContext,
         drops: &std::rc::Rc<std::cell::Cell<usize>>,
     ) -> JSObject {
-        let (opener, page) = pair(ctx).unwrap();
+        let (opener, page) = pair(ctx, "test").unwrap();
         let message = crate::gc_probe::tracked(ctx, drops);
         emit_message(&opener, message.into_js_value()).unwrap();
         page
@@ -404,7 +415,7 @@ mod tests {
                 let runtime = RongJS::runtime();
                 let ctx = runtime.context();
                 init(&ctx).unwrap();
-                let (opener, page) = pair(&ctx).unwrap();
+                let (opener, page) = pair(&ctx, "test").unwrap();
                 for n in 0..(HELD_LIMIT as i32 + 10) {
                     emit_message(&opener, JSValue::from_rust(&ctx, n)).unwrap();
                 }

@@ -549,3 +549,32 @@ test("mount({ plugins }) mocks requirePlugin(alias) for the mounted page and cle
   }
   await assert.rejects(requirePlugin("pay"), (error: LxError) => error.code === "E_NOT_SUPPORTED");
 });
+
+test("a store watcher that throws or rejects, its first call included, reaches onError as a callback", async () => {
+  const reports: unknown[] = [];
+  const global = globalThis as { __LX_REPORT_FAILURE__?: unknown };
+  const previous = global.__LX_REPORT_FAILURE__;
+  global.__LX_REPORT_FAILURE__ = (failure: { source: unknown }) => reports.push(failure.source);
+  try {
+    const count = defineStore(0, { name: "count" });
+    const stop = count.watch((n) => {
+      throw new Error(`sync ${n}`);
+    });
+    const stopPick = count.pick((n) => n * 2).watch(async () => {
+      throw new Error("async");
+    });
+    count.set(1);
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    stop();
+    stopPick();
+    // Throws report at once, rejections a microtask later.
+    assert.deepEqual(reports, [
+      { kind: "callback", api: "defineStore().watch" },
+      { kind: "callback", api: "defineStore().watch" },
+      { kind: "callback", api: "defineStore().pick().watch" },
+      { kind: "callback", api: "defineStore().pick().watch" },
+    ]);
+  } finally {
+    global.__LX_REPORT_FAILURE__ = previous;
+  }
+});
