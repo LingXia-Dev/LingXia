@@ -365,9 +365,21 @@ fn dispatch_test(
             }
             let info = match project::resolve_session(selector) {
                 Ok(info) => info,
-                Err(err) if project::is_no_session(&err) => return Err(err),
+                Err(err) if project::is_no_session(&err) => {
+                    // The start-and-test command first; then where sessions do run, if any.
+                    let detail = err.to_string();
+                    let elsewhere = detail
+                        .strip_prefix(test::NO_SESSION_HINT)
+                        .map(str::trim)
+                        .unwrap_or_default();
+                    return Err(if elsewhere.is_empty() {
+                        anyhow::anyhow!(test::TEST_NO_SESSION_HINT)
+                    } else {
+                        anyhow::anyhow!("{}\n{elsewhere}", test::TEST_NO_SESSION_HINT)
+                    });
+                }
                 Err(err) if test::looks_unreachable(&err) => {
-                    return Err(anyhow::anyhow!(test::NO_SESSION_HINT));
+                    return Err(anyhow::anyhow!(test::TEST_NO_SESSION_HINT));
                 }
                 Err(err) => return Err(err),
             };

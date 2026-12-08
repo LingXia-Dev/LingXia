@@ -357,6 +357,21 @@ fn resolve_source_dir(name: &str, provider_path: Option<&str>) -> Result<PathBuf
     }
 }
 
+/// Where `name`'s source resolves, without cloning it: two sessions built from different
+/// sources are not the same build.
+pub(crate) fn source_identity(name: &str, provider_path: Option<&str>) -> String {
+    match resolve_source(name, provider_path) {
+        Ok(Source::Path(path)) => {
+            let path = fs::canonicalize(&path).unwrap_or(path);
+            format!("path:{}", path.display())
+        }
+        Ok(Source::Git { url, rev, branch }) => {
+            format!("git:{url}#{}", rev.or(branch).unwrap_or_default())
+        }
+        Err(_) => "unresolved".to_string(),
+    }
+}
+
 fn resolve_source(name: &str, provider_path: Option<&str>) -> Result<Source> {
     let key = |suffix: &str| format!("LINGXIA_PROVIDER_{}_{suffix}", name.to_uppercase());
     let env = |suffix: &str| std::env::var(key(suffix)).ok().filter(|s| !s.is_empty());

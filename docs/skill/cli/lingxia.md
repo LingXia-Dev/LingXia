@@ -69,10 +69,8 @@ web page in a hidden Runner.
 
 - **Takeover.** Re-running for the same platform stops that project's session
   and starts fresh. Different platforms run side by side.
-- **Background.** `--background` returns once the session it started is
-  ready. On failure, or no readiness within 30 minutes, it stops what it
-  started, prints the log tail and exits non-zero. On macOS the app opens
-  behind the front app; only a launch activates it.
+- **Background.** `--background` returns once the session is ready, reusing a ready one started
+  with the same target and flags (`--fresh` starts another); on failure it prints the log tail and exits non-zero.
 - **Names.** `--name NAME` gives a stable alias for `lxdev --session` and
   `lingxia dev stop`; `lxdev sessions` lists live ones.
 - **Mocks.** `--mock all|none`: [Mocks](../lxapp/mock.md).

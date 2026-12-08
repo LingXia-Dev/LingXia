@@ -6,11 +6,14 @@
   "keywords": ["lingxia", "miniapp", "{{FRAMEWORK}}"],
   "author": "",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.6"
+  },
   "scripts": {
     "prepare": "lingxia-prepare",
     "typecheck": "lingxia check",
-    "test": "node --experimental-strip-types --test tests/logic/*.test.mjs",
-    "test:device": "node -e \"console.error('Start a session first: lingxia dev --background\\nThen run: lxdev test tests/pages/'); process.exit(2)\""
+    "test": "node --experimental-strip-types --test tests/logic/*.test.*",
+    "test:device": "lingxia dev --background && lxdev test tests/pages/"
   },
   "dependencies": {
     "{{FRAMEWORK_PKG}}": "{{LINGXIA_FRAMEWORK_RANGE}}",
@@ -18,6 +21,7 @@
   },
   "devDependencies": {
     {{FRAMEWORK_DEV_DEPS_PREFIX}}{{FRAMEWORK_VITE_DEV_DEPS}}"@lingxia/test": "{{LINGXIA_FRAMEWORK_RANGE}}",
+    "@types/node": "^22.6.0",
     "typescript": "{{TYPESCRIPT_RANGE}}"
   }
 }

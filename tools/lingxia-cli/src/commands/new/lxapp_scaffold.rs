@@ -173,11 +173,20 @@ pub(super) fn create_lxplugin_from_template(
         let plugin_template_dir = locate_templates_dir()?.join("lxapp-create").join("plugin");
         if plugin_template_dir.exists() {
             process_template_dir(&plugin_template_dir, target_dir, &vars)?;
-            remove_dir_if_exists(&target_dir.join("gpu"))?;
-            if framework.eq_ignore_ascii_case("gpu") {
-                let plugin_gpu_dir = plugin_template_dir.join("gpu");
-                if plugin_gpu_dir.exists() {
-                    process_template_dir(&plugin_gpu_dir, target_dir, &vars)?;
+            for overlay in ["flow", "gpu", "react", "html"] {
+                remove_dir_if_exists(&target_dir.join(overlay))?;
+            }
+            // A GPU or React plugin page is the confirm flow its `openFlow` opens, with its tests;
+            // an HTML plugin keeps the greeting page and opens it without params.
+            let framework = framework.to_lowercase();
+            let overlays: &[&str] = match framework.as_str() {
+                "gpu" | "react" => &["flow", framework.as_str()],
+                _ => &["html"],
+            };
+            for overlay in overlays {
+                let dir = plugin_template_dir.join(overlay);
+                if dir.exists() {
+                    process_template_dir(&dir, target_dir, &vars)?;
                 }
             }
         } else {
@@ -545,7 +554,7 @@ mod tests {
                     serde_json::from_str(&fs::read_to_string(app.join("package.json")).unwrap())
                         .unwrap();
                 assert_eq!(
-                    app.join("tests/logic/home.test.mjs").is_file(),
+                    app.join("tests/logic/home.test.ts").is_file(),
                     mode.enabled()
                 );
                 // The type-check a build runs, not a bare `tsc` that misses the build's refusals.
@@ -553,17 +562,19 @@ mod tests {
                 // `npm install` writes the generated types, so a fresh clone type-checks.
                 assert_eq!(package["scripts"]["prepare"], "lingxia-prepare");
                 let test_script = package["scripts"]["test"].as_str().unwrap();
-                if mode.enabled() {
+                // Node strips the types of `.test.ts` from 22.6.
+                assert_eq!(package["engines"]["node"], ">=22.6");
+                let device_script = if mode.enabled() {
                     assert!(test_script.contains("tests/logic/"), "{test_script}");
-                    assert!(
-                        package["scripts"]["test:device"]
-                            .as_str()
-                            .unwrap()
-                            .contains("tests/pages/")
-                    );
+                    package["scripts"]["test:device"].as_str().unwrap()
                 } else {
-                    assert!(test_script.contains("tests/pages/"), "{test_script}");
-                }
+                    test_script
+                };
+                // Starts (or reuses) the session the specs need, then runs them.
+                assert_eq!(
+                    device_script,
+                    "lingxia dev --background && lxdev test tests/pages/"
+                );
                 assert_eq!(package["devDependencies"]["@lingxia/test"], "~0.16.0");
                 // Logic apps get the mocks/ starting point: one handler and
                 // a config that keeps everything real.

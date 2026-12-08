@@ -154,14 +154,20 @@ struct DevOptions {
     headless: bool,
 
     /// Return once the session is ready and leave it running (scripts, CI).
-    /// If it fails or is not ready in time, what it started is stopped and
-    /// the command fails with the end of its log
+    /// A ready session of this project started the same way (target,
+    /// --release, --env, --device, --mock, --name) is reused. If a new one
+    /// fails or is not ready in time, what it started is stopped and the
+    /// command fails with the end of its log
     #[arg(long)]
     background: bool,
 
     /// With --background: print the ready session as JSON
     #[arg(long, requires = "background")]
     json: bool,
+
+    /// With --background: start a new session even when a matching one is ready
+    #[arg(long, requires = "background")]
+    fresh: bool,
 
     /// Name the session: `lxdev --session NAME` and `lingxia dev stop NAME`
     /// select it by name, and printed hints use it
@@ -1388,6 +1394,7 @@ fn run() -> Result<()> {
                 headless: dev_options.headless,
                 background: dev_options.background,
                 json: dev_options.json,
+                fresh: dev_options.fresh,
                 name: listen_name.or(dev_options.name),
                 mock: dev_options
                     .mock
@@ -1875,6 +1882,12 @@ mod cli_tests {
         assert!(dev_options.background && dev_options.json);
         // `--json` describes the ready session, so only with `--background`.
         assert!(Cli::try_parse_from(["lingxia", "dev", "--json"]).is_err());
+        assert!(Cli::try_parse_from(["lingxia", "dev", "--fresh"]).is_err());
+        let cli = Cli::try_parse_from(["lingxia", "dev", "--background", "--fresh"]).unwrap();
+        let Commands::Dev { dev_options } = cli.command else {
+            panic!("expected dev command");
+        };
+        assert!(dev_options.fresh);
         let cli = Cli::try_parse_from(["lingxia", "dev", "stop"]).unwrap();
         let Commands::Dev { dev_options } = cli.command else {
             panic!("expected dev command");
