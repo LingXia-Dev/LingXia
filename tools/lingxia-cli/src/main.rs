@@ -43,7 +43,7 @@ mod wallet;
 #[command(name = "lingxia", version = env!("LINGXIA_BUILD_VERSION"))]
 #[command(about = "LingXia CLI - Build cross-platform apps with ease", long_about = None)]
 #[command(after_help = "Command groups:\n  \
-                  Lifecycle:            new, dev, build, package, publish, check, clean\n  \
+                  Lifecycle:            new, dev, build, package, publish, check, gen, clean\n  \
                   Authoring & lookups:  api, ui, theme, i18n, icon, template\n  \
                   Devices (host):       device <list|install|uninstall|launch>\n  \
                   Release & accounts:   auth, store, ds\n  \
@@ -746,8 +746,7 @@ Data goes to stdout; messages go to stderr."
         excluded_pids: String,
     },
 
-    /// Internal resource generation helpers
-    #[command(hide = true)]
+    /// Write the files a build derives, without building (`.lingxia/types` for a fresh checkout or CI)
     Gen {
         #[command(subcommand)]
         command: GenCommand,
@@ -810,9 +809,13 @@ enum I18nCommand {
 
 #[derive(Subcommand)]
 enum GenCommand {
-    /// Generate i18n resources
+    // `i18n` and `icons` build the framework's own SDK resources; CI and the
+    // Runner scripts call them, an lxapp never does.
+    /// Generate the framework's i18n resources
+    #[command(hide = true)]
     I18n(r#gen::i18n::I18nConfig),
-    /// Convert icons to platform-specific resources
+    /// Convert the framework's icons to platform resources
+    #[command(hide = true)]
     Icons(r#gen::icons::IconsConfig),
     /// Write the lxapp's page types under .lingxia/types, as a build does
     Types(r#gen::types::TypesConfig),

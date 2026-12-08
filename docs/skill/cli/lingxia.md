@@ -117,6 +117,12 @@ the `npm i -D typescript@…` to run. It also counts each catalogue's
 untranslated keys, and in a host project flags an iOS app without
 `LingxiaAppDelegate` when `appLinks` is set.
 
+## `lingxia gen`
+
+`lingxia gen types` writes what a build derives into `.lingxia/` (page types,
+native clients) without building: for a fresh checkout or CI type-checking.
+A scaffold's `prepare` script runs it on `npm install`.
+
 ## `lingxia theme`
 
 `new`, `check`, `preview`, `tokens` (`--help` for each). A host theme is
