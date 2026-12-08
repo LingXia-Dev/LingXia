@@ -22663,6 +22663,30 @@
           "default": "false"
         },
         {
+          "name": "maxHeight",
+          "type": "number",
+          "required": false,
+          "description": "Caps the rows' height in points, so the end can be reached by scrolling: the rows scroll under a heading that stays. Caps the rows' height in points: the rows scroll under a heading that stays."
+        },
+        {
+          "name": "rowDetail",
+          "type": "((row: Row) => Child)",
+          "required": false,
+          "description": "A row's details, drawn under it while it is expanded; a disclosure at the row's start shows and hides them. A row given `null` has none."
+        },
+        {
+          "name": "rowChildren",
+          "type": "((row: Row) => TableRowChildren<Row>)",
+          "required": false,
+          "description": "A row's own rows: a row given any value but `undefined` is a branch with a disclosure at its start, its rows under it while expanded, set in a level; `[]` is a branch with none. `'loading'` stands for rows on their way and an `{ error, onRetry }` for rows that failed: open, a line under the row says so. Sorting orders each level. Not with `onReorder`."
+        },
+        {
+          "name": "onRowChildrenNeeded",
+          "type": "((row: Row) => void)",
+          "required": false,
+          "description": "Runs once each time an open row's loading line appears, to fetch its rows."
+        },
+        {
           "name": "label",
           "type": "string",
           "required": true,
@@ -22708,12 +22732,6 @@
             "compact",
             "comfortable"
           ]
-        },
-        {
-          "name": "maxHeight",
-          "type": "number",
-          "required": false,
-          "description": "Caps the rows' height in points: the rows scroll under a heading that stays."
         },
         {
           "name": "emptyLabel",
@@ -22808,24 +22826,6 @@
           "type": "((index: number) => string)",
           "required": false,
           "description": "Names each row's grip for assistive input. Defaults to \"Reorder item 2\" in the page's language."
-        },
-        {
-          "name": "rowDetail",
-          "type": "((row: Row) => Child)",
-          "required": false,
-          "description": "A row's details, drawn under it while it is expanded; a disclosure at the row's start shows and hides them. A row given `null` has none. Not with `rowChildren`."
-        },
-        {
-          "name": "rowChildren",
-          "type": "((row: Row) => TableRowChildren<Row>)",
-          "required": false,
-          "description": "A row's own rows: a row given any value but `undefined` is a branch with a disclosure at its start, its rows under it while expanded, set in a level; `[]` is a branch with none. `'loading'` stands for rows on their way and an `{ error, onRetry }` for rows that failed: open, a line under the row says so. Sorting orders each level. Not with `rowDetail` or `onReorder`."
-        },
-        {
-          "name": "onRowChildrenNeeded",
-          "type": "((row: Row) => void)",
-          "required": false,
-          "description": "With `rowChildren`: runs once each time an open row's loading line appears, to fetch its rows."
         },
         {
           "name": "openRows",
@@ -23020,6 +23020,15 @@
           [
             "value",
             "onChange"
+          ]
+        ],
+        [
+          [
+            "rowDetail"
+          ],
+          [
+            "rowChildren",
+            "onRowChildrenNeeded"
           ]
         ]
       ],

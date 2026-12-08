@@ -4801,6 +4801,11 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "boolean"
       },
       {
+        "name": "maxHeight",
+        "required": false,
+        "kind": "number"
+      },
+      {
         "name": "label",
         "required": true,
         "kind": "text"
@@ -4824,11 +4829,6 @@ export const playgroundEntries: PlaygroundEntry[] = [
           "comfortable",
           "compact"
         ]
-      },
-      {
-        "name": "maxHeight",
-        "required": false,
-        "kind": "number"
       },
       {
         "name": "emptyLabel",

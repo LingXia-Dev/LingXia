@@ -121,10 +121,40 @@ export type TableLoadMore =
       onLoadMore: (event: LoadMoreEvent) => Promise<unknown>;
       /** There are rows still to load, as Pagination's. @default false */
       hasMore: boolean;
+      /** Caps the rows' height in points, so the end can be reached by scrolling: the rows scroll under a heading that stays. */
+      maxHeight: number;
     }
-  | { onLoadMore?: never; hasMore?: never };
+  | {
+      onLoadMore?: never; hasMore?: never;
+      /** Caps the rows' height in points: the rows scroll under a heading that stays. */
+      maxHeight?: number;
+    };
 
-export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & {
+/** How a row expands: its details under it, or its own rows, never both. */
+export type TableExpansion<Row> =
+  | {
+      /**
+       * A row's details, drawn under it while it is expanded; a disclosure at the row's start shows and hides them.
+       * A row given `null` has none.
+       */
+      rowDetail?: (row: Row) => Child | null;
+      rowChildren?: never;
+      onRowChildrenNeeded?: never;
+    }
+  | {
+      rowDetail?: never;
+      /**
+       * A row's own rows: a row given any value but `undefined` is a branch with a disclosure at its start, its rows under it
+       * while expanded, set in a level; `[]` is a branch with none. `'loading'` stands for rows on their way and an
+       * `{ error, onRetry }` for rows that failed: open, a line under the row says so. Sorting orders each level. Not with
+       * `onReorder`.
+       */
+      rowChildren: (row: Row) => TableRowChildren<Row>;
+      /** Runs once each time an open row's loading line appears, to fetch its rows. */
+      onRowChildrenNeeded?: (row: Row) => void;
+    };
+
+export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & TableExpansion<Row> & {
   /** The table's accessible name: "Invoices". */
   label: string;
   columns: readonly TableColumn<Row>[];
@@ -135,8 +165,6 @@ export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & {
   layout?: TableLayout;
   /** `compact` is for long tables read with a mouse: rows 36 px tall. By default the screen's density. */
   density?: Density;
-  /** Caps the rows' height in points: the rows scroll under a heading that stays. */
-  maxHeight?: number;
   /** Shown in place of the rows when there are none: "No invoices yet". */
   emptyLabel?: string;
   /** A second, quieter line under `emptyLabel`: what to do next. */
@@ -180,20 +208,6 @@ export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & {
   onReorder?: (event: ReorderEvent) => void;
   /** Names each row's grip for assistive input. Defaults to "Reorder item 2" in the page's language. */
   reorderLabel?: (index: number) => string;
-  /**
-   * A row's details, drawn under it while it is expanded; a disclosure at the row's start shows and hides them.
-   * A row given `null` has none. Not with `rowChildren`.
-   */
-  rowDetail?: (row: Row) => Child | null;
-  /**
-   * A row's own rows: a row given any value but `undefined` is a branch with a disclosure at its start, its rows under it
-   * while expanded, set in a level; `[]` is a branch with none. `'loading'` stands for rows on their way and an
-   * `{ error, onRetry }` for rows that failed: open, a line under the row says so. Sorting orders each level. Not with
-   * `rowDetail` or `onReorder`.
-   */
-  rowChildren?: (row: Row) => TableRowChildren<Row>;
-  /** With `rowChildren`: runs once each time an open row's loading line appears, to fetch its rows. */
-  onRowChildrenNeeded?: (row: Row) => void;
   /** The rows open, by key: their details or their own rows show. Leave it out to let the disclosures own it. */
   openRows?: readonly string[];
   /** The rows open at first, when `openRows` is not given. @default [] */
@@ -306,8 +320,9 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
   label, columns: allColumns, rows, keyField, layout = 'auto', density: ownDensity, maxHeight, bind, onChange: ownChange, value: own, emptyLabel, emptyHint, error, onRetry, retryLabel = liuliText('@liuli.tryAgain'), isLoading = false, sort: ownSort, defaultSort = null, onSortChange, isPresorted = false, checkedRows = [], onCheckedRowsChange, rowMenu, onReorder: ownReorder, reorderLabel = (index: number) => liuliText('@liuli.reorderItem', { number: index + 1 }), onLoadMore, hasMore = false,
   rowDetail, rowChildren, onRowChildrenNeeded, openRows, defaultOpenRows = [], onOpenRowsChange, groupBy, hiddenColumns, onHiddenColumnsChange, bulkActions, onColumnWidthChange, className, 'data-testid': testId, ...attributes
 } = props as unknown as TableProps;
-  if (onLoadMore && maxHeight === undefined) throw Error(`Table "${label}": onLoadMore needs maxHeight; without it, page with Pagination`);
-  if (rowDetail && rowChildren) throw Error(`Table "${label}": rowDetail and rowChildren both expand a row; give one`);
+  // The types refuse both; an untyped caller is told once, and the table carries on.
+  if (onLoadMore && maxHeight === undefined) warnOnce(`Table "${label}": onLoadMore needs maxHeight; without it the end is never reached, so page with Pagination`);
+  if (rowDetail && rowChildren) warnOnce(`Table "${label}": rowDetail and rowChildren both expand a row; rowChildren wins`);
   const selectedKey = bind ? bind.value : own;
   const localSort = useLocal<TableSort | null>(defaultSort);
   const sort = ownSort !== undefined ? ownSort : localSort.value;
@@ -677,7 +692,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
     }
     const { row, key, depth, isBranch, isBusy } = each;
     const isExpanded = expanded.has(key);
-    const detail = rowDetail?.(row) ?? null;
+    const detail = isTree ? null : rowDetail?.(row) ?? null;
     return (
       <TableRowView key={key} row={row} rowKey={key} columns={columns} look={look} isSelected={selectedKey === key} isChecked={isMulti && checked.has(key)}
         items={rowMenu ? steadyEntries(key, rowMenu(row)) : []} hasMoreButton={hasMoreButton} gripLabel={onReorder && reorderLabel(index)} handlers={rowHandlers}

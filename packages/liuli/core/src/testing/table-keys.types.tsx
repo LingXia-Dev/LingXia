@@ -30,3 +30,13 @@ export const misspelt = [
   // @ts-expect-error: no field "clinet" to hide
   <Table label="Invoices" rows={invoices} columns={columns} keyField="id" hiddenColumns={['clinet']} />,
 ];
+
+export const shapes = [
+  <Table label="Invoices" rows={invoices} columns={columns} keyField="id" maxHeight={400} hasMore onLoadMore={async () => {}} />,
+  <Table label="Invoices" rows={invoices} columns={columns} keyField="id" rowDetail={() => null} />,
+  <Table label="Invoices" rows={invoices} columns={columns} keyField="id" rowChildren={() => []} onRowChildrenNeeded={() => {}} />,
+  // @ts-expect-error: rows loaded at the end need a height to scroll to it
+  <Table label="Invoices" rows={invoices} columns={columns} keyField="id" hasMore onLoadMore={async () => {}} />,
+  // @ts-expect-error: a row expands into its details or its own rows, not both
+  <Table label="Invoices" rows={invoices} columns={columns} keyField="id" rowDetail={() => null} rowChildren={() => []} />,
+];

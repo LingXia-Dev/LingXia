@@ -529,10 +529,17 @@ test('onLoadMore={() => more.run()}: a failed run, resolved and not rejected, is
   assert.equal(await fail(), 0, 'read as a failure, it waits for its retry: an idle table would ask again');
 });
 
-test('onLoadMore without maxHeight is refused, pointing at Pagination', async () => {
-  await assert.rejects(renderPage(`
-    import { Table } from '@liulidesign/core/Table';
-    export function render() { return <page><Table label="Rows" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} hasMore onLoadMore={() => Promise.resolve()} /></page>; }`), /needs maxHeight.*Pagination/);
+test('onLoadMore without maxHeight fails to type-check; untyped, a warning points at Pagination once', async () => {
+  const warned = [], warn = console.warn;
+  console.warn = message => warned.push(String(message));
+  try {
+    await renderPage(`
+      import { Table } from '@liulidesign/core/Table';
+      export function render() { return <page><Table label="Rows" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} hasMore onLoadMore={() => Promise.resolve()} /></page>; }`);
+    assert.equal(warned.filter(line => /needs maxHeight.*Pagination/.test(line)).length, 1);
+  } finally {
+    console.warn = warn;
+  }
 });
 
 test('rowMenu: a closed row menu costs its row a few components; opening one rebuilds only that row and the panel', async () => {
@@ -849,10 +856,18 @@ test('rowChildren loading: a closed row asks nothing; open, a loading line asks 
   assert.equal(rowOf('t-a').props.ariaBusy, undefined);
 });
 
-test('rowDetail and rowChildren together are refused', async () => {
-  await assert.rejects(renderPage(`
-    import { Table } from '@liulidesign/core/Table';
-    export function render() { return <page><Table label="T" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} rowDetail={() => null} rowChildren={() => []} /></page>; }`), /rowDetail and rowChildren/);
+test('rowDetail and rowChildren together fail to type-check; untyped, rowChildren wins and a warning says so once', async () => {
+  const warned = [], warn = console.warn;
+  console.warn = message => warned.push(String(message));
+  try {
+    const screen = await renderPage(`
+      import { Table } from '@liulidesign/core/Table';
+      export function render() { return <page><Table label="T" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} rowDetail={() => <text>detail</text>} rowChildren={() => []} /></page>; }`);
+    assert.equal(screen.queryAll(node => node.text === 'detail').length, 0);
+    assert.equal(warned.filter(line => /rowDetail and rowChildren/.test(line)).length, 1);
+  } finally {
+    console.warn = warn;
+  }
 });
 
 test('Grouped: a heading row per group, read with its count, in the order the groups first come; a sort orders inside each', async () => {
