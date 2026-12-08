@@ -73,7 +73,7 @@ pub trait GpuPageAutomation: Send + Sync {
             return self.query(css, index, all, max_text);
         }
         Box::pin(async {
-            Err("E_UNSUPPORTED: this GPU page binding does not support scoped queries".to_owned())
+            Err("E_NOT_SUPPORTED: this GPU page binding does not support scoped queries".to_owned())
         })
     }
     /// Resolve `css`/`index` and run the action through the page's input paths.
@@ -83,20 +83,20 @@ pub trait GpuPageAutomation: Send + Sync {
     fn screenshot(&self, allow_not_ready: bool) -> GpuFuture<Vec<u8>>;
     /// The accessibility tree of the presented frame.
     fn tree(&self) -> GpuFuture<Value> {
-        Box::pin(async { Err("E_UNSUPPORTED: this GPU page binding has no tree".to_owned()) })
+        Box::pin(async { Err("E_NOT_SUPPORTED: this GPU page binding has no tree".to_owned()) })
     }
     /// Start page action `name` as `view.actions[name](args)` would; answers its call id.
     fn action(&self, _name: &str, _args: Option<Value>) -> GpuFuture<u64> {
-        Box::pin(async { Err("E_UNSUPPORTED: this GPU page binding has no actions".to_owned()) })
+        Box::pin(async { Err("E_NOT_SUPPORTED: this GPU page binding has no actions".to_owned()) })
     }
     /// A started call's value once it settled and its frame is committed; `None` while pending.
     fn result(&self, _call: u64) -> GpuFuture<Option<Value>> {
-        Box::pin(async { Err("E_UNSUPPORTED: this GPU page binding has no actions".to_owned()) })
+        Box::pin(async { Err("E_NOT_SUPPORTED: this GPU page binding has no actions".to_owned()) })
     }
     /// Presentation counters: `ui.frame` and `ui.reveal` (see `page_frame`).
     fn frame(&self) -> GpuFuture<Value> {
         Box::pin(async {
-            Err("E_UNSUPPORTED: this GPU page binding has no frame counters".to_owned())
+            Err("E_NOT_SUPPORTED: this GPU page binding has no frame counters".to_owned())
         })
     }
     /// [`Self::frame`] with frame pacing over the last `window_ms` (default 5 s).
@@ -105,44 +105,46 @@ pub trait GpuPageAutomation: Send + Sync {
     }
     /// Draw the renderer's frame-statistics HUD over the page, or stop.
     fn hud(&self, _on: bool) -> GpuFuture<Value> {
-        Box::pin(async { Err("E_UNSUPPORTED: this GPU page binding has no HUD".to_owned()) })
+        Box::pin(async { Err("E_NOT_SUPPORTED: this GPU page binding has no HUD".to_owned()) })
     }
     /// Pin the page's theme and still its motion for a test, or clear (`None`).
     /// Answers as [`Self::environment_facts`].
     fn environment(&self, _pin: Option<TestEnvironment>) -> GpuFuture<Value> {
         Box::pin(async {
-            Err("E_UNSUPPORTED: this GPU page binding has no test environment".to_owned())
+            Err("E_NOT_SUPPORTED: this GPU page binding has no test environment".to_owned())
         })
     }
     /// The pin in force with the presented frame's `textScale` and `language`.
     fn environment_facts(&self) -> GpuFuture<Value> {
         Box::pin(async {
-            Err("E_UNSUPPORTED: this GPU page binding has no test environment".to_owned())
+            Err("E_NOT_SUPPORTED: this GPU page binding has no test environment".to_owned())
         })
     }
     /// Hold the `index`th match of `css` hovered as a resting pointer would, or lift the pin
     /// (`hover: false`, selector ignored).
     fn pin_state(&self, _css: &str, _index: Option<usize>, _hover: bool) -> GpuFuture<Value> {
-        Box::pin(async { Err("E_UNSUPPORTED: this GPU page binding has no hover pin".to_owned()) })
+        Box::pin(async {
+            Err("E_NOT_SUPPORTED: this GPU page binding has no hover pin".to_owned())
+        })
     }
     /// Freeze and step the animation clock by `ms` milliseconds, or restore real time (`None`).
     fn advance_motion(&self, _ms: Option<f64>) -> GpuFuture<Value> {
         Box::pin(async {
-            Err("E_UNSUPPORTED: this GPU page binding has no motion clock control".to_owned())
+            Err("E_NOT_SUPPORTED: this GPU page binding has no motion clock control".to_owned())
         })
     }
     /// On a still page, run `count` canvas frames `delta_ms` apart; resolves once the last
     /// stepped frame presented.
     fn advance_frames(&self, _count: u32, _delta_ms: f64) -> GpuFuture<()> {
         Box::pin(async {
-            Err("E_UNSUPPORTED: this GPU page binding has no canvas frame stepping".to_owned())
+            Err("E_NOT_SUPPORTED: this GPU page binding has no canvas frame stepping".to_owned())
         })
     }
     /// On a still page, move its timers, clock and `closeAfter` countdowns by `ms`; resolves
     /// once the frame showing the last timer that ran presented.
     fn advance_time(&self, _ms: f64) -> GpuFuture<()> {
         Box::pin(async {
-            Err("E_UNSUPPORTED: this GPU page binding has no timer stepping".to_owned())
+            Err("E_NOT_SUPPORTED: this GPU page binding has no timer stepping".to_owned())
         })
     }
 }

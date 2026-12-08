@@ -4,6 +4,8 @@
 //! strings. Each failure a test can act on gets its own `code` — the contract
 //! clients match on; the message is for people — and a page failure carries
 //! `data` naming the page it concerned. Anything else is `E_AUTOMATION`.
+//! A failure the framework already has a code for takes that code, with a
+//! registered `reason` when the code alone does not say what failed.
 
 use lxapp::{LxApp, automation as auto};
 use rong::{HostError, RongJSError, error::ErrorData};
@@ -24,16 +26,20 @@ pub(crate) const E_PAGE_FAILED: &str = "E_PAGE_FAILED";
 /// A GPU page cannot answer the selector form; the message lists the forms it can.
 pub(crate) const E_SELECTOR_UNSUPPORTED: &str = "E_SELECTOR_UNSUPPORTED";
 /// The page cannot do this (a GPU page without the operation, a key it has no meaning for).
-pub(crate) const E_UNSUPPORTED: &str = "E_UNSUPPORTED";
-/// No element matched the selector at dispatch.
-pub(crate) const E_ELEMENT_NOT_FOUND: &str = "E_ELEMENT_NOT_FOUND";
+pub(crate) const E_NOT_SUPPORTED: &str = lingxia_error::code::NOT_SUPPORTED;
+/// No element matched the selector at dispatch; reason [`ELEMENT_NOT_FOUND`].
+pub(crate) const E_NOT_FOUND: &str = lingxia_error::code::NOT_FOUND;
 /// The element matched but cannot take the input (disabled, not editable, ...).
 pub(crate) const E_ELEMENT_NOT_INTERACTABLE: &str = "E_ELEMENT_NOT_INTERACTABLE";
 /// A GPU page dropped a queued act because its control or option went away
 /// before it ran; nothing happened, so it can be resolved and sent again.
 pub(crate) const E_ACT_DROPPED: &str = "E_ACT_DROPPED";
-/// A driver wait ran out of time.
-pub(crate) const E_AUTOMATION_TIMEOUT: &str = "E_AUTOMATION_TIMEOUT";
+/// A driver wait ran out of time; reason [`AUTOMATION_WAIT_TIMED_OUT`].
+pub(crate) const E_TIMEOUT: &str = lingxia_error::code::TIMEOUT;
+/// The `reason` of an [`E_NOT_FOUND`] automation failure.
+pub(crate) const ELEMENT_NOT_FOUND: &str = "elementNotFound";
+/// The `reason` of an [`E_TIMEOUT`] automation failure.
+pub(crate) const AUTOMATION_WAIT_TIMED_OUT: &str = "automationWaitTimedOut";
 /// The evaluated script threw.
 pub(crate) const E_EVAL_SCRIPT: &str = "E_EVAL_SCRIPT";
 /// The evaluation did not settle within its timeout.
@@ -97,10 +103,10 @@ pub(crate) fn code_for(message: &str) -> &'static str {
         E_PAGE_FAILED
     } else if message.starts_with("E_SELECTOR_UNSUPPORTED:") {
         E_SELECTOR_UNSUPPORTED
-    } else if message.starts_with("E_UNSUPPORTED:") {
-        E_UNSUPPORTED
+    } else if message.starts_with("E_NOT_SUPPORTED:") {
+        E_NOT_SUPPORTED
     } else if message.starts_with("Element not found:") {
-        E_ELEMENT_NOT_FOUND
+        E_NOT_FOUND
     } else if message.starts_with("Element not interactable:") {
         E_ELEMENT_NOT_INTERACTABLE
     } else if message.starts_with("E_ACT_DROPPED:") {
@@ -108,7 +114,7 @@ pub(crate) fn code_for(message: &str) -> &'static str {
     } else if message.starts_with("E_TIMEOUT:")
         || (message.starts_with("timed out after ") && message.contains(" waiting for "))
     {
-        E_AUTOMATION_TIMEOUT
+        E_TIMEOUT
     } else {
         E_AUTOMATION
     }
@@ -126,10 +132,18 @@ pub(crate) fn eval_code_for(message: &str) -> &'static str {
     }
 }
 
-/// A coded automation error.
+/// A coded automation error. A framework code an automation failure shares with
+/// other callers carries the reason that tells them apart.
 pub(crate) fn coded(code: &'static str, message: impl Into<String>) -> HostError {
     let foreground = FOREGROUND.load(std::sync::atomic::Ordering::Relaxed);
-    HostError::new(code, in_background(code, message.into(), foreground))
+    let error = HostError::new(code, in_background(code, message.into(), foreground));
+    match code {
+        E_NOT_FOUND => error.with_reason(ELEMENT_NOT_FOUND),
+        E_TIMEOUT => error
+            .with_name("TimeoutError")
+            .with_reason(AUTOMATION_WAIT_TIMED_OUT),
+        _ => error,
+    }
 }
 
 static FOREGROUND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
@@ -142,7 +156,7 @@ pub fn set_app_foreground(foreground: bool) {
 /// A wait that ran out while the app was in the background says so: its pages
 /// could not get ready, and nothing else in the message names why.
 fn in_background(code: &str, message: String, foreground: bool) -> String {
-    let waited = code == E_AUTOMATION_TIMEOUT || code == E_PAGE_NOT_READY;
+    let waited = code == E_TIMEOUT || code == E_PAGE_NOT_READY;
     if !waited || foreground {
         return message;
     }
@@ -286,13 +300,10 @@ pub(crate) fn instance_error(
 mod tests {
     #[test]
     fn a_timeout_in_the_background_names_it() {
-        use super::{E_AUTOMATION, E_AUTOMATION_TIMEOUT, in_background};
+        use super::{E_AUTOMATION, E_TIMEOUT, in_background};
         let message = "timed out after 15000ms waiting for page 4f2a to become ready";
-        assert_eq!(
-            in_background(E_AUTOMATION_TIMEOUT, message.into(), true),
-            message
-        );
-        let named = in_background(E_AUTOMATION_TIMEOUT, message.into(), false);
+        assert_eq!(in_background(E_TIMEOUT, message.into(), true), message);
+        let named = in_background(E_TIMEOUT, message.into(), false);
         assert!(
             named.starts_with(message) && named.contains("in the background"),
             "{named}"
@@ -343,10 +354,10 @@ mod tests {
                 E_SELECTOR_UNSUPPORTED,
             ),
             (
-                "E_UNSUPPORTED: frame counters are for GPU pages",
-                E_UNSUPPORTED,
+                "E_NOT_SUPPORTED: frame counters are for GPU pages",
+                E_NOT_SUPPORTED,
             ),
-            ("Element not found: #save", E_ELEMENT_NOT_FOUND),
+            ("Element not found: #save", E_NOT_FOUND),
             (
                 "Element not interactable: not enabled",
                 E_ELEMENT_NOT_INTERACTABLE,
@@ -355,10 +366,10 @@ mod tests {
                 "E_ACT_DROPPED: [data-testid=\"plan\"] option \"yearly\" is gone",
                 E_ACT_DROPPED,
             ),
-            ("E_TIMEOUT: waitFor '#save' (visible)", E_AUTOMATION_TIMEOUT),
+            ("E_TIMEOUT: waitFor '#save' (visible)", E_TIMEOUT),
             (
                 "timed out after 15000ms waiting for page 4f2a to become ready",
-                E_AUTOMATION_TIMEOUT,
+                E_TIMEOUT,
             ),
             (
                 "unknown page name: nope (this session knows: home)",
@@ -428,6 +439,7 @@ mod tests {
         );
         assert_eq!(error.code, E_PAGE_NOT_ACTIVE);
         assert_eq!(error.message, "page is not active: detail");
+        assert_eq!(error.reason(), None);
         let Some(ErrorData::Object(fields)) = error.data else {
             panic!("expected object data");
         };
@@ -436,5 +448,23 @@ mod tests {
             Some("detail")
         );
         assert!(fields.contains_key("n"));
+    }
+
+    #[test]
+    fn a_shared_framework_code_carries_its_automation_reason() {
+        let missing = coded(E_NOT_FOUND, "Element not found: #save");
+        assert_eq!(missing.code, lingxia_error::code::NOT_FOUND);
+        assert_eq!(missing.reason(), Some(ELEMENT_NOT_FOUND));
+        let late = coded(E_TIMEOUT, "E_TIMEOUT: waitFor '#save' (visible)");
+        assert_eq!(late.code, lingxia_error::code::TIMEOUT);
+        assert_eq!(late.reason(), Some(AUTOMATION_WAIT_TIMED_OUT));
+        assert_eq!(late.name, "TimeoutError");
+        assert_eq!(
+            coded(E_NOT_SUPPORTED, "E_NOT_SUPPORTED: no HUD").reason(),
+            None
+        );
+        for reason in [ELEMENT_NOT_FOUND, AUTOMATION_WAIT_TIMED_OUT] {
+            assert!(lingxia_error::reason_code(reason).is_some(), "{reason}");
+        }
     }
 }

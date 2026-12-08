@@ -18,7 +18,7 @@ import { ClockScope, wrapClock } from "./clock.js";
 import { Gestures, type GestureScope } from "./gesture.js";
 import { watchDialogs, wrapDialogs, type DialogWatch } from "./dialogs.js";
 import { activeOpenApi } from "./openapi.js";
-import { ActionDeadline, TimeoutError, asFixtureTimeout } from "./deadline.js";
+import { ActionDeadline, TimeoutError, asFixtureTimeout, isDriverTimeout } from "./deadline.js";
 import { errorCode, isTransientTransportError, matchesErrorCode } from "./deadline.js";
 import { checkJsonArgs, explainRemoteError, isRetryableRemoteError, functionDetail, logicScript, pageScript, type RemoteTarget } from "./remote.js";
 import { callerLocation, displayLocation, isFrameworkFrame, parseFrames, resolveOrigin } from "./ids.js";
@@ -859,7 +859,7 @@ export class LiveFixture implements Fixture {
         const code = error && typeof error === "object" ? (error as { code?: unknown }).code : undefined;
         if (code === "E_EVAL_TIMEOUT" && (name === "logic.eval" || name === "page.data" || name === "view.eval")) {
           this.remoteTimeoutKind ??= name === "view.eval" ? "View eval" : "Logic eval";
-        } else if (code === "E_AUTOMATION_TIMEOUT" && name === "page.action") {
+        } else if (name === "page.action" && isDriverTimeout(error)) {
           this.remoteTimeoutKind ??= "page action";
         }
         throw asFixtureTimeout(error);
@@ -1224,7 +1224,7 @@ export class LiveFixture implements Fixture {
         return {
           answer: (kind, answer) => this.act("system.answer", kind, async () => {
             const sys = driver().system;
-            if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
+            if (!sys) throw new Error("E_NOT_SUPPORTED: host was built without dev system-dialog booking");
             if (!registeredCleanup) {
               registeredCleanup = true;
               this.defer(async () => { await driver().system?.clear(); });
@@ -1233,12 +1233,12 @@ export class LiveFixture implements Fixture {
           }),
           requests: (kind, options) => this.act("system.requests", kind ?? "", () => {
             const sys = driver().system;
-            if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
+            if (!sys) throw new Error("E_NOT_SUPPORTED: host was built without dev system-dialog booking");
             return sys.requests(kind, options);
           }),
           clear: () => this.act("system.clear", "", async () => {
             const sys = driver().system;
-            if (!sys) throw new Error("E_UNSUPPORTED: host was built without dev system-dialog booking");
+            if (!sys) throw new Error("E_NOT_SUPPORTED: host was built without dev system-dialog booking");
             await sys.clear();
           }),
         };
@@ -2501,7 +2501,7 @@ function safeJson(data: unknown): string {
   }
 }
 
-const unsupported = (message: string) => Object.assign(new Error(`E_UNSUPPORTED: ${message}`), { code: "E_UNSUPPORTED" });
+const unsupported = (message: string) => Object.assign(new Error(`E_NOT_SUPPORTED: ${message}`), { code: "E_NOT_SUPPORTED" });
 
 /** Rests the app-window pointer on the match's visible center. The host injects the move into
  *  the app's window, so the system cursor and window order stay as the user left them. */
@@ -2513,7 +2513,7 @@ async function hoverPointer(driver: PageDriver, options: { css: string; page?: s
     await driver.pointer.move({ at: [rect.left + rect.width / 2, rect.top + rect.height / 2] });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (errorCode(error) === "E_UNSUPPORTED" || /not (implemented|supported)/i.test(message)) {
+    if (errorCode(error) === "E_NOT_SUPPORTED" || /not (implemented|supported)/i.test(message)) {
       throw unsupported("hover() needs a mouse (macOS, Windows); hold the state with pin({ hover: true }) instead");
     }
     throw error;

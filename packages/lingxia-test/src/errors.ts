@@ -2,9 +2,9 @@ import type { TestErrorCode } from "./types.js";
 
 /**
  * Every `TestErrorCode`, for code that lists or checks them at run time. The
- * driver codes mirror `AUTOMATION_ERROR_CODES` in `@lingxia/logic/automation`,
- * less its driver timeout codes: a fixture call that times out rejects with
- * `E_TIMEOUT`.
+ * driver codes mirror `AUTOMATION_ERROR_CODES` and `BROWSER_FAILURE_KINDS` in
+ * `@lingxia/logic/automation`, less their timeout codes: a fixture call that
+ * times out rejects with `E_TIMEOUT`.
  */
 export const TEST_ERROR_CODES = [
   "E_AUTOMATION",
@@ -14,9 +14,9 @@ export const TEST_ERROR_CODES = [
   "E_PAGE_NOT_READY",
   "E_PAGE_FAILED",
   "E_PAGE_ACTION",
-  "E_ELEMENT_NOT_FOUND",
+  "E_NOT_FOUND",
   "E_SELECTOR_UNSUPPORTED",
-  "E_UNSUPPORTED",
+  "E_NOT_SUPPORTED",
   "E_ELEMENT_NOT_INTERACTABLE",
   "E_ACT_DROPPED",
   "E_EVAL_SCRIPT",

@@ -75,8 +75,9 @@ everything once before pushing.
 - `--forbid-only` fails a run that still has a `test.only`; use it in CI.
 - A run pauses [auto-reload](../cli/dev-reload.md): keep files setup generates
   outside the watched project.
-- Rejections carry stable `TestErrorCode`s (`E_TIMEOUT`, `E_ELEMENT_NOT_FOUND`,
-  `E_EVAL_SCRIPT`, …). Declare the app's own codes to expect them:
+- Rejections carry stable `TestErrorCode`s (`E_TIMEOUT`, `E_NOT_FOUND` with
+  `reason` `'elementNotFound'`, `E_EVAL_SCRIPT`, …). Declare the app's own
+  codes to expect them:
   `declare module '@lingxia/test' { interface AppErrorCodes { OVER_QUOTA: true } }`.
 - Unattended: `lingxia dev --background`, run, always `lingxia dev stop`; name
   sessions (`--name`) when several share a checkout.

@@ -392,7 +392,7 @@ impl JSPageKey {
         if self.gpu_app().is_some() {
             require_host_context(&ctx)?;
             return Err(auto_err(
-                "E_UNSUPPORTED: a GPU page takes text through locator type or fill",
+                "E_NOT_SUPPORTED: a GPU page takes text through locator type or fill",
             ));
         }
         app_keyboard(

@@ -44,7 +44,8 @@ declare const __lx_scope__: unknown;
 /**
  * Stable `code`s of automation driver rejections. Anything without a more
  * specific code rejects with `E_AUTOMATION`. Desktop codes describe OS
- * automation failures. Match on the code, not the message.
+ * automation failures. A failure the framework has a code for takes it, with
+ * a `reason` where the code is shared. Match on the code, not the message.
  */
 export const AUTOMATION_ERROR_CODES = [
   /** Fallback for a failure with no more specific code. */
@@ -61,18 +62,18 @@ export const AUTOMATION_ERROR_CODES = [
   'E_PAGE_FAILED',
   /** A page action (`page.action`) rejected without a code of its own. `data: { action, cause }`. */
   'E_PAGE_ACTION',
-  /** No element matched the selector at dispatch. */
-  'E_ELEMENT_NOT_FOUND',
+  /** No element matched the selector at dispatch: `reason` `'elementNotFound'`. */
+  'E_NOT_FOUND',
   /** A GPU page cannot answer this selector form; the message lists the forms it can. */
   'E_SELECTOR_UNSUPPORTED',
   /** The page cannot do this: a GPU page without the operation, a key it has no meaning for. */
-  'E_UNSUPPORTED',
+  'E_NOT_SUPPORTED',
   /** The element matched but cannot take the input (disabled, not editable, …). */
   'E_ELEMENT_NOT_INTERACTABLE',
   /** A GPU page dropped a queued act: its control or option went away before it ran, so nothing happened. */
   'E_ACT_DROPPED',
-  /** A driver wait (`waitFor`, `waitUntil: 'ready'`, …) ran out of time. */
-  'E_AUTOMATION_TIMEOUT',
+  /** A driver wait (`waitFor`, `waitUntil: 'ready'`, …) ran out of time: `reason` `'automationWaitTimedOut'`. */
+  'E_TIMEOUT',
   /** The evaluated script threw. */
   'E_EVAL_SCRIPT',
   /** The evaluation did not settle within its `timeoutMs`. */
@@ -83,30 +84,63 @@ export const AUTOMATION_ERROR_CODES = [
   'E_CLOCK_NOT_INSTALLED',
   /** `clock.install()` while this lxapp's Logic already runs on a test clock. */
   'E_CLOCK_INSTALLED',
+  /** The desktop call's arguments are invalid. */
   'E_DESKTOP_USAGE',
+  /** No window, display, process or node matched. */
   'E_DESKTOP_NOT_FOUND',
+  /** A match query resolved to more than one target. */
   'E_DESKTOP_AMBIGUOUS',
+  /** A desktop wait ran out of time. */
   'E_DESKTOP_TIMEOUT',
+  /** The OS denied a permission or privilege the call needs (accessibility, screen recording). */
   'E_DESKTOP_PERMISSION',
+  /** The capability or the backend is not there on this OS. */
   'E_DESKTOP_UNSUPPORTED',
+  /** A backend, display or app the call needs is not available. */
   'E_DESKTOP_UNAVAILABLE',
+  /** The target handle went stale, such as an expired window id. */
   'E_DESKTOP_STALE',
+  /** The operation failed after its target was resolved. */
   'E_DESKTOP_FAILED',
-  /** Browser page actions reject with their failure kind, as `lxdev browser` reports it; see `BrowserDriver`. */
+] as const;
+
+/**
+ * Every `code` an automation driver rejects with, but for the browser's
+ * `BrowserFailureKind`: the drivers' own, and the framework codes they share.
+ */
+export type AutomationErrorCode = (typeof AUTOMATION_ERROR_CODES)[number];
+
+/**
+ * Why a browser page action failed, as `lxdev browser` reports it. A
+ * rejected `BrowserDriver` call carries it as `code`; see `BrowserDriver`.
+ */
+export const BROWSER_FAILURE_KINDS = [
+  /** Nothing matched (`data.reason: 'tab_not_found'` for a missing tab). */
   'not_found',
+  /** The ref is gone; `data.reason: 'navigated'` when the document was replaced. */
   'stale_ref',
+  /** The element never became visible. */
   'not_visible',
+  /** The element stayed disabled. */
   'disabled',
+  /** Another element takes the pointer; `data.coveredBy` names it. */
   'covered',
+  /** The element cannot take text. */
   'not_editable',
+  /** The element never stopped moving, or a navigation never came. */
   'timeout',
+  /** The call was malformed. */
   'usage',
+  /** The browser cannot do this. */
   'unsupported',
+  /** The host refused, such as a file path it may not read. */
   'permission',
+  /** Anything else. */
   'failed',
 ] as const;
 
-export type AutomationErrorCode = (typeof AUTOMATION_ERROR_CODES)[number];
+/** Why a browser page action failed: the `code` of a `BrowserDriver` rejection. */
+export type BrowserFailureKind = (typeof BROWSER_FAILURE_KINDS)[number];
 
 /** A page as automation error `data` names it. */
 export interface AutomationPageRef {
@@ -842,7 +876,7 @@ export interface PageDriver {
    * Waits for the page's runtime within `timeoutMs`. A rejection keeps the
    * action's own `code` and message (`data.cause` has what it rejected with);
    * `E_PAGE_NOT_READY` if the page never loaded its actions,
-   * `E_AUTOMATION_TIMEOUT` if the action did not settle in time.
+   * `E_TIMEOUT` if the action did not settle in time.
    */
   action<T = unknown>(options: PageActionOptions): Promise<T>;
   /** Query one element's info. */
@@ -874,7 +908,7 @@ export interface PageDriver {
   screenshot(options?: PageScreenshotOptions): Promise<Screenshot>;
   /** The page's accessibility tree: role, name, test id, state and bounds in reading order. */
   tree(options?: PageRef): Promise<PageTree>;
-  /** A GPU page's presentation counters; `E_UNSUPPORTED` on a WebView page. */
+  /** A GPU page's presentation counters; `E_NOT_SUPPORTED` on a WebView page. */
   uiFrame(options?: PageFrameOptions): Promise<PageUiFrame>;
   /** Draw the renderer's frame-statistics HUD over a GPU page, or stop. */
   hud(options: PageRef & { on: boolean }): Promise<{ hud: boolean }>;
@@ -2435,14 +2469,8 @@ export interface BrowserCookies {
  * The host app's browser tabs: the same page primitives as `lxdev browser`.
  * Take a `snapshot`, then act on its refs (or on a CSS selector).
  *
- * A failed page action rejects with `code` set to its kind and `data` saying
- * how to recover:
- * - `not_found`: nothing matched (`data.reason: 'tab_not_found'` for a missing tab).
- * - `stale_ref`: the ref is gone; `data.reason: 'navigated'` when the document was replaced. Take a new snapshot.
- * - `not_visible`, `disabled`, `not_editable`: the element never became actionable.
- * - `covered`: another element takes the pointer; `data.coveredBy` names it.
- * - `timeout`: the element never stopped moving, or a navigation never came.
- * - `usage`, `unsupported`, `permission`, `failed`.
+ * A failed page action rejects with `code` set to its `BrowserFailureKind`
+ * and `data` saying how to recover; after `stale_ref`, take a new snapshot.
  *
  * `data` may carry `target` (the element), `available` (`selectOption`'s
  * choices), `hint` (an input's expected format), and `timedOut` +
@@ -2621,7 +2649,7 @@ export interface ChromeElement {
  */
 export type HostCapability = 'chrome' | 'refreshIndicator' | 'hostInput';
 
-/** Real pointer gestures; `E_UNSUPPORTED` where the host cannot inject them. */
+/** Real pointer gestures; `E_NOT_SUPPORTED` where the host cannot inject them. */
 export interface PageGesture {
   /** Turn the host window wider or taller than it is, as a desktop user resizes it. */
   orientWindow(options: { orientation: 'landscape' | 'portrait' }): Promise<{ width: number; height: number }>;
@@ -2634,9 +2662,9 @@ export interface PageGesture {
   capabilities(): HostCapability[];
   /** The on-screen part of the page (or `window`), in its own points. */
   viewport(options?: { page?: string; window?: string | true }): Promise<{ left: number; top: number; width: number; height: number }>;
-  /** `E_UNSUPPORTED` when the page has no pull-to-refresh indicator. */
+  /** `E_NOT_SUPPORTED` when the page has no pull-to-refresh indicator. */
   refreshIndicator(options?: { page?: string }): Promise<RefreshIndicator>;
-  /** The system back swipe; `E_UNSUPPORTED` where the system does not take injected input. */
+  /** The system back swipe; `E_NOT_SUPPORTED` where the system does not take injected input. */
   edgeBack(options?: { edge?: 'left' | 'right'; window?: string }): Promise<Omit<GestureResult, 'finger'>>;
 }
 

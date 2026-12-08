@@ -296,7 +296,7 @@ pub(crate) async fn set_in_run(
     pin: Option<TestEnvironment>,
 ) -> Result<Value, String> {
     let scope = ctx.get_state::<ViewEnvRunScope>().cloned().ok_or(
-        "E_UNSUPPORTED: a page's environment is pinned only inside a host automation run (lxdev test)",
+        "E_NOT_SUPPORTED: a page's environment is pinned only inside a host automation run (lxdev test)",
     )?;
     let attempt = (scope.admit)()?;
     set(&scope.run_id, attempt, instance, page, pin).await
@@ -312,7 +312,7 @@ pub(crate) async fn pin_hover_in_run(
     hover: bool,
 ) -> Result<Value, String> {
     let scope = ctx.get_state::<ViewEnvRunScope>().cloned().ok_or(
-        "E_UNSUPPORTED: a page's hover is pinned only inside a host automation run (lxdev test)",
+        "E_NOT_SUPPORTED: a page's hover is pinned only inside a host automation run (lxdev test)",
     )?;
     let attempt = (scope.admit)()?;
     pin_hover(&scope.run_id, attempt, instance, page, css, index, hover).await
@@ -321,7 +321,7 @@ pub(crate) async fn pin_hover_in_run(
 /// Admits a call that only a host automation run (`lxdev test`) may make.
 pub(crate) fn in_run(ctx: &rong::JSContext, what: &str) -> Result<(), String> {
     let scope = ctx.get_state::<ViewEnvRunScope>().cloned().ok_or_else(|| {
-        format!("E_UNSUPPORTED: {what} only inside a host automation run (lxdev test)")
+        format!("E_NOT_SUPPORTED: {what} only inside a host automation run (lxdev test)")
     })?;
     (scope.admit)().map(|_| ())
 }
@@ -334,7 +334,7 @@ pub(crate) async fn advance_motion_in_run(
     ms: Option<f64>,
 ) -> Result<Value, String> {
     let scope = ctx.get_state::<ViewEnvRunScope>().cloned().ok_or(
-        "E_UNSUPPORTED: a page's motion clock is controlled only inside a host automation run (lxdev test)",
+        "E_NOT_SUPPORTED: a page's motion clock is controlled only inside a host automation run (lxdev test)",
     )?;
     let attempt = (scope.admit)()?;
     let apply = page.advance_motion(ms);

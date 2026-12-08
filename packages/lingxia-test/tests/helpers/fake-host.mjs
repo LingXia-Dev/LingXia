@@ -235,7 +235,7 @@ export function createWorld(options = {}) {
     inputs() { return [...gestureHost.inputs]; },
     capabilities() { return [...gestureHost.capabilities]; },
     async perform(options) {
-      if (gestureHost.inputs.length === 0) throw Object.assign(new Error("E_UNSUPPORTED: no gestures"), { code: "E_UNSUPPORTED" });
+      if (gestureHost.inputs.length === 0) throw Object.assign(new Error("E_NOT_SUPPORTED: no gestures"), { code: "E_NOT_SUPPORTED" });
       gestureCalls.push(structuredClone(options));
       gestureHost.onPerform?.(options);
       const finger = options.end === "hold" ? (options.finger ?? gestureHost.nextFinger++) : undefined;
@@ -249,10 +249,10 @@ export function createWorld(options = {}) {
       return (chrome ?? []).filter((e) => !scope || e.scope === scope);
     },
     async refreshIndicator() {
-      if (!gestureHost.indicator) throw Object.assign(new Error("E_UNSUPPORTED: no indicator"), { code: "E_UNSUPPORTED" });
+      if (!gestureHost.indicator) throw Object.assign(new Error("E_NOT_SUPPORTED: no indicator"), { code: "E_NOT_SUPPORTED" });
       return gestureHost.indicator();
     },
-    async edgeBack() { throw Object.assign(new Error("E_UNSUPPORTED: edge back is a system gesture"), { code: "E_UNSUPPORTED" }); },
+    async edgeBack() { throw Object.assign(new Error("E_NOT_SUPPORTED: edge back is a system gesture"), { code: "E_NOT_SUPPORTED" }); },
   };
 
   /** `pointer.move` points, and `pinState` calls, in order. */

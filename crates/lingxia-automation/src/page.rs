@@ -4,8 +4,8 @@
 
 use crate::auto_err;
 use crate::error::{
-    E_AUTOMATION_TIMEOUT, E_EVAL_TIMEOUT, E_PAGE_NOT_ACTIVE, E_PAGE_NOT_READY, code_for,
-    eval_code_for, page_action_code, page_error, page_error_with,
+    E_EVAL_TIMEOUT, E_PAGE_NOT_ACTIVE, E_PAGE_NOT_READY, E_TIMEOUT, code_for, eval_code_for,
+    page_action_code, page_error, page_error_with,
 };
 use crate::resolve::{js_object_to_json, json_to_js, upgrade_authorized};
 use base64::{Engine as _, engine::general_purpose};
@@ -234,7 +234,7 @@ fn action_script(
 fn gpu_action_error(app: &Arc<LxApp>, page: Option<&str>, name: &str, error: &str) -> RongJSError {
     let (code, message) = split_action_error(error);
     match code {
-        "E_TIMEOUT" => page_error(app, page, E_AUTOMATION_TIMEOUT, message.to_owned()),
+        "E_TIMEOUT" => page_error(app, page, E_TIMEOUT, message.to_owned()),
         "E_PAGE_NOT_READY" => page_error(
             app,
             page,
@@ -329,7 +329,7 @@ async fn pin_state(
     options: &JSPinStateOptions,
 ) -> Result<serde_json::Value, String> {
     let (instance, page) = auto::page_gpu(app, options.page.as_deref())
-        .map_err(|_| "E_UNSUPPORTED: pinState holds a GPU page's pointer state".to_owned())?;
+        .map_err(|_| "E_NOT_SUPPORTED: pinState holds a GPU page's pointer state".to_owned())?;
     let index = options.index.map(|index| index.max(0.0) as usize);
     crate::view_env::pin_hover_in_run(ctx, &instance, page, &options.css, index, options.hover)
         .await
@@ -342,7 +342,7 @@ async fn pin_state(
     _: &JSPinStateOptions,
 ) -> Result<serde_json::Value, String> {
     Err(
-        "E_UNSUPPORTED: a page's hover is pinned only inside a host automation run \
+        "E_NOT_SUPPORTED: a page's hover is pinned only inside a host automation run \
          (lxdev test); this host is built without it"
             .into(),
     )
@@ -365,7 +365,7 @@ async fn advance_frames(
     options: &JSAdvanceFramesOptions,
 ) -> Result<(), String> {
     let (_, page) = auto::page_gpu(app, options.page.as_deref())
-        .map_err(|_| "E_UNSUPPORTED: advanceFrames steps a GPU page's canvases".to_owned())?;
+        .map_err(|_| "E_NOT_SUPPORTED: advanceFrames steps a GPU page's canvases".to_owned())?;
     let count = options
         .count
         .filter(|n| n.fract() == 0.0 && (1.0..=600.0).contains(n))
@@ -385,7 +385,7 @@ async fn advance_frames(
     _: &JSAdvanceFramesOptions,
 ) -> Result<(), String> {
     Err(
-        "E_UNSUPPORTED: canvas frames are stepped only inside a host automation run \
+        "E_NOT_SUPPORTED: canvas frames are stepped only inside a host automation run \
          (lxdev test); this host is built without it"
             .into(),
     )
@@ -405,7 +405,7 @@ async fn advance_time(
     options: &JSAdvanceTimeOptions,
 ) -> Result<(), String> {
     let (_, page) = auto::page_gpu(app, options.page.as_deref())
-        .map_err(|_| "E_UNSUPPORTED: advanceTime steps a GPU page's timers".to_owned())?;
+        .map_err(|_| "E_NOT_SUPPORTED: advanceTime steps a GPU page's timers".to_owned())?;
     let ms = options
         .ms
         .filter(|ms| ms.is_finite() && (0.0..=600_000.0).contains(ms))
@@ -421,7 +421,7 @@ async fn advance_time(
     _: &JSAdvanceTimeOptions,
 ) -> Result<(), String> {
     Err(
-        "E_UNSUPPORTED: page time is stepped only inside a host automation run \
+        "E_NOT_SUPPORTED: page time is stepped only inside a host automation run \
          (lxdev test); this host is built without it"
             .into(),
     )
@@ -443,7 +443,7 @@ async fn advance_motion(
     options: &JSAdvanceMotionOptions,
 ) -> Result<serde_json::Value, String> {
     let (instance, page) = auto::page_gpu(app, options.page.as_deref()).map_err(|_| {
-        "E_UNSUPPORTED: advanceMotion controls a GPU page's motion clock".to_owned()
+        "E_NOT_SUPPORTED: advanceMotion controls a GPU page's motion clock".to_owned()
     })?;
     let ms = if options.clear == Some(true) {
         None
@@ -468,7 +468,7 @@ async fn advance_motion(
     _: &JSAdvanceMotionOptions,
 ) -> Result<serde_json::Value, String> {
     Err(
-        "E_UNSUPPORTED: a page's motion clock is controlled only inside a host automation run \
+        "E_NOT_SUPPORTED: a page's motion clock is controlled only inside a host automation run \
          (lxdev test); this host is built without it"
             .into(),
     )
@@ -527,7 +527,7 @@ async fn set_environment(
     _: &JSEnvironmentOptions,
 ) -> Result<serde_json::Value, String> {
     Err(
-        "E_UNSUPPORTED: a page's environment is pinned only inside a host automation run \
+        "E_NOT_SUPPORTED: a page's environment is pinned only inside a host automation run \
          (lxdev test); this host is built without it"
             .into(),
     )
@@ -930,7 +930,7 @@ impl JSPageDriver {
                         return Err(page_error(
                             &app,
                             page,
-                            E_AUTOMATION_TIMEOUT,
+                            E_TIMEOUT,
                             format!(
                                 "page action '{name}' did not settle within {}ms",
                                 timeout.as_millis()

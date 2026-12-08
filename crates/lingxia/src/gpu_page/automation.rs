@@ -144,7 +144,7 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
         Box::pin(async move {
             reply.await?["call"]
                 .as_u64()
-                .ok_or_else(|| "E_UNSUPPORTED: page action answered no call".to_owned())
+                .ok_or_else(|| "E_NOT_SUPPORTED: page action answered no call".to_owned())
         })
     }
 
@@ -206,7 +206,7 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
         Box::pin(async move {
             let call = reply.await?["call"]
                 .as_u64()
-                .ok_or_else(|| "E_UNSUPPORTED: advanceFrames answered no call".to_owned())?;
+                .ok_or_else(|| "E_NOT_SUPPORTED: advanceFrames answered no call".to_owned())?;
             let poll = GpuAutomation { native };
             // Each step is one presented frame; allow a slow device a frame budget per step.
             let deadline = std::time::Instant::now()
@@ -240,7 +240,7 @@ impl<T: ?Sized + Automated> GpuPageAutomation for GpuAutomation<T> {
         Box::pin(async move {
             let call = reply.await?["call"]
                 .as_u64()
-                .ok_or_else(|| "E_UNSUPPORTED: advanceTime answered no call".to_owned())?;
+                .ok_or_else(|| "E_NOT_SUPPORTED: advanceTime answered no call".to_owned())?;
             let poll = GpuAutomation { native };
             // Each due time that changes the page waits for its frame; at most 1000 run.
             let deadline = std::time::Instant::now()

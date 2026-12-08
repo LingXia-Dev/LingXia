@@ -96,6 +96,8 @@ pub const REASONS: &[(&str, &str)] = &[
     ("messageBacklogFull", code::QUOTA),
     ("storageQuotaExceeded", code::QUOTA),
     ("storageFull", code::IO),
+    ("elementNotFound", code::NOT_FOUND),
+    ("automationWaitTimedOut", code::TIMEOUT),
 ];
 
 /// The reason a platform gives the person dismissing its UI. Never on the wire: Logic turns it

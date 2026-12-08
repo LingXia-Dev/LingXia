@@ -2,7 +2,7 @@
 //! injected into the host window, so page chrome handles them as a user's.
 //! Never a DOM or core shortcut.
 
-use crate::error::{E_UNSUPPORTED, coded};
+use crate::error::{E_NOT_SUPPORTED, coded};
 use crate::resolve::{js_object_to_json, json_to_js, upgrade_authorized};
 use crate::{auto_err, require_host_context};
 use lingxia_error::Error;
@@ -23,7 +23,7 @@ fn illegal_ctor() -> RongJSError {
 
 fn platform_err(err: Error) -> RongJSError {
     if err.is(lingxia_error::code::NOT_SUPPORTED) {
-        coded(E_UNSUPPORTED, err.message().to_string()).into()
+        coded(E_NOT_SUPPORTED, err.message().to_string()).into()
     } else {
         auto_err(err.to_string())
     }
@@ -373,7 +373,7 @@ impl JSPageGesture {
     }
 
     /// The page's pull-to-refresh indicator `{phase, offset}`; rejects with
-    /// `E_UNSUPPORTED` when the page has none.
+    /// `E_NOT_SUPPORTED` when the page has none.
     #[js_method(rename = "refreshIndicator")]
     async fn refresh_indicator(
         &self,
@@ -394,7 +394,7 @@ impl JSPageGesture {
             .map_err(platform_err)?
             .ok_or_else(|| {
                 coded(
-                    E_UNSUPPORTED,
+                    E_NOT_SUPPORTED,
                     "this page has no pull-to-refresh indicator (its config sets no pullToRefresh)",
                 )
             })?;

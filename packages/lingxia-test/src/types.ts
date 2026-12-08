@@ -8,6 +8,7 @@ import type {
   Automation,
   AutomationErrorCode,
   BrowserDriver,
+  BrowserFailureKind,
   ClockAdvance,
   ClockInstallOptions,
   ClockRunAllOptions,
@@ -52,7 +53,7 @@ import type {
  * `E_TIMEOUT`, with the driver's own code in `error.cause.code`.
  */
 export type TestErrorCode =
-  | Exclude<AutomationErrorCode, "E_AUTOMATION_TIMEOUT" | "E_EVAL_TIMEOUT" | "E_DESKTOP_TIMEOUT" | "timeout">
+  | Exclude<AutomationErrorCode | BrowserFailureKind, "E_EVAL_TIMEOUT" | "E_DESKTOP_TIMEOUT" | "timeout">
   | "E_OPENAPI_CONTRACT"
   | "E_PAGE_HEALTH"
   | "E_UNEXPECTED_ERROR"
@@ -315,7 +316,7 @@ export interface Locator {
    * Rest the app's pointer on the match's center, as a mouse does: `hover:` styles,
    * enter/leave handlers and `interestFor` hints follow. The pointer is injected into the app
    * window (macOS, Windows); the system cursor stays put and the window is not raised. A host
-   * without a mouse rejects `E_UNSUPPORTED`: use `pin({ hover: true })` there.
+   * without a mouse rejects `E_NOT_SUPPORTED`: use `pin({ hover: true })` there.
    */
   hover(options?: ActionOptions): Promise<void>;
   /**
@@ -665,7 +666,7 @@ export interface TestView {
   wheel(locator: Locator, options: WheelOptions): Promise<GestureTrace>;
   /** Hold one pointer down for checks in the middle of a gesture; several may be held at once. */
   touch(at: GestureTarget, options?: TouchOptions): Promise<TestFinger>;
-  /** The page's pull-to-refresh indicator; `E_UNSUPPORTED` without one. */
+  /** The page's pull-to-refresh indicator; `E_NOT_SUPPORTED` without one. */
   refreshIndicator(): Promise<RefreshIndicator>;
   /** The on-screen part of the page, in page CSS pixels. */
   viewport(): Promise<{ left: number; top: number; width: number; height: number }>;
@@ -822,9 +823,9 @@ export interface TestTabBar {
 /** Host-window gestures (`t.app.gesture`), in window points. */
 export interface TestGesture {
   swipe(options: Omit<SwipeOptions, "from" | "to"> & { from: readonly [number, number]; to: readonly [number, number] }): Promise<GestureTrace>;
-  /** The system back swipe; `E_UNSUPPORTED` where the system does not take injected input. */
+  /** The system back swipe; `E_NOT_SUPPORTED` where the system does not take injected input. */
   edgeBack(options?: { edge?: "left" | "right" }): Promise<GestureTrace>;
-  /** A press and release at window points, routed by the system's input dispatch as a finger is; `E_UNSUPPORTED` where the host cannot inject. */
+  /** A press and release at window points, routed by the system's input dispatch as a finger is; `E_NOT_SUPPORTED` where the host cannot inject. */
   tap(at: readonly [number, number], options?: { input?: GestureInput }): Promise<GestureTrace>;
 }
 
@@ -835,7 +836,7 @@ export interface TestWindow {
   readonly key: PageKey;
   /**
    * Make a desktop host window landscape (wider) or portrait (taller), as a
-   * user resizes it; `E_UNSUPPORTED` on a phone, which turns with its device.
+   * user resizes it; `E_NOT_SUPPORTED` on a phone, which turns with its device.
    */
   orient(orientation: "landscape" | "portrait"): Promise<{ width: number; height: number }>;
 }
@@ -1251,7 +1252,7 @@ export interface TestApp {
   surfaceLayout: LxAppDriver["surfaceLayout"];
   /**
    * A GPU page's frame pacing over the last `windowMs` (default 5000) plus its presentation
-   * counters; the current page unless `page` names one. Rejects `E_UNSUPPORTED` on a WebView page.
+   * counters; the current page unless `page` names one. Rejects `E_NOT_SUPPORTED` on a WebView page.
    */
   metrics(options?: { page?: string; windowMs?: number }): Promise<TestMetrics>;
   /** Draw the renderer's frame-statistics HUD over a GPU page, or stop. */

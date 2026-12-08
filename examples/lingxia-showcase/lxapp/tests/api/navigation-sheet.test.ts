@@ -279,7 +279,7 @@ async function tapOutside(t: Fixture, at: [number, number]): Promise<void> {
       await t.app.gesture.tap(at);
       return;
     } catch (error) {
-      if ((error as { code?: string }).code === 'E_UNSUPPORTED' || Date.now() > deadline) throw error;
+      if ((error as { code?: string }).code === 'E_NOT_SUPPORTED' || Date.now() > deadline) throw error;
       await new Promise<void>((resolve) => setTimeout(resolve, 100));
     }
   }
@@ -303,7 +303,7 @@ test('a user dismisses a sheet by tapping outside it, unless it is not dismissib
   try {
     await tapOutside(t, outside);
   } catch (error) {
-    if ((error as { code?: string }).code !== 'E_UNSUPPORTED') throw error;
+    if ((error as { code?: string }).code !== 'E_NOT_SUPPORTED') throw error;
     return t.skip(`the host cannot tap its window: ${String((error as Error).message)}`);
   }
 

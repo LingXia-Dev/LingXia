@@ -68,7 +68,7 @@ fn key(name: &str) -> Result<(super::Key, bool), String> {
         other if other.chars().count() == 1 && !other.starts_with(char::is_control) => {
             Key::Char(other.chars().next().unwrap())
         }
-        other => return Err(format!("E_UNSUPPORTED: key {other:?} on a GPU page")),
+        other => return Err(format!("E_NOT_SUPPORTED: key {other:?} on a GPU page")),
     };
     Ok((key, shift))
 }
@@ -623,7 +623,7 @@ impl ViewInteraction {
                 }
                 if key != super::Key::Activate {
                     return Err(format!(
-                        "E_UNSUPPORTED: {name} in an editor; use type or fill"
+                        "E_NOT_SUPPORTED: {name} in an editor; use type or fill"
                     ));
                 }
                 // Enter in an editor is its input method action: submit, or move on for next/previous.

@@ -47,7 +47,7 @@ impl JSSystemDriver {
         {
             let _ = (kind, answer);
             Err(auto_err(
-                "E_UNSUPPORTED: host was built without dev system-dialog booking",
+                "E_NOT_SUPPORTED: host was built without dev system-dialog booking",
             ))
         }
     }
@@ -77,7 +77,7 @@ impl JSSystemDriver {
         {
             let _ = (kind, options);
             Err(auto_err(
-                "E_UNSUPPORTED: host was built without dev system-dialog booking",
+                "E_NOT_SUPPORTED: host was built without dev system-dialog booking",
             ))
         }
     }
@@ -93,7 +93,7 @@ impl JSSystemDriver {
         #[cfg(not(feature = "system-answer"))]
         {
             Err(auto_err(
-                "E_UNSUPPORTED: host was built without dev system-dialog booking",
+                "E_NOT_SUPPORTED: host was built without dev system-dialog booking",
             ))
         }
     }

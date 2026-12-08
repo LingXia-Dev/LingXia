@@ -281,8 +281,8 @@ mod tests {
             .collect()
     }
 
-    /// The reasons raised by name: here, the ones `lxapp` puts in its error data, and the
-    /// package refusal `update` names.
+    /// The reasons raised by name: here, the ones `lxapp` puts in its error data, the
+    /// package refusal `update` names, and the automation driver's.
     fn raised_by_name() -> Vec<String> {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let mut raised = Vec::new();
@@ -324,6 +324,13 @@ mod tests {
         let storage =
             std::fs::read_to_string(root.join("../lingxia-service/src/storage.rs")).unwrap();
         raised.extend(quoted_after(&storage, ".with_reason("));
+        let automation =
+            std::fs::read_to_string(root.join("../lingxia-automation/src/error.rs")).unwrap();
+        raised.extend(quoted_after(&automation, "ELEMENT_NOT_FOUND: &str ="));
+        raised.extend(quoted_after(
+            &automation,
+            "AUTOMATION_WAIT_TIMED_OUT: &str =",
+        ));
         let update = std::fs::read_to_string(root.join("../lingxia-update/src/error.rs")).unwrap();
         raised.extend(quoted_after(&update, "APP_INCOMPATIBLE_REASON: &str ="));
         raised.extend(quoted_after(&update, ".with_reason("));

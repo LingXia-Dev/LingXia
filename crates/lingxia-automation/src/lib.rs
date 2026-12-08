@@ -260,7 +260,7 @@ impl JSAutomation {
         #[cfg(not(feature = "webview"))]
         {
             let _ = ctx;
-            Err(auto_err("E_UNSUPPORTED: host was built without WebView"))
+            Err(auto_err("E_NOT_SUPPORTED: host was built without WebView"))
         }
     }
 

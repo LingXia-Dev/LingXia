@@ -1906,7 +1906,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     Some("dblclick") => AutomationAct::DoubleClick,
                     Some("blur") => AutomationAct::Blur,
                     Some("action") => AutomationAct::Action(string("name")),
-                    other => return Err(format!("E_UNSUPPORTED: automation action {other:?}")),
+                    other => return Err(format!("E_NOT_SUPPORTED: automation action {other:?}")),
                 };
                 let force = action["force"].as_bool().unwrap_or(false);
                 // The reply names a call; `result` reports once the worker applied the act.
@@ -1962,7 +1962,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
                 self.pin_state(css, index, hover)
                     .map(|()| serde_json::Value::Null)
             }
-            other => Err(format!("E_UNSUPPORTED: automation op {other:?}")),
+            other => Err(format!("E_NOT_SUPPORTED: automation op {other:?}")),
         }
     }
 
@@ -2260,7 +2260,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
         }
         match main.automation_calls.get(&call) {
             None => Err(format!(
-                "E_UNSUPPORTED: automation call {call} expired or was never made"
+                "E_NOT_SUPPORTED: automation call {call} expired or was never made"
             )),
             Some(Some(Err(_))) => Err(main
                 .automation_calls

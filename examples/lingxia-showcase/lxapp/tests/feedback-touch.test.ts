@@ -20,7 +20,7 @@ async function pressOnLayer(t: Fixture, testId: string) {
   try {
     await t.app.gesture.tap([box.x + box.width / 2, box.y + box.height / 2]);
   } catch (error) {
-    if ((error as { code?: string }).code === 'E_UNSUPPORTED') t.skip('the host cannot inject input');
+    if ((error as { code?: string }).code === 'E_NOT_SUPPORTED') t.skip('the host cannot inject input');
     throw error;
   }
 }

@@ -97,6 +97,7 @@ export type {
   ActionSheetAnswer,
   ActionSheetRecord,
   AutomationErrorCode,
+  BrowserFailureKind,
   ClockAdvance,
   ClockState,
   ModalAnswer,

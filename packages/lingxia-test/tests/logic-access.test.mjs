@@ -268,7 +268,7 @@ test("page.data() reads the bound instance's Logic data; page.actions invoke its
   world.setAction("refresh", (payload) => ({ refreshed: payload === undefined }));
   world.setAction("broken", () => { throw new ReferenceError("helper is not defined"); });
   world.setAction("quota", () => { throw Object.assign(new Error("over quota"), { code: "E_QUOTA" }); });
-  world.setAction("slow", () => { throw Object.assign(new Error("action did not settle"), { code: "E_AUTOMATION_TIMEOUT" }); });
+  world.setAction("slow", () => { throw Object.assign(new Error("action did not settle"), { code: "E_TIMEOUT", reason: "automationWaitTimedOut" }); });
   installFakeHost(world);
   const seen = {};
   const result = await runOne(async (t) => {
@@ -307,7 +307,7 @@ test("page.data() reads the bound instance's Logic data; page.actions invoke its
   // The app's own code reaches the spec; a driver timeout is E_TIMEOUT with the driver's code as its cause.
   assert.equal(seen.quota.message, "over quota");
   assert.equal(seen.slow.name, "TimeoutError");
-  assert.equal(seen.slow.cause.code, "E_AUTOMATION_TIMEOUT");
+  assert.equal(seen.slow.cause.code, "E_TIMEOUT");
   // A failure inside the app's action is the app's: no "closes over the spec" advice.
   assert.equal(seen.broken.message, "page action broken rejected: ReferenceError: helper is not defined");
   assert.equal(seen.broken.name, "Error");

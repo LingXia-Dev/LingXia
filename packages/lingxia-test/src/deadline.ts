@@ -12,7 +12,18 @@ export class TimeoutError extends Error {
 }
 
 /** The driver codes a fixture call reports as `E_TIMEOUT`. */
-const DRIVER_TIMEOUT_CODES = new Set(["E_AUTOMATION_TIMEOUT", "E_EVAL_TIMEOUT", "E_DESKTOP_TIMEOUT", "timeout"]);
+const DRIVER_TIMEOUT_CODES = new Set(["E_EVAL_TIMEOUT", "E_DESKTOP_TIMEOUT", "timeout"]);
+
+/**
+ * A driver wait that ran out. A page action's own `E_TIMEOUT` passes through
+ * verbatim, so the driver's is told apart by its reason.
+ */
+export function isDriverTimeout(error: unknown): boolean {
+  const code = errorCode(error);
+  if (code === undefined) return false;
+  if (code === "E_TIMEOUT") return (error as { reason?: unknown }).reason === "automationWaitTimedOut";
+  return DRIVER_TIMEOUT_CODES.has(code);
+}
 
 /**
  * One timeout code at the fixture boundary: a driver rejection that timed
@@ -20,8 +31,8 @@ const DRIVER_TIMEOUT_CODES = new Set(["E_AUTOMATION_TIMEOUT", "E_EVAL_TIMEOUT", 
  * else passes through.
  */
 export function asFixtureTimeout(error: unknown): unknown {
+  if (error instanceof TimeoutError || !isDriverTimeout(error)) return error;
   const code = errorCode(error);
-  if (code === undefined || !DRIVER_TIMEOUT_CODES.has(code)) return error;
   const timeout = new TimeoutError(error instanceof Error ? error.message : String(error));
   const data = (error as { data?: unknown }).data;
   timeout.data = data && typeof data === "object" ? { ...(data as object), driverCode: code } : { driverCode: code };
@@ -154,7 +165,8 @@ export function isPreDispatchPageError(error: unknown): boolean {
 export function isElementRefusal(error: unknown): boolean {
   const code = errorCode(error);
   // A dropped act never ran, so resolving again and resending is safe.
-  return code === "E_ELEMENT_NOT_FOUND" || code === "E_ELEMENT_NOT_INTERACTABLE" || code === "E_ACT_DROPPED";
+  if (code === "E_NOT_FOUND") return (error as { reason?: unknown }).reason === "elementNotFound";
+  return code === "E_ELEMENT_NOT_INTERACTABLE" || code === "E_ACT_DROPPED";
 }
 
 /**
