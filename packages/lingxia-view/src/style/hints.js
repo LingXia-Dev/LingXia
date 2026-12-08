@@ -47,9 +47,9 @@ const boxes = { column: '<view>', row: '<view className="flex-row">', grid: '<vi
   table: '<view className="grid">', p: '<text>', label: '<text>', pre: '<text className="font-mono whitespace-pre">',
   code: '<span className="font-mono"> inside <text>', strong: '<span className="font-bold"> inside <text>',
   b: '<span className="font-bold"> inside <text>', em: '<span className="italic"> inside <text>', i: '<span className="italic"> inside <text>',
-  a: '<link>', img: '<image>', svg: '<vector>', hr: '<view className="h-px bg-line">',
+  a: '<button to> for a block that navigates, or <link> inside <text>', img: '<image>', svg: '<vector>', hr: '<view className="h-px bg-line">',
   br: '"\\n" inside <text className="whitespace-pre-line">', audio: 'lx.audio from Logic' };
-for (let level = 1; level <= 6; level++) boxes[`h${level}`] = `<text role="heading" headingLevel={${level}}>`;
+for (let level = 1; level <= 6; level++) boxes[`h${level}`] = `<text role="heading" aria-level={${level}}>`;
 
 /** `; use …` for an HTML tag the View replaces, else nothing. */
 export function tagHint(tag) {
