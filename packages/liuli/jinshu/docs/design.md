@@ -276,7 +276,9 @@ reader, unless an editor showed it first or it was undone meanwhile.
 
 ### Live updates
 
-A new document is matched to the old one by block id, never rebuilt. A block that did not change keeps
+After the first snapshot the source sends only the blocks that changed, with the order when blocks came,
+went or moved; a refused batch, or a change to every block, brings a snapshot again. A new document is
+matched to the old one by block id, never rebuilt. A block that did not change keeps
 its mounted view, so a playing video keeps playing, an open `details` stays open and the scroll position
 holds. Changed blocks update in place.
 

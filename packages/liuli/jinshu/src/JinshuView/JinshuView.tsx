@@ -7,6 +7,7 @@ import {
   useEvery,
   useId,
   useLocal,
+  useRef,
   type Child,
   type Video,
   type VisibleChangeEvent,
@@ -16,6 +17,7 @@ import { IconButton } from '@liulidesign/core/IconButton';
 import { Lightbox, type LightboxItem } from '@liulidesign/core/Lightbox';
 import { Tooltip } from '@liulidesign/core/Tooltip';
 import type { AgentActivity, AgentBatch } from '../source/types';
+import { applyDocDelta } from '../source/delta';
 import { blockContentHash, findBlockById, listBlocks, plainText, walkBlocks } from '../schema/helpers';
 import { validateSrc } from '../schema/validate';
 import type {
@@ -131,28 +133,43 @@ interface AgentFeedback {
 function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: JinshuChannelAction; readonly docKey: string }) {
   // Until the first snapshot the document is loading, not missing: the skeleton shows, not "unavailable".
   const snapshot = useLocal<{
-    doc?: JinshuDocument;
+    docTick: number;
     filePolicy?: FilePolicy;
     highlightedIds: string[];
     activities: AgentActivity[];
     batches: AgentBatch[];
-  }>({ highlightedIds: [], activities: [], batches: [] });
+  }>({ docTick: 0, highlightedIds: [], activities: [], batches: [] });
+  // Held outside the cell, which copies what it is set to: unchanged blocks keep their identity, so they stay memoised.
+  const received = useRef<{ doc: JinshuDocument; revision: number } | null>(null);
 
   const channel = useChannel(props.activeChannel, {
     params: { doc: props.docKey, role: 'reader' },
     onData(msg) {
       const cur = snapshot.value;
-      if (msg.t === 'snapshot') {
-        const nextDoc = msg.doc as JinshuDocument;
-        const prevDoc = cur.doc;
-        const changed: string[] = [];
-        if (props.hasUpdateHighlights && prevDoc) {
-          const prevHashes = new Map(prevDoc.blocks.map(b => [b.id, blockContentHash(b)]));
-          for (const b of nextDoc.blocks) {
-            if (prevHashes.get(b.id) !== blockContentHash(b)) changed.push(b.id);
+      if (msg.t === 'snapshot' || msg.t === 'delta') {
+        const prevDoc = received.current?.doc;
+        let nextDoc: JinshuDocument;
+        if (msg.t === 'snapshot') nextDoc = msg.doc as JinshuDocument;
+        else {
+          try {
+            if (!prevDoc || received.current?.revision !== msg.base) throw new Error('stale');
+            nextDoc = applyDocDelta(prevDoc, msg);
+          } catch {
+            channel.send({ t: 'open', doc: props.docKey, role: 'reader' });
+            return;
           }
         }
-        snapshot.set({ ...cur, doc: nextDoc, filePolicy: msg.policy?.filePolicy, highlightedIds: changed });
+        const changed: string[] = [];
+        if (props.hasUpdateHighlights && prevDoc) {
+          const prevById = new Map(prevDoc.blocks.map(b => [b.id, b]));
+          // A delta names what changed; only those are hashed.
+          for (const b of msg.t === 'delta' ? msg.blocks : nextDoc.blocks) {
+            const was = prevById.get(b.id);
+            if (was !== b && (!was || blockContentHash(was) !== blockContentHash(b))) changed.push(b.id);
+          }
+        }
+        received.current = { doc: nextDoc, revision: msg.revision };
+        snapshot.set({ ...cur, docTick: cur.docTick + 1, filePolicy: msg.t === 'snapshot' ? msg.policy?.filePolicy : cur.filePolicy, highlightedIds: changed });
       } else if (msg.t === 'activity') {
         snapshot.set({ ...cur, activities: msg.activities as AgentActivity[] });
       } else if (msg.t === 'agentBatches') {
@@ -178,7 +195,7 @@ function LiveJinshuView(props: JinshuViewProps & { readonly activeChannel: Jinsh
   return (
     <ControlledJinshuView
       {...props}
-      doc={snapshot.value.doc ?? (channel.error ? null : undefined)}
+      doc={(snapshot.value.docTick > 0 ? received.current?.doc : undefined) ?? (channel.error ? null : undefined)}
       filePolicy={props.filePolicy ?? snapshot.value.filePolicy}
       highlightedIds={snapshot.value.highlightedIds}
       agent={agent}

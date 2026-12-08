@@ -18,6 +18,7 @@ import type {
   Suggestion,
 } from '../schema/types.ts';
 import type { AbortSignalLike } from './signal.ts';
+import type { DocDelta } from './delta.ts';
 
 /** A file as `lx.pick.media` and `lx.pick.file` return it, so an adapter passes it on unchanged. */
 export interface PickedFile {
@@ -224,13 +225,6 @@ export interface JinshuStream {
 // GPU Bridge Channel Protocol
 // ============================================================================
 
-export type BlockChange =
-  | { readonly kind: 'insert'; readonly at: Position; readonly blocks: readonly JinshuBlock[] }
-  | { readonly kind: 'replace'; readonly id: string; readonly block: JinshuBlock }
-  | { readonly kind: 'delete'; readonly id: string }
-  | { readonly kind: 'move'; readonly id: string; readonly to: Position }
-  | { readonly kind: 'setMeta'; readonly title?: string; readonly lang?: string; readonly meta?: Readonly<Record<string, unknown>> };
-
 /** What a page's channel serves: both show agent changes as they land; an editor takes the ones made while no editor was open, with undo, and a reader the ones made while no page was open. */
 export type ChannelRole = 'editor' | 'reader';
 
@@ -284,7 +278,8 @@ export type ChannelClientMsg =
 
 export type ChannelServerMsg =
   | { readonly t: 'snapshot'; readonly revision: number; readonly doc: JinshuDocument; readonly policy?: SnapshotPolicy }
-  | { readonly t: 'changes'; readonly revision: number; readonly changes: readonly BlockChange[] }
+  /** After the first snapshot: what changed since the copy sent at `base`, patched by block id. */
+  | ({ readonly t: 'delta'; readonly revision: number; readonly base: number } & DocDelta)
   | { readonly t: 'suggestions'; readonly suggestions: readonly Suggestion[] }
   | { readonly t: 'stream'; readonly streamId: string; readonly origin: Origin; readonly at: Position; readonly blocks: readonly JinshuBlock[]; readonly status: 'streaming' | 'done' | 'aborted' }
   | { readonly t: 'activity'; readonly activities: readonly AgentActivity[] }

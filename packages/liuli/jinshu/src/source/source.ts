@@ -63,6 +63,7 @@ import type {
 } from './types.ts';
 import { blockFields } from '../schema/fields.ts';
 import { remintedIds } from '../schema/sidecar.ts';
+import { documentDelta } from './delta.ts';
 import { timeoutSignal, type AbortSignalLike } from './signal.ts';
 
 interface LogRecord {
@@ -452,6 +453,8 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
   const landedUploads: { readonly id: string; readonly tempSrc: string; readonly fields: Readonly<Record<string, unknown>> }[] = [];
   const listeners = new Set<(state: JinshuSourceState) => void>();
   const channels = new Set<MinimalChannelEndpoint>();
+  // The copy each page holds, by what was last sent to it: later changes go as deltas against it.
+  const sentDocs = new Map<MinimalChannelEndpoint, { readonly doc: JinshuDocument; readonly revision: number }>();
   const channelCleanups = new Set<() => void>();
 
   /** A replaced draft starts a new history: undo must not rewind to the document it dropped. */
@@ -610,13 +613,37 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     };
   }
 
-  function pushSnapshotAndMeta(): void {
-    broadcast({
-      t: 'snapshot',
-      revision,
-      doc,
-      policy: policy(),
-    });
+  function sendSnapshot(channel: MinimalChannelEndpoint): void {
+    channel.send({ t: 'snapshot', revision, doc, policy: policy() });
+    sentDocs.set(channel, { doc, revision });
+  }
+
+  /** The draft to every page: the blocks that changed since its copy, or the whole document when that is smaller. */
+  function pushDoc(): void {
+    const deltas = new Map<JinshuDocument, ReturnType<typeof documentDelta>>();
+    for (const ch of channels) {
+      try {
+        const sent = sentDocs.get(ch);
+        if (!sent) {
+          sendSnapshot(ch);
+          continue;
+        }
+        if (!deltas.has(sent.doc)) deltas.set(sent.doc, documentDelta(sent.doc, doc));
+        const delta = deltas.get(sent.doc);
+        if (!delta) {
+          sendSnapshot(ch);
+          continue;
+        }
+        ch.send({ t: 'delta', revision, base: sent.revision, ...delta });
+        sentDocs.set(ch, { doc, revision });
+      } catch {
+        // Channel may have closed; cleanup will remove it.
+      }
+    }
+  }
+
+  function pushDocAndMeta(): void {
+    pushDoc();
     broadcast({
       t: 'history',
       entries: toHistoryEntries(),
@@ -988,7 +1015,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     }
 
     markStaleSuggestions(touchedIds, [prevDoc, doc]);
-    pushSnapshotAndMeta();
+    pushDocAndMeta();
     notify();
     if (batch.origin.kind === 'human') {
       if (flushAsked) {
@@ -1099,7 +1126,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     recordTouch(rec.touchedIds, revision, by, [prevDoc, doc]);
     recordTakeBack(kind, rec, origin);
     markStaleSuggestions(rec.touchedIds, [prevDoc, doc]);
-    pushSnapshotAndMeta();
+    pushDocAndMeta();
     notify();
     if ((origin?.kind ?? 'human') === 'human') scheduleAutoSave();
   }
@@ -1223,7 +1250,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     reviewLog.push({ revision, kind: 'suggestion', suggestionId, accepted: true });
     markStaleSuggestions(touchedIds, [prevDoc, doc]);
     broadcast({ t: 'suggestions', suggestions });
-    pushSnapshotAndMeta();
+    pushDocAndMeta();
     notify();
     scheduleAutoSave();
     return { revision, problems: [] };
@@ -1342,7 +1369,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     conflicts = [];
     conflictSource = undefined;
     saveError = undefined;
-    pushSnapshotAndMeta();
+    pushDocAndMeta();
     notify();
     return getState();
   }
@@ -1485,7 +1512,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       startHistory();
       conflicts = [];
       broadcast({ t: 'conflicts', conflicts });
-      pushSnapshotAndMeta();
+      pushDocAndMeta();
       notify();
       return { ok: true, version: baseVersion };
     }
@@ -1531,7 +1558,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       revision += 1;
       startHistory();
       problems = checkDocument(doc, registry, options);
-      pushSnapshotAndMeta();
+      pushDocAndMeta();
       if (suggestions.length > 0) broadcast({ t: 'suggestions', suggestions });
       notify();
       return true;
@@ -1814,7 +1841,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       if (nextDoc !== doc) {
         doc = nextDoc;
         revision += 1;
-        pushSnapshotAndMeta();
+        pushDocAndMeta();
       }
       notify();
     } finally {
@@ -1843,12 +1870,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     channels.add(channel);
 
     // Send initial state immediately
-    channel.send({
-      t: 'snapshot',
-      revision,
-      doc,
-      policy: policy(),
-    });
+    sendSnapshot(channel);
     if (suggestions.length > 0) channel.send({ t: 'suggestions', suggestions });
     if (conflicts.length > 0) channel.send({ t: 'conflicts', conflicts });
     channel.send({
@@ -1869,7 +1891,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
     const offData = channel.on('data', msg => {
       switch (msg.t) {
         case 'open':
-          channel.send({ t: 'snapshot', revision, doc, policy: policy() });
+          sendSnapshot(channel);
           if (msg.role === 'editor') joinAsEditor(channel);
           else if (msg.role === 'reader') joinAsReader(channel);
           break;
@@ -1877,6 +1899,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
           const res = apply(msg.batch, channel);
           if (res.problems.some(p => p.severity === 'error')) {
             channel.send({ t: 'reject', batchId: msg.batch.batchId, problems: res.problems, snapshot: doc, revision });
+            sentDocs.set(channel, { doc, revision });
           } else {
             channel.send({ t: 'ack', revision: res.revision, batchId: res.batchId });
           }
@@ -1939,6 +1962,7 @@ export function createJinshuSource(options: JinshuSourceOptions): JinshuSource {
       offClose();
       const wasEditor = editors.delete(channel);
       channels.delete(channel);
+      sentDocs.delete(channel);
       focusBy.delete(channel);
       channelCleanups.delete(cleanup);
       notify();

@@ -70,6 +70,7 @@ import type {
   TextTarget,
 } from '../schema/types';
 import type { AgentActivity, AgentBatch, ChannelClientMsg, ChannelServerMsg } from '../source/types';
+import { receivedDocument } from '../source/delta';
 import { BlockBody, JinshuSkeleton, blockTopSpacing, renderBlock, type BlockRenderContext, type CustomBlockRenderer } from '../internal/Blocks';
 import { renderEditorRuns, renderInlineRuns, shownToInlineOffset, type InlineAtomRenderer } from '../internal/InlineRuns';
 import { useJinshuChannelContext, type JinshuChannelAction } from '../internal/channel';
@@ -169,7 +170,8 @@ export interface JinshuEditorProps {
 }
 
 interface EditorLiveState {
-  readonly doc: JinshuDocument | null;
+  /** Bumped when the held document changes; the document itself is held outside the cell. */
+  readonly docTick: number;
   readonly revision: number;
   readonly suggestions: readonly Suggestion[];
   readonly conflicts: readonly ConflictItem[];
@@ -821,7 +823,7 @@ function DocumentEditor(props: JinshuEditorProps) {
   const docKey = props.docKey ?? 'default';
 
   const live = useLocal<any>({
-    doc: null,
+    docTick: 0,
     revision: 1,
     suggestions: [],
     conflicts: [],
@@ -833,6 +835,19 @@ function DocumentEditor(props: JinshuEditorProps) {
     agentBatches: [],
     streamPreview: null,
   } as EditorLiveState);
+
+  // The document is held here, not in `live`: a cell copies what it is set to, which would give every block a
+  // new identity and miss the per-block checks and memoised blocks. `received` is Logic's copy, which deltas patch.
+  const docHold = useRef<{ doc: JinshuDocument | null; received: { readonly doc: JinshuDocument; readonly revision: number } | null }>({ doc: null, received: null });
+  const showDoc = (doc: JinshuDocument, patch: Partial<EditorLiveState> = {}) => {
+    docHold.current.doc = doc;
+    const cur = live.value as EditorLiveState;
+    live.set({ ...cur, ...patch, docTick: cur.docTick + 1 });
+  };
+  const receiveDoc = (doc: JinshuDocument, revision: number, patch: Partial<EditorLiveState> = {}) => {
+    docHold.current.received = { doc, revision };
+    showDoc(doc, { ...patch, revision });
+  };
 
   const seed = blockSeeds();
   const editingTitle = useLocal<boolean>(false);
@@ -907,16 +922,23 @@ function DocumentEditor(props: JinshuEditorProps) {
         onData(msg: ChannelServerMsg) {
           const cur = live.value as EditorLiveState;
           if (msg.t === 'snapshot') {
-            live.set({
-              ...cur,
-              doc: msg.doc as JinshuDocument,
-              revision: msg.revision,
+            receiveDoc(receivedDocument(null, msg), msg.revision, {
               filePolicy: msg.policy?.filePolicy ?? cur.filePolicy,
               hasMedia: msg.policy?.hasMedia ?? cur.hasMedia,
               takesFiles: msg.policy?.takesFiles ?? cur.takesFiles,
               format: msg.policy?.format ?? cur.format,
               autoSave: msg.policy?.autoSave === true,
             });
+          } else if (msg.t === 'delta') {
+            const got = docHold.current.received;
+            let next: JinshuDocument | null = null;
+            try {
+              if (got && got.revision === msg.base) next = receivedDocument(got.doc, msg);
+            } catch {
+              // It does not fit the copy here; a snapshot replaces it.
+            }
+            if (next) receiveDoc(next, msg.revision);
+            else sendMsg({ t: 'open', doc: docKey, role: 'editor' });
           } else if (msg.t === 'suggestions') {
             live.set({ ...cur, suggestions: msg.suggestions as Suggestion[] });
           } else if (msg.t === 'conflicts') {
@@ -961,29 +983,29 @@ function DocumentEditor(props: JinshuEditorProps) {
             else uploads[msg.blockId] = msg.ratio;
             live.set({ ...cur, uploads });
           } else if (msg.t === 'file' && source.value?.fetching) {
-            source.set({ text: msg.text, entered: cur.doc as JinshuDocument, enteredText: msg.text, base: msg.revision });
+            source.set({ text: msg.text, entered: docHold.current.doc as JinshuDocument, enteredText: msg.text, base: msg.revision });
           } else if (msg.t === 'ack' && source.value?.pending === msg.batchId) {
             source.set(null);
           } else if (msg.t === 'ack') {
             const ops = sentOps.current.get(msg.batchId);
             sentOps.current.delete(msg.batchId);
             const shown = refused.value;
-            if (shown && ops && topIdsOf(cur.doc as JinshuDocument, ops).some(id => shown.blocks.includes(id))) refused.set(null);
+            if (shown && ops && topIdsOf(docHold.current.doc as JinshuDocument, ops).some(id => shown.blocks.includes(id))) refused.set(null);
           } else if (msg.t === 'reject' && leaving.value !== null && source.value?.pending !== msg.batchId) {
             // A flushed draft was refused: leaving now would lose it.
             leaving.set(null);
             guard.answer(false);
-            if (msg.snapshot) live.set({ ...cur, doc: msg.snapshot as JinshuDocument, revision: msg.revision ?? cur.revision });
+            if (msg.snapshot) receiveDoc(receivedDocument(null, { t: 'snapshot', doc: msg.snapshot as JinshuDocument }), msg.revision ?? cur.revision);
           } else if (msg.t === 'reject' && source.value?.pending === msg.batchId) {
             // The text stays: the person decides what to do with it.
             const stale = msg.problems.some(p => p.code === 'STALE_BLOCK');
             source.set({ ...source.value, pending: undefined, refused: { stale, words: formatWordsWith(msg.problems, jinshuText) } });
-            if (msg.snapshot) live.set({ ...cur, doc: msg.snapshot as JinshuDocument, revision: msg.revision ?? cur.revision });
+            if (msg.snapshot) receiveDoc(receivedDocument(null, { t: 'snapshot', doc: msg.snapshot as JinshuDocument }), msg.revision ?? cur.revision);
           } else if (msg.t === 'reject') {
             const ops = sentOps.current.get(msg.batchId) ?? [];
             sentOps.current.delete(msg.batchId);
-            refused.set({ stale: msg.problems.some(p => p.code === 'STALE_BLOCK'), words: formatWordsWith(msg.problems, jinshuText), blocks: topIdsOf(cur.doc as JinshuDocument, ops) });
-            if (msg.snapshot) live.set({ ...cur, doc: msg.snapshot as JinshuDocument, revision: msg.revision ?? cur.revision });
+            refused.set({ stale: msg.problems.some(p => p.code === 'STALE_BLOCK'), words: formatWordsWith(msg.problems, jinshuText), blocks: topIdsOf(docHold.current.doc as JinshuDocument, ops) });
+            if (msg.snapshot) receiveDoc(receivedDocument(null, { t: 'snapshot', doc: msg.snapshot as JinshuDocument }), msg.revision ?? cur.revision);
           }
         },
       })
@@ -1001,7 +1023,7 @@ function DocumentEditor(props: JinshuEditorProps) {
   /** Puts text still in open fields into the document; the fields stay open. */
   const flushDrafts = () => {
     const cur = live.value as EditorLiveState;
-    const block = cur.doc?.blocks.find(b => b.id === activeId.value);
+    const block = docHold.current.doc?.blocks.find(b => b.id === activeId.value);
     if (block && (block.type === 'paragraph' || block.type === 'heading' || block.type === 'math') && slashAfterId.value !== block.id) {
       commitActiveDraft(block, draftText.value, cur.revision);
     }
@@ -1025,7 +1047,7 @@ function DocumentEditor(props: JinshuEditorProps) {
   };
 
   const liveState = live.value as EditorLiveState;
-  const doc = activeChannel ? liveState.doc : (props.doc ?? null);
+  const doc = activeChannel ? docHold.current.doc : (props.doc ?? null);
   const suggestions = liveState.suggestions;
   const conflicts = liveState.conflicts;
   const history = liveState.history;
@@ -1064,7 +1086,7 @@ function DocumentEditor(props: JinshuEditorProps) {
 
   /** The document with every edit sent so far, read in a handler: the render's `doc` lags one behind. */
   const currentDoc = (): JinshuDocument | null => {
-    if (activeChannel) return (live.value as EditorLiveState).doc;
+    if (activeChannel) return docHold.current.doc;
     const held = heldDocs.get(activeId);
     return held && held.from === props.doc ? held.doc : (props.doc ?? null);
   };
@@ -1080,7 +1102,7 @@ function DocumentEditor(props: JinshuEditorProps) {
     const sent = applied?.ops ?? ops;
     if (chan) {
       // Logic's snapshot replaces this copy. A batch the page cannot apply alone waits for Logic.
-      if (applied) live.set({ ...(live.value as EditorLiveState), doc: applied.doc });
+      if (applied) showDoc(applied.doc);
       const batch: OpBatch = { batchId: newBlockId('ed'), origin: HUMAN_ORIGIN, base, ops: sent, mode: 'direct' };
       sentOps.current.set(batch.batchId, sent);
       sendMsg({ t: 'ops', batch });
