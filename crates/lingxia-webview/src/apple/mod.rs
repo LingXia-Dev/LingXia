@@ -1,7 +1,6 @@
 mod bridge_transport;
 pub(crate) mod data_store;
 mod schemehandler;
-#[cfg(target_os = "macos")]
 mod webview;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,7 +8,6 @@ use std::sync::{Mutex, OnceLock};
 
 use crate::{UserAgentOverride, WebViewController, WebViewError};
 
-#[cfg(target_os = "macos")]
 pub(crate) use webview::WebViewInner;
 pub(crate) use webview::{apply_http_proxy, run_on_main_blocking};
 
