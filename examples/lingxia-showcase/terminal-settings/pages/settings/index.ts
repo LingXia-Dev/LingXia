@@ -137,7 +137,7 @@ export default definePage({
         }
       },
       async onUnload() {
-        await download?.cancel();
+        download?.cancel();
         download = null;
       },
       actions: {
@@ -173,7 +173,7 @@ export default definePage({
         async setInlineImages({ enabled }: { enabled: boolean }): Promise<void> {
           const api = terminal().conpty;
           if (!enabled) {
-            await download?.cancel();
+            download?.cancel();
             download = null;
             const status = await api.setEnabled({ enabled: false });
             page.update((d) => { d.inlineImages = inlineImagesOf(status); d.inlineImagesProgress = null; });

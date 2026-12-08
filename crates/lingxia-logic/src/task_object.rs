@@ -74,9 +74,10 @@ pub(crate) fn create_task(
         iterator.delete(*name)?;
         if *name == "cancel" {
             let requested = requested.clone();
-            let control = JSFunc::new(ctx, move || -> JSResult<Promise> {
+            // `cancel()` only asks; `result` reports how the task ended.
+            let control = JSFunc::new(ctx, move || -> JSResult<()> {
                 requested.set(true);
-                control.call(None, ())
+                ignore_rejection(&control.call::<_, Promise>(None, ())?)
             })?
             .name("cancel")?;
             cancel = Some(control.clone());
@@ -198,8 +199,7 @@ fn progress_iterator(
             let (source, close, cancel) = (return_source.clone(), close.clone(), cancel.clone());
             async move {
                 if let Some(cancel) = cancel {
-                    let pending: Promise = cancel.call(None, ())?;
-                    pending.into_future::<JSValue>().await?;
+                    cancel.call::<_, ()>(None, ())?;
                 }
                 if let Some(close) = close {
                     close.call_async::<_, JSValue>(Some(source), ()).await?;
@@ -342,8 +342,7 @@ fn bind_abort_signal(
         if !requested.get() {
             by_signal.set(true);
         }
-        // Abort events cannot await controls; callers observe task.result.
-        ignore_rejection(&cancel.call::<_, Promise>(None, ())?)
+        cancel.call::<_, ()>(None, ())
     })?;
     if signal.get::<_, bool>("aborted")? {
         on_abort.call::<_, ()>(None, ())?;
@@ -544,7 +543,7 @@ mod tests {
         let Some((answer, reported)) = unhandled_after(
             &runtime,
             &ctx,
-            "(async () => { await task.cancel(); return String(cancels); })()",
+            "(async () => { task.cancel(); return String(cancels); })()",
         ) else {
             return;
         };

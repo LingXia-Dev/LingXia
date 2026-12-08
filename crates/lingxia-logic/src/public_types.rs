@@ -951,7 +951,7 @@ rong::js_api! {
 
         /// Handle returned by `lx.media.compressVideo`. Its progress counts the
         /// fraction done out of a `total` of 1.
-        type CompressVideoTask = r###"CancelableTask<CompressVideoResult>"###;
+        type CompressVideoTask = r###"CancelableTask<TransferProgress, CompressVideoResult>"###;
 
         /// The network `lx.network.wifi.connect` joins.
         type ConnectWifiOptions = r###"{
@@ -1260,7 +1260,7 @@ rong::js_api! {
 
         /// Handle returned by `apply()`. Its progress is the package download;
         /// `total` is present when the update named its size.
-        type ControlUpdateTask = r###"Task<ControlUpdateResult>"###;
+        type ControlUpdateTask = r###"Task<TransferProgress, ControlUpdateResult>"###;
 
         /// A hardware key press or release.
         type KeyEvent = r###"{
@@ -2433,7 +2433,7 @@ true
 }"###;
 
         /// Handle returned by `lx.network.upload`; progress counts request body bytes.
-        type UploadTask = r###"CancelableTask<UploadResult>"###;
+        type UploadTask = r###"CancelableTask<TransferProgress, UploadResult>"###;
 
         /// A preset size for `lx.media.compressVideo`.
         type VideoCompressQuality = r###"'low' | 'medium' | 'high'"###;

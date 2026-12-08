@@ -72,7 +72,7 @@ export interface TransferProgress {
  * result, so a streaming page action can `return yield* task`. One consumer
  * iterates; leaving the iteration early cancels a task that can be canceled.
  */
-export interface Task<R, P = TransferProgress> extends AsyncIterable<P> {
+export interface Task<P = TransferProgress, R = unknown> extends AsyncIterable<P> {
   /**
    * Resolves with the result; rejects with the failure.
    * @throws {E_ABORT} The task was canceled.
@@ -82,14 +82,14 @@ export interface Task<R, P = TransferProgress> extends AsyncIterable<P> {
 }
 
 /** A task the caller can cancel. */
-export interface CancelableTask<R, P = TransferProgress> extends Task<R, P> {
-  /** Requests cancellation; `result` then rejects. */
-  cancel(): Promise<void>;
+export interface CancelableTask<P = TransferProgress, R = unknown> extends Task<P, R> {
+  /** Requests cancellation; `result` then rejects as canceled, unless the task already ended. */
+  cancel(): void;
 }
 
 /** A running download: progress, its result, and pause, resume and cancel. */
 export interface DownloadTask<TResult extends DownloadResult = DownloadResult>
-  extends CancelableTask<TResult> {
+  extends CancelableTask<TransferProgress, TResult> {
   /** Pauses a running download; does nothing in any other state. Rejects when the platform cannot pause. */
   pause(): Promise<void>;
   /** Resumes a paused download from where it stopped; does nothing in any other state. */
