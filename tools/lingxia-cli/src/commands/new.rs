@@ -515,6 +515,7 @@ mod native_main_scaffold_tests {
                 lingxia_server: "https://api.example.com".to_string(),
                 package_id_suffix: Some(".dev".to_string()),
                 app_link_hosts: Vec::new(),
+                web_credential_hosts: Vec::new(),
             },
             None,
         )

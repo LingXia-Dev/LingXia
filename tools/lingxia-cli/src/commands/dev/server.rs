@@ -899,7 +899,7 @@ impl DevServerState {
                 for bundle in config
                     .resources
                     .iter()
-                    .flat_map(|resources| &resources.bundles)
+                    .flat_map(|resources| resources.lxapp_bundles())
                 {
                     if bundle
                         .path

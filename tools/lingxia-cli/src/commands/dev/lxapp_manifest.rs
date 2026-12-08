@@ -45,7 +45,7 @@ pub(crate) fn publish_configured(
     };
 
     let mut written = Vec::new();
-    for bundle in &resources.bundles {
+    for bundle in resources.lxapp_bundles() {
         let Some(bundle_path) = bundle
             .path
             .as_deref()
@@ -584,10 +584,12 @@ mod tests {
             generated_ui: None,
             surfaces: None,
             app_links: None,
+            web_credentials: None,
             resources: Some(ResourcesConfig {
                 bundles: vec![ResourceBundleConfig {
                     bundle_type: Default::default(),
                     app_id: "demo".to_string(),
+                    lx_plugin_id: None,
                     path: Some("app".to_string()),
                     package: None,
                     version: None,

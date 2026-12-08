@@ -1035,6 +1035,7 @@ fn build_standalone_apple_swift_package(
                 lingxia_server: String::new(),
                 package_id_suffix: None,
                 app_link_hosts: Vec::new(),
+                web_credential_hosts: Vec::new(),
             },
             skip_native_build: false,
             native_only: false,

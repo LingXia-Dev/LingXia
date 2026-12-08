@@ -2,9 +2,7 @@ use crate::config::LingXiaConfig;
 use crate::platform::{self, BuildProfile};
 use anyhow::{Result, anyhow};
 pub(crate) use bundles::resolve_home_bundle_dir;
-use bundles::{
-    prepare_home_app_bundle, prepare_resource_lxapp_bundles, prepare_system_lxapp_bundle,
-};
+use bundles::{prepare_home_app_bundle, prepare_resource_bundles, prepare_system_lxapp_bundle};
 use cache::HostAssetsCache;
 pub(crate) use clean::clean_configured_host_assets;
 use colored::Colorize;
@@ -139,7 +137,7 @@ pub(crate) fn prepare_configured_host_assets(
     }
     let app_json_hash = sha256_hex(app_json.as_bytes());
     let mut common_bundles = home_bundle.into_iter().collect::<Vec<_>>();
-    common_bundles.extend(prepare_resource_lxapp_bundles(
+    common_bundles.extend(prepare_resource_bundles(
         project_root,
         config,
         build_profile,

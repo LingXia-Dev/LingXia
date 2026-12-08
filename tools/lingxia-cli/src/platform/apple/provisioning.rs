@@ -20,6 +20,7 @@ use crate::permission_cache::{PermissionCache, PermissionPlatform};
 use super::asc::AppStoreConnectClient;
 use super::auth::{AuthCredentials, CachedSigningIdentity};
 use super::capabilities;
+use super::capabilities::AssociatedHosts;
 use super::developer_services;
 use super::developer_services::DeveloperServicesClient;
 use super::devicectl::{ConnectedDevice, DeviceCtl};
@@ -1839,7 +1840,7 @@ fn profile_covers_device(profile_data: &[u8], udid: &str) -> bool {
 pub fn sign_app(
     app_path: &Path,
     device_udid: Option<&str>,
-    app_link_hosts: &[String],
+    hosts: AssociatedHosts,
 ) -> Result<ProvisioningResult> {
     // Get device
     let device = if let Some(udid) = device_udid {
@@ -1882,7 +1883,7 @@ pub fn sign_app(
         Err(err) => return Err(err),
     };
     let signing_entitlements =
-        apply_capability_entitlement_policy(&result.entitlements, &bundle_id, app_link_hosts)?;
+        apply_capability_entitlement_policy(&result.entitlements, &bundle_id, hosts)?;
 
     if let Some(ref material) = result.identity_material {
         // Create temporary keychain for signing (avoids password prompts)
@@ -1918,7 +1919,7 @@ pub fn sign_app(
 /// require a connected device.
 pub fn sign_app_for_app_store(
     app_path: &Path,
-    app_link_hosts: &[String],
+    hosts: AssociatedHosts,
 ) -> Result<ProvisioningResult> {
     let info_plist = app_path.join("Info.plist");
     let bundle_id = read_bundle_id(&info_plist)?;
@@ -1931,7 +1932,7 @@ pub fn sign_app_for_app_store(
     })?;
     cache_profile_for_reuse(&result.profile_data);
     let signing_entitlements =
-        apply_capability_entitlement_policy(&result.entitlements, &bundle_id, app_link_hosts)?;
+        apply_capability_entitlement_policy(&result.entitlements, &bundle_id, hosts)?;
 
     if let Some(ref material) = result.identity_material {
         let temp_keychain = TempKeychain::new().context("Failed to create temporary keychain")?;
@@ -2116,7 +2117,7 @@ fn is_profile_create_conflict(err: &anyhow::Error) -> bool {
 fn apply_capability_entitlement_policy(
     profile_entitlements: &[u8],
     bundle_id: &str,
-    app_link_hosts: &[String],
+    hosts: AssociatedHosts,
 ) -> Result<Vec<u8>> {
     let value = plist::from_bytes::<plist::Value>(profile_entitlements)
         .context("Failed to parse profile entitlements plist")?;
@@ -2124,7 +2125,7 @@ fn apply_capability_entitlement_policy(
         .into_dictionary()
         .ok_or_else(|| anyhow!("Invalid entitlements plist format"))?;
 
-    apply_associated_domains_policy(&mut entitlements, app_link_hosts);
+    apply_associated_domains_policy(&mut entitlements, hosts);
 
     let mut granted_controlled = Vec::new();
     let mut missing_controlled = Vec::new();
@@ -2156,18 +2157,9 @@ fn apply_capability_entitlement_policy(
     Ok(output)
 }
 
-fn apply_associated_domains_policy(
-    entitlements: &mut plist::Dictionary,
-    app_link_hosts: &[String],
-) {
+fn apply_associated_domains_policy(entitlements: &mut plist::Dictionary, hosts: AssociatedHosts) {
     const ASSOCIATED_DOMAINS: &str = "com.apple.developer.associated-domains";
-    let requested = app_link_hosts
-        .iter()
-        .map(|host| host.trim())
-        .filter(|host| !host.is_empty())
-        .map(|host| format!("applinks:{host}"))
-        .collect::<Vec<_>>();
-
+    let services = hosts.services();
     // Apple's profiles grant the capability as the string "*" (any domain);
     // the app's signature still has to list its actual domains.
     let Some(granted) = (match entitlements.get(ASSOCIATED_DOMAINS) {
@@ -2182,44 +2174,43 @@ fn apply_associated_domains_policy(
         _ => None,
     }) else {
         entitlements.remove(ASSOCIATED_DOMAINS);
+        let requested = services
+            .iter()
+            .flat_map(|(_, entries)| entries.iter().cloned())
+            .collect::<Vec<_>>();
         if !requested.is_empty() {
             eprintln!(
-                "  {} Associated Domains not enabled by provisioning profile; AppLinks hosts will not be signed: {}",
+                "  {} Associated Domains not enabled by provisioning profile; not signed: {}",
                 "!".yellow(),
-                app_link_hosts.join(", ")
+                requested.join(", ")
             );
         }
         return;
     };
 
     let any_domain = granted.iter().any(|domain| domain == "*");
-    let preserved = granted
+    let mut domains = granted
         .iter()
-        .filter(|domain| !domain.starts_with("applinks:") && *domain != "*")
+        .filter(|domain| !AssociatedHosts::owns(domain) && *domain != "*")
         .cloned()
         .collect::<Vec<_>>();
-    if requested.is_empty() {
-        write_associated_domains(entitlements, ASSOCIATED_DOMAINS, preserved);
-        return;
+    // A service whose hosts the profile does not all grant is left out; the others still sign.
+    for (service, entries) in services.iter() {
+        let missing = entries
+            .iter()
+            .filter(|domain| !any_domain && !granted.iter().any(|entry| entry == *domain))
+            .cloned()
+            .collect::<Vec<_>>();
+        if missing.is_empty() {
+            domains.extend(entries.iter().cloned());
+        } else {
+            eprintln!(
+                "  {} Associated Domains profile mismatch; disabling {service} for this build. Missing: {}",
+                "!".yellow(),
+                missing.join(", ")
+            );
+        }
     }
-
-    let missing = requested
-        .iter()
-        .filter(|domain| !any_domain && !granted.iter().any(|entry| entry == *domain))
-        .cloned()
-        .collect::<Vec<_>>();
-    if !missing.is_empty() {
-        write_associated_domains(entitlements, ASSOCIATED_DOMAINS, preserved);
-        eprintln!(
-            "  {} Associated Domains profile mismatch; disabling AppLinks for this build. Missing: {}",
-            "!".yellow(),
-            missing.join(", ")
-        );
-        return;
-    }
-
-    let mut domains = preserved;
-    domains.extend(requested);
     write_associated_domains(entitlements, ASSOCIATED_DOMAINS, domains);
 }
 
@@ -2611,8 +2602,12 @@ mod tests {
         let mut source = Vec::new();
         plist::to_writer_xml(&mut source, &entitlements).unwrap();
 
-        let filtered =
-            apply_capability_entitlement_policy(&source, "app.lingxia.test", &[]).unwrap();
+        let filtered = apply_capability_entitlement_policy(
+            &source,
+            "app.lingxia.test",
+            AssociatedHosts::default(),
+        )
+        .unwrap();
         let parsed = plist::from_bytes::<plist::Value>(&filtered).unwrap();
         let dict = parsed.as_dictionary().unwrap();
         assert!(dict.contains_key("com.apple.developer.networking.HotspotConfiguration"));
@@ -2624,14 +2619,22 @@ mod tests {
         let mut source = Vec::new();
         plist::to_writer_xml(&mut source, &plist::Dictionary::new()).unwrap();
 
-        let filtered =
-            apply_capability_entitlement_policy(&source, "app.lingxia.test", &[]).unwrap();
+        let filtered = apply_capability_entitlement_policy(
+            &source,
+            "app.lingxia.test",
+            AssociatedHosts::default(),
+        )
+        .unwrap();
         let parsed = plist::from_bytes::<plist::Value>(&filtered).unwrap();
         let dict = parsed.as_dictionary().unwrap();
         assert!(!dict.contains_key("com.apple.developer.networking.HotspotConfiguration"));
     }
 
-    fn associated_domains_after(granted: plist::Value, hosts: &[&str]) -> Option<Vec<String>> {
+    fn associated_domains_after(
+        granted: plist::Value,
+        app_links: &[&str],
+        web_credentials: &[&str],
+    ) -> Option<Vec<String>> {
         let mut entitlements = plist::Dictionary::new();
         entitlements.insert(
             "com.apple.developer.associated-domains".to_string(),
@@ -2640,9 +2643,19 @@ mod tests {
         entitlements.insert("get-task-allow".to_string(), plist::Value::Boolean(true));
         let mut source = Vec::new();
         plist::to_writer_xml(&mut source, &entitlements).unwrap();
-        let hosts: Vec<String> = hosts.iter().map(|host| host.to_string()).collect();
+        let owned = |hosts: &[&str]| {
+            hosts
+                .iter()
+                .map(|host| host.to_string())
+                .collect::<Vec<_>>()
+        };
+        let (app_links, web_credentials) = (owned(app_links), owned(web_credentials));
+        let hosts = AssociatedHosts {
+            app_links: &app_links,
+            web_credentials: &web_credentials,
+        };
         let filtered =
-            apply_capability_entitlement_policy(&source, "app.lingxia.test", &hosts).unwrap();
+            apply_capability_entitlement_policy(&source, "app.lingxia.test", hosts).unwrap();
         let parsed = plist::from_bytes::<plist::Value>(&filtered).unwrap();
         let dict = parsed.as_dictionary().unwrap();
         assert!(dict.contains_key("get-task-allow"));
@@ -2657,115 +2670,84 @@ mod tests {
             })
     }
 
+    fn granted_list(domains: &[&str]) -> plist::Value {
+        plist::Value::Array(
+            domains
+                .iter()
+                .map(|domain| plist::Value::String(domain.to_string()))
+                .collect(),
+        )
+    }
+
     #[test]
     fn test_capability_policy_signs_requested_domains_under_a_wildcard_grant() {
         // How Apple's profiles grant the capability.
         let any = plist::Value::String("*".to_string());
         assert_eq!(
-            associated_domains_after(any.clone(), &["applink.example.com"]),
-            Some(vec!["applinks:applink.example.com".to_string()])
-        );
-        assert_eq!(associated_domains_after(any, &[]), None);
-
-        let any_in_list = plist::Value::Array(vec![
-            plist::Value::String("*".to_string()),
-            plist::Value::String("webcredentials:example.com".to_string()),
-        ]);
-        assert_eq!(
-            associated_domains_after(any_in_list, &["applink.example.com"]),
+            associated_domains_after(any.clone(), &["applink.example.com"], &["id.example.com"]),
             Some(vec![
-                "webcredentials:example.com".to_string(),
-                "applinks:applink.example.com".to_string()
+                "applinks:applink.example.com".to_string(),
+                "webcredentials:id.example.com".to_string()
             ])
         );
+        assert_eq!(associated_domains_after(any, &[], &[]), None);
+
         assert_eq!(
-            associated_domains_after(plist::Value::Boolean(true), &["applink.example.com"]),
+            associated_domains_after(
+                granted_list(&["*", "webcredentials:example.com"]),
+                &["applink.example.com"],
+                &[]
+            ),
+            Some(vec!["applinks:applink.example.com".to_string()])
+        );
+        assert_eq!(
+            associated_domains_after(plist::Value::Boolean(true), &["applink.example.com"], &[]),
             None
         );
     }
 
     #[test]
     fn test_capability_policy_keeps_only_requested_associated_domains() {
-        let mut entitlements = plist::Dictionary::new();
-        entitlements.insert(
-            "com.apple.developer.associated-domains".to_string(),
-            plist::Value::Array(vec![
-                plist::Value::String("webcredentials:example.com".to_string()),
-                plist::Value::String("applinks:www.example.com".to_string()),
-                plist::Value::String("applinks:other.example.com".to_string()),
-            ]),
+        let granted = granted_list(&[
+            "activitycontinuation:example.com",
+            "webcredentials:example.com",
+            "webcredentials:other.example.com",
+            "applinks:www.example.com",
+            "applinks:other.example.com",
+        ]);
+        assert_eq!(
+            associated_domains_after(granted, &["www.example.com"], &["example.com"]),
+            Some(vec![
+                "activitycontinuation:example.com".to_string(),
+                "applinks:www.example.com".to_string(),
+                "webcredentials:example.com".to_string()
+            ])
         );
-        let mut source = Vec::new();
-        plist::to_writer_xml(&mut source, &entitlements).unwrap();
-
-        let filtered = apply_capability_entitlement_policy(
-            &source,
-            "app.lingxia.test",
-            &["www.example.com".to_string()],
-        )
-        .unwrap();
-        let parsed = plist::from_bytes::<plist::Value>(&filtered).unwrap();
-        let dict = parsed.as_dictionary().unwrap();
-        let domains = dict
-            .get("com.apple.developer.associated-domains")
-            .and_then(plist::Value::as_array)
-            .unwrap();
-        assert_eq!(domains.len(), 2);
-        assert_eq!(domains[0].as_string(), Some("webcredentials:example.com"));
-        assert_eq!(domains[1].as_string(), Some("applinks:www.example.com"));
     }
 
     #[test]
-    fn test_capability_policy_removes_applinks_without_hosts() {
-        let mut entitlements = plist::Dictionary::new();
-        entitlements.insert(
-            "com.apple.developer.associated-domains".to_string(),
-            plist::Value::Array(vec![
-                plist::Value::String("webcredentials:example.com".to_string()),
-                plist::Value::String("applinks:www.example.com".to_string()),
-            ]),
+    fn test_capability_policy_removes_owned_services_without_hosts() {
+        let granted = granted_list(&[
+            "activitycontinuation:example.com",
+            "webcredentials:example.com",
+            "applinks:www.example.com",
+        ]);
+        assert_eq!(
+            associated_domains_after(granted, &[], &[]),
+            Some(vec!["activitycontinuation:example.com".to_string()])
         );
-        let mut source = Vec::new();
-        plist::to_writer_xml(&mut source, &entitlements).unwrap();
-
-        let filtered =
-            apply_capability_entitlement_policy(&source, "app.lingxia.test", &[]).unwrap();
-        let parsed = plist::from_bytes::<plist::Value>(&filtered).unwrap();
-        let dict = parsed.as_dictionary().unwrap();
-        let domains = dict
-            .get("com.apple.developer.associated-domains")
-            .and_then(plist::Value::as_array)
-            .unwrap();
-        assert_eq!(domains.len(), 1);
-        assert_eq!(domains[0].as_string(), Some("webcredentials:example.com"));
     }
 
     #[test]
-    fn test_capability_policy_preserves_non_applinks_on_profile_mismatch() {
-        let mut entitlements = plist::Dictionary::new();
-        entitlements.insert(
-            "com.apple.developer.associated-domains".to_string(),
-            plist::Value::Array(vec![
-                plist::Value::String("webcredentials:example.com".to_string()),
-                plist::Value::String("applinks:old.example.com".to_string()),
-            ]),
+    fn test_capability_policy_disables_only_the_mismatched_service() {
+        let granted = granted_list(&["webcredentials:example.com", "applinks:old.example.com"]);
+        assert_eq!(
+            associated_domains_after(granted.clone(), &["new.example.com"], &["example.com"]),
+            Some(vec!["webcredentials:example.com".to_string()])
         );
-        let mut source = Vec::new();
-        plist::to_writer_xml(&mut source, &entitlements).unwrap();
-
-        let filtered = apply_capability_entitlement_policy(
-            &source,
-            "app.lingxia.test",
-            &["new.example.com".to_string()],
-        )
-        .unwrap();
-        let parsed = plist::from_bytes::<plist::Value>(&filtered).unwrap();
-        let dict = parsed.as_dictionary().unwrap();
-        let domains = dict
-            .get("com.apple.developer.associated-domains")
-            .and_then(plist::Value::as_array)
-            .unwrap();
-        assert_eq!(domains.len(), 1);
-        assert_eq!(domains[0].as_string(), Some("webcredentials:example.com"));
+        assert_eq!(
+            associated_domains_after(granted, &["old.example.com"], &["id.example.com"]),
+            Some(vec!["applinks:old.example.com".to_string()])
+        );
     }
 }

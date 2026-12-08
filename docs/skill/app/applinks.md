@@ -89,6 +89,15 @@ Keep what the templates already have: the Android launcher activity's
 `@UIApplicationDelegateAdaptor(LingxiaAppDelegate.self)` (without it a cold link
 opens over home), and the macOS delegate's `Lingxia.handleAppLink(url:)` calls.
 
+## `webCredentials.hosts`
+
+Same shape as `appLinks.hosts`: the system password manager offers these
+hosts' saved passwords to inputs with `autoComplete` `username`,
+`current-password` or `new-password`. `lingxia build` writes `webcredentials:`
+associated domains (iOS, macOS) and Android `asset_statements`; each host's
+Apple file lists the app under `webcredentials.apps`, its `assetlinks.json` under
+`delegate_permission/common.get_login_creds`.
+
 ## Native takeover
 
 To land a link on a native screen, do not hand it to the SDK:

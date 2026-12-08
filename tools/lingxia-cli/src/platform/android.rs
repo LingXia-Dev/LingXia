@@ -633,6 +633,13 @@ impl Platform for AndroidPlatform {
                 "[Android]".cyan()
             );
         }
+        let web_credential_hosts = config.resolved_env.web_credential_hosts.as_slice();
+        if sync_android_web_credentials(&android_root, web_credential_hosts)? {
+            println!(
+                "{} Synced Android web credentials to AndroidManifest.xml",
+                "[Android]".cyan()
+            );
+        }
 
         // Build Rust libraries (skipped when the orchestrator already ran
         // Phase 1 via `build_rust_library`).
@@ -1120,6 +1127,7 @@ fn prepare_res_overlay(android_root: &Path, config: &BuildConfig) -> Result<ResO
     }
 
     crate::product_i18n::write_android_overlay(&staging_res, app.display_name())?;
+    write_asset_statements(&staging_res, &config.resolved_env.web_credential_hosts)?;
     crate::product_i18n::write_android_locale_config(&staging_res, &app.product_languages())?;
     if let Some(text) = crate::sdk_text::load(&config.project_root, &app.product_languages())? {
         text.write_android_overlay(&staging_res)?;
@@ -1697,13 +1705,26 @@ const APPLINKS_BEGIN: &str = "<!-- LingXia AppLinks BEGIN -->";
 const APPLINKS_END: &str = "<!-- LingXia AppLinks END -->";
 
 fn sync_android_app_links(android_root: &Path, hosts: &[String]) -> Result<bool> {
+    sync_android_manifest(android_root, |content| apply_applinks(content, hosts))
+}
+
+fn sync_android_web_credentials(android_root: &Path, hosts: &[String]) -> Result<bool> {
+    sync_android_manifest(android_root, |content| {
+        apply_web_credentials(content, hosts)
+    })
+}
+
+fn sync_android_manifest(
+    android_root: &Path,
+    apply: impl FnOnce(&str) -> Result<String>,
+) -> Result<bool> {
     let manifest_path = android_root.join("app/src/main/AndroidManifest.xml");
     if !manifest_path.exists() {
         return Ok(false);
     }
     let content = fs::read_to_string(&manifest_path)
         .with_context(|| format!("Failed to read {}", manifest_path.display()))?;
-    let updated = apply_applinks(&content, hosts)?;
+    let updated = apply(&content)?;
     if updated == content {
         return Ok(false);
     }
@@ -1712,11 +1733,79 @@ fn sync_android_app_links(android_root: &Path, hosts: &[String]) -> Result<bool>
     Ok(true)
 }
 
+const WEB_CREDENTIALS_BEGIN: &str = "<!-- LingXia WebCredentials BEGIN -->";
+const WEB_CREDENTIALS_END: &str = "<!-- LingXia WebCredentials END -->";
+const ASSET_STATEMENTS_RESOURCE: &str = "lx_asset_statements";
+
+/// The manifest with the `asset_statements` meta-data (none when `hosts` is
+/// empty) as the application's last child; the statements live in the res
+/// overlay.
+fn apply_web_credentials(content: &str, hosts: &[String]) -> Result<String> {
+    let content = remove_managed_block(content, WEB_CREDENTIALS_BEGIN, WEB_CREDENTIALS_END);
+    if hosts.is_empty() {
+        return Ok(content);
+    }
+    let (Some(open), Some(close)) = (
+        content.find("<application"),
+        content.rfind("</application>"),
+    ) else {
+        return Err(anyhow!(
+            "AndroidManifest.xml missing <application> for web credentials insertion"
+        ));
+    };
+    let indent = line_indent(&content, open).to_string();
+    let close_line = line_start(&content, close);
+    let block = format!(
+        "{WEB_CREDENTIALS_BEGIN}\n<meta-data android:name=\"asset_statements\" android:resource=\"@string/{ASSET_STATEMENTS_RESOURCE}\" />\n{WEB_CREDENTIALS_END}"
+    )
+    .lines()
+    .map(|line| format!("{indent}    {line}\n"))
+    .collect::<String>();
+    let (insert_at, keep) = if content[close_line..close].trim().is_empty() {
+        (close_line, String::new())
+    } else {
+        (close, "\n".to_string())
+    };
+    Ok(format!(
+        "{}{keep}{block}{indent}{}",
+        &content[..insert_at],
+        &content[close..]
+    ))
+}
+
+/// `values/lx_asset_statements.xml` in the res overlay: Digital Asset Links
+/// statements that tie the app to each host's `assetlinks.json`.
+fn write_asset_statements(res: &Path, hosts: &[String]) -> Result<()> {
+    if hosts.is_empty() {
+        return Ok(());
+    }
+    let values = res.join("values");
+    fs::create_dir_all(&values)
+        .with_context(|| format!("Failed to create {}", values.display()))?;
+    let path = values.join(format!("{ASSET_STATEMENTS_RESOURCE}.xml"));
+    fs::write(&path, asset_statements_xml(hosts))
+        .with_context(|| format!("Failed to write {}", path.display()))
+}
+
+fn asset_statements_xml(hosts: &[String]) -> String {
+    // Android string resources take a JSON quote as `\"`.
+    let statements = hosts
+        .iter()
+        .map(|host| {
+            format!("{{\\\"include\\\": \\\"https://{host}/.well-known/assetlinks.json\\\"}}")
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<resources>\n    <string name=\"{ASSET_STATEMENTS_RESOURCE}\" translatable=\"false\">[{statements}]</string>\n</resources>\n"
+    )
+}
+
 /// The manifest with the managed block for `hosts` (none when empty) as the
 /// launcher activity's last children, indented one level inside it, and its
 /// `</activity>` back at the activity's own indentation.
 fn apply_applinks(content: &str, hosts: &[String]) -> Result<String> {
-    let mut content = remove_applink_block(content);
+    let mut content = remove_managed_block(content, APPLINKS_BEGIN, APPLINKS_END);
     if hosts.is_empty() {
         return Ok(content);
     }
@@ -1768,14 +1857,13 @@ fn render_android_applinks_block(hosts: &[String], indent: &str) -> String {
         .collect()
 }
 
-/// The manifest without the managed block's lines.
-fn remove_applink_block(content: &str) -> String {
-    let (Some(begin), Some(end)) = (content.find(APPLINKS_BEGIN), content.find(APPLINKS_END))
-    else {
+/// The manifest without a managed block's lines.
+fn remove_managed_block(content: &str, begin_marker: &str, end_marker: &str) -> String {
+    let (Some(begin), Some(end)) = (content.find(begin_marker), content.find(end_marker)) else {
         return content.to_string();
     };
     let from = line_start(content, begin);
-    let end = end + APPLINKS_END.len();
+    let end = end + end_marker.len();
     let to = content[end..]
         .find('\n')
         .map_or(content.len(), |n| end + n + 1);
@@ -1985,11 +2073,11 @@ mod tests {
         );
     }
 
-    use super::apply_applinks;
     use super::{
         android_env_adaptive_icon_xml, android_env_icon_foreground_xml,
         extract_adaptive_icon_background, extract_adaptive_icon_foreground,
     };
+    use super::{apply_applinks, apply_web_credentials, asset_statements_xml};
 
     const MANIFEST: &str = "<manifest>\n    <application>\n        <activity\n            android:name=\".MainActivity\">\n            <intent-filter>\n                <action android:name=\"android.intent.action.MAIN\" />\n                <category android:name=\"android.intent.category.LAUNCHER\" />\n            </intent-filter>\n        </activity>\n    </application>\n</manifest>\n";
 
@@ -2021,6 +2109,30 @@ mod tests {
             )
             .replace("END -->\n        </activity>", "END -->\n</activity>");
         assert_eq!(apply_applinks(&broken, &hosts).unwrap(), good);
+    }
+
+    #[test]
+    fn web_credentials_sit_as_the_applications_last_child() {
+        let hosts = vec!["id.example.com".to_string()];
+        let out = apply_web_credentials(MANIFEST, &hosts).unwrap();
+        assert!(
+            out.contains(
+                "        </activity>\n        <!-- LingXia WebCredentials BEGIN -->\n        <meta-data android:name=\"asset_statements\" android:resource=\"@string/lx_asset_statements\" />\n        <!-- LingXia WebCredentials END -->\n    </application>\n"
+            ),
+            "{out}"
+        );
+        assert_eq!(apply_web_credentials(&out, &hosts).unwrap(), out);
+        assert_eq!(apply_web_credentials(&out, &[]).unwrap(), MANIFEST);
+        let both = apply_applinks(&out, &["app.example.com".to_string()]).unwrap();
+        assert_eq!(apply_web_credentials(&both, &hosts).unwrap(), both);
+    }
+
+    #[test]
+    fn asset_statements_include_each_hosts_asset_links() {
+        let xml = asset_statements_xml(&["id.example.com".to_string(), "example.org".to_string()]);
+        assert!(xml.contains(
+            r#"<string name="lx_asset_statements" translatable="false">[{\"include\": \"https://id.example.com/.well-known/assetlinks.json\"}, {\"include\": \"https://example.org/.well-known/assetlinks.json\"}]</string>"#
+        ), "{xml}");
     }
 
     #[test]

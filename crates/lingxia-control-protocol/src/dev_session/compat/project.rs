@@ -132,7 +132,7 @@ pub fn resolved_packages(root: &Path) -> Vec<Component> {
         .collect()
 }
 
-/// Local lxapp directories a host project bundles via
+/// Local lxapp and lxplugin directories a host project bundles via
 /// `resources.bundles[].path`. Reads the manifest without validating it, so an
 /// otherwise-invalid `lingxia.yaml` still has its lxapps checked here and the
 /// config error surfaces later in the build.
@@ -155,7 +155,7 @@ pub fn host_bundle_dirs(root: &Path) -> Vec<PathBuf> {
         .iter()
         .filter_map(|bundle| bundle.get("path").and_then(serde_yaml_ng::Value::as_str))
         .map(|path| root.join(path))
-        .filter(|dir| dir.join("lxapp.json").is_file())
+        .filter(|dir| dir.join("lxapp.json").is_file() || dir.join("lxplugin.json").is_file())
     {
         if !dirs.contains(&dir) {
             dirs.push(dir);
@@ -265,13 +265,33 @@ pub fn read_min_runtime(dir: &Path) -> Result<String, String> {
         .ok_or_else(|| format!("{name}: lxapp.json minRuntime is required; run `lingxia upgrade`"))
 }
 
+/// `minRuntime` from `dir/lxplugin.json`; a plugin may leave it out.
+pub fn read_plugin_min_runtime(dir: &Path) -> Result<Option<String>, String> {
+    let name = dir.display();
+    let text = std::fs::read_to_string(dir.join("lxplugin.json"))
+        .map_err(|error| format!("{name}: cannot read lxplugin.json: {error}"))?;
+    let manifest: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|error| format!("{name}: lxplugin.json is not valid JSON: {error}"))?;
+    Ok(manifest
+        .get("minRuntime")
+        .and_then(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string))
+}
+
 fn lxapp_error(
     floor: (u64, u64),
     tool: (u64, u64),
     host_line: Option<(u64, u64)>,
     dir: &Path,
 ) -> Option<String> {
-    let min_runtime = match read_min_runtime(dir) {
+    let min_runtime = if dir.join("lxapp.json").is_file() {
+        read_min_runtime(dir)
+    } else {
+        read_plugin_min_runtime(dir).transpose()?
+    };
+    let min_runtime = match min_runtime {
         Ok(min_runtime) => min_runtime,
         Err(message) => return Some(message),
     };
@@ -456,6 +476,37 @@ mod tests {
         .unwrap();
         std::fs::write(dir.join("lxapp/lxapp.json"), "{}").unwrap();
         assert_eq!(host_bundle_dirs(dir), vec![dir.join("lxapp")]);
+    }
+
+    #[test]
+    fn a_bundled_plugin_is_held_to_the_host_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path();
+        std::fs::create_dir_all(dir.join("account")).unwrap();
+        std::fs::write(
+            dir.join("lingxia.yaml"),
+            "resources:\n  bundles:\n    - type: lxplugin\n      lxPluginId: com.example.account\n      path: account\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("account/lxplugin.json"), "{}").unwrap();
+        assert_eq!(host_bundle_dirs(dir), vec![dir.join("account")]);
+        // Without minRuntime a plugin asks nothing of the host.
+        assert_eq!(
+            lxapp_error((0, 25), (0, 31), Some((0, 30)), &dir.join("account")),
+            None
+        );
+
+        std::fs::write(
+            dir.join("account/lxplugin.json"),
+            r#"{"minRuntime":"0.31.0"}"#,
+        )
+        .unwrap();
+        let err = lxapp_error((0, 25), (0, 31), Some((0, 30)), &dir.join("account")).unwrap();
+        assert!(err.contains("newer than the host SDK"), "{err}");
+        assert_eq!(
+            lxapp_error((0, 25), (0, 31), Some((0, 31)), &dir.join("account")),
+            None
+        );
     }
 
     #[test]

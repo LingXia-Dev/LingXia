@@ -252,7 +252,12 @@ impl IosPlatform {
         let staged = stage_app_for_install(&source)?;
         let app_path = staged.app_path.clone();
 
-        let app_link_hosts = app_link_hosts_for_install(host_config.as_ref(), &app_path);
+        let (app_links, web_credentials) =
+            associated_hosts_for_install(host_config.as_ref(), &app_path);
+        let hosts = apple::capabilities::AssociatedHosts {
+            app_links: &app_links,
+            web_credentials: &web_credentials,
+        };
 
         let device_identifier = if let Some(device_id) = config.device_id.as_deref() {
             device_id.to_string()
@@ -261,7 +266,7 @@ impl IosPlatform {
         };
 
         // Sign the app before installing
-        apple::provisioning::sign_app(&app_path, Some(&device_identifier), &app_link_hosts)?;
+        apple::provisioning::sign_app(&app_path, Some(&device_identifier), hosts)?;
         if !config.quiet {
             println!("Installing {}", describe_app(&app_path, &source));
         }
@@ -344,12 +349,11 @@ impl Platform for IosPlatform {
             eprintln!("{} {}", "Warning:".yellow(), err);
         }
 
-        let app_link_hosts = config.resolved_env.app_link_hosts.as_slice();
-        if apple::capabilities::sync_ios_capability_files(
-            &ios_dir,
-            &granted_entitlements,
-            app_link_hosts,
-        )? {
+        let hosts = apple::capabilities::AssociatedHosts {
+            app_links: &config.resolved_env.app_link_hosts,
+            web_credentials: &config.resolved_env.web_credential_hosts,
+        };
+        if apple::capabilities::sync_ios_capability_files(&ios_dir, &granted_entitlements, hosts)? {
             println!(
                 "{} Synced iOS capability metadata (Info.plist/App.entitlements)",
                 "[iOS]".cyan()
@@ -484,7 +488,7 @@ impl Platform for IosPlatform {
         }
 
         let ipa_path = if config.ipa {
-            apple::provisioning::sign_app_for_app_store(&app_path, app_link_hosts)?;
+            apple::provisioning::sign_app_for_app_store(&app_path, hosts)?;
             let app_name = app_path
                 .file_stem()
                 .and_then(|n| n.to_str())
@@ -871,43 +875,51 @@ fn describe_app(app_path: &Path, source: &Path) -> String {
     format!("{text} from {}", source.display())
 }
 
-/// Hosts to re-sign into an already-built app. Prefer the list baked into
-/// the bundle's `app.json` so a release artifact is not signed with
-/// developer domains (Apple disables associated domains if any requested
-/// host is missing from the profile).
-fn app_link_hosts_for_install(config: Option<&LingXiaConfig>, app_path: &Path) -> Vec<String> {
-    if let Some(hosts) = app_link_hosts_from_app_json(app_path) {
-        return hosts;
-    }
-    config
-        .and_then(|config| config.app_links.as_ref())
-        .map(|links| links.hosts.for_env(AppEnv::Prod).to_vec())
-        .unwrap_or_default()
+/// App Link and web-credential hosts to re-sign into an already-built app.
+/// Both follow the bundle's `app.json` (its App Link list, its `env` for web
+/// credentials) so a release artifact is not signed with developer domains.
+fn associated_hosts_for_install(
+    config: Option<&LingXiaConfig>,
+    app_path: &Path,
+) -> (Vec<String>, Vec<String>) {
+    let app_json = built_app_json(app_path);
+    let app_links = match &app_json {
+        Some(value) => app_link_hosts_in(value),
+        None => config
+            .and_then(|config| config.app_links.as_ref())
+            .map(|links| links.hosts.for_env(AppEnv::Prod).to_vec())
+            .unwrap_or_default(),
+    };
+    let env = app_json
+        .as_ref()
+        .and_then(|value| value.get("env")?.as_str())
+        .and_then(|env| AppEnv::parse_cli(env).ok())
+        .unwrap_or(AppEnv::Prod);
+    let web_credentials = config
+        .and_then(|config| config.web_credentials.as_ref())
+        .map(|credentials| credentials.hosts.for_env(env).to_vec())
+        .unwrap_or_default();
+    (app_links, web_credentials)
 }
 
-fn app_link_hosts_from_app_json(app_path: &Path) -> Option<Vec<String>> {
-    for rel in ["app.json", "Assets/app.json", "Contents/Resources/app.json"] {
-        let path = app_path.join(rel);
-        let Ok(bytes) = fs::read(&path) else {
-            continue;
-        };
-        let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
-            continue;
-        };
-        let Some(hosts) = value.get("appLinks").and_then(|links| links.get("hosts")) else {
-            return Some(Vec::new());
-        };
-        let Some(hosts) = hosts.as_array() else {
-            return Some(Vec::new());
-        };
-        return Some(
+fn built_app_json(app_path: &Path) -> Option<serde_json::Value> {
+    ["app.json", "Assets/app.json", "Contents/Resources/app.json"]
+        .into_iter()
+        .find_map(|rel| serde_json::from_slice(&fs::read(app_path.join(rel)).ok()?).ok())
+}
+
+fn app_link_hosts_in(value: &serde_json::Value) -> Vec<String> {
+    value
+        .get("appLinks")
+        .and_then(|links| links.get("hosts"))
+        .and_then(serde_json::Value::as_array)
+        .map(|hosts| {
             hosts
                 .iter()
                 .filter_map(|value| value.as_str().map(str::to_string))
-                .collect(),
-        );
-    }
-    None
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// Get the resources directory path for an iOS Swift Package
@@ -1034,9 +1046,32 @@ mod tests {
         )
         .unwrap();
 
+        let mut config = LingXiaConfig::new_android("demo", "com.example.demo", "demo");
+        config.app_links = Some(crate::config::AppLinksConfig {
+            hosts: crate::config::AppLinkHosts::Single(vec!["app.example.com".to_string()]),
+        });
+        config.web_credentials = Some(crate::config::WebCredentialsConfig {
+            hosts: crate::config::AppLinkHosts::PerEnv(crate::config::PerEnvHosts {
+                dev: Some(vec!["id-dev.example.com".to_string()]),
+                prod: Some(vec!["id.example.com".to_string()]),
+            }),
+        });
+
         assert_eq!(
-            app_link_hosts_from_app_json(&app).unwrap(),
-            ["app-dev.example.com"]
+            associated_hosts_for_install(Some(&config), &app),
+            (
+                vec!["app-dev.example.com".to_string()],
+                vec!["id-dev.example.com".to_string()]
+            )
+        );
+
+        fs::remove_file(app.join("app.json")).unwrap();
+        assert_eq!(
+            associated_hosts_for_install(Some(&config), &app),
+            (
+                vec!["app.example.com".to_string()],
+                vec!["id.example.com".to_string()]
+            )
         );
     }
 

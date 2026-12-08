@@ -284,6 +284,7 @@ mod tests {
             generated_ui: None,
             surfaces: None,
             app_links: None,
+            web_credentials: None,
             resources: None,
             splash: None,
             assets: None,

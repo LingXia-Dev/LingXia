@@ -27,6 +27,42 @@ pub(super) fn resolve_lxapp_package(
     cache_kind: &str,
     config_key: &str,
 ) -> Result<PathBuf> {
+    resolve_package(
+        project_root,
+        package,
+        version,
+        cache_kind,
+        config_key,
+        "lxapp.json",
+    )
+}
+
+/// An npm-published lxplugin: `lxplugin.json` at the package root beside a prebuilt `dist/`.
+pub(super) fn resolve_lxplugin_package(
+    project_root: &Path,
+    package: &str,
+    version: &str,
+    cache_kind: &str,
+    config_key: &str,
+) -> Result<PathBuf> {
+    resolve_package(
+        project_root,
+        package,
+        version,
+        cache_kind,
+        config_key,
+        "lxplugin.json",
+    )
+}
+
+fn resolve_package(
+    project_root: &Path,
+    package: &str,
+    version: &str,
+    cache_kind: &str,
+    config_key: &str,
+    manifest: &str,
+) -> Result<PathBuf> {
     let package = package.trim();
     let version = version.trim();
     if package.is_empty() {
@@ -40,10 +76,17 @@ pub(super) fn resolve_lxapp_package(
         .join(".lingxia")
         .join(cache_kind)
         .join(sanitize_package_name(package));
-    let version = resolve_npm_version(project_root, &cache_root, package, version, config_key)?;
+    let version = resolve_npm_version(
+        project_root,
+        &cache_root,
+        package,
+        version,
+        config_key,
+        manifest,
+    )?;
 
     let package_dir = cache_root.join(&version).join("package");
-    if package_dir.join("lxapp.json").exists() {
+    if package_dir.join(manifest).exists() {
         return Ok(package_dir);
     }
 
@@ -97,13 +140,13 @@ pub(super) fn resolve_lxapp_package(
         .with_context(|| format!("Failed to unpack {}", tarball.display()))?;
 
     let unpacked_package = extract_dir.join("package");
-    if !unpacked_package.join("lxapp.json").exists() {
+    if !unpacked_package.join(manifest).exists() {
         return Err(anyhow!(
-            "lxapp package {spec} must contain lxapp.json at package root"
+            "package {spec} must contain {manifest} at package root"
         ));
     }
     if !unpacked_package.join("dist").is_dir() {
-        return Err(anyhow!("lxapp package {spec} must contain prebuilt dist/"));
+        return Err(anyhow!("package {spec} must contain prebuilt dist/"));
     }
 
     if package_dir.exists() {
@@ -130,6 +173,7 @@ fn resolve_npm_version(
     package: &str,
     spec: &str,
     config_key: &str,
+    manifest: &str,
 ) -> Result<String> {
     if Version::parse(spec).is_ok() {
         return Ok(spec.to_string());
@@ -138,7 +182,7 @@ fn resolve_npm_version(
     let package_spec = format!("{package}@{spec}");
     match npm_view_version(project_root, &package_spec, config_key) {
         Ok(version) => Ok(version),
-        Err(err) => match cached_version_matching(cache_root, spec) {
+        Err(err) => match cached_version_matching(cache_root, spec, manifest) {
             Some(version) => {
                 eprintln!(
                     "{}: {package_spec} is unresolvable right now, using cached {version}\n  {err:#}",
@@ -171,12 +215,12 @@ fn npm_view_version(project_root: &Path, package_spec: &str, config_key: &str) -
 }
 
 /// Newest fully unpacked `<cache_root>/<version>/package` satisfying `spec`.
-fn cached_version_matching(cache_root: &Path, spec: &str) -> Option<String> {
+fn cached_version_matching(cache_root: &Path, spec: &str, manifest: &str) -> Option<String> {
     let req = VersionReq::parse(spec).ok()?;
     fs::read_dir(cache_root)
         .ok()?
         .flatten()
-        .filter(|entry| entry.path().join("package/lxapp.json").exists())
+        .filter(|entry| entry.path().join("package").join(manifest).exists())
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().into_owned();
             let parsed = Version::parse(&name).ok()?;
@@ -259,9 +303,17 @@ mod tests {
         fs::create_dir_all(cache_root.path().join("0.11.2").join("package")).unwrap();
 
         assert_eq!(
-            cached_version_matching(cache_root.path(), "~0.11.0").as_deref(),
+            cached_version_matching(cache_root.path(), "~0.11.0", "lxapp.json").as_deref(),
             Some("0.11.1")
         );
-        assert_eq!(cached_version_matching(cache_root.path(), "~0.13.0"), None);
+        assert_eq!(
+            cached_version_matching(cache_root.path(), "~0.13.0", "lxapp.json"),
+            None
+        );
+        // An lxplugin cache entry holds lxplugin.json, not lxapp.json.
+        assert_eq!(
+            cached_version_matching(cache_root.path(), "~0.11.0", "lxplugin.json"),
+            None
+        );
     }
 }

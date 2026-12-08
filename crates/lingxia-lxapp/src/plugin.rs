@@ -26,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -525,78 +526,209 @@ pub(crate) fn atomic_extract_plugin_archive(
         )));
     }
 
-    let family_dir = plugin_family_dir(runtime, fingermark, plugin_id);
-    fs::create_dir_all(&family_dir)?;
+    let dirs = InstallDirs::new(runtime, fingermark, plugin_id, &parsed_expected)?;
+    let staged = archive::extract_tar_zst(archive_path, &dirs.staging)
+        .and_then(|()| validate_staged_plugin(&dirs.staging, plugin_id, &parsed_expected, req));
+    dirs.promote(staged)
+}
 
-    let ts = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or_default();
-    let nonce = STAGING_NONCE.fetch_add(1, Ordering::Relaxed);
-    let staging_dir = family_dir.join(format!(".staging-{ts}-{nonce}"));
-    let final_dir = family_dir.join(format!("{parsed_expected}-{ts}-{nonce}"));
+/// A fresh `.staging-*` directory and the versioned directory it is renamed to.
+struct InstallDirs {
+    staging: PathBuf,
+    target: PathBuf,
+    protection: CleanupProtection,
+}
 
-    let protection = protect_from_cleanup([staging_dir.clone(), final_dir.clone()]);
-
-    if let Err(err) = archive::extract_tar_zst(archive_path, &staging_dir) {
-        let _ = fs::remove_dir_all(&staging_dir);
-        return Err(err);
+impl InstallDirs {
+    fn new(
+        runtime: &Platform,
+        fingermark: &str,
+        plugin_id: &str,
+        version: &Version,
+    ) -> Result<Self, lingxia_error::Error> {
+        let family_dir = plugin_family_dir(runtime, fingermark, plugin_id);
+        fs::create_dir_all(&family_dir)?;
+        let ts = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default();
+        let nonce = STAGING_NONCE.fetch_add(1, Ordering::Relaxed);
+        let staging = family_dir.join(format!(".staging-{ts}-{nonce}"));
+        let target = family_dir.join(format!("{version}-{ts}-{nonce}"));
+        let protection = protect_from_cleanup([staging.clone(), target.clone()]);
+        Ok(Self {
+            staging,
+            target,
+            protection,
+        })
     }
 
-    let validate = (|| -> Result<LxPluginManifest, lingxia_error::Error> {
-        let manifest = LxPluginManifest::from_dir(&staging_dir)?;
-        if manifest.lx_plugin_id != plugin_id {
-            return Err(lingxia_error::Error::invalid_arg(format!(
-                "package lxplugin.json lxPluginId '{}' does not match declared '{}'",
-                manifest.lx_plugin_id, plugin_id
+    /// Rename a validated staging directory into place; any failure removes it.
+    fn promote(
+        self,
+        staged: Result<LxPluginManifest, lingxia_error::Error>,
+    ) -> Result<(PathBuf, LxPluginManifest, CleanupProtection), lingxia_error::Error> {
+        let manifest = match staged {
+            Ok(manifest) => manifest,
+            Err(err) => {
+                let _ = fs::remove_dir_all(&self.staging);
+                return Err(err);
+            }
+        };
+        if self.target.exists() {
+            let _ = fs::remove_dir_all(&self.target);
+        }
+        if let Err(err) = fs::rename(&self.staging, &self.target) {
+            let _ = fs::remove_dir_all(&self.staging);
+            return Err(lingxia_error::Error::io(format!(
+                "Failed to finalize plugin install {} -> {}: {}",
+                self.staging.display(),
+                self.target.display(),
+                err
             )));
         }
-        let manifest_ver = Version::parse(&manifest.version).map_err(|_| {
-            lingxia_error::Error::invalid_arg(format!(
-                "package lxplugin.json version '{}' is invalid",
-                manifest.version
-            ))
-        })?;
-        if manifest_ver != parsed_expected {
-            return Err(lingxia_error::Error::invalid_arg(format!(
-                "package lxplugin.json version '{}' does not match '{}' for {}",
-                manifest.version, parsed_expected, plugin_id
-            )));
-        }
-        if let Some(req) = req
-            && !req.matches(&manifest_ver)
-        {
-            return Err(lingxia_error::Error::invalid_arg(format!(
-                "package lxplugin.json version '{}' does not satisfy '{}' for {}",
-                manifest.version, req, plugin_id
-            )));
-        }
-        manifest.ensure_runtime_satisfies(crate::SDK_RUNTIME_VERSION)?;
-        Ok(manifest)
-    })();
-
-    let manifest = match validate {
-        Ok(m) => m,
-        Err(err) => {
-            let _ = fs::remove_dir_all(&staging_dir);
-            return Err(err);
-        }
-    };
-
-    if final_dir.exists() {
-        let _ = fs::remove_dir_all(&final_dir);
+        touch_modified_time(&self.target);
+        Ok((self.target, manifest, self.protection))
     }
-    if let Err(err) = fs::rename(&staging_dir, &final_dir) {
-        let _ = fs::remove_dir_all(&staging_dir);
-        return Err(lingxia_error::Error::io(format!(
-            "Failed to finalize plugin install {} -> {}: {}",
-            staging_dir.display(),
-            final_dir.display(),
-            err
+}
+
+fn validate_staged_plugin(
+    staging_dir: &Path,
+    plugin_id: &str,
+    expected: &Version,
+    req: Option<&PluginVersionReq>,
+) -> Result<LxPluginManifest, lingxia_error::Error> {
+    let manifest = LxPluginManifest::from_dir(staging_dir)?;
+    if manifest.lx_plugin_id != plugin_id {
+        return Err(lingxia_error::Error::invalid_arg(format!(
+            "package lxplugin.json lxPluginId '{}' does not match declared '{}'",
+            manifest.lx_plugin_id, plugin_id
         )));
     }
-    touch_modified_time(&final_dir);
-    Ok((final_dir, manifest, protection))
+    let manifest_ver = Version::parse(&manifest.version).map_err(|_| {
+        lingxia_error::Error::invalid_arg(format!(
+            "package lxplugin.json version '{}' is invalid",
+            manifest.version
+        ))
+    })?;
+    if &manifest_ver != expected {
+        return Err(lingxia_error::Error::invalid_arg(format!(
+            "package lxplugin.json version '{}' does not match '{}' for {}",
+            manifest.version, expected, plugin_id
+        )));
+    }
+    if let Some(req) = req
+        && !req.matches(&manifest_ver)
+    {
+        return Err(lingxia_error::Error::invalid_arg(format!(
+            "package lxplugin.json version '{}' does not satisfy '{}' for {}",
+            manifest.version, req, plugin_id
+        )));
+    }
+    manifest.ensure_runtime_satisfies(crate::SDK_RUNTIME_VERSION)?;
+    Ok(manifest)
+}
+
+/// Asset directory the host build places a bundled plugin in: `lxplugin/<lxPluginId>/`.
+fn bundled_plugin_asset_dir(plugin_id: &str) -> String {
+    format!("lxplugin/{plugin_id}")
+}
+
+/// The version of the copy of `plugin_id` the host ships, when it is valid, runs on this
+/// runtime and satisfies `req`.
+fn bundled_plugin_version(
+    runtime: &Platform,
+    plugin_id: &str,
+    req: &PluginVersionReq,
+) -> Option<Version> {
+    let path = format!("{}/lxplugin.json", bundled_plugin_asset_dir(plugin_id));
+    let mut raw = Vec::new();
+    runtime.read_asset(&path).ok()?.read_to_end(&mut raw).ok()?;
+    let manifest = serde_json::from_slice(&raw)
+        .map_err(|e| e.to_string())
+        .and_then(|value| LxPluginManifest::from_value(value).map_err(|e| e.to_string()))
+        .and_then(|manifest| {
+            manifest
+                .ensure_runtime_satisfies(crate::SDK_RUNTIME_VERSION)
+                .map_err(|e| e.to_string())?;
+            Ok(manifest)
+        });
+    let manifest = match manifest {
+        Ok(manifest) if manifest.lx_plugin_id == plugin_id => manifest,
+        Ok(manifest) => {
+            warn!(
+                "Bundled plugin {} declares lxPluginId '{}'; ignoring it",
+                plugin_id, manifest.lx_plugin_id
+            );
+            return None;
+        }
+        Err(err) => {
+            warn!("Bundled plugin {} is unusable: {}", plugin_id, err);
+            return None;
+        }
+    };
+    let version = Version::parse(&manifest.version).ok()?;
+    req.matches(&version).then_some(version)
+}
+
+/// A plugin older than the host's bundled copy never runs.
+fn older_than_bundled(version: &Version, bundled: Option<&Version>) -> bool {
+    bundled.is_some_and(|bundled| version < bundled)
+}
+
+fn manifest_older_than_bundled(manifest: &LxPluginManifest, bundled: Option<&Version>) -> bool {
+    Version::parse(&manifest.version).is_ok_and(|v| older_than_bundled(&v, bundled))
+}
+
+/// Copy the host's bundled `plugin_id` into a new install directory, validated like a download.
+fn install_bundled_plugin(
+    runtime: &Platform,
+    fingermark: &str,
+    plugin_id: &str,
+    version: &Version,
+) -> Result<(PathBuf, LxPluginManifest, CleanupProtection), lingxia_error::Error> {
+    let dirs = InstallDirs::new(runtime, fingermark, plugin_id, version)?;
+    let asset_dir = bundled_plugin_asset_dir(plugin_id);
+    let prefix = format!("{asset_dir}/");
+    let copied = (|| -> Result<LxPluginManifest, lingxia_error::Error> {
+        fs::create_dir_all(&dirs.staging)?;
+        for entry in runtime.asset_dir_iter(&asset_dir) {
+            let entry = entry?;
+            let rel = entry.path.strip_prefix(&prefix).unwrap_or(&entry.path);
+            if !is_safe_rel_path(rel) {
+                return Err(lingxia_error::Error::invalid_data(format!(
+                    "bundled plugin {plugin_id} has an unsafe path: {rel}"
+                )));
+            }
+            let target = dirs.staging.join(rel);
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            let mut reader = entry.reader;
+            let mut file = fs::File::create(&target)?;
+            std::io::copy(&mut reader, &mut file)?;
+        }
+        validate_staged_plugin(&dirs.staging, plugin_id, version, None)
+    })();
+    dirs.promote(copied)
+}
+
+/// Metadata for a plugin installed from host assets, which belong to the release channel.
+fn bundled_install_record(version: &Version, dir: &Path, now_secs: i64) -> InstalledPluginRecord {
+    InstalledPluginRecord {
+        version: SemanticVersion::from_version(version),
+        channel: Channel::Release,
+        install_path: dir.to_string_lossy().into_owned(),
+        checksum_sha256: None,
+        updated_at: now_secs,
+    }
+}
+
+fn now_secs() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or_default()
 }
 
 fn load_valid_installed_plugin(
@@ -681,18 +813,17 @@ pub(crate) fn apply_pending_and_lock_plugins(
         }
     }
 
-    let now_secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or_default();
+    let now_secs = now_secs();
 
     for (plugin_id, req) in &declared_by_id {
         if locked.contains_key(plugin_id) {
             continue;
         }
-        let Some(state) = records.get_mut(plugin_id) else {
+        let bundled = bundled_plugin_version(runtime, plugin_id, req);
+        if bundled.is_none() && !records.contains_key(plugin_id) {
             continue;
-        };
+        }
+        let state = records.entry(plugin_id.clone()).or_default();
 
         // Apply pending archive if it satisfies the declared version requirement.
         if let Some(pending) = state.pending.take() {
@@ -700,7 +831,8 @@ pub(crate) fn apply_pending_and_lock_plugins(
             let archive_path = PathBuf::from(&pending.zip_path);
             let pending_ver_str = pending.version_string();
             let can_try = archive_path.is_file()
-                && Version::parse(&pending_ver_str).is_ok_and(|v| req.matches(&v));
+                && Version::parse(&pending_ver_str)
+                    .is_ok_and(|v| req.matches(&v) && !older_than_bundled(&v, bundled.as_ref()));
             if can_try {
                 match atomic_extract_plugin_archive(
                     runtime,
@@ -740,15 +872,43 @@ pub(crate) fn apply_pending_and_lock_plugins(
             archives_to_remove.push(archive_path);
         }
 
-        // If not just locked from pending, lock existing valid installed version.
-        if !locked.contains_key(plugin_id)
-            && let Some(installed) = &state.installed
-            && let Some((dir, manifest)) = load_valid_installed_plugin(installed, plugin_id, req)
-        {
+        if locked.contains_key(plugin_id) {
+            continue;
+        }
+        let installed = state
+            .installed
+            .as_ref()
+            .and_then(|installed| load_valid_installed_plugin(installed, plugin_id, req))
+            .filter(|(_, manifest)| !manifest_older_than_bundled(manifest, bundled.as_ref()));
+        if let Some((dir, manifest)) = installed {
             locked.insert(
                 plugin_id.clone(),
                 LockedPlugin::new(plugin_id.clone(), dir, manifest),
             );
+        } else if let Some(bundled) = &bundled {
+            match install_bundled_plugin(runtime, fingermark, plugin_id, bundled) {
+                Ok((new_dir, manifest, _guard)) => {
+                    mutated = true;
+                    let record = bundled_install_record(bundled, &new_dir, now_secs);
+                    if let Some(prev) = state.installed.replace(record) {
+                        let prev_path = PathBuf::from(prev.install_path);
+                        if prev_path != new_dir {
+                            old_dirs_to_remove.push(prev_path);
+                        }
+                    }
+                    locked.insert(
+                        plugin_id.clone(),
+                        LockedPlugin::new(plugin_id.clone(), new_dir, manifest),
+                    );
+                }
+                Err(err) => {
+                    warn!(
+                        "Failed to install bundled plugin {}@{}: {}",
+                        plugin_id, bundled, err
+                    )
+                    .with_appid(host_appid.to_string());
+                }
+            }
         }
     }
 
@@ -770,7 +930,7 @@ pub(crate) fn apply_pending_and_lock_plugins(
 }
 
 /// Ensure a declared plugin is installed on disk and locked into `lxapp` for this session.
-/// Concurrent callers for the same `(fingermark, plugin_id)` share one network transfer.
+/// Concurrent callers for the same `(fingermark, plugin_id)` share one install.
 pub(crate) async fn ensure_plugin_installed_for_lxapp(
     lxapp: &Arc<crate::lxapp::LxApp>,
     plugin_id: &str,
@@ -790,11 +950,13 @@ pub(crate) async fn ensure_plugin_installed_for_lxapp(
     let req = decl
         .version_req()
         .map_err(|e| lingxia_error::Error::invalid_arg(e.to_string()))?;
+    let bundled = bundled_plugin_version(&lxapp.platform, plugin_id, &req);
 
     // Check if metadata already has a valid installed plugin (e.g., offline use).
     if let Ok(Some(state)) = metadata::plugin_state_get(&lxapp.fingermark, plugin_id)
         && let Some(installed) = &state.installed
         && let Some((dir, manifest)) = load_valid_installed_plugin(installed, plugin_id, &req)
+        && !manifest_older_than_bundled(&manifest, bundled.as_ref())
     {
         let locked = LockedPlugin::new(plugin_id.to_string(), dir, manifest);
         return Ok(lxapp.lock_plugin_if_absent(locked));
@@ -832,15 +994,26 @@ pub(crate) async fn ensure_plugin_installed_for_lxapp(
             )))
         }
         Ok(tx) => {
-            let outcome = download_and_install_for_session(
-                &lxapp.platform,
-                &lxapp.appid,
-                &lxapp.fingermark,
-                lxapp.release_type,
-                plugin_id,
-                &req,
-            )
-            .await;
+            let outcome = match &bundled {
+                Some(version) => install_bundled_for_session(
+                    &lxapp.platform,
+                    &lxapp.appid,
+                    &lxapp.fingermark,
+                    plugin_id,
+                    version,
+                ),
+                None => {
+                    download_and_install_for_session(
+                        &lxapp.platform,
+                        &lxapp.appid,
+                        &lxapp.fingermark,
+                        lxapp.release_type,
+                        plugin_id,
+                        &req,
+                    )
+                    .await
+                }
+            };
             match outcome {
                 Ok((dir, manifest, _guard)) => {
                     let locked = LockedPlugin::new(plugin_id.to_string(), dir, manifest);
@@ -855,6 +1028,48 @@ pub(crate) async fn ensure_plugin_installed_for_lxapp(
             }
         }
     }
+}
+
+/// Record `record` as the installed plugin and drop the install it replaces.
+fn record_session_install(
+    fingermark: &str,
+    plugin_id: &str,
+    record: InstalledPluginRecord,
+) -> Result<(), lingxia_error::Error> {
+    let install_dir = PathBuf::from(&record.install_path);
+    let prev = metadata::plugin_installed_upsert(fingermark, plugin_id, record)?;
+    if let Some(prev_dir) = prev {
+        let prev_path = PathBuf::from(prev_dir);
+        if prev_path != install_dir
+            && prev_path.exists()
+            && !crate::cache::is_protected_from_cleanup(&prev_path)
+        {
+            let _ = fs::remove_dir_all(&prev_path);
+        }
+    }
+    Ok(())
+}
+
+fn install_bundled_for_session(
+    runtime: &Platform,
+    host_appid: &str,
+    fingermark: &str,
+    plugin_id: &str,
+    version: &Version,
+) -> Result<(PathBuf, LxPluginManifest, CleanupProtection), lingxia_error::Error> {
+    let (install_dir, manifest, guard) =
+        install_bundled_plugin(runtime, fingermark, plugin_id, version)?;
+    record_session_install(
+        fingermark,
+        plugin_id,
+        bundled_install_record(version, &install_dir, now_secs()),
+    )?;
+    info!(
+        "Installed bundled plugin {}@{} for {}",
+        plugin_id, version, host_appid
+    )
+    .with_appid(host_appid.to_string());
+    Ok((install_dir, manifest, guard))
 }
 
 async fn download_and_install_for_session(
@@ -898,12 +1113,7 @@ async fn download_and_install_for_session(
     let parsed_ver = Version::parse(&pkg.version).map_err(|_| {
         lingxia_error::Error::invalid_arg(format!("Invalid plugin version: {}", pkg.version))
     })?;
-    let now_secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or_default();
-
-    let prev = metadata::plugin_installed_upsert(
+    record_session_install(
         fingermark,
         plugin_id,
         InstalledPluginRecord {
@@ -912,18 +1122,9 @@ async fn download_and_install_for_session(
             install_path: install_dir.to_string_lossy().into_owned(),
             checksum_sha256: (!pkg.checksum_sha256.trim().is_empty())
                 .then(|| pkg.checksum_sha256.trim().to_ascii_lowercase()),
-            updated_at: now_secs,
+            updated_at: now_secs(),
         },
     )?;
-    if let Some(prev_dir) = prev {
-        let prev_path = PathBuf::from(prev_dir);
-        if prev_path != install_dir
-            && prev_path.exists()
-            && !crate::cache::is_protected_from_cleanup(&prev_path)
-        {
-            let _ = fs::remove_dir_all(&prev_path);
-        }
-    }
     info!(
         "Installed plugin {}@{} for {}",
         plugin_id, pkg.version, host_appid
@@ -967,7 +1168,7 @@ pub(crate) async fn ensure_plugins_staged_for_lxapp_update(
                 .is_some_and(|i| load_valid_installed_plugin(i, plugin_id, &req).is_some());
             pending_ok || installed_ok
         });
-        if already_satisfied {
+        if already_satisfied || bundled_plugin_version(runtime, plugin_id, &req).is_some() {
             continue;
         }
 
@@ -1079,6 +1280,11 @@ async fn stage_plugin_candidate(
             plugin_id, pkg.version, compat_err
         )
         .with_appid(host_appid.to_string());
+        return Ok(None);
+    }
+
+    let bundled = bundled_plugin_version(runtime, plugin_id, req);
+    if Version::parse(pkg.version.trim()).is_ok_and(|v| older_than_bundled(&v, bundled.as_ref())) {
         return Ok(None);
     }
 
@@ -1290,5 +1496,221 @@ mod tests {
             dir_a, dir_b,
             "per-host fingermark directories must not share paths"
         );
+    }
+}
+
+#[cfg(test)]
+mod bundled_tests {
+    use super::*;
+
+    const ID: &str = "com.example.account";
+
+    fn runtime(root: &Path) -> Platform {
+        Platform::new(
+            root.join("data").display().to_string(),
+            root.join("cache").display().to_string(),
+            "en-US".to_string(),
+        )
+        .unwrap()
+    }
+
+    fn manifest(version: &str) -> Vec<u8> {
+        serde_json::to_vec(&serde_json::json!({
+            "lxPluginId": ID,
+            "version": version,
+            "pages": []
+        }))
+        .unwrap()
+    }
+
+    fn ship(runtime: &Platform, version: &str) {
+        runtime.put_asset(format!("lxplugin/{ID}/lxplugin.json"), manifest(version));
+        runtime.put_asset(format!("lxplugin/{ID}/logic.js"), b"export {}".to_vec());
+    }
+
+    fn declared(req: &str) -> BTreeMap<String, LxPlugin> {
+        BTreeMap::from([(
+            "account".to_string(),
+            LxPlugin {
+                lx_plugin_id: ID.to_string(),
+                version: req.to_string(),
+            },
+        )])
+    }
+
+    fn fingermark() -> String {
+        format!("fm-bundled-{}", uuid::Uuid::new_v4())
+    }
+
+    fn semver(version: &str) -> SemanticVersion {
+        SemanticVersion::from_version(&Version::parse(version).unwrap())
+    }
+
+    /// An earlier install of `version`, recorded in metadata.
+    fn install(root: &Path, fingermark: &str, version: &str) -> PathBuf {
+        let dir = root.join(format!("installed-{fingermark}-{version}"));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("lxplugin.json"), manifest(version)).unwrap();
+        metadata::plugin_installed_upsert(
+            fingermark,
+            ID,
+            InstalledPluginRecord {
+                version: semver(version),
+                channel: Channel::Release,
+                install_path: dir.to_string_lossy().into_owned(),
+                checksum_sha256: None,
+                updated_at: 0,
+            },
+        )
+        .unwrap();
+        dir
+    }
+
+    /// A downloaded update of `version`, staged as pending.
+    fn stage(root: &Path, fingermark: &str, version: &str) -> PathBuf {
+        let src = root.join(format!("src-{fingermark}-{version}"));
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("lxplugin.json"), manifest(version)).unwrap();
+        let archive = root.join(format!("{fingermark}-{version}.lxplugin"));
+        let encoder =
+            zstd::stream::write::Encoder::new(fs::File::create(&archive).unwrap(), 0).unwrap();
+        let mut builder = tar::Builder::new(encoder);
+        builder.append_dir_all(".", &src).unwrap();
+        builder.into_inner().unwrap().finish().unwrap();
+        metadata::plugin_pending_upsert(
+            fingermark,
+            ID,
+            PendingPluginRecord {
+                version: semver(version),
+                channel: Channel::Release,
+                zip_path: archive.to_string_lossy().into_owned(),
+                checksum_sha256: None,
+            },
+        )
+        .unwrap();
+        archive
+    }
+
+    fn lock(runtime: &Platform, fingermark: &str, req: &str) -> Option<LockedPlugin> {
+        apply_pending_and_lock_plugins(runtime, "host.app", fingermark, &declared(req))
+            .unwrap()
+            .remove(ID)
+    }
+
+    #[test]
+    fn a_bundled_plugin_installs_without_a_download() {
+        metadata::init_for_tests();
+        let root = tempfile::tempdir().unwrap();
+        let runtime = runtime(root.path());
+        ship(&runtime, "1.2.0");
+        let fingermark = fingermark();
+
+        let locked = lock(&runtime, &fingermark, "^1.0.0").unwrap();
+        assert_eq!(locked.manifest.version, "1.2.0");
+        assert!(locked.dir.join("logic.js").is_file());
+        assert!(
+            locked
+                .dir
+                .starts_with(plugin_family_dir(&runtime, &fingermark, ID))
+        );
+        let installed = metadata::plugin_state_get(&fingermark, ID)
+            .unwrap()
+            .and_then(|state| state.installed)
+            .unwrap();
+        assert_eq!(installed.version, semver("1.2.0"));
+        assert_eq!(installed.channel, Channel::Release);
+        assert_eq!(PathBuf::from(installed.install_path), locked.dir);
+
+        // The next session runs the recorded install instead of copying again.
+        assert_eq!(
+            lock(&runtime, &fingermark, "^1.0.0").unwrap().dir,
+            locked.dir
+        );
+    }
+
+    #[test]
+    fn an_install_older_than_the_bundled_copy_is_replaced() {
+        metadata::init_for_tests();
+        let root = tempfile::tempdir().unwrap();
+        let runtime = runtime(root.path());
+        ship(&runtime, "1.2.0");
+
+        let older = fingermark();
+        let old_dir = install(root.path(), &older, "1.1.0");
+        let locked = lock(&runtime, &older, "^1.0.0").unwrap();
+        assert_eq!(locked.manifest.version, "1.2.0");
+        assert!(!old_dir.exists());
+
+        let newer = fingermark();
+        let new_dir = install(root.path(), &newer, "1.3.0");
+        let locked = lock(&runtime, &newer, "^1.0.0").unwrap();
+        assert_eq!(locked.manifest.version, "1.3.0");
+        assert_eq!(locked.dir, new_dir);
+    }
+
+    #[test]
+    fn a_pending_update_older_than_the_bundled_copy_is_dropped() {
+        metadata::init_for_tests();
+        let root = tempfile::tempdir().unwrap();
+        let runtime = runtime(root.path());
+        ship(&runtime, "1.2.0");
+
+        let older = fingermark();
+        let archive = stage(root.path(), &older, "1.1.0");
+        let locked = lock(&runtime, &older, "^1.0.0").unwrap();
+        assert_eq!(locked.manifest.version, "1.2.0");
+        assert!(!archive.exists());
+        let state = metadata::plugin_state_get(&older, ID).unwrap().unwrap();
+        assert!(state.pending.is_none());
+
+        let newer = fingermark();
+        install(root.path(), &newer, "1.2.0");
+        stage(root.path(), &newer, "1.3.0");
+        assert_eq!(
+            lock(&runtime, &newer, "^1.0.0").unwrap().manifest.version,
+            "1.3.0"
+        );
+    }
+
+    #[test]
+    fn a_bundled_copy_outside_the_declared_range_is_ignored() {
+        metadata::init_for_tests();
+        let root = tempfile::tempdir().unwrap();
+        let runtime = runtime(root.path());
+        ship(&runtime, "1.2.0");
+        let fingermark = fingermark();
+
+        assert!(lock(&runtime, &fingermark, "^2.0.0").is_none());
+        assert!(
+            metadata::plugin_state_get(&fingermark, ID)
+                .unwrap()
+                .is_none()
+        );
+        // An installed copy within range still runs when the bundled one cannot.
+        install(root.path(), &fingermark, "2.0.1");
+        assert_eq!(
+            lock(&runtime, &fingermark, "^2.0.0")
+                .unwrap()
+                .manifest
+                .version,
+            "2.0.1"
+        );
+    }
+
+    #[test]
+    fn a_bundled_copy_with_another_id_is_ignored() {
+        let root = tempfile::tempdir().unwrap();
+        let runtime = runtime(root.path());
+        runtime.put_asset(
+            format!("lxplugin/{ID}/lxplugin.json"),
+            serde_json::to_vec(&serde_json::json!({
+                "lxPluginId": "com.example.other",
+                "version": "1.2.0",
+                "pages": []
+            }))
+            .unwrap(),
+        );
+        let req = PluginVersionReq::parse("^1.0.0").unwrap();
+        assert!(bundled_plugin_version(&runtime, ID, &req).is_none());
     }
 }

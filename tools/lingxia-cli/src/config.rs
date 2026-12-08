@@ -74,6 +74,8 @@ pub struct LingXiaConfig {
     pub surfaces: Option<Vec<SurfaceDecl>>,
     #[serde(rename = "appLinks", skip_serializing_if = "Option::is_none")]
     pub app_links: Option<AppLinksConfig>,
+    #[serde(rename = "webCredentials", skip_serializing_if = "Option::is_none")]
+    pub web_credentials: Option<WebCredentialsConfig>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resources: Option<ResourcesConfig>,
     /// Launch screen: a static platform splash generated at build time plus a
@@ -358,6 +360,15 @@ pub struct AppLinksConfig {
     pub hosts: AppLinkHosts,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WebCredentialsConfig {
+    /// DNS hosts whose saved passwords the system password manager offers in
+    /// this app. Same shape as `appLinks.hosts`.
+    #[serde(default, skip_serializing_if = "AppLinkHosts::is_empty")]
+    pub hosts: AppLinkHosts,
+}
+
 /// App-link hosts. `Single` applies the same list to every env; `PerEnv`
 /// selects per-env lists. Same untagged shape as [`LingxiaServer`].
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
@@ -418,8 +429,12 @@ pub struct ResourcesConfig {
 pub struct ResourceBundleConfig {
     #[serde(rename = "type", default)]
     pub bundle_type: ResourceBundleType,
-    #[serde(rename = "appId")]
+    /// The lxapp's `appId`; `type: lxapp` only.
+    #[serde(rename = "appId", default, skip_serializing_if = "String::is_empty")]
     pub app_id: String,
+    /// The plugin's `lxPluginId`; `type: lxplugin` only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lx_plugin_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -446,6 +461,27 @@ pub struct BundlePermissions {
 pub enum ResourceBundleType {
     #[default]
     Lxapp,
+    Lxplugin,
+}
+
+impl ResourceBundleConfig {
+    pub fn is_lxapp(&self) -> bool {
+        self.bundle_type == ResourceBundleType::Lxapp
+    }
+
+    /// The `lxPluginId` of a `type: lxplugin` bundle.
+    pub fn plugin_id(&self) -> Option<&str> {
+        match self.bundle_type {
+            ResourceBundleType::Lxplugin => self.lx_plugin_id.as_deref().map(str::trim),
+            ResourceBundleType::Lxapp => None,
+        }
+    }
+}
+
+impl ResourcesConfig {
+    pub fn lxapp_bundles(&self) -> impl Iterator<Item = &ResourceBundleConfig> {
+        self.bundles.iter().filter(|bundle| bundle.is_lxapp())
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -1576,6 +1612,8 @@ pub struct ResolvedEnv {
     /// Hosts this build accepts as App Links. Empty when AppLinks are off
     /// for this env.
     pub app_link_hosts: Vec<String>,
+    /// Hosts whose saved passwords this build offers. Empty when off for this env.
+    pub web_credential_hosts: Vec<String>,
 }
 
 impl ResolvedEnv {
@@ -2297,10 +2335,12 @@ impl LingXiaConfig {
             generated_ui: None,
             surfaces: None,
             app_links: None,
+            web_credentials: None,
             resources: Some(ResourcesConfig {
                 bundles: vec![ResourceBundleConfig {
                     bundle_type: ResourceBundleType::Lxapp,
                     app_id: home_app_id.to_string(),
+                    lx_plugin_id: None,
                     path: Some(home_app_id.to_string()),
                     package: None,
                     version: None,
@@ -2519,39 +2559,24 @@ impl LingXiaConfig {
             }
         }
         if let Some(app_links) = &self.app_links {
-            validate_app_links(app_links)?;
+            validate_associated_hosts(&app_links.hosts, "appLinks.hosts")?;
+        }
+        if let Some(web_credentials) = &self.web_credentials {
+            validate_associated_hosts(&web_credentials.hosts, "webCredentials.hosts")?;
         }
         if let Some(resources) = &self.resources {
             let mut app_ids = HashSet::new();
+            let mut plugin_ids = HashSet::new();
             for bundle in &resources.bundles {
-                let app_id = bundle.app_id.trim();
-                if app_id.is_empty() {
-                    return Err(anyhow!("resources.bundles[].appId must not be empty"));
-                }
-                if let Some(system) = crate::host_assets::system_lxapp(app_id) {
-                    let key = system.key;
-                    return Err(anyhow!(
-                        "resources.bundles[{app_id}] uses an SDK-reserved appId. \
-                         Supply it with `{key}.path` (or `{key}.package`) \
-                         instead of declaring `{app_id}` as a resource bundle."
-                    ));
-                }
-                if is_resource_forbidden_app_id(app_id) {
-                    return Err(anyhow!(
-                        "resources.bundles[{app_id}] uses an SDK-reserved appId"
-                    ));
-                }
-                // Bundles land in the asset root as a directory named by
-                // appId, where `hostassets/` is the `assets:` namespace.
-                if app_id == "hostassets" {
-                    return Err(anyhow!(
-                        "resources.bundles appId 'hostassets' collides with the \
-                         host-assets namespace (`assets:` in lingxia.yaml)"
-                    ));
-                }
-                if !app_ids.insert(app_id.to_string()) {
-                    return Err(anyhow!("resources.bundles appId must be unique: {app_id}"));
-                }
+                let id = match bundle.bundle_type {
+                    ResourceBundleType::Lxapp => {
+                        validate_lxapp_bundle_id(bundle, &mut app_ids)?;
+                        bundle.app_id.trim()
+                    }
+                    ResourceBundleType::Lxplugin => {
+                        validate_lxplugin_bundle(bundle, &mut plugin_ids)?
+                    }
+                };
                 let has_path = bundle
                     .path
                     .as_deref()
@@ -2564,7 +2589,12 @@ impl LingXiaConfig {
                     .is_some_and(|value| !value.is_empty());
                 if has_path && has_package {
                     return Err(anyhow!(
-                        "resources.bundles[{app_id}] must not set both path and package"
+                        "resources.bundles[{id}] must not set both path and package"
+                    ));
+                }
+                if !bundle.is_lxapp() && !has_path && !has_package {
+                    return Err(anyhow!(
+                        "resources.bundles[{id}] (type: lxplugin) must set path or package"
                     ));
                 }
                 if bundle
@@ -2573,20 +2603,18 @@ impl LingXiaConfig {
                     .map(str::trim)
                     .is_some_and(|value| value.is_empty())
                 {
-                    return Err(anyhow!(
-                        "resources.bundles[{app_id}].version must not be empty"
-                    ));
+                    return Err(anyhow!("resources.bundles[{id}].version must not be empty"));
                 }
                 if let Some(permissions) = &bundle.permissions {
                     let hosts = &permissions.network;
                     if hosts.iter().any(|host| host.trim().is_empty()) {
                         return Err(anyhow!(
-                            "resources.bundles[{app_id}].permissions.network has an empty host"
+                            "resources.bundles[{id}].permissions.network has an empty host"
                         ));
                     }
                     if hosts.len() > 1 && hosts.iter().any(|host| host == "*") {
                         return Err(anyhow!(
-                            "resources.bundles[{app_id}].permissions.network: `*` cannot be combined with other hosts"
+                            "resources.bundles[{id}].permissions.network: `*` cannot be combined with other hosts"
                         ));
                     }
                 }
@@ -2704,24 +2732,97 @@ fn is_home_forbidden_app_id(app_id: &str) -> bool {
     RESOURCE_FORBIDDEN_APP_IDS.contains(&app_id)
 }
 
-fn validate_app_links(app_links: &AppLinksConfig) -> Result<()> {
-    match &app_links.hosts {
+fn validate_lxapp_bundle_id(
+    bundle: &ResourceBundleConfig,
+    app_ids: &mut HashSet<String>,
+) -> Result<()> {
+    let app_id = bundle.app_id.trim();
+    if app_id.is_empty() {
+        return Err(anyhow!("resources.bundles[].appId must not be empty"));
+    }
+    if bundle.lx_plugin_id.is_some() {
+        return Err(anyhow!(
+            "resources.bundles[{app_id}] sets lxPluginId; only `type: lxplugin` bundles name a plugin"
+        ));
+    }
+    if let Some(system) = crate::host_assets::system_lxapp(app_id) {
+        let key = system.key;
+        return Err(anyhow!(
+            "resources.bundles[{app_id}] uses an SDK-reserved appId. \
+             Supply it with `{key}.path` (or `{key}.package`) \
+             instead of declaring `{app_id}` as a resource bundle."
+        ));
+    }
+    if is_resource_forbidden_app_id(app_id) {
+        return Err(anyhow!(
+            "resources.bundles[{app_id}] uses an SDK-reserved appId"
+        ));
+    }
+    // Bundles land in the asset root as a directory named by appId, where
+    // `hostassets/` is the `assets:` namespace and `lxplugin/` holds bundled plugins.
+    if matches!(app_id, "hostassets" | "lxplugin") {
+        return Err(anyhow!(
+            "resources.bundles appId '{app_id}' collides with a reserved asset directory"
+        ));
+    }
+    if !app_ids.insert(app_id.to_string()) {
+        return Err(anyhow!("resources.bundles appId must be unique: {app_id}"));
+    }
+    Ok(())
+}
+
+/// Checks a `type: lxplugin` bundle's identity and returns its `lxPluginId`.
+fn validate_lxplugin_bundle<'a>(
+    bundle: &'a ResourceBundleConfig,
+    plugin_ids: &mut HashSet<String>,
+) -> Result<&'a str> {
+    let plugin_id = bundle.plugin_id().unwrap_or_default();
+    if plugin_id.is_empty() {
+        return Err(anyhow!(
+            "resources.bundles[].lxPluginId must not be empty for `type: lxplugin`"
+        ));
+    }
+    if !bundle.app_id.trim().is_empty() {
+        return Err(anyhow!(
+            "resources.bundles[{plugin_id}] (type: lxplugin) names its plugin with lxPluginId, not appId"
+        ));
+    }
+    if matches!(plugin_id, "." | "..") || plugin_id.contains(['/', '\\', '\0']) {
+        return Err(anyhow!(
+            "resources.bundles lxPluginId is not a valid plugin id: {plugin_id:?}"
+        ));
+    }
+    if bundle.permissions.is_some() {
+        return Err(anyhow!(
+            "resources.bundles[{plugin_id}].permissions applies only to `type: lxapp` bundles"
+        ));
+    }
+    if !plugin_ids.insert(plugin_id.to_string()) {
+        return Err(anyhow!(
+            "resources.bundles lxPluginId must be unique: {plugin_id}"
+        ));
+    }
+    Ok(plugin_id)
+}
+
+fn validate_associated_hosts(hosts: &AppLinkHosts, context: &str) -> Result<()> {
+    match hosts {
         AppLinkHosts::Single(hosts) => {
             for host in hosts {
-                validate_applink_host(host, "appLinks.hosts")?;
+                validate_applink_host(host, context)?;
             }
         }
         AppLinkHosts::PerEnv(per) => {
             let entries = [("dev", per.dev.as_deref()), ("prod", per.prod.as_deref())];
             if entries.iter().all(|(_, hosts)| hosts.is_none()) {
                 return Err(anyhow!(
-                    "appLinks.hosts must configure at least one of dev or prod"
+                    "{context} must configure at least one of dev or prod"
                 ));
             }
             for (name, hosts) in entries {
                 if let Some(hosts) = hosts {
                     for host in hosts {
-                        validate_applink_host(host, &format!("appLinks.hosts.{name}"))?;
+                        validate_applink_host(host, &format!("{context}.{name}"))?;
                     }
                 }
             }
@@ -3176,6 +3277,7 @@ impl LingXiaConfig {
     /// - `app_link_hosts`: `appLinks.hosts` is queried the same way; `Single`
     ///   applies everywhere, `PerEnv` selects by env. Empty if AppLinks are
     ///   off for this env.
+    /// - `web_credential_hosts`: `webCredentials.hosts`, selected the same way.
     pub fn resolve_env(&self, version: AppEnv) -> Result<ResolvedEnv> {
         let app = self
             .app
@@ -3197,11 +3299,18 @@ impl LingXiaConfig {
             .map(|links| links.hosts.for_env(version).to_vec())
             .unwrap_or_default();
 
+        let web_credential_hosts = self
+            .web_credentials
+            .as_ref()
+            .map(|credentials| credentials.hosts.for_env(version).to_vec())
+            .unwrap_or_default();
+
         Ok(ResolvedEnv {
             version,
             lingxia_server,
             package_id_suffix,
             app_link_hosts,
+            web_credential_hosts,
         })
     }
 }
@@ -3747,6 +3856,7 @@ route: /wrong
             .push(ResourceBundleConfig {
                 bundle_type: ResourceBundleType::Lxapp,
                 app_id: "app.lingxia.browser".to_string(),
+                lx_plugin_id: None,
                 path: Some("./my-browser-shell-webui".to_string()),
                 package: None,
                 version: None,
@@ -3764,6 +3874,76 @@ route: /wrong
     }
 
     #[test]
+    fn lxplugin_bundles_are_named_by_lx_plugin_id() {
+        let with_bundle = |yaml: &str| {
+            let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
+            let bundle: ResourceBundleConfig = yaml::from_str(yaml).unwrap();
+            config.resources.as_mut().unwrap().bundles.push(bundle);
+            config.validate().err().map(|err| err.to_string())
+        };
+        let ok = with_bundle("type: lxplugin\nlxPluginId: com.example.account\npath: account\n");
+        assert_eq!(ok, None);
+        let parsed: ResourceBundleConfig =
+            yaml::from_str("type: lxplugin\nlxPluginId: com.example.account\npackage: '@x/a'\n")
+                .unwrap();
+        assert_eq!(parsed.plugin_id(), Some("com.example.account"));
+        assert!(!parsed.is_lxapp());
+
+        for (yaml, expected) in [
+            (
+                "type: lxplugin\nappId: com.example.account\npath: account\n",
+                "lxPluginId must not be empty",
+            ),
+            (
+                "type: lxplugin\nlxPluginId: com.example.account\nappId: x\npath: account\n",
+                "not appId",
+            ),
+            (
+                "type: lxplugin\nlxPluginId: com.example.account\n",
+                "must set path or package",
+            ),
+            (
+                "type: lxplugin\nlxPluginId: ../escape\npath: account\n",
+                "not a valid plugin id",
+            ),
+            (
+                "type: lxplugin\nlxPluginId: com.example.account\npath: account\npermissions:\n  network: ['*']\n",
+                "applies only to `type: lxapp`",
+            ),
+            (
+                "type: lxapp\nappId: other\nlxPluginId: com.example.account\npath: other\n",
+                "only `type: lxplugin` bundles name a plugin",
+            ),
+            (
+                "type: lxapp\nappId: lxplugin\npath: other\n",
+                "reserved asset directory",
+            ),
+        ] {
+            let err = with_bundle(yaml).unwrap_or_default();
+            assert!(err.contains(expected), "{yaml}: {err}");
+        }
+    }
+
+    #[test]
+    fn a_plugin_and_an_lxapp_may_share_an_id() {
+        let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
+        let bundles = &mut config.resources.as_mut().unwrap().bundles;
+        for yaml in [
+            "type: lxapp\nappId: com.example.account\npath: app\n",
+            "type: lxplugin\nlxPluginId: com.example.account\npath: plugin\n",
+        ] {
+            bundles.push(yaml::from_str(yaml).unwrap());
+        }
+        config.validate().unwrap();
+        config.resources.as_mut().unwrap().bundles.push(
+            yaml::from_str("type: lxplugin\nlxPluginId: com.example.account\npath: again\n")
+                .unwrap(),
+        );
+        let msg = config.validate().unwrap_err().to_string();
+        assert!(msg.contains("lxPluginId must be unique"), "{msg}");
+    }
+
+    #[test]
     fn terminal_settings_app_id_is_supplied_through_its_own_key() {
         let mut config = LingXiaConfig::new_android("my-app", "com.example.myapp", "my-app");
         config
@@ -3774,6 +3954,7 @@ route: /wrong
             .push(ResourceBundleConfig {
                 bundle_type: ResourceBundleType::Lxapp,
                 app_id: "app.lingxia.terminal-settings".to_string(),
+                lx_plugin_id: None,
                 path: Some("terminal-settings".to_string()),
                 package: None,
                 version: None,

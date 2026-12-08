@@ -419,11 +419,14 @@ impl Platform for MacosPlatform {
             eprintln!("{} {}", "Warning:".yellow(), err);
         }
 
-        let app_link_hosts = config.resolved_env.app_link_hosts.as_slice();
+        let hosts = apple::capabilities::AssociatedHosts {
+            app_links: &config.resolved_env.app_link_hosts,
+            web_credentials: &config.resolved_env.web_credential_hosts,
+        };
         if apple::capabilities::sync_macos_capability_files(
             &macos_dir,
             &granted_entitlements,
-            app_link_hosts,
+            hosts,
         )? {
             println!(
                 "{} Synced macOS capability metadata (Info.plist/App.entitlements)",

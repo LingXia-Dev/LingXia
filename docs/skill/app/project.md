@@ -47,6 +47,7 @@ The scaffold's first line points editors at `.lingxia/lingxia.schema.json` for c
 | [`browser`](#browser) | Optional | In-app browser preferences and webui |
 | [`terminal`](#terminal) | Conditional | The terminal's settings lxapp |
 | `appLinks` | Optional | [App link hosts](./applinks.md#applinkshosts) |
+| `webCredentials` | Optional | [Password hosts](./applinks.md#webcredentialshosts) |
 | [`update`](#update) | Optional | In-app update keys and channel |
 
 ## `app`
@@ -242,6 +243,9 @@ terminal:
 - Use `path:` or `package:` (optional `version:`), never both. With neither,
   `type` and `appId` declare an id supplied by the update provider.
 - Bundles do not decide what opens; `controlAppId` and `surfaces` do.
+- `{ type: lxplugin, lxPluginId, path | package }` ships a plugin: it installs
+  offline, and an installed or downloaded version older than it never runs.
+  Newer versions still arrive through updates.
 
 ## `splash`
 

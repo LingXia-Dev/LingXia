@@ -22,7 +22,9 @@ pub(crate) fn clean_configured_host_assets(project_root: &Path) -> Result<Vec<Pa
         remove_generated_dir(&target_root.join("hostassets"), &mut removed)?;
 
         for bundle_name in stamp.bundle_hashes.keys() {
-            remove_generated_dir(&target_root.join(bundle_name), &mut removed)?;
+            let path = target_root.join(bundle_name);
+            remove_generated_dir(&path, &mut removed)?;
+            remove_empty_parent_dirs_until(&target_root, path.parent());
         }
 
         for icon_path in stamp.app_ui_icon_hashes.keys() {

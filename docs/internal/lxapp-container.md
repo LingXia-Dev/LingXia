@@ -57,6 +57,10 @@ flowchart LR
 - **Home app refresh order**: dev-path sources serve directly; otherwise a dev session, changed
   dev bundled-asset digest, or newer bundled version triggers reinstall before any pending
   downloaded update is applied.
+- **Bundled plugins**: a `type: lxplugin` bundle ships at `lxplugin/<lxPluginId>/` in host
+  assets. When a session locks plugins, a bundled copy satisfying the declared range replaces any
+  installed or pending version older than it (copied to disk, recorded as release); newer versions
+  still apply only at the next session start. Update staging skips server versions older than it.
 - **Typed launch parameters**: string params stay as plain query pairs; non-string JSON values pack
   into reserved `__lxparams` (bounded to 8 KiB; user code cannot use that key). Launch URLs are
   exposed only for `AppLink` launches and cleared after Logic reads them.

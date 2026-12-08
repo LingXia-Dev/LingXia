@@ -1,7 +1,7 @@
 use super::cache::{HostAssetsCache, LxAppBuildStamp};
 use super::embed_cache::EmbedCache;
 use super::hash::{hash_tree, path_key, sha256_hex};
-use super::lxapp_package::resolve_lxapp_package;
+use super::lxapp_package::{resolve_lxapp_package, resolve_lxplugin_package};
 use super::system_lxapps::{SystemLxapp, resolve_system_lxapp};
 use crate::config::{HOST_CONFIG_FILE, LingXiaConfig, ResourceBundleConfig};
 use crate::lxapp;
@@ -89,7 +89,9 @@ pub(super) fn prepare_home_app_bundle(
     ))
 }
 
-pub(super) fn prepare_resource_lxapp_bundles(
+/// Every `resources.bundles` entry with a source except the home lxapp: guest lxapps under
+/// `<appId>/`, plugins under `lxplugin/<lxPluginId>/`.
+pub(super) fn prepare_resource_bundles(
     project_root: &Path,
     config: &LingXiaConfig,
     build_profile: BuildProfile,
@@ -111,10 +113,24 @@ pub(super) fn prepare_resource_lxapp_bundles(
     for bundle in &resources.bundles {
         // home_app_id is staged by `prepare_home_app_bundle`. SDK-reserved appIds
         // (e.g. `BROWSER_WEBUI.app_id`) are rejected by `LingXiaConfig::validate`.
-        if bundle.app_id == home_app_id {
+        if bundle.is_lxapp() && bundle.app_id == home_app_id {
             continue;
         }
         if !resource_bundle_has_source(bundle) {
+            continue;
+        }
+        if let Some(plugin_id) = bundle.plugin_id() {
+            println!("{}", format!("Preparing plugin bundle: {plugin_id}").bold());
+            bundles.push(prepare_plugin_bundle(
+                project_root,
+                bundle,
+                plugin_id,
+                build_profile,
+                progress_override,
+                dev,
+                dev_output,
+                cache,
+            )?);
             continue;
         }
         println!(
@@ -143,8 +159,7 @@ fn resource_bundle_for_app_id<'a>(
     config
         .resources
         .as_ref()?
-        .bundles
-        .iter()
+        .lxapp_bundles()
         .find(|bundle| bundle.app_id == app_id)
 }
 
@@ -252,17 +267,13 @@ fn resolve_resource_bundle_source(
         });
     }
 
+    let id = bundle.plugin_id().unwrap_or(&bundle.app_id);
     let package = bundle
         .package
         .as_deref()
         .map(str::trim)
         .filter(|package| !package.is_empty())
-        .ok_or_else(|| {
-            anyhow!(
-                "resources.bundles[{}] must set path or package",
-                bundle.app_id
-            )
-        })?;
+        .ok_or_else(|| anyhow!("resources.bundles[{id}] must set path or package"))?;
     let version = bundle
         .version
         .as_deref()
@@ -270,16 +281,125 @@ fn resolve_resource_bundle_source(
         .filter(|version| !version.is_empty())
         .map(str::to_string)
         .unwrap_or_else(crate::versions::npm_compat_range);
-    Ok(ResourceBundleSource {
-        bundle_dir: resolve_lxapp_package(
+    let config_key = format!("resources.bundles[{id}]");
+    let bundle_dir = if bundle.is_lxapp() {
+        resolve_lxapp_package(
             project_root,
             package,
             &version,
             "resource-lxapp",
-            &format!("resources.bundles[{}]", bundle.app_id),
-        )?,
+            &config_key,
+        )?
+    } else {
+        resolve_lxplugin_package(
+            project_root,
+            package,
+            &version,
+            "resource-lxplugin",
+            &config_key,
+        )?
+    };
+    Ok(ResourceBundleSource {
+        bundle_dir,
         build: false,
     })
+}
+
+/// Where a bundled plugin lands in the host assets; the runtime looks for it there.
+fn plugin_asset_name(plugin_id: &str) -> String {
+    format!("lxplugin/{plugin_id}")
+}
+
+/// Builds (or takes the prebuilt `dist` of) a `type: lxplugin` bundle, like an lxapp bundle.
+fn prepare_plugin_bundle(
+    project_root: &Path,
+    bundle: &ResourceBundleConfig,
+    plugin_id: &str,
+    build_profile: BuildProfile,
+    progress_override: Option<&str>,
+    dev: bool,
+    dev_output: super::DevOutput<'_>,
+    cache: &mut HostAssetsCache,
+) -> Result<PreparedResourceBundle> {
+    let config_key = format!("resources.bundles[{plugin_id}]");
+    let source = resolve_resource_bundle_source(project_root, bundle)?;
+    let manifest = source.bundle_dir.join("lxplugin.json");
+    if !manifest.is_file() {
+        return Err(anyhow!(
+            "Configured {config_key} is not an lxplugin: no lxplugin.json in {}",
+            source.bundle_dir.display()
+        ));
+    }
+    let version = read_lxplugin_version(&manifest, plugin_id, &config_key)?;
+    let asset_name = plugin_asset_name(plugin_id);
+    let (output_dir, into_session) = embed_output_dir(
+        &source.bundle_dir,
+        &asset_name,
+        dev,
+        source.build,
+        dev_output,
+    );
+    let embed_cache =
+        into_session.then(|| EmbedCache::new(project_root, build_profile, &asset_name));
+    let plan = ResourceBundlePlan {
+        bundle_dir: source.bundle_dir,
+        asset_name,
+        output_dir,
+        version,
+        dev,
+        build: source.build,
+        embed_cache,
+    };
+    let prepared = prepare_lxapp_plan(
+        plan,
+        build_profile,
+        progress_override,
+        "resource-lxplugin",
+        cache,
+    )?;
+    let built = prepared.dist_dir.join("lxplugin.json");
+    if !built.is_file() {
+        return Err(anyhow!(
+            "{config_key} build output has no lxplugin.json: {}",
+            prepared.dist_dir.display()
+        ));
+    }
+    read_lxplugin_version(&built, plugin_id, &config_key)?;
+    Ok(prepared)
+}
+
+/// The `version` of an `lxplugin.json` whose `lxPluginId` is `plugin_id`. A `minRuntime` must lie
+/// in the host lines this CLI builds, as for a bundled lxapp.
+fn read_lxplugin_version(path: &Path, plugin_id: &str, config_key: &str) -> Result<String> {
+    let value: serde_json::Value = serde_json::from_str(&fs::read_to_string(path)?)
+        .with_context(|| format!("{} is not valid JSON", path.display()))?;
+    let declared = value
+        .get("lxPluginId")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .unwrap_or_default();
+    if declared != plugin_id {
+        return Err(anyhow!(
+            "{config_key}.lxPluginId '{plugin_id}' does not match {} lxPluginId '{declared}'",
+            path.display()
+        ));
+    }
+    let version = value
+        .get("version")
+        .and_then(|v| v.as_str())
+        .map(str::trim)
+        .unwrap_or_default();
+    Version::parse(version).map_err(|_| {
+        anyhow!(
+            "version in {} must be a semantic version (major.minor.patch)",
+            path.display()
+        )
+    })?;
+    if let Some(min_runtime) = crate::versions::lxplugin_min_runtime(&value)? {
+        crate::versions::ensure_build_target(&min_runtime)
+            .with_context(|| format!("{config_key}: {}", path.display()))?;
+    }
+    Ok(version.to_string())
 }
 
 fn prepare_lxapp_bundle_dir(
@@ -649,6 +769,12 @@ pub(super) fn sync_resource_bundles(
                     fs::remove_dir_all(&stale_dir)
                         .with_context(|| format!("Failed to remove {}", stale_dir.display()))?;
                     changed = true;
+                }
+                // `lxplugin/` goes with its last plugin; `remove_dir` keeps a non-empty one.
+                if let Some(parent) = stale_dir.parent()
+                    && parent != target_root
+                {
+                    let _ = fs::remove_dir(parent);
                 }
             }
         }
@@ -1220,6 +1346,69 @@ mod tests {
         .unwrap();
         let mismatch = prepare(&bundle_dir);
         assert!(mismatch.contains("does not match"), "{mismatch}");
+    }
+
+    #[test]
+    fn a_plugin_bundle_lands_under_lxplugin_and_checks_its_manifest() {
+        let temp = tempfile::tempdir().unwrap();
+        let plugin_dir = temp.path().join("account");
+        fs::create_dir_all(&plugin_dir).unwrap();
+        let bundle: ResourceBundleConfig = serde_yaml_ng::from_str(
+            "type: lxplugin\nlxPluginId: com.example.account\npath: account\n",
+        )
+        .unwrap();
+        let prepare = || {
+            prepare_plugin_bundle(
+                temp.path(),
+                &bundle,
+                "com.example.account",
+                BuildProfile::Debug,
+                None,
+                false,
+                None,
+                &mut HostAssetsCache::default(),
+            )
+            .err()
+            .map(|error| format!("{error:#}"))
+            .unwrap_or_default()
+        };
+        assert!(prepare().contains("is not an lxplugin"));
+        fs::write(
+            plugin_dir.join("lxplugin.json"),
+            r#"{"lxPluginId":"com.example.other","version":"1.0.0"}"#,
+        )
+        .unwrap();
+        assert!(prepare().contains("does not match"));
+        assert_eq!(
+            plugin_asset_name("com.example.account"),
+            "lxplugin/com.example.account"
+        );
+    }
+
+    #[test]
+    fn a_plugin_manifest_min_runtime_must_be_buildable() {
+        let temp = tempfile::tempdir().unwrap();
+        let manifest = temp.path().join("lxplugin.json");
+        let read = |json: &str| {
+            fs::write(&manifest, json).unwrap();
+            read_lxplugin_version(&manifest, "com.example.account", "resources.bundles[x]")
+        };
+        assert_eq!(
+            read(r#"{"lxPluginId":"com.example.account","version":"1.2.0"}"#).unwrap(),
+            "1.2.0"
+        );
+        let floor = crate::versions::min_runtime_floor();
+        let at_floor = format!(
+            r#"{{"lxPluginId":"com.example.account","version":"1.2.0","minRuntime":"{floor}"}}"#
+        );
+        assert_eq!(read(&at_floor).unwrap(), "1.2.0");
+        assert!(
+            read(
+                r#"{"lxPluginId":"com.example.account","version":"1.2.0","minRuntime":"999.0.0"}"#
+            )
+            .is_err()
+        );
+        assert!(read(r#"{"lxPluginId":"com.example.account","version":"1.2"}"#).is_err());
     }
 
     #[test]
