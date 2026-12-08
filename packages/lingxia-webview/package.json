@@ -26,6 +26,10 @@
       "types": "./dist/react/entry.d.ts",
       "default": "./dist/react/entry.js"
     },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "default": "./dist/testing.js"
+    },
     "./global": "./dist/global.es2020.js",
     "./tailwind.css": "./tailwind.css",
     "./package.json": "./package.json"

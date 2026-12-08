@@ -66,3 +66,34 @@ handler directly: gesture arbitration is native.
   list's cost.
 - `screen.hold(node, ms)` holds a `<button repeat>`: a press, one every 100 ms
   for `ms` on the same clock, then the release.
+
+## WebView View: `mockView`
+
+Test a React or HTML page's View with Testing Library in jsdom: `mockView` makes
+`useView`/`getView` return your data and actions that record each call.
+
+```tsx
+// @vitest-environment jsdom
+import { render, screen, fireEvent } from '@testing-library/react';
+import { afterEach, expect, test } from 'vitest';
+import { mockView } from '@lingxia/webview/testing';
+import type page from '../pages/cart/index.ts';
+import { Cart } from '../pages/cart/index.tsx'; // its button calls actions.checkout({ total })
+
+let view: ReturnType<typeof mockView>;
+afterEach(() => view.restore());
+
+test('checkout sends the cart once', async () => {
+  view = mockView<typeof page>({
+    data: { items: [{ id: 'a', title: 'Milk' }], total: 3 },
+    actions: { checkout: async () => ({ orderId: '42' }) },
+  });
+  render(<Cart />);
+  fireEvent.click(screen.getByRole('button', { name: 'Checkout' }));
+  expect(view.calls).toEqual([{ action: 'checkout', payload: { total: 3 } }]);
+  view.set({ items: [] });               // as Logic's page.set; the View re-renders
+  expect(await screen.findByText('Your cart is empty')).toBeTruthy();
+});
+```
+
+An action with no stand-in resolves `undefined`; call `restore()` after each test.
