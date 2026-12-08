@@ -99,6 +99,16 @@ pub fn split_path_query(url: &str) -> (String, Option<String>) {
     }
 }
 
+/// Whether two page paths refer to the same page, ignoring query and leading `/`.
+pub fn page_paths_match(left: &str, right: &str) -> bool {
+    fn key(path: &str) -> &str {
+        path.split_once('?')
+            .map_or(path, |(path, _)| path)
+            .trim_start_matches('/')
+    }
+    key(left) == key(right)
+}
+
 pub fn parse_channel(tag: &str) -> Result<Channel, String> {
     Channel::parse(tag)
 }

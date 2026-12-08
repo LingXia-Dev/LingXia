@@ -305,7 +305,7 @@ mod launch_destination_tests {
     #[test]
     fn without_on_open_a_joining_link_reaches_on_show_without_its_marker() {
         let log = run(&format!(
-            "const app = __registerApp({{ onShow: (o) => log.push(['onShow', o.path === '' && !('repeat' in o)]) }}); \
+            "const app = __registerApp({{ onShow: (o) => log.push(['onShow', !('path' in o) && !('repeat' in o)]) }}); \
              app.onLaunch('{{}}').then(() => {{ app.onShow('{{}}'); log.length = 0; \
              app.onShow(JSON.stringify({REPEAT})); }});"
         ));

@@ -100,18 +100,15 @@ export interface DownloadTask<TResult extends DownloadResult = DownloadResult>
  * What `onLoad` of a page that declares no `params` receives: whatever query arrived (an App
  * Link's, say). Navigation inside the lxapp passes it none.
  */
-export type UndeclaredParams = PageLoadOptions & { readonly [undeclaredParamsBrand]?: never };
+export type UndeclaredParams = PageParams & { readonly [undeclaredParamsBrand]?: never };
 
-/** The params page `N` loads with: its declared ones, else any JSON params. */
-type LoadParams<N> = N extends keyof LxAppPageTypes
-    ? LxAppPageTypes[N] extends { readonly __lxPage: { readonly params: infer T } } ? T : PageQuery
-    : PageQuery;
+/** What page `N` loads with, an undeclared App Link query included; `NavParams<N>` is what navigation may pass. */
+export type PageParamsOf<N> = N extends keyof LxAppPageTypes
+    ? LxAppPageTypes[N] extends { readonly __lxPage: { readonly params: infer T } } ? T : PageParams
+    : PageParams;
 
-/**
- * The params navigation passes page `N`: its declared ones; none when it declares none; any JSON
- * params before the registry exists. Declare `params: type<PageQuery>()` to take any.
- */
-export type NavParams<N> = typeof undeclaredParamsBrand extends keyof LoadParams<N> ? Record<string, never> : LoadParams<N>;
+/** What navigation may pass page `N`: none when it declares none, where `PageParamsOf<N>` still takes a query. */
+export type NavParams<N> = typeof undeclaredParamsBrand extends keyof PageParamsOf<N> ? Record<string, never> : PageParamsOf<N>;
 
 /** The result page `N` declares; any JSON value before the registry exists. */
 export type NavResult<N> = N extends keyof LxAppPageTypes
@@ -163,7 +160,7 @@ export type NavCurrent = { [N in ConfiguredPageName]: {
     /** The page's name in `lxapp.json`. */
     page: N;
     /** The instance's current params. */
-    params: LoadParams<N>;
+    params: PageParamsOf<N>;
 } }[ConfiguredPageName];
 
 /** A navigation target that switches to one of this lxapp's tabs. */

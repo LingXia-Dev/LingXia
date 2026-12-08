@@ -197,10 +197,10 @@ rong::js_api! {
     source: 'host' | 'lxapp';
     /** What moved it: the app going to the foreground or background, a screenshot, this lxapp opening or closing, or another lxapp taking or giving back the front. */
     reason: 'foreground' | 'background' | 'screenshot' | 'open' | 'close' | 'switchBack' | 'switchAway';
-    /** The page a link or switch-back lands on. */
-    path?: string;
-    /** That page's query. */
-    query?: Record<string, string>;
+    /** The name of the page a link or switch-back lands on. */
+    page?: string;
+    /** That page's params. */
+    params?: PageParams;
 }"###;
 
         /// Options for `lx.control.screenshot`.
@@ -1314,7 +1314,7 @@ rong::js_api! {
     url?: never;
     declared?: never;
     /** The page's params. */
-    params?: PageQuery;
+    params?: PageParams;
     /**
      * Lxapp publish channel.
      * @default 'release'
@@ -1422,13 +1422,6 @@ rong::js_api! {
         ///
         type SurfaceSizeValue = r###"number | `${number}%`"###;
 
-        /// What `onLoad` receives: each param with the type it was passed with.
-        /// Validate a query from outside (an app link, a URL): it is usually
-        /// strings.
-        type PageLoadOptions = r###"{
-    [key: string]: JsonValue | undefined;
-}"###;
-
         /// A pushed page's line to the page that opened it (`page.opener`).
         type PageMessagePort = r###"{
     /**
@@ -1459,12 +1452,14 @@ rong::js_api! {
         reason: Extract<CloseReason, 'user' | 'api' | 'opener' | 'reclaimed' | 'appClosed'>;
     }"###;
 
-        /// A page's params, keyed by name.
-        type PageQuery = r###"Record<string, PageQueryValue>"###;
+        /// A page's params, keyed by name: what `lx.nav` passes and `onLoad` receives, each
+        /// with the type it was passed with. Params from outside (an app link, a URL) are
+        /// usually strings; validate them.
+        type PageParams = r###"Record<string, PageParamValue>"###;
 
         /// A page param: any JSON value. `null` and `undefined` mean absent. The
         /// whole set of non-string params is limited to 8 KB as JSON.
-        type PageQueryValue = r###"JsonValue | undefined"###;
+        type PageParamValue = r###"JsonValue | undefined"###;
 
         /// What a preview does when an item ends: wait, go to the next, or loop.
         type PreviewMediaAdvance = r###"'wait' | 'next' | 'loop'"###;
@@ -1654,20 +1649,20 @@ rong::js_api! {
         /// What `lx.share` hands to the share sheet: text, the current page, or files.
         type ShareOptions = r###"ShareTextOptions | SharePageOptions | ShareFilesOptions"###;
 
-        /// The current page as a share target, with or without a query.
+        /// The current page as a share target, with or without params.
         type SharePage = r###"/**
  * Share the current page.
  */
 true
 /**
- * Share the current page with query.
+ * Share the current page with params.
  */
  | {
     /**
-     * Query appended to the current page. Query belongs to the page target and is
-     * encoded into the AppLink URL.
+     * The page's params, encoded into the AppLink URL; they reach the receiver's
+     * page as strings.
      */
-    query?: ShareQuery;
+    params?: Record<string, string | number | boolean>;
 }"###;
 
         /// Share the current page as an AppLink.
@@ -1689,9 +1684,6 @@ true
     page: SharePage;
     files?: never;
 }"###;
-
-        /// Query values appended to a shared page's link.
-        type ShareQuery = r###"Record<string, string | number | boolean>"###;
 
         /// What the share sheet reported.
         type ShareResult = r###"{

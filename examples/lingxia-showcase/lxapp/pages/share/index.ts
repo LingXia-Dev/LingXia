@@ -21,7 +21,7 @@ export default definePage({
           return share({ title: lx.app.t('share.title'), text: lx.app.t('share.plainText') });
         },
         shareCurrentPage() {
-          return share({ title: lx.app.t('share.title'), page: { query: { from: 'share-demo' } } });
+          return share({ title: lx.app.t('share.title'), page: { params: { from: 'share-demo' } } });
         },
         async chooseImage() {
           const result = await lx.pick.media({ limit: 1, kinds: ['image'] });

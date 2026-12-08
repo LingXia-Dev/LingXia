@@ -93,7 +93,7 @@ export default definePage({
 ```
 
 - `params`, `result`, `messages`, `data`, [`follow`](#defineapp), and `setup` or `actions` are all optional; `definePage({ data })` is a static page.
-- Navigation checks `params` against the declaration; a page that declares none is opened without any. A page opened from outside (an App Link, a notification) declares `type<PageQuery>()` or all-optional strings and parses them in `onLoad`.
+- Navigation checks `params` against the declaration; a page that declares none is opened without any. A page opened from outside (an App Link, a notification) declares `type<PageParams>()` or all-optional strings and parses them in `onLoad`.
 - `messages: type<{ in: A; out: B }>()` types the line to the opener: the
   opener's handle sends `A` and receives `B`, `page.opener` the reverse.
   Messages sent before the other side's first `onMessage` wait for it.
@@ -123,7 +123,7 @@ Order across `App` and `Page`, and what each navigation fires: [Lifecycle](./lif
 
 | Hook | When it fires |
 | --- | --- |
-| `onLoad(options)` | Entering the page, with its query: each value keeps the JSON type it was passed with (`{ count: 3 }` arrives as `3`); validate what arrives from outside (an app link): it is usually strings. Non-string values are limited to 8 KB. |
+| `onLoad(params)` | Entering the page, with its params: each value keeps the JSON type it was passed with (`{ count: 3 }` arrives as `3`); validate what arrives from outside (an app link): it is usually strings. Non-string values are limited to 8 KB. |
 | `onShow({ params? })` | Becoming visible, on entry and every return. `params` only on the show a `go` with `params` caused: an open, a tab switch, a `reuse`. |
 | `onReady()` | The document finished rendering, after the first `onShow`. |
 | `onHide()` | Covered by another page, the lxapp went to the background, or the desktop aside it is docked in was collapsed. |

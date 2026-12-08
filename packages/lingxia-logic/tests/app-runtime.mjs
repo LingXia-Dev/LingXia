@@ -64,7 +64,7 @@ __registerApp({ onShow() { shows += 1; }, onOpen(link) { return link.query.id ==
   assert.equal(run('shows'), 3, 'the app hook still runs');
 }
 
-// onLaunch gets only `{ link }`; onShow keeps where it lands, without the link fields.
+// onLaunch gets only `{ link }`; onShow gets the landing page's params, without the link fields.
 {
   const run = world();
   const json = (script) => JSON.parse(run(`JSON.stringify(${script})`));
@@ -80,7 +80,7 @@ __registerApp({
   await settle();
   assert.deepEqual(json('seen'), [
     ['launch', 1, ['link'], '7'],
-    ['show', { path: 'pages/home/index', query: { id: '7' } }],
+    ['show', { params: { id: '7' } }],
   ]);
 }
 

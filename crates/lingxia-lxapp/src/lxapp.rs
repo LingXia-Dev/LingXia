@@ -4951,6 +4951,24 @@ impl LxApp {
         Ok(())
     }
 
+    /// Adds `page`, the configured name of the shown `path`, to App `onShow` args;
+    /// App.js hands the hook `page` and `params` in place of `path` and `query`.
+    pub(crate) fn name_shown_page(&self, map: &mut serde_json::Map<String, serde_json::Value>) {
+        let Some(path) = map.get("path").and_then(serde_json::Value::as_str) else {
+            return;
+        };
+        let name = self
+            .runtime_info()
+            .page_entries
+            .into_iter()
+            .find(|entry| crate::startup::page_paths_match(&entry.path, path))
+            .map(|entry| entry.name)
+            .filter(|name| !name.is_empty());
+        if let Some(name) = name {
+            map.insert("page".to_string(), serde_json::Value::String(name));
+        }
+    }
+
     fn emit_app_show(&self, already_open: bool) {
         let options = self
             .state
@@ -4960,6 +4978,7 @@ impl LxApp {
             .clone();
         let mut args = options.launch_options_value();
         if let serde_json::Value::Object(map) = &mut args {
+            self.name_shown_page(map);
             map.insert(
                 "source".to_string(),
                 serde_json::to_value(crate::lifecycle::AppServiceEventSource::Lxapp)

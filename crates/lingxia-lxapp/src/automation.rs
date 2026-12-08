@@ -331,15 +331,7 @@ fn active_runtime_page_by_path<'a>(
         })
 }
 
-fn page_path_key(path: &str) -> String {
-    let (path, _) = split_path_query(path);
-    path.trim_start_matches('/').to_string()
-}
-
-/// Whether two page paths refer to the same page, ignoring query and leading `/`.
-pub fn page_paths_match(left: &str, right: &str) -> bool {
-    page_path_key(left) == page_path_key(right)
-}
+pub use crate::startup::page_paths_match;
 
 /// The configured page name for a runtime path, when one exists.
 pub fn page_name_for_path(app: &Arc<LxApp>, path: &str) -> Option<String> {

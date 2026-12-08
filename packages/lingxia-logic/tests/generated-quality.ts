@@ -106,7 +106,7 @@ const notifyPermission: Promise<PermissionState> = lx.device.permission.get('not
 void lx.device.permission.get('microphone');
 const hostOs: HostOs = lx.host.info.os;
 const deviceOs: HostOs = lx.device.info.os;
-const showArgs: AppLifecycleEventArgs = { source: "lxapp", reason: "switchBack", path: "pages/home/index" };
+const showArgs: AppLifecycleEventArgs = { source: "lxapp", reason: "switchBack", page: "home", params: { id: 7 } };
 // @ts-expect-error an App Link reaches `onOpen`; `onShow` carries no scene
 const sceneArgs: AppLifecycleEventArgs = { source: "host", reason: "foreground", scene: 8003 };
 // @ts-expect-error binding-layer class names are not part of the public contract

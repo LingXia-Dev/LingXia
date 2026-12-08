@@ -233,8 +233,9 @@ function hideLinkFields(appInstance) {
     appInstance.onShow = function (options) {
       if (typeof options === "string") options = JSON.parse(options);
       if (options && typeof options === "object") {
-        const { scene: _scene, url: _url, repeat: _repeat, ...shown } = options;
-        options = shown;
+        // The wire's `path`/`query` stay for warm links; the hook gets the page's name and params.
+        const { scene: _scene, url: _url, repeat: _repeat, path: _path, query, ...shown } = options;
+        options = query && Object.keys(query).length > 0 ? { ...shown, params: query } : shown;
       }
       return onShow(options);
     };

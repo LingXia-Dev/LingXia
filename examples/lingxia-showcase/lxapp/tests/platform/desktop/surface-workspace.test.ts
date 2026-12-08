@@ -4424,10 +4424,10 @@ interface MovedHandleState {
 /** The last App `onShow` Chat's Logic saw, as its `lxapp.ts` records it. */
 async function chatLastShow(
   t: Fixture,
-): Promise<{ reason?: string; path?: string; query?: Record<string, string> } | null> {
+): Promise<{ reason?: string; page?: string; params?: Record<string, string> } | null> {
   return t.automation.lxapp('lingxia-showcase-web').logic.eval(() => {
     const probe = (globalThis as unknown as {
-      showcaseAppState?: { lastShow?: { reason?: string; path?: string; query?: Record<string, string> } };
+      showcaseAppState?: { lastShow?: { reason?: string; page?: string; params?: Record<string, string> } };
     }).showcaseAppState;
     return probe?.lastShow ?? null;
   });
@@ -4523,10 +4523,10 @@ test('moves a live lxapp between aside and main through lx.control.workspace.ope
     expect(switcherIds(mainLayout).includes('lingxia-showcase-web')).toBeTruthy();
     const shownInMain = await waitForValue(async () => {
       const last = await chatLastShow(t);
-      return last?.query?.step === 'main' ? last : undefined;
+      return last?.params?.step === 'main' ? last : undefined;
     }, 'Chat App onShow for the move into main');
     expect(shownInMain.reason).toBe('switchBack');
-    expect(shownInMain.path).toContain('about');
+    expect(shownInMain.page).toBe('about');
 
     const toAside = await move({ placement: 'aside', edge: 'right', query: { step: 'aside' } });
     expect(toAside).toEqual({
@@ -4541,7 +4541,7 @@ test('moves a live lxapp between aside and main through lx.control.workspace.ope
     expect(asideLayout.mains.includes('lingxia-showcase-web')).toBeFalsy();
     const shownInAside = await waitForValue(async () => {
       const last = await chatLastShow(t);
-      return last?.query?.step === 'aside' ? last : undefined;
+      return last?.params?.step === 'aside' ? last : undefined;
     }, 'Chat App onShow for the move into the aside');
     expect(shownInAside.reason).toBe('switchBack');
   } finally {

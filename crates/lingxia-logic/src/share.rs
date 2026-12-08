@@ -12,7 +12,7 @@ struct JSShareOptions {
 }
 
 struct JSSharePage {
-    query: Option<JSObject>,
+    params: Option<JSObject>,
 }
 
 #[derive(IntoJSObject)]
@@ -82,11 +82,6 @@ fn parse_share_options(value: JSValue) -> JSResult<JSShareOptions> {
             "share options must be an object",
         ));
     };
-    if get_present_property(&obj, "query").is_some() {
-        return Err(js_invalid_parameter_error(
-            "share page query must be nested under page.query",
-        ));
-    }
     Ok(JSShareOptions {
         title: read_optional_string(&obj, "title")?,
         text: read_optional_string(&obj, "text")?,
@@ -108,12 +103,12 @@ fn build_page_share_url(lxapp: &LxApp, page: JSSharePage) -> JSResult<String> {
             "No current page found".to_string(),
         ))
     })?;
-    let page_url = append_query(current_page, page.query.as_ref()).map_err(js_error)?;
+    let page_url = append_query(current_page, page.params.as_ref()).map_err(js_error)?;
     lxapp.ensure_page_exists(&page_url).map_err(js_error)?;
 
     let host = first_app_link_host()?;
     let (path, raw_query) = lxapp::startup::split_path_query(&page_url);
-    validate_share_page_query(raw_query.as_deref())?;
+    validate_share_page_params(raw_query.as_deref())?;
     let mut pairs = vec![
         format!("appId={}", urlencoding::encode(&lxapp.appid)),
         format!("path={}", urlencoding::encode(path.trim_start_matches('/'))),
@@ -157,7 +152,7 @@ fn read_optional_page_target(obj: &JSObject) -> JSResult<Option<JSSharePage>> {
         let enabled = value
             .to_rust::<bool>()
             .map_err(|_| js_invalid_parameter_error("share page must be true or an object"))?;
-        return Ok(enabled.then_some(JSSharePage { query: None }));
+        return Ok(enabled.then_some(JSSharePage { params: None }));
     }
 
     let Some(page_obj) = value.into_object() else {
@@ -169,21 +164,21 @@ fn read_optional_page_target(obj: &JSObject) -> JSResult<Option<JSSharePage>> {
         || get_present_property(&page_obj, "name").is_some()
     {
         return Err(js_invalid_parameter_error(
-            "share page only supports the current page; use page.query for query parameters",
+            "share page only supports the current page; give its params as page.params",
         ));
     }
-    let query = read_optional_query(&page_obj)?;
-    Ok(Some(JSSharePage { query }))
+    let params = read_optional_params(&page_obj)?;
+    Ok(Some(JSSharePage { params }))
 }
 
-fn read_optional_query(obj: &JSObject) -> JSResult<Option<JSObject>> {
-    let Some(value) = get_present_property(obj, "query") else {
+fn read_optional_params(obj: &JSObject) -> JSResult<Option<JSObject>> {
+    let Some(value) = get_present_property(obj, "params") else {
         return Ok(None);
     };
     value
         .into_object()
         .map(Some)
-        .ok_or_else(|| js_invalid_parameter_error("share page.query must be an object"))
+        .ok_or_else(|| js_invalid_parameter_error("share page.params must be an object"))
 }
 
 fn read_optional_files(obj: &JSObject) -> JSResult<Vec<String>> {
@@ -221,7 +216,7 @@ fn append_query(path: String, query: Option<&JSObject>) -> Result<String, lingxi
     lxapp::append_page_query(path, &query).map_err(lingxia_error::Error::invalid_arg)
 }
 
-fn validate_share_page_query(raw_query: Option<&str>) -> JSResult<()> {
+fn validate_share_page_params(raw_query: Option<&str>) -> JSResult<()> {
     let Some(raw_query) = raw_query else {
         return Ok(());
     };
@@ -229,10 +224,10 @@ fn validate_share_page_query(raw_query: Option<&str>) -> JSResult<()> {
         let raw_key = pair.split_once('=').map(|(key, _)| key).unwrap_or(pair);
         let key = urlencoding::decode(raw_key)
             .map(|value| value.to_string())
-            .map_err(|_| js_invalid_parameter_error("share page query has invalid encoding"))?;
+            .map_err(|_| js_invalid_parameter_error("share page params have invalid encoding"))?;
         if matches!(key.as_str(), "appId" | "appid" | "path" | "channel") {
             return Err(js_invalid_parameter_error(format!(
-                "share page query key is reserved: {key}"
+                "share page param name is reserved: {key}"
             )));
         }
     }
