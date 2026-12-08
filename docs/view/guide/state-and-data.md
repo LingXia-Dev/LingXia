@@ -560,9 +560,9 @@ starts from `initial`.
 
 A hook's methods called after that, say by a handler that resumes after an `await`, do nothing and
 never throw: a dev build warns once, and a method that returns a Promise settles it with `E_ABORT`
-(`run` resolves `{ ok: false }`). Such a handler needs no mounted check. Two exceptions: `send` on a
-closed channel throws `BRIDGE_STREAM_CLOSED`, and a `useVideo()` player whose `<video>`s have all left
-rejects its commands ([Video](video-and-web.md#players-and-documents)).
+(`run` resolves `{ ok: false }`). A handler that rejects with `E_ABORT` was canceled, not failed, so
+it is not reported, and such a handler needs no mounted check. The one exception is `send` on a closed
+channel, which throws `BRIDGE_STREAM_CLOSED`.
 
 ## Errors and stale data
 

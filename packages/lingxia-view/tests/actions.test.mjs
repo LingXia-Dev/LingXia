@@ -56,6 +56,15 @@ test('async event failures are reported without poisoning subsequent events',asy
   assert.equal(dispatch(handle),true);reset();await flush();
   assert.equal(takeHandlerFailure(),'');
 });
+test('a handler that rejects with E_ABORT was canceled, not failed',async()=>{
+  configureActions(catalog);
+  const abort=Object.assign(Error('The component is no longer mounted'),{name:'AbortError',code:'E_ABORT'});
+  const buffer=describe(()=>h('button',{'data-testid':'go',onClick:async()=>{throw abort;}},'go'),{});
+  const flush=async()=>{for(let i=0;i<4;i++) await Promise.resolve();};
+  assert.equal(dispatch(buffer[7]),true);await flush();
+  assert.equal(takeHandlerFailure(),'');assert.deepEqual(takeActionErrors(),[]);assert.deepEqual(takeActionRequests(),[]);
+  reset();
+});
 test('pending action limits and malformed replies cannot lose a live request',async()=>{
   configureActions(catalog);const {actions}=createView({},{});
   const promises=Array.from({length:256},()=>actions.increment());

@@ -109,7 +109,7 @@ be missed; a shipped app logs it with the element and handler (`VIEW_HANDLER: on
 rejected: …`) and the page stays. A synchronous throw discards the writes of that turn; an async handler's
 writes made before it failed have already been drawn and stay. `useAction`'s `run` answers `{ ok: false }`
 instead of rejecting, so the handler handles the failure; a bare `await actions.save(form)` rejects —
-handle it or it is reported. `render` is synchronous: no Suspense, `lazy`, async components, portals or error boundaries.
+handle it or it is reported. A rejection with `E_ABORT` is a cancel and is never reported. `render` is synchronous: no Suspense, `lazy`, async components, portals or error boundaries.
 A render that throws keeps the previous frame on screen ([Diagnostics](diagnostics.md)).
 
 ## Components and JSX

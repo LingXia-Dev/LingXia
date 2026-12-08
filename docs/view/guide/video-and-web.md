@@ -100,5 +100,8 @@ shows wherever you pass it: as `player` to each `<video>`, as `webView` to each 
 
 The player and the document live while a `<video>` or `<webview>` showing them is on the page. Moving
 one between elements in the same render (an inline card into a sheet) keeps it playing or loaded. When
-the last element showing a player leaves, playback stops and the player is released; a command then
-rejects with `E_NOT_SUPPORTED` (reason `videoPlayerMissing`). A command in render throws `VIEW_RENDER`.
+the last element showing a player leaves, playback stops and the player is released. While the
+component that called `useVideo()` is still mounted, a command then rejects with `E_NOT_SUPPORTED`
+(reason `videoPlayerMissing`): render a `<video>` with it first. Once that component unmounts, a command
+does nothing and rejects with `E_ABORT`, as every hook's method does. A command in render throws
+`VIEW_RENDER`.

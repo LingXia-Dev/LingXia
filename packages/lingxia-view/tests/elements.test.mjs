@@ -22,6 +22,38 @@ test('image lifecycle callbacks are committed handles and retry keys are bounded
   throwsOn(() => h('image', { src: 'photo.png', onError: true }), /VIEW_IMAGE/);
 });
 
+test('a useVideo handle whose component unmounted does nothing and settles with E_ABORT; one still mounted without a <video> rejects videoPlayerMissing', async () => {
+  const warnings = [];
+  globalThis.__lingxiaWarn = message => warnings.push(message);
+  let calls = 0;
+  globalThis.__lingxiaVideoCommand = () => { calls++; return ''; };
+  try {
+    let hero, shown = true;
+    const Player = () => { hero = useVideo(); return h('video', { player: hero, src: 'a.mp4' }); };
+    const root = () => h('view', {}, shown ? h(Player, {}) : null);
+    describe(root, {});
+    await hero.play();
+    assert.equal(calls, 1, 'a mounted player takes the command');
+    shown = false;
+    describe(root, {});
+    for (const run of [() => hero.play(), () => hero.pause(), () => hero.seek(-1), () => hero.setMuted('x'), () => hero.setVolume(9),
+      () => hero.setPlaybackRate(9), () => hero.setQuality(''), () => hero.retry(), () => hero.requestFullscreen(), () => hero.exitFullscreen()]) {
+      await assert.rejects(run(), error => error.code === 'E_ABORT' && error.name === 'AbortError');
+    }
+    assert.equal(calls, 1, 'nothing reaches the player, and bad arguments do not throw');
+    assert.equal(hero.fullscreen, false);
+    assert.deepEqual(warnings, ['VIEW_VIDEO: play() did nothing: its useVideo is no longer mounted']);
+    // Mounted, with no <video> showing it: the player is missing, which is not a cancel.
+    delete globalThis.__lingxiaVideoCommand;
+    let idle;
+    describe(() => { idle = useVideo(); return h('text', {}, 'no video'); }, {});
+    await assert.rejects(idle.play(), error => error.code === 'E_NOT_SUPPORTED' && error.reason === 'videoPlayerMissing');
+  } finally {
+    delete globalThis.__lingxiaWarn;
+    delete globalThis.__lingxiaVideoCommand;
+  }
+});
+
 test('a view or button takes pointer enter and leave callbacks as committed handles', () => {
   let crossed = '';
   const render = () => h('view', { onPointerEnter: () => { crossed += '+'; }, onPointerLeave: () => { crossed += '-'; } }, h('button', { onPointerEnter() {} }, 'Go'));
