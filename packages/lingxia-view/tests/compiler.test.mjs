@@ -990,7 +990,7 @@ export function render() {
   return <view>
     <text style={{ fontSize: 18, color: 'text-muted' }}>fixed</text>
     <text style={{ fontSize: wide ? 22 : 18, color: 'accent' }}>computed</text>
-    <popover style={{ positionArea: 'bottom' }} id="tip"><text>tip</text></popover>
+    <popover style={{ positionArea: 'bottom', positionTry: 'top' }} id="tip"><text>tip</text></popover>
     <view style={{ width: \`\${env.viewport.width / 2}px\` }} />
   </view>;
 }`,
