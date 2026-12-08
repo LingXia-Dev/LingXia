@@ -305,97 +305,79 @@ impl AppRuntime for Platform {
         }
     }
 
-    fn notification_show(
+    async fn show_notification(
         &self,
         request: &crate::traits::app_runtime::LocalNotificationShow,
     ) -> Result<crate::traits::app_runtime::LocalNotificationStatus, Error> {
-        let status = notification_word(ffi::notification_show(
-            &request.id,
-            &request.title,
-            &request.body,
-            &request.activation_token,
-            request.deliver_at_ms.map(|ms| ms as i64).unwrap_or(-1),
-            request.silent,
-            request.post_when_frontmost,
-        ))?;
-        crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)
-            .ok_or_else(|| Error::internal(format!("unexpected show status: {status}")))
+        let request = request.clone();
+        crate::rt::blocking(move || {
+            let status = notification_word(ffi::notification_show(
+                &request.id,
+                &request.title,
+                &request.body,
+                &request.activation_token,
+                request.deliver_at_ms.map(|ms| ms as i64).unwrap_or(-1),
+                request.silent,
+                request.post_when_frontmost,
+            ))?;
+            crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)
+                .ok_or_else(|| Error::internal(format!("unexpected show status: {status}")))
+        })
+        .await
     }
 
-    fn notification_cancel(&self, id: &str) -> Result<(), Error> {
-        if ffi::notification_cancel(id) {
-            Ok(())
-        } else {
-            Err(Error::internal(ffi::notification_last_error()))
-        }
+    async fn cancel_notification(&self, id: &str) -> Result<(), Error> {
+        let id = id.to_string();
+        crate::rt::blocking(move || {
+            if ffi::notification_cancel(&id) {
+                Ok(())
+            } else {
+                Err(Error::internal(ffi::notification_last_error()))
+            }
+        })
+        .await
     }
 
-    fn notification_cancel_all(&self) -> Result<(), Error> {
-        if ffi::notification_cancel_all() {
-            Ok(())
-        } else {
-            Err(Error::internal(ffi::notification_last_error()))
-        }
+    async fn cancel_all_notifications(&self) -> Result<(), Error> {
+        crate::rt::blocking(move || {
+            if ffi::notification_cancel_all() {
+                Ok(())
+            } else {
+                Err(Error::internal(ffi::notification_last_error()))
+            }
+        })
+        .await
     }
 
     #[cfg(target_os = "macos")]
-    fn banner_show(
+    async fn show_banner(
         &self,
         request: &crate::traits::app_runtime::DesktopBannerShow,
-    ) -> Result<crate::traits::app_runtime::DesktopBannerOutcome, Error> {
-        crate::desktop::banner::show(request.clone())
-    }
-
-    #[cfg(target_os = "macos")]
-    fn banner_enqueue(
-        &self,
-        request: &crate::traits::app_runtime::DesktopBannerShow,
+        source: Option<&crate::traits::app_runtime::DesktopBannerSource>,
     ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
-        crate::desktop::banner::enqueue_show(request.clone())
+        let request = request.clone();
+        let source = source.cloned();
+        crate::rt::blocking(move || crate::desktop::banner::enqueue_show_from(request, source))
+            .await
     }
 
     #[cfg(target_os = "macos")]
-    fn banner_enqueue_from(
-        &self,
-        request: &crate::traits::app_runtime::DesktopBannerShow,
-        source: &crate::traits::app_runtime::DesktopBannerSource,
-    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
-        crate::desktop::banner::enqueue_show_from(request.clone(), Some(source.clone()))
-    }
-
-    #[cfg(target_os = "macos")]
-    fn banner_dismiss(&self, id: &str) -> Result<(), Error> {
+    fn dismiss_banner(&self, id: &str) -> Result<(), Error> {
         crate::desktop::banner::dismiss(id);
         Ok(())
     }
 
     #[cfg(target_os = "ios")]
-    fn banner_show(
+    async fn show_banner(
         &self,
         _request: &crate::traits::app_runtime::DesktopBannerShow,
-    ) -> Result<crate::traits::app_runtime::DesktopBannerOutcome, Error> {
-        Err(Error::not_supported("desktop banner on iOS".to_string()))
-    }
-
-    #[cfg(target_os = "ios")]
-    fn banner_enqueue(
-        &self,
-        _request: &crate::traits::app_runtime::DesktopBannerShow,
+        _source: Option<&crate::traits::app_runtime::DesktopBannerSource>,
     ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
         Err(Error::not_supported("desktop banner on iOS".to_string()))
     }
 
     #[cfg(target_os = "ios")]
-    fn banner_enqueue_from(
-        &self,
-        _request: &crate::traits::app_runtime::DesktopBannerShow,
-        _source: &crate::traits::app_runtime::DesktopBannerSource,
-    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
-        Err(Error::not_supported("desktop banner on iOS".to_string()))
-    }
-
-    #[cfg(target_os = "ios")]
-    fn banner_dismiss(&self, _id: &str) -> Result<(), Error> {
+    fn dismiss_banner(&self, _id: &str) -> Result<(), Error> {
         Err(Error::not_supported("desktop banner on iOS".to_string()))
     }
 

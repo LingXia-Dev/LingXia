@@ -1,3 +1,4 @@
+use std::future::Future;
 use std::io::Read;
 use std::path::PathBuf;
 
@@ -194,8 +195,8 @@ impl DesktopBannerOutcome {
 
 /// A banner already queued or on screen, waiting for its outcome.
 ///
-/// Returned by [`AppRuntime::banner_enqueue`]: once it exists, a later
-/// `banner_dismiss` for the same id finds the banner.
+/// Returned by [`AppRuntime::show_banner`]: once it exists, a later
+/// `dismiss_banner` for the same id finds the banner.
 #[derive(Debug)]
 pub struct DesktopBannerPending {
     outcome: std::sync::mpsc::Receiver<Result<DesktopBannerOutcome, Error>>,
@@ -218,9 +219,14 @@ impl DesktopBannerPending {
             .recv()
             .map_err(|_| Error::internal("banner waiter dropped"))?
     }
+
+    /// [`Self::wait`] off the caller's thread.
+    pub async fn outcome(self) -> Result<DesktopBannerOutcome, Error> {
+        crate::rt::blocking(move || self.wait()).await
+    }
 }
 
-/// What `notification_show` did with the request.
+/// What `show_notification` did with the request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LocalNotificationStatus {
     /// Handed to the OS for display now. Not a receipt that anyone read it.
@@ -527,33 +533,27 @@ pub trait AppRuntime:
     /// A deployment shape that cannot hand `activation_token` back on tap
     /// fails here instead of posting a notification whose tap loses its
     /// target.
-    fn notification_show(
+    fn show_notification(
         &self,
         request: &LocalNotificationShow,
-    ) -> Result<LocalNotificationStatus, Error>;
+    ) -> impl Future<Output = Result<LocalNotificationStatus, Error>> + Send;
 
-    fn notification_cancel(&self, id: &str) -> Result<(), Error>;
+    fn cancel_notification(&self, id: &str) -> impl Future<Output = Result<(), Error>> + Send;
 
-    fn notification_cancel_all(&self) -> Result<(), Error>;
+    fn cancel_all_notifications(&self) -> impl Future<Output = Result<(), Error>> + Send;
 
-    /// Present a desktop banner and block until it resolves. Desktop only.
-    fn banner_show(&self, request: &DesktopBannerShow) -> Result<DesktopBannerOutcome, Error>;
-
-    /// Queue a desktop banner and return without waiting for it. When this
-    /// returns the banner is visible or queued, so a `banner_dismiss` issued
-    /// afterwards finds it. Desktop only.
-    fn banner_enqueue(&self, request: &DesktopBannerShow) -> Result<DesktopBannerPending, Error>;
-
-    /// [`Self::banner_enqueue`] for a banner a guest lxapp posted; the card
-    /// shows `source` instead of the product. Desktop only.
-    fn banner_enqueue_from(
+    /// Queue a desktop banner. Resolves once it is visible or queued, so a
+    /// `dismiss_banner` issued afterwards finds it; the handle then awaits its
+    /// outcome. A guest lxapp's banner names its `source` instead of the
+    /// product. Desktop only.
+    fn show_banner(
         &self,
         request: &DesktopBannerShow,
-        source: &DesktopBannerSource,
-    ) -> Result<DesktopBannerPending, Error>;
+        source: Option<&DesktopBannerSource>,
+    ) -> impl Future<Output = Result<DesktopBannerPending, Error>> + Send;
 
     /// Dismiss a visible or queued banner. Unknown ids are fine.
-    fn banner_dismiss(&self, id: &str) -> Result<(), Error>;
+    fn dismiss_banner(&self, id: &str) -> Result<(), Error>;
 
     /// Replace the tray dropdown menu. Item clicks are delivered back to JS by
     /// index.

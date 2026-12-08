@@ -485,7 +485,7 @@ pub mod notification {
 
     /// Post or replace. The target is validated before anything is persisted
     /// or handed to the OS, so an unknown route fails here rather than on tap.
-    pub fn show(request: Notification) -> crate::Result<LocalNotificationStatus> {
+    pub async fn show(request: Notification) -> crate::Result<LocalNotificationStatus> {
         require_capability()?;
         if request.id.trim().is_empty() {
             return Err(crate::Error::invalid_arg("notification id is empty"));
@@ -498,15 +498,17 @@ pub mod notification {
         let platform = crate::runtime::platform()?;
         let staged = intent::stage(&request.id, &request.target)
             .map_err(|error| crate::Error::internal(error.to_string()))?;
-        let outcome = platform.notification_show(&LocalNotificationShow {
-            id: request.id,
-            title: request.title,
-            body: request.body,
-            activation_token: staged.token.clone(),
-            deliver_at_ms: request.deliver_at_ms,
-            silent: request.silent,
-            post_when_frontmost: false,
-        });
+        let outcome = platform
+            .show_notification(&LocalNotificationShow {
+                id: request.id,
+                title: request.title,
+                body: request.body,
+                activation_token: staged.token.clone(),
+                deliver_at_ms: request.deliver_at_ms,
+                silent: request.silent,
+                post_when_frontmost: false,
+            })
+            .await;
         match outcome {
             // Suppressed posts nothing, so nothing may resolve this token.
             Ok(LocalNotificationStatus::Suppressed) => {
@@ -525,16 +527,16 @@ pub mod notification {
     }
 
     /// Remove what is pending or delivered under `id`, and retire its target.
-    pub fn cancel(id: &str) -> crate::Result<()> {
+    pub async fn cancel(id: &str) -> crate::Result<()> {
         require_capability()?;
         intent::invalidate(id);
-        crate::runtime::platform()?.notification_cancel(id)
+        crate::runtime::platform()?.cancel_notification(id).await
     }
 
-    pub fn cancel_all() -> crate::Result<()> {
+    pub async fn cancel_all() -> crate::Result<()> {
         require_capability()?;
         intent::invalidate_all();
-        crate::runtime::platform()?.notification_cancel_all()
+        crate::runtime::platform()?.cancel_all_notifications().await
     }
 }
 
@@ -547,13 +549,16 @@ pub mod banner {
     };
 
     /// Present a banner and wait until it is answered, dismissed, timed out, or replaced.
-    pub fn show(request: DesktopBannerShow) -> crate::Result<DesktopBannerOutcome> {
-        crate::runtime::platform()?.banner_show(&request)
+    pub async fn show(request: DesktopBannerShow) -> crate::Result<DesktopBannerOutcome> {
+        let pending = crate::runtime::platform()?
+            .show_banner(&request, None)
+            .await?;
+        pending.outcome().await
     }
 
     /// Dismiss a visible or queued banner. Unknown ids are fine.
     pub fn dismiss(id: &str) -> crate::Result<()> {
-        crate::runtime::platform()?.banner_dismiss(id)
+        crate::runtime::platform()?.dismiss_banner(id)
     }
 }
 

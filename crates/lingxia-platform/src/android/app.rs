@@ -569,35 +569,17 @@ impl AppRuntime for Platform {
         Err(Error::not_supported("autostart on Android".to_string()))
     }
 
-    fn banner_show(
+    async fn show_banner(
         &self,
         _request: &crate::traits::app_runtime::DesktopBannerShow,
-    ) -> Result<crate::traits::app_runtime::DesktopBannerOutcome, Error> {
-        Err(Error::not_supported(
-            "desktop banner on Android".to_string(),
-        ))
-    }
-
-    fn banner_enqueue(
-        &self,
-        _request: &crate::traits::app_runtime::DesktopBannerShow,
+        _source: Option<&crate::traits::app_runtime::DesktopBannerSource>,
     ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
         Err(Error::not_supported(
             "desktop banner on Android".to_string(),
         ))
     }
 
-    fn banner_enqueue_from(
-        &self,
-        _request: &crate::traits::app_runtime::DesktopBannerShow,
-        _source: &crate::traits::app_runtime::DesktopBannerSource,
-    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
-        Err(Error::not_supported(
-            "desktop banner on Android".to_string(),
-        ))
-    }
-
-    fn banner_dismiss(&self, _id: &str) -> Result<(), Error> {
+    fn dismiss_banner(&self, _id: &str) -> Result<(), Error> {
         Err(Error::not_supported(
             "desktop banner on Android".to_string(),
         ))
@@ -751,76 +733,21 @@ impl AppRuntime for Platform {
         .map_err(|e| Error::internal(format!("Failed to close_browser_tab: {}", e)))
     }
 
-    fn notification_show(
+    async fn show_notification(
         &self,
         request: &crate::traits::app_runtime::LocalNotificationShow,
     ) -> Result<crate::traits::app_runtime::LocalNotificationStatus, Error> {
-        with_env(|env| -> Result<_, Error> {
-            let class: &JClass = super::get_cached_class(super::CachedClass::LxAppNotification)
-                .map_err(|e| Error::internal(e.to_string()))?;
-            let id = env.new_string(&request.id)?;
-            let title = env.new_string(&request.title)?;
-            let body = env.new_string(&request.body)?;
-            let token = env.new_string(&request.activation_token)?;
-            let result = env.call_static_method(
-                class,
-                jni_str!("show"),
-                jni_sig!(
-                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JZZ)Ljava/lang/String;"
-                ),
-                &[
-                    JValue::Object(&id),
-                    JValue::Object(&title),
-                    JValue::Object(&body),
-                    JValue::Object(&token),
-                    JValue::Long(request.deliver_at_ms.unwrap_or(0) as i64),
-                    JValue::Bool(request.silent),
-                    JValue::Bool(request.post_when_frontmost),
-                ],
-            )?;
-            let status = jstring_from_result(env, result)?;
-            if status.is_empty() {
-                return Err(Error::internal(notification_last_error(env, class)));
-            }
-            crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)
-                .ok_or_else(|| Error::internal(format!("unexpected show status: {status}")))
-        })
-        .map_err(|e| Error::internal(format!("Failed to show notification: {e}")))
+        let request = request.clone();
+        crate::rt::blocking(move || android_notification_show(&request)).await
     }
 
-    fn notification_cancel(&self, id: &str) -> Result<(), Error> {
-        with_env(|env| -> Result<(), Error> {
-            let class: &JClass = super::get_cached_class(super::CachedClass::LxAppNotification)
-                .map_err(|e| Error::internal(e.to_string()))?;
-            let id = env.new_string(id)?;
-            let result = env.call_static_method(
-                class,
-                jni_str!("cancel"),
-                jni_sig!("(Ljava/lang/String;)Z"),
-                &[JValue::Object(&id)],
-            )?;
-            if result.z()? {
-                Ok(())
-            } else {
-                Err(Error::internal(notification_last_error(env, class)))
-            }
-        })
-        .map_err(|e| Error::internal(format!("Failed to cancel notification: {e}")))
+    async fn cancel_notification(&self, id: &str) -> Result<(), Error> {
+        let id = id.to_string();
+        crate::rt::blocking(move || android_notification_cancel(&id)).await
     }
 
-    fn notification_cancel_all(&self) -> Result<(), Error> {
-        with_env(|env| -> Result<(), Error> {
-            let class: &JClass = super::get_cached_class(super::CachedClass::LxAppNotification)
-                .map_err(|e| Error::internal(e.to_string()))?;
-            let result =
-                env.call_static_method(class, jni_str!("cancelAll"), jni_sig!("()Z"), &[])?;
-            if result.z()? {
-                Ok(())
-            } else {
-                Err(Error::internal(notification_last_error(env, class)))
-            }
-        })
-        .map_err(|e| Error::internal(format!("Failed to cancel all notifications: {e}")))
+    async fn cancel_all_notifications(&self) -> Result<(), Error> {
+        crate::rt::blocking(android_notification_cancel_all).await
     }
 
     fn open_external(
@@ -1083,6 +1010,76 @@ impl HostCapabilities for Platform {
             pseudo_console: false,
         }
     }
+}
+
+fn android_notification_show(
+    request: &crate::traits::app_runtime::LocalNotificationShow,
+) -> Result<crate::traits::app_runtime::LocalNotificationStatus, Error> {
+    with_env(|env| -> Result<_, Error> {
+        let class: &JClass = super::get_cached_class(super::CachedClass::LxAppNotification)
+            .map_err(|e| Error::internal(e.to_string()))?;
+        let id = env.new_string(&request.id)?;
+        let title = env.new_string(&request.title)?;
+        let body = env.new_string(&request.body)?;
+        let token = env.new_string(&request.activation_token)?;
+        let result = env.call_static_method(
+            class,
+            jni_str!("show"),
+            jni_sig!(
+                "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;JZZ)Ljava/lang/String;"
+            ),
+            &[
+                JValue::Object(&id),
+                JValue::Object(&title),
+                JValue::Object(&body),
+                JValue::Object(&token),
+                JValue::Long(request.deliver_at_ms.unwrap_or(0) as i64),
+                JValue::Bool(request.silent),
+                JValue::Bool(request.post_when_frontmost),
+            ],
+        )?;
+        let status = jstring_from_result(env, result)?;
+        if status.is_empty() {
+            return Err(Error::internal(notification_last_error(env, class)));
+        }
+        crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)
+            .ok_or_else(|| Error::internal(format!("unexpected show status: {status}")))
+    })
+    .map_err(|e| Error::internal(format!("Failed to show notification: {e}")))
+}
+
+fn android_notification_cancel(id: &str) -> Result<(), Error> {
+    with_env(|env| -> Result<(), Error> {
+        let class: &JClass = super::get_cached_class(super::CachedClass::LxAppNotification)
+            .map_err(|e| Error::internal(e.to_string()))?;
+        let id = env.new_string(id)?;
+        let result = env.call_static_method(
+            class,
+            jni_str!("cancel"),
+            jni_sig!("(Ljava/lang/String;)Z"),
+            &[JValue::Object(&id)],
+        )?;
+        if result.z()? {
+            Ok(())
+        } else {
+            Err(Error::internal(notification_last_error(env, class)))
+        }
+    })
+    .map_err(|e| Error::internal(format!("Failed to cancel notification: {e}")))
+}
+
+fn android_notification_cancel_all() -> Result<(), Error> {
+    with_env(|env| -> Result<(), Error> {
+        let class: &JClass = super::get_cached_class(super::CachedClass::LxAppNotification)
+            .map_err(|e| Error::internal(e.to_string()))?;
+        let result = env.call_static_method(class, jni_str!("cancelAll"), jni_sig!("()Z"), &[])?;
+        if result.z()? {
+            Ok(())
+        } else {
+            Err(Error::internal(notification_last_error(env, class)))
+        }
+    })
+    .map_err(|e| Error::internal(format!("Failed to cancel all notifications: {e}")))
 }
 
 use crate::traits::permissions::{PermissionKind, PermissionState, Permissions};

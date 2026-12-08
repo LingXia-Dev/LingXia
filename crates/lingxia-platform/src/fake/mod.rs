@@ -12,9 +12,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::traits::PlatformFuture;
 use crate::traits::app_runtime::{
-    AnimationType, AppRuntime, DesktopBannerOutcome, DesktopBannerPending, DesktopBannerShow,
-    DesktopBannerSource, LocalNotificationShow, LocalNotificationStatus, LxAppOpenMode,
-    LxAppRegionMoves, OpenUrlRequest, OpenUrlResult, OpenUrlTarget, ShowLxApp,
+    AnimationType, AppRuntime, DesktopBannerPending, DesktopBannerShow, DesktopBannerSource,
+    LocalNotificationShow, LocalNotificationStatus, LxAppOpenMode, LxAppRegionMoves,
+    OpenUrlRequest, OpenUrlResult, OpenUrlTarget, ShowLxApp,
 };
 use crate::traits::audio::{AudioBackend, AudioDeviceCapabilities};
 use crate::traits::capabilities::{
@@ -1205,11 +1205,11 @@ impl AppRuntime for FakePlatform {
         self.gated("autostart_set_enabled", self.desktop_has(|d| d.autostart))
     }
 
-    fn notification_show(
+    async fn show_notification(
         &self,
         request: &LocalNotificationShow,
     ) -> Result<LocalNotificationStatus, Error> {
-        self.other("notification_show")?;
+        self.other("show_notification")?;
         Ok(if request.deliver_at_ms.is_some() {
             LocalNotificationStatus::Scheduled
         } else {
@@ -1217,35 +1217,24 @@ impl AppRuntime for FakePlatform {
         })
     }
 
-    fn notification_cancel(&self, _id: &str) -> Result<(), Error> {
-        self.other("notification_cancel")
+    async fn cancel_notification(&self, _id: &str) -> Result<(), Error> {
+        self.other("cancel_notification")
     }
 
-    fn notification_cancel_all(&self) -> Result<(), Error> {
-        self.other("notification_cancel_all")
+    async fn cancel_all_notifications(&self) -> Result<(), Error> {
+        self.other("cancel_all_notifications")
     }
 
-    fn banner_show(&self, request: &DesktopBannerShow) -> Result<DesktopBannerOutcome, Error> {
-        self.gated("banner_show", self.desktop_has(|d| d.banner))?;
-        Ok(DesktopBannerOutcome::Dismissed {
-            id: request.id.clone(),
-        })
-    }
-
-    fn banner_enqueue(&self, _request: &DesktopBannerShow) -> Result<DesktopBannerPending, Error> {
-        self.unanswered("banner_enqueue")
-    }
-
-    fn banner_enqueue_from(
+    async fn show_banner(
         &self,
         _request: &DesktopBannerShow,
-        _source: &DesktopBannerSource,
+        _source: Option<&DesktopBannerSource>,
     ) -> Result<DesktopBannerPending, Error> {
-        self.unanswered("banner_enqueue_from")
+        self.unanswered("show_banner")
     }
 
-    fn banner_dismiss(&self, _id: &str) -> Result<(), Error> {
-        self.gated("banner_dismiss", self.desktop_has(|d| d.banner))
+    fn dismiss_banner(&self, _id: &str) -> Result<(), Error> {
+        self.gated("dismiss_banner", self.desktop_has(|d| d.banner))
     }
 
     fn close_browser_tab(&self, _tab_id: &str) -> Result<(), Error> {
@@ -1330,7 +1319,7 @@ mod tests {
             assert_eq!(absent(fake.set_tray_icon("i")), !desktop.tray);
             assert_eq!(absent(fake.set_tray_menu(&[])), !desktop.tray);
             assert_eq!(absent(fake.autostart_is_enabled()), !desktop.autostart);
-            assert_eq!(absent(fake.banner_dismiss("b")), !desktop.banner);
+            assert_eq!(absent(fake.dismiss_banner("b")), !desktop.banner);
             assert_eq!(absent(fake.set_app_badge("1")), !caps.badge.app_icon);
             assert_eq!(absent(fake.set_tray_badge("1")), !caps.badge.tray);
             let request = PickDirectory {

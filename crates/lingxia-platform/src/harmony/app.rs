@@ -659,35 +659,17 @@ impl AppRuntime for Platform {
         Err(Error::not_supported("autostart on HarmonyOS".to_string()))
     }
 
-    fn banner_show(
+    async fn show_banner(
         &self,
         _request: &crate::traits::app_runtime::DesktopBannerShow,
-    ) -> Result<crate::traits::app_runtime::DesktopBannerOutcome, Error> {
-        Err(Error::not_supported(
-            "desktop banner on HarmonyOS".to_string(),
-        ))
-    }
-
-    fn banner_enqueue(
-        &self,
-        _request: &crate::traits::app_runtime::DesktopBannerShow,
+        _source: Option<&crate::traits::app_runtime::DesktopBannerSource>,
     ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
         Err(Error::not_supported(
             "desktop banner on HarmonyOS".to_string(),
         ))
     }
 
-    fn banner_enqueue_from(
-        &self,
-        _request: &crate::traits::app_runtime::DesktopBannerShow,
-        _source: &crate::traits::app_runtime::DesktopBannerSource,
-    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
-        Err(Error::not_supported(
-            "desktop banner on HarmonyOS".to_string(),
-        ))
-    }
-
-    fn banner_dismiss(&self, _id: &str) -> Result<(), Error> {
+    fn dismiss_banner(&self, _id: &str) -> Result<(), Error> {
         Err(Error::not_supported(
             "desktop banner on HarmonyOS".to_string(),
         ))
@@ -710,24 +692,28 @@ impl AppRuntime for Platform {
             .map_err(|e| Error::internal(format!("Failed to exit app: {}", e)))
     }
 
-    fn notification_show(
+    async fn show_notification(
         &self,
         request: &crate::traits::app_runtime::LocalNotificationShow,
     ) -> Result<crate::traits::app_runtime::LocalNotificationStatus, Error> {
-        let deliver_at = request.deliver_at_ms.unwrap_or(0).to_string();
-        // `silent` has no counterpart here: the slot decides sound.
-        let status = notification_call(
-            "notificationShow",
-            &[
-                &request.id,
-                &request.title,
-                &request.body,
-                &request.activation_token,
-                &deliver_at,
-            ],
-        )?;
-        crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)
-            .ok_or_else(|| Error::internal(format!("unexpected show status: {status}")))
+        let request = request.clone();
+        crate::rt::blocking(move || {
+            let deliver_at = request.deliver_at_ms.unwrap_or(0).to_string();
+            // `silent` has no counterpart here: the slot decides sound.
+            let status = notification_call(
+                "notificationShow",
+                &[
+                    &request.id,
+                    &request.title,
+                    &request.body,
+                    &request.activation_token,
+                    &deliver_at,
+                ],
+            )?;
+            crate::traits::app_runtime::LocalNotificationStatus::from_native(&status)
+                .ok_or_else(|| Error::internal(format!("unexpected show status: {status}")))
+        })
+        .await
     }
 
     fn set_app_badge(&self, text: &str) -> Result<bool, Error> {
@@ -735,12 +721,15 @@ impl AppRuntime for Platform {
         notification_call("setAppBadge", &[text]).map(|_| true)
     }
 
-    fn notification_cancel(&self, id: &str) -> Result<(), Error> {
-        notification_call("notificationCancel", &[id]).map(|_| ())
+    async fn cancel_notification(&self, id: &str) -> Result<(), Error> {
+        let id = id.to_string();
+        crate::rt::blocking(move || notification_call("notificationCancel", &[&id]).map(|_| ()))
+            .await
     }
 
-    fn notification_cancel_all(&self) -> Result<(), Error> {
-        notification_call("notificationCancelAll", &[]).map(|_| ())
+    async fn cancel_all_notifications(&self) -> Result<(), Error> {
+        crate::rt::blocking(move || notification_call("notificationCancelAll", &[]).map(|_| ()))
+            .await
     }
 
     fn navigate(

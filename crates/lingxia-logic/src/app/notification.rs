@@ -1,6 +1,5 @@
 use crate::authorization::{self, AttentionScope, LogicRoute};
 use crate::i18n::{js_error, js_error_from_business_code_with_detail, js_invalid_parameter_error};
-use lingxia_error::Error;
 use lingxia_platform::traits::app_runtime::{AppRuntime, LocalNotificationShow};
 use lingxia_platform::traits::permissions::{PermissionState, Permissions};
 use lingxia_service::navigation::{self, NavigationError, intent};
@@ -185,7 +184,10 @@ async fn show(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
         post_when_frontmost: request.when_frontmost == WhenFrontmost::System
             || (request.when_frontmost == WhenFrontmost::Banner && !has_banner),
     };
-    let status = spawn_blocking(move || runtime.notification_show(&platform_request)).await;
+    let status = runtime
+        .show_notification(&platform_request)
+        .await
+        .map_err(js_error);
     match status {
         Ok(status) => {
             let mut delivery = status.as_str();
@@ -244,7 +246,7 @@ async fn cancel(ctx: JSContext, id: JSValue) -> JSResult<()> {
     // still navigate.
     intent::invalidate(&id);
     super::banner::dismiss_notifications(&runtime, |live, _| live == id);
-    spawn_blocking(move || runtime.notification_cancel(&id)).await
+    runtime.cancel_notification(&id).await.map_err(js_error)
 }
 
 /// The product's `cancelAll` clears everything, guests' included. A guest's
@@ -256,36 +258,17 @@ async fn cancel_all(ctx: JSContext) -> JSResult<()> {
     let Some(owner) = AttentionScope::of(&invocation).owner().map(str::to_string) else {
         intent::invalidate_all();
         super::banner::dismiss_notifications(&runtime, |_, _| true);
-        return spawn_blocking(move || runtime.notification_cancel_all()).await;
+        return runtime.cancel_all_notifications().await.map_err(js_error);
     };
     super::banner::dismiss_notifications(&runtime, |_, posted_by| posted_by == Some(&owner));
     let ids = intent::ids_owned_by(&owner);
     for id in &ids {
         intent::invalidate(id);
     }
-    spawn_blocking(move || {
-        for id in &ids {
-            runtime.notification_cancel(id)?;
-        }
-        Ok(())
-    })
-    .await
-}
-
-async fn spawn_blocking<T, F>(work: F) -> JSResult<T>
-where
-    T: Send + 'static,
-    F: FnOnce() -> Result<T, Error> + Send + 'static,
-{
-    tokio::task::spawn_blocking(work)
-        .await
-        .map_err(|error| {
-            HostError::new(
-                rong::error::E_INTERNAL,
-                format!("notification task failed: {error}"),
-            )
-        })?
-        .map_err(js_error)
+    for id in &ids {
+        runtime.cancel_notification(id).await.map_err(js_error)?;
+    }
+    Ok(())
 }
 
 /// What `show` asked for. The target is resolved against the caller's scope

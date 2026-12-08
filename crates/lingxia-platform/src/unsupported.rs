@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use crate::traits::PlatformFuture;
 use crate::traits::app_runtime::{
-    AnimationType, AppRuntime, DesktopBannerOutcome, DesktopBannerPending, DesktopBannerShow,
-    DesktopBannerSource, LocalNotificationShow, LocalNotificationStatus, LxAppRegionMoves,
-    OpenUrlRequest, OpenUrlResult, ShowLxApp,
+    AnimationType, AppRuntime, DesktopBannerPending, DesktopBannerShow, DesktopBannerSource,
+    LocalNotificationShow, LocalNotificationStatus, LxAppRegionMoves, OpenUrlRequest,
+    OpenUrlResult, ShowLxApp,
 };
 use crate::traits::audio::{AudioBackend, AudioDeviceCapabilities};
 use crate::traits::clipboard::{
@@ -755,38 +755,30 @@ impl AppRuntime for Platform {
         not_supported("autostart")
     }
 
-    fn notification_show(
+    async fn show_notification(
         &self,
         _request: &LocalNotificationShow,
     ) -> Result<LocalNotificationStatus, Error> {
         not_supported("notification")
     }
 
-    fn notification_cancel(&self, _id: &str) -> Result<(), Error> {
+    async fn cancel_notification(&self, _id: &str) -> Result<(), Error> {
         not_supported("notification")
     }
 
-    fn notification_cancel_all(&self) -> Result<(), Error> {
+    async fn cancel_all_notifications(&self) -> Result<(), Error> {
         not_supported("notification")
     }
 
-    fn banner_show(&self, _request: &DesktopBannerShow) -> Result<DesktopBannerOutcome, Error> {
-        not_supported("banner")
-    }
-
-    fn banner_enqueue(&self, _request: &DesktopBannerShow) -> Result<DesktopBannerPending, Error> {
-        not_supported("banner")
-    }
-
-    fn banner_enqueue_from(
+    async fn show_banner(
         &self,
         _request: &DesktopBannerShow,
-        _source: &DesktopBannerSource,
+        _source: Option<&DesktopBannerSource>,
     ) -> Result<DesktopBannerPending, Error> {
         not_supported("banner")
     }
 
-    fn banner_dismiss(&self, _id: &str) -> Result<(), Error> {
+    fn dismiss_banner(&self, _id: &str) -> Result<(), Error> {
         not_supported("banner")
     }
 

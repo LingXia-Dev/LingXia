@@ -10,8 +10,8 @@ use lingxia_surface::WebTag;
 use super::{file, not_supported, surface, ui_update};
 use crate::AssetFileEntry;
 use crate::traits::app_runtime::{
-    AnimationType, AppRuntime, DesktopBannerOutcome, DesktopBannerShow, LocalNotificationShow,
-    LxAppOpenMode, OpenUrlRequest, OpenUrlResult, ShowLxApp,
+    AnimationType, AppRuntime, DesktopBannerShow, LocalNotificationShow, LxAppOpenMode,
+    OpenUrlRequest, OpenUrlResult, ShowLxApp,
 };
 use crate::traits::share::{Share, ShareOutcome, ShareRequest};
 use crate::traits::stream_decoder::{VideoStreamDecoderHandle, VideoStreamDecoderManager};
@@ -602,41 +602,38 @@ impl AppRuntime for Platform {
             .is_some_and(|cmd| cmd.eq_ignore_ascii_case(&autostart_command(&exe))))
     }
 
-    fn notification_show(
+    async fn show_notification(
         &self,
         request: &LocalNotificationShow,
     ) -> Result<crate::traits::app_runtime::LocalNotificationStatus, Error> {
-        super::notification::show(self, request)
+        let platform = self.clone();
+        let request = request.clone();
+        crate::rt::blocking(move || super::notification::show(&platform, &request)).await
     }
 
-    fn notification_cancel(&self, id: &str) -> Result<(), Error> {
-        super::notification::cancel(self, id)
+    async fn cancel_notification(&self, id: &str) -> Result<(), Error> {
+        let platform = self.clone();
+        let id = id.to_string();
+        crate::rt::blocking(move || super::notification::cancel(&platform, &id)).await
     }
 
-    fn notification_cancel_all(&self) -> Result<(), Error> {
-        super::notification::cancel_all(self)
+    async fn cancel_all_notifications(&self) -> Result<(), Error> {
+        let platform = self.clone();
+        crate::rt::blocking(move || super::notification::cancel_all(&platform)).await
     }
 
-    fn banner_show(&self, request: &DesktopBannerShow) -> Result<DesktopBannerOutcome, Error> {
-        crate::desktop::banner::show(request.clone())
-    }
-
-    fn banner_enqueue(
+    async fn show_banner(
         &self,
         request: &DesktopBannerShow,
+        source: Option<&crate::traits::app_runtime::DesktopBannerSource>,
     ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
-        crate::desktop::banner::enqueue_show(request.clone())
+        let request = request.clone();
+        let source = source.cloned();
+        crate::rt::blocking(move || crate::desktop::banner::enqueue_show_from(request, source))
+            .await
     }
 
-    fn banner_enqueue_from(
-        &self,
-        request: &DesktopBannerShow,
-        source: &crate::traits::app_runtime::DesktopBannerSource,
-    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
-        crate::desktop::banner::enqueue_show_from(request.clone(), Some(source.clone()))
-    }
-
-    fn banner_dismiss(&self, id: &str) -> Result<(), Error> {
+    fn dismiss_banner(&self, id: &str) -> Result<(), Error> {
         crate::desktop::banner::dismiss(id);
         Ok(())
     }

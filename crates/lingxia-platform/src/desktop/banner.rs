@@ -52,11 +52,6 @@ fn lock() -> std::sync::MutexGuard<'static, State> {
     state().lock().unwrap_or_else(|error| error.into_inner())
 }
 
-/// Block until this banner is answered, dismissed, timed out, or replaced.
-pub fn show(request: DesktopBannerShow) -> Result<DesktopBannerOutcome, Error> {
-    enqueue_show(request)?.wait()
-}
-
 /// Queue this banner (or put it on screen) and hand back its waiter.
 pub fn enqueue_show(request: DesktopBannerShow) -> Result<DesktopBannerPending, Error> {
     enqueue_show_from(request, None)
@@ -362,7 +357,7 @@ mod tests {
 
     #[test]
     fn empty_title_is_rejected() {
-        let error = show(toast("a", "")).unwrap_err();
+        let error = enqueue_show(toast("a", "")).unwrap_err();
         assert!(error.to_string().contains("title"));
     }
 
@@ -370,7 +365,7 @@ mod tests {
     fn empty_id_is_rejected() {
         let mut request = toast("a", "Hi");
         request.id.clear();
-        let error = show(request).unwrap_err();
+        let error = enqueue_show(request).unwrap_err();
         assert!(error.to_string().contains("id"));
     }
 
@@ -382,7 +377,7 @@ mod tests {
             label: "Later".into(),
             style: DesktopBannerActionStyle::Default,
         });
-        let error = show(request).unwrap_err();
+        let error = enqueue_show(request).unwrap_err();
         assert!(error.to_string().contains("at most two"));
     }
 
