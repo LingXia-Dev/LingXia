@@ -1193,6 +1193,32 @@ export function render({ data }) {
   assert.match(out, /data\.ok \? \(\) => count : run/, 'a reassigned capture');
 });
 
+test('closures handed on as a JSX child, inside a literal prop or out of a hook are kept too; call arguments never are', () => {
+  const tsx = `export function useMenu(n: number) {
+  const step = (by: number) => n + by;
+  [1, 2].map(i => () => i);
+  return { open: () => n, items: [() => step(1)] };
+}
+export const useFlag = (on: boolean) => ({ flip: () => !on });
+export function Page({ data }) {
+  return <Field items={[{ press: () => data.a }]}>{ctrl => <text>{ctrl}</text>}</Field>;
+}`;
+  const wrapped = out => [...out.matchAll(/__lxFn\("[^"]+", \((.*?)\), \[([^\]]*)\]\)/g)].map(m => m[1].slice(0, 14));
+  assert.deepEqual(wrapped(stabilizeClosures(tsx, 'pages/a/index.tsx', 'pages/a/index.tsx')),
+    ['(by: number) =', '() => n', '() => step(1)', '() => !on', '() => data.a', 'ctrl => <text>']);
+  const ts = `export function useMenu(n: number) {
+  const step = (by: number) => n + by;
+  const rows = [1, 2].map(i => { const pick = () => i; return pick; });
+  return { open: () => n, rows };
+}
+export function sortRows(rows: number[]) {
+  const by = (a: number, b: number) => a - b;
+  return { order: () => rows.sort(by) };
+}`;
+  assert.deepEqual(wrapped(stabilizeClosures(ts, 'kit/menu.ts', 'kit/menu.ts', undefined, true)), ['(by: number) =', '() => n'],
+    'a script module keeps only what a hook makes itself');
+});
+
 test('classes in a map checked with `satisfies Record<…>` are traced like any other map', async () => {
   const source = (map) => `type V = 'a' | 'b';\nconst m = { v: ${map} } as const;\nexport function render(view) { const k: V = view.data.on ? 'a' : 'b'; return <page className={m.v[k]} />; }\n`;
   for (const map of ["{ a: 'p-4', b: 'bg-acent' } satisfies Record<V, string>", "{ a: 'p-4', b: 'bg-acent' } satisfies Partial<Record<V, string>>"]) {

@@ -586,7 +586,7 @@ function analyse(path, contents, label, id, loader, dev, appColors) {
   const stamped = stampHooks(eraseTranslate(contents, path), path, stages);
   // Source positions serve only error text, so release pages go without them.
   const sited = dev ? annotate(stamped, path, id, stages) : stamped;
-  const transformed = loader.endsWith('x') ? stabilizeClosures(sited, path, id, stages) : stamped;
+  const transformed = stabilizeClosures(sited, path, id, stages, !loader.endsWith('x'));
   const annotated = identify(transformed, path, id);
   const analysed = {
     contents, file, names, problems: audit(contents, path, { appColors }),
