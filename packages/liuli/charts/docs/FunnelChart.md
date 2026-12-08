@@ -119,6 +119,6 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 ## Limits
 
-- A stage with a negative or missing count is left out.
+- A stage with a negative count is left out; a missing one (`NaN`) keeps its place as a gap, read by its name alone.
 
 Related: Chart, BarChart, SankeyChart.

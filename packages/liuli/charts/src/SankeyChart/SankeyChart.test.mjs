@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
-import { renderExample } from '../testing/harness.mjs';
+import { renderExample, renderPage } from '../testing/harness.mjs';
 
 const wire = value => JSON.parse(typeof value === 'string' ? value : JSON.stringify(value));
 const paths = screen => screen.queryAll(node => node.tag === 'vector' && node.props.vectorSource !== undefined).flatMap(node => wire(node.props.vectorSource).paths);
@@ -47,4 +47,27 @@ test('Visits: a tap on a stage keeps its flows full and steps the rest back; a s
   assert.match(textOf(screen.queryAll(node => node.props.role === 'status')[0]), /^EmailProduct page1,500$/);
   tap((email.top + email.bottom) / 2);
   assert.equal(paths(screen).some(path => path.key.endsWith('-back')), false);
+});
+
+const flowsPage = rows => renderPage(`
+  import { SankeyChart } from '@liulidesign/charts/SankeyChart';
+  export function render() { return <page><SankeyChart label="Moves" rows={${rows}} sourceField="from" targetField="to" valueField="n" data-testid="s" /></page>; }`);
+const summaryOf = screen => { const node = screen.queryAll(each => /^\d+ stages joined/.test(each.props.ariaLabel ?? '') || /^\d+ stages joined/.test(textOf(each))).at(-1); return node.props.ariaLabel ?? textOf(node); };
+
+test('a loop fed by a source: the total is what enters, counted once at the source', async () => {
+  const screen = await flowsPage('[{ from: "In", to: "A", n: 100 }, { from: "A", to: "B", n: 100 }, { from: "B", to: "A", n: 30 }, { from: "B", to: "Out", n: 70 }]');
+  assert.match(summaryOf(screen), /^4 stages joined by 4 flows, 100 in all\./);
+});
+
+test('a loop no source feeds cannot be totalled: the author is warned once', async () => {
+  const warned = [];
+  const warn = console.warn;
+  console.warn = message => warned.push(message);
+  try {
+    const screen = await flowsPage('[{ from: "A", to: "B", n: 10 }, { from: "B", to: "C", n: 10 }, { from: "C", to: "A", n: 10 }]');
+    screen.rerender({});
+    assert.deepEqual(warned.filter(message => message.includes('SankeyChart')), ['Liuli: SankeyChart "Moves": some flows run in a loop that no source feeds, so the summary\'s total leaves them out']);
+  } finally {
+    console.warn = warn;
+  }
 });

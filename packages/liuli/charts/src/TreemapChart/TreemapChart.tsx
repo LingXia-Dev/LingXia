@@ -119,7 +119,9 @@ export function TreemapChart<Row extends ChartRecord<Row>>({
       squarify(sums, { x: 0, y: 0, w: wide, h: tall }).forEach((rect, index) => {
         regions.set(groups[index], rect);
         const head = rect.h > groupHead * 2 && rect.w >= namedFrom.w ? groupHead : 0;
-        const inner = { x: rect.x + gap, y: rect.y + head + gap, w: rect.w - gap * 2, h: rect.h - head - gap * 2 };
+        const padded = { x: rect.x + gap, y: rect.y + head + gap, w: rect.w - gap * 2, h: rect.h - head - gap * 2 };
+        // A group too small for its padding lays its tiles edge to edge instead of losing them.
+        const inner = padded.w > 0 && padded.h > 0 ? padded : rect;
         const items = data.flatMap((row, at) => (textOf(row, groupField) === groups[index] ? [{ index: at, amount: numberOf(row, y) }] : []));
         squarify(items, inner).forEach((tile, at) => tiles.set(at, tile));
       });
@@ -131,9 +133,12 @@ export function TreemapChart<Row extends ChartRecord<Row>>({
   const facts = seriesFacts(data.map(row => ({ name: textOf(row, x), amount: numberOf(row, y) })), 'name', { field: 'amount', label: '' }, formatValue, true);
 
   const tileViews = data.map((row, index) => {
-    const rect = tiles.get(index);
-    if (!rect) return null;
-    const inset = { left: rect.x + gap / 2, top: rect.y + gap / 2, width: Math.max(0, rect.w - gap), height: Math.max(0, rect.h - gap) };
+    // A tile with no room to draw (before the plot is measured, or too small) is still read in the list.
+    const region = groupField ? regions.get(textOf(row, groupField)) : undefined;
+    const rect = tiles.get(index) ?? { x: region?.x ?? 0, y: region?.y ?? 0, w: 0, h: 0 };
+    // The hairline gap never pushes a sliver of a tile past its own edge.
+    const [padX, padY] = [Math.min(gap / 2, rect.w / 2), Math.min(gap / 2, rect.h / 2)];
+    const inset = { left: rect.x + padX, top: rect.y + padY, width: rect.w - padX * 2, height: rect.h - padY * 2 };
     const role = roleOf(colorFor(index));
     const isBack = chosen >= 0 && chosen !== index;
     // Written only where it fits whole: a cut name says less than none.

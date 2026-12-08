@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
-import { renderExample } from '../testing/harness.mjs';
+import { renderExample, renderPage } from '../testing/harness.mjs';
 
 const nameOf = node => node.props.ariaLabel ?? node.props['aria-label'] ?? '';
 const laidOut = async (name, box = { width: 300, height: 200 }) => {
@@ -41,4 +41,16 @@ test('Storage: pressing a tile brings it forward and steps the rest back; again 
   assert.equal(fill('Photos'), 'chart-1/10');
   screen.press(screen.getByTestId('storage-tile-Games'));
   assert.equal(fill('Photos'), 'chart-1/25');
+});
+
+test('a group too small to draw its tiles keeps every tile in the list, read with its share', async () => {
+  const screen = await renderPage(`
+    import { TreemapChart } from '@liulidesign/charts/TreemapChart';
+    const rows = [{ k: 'Big', g: 'A', v: 100000 }, { k: 'Tiny one', g: 'B', v: 1 }, { k: 'Tiny two', g: 'B', v: 1 }];
+    export function render() { return <page><TreemapChart rows={rows} x="k" y="v" groupField="g" label="Parts" data-testid="t" /></page>; }`);
+  assert.deepEqual(tiles(screen).map(nameOf), ['Big: 100,000, 100%', 'Tiny one: 1, 0%', 'Tiny two: 1, 0%'], 'read before the plot is measured');
+  screen.layout(screen.queryAll(node => node.props.onLayout !== undefined)[0], { width: 300, height: 200 });
+  const shown = tiles(screen);
+  assert.deepEqual(shown.map(nameOf), ['Big: 100,000, 100%', 'Tiny one: 1, 0%', 'Tiny two: 1, 0%']);
+  assert.ok(shown.every(node => node.props.insetLeft >= 0 && node.props.insetLeft <= 300 && node.props.insetTop >= 0 && node.props.insetTop <= 200), 'each inside the plot');
 });

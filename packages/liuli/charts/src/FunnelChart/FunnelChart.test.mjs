@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { textOf } from '@lingxia/view/testing';
-import { renderExample } from '../testing/harness.mjs';
+import { renderExample, renderPage } from '../testing/harness.mjs';
 
 const nameOf = node => node.props.ariaLabel ?? node.props['aria-label'] ?? '';
 const stages = screen => screen.queryAll(node => node.tag === 'button' || node.props.role === 'listitem').filter(node => nameOf(node));
@@ -29,4 +29,23 @@ test('Checkout: pressing a stage steps the others back; pressing it again lets g
   assert.deepEqual(fills(), ['chart-1/30', 'chart-1/30', 'chart-1/30', 'chart-1']);
   screen.press(screen.getByTestId('checkout-stage-Paid'));
   assert.deepEqual(fills(), ['chart-1', 'chart-1', 'chart-1', 'chart-1']);
+});
+
+const funnel = rows => renderPage(`
+  import { FunnelChart } from '@liulidesign/charts/FunnelChart';
+  export function render() { return <page><FunnelChart label="Steps" rows={${rows}} x="k" y="v" data-testid="f" /></page>; }`);
+const summaryOf = screen => { const node = screen.queryAll(each => /^\d+ stages/.test(nameOf(each)) || /^\d+ stages/.test(textOf(each))).at(-1); return nameOf(node) || textOf(node); };
+
+test('a funnel where no stage falls names no largest drop', async () => {
+  const screen = await funnel('[{ k: "A", v: 100 }, { k: "B", v: 100 }, { k: "C", v: 120 }]');
+  assert.match(summaryOf(screen), /^3 stages from A to C; 120% of A reach C\./);
+  assert.doesNotMatch(summaryOf(screen), /drop/);
+});
+
+test('a missing stage keeps its place as a gap: read by name, no bar, and no share spans it', async () => {
+  const screen = await funnel('[{ k: "A", v: 100 }, { k: "B", v: NaN }, { k: "C", v: 40 }, { k: "D", v: 30 }]');
+  assert.deepEqual(stages(screen).map(nameOf), ['A: 100', 'B', 'C: 40, 40% of the first', 'D: 30, 75% of the stage before, 30% of the first']);
+  const bars = screen.queryAll(node => node.props.widthPercent !== undefined && node.props.background !== undefined);
+  assert.equal(bars.length, 3, 'the gap draws no bar');
+  assert.match(summaryOf(screen), /^4 stages from A to D; 30% of A reach D\..*The largest drop, 25%, comes after C\.$/);
 });

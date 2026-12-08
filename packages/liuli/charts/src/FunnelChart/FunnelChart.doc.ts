@@ -53,7 +53,7 @@ export const doc: ComponentDoc = {
     { name: 'Hiring', title: 'A hiring round, smaller, in the second colour' },
   ],
   gaps: [],
-  limits: ['A stage with a negative or missing count is left out.'],
+  limits: ['A stage with a negative count is left out; a missing one (`NaN`) keeps its place as a gap, read by its name alone.'],
   related: ['Chart', 'BarChart', 'SankeyChart'],
   gallery: {
     specimen: 'Specimen',

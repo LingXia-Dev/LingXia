@@ -57,19 +57,22 @@ export function FunnelChart<Row extends ChartRecord<Row>>({
   const { language } = useView().env;
   const formatValue = givenFormat ?? numberIn(language);
   const percent = { format: numberFormat(language, { isPercent: true, maximumFractionDigits: 0 }) };
-  const data = (rows as readonly ChartRow[]).filter(row => numberOf(row, y) >= 0);
+  // A missing count (NaN) keeps its place as a gap; a negative one is left out.
+  const data = (rows as readonly ChartRow[]).filter(row => !(numberOf(row, y) < 0));
   const keys = keysOf(data, keyField ?? x);
   const counts = data.map(row => numberOf(row, y));
   const first = counts[0] ?? 0;
-  const widest = Math.max(0, ...counts);
+  const known = counts.flatMap((count, index) => (Number.isFinite(count) ? [index] : []));
+  const widest = Math.max(0, ...known.map(index => counts[index]));
   const role = roleOf(color);
   const chosen = keys.indexOf(selected ?? '');
-  const kept = (index: number) => (index > 0 && counts[index - 1] > 0 ? counts[index] / counts[index - 1] : undefined);
-  // The largest share lost between two stages.
+  const kept = (index: number) => (index > 0 && counts[index - 1] > 0 && Number.isFinite(counts[index]) ? counts[index] / counts[index - 1] : undefined);
+  // The largest share lost between two stages; none when no stage falls.
   const drop = counts.reduce<{ at: number; share: number } | undefined>((most, _, index) => {
     const share = kept(index);
-    return share === undefined || (most && 1 - share <= most.share) ? most : { at: index, share: 1 - share };
+    return share === undefined || share >= 1 || (most && 1 - share <= most.share) ? most : { at: index, share: 1 - share };
   }, undefined);
+  const [head, tail] = [known[0], known[known.length - 1]];
   const isCompact = size === 'xs';
   // A drawing keeps its viewBox's shape, so the necks are drawn in points across the measured width.
   const list = useBox();
@@ -79,8 +82,9 @@ export function FunnelChart<Row extends ChartRecord<Row>>({
     const share = widest > 0 ? counts[index] / widest : 0;
     const isBack = chosen >= 0 && chosen !== index;
     const step = kept(index);
+    const isGap = !Number.isFinite(counts[index]);
     const words = [
-      `${textOf(row, x)}: ${formatValue(counts[index])}`,
+      isGap ? textOf(row, x) : `${textOf(row, x)}: ${formatValue(counts[index])}`,
       ...(step !== undefined ? [liuliText('@liuli.chart.ofPrevious', { share: percent.format(step) })] : []),
       ...(index > 1 && first > 0 ? [liuliText('@liuli.chart.ofFirst', { share: percent.format(counts[index] / first) })] : []),
     ].join(', ');
@@ -90,13 +94,13 @@ export function FunnelChart<Row extends ChartRecord<Row>>({
       !isCompact && (
         <view key="head" aria-hidden className={r.head.base}>
           <text className={cx(r.name.base, chosen === index && r.name.chosen)}>{textOf(row, x)}</text>
-          <text className={r.count.base}>{formatValue(counts[index])}</text>
+          <text className={r.count.base}>{isGap ? '' : formatValue(counts[index])}</text>
         </view>
       ),
       <view key="track" aria-hidden className={cx(r.track.base, r.track.size[size])}>
-        <view className={cx(r.bar.base, r.motion.base)} style={{ width: `${Math.max(share * 100, 0.5)}%`, backgroundColor: isBack ? `${role}/30` : role }} />
+        {!isGap && <view className={cx(r.bar.base, r.motion.base)} style={{ width: `${Math.max(share * 100, 0.5)}%`, backgroundColor: isBack ? `${role}/30` : role }} />}
       </view>,
-      next !== undefined && widest > 0 && !isCompact && wide > 0 && (
+      !isGap && next !== undefined && Number.isFinite(next) && widest > 0 && !isCompact && wide > 0 && (
         <view key="step" aria-hidden className={r.step.base}>
           <vector
             paths={[{ key: 'neck', d: `M${half * (1 - share)} 0H${half * (1 + share)}L${half * (1 + next / widest)} ${neckTall}H${half * (1 - next / widest)}Z`, fill: `${role}/12` }]}
@@ -123,8 +127,8 @@ export function FunnelChart<Row extends ChartRecord<Row>>({
       description={description}
       summary={(summarize ?? summarizeFacts)({
         kind: 'funnel', count: data.length, series: [],
-        stages: data.length > 1 && first > 0 ? {
-          first: textOf(data[0], x), last: textOf(data[data.length - 1], x), kept: percent.format(counts[counts.length - 1] / first),
+        stages: known.length > 1 && counts[head] > 0 ? {
+          first: textOf(data[head], x), last: textOf(data[tail], x), kept: percent.format(counts[tail] / counts[head]),
           drop: drop && { after: textOf(data[drop.at - 1], x), share: percent.format(drop.share) },
         } : undefined,
       })}

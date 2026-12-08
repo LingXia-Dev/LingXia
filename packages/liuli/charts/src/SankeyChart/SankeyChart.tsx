@@ -1,5 +1,6 @@
 import { cx, useBox, useLocal, useView, type Local, type PointerInputEvent, type VectorPath } from '@lingxia/view';
 import { liuliText } from '@liulidesign/core/internal/text';
+import { warnOnce } from '@liulidesign/core/internal/warn';
 import { Chart, ChartReadout, type ChartColor, type ChartField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { colorOf, numberIn, numberOf, roleOf, textOf, type ChartNaming } from '../internal/data';
 import { summarize as summarizeFacts } from '../summary';
@@ -67,6 +68,13 @@ const namedFrom = 14;
 const stackedFrom = 32;
 const labelGap = 6;
 const round = (value: number) => Math.round(value * 100) / 100;
+
+/** Whether some stage lies on a loop that nothing flows into from a source: what enters then cannot be totalled. */
+function hasClosedLoop(stages: readonly Stage[]): boolean {
+  const reached = new Set(stages.filter(stage => stage.into.length === 0));
+  for (const stage of reached) for (const flow of stage.out) reached.add(flow.to);
+  return reached.size < stages.length;
+}
 
 /** Stages in columns from the first sources to the last ends, every stage's columns found from its flows; a loop is broken. */
 function layout(rows: readonly ChartRow[], source: string, target: string, amount: string, given?: (name: string) => ChartColor | undefined): Stage[] {
@@ -205,7 +213,11 @@ export function SankeyChart<Row extends ChartRecord<Row>>({
     ? stage.out.map(flow => liuliText('@liuli.chart.flowTo', { name: flow.to.name, value: formatValue(flow.value) }))
     : stage.into.map(flow => liuliText('@liuli.chart.flowFrom', { name: flow.from.name, value: formatValue(flow.value) }))).join(', ');
   const largest = flows.reduce<Flow | undefined>((best, flow) => (!best || flow.value > best.value ? flow : best), undefined);
+  // All that enters: what leaves the stages nothing flows into. A loop fed by such a stage is counted once, at its source.
   const total = stages.filter(stage => stage.into.length === 0).reduce((sum, stage) => sum + stage.value, 0);
+  if (hasClosedLoop(stages)) {
+    warnOnce(`SankeyChart "${label}": some flows run in a loop that no source feeds, so the summary's total leaves them out`);
+  }
   const reach = (stage: Stage) => (stage.column === columns - 1 ? gutter - labelGap : columns > 1 ? (span - bar) / (columns - 1) - bar - labelGap * 2 : wide / 2);
 
   return (
