@@ -311,11 +311,15 @@
           "description": "Read-only: hides editing chrome, keeps selection and copy."
         },
         {
-          "name": "isToolbarSticky",
-          "type": "boolean",
+          "name": "toolbar",
+          "type": "JinshuEditorToolbar",
           "required": false,
-          "description": "Pins the bottom formatting bar and any open top search or review bar while scrolling.",
-          "default": "true"
+          "description": "`sticky` pins the bottom formatting bar and any open top search or review bar while scrolling; `inline` lets them scroll with the document.",
+          "values": [
+            "inline",
+            "sticky"
+          ],
+          "default": "'sticky'"
         },
         {
           "name": "isTypewriter",

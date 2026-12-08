@@ -104,7 +104,7 @@ export function ReadOnly() {
 | `doc` | `JinshuDocument` |  | The document, held by the page, when there is no `channel`; each edit comes back through `onOps`. |
 | `onOps` | `((ops: readonly AnyJinshuOp[]) => void)` |  | The ops of each edit to `doc`, for the page to apply with `applyOps`. |
 | `isReadOnly` | `boolean` |  | Read-only: hides editing chrome, keeps selection and copy. |
-| `isToolbarSticky` | `boolean` | `true` | Pins the bottom formatting bar and any open top search or review bar while scrolling. |
+| `toolbar` | `JinshuEditorToolbar` | `'sticky'` | `sticky` pins the bottom formatting bar and any open top search or review bar while scrolling; `inline` lets them scroll with the document. |
 | `isTypewriter` | `boolean` |  | Typewriter scrolling: while a text block is edited, the caret's line stays at the middle of the scroll. |
 | `isFocusMode` | `boolean` |  | Focus mode: while a block is edited, every other block is dimmed. |
 | `toolbarActions` | `Child` |  | Extra quiet action(s) beside the status controls at the end of the bottom bar. |

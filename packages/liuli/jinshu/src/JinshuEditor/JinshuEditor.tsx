@@ -118,6 +118,9 @@ export type { CustomBlockRenderer } from '../internal/Blocks';
 export type { InlineAtomRenderer } from '../internal/InlineRuns';
 export type { JinshuNavHandle } from '../internal/nav';
 
+/** Where the editor's bars sit while the document scrolls. */
+export type JinshuEditorToolbar = 'sticky' | 'inline';
+
 export interface JinshuEditorProps {
   /** The page's `syncDoc` action, which Logic answers with `source.serve`: edits, history, saving, the review queue and agent changes all go through the source. */
   readonly channel?: JinshuChannelAction;
@@ -129,8 +132,8 @@ export interface JinshuEditorProps {
   readonly onOps?: (ops: readonly AnyJinshuOp[]) => void;
   /** Read-only: hides editing chrome, keeps selection and copy. */
   readonly isReadOnly?: boolean;
-  /** Pins the bottom formatting bar and any open top search or review bar while scrolling. @default true */
-  readonly isToolbarSticky?: boolean;
+  /** `sticky` pins the bottom formatting bar and any open top search or review bar while scrolling; `inline` lets them scroll with the document. @default 'sticky' */
+  readonly toolbar?: JinshuEditorToolbar;
   /** Typewriter scrolling: while a text block is edited, the caret's line stays at the middle of the scroll. */
   readonly isTypewriter?: boolean;
   /** Focus mode: while a block is edited, every other block is dimmed. */
@@ -1063,7 +1066,7 @@ function DocumentEditor(props: JinshuEditorProps) {
   useKeyCommand('Mod+Shift+ArrowUp', () => moveCurrent(-1), { enabled: !readOnly && currentId !== null });
   useKeyCommand('Mod+Shift+ArrowDown', () => moveCurrent(1), { enabled: !readOnly && currentId !== null });
   useKeyCommand('Mod+Shift+C', () => copyCurrent(), { enabled: currentId !== null });
-  const stickyToolbar = props.isToolbarSticky !== false;
+  const stickyToolbar = props.toolbar !== 'inline';
   const isDesktop = env.pointer === 'fine' && env.sizeClass === 'regular';
   const isCoarse = env.pointer === 'coarse';
   // A large screen, touch or not: room for the common inserts in the bar.

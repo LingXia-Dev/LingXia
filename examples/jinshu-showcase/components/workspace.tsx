@@ -141,7 +141,6 @@ export function Workspace(props: WorkspaceProps) {
             channel={props.syncDoc}
             docKey={props.docKey}
             saveStatus={props.saveStatus}
-            isToolbarSticky
             customBlocks={CUSTOM_BLOCKS}
             openAt={props.openAt}
             hasConfirmLeave
