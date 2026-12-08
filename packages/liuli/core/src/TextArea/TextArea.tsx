@@ -1,4 +1,4 @@
-import { cx, type AutoComplete } from '@lingxia/view';
+import { cx, type AutoComplete, type ElementHandle } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
 import type { TextInputBinding } from '../TextInput/TextInput';
@@ -6,6 +6,8 @@ import { textAreaRecipe as r } from './TextArea.recipe';
 import { dataOf } from '../internal/data';
 
 export type TextAreaProps = FieldOwnProps & TextInputBinding & {
+  /** A `useElement()` handle on the text area: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** A hint shown while empty; never a substitute for `label`. */
   placeholder?: string;
   /** Lines shown while empty or short. @default 3 */
@@ -72,6 +74,7 @@ export function TextArea(props: TextAreaProps) {
         <view className={cx(r.box.base, status && r.box.status[status.type], isReadOnly && r.box.readOnly, isDisabled && r.box.disabled, controlClassName)}>
           {props.bind ? (
             <textarea
+              ref={props.ref}
               bind={props.bind}
               rows={rows}
               maxRows={maxRows}
@@ -97,6 +100,7 @@ export function TextArea(props: TextAreaProps) {
             />
           ) : (
             <textarea
+              ref={props.ref}
               value={props.value}
               onChange={props.onChange}
               rows={rows}

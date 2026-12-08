@@ -1,4 +1,4 @@
-import { cx, haptic, useElement, type Local } from '@lingxia/view';
+import { cx, haptic, useElement, type Local, type ElementHandle } from '@lingxia/view';
 import type { IconRef } from '../Icon/Icon';
 import { Glyph } from '../internal/Glyph';
 import { segmentedControlRecipe as r } from './SegmentedControl.recipe';
@@ -46,6 +46,8 @@ export type SegmentedControlBinding<V extends string = string> =
     };
 
 export type SegmentedControlProps<V extends string = string> = SegmentedControlBinding<V> & {
+  /** A `useElement()` handle on the control; focusing it focuses the chosen segment: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** Names the group for assistive tech: "Units", "Sort". */
   label: string;
   /** Two to five choices, in order; they stack when the row cannot hold them. */
@@ -81,7 +83,8 @@ export function SegmentedControl<V extends string = string>(props: SegmentedCont
   };
   const share = 100 / Math.max(1, items.length);
   // Labels keep their width in both layouts, so they decide; segments place the thumb in a row.
-  const root = useElement();
+  const own = useElement();
+  const root = props.ref ?? own;
   const labelBoxes = useBoxes(), segmentBoxes = useBoxes();
   const labels = items.map((_, at) => labelBoxes.of(at).value?.width);
   const extents = items.map((_, at) => segmentBoxes.of(at).value?.width);

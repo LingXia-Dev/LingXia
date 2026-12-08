@@ -1,4 +1,4 @@
-import { cx, useContext, type Child, type Local } from '@lingxia/view';
+import { cx, useContext, type Child, type Local, type ElementHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Checkbox } from '../Checkbox/Checkbox';
@@ -42,6 +42,8 @@ export type CheckboxListBinding<V extends string = string> =
     };
 
 export type CheckboxListProps<V extends string = string> = FieldOwnProps & CheckboxListBinding<V> & {
+  /** A `useElement()` handle on the first checkbox: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** The choices, in order. Their values are `V`: the union `bind` holds, or that `onChange` names, else any string. */
   items: readonly CheckboxListOption<NoInfer<V>>[];
   /** A first box that chooses or clears every option; it shows a dash while some are chosen. @default false */
@@ -107,6 +109,7 @@ export function CheckboxList<V extends string = string>(props: CheckboxListProps
             <view className={variant === 'divided' ? r.options.divided : orientation === 'horizontal' ? r.options.horizontal : r.options.size[size]}>
               {hasSelectAll && (
                 <Checkbox
+                  ref={props.ref}
                   label={selectAllLabel}
                   value={free.length > 0 && on === free.length}
                   isIndeterminate={on > 0 && on < free.length}
@@ -118,9 +121,10 @@ export function CheckboxList<V extends string = string>(props: CheckboxListProps
                   data-testid={testId && `${testId}-all`}
                 />
               )}
-              {items.map(option => (
+              {items.map((option, index) => (
                 <Checkbox
                   key={option.value}
+                  ref={index === 0 && !hasSelectAll ? props.ref : undefined}
                   label={option.label}
                   description={option.description}
                   startContent={option.startContent}

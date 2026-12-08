@@ -1,4 +1,4 @@
-import { cx, useElement, useId, useLocal, useTimer, useView, type Local, type LocalText } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, useTimer, useView, type Local, type LocalText, type ElementHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import type { FieldInfo, FieldSize } from '../Field/Field';
@@ -90,6 +90,8 @@ export type SearchFilters = {
 );
 
 export type SearchFieldProps = SearchFieldBinding & {
+  /** A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** The accessible name: what is searched ("Search notes"), drawn above the field unless `isLabelHidden`. */
   label: string;
   /** Reads the label without drawing it: a search field at the top of a list is usually named by its place and placeholder alone. @default false */
@@ -151,6 +153,7 @@ export function SearchField(props: SearchFieldProps) {
   const onSubmit = onSearch ? (value: string) => { pause.cancel(); onSearch(value); ownSubmit?.(value); } : ownSubmit;
   const spinner = isLoading ? <SpinnerMark style={mark} className={r.spinner.base} /> : undefined;
   const shared = {
+    ref: props.ref,
     label,
     isLabelHidden,
     description,
@@ -217,7 +220,8 @@ function Filtered(props: FilteredProps) {
   const active = useLocal(-1);
   // Escape hides the matches until the text changes.
   const dismissed = useLocal(false);
-  const editor = useElement();
+  const ownEditor = useElement();
+  const editor = props.ref ?? ownEditor;
   const filters = own.bind ? own.bind.value : own.value;
   const set = (next: readonly SearchFilter[]) => (own.bind ? own.bind.set(next) : own.onChange(next));
   const query = props.bind ? props.bind.value : props.value;

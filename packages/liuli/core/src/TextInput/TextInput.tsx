@@ -1,4 +1,4 @@
-import { cx, useElement, useId, useLocal, type AutoComplete, type Child, type LocalText } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, type AutoComplete, type Child, type LocalText, type ElementHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -28,6 +28,8 @@ export type TextInputBinding =
     };
 
 export type TextInputProps = FieldOwnProps & TextInputBinding & {
+  /** A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** A button that empties the text, shown while there is text. @default false */
   hasClear?: boolean;
   /** Names the clear button. Defaults to "Clear" and the field's label, in the page's language. */
@@ -99,7 +101,8 @@ export function TextInput(props: TextInputProps) {
   const mark = useTextGrowth(16, glyphGrowth);
   const leading = startIcon === undefined ? undefined : isLoading ? <SpinnerMark style={mark} className={r.spinner.base} /> : <Glyph name={startIcon} side={16} className={r.searchIcon.base} />;
   // Clearing hides the clear button; focus moves to the editor rather than falling to the page.
-  const field = useElement();
+  const own = useElement();
+  const field = props.ref ?? own;
   const clear = () => {
     if (props.bind) props.bind.set('');
     else props.onChange('');

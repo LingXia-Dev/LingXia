@@ -4060,6 +4060,12 @@
           "description": "Runs with the new value; the app passes it back as `value`."
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the checkbox: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "changeAction",
           "type": "((value: boolean) => Promise<unknown>)",
           "required": false,
@@ -4444,6 +4450,12 @@
           "type": "((value: readonly V[]) => void)",
           "required": false,
           "description": "Runs with the chosen values, in the options' order."
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the first checkbox: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "items",
@@ -5503,6 +5515,12 @@
           "type": "((value: string | null) => void)",
           "required": false,
           "description": "Runs with the chosen option's value, or `null` when cleared."
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the field: its text box, or on a phone the button that opens the sheet: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "items",
@@ -6612,6 +6630,12 @@
           "description": "The stop button's name: \"Stop\". Defaults to \"Stop\" in the page's language."
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the text box: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "label",
           "type": "string",
           "required": true,
@@ -6988,6 +7012,12 @@
       ],
       "props": [
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the button: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "text",
           "type": "string | (() => string)",
           "required": true,
@@ -7310,6 +7340,12 @@
           "type": "string",
           "required": false,
           "description": "With `hasTime`, the time part's accessible name: \"Start time\". Defaults to \"Time\" in the page's language."
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the date field (with `hasTime`, its date part): to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "min",
@@ -15628,6 +15664,12 @@
           "description": "Runs with the chosen values, in the options' order."
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the button that opens the options: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "items",
           "type": "readonly MultiSelectOption[]",
           "required": true,
@@ -16285,6 +16327,12 @@
           "type": "((value: number | null) => void)",
           "required": false,
           "description": "Runs with the new number, or `null` when the field is emptied."
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the number field: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "min",
@@ -18721,6 +18769,12 @@
           "description": "Runs with the option chosen by a tap or by arrowing onto it."
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the group; focusing it focuses the chosen option, else the first: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "items",
           "type": "readonly RadioOption<V>[]",
           "required": true,
@@ -19436,6 +19490,12 @@
           "description": "Runs with each change of the text."
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "label",
           "type": "string",
           "required": true,
@@ -20093,6 +20153,12 @@
           "description": "Runs with the segment chosen by a tap or by arrowing onto it, typed as the items' values."
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the control; focusing it focuses the chosen segment: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "label",
           "type": "string",
           "required": true,
@@ -20450,6 +20516,12 @@
           "type": "((value: V | null) => void)",
           "required": false,
           "description": "Runs with the chosen option's value, or `null` when cleared."
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the select: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "items",
@@ -23856,6 +23928,12 @@
           "description": "Runs with the new value; the app passes it back as `value`."
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the text area: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "placeholder",
           "type": "string",
           "required": false,
@@ -24348,6 +24426,12 @@
           "type": "((value: string) => void)",
           "required": false,
           "description": "Runs with the new value; the app passes it back as `value`."
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "hasClear",
@@ -25175,6 +25259,12 @@
           "type": "((value: string | null) => void)",
           "required": false,
           "description": "Runs with the value picked, or `null` when emptied; the app passes it back as `value`."
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the time field: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "placeholder",
@@ -26105,6 +26195,12 @@
           "default": "false"
         },
         {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the button: to focus it from code, as a Popover's `initialFocus`."
+        },
+        {
           "name": "label",
           "type": "string",
           "required": true,
@@ -26927,6 +27023,12 @@
           "type": "((value: readonly string[]) => void)",
           "required": false,
           "description": "Runs with the entries after one is added or removed."
+        },
+        {
+          "name": "ref",
+          "type": "ElementHandle",
+          "required": false,
+          "description": "A `useElement()` handle on the text box: to focus it from code, as a Popover's `initialFocus`."
         },
         {
           "name": "placeholder",

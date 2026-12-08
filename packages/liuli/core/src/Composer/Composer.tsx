@@ -1,4 +1,4 @@
-import { cx, useElement, useId, useLocal, type Child, type DropEvent, type LocalText, type PasteEvent } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, type Child, type DropEvent, type LocalText, type PasteEvent, type ElementHandle } from '@lingxia/view';
 import { attachOf, type AttachEvent } from '../internal/attach';
 
 export type { AttachEvent };
@@ -64,6 +64,8 @@ export interface ComposerDictation {
 }
 
 export type ComposerProps = ComposerBinding & ComposerStop & {
+  /** A `useElement()` handle on the text box: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** The field\'s accessible name: "Message", "Reply to Kai". Not drawn. */
   label: string;
   /** A hint shown while the draft is empty. */
@@ -198,6 +200,7 @@ export function Composer(props: ComposerProps) {
   const isStacked = hasAttachments || draft.includes('\n') || draft.length > longest
     || (room !== null && line.box !== null ? line.box.width > room : draft.length > 28);
   const editor = {
+    ref: props.ref,
     id: editorId,
     rows: 1,
     maxRows: 5,

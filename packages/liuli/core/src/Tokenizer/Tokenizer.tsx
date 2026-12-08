@@ -1,4 +1,4 @@
-import { cx, reveal, useElement, useId, useLocal, type Local } from '@lingxia/view';
+import { cx, reveal, useElement, useId, useLocal, type Local, type ElementHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -25,6 +25,8 @@ export type TokenizerBinding =
     };
 
 export type TokenizerProps = FieldOwnProps & TokenizerBinding & {
+  /** A `useElement()` handle on the text box: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** Shown in the editor while nothing is typed and nothing is entered. */
   placeholder?: string;
   /**
@@ -70,7 +72,8 @@ export function Tokenizer(props: TokenizerProps) {
   const id = useId();
   const [boxId, listId, panelId] = [`${id}-box`, `${id}-list`, `${id}-panel`];
   const box = useElement();
-  const editor = useElement();
+  const ownEditor = useElement();
+  const editor = props.ref ?? ownEditor;
   const open = useLocal(false);
   const active = useLocal(-1);
   const size = useControlSize(ownSize);

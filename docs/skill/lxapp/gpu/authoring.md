@@ -8,6 +8,7 @@ one that exports a default component is a WebView page. All pages of an lxapp mu
 build stops. Add `@lingxia/view` as a dependency.
 There is no DOM. The host owns navbar and tabbar. Build controls, rows, fields and sheets from
 Liuli (`@liulidesign/core`) before composing primitives: `lingxia ui search <what the user sees>`, then `lingxia ui info <Part>`.
+To focus a Liuli control from code, pass it `ref={useElement()}` and call `focus()`; it works on a controlled field too.
 A whole page of a common shape starts from `lingxia ui scaffold <pattern> <page>` (`lingxia ui patterns` lists them); edit what it writes rather than rebuilding it by hand.
 
 ```tsx

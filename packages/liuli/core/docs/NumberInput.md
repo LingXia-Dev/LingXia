@@ -116,6 +116,7 @@ export function Sizes() {
 | `bind` | `Local<number \| null>` |  | A View-local cell the control reads and writes; `null` while the field is empty. Use it or `value` with `onChange`. |
 | `value` | `number \| null` |  | The number, or `null` while the field is empty. |
 | `onChange` | `((value: number \| null) => void)` |  | Runs with the new number, or `null` when the field is emptied. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the number field: to focus it from code, as a Popover's `initialFocus`. |
 | `min` | `number` |  | The lowest number the steppers reach and the field keeps. |
 | `max` | `number` |  | The highest number the steppers reach and the field keeps. |
 | `step` | `number` | `1` | How much a stepper adds or takes away. A typed number keeps its own decimals unless `decimals` says otherwise. |

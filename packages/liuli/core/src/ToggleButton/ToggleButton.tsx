@@ -1,4 +1,4 @@
-import { cx, useContext, type Local } from '@lingxia/view';
+import { cx, useContext, type Local, type ElementHandle } from '@lingxia/view';
 import { ButtonGroupContext } from '../Button/Button';
 import { buttonRecipe as b } from '../Button/Button.recipe';
 import type { IconRef } from '../Icon/Icon';
@@ -40,6 +40,8 @@ export type ToggleButtonLook =
     };
 
 export type ToggleButtonProps = ToggleButtonBinding & ToggleButtonLook & {
+  /** A `useElement()` handle on the button: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** The text and the accessible name; it stays the same on and off ("Unread", not "Show unread"/"Hide unread"). */
   label: string;
   /** In a ButtonGroup the group's size, unless set here. @default 'md' */
@@ -55,7 +57,7 @@ export type ToggleButtonProps = ToggleButtonBinding & ToggleButtonLook & {
 };
 
 /** A button that turns one option on or off and shows which: a filter, a view option, a toolbar's bold. */
-export function ToggleButton({ label, bind, value: own, onChange: ownChange, size: ownSize, variant: ownVariant, isFocusKept, isDisabled: ownDisabled = false, icon, pressedIcon, isLabelHidden, className, 'data-testid': testId, ...attributes }: ToggleButtonProps) {
+export function ToggleButton({ ref, label, bind, value: own, onChange: ownChange, size: ownSize, variant: ownVariant, isFocusKept, isDisabled: ownDisabled = false, icon, pressedIcon, isLabelHidden, className, 'data-testid': testId, ...attributes }: ToggleButtonProps) {
   const isPressed = bind ? bind.value : own;
   const onPressedChange = (next: boolean) => bind ? bind.set(next) : ownChange?.(next);
   const group = useContext(ButtonGroupContext);
@@ -69,6 +71,7 @@ export function ToggleButton({ label, bind, value: own, onChange: ownChange, siz
   const attached = group?.isAttached && (group.isVertical ? b.root.attachedVertical : b.root.attached);
   return (
     <button
+      ref={ref}
       aria-label={label}
       aria-pressed={isPressed}
       aria-describedby={trigger?.describedBy}

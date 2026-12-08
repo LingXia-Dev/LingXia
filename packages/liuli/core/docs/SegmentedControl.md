@@ -154,6 +154,7 @@ export function Filter() {
 | `bind` | `Local<V>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
 | `value` | `V` |  | The chosen segment's value. |
 | `onChange` | `((value: V) => void)` |  | Runs with the segment chosen by a tap or by arrowing onto it, typed as the items' values. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the control; focusing it focuses the chosen segment: to focus it from code, as a Popover's `initialFocus`. |
 | `label` (required) | `string` |  | Names the group for assistive tech: "Units", "Sort". |
 | `items` (required) | `readonly SegmentedOption<V>[]` |  | Two to five choices, in order; they stack when the row cannot hold them. |
 | `size` | `SegmentedControlSize` | `'md'` |  |

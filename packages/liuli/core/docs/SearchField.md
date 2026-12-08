@@ -157,6 +157,7 @@ export function FiltersEmpty() {
 | `bind` | `LocalText<string>` |  | A text cell (`useLocal('')`) the field reads and writes; its `focus()` focuses the field. Use it or `value` with `onChange`. |
 | `value` | `string` |  | The search text; pass `onChange` with it. |
 | `onChange` | `((value: string) => void)` |  | Runs with each change of the text. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`. |
 | `label` (required) | `string` |  | The accessible name: what is searched ("Search notes"), drawn above the field unless `isLabelHidden`. |
 | `isLabelHidden` | `boolean` | `false` | Reads the label without drawing it: a search field at the top of a list is usually named by its place and placeholder alone. |
 | `placeholder` | `string` |  | A hint shown while empty: "Search notes". |

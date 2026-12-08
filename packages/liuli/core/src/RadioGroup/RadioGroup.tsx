@@ -1,4 +1,4 @@
-import { cx, useId, type Child, type Local } from '@lingxia/view';
+import { cx, useId, type Child, type Local, type ElementHandle } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
 import { radioGroupRecipe as r } from './RadioGroup.recipe';
@@ -40,6 +40,8 @@ export type RadioGroupBinding<V extends string = string> =
 export type RadioGroupOrientation = 'vertical' | 'horizontal';
 
 export type RadioGroupProps<V extends string = string> = FieldOwnProps & RadioGroupBinding<V> & {
+  /** A `useElement()` handle on the group; focusing it focuses the chosen option, else the first: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** The choices, in order. Their values are `V`: the union `bind` holds, or that `onChange` names, else any string. */
   items: readonly RadioOption<NoInfer<V>>[];
   /** `list` stacks plain rows; `divided` rules a hairline between rows, for longer lists such as settings; `card` makes each option a bordered card, for choices with a second line or trailing content. @default 'list' */
@@ -76,6 +78,7 @@ export function RadioGroup<V extends string = string>(props: RadioGroupProps<V>)
     <Field {...props} className={className} data-testid={undefined}>
       {control => (
         <view
+          ref={props.ref}
           role="radiogroup"
           aria-label={control['aria-label']}
           aria-describedby={control['aria-describedby']}

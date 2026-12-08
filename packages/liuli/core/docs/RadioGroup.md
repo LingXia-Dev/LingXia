@@ -171,6 +171,7 @@ export function Inline() {
 | `bind` | `Local<V \| null>` |  | A View-local cell the group reads and writes; use it or `value` with `onChange`. |
 | `value` | `V \| null` |  | The chosen option's value; `null` while none is chosen. |
 | `onChange` | `((value: V) => void)` |  | Runs with the option chosen by a tap or by arrowing onto it. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the group; focusing it focuses the chosen option, else the first: to focus it from code, as a Popover's `initialFocus`. |
 | `items` (required) | `readonly RadioOption<V>[]` |  | The choices, in order. Their values are `V`: the union `bind` holds, or that `onChange` names, else any string. |
 | `variant` | `RadioGroupVariant` | `'list'` | `list` stacks plain rows; `divided` rules a hairline between rows, for longer lists such as settings; `card` makes each option a bordered card, for choices with a second line or trailing content. |
 | `orientation` | `RadioGroupOrientation` | `'vertical'` | `horizontal` sets two or three short options side by side; they wrap when the line is full. Not with `variant="divided"`. |

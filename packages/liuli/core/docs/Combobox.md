@@ -224,6 +224,7 @@ export function Shipping() {
 | `bind` | `Local<string \| null>` |  | A View-local cell the combobox reads and writes; use it or `value` with `onChange`. |
 | `value` | `string \| null` |  | The chosen option's value; `null` shows the placeholder. |
 | `onChange` | `((value: string \| null) => void)` |  | Runs with the chosen option's value, or `null` when cleared. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the field: its text box, or on a phone the button that opens the sheet: to focus it from code, as a Popover's `initialFocus`. |
 | `items` (required) | `readonly ComboboxOption[]` |  | The choices. By default the list shows those whose label contains what was typed, whatever its case. |
 | `placeholder` | `string` |  | Shown in the box while nothing is chosen. |
 | `hasClear` | `boolean` | `false` | A button at the box's end that empties it, shown while something is chosen and the field is enabled. |

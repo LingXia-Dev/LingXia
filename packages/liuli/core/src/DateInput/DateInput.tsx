@@ -1,4 +1,4 @@
-import { cx, useElement, useId, useLocal, useRef, useView, type DisabledDays, type FocusChangeEvent } from '@lingxia/view';
+import { cx, useElement, useId, useLocal, useRef, useView, type DisabledDays, type FocusChangeEvent, type ElementHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -45,6 +45,8 @@ export type DateInputShape =
     };
 
 export type DateInputProps = FieldOwnProps & PickerBinding & DateInputShape & {
+  /** A `useElement()` handle on the date field (with `hasTime`, its date part): to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** The earliest day offered, `YYYY-MM-DD`, greyed before it in the picker; with `hasTime`, `YYYY-MM-DDTHH:mm`, whose time holds on that day. */
   min?: string;
   /** Days the picker greys and will not choose: `weekdays` 1 = Monday … 7 = Sunday, and `dates` as `YYYY-MM-DD`; with `hasTime`, on the day part. */
@@ -166,6 +168,7 @@ function DateAndTime(props: DateInputProps & { hasTime: true }) {
       {control => (
         <view ref={groupBox} role="group" aria-label={control['aria-label']} aria-describedby={control['aria-describedby']} data-testid={testId} {...dataOf(props)} className={r.group.base}>
           <PickerField
+            ref={props.ref}
             type="date"
             icon="calendar"
             recipe={r}

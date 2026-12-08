@@ -1,4 +1,4 @@
-import { cx, useLocal, type Local } from '@lingxia/view';
+import { cx, useLocal, type Local, type ElementHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Menu, type MenuEntry } from '../Menu/Menu';
@@ -39,6 +39,8 @@ export type MultiSelectBinding =
     };
 
 export type MultiSelectProps = FieldOwnProps & MultiSelectBinding & {
+  /** A `useElement()` handle on the button that opens the options: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** The choices, in order. */
   items: readonly MultiSelectOption[];
   /** Shown in the box while nothing is chosen. */
@@ -171,7 +173,7 @@ export function MultiSelect(props: MultiSelectProps) {
               </>
             ) : undefined}
           >
-            <IconButton label={addLabel} icon="add" size="sm" isDisabled={isDisabled} className={r.add.base} data-testid={testId && `${testId}-add`} />
+            <IconButton ref={props.ref} label={addLabel} icon="add" size="sm" isDisabled={isDisabled} className={r.add.base} data-testid={testId && `${testId}-add`} />
           </Menu>
         </view>
       )}

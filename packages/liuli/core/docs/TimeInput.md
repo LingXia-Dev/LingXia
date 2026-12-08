@@ -91,6 +91,7 @@ export function Sizes() {
 | `bind` | `Local<string \| null>` |  | A View-local cell the field reads and writes; use it or `value` with `onChange`. |
 | `value` | `string \| null` |  | The app's value; pass `onChange` with it. |
 | `onChange` | `((value: string \| null) => void)` |  | Runs with the value picked, or `null` when emptied; the app passes it back as `value`. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the time field: to focus it from code, as a Popover's `initialFocus`. |
 | `placeholder` | `string` |  | Shown while empty, such as "Choose a time"; never a substitute for `label`. |
 | `min` | `string` |  | The earliest time offered, `HH:MM`. |
 | `max` | `string` |  | The latest time offered, `HH:MM`. |

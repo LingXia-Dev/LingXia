@@ -53,6 +53,7 @@ export function Inline() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the button: to focus it from code, as a Popover's `initialFocus`. |
 | `text` (required) | `string \| (() => string)` |  | What a press puts on the clipboard. A function runs at the press, for text that costs something to build. |
 | `label` | `string` |  | Words on the button: "Copy link". Without them it is an icon button named "Copy" in the page's language. |
 | `size` | `ButtonSize` | `'sm'` |  |

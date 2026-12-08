@@ -1,4 +1,4 @@
-import { cx, useElement, type DisabledDays, type FocusChangeEvent, type Local } from '@lingxia/view';
+import { cx, useElement, type DisabledDays, type ElementHandle, type FocusChangeEvent, type Local } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps, type FieldSize, type FieldStatusType } from '../Field/Field';
 import type { IconRef } from '../Icon/Icon';
@@ -30,6 +30,7 @@ interface PickerRecipe {
 }
 
 export type PickerFieldProps = FieldOwnProps & PickerBinding & {
+  ref?: ElementHandle;
   type: 'date' | 'time';
   icon: IconRef;
   recipe: PickerRecipe;
@@ -63,7 +64,8 @@ export function PickerField(props: PickerFieldProps) {
   const value = props.bind ? props.bind.value : props.value;
   const set = (next: string | null) => (props.bind ? props.bind.set(next) : props.onChange(next));
   const size = useControlSize(ownSize);
-  const field = useElement();
+  const own = useElement();
+  const field = props.ref ?? own;
   const inputClass = cx(r.input.base, r.input.size[size]);
   return (
     <Field

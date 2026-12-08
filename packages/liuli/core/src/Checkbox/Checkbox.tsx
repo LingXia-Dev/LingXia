@@ -1,4 +1,4 @@
-import { cx, useContext, useId, type Child, type Local } from '@lingxia/view';
+import { cx, useContext, useId, type Child, type Local, type ElementHandle } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { FormFields, type FieldOwnProps } from '../Field/Field';
 import { liuliText } from '../i18n/text';
@@ -27,6 +27,8 @@ export type CheckboxBinding =
     };
 
 export type CheckboxProps = FieldOwnProps & CheckboxBinding & {
+  /** A `useElement()` handle on the checkbox: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /**
    * An async change, such as a Logic action. The box changes at once and reports busy to assistive tech while it runs, with no spinner;
    * if it fails, it changes back and says so in its status line. A rejection is logged with the label.
@@ -119,6 +121,7 @@ export function Checkbox(props: CheckboxProps) {
   // With an action the box goes through `change`, which holds off a second change while one runs.
   const box = props.bind && !changeAction ? (
     <checkbox
+      ref={props.ref}
       bind={props.bind}
       aria-label={semantics['aria-label']}
       aria-describedby={semantics['aria-describedby']}
@@ -135,6 +138,7 @@ export function Checkbox(props: CheckboxProps) {
     </checkbox>
   ) : (
     <checkbox
+      ref={props.ref}
       value={checked}
       onChange={next => void change(next)}
       aria-busy={isPending || undefined}

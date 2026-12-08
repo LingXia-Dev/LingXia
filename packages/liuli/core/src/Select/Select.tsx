@@ -1,4 +1,4 @@
-import { cx, useElement, type Child, type Local } from '@lingxia/view';
+import { cx, useElement, type Child, type Local, type ElementHandle } from '@lingxia/view';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
 import { selectRecipe as r } from './Select.recipe';
@@ -38,6 +38,8 @@ export type SelectBinding<V extends string = string> =
     };
 
 export type SelectProps<V extends string = string> = FieldOwnProps & SelectBinding<V> & {
+  /** A `useElement()` handle on the select: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** The choices, in order; the platform shows them as a list or a menu. Their values are `V`: the union `bind` holds, or that `onChange` names, else any string. */
   items: readonly SelectOption<NoInfer<V>>[];
   /** Shown in the box while nothing is chosen. */
@@ -74,7 +76,8 @@ export function Select<V extends string = string>(props: SelectProps<V>) {
   const dock = useClearDock(chevronLane);
   // The chevron's lane and the gap before the label grow with the text, as the chevron does.
   const room = dock && { paddingInlineEnd: dock.insetInlineEnd + (showClear ? clearRoom : 0) };
-  const field = useElement();
+  const own = useElement();
+  const field = props.ref ?? own;
   const withChrome = (selectEl: Child) => (
     <view className={r.clear.wrap}>
       {selectEl}

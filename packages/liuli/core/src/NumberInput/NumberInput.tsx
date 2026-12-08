@@ -1,4 +1,4 @@
-import { cx, useId, useLocal, useView, type Local } from '@lingxia/view';
+import { cx, useId, useLocal, useView, type Local, type ElementHandle } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 import { useControlSize } from '../density';
 import { Field, type FieldOwnProps } from '../Field/Field';
@@ -24,6 +24,8 @@ export type NumberInputBinding =
     };
 
 export type NumberInputProps = FieldOwnProps & NumberInputBinding & {
+  /** A `useElement()` handle on the number field: to focus it from code, as a Popover's `initialFocus`. */
+  ref?: ElementHandle;
   /** The lowest number the steppers reach and the field keeps. */
   min?: number;
   /** The highest number the steppers reach and the field keeps. */
@@ -151,6 +153,7 @@ export function NumberInput(props: NumberInputProps) {
         <view className={cx(t.box.base, t.box.size[size], status && t.box.status[status.type], isDisabled && t.box.disabled, hasSteppers && r.box.base)}>
           {prefix !== undefined && <text id={prefixId} className={cx(t.adornment.base, t.input.size[size])}>{prefix}</text>}
           <input
+            ref={props.ref}
             dir="ltr"
             value={shown}
             onChange={input}

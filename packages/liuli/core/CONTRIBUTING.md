@@ -34,7 +34,8 @@ tile drawing to `../gallery/components/Specimens.tsx`; the generator adds it to 
   the line above.
 - Layout uses `view` with flex classes, not the `column`/`row`/`grid`/`stack`/`spacer` tags.
 - Props: booleans are `is*`/`has*`; no `disabled`, `checked`, `open`, `onPress`, `onClose`,
-  `onValueChange`, `style`, `ref`, or `left*`/`right*` names.
+  `onValueChange`, `style`, or `left*`/`right*` names. `ref` is an `ElementHandle`, attached to the
+  element a Tab reaches first (a group's own element for a radio group or tab list) as `props.ref ?? own`.
 
 Not checked but required: every user-facing string either arrives as a prop or comes from
 `i18n/liuli/` via `liuliText`; the control looks the same on every OS; no backdrop blur over

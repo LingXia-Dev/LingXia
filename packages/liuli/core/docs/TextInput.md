@@ -251,6 +251,7 @@ export function Rename() {
 | `bind` | `LocalText<string>` |  | A text cell (`useLocal('')`) the control reads and writes; its `focus()` focuses the field. Use it or `value` with `onChange`. |
 | `value` | `string` |  | The app's value; pass `onChange` with it. |
 | `onChange` | `((value: string) => void)` |  | Runs with the new value; the app passes it back as `value`. |
+| `ref` | `ElementHandle` |  | A `useElement()` handle on the text field: to focus it from code, as a Popover's `initialFocus`. |
 | `hasClear` | `boolean` | `false` | A button that empties the text, shown while there is text. |
 | `clearLabel` | `string` |  | Names the clear button. Defaults to "Clear" and the field's label, in the page's language. |
 | `placeholder` | `string` |  | A hint shown while empty; never a substitute for `label`. |
