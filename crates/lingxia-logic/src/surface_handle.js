@@ -1,6 +1,6 @@
 // The surface handle lxapp code holds. It is returned before its surface opens and stands in
 // front of the runtime's own handle (the backing) once there is one: `opened` is the latest
-// open request's, and the backing's events drive `alive`, `visible` and the close.
+// open request's, and the backing's events drive `alive`, `visible` and `closed`.
 (function (raise, report) {
   "use strict";
   const states = new WeakMap();
@@ -60,7 +60,25 @@
   function setShown(state, shown) {
     if (state.shown === shown) return;
     state.shown = shown;
-    emit(shown ? state.onShow : state.onHide, {});
+    emit(state.watchers, shown);
+  }
+
+  // A watcher that throws or rejects reaches `App.onError` as `{ kind: 'callback', api }`.
+  const reported = (api, callback) =>
+    typeof callback === "function" && typeof globalThis.__LX_CALLBACK__ === "function"
+      ? globalThis.__LX_CALLBACK__(api, callback)
+      : callback;
+
+  function live(state) {
+    return Object.freeze({
+      get: () => state.shown,
+      watch(callback, options) {
+        callback = reported(`${state.spec.api}.visible.watch`, callback);
+        const off = listen(state.watchers, callback, options);
+        callback(state.shown);
+        return off;
+      },
+    });
   }
 
   function end(state, reason) {
@@ -70,17 +88,22 @@
     const { key, identity } = state.spec;
     if (key !== undefined && keyed.get(key) === state.handle) keyed.delete(key);
     if (identity !== undefined && identities.get(identity) === state.handle) identities.delete(identity);
-    emit(state.onClose, { reason });
-    state.onClose.clear();
+    state.settleClosed(Object.freeze({ reason }));
   }
 
+  // A handle never crosses the sheet boundary, whatever region the runtime reports for it.
   function placementOf(state) {
+    if (state.spec.placement === "sheet") return "sheet";
     return (state.backing && state.backing.placement) || state.spec.placement;
   }
 
   // `show`, `hide`, `focus` and `activate`: on the backing, after the open when it is pending.
+  // A sheet is shown until it closes, so it takes none of the first three.
   function call(state, name) {
     if (state.ended) return Promise.reject(capture("closed", "surface handle is closed"));
+    if (name !== "activate" && placementOf(state) === "sheet") {
+      return Promise.reject(capture("unsupported", `a sheet has no ${name}(); close it instead`));
+    }
     if (state.backing) return state.backing[name]();
     return state.opened.then(
       () => {
@@ -137,6 +160,7 @@
         if (state.backing === backing) handler(event);
       });
     };
+    // The backing's own subscriptions; lxapp code sees `visible` and `closed`.
     on("onShow", () => setShown(state, true));
     on("onHide", () => setShown(state, false));
     on("onClose", (event) => end(state, (event && event.reason) || "unknown"));
@@ -154,29 +178,30 @@
       canceled: false,
       shown: false,
       opened: Promise.resolve(),
-      onShow: new Set(),
-      onHide: new Set(),
-      onClose: new Set(),
+      watchers: new Set(),
     };
+    const closed = new Promise((resolve) => {
+      state.settleClosed = resolve;
+    });
     states.set(handle, state);
     const define = (name, get) => Object.defineProperty(handle, name, { get, enumerable: true });
     define("kind", () => (state.backing && state.backing.kind) || spec.kind);
     if (spec.key !== undefined) define("key", () => spec.key);
     define("placement", () => placementOf(state));
     define("alive", () => !state.ended);
-    define("visible", () => state.shown);
+    const visible = live(state);
+    define("visible", () => visible);
     const pageSide = spec.side === "page";
     if (!pageSide) define("opened", () => state.opened);
     if (spec.scope !== undefined) define("scope", () => (state.backing && state.backing.scope) || spec.scope);
+    // The browser owns a tab group: its handle neither closes it nor hears it close.
     if (spec.scope !== "group") {
       handle.close = () => close(state);
-      handle.onClose = (handler, options) => listen(state.onClose, handler, options);
+      define("closed", () => closed);
     }
     if (spec.scope === "tab") handle.activate = () => call(state, "activate");
     if (spec.kind !== "tab") {
       for (const name of ["show", "hide", "focus"]) handle[name] = () => call(state, name);
-      handle.onShow = (handler, options) => listen(state.onShow, handler, options);
-      handle.onHide = (handler, options) => listen(state.onHide, handler, options);
     }
     if (spec.kind === "page" && !pageSide) {
       define("result", () => state.backing.result);

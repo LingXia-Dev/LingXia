@@ -8,7 +8,10 @@ void feature;
 async function validSheetCalls() {
   const sheet: AppSurface = lx.nav.open({ app: 'com.example.shop' }, { placement: 'sheet' });
   await sheet.opened;
-  sheet.onClose(event => void event.reason);
+  void sheet.closed.then(event => event.reason);
+  const shown: boolean = sheet.visible.get();
+  void shown;
+  if (sheet.placement === 'main') await sheet.focus();
   await sheet.close();
   const options: OpenAppSheetOptions = {
     placement: 'sheet',
@@ -28,6 +31,13 @@ async function invalidSheetCalls() {
   lx.nav.open({ app: 'com.example.shop' }, { placement: 'sheet', size: { height: 0.7 } });
   // @ts-expect-error a sheet has no fallback list: desktop opens the app as usual.
   lx.nav.open({ app: 'com.example.shop' }, { placement: ['sheet', 'main'] });
+  const sheet = lx.nav.open({ app: 'com.example.shop' }, { placement: 'sheet' });
+  if (sheet.placement === 'sheet') {
+    // @ts-expect-error a sheet is closed, never hidden.
+    await sheet.hide();
+  }
+  // @ts-expect-error a handle is told of its close by `closed`.
+  sheet.onClose(() => {});
   // @ts-expect-error go settles with nothing; the handle is lx.nav.open's.
   const handle: AppSurface = await lx.nav.go({ app: 'com.example.shop' });
   void handle;

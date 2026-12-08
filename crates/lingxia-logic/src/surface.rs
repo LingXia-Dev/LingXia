@@ -142,7 +142,7 @@ struct JSSurface {
     /// the platform layer with an opaque error.
     alive: Cell<bool>,
     /// The call the developer got this handle from; a failing listener is reported under
-    /// it, as `lx.nav.open({ page }).onClose`.
+    /// it, as `lx.nav.open({ page }).visible.watch`.
     api: Cell<&'static str>,
 }
 
@@ -517,6 +517,8 @@ const URL_API: &str = "lx.nav.open({ url })";
 const APP_API: &str = "lx.control.workspace.open";
 const DECLARED_API: &str = "lx.control.workspace.openDeclared";
 const MOVE_API: &str = "lx.control.workspace.move";
+const SHEET_API: &str = "lx.nav.open({ app })";
+const LOOKUP_API: &str = "lx.control.workspace.get";
 /// How a floated page reaches its own surface.
 const PAGE_SIDE_API: &str = "page.surface";
 
@@ -628,7 +630,7 @@ pub(crate) fn open_page(
     let host_options = page_surface_options(&ctx, &spec)?;
     let backing = prepared_page_handle(&ctx, host_options, &page, &realized, key.clone())?;
     let opened = backing.get::<_, JSObject>("opened")?;
-    let mut handle = surface_handle::Spec::new("page", &realized);
+    let mut handle = surface_handle::Spec::new("page", &realized, PAGE_API);
     handle.key = key.as_deref();
     surface_handle::wrap(&ctx, handle, &backing, Some(opened))
 }
@@ -828,7 +830,7 @@ pub(crate) fn open_url(ctx: &JSContext, url: String, options: Option<JSObject>) 
         .trim_matches(|character: char| character.is_ascii_whitespace())
         .to_string();
     let aside = realized == "aside";
-    let mut spec = surface_handle::Spec::new("tab", &realized);
+    let mut spec = surface_handle::Spec::new("tab", &realized, URL_API);
     spec.key = key.as_deref();
     if aside && !compact_aside_opens_browser(&lxapp) {
         let edge = read_validated_edge(&options)?.unwrap_or_else(|| "right".to_string());
@@ -997,7 +999,8 @@ fn open_app(ctx: &JSContext, target: JSValue, options: Option<JSValue>) -> JSRes
         let handle = open_app_spec(task_ctx.clone(), &spec, &invocation).await?;
         finish_handle(&task_ctx, &handle, "app", None, None, None)
     })?;
-    let mut handle = surface_handle::Spec::new("app", placement.as_deref().unwrap_or("main"));
+    let mut handle =
+        surface_handle::Spec::new("app", placement.as_deref().unwrap_or("main"), APP_API);
     handle.app = Some(&app_id);
     surface_handle::opening(ctx, handle, opening)
 }
@@ -1019,7 +1022,7 @@ pub(crate) fn open_app_sheet(
     let opening = Promise::from_future(ctx, None, async move {
         crate::navigator::open_app_sheet(task_ctx, options, sheet).await
     })?;
-    let mut spec = surface_handle::Spec::new("app", placement);
+    let mut spec = surface_handle::Spec::new("app", placement, SHEET_API);
     spec.app = Some(&app_id);
     surface_handle::opening(ctx, spec, opening)
 }
@@ -1049,7 +1052,7 @@ fn surface_app(ctx: JSContext, app_id: JSValue) -> JSResult<JSValue> {
 
 /// The handle lxapp code holds for an lxapp's runtime handle.
 fn app_handle(ctx: &JSContext, backing: &JSObject, app_id: &str) -> JSResult<JSObject> {
-    let mut spec = surface_handle::Spec::new("app", "main");
+    let mut spec = surface_handle::Spec::new("app", "main", LOOKUP_API);
     spec.app = Some(app_id);
     surface_handle::wrap(ctx, spec, backing, None)
 }
@@ -1062,7 +1065,7 @@ fn declared_handle(
     app_id: Option<&str>,
     key: Option<&str>,
 ) -> JSResult<JSObject> {
-    let mut spec = surface_handle::Spec::new(kind, "main");
+    let mut spec = surface_handle::Spec::new(kind, "main", DECLARED_API);
     spec.app = app_id;
     spec.key = key;
     surface_handle::wrap(ctx, spec, backing, None)
@@ -2869,8 +2872,11 @@ async fn open_surface(
         }
         let placement = read_optional_string(&surface, "placement")?;
         let key = read_optional_string(&surface, "key")?;
-        let mut page_side =
-            surface_handle::Spec::new("page", placement.as_deref().unwrap_or("float"));
+        let mut page_side = surface_handle::Spec::new(
+            "page",
+            placement.as_deref().unwrap_or("float"),
+            PAGE_SIDE_API,
+        );
         page_side.key = key.as_deref();
         page_side.page_side = true;
         let page_handle = surface_handle::wrap(&ctx, page_side, &page_surface, None)?;

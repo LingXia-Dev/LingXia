@@ -109,7 +109,7 @@ rong::js_api! {
     /**
      * Where the developer passed it, as written: an `lx` function's path
      * (`lx.app.language.watch`), a method of the handle a call returned
-     * (`lx.nav.open({ page }).onClose`, `page.opener.onMessage`), or an options
+     * (`lx.nav.open({ page }).visible.watch`, `page.opener.onMessage`), or an options
      * type's field (`ShellSidebarAction.onSelect`).
      */
     api: string;
@@ -1895,7 +1895,7 @@ true
     keys: number;
 }"###;
 
-        /// What a surface's `onClosed` receives.
+        /// What a surface's `closed` settles with.
         type SurfaceClosedEvent = r###"{
     /** Why it closed. */
     reason: SurfaceCloseReason;
@@ -1929,20 +1929,27 @@ true
     readonly key?: string;
     /** Where it is shown now; live rather than a snapshot. */
     readonly placement: SurfacePlacement;
-    /** True until `close()` fires; afterwards the surface is torn down. */
+    /** True until the surface closes, or fails to open. */
     readonly alive: boolean;
+    /** Whether it is on screen, whichever side shows or hides it. */
+    readonly visible: Live<boolean>;
     /**
-     * Last-known visibility, kept in sync with the native side. Safe to bind
-     * into declarative UI; for event-driven updates use `onShow` / `onHide`.
+     * Settles when the surface is on screen; rejects when it could not open. Opening a live
+     * surface again returns the same handle, and this is that request's. A handle found by
+     * lookup has opened.
+     * @throws {E_ABORT} `close()` came first.
      */
-    readonly visible: boolean;
+    readonly opened: Promise<void>;
     /**
-     * Destroy the surface. The stable root main cannot be closed. Repeated
-     * calls after a successful close are idempotent.
+     * Settles once, when the surface closes, whoever closed it; also when it failed to open,
+     * with `reason: 'failed'`. Never rejects.
+     */
+    readonly closed: Promise<SurfaceClosedEvent>;
+    /**
+     * Destroy the surface. The stable root main cannot be closed. Called before `opened`
+     * settles, it stops the open. Repeated calls are idempotent.
      */
     close(): Promise<void>;
-    /** Fires once when the surface closes, whoever closed it. Returns a function that removes the handler. */
-    onClose(handler: (event: SurfaceClosedEvent) => unknown, options?: SignalOptions): () => void;
 }"###;
 
         /// Surfaces the host can hide, focus and restore without losing page state.
@@ -1960,10 +1967,6 @@ true
      * Idempotent.
      */
     hide(): Promise<void>;
-    /** Fires on a real transition to visible, whichever side drove it. */
-    onShow(handler: (event: SurfaceVisibilityEvent) => unknown, options?: SignalOptions): () => void;
-    /** Fires on a real transition to hidden, whichever side drove it. */
-    onHide(handler: (event: SurfaceVisibilityEvent) => unknown, options?: SignalOptions): () => void;
 }"###;
 
         /// Two-way messaging, available when both sides are lxapp pages.
@@ -1989,26 +1992,21 @@ true
     readonly kind: 'declared';
 }"###;
 
-        /// Another lxapp composed into a shell slot.
+        /// Another lxapp: in the main area or an aside, or as a bottom sheet over its opener.
+        /// Narrow on `placement`: a sheet is shown until it closes, so it has no
+        /// `show`, `hide` or `focus`. A sheet asked for where the host has none is `'main'`.
         ///
-        type AppSurface = r###"SurfaceBase & SurfaceShowable & {
+        type AppSurface = r###"(SurfaceBase & SurfaceShowable & {
     /** Another lxapp. */
     readonly kind: 'app';
     /** Where it is shown. */
     readonly placement: 'main' | 'aside';
-}"###;
-
-        /// Another lxapp opened as a bottom sheet, or as usual where the host has
-        /// none. Close it, or learn when it closes: `user` when the user
-        /// dismisses it, `programmatic` after `close()`, `replaced` when another
-        /// lxapp takes its place, `owner_closed` when the app under it closes.
-        ///
-        type SheetSurface = r###"SurfaceBase & {
+}) | (SurfaceBase & {
     /** Another lxapp. */
     readonly kind: 'app';
-    /** `main` where the host has no sheets (desktop) and opened it as usual. */
-    readonly placement: 'sheet' | 'main';
-}"###;
+    /** A bottom sheet over the lxapp that opened it. */
+    readonly placement: 'sheet';
+})"###;
 
         /// External content in the in-app browser.
         ///
@@ -2021,7 +2019,7 @@ true
     readonly scope: 'tab';
     /** Brings this tab to the front. Rejects with `closed` once the tab is gone. */
     activate(): Promise<void>;
-}) | (Omit<SurfaceBase, 'close' | 'onClose'> & {
+}) | (Omit<SurfaceBase, 'close' | 'closed'> & {
     /** In-app browser tabs. */
     readonly kind: 'tab';
     /** Where the browser is shown. */
@@ -2032,7 +2030,7 @@ true
 
         /// Every surface handle, narrowable by `kind`.
         ///
-        type AnySurface = r###"PageSurface | DeclaredSurface | AppSurface | SheetSurface | TabSurface"###;
+        type AnySurface = r###"PageSurface | DeclaredSurface | AppSurface | TabSurface"###;
 
         /// Options every page placement of `lx.nav.open({ page }, options)` takes.
         type OpenPageShared = r###"{
@@ -2252,18 +2250,6 @@ true
 
         /// Where a float popup anchors (default `center`).
         type SurfaceFloatPosition = r###"'center' | 'top' | 'bottom' | 'left' | 'right'"###;
-
-        /// Detail payload for `onShow` / `onHide` events. `source` identifies which
-        /// Surface object initiated the visibility change so observers can
-        /// distinguish self-driven transitions from peer-driven ones (e.g. an opener
-        /// UI that wants to update its own button state only when the page side
-        /// toggled visibility). `shell` identifies a host-driven main switch.
-        ///
-        type SurfaceVisibilityEvent = r###"{
-    /** Who changed it: the opener's handle, the page itself, or the shell. */
-    source: 'opener' | 'page' | 'shell';
-}"###;
-
 
         /// Native system Downloads path. Do not pass this to `lx.fs`.
         type SystemDownloadsPath = r###"string & {

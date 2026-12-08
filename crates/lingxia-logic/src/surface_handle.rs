@@ -17,6 +17,9 @@ impl JSContextService for Handles {}
 pub(crate) struct Spec<'a> {
     pub(crate) kind: &'a str,
     pub(crate) placement: &'a str,
+    /// The call the developer got the handle from; a failing `visible.watch` callback is
+    /// reported under it.
+    pub(crate) api: &'a str,
     pub(crate) key: Option<&'a str>,
     /// A browser handle's `scope`: `'tab'` or `'group'`.
     pub(crate) scope: Option<&'a str>,
@@ -27,10 +30,11 @@ pub(crate) struct Spec<'a> {
 }
 
 impl<'a> Spec<'a> {
-    pub(crate) fn new(kind: &'a str, placement: &'a str) -> Self {
+    pub(crate) fn new(kind: &'a str, placement: &'a str, api: &'a str) -> Self {
         Self {
             kind,
             placement,
+            api,
             key: None,
             scope: None,
             app: None,
@@ -42,6 +46,7 @@ impl<'a> Spec<'a> {
         let spec = JSObject::new(ctx);
         spec.set("kind", self.kind)?;
         spec.set("placement", self.placement)?;
+        spec.set("api", self.api)?;
         if let Some(key) = self.key {
             spec.set("key", key)?;
         }

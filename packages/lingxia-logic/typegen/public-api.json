@@ -149,7 +149,6 @@
     "SurfaceEdge",
     "SurfaceFloatPosition",
     "SurfaceInteraction",
-    "SurfaceVisibilityEvent",
     "SystemDownloadsPath",
     "SystemSettingInfo",
     "TabBarApi",

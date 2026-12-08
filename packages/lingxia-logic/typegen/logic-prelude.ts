@@ -215,7 +215,10 @@ export type PageHandle<R = JsonValue, M = never> = {
      * @throws {E_ABORT} `close()` was called first.
      */
     readonly opened: Promise<void>;
-    /** Settles once, when the page is closed (before its `onUnload`); `canceled` when it never opened because of `close()`. */
+    /**
+     * Settles once, when the page is closed (before its `onUnload`); `canceled` when it never
+     * opened because of `close()`. Rejects with `opened`'s error when the page could not open.
+     */
     readonly result: Promise<{
         /** The page gave a result. */
         status: 'ok';
@@ -237,7 +240,7 @@ export type PageHandle<R = JsonValue, M = never> = {
 };
 
 /** A page opened as a float or a window: its handle plus the surface's controls. */
-export type PageSurface<R = JsonValue, M = never> = PageHandle<R, M> & Omit<SurfaceBase, 'close'> & SurfaceShowable & {
+export type PageSurface<R = JsonValue, M = never> = PageHandle<R, M> & Omit<SurfaceBase, 'close' | 'opened'> & SurfaceShowable & {
     /** One of this lxapp's pages. */
     readonly kind: 'page';
     /** Where it is shown. */
@@ -387,7 +390,7 @@ declare global {
      * @example
      * ```ts
      * const cart = lx.nav.open({ app: 'com.example.shop', page: 'cart' }, { placement: 'sheet' });
-     * cart.onClose(() => refreshTotals());
+     * cart.closed.then(() => refreshTotals());
      * ```
      * @supports nav.appSheet
      * @throws {E_INVALID_ARG} `size.height` outside `'40%'` to `'90%'`, or an option a sheet does not take.

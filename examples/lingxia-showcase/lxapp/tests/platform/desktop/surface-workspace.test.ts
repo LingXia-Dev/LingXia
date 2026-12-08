@@ -1965,7 +1965,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
     shown = await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
       const gate = (globalThis as unknown as DynamicHandleGlobals).__surfaceSwitcherDynamicHandleGate;
       if (!gate) throw new Error('dynamic Chat handle gate is not installed');
-      await gate.handle.show();
+      await (gate.handle as Extract<AppSurface, { placement: 'main' | 'aside' }>).show();
       const deadline = Date.now() + 5_000;
       while (Date.now() < deadline) {
         if (gate.handle.visible
@@ -2029,7 +2029,7 @@ test('keeps a dynamic app handle synchronized and closes its workspace atomicall
     shownOverBrowser = await app.logic.eval({ timeout: 20_000 }, async ({ lx }) => {
       const gate = (globalThis as unknown as DynamicHandleGlobals).__surfaceSwitcherDynamicHandleGate;
       if (!gate) throw new Error('dynamic Chat handle gate is not installed');
-      await gate.handle.show();
+      await (gate.handle as Extract<AppSurface, { placement: 'main' | 'aside' }>).show();
       return {
         realized: gate.handle.placement,
         visible: gate.handle.visible,

@@ -123,6 +123,24 @@ async function identityReplacesCaching(): Promise<boolean> {
   return live?.alive ?? false;
 }
 
+// One close notice, a promise; visibility is a Live value.
+async function closedAndVisible(page: PageSurface, tab: TabSurface): Promise<string> {
+  const off = page.visible.watch((shown: boolean) => void shown);
+  off();
+  if (tab.scope === "group") {
+    // @ts-expect-error the browser owns a tab group; its handle does not hear it close
+    void tab.closed;
+    return "group";
+  }
+  // @ts-expect-error onClose is now `closed`
+  page.onClose(() => {});
+  // @ts-expect-error onShow is now visible.watch
+  page.onShow(() => {});
+  const { reason } = await page.closed;
+  await tab.closed;
+  return reason;
+}
+
 // lx.openFile picks a viewer, not a placement, and hands back no handle.
 async function openFileByViewer(): Promise<void> {
   await lx.openFile("lx://userdata/report.pdf");
@@ -165,6 +183,7 @@ export type SurfaceRefactorGate = [
   typeof floatTakesPercentageSize,
   typeof workspaceAndTerminal,
   typeof identityReplacesCaching,
+  typeof closedAndVisible,
   typeof openFileByViewer,
   typeof placementIsExplicit,
 ];
