@@ -2,13 +2,13 @@ import { useLocal, useView, type Local, type PointerInputEvent, type VectorPath 
 import { liuliText } from '@liulidesign/core/internal/text';
 import { Chart, ChartReadout, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, type CartesianAxis, type CartesianLabel } from '../internal/Cartesian';
-import { keysOf, numberIn, numberOf, risingRoles, scaleFormat, seriesFacts, textOf, type ChartRising, type ChartNaming } from '../data';
+import { keysOf, numberIn, numberOf, risingRoles, scaleFormat, seriesFacts, textOf, type ChartRisingColor, type ChartNaming } from '../data';
 import { box } from '../internal/geometry';
 import { summarize as summarizeFacts } from '../summary';
 import { candlestickChartRecipe as r } from './CandlestickChart.recipe';
 
 /** Which colour a rising period takes: green, as in most markets, or red, as in China, Japan and Korea. */
-export type CandlestickRising = ChartRising;
+export type CandlestickRisingColor = ChartRisingColor;
 
 /** `Row` is the app's own record type, so the fields named are its own and a typo fails to compile. */
 export type CandlestickChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming & {
@@ -31,7 +31,7 @@ export type CandlestickChartProps<Row extends ChartRecord<Row> = ChartRow> = Cha
   formatVolume?: (value: number) => string;
   summarize?: ChartSummarize;
   /** By default red in Chinese, Japanese and Korean pages, green elsewhere; a falling period takes the other. */
-  rising?: CandlestickRising;
+  risingColor?: CandlestickRisingColor;
   /** The chosen period's key: its open, high, low and close are read out. */
   value?: string | null;
   /** Makes a tap choose the period under it; runs with its key, or `null` when the chosen one is tapped again. */
@@ -60,7 +60,7 @@ const round = (value: number) => Math.round(value * 100) / 100;
 
 /** Each period's open, high, low and close as a candle: a body between open and close on a wick from low to high. */
 export function CandlestickChart<Row extends ChartRecord<Row>>({
-  rows, x, openField: open, highField: high, lowField: low, closeField: close, volumeField: volume, keyField, label: ownLabel, title, description, formatValue: givenFormat, formatVolume: givenVolume, summarize, rising,
+  rows, x, openField: open, highField: high, lowField: low, closeField: close, volumeField: volume, keyField, label: ownLabel, title, description, formatValue: givenFormat, formatVolume: givenVolume, summarize, risingColor,
   value, onChange, defaultValue, bind, size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: CandlestickChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
@@ -72,7 +72,7 @@ export function CandlestickChart<Row extends ChartRecord<Row>>({
   const data = rows as readonly ChartRow[];
   const keys = keysOf(data, keyField ?? x);
   const formatValue = givenFormat ?? numberIn(language);
-  const [upRole, downRole] = risingRoles(language, rising);
+  const [upRole, downRole] = risingRoles(language, risingColor);
 
   const candles = data.map(row => ({ open: numberOf(row, open), high: numberOf(row, high), low: numberOf(row, low), close: numberOf(row, close), volume: volume ? numberOf(row, volume) : NaN }));
   const whole = candles.map(candle => [candle.open, candle.high, candle.low, candle.close].every(Number.isFinite));

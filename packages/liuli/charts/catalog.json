@@ -1023,7 +1023,7 @@
       "status": "preview",
       "since": "2026-12-03",
       "summary": "Prices over time as candles: open, high, low and close",
-      "description": "CandlestickChart draws one candle per period: a body between its open and close on a wick from its low to its high, in one colour when it closed higher and the other when lower. Rising periods are green and falling ones red by default, the other way round in Chinese, Japanese and Korean pages; `rising` sets it. Give `volumeField` for quiet bars along the foot on their own scale. With `onChange` a tap chooses a period and its four prices are read out.",
+      "description": "CandlestickChart draws one candle per period: a body between its open and close on a wick from its low to its high, in one colour when it closed higher and the other when lower. Rising periods are green and falling ones red by default, the other way round in Chinese, Japanese and Korean pages; `risingColor` sets it. Give `volumeField` for quiet bars along the foot on their own scale. With `onChange` a tap chooses a period and its four prices are read out.",
       "keywords": [
         "candlestick chart",
         "ohlc",
@@ -1121,8 +1121,8 @@
           "description": ""
         },
         {
-          "name": "rising",
-          "type": "ChartRising",
+          "name": "risingColor",
+          "type": "ChartRisingColor",
           "required": false,
           "description": "By default red in Chinese, Japanese and Korean pages, green elsewhere; a falling period takes the other.",
           "values": [
@@ -1288,7 +1288,7 @@
         {
           "name": "RedUp",
           "title": "Rising periods in red",
-          "source": "import { CandlestickChart } from '@liulidesign/charts/CandlestickChart';\n\nconst days = Array.from({ length: 20 }, (_, index) => {\n  const drift = 40 + index * 0.6 + Math.sin(index / 2) * 2.4;\n  const open = Math.round((drift + ((index * 7) % 5) * 0.3 - 0.6) * 100) / 100;\n  const close = Math.round((drift + ((index * 3) % 7) * 0.35 - 1) * 100) / 100;\n  const high = Math.round((Math.max(open, close) + 0.4 + ((index * 5) % 4) * 0.25) * 100) / 100;\n  const low = Math.round((Math.min(open, close) - 0.35 - ((index * 11) % 4) * 0.2) * 100) / 100;\n  return { day: `${index + 1} Jun`, open, high, low, close, volume: 1200000 + ((index * 37) % 13) * 180000 };\n});\n\n/** Rising periods in red, as markets in China, Japan and Korea show them. */\nexport function RedUp() {\n  return <CandlestickChart rows={days.slice(0, 12)} x=\"day\" openField=\"open\" highField=\"high\" lowField=\"low\" closeField=\"close\" rising=\"red\" label=\"Daily price\" title=\"Price\" size=\"sm\" data-testid=\"redup\" />;\n}"
+          "source": "import { CandlestickChart } from '@liulidesign/charts/CandlestickChart';\n\nconst days = Array.from({ length: 20 }, (_, index) => {\n  const drift = 40 + index * 0.6 + Math.sin(index / 2) * 2.4;\n  const open = Math.round((drift + ((index * 7) % 5) * 0.3 - 0.6) * 100) / 100;\n  const close = Math.round((drift + ((index * 3) % 7) * 0.35 - 1) * 100) / 100;\n  const high = Math.round((Math.max(open, close) + 0.4 + ((index * 5) % 4) * 0.25) * 100) / 100;\n  const low = Math.round((Math.min(open, close) - 0.35 - ((index * 11) % 4) * 0.2) * 100) / 100;\n  return { day: `${index + 1} Jun`, open, high, low, close, volume: 1200000 + ((index * 37) % 13) * 180000 };\n});\n\n/** Rising periods in red, as markets in China, Japan and Korea show them. */\nexport function RedUp() {\n  return <CandlestickChart rows={days.slice(0, 12)} x=\"day\" openField=\"open\" highField=\"high\" lowField=\"low\" closeField=\"close\" risingColor=\"red\" label=\"Daily price\" title=\"Price\" size=\"sm\" data-testid=\"redup\" />;\n}"
         }
       ],
       "gaps": [],
@@ -6076,7 +6076,7 @@
       "status": "preview",
       "since": "2026-12-03",
       "summary": "A starting amount, the changes that move it, and the totals they reach",
-      "description": "WaterfallChart breaks a total into the steps that make it: revenue less costs down to profit, members won and lost by month. Each change is a bar floating from the total before it, up in one mark colour and down in the other; a dashed step joins it to the next bar at the total between them. Rows whose keys are in `totals` are drawn from zero in the totals' colour: one with a number sets the running total, a starting amount; one without shows the total so far. Rises are green and falls red by default, the other way round in Chinese, Japanese and Korean pages; `rising` sets it. With `onChange` a tap chooses a step and reads its change and the total after it.",
+      "description": "WaterfallChart breaks a total into the steps that make it: revenue less costs down to profit, members won and lost by month. Each change is a bar floating from the total before it, up in one mark colour and down in the other; a dashed step joins it to the next bar at the total between them. Rows whose keys are in `totals` are drawn from zero in the totals' colour: one with a number sets the running total, a starting amount; one without shows the total so far. Rises are green and falls red by default, the other way round in Chinese, Japanese and Korean pages; `risingColor` sets it. With `onChange` a tap chooses a step and reads its change and the total after it.",
       "keywords": [
         "waterfall chart",
         "bridge chart",
@@ -6150,8 +6150,8 @@
           "description": ""
         },
         {
-          "name": "rising",
-          "type": "ChartRising",
+          "name": "risingColor",
+          "type": "ChartRisingColor",
           "required": false,
           "description": "By default red in Chinese, Japanese and Korean pages, green elsewhere; a fall takes the other.",
           "values": [

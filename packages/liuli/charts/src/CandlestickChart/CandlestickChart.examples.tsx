@@ -37,7 +37,7 @@ export function Prices() {
 
 /** Rising periods in red, as markets in China, Japan and Korea show them. */
 export function RedUp() {
-  return <CandlestickChart rows={days.slice(0, 12)} x="day" openField="open" highField="high" lowField="low" closeField="close" rising="red" label="Daily price" title="Price" size="sm" data-testid="redup" />;
+  return <CandlestickChart rows={days.slice(0, 12)} x="day" openField="open" highField="high" lowField="low" closeField="close" risingColor="red" label="Daily price" title="Price" size="sm" data-testid="redup" />;
 }
 
 export function Specimen() {

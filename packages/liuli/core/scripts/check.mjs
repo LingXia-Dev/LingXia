@@ -57,6 +57,8 @@ const namedColors = new Set(Object.keys((await import('../../../lingxia-view/src
 const colourToken = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|light-dark)\(/i;
 const hasColour = text => colourToken.test(text) || text.split(/[\s_,()/]+/).some(word => namedColors.has(word.toLowerCase()));
 const paintKeys = /^(?:fill|stroke|colou?rs?|stopColor|[a-z]+Colou?r)$/;
+// Props that pick between two named hues by convention, not paints: a rise is green or red by market.
+const hueChoices = new Set(['risingColor']);
 const canvasPaints = new Set(['fillStyle', 'strokeStyle', 'shadowColor']);
 const genericFamilies = /^(?:serif|sans-serif|monospace|cursive|fantasy|system-ui|math|emoji|fangsong|ui-[a-z-]+)$/;
 const nameOf = node => node && (ts.isIdentifier(node) || ts.isStringLiteral(node) || ts.isPrivateIdentifier(node)) ? node.text : node?.getText();
@@ -196,7 +198,7 @@ function placeOf(node) {
     ts.isTemplateSpan(at.parent) || ts.isTemplateExpression(at.parent) || ts.isJsxExpression(at.parent) ||
     (ts.isBinaryExpression(at.parent) && at.parent.left !== at && at.parent.operatorToken.kind !== ts.SyntaxKind.EqualsToken)) at = at.parent;
   const parent = at.parent;
-  if ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent) || ts.isJsxAttribute(parent)) && paintKeys.test(nameOf(parent.name))) return 'paint';
+  if ((ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent) || ts.isJsxAttribute(parent)) && paintKeys.test(nameOf(parent.name)) && !hueChoices.has(nameOf(parent.name))) return 'paint';
   if (ts.isBinaryExpression(parent) && parent.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isPropertyAccessExpression(parent.left)) {
     if (canvasPaints.has(parent.left.name.text)) return 'paint';
     if (parent.left.name.text === 'font') return 'canvas-font';

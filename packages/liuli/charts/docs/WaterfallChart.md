@@ -8,7 +8,7 @@ A starting amount, the changes that move it, and the totals they reach. Status: 
 import { WaterfallChart } from '@liulidesign/charts/WaterfallChart';
 ```
 
-WaterfallChart breaks a total into the steps that make it: revenue less costs down to profit, members won and lost by month. Each change is a bar floating from the total before it, up in one mark colour and down in the other; a dashed step joins it to the next bar at the total between them. Rows whose keys are in `totals` are drawn from zero in the totals' colour: one with a number sets the running total, a starting amount; one without shows the total so far. Rises are green and falls red by default, the other way round in Chinese, Japanese and Korean pages; `rising` sets it. With `onChange` a tap chooses a step and reads its change and the total after it.
+WaterfallChart breaks a total into the steps that make it: revenue less costs down to profit, members won and lost by month. Each change is a bar floating from the total before it, up in one mark colour and down in the other; a dashed step joins it to the next bar at the total between them. Rows whose keys are in `totals` are drawn from zero in the totals' colour: one with a number sets the running total, a starting amount; one without shows the total so far. Rises are green and falls red by default, the other way round in Chinese, Japanese and Korean pages; `risingColor` sets it. With `onChange` a tap chooses a step and reads its change and the total after it.
 
 ## Examples
 
@@ -75,7 +75,7 @@ export function Members() {
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns an amount into words: a currency, say. By default the number as the page's language writes it. |
 | `summarize` | `ChartSummarize` |  |  |
-| `rising` | `ChartRising` |  | By default red in Chinese, Japanese and Korean pages, green elsewhere; a fall takes the other. |
+| `risingColor` | `ChartRisingColor` |  | By default red in Chinese, Japanese and Korean pages, green elsewhere; a fall takes the other. |
 | `totalColor` | `ChartColor` | `1` | The totals' colour. |
 | `value` | `string \| null` |  | The chosen step's key: its change and the total after it are read out. |
 | `onChange` | `((key: string \| null) => void)` |  | Makes a tap choose the step under it; runs with its key, or `null` when the chosen one is tapped again. |

@@ -258,12 +258,12 @@ export function seriesFacts(
 }
 
 /** Which colour a rise takes: green, as in most markets, or red, as in China, Japan and Korea. */
-export type ChartRising = 'green' | 'red';
+export type ChartRisingColor = 'green' | 'red';
 
 const redUp = new Set(['zh', 'ja', 'ko']);
 
 /** The mark colours for a rise and a fall: by default red rises in Chinese, Japanese and Korean pages. */
-export function risingRoles(language: string, tone?: ChartRising): readonly ['success-mark' | 'danger-mark', 'success-mark' | 'danger-mark'] {
+export function risingRoles(language: string, tone?: ChartRisingColor): readonly ['success-mark' | 'danger-mark', 'success-mark' | 'danger-mark'] {
   return (tone ?? (redUp.has(language.split('-')[0]) ? 'red' : 'green')) === 'red' ? ['danger-mark', 'success-mark'] : ['success-mark', 'danger-mark'];
 }
 

@@ -8,7 +8,7 @@ Prices over time as candles: open, high, low and close. Status: preview.
 import { CandlestickChart } from '@liulidesign/charts/CandlestickChart';
 ```
 
-CandlestickChart draws one candle per period: a body between its open and close on a wick from its low to its high, in one colour when it closed higher and the other when lower. Rising periods are green and falling ones red by default, the other way round in Chinese, Japanese and Korean pages; `rising` sets it. Give `volumeField` for quiet bars along the foot on their own scale. With `onChange` a tap chooses a period and its four prices are read out.
+CandlestickChart draws one candle per period: a body between its open and close on a wick from its low to its high, in one colour when it closed higher and the other when lower. Rising periods are green and falling ones red by default, the other way round in Chinese, Japanese and Korean pages; `risingColor` sets it. Give `volumeField` for quiet bars along the foot on their own scale. With `onChange` a tap chooses a period and its four prices are read out.
 
 ## Examples
 
@@ -68,7 +68,7 @@ const days = Array.from({ length: 20 }, (_, index) => {
 
 /** Rising periods in red, as markets in China, Japan and Korea show them. */
 export function RedUp() {
-  return <CandlestickChart rows={days.slice(0, 12)} x="day" openField="open" highField="high" lowField="low" closeField="close" rising="red" label="Daily price" title="Price" size="sm" data-testid="redup" />;
+  return <CandlestickChart rows={days.slice(0, 12)} x="day" openField="open" highField="high" lowField="low" closeField="close" risingColor="red" label="Daily price" title="Price" size="sm" data-testid="redup" />;
 }
 ```
 
@@ -90,7 +90,7 @@ export function RedUp() {
 | `formatValue` | `((value: number) => string)` |  | Turns a price into words: a currency, say. By default the number as the page's language writes it. |
 | `formatVolume` | `((value: number) => string)` |  | Turns a volume into words. By default the number, compact. |
 | `summarize` | `ChartSummarize` |  |  |
-| `rising` | `ChartRising` |  | By default red in Chinese, Japanese and Korean pages, green elsewhere; a falling period takes the other. |
+| `risingColor` | `ChartRisingColor` |  | By default red in Chinese, Japanese and Korean pages, green elsewhere; a falling period takes the other. |
 | `value` | `string \| null` |  | The chosen period's key: its open, high, low and close are read out. |
 | `onChange` | `((key: string \| null) => void)` |  | Makes a tap choose the period under it; runs with its key, or `null` when the chosen one is tapped again. |
 | `defaultValue` | `string \| null` |  |  |
@@ -143,7 +143,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 - Do: Use it for a price over periods where the spread within each period matters: shares, currencies, commodities.
 - Do: Pass `formatValue` with the currency.
-- Do: Leave `rising` to the page's language unless the market the app serves has its own convention.
+- Do: Leave `risingColor` to the page's language unless the market the app serves has its own convention.
 - Don't: Use it for a single value per period; use a LineChart.
 - Don't: Draw more periods than the plot is wide in candles; show a coarser period instead.
 

@@ -2,7 +2,7 @@ import { useLocal, useView, type Local, type PointerInputEvent, type VectorPath 
 import { liuliText } from '@liulidesign/core/internal/text';
 import { Chart, ChartReadout, type ChartColor, type ChartCategoryField, type ChartNumberField, type ChartRecord, type ChartRow, type ChartSize, type ChartSummarize } from '../Chart/Chart';
 import { CartesianPlot, CartesianXAxis, cartesianAxis, type CartesianLabel } from '../internal/Cartesian';
-import { keysOf, numberIn, numberOf, risingRoles, roleOf, scaleFormat, textOf, type ChartRising, type ChartNaming } from '../data';
+import { keysOf, numberIn, numberOf, risingRoles, roleOf, scaleFormat, textOf, type ChartRisingColor, type ChartNaming } from '../data';
 import { box } from '../internal/geometry';
 import { summarize as summarizeFacts } from '../summary';
 import { waterfallChartRecipe as r } from './WaterfallChart.recipe';
@@ -24,7 +24,7 @@ export type WaterfallChartProps<Row extends ChartRecord<Row> = ChartRow> = Chart
   formatValue?: (value: number) => string;
   summarize?: ChartSummarize;
   /** By default red in Chinese, Japanese and Korean pages, green elsewhere; a fall takes the other. */
-  rising?: ChartRising;
+  risingColor?: ChartRisingColor;
   /** The totals' colour. @default 1 */
   totalColor?: ChartColor;
   /** The chosen step's key: its change and the total after it are read out. */
@@ -53,7 +53,7 @@ const round = (value: number) => Math.round(value * 100) / 100;
 
 /** A starting amount, the changes that move it, and the totals they reach, each change a bar floating from the total before it. */
 export function WaterfallChart<Row extends ChartRecord<Row>>({
-  rows, x, y, totals = [], keyField, label: ownLabel, title, description, formatValue: givenFormat, summarize, rising, totalColor = 1,
+  rows, x, y, totals = [], keyField, label: ownLabel, title, description, formatValue: givenFormat, summarize, risingColor, totalColor = 1,
   value, onChange, defaultValue, bind, size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: WaterfallChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
@@ -64,7 +64,7 @@ export function WaterfallChart<Row extends ChartRecord<Row>>({
   const { language } = useView().env;
   const formatValue = givenFormat ?? numberIn(language);
   const signed = (amount: number) => (amount > 0 ? `+${formatValue(amount)}` : formatValue(amount));
-  const [upRole, downRole] = risingRoles(language, rising);
+  const [upRole, downRole] = risingRoles(language, risingColor);
   const data = rows as readonly ChartRow[];
   const keys = keysOf(data, keyField ?? x);
 

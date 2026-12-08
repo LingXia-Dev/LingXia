@@ -246,7 +246,7 @@ export function checkNames({ dirs = ['core', 'charts', 'jinshu'].map(name => joi
 
   // Every symbol any public entry exports, and where.
   const exported = new Map();
-  // An exported alias of an internal alias (`type CandlestickRising = ChartRising`) exports its type.
+  // An exported alias of an internal alias (`type CandlestickRisingColor = ChartRisingColor`) exports its type.
   const exportedTypes = new Set();
   const roots = [];
   for (const { entry, file } of entries) {
