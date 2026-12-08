@@ -395,23 +395,9 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 if (destroyed) return;
                 if (rebuild) nativeRequestFrame(host); else nativeRedraw(host);
             }
-            private int autofilled = -1;
-            @Override public void editorChanged(String identity) {
-                if (android.os.Build.VERSION.SDK_INT < 26) return;
-                android.view.autofill.AutofillManager autofill = getContext().getSystemService(android.view.autofill.AutofillManager.class);
-                if (autofill == null) return;
-                if (autofilled >= 0) { autofill.notifyViewExited(surface, autofilled); autofilled = -1; }
-                JSONObject node = null;
-                GpuFrame.Node[] nodes = identity == null || !hasFrame() ? null : frameNodes();
-                for (int i = 0; nodes != null && i < nodes.length; i++)
-                    if (identity.equals(nodes[i].identity())) node = nodes[i].json;
-                if (node == null) return;
-                autofilled = surface.autofillId(node);
-                Rect bounds = surface.bounds(node);
-                int[] origin = new int[2]; surface.getLocationOnScreen(origin);
-                bounds.offset(origin[0], origin[1]);
-                autofill.notifyViewEntered(surface, autofilled, bounds);
-            }
+            @Override public void editorChanged(String identity) { autofillEntered(identity); }
+            @Override public void editorText(String text) { autofillValue(text); }
+            @Override public void editorSubmitted(boolean secure) { autofillSubmitted(secure); }
             @Override public JSONObject frame() { return snapshot(); }
             @Override public void importFiles(android.net.Uri[] uris, java.util.function.BiConsumer<JSONObject[], Boolean> done) {
                 GpuView.this.importFiles(uris, null, done);
@@ -1119,6 +1105,55 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
                 .put("hinge", localHinge()).toString();
         } catch (org.json.JSONException error) { throw new IllegalStateException("Invalid native environment", error); }
     }
+    /** The virtual id autofill was told has focus, or -1. */
+    private int autofilled = -1;
+    /** The last text autofill heard for {@link #autofilled}. */
+    private String autofilledText;
+    /** Every virtual id entered while this page lives; hidden together when it goes, so a save can trigger. */
+    private final java.util.Set<Integer> autofillSeen = new java.util.HashSet<>();
+    @androidx.annotation.RequiresApi(26)
+    private android.view.autofill.AutofillManager autofillManager() {
+        return getContext().getSystemService(android.view.autofill.AutofillManager.class);
+    }
+    private void autofillEntered(String identity) {
+        if (android.os.Build.VERSION.SDK_INT < 26) return;
+        android.view.autofill.AutofillManager autofill = autofillManager();
+        if (autofill == null) return;
+        if (autofilled >= 0) { autofill.notifyViewExited(surface, autofilled); autofilled = -1; }
+        autofilledText = null;
+        JSONObject node = null;
+        GpuFrame.Node[] nodes = identity == null || !hasFrame() ? null : frameNodes();
+        for (int i = 0; nodes != null && i < nodes.length; i++)
+            if (identity.equals(nodes[i].identity())) node = nodes[i].json;
+        if (node == null) return;
+        autofilled = surface.autofillId(node);
+        autofillSeen.add(autofilled);
+        Rect bounds = surface.bounds(node);
+        int[] origin = new int[2]; surface.getLocationOnScreen(origin);
+        bounds.offset(origin[0], origin[1]);
+        autofill.notifyViewEntered(surface, autofilled, bounds);
+    }
+    /** A virtual view's typed value reaches the session only through this; a save reads it. */
+    private void autofillValue(String text) {
+        if (android.os.Build.VERSION.SDK_INT < 26) return;
+        android.view.autofill.AutofillManager autofill = autofillManager();
+        if (autofill == null || autofilled < 0 || text == null || text.equals(autofilledText)) return;
+        autofilledText = text;
+        autofill.notifyValueChanged(surface, autofilled, android.view.autofill.AutofillValue.forText(text));
+    }
+    /** Submitting a password field ends the form: the service may offer to save it. */
+    private void autofillSubmitted(boolean secure) {
+        if (android.os.Build.VERSION.SDK_INT < 26) return;
+        android.view.autofill.AutofillManager autofill = autofillManager();
+        if (autofill != null && secure) autofill.commit();
+    }
+    private void autofillPageGone() {
+        if (android.os.Build.VERSION.SDK_INT < 26) return;
+        android.view.autofill.AutofillManager autofill = autofillManager();
+        if (autofill == null) return;
+        for (int id : autofillSeen) autofill.notifyViewVisibilityChanged(surface, id, false);
+        autofillSeen.clear();
+    }
     public void dispose() {
         if (destroyed) return;
         finishSurfaceRedraws();
@@ -1129,6 +1164,7 @@ public final class GpuView extends FrameLayout implements SurfaceHolder.Callback
         destroyed = true;
         inputReplies.clear();
         ime.clear(false); surface.stopFling();
+        autofillPageGone();
         if (vsyncRequested) Choreographer.getInstance().removeFrameCallback(vsync);
         long released = host;
         host = 0;

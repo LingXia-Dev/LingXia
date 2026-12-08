@@ -188,6 +188,34 @@ extension GpuPageView: GpuImeHost, UITextInput {
         set {}
     }
 
+    /// The editor's `autoComplete`, so AutoFill offers saved passwords, codes and contact fields.
+    var textContentType: UITextContentType! {
+        get { ime.ime?.autoComplete.flatMap(Self.contentType) }
+        set {}
+    }
+
+    static func contentType(_ token: String) -> UITextContentType? {
+        switch token {
+        case "username": .username
+        case "current-password": .password
+        case "new-password": .newPassword
+        case "one-time-code": .oneTimeCode
+        case "email": .emailAddress
+        case "tel": .telephoneNumber
+        case "name": .name
+        case "given-name": .givenName
+        case "family-name": .familyName
+        case "street-address": .fullStreetAddress
+        case "postal-code": .postalCode
+        case "country": .countryName
+        case "cc-number": .creditCardNumber
+        case "cc-exp": .creditCardExpiration
+        case "cc-csc": .creditCardSecurityCode
+        case "bday": .birthdate
+        default: nil
+        }
+    }
+
     // MARK: UIKeyInput
 
     var hasText: Bool { (ime.editor?.length ?? 0) > 0 }

@@ -315,4 +315,38 @@ extension GpuPageView: GpuImeHost, @preconcurrency NSTextInputClient {
         }
     }
 }
+
+/// The focused editor's `autoComplete`, so AutoFill offers saved passwords and codes.
+extension GpuPageView: @preconcurrency NSTextContent {
+    var contentType: NSTextContentType? {
+        get { ime.ime?.autoComplete.flatMap(Self.autofillContentType) }
+        set {}
+    }
+
+    static func autofillContentType(_ token: String) -> NSTextContentType? {
+        switch token {
+        case "username": return .username
+        case "current-password": return .password
+        case "one-time-code": return .oneTimeCode
+        default: break
+        }
+        guard #available(macOS 14.0, *) else { return token == "new-password" ? .password : nil }
+        switch token {
+        case "new-password": return .newPassword
+        case "email": return .emailAddress
+        case "tel": return .telephoneNumber
+        case "name": return .name
+        case "given-name": return .givenName
+        case "family-name": return .familyName
+        case "street-address": return .fullStreetAddress
+        case "postal-code": return .postalCode
+        case "country": return .countryName
+        case "cc-number": return .creditCardNumber
+        case "cc-exp": return .creditCardExpiration
+        case "cc-csc": return .creditCardSecurityCode
+        case "bday": return .birthdate
+        default: return nil
+        }
+    }
+}
 #endif

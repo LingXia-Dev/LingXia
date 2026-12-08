@@ -24,6 +24,10 @@ final class GpuIme {
         default void caret(boolean eligible, String text, int anchor, int focus, int compositionStart, int compositionEnd) { }
         /** The connected editor changed (null when none), for autofill. */
         default void editorChanged(String identity) { }
+        /** The connected editor's text as typed, for autofill. */
+        default void editorText(String text) { }
+        /** The connected editor submitted; {@code secure}: it masks its text. */
+        default void editorSubmitted(boolean secure) { }
         /** The whole presented frame, read when an action moves to another editor; null: the one {@link #presented} got. */
         default JSONObject frame() { return null; }
         /**
@@ -250,6 +254,7 @@ final class GpuIme {
         connection=new GpuInputConnection(view,identity(node),token,state,new GpuInputConnection.Sink() {
             @Override public void send(long revision,JSONArray edits,boolean submit) {
                 final GpuInputConnection current=connection;
+                if (submit) host.editorSubmitted(ime().secure());
                 JSONObject[] batch=new JSONObject[edits.length()];
                 for (int i=0; i<batch.length; i++) batch[i]=edits.optJSONObject(i);
                 JSONObject message=GpuFrame.InputRequest.edit(current.identity,current.token,batch,submit);
@@ -311,6 +316,7 @@ final class GpuIme {
     private void selectionChanged() {
         if (connection == null) return;
         updateCaret();
+        host.editorText(connection.text());
         manager.updateSelection(view,connection.anchor(),connection.focus(),connection.composeStart(),connection.composeEnd());
         if (connection.extractedToken >= 0) manager.updateExtractedText(view,connection.extractedToken,connection.getExtractedText(null,0));
         host.editingChanged();

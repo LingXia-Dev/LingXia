@@ -1323,8 +1323,8 @@
     },
     {
       "name": "AutoComplete",
-      "summary": "HTML autocomplete tokens; Android maps them to autofill hints.",
-      "description": "HTML autocomplete tokens; Android maps them to autofill hints.",
+      "summary": "HTML autocomplete tokens for the system autofill and password manager.",
+      "description": "HTML autocomplete tokens for the system autofill and password manager.",
       "text": "\"off\" | \"on\" | \"username\" | \"current-password\" | \"new-password\" | \"one-time-code\" | \"email\" | \"tel\" | \"name\" | \"given-name\" | \"family-name\" | \"street-address\" | \"postal-code\" | \"country\" | \"cc-number\" | \"cc-exp\" | \"cc-csc\" | \"bday\"",
       "source": "src/generated/authoring.d.ts:1302",
       "kind": "type",

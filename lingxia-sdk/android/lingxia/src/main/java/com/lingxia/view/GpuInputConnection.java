@@ -71,6 +71,7 @@ final class GpuInputConnection extends BaseInputConnection {
         }
     }
     long revision() { return revision; }
+    String text() { return text; }
     boolean settled() { return !closed && depth == 0 && queued.length() == 0 && pending.isEmpty() && !submitting; }
     boolean isClosed() { return closed; }
     int anchor() { return anchor; }

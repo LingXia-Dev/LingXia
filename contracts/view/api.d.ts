@@ -1303,5 +1303,5 @@ export interface ChoiceOption {
   /** The heading the picker lists it under; the options of one group sit next to each other. */
   readonly group?: string;
 }
-/** HTML autocomplete tokens; Android maps them to autofill hints. */
+/** HTML autocomplete tokens for the system autofill and password manager. */
 export type AutoComplete = "off" | "on" | "username" | "current-password" | "new-password" | "one-time-code" | "email" | "tel" | "name" | "given-name" | "family-name" | "street-address" | "postal-code" | "country" | "cc-number" | "cc-exp" | "cc-csc" | "bday";
