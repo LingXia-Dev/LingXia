@@ -255,10 +255,16 @@ function nodeStyle(tag, props, data, extra, inherited, direction, structure, eve
     noteViewportRead();
     noteEnv(VIEWPORT_FIELDS);
   }
-  // A flat inline style of plain values caches with the classes, keyed by its content: a table's
-  // per-column widths would otherwise lower every cell on every render.
+  // Fast path: an unstyled <span> (e.g. plain inline runs) needs no class resolution or lowering.
+  if (tag === 'span' && props.className === undefined && props.style === undefined && extra === undefined && every === undefined && !props[presenceStyle]) {
+    return { fields: {}, states: {}, typography: inherited, author: undefined, children: undefined, every: undefined, release: undefined };
+  }
+  // A flat inline style (and flat inherited run style) caches with the classes, keyed by content.
   const inline = props.style === undefined ? '' : flatStyleKey(props.style);
-  if (inline === null || extra !== undefined || every !== undefined || props.className === undefined) return lowerNodeStyle(tag, props, data, extra, inherited, direction, structure, every, sizeClass, identity, modal);
+  const extraKey = extra === undefined ? '' : flatStyleKey(extra);
+  if (inline === null || extraKey === null || every !== undefined || (props.className !== undefined && typeof props.className !== 'string') || props[presenceStyle]) {
+    return lowerNodeStyle(tag, props, data, extra, inherited, direction, structure, every, sizeClass, identity, modal);
+  }
   const environment = envKey(envOf(render.view));
   if (loweredClasses !== classGeneration) {
     // A new class table: what was lowered, here or by a previous isolate, read the old one.
@@ -274,8 +280,9 @@ function nodeStyle(tag, props, data, extra, inherited, direction, structure, eve
   }
   // An inherited line height may be a multiplier object; it keys by value, not as "[object Object]".
   // Sibling structure and data-* attributes key it only where its classes read them.
-  const reads = classNodeReads(props.className);
-  const key = `${tag}\u0000${props.className}\u0000${reads & 2 && data ? JSON.stringify(data) : ''}\u0000${stateOf(props)}\u0000${mixedCheckbox(tag, props)}\u0000${direction}\u0000${sizeClass ?? ''}\u0000${reads & 1 ? (structure ?? []).join(",") : ''}\u0000${inherited.fontSize}\u0000${JSON.stringify(inherited.lineHeight)}\u0000${inherited.fontWeight ?? ''}\u0000${inline}\u0000${modal ? 1 : 0}`;
+  const className = props.className ?? '';
+  const reads = className ? classNodeReads(className) : 0;
+  const key = `${tag}\u0000${className}\u0000${reads & 2 && data ? JSON.stringify(data) : ''}\u0000${stateOf(props)}\u0000${mixedCheckbox(tag, props)}\u0000${direction}\u0000${sizeClass ?? ''}\u0000${reads & 1 ? (structure ?? []).join(",") : ''}\u0000${inherited.fontSize}\u0000${JSON.stringify(inherited.lineHeight)}\u0000${inherited.fontWeight ?? ''}\u0000${inline}\u0000${extraKey}\u0000${modal ? 1 : 0}`;
   let style = lowered.get(key);
   if (!style) {
     style = lowerNodeStyle(tag, props, data, extra, inherited, direction, structure, undefined, sizeClass, identity, modal);
@@ -1180,6 +1187,15 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       inEditor: parent.inEditor || editor, inShorthand: parent.inShorthand || props.shorthand === true,
     };
     const runOf = (child, slot, key) => {
+      if (inline(child) && extra === undefined) {
+        if (depth + 1 > limits.depth) throw Error('VIEW_LIMIT: candidate too deep');
+        const text = String(child);
+        if (overText(text)) throw textTooLong('span');
+        return [{
+          tag: 'span', element: 'span', props: {}, fields: {}, states: {}, typography: style.typography,
+          identity: `${identity}/${tag}/${sitePart(true, slot, key)}`, text, wire: [], handlers: [], children: [],
+        }];
+      }
       const run = resolveNode(inline(child) ? h('span', {}, child) : child, `${identity}/${tag}/${sitePart(true, slot, key)}`, depth + 1, runParent,
         { base: `${identity}/${tag}/`, slot, key, run: true, depth: depth + 1, nesting: 0 });
       return run?.fragment ? run.fragment.flatMap(entry => entry.claimOnly ? [] : takeRun(entry.node, true)) : takeRun(run, false);
