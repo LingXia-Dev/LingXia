@@ -136,12 +136,37 @@ the gesture area or the keyboard. When you need the numbers, `useEnv().insets` a
 `useEnv().keyboard.height` are in px, and the page re-renders when they change.
 The same holds for `env.viewport` and `env.sizeClass`: lay out from them in the View. Logic's
 `page.env.watch` is for Logic that acts on a size change itself; never subscribe there to
-pass the size on with `setData`: the View already has it, and the copy arrives after a `setData` round
-trip and renders the page again.
+pass the size on with `page.update`: the View already has it, and the copy arrives a round trip
+later and renders the page again.
 
 `sizeClass` changes 24 px past 600 on either side (compact holds until 624, regular until below
 576), so near the edge it can disagree with `min-[600px]:`. Use `sizeClass` for structure and
 `min-[…]:` for spacing and type.
+
+`<SizeClassScope value="compact">` gives its subtree another size class: `useEnv().sizeClass` and
+`regular:` classes inside it read `value`. A pane narrower than the window, such as the list beside a
+detail, lays out as the phone layout it is.
+
+### Bleeding to the screen edge
+
+`bleed` on a direct child of `<page>` runs it under the bars and cutouts to the screen edge: `bleed`
+(every side), `bleed="top"`, `"bottom"` or `"horizontal"`. Use it for a map, a cover picture or a video
+behind the status bar. Only the first in-flow child can reach the top and the last the bottom, and the
+bottom stops at an open keyboard. Its content draws under the bars too, so pad text inside it clear of
+`env.insets`. `bleed` deeper in the tree fails with `VIEW_BLEED_PARENT`.
+
+```tsx
+export function render() {
+  return (
+    <page>
+      <image bleed="top" src="images/cover.jpg" alt="" className="w-full h-64 object-cover" />
+      <view className="p-4 gap-2">
+        <text className="text-xl font-semibold">Lisbon</text>
+      </view>
+    </page>
+  );
+}
+```
 
 The exception is a `<scroll>` or `<List>` that is the page's last child: it runs to the bottom edge,
 under the tab bar and the gesture area, so a translucent bar shows the content scrolling beneath it.

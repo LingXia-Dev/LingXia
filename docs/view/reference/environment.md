@@ -2,7 +2,7 @@ _Generated from the View schema (`schema.json`) and the compiler; do not edit._
 
 # Environment
 
-`view.env` (from `render(view)` or `useView()`, or `useEnv()` in a component): read-only, and a change re-renders the page.
+`useEnv()` returns these fields, read-only; a component re-renders when a field it read changes.
 
 | Field | Type | Notes |
 | --- | --- | --- |

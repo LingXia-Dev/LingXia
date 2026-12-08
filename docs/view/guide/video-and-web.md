@@ -81,3 +81,24 @@ the player's does.
 A `<webview>` cannot sit inside a pressable control (`VIEW_BUTTON`). It moves live with a
 translation; while it fades, is masked or blurred, or scales or rotates as it enters or leaves, it
 shows a still picture of the page and takes no input ([Motion](motion.md)).
+
+## Players and documents
+
+`useVideo()` and `useWebView()` return one handle per call site, the same object on every render, so a
+handler or a child given it stays equal. Each handle belongs to the component that calls the hook and
+shows wherever you pass it: as `player` to each `<video>`, as `webView` to each `<webview>`.
+
+| `useVideo()` | |
+| --- | --- |
+| state, read in render (a field you read re-renders on its change) | `paused`, `ended`, `buffering`, `seeking`, `loadState`, `currentTime`, `duration`, `bufferedAhead`, `videoWidth`, `videoHeight`, `playbackRate`, `volume`, `muted`, `quality`, `qualities`, `error`, `fullscreen` |
+| commands, from a handler, each a Promise | `play()`, `pause()`, `seek(seconds)`, `setMuted(muted)`, `setVolume(0–1)`, `setPlaybackRate(0.25–4)`, `setQuality(label)`, `retry()`, `requestFullscreen()`, `exitFullscreen()` |
+
+| `useWebView()` | |
+| --- | --- |
+| state | `url`, `title`, `error`, `fullscreen` |
+| commands | `requestFullscreen()`, `exitFullscreen()` |
+
+The player and the document live while a `<video>` or `<webview>` showing them is on the page. Moving
+one between elements in the same render (an inline card into a sheet) keeps it playing or loaded. When
+the last element showing a player leaves, playback stops and the player is released; a command then
+rejects with `E_NOT_SUPPORTED` (reason `videoPlayerMissing`). A command in render throws `VIEW_RENDER`.
