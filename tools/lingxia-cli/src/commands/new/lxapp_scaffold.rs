@@ -550,6 +550,8 @@ mod tests {
                 );
                 // The type-check a build runs, not a bare `tsc` that misses the build's refusals.
                 assert_eq!(package["scripts"]["typecheck"], "lingxia check");
+                // `npm install` writes the generated types, so a fresh clone type-checks.
+                assert_eq!(package["scripts"]["prepare"], "lingxia-prepare");
                 let test_script = package["scripts"]["test"].as_str().unwrap();
                 if mode.enabled() {
                     assert!(test_script.contains("tests/logic/"), "{test_script}");

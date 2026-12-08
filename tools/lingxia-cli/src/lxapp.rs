@@ -34,8 +34,13 @@ pub(crate) use webview_use::webview_use;
 
 /// What `.lingxia/` holds for editors and `tsc` before any build: page types and native clients.
 pub(crate) fn generate_types(project: &Project) -> Result<()> {
-    page_types::generate(project)?;
+    generate_page_types(project)?;
     native_client::generate(project)
+}
+
+/// [`generate_types`] without the native clients.
+pub(crate) fn generate_page_types(project: &Project) -> Result<()> {
+    page_types::generate(project)
 }
 
 pub(crate) fn check_plugin_api_compat(

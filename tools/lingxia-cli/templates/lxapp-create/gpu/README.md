@@ -18,5 +18,5 @@ lingxia check          # every type error and build refusal, without building
 
 `lingxia build` fails on type errors too (`--no-typecheck` skips the check). `tsc -b` at the project
 root also works: the View reads the Logic's types from what it builds. The `tsconfig.*.json` files
-extend bases the CLI writes into `.lingxia/` (not checked in); `lingxia check`, `gen types`, `dev` and
-`build` write them.
+extend bases the CLI writes into `.lingxia/` (not checked in); `npm install` writes them through its
+`prepare` script, and so do `lingxia check`, `gen types`, `dev` and `build`.
