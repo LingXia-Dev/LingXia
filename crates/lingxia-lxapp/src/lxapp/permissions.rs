@@ -19,6 +19,8 @@ enum PrivilegePolicy {
 struct HostGrant {
     network: NetworkSecurity,
     privileges: PrivilegePolicy,
+    /// The host's own home app, which holds every class it is never granted.
+    home: bool,
 }
 
 impl Default for PrivilegePolicy {
@@ -35,6 +37,14 @@ impl HostGrant {
         Self {
             network,
             privileges: PrivilegePolicy::Unrestricted,
+            home: false,
+        }
+    }
+
+    fn home() -> Self {
+        Self {
+            home: true,
+            ..Self::unrestricted()
         }
     }
 
@@ -45,6 +55,14 @@ impl HostGrant {
                 granted.contains("*") || granted.contains(privilege)
             }
         }
+    }
+
+    /// Only home, or a registry grant naming `privilege` (or `*`): an app nothing restricts
+    /// is not thereby granted it.
+    fn grants_privilege(&self, privilege: &str) -> bool {
+        self.home
+            || matches!(&self.privileges, PrivilegePolicy::Allowlist(granted)
+                if granted.contains("*") || granted.contains(privilege))
     }
 }
 
@@ -75,7 +93,10 @@ impl HostPermissions {
     /// grant is on hand and the instance starts already decided — no request of
     /// its own, and no window where a page paints before the answer.
     pub(super) fn start(appid: &str, channel: LxAppChannel, trusted_home: bool) -> Self {
-        if trusted_home || lxapp_registry_provider().is_none() {
+        if trusted_home {
+            return Self::resolved(HostGrant::home());
+        }
+        if lxapp_registry_provider().is_none() {
             return Self::resolved(HostGrant::unrestricted());
         }
         if let Some(cached) = registry::cached_grant(appid, channel) {
@@ -132,6 +153,13 @@ impl HostPermissions {
             .borrow()
             .as_ref()
             .is_some_and(|grant| grant.allows_privilege(privilege))
+    }
+
+    pub(super) fn grants_privilege(&self, privilege: &str) -> bool {
+        self.receiver
+            .borrow()
+            .as_ref()
+            .is_some_and(|grant| grant.grants_privilege(privilege))
     }
 }
 
@@ -223,6 +251,7 @@ fn approve(permissions: LxAppPermissions) -> Result<HostGrant, &'static str> {
     Ok(HostGrant {
         network,
         privileges,
+        home: false,
     })
 }
 
@@ -341,6 +370,21 @@ mod tests {
             assert!(permissions.allows_privilege("downloads"));
             assert!(permissions.allows_privilege("automation"));
         }
+    }
+
+    #[test]
+    fn only_home_or_a_naming_grant_is_granted_a_class() {
+        let home = HostPermissions::start("host-selected-home", LxAppChannel::Release, true);
+        assert!(home.grants_privilege("com.foo.pay"));
+        let unrestricted = HostPermissions::start("guest", LxAppChannel::Release, false);
+        assert!(!unrestricted.grants_privilege("com.foo.pay"));
+        let granted = |privileges: &[&str]| {
+            HostPermissions::granted(LxAppPermissions::privileges(privileges.iter().copied()))
+                .grants_privilege("com.foo.pay")
+        };
+        assert!(granted(&["com.foo.pay"]));
+        assert!(granted(&["*"]));
+        assert!(!granted(&["downloads"]));
     }
 
     #[test]

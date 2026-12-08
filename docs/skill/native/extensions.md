@@ -11,6 +11,7 @@ links = "com.foo.scanner"            # must equal the id
 
 [package.metadata.lingxia.extension]
 id = "com.foo.scanner"               # reverse-DNS: two or more [a-z][a-z0-9-]* labels
+# access = "granted"                 # only home and apps the registry grants the id
 
 [dependencies]
 lingxia = { version = "…", default-features = false }
@@ -72,7 +73,9 @@ deadline.
 
 An extension's routes need the caller's privilege class `com.foo.scanner`: allowed by
 default, always for the home app, and only with that class (or `*`) when the registry
-grants the app privileges. A denied route is absent: `E_NOT_FOUND`.
+grants the app privileges. With `access = "granted"` (payments, identity) there is no
+default: only home and an app whose registry grant names the id, so a host without a
+registry serves home alone. A denied route is absent: `E_NOT_FOUND`.
 
 ## Requiring it from an lxapp
 

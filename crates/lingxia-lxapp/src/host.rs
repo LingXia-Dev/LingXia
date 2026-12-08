@@ -653,14 +653,16 @@ impl AuthenticatedCaller {
         }
     }
 
-    /// Whether the caller's live session holds registry privilege class `id`; a closed one holds
-    /// none.
-    pub fn has_security_privilege(&self, id: &str) -> bool {
+    /// Whether the caller's live session holds registry privilege class `id` as `access` reads
+    /// it; a closed one holds none.
+    pub fn has_security_privilege(&self, id: &str, access: ExtensionAccess) -> bool {
         let Ok(app) = self.app_scope().resource_grants().live_owner() else {
             return false;
         };
-        crate::LxAppSecurityPrivilege::new(id)
-            .is_ok_and(|privilege| app.has_security_privilege(&privilege))
+        crate::LxAppSecurityPrivilege::new(id).is_ok_and(|privilege| match access {
+            ExtensionAccess::Default => app.has_security_privilege(&privilege),
+            ExtensionAccess::Granted => app.is_granted_security_privilege(&privilege),
+        })
     }
 
     /// The native-assigned class of the caller's session. For routes that
@@ -820,7 +822,7 @@ pub fn authorize(caller: &AuthenticatedCaller, policy: EffectiveRoutePolicy) -> 
     admits_audience(caller, policy.audience())
         && policy
             .extension()
-            .is_none_or(|id| caller.has_security_privilege(id))
+            .is_none_or(|id| caller.has_security_privilege(id, policy.extension_access))
 }
 
 fn admits_audience(caller: &AuthenticatedCaller, audience: RouteAudience) -> bool {
@@ -854,6 +856,18 @@ pub struct EffectiveRoutePolicy {
     audience: RouteAudience,
     /// The native extension that registered the route.
     extension: Option<&'static str>,
+    extension_access: ExtensionAccess,
+}
+
+/// Which lxapps hold a native extension's privilege class, from its
+/// `[package.metadata.lingxia.extension] access`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ExtensionAccess {
+    /// The registry privilege model: allowed unless the app's registry grant leaves it out.
+    #[default]
+    Default,
+    /// Home, and an app whose registry grant names the id (or `*`); no registry, no access.
+    Granted,
 }
 
 /// Read-only metadata for one production route.
@@ -885,6 +899,7 @@ impl EffectiveRoutePolicy {
         Self {
             audience,
             extension: None,
+            extension_access: ExtensionAccess::Default,
         }
     }
 
@@ -898,9 +913,15 @@ impl EffectiveRoutePolicy {
         self.extension
     }
 
-    const fn in_extension(self, id: &'static str) -> Self {
+    /// Which callers hold the extension's privilege class.
+    pub const fn extension_access(self) -> ExtensionAccess {
+        self.extension_access
+    }
+
+    const fn in_extension(self, id: &'static str, access: ExtensionAccess) -> Self {
         Self {
             extension: Some(id),
+            extension_access: access,
             ..self
         }
     }
@@ -1261,15 +1282,16 @@ impl HostRegistrationEntry {
         self.policy().audience()
     }
 
-    /// Tags the route as native extension `id`'s, so `authorize` requires that privilege class.
+    /// Tags the route as native extension `id`'s, so `authorize` requires that privilege class
+    /// as `access` reads it.
     #[doc(hidden)]
-    pub fn in_extension(mut self, id: &'static str) -> Self {
+    pub fn in_extension(mut self, id: &'static str, access: ExtensionAccess) -> Self {
         let policy = match &mut self {
             Self::Handler(registration) => &mut registration.policy,
             Self::SyncHandler(registration) => &mut registration.policy,
             Self::Channel(registration) => &mut registration.policy,
         };
-        *policy = policy.in_extension(id);
+        *policy = policy.in_extension(id, access);
         self
     }
 }
@@ -2881,7 +2903,7 @@ mod tests {
                 RouteAudience::AppSessionOnly,
                 Arc::new(TestHostHandler),
             ))
-            .in_extension("com.test.scanner"),
+            .in_extension("com.test.scanner", ExtensionAccess::Default),
         );
         let reaches = |permissions: Option<LxAppPermissions>| {
             let (_root, app) = standard_session(permissions);
@@ -2911,6 +2933,38 @@ mod tests {
             get_host_for_caller("ext_privilege.scan", &caller).is_none(),
             "a closed session holds no privilege"
         );
+    }
+
+    #[test]
+    fn a_granted_extension_route_needs_a_grant_naming_it() {
+        use crate::provider::LxAppPermissions;
+        register_host_entry(
+            HostRegistrationEntry::Handler(HostRegistration::new(
+                "ext_granted",
+                "pay",
+                RouteAudience::AppSessionOnly,
+                Arc::new(TestHostHandler),
+            ))
+            .in_extension("com.test.pay", ExtensionAccess::Granted),
+        );
+        let reaches = |permissions: Option<LxAppPermissions>| {
+            let (_root, app) = standard_session(permissions);
+            let caller = AuthenticatedCaller::for_lxapp(&app);
+            let dispatched = get_host_for_caller("ext_granted.pay", &caller).is_some();
+            let listed = effective_route_inventory(&caller).contains_key("ext_granted.pay");
+            assert_eq!(dispatched, listed, "dispatch and the Ready schema agree");
+            dispatched
+        };
+        assert!(reaches(None), "home holds every class");
+        assert!(
+            !reaches(Some(LxAppPermissions::network(["api.example.com"]))),
+            "a grant that leaves privileges open does not name it"
+        );
+        assert!(reaches(Some(LxAppPermissions::privileges([
+            "com.test.pay"
+        ]))));
+        assert!(reaches(Some(LxAppPermissions::privileges(["*"]))));
+        assert!(!reaches(Some(LxAppPermissions::privileges(["downloads"]))));
     }
 
     #[test]

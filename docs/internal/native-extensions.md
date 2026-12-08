@@ -38,10 +38,12 @@ requires in `nativeExtensions`.
 
 ## 3. Authorization
 
-An extension route's effective policy carries its id. `authorize` admits the audience, then
-asks the caller's live session for the privilege class named by the id, under the registry
-privilege model: default allow, home implicit, a grant restricts, a pending or closed session
-holds nothing. Dispatch and the Ready schema both go through `authorize`, so they cannot
+An extension route's effective policy carries its id and its `access`. `authorize` admits the
+audience, then asks the caller's live session for the privilege class named by the id. Under
+`access = "default"`, the registry privilege model: default allow, home implicit, a grant
+restricts. Under `access = "granted"`, only home or a registry grant naming the id (or `*`):
+an app no registry restricts, and every app of a host without a registry, holds nothing. A
+pending or closed session holds nothing either way. Dispatch and the Ready schema both go through `authorize`, so they cannot
 disagree.
 
 ## 4. `Ext<T>`

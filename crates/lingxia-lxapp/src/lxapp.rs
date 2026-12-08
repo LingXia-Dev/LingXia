@@ -4190,6 +4190,12 @@ impl LxApp {
         self.host_permissions.allows_privilege(privilege.as_str())
     }
 
+    /// Whether this instance holds `privilege` without default allow: it is home, or its
+    /// registry grant names the class (or `*`).
+    pub fn is_granted_security_privilege(&self, privilege: &LxAppSecurityPrivilege) -> bool {
+        self.host_permissions.grants_privilege(privilege.as_str())
+    }
+
     /// Take the right to resolve this session's grants. Only the first caller
     /// gets it.
     pub(crate) fn claim_resource_grant_seal(&self) -> bool {

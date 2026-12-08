@@ -18,6 +18,28 @@ pub struct ExtensionManifest {
     /// The crate's lib name, how a dependent names it unless it renames the dependency.
     pub lib: String,
     pub package: String,
+    pub access: Access,
+}
+
+/// `access` in `[package.metadata.lingxia.extension]`: which lxapps hold the extension's
+/// privilege class.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Access {
+    /// The registry privilege model: allowed unless an app's registry grant leaves it out.
+    #[default]
+    Default,
+    /// `access = "granted"`: home, and an app whose registry grant names the id.
+    Granted,
+}
+
+impl Access {
+    /// The `lingxia::host::ExtensionAccess` variant.
+    pub(crate) fn variant(self) -> &'static str {
+        match self {
+            Self::Default => "Default",
+            Self::Granted => "Granted",
+        }
+    }
 }
 
 /// The extension manifest in a crate's `Cargo.toml`; `None` when it declares none. Fails when
@@ -35,9 +57,20 @@ pub fn read_manifest(cargo_toml: &str) -> Result<Option<ExtensionManifest>> {
     let Some(manifest) = manifest.as_table() else {
         bail!("[package.metadata.lingxia.extension] must be a table");
     };
-    if let Some(key) = manifest.keys().find(|key| key.as_str() != "id") {
+    if let Some(key) = manifest
+        .keys()
+        .find(|key| !matches!(key.as_str(), "id" | "access"))
+    {
         bail!("[package.metadata.lingxia.extension] has an unknown key `{key}`");
     }
+    let access = match manifest.get("access").map(|access| access.as_str()) {
+        None | Some(Some("default")) => Access::Default,
+        Some(Some("granted")) => Access::Granted,
+        Some(_) => bail!(
+            "[package.metadata.lingxia.extension] `access` is \"default\" or \"granted\" (only \
+             apps the registry grants the id)"
+        ),
+    };
     let Some(id) = manifest.get("id").and_then(toml::Value::as_str) else {
         bail!(
             "[package.metadata.lingxia.extension] needs `id`, e.g. `id = \"com.example.scanner\"`"
@@ -70,6 +103,7 @@ pub fn read_manifest(cargo_toml: &str) -> Result<Option<ExtensionManifest>> {
         id: id.to_string(),
         lib,
         package,
+        access,
     }))
 }
 
@@ -359,6 +393,7 @@ mod tests {
             id: id.into(),
             lib: package.replace('-', "_"),
             package: package.into(),
+            access: Access::Default,
         }
     }
 
@@ -446,5 +481,22 @@ mod tests {
         vars.retain(|(key, _)| !key.ends_with("_VERSION"));
         let err = linked_extensions(vars, "[package]\nname = \"h\"\n", None).unwrap_err();
         assert!(err.to_string().contains("com.foo.scanner"), "{err}");
+    }
+
+    #[test]
+    fn access_is_default_or_granted() {
+        let declared = |access: &str| {
+            manifest(&format!(
+                "links = \"com.foo.pay\"\n[package.metadata.lingxia.extension]\n\
+                 id = \"com.foo.pay\"\n{access}"
+            ))
+        };
+        assert_eq!(declared("").unwrap().unwrap().access, Access::Default);
+        assert_eq!(
+            declared("access = \"granted\"\n").unwrap().unwrap().access,
+            Access::Granted
+        );
+        let err = declared("access = \"deny\"\n").unwrap_err().to_string();
+        assert!(err.contains("\"granted\""), "{err}");
     }
 }
