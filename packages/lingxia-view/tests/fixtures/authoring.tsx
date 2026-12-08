@@ -1,4 +1,4 @@
-import { cx, List, useLocal, useRequest, useAction, useChannel, useConfirmLeave, useElement, useCanvas, useView, type Channel, type ChannelEndpoint, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type Local } from '../../src/index.js';
+import { cx, List, useLocal, useRequest, useAction, useChannel, useConfirmLeave, useElement, useCanvas, useView, type Channel, type ChannelEndpoint, type Stream, type Props, type ViewProps, type VectorProps, type ButtonProps, type View, type Local, type JSX } from '../../src/index.js';
 
 // A role is typed per element, so a component forwarding to a <view> takes ViewProps.
 function Card(props: ViewProps) { return <view {...props}/>; }

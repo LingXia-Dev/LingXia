@@ -10,6 +10,11 @@ import { authored, packageOf, sourceLabel } from './packages.mjs';
 import { scriptModule, scriptLoader } from './source.mjs';
 
 export const CHUNKS_MIN_RUNTIME = '0.30.0';
+
+// The View modules a page may import by name. Each resolves to the compiler's own copy (or the
+// shared chunk), so a node one makes is a node the others accept.
+export const viewImport = /^@lingxia\/view(?:\/jsx(?:-dev)?-runtime)?$/;
+export const viewModule = (publicEntry, path) => path === '@lingxia/view' ? publicEntry : join(dirname(publicEntry), `${path.slice('@lingxia/view/'.length)}.js`);
 const MIN_TUPLE = [0, 30, 0];
 
 function parseSemver(text) {
@@ -100,7 +105,7 @@ export async function discoverSharedPackages(root, pages, {
   const viewEntry = {
     name: 'lingxia-chunk-scan',
     setup(builder) {
-      builder.onResolve({ filter: /^@lingxia\/view$/ }, () => ({ path: publicEntry }));
+      builder.onResolve({ filter: viewImport }, ({ path }) => ({ path: viewModule(publicEntry, path) }));
       builder.onLoad({ filter: /\.css$/ }, () => ({ contents: '', loader: 'js' }));
     },
   };
@@ -237,6 +242,8 @@ export async function buildSharedChunk(root, output, {
     `export * from ${JSON.stringify(host)};`,
     `export { configureClasses, configureFonts, configureI18n, configureRelease, configureSourceMap, enableHotSwap, registerCatalogues, registerLanguageCatalogue } from ${JSON.stringify(runtime)};`,
     `export { h, __lxFn, __lxIn, __lxOut } from ${JSON.stringify(jsx)};`,
+    `export { jsx, jsxs } from ${JSON.stringify(viewModule(publicEntry, '@lingxia/view/jsx-runtime'))};`,
+    `export { jsxDEV } from ${JSON.stringify(viewModule(publicEntry, '@lingxia/view/jsx-dev-runtime'))};`,
     pkgExports,
   ].join('\n');
 
@@ -254,10 +261,10 @@ export async function buildSharedChunk(root, output, {
     logLevel: 'silent',
     tsconfigRaw: tsconfig,
     absWorkingDir: root,
-    alias: { '@lingxia/view': publicEntry },
     plugins: [{
       name: 'lingxia-view-chunk',
       setup(builder) {
+        builder.onResolve({ filter: viewImport }, ({ path }) => ({ path: viewModule(publicEntry, path) }));
         builder.onLoad({ filter: /\.css$/ }, () => ({ contents: '', loader: 'js' }));
         builder.onLoad({ filter: /\.json$/ }, async ({ path }) => {
           const names = new Set();

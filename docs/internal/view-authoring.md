@@ -30,9 +30,14 @@ The `@lingxia/view` package:
 | Runtime | render state, JSX arena, hooks, the action bridge, element resolution, wire encoding |
 | Style | class cascade and author-style lowering |
 | `@lingxia/view` | the public entry |
+| `@lingxia/view/jsx-runtime`, `jsx-dev-runtime` | the automatic JSX runtime and the `JSX` types |
 | `@lingxia/view/internal` | the host protocol for the native session and tests; pages never import it |
 
-The compiler injects only the JSX factory into a page.
+The compiler injects only the JSX factory into a page and emits classic `h` calls, whatever
+tsconfig a file sits under. Authors type-check with `jsxImportSource: "@lingxia/view"`, whose
+`jsx-runtime` carries the `JSX` namespace (never a global). A package shipped already compiled
+may import `@lingxia/view/jsx-runtime`; the compiler resolves it, like `@lingxia/view`, to its own
+copy or the shared chunk, so every node comes from one arena.
 
 ## Elements and props
 

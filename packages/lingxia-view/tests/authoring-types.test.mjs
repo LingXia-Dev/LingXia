@@ -6,12 +6,15 @@ import { acceptsProp } from '../compiler/index.mjs';
 import { elements } from '../src/generated/contract.js';
 import { fieldOptions } from '../src/generated/wire.js';
 
+// Pages compile with `jsxImportSource: "@lingxia/view"`, its JSX types from the package's jsx-runtime.
+const jsxOptions = { jsx: ts.JsxEmit.ReactJSX, jsxImportSource: '@lingxia/view', paths: { '@lingxia/view/jsx-runtime': [fileURLToPath(new URL('../src/jsx-runtime.d.ts', import.meta.url))] } };
+
 test('authoring types preserve binding ownership, page contracts and children', () => {
   const filename = fileURLToPath(new URL('./fixtures/authoring.tsx', import.meta.url));
   const program = ts.createProgram([filename], {
     strict: true, noEmit: true, types: [], target: ts.ScriptTarget.ES2020,
     module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    jsx: ts.JsxEmit.Preserve,
+    ...jsxOptions,
   });
   const diagnostics = ts.getPreEmitDiagnostics(program);
   assert.equal(diagnostics.length, 0, ts.formatDiagnosticsWithColorAndContext(diagnostics, {
@@ -50,7 +53,7 @@ test("a link's target is checked against the project's page registry", () => {
   const program = ts.createProgram([filename], {
     strict: true, noEmit: true, types: [], target: ts.ScriptTarget.ES2020,
     module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    jsx: ts.JsxEmit.Preserve,
+    ...jsxOptions,
   });
   const diagnostics = ts.getPreEmitDiagnostics(program);
   assert.equal(diagnostics.length, 0, ts.formatDiagnosticsWithColorAndContext(diagnostics, {
@@ -63,7 +66,7 @@ test("a page's declared error codes narrow its actions' errors", () => {
   const program = ts.createProgram([filename], {
     strict: true, noEmit: true, types: [], target: ts.ScriptTarget.ES2020,
     module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    jsx: ts.JsxEmit.Preserve,
+    ...jsxOptions,
   });
   const diagnostics = ts.getPreEmitDiagnostics(program);
   assert.equal(diagnostics.length, 0, ts.formatDiagnosticsWithColorAndContext(diagnostics, {
@@ -76,7 +79,7 @@ test("t's key and arguments are checked against the lxapp's catalogue", () => {
   const program = ts.createProgram([filename], {
     strict: true, noEmit: true, types: [], target: ts.ScriptTarget.ES2020,
     module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    jsx: ts.JsxEmit.Preserve,
+    ...jsxOptions,
   });
   const diagnostics = ts.getPreEmitDiagnostics(program);
   assert.equal(diagnostics.length, 0, ts.formatDiagnosticsWithColorAndContext(diagnostics, {
@@ -89,7 +92,7 @@ test('tsc blames the trait a mistake breaks, not another trait of the element', 
   const program = ts.createProgram([filename], {
     strict: true, noEmit: true, types: [], target: ts.ScriptTarget.ES2020,
     module: ts.ModuleKind.NodeNext, moduleResolution: ts.ModuleResolutionKind.NodeNext,
-    jsx: ts.JsxEmit.Preserve,
+    ...jsxOptions,
   });
   const reasons = new Map(ts.getPreEmitDiagnostics(program).map(diagnostic => {
     const name = diagnostic.file.text.slice(0, diagnostic.start).match(/(?:const|function) (\w+)[^\n]*$/)[1];

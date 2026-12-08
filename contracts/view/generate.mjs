@@ -824,7 +824,7 @@ function authoring(source, api) {
       ...Object.entries(element.component.props).map(([prop, entry]) => member(prop, entry).slice(1)), '}');
   }
   // An element behind a component (`<List>`) is not written as JSX.
-  const intrinsics = Object.entries(schema.elements).filter(([, element]) => !element.component).map(([name]) => `      ${JSON.stringify(name)}: ${pascal(name)}Props;`).join('\n');
+  const intrinsics = Object.entries(schema.elements).filter(([, element]) => !element.component).map(([name]) => `    ${JSON.stringify(name)}: ${pascal(name)}Props;`).join('\n');
   return `${header}${api.replace(/^\/\/.*\n/gm, '')}
 /** A transport failure any call can reject with, as the WebView bridge's \`BRIDGE_ERROR\` defines it. */
 export type BridgeErrorCode = ${bridgeErrorCodes().map(code => JSON.stringify(code)).join(' | ')};
@@ -870,19 +870,18 @@ ${groupTypes}
 
 ${lines.join('\n')}
 
-declare global {
-  namespace JSX {
-    type ElementType = keyof IntrinsicElements | ((props: any) => ComponentResult);
-    interface Element { readonly __ui: unique symbol }
-    interface IntrinsicAttributes {
-      key?: string | number;
-      /** This subtree reads the same in every language, so it needs no catalogue key; build-time only. */
-      translate?: "no";
-    }
-    interface ElementChildrenAttribute { children: {} }
-    interface IntrinsicElements {
+/** The JSX types \`@lingxia/view/jsx-runtime\` names for \`jsxImportSource: "@lingxia/view"\`. */
+export namespace JSX {
+  type ElementType = keyof IntrinsicElements | ((props: any) => ComponentResult);
+  interface Element { readonly __ui: unique symbol }
+  interface IntrinsicAttributes {
+    key?: string | number;
+    /** This subtree reads the same in every language, so it needs no catalogue key; build-time only. */
+    translate?: "no";
+  }
+  interface ElementChildrenAttribute { children: {} }
+  interface IntrinsicElements {
 ${intrinsics}
-    }
   }
 }
 `;

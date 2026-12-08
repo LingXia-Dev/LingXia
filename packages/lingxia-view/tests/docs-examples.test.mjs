@@ -134,8 +134,8 @@ test('guide examples type-check against the authoring API', async () => {
     }
     const options = {
       target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler,
-      jsx: ts.JsxEmit.Preserve, strict: true, noEmit: true, types: [], lib: ['lib.es2020.d.ts'],
-      paths: { '@lingxia/view': [join(packageRoot, 'src/index.d.ts')], '@lingxia/logic/page': [join(packageRoot, '../lingxia-logic/src/page.ts')], '@lingxia/logic': [join(packageRoot, '../lingxia-logic/index.d.ts')] },
+      jsx: ts.JsxEmit.ReactJSX, jsxImportSource: '@lingxia/view', strict: true, noEmit: true, types: [], lib: ['lib.es2020.d.ts'],
+      paths: { '@lingxia/view': [join(packageRoot, 'src/index.d.ts')], '@lingxia/view/jsx-runtime': [join(packageRoot, 'src/jsx-runtime.d.ts')], '@lingxia/logic/page': [join(packageRoot, '../lingxia-logic/src/page.ts')], '@lingxia/logic': [join(packageRoot, '../lingxia-logic/index.d.ts')] },
     };
     const program = ts.createProgram([...files.map(([file]) => file), join(packageRoot, 'src/index.d.ts')], options);
     const names = new Map(files);

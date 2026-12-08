@@ -61,6 +61,19 @@ test("a dependency's TSX compiles with the View's JSX whatever its own tsconfig 
   });
 });
 
+test('a package shipped already compiled for the automatic JSX runtime renders with the page\'s own nodes', async () => {
+  await project({
+    '../kit/package.json': JSON.stringify({ name: 'view-kit', type: 'module', exports: { './badge': './dist/badge.js' } }),
+    '../kit/dist/badge.js': "import { jsx, jsxs, Fragment } from '@lingxia/view/jsx-runtime';\nexport const Badge = ({ label, children }) => jsxs('view', { children: [jsx('text', { children: label }, 'l'), jsx(Fragment, { children })] });\n",
+    'page.tsx': "import { Badge } from 'view-kit/badge';\nexport function render() { return <view><Badge label=\"New\"><text>Inside</text></Badge></view>; }\n",
+  }, async (root, build) => {
+    await build({ chunks: false });
+    await load(root);
+    const texts = records().map(record => record.text).filter(Boolean);
+    assert.deepEqual(texts, ['New', 'Inside']);
+  });
+});
+
 test("the View's paths come from the generated View project when the root tsconfig only lists projects", async () => {
   await project({
     'tsconfig.json': JSON.stringify({ files: [], references: [{ path: './.lingxia/tsconfig.view.json' }] }),

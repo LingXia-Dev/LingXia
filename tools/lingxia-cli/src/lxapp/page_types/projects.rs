@@ -18,6 +18,7 @@ const OWNED: &[&str] = &[
     "lib",
     "types",
     "jsx",
+    "jsxImportSource",
     "composite",
     "incremental",
     "rootDir",
@@ -114,7 +115,8 @@ pub(super) fn render(root: &Path, kind: ProjectKind) -> Result<Projects> {
     let mut view = common();
     view.extend([
         ("types", json!([])),
-        ("jsx", json!("preserve")),
+        ("jsx", json!("react-jsx")),
+        ("jsxImportSource", json!("@lingxia/view")),
         ("noEmit", json!(true)),
         ("allowImportingTsExtensions", json!(true)),
         ("rootDirs", json!(["..", "./types"])),
@@ -358,7 +360,8 @@ mod tests {
               "compilerOptions": {
                 "strict": false,
                 "noUncheckedIndexedAccess": true,
-                "jsx": "react-jsx",
+                "jsx": "preserve",
+                "jsxImportSource": "react",
                 "paths": { "@ui": ["./vendor/ui/index.d.ts"] }
               },
               "files": []
@@ -368,13 +371,14 @@ mod tests {
         let options = &view["compilerOptions"];
         // Inherited through `extends`, so the root's value stands.
         assert!(options.get("strict").is_none(), "{view}");
-        assert_eq!(options["jsx"], "preserve");
+        assert_eq!(options["jsx"], "react-jsx");
+        assert_eq!(options["jsxImportSource"], "@lingxia/view");
         assert_eq!(options["paths"]["@ui"], json!(["../vendor/ui/index.d.ts"]));
         assert_eq!(
             options["paths"]["@lingxia/native"],
             json!(["./native.logic.ts"])
         );
-        assert_eq!(projects.ignored, ["jsx"]);
+        assert_eq!(projects.ignored, ["jsx", "jsxImportSource"]);
     }
 
     #[test]

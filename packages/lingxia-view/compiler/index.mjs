@@ -15,7 +15,7 @@ import { sourceChecker, moduleChecker, parseSource, scriptModule, scriptLoader }
 import { moduleManifest, wrapScript, PREFIX_LINES } from './compatibility.mjs';
 import { insertCheckpoints, reservedNames } from './checkpoints.mjs';
 import { fieldFloor } from './field-floor.mjs';
-import { resolveChunkPolicy, discoverSharedPackages, buildSharedChunk, packageProxySource } from './chunks.mjs';
+import { resolveChunkPolicy, discoverSharedPackages, buildSharedChunk, packageProxySource, viewImport, viewModule } from './chunks.mjs';
 import { compileUtilities, tailwindWarm, appColorTheme, appColorClashes } from './tailwind.mjs';
 import { gradientTextProblems } from './gradient-text.mjs';
 import { nearestSupported } from './suggest.mjs';
@@ -834,10 +834,9 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
         // Dev builds keep a source map so runtime errors name the author's line.
         metafile: true,
         ...(dev ? { sourcemap: 'external', absWorkingDir: root, outfile: join(root, 'page.js') } : {}),
-        alias: chunk ? {} : { '@lingxia/view': publicEntry },
         plugins: [{ name: 'lingxia-view-language', setup(builder) {
+          builder.onResolve({ filter: viewImport }, ({ path }) => chunk ? { path: chunk.specifier, external: true } : { path: viewModule(publicEntry, path) });
           if (chunk) {
-            builder.onResolve({ filter: /^@lingxia\/view$/ }, () => ({ path: chunk.specifier, external: true }));
             if (chunk.sharedByPath.size) {
               builder.onResolve({ filter: /.*/ }, async args => {
                 if (args.pluginData?.skipShared || args.path.startsWith('lx:view/') || args.namespace === 'lx-pkg') return;

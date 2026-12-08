@@ -40,7 +40,7 @@ style key or class family, ask `lingxia api` instead of guessing or reading `.d.
 ## Types and build
 
 - `./$types` types `data` and `actions` from the page's Logic (`index.ts`); a page without Logic gets empty ones. `lingxia dev`, `build`, `check` and the scaffold's `npm install` (its `prepare` runs `lingxia gen types`) write it under `.lingxia/types`.
-- The one `tsconfig.json` references the projects the CLI writes into `.lingxia/`; your own `compilerOptions` there reach every project (`jsx`, `lib`, `types` stay the CLI's). Type-check with `lingxia check` or `tsc -b`; `tsc -p` alone cannot build the Logic types the View reads.
+- The one `tsconfig.json` references the projects the CLI writes into `.lingxia/`; your own `compilerOptions` there reach every project (`jsx`, `jsxImportSource`, `lib`, `types` stay the CLI's). JSX types come from `@lingxia/view/jsx-runtime`, not a global: name one as `import type { JSX } from '@lingxia/view'`. Type-check with `lingxia check` or `tsc -b`; `tsc -p` alone cannot build the Logic types the View reads.
 
   ```json
   {

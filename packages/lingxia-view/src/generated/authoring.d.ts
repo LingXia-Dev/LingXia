@@ -2314,37 +2314,36 @@ export type CanvasProps = Omit<Props, "style" | "children" | "role" | "ref"> & {
   /** The accessible name, spoken in place of its text. */ "aria-label": string;
 };
 
-declare global {
-  namespace JSX {
-    type ElementType = keyof IntrinsicElements | ((props: any) => ComponentResult);
-    interface Element { readonly __ui: unique symbol }
-    interface IntrinsicAttributes {
-      key?: string | number;
-      /** This subtree reads the same in every language, so it needs no catalogue key; build-time only. */
-      translate?: "no";
-    }
-    interface ElementChildrenAttribute { children: {} }
-    interface IntrinsicElements {
-      "view": ViewProps;
-      "popover": PopoverProps;
-      "page": PageProps;
-      "text": TextProps;
-      "button": ButtonProps;
-      "scroll": ScrollProps;
-      "image": ImageProps;
-      "input": InputProps;
-      "textarea": TextareaProps;
-      "checkbox": CheckboxProps;
-      "switch": SwitchProps;
-      "slider": SliderProps;
-      "dialog": DialogProps;
-      "vector": VectorProps;
-      "span": SpanProps;
-      "link": LinkProps;
-      "select": SelectProps;
-      "video": VideoProps;
-      "webview": WebviewProps;
-      "canvas": CanvasProps;
-    }
+/** The JSX types `@lingxia/view/jsx-runtime` names for `jsxImportSource: "@lingxia/view"`. */
+export namespace JSX {
+  type ElementType = keyof IntrinsicElements | ((props: any) => ComponentResult);
+  interface Element { readonly __ui: unique symbol }
+  interface IntrinsicAttributes {
+    key?: string | number;
+    /** This subtree reads the same in every language, so it needs no catalogue key; build-time only. */
+    translate?: "no";
+  }
+  interface ElementChildrenAttribute { children: {} }
+  interface IntrinsicElements {
+    "view": ViewProps;
+    "popover": PopoverProps;
+    "page": PageProps;
+    "text": TextProps;
+    "button": ButtonProps;
+    "scroll": ScrollProps;
+    "image": ImageProps;
+    "input": InputProps;
+    "textarea": TextareaProps;
+    "checkbox": CheckboxProps;
+    "switch": SwitchProps;
+    "slider": SliderProps;
+    "dialog": DialogProps;
+    "vector": VectorProps;
+    "span": SpanProps;
+    "link": LinkProps;
+    "select": SelectProps;
+    "video": VideoProps;
+    "webview": WebviewProps;
+    "canvas": CanvasProps;
   }
 }
