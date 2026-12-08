@@ -787,7 +787,6 @@ async fn call_control(surface: &JSObject, name: &str) -> JSResult<()> {
 /// Open a URL in the in-app browser, as a main tab or docked as an aside.
 ///
 /// @throws {E_INVALID_ARG} A URL that is not a string or `URL`, an unknown option, or an `edge` without `placement: 'aside'`.
-/// @throws {E_INTERNAL} The browser could not open it.
 pub(crate) async fn open_url_text(
     ctx: JSContext,
     url: String,

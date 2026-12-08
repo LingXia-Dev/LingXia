@@ -112,7 +112,7 @@ test("reset from Logic and reject invalid navigation", {
       }
     });
     expect(rejected.ok).toBeFalsy();
-    expect(rejected.code).toBe('E_INVALID_ARG');
+    expect(rejected.code).toBe('E_INVALID_STATE');
     expect(rejected.reason).toBe('tabAlreadyOpen');
   });
 

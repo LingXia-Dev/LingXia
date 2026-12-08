@@ -166,8 +166,11 @@ fn wifi_report(result: CallbackResult) -> Option<WifiReport> {
     }
 }
 
-/// A Wi-Fi native call: a numeric code is that business error, and a callback
-/// that never answers is a timeout.
+/// The codes a platform reports when the person left the join prompt unanswered or declined it.
+const WIFI_PROMPT_DECLINED: [u32; 2] = [12007, 12008];
+
+/// A Wi-Fi native call: a numeric code is that business error, a declined join prompt the
+/// person's dismissal, and a callback that never answers is a timeout.
 async fn wifi_call(
     operation: &str,
     init: impl FnOnce(u64) -> Result<(), Error>,
@@ -179,6 +182,9 @@ async fn wifi_call(
     }
     match receiver.await {
         Ok(CallbackResult::Success(data)) => Ok(data),
+        Ok(CallbackResult::Error(code)) if WIFI_PROMPT_DECLINED.contains(&code) => {
+            Err(Error::business(2000, "wifi join prompt declined"))
+        }
         Ok(CallbackResult::Error(code)) => Err(Error::business(code, "wifi call failed")),
         Err(_) => Err(Error::timeout(format!("{operation} callback timed out"))),
     }

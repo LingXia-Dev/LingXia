@@ -156,8 +156,7 @@ fn watched_modal(appid: &str, options: &JSModalOptions) -> DialogDecision<bool> 
 /// ```
 /// @throws {E_INVALID_ARG} A missing or empty `title`, without `error`.
 /// @throws {E_ABORT} `signal` aborted; the dialog is closed.
-/// @throws {E_INVALID_STATE} No page can show a dialog now; `reason` is `'appClosed'` when the app is not open.
-/// @throws {E_INTERNAL} The dialog could not be shown.
+/// @throws {E_INVALID_STATE} No dialog can show now; `reason` is `'appClosed'` when the app is not open.
 async fn alert(ctx: JSContext, options: JSValue) -> JSResult<()> {
     let title = match failure_title(&ctx, &options)? {
         FailureTitle::Cancel => return Ok(()),
@@ -204,8 +203,7 @@ fn failure_title(ctx: &JSContext, options: &JSValue) -> JSResult<FailureTitle> {
 ///
 /// @throws {E_INVALID_ARG} A missing or empty `title`.
 /// @throws {E_ABORT} `signal` aborted; the dialog is closed.
-/// @throws {E_INVALID_STATE} No page can show a dialog now; `reason` is `'appClosed'` when the app is not open.
-/// @throws {E_INTERNAL} The dialog could not be shown.
+/// @throws {E_INVALID_STATE} No dialog can show now; `reason` is `'appClosed'` when the app is not open.
 async fn confirm(ctx: JSContext, options: JSValue) -> JSResult<bool> {
     show_modal(ctx, dialog_options(options, true, None)?).await
 }
@@ -266,7 +264,11 @@ async fn present_modal_layer(
     };
     let answer = layer
         .dialog(appid, language, dialog)
-        .map_err(|e| js_internal_error(format!("modal failed: {e}")))?
+        .map_err(|e| {
+            crate::i18n::js_error(lingxia_error::Error::invalid_state(format!(
+                "modal failed: {e}"
+            )))
+        })?
         .await
         .map_err(|_| js_internal_error("the feedback layer dropped the modal"))?;
     Ok(answer == FeedbackAnswer::Confirmed)

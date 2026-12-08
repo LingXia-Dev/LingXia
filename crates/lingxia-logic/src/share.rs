@@ -32,7 +32,7 @@ struct JSShareResult {
 /// ```
 ///
 /// @throws {E_INVALID_ARG} Nothing to share, a field of the wrong type, or a file the lxapp may not read.
-/// @throws {E_INTERNAL} The share sheet could not be shown.
+/// @throws {E_INVALID_STATE} The share sheet could not be shown now, such as with no window in front.
 async fn share(ctx: JSContext, options: JSValue) -> JSResult<JSShareResult> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let options = parse_share_options(options)?;
@@ -69,7 +69,9 @@ async fn share(ctx: JSContext, options: JSValue) -> JSResult<JSShareResult> {
             files,
         })
         .await
-        .map_err(js_error)?;
+        .map_err(|error| {
+            crate::i18n::js_refused_error(lingxia_error::code::INVALID_STATE, error)
+        })?;
 
     Ok(result.into())
 }

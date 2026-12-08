@@ -54,7 +54,7 @@ pub const BUSINESS_CODES: &[(u32, &str, Option<&str>)] = &[
     (1005, code::INTERNAL, None),
     (1006, code::NOT_FOUND, Some("noAppForUrl")),
     (2000, code::ABORT, Some("userCanceled")),
-    (2001, code::ABORT, Some("userDeclined")),
+    (2001, code::INTERNAL, None),
     (3000, code::PERMISSION_DENIED, None),
     (
         3001,
@@ -107,9 +107,10 @@ pub const BUSINESS_CODES: &[(u32, &str, Option<&str>)] = &[
     (12003, code::TIMEOUT, Some("wifiTimedOut")),
     (12004, code::NETWORK, None),
     (12005, code::NOT_SUPPORTED, Some("wifiUnsupported")),
-    (12006, code::NETWORK, Some("wifiPermissionDenied")),
-    (12007, code::NETWORK, Some("wifiPromptUnanswered")),
-    (12008, code::NETWORK, Some("wifiConnectionDeclined")),
+    (12006, code::PERMISSION_DENIED, Some("wifiPermissionDenied")),
+    // The person declining the join prompt: `wifi.connect` resolves canceled before this row.
+    (12007, code::NETWORK, None),
+    (12008, code::NETWORK, None),
     (12009, code::INVALID_STATE, Some("wifiDisabled")),
     (12010, code::NOT_FOUND, Some("wifiNetworkNotFound")),
 ];

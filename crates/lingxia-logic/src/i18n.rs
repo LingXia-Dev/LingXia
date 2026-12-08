@@ -53,8 +53,9 @@ pub(crate) const STATE_REASONS: &[(&str, &str)] = &[
     ("surfaceClosed", rong::error::E_INVALID_STATE),
     ("appUnderMaintenance", rong::error::E_PERMISSION_DENIED),
     ("appSuspended", rong::error::E_PERMISSION_DENIED),
-    ("tabAlreadyOpen", rong::error::E_INVALID_ARG),
-    ("stackFull", rong::error::E_INVALID_ARG),
+    ("notControlApp", rong::error::E_PERMISSION_DENIED),
+    ("tabAlreadyOpen", rong::error::E_INVALID_STATE),
+    ("stackFull", rong::error::E_INVALID_STATE),
     ("revisionOutdated", rong::error::E_INVALID_STATE),
     ("appClosed", rong::error::E_INVALID_STATE),
     ("pageUnloaded", rong::error::E_INVALID_STATE),
@@ -186,6 +187,16 @@ pub fn host_error_of(error: impl Into<lingxia_error::Error>) -> HostError {
 
 pub fn js_error(error: impl Into<lingxia_error::Error>) -> RongJSError {
     host_error_of(error).into()
+}
+
+/// A host or OS call that failed without a code of its own fails with `code`: a refusal from
+/// outside the framework is something the caller can act on, not a framework bug.
+pub fn js_refused_error(code: &'static str, error: impl Into<lingxia_error::Error>) -> RongJSError {
+    let error = error.into();
+    if error.is(lingxia_error::code::INTERNAL) {
+        return js_error(lingxia_error::Error::new(code, error.message().to_string()));
+    }
+    js_error(error)
 }
 
 #[cfg(test)]
@@ -389,7 +400,7 @@ mod tests {
 
     #[test]
     fn lxapp_host_errors_keep_structured_navigation_metadata() {
-        let error = lingxia_error::Error::invalid_arg("duplicate route")
+        let error = lingxia_error::Error::invalid_state("duplicate route")
             .with_reason("tabAlreadyOpen")
             .with_data(serde_json::json!({ "operation": "navigateTo", "target": "pages/home" }));
 

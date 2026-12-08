@@ -21,7 +21,7 @@ fn navigation_entry_error(
     target: &str,
     detail: String,
 ) -> lingxia_error::Error {
-    lingxia_error::Error::invalid_arg(detail)
+    lingxia_error::Error::invalid_state(detail)
         .with_reason(reason)
         .with_data(serde_json::json!({
             "operation": navigation_operation(nav_type),

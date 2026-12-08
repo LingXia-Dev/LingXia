@@ -88,7 +88,7 @@ async fn read(ctx: JSContext, options: Optional<JSValue>) -> JSResult<JSObject> 
 
 /// Remove every representation.
 ///
-/// @throws {E_INTERNAL} The platform clipboard refused the change.
+/// @throws {E_PERMISSION_DENIED} The platform clipboard refused the change.
 async fn clear(ctx: JSContext) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     lxapp
@@ -106,7 +106,7 @@ async fn clear(ctx: JSContext) -> JSResult<()> {
 /// is the way to decide whether to offer "Paste". The answer is a hint —
 /// content may change before you read it.
 ///
-/// @throws {E_INTERNAL} The platform clipboard could not be read.
+/// @throws {E_PERMISSION_DENIED} The platform clipboard could not be read.
 async fn types(ctx: JSContext) -> JSResult<rong::JSArray> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let peeked = lxapp
@@ -310,7 +310,7 @@ fn map_platform_error(error: Error) -> rong::RongJSError {
             "clipboard host reported dismissal without a prompt",
         ))
     } else {
-        js_error(error)
+        crate::i18n::js_refused_error(lingxia_error::code::PERMISSION_DENIED, error)
     }
 }
 

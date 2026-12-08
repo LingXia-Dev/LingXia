@@ -1,4 +1,4 @@
-use crate::i18n::{js_error_from_business_code_with_detail, js_invalid_parameter_error};
+use crate::i18n::js_invalid_parameter_error;
 use lingxia_service::navigation::{NavigationError, NavigationTarget};
 use lxapp::AppSessionClass;
 use lxapp::host::{self, EffectiveRoutePolicy, HostInvocationContext, RouteAudience};
@@ -380,10 +380,13 @@ pub(crate) fn denial_error(denied: LogicAuthorizationDenied) -> rong::RongJSErro
         }
         _ => "the Control app",
     };
-    js_error_from_business_code_with_detail(
+    // The reason tells "your role cannot" apart from a person refusing a permission.
+    crate::i18n::host_error_from_business_code_with_detail(
         3000,
         format!("{} is only available in {audience}", route.name()),
     )
+    .with_reason("notControlApp")
+    .into()
 }
 
 pub(crate) fn require(ctx: &JSContext, route: LogicRoute) -> JSResult<HostInvocationContext> {
@@ -439,7 +442,11 @@ pub(crate) enum ScopeRefusal {
 impl ScopeRefusal {
     pub(crate) fn into_js(self) -> rong::RongJSError {
         match self {
-            Self::Denied(message) => js_error_from_business_code_with_detail(3000, message),
+            Self::Denied(message) => {
+                crate::i18n::host_error_from_business_code_with_detail(3000, message)
+                    .with_reason("notControlApp")
+                    .into()
+            }
             Self::Invalid(message) => js_invalid_parameter_error(message),
         }
     }

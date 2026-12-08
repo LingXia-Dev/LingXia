@@ -125,8 +125,9 @@ No lxapp keeps its own copy or offers its own picker.
 
 A rejection means the operation failed, never that the user said no.
 Dismissable calls (`lx.ui.actionSheet`, every `lx.pick.*`, `lx.clipboard`
-reads) resolve a result discriminated on `status`; `lx.ui.confirm` resolves
-`false`.
+reads, `lx.network.wifi.connect`) resolve a result discriminated on `status`;
+`lx.ui.confirm` resolves `false`; an unanswered `lx.device.permission.request`
+resolves `'prompt'`.
 
 ```ts
 const scan = await lx.pick.code()

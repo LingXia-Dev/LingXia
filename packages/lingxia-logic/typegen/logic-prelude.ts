@@ -324,9 +324,9 @@ declare global {
      * ```ts
      * await lx.nav.go({ page: 'order-detail', params: { id: '42' } });
      * ```
-     * @throws {E_INVALID_ARG} An unknown key, `placement` (use `lx.nav.open`), or params over 8 KB as JSON; rejects for a tab already on the stack (`reason: 'tabAlreadyOpen'`) or ten pages stacked (`reason: 'stackFull'`).
+     * @throws {E_INVALID_ARG} An unknown key, `placement` (use `lx.nav.open`), or params over 8 KB as JSON.
      * @throws {E_NOT_FOUND} A page the app does not declare.
-     * @throws {E_INVALID_STATE} 8 moves already waiting.
+     * @throws {E_INVALID_STATE} A tab already on the stack (`reason: 'tabAlreadyOpen'`), ten pages stacked (`reason: 'stackFull'`), or 8 moves already waiting.
      */
     go<N extends ConfiguredPageName>(target: PageTarget<N>): Promise<void>;
     /** Back to the page's topmost open instance, or open it; settles once it is on screen. */
@@ -387,9 +387,9 @@ declare global {
      * const picker = lx.nav.open({ page: 'pick-contact' });
      * const contact = await picker.result;
      * ```
-     * @throws {E_INVALID_ARG} A non-`{ page }` target, `replace`/`reuse` (use `lx.nav.go`), or params over 8 KB as JSON; `opened` rejects with it for a tab already on the stack (`reason: 'tabAlreadyOpen'`) or ten pages stacked (`reason: 'stackFull'`).
+     * @throws {E_INVALID_ARG} A non-`{ page }` target, `replace`/`reuse` (use `lx.nav.go`), or params over 8 KB as JSON.
      * @throws {E_NOT_FOUND} A page the app does not declare.
-     * @throws {E_INVALID_STATE} 8 moves already waiting.
+     * @throws {E_INVALID_STATE} 8 moves already waiting; `opened` rejects with it for a tab already on the stack (`reason: 'tabAlreadyOpen'`) or ten pages stacked (`reason: 'stackFull'`).
      */
     open<N extends ConfiguredPageName>(target: PageTarget<N>): PageHandle<NavResult<N>, NavMessages<N>>;
     /**
@@ -426,7 +426,7 @@ declare global {
     reset<N extends ConfiguredPageName, T extends TabName>(target: PageTarget<N> | TabTarget<T>): Promise<void>;
     /**
      * Back to the lxapp that opened this one.
-     * @throws {E_INTERNAL} There is no lxapp to go back to, or it could not be shown.
+     * @throws {E_INVALID_STATE} There is no lxapp to go back to, or it could not be shown.
      */
     leaveApp(): Promise<void>;
     /**

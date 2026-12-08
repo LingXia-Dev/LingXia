@@ -545,7 +545,7 @@ rong::js_api! {
      * Userdata, KV, Downloads, cookies, valid installs and host components survive.
      * Per-category failures are reported in `failures`.
      * @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
-     * @throws {E_INTERNAL} The clear could not start.
+     * @throws {E_IO} The clear could not start.
      */
     clear(): Promise<AppCacheClearResult>;
 }"###;
@@ -1260,6 +1260,13 @@ rong::js_api! {
     signal?: AbortSignal;
 }"###;
 
+        /// Result of `lx.network.wifi.connect`: the request was submitted, or the person
+        /// declined the system prompt.
+        type ConnectWifiResult = r###"{
+    /** The system took the request; `onConnected` reports the join. */
+    status: 'ok';
+} | CanceledResult"###;
+
         /// What a managed path is: a regular file, a directory or a symbolic link.
         type FsEntryKind = r###"'file' | 'directory' | 'symlink'"###;
 
@@ -1267,7 +1274,6 @@ rong::js_api! {
         ///
         /// - `noAppForUrl` with `E_NOT_FOUND`
         /// - `userCanceled` with `E_ABORT`
-        /// - `userDeclined` with `E_ABORT`
         /// - `cameraPermissionDenied` with `E_PERMISSION_DENIED`
         /// - `locationPermissionDenied` with `E_PERMISSION_DENIED`
         /// - `microphonePermissionDenied` with `E_PERMISSION_DENIED`
@@ -1284,9 +1290,7 @@ rong::js_api! {
         /// - `wifiPasswordWrong` with `E_NETWORK`
         /// - `wifiTimedOut` with `E_TIMEOUT`
         /// - `wifiUnsupported` with `E_NOT_SUPPORTED`
-        /// - `wifiPermissionDenied` with `E_NETWORK`
-        /// - `wifiPromptUnanswered` with `E_NETWORK`
-        /// - `wifiConnectionDeclined` with `E_NETWORK`
+        /// - `wifiPermissionDenied` with `E_PERMISSION_DENIED`
         /// - `wifiDisabled` with `E_INVALID_STATE`
         /// - `wifiNetworkNotFound` with `E_NOT_FOUND`
         /// - `placementUnsupported` with `E_NOT_SUPPORTED`
@@ -1295,8 +1299,9 @@ rong::js_api! {
         /// - `surfaceClosed` with `E_INVALID_STATE`
         /// - `appUnderMaintenance` with `E_PERMISSION_DENIED`
         /// - `appSuspended` with `E_PERMISSION_DENIED`
-        /// - `tabAlreadyOpen` with `E_INVALID_ARG`
-        /// - `stackFull` with `E_INVALID_ARG`
+        /// - `notControlApp` with `E_PERMISSION_DENIED`
+        /// - `tabAlreadyOpen` with `E_INVALID_STATE`
+        /// - `stackFull` with `E_INVALID_STATE`
         /// - `revisionOutdated` with `E_INVALID_STATE`
         /// - `appClosed` with `E_INVALID_STATE`
         /// - `pageUnloaded` with `E_INVALID_STATE`
@@ -1310,7 +1315,7 @@ rong::js_api! {
         /// - `audioNotLoaded` with `E_INVALID_STATE`
         /// - `storageQuotaExceeded` with `E_QUOTA`
         /// - `storageFull` with `E_IO`
-        type LxErrorReason = r###"'noAppForUrl' | 'userCanceled' | 'userDeclined' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiPromptUnanswered' | 'wifiConnectionDeclined' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'storageQuotaExceeded' | 'storageFull'"###;
+        type LxErrorReason = r###"'noAppForUrl' | 'userCanceled' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'storageQuotaExceeded' | 'storageFull'"###;
 
         /// `data` of an `E_QUOTA` `storageQuotaExceeded` error: the limit a write would pass.
         type StorageQuotaErrorData = r###"{

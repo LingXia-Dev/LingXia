@@ -202,9 +202,8 @@ async fn get_video_info_api(ctx: JSContext, path: String) -> JSResult<JSVideoInf
 /// @throws {E_NOT_FOUND} No file at the path.
 /// @throws {E_INVALID_ARG} A path the lxapp may not read.
 /// @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
-/// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
+/// @throws {E_IO} No frame could be extracted, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
 /// @throws {E_INVALID_DATA} The file is not a video: no readable video track.
-/// @throws {E_INTERNAL} No frame could be extracted.
 async fn extract_video_thumbnail_api(
     ctx: JSContext,
     path: String,
@@ -232,7 +231,8 @@ async fn extract_video_thumbnail_api(
     let thumbnail = match runtime.video_thumbnail(&request).await {
         Ok(thumbnail) => thumbnail,
         Err(error) => {
-            return Err(js_error(
+            return Err(crate::i18n::js_refused_error(
+                lingxia_error::code::IO,
                 super::input_failure(error, runtime.video_info(&request.source_uri)).await,
             ));
         }
@@ -276,9 +276,8 @@ async fn extract_video_thumbnail_api(
 /// @throws {E_INVALID_ARG} A path the lxapp may not read, `to` equal to the source, or `quality` mixed with `bitrate`, `fps` or `resolution`.
 /// @throws {E_ABORT} `cancel()` was called or `signal` was aborted (on `result`).
 /// @throws {E_QUOTA} Over a storage limit LingXia keeps: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`. (on `result`)
-/// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`. (on `result`)
+/// @throws {E_IO} The transcode failed, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`. (on `result`)
 /// @throws {E_INVALID_DATA} The file is not a video: no readable video track (on `result`).
-/// @throws {E_INTERNAL} The transcode failed (on `result`).
 fn compress_video_api(
     ctx: JSContext,
     path: String,
@@ -344,7 +343,8 @@ fn compress_video_api(
     let failed = {
         let runtime = runtime.clone();
         async move |message: String| {
-            js_error(
+            crate::i18n::js_refused_error(
+                lingxia_error::code::IO,
                 super::input_failure(
                     lingxia_error::Error::internal(message),
                     runtime.video_info(&final_source),

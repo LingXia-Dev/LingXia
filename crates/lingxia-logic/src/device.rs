@@ -5,6 +5,7 @@ mod permission;
 mod region;
 mod wifi;
 
+pub(crate) use permission::unanswered_is_default;
 use rong::{JSContext, JSResult};
 
 pub fn init(ctx: &JSContext) -> JSResult<()> {

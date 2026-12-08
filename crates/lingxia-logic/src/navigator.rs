@@ -331,7 +331,10 @@ pub(crate) async fn navigate_to_app(ctx: JSContext, options: NavigateToAppOption
 /// Leave this lxapp and reveal the one that opened it.
 pub(crate) async fn navigate_back_app(ctx: JSContext) -> JSResult<()> {
     let lxapp = LxApp::from_ctx(&ctx)?;
-    do_navigate_back_lxapp(&lxapp).map_err(js_error)?;
+    // The host refusing to hide is "nowhere to go back to", not a framework fault.
+    do_navigate_back_lxapp(&lxapp).map_err(|error| {
+        crate::i18n::js_refused_error(lingxia_error::code::INVALID_STATE, error)
+    })?;
     Ok(())
 }
 

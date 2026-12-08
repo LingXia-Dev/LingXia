@@ -1,5 +1,5 @@
 use crate::authorization::{self, LogicRoute};
-use crate::i18n::{js_error, js_internal_error, js_service_unavailable_error};
+use crate::i18n::{js_internal_error, js_refused_error, js_service_unavailable_error};
 use lingxia_platform::traits::prelude::*;
 use lingxia_service::storage;
 use lxapp::LxApp;
@@ -51,8 +51,7 @@ rong::js_api! {
 ///
 /// @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
 /// @throws {E_QUOTA} The output would pass the temporary storage limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
-/// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
-/// @throws {E_INTERNAL} The window could not be captured.
+/// @throws {E_IO} The window could not be captured, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
 async fn app_screenshot(
     ctx: JSContext,
     options: Optional<JSValue>,
@@ -72,7 +71,7 @@ async fn app_screenshot(
     let bytes = platform
         .take_app_screenshot(window_id.as_deref())
         .await
-        .map_err(js_error)?;
+        .map_err(|error| js_refused_error(lingxia_error::code::IO, error))?;
 
     let (width, height) = match png_dimensions(&bytes) {
         Some((w, h)) => (Some(w), Some(h)),

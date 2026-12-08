@@ -33,7 +33,8 @@ export default definePage({
           page.set({ connectedWifi, status: 'connected' });
         },
         async connectWifi(options: ConnectWifiOptions) {
-          await lx.network.wifi.connect({ ...options, signal: page.signal });
+          const joined = await lx.network.wifi.connect({ ...options, signal: page.signal });
+          if (joined.status === 'canceled') return;
           page.set({ status: 'requested' });
         },
         onWifiConnected() {

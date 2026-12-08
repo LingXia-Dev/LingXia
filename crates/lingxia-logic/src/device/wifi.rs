@@ -143,15 +143,17 @@ async fn ensure_wifi_started(ctx: &JSContext) -> JSResult<()> {
     Ok(())
 }
 
-/// Asks the system to join a network. Resolves once the request is submitted,
-/// not when the device has joined: `onConnected` reports that. Rejects when Wi-Fi is off.
+/// Asks the system to join a network. Resolves `{ status: 'ok' }` once the request is
+/// submitted, not when the device has joined: `onConnected` reports that. Resolves
+/// `{ status: 'canceled' }` when the person declines or leaves the system prompt unanswered.
 ///
 /// @throws {E_ABORT} `signal` was aborted.
 /// @throws {E_INVALID_STATE} Wi-Fi is off.
 /// @throws {E_NOT_FOUND} No network in range has that `ssid`.
-/// @throws {E_NETWORK} The system refused the request, or the person declined it.
+/// @throws {E_PERMISSION_DENIED} The lxapp may not manage Wi-Fi: `reason` `'wifiPermissionDenied'`.
+/// @throws {E_NETWORK} The system refused the request.
 /// @throws {E_TIMEOUT} The system did not answer.
-async fn connect_wifi(ctx: JSContext, options: JSConnectWifiOptions) -> JSResult<()> {
+async fn connect_wifi(ctx: JSContext, options: JSConnectWifiOptions) -> JSResult<JSObject> {
     let lxapp = LxApp::from_ctx(&ctx)?;
     let JSConnectWifiOptions {
         ssid,
@@ -160,11 +162,17 @@ async fn connect_wifi(ctx: JSContext, options: JSConnectWifiOptions) -> JSResult
     } = options;
     let work = async {
         ensure_wifi_started(&ctx).await?;
-        lxapp
+        match lxapp
             .platform
             .connect_wifi(&ssid, password.as_deref())
             .await
-            .map_err(js_error)
+        {
+            Ok(()) => crate::dismissal::completed(&ctx),
+            Err(error) if lingxia_platform::error::is_user_dismissed(&error) => {
+                crate::dismissal::canceled(&ctx)
+            }
+            Err(error) => Err(js_error(error)),
+        }
     };
     crate::task_object::abortable(&ctx, signal, work).await
 }
@@ -241,7 +249,10 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
 rong::js_api! {
     fn register_api(ctx) {
         namespace WifiApi = crate::namespace::wifi(ctx)?;
-        fn connect(ts_params = "options: ConnectWifiOptions") = connect_wifi;
+        fn connect(
+            ts_params = "options: ConnectWifiOptions",
+            ts_return = "Promise<ConnectWifiResult>"
+        ) = connect_wifi;
         fn list(ts_params = "options?: SignalOptions", ts_return = "Promise<readonly WifiInfo[]>") = get_wifi_list;
         fn current(ts_return = "Promise<WifiInfo>") = get_connected_wifi;
         fn onConnected(

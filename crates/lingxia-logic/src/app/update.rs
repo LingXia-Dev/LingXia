@@ -101,7 +101,7 @@ rong::js_api! {
 ///
 /// @throws {E_ABORT} `signal` was aborted.
 /// @throws {E_PERMISSION_DENIED} From an lxapp other than the Control app.
-/// @throws {E_INTERNAL} The update feed could not be fetched or read.
+/// @throws {E_NETWORK} The update feed could not be fetched or read.
 async fn check_app_update(
     ctx: JSContext,
     options: rong::function::Optional<crate::task_object::SignalOptions>,
@@ -114,7 +114,13 @@ async fn check_app_update(
         host_update_service_from(&lxapp)
             .check()
             .await
-            .map_err(js_error_from_update_error)
+            .map_err(|error| match error {
+                // The feed is remote; whatever stopped the check, the caller retries later.
+                UpdateError::Io(detail) | UpdateError::Runtime(detail) => {
+                    js_error_from_business_code_with_detail(5000, detail)
+                }
+                error => js_error_from_update_error(error),
+            })
     };
     let update = crate::task_object::abortable(&ctx, signal, check).await?;
     let Some(update) = update else {

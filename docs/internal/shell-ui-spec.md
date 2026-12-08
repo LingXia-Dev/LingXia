@@ -233,7 +233,7 @@ covers several causes. Names are those of `@lingxia/logic`.
 | Code | `reason` | When |
 |---|---|---|
 | `E_INVALID_ARG` | — | A malformed option, an unknown `placement` or one the target does not take, a surface option without a `placement`, `edge` without an aside, a bad size, a URL that is not `https:` or an allowed `file:`, a malformed sidebar-action generation (§11.6), a `key` on a declaration whose provider has no keyed instances |
-| `E_INVALID_ARG` | `tabAlreadyOpen`, `stackFull` | `lx.nav.go` to a tab already on the stack, or onto a stack of ten pages |
+| `E_INVALID_STATE` | `tabAlreadyOpen`, `stackFull` | `lx.nav.go` to a tab already on the stack, or onto a stack of ten pages |
 | `E_PERMISSION_DENIED` | — | A composition call from an lxapp other than the Control app; a URL whose domain the lxapp's security policy does not allow |
 | `E_PERMISSION_DENIED` | `appUnderMaintenance`, `appSuspended` | The operator has taken the target lxapp down |
 | `E_NOT_FOUND` | — | No such declaration, page, tab or sidebar action |

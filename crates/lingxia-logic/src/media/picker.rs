@@ -48,8 +48,7 @@ rong::js_api! {
 /// such a host opens the library without asking.
 /// @throws {E_ABORT} `signal` aborted; the source sheet is closed.
 /// @throws {E_QUOTA} Copying the items to temp would pass its limit: `reason` `'storageQuotaExceeded'`, `data` a `StorageQuotaErrorData`.
-/// @throws {E_IO} The device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
-/// @throws {E_INTERNAL} The picker failed or returned an invalid payload.
+/// @throws {E_IO} The picker failed, or the device is full: `reason` `'storageFull'`, `data` a `StorageFullErrorData`.
 async fn pick_media(ctx: JSContext, options: Optional<JSPickMediaOptions>) -> JSResult<JSObject> {
     let opts = options.0.unwrap_or_default();
     if opts.count == Some(0) {
@@ -169,7 +168,7 @@ fn route_label(route: Route, split: bool) -> I18nKey {
 /// @throws {E_INVALID_ARG} A `type` other than `'image'` or `'video'`.
 /// @throws {E_NOT_SUPPORTED} The host cannot capture, such as on Windows.
 /// @throws {E_ABORT} `signal` aborted.
-/// @throws {E_INTERNAL} The camera failed or returned an invalid payload.
+/// @throws {E_IO} The camera failed.
 async fn pick_capture(ctx: JSContext, options: JSCaptureOptions) -> JSResult<JSObject> {
     let mode = parse_capture_kind(&options.kind)?;
     if let Some(signal) = options.signal.as_ref() {
@@ -235,7 +234,9 @@ async fn run_pick(
         match lingxia_service::media::pick_media(&*lxapp.platform, request).await {
             Ok(UserChoice::Chosen(picked)) => picked.into_iter().map(MediaKey::from).collect(),
             Ok(UserChoice::Dismissed) => return Ok(None),
-            Err(err) => return Err(js_error(err)),
+            Err(err) => {
+                return Err(crate::i18n::js_refused_error(lingxia_error::code::IO, err));
+            }
         };
 
     let mut out: Vec<crate::pick::PickedFile> = Vec::new();
