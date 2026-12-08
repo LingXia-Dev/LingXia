@@ -192,7 +192,7 @@ pub(super) fn create_lxplugin_from_template(
         } else {
             let first_page_name = "home";
             let lxplugin_ts = format!(
-                "import {{ definePlugin, lx }} from '@lingxia/logic';\n\nexport default definePlugin({{\n  async openFlow() {{\n    return lx.plugin.open({first_page_name:?});\n  }},\n}});\n"
+                "import {{ definePlugin, lx }} from '@lingxia/logic';\n\nexport default definePlugin({{\n  async openFlow() {{\n    return lx.plugin.open({{ page: {first_page_name:?} }});\n  }},\n}});\n"
             );
             fs::write(target_dir.join("lxplugin.ts"), lxplugin_ts)?;
         }

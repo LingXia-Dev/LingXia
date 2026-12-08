@@ -183,15 +183,24 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
     };
     handle.set("__lxChangePump", pump)?;
 
-    // Settles `false` if the session ends without the first-frame signal.
-    let presented = Promise::from_future(&ctx, None, async move {
-        Ok::<bool, RongJSError>(presented_signal.await)
+    // The result's future signals this when it finishes, with its error if it failed, so a
+    // preview that never showed rejects `opened` with why.
+    let (presented_fallback_tx, presented_fallback_rx) = oneshot::channel::<Option<RongJSError>>();
+
+    let opened = Promise::from_future(&ctx, None, async move {
+        if presented_signal.await {
+            return Ok(());
+        }
+        match presented_fallback_rx.await {
+            Ok(Some(error)) => Err(error),
+            _ => Err(closed_before_shown()),
+        }
     })?;
 
     let completed_ctx = ctx.clone();
     let completed_metas = metas.clone();
     let completed = Promise::from_future(&ctx, None, async move {
-        // `completed` settles on either the native callback or an external
+        // `result` settles on either the native callback or an external
         // abort. No wall-clock timeout: a preview session is bound to a
         // user-visible resource that the JS layer (or its AbortSignal)
         // is responsible for closing. A lost native callback would be a
@@ -229,13 +238,36 @@ fn preview_media(ctx: JSContext, options: JSValue) -> JSResult<JSObject> {
         if let Some(listener) = abort_listener {
             listener.detach();
         }
+        // Always wake `opened`; if it already resolved, this sender just drops harmlessly.
+        let _ = presented_fallback_tx.send(result.as_ref().err().cloned());
 
         result
     })?;
 
-    handle.set("presented", presented)?;
-    handle.set("completed", completed)?;
+    handle.set("opened", opened)?;
+    handle.set("result", completed)?;
+    mark_opened_handled(&ctx, &handle)?;
     Ok(handle)
+}
+
+/// `opened` rejects with what `result` rejects with, so only `result` reports a failure.
+fn mark_opened_handled(ctx: &JSContext, handle: &JSObject) -> JSResult<()> {
+    let opened = handle.get::<_, JSObject>("opened")?;
+    let ignore = JSFunc::new(ctx, |_: JSValue| {})?;
+    opened
+        .get::<_, JSFunc>("catch")?
+        .call::<_, JSValue>(Some(opened.clone()), (ignore,))?;
+    Ok(())
+}
+
+/// Why `opened` rejects for a preview that closed before its first item showed.
+fn closed_before_shown() -> RongJSError {
+    HostError::new(
+        rong::error::E_ABORT,
+        "the preview closed before its first item was on screen",
+    )
+    .with_name("AbortError")
+    .into()
 }
 
 fn build_pre_aborted_handle(
@@ -244,7 +276,12 @@ fn build_pre_aborted_handle(
     metas: &Rc<[SourceMeta]>,
     aborted: RongJSError,
 ) -> JSResult<JSObject> {
-    let presented = Promise::from_future(ctx, None, async { Ok::<bool, RongJSError>(false) })?;
+    let opened_error = aborted.clone();
+    let opened = Promise::from_future(
+        ctx,
+        None,
+        async move { Err::<(), RongJSError>(opened_error) },
+    )?;
     let completed =
         Promise::from_future(
             ctx,
@@ -254,8 +291,9 @@ fn build_pre_aborted_handle(
     let handle = JSObject::new(ctx);
     handle.set("current", build_change_obj(ctx, initial_index, metas)?)?;
     install_on_change(ctx, &handle, &Rc::new(RefCell::new(Vec::new())))?;
-    handle.set("presented", presented)?;
-    handle.set("completed", completed)?;
+    handle.set("opened", opened)?;
+    handle.set("result", completed)?;
+    mark_opened_handled(ctx, &handle)?;
     Ok(handle)
 }
 

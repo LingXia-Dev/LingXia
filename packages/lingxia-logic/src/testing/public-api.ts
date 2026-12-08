@@ -772,7 +772,7 @@ const UPLOAD_TASK_API = ["result", "cancel"] as const;
 const COMPRESS_VIDEO_TASK_API = ["result", "cancel"] as const;
 const HOST_UPDATE_INFO_API = ['apply', 'releaseNotes', 'size', 'version', 'via'] as const;
 const HOST_UPDATE_TASK_API = ["result"] as const;
-const PREVIEW_MEDIA_API = ['completed', 'current', 'onChange', 'presented'] as const;
+const PREVIEW_MEDIA_API = ['current', 'onChange', 'opened', 'result'] as const;
 const PAGE_SURFACE_API = [
   'alive',
   'close',
@@ -882,7 +882,7 @@ export const LX_RETURNED_OBJECT_SURFACES = [
   {
     name: 'PreviewMediaHandle',
     members: PREVIEW_MEDIA_API,
-    properties: ['completed', 'current', 'presented'],
+    properties: ['current', 'opened', 'result'],
     optionalProperties: [],
     fixture: 'external-ui',
     factory: 'lx.media.preview',

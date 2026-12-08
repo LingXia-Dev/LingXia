@@ -60,9 +60,27 @@ async function taskBoundary() {
   const result = await task.result;
   result.path.toUpperCase();
   const preview = lx.media.preview(result.path);
-  const presented: boolean = await preview.presented;
-  void presented;
+  const shown: void = await preview.opened;
+  void shown;
+  const { reason } = await preview.result;
+  const closedBy: 'user' | 'completed' | 'interrupted' | 'failed' = reason;
+  void closedBy;
+  // @ts-expect-error opened settles with nothing; a preview that never showed rejects
+  const wasShown: boolean = await preview.opened;
+  void wasShown;
 }
 void tracedEval;
 void reader;
 void taskBoundary;
+
+// A plugin flow opens like lx.nav.open and settles like a page result.
+async function pluginFlow(plugin: import('../src/index.js').PluginFlowApi) {
+  const outcome = await plugin.open({ page: 'confirm', params: { amount: 12 } }, { placement: ['window', 'float'] });
+  if (outcome.status === 'ok') void outcome.value;
+  await plugin.open({ page: 'confirm' }, { placement: 'main' });
+  // @ts-expect-error a pushed flow page is placement 'main'
+  await plugin.open({ page: 'confirm' }, { placement: 'push' });
+  // @ts-expect-error params go in the target
+  await plugin.open({ page: 'confirm' }, { params: {} });
+}
+void pluginFlow;

@@ -1,4 +1,4 @@
-use crate::dismissal::canceled;
+use crate::dismissal::{canceled, completed};
 use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error};
 use crate::surface;
 use crate::ui::router;
@@ -38,10 +38,45 @@ fn has_defined_prop(obj: &JSObject, key: &str) -> bool {
         .is_some_and(|v| !v.is_undefined() && !v.is_null())
 }
 
+/// `{ page, params? }`: the entry page of this plugin's flow.
+fn plugin_open_target(target: JSValue) -> JSResult<(String, Option<JSObject>)> {
+    let target = target
+        .into_object()
+        .filter(|object| !object.is_array())
+        .ok_or_else(|| js_invalid_parameter_error("lx.plugin.open target must be { page, params? }"))?;
+    for key in target
+        .keys_as::<String>()
+        .map_err(|e| js_invalid_parameter_error(e.to_string()))?
+    {
+        if !matches!(key.as_str(), "page" | "params") {
+            return Err(js_invalid_parameter_error(format!(
+                "lx.plugin.open unknown target key '{key}'"
+            )));
+        }
+    }
+    let page = target
+        .get::<_, JSValue>("page")
+        .ok()
+        .and_then(|value| value.to_rust::<String>().ok())
+        .ok_or_else(|| js_invalid_parameter_error("lx.plugin.open page must be a string"))?;
+    let params = target
+        .get::<_, JSValue>("params")
+        .ok()
+        .filter(|v| !v.is_undefined())
+        .map(|v| {
+            v.into_object()
+                .filter(|object| !object.is_array())
+                .ok_or_else(|| js_invalid_parameter_error("lx.plugin.open params must be a plain object"))
+        })
+        .transpose()?;
+    Ok((page, params))
+}
+
 fn resolve_plugin_open(
     ctx: &JSContext,
     scope: &LxPluginScope,
     page: &str,
+    params_obj: Option<JSObject>,
     options: Option<&JSObject>,
 ) -> JSResult<ResolvedPluginOpen> {
     let page = page.trim();
@@ -61,47 +96,25 @@ fn resolve_plugin_open(
             )))
         })?;
 
-    let mut params_obj: Option<JSObject> = None;
     let placement = if let Some(opts) = options {
         for key in opts
             .keys_as::<String>()
             .map_err(|e| js_invalid_parameter_error(e.to_string()))?
         {
+            if key == "params" {
+                return Err(js_invalid_parameter_error(
+                    "lx.plugin.open params belong in the target: lx.plugin.open({ page, params }, options)",
+                ));
+            }
             if !matches!(
                 key.as_str(),
-                "params" | "query" | "placement" | "position" | "size" | "interaction" | "chrome"
+                "placement" | "position" | "size" | "interaction" | "chrome"
             ) {
                 return Err(js_invalid_parameter_error(format!(
                     "lx.plugin.open unknown option '{key}'"
                 )));
             }
         }
-        let has_params = opts
-            .get::<_, JSValue>("params")
-            .ok()
-            .filter(|v| !v.is_undefined())
-            .map(|v| {
-                v.into_object().ok_or_else(|| {
-                    js_invalid_parameter_error("lx.plugin.open params must be a plain object")
-                })
-            })
-            .transpose()?;
-        let has_query = opts
-            .get::<_, JSValue>("query")
-            .ok()
-            .filter(|v| !v.is_undefined())
-            .map(|v| {
-                v.into_object().ok_or_else(|| {
-                    js_invalid_parameter_error("lx.plugin.open query must be a plain object")
-                })
-            })
-            .transpose()?;
-        if has_params.is_some() && has_query.is_some() {
-            return Err(js_invalid_parameter_error(
-                "lx.plugin.open accepts params, not both params and query",
-            ));
-        }
-        params_obj = has_params.or(has_query);
 
         let asked_one_placement = opts
             .get::<_, JSValue>("placement")
@@ -114,13 +127,13 @@ fn resolve_plugin_open(
         let realized = surface::resolve_placement(
             ctx,
             opts,
-            &["push", "float", "window"],
-            "push",
+            &["main", "float", "window"],
+            "main",
             |placement| placement != "window" || windows,
         )?;
 
         match realized.as_str() {
-            "push" => {
+            "main" => {
                 if asked_one_placement {
                     for surface_only in ["position", "size", "interaction", "chrome"] {
                         if has_defined_prop(opts, surface_only) {
@@ -230,8 +243,10 @@ pub(crate) fn plugin_namespace(ctx: &JSContext, scope: &LxPluginScope) -> JSResu
     let open_scope = scope.clone();
     let open = JSFunc::new(
         ctx,
-        move |ctx: JSContext, page: String, options: Optional<JSObject>| -> JSResult<JSObject> {
-            let resolved = resolve_plugin_open(&ctx, &open_scope, &page, options.0.as_ref())?;
+        move |ctx: JSContext, target: JSValue, options: Optional<JSObject>| -> JSResult<JSObject> {
+            let (page, params) = plugin_open_target(target)?;
+            let resolved =
+                resolve_plugin_open(&ctx, &open_scope, &page, params, options.0.as_ref())?;
             let lxapp = open_scope.lxapp().clone();
             let plugin_id = open_scope.plugin_id().to_string();
             let (flow_id, rx) = lxapp.begin_plugin_flow(&plugin_id).map_err(js_error)?;
@@ -375,7 +390,9 @@ pub(crate) fn plugin_namespace(ctx: &JSContext, scope: &LxPluginScope) -> JSResu
 
                 match rx.await {
                     Ok(PluginFlowResolution::Closed(json)) => {
-                        json.as_str().json_to_js_value(&open_ctx)
+                        let result = completed(&open_ctx)?;
+                        result.set("value", json.as_str().json_to_js_value(&open_ctx)?)?;
+                        Ok(result.into_js_value())
                     }
                     Ok(PluginFlowResolution::Canceled) | Err(_) => {
                         Ok(canceled(&open_ctx)?.into_js_value())

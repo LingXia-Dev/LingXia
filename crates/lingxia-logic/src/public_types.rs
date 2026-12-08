@@ -1465,18 +1465,21 @@ rong::js_api! {
         /// screen, or playback failing.
         type PreviewMediaCloseReason = r###"Extract<CloseReason, 'user' | 'completed' | 'interrupted' | 'failed'>"###;
 
-        /// A media session. `presented` tells a rendered first frame from a
-        /// session that ended before one. `completed` reports closure;
-        /// native playback errors may report reason `failed`, while request failures reject.
+        /// A media preview, returned at once. `opened` settles when the first item is on screen,
+        /// `result` when the preview closes; a playback failure closes it with reason `failed`,
+        /// while a refused request rejects both.
         type PreviewMediaHandle = r###"{
-    /** `true` once the first item is on screen; `false` when the session ended first. */
-    readonly presented: Promise<boolean>;
+    /**
+     * Settles when the first item is on screen; rejects with `result`'s error.
+     * @throws {E_ABORT} The preview closed before anything showed.
+     */
+    readonly opened: Promise<void>;
     /** The item on screen now. */
     readonly current: PreviewMediaChange;
     /** Fires when the shown item changes; `current` holds the latest. Returns a function that removes the listener. */
     onChange(listener: (change: PreviewMediaChange) => unknown, options?: SignalOptions): () => void;
-    /** Settles when the preview closes. */
-    readonly completed: Promise<PreviewMediaResult>;
+    /** Settles once, when the preview closes. */
+    readonly result: Promise<PreviewMediaResult>;
 }"###;
 
         /// What `lx.media.preview` shows: one path, one source, or a list.
@@ -1523,10 +1526,8 @@ rong::js_api! {
      */
     advance?: PreviewMediaAdvance;
     /**
-     * Optional cancellation signal for the preview request.
-     *
-     * Aborting rejects the returned promise with a cancellation error and requests the active
-     * native preview session to close immediately.
+     * Closes the preview; the handle's `result` rejects with the signal's reason, and its
+     * `opened` too when nothing was on screen yet.
      */
     signal?: AbortSignal;
     /**
@@ -1560,10 +1561,8 @@ rong::js_api! {
      */
     advance?: PreviewMediaAdvance;
     /**
-     * Optional cancellation signal for the preview request.
-     *
-     * Aborting rejects the returned promise with a cancellation error and requests the active
-     * native preview session to close immediately.
+     * Closes the preview; the handle's `result` rejects with the signal's reason, and its
+     * `opened` too when nothing was on screen yet.
      */
     signal?: AbortSignal;
     /**
