@@ -14,7 +14,7 @@ pub struct TypesConfig {
 }
 
 /// The `.lingxia/` files a build writes, for a fresh checkout or CI before any build: an
-/// lxapp's page types and native clients, a host's lingxia.yaml schema.
+/// lxapp's theme tokens, page types and native clients, a host's lingxia.yaml schema.
 pub fn run(config: TypesConfig) -> Result<()> {
     if config.dir.join(crate::config::HOST_CONFIG_FILE).is_file() {
         crate::config::write_editor_schema(&config.dir)?;

@@ -64,3 +64,5 @@ lingxia theme preview   # run the lxapp in the Runner under its theme
 ```
 
 The build fails when a role pair misses its contrast. Without a `theme.json`, pages use the host's theme. Styling and themes in depth: [Styling](../../view/styling/).
+
+Your own tokens (`@theme`, `@utility`, `@font-face`) go in `theme/index.css`; the build applies it to every page, so pages never import it. The build also writes the theme's type, radius, spacing and motion steps to `.lingxia/theme/tokens.css`. Add `"names": "@liulidesign/core"` to `theme.json` and that file carries Liuli's names too; `@import "../.lingxia/theme/tokens.css";` in `theme/index.css` lets the editor complete them, and a WebView page's Tailwind entry imports it to follow the theme.

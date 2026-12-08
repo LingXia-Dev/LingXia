@@ -3,7 +3,6 @@ import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { Section } from '@liulidesign/core/Section';
 import { TextInput } from '@liulidesign/core/TextInput';
-import '../../theme/index.css';
 
 export function render() {
   const saved = useLocal('');

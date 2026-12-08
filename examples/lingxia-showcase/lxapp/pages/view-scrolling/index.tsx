@@ -1,4 +1,3 @@
-import '../../theme/index.css';
 import { GroupPage } from '../../components/view-lab/demo';
 import { scrollingDemos } from '../../components/view-lab/scrolling';
 import type { View } from './$types';

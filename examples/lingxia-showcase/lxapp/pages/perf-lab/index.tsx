@@ -1,5 +1,4 @@
 import { t, List, measureFrames, useLocal, useView, type FrameStats, type MessageKey } from '@lingxia/view';
-import '../../theme/index.css';
 import { Button } from '@liulidesign/core/Button';
 import { Section } from '@liulidesign/core/Section';
 import { judgeFrames, judgeInput, judgeReveal, type Verdict } from '../../components/perf-judge';

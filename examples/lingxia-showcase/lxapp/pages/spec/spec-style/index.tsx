@@ -1,4 +1,3 @@
-import '../../../theme/index.css';
 import type { Color, FontSize } from '@lingxia/view';
 import type { View } from './$types';
 import type { PageConfig } from '@lingxia/logic';

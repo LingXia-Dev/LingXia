@@ -158,6 +158,15 @@ Tailwind preset read only these variables.
 
 Liuli states its names once in its core token-names list and as `var()` aliases in its core
 `tokens.css` (`--text-footnote: var(--text-sm)`), which the compiler resolves to slots.
-`lingxia theme tokens` writes `theme/tokens.css` from a theme for Web pages and editor completion;
-given a design system's names list it also writes those names as `var()` aliases of the steps. It
-does not decide a GPU page's values.
+Every build (and `lingxia gen types`, and a dev session's theme save) writes
+`.lingxia/theme/tokens.css` from the lxapp's `theme.json`, else the built-in pack, for a WebView
+page's Tailwind entry and editor completion. `theme.json`'s `names` (a names-map file, or a package
+whose `package.json` declares `lingxia.names`) adds that design system's names as `var()` aliases of
+the steps. The file does not decide a GPU page's values: `scaleTheme` comes after the app's
+stylesheet, so the steps stay symbolic.
+
+The GPU compiler injects the lxapp's `theme/index.css` into every page entry. A module that imports
+it again is a `VIEW_CSS` error at the importing line, and so is a page stylesheet that `@import`s it.
+Beside the entry a page may import one stylesheet of its own, as before the entry was injected; a
+second one fails. Each page's inputs record
+holds the entry and its imports, `theme.json` and the `i18n/` files.

@@ -1,4 +1,3 @@
-import '../../../theme/index.css';
 import { useEvery, useLocal, useTimer } from '@lingxia/view';
 import type { PageConfig } from '@lingxia/logic';
 

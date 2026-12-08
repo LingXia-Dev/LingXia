@@ -1,4 +1,3 @@
-import '../../theme/index.css';
 import { Button } from '@liulidesign/core/Button';
 import { useSay } from '../../components/view-lab/demo';
 import { ScreenFacts } from '../../components/view-lab/screen';

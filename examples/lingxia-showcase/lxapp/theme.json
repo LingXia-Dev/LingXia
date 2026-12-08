@@ -1,5 +1,6 @@
 {
   "name": "lingxia-showcase",
   "version": 1,
+  "names": "@liulidesign/core",
   "accent": { "seed": "#0f9d58", "derive": true }
 }

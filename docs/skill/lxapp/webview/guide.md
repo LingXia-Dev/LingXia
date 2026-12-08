@@ -173,6 +173,8 @@ paint. The theme's roles are CSS variables from the first paint and follow appea
 App colours are `--lx-app-<name>`. A variable the page declares itself wins over the runtime's.
 Tailwind: `@import '@lingxia/webview/tailwind.css';` after `tailwindcss` gives the GPU View's role
 classes (`bg-surface`, `text-muted`, `border-line`, `bg-accent/12`); roles need no `dark:`.
+`@import './.lingxia/theme/tokens.css';` adds the theme's type, radius, spacing and motion steps, which
+the build writes from `theme.json`.
 
 ## Canvas
 

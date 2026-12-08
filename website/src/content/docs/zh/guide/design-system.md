@@ -64,3 +64,5 @@ lingxia theme preview   # 在 Runner 中以该主题运行 lxapp
 ```
 
 任何一组颜色对比度不达标，构建都会失败。没有 `theme.json` 时，页面使用宿主的主题。样式与主题详见 [Styling](../../../view/styling/)（英文）。
+
+你自己的 token（`@theme`、`@utility`、`@font-face`）写在 `theme/index.css` 里；构建会把它应用到每个页面，页面不需要也不能再 import 它。构建还会把主题的字号、圆角、间距和动效档位写到 `.lingxia/theme/tokens.css`。在 `theme.json` 里加上 `"names": "@liulidesign/core"`，这个文件就会同时带上 Liuli 的命名；在 `theme/index.css` 里 `@import "../.lingxia/theme/tokens.css";` 可让编辑器补全它们，WebView 页面的 Tailwind 入口 import 它即可跟随主题。

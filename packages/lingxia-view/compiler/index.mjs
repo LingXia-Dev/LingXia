@@ -23,7 +23,7 @@ import postcss from 'postcss';
 import { loadStylesheet, validateTokens, fontFaces } from './stylesheets.mjs';
 import { checkerOptions, viewTsconfig } from './tsconfig.mjs';
 import { appSettings, authored, packageOf, sourceLabel, peerTokenPackages } from './packages.mjs';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { colorProblem } from '../src/style/color.js';
 import { parseFont, parseFontLonghand } from '../src/style/font.js';
 import { readFile, mkdir, writeFile, realpath, rename, rm } from 'node:fs/promises';
@@ -752,6 +752,15 @@ function existsExactly(root, page) {
 
 export { lxappPages } from './pages.mjs';
 
+/** The line of `importer` that imports `specifier`, for a problem that names it. */
+function importLine(importer, specifier) {
+  let lines = [];
+  try { lines = readFileSync(importer, 'utf8').split('\n'); } catch {}
+  const quoted = [`'${specifier}'`, `"${specifier}"`];
+  const index = lines.findIndex(line => quoted.some(text => line.includes(text)));
+  return index < 0 ? 1 : index + 1;
+}
+
 // Lines a dev session already showed; the compiler lives as long as the session.
 const devTextReported = new Set();
 
@@ -806,6 +815,13 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     // Pages built against the chunk this one replaced would fail to load; build them too.
     if (chunk.replacedBuildId) pages = scanPages;
   }
+  // The lxapp's one hand-written stylesheet; every page gets it, so no page imports it.
+  const themeEntry = existsSync(join(root, 'theme', 'index.css')) ? join(root, 'theme', 'index.css') : null;
+  const themeImport = themeEntry ? `import ${JSON.stringify(themeEntry)}; ` : '';
+  const themeReal = themeEntry && realpathSync(themeEntry);
+  // Every page depends on the theme and the catalogues, whether or not it bundles them.
+  const appInputs = ['theme.json', ...(existsSync(join(root, 'i18n')) ? readdirSync(join(root, 'i18n')).map(name => `i18n/${name}`) : [])]
+    .filter(path => existsSync(join(root, path)) && statSync(join(root, path)).isFile());
   const messages = !chunk && compiledMessages
     ? `import * as messages from ${JSON.stringify(compiledMessages)}; import { registerCatalogues } from ${JSON.stringify(runtime)}; registerCatalogues(messages);`
     : '';
@@ -819,9 +835,10 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       throw Error(`${page}: invalid GPU action metadata`);
     const candidates = new Set(), themes = new Map(), themeInputs = new Set(), sourceFiles = [], problems = [], fonts = [], bundledPackages = new Map(), sharedModules = new Set();
     let bundled;
-    const pageEntry = chunk
+    const pageEntry = themeImport + (chunk
       ? `import { render } from ${JSON.stringify(source)}; import { publishHost } from ${JSON.stringify(chunk.specifier)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`
-      : `${messages}import { render } from ${JSON.stringify(source)}; import { publishHost } from ${JSON.stringify(host)}; export { configureClasses, configureFonts, configureI18n, configureRelease, configureSourceMap, enableHotSwap } from ${JSON.stringify(runtime)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`;
+      : `${messages}import { render } from ${JSON.stringify(source)}; import { publishHost } from ${JSON.stringify(host)}; export { configureClasses, configureFonts, configureI18n, configureRelease, configureSourceMap, enableHotSwap } from ${JSON.stringify(runtime)}; publishHost(render, ${JSON.stringify(catalog)}, ${JSON.stringify(base.split('\\').join('/'))});`);
+    const reimports = new Set();
     try {
       bundled = await build({
         stdin: { contents: pageEntry, resolveDir: root },
@@ -835,6 +852,14 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
         metafile: true,
         ...(dev ? { sourcemap: 'external', absWorkingDir: root, outfile: join(root, 'page.js') } : {}),
         plugins: [{ name: 'lingxia-view-language', setup(builder) {
+          // Any re-resolve carries pluginData; answering only the author's import keeps it from looping.
+          if (themeEntry) builder.onResolve({ filter: /\.css$/ }, async args => {
+            if (args.pluginData || !args.importer || args.importer === '<stdin>') return;
+            const resolved = await builder.resolve(args.path, { resolveDir: args.resolveDir, kind: args.kind, pluginData: { themeEntry: true } });
+            if (resolved.path !== themeEntry || reimports.has(args.importer)) return;
+            reimports.add(args.importer);
+            problems.push(`${args.importer}:${importLine(args.importer, args.path)}: VIEW_CSS: the build applies theme/index.css to every page; remove this import`);
+          });
           builder.onResolve({ filter: viewImport }, ({ path }) => chunk ? { path: chunk.specifier, external: true } : { path: viewModule(publicEntry, path) });
           if (chunk) {
             if (chunk.sharedByPath.size) {
@@ -865,7 +890,11 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
             }
           }
           builder.onLoad({ filter: /\.css$/ }, async ({ path }) => {
-            const stylesheet = await loadStylesheet(path, [], { files: 0 }, themeInputs);
+            const loaded = new Set();
+            const stylesheet = await loadStylesheet(path, [], { files: 0 }, loaded);
+            for (const file of loaded) themeInputs.add(file);
+            if (themeReal && realpathSync(path) !== themeReal && loaded.has(themeReal))
+              problems.push(`${path}: VIEW_CSS: the build applies theme/index.css to every page; remove its @import here`);
             validateTokens(stylesheet);
             themes.set(path, stylesheet.toString());
             // Declared faces ship in the lxapp and load by their lxapp path.
@@ -910,7 +939,9 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
     } catch (error) {
       if (!problems.length) throw error;
     }
-    if (themes.size > 1) problems.push(`${page}: VIEW_CSS: import one shared @theme stylesheet per page`);
+    // The injected entry aside, a page keeps its one stylesheet of its own.
+    if ([...themes.keys()].filter(path => !themeReal || realpathSync(path) !== themeReal).length > 1)
+      problems.push(`${page}: VIEW_CSS: import one shared @theme stylesheet per page`);
     const tokenPackages = peerTokenPackages(root, bundledPackages, problems);
     // Packages' tokens sit below the app's own, so the app's stylesheet overrides any of them.
     const packageSheets = await packageTokens(root, tokenPackages, problems);
@@ -1034,7 +1065,7 @@ export async function buildPages(root, pages, output, catalogs = {}, { dev = fal
       const themeFiles = [...new Set([...themes.keys(), ...themeInputs])].map(path => relative(root, path));
       // esbuild names inputs from its working directory: the root in dev, else the process's.
       const bundledFiles = Object.keys(bundled.metafile.inputs).filter(path => path !== '<stdin>').map(path => relative(root, resolve(dev ? root : process.cwd(), path)));
-      inputs[page] = [...new Set([...bundledFiles, ...themeFiles, ...tokenFiles, ...(appColors.list.length ? ['theme.json'] : [])])]
+      inputs[page] = [...new Set([...bundledFiles, ...themeFiles, ...tokenFiles, ...appInputs])]
         .filter(path => !path.split(/[\\/]/).includes('node_modules'))
         .map(path => path.split('\\').join('/'));
     }

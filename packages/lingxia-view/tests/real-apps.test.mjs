@@ -35,7 +35,8 @@ const APPS = [
   {
     name: 'showcase',
     root: join(repoRoot, 'examples/lingxia-showcase/lxapp'),
-    required: ['node_modules'],
+    // theme/index.css imports the tokens a `lingxia build` or `lingxia gen types` writes.
+    required: ['node_modules', '.lingxia/theme/tokens.css'],
   },
   {
     name: 'gallery',

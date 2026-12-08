@@ -119,13 +119,13 @@ untranslated keys, and in a host project flags an iOS app without
 
 ## `lingxia gen`
 
-`lingxia gen types` writes what a build derives into `.lingxia/` (page types,
-native clients) without building: for a fresh checkout or CI type-checking.
+`lingxia gen types` writes what a build derives into `.lingxia/` (theme tokens,
+page types, native clients) without building: for a fresh checkout or CI type-checking.
 A scaffold's `prepare` script runs it on `npm install`.
 
 ## `lingxia theme`
 
-`new`, `check`, `preview`, `tokens` (`--help` for each). A host theme is
+`new`, `check`, `preview` (`--help` for each). A host theme is
 `lingxia theme new <id> -o themes/<id>.json`; `check` names the nearest passing
 value for each contrast miss.
 

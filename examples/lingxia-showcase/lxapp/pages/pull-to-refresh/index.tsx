@@ -1,5 +1,4 @@
 import { cx, t } from '@lingxia/view';
-import '../../theme/index.css';
 import { Button } from '@liulidesign/core/Button';
 import { MetadataList } from '@liulidesign/core/MetadataList';
 import { Section } from '@liulidesign/core/Section';

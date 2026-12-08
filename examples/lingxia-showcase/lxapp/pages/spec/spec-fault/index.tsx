@@ -1,4 +1,3 @@
-import '../../../theme/index.css';
 import type { PageConfig } from '@lingxia/logic';
 
 export const config = {

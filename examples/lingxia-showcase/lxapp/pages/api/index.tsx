@@ -2,7 +2,6 @@ import { errorText, t, useAction, useLocal, type Child, type LinkTarget, type Me
 import { Banner } from '@liulidesign/core/Banner';
 import { Card } from '@liulidesign/core/Card';
 import { Icon, type IconName } from '@liulidesign/core/Icon';
-import '../../theme/index.css';
 import type { View } from './$types';
 
 type Runs = { open(target: Parameters<View['actions']['openApp']>[0]): unknown; openChatSheet(): unknown; website(): unknown; exit(): unknown };

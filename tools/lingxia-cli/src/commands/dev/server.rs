@@ -615,6 +615,10 @@ impl DevServerState {
                 return;
             }
         };
+        // GPU pages take the steps from the pack; the tokens serve editors and the next WebView build.
+        if let Err(error) = crate::theme::tokens::write(root) {
+            eprintln!("  ✗ tokens of {app_id}: {error:#}");
+        }
         let output = self.build_dir(app_id).join(crate::theme::THEME_PATH);
         let shipped = serde_json::to_string(&pack)
             .map_err(anyhow::Error::from)

@@ -1,4 +1,3 @@
-import '../../../theme/index.css';
 import { Button } from '@liulidesign/core/Button';
 import type { View } from './$types';
 import type { PageConfig } from '@lingxia/logic';

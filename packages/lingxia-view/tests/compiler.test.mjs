@@ -591,6 +591,28 @@ test('page builds reject invalid keyframes and inline animation before installin
   });
 });
 
+test('theme/index.css reaches every page without an import; a page keeps one stylesheet of its own but never the entry again', async () => {
+  await project({ 'page.tsx': 'export function render(){return <view className="rounded-brand"/>;}' }, async (root, build) => {
+    await mkdir(join(root, 'theme'));
+    await writeFile(join(root, 'theme/index.css'), '@theme { --radius-brand: 3px; }');
+    const { inputs } = await build();
+    assert.ok(inputs['page.tsx'].includes('theme/index.css'), inputs['page.tsx'].join());
+    await writeFile(join(root, 'page.tsx'), 'export {};\nimport "./theme/index.css";\nexport function render(){return <view className="rounded-brand"/>;}');
+    await assert.rejects(build(), /page\.tsx:2: VIEW_CSS: the build applies theme\/index\.css to every page; remove this import/);
+    // A page's own stylesheet still works beside the injected entry.
+    await writeFile(join(root, 'other.css'), '@theme { --radius-other: 2px; }');
+    await writeFile(join(root, 'page.tsx'), 'import "./other.css";\nexport function render(){return <view className="rounded-brand rounded-other"/>;}');
+    assert.ok((await build()).inputs['page.tsx'].includes('other.css'));
+    await writeFile(join(root, 'second.css'), '@theme { --radius-second: 1px; }');
+    await writeFile(join(root, 'page.tsx'), 'import "./other.css";\nimport "./second.css";\nexport function render(){return <view/>;}');
+    await assert.rejects(build(), /VIEW_CSS: import one shared @theme stylesheet per page/);
+    // An own stylesheet that pulls the entry in again duplicates it.
+    await writeFile(join(root, 'other.css'), '@import "./theme/index.css";\n@theme { --radius-other: 2px; }');
+    await writeFile(join(root, 'page.tsx'), 'import "./other.css";\nexport function render(){return <view/>;}');
+    await assert.rejects(build(), /other\.css: VIEW_CSS: the build applies theme\/index\.css to every page; remove its @import here/);
+  });
+});
+
 test('compiler emits an executable UI script and carries the action catalog; the page config stays the CLI\'s', async () => {
   await project({
     'page.tsx': `export const config = { navigationBar: 'none', title: 'hidden' };

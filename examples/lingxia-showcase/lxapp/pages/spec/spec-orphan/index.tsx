@@ -1,5 +1,4 @@
 import { useLocal } from '@lingxia/view';
-import '../../../theme/index.css';
 import { Button } from '@liulidesign/core/Button';
 import type { PageConfig } from '@lingxia/logic';
 

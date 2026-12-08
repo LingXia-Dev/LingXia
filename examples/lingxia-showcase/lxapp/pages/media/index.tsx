@@ -1,6 +1,5 @@
 import { cx, format, t, useAction, useLocal, type Child, type MessageKey } from '@lingxia/view';
 import type { MediaObjectFit, MediaRotation, PreviewMediaAdvance, VideoCompressQuality } from '@lingxia/logic';
-import '../../theme/index.css';
 import { Banner } from '@liulidesign/core/Banner';
 import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';

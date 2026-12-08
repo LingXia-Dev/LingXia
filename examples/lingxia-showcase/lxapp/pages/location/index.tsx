@@ -1,5 +1,4 @@
 import { cx, errorText, t, useAction, useLocal } from '@lingxia/view';
-import '../../theme/index.css';
 import { Button } from '@liulidesign/core/Button';
 import { Card } from '@liulidesign/core/Card';
 import { Icon } from '@liulidesign/core/Icon';

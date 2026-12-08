@@ -1,6 +1,5 @@
 import { cx, t, List, useVideo, useView } from '@lingxia/view';
 import { VideoPlayer } from '@liulidesign/core/VideoPlayer';
-import '../../theme/index.css';
 import { PUBLIC_STREAM, PUBLIC_VIDEO } from '../../components/public-video';
 import type { View } from './$types';
 

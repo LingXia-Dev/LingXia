@@ -1,4 +1,3 @@
-import '../../../theme/index.css';
 import { Section } from '@liulidesign/core/Section';
 import { LabPage, useSay } from '../../../components/view-lab/demo';
 import { labels } from '../../../components/view-lab/text';

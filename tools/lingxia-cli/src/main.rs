@@ -525,7 +525,7 @@ In a host project, it checks `lxapp/` and the host's platform wiring.")]
         command: I18nCommand,
     },
 
-    /// An lxapp's theme: start one, check its contrast, preview it, write its tokens
+    /// An lxapp's theme: start one, check its contrast, preview it
     Theme {
         #[command(subcommand)]
         command: theme::ThemeCommand,
@@ -812,7 +812,7 @@ enum GenCommand {
     /// Convert the framework's icons to platform resources
     #[command(hide = true)]
     Icons(r#gen::icons::IconsConfig),
-    /// Write what a build writes under .lingxia: an lxapp's page types, a host's lingxia.yaml schema
+    /// Write what a build writes under .lingxia: an lxapp's theme tokens and page types, a host's lingxia.yaml schema
     Types(r#gen::types::TypesConfig),
 }
 

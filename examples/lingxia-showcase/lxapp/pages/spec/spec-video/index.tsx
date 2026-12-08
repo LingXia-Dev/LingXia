@@ -1,4 +1,3 @@
-import '../../../theme/index.css';
 import { SpecVideo } from '../../../components/view-lab/spec-video';
 import type { View } from './$types';
 import type { PageConfig } from '@lingxia/logic';
