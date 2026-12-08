@@ -326,51 +326,7 @@ pub struct ShowLxApp {
     pub sheet: Option<SheetPresentation>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OpenUrlTarget {
-    External = 0,
-    SelfTarget = 1,
-    /// Open a new browser tab unconditionally (skips "navigate current tab" heuristic).
-    NewBrowserTab = 2,
-    /// Open in the compact in-app browser as an API-managed aside tab. It uses
-    /// the one-row toolbar without address editing or user tab creation.
-    AsideBrowser = 3,
-}
-
-impl OpenUrlTarget {
-    pub fn parse(raw: Option<&str>) -> Self {
-        match raw.map(|v| v.trim().to_ascii_lowercase()) {
-            Some(v) if v == "self" => Self::SelfTarget,
-            Some(v) if v == "new_browser_tab" => Self::NewBrowserTab,
-            Some(v) if v == "aside" => Self::AsideBrowser,
-            Some(v) if v == "external" => Self::External,
-            Some(v) => {
-                log::warn!("Invalid openURL target='{}', fallback to external", v);
-                Self::External
-            }
-            None => Self::External,
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub struct OpenUrlRequest {
-    pub owner_appid: String,
-    pub owner_session_id: u64,
-    pub url: String,
-    pub target: OpenUrlTarget,
-    /// When true, the host should create the in-app tab before returning and
-    /// report its id. Fire-and-forget callers (new-window, navigation) leave
-    /// this false so the work can hop off a WebView UI thread.
-    pub want_tab_id: bool,
-}
-
-/// Outcome of [`AppRuntime::open_url`]. `tab_id` is set when the host named
-/// the tab it opened; `None` means the browser chrome owns the strip.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct OpenUrlResult {
-    pub tab_id: Option<String>,
-}
+pub use super::links::{OpenUrlRequest, OpenUrlTarget, Opened};
 
 impl From<i32> for AnimationType {
     fn from(value: i32) -> Self {
@@ -425,6 +381,7 @@ pub trait AppRuntime:
     + MediaPicker
     + MediaTools
     + Connectivity
+    + super::links::Links
     + SurfacePresenter
     + Clipboard
     + Device
@@ -575,22 +532,6 @@ pub trait AppRuntime:
         webtag: String,
         animation_type: AnimationType,
     ) -> Result<(), Error>;
-
-    /// Opens the given URL according to the host policy for the requested target.
-    fn open_url(&self, req: OpenUrlRequest) -> Result<OpenUrlResult, Error>;
-
-    /// Close a tab previously named by [`Self::open_url`]. A platform that
-    /// cannot name tabs never names one, so the JS handle reports
-    /// `scope: 'group'` and does not call this.
-    fn close_browser_tab(&self, tab_id: &str) -> Result<(), Error>;
-
-    /// Hand `req.url` to the app the OS picks for its scheme (`req.target` is
-    /// [`OpenUrlTarget::External`]), and settle once the OS has answered: business code 1006
-    /// (`noAppForUrl`) when no app on the device opens it.
-    fn open_external(&self, req: OpenUrlRequest) -> PlatformFuture;
-
-    /// Bring a tab previously named by [`Self::open_url`] to the front.
-    fn activate_browser_tab(&self, tab_id: String) -> PlatformFuture;
 }
 
 #[cfg(test)]

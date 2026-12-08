@@ -10,11 +10,10 @@ use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use crate::traits::PlatformFuture;
 use crate::traits::app_runtime::{
     AnimationType, AppRuntime, DesktopBannerPending, DesktopBannerShow, DesktopBannerSource,
     LocalNotificationShow, LocalNotificationStatus, LxAppOpenMode, LxAppRegionMoves,
-    OpenUrlRequest, OpenUrlResult, OpenUrlTarget, ShowLxApp,
+    OpenUrlRequest, OpenUrlTarget, ShowLxApp,
 };
 use crate::traits::audio::{AudioDeviceCapabilities, NativeAudio};
 use crate::traits::capabilities::{
@@ -253,6 +252,7 @@ impl FakePlatform {
                 directory: true,
                 camera: true,
             },
+            tabs: crate::traits::capabilities::TabControl::None,
             pseudo_console: false,
         })
     }
@@ -286,6 +286,7 @@ impl FakePlatform {
                 directory: false,
                 camera: true,
             },
+            tabs: crate::traits::capabilities::TabControl::None,
             pseudo_console: false,
         }
     }
@@ -1128,14 +1129,6 @@ impl AppRuntime for FakePlatform {
         })
     }
 
-    fn open_url(&self, req: OpenUrlRequest) -> Result<OpenUrlResult, Error> {
-        self.record(Call::OpenUrl {
-            url: req.url,
-            target: req.target,
-        })?;
-        Ok(OpenUrlResult::default())
-    }
-
     fn request_lxapp_main_activation(&self, _appid: &str) {
         let _ = self.other("request_lxapp_main_activation");
     }
@@ -1238,21 +1231,28 @@ impl AppRuntime for FakePlatform {
         self.gated("dismiss_banner", self.desktop_has(|d| d.banner))
     }
 
-    fn close_browser_tab(&self, _tab_id: &str) -> Result<(), Error> {
+}
+
+impl crate::traits::links::Links for FakePlatform {
+    async fn open_url(&self, req: OpenUrlRequest) -> Result<crate::traits::links::Opened, Error> {
+        let external = req.target == crate::traits::links::OpenUrlTarget::External;
+        self.record(Call::OpenUrl {
+            url: req.url,
+            target: req.target,
+        })?;
+        Ok(if external {
+            crate::traits::links::Opened::External
+        } else {
+            crate::traits::links::Opened::InApp { tab: None }
+        })
+    }
+
+    async fn close_tab(&self, _tab_id: &str) -> Result<(), Error> {
         self.other("close_browser_tab")
     }
 
-    fn open_external(&self, req: OpenUrlRequest) -> PlatformFuture {
-        let result = self.record(Call::OpenUrl {
-            url: req.url,
-            target: req.target,
-        });
-        Box::pin(async move { result })
-    }
-
-    fn activate_browser_tab(&self, _tab_id: String) -> PlatformFuture {
-        let result = self.other("activate_browser_tab");
-        Box::pin(async move { result })
+    async fn activate_tab(&self, _tab_id: &str) -> Result<(), Error> {
+        self.other("activate_browser_tab")
     }
 }
 

@@ -4,11 +4,10 @@ use std::future::Future;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-use crate::traits::PlatformFuture;
 use crate::traits::app_runtime::{
     AnimationType, AppRuntime, DesktopBannerPending, DesktopBannerShow, DesktopBannerSource,
     LocalNotificationShow, LocalNotificationStatus, LxAppRegionMoves, OpenUrlRequest,
-    OpenUrlResult, ShowLxApp,
+    ShowLxApp,
 };
 use crate::traits::audio::{AudioDeviceCapabilities, NativeAudio};
 use crate::traits::clipboard::{
@@ -687,10 +686,6 @@ impl AppRuntime for Platform {
         not_supported("navigate")
     }
 
-    fn open_url(&self, _req: OpenUrlRequest) -> Result<OpenUrlResult, Error> {
-        not_supported("open_url")
-    }
-
     fn request_lxapp_main_activation(&self, _appid: &str) {}
 
     fn lxapp_region_moves(&self) -> LxAppRegionMoves {
@@ -782,16 +777,19 @@ impl AppRuntime for Platform {
         not_supported("banner")
     }
 
-    fn close_browser_tab(&self, _tab_id: &str) -> Result<(), Error> {
+}
+
+impl crate::traits::links::Links for Platform {
+    async fn open_url(&self, _req: OpenUrlRequest) -> Result<crate::traits::links::Opened, Error> {
+        not_supported("open_url")
+    }
+
+    async fn close_tab(&self, _tab_id: &str) -> Result<(), Error> {
         not_supported("browser tab")
     }
 
-    fn open_external(&self, _req: OpenUrlRequest) -> PlatformFuture {
-        Box::pin(async { not_supported("open_external") })
-    }
-
-    fn activate_browser_tab(&self, _tab_id: String) -> PlatformFuture {
-        Box::pin(async { not_supported("browser tab") })
+    async fn activate_tab(&self, _tab_id: &str) -> Result<(), Error> {
+        not_supported("browser tab")
     }
 }
 
@@ -806,6 +804,7 @@ impl HostCapabilities for Platform {
             badge: Default::default(),
             permissions: Default::default(),
             pickers: Default::default(),
+            tabs: crate::traits::capabilities::TabControl::None,
             pseudo_console: false,
         }
     }

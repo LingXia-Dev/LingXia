@@ -663,76 +663,6 @@ impl AppRuntime for Platform {
         })
     }
 
-    fn open_url(
-        &self,
-        req: crate::traits::app_runtime::OpenUrlRequest,
-    ) -> Result<crate::traits::app_runtime::OpenUrlResult, Error> {
-        let host_class: &JClass = super::get_cached_class(super::CachedClass::Lingxia)
-            .map_err(|e| Error::internal(e.to_string()))?;
-
-        let target_str = match req.target {
-            crate::traits::app_runtime::OpenUrlTarget::SelfTarget => "self",
-            crate::traits::app_runtime::OpenUrlTarget::NewBrowserTab => "new_browser_tab",
-            crate::traits::app_runtime::OpenUrlTarget::AsideBrowser => "aside",
-            _ => "external",
-        };
-
-        with_env(
-            |env| -> Result<crate::traits::app_runtime::OpenUrlResult, Error> {
-                let url_jstring = env.new_string(req.url)?;
-                let target_jstring = env.new_string(target_str)?;
-                let owner_appid_jstring = env.new_string(req.owner_appid)?;
-                let result = env.call_static_method(
-                host_class,
-                jni_str!("launchWithUrl"),
-                jni_sig!(
-                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)Ljava/lang/String;"
-                ),
-                &[
-                    JValue::Object(&url_jstring),
-                    JValue::Object(&target_jstring),
-                    JValue::Object(&owner_appid_jstring),
-                    JValue::Long(req.owner_session_id as i64),
-                ],
-            )?;
-                let tab_obj = result.l()?;
-                if tab_obj.is_null() {
-                    return Ok(crate::traits::app_runtime::OpenUrlResult { tab_id: None });
-                }
-                let tab_jstring = unsafe { JString::from_raw(env, tab_obj.into_raw() as _) };
-                let tab_id = tab_jstring
-                    .try_to_string(env)
-                    .map_err(|e| Error::internal(e.to_string()))?;
-                Ok(crate::traits::app_runtime::OpenUrlResult {
-                    tab_id: (!tab_id.is_empty()).then_some(tab_id),
-                })
-            },
-        )
-        .map_err(|e| Error::internal(format!("Failed to open_url: {}", e)))
-    }
-
-    fn close_browser_tab(&self, tab_id: &str) -> Result<(), Error> {
-        let host_class: &JClass = super::get_cached_class(super::CachedClass::Lingxia)
-            .map_err(|e| Error::internal(e.to_string()))?;
-        with_env(|env| -> Result<(), Error> {
-            let tab_jstring = env.new_string(tab_id)?;
-            let result = env.call_static_method(
-                host_class,
-                jni_str!("closeBrowserTab"),
-                jni_sig!("(Ljava/lang/String;)Z"),
-                &[JValue::Object(&tab_jstring)],
-            )?;
-            if result.z()? {
-                Ok(())
-            } else {
-                Err(Error::internal(format!(
-                    "Failed to close browser tab: {tab_id}"
-                )))
-            }
-        })
-        .map_err(|e| Error::internal(format!("Failed to close_browser_tab: {}", e)))
-    }
-
     async fn show_notification(
         &self,
         request: &crate::traits::app_runtime::LocalNotificationShow,
@@ -750,44 +680,6 @@ impl AppRuntime for Platform {
         crate::rt::blocking(android_notification_cancel_all).await
     }
 
-    fn open_external(
-        &self,
-        req: crate::traits::app_runtime::OpenUrlRequest,
-    ) -> crate::traits::PlatformFuture {
-        Box::pin(async move {
-            #[cfg(feature = "dev")]
-            if let Some(result) = crate::system_answer::try_open_external(&req) {
-                return result;
-            }
-            crate::rt::native_call(|callback_id| open_external_impl(&req.url, callback_id))
-                .await
-                .map(drop)
-        })
-    }
-
-    fn activate_browser_tab(&self, tab_id: String) -> crate::traits::PlatformFuture {
-        Box::pin(async move {
-            let host_class: &JClass = super::get_cached_class(super::CachedClass::Lingxia)
-                .map_err(|e| Error::internal(e.to_string()))?;
-            with_env(|env| -> Result<(), Error> {
-                let tab_jstring = env.new_string(&tab_id)?;
-                let result = env.call_static_method(
-                    host_class,
-                    jni_str!("activateBrowserTab"),
-                    jni_sig!("(Ljava/lang/String;)Z"),
-                    &[JValue::Object(&tab_jstring)],
-                )?;
-                if result.z()? {
-                    Ok(())
-                } else {
-                    Err(Error::internal(format!(
-                        "Failed to activate browser tab: {tab_id}"
-                    )))
-                }
-            })
-            .map_err(|e| Error::internal(format!("Failed to activate_browser_tab: {}", e)))
-        })
-    }
 }
 
 impl crate::traits::share::Share for Platform {
@@ -829,6 +721,113 @@ impl crate::traits::share::Share for Platform {
         crate::traits::share::ShareOutcome::from_native(&payload)
             .map_err(|e| Error::internal(format!("Failed to parse share result: {e}")))
     }
+}
+
+impl crate::traits::links::Links for Platform {
+    async fn open_url(
+        &self,
+        req: crate::traits::links::OpenUrlRequest,
+    ) -> Result<crate::traits::links::Opened, Error> {
+        use crate::traits::links::{OpenUrlTarget, Opened};
+        if req.target == OpenUrlTarget::External {
+            #[cfg(feature = "dev")]
+            if let Some(result) = crate::system_answer::try_open_external(&req) {
+                return result.map(|()| Opened::External);
+            }
+            crate::rt::native_call(|callback_id| open_external_impl(&req.url, callback_id)).await?;
+            return Ok(Opened::External);
+        }
+        let host_class: &JClass = super::get_cached_class(super::CachedClass::Lingxia)
+            .map_err(|e| Error::internal(e.to_string()))?;
+
+        let target_str = match req.target {
+            OpenUrlTarget::SelfTarget => "self",
+            OpenUrlTarget::NewBrowserTab => "new_browser_tab",
+            OpenUrlTarget::AsideBrowser => "aside",
+            OpenUrlTarget::External => "external",
+        };
+
+        with_env(|env| -> Result<Opened, Error> {
+            let url_jstring = env.new_string(req.url)?;
+            let target_jstring = env.new_string(target_str)?;
+            let owner_appid_jstring = env.new_string(req.owner_appid)?;
+            let result = env.call_static_method(
+                host_class,
+                jni_str!("launchWithUrl"),
+                jni_sig!(
+                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;J)Ljava/lang/String;"
+                ),
+                &[
+                    JValue::Object(&url_jstring),
+                    JValue::Object(&target_jstring),
+                    JValue::Object(&owner_appid_jstring),
+                    JValue::Long(req.owner_session_id as i64),
+                ],
+            )?;
+            let tab_obj = result.l()?;
+            if tab_obj.is_null() {
+                return Ok(Opened::InApp { tab: None });
+            }
+            let tab_jstring = unsafe { JString::from_raw(env, tab_obj.into_raw() as _) };
+            let tab_id = tab_jstring
+                .try_to_string(env)
+                .map_err(|e| Error::internal(e.to_string()))?;
+            Ok(Opened::InApp {
+                tab: (!tab_id.is_empty()).then_some(tab_id),
+            })
+        })
+        .map_err(|e| Error::internal(format!("Failed to open_url: {}", e)))
+    }
+
+    async fn close_tab(&self, tab_id: &str) -> Result<(), Error> {
+        call_browser_tab(TabCall::Close, tab_id)
+    }
+
+    async fn activate_tab(&self, tab_id: &str) -> Result<(), Error> {
+        call_browser_tab(TabCall::Activate, tab_id)
+    }
+}
+
+#[derive(Clone, Copy)]
+enum TabCall {
+    Close,
+    Activate,
+}
+
+/// The host class's `closeBrowserTab` / `activateBrowserTab(String): Boolean`.
+fn call_browser_tab(call: TabCall, tab_id: &str) -> Result<(), Error> {
+    let host_class: &JClass = super::get_cached_class(super::CachedClass::Lingxia)
+        .map_err(|e| Error::internal(e.to_string()))?;
+    let what = match call {
+        TabCall::Close => "close",
+        TabCall::Activate => "activate",
+    };
+    with_env(|env| -> Result<(), Error> {
+        let tab_jstring = env.new_string(tab_id)?;
+        let args = [JValue::Object(&tab_jstring)];
+        let result = match call {
+            TabCall::Close => env.call_static_method(
+                host_class,
+                jni_str!("closeBrowserTab"),
+                jni_sig!("(Ljava/lang/String;)Z"),
+                &args,
+            )?,
+            TabCall::Activate => env.call_static_method(
+                host_class,
+                jni_str!("activateBrowserTab"),
+                jni_sig!("(Ljava/lang/String;)Z"),
+                &args,
+            )?,
+        };
+        if result.z()? {
+            Ok(())
+        } else {
+            Err(Error::internal(format!(
+                "Failed to {what} browser tab: {tab_id}"
+            )))
+        }
+    })
+    .map_err(|e| Error::internal(format!("Failed to {what}_browser_tab: {}", e)))
 }
 
 fn open_external_impl(url: &str, callback_id: u64) -> Result<(), Error> {
@@ -1007,6 +1006,7 @@ impl HostCapabilities for Platform {
                 directory: false,
                 camera: true,
             },
+            tabs: crate::traits::capabilities::TabControl::Named,
             pseudo_console: false,
         }
     }

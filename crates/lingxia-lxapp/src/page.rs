@@ -37,7 +37,7 @@ use serde_json::Value;
 use lingxia_log::{LogBuilder, LogLevel as LxLogLevel, LogTag};
 use lingxia_platform::traits::app_runtime::{AnimationType, AppRuntime};
 #[cfg(feature = "webview")]
-use lingxia_platform::traits::app_runtime::{OpenUrlRequest, OpenUrlTarget};
+use lingxia_platform::traits::links::{OpenUrlRequest, OpenUrlTarget, open_url_detached};
 use lingxia_surface::WebTag;
 #[cfg(feature = "webview")]
 use lingxia_webview::runtime::destroy_webview_if_matches;
@@ -938,26 +938,30 @@ impl PageInstance {
                     "lx" | "data" | "blob" => NavigationPolicy::Allow,
                     _ => {
                         if scheme != "about" {
-                            let _ = runtime_for_nav.open_url(OpenUrlRequest {
-                                owner_appid: appid_for_nav.clone(),
-                                owner_session_id: session_id_for_nav,
-                                url: url.to_string(),
-                                target: OpenUrlTarget::External,
-                                want_tab_id: false,
-                            });
+                            open_url_detached(
+                                runtime_for_nav.clone(),
+                                OpenUrlRequest {
+                                    owner_appid: appid_for_nav.clone(),
+                                    owner_session_id: session_id_for_nav,
+                                    url: url.to_string(),
+                                    target: OpenUrlTarget::External,
+                                },
+                            );
                         }
                         NavigationPolicy::Cancel
                     }
                 }
             })
             .on_new_window(move |url| {
-                let _ = runtime_for_new_window.open_url(OpenUrlRequest {
-                    owner_appid: appid_for_new_window.clone(),
-                    owner_session_id: session_id_for_new_window,
-                    url: url.to_string(),
-                    target: OpenUrlTarget::SelfTarget,
-                    want_tab_id: false,
-                });
+                open_url_detached(
+                    runtime_for_new_window.clone(),
+                    OpenUrlRequest {
+                        owner_appid: appid_for_new_window.clone(),
+                        owner_session_id: session_id_for_new_window,
+                        url: url.to_string(),
+                        target: OpenUrlTarget::SelfTarget,
+                    },
+                );
                 NewWindowPolicy::Cancel
             })
             .create();

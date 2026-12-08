@@ -374,7 +374,7 @@ pub fn try_scan_code(
     .to_string()))
 }
 
-/// Platform-edge hook for `openExternal` (`AppRuntime::open_external`).
+/// Platform-edge hook for `openExternal` (`Links::open_url` with an external target).
 pub fn try_open_external(
     req: &crate::traits::app_runtime::OpenUrlRequest,
 ) -> Option<Result<(), lingxia_error::Error>> {

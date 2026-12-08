@@ -6,7 +6,8 @@ use futures::{
     StreamExt,
     channel::{mpsc, oneshot},
 };
-use lingxia_platform::traits::app_runtime::{AppRuntime, OpenUrlRequest, OpenUrlTarget};
+use lingxia_platform::traits::app_runtime::AppRuntime;
+use lingxia_platform::traits::links::{Links, OpenUrlRequest, OpenUrlTarget, Opened};
 use lingxia_platform::traits::ui::WindowChrome;
 use lingxia_platform::traits::ui::{SurfaceKind, SurfacePosition};
 use lxapp::{
@@ -1337,7 +1338,8 @@ fn owned_browser_tab_handle(
                 }
                 lxapp
                     .runtime
-                    .close_browser_tab(&tab_id)
+                    .close_tab(&tab_id)
+                    .await
                     .map_err(|err| surface_error(SurfaceErrorCode::Failed, err))?;
                 finish_owned_browser_tab_close(
                     &target,
@@ -1371,7 +1373,7 @@ fn owned_browser_tab_handle(
                 }
                 lxapp
                     .runtime
-                    .activate_browser_tab(tab_id)
+                    .activate_tab(&tab_id)
                     .await
                     .map_err(|err| surface_error(SurfaceErrorCode::Failed, err))?;
                 Ok(())
@@ -1900,7 +1902,7 @@ async fn open_url_spec(ctx: JSContext, spec: &JSObject) -> JSResult<JSValue> {
             let position = read_validated_edge(spec)?.unwrap_or_else(|| "right".to_string());
             let _ = parse_size(spec, SurfaceKind::Overlay)?;
             if compact_aside_opens_browser(&lxapp) {
-                return open_url_in_browser(&ctx, &lxapp, trimmed_url, true);
+                return open_url_in_browser(&ctx, &lxapp, trimmed_url, true).await;
             }
             let url = validate_url_target(&lxapp, trimmed_url)?;
             let size = get_property(spec, "size");
@@ -1918,7 +1920,7 @@ async fn open_url_spec(ctx: JSContext, spec: &JSObject) -> JSResult<JSValue> {
                 .await
                 .map(|opened| opened.surface.into_js_value())
         }
-        None => open_url_in_browser(&ctx, &lxapp, trimmed_url, false),
+        None => open_url_in_browser(&ctx, &lxapp, trimmed_url, false).await,
         Some(other) => Err(surface_error(
             SurfaceErrorCode::InvalidArg,
             format!(
@@ -1947,14 +1949,14 @@ async fn open_external(ctx: JSContext, url: JSValue) -> JSResult<()> {
     let url = validate_external_url(&lxapp, &url)?;
     lxapp
         .runtime
-        .open_external(OpenUrlRequest {
+        .open_url(OpenUrlRequest {
             owner_appid: lxapp.appid.clone(),
             owner_session_id: lxapp.session_id(),
             url,
             target: OpenUrlTarget::External,
-            want_tab_id: false,
         })
         .await
+        .map(drop)
         .map_err(crate::i18n::js_error)
 }
 
@@ -2642,7 +2644,7 @@ pub(crate) fn can_dock(lxapp: &LxApp) -> bool {
 /// Open a URL as an in-app browser tab; `aside` selects compact aside chrome.
 /// Returns `{ tabId }` when the host named the tab, otherwise null so the
 /// handle reports `scope: 'group'`.
-fn open_url_in_browser(
+async fn open_url_in_browser(
     ctx: &JSContext,
     lxapp: &LxApp,
     raw_url: &str,
@@ -2660,10 +2662,10 @@ fn open_url_in_browser(
             } else {
                 OpenUrlTarget::SelfTarget
             },
-            want_tab_id: true,
         })
+        .await
         .map_err(|err| surface_error(SurfaceErrorCode::Failed, err))?;
-    if let Some(tab_id) = opened.tab_id.filter(|id| !id.is_empty()) {
+    if let Opened::InApp { tab: Some(tab_id) } = opened {
         let named = JSObject::new(ctx);
         named.set("tabId", tab_id)?;
         return Ok(named.into_js_value());

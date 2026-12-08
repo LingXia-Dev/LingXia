@@ -328,6 +328,10 @@ export class LxAppBrowserManager {
     LxAppBrowserManager.notifyListeners();
   }
 
+  public static hasTab(tabId: string): boolean {
+    return LxAppBrowserManager.openTabIds.includes(String(tabId ?? '').trim());
+  }
+
   /**
    * Close a tab and select a neighbor in its group; hide when that group is
    * empty.

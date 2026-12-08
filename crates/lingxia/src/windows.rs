@@ -5,7 +5,7 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 pub use lingxia_platform::os::Platform;
 pub use lingxia_platform::set_windows_app_exit_handler;
-use lingxia_platform::traits::app_runtime::{AppRuntime, OpenUrlRequest, OpenUrlTarget};
+use lingxia_platform::traits::links::{OpenUrlRequest, OpenUrlTarget};
 use lingxia_platform::traits::ui::SurfaceContent;
 use lingxia_webview::{
     NavigationPolicy, NewWindowPolicy, WebTag, WebViewController, WebViewDataMode,
@@ -221,13 +221,15 @@ fn install_url_surface_bridge() {
             .on_new_window(move |url| {
                 url_surface_new_window_policy(url_callback, url, |url| {
                     if let Some(app) = lxapp::try_get(&app_id) {
-                        let _ = app.runtime.open_url(OpenUrlRequest {
-                            owner_appid: app_id.clone(),
-                            owner_session_id: session_id,
-                            url: url.to_string(),
-                            target: OpenUrlTarget::External,
-                            want_tab_id: false,
-                        });
+                        lingxia_platform::traits::links::open_url_detached(
+                            app.runtime.clone(),
+                            OpenUrlRequest {
+                                owner_appid: app_id.clone(),
+                                owner_session_id: session_id,
+                                url: url.to_string(),
+                                target: OpenUrlTarget::External,
+                            },
+                        );
                     }
                 })
             })

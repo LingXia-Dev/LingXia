@@ -11,7 +11,7 @@ use super::{file, not_supported, surface, ui_update};
 use crate::AssetFileEntry;
 use crate::traits::app_runtime::{
     AnimationType, AppRuntime, DesktopBannerShow, LocalNotificationShow, LxAppOpenMode,
-    OpenUrlRequest, OpenUrlResult, ShowLxApp,
+    OpenUrlRequest, Opened, ShowLxApp,
 };
 use crate::traits::share::{Share, ShareOutcome, ShareRequest};
 use crate::traits::stream_decoder::{VideoStreamDecoderHandle, VideoStreamDecoderManager};
@@ -204,11 +204,11 @@ fn remove_autostart_run_entry(name: &str) -> Result<(), Error> {
     }
 }
 
-/// Process-wide interceptor for [`AppRuntime::open_url`] requests. Returns
-/// `Some` when the request was handled (e.g. routed into an in-app browser
-/// tab); `None` falls back to the OS shell handler.
+/// Process-wide interceptor for `Links::open_url` requests, called on the
+/// executor. Returns `Some` when the request was handled (e.g. routed into an
+/// in-app browser tab); `None` falls back to the OS shell handler.
 type WindowsOpenUrlHandler =
-    Arc<dyn Fn(&OpenUrlRequest) -> Result<Option<OpenUrlResult>, Error> + Send + Sync>;
+    Arc<dyn Fn(&OpenUrlRequest) -> Result<Option<Opened>, Error> + Send + Sync>;
 static WINDOWS_OPEN_URL_HANDLER: Mutex<Option<WindowsOpenUrlHandler>> = Mutex::new(None);
 type WindowsBrowserTabHandler = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 static WINDOWS_CLOSE_BROWSER_TAB_HANDLER: Mutex<Option<WindowsBrowserTabHandler>> =
@@ -228,7 +228,7 @@ pub fn set_windows_open_url_handler(handler: WindowsOpenUrlHandler) {
     }
 }
 
-fn invoke_windows_open_url_handler(req: &OpenUrlRequest) -> Result<Option<OpenUrlResult>, Error> {
+fn invoke_windows_open_url_handler(req: &OpenUrlRequest) -> Result<Option<Opened>, Error> {
     let Some(handler) = WINDOWS_OPEN_URL_HANDLER
         .lock()
         .ok()
@@ -239,14 +239,14 @@ fn invoke_windows_open_url_handler(req: &OpenUrlRequest) -> Result<Option<OpenUr
     handler(req)
 }
 
-/// Registers the close-tab interceptor used by [`AppRuntime::close_browser_tab`].
+/// Registers the close-tab interceptor used by `Links::close_tab`.
 pub fn set_windows_close_browser_tab_handler(handler: WindowsBrowserTabHandler) {
     if let Ok(mut slot) = WINDOWS_CLOSE_BROWSER_TAB_HANDLER.lock() {
         *slot = Some(handler);
     }
 }
 
-/// Registers the activate-tab interceptor used by [`AppRuntime::activate_browser_tab`].
+/// Registers the activate-tab interceptor used by `Links::activate_tab`.
 pub fn set_windows_activate_browser_tab_handler(handler: WindowsActivateBrowserTabHandler) {
     if let Ok(mut slot) = WINDOWS_ACTIVATE_BROWSER_TAB_HANDLER.lock() {
         *slot = Some(handler);
@@ -740,19 +740,31 @@ impl AppRuntime for Platform {
         surface::navigate_webtag_window(webtag, self.product_name.clone(), animation_type);
         Ok(())
     }
+}
 
-    fn open_url(&self, req: OpenUrlRequest) -> Result<OpenUrlResult, Error> {
+impl crate::traits::links::Links for Platform {
+    async fn open_url(&self, req: OpenUrlRequest) -> Result<Opened, Error> {
+        #[cfg(feature = "dev")]
+        if req.target == crate::traits::links::OpenUrlTarget::External
+            && let Some(result) = crate::system_answer::try_open_external(&req)
+        {
+            return result.map(|()| Opened::External);
+        }
         // In-app targets (browser tabs) are owned by the registered product
         // shell handler; only unhandled requests reach the OS shell.
-        if let Some(result) = invoke_windows_open_url_handler(&req)? {
-            return Ok(result);
+        if let Some(opened) = invoke_windows_open_url_handler(&req)? {
+            return Ok(opened);
         }
-        // Sync trait method: launch without waiting so the executor never blocks.
-        file::open_with_shell_detached(&req.url)?;
-        Ok(OpenUrlResult::default())
+        let url = req.url;
+        if req.target == crate::traits::links::OpenUrlTarget::External {
+            crate::rt::blocking(move || file::open_url_with_shell(&url)).await?;
+        } else {
+            file::open_with_shell_detached(&url)?;
+        }
+        Ok(Opened::External)
     }
 
-    fn close_browser_tab(&self, tab_id: &str) -> Result<(), Error> {
+    async fn close_tab(&self, tab_id: &str) -> Result<(), Error> {
         if invoke_windows_close_browser_tab_handler(tab_id) {
             Ok(())
         } else {
@@ -760,23 +772,8 @@ impl AppRuntime for Platform {
         }
     }
 
-    fn open_external(&self, req: OpenUrlRequest) -> crate::traits::PlatformFuture {
-        #[cfg(feature = "dev")]
-        if let Some(result) = crate::system_answer::try_open_external(&req) {
-            return Box::pin(async move { result });
-        }
-        let handled = invoke_windows_open_url_handler(&req);
-        let url = req.url;
-        Box::pin(async move {
-            if handled?.is_some() {
-                return Ok(());
-            }
-            crate::rt::blocking(move || file::open_url_with_shell(&url)).await
-        })
-    }
-
-    fn activate_browser_tab(&self, tab_id: String) -> crate::traits::PlatformFuture {
-        invoke_windows_activate_browser_tab_handler(tab_id)
+    async fn activate_tab(&self, tab_id: &str) -> Result<(), Error> {
+        invoke_windows_activate_browser_tab_handler(tab_id.to_string()).await
     }
 }
 
@@ -1256,6 +1253,7 @@ impl HostCapabilities for Platform {
                 directory: true,
                 camera: false,
             },
+            tabs: crate::traits::capabilities::TabControl::Named,
             pseudo_console: true,
         }
     }

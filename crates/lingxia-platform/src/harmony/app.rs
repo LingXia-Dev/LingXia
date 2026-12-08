@@ -44,7 +44,7 @@ impl crate::traits::update::StoreUpdate for Platform {
         &self,
         update: &crate::traits::update::StoreUpdateInfo,
     ) -> Result<(), Error> {
-        open_harmony_store(self, update)
+        open_harmony_store(self, update).await
     }
 
     // AppGallery has no in-app prompt to raise.
@@ -74,25 +74,27 @@ impl crate::traits::update::UpdateService for Platform {
     }
 }
 
-fn open_harmony_store(
+async fn open_harmony_store(
     platform: &Platform,
     update: &crate::traits::update::StoreUpdateInfo,
 ) -> Result<(), Error> {
+    use crate::traits::links::Links;
     let Some(url) = harmony_store_open_url(platform, update) else {
         return Err(Error::internal("the store listing has no URL"));
     };
-    platform.open_url(crate::traits::app_runtime::OpenUrlRequest {
-        owner_appid: String::new(),
-        owner_session_id: 0,
-        url,
-        target: crate::traits::app_runtime::OpenUrlTarget::External,
-        want_tab_id: false,
-    })?;
+    platform
+        .open_url(crate::traits::links::OpenUrlRequest {
+            owner_appid: String::new(),
+            owner_session_id: 0,
+            url,
+            target: crate::traits::links::OpenUrlTarget::External,
+        })
+        .await?;
     Ok(())
 }
 
-/// `open_url` is fire-and-forget, so only one URL can be tried: the caller's
-/// `storeUrl` already carries the bundle-name `appmarket://` scheme.
+/// The caller's `storeUrl` already carries the bundle-name `appmarket://`
+/// scheme; otherwise the bundle's AppGallery listing.
 fn harmony_store_open_url(
     platform: &Platform,
     update: &crate::traits::update::StoreUpdateInfo,
@@ -675,12 +677,6 @@ impl AppRuntime for Platform {
         ))
     }
 
-    fn close_browser_tab(&self, _tab_id: &str) -> Result<(), Error> {
-        Err(Error::not_supported(
-            "naming browser tabs on HarmonyOS".to_string(),
-        ))
-    }
-
     fn hide_lxapp(&self, appid: String, session_id: u64) -> Result<(), Error> {
         let session = session_id.to_string();
         lingxia_messaging::arkts::call_arkts("closeLxApp", &[&appid, &session])
@@ -751,59 +747,80 @@ impl AppRuntime for Platform {
         })
     }
 
-    fn open_external(
-        &self,
-        req: crate::traits::app_runtime::OpenUrlRequest,
-    ) -> crate::traits::PlatformFuture {
-        Box::pin(async move {
-            #[cfg(feature = "dev")]
-            if let Some(result) = crate::system_answer::try_open_external(&req) {
-                return result;
-            }
-            let url = req.url;
-            crate::rt::native_call(|callback_id| {
-                lingxia_messaging::arkts::call_arkts(
-                    "openExternal",
-                    &[&url, &callback_id.to_string()],
-                )
-                .map_err(|e| Error::internal(format!("Failed to open url: {e}")))
-            })
-            .await
-            .map(drop)
-        })
-    }
+}
 
-    fn activate_browser_tab(&self, tab_id: String) -> crate::traits::PlatformFuture {
-        Box::pin(async move {
-            crate::rt::native_call(|callback_id| {
-                let callback_id = callback_id.to_string();
-                lingxia_messaging::arkts::call_arkts("activateBrowserTab", &[&tab_id, &callback_id])
-                    .map_err(|e| Error::internal(format!("Failed to activate browser tab: {e}")))
-            })
-            .await?;
-            Ok(())
-        })
-    }
-
-    fn open_url(
+impl crate::traits::links::Links for Platform {
+    async fn open_url(
         &self,
-        req: crate::traits::app_runtime::OpenUrlRequest,
-    ) -> Result<crate::traits::app_runtime::OpenUrlResult, Error> {
+        req: crate::traits::links::OpenUrlRequest,
+    ) -> Result<crate::traits::links::Opened, Error> {
+        use crate::traits::links::{OpenUrlTarget, Opened};
         let target_str = match req.target {
-            crate::traits::app_runtime::OpenUrlTarget::SelfTarget => "self",
-            crate::traits::app_runtime::OpenUrlTarget::NewBrowserTab => "new_browser_tab",
-            crate::traits::app_runtime::OpenUrlTarget::AsideBrowser => "aside",
-            _ => "external",
+            OpenUrlTarget::External => {
+                #[cfg(feature = "dev")]
+                if let Some(result) = crate::system_answer::try_open_external(&req) {
+                    return result.map(|()| Opened::External);
+                }
+                let url = req.url;
+                crate::rt::native_call(|callback_id| {
+                    lingxia_messaging::arkts::call_arkts(
+                        "openExternal",
+                        &[&url, &callback_id.to_string()],
+                    )
+                    .map_err(|e| Error::internal(format!("Failed to open url: {e}")))
+                })
+                .await?;
+                return Ok(Opened::External);
+            }
+            OpenUrlTarget::SelfTarget => "self",
+            OpenUrlTarget::NewBrowserTab => "new_browser_tab",
+            OpenUrlTarget::AsideBrowser => "aside",
         };
         let owner_session = req.owner_session_id.to_string();
-        lingxia_messaging::arkts::call_arkts(
-            "launchWithUrl",
-            &[&req.url, target_str, &req.owner_appid, &owner_session],
-        )
-        .map_err(|e| Error::internal(format!("Failed to open url: {}", e)))?;
-        // ArkTS `call_arkts` is fire-and-forget for the return value, so this
-        // host cannot name the tab. The JS handle reports `scope: 'group'`.
-        Ok(crate::traits::app_runtime::OpenUrlResult { tab_id: None })
+        let tab = crate::rt::native_call(|callback_id| {
+            lingxia_messaging::arkts::call_arkts(
+                "launchWithUrl",
+                &[
+                    &req.url,
+                    target_str,
+                    &req.owner_appid,
+                    &owner_session,
+                    &callback_id.to_string(),
+                ],
+            )
+            .map_err(|e| Error::internal(format!("Failed to open url: {}", e)))
+        })
+        .await?;
+        // An empty answer: the browser is off and the URL went to the OS.
+        Ok(if tab.is_empty() {
+            Opened::External
+        } else {
+            Opened::InApp { tab: Some(tab) }
+        })
+    }
+
+    async fn close_tab(&self, tab_id: &str) -> Result<(), Error> {
+        let tab_id = tab_id.to_string();
+        crate::rt::native_call(|callback_id| {
+            lingxia_messaging::arkts::call_arkts(
+                "closeBrowserTab",
+                &[&tab_id, &callback_id.to_string()],
+            )
+            .map_err(|e| Error::internal(format!("Failed to close browser tab: {e}")))
+        })
+        .await
+        .map(drop)
+    }
+
+    async fn activate_tab(&self, tab_id: &str) -> Result<(), Error> {
+        let tab_id = tab_id.to_string();
+        crate::rt::native_call(|callback_id| {
+            let callback_id = callback_id.to_string();
+            lingxia_messaging::arkts::call_arkts("activateBrowserTab", &[&tab_id, &callback_id])
+                .map_err(|e| Error::internal(format!("Failed to activate browser tab: {e}")))
+        })
+        .await
+        .map(drop)
     }
 }
 
@@ -964,6 +981,7 @@ impl HostCapabilities for Platform {
                 directory: false,
                 camera: true,
             },
+            tabs: crate::traits::capabilities::TabControl::Named,
             pseudo_console: false,
         }
     }

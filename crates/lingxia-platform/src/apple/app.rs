@@ -436,47 +436,18 @@ impl AppRuntime for Platform {
             )))
         }
     }
+}
 
-    fn open_url(
+impl crate::traits::links::Links for Platform {
+    async fn open_url(
         &self,
-        req: crate::traits::app_runtime::OpenUrlRequest,
-    ) -> Result<crate::traits::app_runtime::OpenUrlResult, Error> {
-        if ffi::open_url(
-            &req.owner_appid,
-            req.owner_session_id,
-            &req.url,
-            req.target as i32,
-        ) {
-            let tab_id = ffi::take_opened_url_tab_id();
-            Ok(crate::traits::app_runtime::OpenUrlResult {
-                tab_id: (!tab_id.is_empty()).then_some(tab_id),
-            })
-        } else {
-            Err(Error::internal(format!(
-                "Failed to open URL: owner_appid={}, owner_session_id={}, url={}, target={:?}",
-                req.owner_appid, req.owner_session_id, req.url, req.target
-            )))
-        }
-    }
-
-    fn close_browser_tab(&self, tab_id: &str) -> Result<(), Error> {
-        if ffi::close_browser_tab(tab_id) {
-            Ok(())
-        } else {
-            Err(Error::internal(format!(
-                "Failed to close browser tab: {tab_id}"
-            )))
-        }
-    }
-
-    fn open_external(
-        &self,
-        req: crate::traits::app_runtime::OpenUrlRequest,
-    ) -> crate::traits::PlatformFuture {
-        Box::pin(async move {
+        req: crate::traits::links::OpenUrlRequest,
+    ) -> Result<crate::traits::links::Opened, Error> {
+        use crate::traits::links::{OpenUrlTarget, Opened};
+        if req.target == OpenUrlTarget::External {
             #[cfg(feature = "dev")]
             if let Some(result) = crate::system_answer::try_open_external(&req) {
-                return result;
+                return result.map(|()| Opened::External);
             }
             crate::rt::native_call(|callback_id| {
                 if ffi::open_external(
@@ -490,21 +461,45 @@ impl AppRuntime for Platform {
                     Err(Error::internal("Failed to hand the URL to the system"))
                 }
             })
-            .await
-            .map(drop)
-        })
+            .await?;
+            return Ok(Opened::External);
+        }
+        if ffi::open_url(
+            &req.owner_appid,
+            req.owner_session_id,
+            &req.url,
+            req.target as i32,
+        ) {
+            let tab_id = ffi::take_opened_url_tab_id();
+            Ok(Opened::InApp {
+                tab: (!tab_id.is_empty()).then_some(tab_id),
+            })
+        } else {
+            Err(Error::internal(format!(
+                "Failed to open URL: owner_appid={}, owner_session_id={}, url={}, target={:?}",
+                req.owner_appid, req.owner_session_id, req.url, req.target
+            )))
+        }
     }
 
-    fn activate_browser_tab(&self, tab_id: String) -> crate::traits::PlatformFuture {
-        Box::pin(async move {
-            if ffi::activate_browser_tab(&tab_id) {
-                Ok(())
-            } else {
-                Err(Error::internal(format!(
-                    "Failed to activate browser tab: {tab_id}"
-                )))
-            }
-        })
+    async fn close_tab(&self, tab_id: &str) -> Result<(), Error> {
+        if ffi::close_browser_tab(tab_id) {
+            Ok(())
+        } else {
+            Err(Error::internal(format!(
+                "Failed to close browser tab: {tab_id}"
+            )))
+        }
+    }
+
+    async fn activate_tab(&self, tab_id: &str) -> Result<(), Error> {
+        if ffi::activate_browser_tab(tab_id) {
+            Ok(())
+        } else {
+            Err(Error::internal(format!(
+                "Failed to activate browser tab: {tab_id}"
+            )))
+        }
     }
 }
 
@@ -1428,6 +1423,7 @@ impl HostCapabilities for Platform {
                 directory: true,
                 camera: true,
             },
+            tabs: crate::traits::capabilities::TabControl::Named,
             pseudo_console: false,
         }
     }
@@ -1458,6 +1454,7 @@ impl HostCapabilities for Platform {
                 directory: true,
                 camera: true,
             },
+            tabs: crate::traits::capabilities::TabControl::Named,
             pseudo_console: false,
         }
     }

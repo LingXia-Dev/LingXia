@@ -1,6 +1,6 @@
 use crate::host::{HostCancel, await_or_cancel};
 use lingxia_error::Error;
-use lingxia_platform::traits::app_runtime::{AppRuntime, OpenUrlRequest, OpenUrlTarget};
+use lingxia_platform::traits::links::{Links, OpenUrlRequest, OpenUrlTarget};
 use lingxia_service::downloads::{
     DownloadEvent, DownloadRecord, DownloadStatus, DownloadsError, DownloadsSnapshot,
 };
@@ -233,8 +233,8 @@ async fn reveal_download_route(
                     owner_session_id: app.session_id(),
                     url: file_url_for(&fallback_dir),
                     target: OpenUrlTarget::External,
-                    want_tab_id: false,
                 })
+                .await
                 .map(|_| ()),
             Err(e) => Err(e),
         }

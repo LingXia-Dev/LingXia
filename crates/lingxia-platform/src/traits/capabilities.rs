@@ -21,8 +21,19 @@ pub struct Capabilities {
     pub badge: BadgeCapabilities,
     pub permissions: PermissionKinds,
     pub pickers: PickerCapabilities,
+    /// Whether `Links::open_url` names the in-app tabs it opens.
+    pub tabs: TabControl,
     /// Windows ConPTY.
     pub pseudo_console: bool,
+}
+
+/// `Named`: in-app tabs come back with an id that `close_tab` and
+/// `activate_tab` address.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TabControl {
+    Named,
+    #[default]
+    None,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

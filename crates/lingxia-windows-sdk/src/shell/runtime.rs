@@ -1562,9 +1562,10 @@ fn current_sidebar_width(group_appid: &str) -> f64 {
 /// Routes `open_url` requests with in-app targets into the internal
 /// browser. Returns `None` (let the platform open the system handler)
 /// for explicit external targets or when no shell/browser is available.
+/// Runs on the executor, so the tab is created here and named.
 fn handle_open_url_request(
     req: &OpenUrlRequest,
-) -> Result<Option<lingxia_platform::traits::app_runtime::OpenUrlResult>, Error> {
+) -> Result<Option<lingxia_platform::traits::app_runtime::Opened>, Error> {
     match req.target {
         OpenUrlTarget::External => Ok(None),
         // In-app targets are routed into the internal browser; without the
@@ -1588,44 +1589,31 @@ fn handle_open_url_request(
             // in-app browser (no address bar while the tab is active).
             let aside = req.target == OpenUrlTarget::AsideBrowser;
             let url = req.url.clone();
-            if req.want_tab_id {
-                let owner_session_id = lxapp::try_get(&owner_appid)
-                    .map(|owner| owner.session_id())
-                    .ok_or_else(|| {
-                        Error::internal(format!("shell owner app is not active: {owner_appid}"))
-                    })?;
-                // JS is waiting for an identity; create on this thread (the
-                // Logic executor, not a WebView UI thread) so close() can
-                // address the tab immediately.
-                let opened = if aside {
-                    lingxia_browser::open_aside_for_app(&owner_appid, owner_session_id, &url, None)
-                } else {
-                    lingxia_browser::open_for_app(&owner_appid, owner_session_id, &url, None)
-                };
-                return match opened {
-                    Ok(tab_id) => {
-                        if present {
-                            present_browser_tab_when_ready(&owner_appid, tab_id.clone());
-                        } else {
-                            sync_shell_layout(&owner_appid);
-                        }
-                        Ok(Some(lingxia_platform::traits::app_runtime::OpenUrlResult {
-                            tab_id: Some(tab_id),
-                        }))
+            let owner_session_id = lxapp::try_get(&owner_appid)
+                .map(|owner| owner.session_id())
+                .ok_or_else(|| {
+                    Error::internal(format!("shell owner app is not active: {owner_appid}"))
+                })?;
+            let opened = if aside {
+                lingxia_browser::open_aside_for_app(&owner_appid, owner_session_id, &url, None)
+            } else {
+                lingxia_browser::open_for_app(&owner_appid, owner_session_id, &url, None)
+            };
+            match opened {
+                Ok(tab_id) => {
+                    if present {
+                        present_browser_tab_when_ready(&owner_appid, tab_id.clone());
+                    } else {
+                        sync_shell_layout(&owner_appid);
                     }
-                    Err(err) => Err(Error::internal(format!(
-                        "failed to open browser tab for {url}: {err}"
-                    ))),
-                };
+                    Ok(Some(lingxia_platform::traits::app_runtime::Opened::InApp {
+                        tab: Some(tab_id),
+                    }))
+                }
+                Err(err) => Err(Error::internal(format!(
+                    "failed to open browser tab for {url}: {err}"
+                ))),
             }
-            // May be called on a webview UI thread (NewWindowRequested);
-            // hop onto the executor before touching tab/window state.
-            std::mem::drop(lingxia::task::spawn(async move {
-                open_browser_tab_for_open_url(&owner_appid, &url, present, aside);
-            }));
-            Ok(Some(lingxia_platform::traits::app_runtime::OpenUrlResult {
-                tab_id: None,
-            }))
         }
     }
 }
@@ -1682,24 +1670,6 @@ fn handle_activate_browser_tab(tab_id: String) -> ManagedSurfaceFuture {
 /// Opens `url` as a new in-app browser tab owned by the shell app and, when
 /// `present` is set, shows it over the main content card (same flow as the
 /// sidebar rows). The tabs-changed observer keeps the sidebar in sync.
-#[cfg(feature = "browser-runtime")]
-fn open_browser_tab_for_open_url(owner_appid: &str, url: &str, present: bool, aside: bool) {
-    let Some(app) = lxapp::try_get(owner_appid) else {
-        log::warn!("no shell owner app for in-app open-url of {url}");
-        return;
-    };
-    let opened = if aside {
-        lingxia_browser::open_aside_for_app(owner_appid, app.session_id(), url, None)
-    } else {
-        lingxia_browser::open_for_app(owner_appid, app.session_id(), url, None)
-    };
-    match opened {
-        Ok(tab_id) if present => present_browser_tab_when_ready(owner_appid, tab_id),
-        Ok(_) => sync_shell_layout(owner_appid),
-        Err(err) => log::error!("failed to open browser tab for {url}: {err}"),
-    }
-}
-
 #[cfg(feature = "browser-runtime")]
 fn schedule_browser_tabs_changed_sync() {
     if let Some(owner) = presented_browser_window_handle()
@@ -8037,13 +8007,15 @@ fn show_browser_page_menu(appid: &str, screen_x: i32, screen_y: i32) {
             }
             BrowserPageMenuAction::OpenExternal if is_web_url => {
                 if let Some(app) = lxapp::try_get(&appid) {
-                    let _ = app.runtime.open_url(OpenUrlRequest {
-                        owner_appid: appid.clone(),
-                        owner_session_id: app.session_id(),
-                        url: url.clone(),
-                        target: OpenUrlTarget::External,
-                        want_tab_id: false,
-                    });
+                    lingxia_platform::traits::links::open_url_detached(
+                        app.runtime.clone(),
+                        OpenUrlRequest {
+                            owner_appid: appid.clone(),
+                            owner_session_id: app.session_id(),
+                            url: url.clone(),
+                            target: OpenUrlTarget::External,
+                        },
+                    );
                 }
             }
             BrowserPageMenuAction::ManageBookmarks => {

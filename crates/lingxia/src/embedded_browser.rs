@@ -113,9 +113,8 @@ pub fn open(url: &str, tab_id: Option<&str>) -> crate::Result<String> {
 /// Reopening a tab after the user leaves the browser must present it again.
 pub async fn open_and_present(url: &str, tab_id: Option<&str>) -> crate::Result<String> {
     let tab = open(url, tab_id)?;
-    crate::runtime::platform()?
-        .activate_browser_tab(tab.clone())
-        .await?;
+    use lingxia_platform::traits::links::Links;
+    crate::runtime::platform()?.activate_tab(&tab).await?;
     Ok(tab)
 }
 

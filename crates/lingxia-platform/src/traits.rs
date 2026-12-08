@@ -17,6 +17,7 @@ pub mod device;
 pub mod file;
 pub mod gesture;
 pub mod keyboard;
+pub mod links;
 pub mod location;
 pub mod media_interaction;
 pub mod media_runtime;
@@ -46,6 +47,7 @@ pub mod prelude {
     pub use super::keyboard::{
         AppKeyboard, AppKeyboardAction, AppKeyboardModifier, AppKeyboardRequest,
     };
+    pub use super::links::Links;
     pub use super::location::Location;
     pub use super::media_interaction::MediaPicker;
     pub use super::media_runtime::MediaTools;
