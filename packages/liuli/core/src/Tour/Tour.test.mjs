@@ -34,6 +34,17 @@ test('Welcome: Next and Back step through; the last step says Done and ends the 
   assert.equal(screen.queryAll(node => /^On step/.test(node.text ?? '')).length, 0, 'the tour is not running: no step line');
 });
 
+test('Welcome: Escape or back ends the tour from any step, as Skip does', async () => {
+  const screen = await renderExample('Tour/Tour', 'Welcome');
+  screen.press(screen.getByTestId('tour-start'));
+  screen.press(screen.getByTestId('tour-next'));
+  assert.equal(screen.escape(), true, 'the callout takes Escape');
+  assert.equal(shownTitle(screen), null, 'no next step: the tour ended');
+  screen.press(screen.getByTestId('tour-start'));
+  assert.equal(screen.escape('back'), true);
+  assert.equal(shownTitle(screen), null);
+});
+
 test('Welcome: the callout is anchored to its target with a margin; four carets on its edges, each shown on the side it lands, none read', async () => {
   const screen = await renderExample('Tour/Tour', 'Welcome');
   screen.press(screen.getByTestId('tour-start'));

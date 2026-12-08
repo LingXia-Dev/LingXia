@@ -30,6 +30,7 @@ export const doc: ComponentDoc = {
     keyboard: [
       { keys: 'Tab', effect: 'Through the callout\'s buttons' },
       { keys: 'Enter or Space', effect: 'Presses the button' },
+      { keys: 'Escape', effect: 'Ends the tour, as Skip does' },
     ],
     target: { sm: 32 },
     contrast: [

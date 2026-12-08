@@ -27633,6 +27633,10 @@
           {
             "keys": "Enter or Space",
             "effect": "Presses the button"
+          },
+          {
+            "keys": "Escape",
+            "effect": "Ends the tour, as Skip does"
           }
         ],
         "target": {
