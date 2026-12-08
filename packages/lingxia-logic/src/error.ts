@@ -1,4 +1,4 @@
-import type { LxErrorReason } from './generated/logic.js';
+import type { LxReasonByCode } from './generated/logic.js';
 
 /** Every code an `lx` call documents with `@throws`. */
 export const LX_ERROR_CODES = [
@@ -19,6 +19,9 @@ export const LX_ERROR_CODES = [
 
 /** A closed union, so a mistyped literal in `error.code === …` is a type error. */
 export type LxErrorCode = (typeof LX_ERROR_CODES)[number];
+
+/** The `reason` values code `C` may carry; an app's own code may carry any. */
+export type LxReasonOf<C extends string> = C extends LxErrorCode ? LxReasonByCode[C] : string;
 
 /**
  * An app's own code, `E_` and upper snake case: `'E_OUT_OF_STOCK'`. Declare a page's codes in
@@ -54,7 +57,7 @@ export interface LxError<C extends string = LxErrorCode, D = unknown> extends Er
   /** What went wrong, stable across releases. */
   readonly code: C;
   /** Why it failed, where `code` alone does not say, such as `'locationPermissionDenied'`. */
-  readonly reason?: LxErrorReason | (string & {});
+  readonly reason?: LxReasonOf<C>;
   /** Structured facts about the failure, such as the refused argument. */
   readonly data?: D;
 }
@@ -64,7 +67,7 @@ export interface LxErrorOptions<C extends string = ErrorCode, D = unknown> {
   /** What went wrong: a framework code, or the app's own (`'E_OUT_OF_STOCK'`). */
   code: C;
   /** Why, where `code` alone does not say. */
-  reason?: LxErrorReason | (string & {});
+  reason?: LxReasonOf<C>;
   /** Structured facts about the failure. */
   data?: D;
   /** The error that caused this one. */

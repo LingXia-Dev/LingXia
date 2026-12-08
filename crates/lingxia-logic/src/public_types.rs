@@ -1313,9 +1313,47 @@ rong::js_api! {
         /// - `audioDisposed` with `E_INVALID_STATE`
         /// - `audioInterrupted` with `E_INVALID_STATE`
         /// - `audioNotLoaded` with `E_INVALID_STATE`
+        /// - `sourceInvalid` with `E_INVALID_ARG`
+        /// - `sourceNotGranted` with `E_PERMISSION_DENIED`
+        /// - `videoFormatUnsupported` with `E_NOT_SUPPORTED`
+        /// - `videoDecodeFailed` with `E_INVALID_DATA`
+        /// - `videoDecoderMissing` with `E_NOT_SUPPORTED`
+        /// - `videoPlayerMissing` with `E_NOT_SUPPORTED`
+        /// - `videoSessionLimit` with `E_QUOTA`
+        /// - `messageBacklogFull` with `E_QUOTA`
         /// - `storageQuotaExceeded` with `E_QUOTA`
         /// - `storageFull` with `E_IO`
-        type LxErrorReason = r###"'noAppForUrl' | 'userCanceled' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'storageQuotaExceeded' | 'storageFull'"###;
+        type LxErrorReason = r###"'noAppForUrl' | 'userCanceled' | 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'locationServicesDisabled' | 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiSystemError' | 'wifiPasswordWrong' | 'wifiTimedOut' | 'wifiUnsupported' | 'wifiPermissionDenied' | 'wifiDisabled' | 'wifiNetworkNotFound' | 'placementUnsupported' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded' | 'sourceInvalid' | 'sourceNotGranted' | 'videoFormatUnsupported' | 'videoDecodeFailed' | 'videoDecoderMissing' | 'videoPlayerMissing' | 'videoSessionLimit' | 'messageBacklogFull' | 'storageQuotaExceeded' | 'storageFull'"###;
+
+        /// The reasons each code may carry, for `LxReasonOf<C>`.
+        type LxReasonByCode = r###"{
+    /** The reasons an error with this code may carry. */
+    E_ABORT: 'userCanceled';
+    /** The reasons an error with this code may carry. */
+    E_ALREADY_EXISTS: never;
+    /** The reasons an error with this code may carry. */
+    E_INTERNAL: never;
+    /** The reasons an error with this code may carry. */
+    E_INVALID_ARG: 'sourceInvalid';
+    /** The reasons an error with this code may carry. */
+    E_INVALID_DATA: 'videoDecodeFailed';
+    /** The reasons an error with this code may carry. */
+    E_INVALID_STATE: 'locationServicesDisabled' | 'wifiDisabled' | 'appOpenInOtherRole' | 'rootSurfaceLocked' | 'surfaceClosed' | 'tabAlreadyOpen' | 'stackFull' | 'revisionOutdated' | 'appClosed' | 'pageUnloaded' | 'tabBarNotDeclared' | 'directoryNotEmpty' | 'audioDisposed' | 'audioInterrupted' | 'audioNotLoaded';
+    /** The reasons an error with this code may carry. */
+    E_IO: 'storageFull';
+    /** The reasons an error with this code may carry. */
+    E_NETWORK: 'networkUnavailable' | 'serverErrorStatus' | 'connectionFailed' | 'wifiSystemError' | 'wifiPasswordWrong';
+    /** The reasons an error with this code may carry. */
+    E_NOT_FOUND: 'noAppForUrl' | 'wifiNetworkNotFound';
+    /** The reasons an error with this code may carry. */
+    E_NOT_SUPPORTED: 'deviceUnsupported' | 'hostUpgradeRequired' | 'wifiUnsupported' | 'placementUnsupported' | 'appIncompatible' | 'audioFormatUnsupported' | 'audioOutputUnsupported' | 'videoFormatUnsupported' | 'videoDecoderMissing' | 'videoPlayerMissing';
+    /** The reasons an error with this code may carry. */
+    E_PERMISSION_DENIED: 'cameraPermissionDenied' | 'locationPermissionDenied' | 'microphonePermissionDenied' | 'photosPermissionDenied' | 'storagePermissionDenied' | 'clipboardPermissionDenied' | 'wifiPermissionDenied' | 'appUnderMaintenance' | 'appSuspended' | 'notControlApp' | 'sourceNotGranted';
+    /** The reasons an error with this code may carry. */
+    E_QUOTA: 'videoSessionLimit' | 'messageBacklogFull' | 'storageQuotaExceeded';
+    /** The reasons an error with this code may carry. */
+    E_TIMEOUT: 'wifiTimedOut';
+}"###;
 
         /// `data` of an `E_QUOTA` `storageQuotaExceeded` error: the limit a write would pass.
         type StorageQuotaErrorData = r###"{

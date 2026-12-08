@@ -164,7 +164,7 @@ try {
 ```
 
 `isLxError(e, 'E_PERMISSION_DENIED')` does the same check for an error from another context or a mock. Where `code` alone
-does not say why, `e.reason` does (`'hostUpgradeRequired'`, `'stackFull'`, …): one `LxErrorReason` union, never `data`.
+does not say why, `e.reason` does (`'hostUpgradeRequired'`, `'stackFull'`, …): one `LxErrorReason` union, never `data`; each reason comes with one code, so `isLxError(e, code)` narrows `e.reason` to that code's reasons.
 
 ## Logic and native APIs
 

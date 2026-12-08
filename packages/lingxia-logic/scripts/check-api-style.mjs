@@ -189,8 +189,9 @@ for (const file of ["src/generated/logic.ts", "src/page.ts", "src/index.ts", "sr
 
 // Literals are read from the declarations, where a union alias such as `HostOs` is spelled out.
 for (const line of readFileSync(resolve(packageDir, "src/generated/logic.ts"), "utf8").split("\n")) {
-  // `LxErrorReason` names are camelCase, like the property an author compares them on.
-  if (/^\s*(\*|\/\/|\/\*)/.test(line) || /Brand\]:/.test(line) || /^export type LxErrorReason =/.test(line)) continue;
+  // `LxErrorReason` names are camelCase, like the property an author compares them on;
+  // `LxReasonByCode` lists them again under each code.
+  if (/^\s*(\*|\/\/|\/\*)/.test(line) || /Brand\]:/.test(line) || /^export type LxErrorReason =/.test(line) || /^\s+E_[A-Z_]+: /.test(line)) continue;
   for (const [, literal] of line.matchAll(/'([^'\s]+)'/g)) {
     if (/^[A-Z]+$/.test(literal) || /^[a-z0-9]+(_[a-z0-9]+)*$/.test(literal) || /:\/\/|\$\{/.test(literal)) continue;
     if (/^[a-z][\w.]*\.\w/.test(literal) || /^on[A-Z]\w*$|^[a-z]+$/.test(literal)) continue;

@@ -44,47 +44,17 @@ pub fn business_message(code: u32) -> String {
     }
 }
 
-/// Reasons raised without a business code, with the code they come with. `LxErrorReason` lists
-/// these after the business-code rows.
-pub(crate) const STATE_REASONS: &[(&str, &str)] = &[
-    ("placementUnsupported", rong::error::E_NOT_SUPPORTED),
-    ("appOpenInOtherRole", rong::error::E_INVALID_STATE),
-    ("rootSurfaceLocked", rong::error::E_INVALID_STATE),
-    ("surfaceClosed", rong::error::E_INVALID_STATE),
-    ("appUnderMaintenance", rong::error::E_PERMISSION_DENIED),
-    ("appSuspended", rong::error::E_PERMISSION_DENIED),
-    ("notControlApp", rong::error::E_PERMISSION_DENIED),
-    ("tabAlreadyOpen", rong::error::E_INVALID_STATE),
-    ("stackFull", rong::error::E_INVALID_STATE),
-    ("revisionOutdated", rong::error::E_INVALID_STATE),
-    ("appClosed", rong::error::E_INVALID_STATE),
-    ("pageUnloaded", rong::error::E_INVALID_STATE),
-    ("tabBarNotDeclared", rong::error::E_INVALID_STATE),
-    ("directoryNotEmpty", rong::error::E_INVALID_STATE),
-    ("appIncompatible", rong::error::E_NOT_SUPPORTED),
-    ("audioFormatUnsupported", rong::error::E_NOT_SUPPORTED),
-    ("audioOutputUnsupported", rong::error::E_NOT_SUPPORTED),
-    ("audioDisposed", rong::error::E_INVALID_STATE),
-    ("audioInterrupted", rong::error::E_INVALID_STATE),
-    ("audioNotLoaded", rong::error::E_INVALID_STATE),
-    ("storageQuotaExceeded", "E_QUOTA"),
-    ("storageFull", rong::error::E_IO),
-];
-
-/// Whether a reason is one `LxErrorReason` lists.
-fn known_reason(reason: &str) -> bool {
-    STATE_REASONS.iter().any(|(known, _)| *known == reason)
-        || lingxia_error::BUSINESS_CODES
-            .iter()
-            .any(|(_, _, known)| *known == Some(reason))
-}
-
 /// An error as Logic receives it: its code, English message, reason and data.
 pub fn host_error(error: &lingxia_error::Error) -> HostError {
     let mut host = HostError::new(error.static_code(), error.message().to_string());
     if let Some(reason) = error.reason() {
-        if !known_reason(reason) {
-            log::error!("reason '{reason}' is not in LxErrorReason");
+        match lingxia_error::reason_code(reason) {
+            None => log::error!("reason '{reason}' is not in LxErrorReason"),
+            Some(code) if code != error.code() => log::error!(
+                "reason '{reason}' is registered with {code}, raised with {}",
+                error.code()
+            ),
+            Some(_) => {}
         }
         host = host.with_reason(reason.to_string());
     }
@@ -203,30 +173,51 @@ pub fn js_refused_error(code: &'static str, error: impl Into<lingxia_error::Erro
 mod tests {
     use super::*;
 
-    /// The table, the generated `LxErrorReason` and the catalogue's codes are one list.
+    /// The table, the generated `LxErrorReason`, `LxReasonByCode` and the catalogue's codes
+    /// are one list.
     #[test]
     fn the_reason_table_matches_the_union_and_the_error_codes() {
-        let union = lingxia_error::BUSINESS_CODES
+        let types = include_str!("public_types.rs");
+        let union = lingxia_error::REASONS
             .iter()
-            .filter_map(|(_, _, reason)| *reason)
-            .chain(STATE_REASONS.iter().map(|(reason, _)| *reason))
-            .map(|reason| format!("'{reason}'"))
+            .map(|(reason, _)| format!("'{reason}'"))
             .collect::<Vec<_>>()
             .join(" | ");
         let declared = format!("type LxErrorReason = r###\"{union}\"###;");
         assert!(
-            include_str!("public_types.rs").contains(&declared),
+            types.contains(&declared),
             "LxErrorReason in public_types.rs must read: {declared}"
         );
-        let listed: String = lingxia_error::BUSINESS_CODES
+        let listed: String = lingxia_error::REASONS
             .iter()
-            .filter_map(|(_, kind, reason)| reason.map(|reason| (reason, *kind)))
-            .chain(STATE_REASONS.iter().copied())
-            .map(|(reason, kind)| format!("        /// - `{reason}` with `{kind}`\n"))
+            .map(|(reason, code)| format!("        /// - `{reason}` with `{code}`\n"))
             .collect();
         assert!(
-            include_str!("public_types.rs").contains(&listed),
+            types.contains(&listed),
             "LxErrorReason's doc must list each reason with its code:\n{listed}"
+        );
+        let by_code: String = lingxia_error::code::ALL
+            .iter()
+            .map(|code| {
+                let reasons: Vec<String> = lingxia_error::REASONS
+                    .iter()
+                    .filter(|(_, of)| of == code)
+                    .map(|(reason, _)| format!("'{reason}'"))
+                    .collect();
+                let reasons = if reasons.is_empty() {
+                    "never".to_string()
+                } else {
+                    reasons.join(" | ")
+                };
+                format!(
+                    "    /** The reasons an error with this code may carry. */\n    {code}: {reasons};\n"
+                )
+            })
+            .collect();
+        let declared = format!("type LxReasonByCode = r###\"{{\n{by_code}}}\"###;");
+        assert!(
+            types.contains(&declared),
+            "LxReasonByCode in public_types.rs must read: {declared}"
         );
         let catalogue = include_str!("../../../i18n/error/en-US.yaml");
         let codes: Vec<u32> = catalogue
@@ -302,6 +293,22 @@ mod tests {
             &body[..body.find("\n    }").unwrap()],
             "Some(",
         ));
+        // The View runtime's: a player's failure table, and a stream or channel read too slowly.
+        let view = root.join("../../packages/lingxia-view/src/runtime");
+        let video = std::fs::read_to_string(view.join("video.js")).unwrap();
+        for line in video
+            .lines()
+            .filter(|line| line.trim_start().starts_with("VIDEO_"))
+        {
+            raised.extend(line.split('\'').nth(3).map(str::to_string));
+        }
+        for file in ["stream.js", "channel.js"] {
+            let text = std::fs::read_to_string(view.join(file)).unwrap();
+            for (at, marker) in text.match_indices("undefined, '") {
+                let rest = &text[at + marker.len()..];
+                raised.push(rest[..rest.find('\'').unwrap()].to_string());
+            }
+        }
         let lxapp = root.join("../lingxia-lxapp/src/lxapp");
         let navigation = std::fs::read_to_string(lxapp.join("page_instance_host.rs")).unwrap();
         raised.extend(quoted_after(&navigation, "navigation_entry_error("));
@@ -320,29 +327,32 @@ mod tests {
     /// A reason raised by name, here or in `lxapp`, is one the table lists.
     #[test]
     fn every_raised_reason_is_in_the_table() {
-        let known: Vec<&str> = lingxia_error::BUSINESS_CODES
-            .iter()
-            .filter_map(|(_, _, reason)| *reason)
-            .chain(STATE_REASONS.iter().map(|(reason, _)| *reason))
-            .collect();
         let raised = raised_by_name();
         assert!(raised.len() >= 10, "found the raised reasons: {raised:?}");
         for reason in raised {
             assert!(
-                known.contains(&reason.as_str()),
+                lingxia_error::reason_code(&reason).is_some(),
                 "'{reason}' is raised but not in the table"
             );
         }
     }
 
-    /// Every reason has a producer. A state reason is raised by name; a business code is
+    /// Every reason has a producer. A reason without a number is raised by name; a business code is
     /// written somewhere in the Rust crates or a host SDK (Kotlin, Java, Swift, ArkTS) outside
     /// this table. That is a mention, not proof of a raise: hosts pass codes through callbacks
     /// in too many shapes to parse.
     #[test]
     fn every_reason_has_a_producer() {
         let raised = raised_by_name();
-        for (reason, _) in STATE_REASONS {
+        let numbered = |reason: &str| {
+            lingxia_error::BUSINESS_CODES
+                .iter()
+                .any(|(_, _, of)| *of == Some(reason))
+        };
+        for (reason, _) in lingxia_error::REASONS
+            .iter()
+            .filter(|(reason, _)| !numbered(*reason))
+        {
             assert!(
                 raised.iter().any(|name| name == reason),
                 "'{reason}' is in the table but nothing raises it"

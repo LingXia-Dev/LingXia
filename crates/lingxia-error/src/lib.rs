@@ -43,8 +43,72 @@ pub mod code {
     ];
 }
 
+/// Every `reason` an error may carry, each with the one code it comes with. A new failure
+/// mode is a row here, not a new code. `LxErrorReason` lists these in this order.
+pub const REASONS: &[(&str, &str)] = &[
+    ("noAppForUrl", code::NOT_FOUND),
+    ("userCanceled", code::ABORT),
+    ("cameraPermissionDenied", code::PERMISSION_DENIED),
+    ("locationPermissionDenied", code::PERMISSION_DENIED),
+    ("microphonePermissionDenied", code::PERMISSION_DENIED),
+    ("photosPermissionDenied", code::PERMISSION_DENIED),
+    ("storagePermissionDenied", code::PERMISSION_DENIED),
+    ("clipboardPermissionDenied", code::PERMISSION_DENIED),
+    ("locationServicesDisabled", code::INVALID_STATE),
+    ("networkUnavailable", code::NETWORK),
+    ("serverErrorStatus", code::NETWORK),
+    ("connectionFailed", code::NETWORK),
+    ("deviceUnsupported", code::NOT_SUPPORTED),
+    ("hostUpgradeRequired", code::NOT_SUPPORTED),
+    ("wifiSystemError", code::NETWORK),
+    ("wifiPasswordWrong", code::NETWORK),
+    ("wifiTimedOut", code::TIMEOUT),
+    ("wifiUnsupported", code::NOT_SUPPORTED),
+    ("wifiPermissionDenied", code::PERMISSION_DENIED),
+    ("wifiDisabled", code::INVALID_STATE),
+    ("wifiNetworkNotFound", code::NOT_FOUND),
+    ("placementUnsupported", code::NOT_SUPPORTED),
+    ("appOpenInOtherRole", code::INVALID_STATE),
+    ("rootSurfaceLocked", code::INVALID_STATE),
+    ("surfaceClosed", code::INVALID_STATE),
+    ("appUnderMaintenance", code::PERMISSION_DENIED),
+    ("appSuspended", code::PERMISSION_DENIED),
+    ("notControlApp", code::PERMISSION_DENIED),
+    ("tabAlreadyOpen", code::INVALID_STATE),
+    ("stackFull", code::INVALID_STATE),
+    ("revisionOutdated", code::INVALID_STATE),
+    ("appClosed", code::INVALID_STATE),
+    ("pageUnloaded", code::INVALID_STATE),
+    ("tabBarNotDeclared", code::INVALID_STATE),
+    ("directoryNotEmpty", code::INVALID_STATE),
+    ("appIncompatible", code::NOT_SUPPORTED),
+    ("audioFormatUnsupported", code::NOT_SUPPORTED),
+    ("audioOutputUnsupported", code::NOT_SUPPORTED),
+    ("audioDisposed", code::INVALID_STATE),
+    ("audioInterrupted", code::INVALID_STATE),
+    ("audioNotLoaded", code::INVALID_STATE),
+    ("sourceInvalid", code::INVALID_ARG),
+    ("sourceNotGranted", code::PERMISSION_DENIED),
+    ("videoFormatUnsupported", code::NOT_SUPPORTED),
+    ("videoDecodeFailed", code::INVALID_DATA),
+    ("videoDecoderMissing", code::NOT_SUPPORTED),
+    ("videoPlayerMissing", code::NOT_SUPPORTED),
+    ("videoSessionLimit", code::QUOTA),
+    ("messageBacklogFull", code::QUOTA),
+    ("storageQuotaExceeded", code::QUOTA),
+    ("storageFull", code::IO),
+];
+
+/// The code a registered `reason` comes with; `None` for a reason not in [`REASONS`].
+pub fn reason_code(reason: &str) -> Option<&'static str> {
+    REASONS
+        .iter()
+        .find(|(known, _)| *known == reason)
+        .map(|(_, code)| *code)
+}
+
 /// The numeric codes platforms and older paths raise, each with the code and `reason` it
-/// becomes. A number is input only: it never reaches the wire. `i18n/error` has one entry per row.
+/// becomes; a reason here is a row of [`REASONS`] with the same code. A number is input only: it never reaches the wire. `i18n/error` has one entry per row.
 pub const BUSINESS_CODES: &[(u32, &str, Option<&str>)] = &[
     (1000, code::INTERNAL, None),
     (1001, code::INTERNAL, None),
@@ -466,6 +530,22 @@ mod tests {
     fn every_business_code_maps_to_a_framework_code() {
         for (_, code, _) in BUSINESS_CODES {
             assert!(code::ALL.contains(code), "{code}");
+        }
+    }
+
+    #[test]
+    fn every_reason_is_registered_once_with_a_framework_code() {
+        for (at, (reason, code)) in REASONS.iter().enumerate() {
+            assert!(code::ALL.contains(code), "{reason}: {code}");
+            assert!(
+                !REASONS[..at].iter().any(|(earlier, _)| earlier == reason),
+                "{reason} is registered twice"
+            );
+        }
+        for (number, code, reason) in BUSINESS_CODES {
+            if let Some(reason) = reason {
+                assert_eq!(reason_code(reason), Some(*code), "{number} {reason}");
+            }
         }
     }
 
