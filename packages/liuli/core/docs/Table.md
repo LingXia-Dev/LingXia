@@ -458,7 +458,7 @@ export function LoadMore() {
       maxHeight={288}
       hasMore={shown.value < activity.length}
       // An app's loader fetches the next page; here the next thirty are at hand.
-      onLoadMore={async () => shown.set(Math.min(activity.length, shown.value + 30))}
+      loadMoreAction={async () => shown.set(Math.min(activity.length, shown.value + 30))}
       data-testid="activity"
     />
   );
@@ -951,7 +951,7 @@ export function Resizable() {
 | `bind` | `Local<string \| null>` |  | A View-local cell the control reads and writes; use it or `value` with `onChange`. |
 | `value` | `string \| null` |  | The row drawn and read as selected. |
 | `onChange` | `((key: string) => void)` |  | Makes each row one button; runs with its key. |
-| `onLoadMore` | `((event: LoadMoreEvent) => Promise<unknown>)` |  | Loads the next rows; a row at the end says it is loading, or that it failed with a retry. A rejection, or a resolved `{ ok: false, error }` as `useAction`'s `run` gives, is a failure; `E_ABORT` is not. |
+| `loadMoreAction` | `((event: LoadMoreEvent) => Promise<unknown>)` |  | Loads the next rows; a row at the end says it is loading, or that it failed with a retry. A rejection, or a resolved `{ ok: false, error }` as `useAction`'s `run` gives, is a failure; `E_ABORT` is not. |
 | `hasMore` | `boolean` | `false` | There are rows still to load, as Pagination's. |
 | `maxHeight` | `number` |  | Caps the rows' height in points, so the end can be reached by scrolling: the rows scroll under a heading that stays. Caps the rows' height in points: the rows scroll under a heading that stays. |
 | `rowDetail` | `((row: Row) => Child)` |  | A row's details, drawn under it while it is expanded; a disclosure at the row's start shows and hides them. A row given `null` has none. |
@@ -1038,7 +1038,7 @@ export function Resizable() {
 | row | `<view>` | no | One record: a grid of the same tracks as the headings. A `button` with `onChange`. |
 | cell | `<view>` | no | One field of one record; it wraps rather than truncating, except numbers. |
 | empty | `<view>` | no | `emptyLabel`, and `emptyHint` under it, in place of the rows. |
-| moreRow | `<view>` | no | With `onLoadMore`: the row after the last while more load, a spinner and words, or what failed and a retry. |
+| moreRow | `<view>` | no | With `loadMoreAction`: the row after the last while more load, a spinner and words, or what failed and a retry. |
 | failed | `<view>` | no | `error` with an error mark, announced, and a retry button with `onRetry`, in place of the rows. |
 | block | `<view>` | no | Stacked: one record, in place of a row of cells. |
 | lead | `<view>` | no | Stacked: the first column's value in medium weight and, at the end edge, the last number column's, so numbers still line up down the table. |

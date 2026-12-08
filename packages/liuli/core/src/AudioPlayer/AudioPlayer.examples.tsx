@@ -34,7 +34,7 @@ export function Playing() {
       state={data.audio ?? idle}
       onPlay={() => actions.audioPlay()}
       onPause={() => actions.audioPause()}
-      onSeek={positionMs => actions.audioSeek({ positionMs })}
+      seekAction={positionMs => actions.audioSeek({ positionMs })}
       onPrevious={() => actions.audioPrevious()}
       onNext={() => actions.audioNext()}
       onSkipTo={index => actions.audioSkipTo({ index })}
@@ -56,7 +56,7 @@ export function Podcast() {
       chapters={chapters}
       onPlay={() => set({ playback: 'playing' })}
       onPause={() => set({ playback: 'paused' })}
-      onSeek={positionMs => set({ positionMs })}
+      seekAction={positionMs => set({ positionMs })}
       onPrevious={() => set({ positionMs: 0 })}
       onNext={() => set({ index: Math.min(episodes.length - 1, (state.value.index ?? 0) + 1), positionMs: 0 })}
       onSkipTo={index => set({ index, positionMs: 0 })}

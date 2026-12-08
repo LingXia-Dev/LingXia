@@ -365,7 +365,7 @@
           ]
         },
         {
-          "name": "onSave",
+          "name": "saveAction",
           "type": "(() => void | Promise<unknown>)",
           "required": false,
           "description": "Saves a page-held `doc`: the toolbar's Save and the leave dialog's Save and leave call it. Return a promise to leave only once it resolves; a rejection stays. Without it (and without a `channel`) no Save is offered."

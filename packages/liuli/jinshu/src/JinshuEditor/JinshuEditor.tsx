@@ -147,7 +147,7 @@ export interface JinshuEditorProps {
   /** Where saving stands; on a live `channel` the source sends it. The toolbar shows it, with Save or Retry; anything but `saved` keeps the leave guard up. */
   readonly saveStatus?: 'saved' | 'dirty' | 'saving' | 'failed';
   /** Saves a page-held `doc`: the toolbar's Save and the leave dialog's Save and leave call it. Return a promise to leave only once it resolves; a rejection stays. Without it (and without a `channel`) no Save is offered. */
-  readonly onSave?: () => Promise<unknown> | void;
+  readonly saveAction?: () => Promise<unknown> | void;
   /** From `useJinshuNav()`, shared with an `Outline` that lists its headings. Give `nav.onVisibleChange` to the `<scroll>` holding the editor and an agent change's View hides while the change is on screen. */
   readonly nav?: JinshuNavHandle;
   /** A top-level block to open at, once: where an agent's change landed (a tool result's `page`). */
@@ -1882,8 +1882,8 @@ function DocumentEditor(props: JinshuEditorProps) {
         : hasChanges
           ? jinshuText('@jinshu.editor.save.unsaved')
           : jinshuText('@jinshu.editor.save.saved');
-  const onSave = props.onSave;
-  const canSave = !!chan || onSave !== undefined;
+  const saveAction = props.saveAction;
+  const canSave = !!chan || saveAction !== undefined;
   const saveControl = !savesItself && (hasChanges || saveStatus === 'failed' || saveStatus === 'saving') ? (
     <Button
       label={saveStatus === 'saving' ? jinshuText('@jinshu.editor.save.saving') : saveStatus === 'failed' ? jinshuText('@jinshu.editor.save.retry') : jinshuText('@jinshu.editor.save')}
@@ -1893,7 +1893,7 @@ function DocumentEditor(props: JinshuEditorProps) {
       onClick={() => {
         if (chan) return sendMsg({ t: 'save', action: 'save' });
         flushDrafts();
-        void onSave?.();
+        void saveAction?.();
       }}
     />
   ) : (
@@ -3343,7 +3343,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                   </>
                 )}
                 {!chan && wordCount}
-                {!chan && onSave && saveControl}
+                {!chan && saveAction && saveControl}
               </view>
             )}
           </view>
@@ -3386,7 +3386,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                     leaving.set(requestId);
                     return sendMsg({ t: 'save', action: 'save', requestId });
                   }
-                  const saved = onSave?.();
+                  const saved = saveAction?.();
                   if (!saved || typeof saved.then !== 'function') return guard.answer(true);
                   leaving.set(requestId);
                   saved.then(

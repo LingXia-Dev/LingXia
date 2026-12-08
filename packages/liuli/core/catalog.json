@@ -261,43 +261,43 @@
         },
         {
           "name": "onPlay",
-          "type": "() => unknown",
+          "type": "() => void",
           "required": true,
           "description": ""
         },
         {
           "name": "onPause",
-          "type": "() => unknown",
+          "type": "() => void",
           "required": true,
           "description": ""
         },
         {
-          "name": "onSeek",
-          "type": "((positionMs: number) => unknown)",
+          "name": "seekAction",
+          "type": "((positionMs: number) => void | Promise<unknown>)",
           "required": false,
           "description": "Seeks to a position in milliseconds; without it the scrubber only shows progress. A returned promise that rejects lets go of the dragged position."
         },
         {
           "name": "onPrevious",
-          "type": "(() => unknown)",
+          "type": "(() => void)",
           "required": false,
           "description": "Shows Previous."
         },
         {
           "name": "onNext",
-          "type": "(() => unknown)",
+          "type": "(() => void)",
           "required": false,
           "description": "Shows Next; it is disabled at the end of a list that does not repeat."
         },
         {
           "name": "onSkipTo",
-          "type": "((index: number) => unknown)",
+          "type": "((index: number) => void)",
           "required": false,
           "description": "Makes the list's rows play their track; shows the list when the queue has more than one."
         },
         {
           "name": "onRateChange",
-          "type": "((rate: number) => unknown)",
+          "type": "((rate: number) => void)",
           "required": false,
           "description": "Shows the speed, which steps through `rates`."
         },
@@ -310,7 +310,7 @@
         },
         {
           "name": "onRepeatChange",
-          "type": "((mode: \"off\" | \"one\" | \"all\") => unknown)",
+          "type": "((mode: \"off\" | \"one\" | \"all\") => void)",
           "required": false,
           "description": "Shows Repeat, which steps off, all, one."
         },
@@ -323,7 +323,7 @@
         },
         {
           "name": "onRetry",
-          "type": "(() => unknown)",
+          "type": "(() => void)",
           "required": false,
           "description": "Shows Retry beside a failure."
         },
@@ -551,12 +551,12 @@
         {
           "name": "Playing",
           "title": "Real music from lx.audio: three public-domain piano pieces",
-          "source": "import { useView, type View } from '@lingxia/view';\nimport { AudioPlayer, type AudioPlayerStatus } from '@liulidesign/core/AudioPlayer';\n\ntype Playing = {\n  audioPlay(): Promise<void>; audioPause(): Promise<void>; audioSeek(p: { positionMs: number }): Promise<void>;\n  audioNext(): Promise<void>; audioPrevious(): Promise<void>; audioSkipTo(p: { index: number }): Promise<void>;\n  audioRate(p: { rate: number }): Promise<void>; audioRepeat(p: { mode: 'off' | 'one' | 'all' }): Promise<void>;\n};\nconst idle: AudioPlayerStatus = { playback: 'idle', positionMs: 0, durationMs: null };\n\n/** Real music: the gallery's Logic plays three public-domain piano pieces with `lx.audio`, and the page follows `player.state`. */\nexport function Playing() {\n  const { data, actions } = useView() as View<Playing, { audio?: AudioPlayerStatus }>;\n  return (\n    <AudioPlayer\n      label=\"Three piano pieces\"\n      state={data.audio ?? idle}\n      onPlay={() => actions.audioPlay()}\n      onPause={() => actions.audioPause()}\n      onSeek={positionMs => actions.audioSeek({ positionMs })}\n      onPrevious={() => actions.audioPrevious()}\n      onNext={() => actions.audioNext()}\n      onSkipTo={index => actions.audioSkipTo({ index })}\n      onRateChange={rate => actions.audioRate({ rate })}\n      onRepeatChange={mode => actions.audioRepeat({ mode })}\n      data-testid=\"playing\"\n    />\n  );\n}"
+          "source": "import { useView, type View } from '@lingxia/view';\nimport { AudioPlayer, type AudioPlayerStatus } from '@liulidesign/core/AudioPlayer';\n\ntype Playing = {\n  audioPlay(): Promise<void>; audioPause(): Promise<void>; audioSeek(p: { positionMs: number }): Promise<void>;\n  audioNext(): Promise<void>; audioPrevious(): Promise<void>; audioSkipTo(p: { index: number }): Promise<void>;\n  audioRate(p: { rate: number }): Promise<void>; audioRepeat(p: { mode: 'off' | 'one' | 'all' }): Promise<void>;\n};\nconst idle: AudioPlayerStatus = { playback: 'idle', positionMs: 0, durationMs: null };\n\n/** Real music: the gallery's Logic plays three public-domain piano pieces with `lx.audio`, and the page follows `player.state`. */\nexport function Playing() {\n  const { data, actions } = useView() as View<Playing, { audio?: AudioPlayerStatus }>;\n  return (\n    <AudioPlayer\n      label=\"Three piano pieces\"\n      state={data.audio ?? idle}\n      onPlay={() => actions.audioPlay()}\n      onPause={() => actions.audioPause()}\n      seekAction={positionMs => actions.audioSeek({ positionMs })}\n      onPrevious={() => actions.audioPrevious()}\n      onNext={() => actions.audioNext()}\n      onSkipTo={index => actions.audioSkipTo({ index })}\n      onRateChange={rate => actions.audioRate({ rate })}\n      onRepeatChange={mode => actions.audioRepeat({ mode })}\n      data-testid=\"playing\"\n    />\n  );\n}"
         },
         {
           "name": "Podcast",
           "title": "A podcast with chapters and the next episodes",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { AudioPlayer, type AudioPlayerStatus, type AudioTrack } from '@liulidesign/core/AudioPlayer';\n\nconst episodes: AudioTrack[] = [\n  { id: 'e12', title: 'Designing for small screens', artist: 'The Interface Hour', album: 'Episode 12' },\n  { id: 'e11', title: 'A week without notifications', artist: 'The Interface Hour', album: 'Episode 11' },\n  { id: 'e10', title: 'Reading on the move', artist: 'The Interface Hour', album: 'Episode 10' },\n];\nconst chapters = [\n  { title: 'Introduction', startMs: 0 },\n  { title: 'Thumbs and reach', startMs: 312_000 },\n  { title: 'Type that holds up', startMs: 1_085_000 },\n  { title: 'Questions from listeners', startMs: 2_140_000 },\n];\nconst start: AudioPlayerStatus = {\n  playback: 'paused', positionMs: 1_204_000, durationMs: 2_712_000, bufferedMs: 1_620_000,\n  queue: episodes, index: 0, playbackRate: 1, repeat: 'off',\n};\n\n/** A podcast with chapters and the next episodes: the page draws the state and calls back for each control. */\nexport function Podcast() {\n  const state = useLocal<AudioPlayerStatus>(start);\n  const set = (change: Partial<AudioPlayerStatus>) => state.set({ ...state.value, ...change });\n  return (\n    <AudioPlayer\n      label=\"Podcast player\"\n      state={state.value}\n      chapters={chapters}\n      onPlay={() => set({ playback: 'playing' })}\n      onPause={() => set({ playback: 'paused' })}\n      onSeek={positionMs => set({ positionMs })}\n      onPrevious={() => set({ positionMs: 0 })}\n      onNext={() => set({ index: Math.min(episodes.length - 1, (state.value.index ?? 0) + 1), positionMs: 0 })}\n      onSkipTo={index => set({ index, positionMs: 0 })}\n      onRateChange={playbackRate => set({ playbackRate })}\n      onRepeatChange={repeat => set({ repeat })}\n      data-testid=\"podcast\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { AudioPlayer, type AudioPlayerStatus, type AudioTrack } from '@liulidesign/core/AudioPlayer';\n\nconst episodes: AudioTrack[] = [\n  { id: 'e12', title: 'Designing for small screens', artist: 'The Interface Hour', album: 'Episode 12' },\n  { id: 'e11', title: 'A week without notifications', artist: 'The Interface Hour', album: 'Episode 11' },\n  { id: 'e10', title: 'Reading on the move', artist: 'The Interface Hour', album: 'Episode 10' },\n];\nconst chapters = [\n  { title: 'Introduction', startMs: 0 },\n  { title: 'Thumbs and reach', startMs: 312_000 },\n  { title: 'Type that holds up', startMs: 1_085_000 },\n  { title: 'Questions from listeners', startMs: 2_140_000 },\n];\nconst start: AudioPlayerStatus = {\n  playback: 'paused', positionMs: 1_204_000, durationMs: 2_712_000, bufferedMs: 1_620_000,\n  queue: episodes, index: 0, playbackRate: 1, repeat: 'off',\n};\n\n/** A podcast with chapters and the next episodes: the page draws the state and calls back for each control. */\nexport function Podcast() {\n  const state = useLocal<AudioPlayerStatus>(start);\n  const set = (change: Partial<AudioPlayerStatus>) => state.set({ ...state.value, ...change });\n  return (\n    <AudioPlayer\n      label=\"Podcast player\"\n      state={state.value}\n      chapters={chapters}\n      onPlay={() => set({ playback: 'playing' })}\n      onPause={() => set({ playback: 'paused' })}\n      seekAction={positionMs => set({ positionMs })}\n      onPrevious={() => set({ positionMs: 0 })}\n      onNext={() => set({ index: Math.min(episodes.length - 1, (state.value.index ?? 0) + 1), positionMs: 0 })}\n      onSkipTo={index => set({ index, positionMs: 0 })}\n      onRateChange={playbackRate => set({ playbackRate })}\n      onRepeatChange={repeat => set({ repeat })}\n      data-testid=\"podcast\"\n    />\n  );\n}"
         },
         {
           "name": "VoiceMessage",
@@ -22764,7 +22764,7 @@
           "description": "Makes each row one button; runs with its key."
         },
         {
-          "name": "onLoadMore",
+          "name": "loadMoreAction",
           "type": "((event: LoadMoreEvent) => Promise<unknown>)",
           "required": false,
           "description": "Loads the next rows; a row at the end says it is loading, or that it failed with a retry. A rejection, or a resolved `{ ok: false, error }` as `useAction`'s `run` gives, is a failure; `E_ABORT` is not."
@@ -23339,7 +23339,7 @@
         {
           "name": "LoadMore",
           "title": "Rows loaded as the reader reaches the end",
-          "source": "import { useLocal } from '@lingxia/view';\nimport { Table, type TableColumn } from '@liulidesign/core/Table';\n\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst activity = Array.from({ length: 90 }, (_, index) => ({\n  id: `EV-${String(index + 1).padStart(3, '0')}`,\n  event: ['Signed in', 'Exported a report', 'Changed a password', 'Invited a member', 'Paid an invoice'][index % 5],\n  person: ['Ana Lima', 'Kai Chen', 'Noor Haddad'][index % 3],\n}));\n\n/** A log without a known end: the next 30 rows load as the reader reaches the last, until there are none. */\nexport function LoadMore() {\n  const shown = useLocal(30);\n  return (\n    <Table\n      label=\"Activity\"\n      columns={[{ field: 'id', header: 'Event', width: 72 }, { field: 'event', header: 'What' }, { field: 'person', header: 'Who' }]}\n      rows={activity.slice(0, shown.value)}\n      keyField=\"id\"\n      density=\"compact\"\n      maxHeight={288}\n      hasMore={shown.value < activity.length}\n      // An app's loader fetches the next page; here the next thirty are at hand.\n      onLoadMore={async () => shown.set(Math.min(activity.length, shown.value + 30))}\n      data-testid=\"activity\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport { Table, type TableColumn } from '@liulidesign/core/Table';\n\nconst columns: TableColumn[] = [\n  { field: 'customer', header: 'Customer', width: '2fr' },\n  { field: 'due', header: 'Due' },\n  { field: 'amount', header: 'Amount', align: 'end', format: money },\n];\nconst activity = Array.from({ length: 90 }, (_, index) => ({\n  id: `EV-${String(index + 1).padStart(3, '0')}`,\n  event: ['Signed in', 'Exported a report', 'Changed a password', 'Invited a member', 'Paid an invoice'][index % 5],\n  person: ['Ana Lima', 'Kai Chen', 'Noor Haddad'][index % 3],\n}));\n\n/** A log without a known end: the next 30 rows load as the reader reaches the last, until there are none. */\nexport function LoadMore() {\n  const shown = useLocal(30);\n  return (\n    <Table\n      label=\"Activity\"\n      columns={[{ field: 'id', header: 'Event', width: 72 }, { field: 'event', header: 'What' }, { field: 'person', header: 'Who' }]}\n      rows={activity.slice(0, shown.value)}\n      keyField=\"id\"\n      density=\"compact\"\n      maxHeight={288}\n      hasMore={shown.value < activity.length}\n      // An app's loader fetches the next page; here the next thirty are at hand.\n      loadMoreAction={async () => shown.set(Math.min(activity.length, shown.value + 30))}\n      data-testid=\"activity\"\n    />\n  );\n}"
         },
         {
           "name": "Members",

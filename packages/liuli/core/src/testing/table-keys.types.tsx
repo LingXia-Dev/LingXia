@@ -32,11 +32,11 @@ export const misspelt = [
 ];
 
 export const shapes = [
-  <Table label="Invoices" rows={invoices} columns={columns} keyField="id" maxHeight={400} hasMore onLoadMore={async () => {}} />,
+  <Table label="Invoices" rows={invoices} columns={columns} keyField="id" maxHeight={400} hasMore loadMoreAction={async () => {}} />,
   <Table label="Invoices" rows={invoices} columns={columns} keyField="id" rowDetail={() => null} />,
   <Table label="Invoices" rows={invoices} columns={columns} keyField="id" rowChildren={() => []} onRowChildrenNeeded={() => {}} />,
   // @ts-expect-error: rows loaded at the end need a height to scroll to it
-  <Table label="Invoices" rows={invoices} columns={columns} keyField="id" hasMore onLoadMore={async () => {}} />,
+  <Table label="Invoices" rows={invoices} columns={columns} keyField="id" hasMore loadMoreAction={async () => {}} />,
   // @ts-expect-error: a row expands into its details or its own rows, not both
   <Table label="Invoices" rows={invoices} columns={columns} keyField="id" rowDetail={() => null} rowChildren={() => []} />,
 ];

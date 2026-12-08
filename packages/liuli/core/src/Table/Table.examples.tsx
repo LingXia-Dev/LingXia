@@ -270,7 +270,7 @@ export function LoadMore() {
       maxHeight={288}
       hasMore={shown.value < activity.length}
       // An app's loader fetches the next page; here the next thirty are at hand.
-      onLoadMore={async () => shown.set(Math.min(activity.length, shown.value + 30))}
+      loadMoreAction={async () => shown.set(Math.min(activity.length, shown.value + 30))}
       data-testid="activity"
     />
   );

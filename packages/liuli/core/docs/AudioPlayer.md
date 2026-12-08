@@ -34,7 +34,7 @@ export function Playing() {
       state={data.audio ?? idle}
       onPlay={() => actions.audioPlay()}
       onPause={() => actions.audioPause()}
-      onSeek={positionMs => actions.audioSeek({ positionMs })}
+      seekAction={positionMs => actions.audioSeek({ positionMs })}
       onPrevious={() => actions.audioPrevious()}
       onNext={() => actions.audioNext()}
       onSkipTo={index => actions.audioSkipTo({ index })}
@@ -79,7 +79,7 @@ export function Podcast() {
       chapters={chapters}
       onPlay={() => set({ playback: 'playing' })}
       onPause={() => set({ playback: 'paused' })}
-      onSeek={positionMs => set({ positionMs })}
+      seekAction={positionMs => set({ positionMs })}
       onPrevious={() => set({ positionMs: 0 })}
       onNext={() => set({ index: Math.min(episodes.length - 1, (state.value.index ?? 0) + 1), positionMs: 0 })}
       onSkipTo={index => set({ index, positionMs: 0 })}
@@ -133,17 +133,17 @@ export function Failed() {
 | --- | --- | --- | --- |
 | `state` (required) | `AudioPlayerStatus` |  | The player's state, from Logic: `lx.audio` plays, the page draws. |
 | `label` (required) | `string` |  | Names the player when the track has no title. |
-| `onPlay` (required) | `() => unknown` |  |  |
-| `onPause` (required) | `() => unknown` |  |  |
-| `onSeek` | `((positionMs: number) => unknown)` |  | Seeks to a position in milliseconds; without it the scrubber only shows progress. A returned promise that rejects lets go of the dragged position. |
-| `onPrevious` | `(() => unknown)` |  | Shows Previous. |
-| `onNext` | `(() => unknown)` |  | Shows Next; it is disabled at the end of a list that does not repeat. |
-| `onSkipTo` | `((index: number) => unknown)` |  | Makes the list's rows play their track; shows the list when the queue has more than one. |
-| `onRateChange` | `((rate: number) => unknown)` |  | Shows the speed, which steps through `rates`. |
+| `onPlay` (required) | `() => void` |  |  |
+| `onPause` (required) | `() => void` |  |  |
+| `seekAction` | `((positionMs: number) => void \| Promise<unknown>)` |  | Seeks to a position in milliseconds; without it the scrubber only shows progress. A returned promise that rejects lets go of the dragged position. |
+| `onPrevious` | `(() => void)` |  | Shows Previous. |
+| `onNext` | `(() => void)` |  | Shows Next; it is disabled at the end of a list that does not repeat. |
+| `onSkipTo` | `((index: number) => void)` |  | Makes the list's rows play their track; shows the list when the queue has more than one. |
+| `onRateChange` | `((rate: number) => void)` |  | Shows the speed, which steps through `rates`. |
 | `rates` | `readonly number[]` | `[1, 1.25, 1.5, 2]` |  |
-| `onRepeatChange` | `((mode: "off" \| "one" \| "all") => unknown)` |  | Shows Repeat, which steps off, all, one. |
+| `onRepeatChange` | `((mode: "off" \| "one" \| "all") => void)` |  | Shows Repeat, which steps off, all, one. |
 | `chapters` | `readonly AudioChapter[]` | `[]` | Shown under the scrubber as a list; the one playing is named under the title. |
-| `onRetry` | `(() => unknown)` |  | Shows Retry beside a failure. |
+| `onRetry` | `(() => void)` |  | Shows Retry beside a failure. |
 | `variant` | `AudioPlayerVariant` | `'full'` |  |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the card; parts are `<id>-play`, `-scrub`, `-previous`, `-next`, `-rate`, `-repeat`, `-chapter-<n>`, `-track-<n>`, `-retry`. |

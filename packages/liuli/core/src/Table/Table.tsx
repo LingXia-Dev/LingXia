@@ -118,14 +118,14 @@ export type TableLoadMore =
        * Loads the next rows; a row at the end says it is loading, or that it failed with a retry. A rejection,
        * or a resolved `{ ok: false, error }` as `useAction`'s `run` gives, is a failure; `E_ABORT` is not.
        */
-      onLoadMore: (event: LoadMoreEvent) => Promise<unknown>;
+      loadMoreAction: (event: LoadMoreEvent) => Promise<unknown>;
       /** There are rows still to load, as Pagination's. @default false */
       hasMore: boolean;
       /** Caps the rows' height in points, so the end can be reached by scrolling: the rows scroll under a heading that stays. */
       maxHeight: number;
     }
   | {
-      onLoadMore?: never; hasMore?: never;
+      loadMoreAction?: never; hasMore?: never;
       /** Caps the rows' height in points: the rows scroll under a heading that stays. */
       maxHeight?: number;
     };
@@ -317,11 +317,11 @@ type Line =
 /** Records in rows and fields in columns, under headings that stay in view. Typed by the rows: a column names a field the rows have. */
 export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps<Row>) {
   const {
-  label, columns: allColumns, rows, keyField, layout = 'auto', density: ownDensity, maxHeight, bind, onChange: ownChange, value: own, emptyLabel, emptyHint, error, onRetry, retryLabel = liuliText('@liuli.tryAgain'), isLoading = false, sort: ownSort, defaultSort = null, onSortChange, isPresorted = false, checkedRows = [], onCheckedRowsChange, rowMenu, onReorder: ownReorder, reorderLabel = (index: number) => liuliText('@liuli.reorderItem', { number: index + 1 }), onLoadMore, hasMore = false,
+  label, columns: allColumns, rows, keyField, layout = 'auto', density: ownDensity, maxHeight, bind, onChange: ownChange, value: own, emptyLabel, emptyHint, error, onRetry, retryLabel = liuliText('@liuli.tryAgain'), isLoading = false, sort: ownSort, defaultSort = null, onSortChange, isPresorted = false, checkedRows = [], onCheckedRowsChange, rowMenu, onReorder: ownReorder, reorderLabel = (index: number) => liuliText('@liuli.reorderItem', { number: index + 1 }), loadMoreAction, hasMore = false,
   rowDetail, rowChildren, onRowChildrenNeeded, openRows, defaultOpenRows = [], onOpenRowsChange, groupBy, hiddenColumns, onHiddenColumnsChange, bulkActions, onColumnWidthChange, className, 'data-testid': testId, ...attributes
 } = props as unknown as TableProps;
   // The types refuse both; an untyped caller is told once, and the table carries on.
-  if (onLoadMore && maxHeight === undefined) warnOnce(`Table "${label}": onLoadMore needs maxHeight; without it the end is never reached, so page with Pagination`);
+  if (loadMoreAction && maxHeight === undefined) warnOnce(`Table "${label}": loadMoreAction needs maxHeight; without it the end is never reached, so page with Pagination`);
   if (rowDetail && rowChildren) warnOnce(`Table "${label}": rowDetail and rowChildren both expand a row; rowChildren wins`);
   const selectedKey = bind ? bind.value : own;
   const localSort = useLocal<TableSort | null>(defaultSort);
@@ -702,7 +702,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
 
   // Settles when the load does, so the list holds its end report until then.
   const loadMore = (timeStamp: number): Promise<void> | undefined => {
-    if (!onLoadMore || more.value === 'loading') return;
+    if (!loadMoreAction || more.value === 'loading') return;
     const order = new AbortController();
     inFlight.current = order;
     const signal = AbortSignal.any([lifetime, order.signal]);
@@ -716,7 +716,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
       failure.set(isLxError(error) ? { code: error.code, message: error.message } : null);
       more.set('failed');
     };
-    return onLoadMore({ signal, timeStamp }).then(
+    return loadMoreAction({ signal, timeStamp }).then(
       outcome => {
         if (isFailedOutcome(outcome)) failed(outcome.error);
         else if (!signal.aborted) more.set('idle');
@@ -724,7 +724,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
       failed,
     );
   };
-  const hasEnd = onLoadMore !== undefined && (hasMore || more.value === 'failed');
+  const hasEnd = loadMoreAction !== undefined && (hasMore || more.value === 'failed');
   const endKey = 'lx-table-more';
   const endRow = (
     <view className={cx(r.moreRow.base, sides)}>
@@ -784,7 +784,7 @@ export function Table<Row extends TableRecord<Row> = TableRow>(props: TableProps
               ? <view reorderFixed data-testid={testId && `${testId}-more`} className={r.body.row}>{endRow}</view>
               : <view className={cx(r.body.row, (index < lines.length - 1 || hasEnd) && r.body.divided)}>{lineAt(each, index)}</view>)}
             // At the end, and again after rows arrive while still there, asks for the next rows; a failure waits for its retry.
-            onScrollEdge={onLoadMore && (event => event.edge === 'end' && event.at && hasMore && more.value === 'idle' ? loadMore(event.timeStamp) : undefined)}
+            onScrollEdge={loadMoreAction && (event => event.edge === 'end' && event.at && hasMore && more.value === 'idle' ? loadMore(event.timeStamp) : undefined)}
             style={{ maxHeight }}
             className={r.body.list}
           />)}

@@ -383,7 +383,7 @@ const loader = (hasMore = 'true') => `
       <button data-testid="hide" onClick={() => shown.set(false)}>Hide</button>
       <text data-testid="aborted">{String(aborted.value)}</text>
       {shown.value && <Table label="Rows" columns={[{ field: 'id', header: 'Id', isSortable: true }, { field: 'n', header: 'N', align: 'end' }]} rows={rows} maxHeight={600}
-        hasMore={${hasMore}} onLoadMore={load} data-testid="t" />}
+        hasMore={${hasMore}} loadMoreAction={load} data-testid="t" />}
     </page>;
   }`;
 // The page runs in its own context: each load reaches the test's list through an action it answers.
@@ -440,7 +440,7 @@ test('hasMore turning true again at the end asks once: the end row comes back an
       return <page>
         <button data-testid="more" onClick={() => more.set(true)}>More</button>
         <Table label="Rows" columns={[{ field: 'id', header: 'Id' }, { field: 'n', header: 'N', align: 'end' }]} rows={rows} maxHeight={600}
-          hasMore={more.value} onLoadMore={({ signal }) => new Promise(() => { actions.track({ signal }); })} data-testid="t" />
+          hasMore={more.value} loadMoreAction={({ signal }) => new Promise(() => { actions.track({ signal }); })} data-testid="t" />
       </page>;
     }`, { actions: { track: load => { loads.push(load); } } });
   await atEnd(screen);
@@ -502,7 +502,7 @@ test('leaving the page aborts the load in flight, and its late result is ignored
   assert.throws(() => screen.getByTestId('t'));
 });
 
-test('onLoadMore={() => more.run()}: a failed run, resolved and not rejected, is a failure that waits for its retry', async () => {
+test('loadMoreAction={() => more.run()}: a failed run, resolved and not rejected, is a failure that waits for its retry', async () => {
   // `page` is served as a channel so it is a real catalog action; its calls wait in takeRequests.
   const screen = await renderPage(`
     import { useAction } from '@lingxia/view';
@@ -511,7 +511,7 @@ test('onLoadMore={() => more.run()}: a failed run, resolved and not rejected, is
       const more = useAction(actions.page);
       const rows = Array.from({ length: 5 }, (_, i) => ({ id: 'r' + i, n: i }));
       return <page><Table label="Rows" columns={[{ field: 'id', header: 'Id' }, { field: 'n', header: 'N', align: 'end' }]} rows={rows} maxHeight={600}
-        hasMore onLoadMore={() => more.run()} data-testid="t" /></page>;
+        hasMore loadMoreAction={() => more.run()} data-testid="t" /></page>;
     }`, { channels: { page() {} } });
   const fail = async () => {
     const calls = screen.takeRequests().filter(request => request.kind === 'req' && request.method === 'page');
@@ -529,13 +529,13 @@ test('onLoadMore={() => more.run()}: a failed run, resolved and not rejected, is
   assert.equal(await fail(), 0, 'read as a failure, it waits for its retry: an idle table would ask again');
 });
 
-test('onLoadMore without maxHeight fails to type-check; untyped, a warning points at Pagination once', async () => {
+test('loadMoreAction without maxHeight fails to type-check; untyped, a warning points at Pagination once', async () => {
   const warned = [], warn = console.warn;
   console.warn = message => warned.push(String(message));
   try {
     await renderPage(`
       import { Table } from '@liulidesign/core/Table';
-      export function render() { return <page><Table label="Rows" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} hasMore onLoadMore={() => Promise.resolve()} /></page>; }`);
+      export function render() { return <page><Table label="Rows" columns={[{ field: 'id', header: 'Id' }]} rows={[{ id: 'a' }]} hasMore loadMoreAction={() => Promise.resolve()} /></page>; }`);
     assert.equal(warned.filter(line => /needs maxHeight.*Pagination/.test(line)).length, 1);
   } finally {
     console.warn = warn;
@@ -652,7 +652,7 @@ test('Reorder under maxHeight: the rows\' list takes the drop by row index', asy
     export function render({ actions }) {
       const rows = useLocal(Array.from({ length: 30 }, (_, i) => ({ id: 'r' + i })));
       return <page><Table label="Rows" columns={[{ field: 'id', header: 'Id' }]} rows={rows.value} keyField="id" maxHeight={200} data-testid="t"
-        hasMore onLoadMore={() => new Promise(() => {})}
+        hasMore loadMoreAction={() => new Promise(() => {})}
         onReorder={event => { actions.track(event); rows.set(reorder(rows.value, event)); }} /></page>;
     }`, { actions: { track: event => { moves.push([event.from, event.to]); } } });
   const list = screen.queryAll(node => node.tag === 'list')[0];

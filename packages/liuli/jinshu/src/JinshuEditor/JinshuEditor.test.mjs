@@ -1608,14 +1608,14 @@ test('save state: a manually saved document shows Save while dirty, from the cha
   assert.ok(!hasLabel(screen, 'Save'));
 });
 
-test('a page-held doc offers Save only with onSave, which the Save button calls', async () => {
+test('a page-held doc offers Save only with saveAction, which the Save button calls', async () => {
   const page = withSave => linked => `import { JinshuEditor } from ${JSON.stringify(`${linked}/src/JinshuEditor/JinshuEditor`)};
 import { createDocument, paragraph, run } from ${JSON.stringify(`${linked}/src/schema/index`)};
 import { useLocal } from '@lingxia/view';
 const doc = createDocument({ blocks: [paragraph([run('Draft')], 'p1')] });
 export function render() {
   const saves = useLocal(0);
-  return <page><text>{'saves:' + saves.value}</text><JinshuEditor doc={doc} saveStatus="dirty" hasConfirmLeave={false}${withSave ? ' onSave={() => saves.set(saves.value + 1)}' : ''} /></page>;
+  return <page><text>{'saves:' + saves.value}</text><JinshuEditor doc={doc} saveStatus="dirty" hasConfirmLeave={false}${withSave ? ' saveAction={() => saves.set(saves.value + 1)}' : ''} /></page>;
 }
 `;
   const without = await renderPage(page(false), { env: desk });
