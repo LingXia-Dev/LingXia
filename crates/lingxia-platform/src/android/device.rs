@@ -4,7 +4,7 @@ use super::with_env;
 use crate::traits::device::{NativeDevice, NativeHardware};
 use crate::traits::host::HandheldDevice;
 use crate::traits::secure_store::SecureStore;
-use crate::{DeviceInfo, ScreenInfo};
+use crate::{DeviceInfo, HapticKind, ScreenInfo};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use jni::objects::{JClass, JObject, JString, JValue};
 use jni::signature::MethodSignature;
@@ -510,20 +510,26 @@ pub fn has_telephony_feature() -> bool {
 }
 
 impl HandheldDevice for Platform {
-    fn vibrate(&self, long: bool) -> Result<(), Error> {
+    fn haptics(&self, kind: HapticKind) -> Result<(), Error> {
+        let kind = match kind {
+            HapticKind::Selection => "selection",
+            HapticKind::Short => "short",
+            HapticKind::Long => "long",
+        };
         let device_class: &jni::objects::JClass =
             super::get_cached_class(super::CachedClass::LxAppDevice)
                 .map_err(|e| Error::internal(e.to_string()))?;
         with_env(|env| -> Result<(), Error> {
+            let kind_jstring = env.new_string(kind)?;
             env.call_static_method(
                 device_class,
-                jni_str!("vibrate"),
-                jni_sig!("(Z)V"),
-                &[long.into()],
+                jni_str!("haptics"),
+                jni_sig!("(Ljava/lang/String;)V"),
+                &[JValue::Object(&kind_jstring)],
             )?;
             Ok(())
         })
-        .map_err(|e| Error::internal(format!("Failed to vibrate via JNI: {}", e)))
+        .map_err(|e| Error::internal(format!("Failed to play haptics via JNI: {}", e)))
     }
 
     fn make_phone_call(&self, phone_number: &str) -> Result<(), Error> {

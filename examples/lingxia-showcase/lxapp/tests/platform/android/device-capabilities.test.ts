@@ -121,7 +121,7 @@ test('save an image and a video into the photo library', {
   });
 });
 
-test('fire both haptics without a dialog', {
+test('fire every haptic kind without a dialog', {
   skip: androidSkip,
   id: 'ANDROID-HAPTICS-001',
   covers: ['lx.device.haptics'],
@@ -134,6 +134,7 @@ test('fire both haptics without a dialog', {
   // returns without throwing — where a desktop throws E_NOT_SUPPORTED — is.
   const fired = await app.logic.eval(({ lx }) => {
     lx.device.haptics();
+    lx.device.haptics('short');
     lx.device.haptics('long');
     return true;
   });

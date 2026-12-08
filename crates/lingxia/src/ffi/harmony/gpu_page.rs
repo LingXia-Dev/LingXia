@@ -265,7 +265,7 @@ impl Shell for Bridge {
         arkts(token, "feedback", &payload.to_string());
     }
     fn haptic(&self, _: i64) {
-        let _ = crate::device::vibrate(false);
+        let _ = crate::device::haptics(crate::device::HapticKind::Selection);
     }
     fn focus_gained(&self, token: i64) {
         arkts(token, "focusGained", "");

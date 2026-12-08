@@ -2,7 +2,7 @@
 use crate::traits::device::{NativeDevice, NativeHardware};
 use crate::traits::host::HandheldDevice;
 use crate::traits::secure_store::SecureStore;
-use crate::{DeviceInfo, ScreenInfo};
+use crate::{DeviceInfo, HapticKind, ScreenInfo};
 use log::warn;
 use std::ffi::CString;
 use std::mem::MaybeUninit;
@@ -63,6 +63,7 @@ unsafe extern "C" {
     fn OH_GetDistributionOSReleaseType() -> *const c_char;
 }
 
+const VIBRATION_DURATION_SELECTION_MS: i32 = 10;
 const VIBRATION_DURATION_SHORT_MS: i32 = 15;
 const VIBRATION_DURATION_LONG_MS: i32 = 400;
 const DEFAULT_VIBRATOR_ID: i32 = 0;
@@ -506,11 +507,11 @@ fn get_total_storage_bytes(path: &str) -> Option<u64> {
 }
 
 impl HandheldDevice for Platform {
-    fn vibrate(&self, long: bool) -> Result<(), Error> {
-        let duration = if long {
-            VIBRATION_DURATION_LONG_MS
-        } else {
-            VIBRATION_DURATION_SHORT_MS
+    fn haptics(&self, kind: HapticKind) -> Result<(), Error> {
+        let duration = match kind {
+            HapticKind::Selection => VIBRATION_DURATION_SELECTION_MS,
+            HapticKind::Short => VIBRATION_DURATION_SHORT_MS,
+            HapticKind::Long => VIBRATION_DURATION_LONG_MS,
         };
 
         let attribute = Vibrator_Attribute {

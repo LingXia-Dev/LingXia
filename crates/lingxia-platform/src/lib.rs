@@ -26,6 +26,14 @@ pub struct DeviceInfo {
     pub os_version: String,
 }
 
+/// A haptic pulse: the light tick of a changed selection, or a short or long vibration.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HapticKind {
+    Selection,
+    Short,
+    Long,
+}
+
 /// Screen information reported in logical pixels (dp/pt) and scale factor
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct ScreenInfo {

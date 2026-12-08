@@ -31,7 +31,8 @@ test('reject haptics with E_NOT_SUPPORTED on a desktop', {
       }
     };
     return {
-      short: attempt(() => lx.device.haptics()),
+      selection: attempt(() => lx.device.haptics()),
+      short: attempt(() => lx.device.haptics('short')),
       long: attempt(() => lx.device.haptics('long')),
     };
   });

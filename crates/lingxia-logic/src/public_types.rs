@@ -1096,6 +1096,10 @@ rong::js_api! {
     overwrite?: boolean;
 }"###;
 
+        /// A haptic pulse for `lx.device.haptics`: `selection` is the light tick a View plays
+        /// from its handlers; `short` and `long` are vibrations.
+        type HapticKind = r###"'selection' | 'short' | 'long'"###;
+
         /// The screen's orientation.
         type DeviceOrientation = r###""portrait" | "landscape""###;
 

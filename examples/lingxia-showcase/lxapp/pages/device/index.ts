@@ -50,7 +50,7 @@ export default definePage({
           page.set({ screenInfo: lx.device.screen() });
         },
         vibrate(style: 'short' | 'long') {
-          return style === 'long' ? lx.device.haptics('long') : lx.device.haptics();
+          return lx.device.haptics(style);
         },
         makePhoneCall(phoneNumber: string) {
           return lx.openExternal(`tel:${phoneNumber.replace(/^tel:/i, '').trim()}`);
