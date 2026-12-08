@@ -125,8 +125,9 @@ pub enum Dispatch {
         /// The chosen option's value, to find it again in a View rendered since.
         value: String,
     },
-    /// Escape: the View dismisses its innermost overlay.
-    Escape,
+    /// A close request: the View asks its innermost overlay to close. `reason` is the
+    /// `CloseRequestEvent.reason` the page hears: `escape`, `back` or `dismiss`.
+    Escape { reason: &'static str },
     /// A bound snapping scroll came to rest on snap point `index`.
     SnapChange {
         commit: CommitTicket,

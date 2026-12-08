@@ -181,7 +181,7 @@ impl ViewInteraction {
             AccessibilityAction::Dismiss
                 if node.modal || frame::dismissable(&frame.nodes, node) =>
             {
-                match self.close_request() {
+                match self.close_request("dismiss") {
                     Some(effects) => (true, effects),
                     None => (false, Vec::new()),
                 }

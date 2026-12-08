@@ -247,6 +247,8 @@ function screen(host, view, resolved) {
   };
   let nodes = read();
   const refresh = () => { nodes = read(); bridge.pump(); };
+  // A handler the page wrote wrongly fails the test, as it fails a dev build.
+  const handlerFailed = () => { const failure = host.__lingxiaTakeHandlerFailure(); if (failure) throw Error(failure); };
   bridge.pump();
   const single = (matches, what, onScreen) => {
     if (matches.length === 1) return matches[0];
@@ -302,6 +304,7 @@ function screen(host, view, resolved) {
       if (node.props.onPaste) {
         const outcome = dispatch(host, node.props.onPaste, JSON.stringify({ text, ...(html !== undefined && !plain ? { html } : {}), files: plain ? [] : testFiles(files), selection: [start, end], plain, omitted: [] }), clock);
         if (!outcome) throw Error(`${label(node)} refused onPaste`);
+        handlerFailed();
         prevented = outcome === 'prevented';
         bridge?.pump();
         refresh();
@@ -359,7 +362,8 @@ function screen(host, view, resolved) {
     video: (node, status, events = []) => json(node, 'onVideoEvent', { status, events }),
     webview: (node, events = []) => json(node, 'onWebEvent', { events }),
     /** The Back or Escape a device sends: closes the topmost overlay; false when none was open. */
-    escape() { const closed = host.__lingxiaEscape(); refresh(); return closed; },
+    /** A close request, as Escape (or `back`, `dismiss`) sends it. */
+    escape(reason = 'escape') { const closed = host.__lingxiaEscape(reason); handlerFailed(); refresh(); return closed; },
     command(keys) { const ran = host.__lingxiaKeyCommand(keys); bridge?.pump(); refresh(); return ran; },
     /**
      * Moves the clock on by `ms`. Timers that come due on the way run at their own time, in

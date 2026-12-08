@@ -83,9 +83,10 @@ takes the same steps.
   state stays. A date, time or select picker closes with its field the same way.
 - Escape and back close only the topmost dialog or popover.
 - `closeAfter={ms}` on a `mode="manual"` popover makes a toast that closes itself, with `onToggle(false)`. It counts only while the page shows and is not `still`, pauses while a press, a resting pointer, or keyboard or screen-reader focus is on or inside it, and never closes sooner than the system's reading-time setting (Android, Windows). A test steps it with `advanceTime`.
-- `onCloseRequest` on a popover is called when Escape, back or the screen reader's dismiss asks it
-  to close, before it does. Return `false` to keep it open, for a draft the reader has not saved. A
-  tap outside still closes it, and `mode="manual"` takes no close request, so it cannot have one.
+- `onCloseRequest(event)` on a popover is called when Escape, back, the screen reader's dismiss or
+  a tap outside asks it to close, before it does; `event.reason` says which. Call
+  `event.preventDefault()` in the handler to keep it open, for a draft the reader has not saved.
+  `mode="manual"` takes no close request, so it cannot have one.
 - **A closed one renders nothing**, so `useLocal` state inside it starts over at the next open. Keep what
   must survive (a draft, a scroll position) in state declared outside it.
 - `starting:` and `exit:` styles animate the open and close, as in [Motion](motion.md#enter-and-exit).

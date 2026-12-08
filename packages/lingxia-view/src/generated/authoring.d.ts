@@ -668,7 +668,24 @@ export interface ScrollEdgeEvent extends TimeStamped { readonly edge: "start" | 
  * or files it could not copy). macOS pastes pictures and files, iOS pictures; elsewhere `files` is
  * empty for now. A picture that comes with text is pasted as the text.
  */
-export interface PasteEvent extends TimeStamped {
+/**
+ * An event whose default the handler may prevent. Call `preventDefault()` while the handler runs,
+ * before any `await`: a later call is too late (dev builds warn). The handler returns nothing.
+ */
+export interface CancelableEvent extends TimeStamped {
+  readonly defaultPrevented: boolean;
+  preventDefault(): void;
+}
+/**
+ * A request to close a dialog or popover; `preventDefault()` keeps it open. `reason`: `escape`
+ * (Escape, or Left out of a submenu), `back` (Android back), `dismiss` (a screen reader's dismiss),
+ * `backdrop` (a dialog's backdrop tapped, with `closedBy="any"`), `outside` (a tap outside an auto
+ * popover), `drag` (a sheet dragged off screen).
+ */
+export interface CloseRequestEvent extends CancelableEvent {
+  readonly reason: "escape" | "back" | "dismiss" | "backdrop" | "outside" | "drag";
+}
+export interface PasteEvent extends CancelableEvent {
   readonly text: string;
   readonly html?: string;
   readonly files: readonly PastedFile[];
@@ -677,9 +694,6 @@ export interface PasteEvent extends TimeStamped {
   readonly selection: { readonly start: number; readonly end: number };
   /** "Paste as plain text" or "Paste and Match Style": no `html`. */
   readonly plain: boolean;
-  readonly defaultPrevented: boolean;
-  /** Called synchronously: nothing is inserted, the handler inserts its own result. */
-  preventDefault(): void;
 }
 /** A pasted or dropped file: an `lx://temp/…` copy (read it with `lx.fs`, upload it by path; copy it into userdata to keep it), its MIME type (`application/octet-stream` when unknown), its original name, and its size in bytes. */
 export interface PastedFile { readonly path: string; readonly type: string; readonly name?: string; readonly size: number }
@@ -1906,7 +1920,7 @@ export type PopoverProps = Omit<Props, "style" | "children" | "role"> & { role?:
   /** `false` on a `role="dialog"` popover: opening it leaves keyboard focus where it is, for a panel that follows typing or a pointer. Tab reaches the panel after the page's own controls, and closing it returns focus to its invoker only when focus was inside it. Otherwise a popover with role `dialog` or `menu` moves focus to its first control as it opens, and any other takes none. Refused on a modal popover, a menu and a hint. */ autoFocus?: boolean;
   /** The id of the element a popover is placed against; `<id>:caret` or `<id>:selection` follows an editor's caret or selection each frame. While that element is not on the page the popover closes, and `onToggle` hears it. */ anchor?: string;
   /** Dims the page behind the popover except a hole this many points (0..64) around its anchor, with corners that follow the anchor's own. The hole follows the anchor as layout moves and scrolls it (not through a transform), and presses inside it reach the page; presses on the dimmed rest do not. `backdrop:` classes style the dimming. */ spotlight?: number;
-  /** Called when Escape, back or a screen reader asks the popover to close; return `false` to keep it open. */ onCloseRequest?: (event: TimeStamped) => boolean | void;
+  /** Called when Escape, back, a screen reader or a tap outside asks the popover to close; `event.preventDefault()` keeps it open. */ onCloseRequest?: (event: CloseRequestEvent) => void;
   /** On a popover with `role="dialog"`: modal like a `<dialog>`. Tab stays inside, the rest of the page leaves accessibility, and the page shows over the host's bars; without it the popover dialog is non-modal. */ "aria-modal"?: boolean;
   /** The accessible name, spoken in place of its text. */ "aria-label"?: string;
   /** Called with its laid-out size after each change, one render behind. */ onLayout?: (event: BoxSize & TimeStamped) => void;

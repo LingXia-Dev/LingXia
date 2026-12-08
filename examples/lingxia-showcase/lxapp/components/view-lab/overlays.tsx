@@ -120,7 +120,7 @@ export function RefuseDemo() {
       <button popoverTarget="lab-refuse-note" data-testid="lab-refuse-open"
         className="self-start px-3 py-2 rounded-lg border border-line text-sm active:bg-surface-sunken">{t(labels.refuseOpen)}</button>
       <popover id="lab-refuse-note" mode="auto" role="group" aria-label={t(labels.refuseTitle)} data-testid="lab-refuse-note" onToggle={next => open.set(next)}
-        onCloseRequest={() => { asked.set(asked.value + 1); return !keep.value; }}
+        onCloseRequest={event => { asked.set(asked.value + 1); if (keep.value) event.preventDefault(); }}
         className="w-56 gap-2 rounded-lg border border-line-strong bg-surface p-3">
         <text className="text-sm font-semibold">{t(labels.refuseTitle)}</text>
         <switch data-testid="lab-refuse-keep" bind={keep} className="text-sm">{t(labels.refuseKeep)}</switch>

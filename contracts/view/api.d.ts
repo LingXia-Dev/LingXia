@@ -671,7 +671,24 @@ export interface ScrollEdgeEvent extends TimeStamped { readonly edge: "start" | 
  * or files it could not copy). macOS pastes pictures and files, iOS pictures; elsewhere `files` is
  * empty for now. A picture that comes with text is pasted as the text.
  */
-export interface PasteEvent extends TimeStamped {
+/**
+ * An event whose default the handler may prevent. Call `preventDefault()` while the handler runs,
+ * before any `await`: a later call is too late (dev builds warn). The handler returns nothing.
+ */
+export interface CancelableEvent extends TimeStamped {
+  readonly defaultPrevented: boolean;
+  preventDefault(): void;
+}
+/**
+ * A request to close a dialog or popover; `preventDefault()` keeps it open. `reason`: `escape`
+ * (Escape, or Left out of a submenu), `back` (Android back), `dismiss` (a screen reader's dismiss),
+ * `backdrop` (a dialog's backdrop tapped, with `closedBy="any"`), `outside` (a tap outside an auto
+ * popover), `drag` (a sheet dragged off screen).
+ */
+export interface CloseRequestEvent extends CancelableEvent {
+  readonly reason: "escape" | "back" | "dismiss" | "backdrop" | "outside" | "drag";
+}
+export interface PasteEvent extends CancelableEvent {
   readonly text: string;
   readonly html?: string;
   readonly files: readonly PastedFile[];
@@ -680,9 +697,6 @@ export interface PasteEvent extends TimeStamped {
   readonly selection: { readonly start: number; readonly end: number };
   /** "Paste as plain text" or "Paste and Match Style": no `html`. */
   readonly plain: boolean;
-  readonly defaultPrevented: boolean;
-  /** Called synchronously: nothing is inserted, the handler inserts its own result. */
-  preventDefault(): void;
 }
 /** A pasted or dropped file: an `lx://temp/…` copy (read it with `lx.fs`, upload it by path; copy it into userdata to keep it), its MIME type (`application/octet-stream` when unknown), its original name, and its size in bytes. */
 export interface PastedFile { readonly path: string; readonly type: string; readonly name?: string; readonly size: number }

@@ -3718,6 +3718,26 @@
     return { ...grown, inlineStart: rtl ? grown.right : grown.left, inlineEnd: rtl ? grown.left : grown.right };
   }
 
+  // src/runtime/cancelable.js
+  function cancelable(fields3, what) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const state2 = { prevented: false, open: true };
+    const event = Object.freeze({
+      ...fields3,
+      get defaultPrevented() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        return state2.prevented;
+      },
+      preventDefault() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        if (state2.open) state2.prevented = true;
+        else globalThis.__lingxiaWarn?.(`VIEW_HANDLER: preventDefault() in ${what} came after it returned, so the default went ahead; call it before any await`);
+      }
+    });
+    return { event, state: state2 };
+  }
+  function refuseBoolean(result, what, refusal2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (typeof result === "boolean")
+      failHandler(`VIEW_HANDLER: ${what} returned ${result}; it returns nothing: call event.preventDefault() to ${refusal2}`);
+  }
+
   // src/runtime/toplayer.js
   var panelMark = Symbol("top-layer panel");
   var dragClose = Symbol("drag close");
@@ -3959,8 +3979,8 @@
     if (!anchors.has(id)) anchors.set(id, invoker?.id === id ? invoker.identity : null);
     const anchor = anchorId ?? anchors.get(id);
     if (spotlight !== void 0 && !anchor) throw Error(`VIEW_PROP: spotlight cuts its hole around the popover's anchor; give it anchor="<id>" or open it from a popoverTarget`);
-    const closeRequest = kind === "manual" ? null : () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      if (onCloseRequest?.(Object.freeze({ timeStamp: Date.now() })) !== false) toggle(id, false);
+    const closeRequest = kind === "manual" ? null : (reason) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+      if (!keptOpen(onCloseRequest, reason)) toggle(id, false);
     };
     top.entries.push({ identity: identity2, kind, sequence: opened.get(identity2), close: closeRequest });
     noteViewportRead();
@@ -3982,7 +4002,7 @@
         key: "backdrop",
         "aria-hidden": true,
         "data-testid": testId && `${testId}-backdrop`,
-        onClick: lit ? () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return toggle(id, false)} : () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
+        onClick: lit ? () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return closeRequest("outside")} : () => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         },
         ...backdrop2 ? { [presenceStyle]: backdrop2.presence } : {},
         ...spotlight !== void 0 ? { [spotlightMark]: spotlight } : {},
@@ -4004,6 +4024,14 @@
     };
   }
   var anchorName = (id) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return `--lx-popover-${id}`};
+  function keptOpen(onCloseRequest, reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    if (!onCloseRequest) return false;
+    const request = cancelable({ reason, timeStamp: Date.now() }, "onCloseRequest");
+    const result = onCloseRequest(request.event);
+    request.state.open = false;
+    refuseBoolean(result, "onCloseRequest", "keep it open");
+    return request.state.prevented;
+  }
   function toggle(id, next, from) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const top = page.committed?.topLayer;
     const entry = top?.popovers.get(id);
@@ -4168,11 +4196,11 @@
     };
     walk(tree);
   }
-  function closeTopmost() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+  function closeTopmost(reason = "escape") {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const entries2 = (page.committed?.topLayer?.entries ?? []).filter((entry) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return entry.kind !== "manual"});
     const top = [...entries2].sort((a, b) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return b.sequence - a.sequence})[0];
     if (!top?.close) return false;
-    top.close();
+    top.close(reason);
     return true;
   }
 
@@ -4186,8 +4214,8 @@
     wakes.delete(token2);
     return wake() === true;
   }
-  function escapeOverlay() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-    return closeTopmost();
+  function escapeOverlay(reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    return closeTopmost(typeof reason === "string" ? reason : "escape");
   }
   function requestWake(ms, fire) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const token2 = nextToken++;
@@ -11142,7 +11170,7 @@
         else if (snapIndex !== void 0) {
           snapSettled(key, event.index, index, onSnapChange && event.index !== index ? () => {if(__lx_load(__lx_abort,0))throw __lx_abort;return onSnapChange(event.index)} : void 0);
         } else if (onSnapChange && event.index !== index) onSnapChange(event.index);
-        if (event.hidden === true) close?.();
+        if (event.hidden === true) close?.("drag");
       }
     }, "text");
   }
@@ -12238,23 +12266,15 @@
   })};
   function pasteEvent(payload2, timeStamp) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const { text, html, selection, plain: plain5, files = [], omitted = [] } = JSON.parse(payload2);
-    const state2 = { prevented: false, open: true };
-    const event = Object.freeze({
+    return cancelable({
       text,
       ...typeof html === "string" ? { html } : {},
       files: hostFiles(files),
       omitted: Object.freeze([...omitted]),
       selection: Object.freeze({ start: selection[0], end: selection[1] }),
       plain: plain5 === true,
-      timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now(),
-      get defaultPrevented() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        return state2.prevented;
-      },
-      preventDefault() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        if (state2.open) state2.prevented = true;
-      }
-    });
-    return { event, state: state2 };
+      timeStamp: typeof timeStamp === "number" ? timeStamp : Date.now()
+    }, "onPaste");
   }
   var where = ({ site }) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return site ? `${site[0]} of <${site[1]}${typeof site[2] === "string" ? ` data-testid="${site[2]}"` : ""}>` : "A handler"};
   var messageOf4 = (error) => {if(__lx_load(__lx_abort,0))throw __lx_abort;return error instanceof Error ? `${error.name === "Error" ? "" : `${error.name}: `}${error.message}` : String(error)};
@@ -12268,7 +12288,10 @@
       hapticTurn(true);
       const paste = entry.kind === "paste" ? pasteEvent(value, timeStamp) : null;
       const result = entry.kind === "void" || entry.kind === "press" ? entry.callback(pressEvent(timeStamp, detail)) : entry.kind === "focus" ? entry.callback(focusEvent(value, timeStamp, detail)) : paste ? entry.callback(paste.event) : entry.callback(value, typeof timeStamp === "number" ? timeStamp : Date.now());
-      if (paste) paste.state.open = false;
+      if (paste) {
+        paste.state.open = false;
+        refuseBoolean(result, where(entry), "take the paste");
+      }
       hapticTurn(false);
       if (result && typeof result.then === "function") Promise.resolve(result).catch((thrown2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
         if (!hasActionEpoch(epoch2)) return;

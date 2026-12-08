@@ -91,7 +91,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:787"
+      "source": "src/generated/authoring.d.ts:801"
     },
     {
       "path": "createContext",
@@ -145,7 +145,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:873"
+      "source": "src/generated/authoring.d.ts:887"
     },
     {
       "path": "elementType",
@@ -263,7 +263,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:781"
+      "source": "src/generated/authoring.d.ts:795"
     },
     {
       "path": "isLxError",
@@ -325,7 +325,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:847"
+      "source": "src/generated/authoring.d.ts:861"
     },
     {
       "path": "List",
@@ -350,7 +350,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:875"
+      "source": "src/generated/authoring.d.ts:889"
     },
     {
       "path": "measureFrames",
@@ -378,7 +378,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:869"
+      "source": "src/generated/authoring.d.ts:883"
     },
     {
       "path": "packageText",
@@ -445,7 +445,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:773"
+      "source": "src/generated/authoring.d.ts:787"
     },
     {
       "path": "SizeClassScope",
@@ -470,7 +470,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:820"
+      "source": "src/generated/authoring.d.ts:834"
     },
     {
       "path": "t",
@@ -598,7 +598,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:727"
+      "source": "src/generated/authoring.d.ts:741"
     },
     {
       "path": "useAction",
@@ -690,7 +690,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:823"
+      "source": "src/generated/authoring.d.ts:837"
     },
     {
       "path": "useBox",
@@ -712,7 +712,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:697"
+      "source": "src/generated/authoring.d.ts:711"
     },
     {
       "path": "useCanvas",
@@ -737,7 +737,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1135"
+      "source": "src/generated/authoring.d.ts:1149"
     },
     {
       "path": "useChannel",
@@ -819,7 +819,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:798"
+      "source": "src/generated/authoring.d.ts:812"
     },
     {
       "path": "useContext",
@@ -928,7 +928,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:721"
+      "source": "src/generated/authoring.d.ts:735"
     },
     {
       "path": "useId",
@@ -987,7 +987,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:845"
+      "source": "src/generated/authoring.d.ts:859"
     },
     {
       "path": "useLocal",
@@ -1047,7 +1047,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:699"
+      "source": "src/generated/authoring.d.ts:713"
     },
     {
       "path": "useRef",
@@ -1072,7 +1072,7 @@
       "types": [],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:1137"
+      "source": "src/generated/authoring.d.ts:1151"
     },
     {
       "path": "useRequest",
@@ -1148,7 +1148,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/authoring.d.ts:715"
+      "source": "src/generated/authoring.d.ts:729"
     },
     {
       "path": "useVideo",
@@ -1273,7 +1273,7 @@
       "summary": "A colour the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "description": "A colour the app's theme names, optionally at an alpha percent (`'app.trend-up'`, `'app.trend-up/40'`).",
       "text": "`app.${string}`",
-      "source": "src/generated/authoring.d.ts:1201",
+      "source": "src/generated/authoring.d.ts:1215",
       "kind": "type",
       "fields": []
     },
@@ -1291,7 +1291,7 @@
       "summary": "HTML autocomplete tokens; Android maps them to autofill hints.",
       "description": "HTML autocomplete tokens; Android maps them to autofill hints.",
       "text": "\"off\" | \"on\" | \"username\" | \"current-password\" | \"new-password\" | \"one-time-code\" | \"email\" | \"tel\" | \"name\" | \"given-name\" | \"family-name\" | \"street-address\" | \"postal-code\" | \"country\" | \"cc-number\" | \"cc-exp\" | \"cc-csc\" | \"bday\"",
-      "source": "src/generated/authoring.d.ts:1150",
+      "source": "src/generated/authoring.d.ts:1164",
       "kind": "type",
       "fields": []
     },
@@ -1300,7 +1300,7 @@
       "summary": "Positions are fractions of the box; conic angles are degrees clockwise from the top.",
       "description": "Positions are fractions of the box; conic angles are degrees clockwise from the top.",
       "text": "| { kind?: \"linear\"; direction?: \"top\" | \"right\" | \"bottom\" | \"left\" | \"top-right\" | \"bottom-right\" | \"bottom-left\" | \"top-left\"; angle?: number; colorSpace?: \"srgb\" | \"oklab\"; stops: ReadonlyArray<GradientStop> } | { kind: \"radial\"; shape?: \"circle\" | \"ellipse\"; size?: \"closest-side\" | \"closest-corner\" | \"farthest-side\" | \"farthest-corner\"; at?: readonly [number, number]; colorSpace?: \"srgb\" | \"oklab\"; stops: ReadonlyArray<GradientStop> } | { kind: \"conic\"; from?: number; at?: readonly [number, number]; colorSpace?: \"srgb\" | \"oklab\"; stops: ReadonlyArray<GradientStop> }",
-      "source": "src/generated/authoring.d.ts:885",
+      "source": "src/generated/authoring.d.ts:899",
       "kind": "type",
       "fields": []
     },
@@ -1309,7 +1309,7 @@
       "summary": "Edges on which a direct child of `<page>` extends to the physical screen edge beneath bars and cutouts.",
       "description": "Edges on which a direct child of `<page>` extends to the physical screen edge beneath bars and cutouts.",
       "text": "boolean | \"top\" | \"bottom\" | \"horizontal\"",
-      "source": "src/generated/authoring.d.ts:817",
+      "source": "src/generated/authoring.d.ts:831",
       "kind": "type",
       "fields": []
     },
@@ -1317,7 +1317,7 @@
       "name": "Box",
       "summary": "The content box of the element that takes this handle as `box`; `null` until its first layout, then one render behind a change.",
       "description": "The content box of the element that takes this handle as `box`; `null` until its first layout, then one render behind a change.",
-      "source": "src/generated/authoring.d.ts:695",
+      "source": "src/generated/authoring.d.ts:709",
       "kind": "interface",
       "fields": [
         {
@@ -1333,7 +1333,7 @@
       "name": "BoxShadow",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:876",
+      "source": "src/generated/authoring.d.ts:890",
       "kind": "interface",
       "fields": [
         {
@@ -1422,7 +1422,7 @@
       "summary": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "description": "A transport failure any call can reject with, as the WebView bridge's `BRIDGE_ERROR` defines it.",
       "text": "\"BRIDGE_NOT_READY\" | \"BRIDGE_PROTOCOL_MISMATCH\" | \"BRIDGE_HANDSHAKE_FAILED\" | \"BRIDGE_MALFORMED_MESSAGE\" | \"BRIDGE_METHOD_NOT_FOUND\" | \"BRIDGE_TOPIC_NOT_FOUND\" | \"BRIDGE_CAPABILITY_DENIED\" | \"BRIDGE_OUTBOX_FULL\" | \"BRIDGE_STREAM_OVERFLOW\" | \"BRIDGE_STREAM_CLOSED\" | \"BRIDGE_MESSAGE_TOO_LARGE\"",
-      "source": "src/generated/authoring.d.ts:1153",
+      "source": "src/generated/authoring.d.ts:1167",
       "kind": "type",
       "fields": []
     },
@@ -1443,10 +1443,40 @@
       ]
     },
     {
+      "name": "CancelableEvent",
+      "summary": "An event whose default the handler may prevent.",
+      "description": "An event whose default the handler may prevent. Call `preventDefault()` while the handler runs,\nbefore any `await`: a later call is too late (dev builds warn). The handler returns nothing.",
+      "source": "src/generated/authoring.d.ts:675",
+      "kind": "interface",
+      "fields": [
+        {
+          "name": "defaultPrevented",
+          "type": "boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "preventDefault",
+          "type": "() => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "timeStamp",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
+    },
+    {
       "name": "Canvas",
       "summary": "A `<canvas>` handle for handlers: attach it with `ref`; it is never null.",
       "description": "A `<canvas>` handle for handlers: attach it with `ref`; it is never null.",
-      "source": "src/generated/authoring.d.ts:1112",
+      "source": "src/generated/authoring.d.ts:1126",
       "kind": "interface",
       "fields": [
         {
@@ -1498,7 +1528,7 @@
       "summary": "",
       "description": "",
       "text": "\"source-over\" | \"source-in\" | \"source-out\" | \"source-atop\" | \"destination-over\" | \"destination-in\" | \"destination-out\" | \"destination-atop\" | \"lighter\" | \"copy\" | \"xor\" | \"multiply\" | \"screen\" | \"overlay\" | \"darken\" | \"lighten\" | \"color-dodge\" | \"color-burn\" | \"hard-light\" | \"soft-light\" | \"difference\" | \"exclusion\" | \"hue\" | \"saturation\" | \"color\" | \"luminosity\" | \"plus-lighter\"",
-      "source": "src/generated/authoring.d.ts:982",
+      "source": "src/generated/authoring.d.ts:996",
       "kind": "type",
       "fields": []
     },
@@ -1506,7 +1536,7 @@
       "name": "CanvasContext",
       "summary": "The recording 2D context a canvas's `paint`, `onFrame`, `draw` and `append` hand their callback: a subset of the web's `CanvasRenderingContext2D`.",
       "description": "The recording 2D context a canvas's `paint`, `onFrame`, `draw` and `append` hand their\ncallback: a subset of the web's `CanvasRenderingContext2D`. A member that exists has the\nstandard's signature and behaviour; a missing member does not exist here. The extensions: theme\nroles and app colours as colours, `drawImage(src)` taking a source string, `points`, `rects` and\n`lines`, the size as the callback's second argument, and `currentColor` as the default fill and stroke.\nA call throws where the standard throws, with its error name and `code: 'VIEW_CANVAS'`; a colour\nor font the canvas cannot take is ignored, as the web ignores it, and reported once. Coordinates\nare points from the content box's top-left. Each callback starts from the default state; no\npixels are read back (`getImageData` does not exist; `toImage` writes the picture to a file).",
-      "source": "src/generated/authoring.d.ts:997",
+      "source": "src/generated/authoring.d.ts:1011",
       "kind": "interface",
       "fields": [
         {
@@ -2068,7 +2098,7 @@
       "name": "CanvasFrame",
       "summary": "One `onFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame, advancing only by delivered frames) and `delta` since its previous frame (0 first, at most 100).",
       "description": "One `onFrame` call: the content box, the canvas's own `time` in ms (0 on its first frame,\nadvancing only by delivered frames) and `delta` since its previous frame (0 first, at most 100).",
-      "source": "src/generated/authoring.d.ts:1110",
+      "source": "src/generated/authoring.d.ts:1124",
       "kind": "interface",
       "fields": [
         {
@@ -2105,7 +2135,7 @@
       "name": "CanvasGradient",
       "summary": "A gradient for `fillStyle` or `strokeStyle`, interpolated in sRGB; its stops are read when a fill or stroke uses it.",
       "description": "A gradient for `fillStyle` or `strokeStyle`, interpolated in sRGB; its stops are read when a fill or stroke uses it. Up to 64 stops.",
-      "source": "src/generated/authoring.d.ts:917",
+      "source": "src/generated/authoring.d.ts:931",
       "kind": "interface",
       "fields": [
         {
@@ -2121,7 +2151,7 @@
       "name": "CanvasImageOptions",
       "summary": "`toImage`'s options: `scale` pixels a point (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1.",
       "description": "`toImage`'s options: `scale` pixels a point (the device's by default, up to 4), the file type, and the JPEG quality, 0 to 1.",
-      "source": "src/generated/authoring.d.ts:937",
+      "source": "src/generated/authoring.d.ts:951",
       "kind": "interface",
       "fields": [
         {
@@ -2151,7 +2181,7 @@
       "name": "CanvasMatrix",
       "summary": "The current transform as `getTransform` reads it: a `DOMMatrix`'s 2D members, frozen.",
       "description": "The current transform as `getTransform` reads it: a `DOMMatrix`'s 2D members, frozen.",
-      "source": "src/generated/authoring.d.ts:911",
+      "source": "src/generated/authoring.d.ts:925",
       "kind": "interface",
       "fields": [
         {
@@ -2258,7 +2288,7 @@
       "name": "CanvasPathMethods",
       "summary": "The path-building calls a context and a `Path2D` share.",
       "description": "The path-building calls a context and a `Path2D` share.",
-      "source": "src/generated/authoring.d.ts:939",
+      "source": "src/generated/authoring.d.ts:953",
       "kind": "interface",
       "fields": [
         {
@@ -2337,7 +2367,7 @@
       "name": "CanvasPattern",
       "summary": "`createPattern`'s image, tiled from its top-left in the user space of the fill.",
       "description": "`createPattern`'s image, tiled from its top-left in the user space of the fill. Nothing draws\nuntil the source has loaded; then the canvas repaints.",
-      "source": "src/generated/authoring.d.ts:924",
+      "source": "src/generated/authoring.d.ts:938",
       "kind": "interface",
       "fields": [
         {
@@ -2353,7 +2383,7 @@
       "name": "CanvasSize",
       "summary": "A canvas's content box in points.",
       "description": "A canvas's content box in points.",
-      "source": "src/generated/authoring.d.ts:1105",
+      "source": "src/generated/authoring.d.ts:1119",
       "kind": "interface",
       "fields": [
         {
@@ -2498,7 +2528,7 @@
       "name": "ChoiceOption",
       "summary": "One choice of a `<select>`.",
       "description": "One choice of a `<select>`.",
-      "source": "src/generated/authoring.d.ts:1141",
+      "source": "src/generated/authoring.d.ts:1155",
       "kind": "interface",
       "fields": [
         {
@@ -2543,16 +2573,53 @@
       "summary": "A `className` value `cx` joins: falsy parts drop out; a map keeps the keys whose value is truthy.",
       "description": "A `className` value `cx` joins: falsy parts drop out; a map keeps the keys whose value is truthy.",
       "text": "string | number | false | null | undefined | readonly ClassValue[] | { readonly [className: string]: unknown }",
-      "source": "src/generated/authoring.d.ts:871",
+      "source": "src/generated/authoring.d.ts:885",
       "kind": "type",
       "fields": []
+    },
+    {
+      "name": "CloseRequestEvent",
+      "summary": "A request to close a dialog or popover; `preventDefault()` keeps it open. `reason`: `escape` (Escape, or Left out of a submenu), `back` (Android back), `dismiss` (a screen reader's dismiss), `backdrop` (a dialog's backdrop tapped, with `closedBy=\"any\"`), `outside` (a tap outside an auto popover), `drag` (a sheet dragged off screen).",
+      "description": "A request to close a dialog or popover; `preventDefault()` keeps it open. `reason`: `escape`\n(Escape, or Left out of a submenu), `back` (Android back), `dismiss` (a screen reader's dismiss),\n`backdrop` (a dialog's backdrop tapped, with `closedBy=\"any\"`), `outside` (a tap outside an auto\npopover), `drag` (a sheet dragged off screen).",
+      "source": "src/generated/authoring.d.ts:685",
+      "kind": "interface",
+      "fields": [
+        {
+          "name": "reason",
+          "type": "\"escape\" | \"back\" | \"dismiss\" | \"backdrop\" | \"outside\" | \"drag\"",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "defaultPrevented",
+          "type": "boolean",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "preventDefault",
+          "type": "() => void",
+          "required": true,
+          "summary": "",
+          "description": ""
+        },
+        {
+          "name": "timeStamp",
+          "type": "number",
+          "required": true,
+          "summary": "",
+          "description": ""
+        }
+      ]
     },
     {
       "name": "Color",
       "summary": "Any CSS colour: hex (3, 4, 6 or 8 digits), a named or system colour, `transparent`, `currentColor`, a colour function, `light-dark()` or `color-mix()`; or a theme role, a role at an alpha percent (`'accent/12'`) or an app colour.",
       "description": "Any CSS colour: hex (3, 4, 6 or 8 digits), a named or system colour, `transparent`,\n`currentColor`, a colour function, `light-dark()` or `color-mix()`; or a theme role, a role at an\nalpha percent (`'accent/12'`) or an app colour. A role, an app colour or a `light-dark()` or\n`color-mix()` of them follows light and dark; a fixed colour paints as written in every look.\nWide gamut maps to sRGB. Relative colour syntax is not supported.",
       "text": "ColorRole | `${ColorRole}/${number}` | AppColor | NamedColor | SystemColor | \"transparent\" | \"currentColor\" | `#${string}` | `${\"rgb\" | \"rgba\" | \"hsl\" | \"hsla\" | \"hwb\" | \"lab\" | \"lch\" | \"oklab\" | \"oklch\" | \"color\" | \"color-mix\" | \"light-dark\"}(${string})`",
-      "source": "src/generated/authoring.d.ts:1213",
+      "source": "src/generated/authoring.d.ts:1227",
       "kind": "type",
       "fields": []
     },
@@ -2656,7 +2723,7 @@
       "name": "DisabledDays",
       "summary": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
       "description": "Days a date picker will not choose: `weekdays` as `Weekday`s (1 = Monday … 7 = Sunday), and `dates` as `YYYY-MM-DD`, up to 366.",
-      "source": "src/generated/authoring.d.ts:1139",
+      "source": "src/generated/authoring.d.ts:1153",
       "kind": "interface",
       "fields": [
         {
@@ -2709,7 +2776,7 @@
       "name": "DropEvent",
       "summary": "Files dropped on an `onDrop` element; `omitted` holds `\"files\"` when some could not be copied (over 64, too large for temp storage, a folder).",
       "description": "Files dropped on an `onDrop` element; `omitted` holds `\"files\"` when some could not be copied (over 64, too large for temp storage, a folder).",
-      "source": "src/generated/authoring.d.ts:687",
+      "source": "src/generated/authoring.d.ts:701",
       "kind": "interface",
       "fields": [
         {
@@ -2739,7 +2806,7 @@
       "name": "DropOverEvent",
       "summary": "A file drag entered an `onDrop` element (`over: true`) or left it, by moving off or by dropping.",
       "description": "A file drag entered an `onDrop` element (`over: true`) or left it, by moving off or by dropping.",
-      "source": "src/generated/authoring.d.ts:689",
+      "source": "src/generated/authoring.d.ts:703",
       "kind": "interface",
       "fields": [
         {
@@ -2762,7 +2829,7 @@
       "name": "Edges",
       "summary": "Logical edge insets (in logical dp/pt). `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL.",
       "description": "Logical edge insets (in logical dp/pt). `inlineStart`/`inlineEnd` mirror `left`/`right` in LTR and flip in RTL.",
-      "source": "src/generated/authoring.d.ts:801",
+      "source": "src/generated/authoring.d.ts:815",
       "kind": "interface",
       "fields": [
         {
@@ -2951,7 +3018,7 @@
       "name": "Env",
       "summary": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
       "description": "The page's environment (`view.env`): read-only, and a change re-renders the page.",
-      "source": "src/generated/authoring.d.ts:1156",
+      "source": "src/generated/authoring.d.ts:1170",
       "kind": "interface",
       "fields": [
         {
@@ -3131,7 +3198,7 @@
       "summary": "Logical pixels, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "description": "Logical pixels, a length (`em` and `%` of the parent's size), or an absolute or relative keyword.",
       "text": "number | `${number}${\"px\" | \"pt\" | \"em\" | \"rem\" | \"%\"}` | \"xx-small\" | \"x-small\" | \"small\" | \"medium\" | \"large\" | \"x-large\" | \"xx-large\" | \"xxx-large\" | \"smaller\" | \"larger\"",
-      "source": "src/generated/authoring.d.ts:1220",
+      "source": "src/generated/authoring.d.ts:1234",
       "kind": "type",
       "fields": []
     },
@@ -3140,7 +3207,7 @@
       "summary": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "description": "1 to 1000, a keyword, or `bolder`/`lighter` than the parent.",
       "text": "number | \"normal\" | \"bold\" | \"bolder\" | \"lighter\"",
-      "source": "src/generated/authoring.d.ts:1218",
+      "source": "src/generated/authoring.d.ts:1232",
       "kind": "type",
       "fields": []
     },
@@ -3148,7 +3215,7 @@
       "name": "FrameStats",
       "summary": "Frames this page showed in a window.",
       "description": "Frames this page showed in a window. A frame time is the gap between two frames shown back to\nback; a frame after idle has none. `dropped` counts skipped display refreshes, `jank` frame\ntimes over twice the refresh interval. `null` where the window holds no sample.",
-      "source": "src/generated/authoring.d.ts:856",
+      "source": "src/generated/authoring.d.ts:870",
       "kind": "interface",
       "fields": [
         {
@@ -3284,7 +3351,7 @@
       "summary": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "description": "A generic family: `sans-serif`, `serif` and `monospace` are the theme's faces; `system-ui` and `ui-*` the platform's.",
       "text": "\"serif\" | \"sans-serif\" | \"monospace\" | \"cursive\" | \"fantasy\" | \"system-ui\" | \"ui-serif\" | \"ui-sans-serif\" | \"ui-monospace\" | \"ui-rounded\" | \"emoji\" | \"math\" | \"fangsong\"",
-      "source": "src/generated/authoring.d.ts:1216",
+      "source": "src/generated/authoring.d.ts:1230",
       "kind": "type",
       "fields": []
     },
@@ -3292,7 +3359,7 @@
       "name": "GradientStop",
       "summary": "A stop colour: any colour but `currentColor`.",
       "description": "A stop colour: any colour but `currentColor`.",
-      "source": "src/generated/authoring.d.ts:883",
+      "source": "src/generated/authoring.d.ts:897",
       "kind": "interface",
       "fields": [
         {
@@ -3315,7 +3382,7 @@
       "name": "HingeRect",
       "summary": "Physical display hinge/crease intersecting the page canvas, in page-local logical coordinates.",
       "description": "Physical display hinge/crease intersecting the page canvas, in page-local logical coordinates.",
-      "source": "src/generated/authoring.d.ts:811",
+      "source": "src/generated/authoring.d.ts:825",
       "kind": "interface",
       "fields": [
         {
@@ -3366,7 +3433,7 @@
       "name": "ImageData",
       "summary": "The standard's `ImageData`, also a global: `width` × `height` RGBA pixels, unpremultiplied, in sRGB.",
       "description": "The standard's `ImageData`, also a global: `width` × `height` RGBA pixels, unpremultiplied, in sRGB. Past `canvasPixelBytes` it throws a RangeError, as an allocation past memory does.",
-      "source": "src/generated/authoring.d.ts:929",
+      "source": "src/generated/authoring.d.ts:943",
       "kind": "class",
       "fields": [
         {
@@ -3435,7 +3502,7 @@
       "name": "KeyCaps",
       "summary": "A chord as this platform shows it, for `<Kbd>`: `keys` `[\"⌘\", \"K\"]` or `[\"Ctrl\", \"K\"]`, `label` \"Command K\" or \"Control K\"; an arrow is `↑`, \"Up Arrow\".",
       "description": "A chord as this platform shows it, for `<Kbd>`: `keys` `[\"⌘\", \"K\"]` or `[\"Ctrl\", \"K\"]`, `label` \"Command K\" or \"Control K\"; an arrow is `↑`, \"Up Arrow\".",
-      "source": "src/generated/authoring.d.ts:836",
+      "source": "src/generated/authoring.d.ts:850",
       "kind": "interface",
       "fields": [
         {
@@ -3459,7 +3526,7 @@
       "summary": "A key `useKeyCommand` binds after `Mod+`; A, C, V, X, Y and Z stay with editing.",
       "description": "A key `useKeyCommand` binds after `Mod+`; A, C, V, X, Y and Z stay with editing.",
       "text": "| \"Enter\" | \"B\" | \"D\" | \"E\" | \"F\" | \"G\" | \"H\" | \"I\" | \"J\" | \"K\" | \"L\" | \"M\" | \"N\" | \"O\" | \"P\" | \"Q\" | \"R\" | \"S\" | \"T\" | \"U\" | \"W\" | \"0\" | \"1\" | \"2\" | \"3\" | \"4\" | \"5\" | \"6\" | \"7\" | \"8\" | \"9\" | \"/\" | \",\" | \".\"",
-      "source": "src/generated/authoring.d.ts:826",
+      "source": "src/generated/authoring.d.ts:840",
       "kind": "type",
       "fields": []
     },
@@ -3468,7 +3535,7 @@
       "summary": "A page key command's chord; `Mod` is ⌘ on Apple and Ctrl elsewhere, `Alt` is ⌥ on Apple.",
       "description": "A page key command's chord; `Mod` is ⌘ on Apple and Ctrl elsewhere, `Alt` is ⌥ on Apple. With Shift, C and V\nbind too: plain ⌘C and ⌘V stay with editing. Apple and Android keyboards and automation send the arrow\nchords and `Mod+Enter`; Windows and HarmonyOS do not yet.",
       "text": "`Mod+${KeyCommandKey}` | `Mod+Shift+${KeyCommandKey | \"C\" | \"V\"}` | ArrowChord",
-      "source": "src/generated/authoring.d.ts:834",
+      "source": "src/generated/authoring.d.ts:848",
       "kind": "type",
       "fields": []
     },
@@ -3494,7 +3561,7 @@
       "name": "LeaveGuard",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:790",
+      "source": "src/generated/authoring.d.ts:804",
       "kind": "interface",
       "fields": [
         {
@@ -3539,7 +3606,7 @@
       "summary": "",
       "description": "",
       "text": "\"back\" | \"home\"",
-      "source": "src/generated/authoring.d.ts:789",
+      "source": "src/generated/authoring.d.ts:803",
       "kind": "type",
       "fields": []
     },
@@ -3761,7 +3828,7 @@
       "summary": "A CSS named colour; any case is taken.",
       "description": "A CSS named colour; any case is taken.",
       "text": "\"aliceblue\" | \"antiquewhite\" | \"aqua\" | \"aquamarine\" | \"azure\" | \"beige\" | \"bisque\" | \"black\" | \"blanchedalmond\" | \"blue\" | \"blueviolet\" | \"brown\" | \"burlywood\" | \"cadetblue\" | \"chartreuse\" | \"chocolate\" | \"coral\" | \"cornflowerblue\" | \"cornsilk\" | \"crimson\" | \"cyan\" | \"darkblue\" | \"darkcyan\" | \"darkgoldenrod\" | \"darkgray\" | \"darkgreen\" | \"darkgrey\" | \"darkkhaki\" | \"darkmagenta\" | \"darkolivegreen\" | \"darkorange\" | \"darkorchid\" | \"darkred\" | \"darksalmon\" | \"darkseagreen\" | \"darkslateblue\" | \"darkslategray\" | \"darkslategrey\" | \"darkturquoise\" | \"darkviolet\" | \"deeppink\" | \"deepskyblue\" | \"dimgray\" | \"dimgrey\" | \"dodgerblue\" | \"firebrick\" | \"floralwhite\" | \"forestgreen\" | \"fuchsia\" | \"gainsboro\" | \"ghostwhite\" | \"gold\" | \"goldenrod\" | \"gray\" | \"green\" | \"greenyellow\" | \"grey\" | \"honeydew\" | \"hotpink\" | \"indianred\" | \"indigo\" | \"ivory\" | \"khaki\" | \"lavender\" | \"lavenderblush\" | \"lawngreen\" | \"lemonchiffon\" | \"lightblue\" | \"lightcoral\" | \"lightcyan\" | \"lightgoldenrodyellow\" | \"lightgray\" | \"lightgreen\" | \"lightgrey\" | \"lightpink\" | \"lightsalmon\" | \"lightseagreen\" | \"lightskyblue\" | \"lightslategray\" | \"lightslategrey\" | \"lightsteelblue\" | \"lightyellow\" | \"lime\" | \"limegreen\" | \"linen\" | \"magenta\" | \"maroon\" | \"mediumaquamarine\" | \"mediumblue\" | \"mediumorchid\" | \"mediumpurple\" | \"mediumseagreen\" | \"mediumslateblue\" | \"mediumspringgreen\" | \"mediumturquoise\" | \"mediumvioletred\" | \"midnightblue\" | \"mintcream\" | \"mistyrose\" | \"moccasin\" | \"navajowhite\" | \"navy\" | \"oldlace\" | \"olive\" | \"olivedrab\" | \"orange\" | \"orangered\" | \"orchid\" | \"palegoldenrod\" | \"palegreen\" | \"paleturquoise\" | \"palevioletred\" | \"papayawhip\" | \"peachpuff\" | \"peru\" | \"pink\" | \"plum\" | \"powderblue\" | \"purple\" | \"rebeccapurple\" | \"red\" | \"rosybrown\" | \"royalblue\" | \"saddlebrown\" | \"salmon\" | \"sandybrown\" | \"seagreen\" | \"seashell\" | \"sienna\" | \"silver\" | \"skyblue\" | \"slateblue\" | \"slategray\" | \"slategrey\" | \"snow\" | \"springgreen\" | \"steelblue\" | \"tan\" | \"teal\" | \"thistle\" | \"tomato\" | \"turquoise\" | \"violet\" | \"wheat\" | \"white\" | \"whitesmoke\" | \"yellow\" | \"yellowgreen\"",
-      "source": "src/generated/authoring.d.ts:1203",
+      "source": "src/generated/authoring.d.ts:1217",
       "kind": "type",
       "fields": []
     },
@@ -3859,7 +3926,7 @@
       "name": "PastedFile",
       "summary": "A pasted or dropped file: an `lx://temp/…` copy (read it with `lx.fs`, upload it by path; copy it into userdata to keep it), its MIME type (`application/octet-stream` when unknown), its original name, and its size in bytes.",
       "description": "A pasted or dropped file: an `lx://temp/…` copy (read it with `lx.fs`, upload it by path; copy it into userdata to keep it), its MIME type (`application/octet-stream` when unknown), its original name, and its size in bytes.",
-      "source": "src/generated/authoring.d.ts:685",
+      "source": "src/generated/authoring.d.ts:699",
       "kind": "interface",
       "fields": [
         {
@@ -3894,9 +3961,9 @@
     },
     {
       "name": "PasteEvent",
-      "summary": "A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files, as copies in the lxapp's temp storage; `omitted` names a flavour the platform left out (too large, or files it could not copy). macOS pastes pictures and files, iOS pictures; elsewhere `files` is empty for now.",
-      "description": "A paste into an editor, before anything is inserted. `files` are a pasted picture or copied files,\nas copies in the lxapp's temp storage; `omitted` names a flavour the platform left out (too large,\nor files it could not copy). macOS pastes pictures and files, iOS pictures; elsewhere `files` is\nempty for now. A picture that comes with text is pasted as the text.",
-      "source": "src/generated/authoring.d.ts:671",
+      "summary": "",
+      "description": "",
+      "source": "src/generated/authoring.d.ts:688",
       "kind": "interface",
       "fields": [
         {
@@ -3952,8 +4019,8 @@
           "name": "preventDefault",
           "type": "() => void",
           "required": true,
-          "summary": "Called synchronously: nothing is inserted, the handler inserts its own result.",
-          "description": "Called synchronously: nothing is inserted, the handler inserts its own result."
+          "summary": "",
+          "description": ""
         },
         {
           "name": "timeStamp",
@@ -3968,7 +4035,7 @@
       "name": "Path2D",
       "summary": "The standard's `Path2D`, also a global: empty, a copy of another, or SVG path data (drawn up to its first error).",
       "description": "The standard's `Path2D`, also a global: empty, a copy of another, or SVG path data (drawn up to\nits first error). A drawing sends a path once and names it at each use.",
-      "source": "src/generated/authoring.d.ts:954",
+      "source": "src/generated/authoring.d.ts:968",
       "kind": "class",
       "fields": [
         {
@@ -4054,7 +4121,7 @@
       "name": "Percentiles",
       "summary": "Nearest-rank percentiles, in ms.",
       "description": "Nearest-rank percentiles, in ms.",
-      "source": "src/generated/authoring.d.ts:850",
+      "source": "src/generated/authoring.d.ts:864",
       "kind": "interface",
       "fields": [
         {
@@ -4675,7 +4742,7 @@
       "name": "Ring",
       "summary": "Strokes around the box (`outer`, after an `offset` gap) and inside its border (`inner`); they never take layout space.",
       "description": "Strokes around the box (`outer`, after an `offset` gap) and inside its border (`inner`); they never take layout space.",
-      "source": "src/generated/authoring.d.ts:878",
+      "source": "src/generated/authoring.d.ts:892",
       "kind": "interface",
       "fields": [
         {
@@ -4823,7 +4890,7 @@
       "summary": "A CSS system colour; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "description": "A CSS system colour; each is a theme role (`Canvas` is `canvas`), so it follows light and dark.",
       "text": "\"Canvas\" | \"CanvasText\" | \"AccentColor\" | \"AccentColorText\" | \"Field\" | \"FieldText\" | \"GrayText\" | \"Highlight\" | \"HighlightText\" | \"LinkText\" | \"VisitedText\" | \"ActiveText\" | \"Mark\" | \"MarkText\" | \"ButtonFace\" | \"ButtonText\" | \"ButtonBorder\" | \"SelectedItem\" | \"SelectedItemText\"",
-      "source": "src/generated/authoring.d.ts:1205",
+      "source": "src/generated/authoring.d.ts:1219",
       "kind": "type",
       "fields": []
     },
@@ -4849,7 +4916,7 @@
       "name": "TextMetrics",
       "summary": "What `measureText` reads, as the standard defines each field, from the shaped line in the current font, alignment and baseline.",
       "description": "What `measureText` reads, as the standard defines each field, from the shaped line in the\ncurrent font, alignment and baseline. The em box splits the font size in the font's own\nascent-to-descent ratio; the hanging baseline is four fifths of the ascent and the ideographic\none the descent, as text draws.",
-      "source": "src/generated/authoring.d.ts:974",
+      "source": "src/generated/authoring.d.ts:988",
       "kind": "interface",
       "fields": [
         {
@@ -4965,7 +5032,7 @@
       "name": "Timer",
       "summary": "A one-shot timer the component owns.",
       "description": "A one-shot timer the component owns. Time counts only while the page shows; the timer goes\nwith its component. Content a person must read or act on goes with `closeAfter`, not a timer.",
-      "source": "src/generated/authoring.d.ts:704",
+      "source": "src/generated/authoring.d.ts:718",
       "kind": "interface",
       "fields": [
         {
@@ -5011,7 +5078,7 @@
       "name": "VectorGradient",
       "summary": "SVG gradient; coordinates default to `objectBoundingBox` units.",
       "description": "SVG gradient; coordinates default to `objectBoundingBox` units.",
-      "source": "src/generated/authoring.d.ts:902",
+      "source": "src/generated/authoring.d.ts:916",
       "kind": "interface",
       "fields": [
         {
@@ -5126,7 +5193,7 @@
       "summary": "A vector paint: a colour, `none`, or `url(#id)` naming one of the vector's `gradients`.",
       "description": "A vector paint: a colour, `none`, or `url(#id)` naming one of the vector's `gradients`.",
       "text": "Color | \"none\" | `url(#${string})`",
-      "source": "src/generated/authoring.d.ts:890",
+      "source": "src/generated/authoring.d.ts:904",
       "kind": "type",
       "fields": []
     },
@@ -5134,7 +5201,7 @@
       "name": "VectorPath",
       "summary": "",
       "description": "",
-      "source": "src/generated/authoring.d.ts:891",
+      "source": "src/generated/authoring.d.ts:905",
       "kind": "interface",
       "fields": [
         {
@@ -5604,7 +5671,7 @@
       "name": "VisibleChangeEvent",
       "summary": "The children on screen in order; `current` is the last that reached the top, else the first.",
       "description": "The children on screen in order; `current` is the last that reached the top, else the first.",
-      "source": "src/generated/authoring.d.ts:693",
+      "source": "src/generated/authoring.d.ts:707",
       "kind": "interface",
       "fields": [
         {
@@ -5634,7 +5701,7 @@
       "name": "VisibleItem",
       "summary": "A child on screen: `top` is its start edge from the viewport's, `ratio` the share of it shown.",
       "description": "A child on screen: `top` is its start edge from the viewport's, `ratio` the share of it shown.",
-      "source": "src/generated/authoring.d.ts:691",
+      "source": "src/generated/authoring.d.ts:705",
       "kind": "interface",
       "fields": [
         {
@@ -6251,9 +6318,9 @@
         },
         {
           "name": "onCloseRequest",
-          "type": "(event: TimeStamped) => boolean | void",
+          "type": "(event: CloseRequestEvent) => void",
           "required": false,
-          "doc": "Called when Escape, back or a screen reader asks the popover to close; return `false` to keep it open."
+          "doc": "Called when Escape, back, a screen reader or a tap outside asks the popover to close; `event.preventDefault()` keeps it open."
         },
         {
           "name": "aria-modal",
@@ -9310,9 +9377,9 @@
       "kind": "prop",
       "variants": [
         {
-          "type": "(event: TimeStamped) => boolean | void",
+          "type": "(event: CloseRequestEvent) => void",
           "required": false,
-          "doc": "Called when Escape, back or a screen reader asks the popover to close; return `false` to keep it open.",
+          "doc": "Called when Escape, back, a screen reader or a tap outside asks the popover to close; `event.preventDefault()` keeps it open.",
           "elements": [
             "popover"
           ]
@@ -19852,6 +19919,7 @@
     "ButtonRole",
     "ButtonStyle",
     "CallOptions",
+    "CancelableEvent",
     "Canvas",
     "CanvasCompositeOperation",
     "CanvasContext",
@@ -19875,6 +19943,7 @@
     "Child",
     "ChoiceOption",
     "ClassValue",
+    "CloseRequestEvent",
     "Color",
     "ColorRole",
     "Component",

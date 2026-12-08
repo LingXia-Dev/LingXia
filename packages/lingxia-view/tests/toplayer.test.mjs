@@ -5,7 +5,7 @@ import { escapeOverlay } from '../src/runtime/overlay.js';
 import { interest, ownedPopovers, closeOrphans } from '../src/runtime/toplayer.js';
 import { page } from '../src/runtime/state.js';
 import { hasLocalUpdates } from '../src/runtime/hooks.js';
-import { takeActionErrors } from '../src/runtime/actions.js';
+import { takeActionErrors, takeHandlerFailure } from '../src/runtime/actions.js';
 import { compileUtilities } from '../compiler/tailwind.mjs';
 import { configureClasses } from '../src/style/classes.js';
 import { decode } from './support/wire.mjs';
@@ -415,29 +415,41 @@ test('a menu item with keepOpen runs its click and leaves its menu open', () => 
   assert.throws(() => render(() => h('page', {}, h('popover', { id: 'm', mode: 'auto', open: true }, h('button', { role: 'menuitem', keepOpen: 1 }, 'X')))), /VIEW_PROP: keepOpen/);
 });
 
-test('onCloseRequest hears Escape before a popover closes and can refuse it; a press outside still closes', () => {
+test('onCloseRequest hears each close request with its reason and keeps the popover open with preventDefault', () => {
   reset();
   const calls = [];
-  let allow = false;
+  let keep = true, late;
   const view = () => h('page', {},
     h('button', { popoverTarget: 'form', 'data-testid': 'edit' }, 'Edit'),
-    h('popover', { id: 'form', mode: 'auto', onToggle: open => calls.push(open), onCloseRequest: () => { calls.push('request'); return allow; }, 'data-testid': 'form' }, h('text', {}, 'Draft')));
+    h('popover', { id: 'form', mode: 'auto', onToggle: open => calls.push(open), onCloseRequest: event => { calls.push(event.reason); late = event; if (keep) event.preventDefault(); }, 'data-testid': 'form' }, h('text', {}, 'Draft')));
   dispatch(byId(render(view), 'edit').props.onClick);
   render(view);
-  assert.equal(escapeOverlay(), true, 'a refused request is still taken');
-  assert.ok(byId(render(view), 'form'), 'returning false keeps it open');
+  assert.equal(escapeOverlay('back'), true, 'a refused request is still taken');
+  assert.ok(byId(render(view), 'form'), 'preventDefault keeps it open');
   dispatch(byId(render(view), 'form-backdrop').props.onClick);
-  assert.equal(byId(render(view), 'form'), undefined, 'a press outside does not ask');
-  assert.deepEqual(calls, [true, 'request', false]);
-  dispatch(byId(render(view), 'edit').props.onClick);
-  render(view);
-  allow = undefined;
+  assert.ok(byId(render(view), 'form'), 'a press outside asks too, and is refused the same way');
+  assert.equal(late.defaultPrevented, true);
+  keep = false;
+  const warnings = [];
+  globalThis.__lingxiaWarn = message => warnings.push(message);
+  late.preventDefault();
+  delete globalThis.__lingxiaWarn;
+  assert.match(warnings[0], /VIEW_HANDLER: preventDefault\(\) in onCloseRequest came after it returned/);
   assert.equal(escapeOverlay(), true);
-  assert.equal(byId(render(view), 'form'), undefined, 'anything but false lets it close');
-  assert.deepEqual(calls.slice(3), [true, 'request', false]);
-  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'p', mode: 'manual', onCloseRequest: () => false }))), /VIEW_PROP: onCloseRequest/);
+  assert.equal(byId(render(view), 'form'), undefined, 'not prevented, it closes');
+  assert.deepEqual(calls, [true, 'back', 'outside', 'escape', false]);
+  assert.throws(() => render(() => h('page', {}, h('popover', { id: 'p', mode: 'manual', onCloseRequest: () => {} }))), /VIEW_PROP: onCloseRequest/);
   assert.throws(() => render(() => h('page', {}, h('popover', { id: 'p', mode: 'auto', onCloseRequest: true }))), /VIEW_PROP: onCloseRequest/);
-  assert.throws(() => render(() => h('page', {}, h('view', { onCloseRequest: () => false }))), /onCloseRequest is not a property of <view>/);
+  assert.throws(() => render(() => h('page', {}, h('view', { onCloseRequest: () => {} }))), /onCloseRequest is not a property of <view>/);
+});
+
+test('an onCloseRequest that returns a boolean fails the handler: it returns nothing', () => {
+  reset();
+  const view = () => h('page', {},
+    h('popover', { id: 'p', mode: 'auto', open: true, onCloseRequest: () => false, 'data-testid': 'p' }, h('text', {}, 'X')));
+  render(view);
+  escapeOverlay();
+  assert.match(takeHandlerFailure(), /VIEW_HANDLER: onCloseRequest returned false; it returns nothing: call event\.preventDefault\(\) to keep it open/);
 });
 
 test('interestFor shows a hint on the core\'s word; a hint closes other hints, an auto popover closes hints', () => {

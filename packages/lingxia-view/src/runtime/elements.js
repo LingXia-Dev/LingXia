@@ -1492,7 +1492,7 @@ function dragElement(tag, props, wire, on, release, key) {
         snapSettled(key, event.index, index, onSnapChange && event.index !== index ? () => onSnapChange(event.index) : undefined);
       } else if (onSnapChange && event.index !== index) onSnapChange(event.index);
       // A dialog that came to rest wholly off screen is dismissed.
-      if (event.hidden === true) close?.();
+      if (event.hidden === true) close?.('drag');
     }
   }, 'text');
 }

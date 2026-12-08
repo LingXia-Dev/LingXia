@@ -6,7 +6,7 @@ fn page(platform: &Platform, worker: &Arc<ViewWorker>) -> ViewHost<Fake> {
     let host = platform.host(
         worker,
         &source(
-            "function render(){const log=useLocal('');return h('page',{},h('button',{popoverTarget:'menu','data-testid':'more'},'More'),h('text',{'data-testid':'log'},log.value||'-'),h('popover',{id:'menu',mode:'auto',role:'menu','aria-label':'View','data-testid':'menu',style:{width:80},onCloseRequest(){const asked=log.value.includes('ask');log.set(log.value+'ask ');return asked}},h('button',{role:'menuitem',keepOpen:true,'data-testid':'zoom',onClick(){log.set(log.value+'zoom ')}},'Zoom in'),h('button',{role:'menuitem','data-testid':'reset'},'Reset')))}",
+            "function render(){const log=useLocal('');return h('page',{},h('button',{popoverTarget:'menu','data-testid':'more'},'More'),h('text',{'data-testid':'log'},log.value||'-'),h('popover',{id:'menu',mode:'auto',role:'menu','aria-label':'View','data-testid':'menu',style:{width:80},onCloseRequest(e){const asked=log.value.includes('ask');log.set(log.value+'ask:'+e.reason+' ');if(!asked)e.preventDefault()}},h('button',{role:'menuitem',keepOpen:true,'data-testid':'zoom',onClick(){log.set(log.value+'zoom ')}},'Zoom in'),h('button',{role:'menuitem','data-testid':'reset'},'Reset')))}",
         ),
         false,
     );
@@ -70,7 +70,7 @@ fn escape_asks_the_popover_first_and_a_refusal_keeps_it_and_its_focus() {
         key(&platform, &host, Key::Escape),
         "a refused request still takes the key"
     );
-    assert_eq!(query(&host, "log")["text"], "ask ");
+    assert_eq!(query(&host, "log")["text"], "ask:escape ");
     assert!(exists(&host, "menu"));
     assert!(focused(&host, "zoom"));
     assert!(key(&platform, &host, Key::Escape));
@@ -91,8 +91,21 @@ fn assistive_tech_may_dismiss_a_popover_and_the_popover_is_asked_first() {
         run_frames(&platform, &host, 2);
     };
     dismiss();
-    assert_eq!(query(&host, "log")["text"], "ask ");
+    assert_eq!(query(&host, "log")["text"], "ask:dismiss ");
     assert!(exists(&host, "menu"), "a refused dismiss keeps it open");
     dismiss();
     assert!(!exists(&host, "menu"));
+}
+
+#[test]
+fn a_platform_back_reaches_the_popover_as_a_back_request() {
+    let worker = ViewWorker::spawn("test-close-back").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = page(&platform, &worker);
+    open_menu(&platform, &host);
+    assert!(host.close_request());
+    platform.settle(&[&host]);
+    run_frames(&platform, &host, 2);
+    assert_eq!(query(&host, "log")["text"], "ask:back ");
+    assert!(exists(&host, "menu"), "refused, as Escape would be");
 }

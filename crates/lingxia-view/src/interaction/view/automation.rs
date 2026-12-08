@@ -605,7 +605,7 @@ impl ViewInteraction {
                     return Ok(vec![Effect::Dispatch]);
                 }
                 if key == super::Key::Escape
-                    && let Some(effects) = self.close_request()
+                    && let Some(effects) = self.close_request("escape")
                 {
                     return Ok(effects);
                 }

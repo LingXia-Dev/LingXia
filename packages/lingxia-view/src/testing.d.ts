@@ -114,7 +114,7 @@ export interface Screen {
   /** `<webview>` events (`{ type: "load", url, title }`, `{ type: "message", json, origin }`, …). */
   webview(node: WireNode, events?: ReadonlyArray<{ type: string; [detail: string]: unknown }>): void;
   /** The Back or Escape a device sends: closes the topmost overlay; false when none was open. */
-  escape(): boolean;
+  escape(reason?: "escape" | "back" | "dismiss"): boolean;
   /** Runs the page's `useKeyCommand` for `"Mod+K"` or `"Alt+ArrowUp"`, as if no editor were focused; false when none bound and enabled takes it. */
   command(keys: `Mod+${string}` | `Alt+${string}`): boolean;
   /**

@@ -9,6 +9,7 @@ import { limits } from '../generated/contract.js';
 import { report } from './actions.js';
 import { foldInsets, clearOfFold } from './fold.js';
 import { dropSlice } from './encode.js';
+import { cancelable, refuseBoolean } from './cancelable.js';
 
 /** Marks the panel a <dialog> or popover expands to, so resolution does not expand it again. */
 export const panelMark = Symbol('top-layer panel');
@@ -281,7 +282,7 @@ function popover(props, children, identity, parent) {
   if (!anchors.has(id)) anchors.set(id, invoker?.id === id ? invoker.identity : null);
   const anchor = anchorId ?? anchors.get(id);
   if (spotlight !== undefined && !anchor) throw Error('VIEW_PROP: spotlight cuts its hole around the popover\'s anchor; give it anchor="<id>" or open it from a popoverTarget');
-  const closeRequest = kind === 'manual' ? null : () => { if (onCloseRequest?.(Object.freeze({ timeStamp: Date.now() })) !== false) toggle(id, false); };
+  const closeRequest = kind === 'manual' ? null : reason => { if (!keptOpen(onCloseRequest, reason)) toggle(id, false); };
   top.entries.push({ identity, kind, sequence: opened.get(identity), close: closeRequest });
   noteViewportRead();
   noteEnv('*');
@@ -297,7 +298,7 @@ function popover(props, children, identity, parent) {
   const style = anchor ? { ...rest.style, position: 'absolute', top: 0, left: 0 } : { ...placement(rest, env), ...rest.style, ...docking.panel };
   const testId = props['data-testid'];
   const node = layerWith(docking.layer, identity, env,
-    caught && h('button', { key: 'backdrop', 'aria-hidden': true, 'data-testid': testId && `${testId}-backdrop`, onClick: lit ? () => toggle(id, false) : () => {},
+    caught && h('button', { key: 'backdrop', 'aria-hidden': true, 'data-testid': testId && `${testId}-backdrop`, onClick: lit ? () => closeRequest('outside') : () => {},
       ...(backdrop ? { [presenceStyle]: backdrop.presence } : {}),
       ...(spotlight !== undefined ? { [spotlightMark]: spotlight } : {}),
       ...(rest.drag !== undefined ? { [scrimMark]: true } : {}),
@@ -320,6 +321,16 @@ function popover(props, children, identity, parent) {
 }
 
 const anchorName = id => `--lx-popover-${id}`;
+
+/** Asks `onCloseRequest` about a close request; true when it called `preventDefault()`. */
+function keptOpen(onCloseRequest, reason) {
+  if (!onCloseRequest) return false;
+  const request = cancelable({ reason, timeStamp: Date.now() }, 'onCloseRequest');
+  const result = onCloseRequest(request.event);
+  request.state.open = false;
+  refuseBoolean(result, 'onCloseRequest', 'keep it open');
+  return request.state.prevented;
+}
 
 /** Open or close popover `id` as its invoker or a light dismiss asks; outside render. */
 export function toggle(id, next, from) {
@@ -518,11 +529,11 @@ function wireInvokers(top, tree) {
 }
 
 /** Escape, Android back and the screen reader's dismiss close the topmost closable overlay. */
-export function closeTopmost() {
+export function closeTopmost(reason = 'escape') {
   // Manual popovers take no close request; a dialog that refuses one shields those below it.
   const entries = (page.committed?.topLayer?.entries ?? []).filter(entry => entry.kind !== 'manual');
   const top = [...entries].sort((a, b) => b.sequence - a.sequence)[0];
   if (!top?.close) return false;
-  top.close();
+  top.close(reason);
   return true;
 }

@@ -179,13 +179,15 @@ impl ViewSession {
         })
     }
 
-    /// Escape: the innermost overlay goes (a sheet cancels, a modal cancels, a toast hides).
-    pub fn escape(&self) -> Result<bool, String> {
+    /// A close request for the innermost overlay that takes one; `reason` is a fixed name.
+    pub fn escape(&self, reason: &'static str) -> Result<bool, String> {
+        let script = format!(
+            "typeof __lingxiaEscape === 'function' && __lingxiaEscape({})",
+            serde_json::Value::from(reason)
+        );
         self.execute(|| {
             self.context
-                .eval(Source::from_bytes(
-                    "typeof __lingxiaEscape === 'function' && __lingxiaEscape()",
-                ))
+                .eval(Source::from_bytes(script.as_bytes()))
                 .map_err(|e| crate::engine::js_error(&self.context, e))
         })
     }

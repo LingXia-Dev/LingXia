@@ -1581,7 +1581,7 @@ impl<A: PlatformAdapter> ViewHost<A> {
         if !self.inner.lifecycle.accepts_input() {
             return false;
         }
-        let Some(effects) = self.inner.main().interaction.close_request() else {
+        let Some(effects) = self.inner.main().interaction.close_request("back") else {
             return false;
         };
         self.inner.deliver(effects);
