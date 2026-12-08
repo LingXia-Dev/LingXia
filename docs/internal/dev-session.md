@@ -217,7 +217,8 @@ CLI unpacking a release asset records no `protocol`; it is read as the constant
 committed at the `lingxia-cli-v<version>` tag (`git show` of the object, not
 the working tree). Out of range, a release CLI
 re-downloads and a checkout CLI must rebuild
-(via the local Runner install script).
+(via the local Runner install script). A Runner without the stamp is refused,
+never run: a checkout CLI names the install script.
 A checkout CLI running a Runner not built from its commit prints a one-line
 note once per CLI/Runner pair (`.foreign-build-noted` beside the Runner).
 

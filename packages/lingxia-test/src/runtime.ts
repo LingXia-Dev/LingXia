@@ -551,7 +551,7 @@ function hostCapabilities(): string[] {
 /** The current page's pointer environment from its frame report; `undefined` on a host or page that reports none. */
 async function pagePointer(): Promise<TestRequirements["pointer"]> {
   try {
-    return (await pinApp().page.uiFrame()).pointer;
+    return (await pinApp().page.uiFrame()).pointer ?? undefined;
   } catch {
     return undefined;
   }
@@ -690,8 +690,8 @@ interface Planned {
 /**
  * The run budget lxdev asked for: a fixed `budgetMs`, or scaled to the
  * planned executions — `max(budgetMinMs, planned × budgetPerSpecMs)`, capped
- * at `budgetMaxMs`. `undefined` when lxdev sent neither (an older lxdev: the
- * host's own deadline is the only budget).
+ * at `budgetMaxMs`. `undefined` when neither was sent: the host's own
+ * deadline is the only budget.
  */
 export function runBudget(control: Record<string, string>, planned: number): { ms: number; auto: boolean } | undefined {
   const fixed = Number(control.budgetMs);

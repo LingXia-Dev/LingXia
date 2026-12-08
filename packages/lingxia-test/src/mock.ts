@@ -166,10 +166,7 @@ export function installScenario(
  * what was already said).
  */
 export async function resetMocks(driver: LxAppDriver, reasons: Set<string>): Promise<string | undefined> {
-  const mock = (driver as Partial<LxAppDriver>).mock;
-  // A host that predates mocks has nothing to reset.
-  if (!mock || typeof mock.reset !== "function") return undefined;
-  const result = await mock.reset();
+  const result = await driver.mock.reset();
   const reason = result.function && result.function.reset === false
     ? result.function.reason ?? "the companion cannot start its handler state over"
     : undefined;

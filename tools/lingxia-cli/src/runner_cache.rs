@@ -333,8 +333,17 @@ enum Verdict {
 }
 
 fn verdict(cli: &CliBuild, stamp: Option<&RunnerBuild>) -> Verdict {
+    // Every install writes a stamp; a Runner without one is of unknown build and protocol.
     let Some(build) = stamp else {
-        return Verdict::Run;
+        return if cli.release {
+            Verdict::NotOurs(format!("it records no build ({BUILD_STAMP} is missing)"))
+        } else {
+            Verdict::Rebuild(format!(
+                "the installed Runner records no build ({BUILD_STAMP} is missing): rebuild it \
+                 from this checkout with {}",
+                local_install_command()
+            ))
+        };
     };
     let protocol = runner_protocol(cli, build);
     let fits = build.version == cli.version && protocol.is_none_or(compat::speaks_dev_protocol);
@@ -709,7 +718,11 @@ mod tests {
         ] {
             assert!(matches!(verdict(&dev, Some(&runner)), Verdict::Run));
         }
-        assert!(matches!(verdict(&dev, None), Verdict::Run));
+        let Verdict::Rebuild(message) = verdict(&dev, None) else {
+            panic!("a Runner without a stamp must be rebuilt");
+        };
+        assert!(message.contains(BUILD_STAMP), "{message}");
+        assert!(message.contains("install-local-runner"), "{message}");
         let Verdict::Rebuild(message) = verdict(&dev, Some(&speaking(release(), 1))) else {
             panic!("an old protocol must be rebuilt");
         };
@@ -752,7 +765,10 @@ mod tests {
             panic!("a local build it cannot drive is refused, not replaced");
         };
         assert!(why.contains("never replaced"), "{why}");
-        assert!(matches!(verdict(&shipped, None), Verdict::Run));
+        let Verdict::NotOurs(why) = verdict(&shipped, None) else {
+            panic!("a Runner without a stamp is refused");
+        };
+        assert!(why.contains(BUILD_STAMP), "{why}");
     }
 
     #[test]

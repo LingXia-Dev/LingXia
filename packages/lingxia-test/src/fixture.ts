@@ -755,11 +755,9 @@ export class LiveFixture implements Fixture {
     this.visualSubject ??= (async () => ({
       app: await this.app.info().then((info) => info.appId, () => this.pinned.appid ?? null),
       device: await this.app.logic.eval(() => {
-        const lx = (globalThis as unknown as { lx: { device: { info: Record<string, string> }; app?: { language?: { get(): string } } } }).lx;
+        const lx = (globalThis as unknown as { lx: { device: { info: Record<string, string> }; app: { language: { get(): string } } } }).lx;
         const info = lx.device.info;
-        let language: string | null = null;
-        try { language = lx.app?.language?.get() ?? null; } catch { /* an older host */ }
-        return { brand: info.brand, model: info.model, marketName: info.marketName ?? null, osName: info.osName, osVersion: info.osVersion, language };
+        return { brand: info.brand, model: info.model, marketName: info.marketName ?? null, osName: info.osName, osVersion: info.osVersion, language: lx.app.language.get() };
       }).catch(() => null),
     }))();
     const subject = await this.visualSubject;
@@ -1247,7 +1245,7 @@ export class LiveFixture implements Fixture {
       })(),
       window: {
         get pointer() { return input.pointer; },
-        // A bare key name is `{ key }`, also on a host whose binding predates it.
+        // A bare key name is `{ key }`.
         get key() {
           const key = input.key;
           const wrapped: PageKey = {
@@ -1326,23 +1324,18 @@ export class LiveFixture implements Fixture {
         const frame = await this.readRetrying(() => options ? driver().page.uiFrame(options) : driver().page.uiFrame());
         return {
           ...frame.pacing,
-          profile: frame.profile ?? null,
+          profile: frame.profile,
           firstPresentAt: frame.firstPresentAt,
           lastPresentAt: frame.lastPresentAt,
           framesTotal: frame.frames,
           nodes: frame.nodes,
-          // An older host reports no cover state.
-          reveal: {
-            count: frame.pacing.reveals, ...frame.reveal, windowCovered: frame.reveal.windowCovered ?? false,
-            covers: frame.reveal.covers ?? 0, snapshotShown: frame.reveal.snapshotShown ?? false, lastCoverMs: frame.reveal.lastCoverMs ?? null,
-          },
-          // An older host reports no budget counters.
-          budget: frame.budget ?? { overruns: 0 },
-          composite: frame.composite ?? null,
-          backdropCache: frame.backdropCache ?? null,
-          stagesMs: frame.stagesMs ?? null,
-          transition: frame.transition ?? null,
-          content: frame.content ?? null,
+          reveal: { count: frame.pacing.reveals, ...frame.reveal },
+          budget: frame.budget,
+          composite: frame.composite,
+          backdropCache: frame.backdropCache,
+          stagesMs: frame.stagesMs,
+          transition: frame.transition,
+          content: frame.content,
         } satisfies TestMetrics;
       }),
       hud: (on: boolean, options?: { page?: string }) => this.act("app.hud", String(on), async () => {
@@ -1621,14 +1614,7 @@ export class LiveFixture implements Fixture {
       blur: (options) => counted(() => page().blur(options)),
       semanticAction: (options) => counted(() => page().semanticAction(options)),
       hover: (options) => counted(() => hoverPointer(page(), options)),
-      pinState: (options) => counted(() => {
-        // The native call lands separately; until then the host binding has no `pinState`.
-        const driver = page() as PageDriver & { pinState?: (options: { css: string; page?: string; index?: number; hover: boolean }) => Promise<void> };
-        if (typeof driver.pinState !== "function") {
-          throw unsupported("pin() needs a host that holds a pointer state (page.pinState); this one predates it");
-        }
-        return driver.pinState(options);
-      }),
+      pinState: (options) => counted(() => page().pinState(options)),
     };
     const input = lazyDriver(() => ({ owner: page() as object, value: page() }), this, "page.") as PageDriver;
     const target = bound === undefined ? {} : { page: bound };
@@ -1730,21 +1716,18 @@ export class LiveFixture implements Fixture {
         const frame = await this.readRetrying(() => Object.keys(query).length ? input.uiFrame(query) : input.uiFrame());
         return {
           ...frame.pacing,
-          profile: frame.profile ?? null,
+          profile: frame.profile,
           firstPresentAt: frame.firstPresentAt,
           lastPresentAt: frame.lastPresentAt,
           framesTotal: frame.frames,
           nodes: frame.nodes,
-          reveal: {
-            count: frame.pacing.reveals, ...frame.reveal, windowCovered: frame.reveal.windowCovered ?? false,
-            covers: frame.reveal.covers ?? 0, snapshotShown: frame.reveal.snapshotShown ?? false, lastCoverMs: frame.reveal.lastCoverMs ?? null,
-          },
-          budget: frame.budget ?? { overruns: 0 },
-          composite: frame.composite ?? null,
-          backdropCache: frame.backdropCache ?? null,
-          stagesMs: frame.stagesMs ?? null,
-          transition: frame.transition ?? null,
-          content: frame.content ?? null,
+          reveal: { count: frame.pacing.reveals, ...frame.reveal },
+          budget: frame.budget,
+          composite: frame.composite,
+          backdropCache: frame.backdropCache,
+          stagesMs: frame.stagesMs,
+          transition: frame.transition,
+          content: frame.content,
         } satisfies TestMetrics;
       }),
       hud: (on: boolean) => this.act("view.hud", on ? "on" : "off", async () => {
@@ -1781,7 +1764,7 @@ export class LiveFixture implements Fixture {
       // Quiet counts only once no frame is owed: an environment push or a write not yet drawn
       // would otherwise read as a settled page.
       let sample = await read();
-      let frames = sample.frames, owed = sample.owed === true;
+      let frames = sample.frames, owed = sample.owed;
       let since = Date.now(), first = frames, started = since;
       for (;;) {
         if (!owed && Date.now() - since >= quietMs) return;
@@ -1791,7 +1774,7 @@ export class LiveFixture implements Fixture {
           if (error instanceof TimeoutError && deadline.expired()) break;
           throw error;
         }
-        owed = sample.owed === true;
+        owed = sample.owed;
         if (sample.frames !== frames || owed) { frames = sample.frames; since = Date.now(); }
       }
       const shown = frames - first, over = Date.now() - started;
