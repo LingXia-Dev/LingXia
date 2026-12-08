@@ -86,7 +86,10 @@ pub use update_card::{
     pending_update_opens_store as windows_update_opens_store,
     replay_exclusive_tray_prompt as replay_windows_exclusive_update_ready,
 };
-pub use video_player::{WindowsVideoCommandDispatcher, register_windows_video_command_dispatcher};
+pub use video_player::{
+    WindowsVideoCommandDispatcher, emit_windows_video_event,
+    register_windows_video_command_dispatcher,
+};
 
 pub(crate) fn not_supported<T>(name: &str) -> Result<T, Error> {
     Err(Error::not_supported(format!(

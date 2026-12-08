@@ -971,6 +971,8 @@ fn emit_event(key: &str, event: &str, detail: Value) {
         let Some(entry) = components.get_mut(key) else {
             return;
         };
+        // The Logic video context hears every event, mounted page or not.
+        lingxia_platform::windows::emit_windows_video_event(&entry.component_id, event, &detail);
         if !entry.ready {
             if entry.pending.len() >= MAX_PENDING_EVENTS {
                 entry.pending.remove(0);
