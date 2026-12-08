@@ -75,6 +75,7 @@ where
     );
     crate::pin::overrides::apply(&mut cmd, working_dir)?;
     configure(&mut cmd);
+    ensure_rust_target(working_dir, target)?;
     check_build_graph(&cmd)?;
 
     let status = cmd.status().context("Failed to execute cargo rustc")?;
@@ -82,6 +83,47 @@ where
         return Err(anyhow!("Rust build failed for target: {}", target));
     }
     Ok(())
+}
+
+/// Fails, naming the fix, when `target` is not installed for the toolchain rustup picks in
+/// `dir` (its own `rust-toolchain.toml` applies there). Without rustup there is nothing to check.
+pub fn ensure_rust_target(dir: &Path, target: &str) -> Result<()> {
+    match missing_rust_target(dir, target) {
+        Some(toolchain) => Err(anyhow!(
+            "Rust target {target} is not installed for toolchain {toolchain}; run `rustup target add {target}`"
+        )),
+        None => Ok(()),
+    }
+}
+
+/// The toolchain lacking `target` in `dir`, or `None` when it is installed or rustup is absent.
+pub fn missing_rust_target(dir: &Path, target: &str) -> Option<String> {
+    let installed = rustup_lines(dir, &["target", "list", "--installed"])?;
+    if installed.iter().any(|line| line == target) {
+        return None;
+    }
+    Some(
+        rustup_lines(dir, &["show", "active-toolchain"])
+            .and_then(|lines| lines.first()?.split_whitespace().next().map(str::to_string))
+            .unwrap_or_else(|| "the active toolchain".to_string()),
+    )
+}
+
+fn rustup_lines(dir: &Path, args: &[&str]) -> Option<Vec<String>> {
+    let output = Command::new("rustup")
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .ok()
+        .filter(|output| output.status.success())?;
+    Some(
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .map(str::to_string)
+            .collect(),
+    )
 }
 
 /// Execute `cargo rustc --crate-type=staticlib` for a target with shared LingXia defaults.
