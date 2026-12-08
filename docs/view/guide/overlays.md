@@ -41,17 +41,17 @@ export function render() {
 ## Where an anchored popover opens
 
 An anchored popover never covers its anchor. The space it measures is the surface less the bars and
-an open keyboard, 8 pt in from each edge.
+an open keyboard, 8 px in from each edge.
 
-1. **Placement.** It opens on its `positionArea` side (below by default), 4 pt off the anchor, or its
+1. **Placement.** It opens on its `positionArea` side (below by default), 4 px off the anchor, or its
    margin on that side.
 2. **Flip.** If its content does not fit there, it takes the other side when that fits, and otherwise
    the roomier side (the authored one on a tie).
 3. **Cap.** On a side too short for it, its height is capped to the room there and its content
    scrolls inside it; a focused option or the editor's `aria-activedescendant` scrolls into view.
-   The cap ends halfway down a row, so the cut row shows the list goes on. A popover within a
-   point of fitting is never capped. If even the roomier side leaves less than about two rows
-   (96 pt), the page first scrolls the anchor to make that room.
+   The cap ends halfway down a row, so the cut row shows the list goes on. A popover within 1 px
+   of fitting is never capped. If even the roomier side leaves less than about two rows
+   (96 px), the page first scrolls the anchor to make that room.
 4. **Reveal.** When the anchor is a focused field and the keyboard opens, the page reveals the field
    first, then places the popover in what is left; a suggestion list never hides the caret line.
 
@@ -76,7 +76,7 @@ takes the same steps.
 - A component inside `<text>` may return its `<link>` trigger and its popover or `<dialog>` together, so
   the trigger sits mid-sentence: the panel takes no space in the line. A `<text>` holding one cannot be the page root.
 - `anchor="<element id>"` places a popover against that element, as against the button that opens one, even when it opens from `open`. With `mode="manual"` it has no backdrop, so a field under it keeps its taps and its focus: a list of suggestions under an editor. It closes if its anchor unmounts.
-- `spotlight={8}` on an anchored popover dims the page but a hole that many points around its anchor, with
+- `spotlight={8}` on an anchored popover dims the page but a hole that many px around its anchor, with
   corners that follow the anchor's own: a tour step. The hole follows the anchor as layout moves and scrolls it (not through a
   `transform` or `scale-*`/`rotate-*`), and
   goes while the anchor is scrolled out of view. A press inside it reaches the anchor; a press on the dimmed

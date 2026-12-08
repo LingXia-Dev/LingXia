@@ -43,8 +43,8 @@ export function render() {
 ```
 
 A finger does not need to land inside a small control. A press that misses every box goes to the
-nearest control whose box, grown around its centre to the platform's touch target (44 pt on iOS and
-HarmonyOS, 48 dp on Android), reaches the point; a press inside another control's box always belongs
+nearest control whose box, grown around its centre to the platform's touch target (44 px on iOS and
+HarmonyOS, 48 px on Android), reaches the point; a press inside another control's box always belongs
 to that control. A mouse gets no such growth. `touch-target-none` keeps a control to its own box.
 Automation reports the grown box as `targetRect`.
 
@@ -114,7 +114,7 @@ that went away cancels the press.
 ## Where the pointer is
 
 `onPointer={event => …}` on a `view`, `button`, `vector` or `canvas` reports a pointer over the
-element, for scrubbing a chart or placing a tooltip. `event.x` and `event.y` are points from the top-left of the
+element, for scrubbing a chart or placing a tooltip. `event.x` and `event.y` are px from the top-left of the
 element's content box (inside its padding and border), not clamped to it and not mirrored in a
 right-to-left layout; `event.width` and `event.height` are that box, so `x / width` is a fraction.
 `event.pageX` and `event.pageY` are the point on the page, as the web's `clientX`/`clientY` (the page
@@ -229,7 +229,7 @@ export function render() {
 ```
 
 `onWheel={event => …}` takes the mouse wheel and a trackpad's two-finger scroll over the element
-instead of the scroll around it, in points: `start`, `move`s, `end` (after the glide, or shortly
+instead of the scroll around it, in px: `start`, `move`s, `end` (after the glide, or shortly
 after the last notch). `pointerAxis` says which wheel axis it keeps; the other stays with the
 page and reads 0. Pass `undefined` to give the wheel back, such as while a picture is not zoomed.
 

@@ -86,7 +86,7 @@ export function render() {
   scroll asks again.
 - `onVisibleChange({ items, current, timeStamp })` lists the children on screen in order: each element
   with an `id` whose nearest scroll this is (a `<List>`'s rows by key, with `index`), with `ratio` (the
-  share shown) and `top` (its start from the viewport's, in points). `current` is the last child at or
+  share shown) and `top` (its start from the viewport's, in px). `current` is the last child at or
   past the top, else the first. While the scroll moves it fires only when the set, `current`, or a ratio
   by a quarter step changes; once the scroll rests it fires again with exact values. Use it for a
   table of contents, a reading position, or a "seen" mark.

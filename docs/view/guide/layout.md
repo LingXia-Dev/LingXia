@@ -114,11 +114,11 @@ focus order.
 ## Positioning
 
 - `relative` (default) offsets a box by its insets without moving its siblings.
-- `absolute` takes the box out of flow, positioned against its parent's padding box. Insets are pixels or `%`;
+- `absolute` takes the box out of flow, positioned against its parent's padding box. Insets are `px` or `%`;
   `inset-auto` and friends are refused. Positioned boxes paint in `z-*` order within their parent.
 - `fixed` positions against the root `<page>`: it ignores ancestor scrolling and clipping. Use it for floating
   buttons and toasts.
-- `sticky` works only inside a `<scroll>`: the box scrolls normally until it reaches its pixel inset, then holds
+- `sticky` works only inside a `<scroll>`: the box scrolls normally until it reaches its inset, then holds
   there while its parent is still in view, and paints above its in-flow siblings. Each axis binds to the nearest
   scroll along it: `top` in a sideways table holds against the page's vertical scroll. A sticky box outside a scroll,
   inside a list row, with `%` insets or with a transform fails when the host lays it out (`VIEW_STYLE`)
@@ -133,13 +133,13 @@ is the default. `overflow-scroll` is not supported; use `<scroll>`.
 `<page>` adds the safe-area insets to its padding, and uses the larger of the bottom inset and the
 keyboard height for the bottom. Content inside `<page>` therefore never sits under the status bar,
 the gesture area or the keyboard. When you need the numbers, `view.env.insets` and
-`view.env.keyboard.height` are in logical pixels, and the page re-renders when they change.
+`view.env.keyboard.height` are in px, and the page re-renders when they change.
 The same holds for `env.viewport` and `env.sizeClass`: lay out from them in the View. Logic's
 `page.env.watch` is for Logic that acts on a size change itself; never subscribe there to
 pass the size on with `setData`: the View already has it, and the copy arrives after a `setData` round
 trip and renders the page again.
 
-`sizeClass` changes 24 pixels past 600 on either side (compact holds until 624, regular until below
+`sizeClass` changes 24 px past 600 on either side (compact holds until 624, regular until below
 576), so near the edge it can disagree with `min-[600px]:`. Use `sizeClass` for structure and
 `min-[…]:` for spacing and type.
 
@@ -160,10 +160,14 @@ the page. Pad a header's top by `capsule.y + capsule.height`, or keep the header
 
 ## Sizes and units
 
+Every length is in `px`, as in CSS: a unit independent of screen density, drawn at the device's
+scale (a point on iOS, a dp on Android), so a 44 px button is the same size on every phone. Style
+numbers, `box`, `env` sizes and event coordinates are all px.
+
 | Unit | Meaning |
 | --- | --- |
-| number, `px` | logical pixels (`w-12` = 48) |
-| `rem` | 16 logical pixels, resolved at build time |
+| number, `px` | px (`w-12` = 48) |
+| `rem` | 16 px, resolved at build time |
 | `%` | of the parent's content box |
 | `vw`, `vh` | of the page's safe box (inside the system bars, above the keyboard); `dvh`, `svh`, `lvh` (and `dvw`…) are the same as `vh` (`vw`) |
 | `ch` | only in `max-w-[Nch]`: N advances of "0" in the box's font |
@@ -179,7 +183,7 @@ Text follows the system font size. Prefer `min-h-*` over fixed heights for boxes
 ## Reading a laid-out size
 
 `const el = useElement()` and `<view ref={el}>` give the element's content size (inside its padding
-and border, in points) as `el.box`: `null` until the first layout, then `{ width, height }`. Read in
+and border, in px) as `el.box`: `null` until the first layout, then `{ width, height }`. Read in
 render it subscribes, so the component re-renders one frame behind each change; read in a handler it
 is the latest size and renders nothing. `onLayout={({ width, height }) => …}` is the same report as a
 callback. Both work on every element with a box; in a Node test, `screen.layout(node, { width, height })`

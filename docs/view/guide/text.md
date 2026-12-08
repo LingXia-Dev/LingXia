@@ -60,10 +60,10 @@ it `min-w-0 truncate` ([Layout](layout.md)).
 
 ## Size, line height and spacing
 
-- `text-sm`, `text-[13px]`: font size in logical pixels; `text-[1.5em]` is 1.5 × the parent's size.
+- `text-sm`, `text-[13px]`: font size in px; `text-[1.5em]` is 1.5 × the parent's size.
 - `leading-relaxed`, `leading-[1.4]`: a unitless line height is a multiplier of each node's own font size.
-  `leading-6`, `leading-[24px]` are absolute and inherit as pixels.
-- `tracking-wide`, `tracking-[0.05em]`: `em` resolves on the node that sets it; descendants inherit pixels.
+  `leading-6`, `leading-[24px]` are absolute and inherit as px.
+- `tracking-wide`, `tracking-[0.05em]`: `em` resolves on the node that sets it; descendants inherit px.
 
 Text follows the system font size setting: font size, line height and letter spacing scale together.
 Fixed heights do not, so give text boxes `min-h-*`, not `h-*`.

@@ -68,9 +68,9 @@ light or dark switch recolours it without running your code again.
 
 `paint={(ctx, size) => …}` records what the canvas shows. It runs when the component renders, when
 the canvas is resized and when the system text size changes; a recording identical to the last
-changes nothing. It never runs before the canvas has a size. `size` is the content box in points.
+changes nothing. It never runs before the canvas has a size. `size` is the content box in px.
 
-Coordinates are points from the content box's top-left, with no device-pixel bookkeeping. Each
+Coordinates are px from the content box's top-left, with no device-pixel bookkeeping. Each
 call starts from the default state.
 
 A canvas's `paint` runs with its component: give a heavy canvas a component of its own, so it does
@@ -97,7 +97,7 @@ the theme is drawn again with `draw`.
 `await pad.toImage({ scale, type, quality })` writes the picture to a temporary PNG or JPEG and
 resolves to its path, ready for `<image src>` or an upload. It waits for the images the drawing
 uses, and rejects with `code: 'VIEW_CANVAS'` if one fails or the picture is not ready within 10
-seconds. `scale` is pixels a point, the device's by default; a JPEG is composed onto black, as on
+seconds. `scale` is device pixels per px, the device's by default; a JPEG is composed onto black, as on
 the web.
 
 ## Motion: `onFrame`
@@ -197,13 +197,13 @@ Extensions, all of them:
   that sets no colour stays readable in dark mode.
 
 There is no `ctx.canvas`: on the web its `width` is backing-store pixels, here it could only be
-points, and the same expression meaning two numbers is worse than a missing member. `getImageData`
+px, and the same expression meaning two numbers is worse than a missing member. `getImageData`
 cannot exist: a recorded canvas reads no pixels back, and `toImage` writes the picture to a file
 instead.
 
 `filter` draws `blur()`, `opacity()` and `drop-shadow()` in absolute lengths; the colour functions
 (`grayscale()`, `brightness()` and the rest) are valid CSS the canvas ignores and reports.
-`putImageData` writes pixels one a point, ignoring the transform, alpha, compositing and clips, as
+`putImageData` writes one pixel per px, ignoring the transform, alpha, compositing and clips, as
 the standard says.
 
 A shadow or a filter draws each run of shapes through a layer, and shapes that overlap need a layer

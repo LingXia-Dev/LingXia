@@ -256,7 +256,7 @@ export function render() {
 
 Transforms are static paint: they never change layout.
 
-- `translate-*` (pixels or `%` of the box) moves the box after layout; siblings stay where they were and
+- `translate-*` (px or `%` of the box) moves the box after layout; siblings stay where they were and
   taps land where the box is drawn.
 - `rotate-*`, `scale-*`, `-scale-x-100` and `origin-*` transform the box and its subtree about the origin
   (the center by default); hit testing follows the transformed shape.
@@ -293,7 +293,7 @@ take only text paint.
 
 ## The `style` prop
 
-`style` takes CSS property names in camelCase. Numbers are logical pixels; strings carry units
+`style` takes CSS property names in camelCase. Numbers are px; strings carry units
 (`'50%'`, `'100vw'`, `'24px'` line height, `'0.05em'` letter spacing). Inline style overrides classes.
 Within one object, longhands beat shorthands whatever their order; across layers a later shorthand
 resets earlier longhands, as in CSS.
