@@ -534,9 +534,7 @@ impl SceneCache {
             .map(|(index, segment)| {
                 if segment.animated {
                     if static_in_place
-                        && old[index]
-                            .as_ref()
-                            .is_some_and(|entry| entry.key.is_some())
+                        && old[index].as_ref().is_some_and(|entry| entry.key.is_some())
                     {
                         static_in_place = false;
                     }

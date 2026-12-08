@@ -419,11 +419,7 @@ impl Renderer {
         let nowrap = style.nowrap || matches!(record.tag, tag::INPUT);
         let shaping = cache.then(|| {
             let hash = runs_hash(runs)
-                ^ if auto_dir {
-                    0x2545_f491_4f6c_dd1d
-                } else {
-                    0
-                }
+                ^ if auto_dir { 0x2545_f491_4f6c_dd1d } else { 0 }
                 ^ match style.run_dir {
                     crate::text::style::RunDirection::Inherit => 0,
                     crate::text::style::RunDirection::Auto => 0x9e37_79b9_7f4a_7c15,

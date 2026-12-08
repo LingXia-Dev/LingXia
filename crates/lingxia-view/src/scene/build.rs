@@ -710,7 +710,7 @@ impl Renderer {
                                 .any(|value| value.abs() * f64::from(scale.max(1.0)) > 1e12)
                         {
                             return Err(
-                                "VIEW_LIMIT: vector geometry exceeds coordinate budget".into(),
+                                "VIEW_LIMIT: vector geometry exceeds coordinate budget".into()
                             );
                         }
                         shapes.push((Arc::new(path), tint));

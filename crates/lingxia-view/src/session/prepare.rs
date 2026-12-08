@@ -704,15 +704,17 @@ impl ViewSession {
             .as_ref()
             .cloned()
             .unwrap_or_else(|| crate::layout::list_layout::current(&self.lists));
+        let win_json = if native_input {
+            String::new()
+        } else {
+            serde_json::to_string(&windows).map_err(|e| e.to_string())?
+        };
         let invoke = if native_input {
             FrameInvoke::None
+        } else if window_only.is_some() {
+            FrameInvoke::Windows(win_json.clone())
         } else {
-            let win_json = serde_json::to_string(&windows).map_err(|e| e.to_string())?;
-            if window_only.is_some() {
-                FrameInvoke::Windows(win_json)
-            } else {
-                self.render_invoke(width, height, scale, win_json, metrics)?
-            }
+            self.render_invoke(width, height, scale, win_json.clone(), metrics)?
         };
         let mut prepared_js = !native_input;
         let mut revealed = HashMap::new();
@@ -817,7 +819,7 @@ impl ViewSession {
                     orphan_closed = true;
                     self.eval(&close)?;
                     let invoke =
-                        self.render_invoke(width, height, scale, &encoded_windows, metrics)?;
+                        self.render_invoke(width, height, scale, win_json.clone(), metrics)?;
                     records =
                         self.render_records(&invoke, true, &windows, &mut offsets, metrics)?;
                     prepared_js = true;

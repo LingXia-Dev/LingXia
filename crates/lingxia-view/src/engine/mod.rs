@@ -119,8 +119,7 @@ pub(crate) fn supports(feature: Feature) -> bool {
 }
 
 #[cfg(test)]
-use rong::JSEngine;
-use rong::Source;
+use rong::{JSEngine, Source};
 
 /// A bare classic-script render for engine tests: no budget, console or microtask drain, so
 /// pages run through [`crate::ViewSession`]. `environment` gains the viewport.
