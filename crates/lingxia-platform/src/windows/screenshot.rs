@@ -27,6 +27,22 @@ impl AppScreenshot for Platform {
             .find(|window| window.id == id)
             .ok_or_else(|| Error::internal(format!("resolved window {id} disappeared")))
     }
+
+    async fn bring_app_window_to_front(
+        &self,
+        _window_id: Option<&str>,
+        _focus: bool,
+    ) -> Result<WindowInfo, Error> {
+        Err(Error::not_supported(
+            "raising an app window on Windows".to_string(),
+        ))
+    }
+
+    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
+        Err(Error::not_supported(
+            "raising an app window on Windows".to_string(),
+        ))
+    }
 }
 
 fn list_app_windows() -> Result<Vec<WindowInfo>, Error> {

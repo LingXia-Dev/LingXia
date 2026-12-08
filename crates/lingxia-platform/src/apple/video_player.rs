@@ -199,15 +199,6 @@ impl VideoStreamDecoderHandle for IosStreamDecoderHandle {
     }
 }
 
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
-impl VideoPlayerManager for Platform {
-    fn bind_player(&self, _component_id: &str) -> Result<Box<dyn VideoPlayerHandle>, Error> {
-        Err(Error::internal(
-            "Video player control is not supported on this platform".to_string(),
-        ))
-    }
-}
-
 #[cfg(target_os = "ios")]
 impl VideoStreamDecoderManager for Platform {
     fn create_stream_decoder(

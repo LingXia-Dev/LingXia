@@ -53,4 +53,10 @@ impl VideoPlayerManager for Platform {
             dispatcher(&component_id, &command).map_err(Error::internal)
         })))
     }
+
+    fn set_player_callback(&self, _component_id: &str, _callback_id: u64) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "video player events on Windows".to_string(),
+        ))
+    }
 }

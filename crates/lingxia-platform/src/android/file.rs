@@ -2,6 +2,7 @@ use super::app::Platform;
 use super::with_env;
 use crate::traits::file::{
     FileDialogResult, FileService, OpenFileRequest, PickDirectoryRequest, PickFileRequest,
+    RevealInFileManagerRequest,
 };
 use jni::objects::{JObject, JString, JValue};
 use jni::{jni_sig, jni_str};
@@ -91,6 +92,15 @@ impl FileService for Platform {
                     }
                 })?;
         parse_file_dialog_result(&payload)
+    }
+
+    async fn reveal_in_file_manager(
+        &self,
+        _request: RevealInFileManagerRequest,
+    ) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "reveal in file manager on Android".to_string(),
+        ))
     }
 }
 

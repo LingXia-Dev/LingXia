@@ -481,6 +481,10 @@ fn delete_secure_store_value(storage_key: &str) -> Result<(), Error> {
 }
 
 impl SecureStore for Platform {
+    fn contains(&self, key: &str) -> Result<bool, Error> {
+        Ok(self.read(key)?.is_some())
+    }
+
     fn read(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
         let Some(encoded) = read_secure_store_base64(key)? else {
             return Ok(None);

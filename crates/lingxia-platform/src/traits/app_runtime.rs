@@ -1,5 +1,5 @@
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::AssetFileEntry;
 
@@ -8,7 +8,7 @@ use super::clipboard::ClipboardService;
 use super::device::{Device, DeviceHardware};
 use super::file::FileService;
 use super::location::Location;
-use super::media_interaction::{MediaInteraction, MediaKind};
+use super::media_interaction::MediaInteraction;
 use super::media_runtime::MediaRuntime;
 use super::network::Network;
 use super::secure_store::SecureStore;
@@ -416,16 +416,6 @@ pub trait AppRuntime:
     /// Obtains the application identifier.
     fn get_app_identifier(&self) -> Result<String, Error>;
 
-    /// Copies media from the system album to a local file.
-    fn copy_album_media_to_file(
-        &self,
-        uri: &str,
-        dest_path: &Path,
-        kind: MediaKind,
-    ) -> Result<(), Error> {
-        MediaRuntime::copy_album_media_to_file(self, uri, dest_path, kind)
-    }
-
     /// Returns the user's most preferred language.
     fn get_system_locale(&self) -> &str;
 
@@ -439,20 +429,16 @@ pub trait AppRuntime:
     /// request to put this lxapp in front. Most skins reconcile directly from
     /// the layout plan; Windows uses the intent to replace a browser cover
     /// without treating unrelated resize/aside publications as activations.
-    fn request_lxapp_main_activation(&self, _appid: &str) {}
+    fn request_lxapp_main_activation(&self, appid: &str);
 
     /// Whether and how this host moves a live lxapp between main and the side
     /// panel without restarting it.
-    fn lxapp_region_moves(&self) -> LxAppRegionMoves {
-        LxAppRegionMoves::Unsupported
-    }
+    fn lxapp_region_moves(&self) -> LxAppRegionMoves;
 
     /// Re-host a live lxapp between main (`to_main`) and the side panel at
     /// `edge`. Called only when [`Self::lxapp_region_moves`] is `Shell`;
     /// returns whether it moved.
-    fn move_lxapp_region(&self, _appid: &str, _to_main: bool, _edge: &str) -> bool {
-        false
-    }
+    fn move_lxapp_region(&self, appid: &str, to_main: bool, edge: &str) -> bool;
 
     /// Hide the UI container for the given LxApp (does not destroy its runtime state).
     fn hide_lxapp(&self, appid: String, session_id: u64) -> Result<(), Error>;
@@ -460,93 +446,59 @@ pub trait AppRuntime:
     /// Exits the host app.
     fn exit(&self) -> Result<(), Error>;
 
-    // Tray / badge chrome. These are cosmetic enhancements, so platforms that
-    // lack the chrome (e.g. no menu-bar tray on mobile) no-op rather than error —
-    // portable code can call them unconditionally. A supporting platform returns
-    // Err only on genuine failure.
+    // Tray / badge / shell chrome. A platform without the chrome returns
+    // not-supported; callers gate on `lx.supports` or decide what absence means.
 
-    /// Set the tray (menu-bar / system-tray) badge. Desktop only; no-op elsewhere.
-    /// `Ok(false)` means there was nothing to paint on — no tray at all, or a
-    /// status item the product has not shown. Only a malfunction is an `Err`,
-    /// so a caller never needs to catch "this platform has no such chrome".
-    fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
-        Ok(false)
-    }
+    /// Set the tray (menu-bar / system-tray) badge. `Ok(false)` means a tray
+    /// exists but has no visible status item to paint on.
+    fn set_tray_badge(&self, text: &str) -> Result<bool, Error>;
 
-    /// Set the tray icon (a resource path). Desktop only; no-op elsewhere.
-    fn set_tray_icon(&self, _icon: &str) -> Result<(), Error> {
-        Ok(())
-    }
+    /// Set the tray icon (a resource path).
+    fn set_tray_icon(&self, icon: &str) -> Result<(), Error>;
 
     /// Replace the resolved shell sidebar action render list. Desktop skins only
     /// render presentation metadata and report stable ids.
     fn set_shell_sidebar_actions(
         &self,
-        _items: &[lingxia_shell::ResolvedShellSidebarAction],
-    ) -> Result<(), Error> {
-        Ok(())
-    }
+        items: &[lingxia_shell::ResolvedShellSidebarAction],
+    ) -> Result<(), Error>;
 
     /// Replace the ordered mixed user Pin list. Platform skins resolve visual
     /// metadata only; target identity and the eight-item limit are shell-owned.
-    fn set_shell_pins(&self, _items: &[lingxia_shell::ShellPin]) -> Result<(), Error> {
-        Ok(())
-    }
+    fn set_shell_pins(&self, items: &[lingxia_shell::ShellPin]) -> Result<(), Error>;
 
     /// Show or hide the shell's "an AI assistant is in control" indicator.
-    /// Its Stop button calls [`crate::request_control_session_stop`]. Desktop
-    /// shells only; no-op elsewhere.
-    fn set_control_session_indicator(&self, _active: bool) -> Result<(), Error> {
-        Ok(())
-    }
+    /// Its Stop button calls [`crate::request_control_session_stop`].
+    fn set_control_session_indicator(&self, active: bool) -> Result<(), Error>;
 
-    /// Set the tray title (text beside the icon, macOS). Desktop only; no-op elsewhere.
-    fn set_tray_title(&self, _text: &str) -> Result<(), Error> {
-        Ok(())
-    }
+    /// Set the tray title (text beside the icon, macOS).
+    fn set_tray_title(&self, text: &str) -> Result<(), Error>;
 
     /// Set the app-icon badge: dock (macOS) / taskbar (Windows) / launcher icon
-    /// (iOS, Android). No-op on platforms where it is not yet wired.
-    /// `Ok(false)` means there was nothing to paint on. See [`Self::set_tray_badge`].
-    fn set_app_badge(&self, _text: &str) -> Result<bool, Error> {
-        Ok(false)
-    }
+    /// (iOS, HarmonyOS). `Ok(false)` means there was nothing to paint on.
+    fn set_app_badge(&self, text: &str) -> Result<bool, Error>;
 
-    /// Whether the app is registered to launch at system startup. Only reached
-    /// on macOS/Windows — `lx.host.autostart` is not registered elsewhere — so
-    /// the default is an error, not a no-op: a false answer here would be a lie.
-    fn autostart_is_enabled(&self) -> Result<bool, Error> {
-        Err(Error::not_supported("autostart".to_string()))
-    }
+    /// Whether the app is registered to launch at system startup.
+    fn autostart_is_enabled(&self) -> Result<bool, Error>;
 
     /// Register or unregister the app as a per-user startup item.
-    fn autostart_set_enabled(&self, _enabled: bool) -> Result<(), Error> {
-        Err(Error::not_supported("autostart".to_string()))
-    }
+    fn autostart_set_enabled(&self, enabled: bool) -> Result<(), Error>;
 
     /// Current OS permission without prompting: `"granted"`, `"denied"`, or
     /// `"default"` (not yet asked).
-    fn notification_permission(&self) -> Result<String, Error> {
-        Err(Error::not_supported("notification".to_string()))
-    }
+    fn notification_permission(&self) -> Result<String, Error>;
 
     /// Prompt where the OS has a prompt. `"granted"` or `"denied"`; an
     /// unanswered prompt is an error, never a status.
-    fn notification_request_permission(&self) -> Result<String, Error> {
-        Err(Error::not_supported("notification".to_string()))
-    }
+    fn notification_request_permission(&self) -> Result<String, Error>;
 
     /// Current OS permission without prompting for `"location"`, `"camera"`, or
     /// `"photos"`: `"granted"`, `"denied"`, or `"default"` (not yet asked).
-    fn device_permission(&self, name: &str) -> Result<String, Error> {
-        Err(Error::not_supported(format!("permission.{name}")))
-    }
+    fn device_permission(&self, name: &str) -> Result<String, Error>;
 
     /// Prompt where the OS has a prompt for `"location"`, `"camera"`, or
     /// `"photos"`. Returns `"granted"` or `"denied"`.
-    fn device_request_permission(&self, name: &str) -> Result<String, Error> {
-        Err(Error::not_supported(format!("permission.{name}")))
-    }
+    fn device_request_permission(&self, name: &str) -> Result<String, Error>;
 
     /// Upsert a local notification: anything pending or delivered under `id`
     /// is replaced first, on every path. `deliver_at_ms` is epoch
@@ -557,64 +509,43 @@ pub trait AppRuntime:
     /// target.
     fn notification_show(
         &self,
-        _request: &LocalNotificationShow,
-    ) -> Result<LocalNotificationStatus, Error> {
-        Err(Error::not_supported("notification".to_string()))
-    }
+        request: &LocalNotificationShow,
+    ) -> Result<LocalNotificationStatus, Error>;
 
-    fn notification_cancel(&self, _id: &str) -> Result<(), Error> {
-        Err(Error::not_supported("notification".to_string()))
-    }
+    fn notification_cancel(&self, id: &str) -> Result<(), Error>;
 
-    fn notification_cancel_all(&self) -> Result<(), Error> {
-        Err(Error::not_supported("notification".to_string()))
-    }
+    fn notification_cancel_all(&self) -> Result<(), Error>;
 
     /// Present a desktop banner and block until it resolves. Desktop only.
-    fn banner_show(&self, _request: &DesktopBannerShow) -> Result<DesktopBannerOutcome, Error> {
-        Err(Error::not_supported("banner".to_string()))
-    }
+    fn banner_show(&self, request: &DesktopBannerShow) -> Result<DesktopBannerOutcome, Error>;
 
     /// Queue a desktop banner and return without waiting for it. When this
     /// returns the banner is visible or queued, so a `banner_dismiss` issued
     /// afterwards finds it. Desktop only.
-    fn banner_enqueue(&self, _request: &DesktopBannerShow) -> Result<DesktopBannerPending, Error> {
-        Err(Error::not_supported("banner".to_string()))
-    }
+    fn banner_enqueue(&self, request: &DesktopBannerShow) -> Result<DesktopBannerPending, Error>;
 
     /// [`Self::banner_enqueue`] for a banner a guest lxapp posted; the card
     /// shows `source` instead of the product. Desktop only.
     fn banner_enqueue_from(
         &self,
-        _request: &DesktopBannerShow,
-        _source: &DesktopBannerSource,
-    ) -> Result<DesktopBannerPending, Error> {
-        Err(Error::not_supported("banner".to_string()))
-    }
+        request: &DesktopBannerShow,
+        source: &DesktopBannerSource,
+    ) -> Result<DesktopBannerPending, Error>;
 
     /// Dismiss a visible or queued banner. Unknown ids are fine.
-    fn banner_dismiss(&self, _id: &str) -> Result<(), Error> {
-        Err(Error::not_supported("banner".to_string()))
-    }
+    fn banner_dismiss(&self, id: &str) -> Result<(), Error>;
 
     /// Replace the tray dropdown menu. `items_json` is a JSON array of
     /// `{ label?, separator?, enabled?, checked? }`. Item clicks are delivered
-    /// back to JS by index. Desktop only; no-op elsewhere.
-    fn set_tray_menu(&self, _items_json: &str) -> Result<(), Error> {
-        Ok(())
-    }
+    /// back to JS by index.
+    fn set_tray_menu(&self, items_json: &str) -> Result<(), Error>;
 
-    /// Show or hide the tray status item itself. Desktop only; no-op elsewhere.
-    fn set_tray_visible(&self, _visible: bool) -> Result<(), Error> {
-        Ok(())
-    }
+    /// Show or hide the tray status item itself.
+    fn set_tray_visible(&self, visible: bool) -> Result<(), Error>;
 
     /// When intercepting, a left-click on the tray is delivered only to JS
     /// (`lx.host.tray.onClick`) and does not run the tray's configured surface action.
-    /// Desktop only; no-op elsewhere.
-    fn set_tray_click_intercept(&self, _intercept: bool) -> Result<(), Error> {
-        Ok(())
-    }
+    fn set_tray_click_intercept(&self, intercept: bool) -> Result<(), Error>;
 
     /// Present another page of the given lxapp, with an animation.
     /// `webtag` is the destination page instance's full webview tag and the
@@ -631,25 +562,18 @@ pub trait AppRuntime:
     /// Opens the given URL according to the host policy for the requested target.
     fn open_url(&self, req: OpenUrlRequest) -> Result<OpenUrlResult, Error>;
 
-    /// Close a tab previously named by [`Self::open_url`]. Platforms that
-    /// cannot name tabs leave this unimplemented — the JS handle then reports
-    /// `scope: 'group'` and never calls it.
-    fn close_browser_tab(&self, _tab_id: &str) -> Result<(), Error> {
-        Err(Error::not_supported("browser tab".to_string()))
-    }
+    /// Close a tab previously named by [`Self::open_url`]. A platform that
+    /// cannot name tabs never names one, so the JS handle reports
+    /// `scope: 'group'` and does not call this.
+    fn close_browser_tab(&self, tab_id: &str) -> Result<(), Error>;
 
     /// Hand `req.url` to the app the OS picks for its scheme (`req.target` is
     /// [`OpenUrlTarget::External`]), and settle once the OS has answered: business code 1006
     /// (`noAppForUrl`) when no app on the device opens it.
-    fn open_external(&self, req: OpenUrlRequest) -> PlatformFuture {
-        let opened = self.open_url(req);
-        Box::pin(async move { opened.map(drop) })
-    }
+    fn open_external(&self, req: OpenUrlRequest) -> PlatformFuture;
 
     /// Bring a tab previously named by [`Self::open_url`] to the front.
-    fn activate_browser_tab(&self, _tab_id: String) -> PlatformFuture {
-        Box::pin(async { Err(Error::not_supported("browser tab".to_string())) })
-    }
+    fn activate_browser_tab(&self, tab_id: String) -> PlatformFuture;
 }
 
 #[cfg(test)]

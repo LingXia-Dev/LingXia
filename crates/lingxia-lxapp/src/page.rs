@@ -113,15 +113,19 @@ fn signal_home_first_ready() {
     let Some(platform) = lxapp::runtime_registry::get_platform() else {
         return;
     };
-    use lingxia_platform::traits::ui::LaunchFace;
-    // The launch face has done its job. If the host resolved a campaign in
-    // time, it takes over the same layer with its own countdown; otherwise the
-    // face lifts straight into the app. A campaign that is not ready by this
-    // moment is dropped, never shown late over real content.
-    match lingxia_host_config::take_pending_campaign() {
-        Some((image_path, duration_ms)) => platform.show_splash_campaign(image_path, duration_ms),
-        None => platform.notify_home_first_ready(),
-    }
+    use lingxia_platform::traits::ui::{LaunchFace, LaunchHandoff};
+    // If the host resolved a campaign in time, it takes over the same layer
+    // with its own countdown; otherwise the face lifts straight into the app.
+    // A campaign that is not ready by this moment is dropped, never shown late
+    // over real content.
+    let handoff = match lingxia_host_config::take_pending_campaign() {
+        Some((image, duration_ms)) => LaunchHandoff::Campaign {
+            image: image.into(),
+            duration: std::time::Duration::from_millis(duration_ms.into()),
+        },
+        None => LaunchHandoff::Reveal,
+    };
+    platform.lift_launch_face(handoff);
 }
 
 /// How waiting for a page's WebView ended.

@@ -352,6 +352,10 @@ impl Device for Platform {
 }
 
 impl SecureStore for Platform {
+    fn contains(&self, key: &str) -> Result<bool, Error> {
+        Ok(self.read(key)?.is_some())
+    }
+
     fn read(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
         let alias_attr = asset_attr_bytes(ASSET_TAG_ALIAS, key.as_bytes());
         let return_type_attr = asset_attr_u32(ASSET_TAG_RETURN_TYPE, ASSET_RETURN_ALL);

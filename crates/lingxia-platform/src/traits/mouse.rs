@@ -97,10 +97,5 @@ pub struct AppMouseResult {
 /// native chrome, overlays, WebViews, and future desktop shells consistently.
 #[async_trait]
 pub trait AppMouse: Send + Sync {
-    async fn perform_app_mouse(&self, request: AppMouseRequest) -> Result<AppMouseResult, Error> {
-        let _ = request;
-        Err(Error::not_supported(
-            "app mouse input is not implemented for this platform".to_string(),
-        ))
-    }
+    async fn perform_app_mouse(&self, request: AppMouseRequest) -> Result<AppMouseResult, Error>;
 }

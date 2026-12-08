@@ -30,18 +30,3 @@ impl PullToRefresh for Platform {
         }
     }
 }
-
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
-impl PullToRefresh for Platform {
-    fn start_pull_down_refresh(&self, _app_id: &str, _webtag: &str) -> Result<(), Error> {
-        Err(Error::not_supported(
-            "Pull-to-refresh not supported on this platform".to_string(),
-        ))
-    }
-
-    fn stop_pull_down_refresh(&self, _app_id: &str, _webtag: &str) -> Result<(), Error> {
-        Err(Error::not_supported(
-            "Pull-to-refresh not supported on this platform".to_string(),
-        ))
-    }
-}

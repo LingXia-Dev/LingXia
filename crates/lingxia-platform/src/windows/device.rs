@@ -52,6 +52,10 @@ impl Device for Platform {
 }
 
 impl DeviceHardware for Platform {
+    fn get_cpu_count(&self) -> usize {
+        std::thread::available_parallelism().map_or(1, |count| count.get())
+    }
+
     fn get_memory_info(&self) -> Result<u64, Error> {
         use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 

@@ -36,6 +36,10 @@ impl Platform {
 }
 
 impl SecureStore for Platform {
+    fn contains(&self, key: &str) -> Result<bool, Error> {
+        Ok(self.read(key)?.is_some())
+    }
+
     fn read(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
         let target = self.credential_target(key)?;
         let mut credential: *mut CREDENTIALW = std::ptr::null_mut();

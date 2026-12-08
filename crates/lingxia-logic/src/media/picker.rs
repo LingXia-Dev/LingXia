@@ -6,8 +6,8 @@ use crate::I18nKey;
 use crate::dismissal::canceled;
 use crate::i18n::{js_error, js_internal_error, js_invalid_parameter_error, t};
 use cache::ensure_temp_media_path;
-use lingxia_platform::traits::app_runtime::AppRuntime;
 use lingxia_platform::traits::media_interaction::PickMediaMode;
+use lingxia_platform::traits::media_runtime::MediaRuntime;
 use lingxia_service::media::{MediaKind, MediaSource, PickMediaRequest};
 use lxapp::LxApp;
 use parser::{CameraSettings, parse_capture_kind, parse_pick_mode, parse_sources};
@@ -342,7 +342,7 @@ async fn run_pick(
                 _ => MediaKind::Image,
             };
             let path = ensure_temp_media_path(lxapp.as_ref(), &key, &ext, None, |dest_path| {
-                AppRuntime::copy_album_media_to_file(&*lxapp.runtime, uri, dest_path, media_kind)
+                MediaRuntime::copy_album_media_to_file(&*lxapp.runtime, uri, dest_path, media_kind)
                     .map_err(js_error)
             })?;
             (response_path_for_media(&lxapp, &path)?, path)

@@ -6,33 +6,23 @@ pub trait UpdateService: Send + Sync + 'static {
     /// in-place install/relaunch). Store-delivered platforms (iOS App Store,
     /// HarmonyOS AppGallery) return `false`: they must update through the
     /// store, so the update flow never downloads or self-installs there.
-    ///
-    /// Defaults to `false` — opt in per platform (macOS, Android).
-    fn self_update_supported(&self) -> bool {
-        false
-    }
+    fn self_update_supported(&self) -> bool;
 
     /// Whether this process was installed by a platform store (Play, App
     /// Store, MAS, Microsoft Store, AppGallery). Store-installed binaries
     /// never self-update, even when this build's yaml still says `direct`.
-    fn installed_from_store(&self) -> bool {
-        false
-    }
+    fn installed_from_store(&self) -> bool;
 
     /// Open the platform app-store page for this app so the user can update
     /// through the store. Used on store-delivered platforms when an update is
-    /// available. Returns `true` if a store page was opened. Defaults to
-    /// `false` (no in-app redirect; rely on the store's own update prompts).
-    fn open_update_store(&self, _update_info_json: &str) -> Result<bool, Error> {
-        Ok(false)
-    }
+    /// available. Returns `true` if a store page was opened; `false` leaves the
+    /// store's own update prompts to it.
+    fn open_update_store(&self, update_info_json: &str) -> Result<bool, Error>;
 
     /// Show a "new version — open the store" prompt (card / callout / tray /
     /// alert). Confirm opens the store; the package is never downloaded.
     /// Returns `true` when a UI was presented.
-    fn present_store_update(&self, _update_info_json: &str) -> Result<bool, Error> {
-        Ok(false)
-    }
+    fn present_store_update(&self, update_info_json: &str) -> Result<bool, Error>;
 
     /// Requests installation of an application update from a local package file.
     ///
@@ -52,12 +42,7 @@ pub trait UpdateService: Send + Sync + 'static {
     ///   "ready to update" callout, and relaunches on the user's click.
     /// - iOS: Not supported (App Store only).
     /// - HarmonyOS: Not implemented (returns error).
-    fn install_update(&self, package_path: &Path, info_json: &str) -> Result<(), Error> {
-        let _ = (package_path, info_json);
-        Err(Error::not_supported(
-            "install_update not implemented for this platform".to_string(),
-        ))
-    }
+    fn install_update(&self, package_path: &Path, info_json: &str) -> Result<(), Error>;
 }
 
 /// `storeUrl` from the store-channel prompt JSON.

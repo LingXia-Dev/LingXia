@@ -5170,7 +5170,7 @@ declare global {
      * Change the tray item: its icon (a bundled resource), the text beside it
      * (macOS; `null` or `''` clears it), and whether it shows.
      * @supports host.tray
-     * @throws {E_NOT_SUPPORTED} Off the desktop.
+     * @throws {E_NOT_SUPPORTED} Off the desktop, and on Windows for any of the three fields.
      */
     update(patch: TrayPatch): void;
     /**

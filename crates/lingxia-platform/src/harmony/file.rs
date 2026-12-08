@@ -1,6 +1,7 @@
 use super::app::Platform;
 use crate::traits::file::{
     FileDialogResult, FileService, OpenFileRequest, PickDirectoryRequest, PickFileRequest,
+    RevealInFileManagerRequest,
 };
 use lingxia_error::Error;
 use serde::Deserialize;
@@ -83,6 +84,15 @@ impl FileService for Platform {
             }
         })?;
         parse_file_dialog_result(&payload)
+    }
+
+    async fn reveal_in_file_manager(
+        &self,
+        _request: RevealInFileManagerRequest,
+    ) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "reveal in file manager on HarmonyOS".to_string(),
+        ))
     }
 }
 

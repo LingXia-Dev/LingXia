@@ -26,6 +26,32 @@ pub struct WindowInfo {
     pub height: u32,
 }
 
+/// The default-window policy capture and input share: `window_id` when given,
+/// else the focused, then main, then any visible window.
+pub fn pick_app_window(
+    windows: Vec<WindowInfo>,
+    window_id: Option<&str>,
+) -> Result<WindowInfo, Error> {
+    if let Some(window_id) = window_id {
+        return windows
+            .into_iter()
+            .find(|window| window.id == window_id)
+            .ok_or_else(|| {
+                Error::invalid_arg(format!(
+                    "window id does not belong to this app: {window_id}"
+                ))
+            });
+    }
+    windows
+        .iter()
+        .find(|window| window.focused && window.visible)
+        .or_else(|| windows.iter().find(|window| window.main && window.visible))
+        .or_else(|| windows.iter().find(|window| window.visible))
+        .or_else(|| windows.first())
+        .cloned()
+        .ok_or_else(|| Error::internal("no app window is available".to_string()))
+}
+
 /// Capture a PNG snapshot of the host app's window(s).
 ///
 /// Conceptually one level above `WebViewController::take_screenshot`: the
@@ -38,46 +64,18 @@ pub trait AppScreenshot: Send + Sync {
     ///
     /// Mobile platforms typically return a single "main" entry. Desktop
     /// platforms return one entry per open NSWindow / HWND.
-    async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, Error> {
-        Err(Error::not_supported(
-            "list_app_windows is not implemented for this platform".to_string(),
-        ))
-    }
+    async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, Error>;
 
     /// Resolve an optional id using the same default-window policy as capture
-    /// and input, returning the concrete target for automation metadata.
-    async fn resolve_app_window(&self, window_id: Option<&str>) -> Result<WindowInfo, Error> {
-        let windows = self.list_app_windows().await?;
-        if let Some(window_id) = window_id {
-            return windows
-                .into_iter()
-                .find(|window| window.id == window_id)
-                .ok_or_else(|| {
-                    Error::invalid_arg(format!(
-                        "window id does not belong to this app: {window_id}"
-                    ))
-                });
-        }
-        windows
-            .iter()
-            .find(|window| window.focused && window.visible)
-            .or_else(|| windows.iter().find(|window| window.main && window.visible))
-            .or_else(|| windows.iter().find(|window| window.visible))
-            .or_else(|| windows.first())
-            .cloned()
-            .ok_or_else(|| Error::internal("no app window is available".to_string()))
-    }
+    /// and input ([`pick_app_window`] unless the platform knows better),
+    /// returning the concrete target for automation metadata.
+    async fn resolve_app_window(&self, window_id: Option<&str>) -> Result<WindowInfo, Error>;
 
     /// Capture and return PNG-encoded bytes of the app's window.
     ///
     /// When `window_id` is `None`, the platform picks a sensible default
     /// (key/focused window on desktop; the sole window on mobile).
-    async fn take_app_screenshot(&self, window_id: Option<&str>) -> Result<Vec<u8>, Error> {
-        let _ = window_id;
-        Err(Error::not_supported(
-            "app screenshot is not implemented for this platform".to_string(),
-        ))
-    }
+    async fn take_app_screenshot(&self, window_id: Option<&str>) -> Result<Vec<u8>, Error>;
 
     /// Bring one of the app's own windows (the same default as capture) in
     /// front of other apps' windows. `focus` also activates the app and makes
@@ -89,20 +87,11 @@ pub trait AppScreenshot: Send + Sync {
         &self,
         window_id: Option<&str>,
         focus: bool,
-    ) -> Result<WindowInfo, Error> {
-        let _ = (window_id, focus);
-        Err(Error::not_supported(
-            "raising an app window is not implemented for this platform".to_string(),
-        ))
-    }
+    ) -> Result<WindowInfo, Error>;
 
     /// Order the app's page window in front of other apps' windows only when it is minimized or
     /// nothing of it can be seen, without activating the app. Returns why it raised, or `None`.
-    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
-        Err(Error::not_supported(
-            "raising an app window is not implemented for this platform".to_string(),
-        ))
-    }
+    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error>;
 }
 
 #[cfg(any(

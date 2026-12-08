@@ -274,8 +274,8 @@ fn invoke_windows_close_browser_tab_handler(tab_id: &str) -> bool {
 
 /// Process-wide handler that pushes the JS-registered tray menu spec
 /// (`items_json`, the array `lx.host.tray.menu.replace` produced) to the native
-/// system-tray icon. Registered by the Windows host SDK; when absent (headless
-/// / non-shell builds) `set_tray_menu` no-ops, matching the trait contract.
+/// system-tray icon. Registered by the Windows host SDK; a host without it has
+/// no tray.
 type WindowsTrayMenuHandler = Arc<dyn Fn(&str) + Send + Sync>;
 static WINDOWS_TRAY_MENU_HANDLER: Mutex<Option<WindowsTrayMenuHandler>> = Mutex::new(None);
 
@@ -285,14 +285,23 @@ pub fn set_windows_tray_menu_handler(handler: WindowsTrayMenuHandler) {
     }
 }
 
-fn invoke_windows_tray_menu_handler(items_json: &str) {
+/// Whether the host SDK installed its tray.
+pub fn windows_tray_installed() -> bool {
+    WINDOWS_TRAY_MENU_HANDLER
+        .lock()
+        .is_ok_and(|slot| slot.is_some())
+}
+
+fn invoke_windows_tray_menu_handler(items_json: &str) -> bool {
     let handler = WINDOWS_TRAY_MENU_HANDLER
         .lock()
         .ok()
         .and_then(|slot| slot.clone());
-    if let Some(handler) = handler {
-        handler(items_json);
-    }
+    let Some(handler) = handler else {
+        return false;
+    };
+    handler(items_json);
+    true
 }
 
 /// Process-wide handler toggling whether a tray left-click is delivered to JS
@@ -307,14 +316,16 @@ pub fn set_windows_tray_click_intercept_handler(handler: WindowsTrayClickInterce
     }
 }
 
-fn invoke_windows_tray_click_intercept_handler(intercept: bool) {
+fn invoke_windows_tray_click_intercept_handler(intercept: bool) -> bool {
     let handler = WINDOWS_TRAY_CLICK_INTERCEPT_HANDLER
         .lock()
         .ok()
         .and_then(|slot| slot.clone());
-    if let Some(handler) = handler {
-        handler(intercept);
-    }
+    let Some(handler) = handler else {
+        return false;
+    };
+    handler(intercept);
+    true
 }
 
 /// Exclusive-tray hosts have no persistent main window for the post-download
@@ -665,17 +676,40 @@ impl AppRuntime for Platform {
     }
 
     // Tray chrome. The system-tray icon and its menu live in the host SDK
-    // (lingxia-windows-sdk), which this layer cannot reference directly, so the
-    // SDK registers handlers we forward to. No registered handler => no-op,
-    // honoring the "tray APIs never throw off-support" contract.
+    // (lingxia-windows-sdk), which registers handlers this layer forwards to;
+    // no registered handler means no tray.
 
     fn set_app_badge(&self, text: &str) -> Result<bool, Error> {
         super::badge::set_app_badge(text)
     }
 
+    fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
+        Err(Error::not_supported("tray badge on Windows".to_string()))
+    }
+
+    // Icon, title and visibility need a native path in the host SDK's tray.
+    fn set_tray_icon(&self, _icon: &str) -> Result<(), Error> {
+        Err(Error::not_supported("tray icon on Windows".to_string()))
+    }
+
+    fn set_tray_title(&self, _text: &str) -> Result<(), Error> {
+        Err(Error::not_supported("tray title on Windows".to_string()))
+    }
+
+    fn set_tray_visible(&self, _visible: bool) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "tray visibility on Windows".to_string(),
+        ))
+    }
+
     fn set_tray_menu(&self, items_json: &str) -> Result<(), Error> {
-        invoke_windows_tray_menu_handler(items_json);
-        Ok(())
+        if invoke_windows_tray_menu_handler(items_json) {
+            Ok(())
+        } else {
+            Err(Error::not_supported(
+                "no Windows tray is installed".to_string(),
+            ))
+        }
     }
 
     fn set_shell_sidebar_actions(&self, items: &[ResolvedShellSidebarAction]) -> Result<(), Error> {
@@ -697,8 +731,13 @@ impl AppRuntime for Platform {
     }
 
     fn set_tray_click_intercept(&self, intercept: bool) -> Result<(), Error> {
-        invoke_windows_tray_click_intercept_handler(intercept);
-        Ok(())
+        if invoke_windows_tray_click_intercept_handler(intercept) {
+            Ok(())
+        } else {
+            Err(Error::not_supported(
+                "no Windows tray is installed".to_string(),
+            ))
+        }
     }
 
     fn set_control_session_indicator(&self, active: bool) -> Result<(), Error> {

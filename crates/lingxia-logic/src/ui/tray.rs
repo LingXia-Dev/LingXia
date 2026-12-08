@@ -48,7 +48,7 @@ struct JSTrayPatch {
 /// (macOS; `null` or `''` clears it), and whether it shows.
 ///
 /// @supports host.tray
-/// @throws {E_NOT_SUPPORTED} Off the desktop.
+/// @throws {E_NOT_SUPPORTED} Off the desktop, and on Windows for any of the three fields.
 fn update(ctx: JSContext, patch: JSTrayPatch) -> JSResult<()> {
     let lxapp = authorization::require(&ctx, LogicRoute::TrayUpdate)?.lxapp();
     let title = match patch.title {

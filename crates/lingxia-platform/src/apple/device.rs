@@ -147,12 +147,6 @@ impl Device for Platform {
         ))
     }
 
-    #[cfg(not(any(target_os = "ios", target_os = "macos")))]
-    fn vibrate(&self, _long: bool) -> Result<(), Error> {
-        log::warn!("Vibration not supported on this platform");
-        Ok(())
-    }
-
     fn make_phone_call(&self, phone_number: &str) -> Result<(), Error> {
         #[cfg(target_os = "ios")]
         {
@@ -506,6 +500,10 @@ unsafe fn main_dispatch_queue() -> DispatchQueue {
 }
 
 impl SecureStore for Platform {
+    fn contains(&self, key: &str) -> Result<bool, Error> {
+        Ok(self.read(key)?.is_some())
+    }
+
     fn read(&self, key: &str) -> Result<Option<Vec<u8>>, Error> {
         keychain_read(key)
     }
@@ -650,27 +648,6 @@ fn keychain_status_name(code: i32) -> &'static str {
     }
 }
 
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
-fn keychain_read(_key: &str) -> Result<Option<Vec<u8>>, Error> {
-    Err(Error::internal(
-        "Keychain not available on this platform".to_string(),
-    ))
-}
-
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
-fn keychain_write(_key: &str, _value: &[u8]) -> Result<(), Error> {
-    Err(Error::internal(
-        "Keychain not available on this platform".to_string(),
-    ))
-}
-
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
-fn keychain_delete(_key: &str) -> Result<(), Error> {
-    Err(Error::internal(
-        "Keychain not available on this platform".to_string(),
-    ))
-}
-
 // ============================================================================
 // Hardware Info Implementation
 // ============================================================================
@@ -714,13 +691,6 @@ fn get_physical_memory() -> Result<u64, Error> {
     } else {
         Err(Error::internal("Failed to get physical memory".to_string()))
     }
-}
-
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
-fn get_physical_memory() -> Result<u64, Error> {
-    Err(Error::internal(
-        "get_physical_memory not implemented".to_string(),
-    ))
 }
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]

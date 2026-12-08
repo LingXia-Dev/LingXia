@@ -87,4 +87,24 @@ impl AppScreenshot for Platform {
             })?;
         composite_surfaces(capture, &envelope.surfaces)
     }
+
+    async fn resolve_app_window(&self, window_id: Option<&str>) -> Result<WindowInfo, Error> {
+        crate::traits::screenshot::pick_app_window(self.list_app_windows().await?, window_id)
+    }
+
+    async fn bring_app_window_to_front(
+        &self,
+        _window_id: Option<&str>,
+        _focus: bool,
+    ) -> Result<WindowInfo, Error> {
+        Err(Error::not_supported(
+            "raising an app window on Android".to_string(),
+        ))
+    }
+
+    async fn raise_app_window_if_hidden(&self) -> Result<Option<&'static str>, Error> {
+        Err(Error::not_supported(
+            "raising an app window on Android".to_string(),
+        ))
+    }
 }

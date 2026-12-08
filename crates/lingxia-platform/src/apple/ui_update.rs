@@ -1,6 +1,6 @@
 use super::app::Platform;
 use super::ffi;
-use crate::traits::ui::{Appearance, LaunchFace, UIUpdate};
+use crate::traits::ui::{Appearance, LaunchFace, LaunchHandoff, UIUpdate};
 use lingxia_error::Error;
 
 impl Appearance for Platform {
@@ -25,15 +25,20 @@ impl Appearance for Platform {
             )))
         }
     }
+
+    // The SDK keeps the last scheme per app; the next session's apply replaces it.
+    fn clear_lxapp_appearance(&self, _appid: &str) {}
 }
 
 impl LaunchFace for Platform {
-    fn notify_home_first_ready(&self) {
-        ffi::on_home_first_ready();
-    }
-
-    fn show_splash_campaign(&self, image_path: String, duration_ms: u32) {
-        ffi::show_splash_campaign(&image_path, duration_ms);
+    fn lift_launch_face(&self, handoff: LaunchHandoff) {
+        match handoff {
+            LaunchHandoff::Reveal => ffi::on_home_first_ready(),
+            LaunchHandoff::Campaign { image, duration } => ffi::show_splash_campaign(
+                &image.to_string_lossy(),
+                u32::try_from(duration.as_millis()).unwrap_or(u32::MAX),
+            ),
+        }
     }
 }
 
@@ -94,6 +99,11 @@ impl UIUpdate for Platform {
             Ok(())
         })
         .await
+    }
+
+    async fn apply_page_chrome_revision(&self, appid: String, _revision: u64) -> Result<(), Error> {
+        self.update_navbar_ui(appid.clone())?;
+        self.update_tabbar_ui_async(appid).await
     }
 
     fn update_orientation_ui(&self, appid: String) -> Result<(), Error> {

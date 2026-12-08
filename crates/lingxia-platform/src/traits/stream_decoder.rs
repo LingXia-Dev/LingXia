@@ -62,9 +62,7 @@ pub trait VideoStreamDecoderHandle: Send + Sync {
         false
     }
 
-    fn reset_stream(&self, _hard: bool) -> Result<(), Error> {
-        Ok(())
-    }
+    fn reset_stream(&self, hard: bool) -> Result<(), Error>;
 
     fn configure_video(&self, config: VideoStreamConfig) -> Result<(), Error>;
     fn configure_audio(&self, config: AudioStreamConfig) -> Result<(), Error>;

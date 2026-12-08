@@ -163,19 +163,6 @@ pub fn os_label() -> &'static str {
     }
 }
 
-/// Local notifications are implemented on every LingXia host. Presence of
-/// `lx.host.notification` also requires the declared yaml capability.
-#[cfg(any(
-    target_os = "macos",
-    target_os = "windows",
-    target_os = "ios",
-    target_os = "android",
-    all(target_os = "linux", target_env = "ohos"),
-))]
-pub fn notification_supported() -> bool {
-    true
-}
-
 /// Desktop banner is a product-drawn overlay, not an OS notification.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub fn banner_supported() -> bool {
@@ -185,6 +172,23 @@ pub fn banner_supported() -> bool {
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn banner_supported() -> bool {
     false
+}
+
+/// Whether this host has a tray item `lx.host.tray` can drive. On Windows
+/// that needs the host SDK's tray, which registers itself at startup.
+pub fn tray_supported() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        true
+    }
+    #[cfg(target_os = "windows")]
+    {
+        windows::windows_tray_installed()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    {
+        false
+    }
 }
 
 /// The product-owned chrome this platform can actually paint a count on.

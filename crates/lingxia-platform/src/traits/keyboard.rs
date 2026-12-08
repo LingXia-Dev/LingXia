@@ -69,10 +69,5 @@ pub trait AppKeyboard: Send + Sync {
     async fn perform_app_keyboard(
         &self,
         request: AppKeyboardRequest,
-    ) -> Result<AppKeyboardResult, Error> {
-        let _ = request;
-        Err(Error::not_supported(
-            "app keyboard input is not implemented for this platform".to_string(),
-        ))
-    }
+    ) -> Result<AppKeyboardResult, Error>;
 }

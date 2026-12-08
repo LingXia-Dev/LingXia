@@ -9,7 +9,7 @@ use super::{Platform, with_env};
 use crate::traits::gesture::{
     AppGesture, AppGestureRequest, AppGestureResult, ChromeElement, FlingDirection,
     GestureDelivery, GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget,
-    PullRefreshIndicator, WHEEL_NOTCH,
+    PullRefreshIndicator, WHEEL_NOTCH, WindowFrame,
 };
 use lingxia_error::Error;
 
@@ -258,6 +258,23 @@ impl AppGesture for Platform {
         let _ = (window_id, edge);
         Err(Error::not_supported(
             "edge back is a system gesture on Android; an app cannot inject into System UI",
+        ))
+    }
+
+    fn webview_page_gestures(&self) -> bool {
+        true
+    }
+
+    async fn gesture_window_frame(&self, _target: GestureTarget) -> Result<WindowFrame, Error> {
+        Err(Error::not_supported(
+            "Android does not map page points into a window".to_string(),
+        ))
+    }
+
+    // A phone turns with the device: rotate it through the device fixture.
+    async fn orient_window(&self, _landscape: bool) -> Result<[f64; 2], Error> {
+        Err(Error::not_supported(
+            "window orientation on Android".to_string(),
         ))
     }
 }

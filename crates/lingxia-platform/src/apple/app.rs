@@ -2,7 +2,6 @@ use super::ffi;
 use crate::AssetFileEntry;
 use crate::traits::app_runtime::AppRuntime;
 use crate::traits::app_runtime::ShowLxApp;
-use crate::traits::media_runtime::MediaRuntime;
 use crate::traits::share::{ShareRequest, ShareResult, ShareService};
 use lingxia_error::Error;
 #[cfg(target_os = "macos")]
@@ -32,9 +31,6 @@ pub struct Platform {
     /// Preferred languages, `,`-joined, most preferred first.
     pub languages: String,
 }
-
-unsafe impl Send for Platform {}
-unsafe impl Sync for Platform {}
 
 fn apple_store_receipt_present() -> bool {
     use objc2::msg_send;
@@ -126,16 +122,6 @@ impl AppRuntime for Platform {
                 "Failed to get bundle identifier".to_string(),
             ))
         }
-    }
-
-    /// Copy album media to a local file path
-    fn copy_album_media_to_file(
-        &self,
-        uri: &str,
-        dest_path: &std::path::Path,
-        kind: crate::traits::media_interaction::MediaKind,
-    ) -> Result<(), Error> {
-        MediaRuntime::copy_album_media_to_file(self, uri, dest_path, kind)
     }
 
     fn read_asset<'a>(&'a self, path: &str) -> Result<Box<dyn Read + 'a>, Error> {
@@ -240,6 +226,17 @@ impl AppRuntime for Platform {
         crate::traits::app_runtime::LxAppRegionMoves::FromPlan
     }
 
+    // iOS presents an lxapp in one region; there is no side panel to move to.
+    #[cfg(target_os = "ios")]
+    fn lxapp_region_moves(&self) -> crate::traits::app_runtime::LxAppRegionMoves {
+        crate::traits::app_runtime::LxAppRegionMoves::Unsupported
+    }
+
+    // Not called: region moves here are `FromPlan` or `Unsupported`, never `Shell`.
+    fn move_lxapp_region(&self, _appid: &str, _to_main: bool, _edge: &str) -> bool {
+        false
+    }
+
     fn set_shell_pins(&self, items: &[lingxia_shell::ShellPin]) -> Result<(), Error> {
         let json =
             serde_json::to_string(items).map_err(|error| Error::internal(error.to_string()))?;
@@ -252,6 +249,13 @@ impl AppRuntime for Platform {
         // No shell (headless) is not an error: there is nothing to show it on.
         let _ = ffi::set_control_session_indicator(active);
         Ok(())
+    }
+
+    #[cfg(target_os = "ios")]
+    fn set_control_session_indicator(&self, _active: bool) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "control session indicator on iOS".to_string(),
+        ))
     }
 
     fn set_tray_title(&self, text: &str) -> Result<(), Error> {
@@ -365,6 +369,36 @@ impl AppRuntime for Platform {
     fn banner_dismiss(&self, id: &str) -> Result<(), Error> {
         crate::desktop::banner::dismiss(id);
         Ok(())
+    }
+
+    #[cfg(target_os = "ios")]
+    fn banner_show(
+        &self,
+        _request: &crate::traits::app_runtime::DesktopBannerShow,
+    ) -> Result<crate::traits::app_runtime::DesktopBannerOutcome, Error> {
+        Err(Error::not_supported("desktop banner on iOS".to_string()))
+    }
+
+    #[cfg(target_os = "ios")]
+    fn banner_enqueue(
+        &self,
+        _request: &crate::traits::app_runtime::DesktopBannerShow,
+    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
+        Err(Error::not_supported("desktop banner on iOS".to_string()))
+    }
+
+    #[cfg(target_os = "ios")]
+    fn banner_enqueue_from(
+        &self,
+        _request: &crate::traits::app_runtime::DesktopBannerShow,
+        _source: &crate::traits::app_runtime::DesktopBannerSource,
+    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
+        Err(Error::not_supported("desktop banner on iOS".to_string()))
+    }
+
+    #[cfg(target_os = "ios")]
+    fn banner_dismiss(&self, _id: &str) -> Result<(), Error> {
+        Err(Error::not_supported("desktop banner on iOS".to_string()))
     }
 
     fn autostart_set_enabled(&self, enabled: bool) -> Result<(), Error> {

@@ -15,24 +15,14 @@ pub struct AudioDeviceCapabilities {
 /// event callback synchronously: the coordinator runs on one worker thread and
 /// treats native events as input posted after the command returns.
 pub trait AudioBackend: Send + Sync + 'static {
-    fn audio_capabilities(&self) -> AudioDeviceCapabilities {
-        AudioDeviceCapabilities::default()
-    }
+    fn audio_capabilities(&self) -> AudioDeviceCapabilities;
 
     /// Hand native the persistent callback that receives every audio event.
     /// Native answers with an initial `route` event.
-    fn audio_attach(&self, _event_callback_id: u64) -> Result<(), Error> {
-        Err(Error::not_supported(
-            "audio is not supported on this platform",
-        ))
-    }
+    fn audio_attach(&self, event_callback_id: u64) -> Result<(), Error>;
 
     /// Deliver one command, in order, without waiting for its effect.
-    fn audio_send(&self, _command_json: &str) -> Result<(), Error> {
-        Err(Error::not_supported(
-            "audio is not supported on this platform",
-        ))
-    }
+    fn audio_send(&self, command_json: &str) -> Result<(), Error>;
 }
 
 static EVENT_CALLBACK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);

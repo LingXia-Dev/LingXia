@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::Platform;
-use crate::traits::ui::{Appearance, LaunchFace, UIUpdate};
+use crate::traits::ui::{Appearance, LaunchFace, LaunchHandoff, UIUpdate};
 use lingxia_error::Error;
 
 type WindowsUiUpdateHandler = Arc<dyn Fn(String) + Send + Sync>;
@@ -155,7 +155,8 @@ impl Appearance for Platform {
 }
 
 impl LaunchFace for Platform {
-    fn notify_home_first_ready(&self) {
+    // Windows draws no campaign layer: a campaign handoff reveals the window.
+    fn lift_launch_face(&self, _handoff: LaunchHandoff) {
         let handler = WINDOWS_HOME_FIRST_READY_HANDLER
             .lock()
             .ok()
@@ -206,6 +207,22 @@ impl UIUpdate for Platform {
             Ok(())
         })
         .await
+    }
+
+    // The shell syncs navbar and tab bar in one pass, so one sync covers both.
+    async fn apply_page_chrome_revision(&self, appid: String, _revision: u64) -> Result<(), Error> {
+        self.update_tabbar_ui_async(appid).await
+    }
+
+    fn update_orientation_ui(&self, _appid: String) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "page orientation on Windows".to_string(),
+        ))
+    }
+
+    // The Windows shell draws no immersive tab bar; the caller's fallback applies.
+    async fn measure_page_chrome_tabbar_inset(&self, _appid: String) -> Result<Option<f64>, Error> {
+        Ok(None)
     }
 }
 

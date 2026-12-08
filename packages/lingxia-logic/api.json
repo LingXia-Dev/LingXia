@@ -4953,7 +4953,7 @@
         "throws": [
           {
             "code": "E_NOT_SUPPORTED",
-            "when": "Off the desktop."
+            "when": "Off the desktop, and on Windows for any of the three fields."
           }
         ]
       },
@@ -19707,7 +19707,7 @@
             "throws": [
               {
                 "code": "E_NOT_SUPPORTED",
-                "when": "Off the desktop."
+                "when": "Off the desktop, and on Windows for any of the three fields."
               }
             ]
           }

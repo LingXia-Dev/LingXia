@@ -29,11 +29,13 @@ Each build compiles one concrete platform (`android`, `apple`, `harmony`, `windo
 `unsupported`) implementing one app-runtime supertrait bundle (shell/UI, device/OS services,
 media) plus standalone opt-in traits (input/gesture, screenshot, video player).
 
-- **Default-method contract**:
-  - Cosmetic host chrome (tray, badge, sidebar actions, shell pins, control indicator) defaults to
-    a no-op `Ok` on platforms without that chrome.
-  - Hard capabilities (autostart, notifications, banners, browser tab control) default to a
-    not-supported error.
+- **No default bodies**: platform traits declare methods only. Every platform, `unsupported.rs`
+  included, writes each method; absence is `Err(Error::not_supported(..))` in that platform's file,
+  never `Ok` with nothing done. A `()`-returning method with nothing to do says why in a comment.
+  The only defaults left are `VideoStreamDecoderHandle`'s per-decoder tuning hooks.
+- **Callers own what absence means**: a caller for which a missing piece of chrome is harmless
+  (shell sidebar and Pins on a host without a sidebar, native video player events) matches
+  `NOT_SUPPORTED` itself; JS-facing chrome is gated by `lx.supports` first.
 - **Runtime capability probing**: OS-version-dependent or policy-dependent capabilities (such as
   macOS autostart or Android badge surfaces) are probed explicitly rather than inferred solely from
   target OS.

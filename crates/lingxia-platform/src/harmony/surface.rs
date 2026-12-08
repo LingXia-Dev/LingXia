@@ -1,5 +1,8 @@
 use super::app::Platform;
-use crate::traits::ui::{SurfaceKind, SurfacePresenter, SurfaceRequest};
+use crate::traits::ui::{
+    ManagedSurfaceFuture, ManagedSurfaceProviderDestroyRequest, ManagedSurfaceProviderRequest,
+    SurfaceKind, SurfacePresenter, SurfaceRequest,
+};
 use lingxia_error::Error;
 use lingxia_surface::LayoutPresentationPlan;
 use lingxia_surface::WebTag;
@@ -60,6 +63,28 @@ impl SurfacePresenter for Platform {
     fn hide_surface(&self, app_id: &str, id: &str) -> Result<(), Error> {
         lingxia_messaging::arkts::call_arkts("hideSurface", &[id, app_id])
             .map_err(|e| Error::internal(format!("Failed to hide surface: {e}")))
+    }
+
+    fn ensure_managed_surface_provider(
+        &self,
+        _request: ManagedSurfaceProviderRequest,
+    ) -> ManagedSurfaceFuture {
+        Box::pin(async {
+            Err(Error::not_supported(
+                "managed surface providers on HarmonyOS".to_string(),
+            ))
+        })
+    }
+
+    fn destroy_managed_surface_provider(
+        &self,
+        _request: ManagedSurfaceProviderDestroyRequest,
+    ) -> ManagedSurfaceFuture {
+        Box::pin(async {
+            Err(Error::not_supported(
+                "managed surface providers on HarmonyOS".to_string(),
+            ))
+        })
     }
 }
 

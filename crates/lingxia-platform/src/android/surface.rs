@@ -1,5 +1,8 @@
 use super::app::Platform;
-use crate::traits::ui::{SurfaceKind, SurfacePresenter, SurfaceRequest};
+use crate::traits::ui::{
+    ManagedSurfaceFuture, ManagedSurfaceProviderDestroyRequest, ManagedSurfaceProviderRequest,
+    SurfaceKind, SurfacePresenter, SurfaceRequest,
+};
 use jni::objects::{JClass, JObject, JValue};
 use jni::{jni_sig, jni_str};
 use lingxia_error::Error;
@@ -176,5 +179,27 @@ impl SurfacePresenter for Platform {
             }
         })
         .map_err(|e| Error::internal(format!("Failed to hide surface: {e}")))
+    }
+
+    fn ensure_managed_surface_provider(
+        &self,
+        _request: ManagedSurfaceProviderRequest,
+    ) -> ManagedSurfaceFuture {
+        Box::pin(async {
+            Err(Error::not_supported(
+                "managed surface providers on Android".to_string(),
+            ))
+        })
+    }
+
+    fn destroy_managed_surface_provider(
+        &self,
+        _request: ManagedSurfaceProviderDestroyRequest,
+    ) -> ManagedSurfaceFuture {
+        Box::pin(async {
+            Err(Error::not_supported(
+                "managed surface providers on Android".to_string(),
+            ))
+        })
     }
 }

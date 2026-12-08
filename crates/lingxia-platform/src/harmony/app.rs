@@ -2,7 +2,6 @@ use crate::AssetFileEntry;
 use crate::traits::app_runtime::AppRuntime;
 use crate::traits::app_runtime::ShowLxApp;
 use crate::traits::media_interaction::MediaKind;
-use crate::traits::media_runtime::MediaRuntime;
 use libc::free;
 use lingxia_error::Error;
 use log::warn;
@@ -41,8 +40,31 @@ pub struct Platform {
 }
 
 impl crate::traits::update::UpdateService for Platform {
+    // AppGallery delivers updates.
+    fn self_update_supported(&self) -> bool {
+        false
+    }
+
+    // Moot: without self-update every install takes the store path.
+    fn installed_from_store(&self) -> bool {
+        false
+    }
+
     fn open_update_store(&self, info_json: &str) -> Result<bool, Error> {
         open_harmony_store(self, info_json)
+    }
+
+    // The runtime's own dialog asks instead.
+    fn present_store_update(&self, _info_json: &str) -> Result<bool, Error> {
+        Err(Error::not_supported(
+            "native store update prompt on HarmonyOS".to_string(),
+        ))
+    }
+
+    fn install_update(&self, _package_path: &Path, _info_json: &str) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "installing a host update on HarmonyOS".to_string(),
+        ))
     }
 }
 
@@ -528,15 +550,6 @@ impl AppRuntime for Platform {
         }
     }
 
-    fn copy_album_media_to_file(
-        &self,
-        uri: &str,
-        dest_path: &Path,
-        kind: MediaKind,
-    ) -> Result<(), Error> {
-        MediaRuntime::copy_album_media_to_file(self, uri, dest_path, kind)
-    }
-
     fn get_system_locale(&self) -> &str {
         crate::traits::app_runtime::first_language(&self.languages)
     }
@@ -565,6 +578,110 @@ impl AppRuntime for Platform {
             ],
         )
         .map_err(|e| Error::internal(format!("Failed to show lxapp: {}", e)))
+    }
+
+    // A live lxapp cannot move between main and the side panel yet.
+    fn lxapp_region_moves(&self) -> crate::traits::app_runtime::LxAppRegionMoves {
+        crate::traits::app_runtime::LxAppRegionMoves::Unsupported
+    }
+
+    // The plan alone drives presentation here; there is no cover to replace.
+    fn request_lxapp_main_activation(&self, _appid: &str) {}
+
+    // Not called: region moves here are never `Shell`.
+    fn move_lxapp_region(&self, _appid: &str, _to_main: bool, _edge: &str) -> bool {
+        false
+    }
+
+    fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
+        Err(Error::not_supported("tray on HarmonyOS".to_string()))
+    }
+
+    fn set_tray_icon(&self, _icon: &str) -> Result<(), Error> {
+        Err(Error::not_supported("tray on HarmonyOS".to_string()))
+    }
+
+    fn set_tray_title(&self, _text: &str) -> Result<(), Error> {
+        Err(Error::not_supported("tray on HarmonyOS".to_string()))
+    }
+
+    fn set_tray_menu(&self, _items_json: &str) -> Result<(), Error> {
+        Err(Error::not_supported("tray on HarmonyOS".to_string()))
+    }
+
+    fn set_tray_visible(&self, _visible: bool) -> Result<(), Error> {
+        Err(Error::not_supported("tray on HarmonyOS".to_string()))
+    }
+
+    fn set_tray_click_intercept(&self, _intercept: bool) -> Result<(), Error> {
+        Err(Error::not_supported("tray on HarmonyOS".to_string()))
+    }
+
+    fn set_shell_sidebar_actions(
+        &self,
+        _items: &[lingxia_shell::ResolvedShellSidebarAction],
+    ) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "shell sidebar on HarmonyOS".to_string(),
+        ))
+    }
+
+    fn set_shell_pins(&self, _items: &[lingxia_shell::ShellPin]) -> Result<(), Error> {
+        Err(Error::not_supported("shell pins on HarmonyOS".to_string()))
+    }
+
+    fn set_control_session_indicator(&self, _active: bool) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "control session indicator on HarmonyOS".to_string(),
+        ))
+    }
+
+    fn autostart_is_enabled(&self) -> Result<bool, Error> {
+        Err(Error::not_supported("autostart on HarmonyOS".to_string()))
+    }
+
+    fn autostart_set_enabled(&self, _enabled: bool) -> Result<(), Error> {
+        Err(Error::not_supported("autostart on HarmonyOS".to_string()))
+    }
+
+    fn banner_show(
+        &self,
+        _request: &crate::traits::app_runtime::DesktopBannerShow,
+    ) -> Result<crate::traits::app_runtime::DesktopBannerOutcome, Error> {
+        Err(Error::not_supported(
+            "desktop banner on HarmonyOS".to_string(),
+        ))
+    }
+
+    fn banner_enqueue(
+        &self,
+        _request: &crate::traits::app_runtime::DesktopBannerShow,
+    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
+        Err(Error::not_supported(
+            "desktop banner on HarmonyOS".to_string(),
+        ))
+    }
+
+    fn banner_enqueue_from(
+        &self,
+        _request: &crate::traits::app_runtime::DesktopBannerShow,
+        _source: &crate::traits::app_runtime::DesktopBannerSource,
+    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
+        Err(Error::not_supported(
+            "desktop banner on HarmonyOS".to_string(),
+        ))
+    }
+
+    fn banner_dismiss(&self, _id: &str) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "desktop banner on HarmonyOS".to_string(),
+        ))
+    }
+
+    fn close_browser_tab(&self, _tab_id: &str) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "naming browser tabs on HarmonyOS".to_string(),
+        ))
     }
 
     fn hide_lxapp(&self, appid: String, session_id: u64) -> Result<(), Error> {

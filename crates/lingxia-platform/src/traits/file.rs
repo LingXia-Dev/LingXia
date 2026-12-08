@@ -140,47 +140,23 @@ pub trait FileService: Send + Sync + 'static {
 
     fn open_external(
         &self,
-        _request: OpenFileRequest,
-    ) -> impl Future<Output = Result<(), Error>> + Send {
-        async {
-            Err(Error::not_supported(
-                "open_external is not supported on this platform",
-            ))
-        }
-    }
+        request: OpenFileRequest,
+    ) -> impl Future<Output = Result<(), Error>> + Send;
 
     fn reveal_in_file_manager(
         &self,
-        _request: RevealInFileManagerRequest,
-    ) -> impl Future<Output = Result<(), Error>> + Send {
-        async {
-            Err(Error::not_supported(
-                "reveal_in_file_manager is not supported on this platform",
-            ))
-        }
-    }
+        request: RevealInFileManagerRequest,
+    ) -> impl Future<Output = Result<(), Error>> + Send;
 
     fn pick_file(
         &self,
-        _request: PickFileRequest,
-    ) -> impl Future<Output = Result<FileDialogResult, Error>> + Send {
-        async {
-            Err(Error::not_supported(
-                "pick_file is not supported on this platform",
-            ))
-        }
-    }
+        request: PickFileRequest,
+    ) -> impl Future<Output = Result<FileDialogResult, Error>> + Send;
 
     fn pick_directory(
         &self,
-        _request: PickDirectoryRequest,
-    ) -> impl Future<Output = Result<FileDialogResult, Error>> + Send {
-        async {
-            Err(Error::not_supported(
-                "pick_directory is not supported on this platform",
-            ))
-        }
-    }
+        request: PickDirectoryRequest,
+    ) -> impl Future<Output = Result<FileDialogResult, Error>> + Send;
 }
 
 #[cfg(test)]

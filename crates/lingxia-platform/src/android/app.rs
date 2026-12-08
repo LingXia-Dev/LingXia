@@ -442,17 +442,6 @@ impl AppRuntime for Platform {
             .map_err(|e| Error::internal(format!("Failed to get app identifier: {}", e)))
     }
 
-    fn copy_album_media_to_file(
-        &self,
-        uri: &str,
-        dest_path: &Path,
-        kind: crate::traits::media_interaction::MediaKind,
-    ) -> Result<(), Error> {
-        crate::traits::media_runtime::MediaRuntime::copy_album_media_to_file(
-            self, uri, dest_path, kind,
-        )
-    }
-
     fn get_system_locale(&self) -> &str {
         crate::traits::app_runtime::first_language(&self.languages)
     }
@@ -502,6 +491,102 @@ impl AppRuntime for Platform {
 
     fn lxapp_region_moves(&self) -> crate::traits::app_runtime::LxAppRegionMoves {
         crate::traits::app_runtime::LxAppRegionMoves::FromPlan
+    }
+
+    // The plan alone drives presentation here; there is no cover to replace.
+    fn request_lxapp_main_activation(&self, _appid: &str) {}
+
+    // Not called: region moves here are never `Shell`.
+    fn move_lxapp_region(&self, _appid: &str, _to_main: bool, _edge: &str) -> bool {
+        false
+    }
+
+    fn set_tray_badge(&self, _text: &str) -> Result<bool, Error> {
+        Err(Error::not_supported("tray on Android".to_string()))
+    }
+
+    fn set_tray_icon(&self, _icon: &str) -> Result<(), Error> {
+        Err(Error::not_supported("tray on Android".to_string()))
+    }
+
+    fn set_tray_title(&self, _text: &str) -> Result<(), Error> {
+        Err(Error::not_supported("tray on Android".to_string()))
+    }
+
+    fn set_tray_menu(&self, _items_json: &str) -> Result<(), Error> {
+        Err(Error::not_supported("tray on Android".to_string()))
+    }
+
+    fn set_tray_visible(&self, _visible: bool) -> Result<(), Error> {
+        Err(Error::not_supported("tray on Android".to_string()))
+    }
+
+    fn set_tray_click_intercept(&self, _intercept: bool) -> Result<(), Error> {
+        Err(Error::not_supported("tray on Android".to_string()))
+    }
+
+    fn set_shell_sidebar_actions(
+        &self,
+        _items: &[lingxia_shell::ResolvedShellSidebarAction],
+    ) -> Result<(), Error> {
+        Err(Error::not_supported("shell sidebar on Android".to_string()))
+    }
+
+    fn set_shell_pins(&self, _items: &[lingxia_shell::ShellPin]) -> Result<(), Error> {
+        Err(Error::not_supported("shell pins on Android".to_string()))
+    }
+
+    fn set_control_session_indicator(&self, _active: bool) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "control session indicator on Android".to_string(),
+        ))
+    }
+
+    fn autostart_is_enabled(&self) -> Result<bool, Error> {
+        Err(Error::not_supported("autostart on Android".to_string()))
+    }
+
+    fn autostart_set_enabled(&self, _enabled: bool) -> Result<(), Error> {
+        Err(Error::not_supported("autostart on Android".to_string()))
+    }
+
+    fn banner_show(
+        &self,
+        _request: &crate::traits::app_runtime::DesktopBannerShow,
+    ) -> Result<crate::traits::app_runtime::DesktopBannerOutcome, Error> {
+        Err(Error::not_supported(
+            "desktop banner on Android".to_string(),
+        ))
+    }
+
+    fn banner_enqueue(
+        &self,
+        _request: &crate::traits::app_runtime::DesktopBannerShow,
+    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
+        Err(Error::not_supported(
+            "desktop banner on Android".to_string(),
+        ))
+    }
+
+    fn banner_enqueue_from(
+        &self,
+        _request: &crate::traits::app_runtime::DesktopBannerShow,
+        _source: &crate::traits::app_runtime::DesktopBannerSource,
+    ) -> Result<crate::traits::app_runtime::DesktopBannerPending, Error> {
+        Err(Error::not_supported(
+            "desktop banner on Android".to_string(),
+        ))
+    }
+
+    fn banner_dismiss(&self, _id: &str) -> Result<(), Error> {
+        Err(Error::not_supported(
+            "desktop banner on Android".to_string(),
+        ))
+    }
+
+    // No cross-vendor launcher badge; `badge_surfaces` reports none.
+    fn set_app_badge(&self, _text: &str) -> Result<bool, Error> {
+        Err(Error::not_supported("app badge on Android".to_string()))
     }
 
     fn hide_lxapp(&self, appid: String, session_id: u64) -> Result<(), Error> {

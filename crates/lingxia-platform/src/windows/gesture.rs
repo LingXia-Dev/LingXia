@@ -5,9 +5,9 @@ use super::Platform;
 use super::mouse::deepest_child_at;
 use super::screenshot::resolve_screenshot_window;
 use crate::traits::gesture::{
-    AppGesture, AppGestureRequest, AppGestureResult, ChromeElement, FRAME_MS, GestureDelivery,
-    GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget, HostCapability,
-    PullRefreshIndicator, WHEEL_NOTCH,
+    AppGesture, AppGestureRequest, AppGestureResult, ChromeElement, FRAME_MS, FlingDirection,
+    GestureDelivery, GestureEnd, GestureInput, GesturePoint, GestureShape, GestureTarget,
+    HostCapability, PullRefreshIndicator, WHEEL_NOTCH, WindowFrame,
 };
 use async_trait::async_trait;
 use lingxia_error::Error;
@@ -310,6 +310,22 @@ impl AppGesture for Platform {
         let (window, scale) = resolve(&target)?;
         let (width, height) = client_size(window);
         Ok([0.0, 0.0, width / scale, height / scale])
+    }
+
+    async fn gesture_window_frame(&self, _target: GestureTarget) -> Result<WindowFrame, Error> {
+        Err(Error::not_supported(
+            "Windows does not map page points into a window".to_string(),
+        ))
+    }
+
+    async fn perform_edge_back(
+        &self,
+        _window_id: Option<String>,
+        _edge: FlingDirection,
+    ) -> Result<AppGestureResult, Error> {
+        Err(Error::not_supported(
+            "Windows has no system edge-back gesture".to_string(),
+        ))
     }
 }
 

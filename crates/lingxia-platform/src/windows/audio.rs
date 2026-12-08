@@ -6,7 +6,7 @@
 //! earpiece, or silent switch, so `session` commands are accepted and ignored.
 
 use super::app::Platform;
-use crate::traits::audio::{AudioBackend, emit_audio_event};
+use crate::traits::audio::{AudioBackend, AudioDeviceCapabilities, emit_audio_event};
 use crate::traits::video_player::VideoPlayerCommand;
 use lingxia_error::Error;
 use serde::Deserialize;
@@ -63,6 +63,14 @@ fn worker() -> &'static Sender<Msg> {
 }
 
 impl AudioBackend for Platform {
+    // A desktop has no earpiece and no proximity sensor.
+    fn audio_capabilities(&self) -> AudioDeviceCapabilities {
+        AudioDeviceCapabilities {
+            earpiece: false,
+            proximity: false,
+        }
+    }
+
     fn audio_attach(&self, _event_callback_id: u64) -> Result<(), Error> {
         worker();
         Ok(())

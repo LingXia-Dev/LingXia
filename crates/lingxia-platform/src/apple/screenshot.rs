@@ -14,6 +14,10 @@ use tokio::time::timeout;
 
 #[async_trait]
 impl AppScreenshot for Platform {
+    async fn resolve_app_window(&self, window_id: Option<&str>) -> Result<WindowInfo, Error> {
+        crate::traits::screenshot::pick_app_window(self.list_app_windows().await?, window_id)
+    }
+
     async fn list_app_windows(&self) -> Result<Vec<WindowInfo>, Error> {
         #[cfg(target_os = "macos")]
         {

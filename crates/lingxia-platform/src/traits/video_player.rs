@@ -73,9 +73,5 @@ pub trait VideoPlayerManager: Send + Sync + 'static {
     fn bind_player(&self, component_id: &str) -> Result<Box<dyn VideoPlayerHandle>, Error>;
 
     /// Set (or update) the callback ID for video player events for a component.
-    ///
-    /// Default implementation is a no-op for platforms that don't support callbacks.
-    fn set_player_callback(&self, _component_id: &str, _callback_id: u64) -> Result<(), Error> {
-        Ok(())
-    }
+    fn set_player_callback(&self, component_id: &str, callback_id: u64) -> Result<(), Error>;
 }

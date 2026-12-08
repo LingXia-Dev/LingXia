@@ -151,9 +151,7 @@ where
     });
     if let Err(err) = runtime.add_network_change_listener(callback_id) {
         lingxia_messaging::remove_callback(callback_id);
-        return Err(crate::Error::internal(format!(
-            "add_network_change_listener: {err}"
-        )));
+        return Err(err);
     }
     Ok(Subscription {
         callback_id,

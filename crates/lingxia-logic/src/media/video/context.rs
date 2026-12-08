@@ -189,6 +189,8 @@ impl JSVideoContext {
         let callback_id = VideoContextSharedState::register_callback(&shared, &component_id)?;
         if !shared.callback_bound.swap(true, Ordering::AcqRel)
             && let Err(e) = runtime.set_player_callback(&component_id, callback_id)
+            // Without native player events the context still drives the player.
+            && !e.is(lingxia_error::code::NOT_SUPPORTED)
         {
             shared.callback_bound.store(false, Ordering::Release);
             return Err(js_error(e));

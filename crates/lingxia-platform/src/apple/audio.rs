@@ -26,6 +26,3 @@ impl AudioBackend for Platform {
         Ok(())
     }
 }
-
-#[cfg(not(any(target_os = "ios", target_os = "macos")))]
-impl AudioBackend for Platform {}

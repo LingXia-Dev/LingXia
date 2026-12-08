@@ -390,88 +390,47 @@ impl WindowFrame {
 #[async_trait]
 pub trait AppGesture: Send + Sync {
     /// The devices this host can imitate; empty where it cannot inject.
-    fn gesture_inputs(&self) -> Vec<GestureInput> {
-        Vec::new()
-    }
+    fn gesture_inputs(&self) -> Vec<GestureInput>;
 
     /// False where page gestures reach GPU pages only (iOS has no public touch
     /// injection into a WebView).
-    fn webview_page_gestures(&self) -> bool {
-        true
-    }
+    fn webview_page_gestures(&self) -> bool;
 
-    fn host_capabilities(&self) -> Vec<HostCapability> {
-        Vec::new()
-    }
+    fn host_capabilities(&self) -> Vec<HostCapability>;
 
     async fn perform_app_gesture(
         &self,
         request: AppGestureRequest,
-    ) -> Result<AppGestureResult, Error> {
-        let _ = request;
-        Err(Error::not_supported(
-            "gestures are not implemented for this platform".to_string(),
-        ))
-    }
+    ) -> Result<AppGestureResult, Error>;
 
     /// The visible part of the target as `[left, top, width, height]` in its
     /// own coordinates, so a gesture can start on screen.
-    async fn gesture_viewport(&self, target: GestureTarget) -> Result<[f64; 4], Error> {
-        let _ = target;
-        Err(Error::not_supported(
-            "gestures are not implemented for this platform".to_string(),
-        ))
-    }
+    async fn gesture_viewport(&self, target: GestureTarget) -> Result<[f64; 4], Error>;
 
     /// Where the target sits in its window, so a point of the target can be sent as window
     /// input.
-    async fn gesture_window_frame(&self, target: GestureTarget) -> Result<WindowFrame, Error> {
-        let _ = target;
-        Err(Error::not_supported(
-            "this platform does not map page points into a window".to_string(),
-        ))
-    }
+    async fn gesture_window_frame(&self, target: GestureTarget) -> Result<WindowFrame, Error>;
 
     /// Turn the host window to `landscape` (wider than tall) or portrait, as
     /// a desktop user resizes it; returns the new content size in points.
-    async fn orient_window(&self, landscape: bool) -> Result<[f64; 2], Error> {
-        let _ = landscape;
-        Err(Error::not_supported(
-            "this host turns with its device: rotate it through the device fixture".to_string(),
-        ))
-    }
+    async fn orient_window(&self, landscape: bool) -> Result<[f64; 2], Error>;
 
     /// Pressable host chrome, optionally limited to one `scope`.
-    async fn chrome_elements(&self, scope: Option<String>) -> Result<Vec<ChromeElement>, Error> {
-        let _ = scope;
-        Err(Error::not_supported(
-            "host chrome is not readable on this platform".to_string(),
-        ))
-    }
+    async fn chrome_elements(&self, scope: Option<String>) -> Result<Vec<ChromeElement>, Error>;
 
     /// The pull-to-refresh indicator of a page, or `None` when it has none.
     async fn pull_refresh_indicator(
         &self,
         app_id: &str,
         webtag: &str,
-    ) -> Result<Option<PullRefreshIndicator>, Error> {
-        let _ = (app_id, webtag);
-        Err(Error::not_supported(
-            "the pull-to-refresh indicator is not readable on this platform".to_string(),
-        ))
-    }
+    ) -> Result<Option<PullRefreshIndicator>, Error>;
 
     /// A back swipe from the window's `edge`, as the system recognises one.
     async fn perform_edge_back(
         &self,
         window_id: Option<String>,
         edge: FlingDirection,
-    ) -> Result<AppGestureResult, Error> {
-        let _ = (window_id, edge);
-        Err(Error::not_supported(
-            "edge back is not available on this platform".to_string(),
-        ))
-    }
+    ) -> Result<AppGestureResult, Error>;
 }
 
 #[cfg(test)]

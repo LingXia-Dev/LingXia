@@ -168,7 +168,7 @@ pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
             Predicate::MediaCapture => lingxia_host_config::capability::media_capture(),
             Predicate::Window => crate::surface::window_placement_available(),
             Predicate::FullChrome => crate::surface::window_full_chrome_available(),
-            Predicate::Tray => cfg!(any(target_os = "macos", target_os = "windows")),
+            Predicate::Tray => lingxia_platform::tray_supported(),
             Predicate::Badge => {
                 let surfaces = lingxia_platform::badge_surfaces();
                 surfaces.app_icon || surfaces.tray
