@@ -76,6 +76,9 @@ Actions wait until the element is visible, enabled, stable and uncovered
 (`--timeout-ms`). Failures carry a `code`: `not_found`, `stale_ref`,
 `not_visible`, `disabled`, `covered` (names the cover's ref), `not_editable`,
 `timeout`. A ref dies with its document: snapshot again after navigating.
+`browser wait` takes one condition: `--loaded`, a selector, `--js`, `--url`,
+`--url-contains`, or `--navigation` (with `--loaded`, until the new document
+loads).
 On macOS, `hover` fires the events but cannot apply `:hover` styles.
 
 ## `lxdev mock` and `lxdev network`
