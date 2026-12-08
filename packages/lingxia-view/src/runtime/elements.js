@@ -721,7 +721,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
     wire('interestFor', props.interestFor);
   }
   const refCell = props.ref === undefined ? undefined : attachRef(tag, props, wire, binding);
-  if (refCell?.focusCount > 0) wire('focusRequest', refCell.focusCount);
+  if (refCell?.focusCount > (refCell?.focusLeft ?? 0)) wire('focusRequest', refCell.focusCount);
   if (props.drag !== undefined) dragElement(tag, props, wire, on, style.release, `${identity}#drag`);
   // A snapping scroll's index: `snapIndex` from the page's own state, told back through `onSnapIndexChange`.
   if (tag === 'scroll' && props.snapIndex !== undefined) {

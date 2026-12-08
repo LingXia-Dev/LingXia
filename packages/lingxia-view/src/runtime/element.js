@@ -9,6 +9,8 @@ import { marksDropped } from './dropped.js';
 const sources = new WeakMap(), kinds = new WeakMap();
 let attached = new Set();
 const pendingFocus = new Set(), pendingSelection = new Set();
+// Page-wide, so an editor mounting with a handle's request can tell a new one from one it predates.
+let selectionSeq = 0;
 
 /** The element half every handle has: `box`, `focus()` and `reveal()`. */
 export function elementMembers(cell, describe) {
@@ -70,7 +72,7 @@ function editorMembers(cell, describe) {
     return { editor, value: editor.sent ?? editor.value, own: true };
   };
   const request = (start, end, edit) => {
-    cell.selection = [(cell.selection?.[0] ?? 0) + 1, start, end, ...(edit ? [1] : [])];
+    cell.selection = [++selectionSeq, start, end, ...(edit ? [1] : [])];
     cell.writesAt = cell.editor.binding ? editorText(cell.editor.binding).writes : 0;
     touch(cell);
   };
@@ -85,7 +87,7 @@ function editorMembers(cell, describe) {
       if (!attached.has(cell)) {
         outsideRender('setSelection');
         pendingSelection.add(cell);
-        cell.selection = [(cell.selection?.[0] ?? 0) + 1, start, end];
+        cell.selection = [++selectionSeq, start, end];
         touch(cell);
         return;
       }
@@ -192,6 +194,7 @@ export function attachRef(tag, props, wire, binding) {
 
 /** The handles the committed page attached. */
 export function commitRefs(refs) {
+  const before = attached;
   attached = new Set(refs.keys());
   // A request whose element did not come with the commit lapses, so a later mount does not take it.
   for (const cell of pendingFocus) if (!attached.has(cell)) {
@@ -202,6 +205,8 @@ export function commitRefs(refs) {
     }
   }
   pendingFocus.clear();
+  // A handle leaves its focus requests behind with its element: a later mount starts clean.
+  for (const cell of before) if (!attached.has(cell)) cell.focusLeft = cell.focusCount;
   for (const cell of pendingSelection) if (!attached.has(cell)) {
     cell.selection = undefined;
     if (!cell.warned && marksDropped()) {

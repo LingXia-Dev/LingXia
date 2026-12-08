@@ -1836,6 +1836,45 @@ fn a_keeps_focus_button_leaves_the_field_editing() {
     );
 }
 
+/// A handler that opens a field and places its caret: the editor mounting in that frame takes the
+/// request; reopened later, it does not take the old one again.
+#[test]
+fn an_editor_mounting_takes_the_selection_its_opening_handler_asked_for() {
+    let worker = ViewWorker::spawn("test-view").unwrap();
+    let platform = Platform::new(&[&worker]);
+    let host = platform.host(
+        &worker,
+        &source(
+            "function render(){const v=useLocal('hello world'),e=useEditor(),open=useLocal(false);return h('page',null,open.value?h('textarea',{'data-testid':'f',bind:v,ref:e,'aria-label':'Body',style:{height:48}}):null,h('button',{'data-testid':'edit',onClick:()=>{open.set(true);e.focus();e.setSelection(2,2)}},'E'),h('button',{'data-testid':'close',onClick:()=>open.set(false)},'C'),h('button',{'data-testid':'reopen',onClick:()=>{open.set(true);e.focus()}},'R'))}",
+        ),
+        false,
+    );
+    host.set_visible(true);
+    platform.settle(&[&host]);
+    let click = |id: &str| {
+        host.automation_request(&serde_json::json!({"op": "act", "css": format!("[data-testid=\"{id}\"]"), "action": {"kind": "click"}}))
+            .unwrap();
+        platform.settle(&[&host]);
+        run_frames(&platform, &host, 3);
+    };
+    let selection = || {
+        let current: serde_json::Value =
+            serde_json::from_str(host.snapshot().unwrap().json()).unwrap();
+        current["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|node| node["testId"] == "f")
+            .unwrap()["input"]["edit"]["selection"]
+            .clone()
+    };
+    click("edit");
+    assert_eq!(selection(), serde_json::json!([2, 2]));
+    click("close");
+    click("reopen");
+    assert_ne!(selection(), serde_json::json!([2, 2]));
+}
+
 /// `setSelection`/`replaceRange` from a format bar move the focused editor's selection, an
 /// unfocused editor takes its requested range at its next focus, and each move is reported.
 #[test]

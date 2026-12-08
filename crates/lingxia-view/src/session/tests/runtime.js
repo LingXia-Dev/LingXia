@@ -6052,6 +6052,7 @@
   var attached = /* @__PURE__ */ new Set();
   var pendingFocus = /* @__PURE__ */ new Set();
   var pendingSelection = /* @__PURE__ */ new Set();
+  var selectionSeq = 0;
   function elementMembers(cell, describe2) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     cell.describe = describe2;
     const reach2 = reacher(cell, describe2);
@@ -6103,7 +6104,7 @@
       return { editor: editor2, value: editor2.sent ?? editor2.value, own: true };
     };
     const request = (start, end, edit) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-      cell.selection = [(cell.selection?.[0] ?? 0) + 1, start, end, ...edit ? [1] : []];
+      cell.selection = [++selectionSeq, start, end, ...edit ? [1] : []];
       cell.writesAt = cell.editor.binding ? editorText(cell.editor.binding).writes : 0;
       touch(cell);
     };
@@ -6117,7 +6118,7 @@
         if (!attached.has(cell)) {
           outsideRender("setSelection");
           pendingSelection.add(cell);
-          cell.selection = [(cell.selection?.[0] ?? 0) + 1, start, end];
+          cell.selection = [++selectionSeq, start, end];
           touch(cell);
           return;
         }
@@ -6201,6 +6202,7 @@
     return cell;
   }
   function commitRefs(refs) {if(__lx_load(__lx_abort,0))throw __lx_abort;
+    const before = attached;
     attached = new Set(refs.keys());
     for (const cell of pendingFocus) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!attached.has(cell)) {
       cell.focusCount -= 1;
@@ -6210,6 +6212,7 @@
       }
     }}
     pendingFocus.clear();
+    for (const cell of before) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!attached.has(cell)) cell.focusLeft = cell.focusCount;}
     for (const cell of pendingSelection) {if(__lx_load(__lx_abort,0))throw __lx_abort;if (!attached.has(cell)) {
       cell.selection = void 0;
       if (!cell.warned && marksDropped()) {
@@ -10579,7 +10582,7 @@
       wire("interestFor", props.interestFor);
     }
     const refCell = props.ref === void 0 ? void 0 : attachRef(tag, props, wire, binding);
-    if (refCell?.focusCount > 0) wire("focusRequest", refCell.focusCount);
+    if (refCell?.focusCount > (refCell?.focusLeft ?? 0)) wire("focusRequest", refCell.focusCount);
     if (props.drag !== void 0) dragElement(tag, props, wire, on, style2.release, `${identity2}#drag`);
     if (tag === "scroll" && props.snapIndex !== void 0) {
       const { snapIndex, onSnapIndexChange } = props;

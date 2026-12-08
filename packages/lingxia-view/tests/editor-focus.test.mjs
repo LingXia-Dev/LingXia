@@ -54,11 +54,11 @@ test('setSelection and replaceRange reach the editor as a counted range, after t
   assert.equal(body.props.selectionRequest, undefined);
   editor.setSelection(6, 11);
   body = byId(render(view), 'b');
-  assert.deepEqual(body.props.selectionRequest, [1, 6, 11]);
+  assert.deepEqual(body.props.selectionRequest.slice(1), [6, 11]);
   editor.replaceRange(6, 11, 'there');
   body = byId(render(view), 'b');
   assert.equal(body.props.inputValue, 'hello there');
-  assert.deepEqual(body.props.selectionRequest, [2, 11, 11, 1], 'the caret after the new text, as one undo step');
+  assert.deepEqual(body.props.selectionRequest.slice(1), [11, 11, 1], 'the caret after the new text, as one undo step');
   const caret = { x: 10, y: 20, width: 1.5, height: 18 };
   dispatch(body.props.onSelectionChange, JSON.stringify({ start: 2, end: 4, caret, rects: [{ x: 8, y: 20, width: 12, height: 18 }] }));
   assert.deepEqual(changes, [{ start: 2, end: 4, caret, rects: [{ x: 8, y: 20, width: 12, height: 18 }] }]);
@@ -74,19 +74,19 @@ test('replaceRange marks its value an undo step, with a setSelection after it; s
   editor.setSelection(7, 11);
   let body = byId(render(view), 'b');
   assert.equal(body.props.inputValue, 'make **bold**');
-  assert.deepEqual(body.props.selectionRequest, [2, 7, 11, 1]);
+  assert.deepEqual(body.props.selectionRequest.slice(1), [7, 11, 1]);
   // A later handler's selection alone is no edit.
   editor.setSelection(0, 0);
-  assert.deepEqual(byId(render(view), 'b').props.selectionRequest, [3, 0, 0]);
+  assert.deepEqual(byId(render(view), 'b').props.selectionRequest.slice(1), [0, 0]);
   // A value set in the same handler is a value from elsewhere, before or after the replace.
   cell.set('other');
   editor.replaceRange(0, 0, '>');
-  assert.deepEqual(byId(render(view), 'b').props.selectionRequest, [4, 1, 1]);
+  assert.deepEqual(byId(render(view), 'b').props.selectionRequest.slice(1), [1, 1]);
   editor.replaceRange(0, 1, '');
   cell.set(value => value + '!');
   body = byId(render(view), 'b');
   assert.equal(body.props.inputValue, 'other!');
-  assert.deepEqual(body.props.selectionRequest, [5, 0, 0]);
+  assert.deepEqual(body.props.selectionRequest.slice(1), [0, 0]);
 });
 
 test('the commands work alike on value with onChange and on defaultValue', () => {
@@ -105,12 +105,12 @@ test('the commands work alike on value with onChange and on defaultValue', () =>
   assert.deepEqual(sent, ['a--b', '>a--b'], 'through onChange, each after the last');
   let nodes = render(view);
   assert.equal(byId(nodes, 'c').props.inputValue, '>a--b');
-  assert.deepEqual(byId(nodes, 'c').props.selectionRequest, [2, 1, 1, 1], 'the caret once the value is back');
+  assert.deepEqual(byId(nodes, 'c').props.selectionRequest.slice(1), [1, 1, 1], 'the caret once the value is back');
   plain.replaceRange(2, 2, 'z');
   plain.setSelection(0, 3);
   nodes = render(view);
   assert.equal(byId(nodes, 'd').props.inputValue, 'xyz');
-  assert.deepEqual(byId(nodes, 'd').props.selectionRequest, [2, 0, 3, 1]);
+  assert.deepEqual(byId(nodes, 'd').props.selectionRequest.slice(1), [0, 3, 1]);
 });
 
 test('a command checks its offsets against the text and keeps a surrogate pair whole; on no editor it does nothing', () => {
@@ -147,7 +147,7 @@ test('setSelection on an editor the same handler brings on takes the range when 
     render(view);
     open.set(true);
     editor.setSelection(2, 4);
-    assert.deepEqual(byId(render(view), 't').props.selectionRequest, [1, 2, 4]);
+    assert.deepEqual(byId(render(view), 't').props.selectionRequest.slice(1), [2, 4]);
     open.set(false);
     render(view);
     open.set(true);
@@ -209,10 +209,20 @@ test('replaceRange inside the onInput beside bind is still one undo step; a set(
   dispatch(byId(render(view), 'b').props.onInput, 'f(');
   let body = byId(render(view), 'b');
   assert.equal(body.props.inputValue, 'f()');
-  assert.deepEqual(body.props.selectionRequest, [1, 3, 3, 1], 'the editor already shows the typed text');
+  assert.deepEqual(body.props.selectionRequest.slice(1), [3, 3, 1], 'the editor already shows the typed text');
   rewrite = true;
   dispatch(body.props.onInput, 'f()g(');
   body = byId(render(view), 'b');
   assert.equal(body.props.inputValue, 'F()G()');
-  assert.deepEqual(body.props.selectionRequest, [2, 6, 6], 'the handler set a value from elsewhere');
+  assert.deepEqual(body.props.selectionRequest.slice(1), [6, 6], 'the handler set a value from elsewhere');
+});
+
+test('selection requests are numbered page-wide, so a mounting editor can tell a new one from an old one', () => {
+  let a, b;
+  const view = () => { a = useEditor(); b = useEditor(); return h('page', {}, h('input', { defaultValue: 'one', ref: a, 'aria-label': 'A', 'data-testid': 'a' }), h('input', { defaultValue: 'two', ref: b, 'aria-label': 'B', 'data-testid': 'b' })); };
+  render(view);
+  a.setSelection(1, 1);
+  b.setSelection(2, 2);
+  const nodes = render(view);
+  assert.ok(byId(nodes, 'b').props.selectionRequest[0] > byId(nodes, 'a').props.selectionRequest[0]);
 });
