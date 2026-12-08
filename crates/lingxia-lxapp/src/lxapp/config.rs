@@ -64,7 +64,7 @@ pub(crate) struct LxAppConfig {
     pub appId: String,
 
     /// LingXia App name
-    #[serde(default, alias = "name")]
+    #[serde(default)]
     pub appName: String,
 
     /// LingXia App version
@@ -162,12 +162,7 @@ impl LxAppConfig {
     /// Create AppConfig from serde_json::Value
     pub fn from_value(value: Value) -> Result<Self, serde_json::Error> {
         if let Some(object) = value.as_object() {
-            if object.contains_key("appService") {
-                return Err(serde_json::Error::custom(
-                    r#""appService" is no longer supported; use "logic" instead"#,
-                ));
-            }
-            validate_removed_tabbar_fields(object)?;
+            validate_tabbar_colors(object)?;
             validate_plugin_declarations(object)?;
         }
 
@@ -367,7 +362,7 @@ impl LxAppConfig {
     }
 }
 
-fn validate_removed_tabbar_fields(
+fn validate_tabbar_colors(
     object: &serde_json::Map<String, Value>,
 ) -> Result<(), serde_json::Error> {
     let Some(tabbar) = object.get("tabBar").and_then(Value::as_object) else {
@@ -384,26 +379,6 @@ fn validate_removed_tabbar_fields(
             return Err(serde_json::Error::custom(format!(
                 "tabBar.{field}: colours come from the theme (the lxapp's theme.json, else the host's)"
             )));
-        }
-    }
-    for (field, replacement) in [
-        ("list", "tabBar.items"),
-        ("position", "remove it; the host owns tabbar placement"),
-        ("dimension", "remove it; the host owns tabbar size"),
-    ] {
-        if tabbar.contains_key(field) {
-            return Err(serde_json::Error::custom(format!(
-                "tabBar.{field}: removed; use {replacement}"
-            )));
-        }
-    }
-    if let Some(items) = tabbar.get("items").and_then(Value::as_array) {
-        for (index, item) in items.iter().enumerate() {
-            if item.get("pagePath").is_some() {
-                return Err(serde_json::Error::custom(format!(
-                    "tabBar.items[{index}].pagePath: removed; use page (the configured page name from pages[].name)"
-                )));
-            }
         }
     }
     Ok(())
@@ -454,16 +429,6 @@ fn validate_plugin_declarations(
                 r#"plugins.{alias}: expected an object with "lxPluginId" and "version""#
             )));
         };
-        if entry.contains_key("main") {
-            return Err(serde_json::Error::custom(format!(
-                "plugins.{alias}.main: removed; the plugin's own lxplugin.json owns its logic entry"
-            )));
-        }
-        if entry.contains_key("pages") {
-            return Err(serde_json::Error::custom(format!(
-                "plugins.{alias}.pages: removed; plugin pages are private and opened via lx.plugin.open"
-            )));
-        }
         for key in entry.keys() {
             if key != "lxPluginId" && key != "version" {
                 return Err(serde_json::Error::custom(format!(
@@ -542,51 +507,6 @@ mod tests {
 
         let value = serde_json::to_value(&config).unwrap();
         assert!(value.get("security").is_none());
-    }
-
-    #[test]
-    fn a_leftover_security_key_is_ignored() {
-        // Permissions live in the registry record. A package that still carries
-        // the old key must keep loading — an unopenable installed app is worse
-        // than a field that no longer does anything.
-        let config = LxAppConfig::from_value(serde_json::json!({
-            "appId": "demo",
-            "appName": "Demo",
-            "version": "1.0.0",
-            "security": { "network": { "trustedDomains": ["api.example.com"] } },
-            "pages": [{"name":"home","path":"pages/home/index"}]
-        }))
-        .unwrap();
-
-        assert_eq!(config.get_initial_route(), "pages/home/index");
-        let value = serde_json::to_value(&config).unwrap();
-        assert!(value.get("security").is_none());
-    }
-
-    #[test]
-    fn rejects_removed_tab_item_page_path() {
-        let err = LxAppConfig::from_value(serde_json::json!({
-            "appId": "demo",
-            "appName": "Demo",
-            "version": "1.0.0",
-            "pages": [
-                {"name":"home","path":"pages/home/index"},
-                {"name":"profile","path":"pages/profile/index"}
-            ],
-            "tabBar": {
-                "items": [
-                    {"pagePath":"pages/home/index"},
-                    {"pagePath":"pages/profile/index"}
-                ]
-            }
-        }))
-        .unwrap_err();
-
-        assert!(
-            err.to_string()
-                .contains("tabBar.items[0].pagePath: removed; use page"),
-            "{err}"
-        );
     }
 
     fn tabbar_config(pages: serde_json::Value, items: serde_json::Value) -> serde_json::Value {

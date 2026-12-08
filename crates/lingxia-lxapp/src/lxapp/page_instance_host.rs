@@ -1559,14 +1559,9 @@ fn normalize_page_path(path: &str) -> &str {
     path.trim_start_matches('/')
 }
 
-/// Strip view extensions from path for comparison
+/// A compiled page's route without its `.js`: dev tools name a page by its route.
 fn strip_extension(path: &str) -> &str {
-    for ext in [".tsx", ".jsx", ".js"] {
-        if let Some(p) = path.strip_suffix(ext) {
-            return p;
-        }
-    }
-    path
+    path.strip_suffix(".js").unwrap_or(path)
 }
 
 /// Find matching page in config, return with extension
@@ -1688,13 +1683,9 @@ mod tests {
     use crate::NavigationType;
 
     #[test]
-    fn compiled_routes_resolve_from_source_and_extensionless_paths() {
+    fn compiled_routes_resolve_from_extensionless_paths() {
         let pages = vec!["pages/home/index.js".to_string()];
-        for path in [
-            "pages/home/index",
-            "/pages/home/index.js",
-            "pages/home/index.tsx",
-        ] {
+        for path in ["pages/home/index", "/pages/home/index.js"] {
             assert_eq!(
                 find_matching_page_path(&pages, path),
                 Some("pages/home/index.js")
@@ -1708,7 +1699,21 @@ mod tests {
             find_matching_page_path(&pages, "pages/home/index.js"),
             Some("pages/home/index.js")
         );
-        assert_eq!(find_matching_page_path(&pages, "pages/home/index"), None);
+        // A source extension is never stripped, so only the `.js` route answers.
+        assert_eq!(
+            find_matching_page_path(&pages, "pages/home/index"),
+            Some("pages/home/index.js")
+        );
+        assert_eq!(
+            find_matching_page_path(&pages, "pages/home/index.tsx"),
+            Some("pages/home/index.tsx"),
+            "a configured path matches itself"
+        );
+        let pages = vec!["pages/home/index".to_string()];
+        assert_eq!(
+            find_matching_page_path(&pages, "pages/home/index.tsx"),
+            None
+        );
     }
 
     #[test]
@@ -1729,16 +1734,6 @@ mod tests {
         assert_eq!(
             effective_page_instance_lifecycle(None, false, "onReady", true),
             "mounted"
-        );
-    }
-
-    #[test]
-    fn host_webview_source_extension_resolves_to_the_configured_page() {
-        let pages = vec!["pages/home/index".to_string()];
-
-        assert_eq!(
-            find_matching_page_path(&pages, "pages/home/index.tsx"),
-            Some("pages/home/index")
         );
     }
 

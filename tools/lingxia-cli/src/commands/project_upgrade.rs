@@ -240,15 +240,6 @@ fn report_plan(root: &Path, prepared: &UpgradePlan) {
         _ => {}
     }
 
-    // Host code is the project's to change: listed, never rewritten.
-    let host_changes = crate::host_migration::retired(root);
-    if !host_changes.is_empty() {
-        println!("  {}", "host code to change by hand:".yellow());
-        for change in &host_changes {
-            println!("    - {change}");
-        }
-    }
-
     let pending_sdk = prepared.sdk_pending();
     let line_behind = prepared.line_behind();
     if !line_behind && !pending_sdk && prepared.min_runtime_edits.is_empty() {

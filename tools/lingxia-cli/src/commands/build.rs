@@ -243,8 +243,6 @@ pub fn execute(options: BuildExecuteOptions) -> Result<()> {
         return Err(anyhow!("Packaging requires a release build."));
     }
     crate::pin::ensure_js_matches_cli(&project_root)?;
-    // Before any native or Gradle step: each retired form would fail there, one per build.
-    crate::host_migration::ensure_current(&project_root)?;
     let config = LingXiaConfig::load(&project_root)?;
     if let Err(err) = crate::config::write_editor_schema(&project_root) {
         eprintln!("Warning: {err:#}");

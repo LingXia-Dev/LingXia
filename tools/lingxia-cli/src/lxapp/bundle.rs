@@ -183,14 +183,6 @@ mod tests {
             </head><body>hi</body></html>";
         fs::write(temp.path().join("pages/home/index.html"), built).unwrap();
         assert!(is_built_bundle_dir(temp.path()));
-
-        // Existing V2 bundles remain recognized. They just lack the sentinel
-        // required by trusted direct-load bootstrap.
-        let legacy = "<!DOCTYPE html>\n<html><head>\
-            <script src=\"lx://assets/bridge-runtime.js\"></script>\
-            </head><body>hi</body></html>";
-        fs::write(temp.path().join("pages/home/index.html"), legacy).unwrap();
-        assert!(is_built_bundle_dir(temp.path()));
     }
 
     #[test]

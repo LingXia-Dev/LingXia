@@ -29,7 +29,6 @@ pub fn build(
     progress: Option<ViewProgress>,
     install_duration_hint: Option<Duration>,
 ) -> Result<ViewBuildReport> {
-    super::vite_tooling::cleanup_legacy_view_artifacts(project.root.as_path())?;
     match project.framework {
         ProjectFramework::React => {
             let install_duration = super::vite_tooling::ensure_component_view_tooling(

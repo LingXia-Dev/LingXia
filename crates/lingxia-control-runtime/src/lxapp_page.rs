@@ -580,22 +580,17 @@ struct ThemeArgs {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 struct HotSwapArgs {
     appid: String,
-    path: String,
-    /// Every page of one edit, `path` first: one bundle sync swaps them all. A host that
-    /// predates it swaps `path` alone and answers without `results`.
-    #[serde(default)]
+    /// Every page of one edit: one bundle sync swaps them all.
     paths: Vec<String>,
 }
 
-/// `pages` answers for `path`, as before batches; `results` for each of `paths`.
+/// `results` for each of `paths`, and the pages swapped in all.
 fn hot_swap_response(args: &HotSwapArgs) -> Result<Value, String> {
     if args.paths.is_empty() {
-        let swapped =
-            lingxia::dev::hot_swap_gpu_pages(&args.appid, std::slice::from_ref(&args.path))?
-                .remove(0)?;
-        return Ok(json!({ "ok": true, "action": "hot_swap", "pages": swapped }));
+        return Err("hot_swap needs at least one path".into());
     }
     let outcomes = lingxia::dev::hot_swap_gpu_pages(&args.appid, &args.paths)?;
     let results: Vec<Value> = args

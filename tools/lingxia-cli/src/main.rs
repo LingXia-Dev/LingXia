@@ -17,7 +17,6 @@ mod github;
 #[path = "assets.rs"]
 mod host_assets;
 mod host_identity;
-mod host_migration;
 mod http_client;
 mod i18n;
 mod lxapp;

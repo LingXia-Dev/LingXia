@@ -106,16 +106,6 @@ fn validate_lxapp_manifest(manifest: &Value) -> Result<()> {
     Version::parse(&version).map_err(|_| {
         anyhow!("version in lxapp.json must be a semantic version (major.minor.patch)")
     })?;
-    if manifest.get("appService").is_some() {
-        return Err(anyhow!(
-            r#""appService" is no longer supported; use "logic" instead"#
-        ));
-    }
-    if manifest.get("renderer").is_some() {
-        return Err(anyhow!(
-            "lxapp.json renderer: remove it; the renderer follows from the pages"
-        ));
-    }
     validate_lxapp_plugins(manifest.get("plugins"))?;
     validate_page_chrome_manifest(manifest)?;
     if let Some(update) = manifest.get("update") {
@@ -163,13 +153,6 @@ fn validate_lxapp_plugins(plugins: Option<&Value>) -> Result<()> {
         let obj = decl.as_object().ok_or_else(|| {
             anyhow!("lxapp.json plugins.{alias} must be an object {{ lxPluginId, version }}")
         })?;
-        for removed in ["main", "pages"] {
-            if obj.contains_key(removed) {
-                return Err(anyhow!(
-                    "lxapp.json plugins.{alias}.{removed}: removed; declare {{ \"lxPluginId\", \"version\" }}"
-                ));
-            }
-        }
         reject_unknown_fields(obj, &["lxPluginId", "version"], &format!("plugins.{alias}"))?;
         let plugin_id = non_empty_str(
             obj.get("lxPluginId"),
@@ -194,9 +177,6 @@ fn validate_lxplugin_manifest(manifest: &Value) -> Result<()> {
         .as_object()
         .ok_or_else(|| anyhow!("lxplugin.json must be a JSON object"))?;
     for (forbidden, hint) in [
-        ("appId", "use lxPluginId instead"),
-        ("appService", "use logic instead"),
-        ("renderer", "remove it; the renderer follows from the pages"),
         ("tabBar", "plugins do not own a tab bar"),
         ("plugins", "plugins cannot declare nested plugins"),
     ] {
@@ -289,15 +269,6 @@ fn validate_page_chrome_manifest(manifest: &Value) -> Result<()> {
             ));
         }
     }
-    for (legacy, replacement) in [
-        ("list", "tabBar.items"),
-        ("position", "tabBar.presentation"),
-        ("dimension", "host-owned layout"),
-    ] {
-        if tabbar.contains_key(legacy) {
-            return Err(anyhow!("tabBar.{legacy}: removed; use {replacement}"));
-        }
-    }
     if !tabbar.get("items").is_some_and(Value::is_array) {
         return Err(anyhow!("tabBar.items: expected an array"));
     }
@@ -328,14 +299,6 @@ fn validate_page_chrome_manifest(manifest: &Value) -> Result<()> {
         let item = item
             .as_object()
             .ok_or_else(|| anyhow!("tabBar.items[{index}]: expected an object"))?;
-        if item.contains_key("selected") {
-            return Err(anyhow!("tabBar.items[{index}].selected: removed"));
-        }
-        if item.contains_key("pagePath") {
-            return Err(anyhow!(
-                "tabBar.items[{index}].pagePath: removed; use page (the page's directory name)"
-            ));
-        }
         reject_unknown_fields(
             item,
             &["page", "text", "iconPath", "showOn"],
@@ -380,10 +343,13 @@ pub(crate) fn validate_localized_text(value: &Value) -> std::result::Result<(), 
         Value::String(_) => Ok(()),
         Value::Object(fields) => match (fields.len(), fields.get("message")) {
             (1, Some(Value::String(key))) if lingxia_i18n::valid_key(key) => Ok(()),
-            (1, Some(Value::String(key))) => {
-                Err(format!("'{key}' is not a catalogue key (write it like \"tab.home\")"))
-            }
-            _ => Err("expected { \"message\": \"<catalogue key>\" }; per-language maps are gone, the text lives in i18n/".to_string()),
+            (1, Some(Value::String(key))) => Err(format!(
+                "'{key}' is not a catalogue key (write it like \"tab.home\")"
+            )),
+            _ => Err(
+                "expected { \"message\": \"<catalogue key>\" }; the text lives in i18n/"
+                    .to_string(),
+            ),
         },
         _ => Err("expected a string, or { \"message\": \"<catalogue key>\" }".to_string()),
     }
@@ -500,11 +466,6 @@ fn resolve_lxapp_pages(
 }
 
 fn resolve_logic_entry(manifest: &Value) -> Result<Option<String>> {
-    if manifest.get("appService").is_some() {
-        return Err(anyhow!(
-            "\"appService\" is no longer supported; use \"logic\" instead"
-        ));
-    }
     let logic = manifest.get("logic");
     match logic {
         None | Some(Value::Null) | Some(Value::Bool(true)) => Ok(Some("logic.js".to_string())),
@@ -676,28 +637,6 @@ mod tests {
         );
         assert_eq!(project.logic_entry, None);
         assert_eq!(project.package_name.as_deref(), Some("@demo/browser"));
-    }
-
-    #[test]
-    fn rejects_legacy_appservice_field() {
-        let temp = tempdir().unwrap();
-        write_file(
-            temp.path(),
-            "lxapp.json",
-            r#"{
-              "appId": "demo",
-              "version": "1.0.0",
-              "appService": false
-            }"#,
-        );
-        write_file(
-            temp.path(),
-            "pages/home/index.tsx",
-            "export default function Page() {}",
-        );
-
-        let error = Project::discover(temp.path()).unwrap_err().to_string();
-        assert!(error.contains("\"appService\" is no longer supported"));
     }
 
     #[test]
@@ -927,55 +866,6 @@ mod tests {
     }
 
     #[test]
-    fn rejects_removed_tabbar_fields_with_replacement() {
-        let manifest = serde_json::json!({
-            "appId": "demo",
-            "version": "1.0.0",
-            "tabBar": {"list": []}
-        });
-
-        let error = validate_lxapp_manifest(&manifest).unwrap_err().to_string();
-        assert!(error.contains("tabBar.list: removed; use tabBar.items"));
-    }
-
-    #[test]
-    fn rejects_a_renderer_key_in_the_manifest() {
-        let temp = tempdir().unwrap();
-        write_file(
-            temp.path(),
-            "lxapp.json",
-            r#"{"appId":"demo","version":"1.0.0","renderer":"gpu"}"#,
-        );
-        write_file(
-            temp.path(),
-            "pages/home/index.tsx",
-            "export function render() { return null; }",
-        );
-        let error = Project::discover(temp.path()).unwrap_err().to_string();
-        assert_eq!(
-            error,
-            "lxapp.json renderer: remove it; the renderer follows from the pages"
-        );
-    }
-
-    #[test]
-    fn rejects_removed_tab_item_selected_with_actionable_message() {
-        let manifest = serde_json::json!({
-            "appId": "demo",
-            "version": "1.0.0",
-            "tabBar": {
-                "items": [
-                    {"page":"home", "selected": true},
-                    {"page":"profile"}
-                ]
-            }
-        });
-
-        let error = validate_lxapp_manifest(&manifest).unwrap_err().to_string();
-        assert!(error.contains("tabBar.items[0].selected: removed"));
-    }
-
-    #[test]
     fn validates_immersive_tabbar_contract() {
         let manifest = serde_json::json!({
             "appId": "demo",
@@ -995,26 +885,6 @@ mod tests {
         });
 
         validate_lxapp_manifest(&manifest).unwrap();
-    }
-
-    #[test]
-    fn rejects_removed_tab_item_page_path_with_replacement() {
-        let manifest = serde_json::json!({
-            "appId": "demo",
-            "version": "1.0.0",
-            "tabBar": {
-                "items": [
-                    {"pagePath":"pages/home/index"},
-                    {"pagePath":"pages/profile/index"}
-                ]
-            }
-        });
-
-        let error = validate_lxapp_manifest(&manifest).unwrap_err().to_string();
-        assert!(
-            error.contains("tabBar.items[0].pagePath: removed; use page"),
-            "{error}"
-        );
     }
 
     #[test]

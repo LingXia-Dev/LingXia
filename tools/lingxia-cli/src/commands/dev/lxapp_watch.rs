@@ -985,8 +985,8 @@ fn reload_web_pages(
                 "•".cyan(),
                 path.cyan()
             ),
-            // An older host, a page that would not load, no runtime or a test run holding the
-            // app: the full reload path handles each.
+            // A page that would not load, no runtime or a test run holding the app: the full
+            // reload path handles each.
             RestartOutcome::Failed(message) => {
                 eprintln!("  {} {path}: {message}; reloading instead", "✗".red());
                 return false;
