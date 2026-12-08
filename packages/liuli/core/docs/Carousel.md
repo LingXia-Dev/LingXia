@@ -149,6 +149,38 @@ export function Rail() {
 }
 ```
 
+### Photos and a video; a page out of view stops its video
+
+```tsx
+import { useVideo } from '@lingxia/view';
+import { VideoPlayer } from '@liulidesign/core/VideoPlayer';
+import { Carousel } from '@liulidesign/core/Carousel';
+
+const photo = (n: number) => `public/photos/photo-${n}.png`;
+const photos = [
+  [1, 'The bay at sunrise'],
+  [2, 'Fields behind the house'],
+  [3, 'Dusk over the ridge'],
+  [4, 'Morning fog in the valley'],
+] as const;
+
+/** Photos mixed with a video: a page out of view stops its video, and it picks up where it was. */
+export function PhotosAndVideo() {
+  const player = useVideo();
+  return (
+    <Carousel label="Trip highlights" dots="over" hasButtons itemLabel={(index, count) => `Slide ${index + 1} of ${count}`} data-testid="photos-and-video">
+      <view className="relative w-full aspect-4/3">
+        <image src={photo(1)} alt="The bay at sunrise" className="absolute inset-0 size-full object-cover" />
+      </view>
+      <VideoPlayer player={player} src="public/videos/clip.mp4" poster={photo(2)} label="Clip from the trail" className="w-full aspect-4/3" />
+      <view className="relative w-full aspect-4/3">
+        <image src={photo(3)} alt="Dusk over the ridge" className="absolute inset-0 size-full object-cover" />
+      </view>
+    </Carousel>
+  );
+}
+```
+
 ## Props
 
 | Prop | Type | Default | Description |

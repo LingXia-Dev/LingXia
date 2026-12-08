@@ -103,7 +103,7 @@ export function Captions() {
 | `maxRate` | `number` |  | The fastest speed the settings offer, such as `1.5`. |
 | `subtitles` | `readonly VideoSubtitleTrack[]` |  | WebVTT or parsed caption tracks, shown over the picture here and full screen. |
 | `activeSubtitleId` | `string \| null` | `the first track` | The shown track's `id`; `null` hides captions. |
-| `id` | `string` |  | Optional element id on the `<video>`. |
+| `id` | `string` |  | The `<video>`'s element id. |
 | `className` | `string` |  | Classes for the frame, such as its aspect ratio or width. |
 | `data-testid` | `string` |  | On the video; the controls take `<id>-controls`, full screen `<id>-controls-fullscreen-view`. |
 | `src` | `string` |  |  |
@@ -116,7 +116,7 @@ export function Captions() {
 | `onSeeked` | `((event: { readonly currentTime: number; } & TimeStamped) => void)` |  | Called when a seek has finished, with the new time. |
 | `onTimeUpdate` | `((event: { readonly currentTime: number; } & TimeStamped) => void)` |  | Called as the playback time moves, a few times a second. |
 | `onEnded` | `((event: TimeStamped) => void)` |  | Called when playback reaches the end. |
-| `onError` | `((event: VideoError & TimeStamped) => void)` |  | Called when the video fails to load or play. |
+| `onError` | `((event: LxError<VideoErrorCode, never> & { readonly reason?: VideoErrorReason \| undefined; readonly recoverable: boolean; } & TimeStamped) => void)` |  | Called when the video fails to load or play. |
 | `onRateChange` | `((event: { readonly playbackRate: number; } & TimeStamped) => void)` |  | Called when the playback speed changes. |
 | `onVolumeChange` | `((event: { readonly volume: number; readonly muted: boolean; } & TimeStamped) => void)` |  | Called when the volume or mute changes. |
 | `onQualityChange` | `((event: VideoQualityChangeEvent) => void)` |  | Called when a new quality is on screen. |

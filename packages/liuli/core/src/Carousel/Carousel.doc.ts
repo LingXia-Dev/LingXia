@@ -56,6 +56,7 @@ export const doc: ComponentDoc = {
     { name: 'Welcome', title: 'Pages held by the caller, moved by a button too' },
     { name: 'Looping', title: 'Buttons over the edges, going round' },
     { name: 'Rail', title: 'A rail of cards' },
+    { name: 'PhotosAndVideo', title: 'Photos and a video; a page out of view stops its video' },
   ],
   gaps: [],
   limits: [

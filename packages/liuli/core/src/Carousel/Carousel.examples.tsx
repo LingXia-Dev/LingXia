@@ -109,7 +109,7 @@ export function Rail() {
 export function PhotosAndVideo() {
   const player = useVideo();
   return (
-    <Carousel label="Trip highlights" dots="over" hasButtons pageLabel={(page, count) => `Slide ${page + 1} of ${count}`} data-testid="photos-and-video">
+    <Carousel label="Trip highlights" dots="over" hasButtons itemLabel={(index, count) => `Slide ${index + 1} of ${count}`} data-testid="photos-and-video">
       <view className="relative w-full aspect-4/3">
         <image src={photo(1)} alt="The bay at sunrise" className="absolute inset-0 size-full object-cover" />
       </view>

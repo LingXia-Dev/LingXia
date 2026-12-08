@@ -3889,6 +3889,11 @@
           "name": "Rail",
           "title": "A rail of cards",
           "source": "import { Carousel } from '@liulidesign/core/Carousel';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst albums = [\n  [1, 'Coast, November', '48 photos'],\n  [4, 'The valley', '112 photos'],\n  [2, 'Fields', '23 photos'],\n  [3, 'The ridge at dusk', '61 photos'],\n  [1, 'Harbour walk', '17 photos'],\n] as const;\n\n/** A rail of cards, several in view, that stops on each; the buttons move one card. */\nexport function Rail() {\n  return (\n    <Carousel\n      label=\"Albums\"\n      itemWidth={160}\n      dots=\"none\"\n      hasButtons\n      previousLabel=\"Previous albums\"\n      nextLabel=\"More albums\"\n      itemLabel={(page, count) => `Album ${page + 1} of ${count}`}\n      data-testid=\"rail\"\n    >\n      {albums.map(([n, title, count]) => (\n        <view key={title} className=\"gap-2\">\n          <image src={photo(n)} alt=\"\" className=\"w-full aspect-square rounded-control object-cover\" />\n          <view className=\"gap-0.5\">\n            <text className=\"text-footnote font-medium text-text truncate\">{title}</text>\n            <text className=\"text-caption text-muted\">{count}</text>\n          </view>\n        </view>\n      ))}\n    </Carousel>\n  );\n}"
+        },
+        {
+          "name": "PhotosAndVideo",
+          "title": "Photos and a video; a page out of view stops its video",
+          "source": "import { useVideo } from '@lingxia/view';\nimport { VideoPlayer } from '@liulidesign/core/VideoPlayer';\nimport { Carousel } from '@liulidesign/core/Carousel';\n\nconst photo = (n: number) => `public/photos/photo-${n}.png`;\nconst photos = [\n  [1, 'The bay at sunrise'],\n  [2, 'Fields behind the house'],\n  [3, 'Dusk over the ridge'],\n  [4, 'Morning fog in the valley'],\n] as const;\n\n/** Photos mixed with a video: a page out of view stops its video, and it picks up where it was. */\nexport function PhotosAndVideo() {\n  const player = useVideo();\n  return (\n    <Carousel label=\"Trip highlights\" dots=\"over\" hasButtons itemLabel={(index, count) => `Slide ${index + 1} of ${count}`} data-testid=\"photos-and-video\">\n      <view className=\"relative w-full aspect-4/3\">\n        <image src={photo(1)} alt=\"The bay at sunrise\" className=\"absolute inset-0 size-full object-cover\" />\n      </view>\n      <VideoPlayer player={player} src=\"public/videos/clip.mp4\" poster={photo(2)} label=\"Clip from the trail\" className=\"w-full aspect-4/3\" />\n      <view className=\"relative w-full aspect-4/3\">\n        <image src={photo(3)} alt=\"Dusk over the ridge\" className=\"absolute inset-0 size-full object-cover\" />\n      </view>\n    </Carousel>\n  );\n}"
         }
       ],
       "gaps": [],
@@ -28627,7 +28632,7 @@
           "name": "id",
           "type": "string",
           "required": false,
-          "description": "Optional element id on the `<video>`."
+          "description": "The `<video>`'s element id."
         },
         {
           "name": "className",
@@ -28703,7 +28708,7 @@
         },
         {
           "name": "onError",
-          "type": "((event: VideoError & TimeStamped) => void)",
+          "type": "((event: LxError<VideoErrorCode, never> & { readonly reason?: VideoErrorReason | undefined; readonly recoverable: boolean; } & TimeStamped) => void)",
           "required": false,
           "description": "Called when the video fails to load or play."
         },
