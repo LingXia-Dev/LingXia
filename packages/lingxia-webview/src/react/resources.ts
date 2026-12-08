@@ -6,6 +6,7 @@ import type { DeepReadonly } from "../runtime/index.js";
 function resourceError(error: unknown): LxError {
   const lx = toLxError(error);
   return Object.freeze({
+    name: lx.name,
     code: lx.code,
     message: lx.message,
     ...(lx.reason === undefined ? {} : { reason: lx.reason }),
@@ -13,7 +14,7 @@ function resourceError(error: unknown): LxError {
   });
 }
 
-const ABORTED: LxError = Object.freeze({ code: "E_ABORT", message: "canceled" });
+const ABORTED: LxError = Object.freeze({ name: "AbortError", code: "E_ABORT", message: "canceled" });
 
 /** Keeps a resource's state and whether its component is still mounted. */
 function useResourceState<S>(initial: S) {

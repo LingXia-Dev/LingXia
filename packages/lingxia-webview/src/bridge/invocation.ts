@@ -50,13 +50,14 @@ export type ChannelOut<TMethod> =
     : never;
 
 class BridgeLxError extends Error implements LxError {
+  override name: LxError["name"];
   code: string;
   reason?: string;
   data?: unknown;
 
   constructor(code: string, message: string, reason?: string, data?: unknown) {
     super(message);
-    this.name = "LxError";
+    this.name = code === "E_ABORT" ? "AbortError" : code === "E_TIMEOUT" ? "TimeoutError" : "LxError";
     this.code = code;
     if (reason !== undefined) this.reason = reason;
     if (data !== undefined) this.data = data;
@@ -95,7 +96,8 @@ type CodeOf<E> = unknown extends E ? string : E extends { readonly code: infer K
 export function isLxError<E = unknown, C extends CodeOf<E> = CodeOf<E>>(error: E, code?: C): error is E & LxError<C> {
   if (!error || typeof error !== "object") return false;
   const candidate = error as { code?: unknown; message?: unknown };
-  // The same structural test as `@lingxia/logic/error`, which this bundle does not depend on.
+  // `@lingxia/logic/error`'s structural test. The bridge runtime is bundled from source at
+  // `cargo build`, before any package is built, so it cannot import Logic's; a test keeps them equal.
   if (typeof candidate.code !== "string" || !/^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$/.test(candidate.code)) return false;
   if (typeof candidate.message !== "string") return false;
   return code === undefined || candidate.code === code;

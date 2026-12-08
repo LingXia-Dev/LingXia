@@ -22,6 +22,9 @@ import type {
 } from "./types";
 import { BRIDGE_ERROR } from "./types";
 import { toLxError } from "./invocation";
+
+/** An error as the wire and a caller's `close(error)` carry it; `toLxError` names it. */
+type WireError = Omit<LxError, "name">;
 import { getHost, subscribeHost } from "./host";
 import { holdLeaveGuard } from "./leave-guard";
 import {
@@ -306,7 +309,7 @@ function disposeAppleDownstream(reason: string): void {
 function closeActiveChannelsFromTransport(reason: string): void {
   for (const [id, channel] of Array.from(activeChannels.entries())) {
     activeChannels.delete(id);
-    channel._emitClose({ error: { code: BRIDGE_ERROR.STREAM_CLOSED, message: reason } });
+    channel._emitClose({ error: toLxError({ code: BRIDGE_ERROR.STREAM_CLOSED, message: reason }) });
   }
 }
 
@@ -606,7 +609,7 @@ function getMessagePort(): Promise<MessagePort> {
   return portInitState.promise;
 }
 
-function postToNative(message: unknown): LxError | null {
+function postToNative(message: unknown): WireError | null {
   if (!message) return null;
   const kind = (message as { kind?: string }).kind;
   if (kind === "req" || kind === "notify")
@@ -686,7 +689,7 @@ type Res = {
   id: string;
   ok: boolean;
   result?: unknown;
-  error?: LxError;
+  error?: WireError;
   trace?: Trace;
 };
 type Notify = {
@@ -741,7 +744,7 @@ type ChAck = {
   kind: "ch.ack";
   id: string;
   ok: boolean;
-  error?: LxError;
+  error?: WireError;
   trace?: Trace;
 };
 type ChData = {
@@ -756,7 +759,7 @@ type ChClose = {
   v: 2;
   kind: "ch.close";
   id: string;
-  error?: LxError;
+  error?: WireError;
   trace?: Trace;
 };
 type Incoming =
@@ -939,7 +942,7 @@ type InternalChannel = LxChannel & {
 function createChannel(
   id: string,
   sendFn: (payload: unknown, seq: number) => void,
-  closeFn: (error?: LxError) => void,
+  closeFn: (error?: WireError) => void,
 ): InternalChannel {
   const listeners = createListenerBuckets();
   let open = false;
@@ -958,10 +961,10 @@ function createChannel(
     id,
     send(payload: unknown): void {
       if (!open) {
-        channel._reject({
+        channel._reject(toLxError({
           code: BRIDGE_ERROR.STREAM_CLOSED,
           message: `Channel '${id}' is closed`,
-        });
+        }));
         return;
       }
       sendFn(payload, outboundSeq++);
@@ -1023,11 +1026,11 @@ function createChannel(
         },
       };
     },
-    close(error?: LxError): void {
+    close(error?: WireError): void {
       if (!open) return;
       open = false;
       closeFn(error);
-      channel._emitClose(error === undefined ? {} : { error });
+      channel._emitClose(error === undefined ? {} : { error: toLxError(error) });
     },
     _emitData(payload: unknown): void {
       if (!open) return;
@@ -1155,7 +1158,7 @@ function canSendAppMessages(): boolean {
   return isTransportReady();
 }
 
-function rejectPendingRequest(reqId: string, err: LxError): void {
+function rejectPendingRequest(reqId: string, err: WireError): void {
   const info = pendingReq.get(reqId);
   if (info) {
     pendingReq.delete(reqId);
@@ -1169,7 +1172,7 @@ function rejectPendingRequest(reqId: string, err: LxError): void {
   }
 }
 
-function rejectPendingChannel(id: string, err: LxError): void {
+function rejectPendingChannel(id: string, err: WireError): void {
   const pending = pendingChannels.get(id);
   if (!pending) return;
   pendingChannels.delete(id);
@@ -1179,7 +1182,7 @@ function rejectPendingChannel(id: string, err: LxError): void {
   pending.reject(normalized);
 }
 
-function rejectPendingOperation(id: string, err: LxError): void {
+function rejectPendingOperation(id: string, err: WireError): void {
   if (pendingReq.has(id)) {
     rejectPendingRequest(id, err);
     return;
@@ -1282,7 +1285,7 @@ function send(msg: unknown, reqId?: string): void {
 
 // An oversized frame is dropped by native without a reply, so the caller would
 // otherwise learn about it only when its request timed out.
-function reportPostFailure(failure: LxError | null, reqId?: string): void {
+function reportPostFailure(failure: WireError | null, reqId?: string): void {
   if (!failure) return;
   error(failure.message);
   if (reqId) rejectPendingOperation(reqId, failure);
@@ -1816,10 +1819,10 @@ const rawBridge = {
   ): Promise<LxMethodResult<M> | unknown> {
     return new Promise((resolve, reject) => {
       if (!method || typeof method !== "string") {
-        reject({
+        reject(toLxError({
           code: BRIDGE_ERROR.MALFORMED_MESSAGE,
           message: "Method name must be a non-empty string",
-        });
+        }));
         return;
       }
       if (!helloSent) startHandshake();
@@ -1865,10 +1868,10 @@ const rawBridge = {
   ): LxStream<LxMethodStreamData<M>, LxMethodResult<M>> | LxStream {
     if (!method || typeof method !== "string") {
       const invalid = createStreamHandle("invalid", () => {});
-      invalid._reject({
+      invalid._reject(toLxError({
         code: BRIDGE_ERROR.MALFORMED_MESSAGE,
         message: "Method name must be a non-empty string",
-      });
+      }));
       return invalid as LxStream<LxMethodStreamData<M>, LxMethodResult<M>>;
     }
     if (!helloSent) startHandshake();
@@ -1934,10 +1937,10 @@ const rawBridge = {
     ): Promise<LxChannel<TIn, TOut>> {
       if (!topic || typeof topic !== "string") {
         return Promise.reject(
-          {
+          toLxError({
             code: BRIDGE_ERROR.MALFORMED_MESSAGE,
             message: "Topic name must be a non-empty string",
-          },
+          }),
         );
       }
       if (!helloSent) startHandshake();
@@ -2212,7 +2215,7 @@ function wrapNativeChannel<TIn, TOut>(
         closeListeners.delete(listener);
       };
     },
-    close(error?: LxError): void {
+    close(error?: WireError): void {
       channel.close(error);
     },
   };

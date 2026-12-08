@@ -63,6 +63,8 @@ export type BridgeErrorCode = (typeof BRIDGE_ERROR)[keyof typeof BRIDGE_ERROR];
  * Branch on `code` (and `reason`), never on `message`, which is English for a log.
  */
 export interface LxError<C extends string = string, D = unknown> {
+  /** `'AbortError'` for `E_ABORT` and `'TimeoutError'` for `E_TIMEOUT`, as other code recognises them; else `'LxError'`. */
+  readonly name: "LxError" | "AbortError" | "TimeoutError";
   readonly code: C;
   readonly message: string;
   readonly reason?: string;
@@ -145,7 +147,7 @@ export interface LxChannel<TIn = unknown, TOut = TIn> extends AsyncIterable<TIn>
   on(event: 'close', listener: (event: ChannelCloseEvent) => void): this;
   on(event: 'error', listener: (error: LxError) => void): this;
   /** Ends the channel; pass `error` when it ends in failure. */
-  close(error?: LxError): void;
+  close(error?: Omit<LxError, "name">): void;
   [Symbol.asyncIterator](): AsyncIterator<TIn, void, void>;
   readonly id: string;
 }
@@ -160,7 +162,7 @@ export interface NativeChannel<TIn = unknown, TOut = unknown> {
   onMessage(listener: (message: TOut) => void): () => void;
   onClose(listener: (event: ChannelCloseEvent) => void): () => void;
   /** Ends the channel; pass `error` when it ends in failure. */
-  close(error?: LxError): void;
+  close(error?: Omit<LxError, "name">): void;
 }
 
 declare global {
