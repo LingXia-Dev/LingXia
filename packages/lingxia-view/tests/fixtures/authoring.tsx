@@ -310,6 +310,12 @@ export function counter({ data, actions }: View<CounterPage>) {
   return <text>{String(count)}</text>;
 }
 
+// data-* props are typed, so a component's props object can carry one and its value is checked.
+const marked: ViewProps = { 'data-state': 'open', 'data-index': 2, 'data-active': true };
+const markedView = <view {...marked} data-side="start"/>;
+// @ts-expect-error a data-* value is text, a number or a flag
+const objectData: ViewProps = { 'data-meta': { a: 1 } };
+
 // Actions as a page's Logic declares them, as `./$types` hands them over.
 type LogicActions = {
   pick(): Promise<{ path: string }>;

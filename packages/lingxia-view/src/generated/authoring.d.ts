@@ -27,7 +27,9 @@ export declare function cloneElement<P = Record<string, unknown>>(
 
 /** Props every element accepts; `style` is narrowed per element. */
 /** `dir` sets the inline direction of a subtree; otherwise it follows `env.direction`. Editors also take `"auto"` (first strong character). */
-export interface Props {
+/** `data-*` props, which `data-[state=open]:` class variants read; `false` and nullish leave one out. Lower-case names only. */
+export type DataAttributes = { [key: `data-${Lowercase<string>}`]: string | number | boolean | null | undefined };
+export interface Props extends DataAttributes {
   style?: Style; className?: string; key?: string | number; "data-testid"?: string; dir?: "ltr" | "rtl" | "auto"; children?: Child;
   /** The text in this subtree, its own labels included, reads the same in every language (a name, code, a specimen), so
    * `lingxia check` asks for no catalogue key. Build-time only: the page never receives it. */
