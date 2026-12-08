@@ -8512,6 +8512,19 @@
       "otherProps": {
         "AlertDialog": [
           {
+            "name": "hasCancel",
+            "type": "boolean",
+            "required": false,
+            "description": "Without Cancel the alert is acknowledged with its one button; Escape and back still close it. Offers Cancel beside the action.",
+            "default": "true"
+          },
+          {
+            "name": "confirmAction",
+            "type": "(() => Promise<unknown>) | (() => Promise<unknown>)",
+            "required": false,
+            "description": "Runs as the button is pressed, as with Cancel; without it the button only closes the alert. Runs the action. The dialog stays open with the button loading until it settles; it closes on success and shows `failedMessage` on failure."
+          },
+          {
             "name": "isOpen",
             "type": "boolean",
             "required": true,
@@ -8542,12 +8555,6 @@
             "description": "Names the action by its outcome (\"Delete\")."
           },
           {
-            "name": "confirmAction",
-            "type": "() => Promise<unknown>",
-            "required": true,
-            "description": "Runs the action. The dialog stays open with the button loading until it settles; it closes on success and shows `failedMessage` on failure."
-          },
-          {
             "name": "isDestructive",
             "type": "boolean",
             "required": false,
@@ -8559,13 +8566,6 @@
             "type": "string",
             "required": false,
             "description": "Names the cancel button. Defaults to \"Cancel\" in the page's language."
-          },
-          {
-            "name": "hasCancel",
-            "type": "boolean",
-            "required": false,
-            "description": "Offers Cancel beside the action. Without it the alert is acknowledged with its one button; Escape and back still close it.",
-            "default": "true"
           },
           {
             "name": "failedMessage",

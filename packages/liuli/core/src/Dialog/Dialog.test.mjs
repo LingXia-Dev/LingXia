@@ -419,7 +419,7 @@ test('detents: a share outside (0, 0.9] or an initialDetent that is not one of t
   await assert.rejects(renderPage(page('detents={[0.3, 0.6]} initialDetent={0.5}')), /initialDetent 0.5 is not one of its detents/);
 });
 
-test('AlertDialog hasCancel={false}: one button acknowledges it, still read as an alert, with no warning about its words', async () => {
+test('AlertDialog hasCancel={false}: one button acknowledges it with no action to run, still read as an alert, with no warning about its words', async () => {
   const warned = [];
   const warn = console.warn;
   console.warn = message => warned.push(String(message));
@@ -427,7 +427,7 @@ test('AlertDialog hasCancel={false}: one button acknowledges it, still read as a
     let closed = 0;
     const screen = await renderPage(`
       import { AlertDialog } from '@liulidesign/core/Dialog';
-      export function render({ actions }) { return <page><AlertDialog isOpen onOpenChange={actions.closed} label="Saved" confirmLabel="OK" confirmAction={async () => {}} hasCancel={false} data-testid="ack" /></page>; }`, { actions: { closed: () => { closed += 1; } } });
+      export function render({ actions }) { return <page><AlertDialog isOpen onOpenChange={actions.closed} label="Saved" confirmLabel="OK" hasCancel={false} data-testid="ack" /></page>; }`, { actions: { closed: () => { closed += 1; } } });
     assert.equal(screen.getByTestId('ack').props.role, 'alertdialog');
     assert.equal(screen.queryAll(node => node.testId === 'ack-cancel').length, 0);
     screen.press(screen.getByTestId('ack-confirm'));

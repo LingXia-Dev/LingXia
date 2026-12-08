@@ -581,15 +581,15 @@ export function Required() {
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
+| `hasCancel` | `boolean` | `true` | Without Cancel the alert is acknowledged with its one button; Escape and back still close it. Offers Cancel beside the action. |
+| `confirmAction` | `(() => Promise<unknown>) \| (() => Promise<unknown>)` |  | Runs as the button is pressed, as with Cancel; without it the button only closes the alert. Runs the action. The dialog stays open with the button loading until it settles; it closes on success and shows `failedMessage` on failure. |
 | `isOpen` (required) | `boolean` |  | Whether it is shown. |
 | `onOpenChange` (required) | `(isOpen: boolean) => void` |  | Called with `false` on cancel, Escape or back, and after `confirmAction` succeeds. |
 | `label` (required) | `string` |  | The question, as the title and the dialog's accessible name ("Delete this note?"). |
 | `description` | `string` |  | What happens if the person goes on. |
 | `confirmLabel` (required) | `string` |  | Names the action by its outcome ("Delete"). |
-| `confirmAction` (required) | `() => Promise<unknown>` |  | Runs the action. The dialog stays open with the button loading until it settles; it closes on success and shows `failedMessage` on failure. |
 | `isDestructive` | `boolean` | `false` | Draws the action in the danger colour, for something that cannot be undone. |
 | `cancelLabel` | `string` |  | Names the cancel button. Defaults to "Cancel" in the page's language. |
-| `hasCancel` | `boolean` | `true` | Offers Cancel beside the action. Without it the alert is acknowledged with its one button; Escape and back still close it. |
 | `failedMessage` | `string` |  | Shown in the dialog when `confirmAction` fails; the person can try again or cancel. Defaults to "That didn't work. Try again." in the page's language. |
 | `data-testid` | `string` |  |  |
 
