@@ -209,7 +209,7 @@ impl Platform {
 #[derive(Debug, Clone)]
 pub(super) struct LxAppInfo {
     /// The namespaced logical id (e.g. `lingxia.lxapp.demo`). Becomes the host's
-    /// `homeAppId`, the bundle `appId`, and the surface `id`.
+    /// `controlAppId`, the bundle `appId`, and the surface `id`.
     pub(super) app_id: String,
     /// The lxapp's on-disk directory name (e.g. `lxapp`). Becomes the bundle
     /// `path`. Kept separate so the id can be namespaced without dotting a dir.

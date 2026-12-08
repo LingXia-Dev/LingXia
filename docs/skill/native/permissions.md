@@ -16,9 +16,9 @@ stay on platform flows. Session classes (Control app vs guest) are separate:
   without `permissions`.
 - **A grant restricts.** Each half (`network`, `privileges`) is independent:
   unconstrained keeps the default, `[]` denies it, `["*"]` allows it all.
-- **The home lxapp** is never looked up; the host vouched for it by loading it.
-  A package `appId` cannot claim home trust. The Runner's project is a guest,
-  even in the home slot.
+- **The Control app** is never looked up; the host vouched for it by loading it.
+  A package `appId` cannot claim Control app trust. The Runner's project is a guest,
+  even in the Control app slot.
 - **Some privileges need more.** `lx.network.download(url, { to: "downloads" })` also needs the
   native `AppResourceGrant::Downloads`
   ([`issue_app_resource_grants`](./development.md#host-addon)); app-owned

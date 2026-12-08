@@ -2,7 +2,7 @@
 
 Verified HTTPS URLs that open the host app. The host declares which domains it
 accepts. Only `https://` is accepted, and every path on a configured host
-reaches the home lxapp's `App.onOpen` with the original URL. Logic decides what
+reaches the Control app's `App.onOpen` with the original URL. Logic decides what
 it means.
 
 Links arrive from OS App Links / Universal Links, browser handoff, push links,

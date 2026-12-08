@@ -39,7 +39,7 @@ app:
 # theme: ocean          # or { id: ocean, defaultAppearance: dark }
 {{ANDROID_SECTION}}{{IOS_SECTION}}{{MACOS_SECTION}}{{HARMONY_SECTION}}{{WINDOWS_SECTION}}{{UI_SECTION}}
 features:
-  # false → native-only host; bundled/home lxapps must use logic: false.
+  # false → native-only host; bundled/control lxapps must use logic: false.
   appService: {{APP_SERVICE}}
   # `lingxia dev` may enable this without editing the file.
   devtools: false

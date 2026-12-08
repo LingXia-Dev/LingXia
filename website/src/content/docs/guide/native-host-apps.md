@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-A native host app is the installable product shell for Android, iOS, macOS, HarmonyOS and Windows. It owns `lingxia.yaml`, the native platform projects and a Rust host crate. Most products also embed a home lxapp; a desktop terminal- or browser-main host may omit it.
+A native host app is the installable product shell for Android, iOS, macOS, HarmonyOS and Windows. It owns `lingxia.yaml`, the native platform projects and a Rust host crate. Most products also embed a Control app (an lxapp); a desktop terminal- or browser-main host may omit it.
 
 ## Scaffold the source of truth
 
@@ -21,19 +21,19 @@ lingxia new my-terminal -t native-app --main terminal --control native -y
 lingxia new my-browser -t native-app -p windows --main browser --control lxapp -y
 ```
 
-`--main terminal|browser` is macOS/Windows only. `--control native` leaves out `homeAppId`, `resources.bundles` and the `lxapp/` tree. `--control lxapp` keeps an embedded lxapp as the trusted [Control app](../control-app/) even when the visible main is the browser.
+`--main terminal|browser` is macOS/Windows only. `--control native` leaves out `controlAppId`, `resources.bundles` and the `lxapp/` tree. `--control lxapp` keeps an embedded lxapp as the trusted [Control app](../control-app/) even when the visible main is the browser.
 
 Read the generated `lingxia.yaml` for the fields your installed CLI supports. `lingxia build` compiles it into the runtime's generated configuration; never edit those generated files.
 
-## Keep the home ids aligned
+## Keep the Control app ids aligned
 
-When the host embeds a home lxapp, three values must agree:
+When the host embeds a Control app, three values must agree:
 
-- `app.homeAppId`
+- `app.controlAppId`
 - one `resources.bundles[].appId`
 - that bundle's `lxapp.json` `appId`
 
-The launch `main` surface's `lxapp:` value must point at the same app. A mismatch either fails the build or launches the wrong content. That home session is the Control app; other lxapps are guests even if they share an app id.
+The launch `main` surface's `lxapp:` value must point at the same app. A mismatch either fails the build or launches the wrong content. That session is the Control app; other lxapps are guests even if they share an app id.
 
 ## Pages render natively in the host
 
@@ -50,7 +50,7 @@ Use the top-level `surfaces:` list to describe the main screen, asides and tray 
 Most hosts keep `features.appService: true` and embed an lxapp with JavaScript Logic. A native-only host flips both sides together:
 
 - `features.appService: false` in `lingxia.yaml`
-- `"logic": false` in the home `lxapp.json` — or no control lxapp at all for a desktop `native: terminal|browser` main
+- `"logic": false` in the Control app's `lxapp.json` — or no control lxapp at all for a desktop `native: terminal|browser` main
 
 That shape keeps an HTML control lxapp (when there is one) and puts the logic in Rust. A Logic-enabled lxapp under a host with `appService: false` is rejected at startup.
 

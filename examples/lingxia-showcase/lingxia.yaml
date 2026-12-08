@@ -6,7 +6,7 @@ app:
   productName: LingXia
   productVersion: 0.2.7
   platforms: [android, macos, ios, harmony, windows]
-  homeAppId: lingxia-showcase
+  controlAppId: lingxia-showcase
   # Optional: set `lingxiaServer` (one URL or {dev, prod}) to try updates against a server.
 
 update:

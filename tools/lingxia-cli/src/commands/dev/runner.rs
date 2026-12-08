@@ -631,8 +631,8 @@ fn host_root_of(lxapp_path: &Path) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
-/// `app_id` when it is the enclosing host's `homeAppId`. Only chrome depends
-/// on it, so an unreadable host config counts as "not the home lxapp".
+/// `app_id` when it is the enclosing host's `controlAppId`. Only chrome depends
+/// on it, so an unreadable host config counts as "not the control lxapp".
 fn host_home_app_id(lxapp_path: &Path, app_id: &str) -> Option<String> {
     let config = LingXiaConfig::load(&host_root_of(lxapp_path)?).ok()?;
     let home = config.app.as_ref()?.home_app_id.as_deref()?.trim();
@@ -2047,7 +2047,7 @@ mod tests {
             root.join(HOST_CONFIG_FILE),
             format!(
                 "app:\n  projectName: demo\n  packageId: com.example.demo\n  productName: Demo\n  \
-                 productVersion: 0.0.1\n  platforms: [android, ios]\n  homeAppId: {home_app_id}\nandroid: {{}}\nios: {{}}\n"
+                 productVersion: 0.0.1\n  platforms: [android, ios]\n  controlAppId: {home_app_id}\nandroid: {{}}\nios: {{}}\n"
             ),
         )
         .unwrap();

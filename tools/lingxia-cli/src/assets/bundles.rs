@@ -84,7 +84,7 @@ pub(super) fn prepare_home_app_bundle(
     }
 
     Err(anyhow!(
-        "app.homeAppId '{}' requires a matching resources.bundles entry with path or package",
+        "app.controlAppId '{}' requires a matching resources.bundles entry with path or package",
         home_app_id
     ))
 }

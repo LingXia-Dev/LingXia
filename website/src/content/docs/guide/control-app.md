@@ -5,17 +5,17 @@ sidebar:
   order: 8
 ---
 
-A product is one app to its user, but several lxapps to the runtime: the home lxapp the host ships, host-bundled Settings screens, and guests the user opens later. They share the same `lx.*` surface and can even share an app id. **Whether a call is allowed is answered from the session class the host created**, not from the code that is running.
+A product is one app to its user, but several lxapps to the runtime: the Control app the host ships, host-bundled Settings screens, and guests the user opens later. They share the same `lx.*` surface and can even share an app id. **Whether a call is allowed is answered from the session class the host created**, not from the code that is running.
 
 ## Three session classes
 
 | Class | Which session | How it is designated |
 |---|---|---|
-| **Control app** | The product's own home lxapp — at most one, and only if the product has one | `app.homeAppId` in `lingxia.yaml` |
+| **Control app** | The product's own lxapp — at most one, and only if the product has one. It opens at launch when the main surface is an lxapp, and it alone may call `lx.control` | `app.controlAppId` in `lingxia.yaml` |
 | **Control surface** | A Settings screen the host itself bundles (for example Terminal Settings) | Opened by the Control app; must be host-bundled |
 | **Standard app** | Guests, downloaded lxapps, anything the user opens | The default |
 
-The classes are disjoint: a control surface reaches none of the Control app's calls, and the reverse. Re-opening the home lxapp as a guest elsewhere yields a Standard app with the same app id and the same code. A desktop host with `--control native` and no home lxapp has no Control app session.
+The classes are disjoint: a control surface reaches none of the Control app's calls, and the reverse. Re-opening the Control app as a guest elsewhere yields a Standard app with the same app id and the same code. A desktop host with `--control native` has no Control app session.
 
 ## Check before offering product settings
 
@@ -50,4 +50,4 @@ Treat it as a design signal: ask the Control app to do the product work; do not 
 
 Privileges such as `downloads` and `automation` are host grants, separate from the class, and every use rechecks the live grant.
 
-See [Native host apps](../native-host-apps/) for how `homeAppId` is set, and [Adaptive surfaces](../adaptive-surfaces/) for sidebar actions and surfaces.
+See [Native host apps](../native-host-apps/) for how `controlAppId` is set, and [Adaptive surfaces](../adaptive-surfaces/) for sidebar actions and surfaces.

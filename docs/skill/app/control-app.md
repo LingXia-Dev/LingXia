@@ -8,12 +8,12 @@ payload, or app id can claim one.
 
 | Class | Which session | How it is designated |
 |---|---|---|
-| **Control app** | The product's own home lxapp (at most one). | `app.homeAppId` in `lingxia.yaml`. |
+| **Control app** | The product's own lxapp (at most one); it opens at launch when the main surface is an lxapp, and it alone may call `lx.control`. | `app.controlAppId` in `lingxia.yaml`. |
 | **Control surface** | A Settings screen the host bundles (Terminal Settings). | Opened by the Control app; must be host-bundled. |
 | **Standard app** | Guests, downloaded lxapps, anything the user opens. | Default. |
 
 The classes are disjoint: a control surface reaches none of the Control app's
-calls, and vice versa. The home lxapp opened as a guest elsewhere is a Standard
+calls, and vice versa. The Control app opened as a guest elsewhere is a Standard
 app, with the same id and code.
 
 Network and privilege grants (`downloads`, `automation`, `host`) are

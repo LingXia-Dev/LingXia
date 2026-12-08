@@ -59,7 +59,7 @@ platform.
 | **status band** | The system status bar painted as one band in the sidebar colour (§8.4) |
 | **pin** | A user-saved entry for an lxapp or a website (desktop only) |
 | **sidebar action** | An entry the writer declares in the sidebar header or footer; activating it runs a callback |
-| **home lxapp** | The lxapp `app.homeAppId` names. Its Logic is the Control app: the shell writer and the only caller of the composition APIs |
+| **home lxapp** | The lxapp `app.controlAppId` names. Its Logic is the Control app: the shell writer and the only caller of the composition APIs |
 | **host form** | `desktop` or `mobile`: what machine this is, read by `isDesktop()` / `isMobile()`. A Runner device frame is `mobile`; a Runner desktop preset is `desktop` |
 | **touch host** | A mobile host: a phone, a foldable or a tablet, real or in a Runner device frame |
 | **smallest width** | A display's short side in dp/pt. It does not change when the device turns |

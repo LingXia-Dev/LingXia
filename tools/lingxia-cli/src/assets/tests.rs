@@ -901,7 +901,7 @@ app:
   productName: Demo
   productVersion: 0.1.0
   platforms: [macos]
-  homeAppId: home
+  controlAppId: home
 macos: {}
 capabilities:
   terminal: true

@@ -8,7 +8,7 @@ macOS/Windows terminal/browser with native control. UI is a flat, adaptive
 
 `lingxia new -t native-app` ([forms](../cli/lingxia.md#lingxia-new)). The default uses one lxapp
 for the main UI and host control. `--main terminal|browser` defaults to native control: no
-`lxapp/`, `homeAppId`, or `resources`; the matching capability is enabled and
+`lxapp/`, `controlAppId`, or `resources`; the matching capability is enabled and
 `appService: false`.
 
 The scaffold is the layout. `lingxia.yaml` is the source of truth: `lingxia build`
@@ -71,13 +71,15 @@ The scaffold's first line points editors at `.lingxia/lingxia.schema.json` for c
   version fields in platform projects.
 - `platforms` — `macos`, `windows`, `ios`, `android`, `harmony`.
 - `lingxiaServer`, `lingxiaId` — see [Environment](#environment).
-- `homeAppVersion` is not configured; the CLI derives it from the bundle.
+- `controlAppId` — the Control app: the product's own lxapp; it opens at launch
+  when the main surface is an lxapp, and it alone may call `lx.control`. Its
+  version is not configured; the CLI derives it from the bundle.
 
-With a control lxapp, `app.homeAppId` = a
+`app.controlAppId` = a
 `resources.bundles[].appId` = that bundle's `lxapp.json.appId`. A launch `main`
 lxapp uses the same id; the build rejects mismatches.
 
-`homeAppId` may be omitted only by a macOS/Windows native-main host with
+`controlAppId` may be omitted only by a macOS/Windows native-main host with
 `features.appService: false`.
 
 ## `settingsDestination`
@@ -128,9 +130,9 @@ at least 15m).
   after the listing is live.
 - Defaults: iOS and Harmony `store`; Android, macOS, Windows `direct`. The value
   is baked into the build; a store-installed process is always `store`.
-- Without `checkInterval` the host app and the home lxapp are checked once per
+- Without `checkInterval` the host app and the Control app are checked once per
   process; with it (for always-on devices), after each interval too. A
-  downloaded home lxapp update still applies only on `lx.app.update.apply()` or
+  downloaded Control app update still applies only on `lx.app.update.apply()` or
   the next cold start, and `lx.app.update.onReady` fires again each interval
   until it does, so don't show a dialog per event. Without an `onReady`
   listener, LingXia asks once per version whether to restart; lxapp.json
@@ -214,7 +216,7 @@ browser:
     path: browser
 ```
 
-`homeAppId` is the product control app, never the browser UI.
+`controlAppId` is the Control app, never the browser UI.
 
 ## `terminal`
 
@@ -237,7 +239,7 @@ terminal:
 - `appId` must equal the bundle's `lxapp.json.appId` and be unique.
 - Use `path:` or `package:` (optional `version:`), never both. With neither,
   `type` and `appId` declare an id supplied by the update provider.
-- Bundles do not decide what opens; `homeAppId` and `surfaces` do.
+- Bundles do not decide what opens; `controlAppId` and `surfaces` do.
 
 ## `splash`
 
@@ -313,7 +315,7 @@ Each entry starts with exactly one content key, which is also its identity:
 ### Rules
 
 - Exactly one declared `main` (or one `role: float` tray popover and no main).
-  On other targets than macOS/Windows it must be the home lxapp.
+  On other targets than macOS/Windows it must be the Control app.
 - At most one `main` sets `launch: true`; `launch` is invalid elsewhere.
 - `edge` and `size` only on `aside`; `page` and `query` only with `lxapp`.
 - `url` and `native: browser` need `capabilities.browser`; `native: terminal`

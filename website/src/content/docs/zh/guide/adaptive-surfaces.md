@@ -112,7 +112,7 @@ lx.nav.surface('player')                                          // 带 key 的
 
 ## 值得记住的构建规则
 
-- 恰好一个声明的 `main`，或者一个 `role: float` 托盘弹出框且没有 main。macOS 和 Windows 以外，main 必须是主 lxapp。
+- 恰好一个声明的 `main`，或者一个 `role: float` 托盘弹出框且没有 main。macOS 和 Windows 以外，main 必须是 Control app。
 - `launch` 只能用在 `main` 上；`edge` 和 `size` 只能用在 `aside` 上；`page` 和 `query` 只能配合 `lxapp`。
 - `url` 和 `native: browser` 需要 `capabilities.browser`；`native: terminal` 需要 `capabilities.terminal`。
 - 每个平台最多一个界面区域声明 `tray:`。托盘图标是相对项目路径的正方形 SVG 源文件。

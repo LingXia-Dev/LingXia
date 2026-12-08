@@ -358,7 +358,7 @@ pub(super) fn create_lxapp_project(
 ) -> Result<LxAppInfo> {
     let lxapp_dir_name = lxapp_dir_name.trim();
     let lxapp_dir = config.target_dir.join(lxapp_dir_name);
-    // Namespaced by host and lxapp, and must match the host's homeAppId /
+    // Namespaced by host and lxapp, and must match the host's controlAppId /
     // bundle appId -- both read this value. Only the directory name stays
     // simple.
     let app_id = super::types::embedded_lxapp_app_id(&config.name, &slugify(lxapp_dir_name));

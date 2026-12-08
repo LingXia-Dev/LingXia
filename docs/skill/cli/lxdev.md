@@ -47,7 +47,7 @@ The simulated device and display language, Runner sessions only.
   and is not saved.
 - Switching between desktop and handheld presets restarts Logic, so app state
   resets.
-- The capsule follows the host: none on its home lxapp, always on every other.
+- The capsule follows the host: none on its Control app, always on every other.
 - Folding devices are on the macOS and Windows Runners.
 
 ## `lxdev host`

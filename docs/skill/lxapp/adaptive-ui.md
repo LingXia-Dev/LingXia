@@ -64,7 +64,7 @@ export function render({ data, env }: View) {
   from each pane's width; `<ListDetail>` makes both panes `compact`, so `regular:` never applies inside
   them.
 - `useBackHandler(onBack, { enabled })` takes Back (never Home) while `enabled` (default true), the latest first. On
-  the home app's first page only it holds Back; a leave guard alone there lets Back background the app.
+  the Control app's first page only it holds Back; a leave guard alone there lets Back background the app.
 
 ```tsx
 <ListDetail value={data.selectedId} onChange={actions.selectOrder} listLabel={t('orders')}>

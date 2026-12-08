@@ -5,7 +5,7 @@ sidebar:
   order: 7
 ---
 
-原生宿主应用是面向 Android、iOS、macOS、HarmonyOS 和 Windows 的可安装产品外壳。它拥有 `lingxia.yaml`、各平台原生工程和一个 Rust 宿主 crate。大多数产品还会内嵌一个主 lxapp；以终端或浏览器为主界面的桌面宿主可以不带。
+原生宿主应用是面向 Android、iOS、macOS、HarmonyOS 和 Windows 的可安装产品外壳。它拥有 `lingxia.yaml`、各平台原生工程和一个 Rust 宿主 crate。大多数产品还会内嵌一个 Control app（一个 lxapp）；以终端或浏览器为主界面的桌面宿主可以不带。
 
 ## 生成项目
 
@@ -21,19 +21,19 @@ lingxia new my-terminal -t native-app --main terminal --control native -y
 lingxia new my-browser -t native-app -p windows --main browser --control lxapp -y
 ```
 
-`--main terminal|browser` 仅支持 macOS/Windows。`--control native` 不生成 `homeAppId`、`resources.bundles` 和 `lxapp/` 目录。`--control lxapp` 则即使可见的主界面是浏览器，也保留一个内嵌 lxapp 作为受信任的 [Control app](../control-app/)。
+`--main terminal|browser` 仅支持 macOS/Windows。`--control native` 不生成 `controlAppId`、`resources.bundles` 和 `lxapp/` 目录。`--control lxapp` 则即使可见的主界面是浏览器，也保留一个内嵌 lxapp 作为受信任的 [Control app](../control-app/)。
 
 以生成的 `lingxia.yaml` 为准，查看你安装的命令行支持哪些字段。`lingxia build` 会把它编译成运行时使用的生成配置；不要手动修改这些生成文件。
 
-## 保持主 lxapp 的 id 一致
+## 保持 Control app 的 id 一致
 
-宿主内嵌主 lxapp 时，下面三处必须一致：
+宿主内嵌 Control app 时，下面三处必须一致：
 
-- `app.homeAppId`
+- `app.controlAppId`
 - 某一项 `resources.bundles[].appId`
 - 该 bundle 中 `lxapp.json` 的 `appId`
 
-启动时的 `main` 界面区域的 `lxapp:` 也必须指向同一个应用。不一致要么构建失败，要么启动了错误的内容。这个主 lxapp 的会话就是 Control app；其他 lxapp 都是访客，即使 app id 相同。
+启动时的 `main` 界面区域的 `lxapp:` 也必须指向同一个应用。不一致要么构建失败，要么启动了错误的内容。这个会话就是 Control app；其他 lxapp 都是访客，即使 app id 相同。
 
 ## 页面在宿主中原生渲染
 
@@ -50,7 +50,7 @@ lingxia new my-browser -t native-app -p windows --main browser --control lxapp -
 大多数宿主保持 `features.appService: true`，内嵌带 JavaScript 逻辑的 lxapp。纯原生宿主需要两边同时改：
 
 - `lingxia.yaml` 中设 `features.appService: false`
-- 主 lxapp 的 `lxapp.json` 中设 `"logic": false`——或者对于桌面 `native: terminal|browser` 主界面，干脆不带控制 lxapp
+- Control app 的 `lxapp.json` 中设 `"logic": false`——或者对于桌面 `native: terminal|browser` 主界面，干脆不带控制 lxapp
 
 这种形态保留一个 HTML 控制 lxapp（如果有的话），逻辑放在 Rust 里。宿主设了 `appService: false`，却带着启用逻辑的 lxapp，会在启动时被拒绝。
 

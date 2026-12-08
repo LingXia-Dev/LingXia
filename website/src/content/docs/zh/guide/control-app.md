@@ -5,17 +5,17 @@ sidebar:
   order: 8
 ---
 
-对用户来说，一个产品就是一个应用；对运行时来说，它是好几个 lxapp：宿主自带的主 lxapp、宿主内置的设置界面，以及用户之后打开的访客应用。它们共用同一套 `lx.*`，甚至可以共用 app id。**一次调用是否被允许，取决于宿主创建会话时赋予的会话类别**，而不是正在运行的代码。
+对用户来说，一个产品就是一个应用；对运行时来说，它是好几个 lxapp：宿主自带的 Control app、宿主内置的设置界面，以及用户之后打开的访客应用。它们共用同一套 `lx.*`，甚至可以共用 app id。**一次调用是否被允许，取决于宿主创建会话时赋予的会话类别**，而不是正在运行的代码。
 
 ## 三种会话类别
 
 | 类别 | 哪个会话 | 如何指定 |
 |---|---|---|
-| **Control app** | 产品自己的主 lxapp——最多一个，且产品得有 | `lingxia.yaml` 中的 `app.homeAppId` |
+| **Control app** | 产品自己的 lxapp——最多一个，且产品得有。主界面是 lxapp 时它在启动时打开，且只有它能调用 `lx.control` | `lingxia.yaml` 中的 `app.controlAppId` |
 | **Control surface** | 宿主自己内置的设置界面（例如终端设置） | 由 Control app 打开；必须是宿主内置的 lxapp |
 | **Standard app** | 访客、下载的 lxapp、用户打开的任何应用 | 默认 |
 
-这三类互不重叠：control surface 用不了 Control app 的任何调用，反之亦然。主 lxapp 在别处以访客身份重新打开时，就是一个 Standard app——app id 相同，代码也相同。使用 `--control native` 且没有主 lxapp 的桌面宿主，不存在 Control app 会话。
+这三类互不重叠：control surface 用不了 Control app 的任何调用，反之亦然。Control app 在别处以访客身份重新打开时，就是一个 Standard app——app id 相同，代码也相同。使用 `--control native` 的桌面宿主，不存在 Control app 会话。
 
 ## 提供产品设置前先检查
 
@@ -50,4 +50,4 @@ lx.host.exit is only available in the Control app
 
 `downloads`、`automation` 等特权由宿主授予，与会话类别无关，每次使用都会重新检查当前授权。
 
-`homeAppId` 的设置见 [原生宿主应用](../native-host-apps/)，侧栏操作和界面区域见 [自适应界面区域](../adaptive-surfaces/)。
+`controlAppId` 的设置见 [原生宿主应用](../native-host-apps/)，侧栏操作和界面区域见 [自适应界面区域](../adaptive-surfaces/)。

@@ -112,7 +112,7 @@ lx.nav.surface('player')                                          // a live keye
 
 ## Build-time rules worth remembering
 
-- Exactly one declared `main`, or one `role: float` tray popover and no main. Outside macOS and Windows the main must be the home lxapp.
+- Exactly one declared `main`, or one `role: float` tray popover and no main. Outside macOS and Windows the main must be the Control app.
 - `launch` is valid only on a `main`; `edge` and `size` only on an `aside`; `page` and `query` only with `lxapp`.
 - `url` and `native: browser` require `capabilities.browser`; `native: terminal` requires `capabilities.terminal`.
 - At most one surface declares a `tray:` per platform. Tray icons are project-relative square SVG source files.
