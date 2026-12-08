@@ -27,13 +27,12 @@ use super::keyboard::{AppKeyboardRequest, AppKeyboardResult, NativeKeyboard};
 use super::mouse::{AppMouseRequest, AppMouseResult, NativeMouse};
 use super::pull_to_refresh::NativePullRefresh;
 use super::screenshot::{NativeScreenshot, NativeWindowRaise, WindowInfo};
-use super::stream_decoder::{NativeStreamDecoders, VideoStreamDecoderHandle};
+use super::stream_decoder::NativeStreamDecoders;
 use super::ui::{
     LaunchHandoff, ManagedSurfaceFuture, ManagedSurfaceProviderDestroyRequest,
     ManagedSurfaceProviderRequest, NativeChrome, NativeLaunchFace, NativeSurfaces, SurfaceRequest,
 };
 use super::update::NativeUpdate;
-use super::video_player::{NativeVideoPlayers, VideoPlayerHandle};
 use crate::AssetFileEntry;
 use crate::{DeviceInfo, ScreenInfo};
 
@@ -55,8 +54,7 @@ pub trait Host:
     + super::media_interaction::MediaPicker
     + super::media_runtime::MediaTools
     + super::audio::AudioBackend
-    + VideoPlayers
-    + super::video_player::VideoPlayerEvents
+    + NativeStreamDecoders
     + super::update::StoreUpdate
     + Automation
     + super::capabilities::HostCapabilities
@@ -522,28 +520,6 @@ impl<P: NativeScreenshot + NativeGesture + Send + Sync + 'static> Automation for
         edge: FlingDirection,
     ) -> impl Future<Output = Result<AppGestureResult, Error>> + Send {
         NativeGesture::perform_edge_back(self, window_id, edge)
-    }
-}
-
-/// Native video players and the decoders behind streamed playback.
-pub trait VideoPlayers: Send + Sync + 'static {
-    /// Bind to a player the UI layer already created for `component_id`.
-    fn bind_player(&self, component_id: &str) -> Result<Box<dyn VideoPlayerHandle>, Error>;
-    fn create_stream_decoder(
-        &self,
-        component_id: &str,
-    ) -> Result<Box<dyn VideoStreamDecoderHandle>, Error>;
-}
-
-impl<P: NativeVideoPlayers + NativeStreamDecoders> VideoPlayers for P {
-    fn bind_player(&self, component_id: &str) -> Result<Box<dyn VideoPlayerHandle>, Error> {
-        NativeVideoPlayers::bind_player(self, component_id)
-    }
-    fn create_stream_decoder(
-        &self,
-        component_id: &str,
-    ) -> Result<Box<dyn VideoStreamDecoderHandle>, Error> {
-        NativeStreamDecoders::create_stream_decoder(self, component_id)
     }
 }
 

@@ -49,6 +49,8 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
     private volatile boolean rendered;
     private final float[] matrix = new float[16];
     private ExoPlayer player;
+    private final Object feedLock = new Object();
+    private volatile GpuStreamFeedDecoder feedDecoder;
     private volatile boolean available;
     private volatile int width;
     private volatile int height;
@@ -89,6 +91,94 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
             return new GpuVideo(source.substring(WEBVIEW_PREFIX.length()), true);
         }
         return new GpuVideo(source);
+    }
+
+    static GpuVideo openFeed() {
+        return new GpuVideo();
+    }
+
+    private GpuVideo() {
+        this.webKey = null;
+        this.layer = 0;
+        this.texture = detachedTexture();
+        this.surface = new Surface(texture);
+        this.handler = handler();
+        texture.setOnFrameAvailableListener(this, handler);
+        this.feedDecoder = new GpuStreamFeedDecoder(this.surface, (w, h) -> {
+            this.width = w;
+            this.height = h;
+            return kotlin.Unit.INSTANCE;
+        });
+    }
+
+    void configureFeedVideo(String configJson) {
+        synchronized (feedLock) {
+            if (!closed && feedDecoder != null) feedDecoder.configureVideo(configJson);
+        }
+    }
+
+    void configureFeedAudio(String configJson) {
+        synchronized (feedLock) {
+            if (!closed && feedDecoder != null) feedDecoder.configureAudio(configJson);
+        }
+    }
+
+    /** A feed status: see {@link GpuStreamFeedDecoder#takeStatus}. */
+    long pushFeedVideo(byte[] data, long dtsMs, long ptsMs, boolean keyframe) {
+        synchronized (feedLock) {
+            if (closed || feedDecoder == null) return GpuStreamFeedDecoder.STATUS_IDLE;
+            return feedDecoder.pushVideo(data, dtsMs, ptsMs, keyframe);
+        }
+    }
+
+    long pushFeedAudio(byte[] data, long dtsMs, long ptsMs) {
+        synchronized (feedLock) {
+            if (closed || feedDecoder == null) return GpuStreamFeedDecoder.STATUS_IDLE;
+            return feedDecoder.pushAudio(data, dtsMs, ptsMs);
+        }
+    }
+
+    // Lock-free: the render thread polls this and must not wait behind a push.
+    long takeFeedStatus() {
+        GpuStreamFeedDecoder decoder = feedDecoder;
+        return closed || decoder == null ? GpuStreamFeedDecoder.STATUS_IDLE : decoder.takeStatus();
+    }
+
+    String takeFeedError() {
+        GpuStreamFeedDecoder decoder = feedDecoder;
+        return decoder == null ? null : decoder.takeError();
+    }
+
+    void flushFeedAudio() {
+        synchronized (feedLock) {
+            if (!closed && feedDecoder != null) feedDecoder.flushAudio();
+        }
+    }
+
+    void resetFeed(boolean hard) {
+        synchronized (feedLock) {
+            if (!closed && feedDecoder != null) feedDecoder.resetStream(hard);
+        }
+    }
+
+    void setFeedMuted(boolean muted) {
+        this.muted = muted;
+        synchronized (feedLock) {
+            if (!closed && feedDecoder != null) feedDecoder.setMuted(muted);
+        }
+    }
+
+    void setFeedVolume(float volume) {
+        this.volume = volume;
+        synchronized (feedLock) {
+            if (!closed && feedDecoder != null) feedDecoder.setVolume(volume);
+        }
+    }
+
+    void stopFeed() {
+        synchronized (feedLock) {
+            if (feedDecoder != null) feedDecoder.stop();
+        }
     }
 
     static GpuVideo webSink(String key) {
@@ -592,6 +682,13 @@ final class GpuVideo implements SurfaceTexture.OnFrameAvailableListener {
     }
 
     void close() {
+        synchronized (feedLock) {
+            closed = true;
+            if (feedDecoder != null) {
+                feedDecoder.stop();
+                feedDecoder = null;
+            }
+        }
         synchronized (this) {
             closed = true;
             if (webKey != null) {

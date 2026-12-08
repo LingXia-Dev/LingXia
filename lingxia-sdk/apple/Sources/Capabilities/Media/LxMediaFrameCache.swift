@@ -4,8 +4,8 @@ import AVFoundation
 import UIKit
 
 /// Process-level cache for first-frame images of local video assets, used by
-/// `LxMediaPlayer`'s playlist mode to bridge the visual gap during item
-/// transitions (manual jumps and error recovery).
+/// media preview and `LxMediaPlayer` to bridge the visual gap while a video
+/// starts.
 ///
 /// Extraction is independent of any `AVPlayer` instance — uses
 /// `AVAssetImageGenerator`, which decodes a single frame without holding the

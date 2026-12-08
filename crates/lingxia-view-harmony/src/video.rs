@@ -557,10 +557,10 @@ impl Player for Video {
             ended: shared.ended.load(Ordering::Acquire),
             buffering: shared.buffering.load(Ordering::Acquire),
             seeking: shared.seeking.load(Ordering::Acquire),
-            buffered: if self.file.is_some() {
-                duration.unwrap_or(0.0)
-            } else {
-                0.0
+            // A file is read whole; a stream reports nothing ahead.
+            buffered_ahead: match (&self.file, duration) {
+                (Some(_), Some(duration)) => (duration - time as f64 / 1000.0).max(0.0),
+                _ => 0.0,
             },
             playback_rate: self.rate,
             volume: self.volume,

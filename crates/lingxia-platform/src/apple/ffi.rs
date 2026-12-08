@@ -415,38 +415,6 @@ mod bridge {
         #[swift_bridge(swift_name = "LxAppMedia.cancelCompressVideo")]
         fn cancel_compress_video(callback_id: u64) -> bool;
 
-        // Video player control (native component-backed)
-        // Note: UI manages component lifecycle; Rust only dispatches commands.
-        #[swift_bridge(swift_name = "LxAppVideo.setVideoPlayerCallback")]
-        fn set_video_player_callback(component_id: &str, callback_id: u64) -> bool;
-
-        #[swift_bridge(swift_name = "LxAppVideo.dispatchVideoCommand")]
-        fn dispatch_video_command(component_id: &str, name: &str, params_json: &str) -> bool;
-
-        #[swift_bridge(swift_name = "LxAppVideo.createStreamDecoder")]
-        fn create_stream_decoder(component_id: &str) -> bool;
-
-        #[swift_bridge(swift_name = "LxAppVideo.configureStreamVideo")]
-        fn configure_stream_video(component_id: &str, config_json: &str) -> bool;
-
-        #[swift_bridge(swift_name = "LxAppVideo.configureStreamAudio")]
-        fn configure_stream_audio(component_id: &str, config_json: &str) -> bool;
-
-        #[swift_bridge(swift_name = "LxAppVideo.pushStreamVideo")]
-        fn push_stream_video(
-            component_id: &str,
-            data: Vec<u8>,
-            dts_ms: u32,
-            pts_ms: u32,
-            keyframe: bool,
-        ) -> bool;
-
-        #[swift_bridge(swift_name = "LxAppVideo.pushStreamAudio")]
-        fn push_stream_audio(component_id: &str, data: Vec<u8>, dts_ms: u32, pts_ms: u32) -> bool;
-
-        #[swift_bridge(swift_name = "LxAppVideo.stopStreamDecoder")]
-        fn stop_stream_decoder(component_id: &str) -> bool;
-
         // Pull-to-refresh functions
         #[swift_bridge(swift_name = "LxApp.startPullDownRefresh")]
         fn start_pull_down_refresh(appid: &str, webtag: &str) -> bool;
@@ -532,17 +500,11 @@ pub use bridge::{reveal_in_file_manager, set_control_session_indicator};
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 #[allow(unused_imports)]
 pub use bridge::{
-    cancel_compress_video, compress_image, compress_video, configure_stream_audio,
-    configure_stream_video, copy_album_media_to_file, create_stream_decoder,
-    extract_video_thumbnail, get_image_info, get_video_info, push_stream_audio, push_stream_video,
-    scan_code, stop_stream_decoder,
+    cancel_compress_video, compress_image, compress_video, copy_album_media_to_file,
+    extract_video_thumbnail, get_image_info, get_video_info, scan_code,
 };
 #[cfg(target_os = "ios")]
 pub use bridge::{pick_directory, pick_file};
-
-#[cfg(any(target_os = "ios", target_os = "macos"))]
-#[allow(unused_imports)]
-pub use bridge::{dispatch_video_command, set_video_player_callback};
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 pub use bridge::{audio_attach, audio_capabilities, audio_send};

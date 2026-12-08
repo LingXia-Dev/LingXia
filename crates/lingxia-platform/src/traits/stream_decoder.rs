@@ -41,16 +41,16 @@ pub struct AudioStreamConfig {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VideoFrame {
     pub data: Vec<u8>,
-    pub dts_ms: u32,
-    pub pts_ms: u32,
+    pub dts_ms: u64,
+    pub pts_ms: u64,
     pub keyframe: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioFrame {
     pub data: Vec<u8>,
-    pub dts_ms: u32,
-    pub pts_ms: u32,
+    pub dts_ms: u64,
+    pub pts_ms: u64,
 }
 
 pub trait VideoStreamDecoderHandle: Send + Sync {

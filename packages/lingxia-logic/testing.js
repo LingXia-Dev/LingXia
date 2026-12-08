@@ -190,8 +190,8 @@ export async function mount(definition, options = {}) {
     startRefresh() {},
     stopRefresh() {},
     orientationLock() {},
-    video() {
-      throw unsupported("page.video");
+    videoStream() {
+      throw unsupported("page.videoStream");
     },
     env: () => ({ sizeClass: "compact", canDock: false }),
     envWatch: () => () => {},

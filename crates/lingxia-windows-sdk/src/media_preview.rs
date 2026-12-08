@@ -645,8 +645,6 @@ fn update_preview_controls(window: HWND) {
         position: player.position(),
         duration: player.duration(),
         show_progress: true,
-        quality: None,
-        rate: None,
         volume: 1.0,
     });
 }
@@ -666,7 +664,7 @@ fn preview_video_sink(window: isize, generation: usize) -> VideoEventSink {
                 MSG_VIDEO_ERROR
             }
             VideoPlayerEvent::Pause | VideoPlayerEvent::Stop => MSG_VIDEO_PAUSED,
-            VideoPlayerEvent::MediaLoaded { .. } => MSG_VIDEO_LOADED,
+            VideoPlayerEvent::MediaLoaded => MSG_VIDEO_LOADED,
         };
         unsafe {
             let _ = WindowsAndMessaging::PostMessageW(
@@ -709,7 +707,6 @@ fn preview_controls_sink(window: isize) -> super::video_controls::ControlsAction
             ControlsAction::ToggleFullscreen => close_session(window, "manual"),
             ControlsAction::Seek(position) => player.seek(position),
             ControlsAction::SetVolume(volume) => player.set_volume(volume),
-            ControlsAction::QualityMenu { .. } | ControlsAction::RateMenu { .. } => {}
         }
     })
 }

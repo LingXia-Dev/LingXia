@@ -14,7 +14,7 @@ import type {
   MessageOut,
   PageSurface,
   SignalOptions,
-  PagePlayer,
+  VideoStreamOptions,
   DeviceOrientation,
   PlainMessageKey,
 } from './generated/logic.js';
@@ -199,8 +199,11 @@ export interface PageApi<Data, Params, Result, Messages = never, Follow = {}> {
    * and with `reason` `'pageUnloaded'` once the page has unloaded.
    */
   refresh(): void;
-  /** The player named `name` on this page: a `<video id>`, or an `<lx-video>` id. */
-  video(name: string): PagePlayer;
+  /**
+   * Registers (or rotates credentials for) a page-scoped pushed stream source and returns an
+   * opaque `"lx-stream://<id>"` URL that `<video src>` / `<video sources>` can play.
+   */
+  videoStream(options: VideoStreamOptions): string;
   /**
    * Lock the window to `portrait` or `landscape` while this page is current.
    * The lock beats `config.orientation`; only a full-screen video beats it. It

@@ -297,6 +297,14 @@ pub(crate) fn init_with_platform(
         target_os = "ios",
         target_os = "macos",
         target_env = "ohos",
+        target_os = "windows"
+    ))]
+    crate::gpu_page::install_stream_video();
+    #[cfg(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "macos",
+        target_env = "ohos",
         target_os = "windows",
         test
     ))]

@@ -2496,10 +2496,6 @@ impl LxApp {
             .iter()
             .map(|page| page.instance_id_string())
             .collect::<Vec<_>>();
-        crate::gpu_request::cancel_for_page_instances(
-            &page_instance_ids,
-            "PageInstance removed while waiting for view response",
-        );
 
         // Break PageInstance <-> WebView links early and detach WebViews, then drop pages by clearing the map
         for page in pages {

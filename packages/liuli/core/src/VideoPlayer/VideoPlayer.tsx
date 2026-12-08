@@ -75,7 +75,7 @@ interface VideoPlayerOwnProps {
   subtitles?: readonly VideoSubtitleTrack[];
   /** The shown track's `id`; `null` hides captions. @default the first track */
   activeSubtitleId?: string | null;
-  /** The `<video id>` Logic drives it by, with `page.video(id)`. */
+  /** The `<video>`'s element id. */
   id?: string;
   /** Classes for the frame, such as its aspect ratio or width. */
   className?: string;

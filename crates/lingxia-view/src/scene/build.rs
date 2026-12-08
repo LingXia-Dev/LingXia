@@ -1426,8 +1426,7 @@ impl Renderer {
                                 paused: flag(field::VIDEO_PAUSED),
                                 muted: flag(field::VIDEO_MUTED),
                                 looped: flag(field::VIDEO_LOOP),
-                                rate: record.number(field::VIDEO_RATE).unwrap_or(1.0),
-                                volume: record.number(field::VIDEO_VOLUME).unwrap_or(1.0),
+                                ..Default::default()
                             },
                         });
                     crate::renderer::video_layout(&key, control_bounds[3]);

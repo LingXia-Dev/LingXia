@@ -387,7 +387,7 @@ pub fn init_runtime(app: WindowsApp) -> Result<RuntimeInfo> {
 }
 
 /// Installs the SDK-managed native component integrations:
-/// input/textarea/video overlays, media preview, and pull-to-refresh support.
+/// input/textarea overlays, media preview, and pull-to-refresh support.
 /// Call this before the first page mounts a component.
 ///
 /// Custom hosts can call this after registering their own

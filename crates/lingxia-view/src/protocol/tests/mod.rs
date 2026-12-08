@@ -193,8 +193,26 @@ fn composed_buttons_validate_names_and_descendants_on_the_wire() {
 fn a_link_button_holds_controls_but_never_another_link_button() {
     let card = |inner_link: u64| {
         json!([
-            3, -1, "", "card", "", 2, 293, 1, 8, 1, 3, 0, "", "inner", "Like", 2, 293, inner_link,
-            8, 2
+            3,
+            -1,
+            "",
+            "card",
+            "",
+            2,
+            field::LINK,
+            1,
+            8,
+            1,
+            3,
+            0,
+            "",
+            "inner",
+            "Like",
+            2,
+            field::LINK,
+            inner_link,
+            8,
+            2
         ])
     };
     assert_eq!(decode_strict(card(0).as_array().unwrap()).unwrap().len(), 2);

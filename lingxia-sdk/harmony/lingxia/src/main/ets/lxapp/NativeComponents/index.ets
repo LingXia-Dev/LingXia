@@ -23,5 +23,3 @@ export {
   getEmbedManager,
   teardownEmbedManager
 } from './NativeBridgeInternal';
-
-export { registerVideoBuilder } from './Builders/VideoBuilder';

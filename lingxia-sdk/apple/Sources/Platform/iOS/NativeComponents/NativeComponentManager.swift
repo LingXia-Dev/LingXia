@@ -39,10 +39,8 @@ protocol LxNativeComponentFactory {
 final class NativeComponentManager {
     private weak var scrollView: UIScrollView?
     private weak var hostView: UIView?
-    private weak var webView: WKWebView?
 
     private var components: [String: LxNativeComponent] = [:]
-    private var componentTypes: [String: String] = [:]
     private var componentPage: [String: String] = [:]
     private var componentAdjustPosition: [String: Bool] = [:]
     private var readyComponentIds: Set<String> = []
@@ -52,8 +50,6 @@ final class NativeComponentManager {
     private var componentEpochs: [String: UInt64] = [:]
     private var lastAppliedViewportRect: [String: CGRect] = [:]
     private let frameEpsilon: CGFloat = 0.5
-    // Rust callback IDs for VideoContext event forwarding
-    private var componentCallbacks: [String: UInt64] = [:]
     private let defaultPageId: String
     private let appId: String
     private var factories: [String: LxNativeComponentFactory] = [:]
@@ -72,14 +68,12 @@ final class NativeComponentManager {
     init(
         scrollView: UIScrollView,
         hostView: UIView,
-        webView: WKWebView,
         appId: String,
         defaultPageId: String,
         eventSink: @escaping (_ payload: [String: Any]) -> Void
     ) {
         self.scrollView = scrollView
         self.hostView = hostView
-        self.webView = webView
         self.appId = appId
         self.defaultPageId = defaultPageId
         self.eventSink = eventSink
@@ -146,7 +140,6 @@ final class NativeComponentManager {
 
         let nextEpoch = (componentEpochs[id] ?? 0) + 1
         componentEpochs[id] = nextEpoch
-        componentTypes[id] = type
         let component = factory.make(id: id, initialProps: props) { [weak self] event in
             guard let self else { return }
             // Guard against stale events from a previously unmounted instance that shared the same id.
@@ -158,48 +151,21 @@ final class NativeComponentManager {
         componentPage[id] = pageId
         componentAdjustPosition[id] = parseAdjustPosition(props)
         pageComponents[pageId, default: []].insert(id)
-        ComponentRouter.shared.register(componentId: id, manager: self)
 
-        // Preferred path on iOS: mount into WKChildScrollView for same-level behavior.
-        // Only media components (video) use this path; other components use the overlay so
-        // that WKChildScrollView mis-matching never puts them at the wrong position.
-        //
-        // JS measureElement sends document coordinates (viewport + window.scrollY), so use
-        // the rect directly as content coordinates — do NOT add contentOffset again.
-        var targetRect = rect
-        var mountedInChildScrollView = false
-        if prefersSameLevelMounting(type: type),
-           let scrollContainerRectDict = parameters["scrollContainerRect"] as? [String: Any] {
-            let scrollContainerRect = rectFrom(dict: scrollContainerRectDict)
-            if let wkChildScrollView = resolveWKChildScrollView(scrollContainerRect) {
-                targetRect = sameLevelContainerFrame(in: wkChildScrollView)
-                mountedInChildScrollView = true
-
-                prepareSameLevelScrollView(wkChildScrollView)
-
-                component.mount(in: wkChildScrollView)
-                NativeComponentHitRouter.shared.registerNativeView(component.view, in: wkChildScrollView)
-                os_log("NativeComponent %{public}@ mounted in WKChildScrollView", log: nativeComponentLog, type: .info, id)
-            } else {
-                os_log("NativeComponent %{public}@ fallback to overlay (WKChildScrollView not found)", log: nativeComponentLog, type: .info, id)
-            }
+        guard let host = hostView else {
+            LXLog.error("Failed to mount component \(id) (no container)", category: "NativeComponent")
+            return
         }
-
-        if !mountedInChildScrollView {
-            guard let host = hostView else {
-                LXLog.error("Failed to mount component \(id) (no container)", category: "NativeComponent")
-                return
-            }
-            component.mount(in: host)
-            // Register for touch routing: WebKit may add WKChildScrollViews on top of our overlay
-            // host at any time. LingXiaTouchRoutingWebView routes overlay hits in content space.
-            if let sv = scrollView {
-                NativeComponentHitRouter.shared.registerNativeView(component.view, in: sv)
-            }
-            os_log("NativeComponent %{public}@ mounted in overlay", log: nativeComponentLog, type: .info, id)
+        component.mount(in: host)
+        // Register for touch routing: WebKit may add WKChildScrollViews on top of our overlay
+        // host at any time. LingXiaTouchRoutingWebView routes overlay hits in content space.
+        if let sv = scrollView {
+            NativeComponentHitRouter.shared.registerNativeView(component.view, in: sv)
         }
+        os_log("NativeComponent %{public}@ mounted in overlay", log: nativeComponentLog, type: .info, id)
 
-        let alignedTargetRect = stablePixelAligned(targetRect)
+        // JS measureElement sends document coordinates, which are the overlay host's content coordinates.
+        let alignedTargetRect = stablePixelAligned(rect)
         component.setFrame(alignedTargetRect)
         lastAppliedViewportRect[id] = alignedTargetRect
         component.update(props: props)
@@ -219,27 +185,8 @@ final class NativeComponentManager {
         guard let id = parameters["id"] as? String,
               let component = components[id] else { return }
 
-        if prefersSameLevelMounting(type: componentTypes[id] ?? ""),
-           let scrollContainerRectDict = parameters["scrollContainerRect"] as? [String: Any] {
-            let scrollContainerRect = rectFrom(dict: scrollContainerRectDict)
-            promoteToWKChildScrollViewIfAvailable(componentId: id, component: component, scrollContainerRect: scrollContainerRect)
-        }
-
         if let rectDict = parameters["rect"] as? [String: Any] {
-            let viewportRect = rectFrom(dict: rectDict)
-            if let superview = component.view.superview,
-               NSStringFromClass(type(of: superview)).contains("WKChildScrollView") {
-                // Same-level: container tracks scrolling; only keep bounds-sized frame.
-                let childBounds = stablePixelAligned(sameLevelContainerFrame(in: superview))
-                if let last = lastAppliedViewportRect[id], rectDistance(last, childBounds) <= frameEpsilon {
-                    // no-op
-                } else {
-                    component.setFrame(childBounds)
-                    lastAppliedViewportRect[id] = childBounds
-                }
-            } else {
-                applyViewportFrame(componentId: id, component: component, rect: viewportRect)
-            }
+            applyViewportFrame(componentId: id, component: component, rect: rectFrom(dict: rectDict))
         }
         if let props = parameters["props"] as? [String: Any] {
             if props["adjustPosition"] != nil || props["adjust-position"] != nil {
@@ -255,42 +202,6 @@ final class NativeComponentManager {
             component.view.layer.masksToBounds = true
             component.update(props: ["cornerRadius": radius])
         }
-    }
-
-    private func promoteToWKChildScrollViewIfAvailable(
-        componentId: String,
-        component: LxNativeComponent,
-        scrollContainerRect: CGRect
-    ) {
-        guard let wkChildScrollView = resolveWKChildScrollView(scrollContainerRect) else {
-            return
-        }
-
-        if component.view.superview === wkChildScrollView {
-            return
-        }
-
-        if let currentSuperview = component.view.superview,
-           NSStringFromClass(type(of: currentSuperview)).contains("WKChildScrollView") {
-            // Once mounted in any WKChildScrollView, avoid reparent thrash caused by
-            // fluctuating candidate matches during scroll/layout.
-            return
-        }
-
-        if component.view.superview != nil {
-            NativeComponentHitRouter.shared.unregisterNativeView(component.view)
-            component.view.removeFromSuperview()
-        }
-
-        prepareSameLevelScrollView(wkChildScrollView)
-
-        component.mount(in: wkChildScrollView)
-        NativeComponentHitRouter.shared.registerNativeView(component.view, in: wkChildScrollView)
-
-        let childBounds = stablePixelAligned(sameLevelContainerFrame(in: wkChildScrollView))
-        component.setFrame(childBounds)
-        lastAppliedViewportRect[componentId] = childBounds
-        os_log("NativeComponent %{public}@ promoted to WKChildScrollView", log: nativeComponentLog, type: .info, componentId)
     }
 
     private func handleUnmount(_ parameters: [String: Any]) {
@@ -332,30 +243,6 @@ final class NativeComponentManager {
         component.handleCommand(name: name, params: params)
     }
 
-    // MARK: - Public API for Rust FFI
-
-    /// Set Rust callback ID for a component (used by VideoContext).
-    /// Returns true once stored (component may not exist yet).
-    func setCallback(componentId: String, callbackId: UInt64) -> Bool {
-        componentCallbacks[componentId] = callbackId
-        return true
-    }
-
-    func componentView(componentId: String) -> UIView? {
-        return components[componentId]?.view
-    }
-
-    func emitComponentEvent(componentId: String, event: String, detail: [String: Any] = [:]) {
-        if event == "waiting" || event == "playrequest" || event == "playing" || event == "pause" || event == "stop" || event == "ended" {
-            (components[componentId] as? VideoComponent)?.handleStreamDecoderEvent(event)
-        }
-        dispatchComponentEvent(componentId: componentId, event: ["event": event, "detail": detail])
-    }
-
-    func setStreamDecoderActive(componentId: String, active: Bool) {
-        (components[componentId] as? VideoComponent)?.setStreamDecoderActive(active)
-    }
-
     private func handlePageLifecycle(_ parameters: [String: Any]) {
         let pageId = resolvePageId(parameters)
         guard let state = parameters["state"] as? String else { return }
@@ -390,9 +277,6 @@ final class NativeComponentManager {
     // MARK: - Helpers
 
     private func dispatchComponentEvent(componentId: String, event: [String: Any]) {
-        if let name = event["event"] as? String {
-            LxAppAudio.videoEvent(componentId: componentId, event: name, detail: event["detail"] as? [String: Any] ?? [:])
-        }
         guard let component = components[componentId] else { return }
         var payload = event
         if let eventName = payload["event"] as? String,
@@ -407,31 +291,6 @@ final class NativeComponentManager {
             payload["pageId"] = pageId
         }
         emitEventToView(componentId: componentId, payload: payload)
-
-        forwardEventToCallback(componentId: componentId, payload: payload)
-    }
-
-    /// Forward playback events to the Rust callback backing `page.video`.
-    private func forwardEventToCallback(componentId: String, payload: [String: Any]) {
-        switch payload["event"] as? String {
-        case "waiting", "playrequest", "playing", "pause", "stop", "ended", "error", "seeked", "seeking":
-            break
-        default:
-            return
-        }
-        guard let callbackId = componentCallbacks[componentId],
-              let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
-              let enrichedJson = String(data: data, encoding: .utf8)
-        else { return }
-        os_log(
-            "NativeComponent callback event componentId=%{public}@ event=%{public}@ callbackId=%{public}@",
-            log: nativeComponentLog,
-            type: .debug,
-            componentId,
-            String(payload["event"] as? String ?? ""),
-            String(callbackId)
-        )
-        _ = onCallback(callbackId, true, enrichedJson)
     }
 
     private func emitEventToView(componentId: String, payload: [String: Any]) {
@@ -598,29 +457,12 @@ final class NativeComponentManager {
         }
     }
 
-    func dispatchCommand(componentId: String, name: String, params: [String: Any]?) -> Bool {
-        if let component = components[componentId] {
-            component.handleCommand(name: name, params: params)
-            return true
-        }
-        return false
-    }
-
     private func unmountComponent(id: String, pageId: String?) {
-        LxAppAudio.videoGone(componentId: id)
         componentsPendingAutoResume.remove(id)
         componentPlaybackIntent.removeValue(forKey: id)
         readyComponentIds.remove(id)
         pendingEventsByComponent.removeValue(forKey: id)
-        // Unregister first to block any queued command from being routed back to a component
-        // that is in the middle of teardown.
-        ComponentRouter.shared.unregister(componentId: id, manager: self)
-        let callbackId = componentCallbacks.removeValue(forKey: id)
         guard let component = components.removeValue(forKey: id) else { return }
-        if component is VideoComponent {
-            webOverlayCoverageRestore.removeValue(forKey: id)
-            updateScrollBounceSuppression()
-        }
         // Stop routing touches before unmount.
         NativeComponentHitRouter.shared.unregisterNativeView(component.view)
         component.unmount()
@@ -637,26 +479,12 @@ final class NativeComponentManager {
             }
         }
         componentPage.removeValue(forKey: id)
-        componentTypes.removeValue(forKey: id)
         componentAdjustPosition.removeValue(forKey: id)
-        if let callbackId {
-            let payload: [String: Any] = [
-                "action": "component.event",
-                "id": id,
-                "componentId": id,
-                "event": "unmount",
-                "detail": [:]
-            ]
-            if let data = try? JSONSerialization.data(withJSONObject: payload, options: []),
-               let json = String(data: data, encoding: .utf8) {
-                _ = onCallback(callbackId, true, json)
-            }
-        }
     }
 
     private func updatePlaybackIntent(componentId: String, event: String?) {
         switch event {
-        case "play", "playrequest", "playing":
+        case "play", "playing":
             componentPlaybackIntent[componentId] = true
         case "pause", "stop", "ended", "error":
             componentPlaybackIntent[componentId] = false
@@ -673,23 +501,7 @@ final class NativeComponentManager {
     }
 
     func setWebOverlayCoverage(componentId: String, covered: Bool) {
-        guard let component = components[componentId] as? VideoComponent else { return }
-        let view = component.view
-
-        if covered {
-            if webOverlayCoverageRestore[componentId] == nil {
-                webOverlayCoverageRestore[componentId] = view.isUserInteractionEnabled
-            }
-            view.isUserInteractionEnabled = false
-            updateScrollBounceSuppression()
-            return
-        }
-
-        let restore = webOverlayCoverageRestore.removeValue(forKey: componentId)
-        if let restore {
-            view.isUserInteractionEnabled = restore
-        }
-        updateScrollBounceSuppression()
+        let _ = (componentId, covered)
     }
 
     private func updateScrollBounceSuppression() {
@@ -724,18 +536,6 @@ final class NativeComponentManager {
         return CGRect(x: xpx / scale, y: ypx / scale, width: wpx / scale, height: hpx / scale)
     }
 
-    // Same-level container frame must stay in local coordinates.
-    // Using `bounds` origin directly is incorrect because UIScrollView bounds origin follows contentOffset.
-    private func sameLevelContainerFrame(in container: UIView) -> CGRect {
-        CGRect(origin: .zero, size: container.bounds.size)
-    }
-
-    private func prepareSameLevelScrollView(_ scrollView: UIScrollView) {
-        scrollView.isScrollEnabled = false
-        scrollView.delaysContentTouches = false
-        scrollView.canCancelContentTouches = false
-    }
-
     private func applyViewportFrame(componentId: String, component: LxNativeComponent, rect: CGRect) {
         // JS measureElement sends document coordinates (viewport + window.scrollY).
         // The overlay host is constrained to contentLayoutGuide, so document coordinates
@@ -749,89 +549,12 @@ final class NativeComponentManager {
         lastAppliedViewportRect[componentId] = aligned
     }
 
-    /// Only video-type components use WKChildScrollView same-level mounting.
-    /// Non-media components use the overlay host which is already in content space,
-    /// avoiding WKChildScrollView mis-matching that causes position drift.
-    private func prefersSameLevelMounting(type: String) -> Bool {
-        return type == "video.native"
-    }
-
     private func rectDistance(_ lhs: CGRect, _ rhs: CGRect) -> CGFloat {
         let dx = abs(lhs.origin.x - rhs.origin.x)
         let dy = abs(lhs.origin.y - rhs.origin.y)
         let dw = abs(lhs.size.width - rhs.size.width)
         let dh = abs(lhs.size.height - rhs.size.height)
         return max(max(dx, dy), max(dw, dh))
-    }
-
-    private func viewportToContentRect(_ rect: CGRect) -> CGRect {
-        guard let scrollView else { return rect }
-        let offset = scrollView.contentOffset
-        return CGRect(
-            x: rect.origin.x + offset.x,
-            y: rect.origin.y + offset.y,
-            width: rect.size.width,
-            height: rect.size.height
-        )
-    }
-
-    /// Convert viewport-space rect to WKScrollView coords and locate matching WKChildScrollView.
-    private func resolveWKChildScrollView(_ rectInViewport: CGRect) -> UIScrollView? {
-        guard let webView = webView else { return nil }
-        // Ensure subviews are laid out before matching
-        webView.scrollView.layoutIfNeeded()
-
-        // JS getBoundingClientRect() returns viewport-relative coordinates.
-        // Convert to scroll view content coordinates by adding scroll offset.
-        let scrollOffset = webView.scrollView.contentOffset
-        let rectInScroll = CGRect(
-            x: rectInViewport.origin.x + scrollOffset.x,
-            y: rectInViewport.origin.y + scrollOffset.y,
-            width: rectInViewport.size.width,
-            height: rectInViewport.size.height
-        )
-        var candidates: [(scrollView: UIScrollView, frame: CGRect)] = []
-        collectWKChildScrollViewsForMatch(in: webView.scrollView, root: webView.scrollView, result: &candidates)
-        guard !candidates.isEmpty else { return nil }
-
-        var best: (scrollView: UIScrollView, score: CGFloat)?
-        for candidate in candidates {
-            let frame = candidate.frame
-            let dx = abs(frame.origin.x - rectInScroll.origin.x)
-            let dy = abs(frame.origin.y - rectInScroll.origin.y)
-            let dw = abs(frame.size.width - rectInScroll.size.width)
-            let dh = abs(frame.size.height - rectInScroll.size.height)
-            let score = dx + dy + (dw * 0.5) + (dh * 0.5)
-            if let current = best {
-                if score < current.score {
-                    best = (candidate.scrollView, score)
-                }
-            } else {
-                best = (candidate.scrollView, score)
-            }
-        }
-
-        guard let best else { return nil }
-        // Guardrail: reject clearly unrelated candidates.
-        if best.score > 240 {
-            return nil
-        }
-        return best.scrollView
-    }
-
-    private func collectWKChildScrollViewsForMatch(
-        in view: UIView,
-        root: UIScrollView,
-        result: inout [(scrollView: UIScrollView, frame: CGRect)]
-    ) {
-        let className = NSStringFromClass(type(of: view))
-        if className.contains("WKChildScrollView"), let scrollView = view as? UIScrollView {
-            let frameInRoot = root.convert(scrollView.bounds, from: scrollView)
-            result.append((scrollView: scrollView, frame: frameInRoot))
-        }
-        for subview in view.subviews {
-            collectWKChildScrollViewsForMatch(in: subview, root: root, result: &result)
-        }
     }
 }
 

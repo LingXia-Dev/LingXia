@@ -107,8 +107,8 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
   const glyph = useTextGrowth(glyphSides[isFull ? 'full' : 'inline'], glyphGrowth);
   const target = glyph && variant !== 'overlay' ? buttonSides[isFull ? 'full' : 'inline'] + glyph.width - glyphSides[isFull ? 'full' : 'inline'] : undefined;
   const isLarge = useLargeText();
-  const { paused, ended, muted, duration, readyState, qualities, buffering, seeking, error, fullscreen } = player;
-  const live = duration === null && readyState !== 'empty';
+  const { paused, ended, muted, duration, loadState, qualities, buffering, seeking, error, fullscreen } = player;
+  const live = duration === null && loadState !== 'empty';
   const known = typeof duration === 'number' && duration > 0;
   const now = player.currentTime;
   const hold = held.value;
@@ -121,7 +121,7 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
   const waiting = !!ask && !answered.has(ask);
   // Asked to play: the controls read as playing from the tap.
   const still = paused && !waiting;
-  const loading = !error && (waiting || (!paused && readyState !== 'ready') || (!paused && buffering));
+  const loading = !error && (waiting || (!paused && loadState !== 'ready') || (!paused && buffering));
   const overlay = variant === 'overlay';
   // Any use of the overlay brings it back for another stretch.
   const show = () => { if (overlay) awake.after(SHOWN_MS); };
@@ -167,6 +167,15 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
   );
   const allowedRates = maxRate !== undefined ? RATES.filter(rate => rate <= maxRate) : RATES;
   const rates = allowedRates.length > 0 ? allowedRates : [RATES[0]];
+  // Pushed streams omit 'auto' quality from mount; adaptive/file sources start on 'auto'.
+  const autoTrack = useRef({ key: '', hasAuto: false });
+  const qualitiesKey = qualities.join('\0');
+  if (autoTrack.current.key !== qualitiesKey) {
+    autoTrack.current = { key: qualitiesKey, hasAuto: player.quality === 'auto' };
+  } else if (player.quality === 'auto') {
+    autoTrack.current.hasAuto = true;
+  }
+  const qualityChoices = autoTrack.current.hasAuto ? ['auto', ...qualities] : qualities;
   const groups = (
     <>
       <view role="group" aria-label={say.rate} className={r.menu.group}>
@@ -174,7 +183,7 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
       </view>
       {qualities.length > 0 && (
         <view role="group" aria-label={say.quality} className={r.menu.group}>
-          {['auto', ...qualities].map(q => chip(`quality-${q}`, q === 'auto' ? say.auto : q, player.quality === q, () => player.setQuality(q)))}
+          {qualityChoices.map(q => chip(`quality-${q}`, q === 'auto' ? say.auto : q, player.quality === q, () => player.setQuality(q)))}
         </view>
       )}
     </>
@@ -217,7 +226,7 @@ export function Controls({ video: player, labels: say, variant, seekMode, maxRat
     min: 0, max: known ? duration : 1, step: 0.1, value: at, disabled: !known || seekMode === 'none', onChange: scrub,
     // A new press starts from where the player is, not from an earlier drag's value.
     onPressChange: wake(({ pressed }: { pressed: boolean }) => { if (pressed) held.set(null); down.set(pressed); }),
-    bufferedValue: known ? Math.min(duration, now + (player.buffered ?? 0)) : 0,
+    bufferedValue: known ? Math.min(duration, now + (player.bufferedAhead)) : 0,
     // A media timeline runs left to right in every language.
     dir: 'ltr' as const,
   };

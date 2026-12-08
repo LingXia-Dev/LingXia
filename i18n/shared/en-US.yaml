@@ -78,11 +78,6 @@ album:
   selected: "Selected"
   original_image: "Original"
 
-# Video Player
-video:
-  quality: "Quality"
-  speed: "Speed"
-
 # File Chooser
 file_chooser:
   default_title: "Choose File"

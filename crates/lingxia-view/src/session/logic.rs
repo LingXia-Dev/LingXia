@@ -235,34 +235,6 @@ pub enum ToView {
         id: String,
         error: Option<BridgeError>,
     },
-    /// Answered by [`ToLogic::Reply`] under the same id.
-    Request { id: String, request: ViewRequest },
-}
-
-/// Logic requests the View serves, one variant per family; replies route by request id.
-#[derive(Clone, Debug, PartialEq)]
-pub enum ViewRequest {
-    /// `page.video(player)`: answered by the View's players, not its runtime.
-    Video {
-        player: String,
-        command: VideoCommand,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum VideoCommand {
-    Play,
-    Pause,
-    /// Pause, then back to the start.
-    Stop,
-    Seek(f64),
-    RequestFullScreen,
-    ExitFullScreen,
-    SetStreamSource,
-    SetQuality(String),
-    SetPlaybackRate(f64),
-    SetMuted(bool),
-    SetVolume(f64),
 }
 
 /// Builds plain JS objects field by field.
@@ -346,7 +318,6 @@ impl ToView {
                     None => frame,
                 }
             }
-            Self::Request { .. } => return Err(invalid("request is not a frame")),
         }
         .done())
     }

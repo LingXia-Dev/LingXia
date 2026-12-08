@@ -10,7 +10,6 @@ internal object JsEventMapper {
 
     private fun toDetail(event: PlayerEvent): Map<String, Any> {
         return when (event) {
-            PlayerEvent.PlayRequest,
             PlayerEvent.Play,
             PlayerEvent.FirstFrameRendered,
             is PlayerEvent.Playing -> emptyMap()
@@ -20,8 +19,7 @@ internal object JsEventMapper {
                     put("currentTime", it.toDouble() / 1000.0)
                 }
             }
-            is PlayerEvent.Ended,
-            is PlayerEvent.FullscreenChange -> emptyMap()
+            is PlayerEvent.Ended -> emptyMap()
             is PlayerEvent.Waiting -> mapOf("reason" to event.reason.value)
             is PlayerEvent.Seeking -> mapOf("time" to (event.targetTimeMs.toDouble() / 1000.0))
             is PlayerEvent.Seeked -> mapOf(
@@ -44,7 +42,6 @@ internal object JsEventMapper {
                 event.nativeCode?.let { put("nativeCode", it) }
                 event.httpStatus?.let { put("httpStatus", it) }
                 event.retryable?.let { put("retryable", it) }
-                event.backend?.let { put("backend", it.value) }
             }
             is PlayerEvent.RateChange -> mapOf("rate" to event.rate)
             is PlayerEvent.VolumeChange -> mapOf(

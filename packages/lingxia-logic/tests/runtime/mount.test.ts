@@ -91,7 +91,7 @@ test("a member mount cannot host throws an LxError E_NOT_SUPPORTED", async () =>
   const mounted = await mount(kindsPage, { lx: createLxMock() });
   try {
     assert.throws(() => mounted.actions.video(), (error: LxError) =>
-      error instanceof LxError && error.code === "E_NOT_SUPPORTED" && /page\.video/.test(error.message));
+      error instanceof LxError && error.code === "E_NOT_SUPPORTED" && /page\.videoStream/.test(error.message));
   } finally {
     await mounted.unmount();
   }

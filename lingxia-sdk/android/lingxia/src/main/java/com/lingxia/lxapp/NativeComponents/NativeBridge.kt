@@ -8,7 +8,6 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.webkit.JavascriptInterface
 import android.widget.FrameLayout
-import com.lingxia.lxapp.NativeComponents.Components.VideoComponentFactory
 import com.lingxia.lxapp.WebPage
 import android.webkit.WebView
 import org.json.JSONArray
@@ -266,7 +265,7 @@ internal class NativeBridge private constructor(
         private fun registerDefaultComponents() {
             if (defaultsRegistered) return
             defaultsRegistered = true
-            registeredFactories.getOrPut("video.native") { VideoComponentFactory() }
+            // WebView pages use standard HTML <video>; native video playback lives on GPU <video>.
         }
 
         @JvmStatic fun notifyPageInactive(view: View?) { pageOf(view)?.let { bridgeMap[System.identityHashCode(it)]?.markPageInactive() } }

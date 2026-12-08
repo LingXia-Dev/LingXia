@@ -21,7 +21,7 @@ import { expand, invokerHandler, interestTrigger, popoverScope, dragClose, scrim
 import { rangeSlider, thumbMark } from './range.js';
 import { recall, enter, leave, remember, noteEnv, noteRead } from './memo.js';
 import { isProvider, provide } from './context.js';
-import { playerName, videoStatus, fullscreenHandler } from './video.js';
+import { playerName, videoStatus, videoError, fullscreenHandler } from './video.js';
 import { canvasCell, resolveCanvas, canvasLayout } from './canvas.js';
 import { shownInDialog } from './fullscreen.js';
 import { fieldText } from './calendar.js';
@@ -1136,11 +1136,9 @@ function resolveElement(tag, original, children, identity, depth, parent) {
       wire('videoPlayer', name === undefined ? `el:${identity}` : `name:${name}`);
       if (name !== undefined && parent.inDialog) shownInDialog(name);
       if (props.poster !== undefined) wire('videoPoster', props.poster);
-      // Without autoPlay a player waits on its first frame, as HTML's; `paused` wins over it.
-      if (source !== undefined) wire('videoPaused', +(props.paused ?? !props.autoPlay));
+      // Without autoPlay a player waits on its first frame, as HTML's.
+      if (source !== undefined) wire('videoPaused', +!props.autoPlay);
       for (const [key, prop] of videoFlags) if (props[prop] !== undefined) wire(key, +props[prop]);
-      if (props.playbackRate !== undefined) wire('videoRate', props.playbackRate);
-      if (props.volume !== undefined) wire('videoVolume', props.volume);
       if (props.ariaLabel !== undefined) { check.label(props.ariaLabel, 'VIEW_VIDEO'); wire('ariaLabel', props.ariaLabel); }
       if (name !== undefined && props.onFullscreenChange !== undefined) {
         if (typeof props.onFullscreenChange !== 'function') throw Error('VIEW_VIDEO: onFullscreenChange takes a function');
@@ -1152,7 +1150,7 @@ function resolveElement(tag, original, children, identity, depth, parent) {
         if (name !== undefined) videoStatus(name, status);
         for (const { type, ...detail } of events) {
           const handler = props[videoEvents.find(([event]) => event === type)?.[1]];
-          if (handler) handler(Object.freeze({ ...(type === 'error' ? status.error : detail), timeStamp }));
+          if (handler) handler(Object.freeze({ ...(type === 'error' ? videoError(status.error) : detail), timeStamp }));
         }
       }, 'text', true);
       break;

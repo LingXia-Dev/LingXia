@@ -35,18 +35,6 @@ enum LxAppAudio {
         let json = command_json.toString()
         onMain { AudioBackend.shared.handle(json) }
     }
-
-    /// LxVideo playback events; audible output is a coordinator participant.
-    @MainActor
-    static func videoEvent(componentId: String, event: String, detail: [String: Any]) {
-        AudioBackend.shared.videoEvent(componentId: componentId, event: event, detail: detail)
-    }
-
-    @MainActor
-    static func videoGone(componentId: String) {
-        AudioBackend.shared.videoEvent(componentId: componentId, event: "stop", detail: [:])
-        AudioBackend.shared.forgetVideo(componentId)
-    }
 }
 
 /// Run on the main actor: inline when already there (keeps command order),
@@ -77,7 +65,6 @@ private final class AudioBackend {
     private var players: [UInt64: Player] = [:]
     private var sounds: [UInt64: SoundBank] = [:]
     private let session = Session()
-    private var videos: [String: VideoAudio] = [:]
 
     func attach(_ id: UInt64) {
         callbackId = id
@@ -144,54 +131,14 @@ private final class AudioBackend {
                 earpiece: (command["output"] as? String) == "earpiece",
                 proximity: command["proximity"] as? Bool ?? false
             )
-        case "video.pause":
-            guard let componentId = command["componentId"] as? String else { return }
-            #if os(iOS)
-            _ = ComponentRouter.shared.dispatchCommand(componentId: componentId, name: "pause", params: nil)
-            #else
-            _ = MacComponentRouter.shared.dispatchCommand(componentId: componentId, name: "pause", params: nil)
-            #endif
         default:
             _ = LXLog.warn("unknown audio op \(op)", category: "Audio")
-        }
-    }
-
-    func videoEvent(componentId: String, event: String, detail: [String: Any]) {
-        var state = videos[componentId] ?? VideoAudio()
-        let before = state.audible
-        switch event {
-        case "playing":
-            state.playing = true
-        case "pause", "stop", "ended", "error":
-            state.playing = false
-        case "volumechange":
-            // Some emitters send only the field that changed.
-            if let muted = detail["muted"] as? Bool { state.muted = muted }
-            if let volume = (detail["volume"] as? NSNumber)?.doubleValue { state.volume = volume }
-        default:
-            return
-        }
-        videos[componentId] = state
-        let after = state.audible
-        if before != after {
-            emit(["event": "video", "componentId": componentId, "playing": after])
         }
     }
 
     fileprivate func soundBanks() -> [SoundBank] {
         Array(sounds.values)
     }
-
-    func forgetVideo(_ componentId: String) {
-        videos.removeValue(forKey: componentId)
-    }
-}
-
-private struct VideoAudio {
-    var playing = false
-    var muted = false
-    var volume = 1.0
-    var audible: Bool { playing && !muted && volume > 0 }
 }
 
 // MARK: - Player

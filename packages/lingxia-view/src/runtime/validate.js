@@ -161,9 +161,7 @@ export function video(props) {
       labels.add(entry.label);
     }
   }
-  for (const name of ['autoPlay', 'paused', 'muted', 'loop']) if (props[name] !== undefined && typeof props[name] !== 'boolean') throw Error(`VIEW_VIDEO: ${name} takes a boolean`);
-  if (props.playbackRate !== undefined && !(typeof props.playbackRate === 'number' && props.playbackRate >= 0.25 && props.playbackRate <= 4)) throw Error('VIEW_VIDEO: playbackRate takes a number in 0.25..4');
-  if (props.volume !== undefined && !(typeof props.volume === 'number' && props.volume >= 0 && props.volume <= 1)) throw Error('VIEW_VIDEO: volume takes a number in 0..1');
+  for (const name of ['autoPlay', 'muted', 'loop']) if (props[name] !== undefined && typeof props[name] !== 'boolean') throw Error(`VIEW_VIDEO: ${name} takes a boolean`);
   for (const [name, value] of Object.entries(props)) if (/^on[A-Z]/.test(name) && value !== undefined && typeof value !== 'function') throw Error(`VIEW_VIDEO: ${name} takes a function`);
 }
 

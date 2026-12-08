@@ -73,13 +73,13 @@ fn events(before: &Status, now: &Status) -> Vec<serde_json::Value> {
     }
     // Fires when the frames on screen change rendition, not when a switch is asked for.
     let mode = before.quality != now.quality && (now.quality == "auto" || now.quality == now.shown);
-    if before.ready_state == "ready" && !now.shown.is_empty() && (before.shown != now.shown || mode)
+    if before.load_state == "ready" && !now.shown.is_empty() && (before.shown != now.shown || mode)
     {
         out.push(
             json!({"type": "qualitychange", "quality": now.shown, "auto": now.quality == "auto"}),
         );
     }
-    let moving = |s: &Status| !s.paused && !s.buffering && s.ready_state == "ready";
+    let moving = |s: &Status| !s.paused && !s.buffering && s.load_state == "ready";
     if !now.buffering && moving(now) && !moving(before) {
         out.push(json!({"type": "playing"}));
     }
@@ -90,7 +90,8 @@ fn events(before: &Status, now: &Status) -> Vec<serde_json::Value> {
         out.push(json!({"type": "timeupdate", "currentTime": now.current_time}));
     }
     if !before.paused && now.paused {
-        out.push(json!({"type": "pause", "reason": "api"}));
+        let reason = if now.parked { "parked" } else { "api" };
+        out.push(json!({"type": "pause", "reason": reason}));
     }
     if !before.ended && now.ended {
         out.push(json!({"type": "ended"}));
@@ -130,7 +131,7 @@ impl ViewSession {
             // A poster, or a layer's cleared box, gives way to the first frame in a new scene.
             repaint |= (record.string(field::VIDEO_POSTER).is_some()
                 || crate::renderer::video_on_layer(&key))
-                && (before.ready_state == "ready") != (now.ready_state == "ready");
+                && (before.load_state == "ready") != (now.load_state == "ready");
             if let Some(handle) = record
                 .fields
                 .iter()
@@ -158,91 +159,13 @@ impl ViewSession {
     pub(crate) fn video_scope(&self) -> u64 {
         self.renderer.videos.scope()
     }
-
-    /// A Logic video command for the page's player `player`: the `<video id>` that shows it, or
-    /// a player's own name.
-    pub(crate) fn video_request(
-        &mut self,
-        player: &str,
-        command: &crate::session::logic::VideoCommand,
-    ) -> Result<serde_json::Value, crate::session::logic::BridgeError> {
-        use crate::session::logic::VideoCommand as C;
-        let fail = |error: crate::scene::video::VideoError| crate::session::logic::BridgeError {
-            code: error.code.to_owned(),
-            message: Some(error.message),
-            reason: None,
-            data: Some(Box::new(
-                serde_json::json!({ "recoverable": error.recoverable }),
-            )),
-        };
-        let records = self.input_records.as_deref().unwrap_or_default();
-        let named = format!("name:{player}");
-        let videos = || records.iter().filter(|r| r.tag == tag::VIDEO);
-        let wire = videos()
-            .find_map(|r| r.string(field::VIDEO_PLAYER).filter(|p| *p == named))
-            .or_else(|| {
-                videos()
-                    .find(|r| r.string(field::ELEMENT_ID) == Some(player))
-                    .and_then(|r| r.string(field::VIDEO_PLAYER))
-            })
-            .ok_or_else(|| {
-                fail(crate::scene::video::VideoError::new(
-                    "VIDEO_NO_PLAYER",
-                    format!(
-                        "no <video> on this page plays \"{player}\"; give the <video> id=\"{player}\""
-                    ),
-                ))
-            })?;
-        let key = self.renderer.videos.key(wire);
-        let unsupported = |what: &str| {
-            fail(crate::scene::video::VideoError::new(
-                "VIDEO_UNSUPPORTED",
-                format!("{what} is not available on GPU pages yet"),
-            ))
-        };
-        let ops = match command {
-            C::Play => vec![VideoOp::Play],
-            C::Pause => vec![VideoOp::Pause],
-            C::Stop => vec![VideoOp::Pause, VideoOp::Seek(0.0)],
-            C::Seek(seconds) if seconds.is_finite() && *seconds >= 0.0 => {
-                vec![VideoOp::Seek(*seconds)]
-            }
-            C::SetPlaybackRate(rate) if (0.25..=4.0).contains(rate) => {
-                vec![VideoOp::SetRate(*rate as f32)]
-            }
-            C::SetVolume(volume) if (0.0..=1.0).contains(volume) => {
-                vec![VideoOp::SetVolume(*volume as f32)]
-            }
-            C::SetMuted(muted) => vec![VideoOp::SetMuted(*muted)],
-            C::SetQuality(quality) if quality == "auto" => vec![VideoOp::SetQuality(None)],
-            C::SetQuality(quality) if !quality.is_empty() => {
-                vec![VideoOp::SetQuality(Some(quality.clone()))]
-            }
-            C::RequestFullScreen => return Err(unsupported("requestFullScreen")),
-            C::ExitFullScreen => return Err(unsupported("exitFullScreen")),
-            C::SetStreamSource => return Err(unsupported("setStreamSource")),
-            other => {
-                return Err(fail(crate::scene::video::VideoError::new(
-                    "VIDEO_SOURCE",
-                    format!("{other:?} is out of range"),
-                )));
-            }
-        };
-        for op in ops {
-            crate::renderer::video_command(&key, op).map_err(|error| {
-                log::warn!(target: "lingxia_view", "video {key}: command refused: {}", error.message);
-                fail(error)
-            })?;
-        }
-        Ok(serde_json::Value::Null)
-    }
 }
 
 /// Only playback time moved: nothing a reader acts on besides a time label.
 fn time_only(before: &Status, now: &Status) -> bool {
     let mut held = now.clone();
     held.current_time = before.current_time;
-    held.buffered = before.buffered;
+    held.buffered_ahead = before.buffered_ahead;
     held == *before
 }
 
@@ -254,7 +177,7 @@ mod tests {
     fn a_player_reports_metadata_then_play_then_ended() {
         let empty = Status::default();
         let ready = Status {
-            ready_state: "ready",
+            load_state: "ready",
             duration: Some(6.0),
             paused: false,
             ..Status::default()
@@ -292,7 +215,7 @@ mod tests {
     #[test]
     fn a_quality_change_reports_the_label_that_shows() {
         let ready = Status {
-            ready_state: "ready",
+            load_state: "ready",
             shown: "720p".into(),
             ..Status::default()
         };
@@ -311,7 +234,7 @@ mod tests {
             (&"360p".into(), &false.into())
         );
         let loading = Status {
-            ready_state: "loading",
+            load_state: "loading",
             ..Status::default()
         };
         assert!(
@@ -337,16 +260,39 @@ mod tests {
     }
 
     #[test]
+    fn a_park_pauses_with_its_reason_and_its_return_plays() {
+        let playing = Status {
+            load_state: "ready",
+            paused: false,
+            ..Status::default()
+        };
+        let parked = Status {
+            paused: true,
+            parked: true,
+            ..playing.clone()
+        };
+        let pause = events(&playing, &parked);
+        assert_eq!(pause.len(), 1);
+        assert_eq!(pause[0]["reason"], "parked");
+        assert_eq!(events(&parked, &playing)[0]["type"], "play");
+        let paused = Status {
+            paused: true,
+            ..playing.clone()
+        };
+        assert_eq!(events(&playing, &paused)[0]["reason"], "api");
+    }
+
+    #[test]
     fn a_scroll_holds_back_time_but_not_a_pause() {
         let playing = Status {
-            ready_state: "ready",
+            load_state: "ready",
             paused: false,
             current_time: 1.0,
             ..Status::default()
         };
         let later = Status {
             current_time: 1.5,
-            buffered: 3.0,
+            buffered_ahead: 3.0,
             ..playing.clone()
         };
         assert!(time_only(&playing, &later));

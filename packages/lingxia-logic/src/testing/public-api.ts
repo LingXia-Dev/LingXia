@@ -83,7 +83,6 @@ import type {
   MoreActionsApi,
   LxAppApi,
   UploadTask,
-  PagePlayer,
 } from '../generated/logic.js';
 
 export const LX_API_NAMES = [
@@ -234,19 +233,6 @@ const AUDIO_PLAYER_API = [
 ] as const;
 const SOUND_API = ['dispose', 'durationMs', 'play', 'stopAll'] as const;
 const SOUND_VOICE_API = ['ended', 'stop'] as const;
-const PAGE_PLAYER_API = [
-  'exitFullscreen',
-  'pause',
-  'play',
-  'requestFullscreen',
-  'seek',
-  'setMuted',
-  'setPlaybackRate',
-  'setQuality',
-  'setStreamSource',
-  'setVolume',
-  'stop',
-] as const;
 
 const AUTOMATION_API = [
   'browser',
@@ -850,14 +836,6 @@ export const LX_RETURNED_OBJECT_SURFACES = [
     factory: 'lx.fs.file',
   },
   {
-    name: 'PagePlayer',
-    members: PAGE_PLAYER_API,
-    properties: [],
-    optionalProperties: [],
-    fixture: 'native-component',
-    factory: 'page.video',
-  },
-  {
     name: 'AudioPlayer',
     members: AUDIO_PLAYER_API,
     properties: ['state'],
@@ -1041,7 +1019,6 @@ export type LxApiManifestGate = [
   AssertTrue<Exact<LxFile, typeof LX_FILE_API>>,
   AssertTrue<Exact<Storage, typeof STORAGE_API>>,
   AssertTrue<Exact<LxAppApi, typeof APP_API>>,
-  AssertTrue<Exact<PagePlayer, typeof PAGE_PLAYER_API>>,
   AssertTrue<Exact<AudioApi, typeof AUDIO_API>>,
   AssertTrue<Exact<AudioRouteApi, typeof AUDIO_ROUTE_API>>,
   AssertTrue<Exact<AudioPlayer, typeof AUDIO_PLAYER_API>>,

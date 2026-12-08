@@ -33,23 +33,8 @@ impl ViewSession {
         &mut self,
         message: crate::session::logic::ToView,
     ) -> Result<crate::session::state::StateUpdate, String> {
-        use crate::session::logic::{ToLogic, ToView, ViewRequest};
         if !self.connected {
             return Err("VIEW_BRIDGE: message outside a connection".into());
-        }
-        if let ToView::Request {
-            id,
-            request: ViewRequest::Video { player, command },
-        } = &message
-        {
-            let outcome = self.video_request(player, command);
-            return Ok(crate::session::state::StateUpdate {
-                outbound: vec![ToLogic::Reply {
-                    id: id.clone(),
-                    outcome,
-                }],
-                ..Default::default()
-            });
         }
         let changed = self.execute(|| {
             let ctx = &self.context;

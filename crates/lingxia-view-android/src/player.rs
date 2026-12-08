@@ -164,7 +164,7 @@ pub(crate) fn status(player: &Handle) -> Status {
         ended: ended != 0.0,
         buffering: buffering != 0.0,
         seeking: seeking != 0.0,
-        buffered,
+        buffered_ahead: buffered,
         playback_rate: rate as f32,
         volume: volume as f32,
         muted: muted != 0.0,

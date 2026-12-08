@@ -880,11 +880,6 @@ impl PageBridge {
         // replacement that wins the race before this code runs.
         self.inner.pending_requests.cancel_work(connection.work_id);
         self.cancel_host_notifies_for_work(connection.work_id);
-        crate::gpu_request::cancel_for_work(
-            connection.work_id,
-            page.instance_id_string().as_str(),
-            "Document session revoked",
-        );
         self.close_host_channels_for_work(page, connection.work_id, reason);
         let _ = self.forward_js_message(
             page,
@@ -1125,15 +1120,7 @@ impl PageBridge {
                     failure,
                 },
             ),
-            crate::GpuViewEvent::Reply { id, outcome } => {
-                if !self.is_current_work(work.work_id) {
-                    return Ok(());
-                }
-                let result = outcome.map_err(RpcError::from);
-                let page_instance_id = page.instance_id_string();
-                crate::gpu_request::resolve(&id, Some(&page_instance_id), work.work_id, result);
-                Ok(())
-            }
+            crate::GpuViewEvent::Reply { .. } => Ok(()),
         }
     }
 
@@ -1810,23 +1797,6 @@ impl PageBridge {
             error: None,
         };
         self.send_json_for_context(transport, work_id, outbound, &msg)
-    }
-
-    pub(crate) fn send_gpu_request_for_context(
-        &self,
-        work_id: Option<SessionWorkId>,
-        outbound: Option<&OutboundContext>,
-        id: String,
-        request: crate::GpuViewRequest,
-    ) -> Result<(), lingxia_error::Error> {
-        let Some(outbound) = gpu(outbound) else {
-            return Err(lingxia_error::Error::internal(
-                "GPU View request requires a GPU page",
-            ));
-        };
-        self.post_gpu(work_id, outbound, || {
-            Ok(crate::GpuViewMessage::Request { id, request })
-        })
     }
 
     pub(crate) fn send_res_err_for_context<T: ViewTransport>(

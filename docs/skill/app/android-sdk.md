@@ -4,27 +4,24 @@ Android host hooks beyond `Lingxia.quickStart(activity)`.
 
 ## URL player engine
 
-Replace the default ExoPlayer URL backend of `lx.media.preview` and media
-swiper video with an engine the host APK ships, such as libmpv. Register on the
+Replace the default ExoPlayer URL backend of `lx.media.preview` video with an
+engine the host APK ships, such as libmpv. Register on the
 main thread before `quickStart`; load native `.so` files earlier, in
 `Application.onCreate`.
 
 ```kotlin
 Lingxia.setUrlPlayerEngineFactory(object : UrlPlayerEngineFactory {
-    override fun preferredOutput(kind: UrlPlayerSurfaceKind) =
-        UrlPlayerOutputKind.TEXTURE_VIEW // PREVIEW may opt into SURFACE_VIEW on API 24+
+    override fun preferredOutput() =
+        UrlPlayerOutputKind.SURFACE_VIEW // honoured on API 24+, else TEXTURE_VIEW
 
-    override fun create(request: UrlPlayerEngineRequest): UrlPlayerEngine? {
-        if (request.surfaceKind != UrlPlayerSurfaceKind.PREVIEW) return null
-        return MpvPlayerEngine(request)
-    }
+    override fun create(request: UrlPlayerEngineRequest): UrlPlayerEngine? =
+        MpvPlayerEngine(request)
 })
 Lingxia.quickStart(this)
 ```
 
-- `create() == null` keeps ExoPlayer for that surface; `INLINE` (media swiper)
-  output is always `TextureView`. A later registration does not swap live
-  players.
+- `create() == null` keeps ExoPlayer for that player. A later registration
+  does not swap live players.
 - Emit `FirstFrameRendered` only once a frame reached the surface. No HTTP
   headers are passed to the engine.
 

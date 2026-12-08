@@ -4,8 +4,7 @@ import { fileIo } from '@kit.CoreFileKit';
 
 /**
  * Process-level cache for first-frame `PixelMap` images of local video files,
- * used by `LxNativeVideoPlayer`'s playlist mode to bridge the visual gap
- * during item transitions (cold start, manual jumps, error recovery).
+ * used by media preview to cover a video item until its player renders.
  *
  * Extraction is independent of `OH_AVPlayer` — uses
  * [media.AVImageGenerator], a system demuxer that decodes a single keyframe

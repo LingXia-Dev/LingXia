@@ -1,5 +1,4 @@
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { setComponentCallback } from '../lxapp/NativeComponents/NativeCallbackRegistry';
 import { LxApp } from '../lxapp/LxApp';
 import { Lingxia } from './Lingxia';
 import { LxLog } from './LxLog';
@@ -680,17 +679,7 @@ class NativeBridge {
       return LxAppScan.scanCode(payload);
     });
 
-    this.register('setVideoPlayerCallback', (componentId: string, callbackId: string): boolean => {
-      const id = String(componentId ?? '').trim();
-      const cb = String(callbackId ?? '').trim();
-      if (!id) {
-        hilog.warn(DOMAIN, TAG, 'setVideoPlayerCallback: missing componentId');
-        return false;
-      }
-      setComponentCallback(id, cb);
-      return true;
-    });
-
+    // Media preview's OH_AVPlayer reports its state here.
     this.register('videoPlayerEvent', (componentId: string, event: string, payload?: string): boolean => {
       return LxNativeVideoPlayer.handleNativeEvent(componentId, event, payload);
     });

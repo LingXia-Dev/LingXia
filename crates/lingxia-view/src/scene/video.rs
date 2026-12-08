@@ -10,7 +10,8 @@ pub type VideoResolver = Arc<dyn Fn(&str) -> Result<String, String> + Send + Syn
 /// Past this many sources the cache starts over rather than grow with a feed.
 const CACHED: usize = 256;
 
-/// What the page's props ask of a player; applied when they change.
+/// What a player opens with: `autoPlay` and `muted` count only then, as HTML's attributes do;
+/// `looped` follows the prop. A quality switch hands the playing player's state to the next.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub paused: bool,
@@ -49,10 +50,20 @@ impl Source {
             .map_or("", |(_, url)| url)
     }
 
+    /// Whether any variant of this source is a page-scoped pushed stream (`lx-stream://`).
+    pub fn is_stream(&self) -> bool {
+        self.variants
+            .iter()
+            .any(|(_, url)| url.starts_with("lx-stream://"))
+    }
+
     /// The label "auto" plays in a box `height` device px tall: the shortest file at least that
     /// tall, else the tallest. `None` plays the first file: a label that is not a height
-    /// ("720p", "720"), one file, or no layout yet.
+    /// ("720p", "720"), one file, a pushed stream, or no layout yet.
     pub fn auto_label(&self, height: f32) -> Option<&str> {
+        if self.is_stream() {
+            return None;
+        }
         fn height_of(label: &str) -> Option<u32> {
             let digits = label.strip_suffix(['p', 'P']).unwrap_or(label);
             digits.parse().ok().filter(|h| *h > 0)
@@ -158,13 +169,31 @@ impl VideoError {
         Self {
             code,
             message: format!("{code}: {}", message.into()),
-            recoverable: code == "VIDEO_NETWORK",
+            recoverable: matches!(code, "VIDEO_NETWORK" | "VIDEO_BUSY"),
+        }
+    }
+
+    pub fn with_recoverable(
+        code: &'static str,
+        message: impl Into<String>,
+        recoverable: bool,
+    ) -> Self {
+        let message = message.into();
+        let formatted = if message.starts_with(code) {
+            message
+        } else {
+            format!("{code}: {message}")
+        };
+        Self {
+            code,
+            message: formatted,
+            recoverable,
         }
     }
 
     /// A host resolver's message names its code first; others are source errors.
     pub fn from_message(message: &str) -> Self {
-        const CODES: [&str; 9] = [
+        const CODES: [&str; 10] = [
             "VIDEO_SOURCE",
             "VIDEO_NOT_GRANTED",
             "VIDEO_NETWORK",
@@ -172,6 +201,7 @@ impl VideoError {
             "VIDEO_FORMAT",
             "VIDEO_DECODE",
             "VIDEO_DECODERS",
+            "VIDEO_BUSY",
             "VIDEO_NO_PLAYER",
             "VIDEO_UNSUPPORTED",
         ];
@@ -179,13 +209,21 @@ impl VideoError {
             .into_iter()
             .find(|code| message.contains(code))
             .unwrap_or("VIDEO_SOURCE");
+        let recoverable_tag = format!("{code}(recoverable)");
+        let recoverable =
+            matches!(code, "VIDEO_NETWORK" | "VIDEO_BUSY") || message.contains(&recoverable_tag);
+        let cleaned = if message.contains(&recoverable_tag) {
+            message.replace(&recoverable_tag, code)
+        } else {
+            message.to_owned()
+        };
         Self {
             code,
-            message: message
+            message: cleaned
                 .find(code)
-                .map_or(message, |at| &message[at..])
+                .map_or(cleaned.as_str(), |at| &cleaned[at..])
                 .to_owned(),
-            recoverable: code == "VIDEO_NETWORK",
+            recoverable,
         }
     }
 }
@@ -194,7 +232,7 @@ impl VideoError {
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    pub ready_state: &'static str,
+    pub load_state: &'static str,
     pub current_time: f64,
     /// `None` before metadata.
     pub duration: Option<f64>,
@@ -202,7 +240,8 @@ pub struct Status {
     pub ended: bool,
     pub buffering: bool,
     pub seeking: bool,
-    pub buffered: f64,
+    /// Seconds ready past `current_time`.
+    pub buffered_ahead: f64,
     pub video_width: u32,
     pub video_height: u32,
     pub playback_rate: f32,
@@ -215,19 +254,22 @@ pub struct Status {
     #[serde(skip)]
     pub shown: String,
     pub error: Option<VideoError>,
+    /// Paused because no frame draws it; plays again once one does.
+    #[serde(skip)]
+    pub parked: bool,
 }
 
 impl Default for Status {
     fn default() -> Self {
         Self {
-            ready_state: "empty",
+            load_state: "empty",
             current_time: 0.0,
             duration: None,
             paused: true,
             ended: false,
             buffering: false,
             seeking: false,
-            buffered: 0.0,
+            buffered_ahead: 0.0,
             video_width: 0,
             video_height: 0,
             playback_rate: 1.0,
@@ -237,6 +279,7 @@ impl Default for Status {
             qualities: Vec::new(),
             shown: String::new(),
             error: None,
+            parked: false,
         }
     }
 }

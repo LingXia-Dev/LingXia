@@ -6,7 +6,6 @@ import { webview } from '@kit.ArkWeb';
 import { NativeComponentRecord, NativeComponentValue, nativeComponentError, nativeComponentLog } from './NativeComponentTypes';
 import { NativeComponentEmbedManager } from './NativeComponentEmbed';
 import { NativeComponentNodeController } from './NativeComponentNodeController';
-import { registerVideoBuilder } from './Builders/VideoBuilder';
 
 // Embed managers by webTag
 const webViewEmbedManagers: Map<string, NativeComponentEmbedManager> = new Map();
@@ -105,7 +104,7 @@ let defaultsRegistered = false;
 function registerDefaultBuilders(): void {
   if (defaultsRegistered) return;
   defaultsRegistered = true;
-  registerVideoBuilder();
+  // WebView pages use standard HTML <video>; native video playback lives on GPU <video>.
 }
 
 function resolveLogicalWebTag(webTag: string): string {

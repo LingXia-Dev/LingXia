@@ -9,7 +9,7 @@ import {
   LxNativeVideoState,
   VideoErrorDetail
 } from './player/LxNativeVideoPlayer';
-import { VideoControlsView, VideoControlSize } from './player/VideoControls';
+import { VideoControlsView } from './player/VideoControls';
 import { Lingxia } from '../../../app/Lingxia';
 import { LxMediaFrameCache } from './player/LxMediaFrameCache';
 import { isRemoteHttpUri, resolveLxUriForFileAccess } from './LxUri';
@@ -694,7 +694,7 @@ struct MediaPreviewContent {
 
 /**
  * Media viewer component (supports both images and videos)
- * Uses LxNativeVideoPlayer for video playback (same as video component)
+ * Uses LxNativeVideoPlayer for video playback
  * Automatically detects video orientation and rotates content for landscape videos
  */
 @Component
@@ -1052,8 +1052,6 @@ struct MediaViewer {
     config.loop = this.loopPlayback;
     config.muted = false;
     config.volume = 1.0;
-    config.controls = false;
-    config.cornerRadius = 0;
     config.objectFit = this.normalizeObjectFit(this.item.objectFit);
 
     this.playerId = nextPlayerId;
@@ -1356,11 +1354,6 @@ struct MediaViewer {
       sliderValue: this.sliderValue,
       volume: this.volume,
       muted: this.muted,
-      controlSize: VideoControlSize.COMPACT,
-      showVolumeSlider: true,
-      showFullscreenButton: false,
-      showExitButton: false,
-      showTimeRemaining: false,
       onSliderChange: (value: number, mode: SliderChangeMode) => {
         if (mode === SliderChangeMode.Begin) {
           this.isSeeking = true;

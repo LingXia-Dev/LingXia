@@ -30,7 +30,7 @@ mod layer;
 #[cfg(target_os = "android")]
 mod player;
 #[cfg(all(feature = "gpu", target_os = "android"))]
-mod video;
+pub mod video;
 #[cfg(all(feature = "gpu", target_os = "android"))]
 use lingxia_view::renderer::render_thread as render;
 

@@ -6,7 +6,13 @@
 //! the platform capture contract and never on `lingxia-device-io`.
 
 #[cfg(feature = "playback")]
+pub mod bitstream;
+#[cfg(feature = "playback")]
+pub mod g711;
+#[cfg(feature = "playback")]
 pub mod playback;
+#[cfg(feature = "playback")]
+pub mod stream_session;
 
 #[cfg(feature = "capture")]
 pub mod capture;

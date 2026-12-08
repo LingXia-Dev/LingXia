@@ -2,7 +2,6 @@
 mod gpu_page;
 use lingxia_messaging::invoke_callback;
 use lingxia_platform::harmony::camera;
-use lingxia_platform::traits::video_player::VideoPlayerCommand;
 #[cfg(feature = "webview")]
 use lingxia_webview::platform::harmony as webview_harmony;
 use lxapp::{
@@ -1237,15 +1236,13 @@ pub fn report_host_overlays(elements: String) {
 }
 
 // ============================================================================
-// Video Player NAPI exports
+// Media preview video player (OH_AVPlayer) NAPI exports
 // ============================================================================
 
-/// Create a native video player instance
-/// Returns the player pointer as a BigInt for use with XComponent
+/// Creates the preview player for `component_id`; returns its pointer, 0 on failure.
 #[napi]
-pub fn video_player_create(component_id: String, callback_id: i64) -> i64 {
-    match lingxia_platform::harmony::video_player::create_player(&component_id, callback_id as u64)
-    {
+pub fn video_player_create(component_id: String) -> i64 {
+    match lingxia_platform::harmony::video_player::create_player(&component_id) {
         Ok(ptr) => ptr,
         Err(e) => {
             log::error!("[Harmony.VideoPlayer] Failed to create player: {}", e);
@@ -1274,19 +1271,11 @@ pub fn video_player_set_url(component_id: String, url: String) -> bool {
 /// Set video surface from surface ID
 #[napi]
 pub fn video_player_set_surface(component_id: String, surface_id: String) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_set_surface: component_id={}, surface_id={}",
-        component_id,
-        surface_id
-    );
     match lingxia_platform::harmony::video_player::set_video_surface_from_id(
         &component_id,
         &surface_id,
     ) {
-        Ok(_) => {
-            log::info!("[Harmony.VideoPlayer] video_player_set_surface: success");
-            true
-        }
+        Ok(_) => true,
         Err(e) => {
             log::error!(
                 "[Harmony.VideoPlayer] video_player_set_surface failed: {:?}",
@@ -1297,79 +1286,9 @@ pub fn video_player_set_surface(component_id: String, surface_id: String) -> boo
     }
 }
 
-/// Store video surface ID without creating or updating AVPlayer (streaming mode)
-#[napi]
-pub fn video_player_store_surface(component_id: String, surface_id: String) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_store_surface: component_id={}, surface_id={}",
-        component_id,
-        surface_id
-    );
-    lingxia_platform::harmony::video_player::store_surface_id_only(&component_id, &surface_id);
-    true
-}
-
-/// Clear stored video surface ID (streaming or player teardown)
-#[napi]
-pub fn video_player_clear_surface(component_id: String) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_clear_surface: component_id={}",
-        component_id
-    );
-    lingxia_platform::harmony::video_player::clear_surface_id(&component_id);
-    true
-}
-
-/// Rebind surface and resume playback (used for fullscreen swaps)
-#[napi]
-pub fn video_player_rebind_surface(
-    component_id: String,
-    surface_id: String,
-    position_ms: i32,
-    should_play: bool,
-) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_rebind_surface: component_id={}, surface_id={}, pos={}, play={}",
-        component_id,
-        surface_id,
-        position_ms,
-        should_play
-    );
-    match lingxia_platform::harmony::video_player::rebind_surface_from_id(
-        &component_id,
-        &surface_id,
-        position_ms,
-        should_play,
-    ) {
-        Ok(_) => true,
-        Err(e) => {
-            log::error!(
-                "[Harmony.VideoPlayer] video_player_rebind_surface failed: {:?}",
-                e
-            );
-            false
-        }
-    }
-}
-
-#[napi]
-pub fn video_player_rebind_stream_surface(component_id: String, surface_id: String) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_rebind_stream_surface: component_id={}, surface_id={}",
-        component_id,
-        surface_id
-    );
-    lingxia_platform::harmony::video_player::rebind_stream_surface(&component_id, &surface_id)
-        .is_ok()
-}
-
 /// Prepare the video player
 #[napi]
 pub fn video_player_prepare(component_id: String) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_prepare: component_id={}",
-        component_id
-    );
     if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id)
         && let Ok(mut p) = player.lock()
     {
@@ -1381,85 +1300,36 @@ pub fn video_player_prepare(component_id: String) -> bool {
 /// Start playback
 #[napi]
 pub fn video_player_play(component_id: String) -> bool {
-    lingxia_platform::harmony::video_player::dispatch_command(
-        &component_id,
-        VideoPlayerCommand::Play,
-    )
-    .is_ok()
+    if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id)
+        && let Ok(mut p) = player.lock()
+    {
+        return p.play().is_ok();
+    }
+    false
 }
 
 /// Pause playback
 #[napi]
 pub fn video_player_pause(component_id: String) -> bool {
-    lingxia_platform::harmony::video_player::dispatch_command(
-        &component_id,
-        VideoPlayerCommand::Pause,
-    )
-    .is_ok()
-}
-
-/// Stop playback
-#[napi]
-pub fn video_player_stop(component_id: String) -> bool {
-    lingxia_platform::harmony::video_player::dispatch_command(
-        &component_id,
-        VideoPlayerCommand::Stop,
-    )
-    .is_ok()
+    lingxia_platform::harmony::video_player::pause_player(&component_id).is_ok()
 }
 
 /// Seek to position in milliseconds
 #[napi]
 pub fn video_player_seek(component_id: String, position_ms: f64) -> bool {
-    // Sanity check: Prevent massive values (e.g. i64::MAX or timestamps) that cause logic layer overflow.
-    // Limit seek to ~100 years (valid playback range). 3e12 ms.
-    const MAX_SEEK_MS: f64 = 3_000_000_000_000.0;
-
-    // Prevent NaN, Infinite, negative, or massive values
-    if !position_ms.is_finite() || !(0.0..=MAX_SEEK_MS).contains(&position_ms) {
+    if !position_ms.is_finite() || position_ms < 0.0 {
         log::error!(
-            "[Harmony.VideoPlayer] video_player_seek: invalid/out-of-range position_ms={} for component_id={}",
+            "[Harmony.VideoPlayer] video_player_seek: invalid position_ms={} for component_id={}",
             position_ms,
             component_id
         );
         return false;
     }
-
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_seek: component_id={}, position_ms={}",
-        component_id,
-        position_ms
-    );
-
-    if lingxia_platform::harmony::video_player::has_stream_decoder(&component_id) {
-        let position_s = position_ms / 1000.0;
-
-        // Call lxapp layer to perform actual stream seek (via registered callback)
-        let seek_result = lingxia_media::playback::seek_stream_session(&component_id, position_s);
-        if !seek_result {
-            log::warn!(
-                "[Harmony.VideoPlayer] video_player_seek: stream seek failed, no callback registered for component_id={}",
-                component_id
-            );
-        }
-
-        // Also dispatch to platform layer for UI sync (emits seeked event)
-        let _ = lingxia_platform::harmony::video_player::dispatch_command(
-            &component_id,
-            VideoPlayerCommand::Seek {
-                position: position_s,
-            },
-        );
-
-        return seek_result;
-    }
     if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id)
         && let Ok(mut p) = player.lock()
     {
-        // Use PreviousSync for better compatibility - seeks to nearest keyframe before target
-        // Closest mode might have issues on some devices/video formats
-        // Clamp to i32 range for AVPlayer
-        let pos_i32 = position_ms.clamp(i32::MIN as f64, i32::MAX as f64) as i32;
+        // PreviousSync lands on the keyframe before the target; Closest misbehaves on some devices.
+        let pos_i32 = position_ms.min(i32::MAX as f64) as i32;
         return p
             .seek(
                 pos_i32,
@@ -1473,18 +1343,6 @@ pub fn video_player_seek(component_id: String, position_ms: f64) -> bool {
 /// Set volume (0.0 to 1.0)
 #[napi]
 pub fn video_player_set_volume(component_id: String, volume: f64) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_set_volume: component_id={}, volume={}",
-        component_id,
-        volume
-    );
-    if lingxia_platform::harmony::video_player::has_stream_decoder(&component_id) {
-        return lingxia_platform::harmony::video_player::set_stream_volume(
-            &component_id,
-            volume as f32,
-        )
-        .is_ok();
-    }
     if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id)
         && let Ok(mut p) = player.lock()
     {
@@ -1496,11 +1354,6 @@ pub fn video_player_set_volume(component_id: String, volume: f64) -> bool {
 /// Set looping
 #[napi]
 pub fn video_player_set_loop(component_id: String, looping: bool) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_set_loop: component_id={}, looping={}",
-        component_id,
-        looping
-    );
     if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id)
         && let Ok(mut p) = player.lock()
     {
@@ -1509,26 +1362,16 @@ pub fn video_player_set_loop(component_id: String, looping: bool) -> bool {
     false
 }
 
-/// Set playback speed
-#[napi]
-pub fn video_player_set_speed(component_id: String, rate: f64) -> bool {
-    lingxia_platform::harmony::video_player::set_speed_from_rate(&component_id, rate).is_ok()
-}
-
 /// Get current playback position in milliseconds
 #[napi]
 pub fn video_player_get_current_time(component_id: String) -> i32 {
-    // Try native AVPlayer first (for URL/file playback)
     if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id)
         && let Ok(mut p) = player.lock()
         && let Ok(position) = p.get_current_time()
     {
-        // Return AVPlayer position if valid (>= 0), including 0 which is a valid time
         return position;
     }
-    // Fallback to stream decoder position (for stream mode)
-    lingxia_platform::harmony::video_player::get_stream_decoder_position_ms(&component_id)
-        .unwrap_or(0)
+    0
 }
 
 /// Get duration in milliseconds
@@ -1537,10 +1380,7 @@ pub fn video_player_get_duration(component_id: String) -> i32 {
     if let Some(player) = lingxia_platform::harmony::video_player::get_player(&component_id)
         && let Ok(p) = player.lock()
     {
-        let duration = p.get_duration().unwrap_or(0);
-        if duration > 0 {
-            return duration;
-        }
+        return p.get_duration().unwrap_or(0).max(0);
     }
     0
 }
@@ -1570,14 +1410,6 @@ pub fn video_player_get_video_height(component_id: String) -> i32 {
 /// Destroy the video player
 #[napi]
 pub fn video_player_destroy(component_id: String) -> bool {
-    log::info!(
-        "[Harmony.VideoPlayer] video_player_destroy: component_id={}",
-        component_id
-    );
-    let _ = lingxia_platform::harmony::video_player::dispatch_command(
-        &component_id,
-        VideoPlayerCommand::Stop,
-    );
     lingxia_platform::harmony::video_player::destroy_player(&component_id).is_ok()
 }
 

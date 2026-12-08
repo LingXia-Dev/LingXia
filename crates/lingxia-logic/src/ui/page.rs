@@ -1,5 +1,5 @@
 //! The native half of the page-scoped members `definePage` hands to `setup`:
-//! `page.navigationBar`, `page.refresh()`, `page.video()`, `page.orientation` and `page.env`. Each call names
+//! `page.navigationBar`, `page.refresh()`, `page.videoStream()`, `page.orientation` and `page.env`. Each call names
 //! its page by instance id, so it reaches that page whether or not it is on top.
 
 use crate::i18n::js_state_error;
@@ -36,13 +36,41 @@ fn stop_refresh(ctx: JSContext, instance_id: String) -> JSResult<()> {
     super::pull_to_refresh::stop(&app, &page)
 }
 
-fn video(
+fn video_stream(
     ctx: JSContext,
     instance_id: String,
-    name: String,
-) -> JSResult<crate::media::VideoContextHandle> {
+    provider: String,
+    params_json: String,
+    credentials_json: rong::function::Optional<String>,
+) -> JSResult<String> {
     let (_, page) = page_of(&ctx, &instance_id)?;
-    crate::media::video_for_page(&ctx, page, name)
+    let params: serde_json::Value = serde_json::from_str(&params_json).map_err(|e| {
+        rong::HostError::new(rong::error::E_INVALID_ARG, format!("invalid params: {e}"))
+    })?;
+    let credentials = match credentials_json.0 {
+        Some(raw) => Some(serde_json::from_str(&raw).map_err(|e| {
+            rong::HostError::new(
+                rong::error::E_INVALID_ARG,
+                format!("invalid credentials: {e}"),
+            )
+        })?),
+        None => None,
+    };
+    lingxia_media::playback::register_page_stream(
+        &page.appid(),
+        &page.instance_id_string(),
+        &provider,
+        params,
+        credentials,
+    )
+    .map_err(|err| {
+        let code = match err.code {
+            "VIDEO_NOT_FOUND" => rong::error::E_NOT_FOUND,
+            "VIDEO_NOT_GRANTED" => rong::error::E_PERMISSION_DENIED,
+            _ => rong::error::E_INVALID_ARG,
+        };
+        rong::HostError::new(code, err.message).into()
+    })
 }
 
 fn orientation_lock(
@@ -70,7 +98,7 @@ pub(super) fn init(ctx: &JSContext) -> JSResult<()> {
     )?;
     native.set("startRefresh", JSFunc::new(ctx, start_refresh)?)?;
     native.set("stopRefresh", JSFunc::new(ctx, stop_refresh)?)?;
-    native.set("video", JSFunc::new(ctx, video)?)?;
+    native.set("videoStream", JSFunc::new(ctx, video_stream)?)?;
     native.set("orientationLock", JSFunc::new(ctx, orientation_lock)?)?;
     native.set("env", JSFunc::new(ctx, env)?)?;
     native.set("envWatch", JSFunc::new(ctx, env_watch)?)?;

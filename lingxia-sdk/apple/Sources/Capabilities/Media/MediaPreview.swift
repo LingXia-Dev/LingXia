@@ -1247,10 +1247,6 @@ private final class MediaPreviewVideoController: UIViewController, IndexedPrevie
         })
 
         player.update(config: config)
-        // Don't show player's close button - using preview's custom close button
-        player.setShowCloseButton(false)
-        // Don't show fullscreen button - preview is already fullscreen
-        player.setShowFullscreenButton(false)
         player.onScrubStateChanged = { [weak self] scrubbing in
             self?.isScrubbing = scrubbing
             self?.scrubStateChanged(scrubbing)

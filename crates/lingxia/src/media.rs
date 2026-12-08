@@ -26,11 +26,19 @@ pub use lingxia_service::media::{ScannedCode, UserChoice};
 
 /// Runtime-neutral playback provider and decoded-frame contracts.
 pub mod playback {
+    pub use lingxia_media::g711;
     pub use lingxia_media::playback::{
-        FrameSink, StreamError, StreamProvider, StreamSession, get_stream_provider,
-        register_stream_provider, register_stream_seek_callback, seek_stream_session,
-        unregister_stream_seek_callback,
+        AudioCodec, AudioFrame, AudioStreamConfig, FrameSink, ResolvedStream, STREAM_SCHEME,
+        SessionPermit, StreamError, StreamMeta, StreamProvider, StreamSession, StreamStartRequest,
+        VideoCodec, VideoFormat, VideoFrame, VideoStreamConfig, allow_stream_provider_for_app,
+        get_stream_provider, is_stream_provider_allowed, lookup_stream_url, register_page_stream,
+        register_stream_provider, release_page_streams, resolve_page_stream,
+        set_stream_provider_authorizer, set_stream_resume_position, try_acquire_session_permit,
     };
+    pub use lingxia_media::stream_session::{
+        DecodedFrameObserver, StreamSessionController, StreamStatusSnapshot,
+    };
+    pub use serde_json::Value as StreamValue;
 }
 
 /// Selection returned by the native media picker, without a JS runtime.

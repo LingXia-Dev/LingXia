@@ -114,7 +114,7 @@ pub type GpuVideoPauser = fn(&str) -> bool;
 static GPU_VIDEO_PAUSER: std::sync::OnceLock<GpuVideoPauser> = std::sync::OnceLock::new();
 
 /// Register the in-process GPU `<video>` pauser so focus loss pauses GPU
-/// players directly without routing through WebView native component routers.
+/// players directly.
 pub fn set_gpu_video_pauser(pauser: GpuVideoPauser) {
     let _ = GPU_VIDEO_PAUSER.set(pauser);
 }

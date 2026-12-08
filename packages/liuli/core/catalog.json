@@ -28627,7 +28627,7 @@
           "name": "id",
           "type": "string",
           "required": false,
-          "description": "The `<video id>` Logic drives it by, with `page.video(id)`."
+          "description": "Optional element id on the `<video>`."
         },
         {
           "name": "className",

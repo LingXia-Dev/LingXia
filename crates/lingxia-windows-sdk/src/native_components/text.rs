@@ -96,7 +96,6 @@ pub(super) fn mount_edit_on_ui(
         container: container.0 as isize,
         edit: edit.0 as isize,
         font: 0,
-        video: None,
         doc_rect,
         state: ComponentProps::default(),
         last_value: props.value.clone().unwrap_or_default(),
@@ -106,7 +105,7 @@ pub(super) fn mount_edit_on_ui(
     components().insert(key.clone(), entry);
     containers().insert(container.0 as isize, key.clone());
 
-    apply_props(&key, &props);
+    apply_edit_props(&key, &props);
     apply_layout(&key);
 }
 

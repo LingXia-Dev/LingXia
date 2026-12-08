@@ -2666,32 +2666,6 @@ export type PageMessagePort = {
     onMessage(handler: (message: unknown) => unknown, options?: SignalOptions): () => void;
 };
 
-/** A page `<video>`'s controller, from `page.video(name)`. */
-export type PagePlayer = {
-    /** Start or resume playback. */
-    play(): Promise<void>;
-    /** Pause at the current position. */
-    pause(): Promise<void>;
-    /** Pauses and returns to the start. */
-    stop(): Promise<void>;
-    /** Jump to a position, in milliseconds from the start. */
-    seek(positionMs: number): Promise<void>;
-    /** Show the player full screen. */
-    requestFullscreen(): Promise<void>;
-    /** Leave full screen. */
-    exitFullscreen(): Promise<void>;
-    /** Play from a stream provider the host registered instead of a URL. */
-    setStreamSource(options: StreamSourceOptions): Promise<void>;
-    /** A GPU page player's quality: `"auto"` or one of its source labels. */
-    setQuality(quality: string): Promise<void>;
-    /** A GPU page player's playback rate. */
-    setPlaybackRate(rate: number): Promise<void>;
-    /** Mutes or unmutes a GPU page player. */
-    setMuted(muted: boolean): Promise<void>;
-    /** A GPU page player's volume. */
-    setVolume(volume: number): Promise<void>;
-};
-
 /** A page's params, keyed by name. */
 export type PageQuery = Record<string, PageQueryValue>;
 
@@ -3398,18 +3372,6 @@ export type StorageQuotaErrorData = {
     usedBytes?: number;
     /** Size of the file being written, when known. */
     requestedBytes?: number;
-};
-
-/** A stream a page player plays from a provider the host registered. */
-export type StreamSourceOptions = {
-    /** The name the host registered the provider under. */
-    provider: string;
-    /** A live stream, with no fixed length to seek in. */
-    isLive: boolean;
-    /** Length in milliseconds; ignored when `isLive`. */
-    durationMs?: number;
-    /** Passed to the provider as it starts. */
-    params?: Record<string, unknown>;
 };
 
 /** What every surface handle carries, whatever opened it. */
@@ -4160,6 +4122,19 @@ export type VideoInfo = {
      * Resolved path used by runtime (typically `lx://...`).
      */
     path: string;
+};
+
+/**
+ * Options for `page.videoStream(options)`: registers a page-scoped pushed stream
+ * and returns an opaque `"lx-stream://<id>"` URL for `<video src>` / `<video sources>`.
+ */
+export type VideoStreamOptions = {
+    /** The name the Rust host registered the provider under. */
+    provider: string;
+    /** Stream identity (no secrets): canonical JSON equality determines deduplication. */
+    params?: Record<string, unknown>;
+    /** Auth credentials (e.g. token): stays in Logic/Rust; updating keeps the same src. */
+    credentials?: Record<string, unknown>;
 };
 
 /** Which frame `lx.media.videoThumbnail` takes and where it writes it. */

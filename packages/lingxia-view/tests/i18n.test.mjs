@@ -101,9 +101,8 @@ test('errorText says a failure by its code, in the page language; a cancel says 
   assert.equal(said(en, { code: 'E_ABORT' }), null);
   assert.equal(saidOr(null, 'Could not load'), null, 'no error: nothing to say, even with a fallback');
   assert.equal(saidOr(undefined), null);
-  assert.equal(said(en, { code: 'VIDEO_NETWORK' }), "Can't connect. Check your connection and try again.", "a resource's own code maps too");
-  assert.equal(saidOr({ code: 'VIDEO_DECODE' }, 'This video cannot play'), 'This video cannot play', 'no specific word: the caller\'s fallback');
-  assert.equal(saidOr({ code: 'VIDEO_NOT_GRANTED' }, 'This video cannot play'), 'This needs your permission. You can allow it in Settings.');
+  assert.equal(saidOr({ code: 'E_INVALID_DATA', reason: 'videoDecodeFailed' }, 'This video cannot play'), 'This video cannot play', 'no specific word: the caller\'s fallback');
+  assert.equal(saidOr({ code: 'E_PERMISSION_DENIED', reason: 'sourceNotGranted' }, 'This video cannot play'), 'This needs your permission. You can allow it in Settings.');
   registerCatalogues({ source: 'en-US', formatter, languages: { 'en-US': { '@view.error.timeout': () => 'Still waiting on the server.' } } });
   assert.equal(said(en, { code: 'E_TIMEOUT' }), 'Still waiting on the server.', "an lxapp's catalogue overrides the word");
   assert.throws(() => { reset(); errorText({ code: 'E_IO' }); }, /VIEW_SCOPE: errorText before the page's first frame/);

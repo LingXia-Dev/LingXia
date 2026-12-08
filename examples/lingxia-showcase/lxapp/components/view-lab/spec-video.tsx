@@ -18,7 +18,7 @@ export function SpecVideo({ packaged: spec }: { packaged: boolean }) {
   return (
     <view translate="no" data-testid="lab-video" className="gap-3">
       <VideoPlayer data-testid="lab-video-player" player={clip} {...source} loop={!packaged}
-        onError={error => { if (error.code === 'VIDEO_NETWORK') fellBack.set(true); }} />
+        onError={error => { if (error.code === 'E_NETWORK') fellBack.set(true); }} />
       {/* A spinner beside the player commits the page every frame; the bar must still follow it. */}
       {spec ? <ProgressRing small label="Loading next" testId="lab-video-spinner" /> : (
         <VideoPlayer data-testid="lab-stream-player" player={stream} src={PUBLIC_STREAM} label="HLS test stream" />

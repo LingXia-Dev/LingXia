@@ -22,7 +22,6 @@ pub mod lifecycle;
 pub mod log {
     pub use lingxia_log::{LogLevel, LogMessage, LogProvider};
 }
-pub(crate) mod gpu_request;
 #[cfg(feature = "js-appservice")]
 pub mod lx;
 mod lxapp;
@@ -185,9 +184,8 @@ pub use page::embedded_document::{
 };
 pub use page::{
     GpuBridgeError, GpuChunkReader, GpuFileSource, GpuHandlerFailure, GpuPageView,
-    GpuPageViewFactory, GpuPatchOp, GpuStateSignal, GpuStateWrite, GpuVideoCommand,
-    GpuVideoRequest, GpuViewCreation, GpuViewEvent, GpuViewGeneration, GpuViewMessage,
-    GpuViewRequest, PageViewEnvironment, register_gpu_page_view_factory,
+    GpuPageViewFactory, GpuPatchOp, GpuStateSignal, GpuStateWrite, GpuViewCreation, GpuViewEvent,
+    GpuViewGeneration, GpuViewMessage, PageViewEnvironment, register_gpu_page_view_factory,
 };
 pub use page::{
     LeaveReason, NavigationType, PageAutomationState, PageInstance, PageInstanceId,

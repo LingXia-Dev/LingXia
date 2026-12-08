@@ -8,15 +8,8 @@ import com.lingxia.lxapp.APIs.media.player.PlayerEvent as CorePlayerEvent
 
 /**
  * One item in a playlist. [url] is required; the display-property fields are
- * optional per-item overrides. When `null`, the item inherits whatever
- * element-level value [LxMediaPlayer] currently has — this is the path
- * lx-video takes (its JS-facing `playlist: string[]` API maps to items with
- * all overrides `null`, so element-level `objectFit` / `rotateDegrees` keep
- * applying uniformly across the whole list).
- *
- * Per-item overrides are used by application scenarios that genuinely need
- * different display per item (e.g. MediaPreview, where each captured video
- * carries its own EXIF rotation and objectFit).
+ * optional per-item overrides (each captured video carries its own EXIF
+ * rotation and objectFit). `null` keeps the player's current value.
  */
 internal data class LxMediaPlaylistItem(
     val url: String,
@@ -25,11 +18,12 @@ internal data class LxMediaPlaylistItem(
 )
 
 /**
- * Owns playlist state for [LxMediaPlayer], translating high-level commands
- * (apply / next / previous / goToIndex) and engine events (Ended / Error /
- * FirstFrameRendered) into surface-level actions: load next source, emit
- * `playlistchange` / `playlistend`, drive the [VideoTransitionOverlay], and
- * prefetch upcoming first frames via [LocalVideoFrameCache].
+ * Owns playlist state for [LxMediaPlayer], translating commands (apply /
+ * goToIndex) and engine events (FirstFrameRendered / Playing) into
+ * surface-level actions: load the next source, drive the
+ * [VideoTransitionOverlay], and prefetch upcoming first frames via
+ * [LocalVideoFrameCache]. The preview's pager decides what plays next, so the
+ * controller never advances on its own.
  *
  * Source of truth for *current playlist index* is this controller's [index]
  * field, kept consistent by routing all advance through [navigateTo]. The
@@ -65,13 +59,10 @@ internal class LxMediaPlaylistController(private val host: PlaylistHost) {
         fun loadSourceForPlaylist(uri: Uri)
         /** Equivalent to the existing [LxMediaPlayer.play]. */
         fun playFromPlaylist()
-        /** Emit a typed media event (playlistchange / playlistend). */
-        fun emit(event: LxMediaEvent)
         /**
          * Apply per-item display overrides (objectFit / rotateDegrees) before
          * the next source loads. Item fields that are `null` MUST be left
-         * untouched — that is how lx-video keeps element-level display
-         * settings effective uniformly across the playlist.
+         * untouched.
          */
         fun applyItemDisplay(item: LxMediaPlaylistItem)
     }
@@ -87,18 +78,7 @@ internal class LxMediaPlaylistController(private val host: PlaylistHost) {
     /** URL whose transition bitmap is still allowed to cover the player. */
     private var pendingOverlayUrl: String? = null
 
-    /**
-     * Whether the controller should auto-advance on Ended / Error. lx-video
-     * needs this (the whole point of a playlist element). MediaPreview drives
-     * advance from the ViewPager and disables this — otherwise the controller
-     * would queue up the next video's audio while the UI is on a different
-     * (image) page or stays put (MANUAL preview mode).
-     */
-    var autoAdvance: Boolean = true
-
     val isActive: Boolean get() = items.size > 1
-    val currentIndex: Int get() = index
-    val currentUrl: String? get() = items.getOrNull(index)?.url
 
     fun bindOverlay(overlay: VideoTransitionOverlay) { this.overlay = overlay }
 
@@ -107,18 +87,15 @@ internal class LxMediaPlaylistController(private val host: PlaylistHost) {
      * and the caller should expect playback state to be reset (handled here
      * via [PlaylistHost.loadSourceForPlaylist] for the starting item).
      *
-     * No-op when the item list is unchanged (structural equality) — this
-     * lets the caller invoke us on every `update(config)` without worrying
-     * about restart-mid-stream.
+     * No-op when the item list is unchanged (structural equality), so a
+     * repeated apply never restarts playback mid-stream.
      *
      * [startingIndex] lets the caller open straight at a non-zero position
-     * (e.g. MediaPreview opening on the second video) without first loading
-     * item 0 and then immediately jumping. Defaults to 0 for the lx-video
-     * cold-start case where playback always begins at the top of the list.
-     * Honored only when the item list actually changes — for repositioning
-     * within an unchanged list use [goToIndex] from outside the controller.
+     * without first loading item 0 and then immediately jumping. Honored only
+     * when the item list actually changes — for repositioning within an
+     * unchanged list use [goToIndex].
      */
-    fun apply(newItems: List<LxMediaPlaylistItem>, startingIndex: Int = 0): Boolean {
+    fun apply(newItems: List<LxMediaPlaylistItem>, startingIndex: Int): Boolean {
         if (newItems.isEmpty()) {
             deactivate()
             return false
@@ -153,34 +130,16 @@ internal class LxMediaPlaylistController(private val host: PlaylistHost) {
         overlay?.hide()
     }
 
-    fun next() {
-        if (!isActive) return
-        val target = if (host.isLoopEnabled) (index + 1) % items.size
-        else (index + 1).coerceAtMost(items.size - 1)
-        if (target == index) return
-        navigateTo(target, "manual")
-    }
-
-    fun previous() {
-        if (!isActive) return
-        val n = items.size
-        val target = if (host.isLoopEnabled) ((index - 1) % n + n) % n
-        else (index - 1).coerceAtLeast(0)
-        if (target == index) return
-        navigateTo(target, "manual")
-    }
-
     fun goToIndex(target: Int) {
         if (!isActive) return
         if (target !in items.indices) return
         if (target == index) return
-        navigateTo(target, "manual")
+        navigateTo(target)
     }
 
     /**
-     * Engine-event hook called from [LxMediaPlayer.handleCoreEvent] AFTER the
-     * normal event has been dispatched to JS. Drives auto-advance, error
-     * recovery, and overlay hide-on-first-frame.
+     * Engine-event hook called from [LxMediaPlayer.handleCoreEvent] after the
+     * event reached the player's sinks. Hides the overlay on first frame.
      */
     fun onCoreEvent(event: CorePlayerEvent) {
         if (!isActive) {
@@ -196,8 +155,6 @@ internal class LxMediaPlaylistController(private val host: PlaylistHost) {
             return
         }
         when (event) {
-            is CorePlayerEvent.Ended -> if (autoAdvance) advanceOnTerminal("ended")
-            is CorePlayerEvent.Error -> if (autoAdvance) advanceOnTerminal("error")
             is CorePlayerEvent.FirstFrameRendered,
             is CorePlayerEvent.Playing -> {
                 engineHasRenderedFirstFrame = true
@@ -213,7 +170,7 @@ internal class LxMediaPlaylistController(private val host: PlaylistHost) {
         }
     }
 
-    /** Called from [LxMediaPlayer.unmount]. */
+    /** Called from [LxMediaPlayer.detach]. */
     fun release() {
         items = emptyList()
         index = 0
@@ -223,23 +180,12 @@ internal class LxMediaPlaylistController(private val host: PlaylistHost) {
 
     // ---------- internal ----------
 
-    private fun advanceOnTerminal(reason: String) {
-        val isLast = index >= items.size - 1
-        if (isLast && !host.isLoopEnabled) {
-            host.emit(LxMediaEvent.PlaylistEnd(index, items[index].url))
-            return
-        }
-        val target = if (isLast) 0 else index + 1
-        navigateTo(target, reason)
-    }
-
-    private fun navigateTo(target: Int, reason: String) {
+    private fun navigateTo(target: Int) {
         index = target
         transitionGeneration += 1
         engineHasRenderedFirstFrame = false
 
         val item = items[target]
-        host.emit(LxMediaEvent.PlaylistChange(target, item.url, reason))
 
         // Apply per-item display props BEFORE loading the source so the new
         // frame, when it arrives, is laid out correctly from the first paint.

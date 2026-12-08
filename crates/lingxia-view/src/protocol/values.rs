@@ -562,14 +562,6 @@ pub(super) fn check(tag: usize, id: usize, value: &Value) -> Result<(), String> 
         field::VIDEO_PAUSED | field::VIDEO_MUTED | field::VIDEO_LOOP => {
             ensure(flag(value), "VIEW_VIDEO: invalid flag")
         }
-        field::VIDEO_RATE => ensure(
-            value.as_f64().is_some_and(|v| (0.25..=4.0).contains(&v)),
-            "VIEW_VIDEO: playbackRate takes 0.25..4",
-        ),
-        field::VIDEO_VOLUME => ensure(
-            value.as_f64().is_some_and(|v| (0.0..=1.0).contains(&v)),
-            "VIEW_VIDEO: volume takes 0..1",
-        ),
         field::ON_VIDEO_EVENT => ensure(handle(value), "VIEW_VIDEO: invalid handle"),
         field::VIDEO_SOURCES => ensure(
             crate::scene::video::variants(value).is_some(),

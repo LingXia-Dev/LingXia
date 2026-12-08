@@ -31,19 +31,24 @@ export function render() {
 which the player picks from (`auto`) or the person chooses. Not both (`VIEW_PROP`). A new source starts
 over from the beginning. `poster` shows until the first frame.
 
-`paused`, `muted`, `loop`, `playbackRate` and `volume` apply on mount and when their value changes;
-writing the same value again does nothing. To act from a handler, use the player.
+`autoPlay` and `muted` set how a source starts, as HTML's attributes do; `loop` follows its prop.
+Everything after the start goes through the player.
 
 `useVideo()` is the page's player, given to the element as `player` (`ref` stays the element's own
-`useElement()` handle). Read its state in render (`paused`, `currentTime`, `duration`, `buffering`,
-`error`, …): a field you read re-renders the component when it changes. Call `play()`, `pause()`,
+`useElement()` handle). Read its state in render (`paused`, `currentTime`, `duration`, `loadState`,
+`bufferedAhead` in seconds, `error`, …): a field you read re-renders the component when it changes. Call `play()`, `pause()`,
 `seek(seconds)`, `setMuted`, `setVolume`, `setPlaybackRate` or `setQuality(label)` from a handler.
 Times are in seconds, as on the web.
 
 Events report what happened: `onPlay`, `onPlaying`, `onPause` (with a `reason`), `onWaiting`,
 `onSeeked`, `onTimeUpdate`, `onEnded`, `onRateChange`, `onVolumeChange`, `onQualityChange`,
-`onLoadedMetadata` and `onError`. An error carries a `VIDEO_*` `code` and `recoverable`; show
-`errorText(error)` and, when it is recoverable, offer `retry()`.
+`onLoadedMetadata` and `onError`. An error is an `LxError` (`E_NETWORK`, `E_QUOTA` with reason
+`videoSessionLimit`, …) with `recoverable`; show `errorText(error)` and, when it is recoverable,
+offer `retry()`.
+
+A playing video out of view for 100 ms (scrolled away, a carousel page swiped off) pauses silently
+with reason `parked` and keeps its last frame; back in view it plays on from there. A `play()` while
+parked waits for the view; a `pause()` keeps it paused when it returns.
 
 The View draws no controls: build them from the player's state.
 

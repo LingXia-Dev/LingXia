@@ -181,6 +181,7 @@ impl MacosPlatform {
             .env("LINGXIA_NATIVE_FEATURES", native_features.join(","))
             .env("RUNNER_TARGET_TRIPLE", &triple)
             .args(["build", "--disable-sandbox", "--triple", &triple])
+            .args(super::apple::SWIFT_BUILD_SYSTEM)
             .arg("--scratch-path")
             .arg(&scratch_dir);
 
@@ -202,7 +203,8 @@ impl MacosPlatform {
             .env("LINGXIA_BUILD_CONFIG", build_config)
             .env("LINGXIA_NATIVE_FEATURES", native_features.join(","))
             .env("RUNNER_TARGET_TRIPLE", &triple)
-            .args(["build", "--disable-sandbox", "--show-bin-path"]);
+            .args(["build", "--disable-sandbox", "--show-bin-path"])
+            .args(super::apple::SWIFT_BUILD_SYSTEM);
         cmd.args(["--triple", &triple]);
         cmd.arg("--scratch-path").arg(&scratch_dir);
 

@@ -1,7 +1,7 @@
 // Generated from contracts/view/schema.json; do not edit.
 //! Wire ids are dense per ABI; native validation stays independent of the JS runtime.
 
-pub const VIEW_ABI: u32 = 5;
+pub const VIEW_ABI: u32 = 6;
 
 /// Wire tag ids.
 pub mod tag {
@@ -235,94 +235,92 @@ pub mod field {
     pub const VIDEO_PAUSED: usize = 203;
     pub const VIDEO_MUTED: usize = 204;
     pub const VIDEO_LOOP: usize = 205;
-    pub const VIDEO_RATE: usize = 206;
-    pub const VIDEO_VOLUME: usize = 207;
-    pub const ON_VIDEO_EVENT: usize = 208;
-    pub const VIDEO_SOURCES: usize = 209;
-    pub const ARIA_VALUE_NOW: usize = 210;
-    pub const ARIA_VALUE_MIN: usize = 211;
-    pub const ARIA_VALUE_MAX: usize = 212;
-    pub const ARIA_VALUE_TEXT: usize = 213;
-    pub const ARIA_INVALID: usize = 214;
-    pub const ARIA_REQUIRED: usize = 215;
-    pub const ARIA_DESCRIBED_BY: usize = 216;
-    pub const ARIA_CHECKED: usize = 217;
-    pub const TRACK_STYLE: usize = 218;
-    pub const RANGE_STYLE: usize = 219;
-    pub const SECONDARY_STYLE: usize = 220;
-    pub const THUMB_STYLE: usize = 221;
-    pub const SLIDER_SECONDARY: usize = 222;
-    pub const INTEREST_FOR: usize = 223;
-    pub const ON_POINTER_ENTER: usize = 224;
-    pub const ON_POINTER_LEAVE: usize = 225;
-    pub const RING: usize = 226;
-    pub const HINT: usize = 227;
-    pub const ON_SLIDER_PRESS: usize = 228;
-    pub const CLOSE_AFTER: usize = 229;
-    pub const TOUCH_TARGET: usize = 230;
-    pub const MIN_WIDTH_CH: usize = 231;
-    pub const WIDTH_CH: usize = 232;
-    pub const DISPLAY_VALUE: usize = 233;
-    pub const SIZE_TEXT: usize = 234;
-    pub const ALIGN_SAFE: usize = 235;
-    pub const ON_LAYOUT: usize = 236;
-    pub const ON_POINTER: usize = 237;
-    pub const POINTER_AXIS: usize = 238;
-    pub const ON_FOCUS: usize = 239;
-    pub const ON_BLUR: usize = 240;
-    pub const READ_ONLY: usize = 241;
-    pub const KEY_MAP: usize = 242;
-    pub const ON_KEY_DOWN: usize = 243;
-    pub const ARIA_ACTIVE_DESCENDANT: usize = 244;
-    pub const MIXED: usize = 245;
-    pub const ON_CONTEXT_MENU: usize = 246;
-    pub const ON_PAGE: usize = 247;
-    pub const TEXT_DECORATION_STYLE: usize = 248;
-    pub const TEXT_DECORATION_COLOR: usize = 249;
-    pub const SLIDER_OTHER: usize = 250;
-    pub const SLIDER_THUMB: usize = 251;
-    pub const WEB_SRC: usize = 252;
-    pub const WEB_SESSION: usize = 253;
-    pub const ON_WEB_EVENT: usize = 254;
-    pub const WEB_HANDLES_DRAGS: usize = 255;
-    pub const ON_SCROLL_EDGE: usize = 256;
-    pub const ARIA_CONTROLS: usize = 257;
-    pub const ARIA_AUTOCOMPLETE: usize = 258;
-    pub const SCALE_REFS: usize = 259;
-    pub const MIN_WIDTH_KEYWORD: usize = 260;
-    pub const MIN_HEIGHT_KEYWORD: usize = 261;
-    pub const MAX_WIDTH_KEYWORD: usize = 262;
-    pub const MAX_HEIGHT_KEYWORD: usize = 263;
-    pub const DEFAULT_VALUE: usize = 264;
-    pub const MODAL: usize = 265;
-    pub const BLEED: usize = 266;
-    pub const PAGE_TITLE: usize = 267;
-    pub const PICKER_REQUEST: usize = 268;
-    pub const ARIA_LEVEL: usize = 269;
-    pub const ARIA_CURRENT: usize = 270;
-    pub const KEEP_FOCUS: usize = 271;
-    pub const SELECTION_REQUEST: usize = 272;
-    pub const ON_SELECTION_CHANGE: usize = 273;
-    pub const ARIA_SORT: usize = 274;
-    pub const ARIA_DISABLED: usize = 275;
-    pub const INTEREST_DELAY: usize = 276;
-    pub const NO_AUTO_FOCUS: usize = 277;
-    pub const REPEAT: usize = 278;
-    pub const VERTICAL: usize = 279;
-    pub const TRACK_START: usize = 280;
-    pub const DISABLED_DAYS: usize = 281;
-    pub const SPOTLIGHT: usize = 282;
-    pub const ON_REORDER: usize = 283;
-    pub const REORDER_HANDLE: usize = 284;
-    pub const ON_DROP: usize = 285;
-    pub const ON_DROP_OVER: usize = 286;
-    pub const MENU_TRIGGER: usize = 287;
-    pub const LIST_PINNED_SPACER: usize = 288;
-    pub const REORDER_FIXED: usize = 289;
-    pub const SHORTHAND: usize = 290;
-    pub const CURSOR: usize = 291;
-    pub const CURSOR_ACTIVE: usize = 292;
-    pub const LINK: usize = 293;
+    pub const ON_VIDEO_EVENT: usize = 206;
+    pub const VIDEO_SOURCES: usize = 207;
+    pub const ARIA_VALUE_NOW: usize = 208;
+    pub const ARIA_VALUE_MIN: usize = 209;
+    pub const ARIA_VALUE_MAX: usize = 210;
+    pub const ARIA_VALUE_TEXT: usize = 211;
+    pub const ARIA_INVALID: usize = 212;
+    pub const ARIA_REQUIRED: usize = 213;
+    pub const ARIA_DESCRIBED_BY: usize = 214;
+    pub const ARIA_CHECKED: usize = 215;
+    pub const TRACK_STYLE: usize = 216;
+    pub const RANGE_STYLE: usize = 217;
+    pub const SECONDARY_STYLE: usize = 218;
+    pub const THUMB_STYLE: usize = 219;
+    pub const SLIDER_SECONDARY: usize = 220;
+    pub const INTEREST_FOR: usize = 221;
+    pub const ON_POINTER_ENTER: usize = 222;
+    pub const ON_POINTER_LEAVE: usize = 223;
+    pub const RING: usize = 224;
+    pub const HINT: usize = 225;
+    pub const ON_SLIDER_PRESS: usize = 226;
+    pub const CLOSE_AFTER: usize = 227;
+    pub const TOUCH_TARGET: usize = 228;
+    pub const MIN_WIDTH_CH: usize = 229;
+    pub const WIDTH_CH: usize = 230;
+    pub const DISPLAY_VALUE: usize = 231;
+    pub const SIZE_TEXT: usize = 232;
+    pub const ALIGN_SAFE: usize = 233;
+    pub const ON_LAYOUT: usize = 234;
+    pub const ON_POINTER: usize = 235;
+    pub const POINTER_AXIS: usize = 236;
+    pub const ON_FOCUS: usize = 237;
+    pub const ON_BLUR: usize = 238;
+    pub const READ_ONLY: usize = 239;
+    pub const KEY_MAP: usize = 240;
+    pub const ON_KEY_DOWN: usize = 241;
+    pub const ARIA_ACTIVE_DESCENDANT: usize = 242;
+    pub const MIXED: usize = 243;
+    pub const ON_CONTEXT_MENU: usize = 244;
+    pub const ON_PAGE: usize = 245;
+    pub const TEXT_DECORATION_STYLE: usize = 246;
+    pub const TEXT_DECORATION_COLOR: usize = 247;
+    pub const SLIDER_OTHER: usize = 248;
+    pub const SLIDER_THUMB: usize = 249;
+    pub const WEB_SRC: usize = 250;
+    pub const WEB_SESSION: usize = 251;
+    pub const ON_WEB_EVENT: usize = 252;
+    pub const WEB_HANDLES_DRAGS: usize = 253;
+    pub const ON_SCROLL_EDGE: usize = 254;
+    pub const ARIA_CONTROLS: usize = 255;
+    pub const ARIA_AUTOCOMPLETE: usize = 256;
+    pub const SCALE_REFS: usize = 257;
+    pub const MIN_WIDTH_KEYWORD: usize = 258;
+    pub const MIN_HEIGHT_KEYWORD: usize = 259;
+    pub const MAX_WIDTH_KEYWORD: usize = 260;
+    pub const MAX_HEIGHT_KEYWORD: usize = 261;
+    pub const DEFAULT_VALUE: usize = 262;
+    pub const MODAL: usize = 263;
+    pub const BLEED: usize = 264;
+    pub const PAGE_TITLE: usize = 265;
+    pub const PICKER_REQUEST: usize = 266;
+    pub const ARIA_LEVEL: usize = 267;
+    pub const ARIA_CURRENT: usize = 268;
+    pub const KEEP_FOCUS: usize = 269;
+    pub const SELECTION_REQUEST: usize = 270;
+    pub const ON_SELECTION_CHANGE: usize = 271;
+    pub const ARIA_SORT: usize = 272;
+    pub const ARIA_DISABLED: usize = 273;
+    pub const INTEREST_DELAY: usize = 274;
+    pub const NO_AUTO_FOCUS: usize = 275;
+    pub const REPEAT: usize = 276;
+    pub const VERTICAL: usize = 277;
+    pub const TRACK_START: usize = 278;
+    pub const DISABLED_DAYS: usize = 279;
+    pub const SPOTLIGHT: usize = 280;
+    pub const ON_REORDER: usize = 281;
+    pub const REORDER_HANDLE: usize = 282;
+    pub const ON_DROP: usize = 283;
+    pub const ON_DROP_OVER: usize = 284;
+    pub const MENU_TRIGGER: usize = 285;
+    pub const LIST_PINNED_SPACER: usize = 286;
+    pub const REORDER_FIXED: usize = 287;
+    pub const SHORTHAND: usize = 288;
+    pub const CURSOR: usize = 289;
+    pub const CURSOR_ACTIVE: usize = 290;
+    pub const LINK: usize = 291;
 }
 
 /// Wire state-style ids (carried inside `field::STATE_STYLES`).
@@ -574,8 +572,6 @@ pub const FIELDS: &[(&str, &str)] = &[
     ("paused", "flag"),
     ("muted", "flag"),
     ("loop", "flag"),
-    ("playbackRate", "video-number"),
-    ("volume", "video-number"),
     ("onVideoEvent", "handle"),
     ("sources", "video-sources"),
     ("ariaValueNow", "number"),
@@ -1490,8 +1486,6 @@ pub const FIELD_ADMISSION: &[FieldAdmission] = &[
     FieldAdmission { tags: Some(&[tag::SCROLL, tag::LIST]), parents: &[] },
     FieldAdmission { tags: Some(&[tag::SCROLL]), parents: &[] },
     FieldAdmission { tags: Some(&[tag::SCROLL]), parents: &[] },
-    FieldAdmission { tags: Some(&[tag::VIDEO]), parents: &[] },
-    FieldAdmission { tags: Some(&[tag::VIDEO]), parents: &[] },
     FieldAdmission { tags: Some(&[tag::VIDEO]), parents: &[] },
     FieldAdmission { tags: Some(&[tag::VIDEO]), parents: &[] },
     FieldAdmission { tags: Some(&[tag::VIDEO]), parents: &[] },

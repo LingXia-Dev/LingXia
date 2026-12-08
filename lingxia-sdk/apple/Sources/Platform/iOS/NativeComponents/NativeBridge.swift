@@ -162,7 +162,6 @@ final class NativeBridge: NSObject, WKScriptMessageHandler {
         let manager = NativeComponentManager(
             scrollView: webView.scrollView,
             hostView: host,
-            webView: webView,
             appId: webView.appId ?? "app",
             defaultPageId: pageKey,
             eventSink: { [weak self] payload in
@@ -310,10 +309,7 @@ extension NativeBridge {
     private static func registerDefaultComponents() {
         guard !defaultsRegistered else { return }
         defaultsRegistered = true
-
-        if registeredFactories["video.native"] == nil {
-            registeredFactories["video.native"] = VideoComponentFactory()
-        }
+        // WebView pages use standard HTML <video>; native video playback lives on GPU <video>.
     }
 
     private static func makePageKey(for webView: WKWebView) -> String {

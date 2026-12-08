@@ -1,18 +1,6 @@
 /**
  * NativeComponentNodeController - NodeController implementation for native component rendering
  * Follows official ArkWeb same-level rendering pattern
- *
- * Fullscreen Strategy:
- * - We do NOT call rebuild() when entering/exiting fullscreen because that would destroy
- *   the XComponent and video surface, breaking playback continuity.
- * - Instead, we only update our internal state (isFullscreen, dimensions) and notify
- *   LxAppContainer via the fullscreenCallback.
- * - LxAppContainer handles where to render the NodeContainer:
- *   - Normal mode: rendered in the Web embed position with embed dimensions
- *   - Fullscreen mode: the same NodeContainer is hidden at embed position, and a
- *     fullscreen overlay renders at screen level with 100% width/height
- * - The actual component (e.g., LxNativeVideoPlayer) remains the same instance,
- *   XComponent surface is preserved, and video continues playing seamlessly.
  */
 import { BuilderNode, FrameNode, NodeController, NodeRenderType } from '@kit.ArkUI';
 import { NativeComponentRecord, NativeComponentValue, nativeComponentError } from './NativeComponentTypes';
@@ -91,14 +79,6 @@ export class NativeComponentNodeController extends NodeController {
   private renderType: NodeRenderType = NodeRenderType.RENDER_TYPE_DISPLAY;
   private componentClip?: NativeComponentClip;
 
-  getVideoOpacity(): number {
-    if (this.componentType !== 'video') return 1;
-    const style = this.props.get('nativeStyle') as Record<string, NativeComponentValue> | undefined;
-    const raw = style ? style['opacity'] : undefined;
-    const value = typeof raw === 'string' ? parseFloat(raw) : typeof raw === 'number' ? raw : 1;
-    return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 1;
-  }
-
   getClip(): NativeComponentClip | undefined { return this.componentClip; }
 
   private componentX: number = 0;
@@ -108,14 +88,6 @@ export class NativeComponentNodeController extends NodeController {
   private componentType: string = '';
   private componentId: string = '';
   private props: NativeComponentRecord = new NativeComponentRecord();
-
-  // Fullscreen state - only tracks state, does NOT trigger rebuild
-  private isFullscreen: boolean = false;
-  private originalWidth: number = 0;
-  private originalHeight: number = 0;
-  private fullscreenWidth: number = 0;
-  private fullscreenHeight: number = 0;
-  private fullscreenCallback?: () => void;
 
   /**
    * Set render options from embed lifecycle event
@@ -131,9 +103,6 @@ export class NativeComponentNodeController extends NodeController {
     this.componentType = params.type;
     this.componentId = params.componentId;
     this.props = params.props;
-    // Store original dimensions for fullscreen restore
-    this.originalWidth = params.width;
-    this.originalHeight = params.height;
   }
 
   /**
@@ -150,11 +119,9 @@ export class NativeComponentNodeController extends NodeController {
     }
     if (params.width !== undefined) {
       this.componentWidth = params.width;
-      this.originalWidth = params.width;
     }
     if (params.height !== undefined) {
       this.componentHeight = params.height;
-      this.originalHeight = params.height;
     }
     if (params.props !== undefined) {
       const incomingProps = params.props || new NativeComponentRecord();
@@ -197,14 +164,9 @@ export class NativeComponentNodeController extends NodeController {
   }
 
   /**
-   * Create the node tree
-   *
-   * IMPORTANT: If rootNode already exists, we return its FrameNode directly
-   * without recreating. This preserves the XComponent surface during fullscreen
-   * transitions when the NodeContainer moves between positions.
+   * Create the node tree; an existing rootNode is reused so its surfaces survive.
    */
   makeNode(uiContext: UIContext): FrameNode | null {
-    // If we already have a rootNode, reuse it to preserve XComponent surface
     if (this.rootNode) {
       const frameNode = this.rootNode.getFrameNode();
       return frameNode;
@@ -268,17 +230,17 @@ export class NativeComponentNodeController extends NodeController {
   }
 
   /**
-   * Get component type (e.g. video.native)
+   * Get component type (e.g. textarea.native)
    */
   getComponentType(): string {
     return this.componentType;
   }
 
   /**
-   * Get original (non-fullscreen) component width (in vp)
+   * Get component width (in vp)
    */
   getWidth(): number {
-    return this.originalWidth;
+    return this.componentWidth;
   }
 
   /**
@@ -296,19 +258,16 @@ export class NativeComponentNodeController extends NodeController {
   }
 
   /**
-   * Get original (non-fullscreen) component height (in vp)
+   * Get component height (in vp)
    */
   getHeight(): number {
-    return this.originalHeight;
+    return this.componentHeight;
   }
 
   /**
-   * Get corner radius from props (0 when fullscreen)
+   * Get corner radius from props
    */
   getCornerRadius(): number {
-    if (this.isFullscreen) {
-      return 0;
-    }
     const cornerRadius = this.props.get('cornerRadius');
     return (typeof cornerRadius === 'number') ? cornerRadius : 0;
   }
@@ -318,87 +277,5 @@ export class NativeComponentNodeController extends NodeController {
    */
   postEvent(event: TouchEvent | undefined): boolean {
     return this.rootNode?.postTouchEvent(event) as boolean;
-  }
-
-  /**
-   * Check if component is in fullscreen mode
-   */
-  getIsFullscreen(): boolean {
-    return this.isFullscreen;
-  }
-
-  /**
-   * Get the original surface ID (used for fullscreen surface switching)
-   */
-  getOriginalSurfaceId(): string {
-    return this.surfaceId;
-  }
-
-  /**
-   * Set fullscreen callback
-   */
-  setFullscreenCallback(callback: () => void): void {
-    this.fullscreenCallback = callback;
-  }
-
-  /**
-   * Enter fullscreen mode
-   *
-   * IMPORTANT: This method does NOT call rebuild() because that would destroy the
-   * XComponent surface and break video playback. Instead, we only update state and
-   * notify LxAppContainer to re-render with fullscreen layout attributes.
-   *
-   * @param screenWidth Screen width in vp
-   * @param screenHeight Screen height in vp
-   */
-  enterFullscreen(screenWidth: number, screenHeight: number): void {
-    if (this.isFullscreen) {
-      return;
-    }
-
-    // Store fullscreen dimensions
-    this.fullscreenWidth = screenWidth;
-    this.fullscreenHeight = screenHeight;
-    this.isFullscreen = true;
-
-    // DO NOT call rebuild() - that destroys the XComponent and breaks video playback
-    // The LxAppContainer will handle rendering this NodeContainer at fullscreen size
-    // by changing the NodeContainer's layout attributes (width, height, position, zIndex)
-
-    // Notify UI to update layout
-    this.fullscreenCallback?.();
-  }
-
-  /**
-   * Exit fullscreen mode
-   *
-   * IMPORTANT: This method does NOT call rebuild() to preserve XComponent surface.
-   */
-  exitFullscreen(): void {
-    if (!this.isFullscreen) {
-      return;
-    }
-    // Clear fullscreen state
-    this.isFullscreen = false;
-    this.fullscreenWidth = 0;
-    this.fullscreenHeight = 0;
-
-    // DO NOT call rebuild() - let LxAppContainer handle returning to normal rendering
-
-    // Notify UI to update layout
-    if (this.fullscreenCallback) {
-      this.fullscreenCallback();
-    }
-  }
-
-  /**
-   * Toggle fullscreen mode
-   */
-  toggleFullscreen(screenWidth: number, screenHeight: number): void {
-    if (this.isFullscreen) {
-      this.exitFullscreen();
-    } else {
-      this.enterFullscreen(screenWidth, screenHeight);
-    }
   }
 }

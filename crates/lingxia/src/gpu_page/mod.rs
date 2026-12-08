@@ -37,6 +37,14 @@ pub(crate) mod state;
     target_env = "ohos",
     windows
 ))]
+pub(crate) mod stream_video;
+#[cfg(any(
+    target_os = "android",
+    target_os = "ios",
+    target_os = "macos",
+    target_env = "ohos",
+    windows
+))]
 #[cfg_attr(not(feature = "webview"), path = "webviews_unsupported.rs")]
 pub(crate) mod webviews;
 
@@ -996,6 +1004,18 @@ pub(crate) fn wire_video_audio_focus() {
         video::set_audibility_observer(on_video_audible);
         lingxia_platform::traits::audio::set_gpu_video_pauser(video::pause_for_focus);
     }
+}
+
+/// Unconditionally registers the `lx-stream://` pushed-stream opener for GPU `<video>`.
+#[cfg(any(
+    target_os = "android",
+    target_os = "ios",
+    target_os = "macos",
+    target_env = "ohos",
+    windows
+))]
+pub(crate) fn install_stream_video() {
+    stream_video::install();
 }
 
 /// Compiled View modules persist under `dir`, so a later open skips the QuickJS compile.
