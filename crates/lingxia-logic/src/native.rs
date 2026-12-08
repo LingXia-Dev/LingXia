@@ -199,19 +199,29 @@ fn stream(
         }
     })?;
 
+    let signal_rejection =
+        JSFunc::new(&ctx, |ctx: JSContext, signal: JSObject| -> JSResult<JSValue> {
+            Ok(crate::task_object::signal_abort_error(&ctx, &signal).into_catch_value(&ctx))
+        })?;
     let helper: JSFunc = ctx.eval(Source::from_bytes(TASK_WRAPPER_JS))?;
     let opts_val = match options.0 {
         Some(o) => o.into_js_value(),
         None => JSValue::undefined(&ctx),
     };
-    let task: JSObject = helper.call(None, (next_fn, cancel_fn, opts_val))?;
+    let task: JSObject =
+        helper.call(None, (next_fn, cancel_fn, opts_val, signal_rejection))?;
     Ok(task)
 }
 
-const TASK_WRAPPER_JS: &str = r#"(function(pullNext, doCancel, options) {
+// A cancel the signal started rejects as the signal's own rejection (`E_TIMEOUT` for
+// `AbortSignal.timeout`); `cancel()` keeps the route's `E_ABORT`.
+const TASK_WRAPPER_JS: &str = r#"(function(pullNext, doCancel, options, signalRejection) {
+  let canceled = null;
+  const cancelBy = (by) => { if (canceled === null) canceled = by; doCancel(); };
   if (options && options.signal) {
-    if (options.signal.aborted) doCancel();
-    else options.signal.addEventListener("abort", () => doCancel(), { once: true });
+    const signal = options.signal;
+    if (signal.aborted) cancelBy(signal);
+    else signal.addEventListener("abort", () => cancelBy(signal), { once: true });
   }
   const queue = [];
   let settled = false;
@@ -239,10 +249,10 @@ const TASK_WRAPPER_JS: &str = r#"(function(pullNext, doCancel, options) {
         }
       }
     } catch (err) {
-      failure = err;
+      failure = canceled && canceled !== true && err && err.code === "E_ABORT" ? signalRejection(canceled) : err;
       failed = true;
       settled = true;
-      rejectResult(err);
+      rejectResult(failure);
       notify();
     }
   })();
@@ -250,7 +260,7 @@ const TASK_WRAPPER_JS: &str = r#"(function(pullNext, doCancel, options) {
   let claimed = false;
   return {
     result,
-    cancel() { doCancel(); },
+    cancel() { cancelBy(true); },
     [Symbol.asyncIterator]() {
       if (claimed) throw new Error("A task has one progress consumer");
       claimed = true;
@@ -268,7 +278,7 @@ const TASK_WRAPPER_JS: &str = r#"(function(pullNext, doCancel, options) {
           }
         },
         async return() {
-          if (!done && !settled) doCancel();
+          if (!done && !settled) cancelBy(true);
           done = true;
           return { done: true, value: undefined };
         },
