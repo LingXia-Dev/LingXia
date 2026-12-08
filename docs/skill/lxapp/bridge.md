@@ -89,7 +89,7 @@ await chat.run({ text: input }); // cancels a running one; resolves { ok, value:
 
 Without `onData`, `chat.value` is the latest item (re-renders per item); with it there is no `value`.
 A thrown generator ends with `status: 'failed'` and `error`; `cancel()` ends with `'canceled'`.
-`useRead(actions.onSend, { params })` starts the stream from render instead.
+`useRead(actions.summary, { params })` starts a stream from render instead, for an action safe to call again.
 
 ## Channel
 

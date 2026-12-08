@@ -135,6 +135,24 @@ key with tags and `t.rich` a key without; every tag needs its function, and the 
 A tag always wraps words: `<br/>`, an empty tag, or a tag around the whole message fails the build.
 Each tag's runs keep their own direction, as an argument does.
 
+### Words of a component library
+
+A component library ships its own words: `messages/<language>.json` catalogues in the lxapp's format,
+`en` the source, every key under the library's `@namespace.`, with the source named in its
+`package.json` as `"lingxia": { "messages": "./messages/en.json" }`. `lingxia gen i18n --package <dir>`
+compiles them to `src/i18n/words.ts`, and the library reads a word with `packageText`:
+
+```ts
+import { packageText } from '@lingxia/view';
+import words from './words';
+
+export const acmeText = (key: `@acme.${string}`, args?: Readonly<Record<string, unknown>>) => packageText(words, key, args);
+```
+
+`packageText(words, '@acme.close')` gives the word in the page's language: the lxapp's own catalogue
+entry for the key when it has one, else the library's, else the library's source language. In render
+or a handler, as `t`.
+
 ## Numbers, dates and lists
 
 `format` from `@lingxia/view` writes values the way the page's language does, in the device's time

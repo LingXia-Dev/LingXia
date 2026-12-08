@@ -29,13 +29,26 @@ export function render({ data, actions }: View) {
 The View holds no data of its own beyond `useLocal` cells. Everything else comes from Logic: as
 `view.data`, as the result of an action, or as messages on a stream or channel.
 
+## Three data hooks
+
+| Hook | Who starts it | Which way data flows | Action shapes |
+| --- | --- | --- | --- |
+| [`useRead`](#usereadaction--params-enabled-) | the framework, after commit and when `params` change | Logic to View | unary (one result) or `async *` stream (items, then a result) |
+| [`useAction`](#useactionaction) | you, with `run(payload)` from a handler | View to Logic, the answer back | unary or stream |
+| [`useChannel`](#usechannelaction--params-ondata-) | the framework, after commit; both sides then send | both ways, for as long as it is open | channel (`method(params, channel)`) |
+
+`useRead` reads a Logic action; it never touches the network itself. Give it only an action that is
+safe to call again, since a re-render with new `params`, a `reload()` or a remount calls it again; one
+that changes something goes through `useAction`. Name read actions as nouns (`actions.orders`,
+`actions.profile`), and the ones that act as verbs (`actions.save`).
+
 ## Which one when
 
 | Need | Use |
 | --- | --- |
 | State Logic reads or keeps | `data` in `definePage`; Logic changes it with `page.update(d => …)`, or `page.set({ key })` for whole keys |
 | State only one piece of UI shows (a draft, an open menu) | [`useLocal`](#uselocalinitial) |
-| A value kept across renders that the page never shows (a pointer's last position) | `useRef(initial)`, React's `{ current }`; setting it renders nothing |
+| A value kept across renders that the page never shows (a pointer's last position) | [`useRef`](#userefinitial); setting it renders nothing |
 | Focus, scroll to or measure an element from a handler | [`useElement`](#useelement) |
 | Select, replace text in or open the picker of an `<input>` or `<textarea>` | [`useEditor`](#useeditor) |
 | State several pages show (session, cart) | a `defineStore` in Logic, changed with its `set`/`update`; a page shows it with `follow: { key: store.pick(…) }` |
@@ -45,6 +58,11 @@ The View holds no data of its own beyond `useLocal` cells. Everything else comes
 | Progress or streamed output | an `async *` action, run with [`useAction`](#useactionaction), or started by render with [`useRead`](#usereadaction--params-enabled-) |
 | Load when the component first renders, again when params change | [`useRead`](#usereadaction--params-enabled-) |
 | A long-lived two-way line | a channel action, with [`useChannel`](#usechannelaction--params-ondata-) |
+| The time on screen (a clock, "5 min ago") | [`useNow`](#usenowgranularity) |
+| The window size, appearance, language or insets | `useEnv()` ([Layout](layout.md#insets-and-the-keyboard)) |
+| A keyboard shortcut | [`useKeyCommand`](interaction.md#key-commands) |
+| Back closes an in-page panel first; ask before leaving with unsaved work | [`useBackHandler`](#usebackhandleronback--enabled-) / [`useConfirmLeave`](#useconfirmleave-enabled-) |
+| Play a video or show a web document | [`useVideo`, `useWebView`](video-and-web.md#players-and-documents) |
 | Go to another page | `<button to={{ page, params }}>` ([composed controls](interaction.md#composed-controls)), or `<link to>` inside text ([links](text.md#links)); `lx.nav.go` in Logic when it decides |
 
 ## `view.data`
@@ -139,11 +157,6 @@ A hook returns the same object on every render of its call site; its fields are 
 keep their identity. A closure that captures it, `onClick={() => save.run(form.value)}`, stays equal
 while what else it captures holds, and a child given it as a prop does not re-run for it.
 
-Once its component unmounts, a hook's methods do nothing and never throw: a dev build warns once, and
-a method that returns a Promise settles it with `E_ABORT`. A handler that continues after an `await`
-therefore needs no mounted check. The one exception is `send` on a closed channel, which throws
-`BRIDGE_STREAM_CLOSED`.
-
 ## `useLocal(initial)`
 
 A cell of JSON state that belongs to the component instance ([Pages and components](pages-and-components.md)).
@@ -160,6 +173,14 @@ A cell of JSON state that belongs to the component instance ([Pages and componen
 - A `set` made while a render is being prepared applies when that render commits. A frame the screen
   only declined keeps the change for the next one; a frame that fails (the render throws, or its
   description is rejected with a `VIEW_*` error) discards it, and the page keeps its last good state.
+
+## `useRef(initial)`
+
+`{ current }`, kept across renders of its call site, for a value the page never shows: a pointer's
+last position, an id handed out by a handler. Setting `current` renders nothing; anything on screen
+belongs in `useLocal`. Unlike React's, it never holds an element: `ref` on an element takes a handle
+from `useElement()`, `useEditor()` or `useCanvas()`, never a `useRef`. A dev hot swap keeps
+`current` when it is plain data; anything else starts again from `initial`.
 
 ## `useElement()`
 
@@ -199,6 +220,19 @@ builds log it). A handle attaches to one element (`VIEW_REF` on a second) of its
 handle (which also has `focus`, `reveal` and `box`) goes only on a `<canvas>`, and a `<canvas>` takes
 only that; the wrong one is a type error, and refused at run time with `VIEW_REF` (`VIEW_CANVAS` on a
 `<canvas>`).
+
+### `useElement`, `onLayout` or `reveal(id)`
+
+| Need | Use |
+| --- | --- |
+| Focus an element, or scroll one you render to it | a `useElement()` handle: `focus()`, `reveal()` |
+| Show a size in the layout (a chart's width, whether text fits) | the handle's `box`, read in render |
+| Act on each size change (tell Logic, start a measure-driven step) | `onLayout={({ width, height }) => …}` |
+| Scroll to an element you have no handle for (a row by its data id, a heading by anchor) | `reveal(id)` with the element's `id` |
+| Scroll a `<List>` to a row | the list's `anchor`; a row that is not rendered has no element |
+
+A handle is one element you hold; `reveal(id)` finds one by `id` when the handler that scrolls is far
+from the code that renders it.
 
 ## `useEditor()`
 
@@ -255,6 +289,30 @@ export function render() {
 ```
 
 In tests, `screen.advance(ms)` runs each timer at its own time and renders between.
+
+## `useNow(granularity)`
+
+The wall clock in epoch ms, floored to the `'second'` or `'minute'`. The component re-renders when it
+steps, and only while the page shows. Read time in render this way, never with `Date.now()`, which
+would not re-render and differs from a test's clock. Pick the coarsest step the text needs: a
+"5 min ago" label takes `'minute'`.
+
+```tsx
+import { format, useNow } from '@lingxia/view';
+
+export function render() {
+  const now = useNow('second');
+  return (
+    <page className="p-4">
+      <text className="text-3xl tabular-nums">{format.date(now, 'time')}</text>
+    </page>
+  );
+}
+```
+
+A deadline past a timer's ten-minute bound is a `useNow` comparison: keep the deadline in state or
+`data` and render `now >= deadline`. In tests, `render(page, { now })` pins the clock and
+`screen.advance(ms)` moves it.
 
 ## `AbortController` and `AbortSignal`
 
@@ -361,7 +419,28 @@ A call superseded by new params, or in flight when the component unmounts, is ca
 and a result that still arrives is dropped.
 
 On a streaming action, `useRead` starts the stream from render: `value` is the latest item,
-`status` adds `streaming`, and `result` is the return value once `done`.
+`status` adds `streaming`, and `result` is the return value once `done` ([Streams](#streams)).
+
+## Streams
+
+An `async *` action yields items and then returns a result. `useRead` and `useAction` show both:
+
+| `status` | `pending` | `value` | `result` |
+| --- | --- | --- | --- |
+| `pending`: called, no item yet | `true` | the previous call's last item, or `null` | `null` |
+| `streaming`: items arriving | `true` | the latest item of this call | `null` |
+| `done` | `false` | the last item, or `null` if none came | the return value |
+| `failed`, `canceled` | `false` | the last item that came, or `null` | `null` |
+
+`value` is what the stream said last; `result` is its answer. Render progress from `value` and the
+outcome from `result`. On `useRead`, `stale` is true while `value` still belongs to an earlier call: from
+a reload or new `params` until the new stream's first item, or to the end of one that yields none.
+`useAction` drops the previous value at each `run`, so it has no `stale`.
+
+`run(...)` on a stream resolves an `ActionOutcome` for the whole call: `{ ok: true, value }` where
+`value` is the return value, not an item, or `{ ok: false, error }` for a failure, a `cancel()` or a
+newer `run` that replaced it (`E_ABORT`). With `onData`, each item goes to the callback and the resource
+has no `value`; `result` and the outcome stay the same.
 
 ## `useChannel(action, { params?, onData? })`
 
@@ -413,9 +492,10 @@ the channel, with `{ error? }`; it never rejects. `channel.close({ code, message
 
 While `enabled` (the default), a back gesture or a tap on home does not leave the page. Instead
 `leaving` becomes `'back'` or `'home'`; show a confirmation and call `answer(true)` to leave or
-`answer(false)` to stay. `request(reason)` asks the same question from your own button; `requests`
-counts the questions asked and `error` reports a failed leave. Nested guards answer newest first, and
-every guard must accept.
+`answer(false)` to stay. `request(reason)` asks the same question from your own button. `requests` goes
+up by one for each question, so a confirmation keyed on it opens afresh even when the last one is still
+showing; `error` is set when the host could not install the guard. Nested guards answer newest first, and every guard must
+accept.
 
 ```tsx
 import { useConfirmLeave, useLocal } from '@lingxia/view';
@@ -447,7 +527,14 @@ shown again. Until then automation still reads its last frame, and refuses to ac
 ## `useBackHandler(onBack, { enabled? })`
 
 While `enabled` (the default), Back calls `onBack` instead of leaving the page: close an in-page panel
-first. The newest handler wins, and Home is never caught.
+first. The newest handler wins, and Home is never caught. An open dialog or popover takes Back before
+any handler; keep it open with its own `onCloseRequest` ([Overlays](overlays.md)), not a back handler.
+
+| Back should | Use |
+| --- | --- |
+| close an open dialog, popover or sheet | nothing: it closes; `onCloseRequest` can keep it open |
+| close an in-page panel that is not an overlay | `useBackHandler` |
+| ask before leaving the page with unsaved work | `useConfirmLeave`, which also catches Home |
 
 ```tsx
 import { useBackHandler, useLocal } from '@lingxia/view';
@@ -463,6 +550,19 @@ export function render() {
   );
 }
 ```
+
+## When a component unmounts
+
+Unmounting ends what its hooks started: a `useRead` or `useAction` call in flight is canceled and Logic
+is told, a `useChannel` closes, timers are dropped, `useAbortSignal()` aborts, and `useConfirmLeave`,
+`useBackHandler` and `useKeyCommand` stop listening. Its `useLocal` and `useRef` state is gone; a remount
+starts from `initial`.
+
+A hook's methods called after that, say by a handler that resumes after an `await`, do nothing and
+never throw: a dev build warns once, and a method that returns a Promise settles it with `E_ABORT`
+(`run` resolves `{ ok: false }`). Such a handler needs no mounted check. Two exceptions: `send` on a
+closed channel throws `BRIDGE_STREAM_CLOSED`, and a `useVideo()` player whose `<video>`s have all left
+rejects its commands ([Video](video-and-web.md#players-and-documents)).
 
 ## Errors and stale data
 

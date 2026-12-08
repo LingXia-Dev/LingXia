@@ -13,7 +13,7 @@ const outDirs = ['view', 'reference/view'].map((d) => join(docsDir, d));
 
 // Sidebar order; a chapter added to or dropped from docs/view fails the build here.
 const CHAPTERS = [
-  'pages-and-components', 'layout', 'styling', 'text', 'images-and-vectors', 'canvas',
+  'pages-and-components', 'layout', 'styling', 'text', 'images-and-vectors', 'canvas', 'video-and-web',
   'inputs-and-forms', 'lists-and-scrolling', 'state-and-data', 'interaction', 'overlays',
   'accessibility', 'rtl-and-i18n', 'motion', 'diagnostics', 'limits-and-compatibility',
   'coming-from-react',

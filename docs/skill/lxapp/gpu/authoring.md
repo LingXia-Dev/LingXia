@@ -17,7 +17,7 @@ import type { View } from './$types';
 
 export function render({ data, actions }: View) {
   const draft = useLocal('');
-  const item = useRead(actions.load, { params: { id: data.id } });
+  const item = useRead(actions.item, { params: { id: data.id } });
   return <page className="p-4 gap-3">
     <text className="text-lg font-semibold truncate">{item.value?.title ?? 'Loading…'}</text>
     <input bind={draft} aria-label="Note" className="px-3 py-2 rounded-lg border" />

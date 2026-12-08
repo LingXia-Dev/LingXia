@@ -467,6 +467,40 @@ is one stop: its selected option, or its first enabled one. Inside a `role="menu
 arrows move between its items and wrap, Home and End go to the first and last, and a typed letter
 moves to the next item whose name starts with it. Specs check focus with `toBeFocused()`.
 
+### Key commands
+
+`useKeyCommand(chord, run, { enabled? })` binds a hardware-keyboard shortcut for as long as its
+component is mounted: `Mod+K` (`Mod` is ⌘ on Apple, Ctrl elsewhere), `Mod+Shift+…` or an `Alt+Arrow…`
+chord. `run` runs once per press, held or not; the latest mounted binding of a chord wins. A focused
+editor whose `keys` list the chord hears it first. Nothing runs while an input method composes or a
+picker or full-screen player covers the page; your own modal dialog does not stop it, so pass
+`enabled`. Plain ⌘A, C, V, X, Y, Z stay with editing, and the host keeps its own shortcuts (⌘Q).
+
+`keyCaps(chord)` is how this platform writes the chord, to show it beside the command: `keys`
+(`["⌘", "K"]` or `["Ctrl", "K"]`) and a spoken `label` ("Command K").
+
+```tsx
+import { keyCaps, useKeyCommand, useLocal } from '@lingxia/view';
+
+export function render() {
+  const search = useLocal(false);
+  useKeyCommand('Mod+K', () => search.set(true), { enabled: !search.value });
+  const caps = keyCaps('Mod+K');
+  return (
+    <page className="p-4 gap-3">
+      <button onClick={() => search.set(true)} className="flex-row gap-2 rounded-lg bg-surface-sunken px-4 py-2">
+        <text>Search</text>
+        <text aria-label={caps.label} className="text-xs text-muted">{caps.keys.join(' ')}</text>
+      </button>
+      {search.value && <text>Search is open</text>}
+    </page>
+  );
+}
+```
+
+Without a hardware keyboard a command never runs, so every command also needs a control. In a Node
+test, `screen.command('Mod+K')` runs it.
+
 ## Feedback from Logic
 
 On desktop, `lx.ui.toast`, `alert`, `confirm` and `actionSheet` draw above the page

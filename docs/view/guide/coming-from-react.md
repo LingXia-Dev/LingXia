@@ -7,7 +7,7 @@ import type { View } from './$types';
 // React: const [query, setQuery] = useState(''); useEffect(() => { fetch(…) }, [query]);
 export function render({ data, actions }: View) {
   const query = useLocal(data.query);
-  const results = useRead(actions.search, { params: { query: query.value } });
+  const results = useRead(actions.products, { params: { query: query.value } });
   return (
     <page>
       <view className="p-4 gap-2">
@@ -40,7 +40,7 @@ const catalog: Product[] = [{ id: 'p1', name: 'Desk lamp', price: '29.00' }];
 export default definePage({
   data: { query: '' },
   actions: {
-    async search({ query }: { query: string }) {
+    async products({ query }: { query: string }) {
       return catalog.filter(product => product.name.toLowerCase().includes(query.toLowerCase()));
     },
   },
@@ -91,6 +91,12 @@ Unknown tags fail the build (`VIEW_TAG`). Text must be inside `<text>`; a bare s
 | a hook's return value, new each render | the same object on every render, its fields live: capture it or pass it as a prop freely |
 | `useReducer` | a `useLocal` cell and plain functions |
 | `beforeunload` / router blockers | `useConfirmLeave` |
+| `Date.now()` in render | `useNow('second')` or `useNow('minute')`, which re-renders when it steps |
+| a `keydown` listener for shortcuts | `useKeyCommand('Mod+K', run)`; `keyCaps(chord)` to show it |
+| `AbortController` aborted in an effect's cleanup | `useAbortSignal()`, aborted when the component unmounts |
+| `videoRef.current.play()` | `const player = useVideo()`, `<video player={player}>`, then `player.play()` |
+| `navigator.vibrate` | `haptics(kind)` from a handler |
+| a `setState` after unmount (ignored, or a warning) | every hook method is a no-op after unmount, and a Promise it returns settles with `E_ABORT` |
 | a Back-button listener | `useBackHandler(onBack)` |
 
 There are no effects and no lifecycle callbacks in the View. Side effects happen in event handlers and
@@ -123,7 +129,7 @@ A render that throws keeps the previous frame on screen ([Diagnostics](diagnosti
 - `onClick`'s `ClickEvent` has the web's `shiftKey`, `altKey`, `metaKey`, `ctrlKey` and `detail` (2 on a
   double click, so there is no `onDoubleClick`), plus `source` in place of `pointerType`.
 - A handler takes the bare value if and only if the element has a prop it writes back: `onChange(text)` beside `value`, `onOpenChange(open)` beside `open`, `onSnapIndexChange(index)` beside `snapIndex`. Every other handler takes an event object, named for its handler (`onSubmit` gets a `SubmitEvent`, `onLayout` a `LayoutEvent`). There is no bubbling or
-  `stopPropagation`; `preventDefault()` exists only on `onPaste` and `onCloseRequest`.
+  `stopPropagation`; `preventDefault()` exists only on `onPaste`, `onCloseRequest` and an editor's `keys` handlers.
 - An event's `x`/`y` are px in the element's content box, not the viewport; `pageX`/`pageY` are the point on the page (the web's `clientX`/`clientY`, since the page never scrolls).
 - Pointer Events map to `onPointer` (`pointerId`, `pointerType` and the modifier keys as on the web; `multiPointer` to hear every finger; `getCoalescedEvents()` is `samples`); `wheel` with `ctrlKey` and Safari's `gesturechange` are one `onPinch`; a plain `wheel` listener is `onWheel` (`deltaX`/`deltaY` as on the web); `touch-action` is `pointerAxis` plus the props themselves. Swipe and long-press libraries map to Liuli's `useGesture` (`pointerHold` underneath), pinch-zoom libraries to `usePanZoom`. No scroll-offset events; use `onContextMenu` for long-press/secondary menus, editor `keys`, `onFocus`/`onBlur` (editors, buttons, links, selects; `relatedTarget` is `relatedId`), and `onScrollEdge`/`onVisibleChange`, anchors and state.
 
