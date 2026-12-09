@@ -30,7 +30,7 @@ pub fn bind_test_lxapp(ctx: &JSContext, appid: &str) -> Arc<LxApp> {
         .expect("test platform"),
     );
     register_dev_bundle_source(appid, &root);
-    let workers = appservice::LxAppWorkers::init(1);
+    let workers = appservice::LxAppWorkers::init(1).unwrap();
     let app = Arc::new(
         LxApp::new(appid.to_string(), runtime, workers, Channel::Draft).expect("test lxapp"),
     );

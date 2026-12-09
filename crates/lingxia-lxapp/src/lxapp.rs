@@ -5880,7 +5880,7 @@ mod delayed_destroy_tests {
         let appid = format!("app.lingxia.close-recall.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
-        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1), 2);
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
         let app = manager
             .ensure_lxapp(appid.clone(), Channel::Release)
             .unwrap();
@@ -5929,7 +5929,7 @@ mod delayed_destroy_tests {
         let appid = format!("app.lingxia.reopen-query.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
-        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1), 2);
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
         let app = manager
             .ensure_lxapp(appid.clone(), Channel::Release)
             .unwrap();
@@ -5994,7 +5994,7 @@ mod delayed_destroy_tests {
         let appid = format!("app.lingxia.region-move.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
-        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1), 2);
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
         let app = manager
             .ensure_lxapp(appid.clone(), Channel::Release)
             .unwrap();
@@ -6044,7 +6044,7 @@ mod delayed_destroy_tests {
         let appid = format!("app.lingxia.close-echo.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
-        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1), 2);
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
         let app = manager
             .ensure_lxapp(appid.clone(), Channel::Release)
             .unwrap();
@@ -6071,7 +6071,7 @@ mod delayed_destroy_tests {
         let appid = format!("app.lingxia.retirement.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
-        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1), 2);
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 2);
         let app = manager
             .ensure_lxapp(appid.clone(), Channel::Release)
             .unwrap();
@@ -6118,7 +6118,7 @@ mod delayed_destroy_tests {
         register_synthetic_lxapp(appid.clone());
 
         let runtime = class_test_runtime();
-        let workers = LxAppWorkers::init(1);
+        let workers = LxAppWorkers::init(1).unwrap();
         let manager = LxApps::new((*runtime).clone(), workers, 1);
         let standard = manager
             .ensure_lxapp(appid.clone(), Channel::Release)
@@ -6199,7 +6199,7 @@ mod delayed_destroy_tests {
         let appid = format!("app.lingxia.stale-restart.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
-        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1), 1);
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 1);
         let old = manager
             .ensure_lxapp(appid.clone(), Channel::Release)
             .unwrap();
@@ -6240,7 +6240,7 @@ mod delayed_destroy_tests {
         register_dev_bundle_source(appid.clone(), bundle.path());
 
         let runtime = class_test_runtime();
-        let workers = LxAppWorkers::init(1);
+        let workers = LxAppWorkers::init(1).unwrap();
         let manager = LxApps::new((*runtime).clone(), workers.clone(), 1);
         let surface = Arc::new(
             LxApp::new_with_session_class_for_test(
@@ -6274,7 +6274,7 @@ mod delayed_destroy_tests {
         let appid = format!("app.lingxia.unsealed-test.{}", Uuid::new_v4());
         register_synthetic_lxapp(appid.clone());
         let runtime = class_test_runtime();
-        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1), 1);
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 1);
 
         // Not the native-sealed home id: never a ControlApp.
         assert!(
@@ -6307,7 +6307,7 @@ mod delayed_destroy_tests {
     #[test]
     fn session_transition_locks_are_reused_while_live_and_removed_when_idle() {
         let runtime = class_test_runtime();
-        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1), 1);
+        let manager = LxApps::new((*runtime).clone(), LxAppWorkers::init(1).unwrap(), 1);
         let appid = format!("app.lingxia.transition-lock-test.{}", Uuid::new_v4());
 
         let first = manager.session_transition_lock(&appid);
@@ -6499,7 +6499,7 @@ mod manifest_reload_tests {
     fn dev_app(root: &std::path::Path, appid: &str) -> Arc<LxApp> {
         register_dev_bundle_source(appid, root);
         let runtime = test_runtime();
-        let workers = LxAppWorkers::init(1);
+        let workers = LxAppWorkers::init(1).unwrap();
         let app =
             LxApp::new(appid.to_string(), runtime, workers, Channel::Draft).expect("dev lxapp");
         let app = Arc::new(app);
@@ -7862,7 +7862,7 @@ mod sheet_opener_tests {
             "en-US".to_string(),
         )
         .expect("test platform");
-        let manager = LxApps::new(platform, LxAppWorkers::init(1), 2);
+        let manager = LxApps::new(platform, LxAppWorkers::init(1).unwrap(), 2);
         let ids = [
             format!("app.lingxia.sheet-opener.{}", Uuid::new_v4()),
             format!("app.lingxia.sheet.{}", Uuid::new_v4()),

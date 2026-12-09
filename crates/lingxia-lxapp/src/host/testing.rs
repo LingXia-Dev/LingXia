@@ -25,7 +25,7 @@ impl TestSession {
             .map_err(|err| lingxia_error::Error::internal(format!("test platform: {err}")))?;
         let app_id = format!("app.lingxia.test-host.{id}");
         crate::lxapp::register_synthetic_lxapp(app_id.clone());
-        let workers = Arc::clone(WORKERS.get_or_init(|| LxAppWorkers::init(1)));
+        let workers = Arc::clone(WORKERS.get_or_init(|| LxAppWorkers::init(1).unwrap()));
         let mut lxapp =
             LxApp::new_with_session_class_for_test(app_id, Arc::new(runtime), workers, class)?;
         lxapp.approve_unrestricted_permissions_for_test();

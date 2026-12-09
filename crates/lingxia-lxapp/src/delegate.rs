@@ -790,7 +790,7 @@ mod back_press_tests {
         let mut app = LxApp::new_with_session_class_for_test(
             appid,
             platform,
-            LxAppWorkers::init(1),
+            LxAppWorkers::init(1).unwrap(),
             AppSessionClass::StandardApp,
         )
         .unwrap();
@@ -818,7 +818,7 @@ mod back_press_tests {
         let mut app = LxApp::new_with_session_class_for_test(
             appid,
             platform,
-            LxAppWorkers::init(1),
+            LxAppWorkers::init(1).unwrap(),
             AppSessionClass::StandardApp,
         )
         .unwrap();
@@ -858,7 +858,7 @@ mod back_press_tests {
         let mut app = LxApp::new_with_session_class_for_test(
             appid,
             platform,
-            LxAppWorkers::init(1),
+            LxAppWorkers::init(1).unwrap(),
             AppSessionClass::StandardApp,
         )
         .unwrap();

@@ -717,7 +717,7 @@ mod tests {
         let app = LxApp::new_with_session_class_for_test(
             appid,
             platform,
-            crate::appservice::LxAppWorkers::init(1),
+            crate::appservice::LxAppWorkers::init(1).unwrap(),
             crate::lxapp::AppSessionClass::StandardApp,
         )
         .unwrap();

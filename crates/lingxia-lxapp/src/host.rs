@@ -1900,7 +1900,7 @@ mod tests {
             )
             .expect("test platform"),
         );
-        let workers = LxAppWorkers::init(1);
+        let workers = LxAppWorkers::init(1).unwrap();
         let app_id = format!("app.lingxia.scope-test.{}", Uuid::new_v4());
         register_synthetic_lxapp(app_id.clone());
         let mut standard = LxApp::new_with_session_class_for_test(
@@ -1942,7 +1942,7 @@ mod tests {
             )
             .expect("test platform"),
         );
-        let workers = LxAppWorkers::init(1);
+        let workers = LxAppWorkers::init(1).unwrap();
         let app_id = format!("app.lingxia.grant-late.{}", Uuid::new_v4());
         register_synthetic_lxapp(app_id.clone());
         let mut app = LxApp::new_with_session_class_for_test(

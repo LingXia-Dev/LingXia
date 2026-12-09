@@ -299,7 +299,7 @@ fn init_with_native_authority(
     }
 
     let num_workers = get_num_workers();
-    let executor = LxAppWorkers::init(num_workers);
+    let executor = LxAppWorkers::init(num_workers)?;
 
     // Hosts may launch native or web content without a home lxapp. Initialize
     // the manager first so lxapps opened later still have the complete runtime.

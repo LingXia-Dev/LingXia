@@ -1149,7 +1149,7 @@ mod switching {
                 "en-US".to_string(),
             )
             .expect("test platform");
-            let manager = Arc::new(LxApps::new(runtime, LxAppWorkers::init(1), 2));
+            let manager = Arc::new(LxApps::new(runtime, LxAppWorkers::init(1).unwrap(), 2));
             let app = manager
                 .ensure_lxapp(appid.clone(), Channel::Release)
                 .unwrap();

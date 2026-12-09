@@ -88,50 +88,55 @@ impl LxAppWorkers {
         )
     }
 
-    /// Initialize the LxApp executor system
-    /// This is the main entry point for the entire LxApp system
+    /// Start the Logic executor thread and its `num_workers` JS workers.
     ///
-    /// # Arguments
-    /// * `num_workers` - Number of JS workers to create
-    ///
-    /// # Returns
-    /// * `Arc<LxAppWorkers>` - The worker runtime instance
-    pub fn init(num_workers: usize) -> Arc<Self> {
-        // Create message channel for worker communication
+    /// Fails when the executor cannot start (its runtime or no JS worker
+    /// could be created, e.g. the process is out of file descriptors).
+    pub fn init(num_workers: usize) -> Result<Arc<Self>, lingxia_error::Error> {
         let (sender, receiver) = mpsc::channel::<ServiceMessage>();
         let receiver = Arc::new(Mutex::new(receiver));
-
-        // Initialize worker assignment tracking
-        // Instance mapping only (no appid mapping)
         let instance_assignments = Arc::new(Mutex::new(HashMap::new()));
         let free_workers = Arc::new(Mutex::new(VecDeque::with_capacity(num_workers)));
-        let barrier = Arc::new(std::sync::Barrier::new(2));
-        let executor_barrier = barrier.clone();
+        let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<(), String>>(1);
 
-        // Clone references for the executor thread
-        let receiver_clone = receiver.clone();
-        let instance_assignments_clone = instance_assignments.clone();
-        let free_workers_clone = free_workers.clone();
+        let executor_instance_assignments = instance_assignments.clone();
+        let executor_free_workers = free_workers.clone();
+        std::thread::Builder::new()
+            .name("lxapp-executor".to_string())
+            .spawn(move || {
+                Self::run_executor(
+                    num_workers,
+                    receiver,
+                    executor_instance_assignments,
+                    executor_free_workers,
+                    ready_tx,
+                );
+            })
+            .map_err(|err| {
+                lingxia_error::Error::internal(format!("Logic executor thread: {err}"))
+            })?;
 
-        std::thread::spawn(move || {
-            Self::run_executor(
-                num_workers,
-                receiver_clone,
-                instance_assignments_clone,
-                free_workers_clone,
-                executor_barrier,
-            );
-        });
+        // A dropped sender means the executor thread died before reporting.
+        match ready_rx.recv() {
+            Ok(Ok(())) => {}
+            Ok(Err(reason)) => {
+                return Err(lingxia_error::Error::internal(format!(
+                    "Logic executor failed to start: {reason}"
+                )));
+            }
+            Err(_) => {
+                return Err(lingxia_error::Error::internal(
+                    "Logic executor exited before it was ready",
+                ));
+            }
+        }
 
-        // Wait for executor to be ready
-        barrier.wait();
-
-        Arc::new(Self {
+        Ok(Arc::new(Self {
             sender,
             instance_assignments,
             free_workers,
             terminate_ack_timeout: Duration::from_secs(3),
-        })
+        }))
     }
 
     /// Main executor loop - runs in dedicated thread
@@ -140,25 +145,25 @@ impl LxAppWorkers {
         receiver: Arc<Mutex<mpsc::Receiver<ServiceMessage>>>,
         instance_assignments: Arc<Mutex<HashMap<usize, WorkerAssignment>>>,
         free_workers: Arc<Mutex<VecDeque<usize>>>,
-        barrier: Arc<std::sync::Barrier>,
+        ready: mpsc::SyncSender<Result<(), String>>,
     ) {
-        // Create tokio runtime
-        let rt = tokio::runtime::Builder::new_current_thread()
+        let rt = match tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .expect("Failed to create executor runtime");
-
-        // Run the main executor logic
-        rt.block_on(async {
-            Self::run_async_executor(
-                num_workers,
-                receiver,
-                instance_assignments,
-                free_workers,
-                barrier,
-            )
-            .await;
-        });
+        {
+            Ok(rt) => rt,
+            Err(err) => {
+                let _ = ready.send(Err(format!("executor runtime: {err}")));
+                return;
+            }
+        };
+        rt.block_on(Self::run_async_executor(
+            num_workers,
+            receiver,
+            instance_assignments,
+            free_workers,
+            ready,
+        ));
     }
 
     /// Async executor main logic
@@ -167,33 +172,40 @@ impl LxAppWorkers {
         receiver: Arc<Mutex<mpsc::Receiver<ServiceMessage>>>,
         instance_assignments: Arc<Mutex<HashMap<usize, WorkerAssignment>>>,
         free_workers: Arc<Mutex<VecDeque<usize>>>,
-        barrier: Arc<std::sync::Barrier>,
+        ready: mpsc::SyncSender<Result<(), String>>,
     ) {
         info!("Starting LxApp async executor with {} workers", num_workers);
 
         // Initialize the shared Rong worker pool. LxApp keeps its own dedicated
         // app->worker assignment layer on top, so we explicitly choose `shared`
         // here instead of relying on Rong placement semantics.
-        let rong = Rong::<RongJS>::builder()
+        let rong = match Rong::<RongJS>::builder()
             .shared()
             .workers(num_workers)
             .build()
-            .expect("Failed to build shared Rong worker pool");
+        {
+            Ok(rong) => rong,
+            Err(err) => {
+                let _ = ready.send(Err(format!("JS worker pool: {err}")));
+                return;
+            }
+        };
         let workers = rong.workers();
 
         // Start one long-lived service loop per Rong worker.
         let worker_tasks = Self::setup_js_workers(&workers).await;
+        if worker_tasks.is_empty() {
+            let _ = ready.send(Err("no JS worker started".to_string()));
+            let _ = rong.shutdown();
+            return;
+        }
 
-        // Initialize free workers with worker IDs that successfully started.
         {
-            let mut free_workers_guard = free_workers.lock().unwrap();
             let mut ids: Vec<usize> = worker_tasks.keys().copied().collect();
             ids.sort_unstable();
-            *free_workers_guard = VecDeque::from(ids);
-
-            // Signal that executor is ready
-            barrier.wait();
+            *free_workers.lock().unwrap() = VecDeque::from(ids);
         }
+        let _ = ready.send(Ok(()));
 
         // Start message dispatch loop
         Self::run_message_dispatch_loop(receiver, instance_assignments, worker_tasks).await;

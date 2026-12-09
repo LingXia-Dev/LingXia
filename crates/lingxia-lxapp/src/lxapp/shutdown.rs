@@ -201,7 +201,7 @@ mod tests {
             "en-US".to_string(),
         )
         .unwrap();
-        LxApps::new(platform, LxAppWorkers::init(1), 2)
+        LxApps::new(platform, LxAppWorkers::init(1).unwrap(), 2)
     }
 
     #[tokio::test]

@@ -25,7 +25,7 @@ impl Fixture {
         .unwrap();
         Self {
             root,
-            manager: LxApps::new(runtime, LxAppWorkers::init(1), 1),
+            manager: LxApps::new(runtime, LxAppWorkers::init(1).unwrap(), 1),
             appid: format!("app.lingxia.update-recovery.{}", Uuid::new_v4()),
             channel: crate::default_channel(),
         }

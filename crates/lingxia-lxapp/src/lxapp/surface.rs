@@ -4919,7 +4919,7 @@ mod tests {
             LxApp::new_with_session_class_for_test(
                 appid.clone(),
                 platform.clone(),
-                crate::appservice::LxAppWorkers::init(1),
+                crate::appservice::LxAppWorkers::init(1).unwrap(),
                 AppSessionClass::StandardApp,
             )
             .unwrap(),
