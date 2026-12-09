@@ -117,7 +117,8 @@ pub(crate) fn paints(
     paints
 }
 
-fn text(renderer: &mut Renderer, line: &str, [x, y]: [f32; 2], paints: &mut Vec<Paint>) {
+/// `line` laid out in the overlay's monospace face, on one line.
+fn shaped(renderer: &mut Renderer, line: &str) -> parley::Layout<crate::text::RunBrush> {
     use parley::style::{FontFamily, FontFamilyName, GenericFamily};
     let mut builder = renderer
         .text
@@ -128,6 +129,30 @@ fn text(renderer: &mut Renderer, line: &str, [x, y]: [f32; 2], paints: &mut Vec<
     )));
     let mut layout = builder.build(line);
     layout.break_all_lines(None);
+    layout
+}
+
+/// `line` as it fits `width` drawn: whole, or its longest start that fits with an ellipsis.
+fn fit(renderer: &mut Renderer, line: &str, width: f32) -> String {
+    if shaped(renderer, line).width() <= width {
+        return line.to_owned();
+    }
+    let chars: Vec<char> = line.chars().collect();
+    let cut = |count: usize| chars[..count].iter().collect::<String>() + "…";
+    let (mut fits, mut over) = (0, chars.len());
+    while over - fits > 1 {
+        let mid = (fits + over) / 2;
+        if shaped(renderer, &cut(mid)).width() <= width {
+            fits = mid;
+        } else {
+            over = mid;
+        }
+    }
+    cut(fits)
+}
+
+fn text(renderer: &mut Renderer, line: &str, [x, y]: [f32; 2], paints: &mut Vec<Paint>) {
+    let layout = shaped(renderer, line);
     for line in layout.lines() {
         for item in line.items() {
             let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
@@ -181,7 +206,11 @@ pub(crate) fn problems(
     top: f32,
     copied: bool,
 ) -> (Vec<Paint>, [f32; 4]) {
-    let lines = banner_lines(report, width, copied);
+    let room = width - MARGIN * 2.0 - PAD * 2.0;
+    let lines: Vec<String> = banner_lines(report, copied)
+        .into_iter()
+        .map(|line| fit(renderer, &line, room))
+        .collect();
     let x = MARGIN;
     let y = top + MARGIN;
     let height = PAD * 2.0 + LINE * lines.len() as f32;
@@ -210,28 +239,21 @@ pub(crate) fn problems_hint(copied: bool) -> &'static str {
     }
 }
 
-/// The report's first line (its count) and first diagnostics, each cut to what fits `width`;
-/// a diagnostic's indented detail lines stay in the terminal and the copy.
-fn banner_lines(report: &str, width: f32, copied: bool) -> Vec<String> {
-    // Monospace glyphs advance about 0.6 em.
-    let fits = (((width - MARGIN * 2.0 - PAD * 2.0) / (FONT * 0.6)).floor() as usize).max(8);
-    let cut = |line: &str| {
-        if line.chars().count() <= fits {
-            line.to_owned()
-        } else {
-            let mut kept: String = line.chars().take(fits - 1).collect();
-            kept.push('…');
-            kept
-        }
-    };
+/// The report's first line (its count) and first diagnostics, then the hint; a diagnostic's
+/// indented detail lines stay in the terminal and the copy.
+fn banner_lines(report: &str, copied: bool) -> Vec<String> {
     let mut lines = report
         .lines()
         .filter(|line| !line.trim().is_empty() && !line.starts_with(char::is_whitespace));
-    let mut shown: Vec<String> = lines.by_ref().take(PROBLEM_LINES + 1).map(cut).collect();
+    let mut shown: Vec<String> = lines
+        .by_ref()
+        .take(PROBLEM_LINES + 1)
+        .map(str::to_owned)
+        .collect();
     if lines.next().is_some() {
-        shown.push(cut("… more in the terminal and the copy"));
+        shown.push("… more in the terminal and the copy".to_owned());
     }
-    shown.push(cut(problems_hint(copied)));
+    shown.push(problems_hint(copied).to_owned());
     shown
 }
 
@@ -240,32 +262,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_problems_banner_names_the_count_and_first_diagnostics_and_cuts_long_lines() {
+    fn the_problems_banner_names_the_count_and_first_diagnostics_then_the_hint() {
         let report = "5 type errors\n\
             pages/a.tsx:1:1: TS2345: one\n  detail of one\n\
             pages/b.tsx:2:1: TS2345: two\npages/c.tsx:3:1: TS2345: three\n\
             pages/d.tsx:4:1: TS2345: four\npages/e.tsx:5:1: TS2345: five";
-        let lines = banner_lines(report, 400.0, false);
+        let lines = banner_lines(report, false);
         assert_eq!(lines[0], "5 type errors");
         assert_eq!(lines[1], "pages/a.tsx:1:1: TS2345: one");
         assert_eq!(lines[3], "pages/c.tsx:3:1: TS2345: three");
         assert_eq!(lines[4], "… more in the terminal and the copy");
         assert_eq!(lines.last().unwrap(), problems_hint(false));
         assert!(!lines.iter().any(|line| line.contains("detail")));
-        let narrow = banner_lines(&format!("1 type error\n{}", "x".repeat(200)), 200.0, false);
-        assert!(narrow[1].ends_with('…') && narrow[1].chars().count() < 200);
     }
 
     #[test]
     fn a_copy_turns_the_hint_into_its_confirmation() {
-        let lines = banner_lines("1 type error\npages/a.tsx:1:1: TS2345: one", 400.0, true);
-        assert_eq!(
-            lines,
-            [
-                "1 type error",
-                "pages/a.tsx:1:1: TS2345: one",
-                problems_hint(true)
-            ]
-        );
+        let lines = banner_lines("1 type error\npages/a.tsx:1:1: TS2345: one", true);
+        assert_eq!(lines.last().unwrap(), problems_hint(true));
+    }
+
+    #[test]
+    fn a_line_too_long_for_the_banner_ends_in_an_ellipsis_inside_it() {
+        let mut renderer = Renderer::default();
+        let width = 200.0;
+        assert_eq!(fit(&mut renderer, "1 type error", width), "1 type error");
+        let long = format!("pages/a.tsx:1:1: TS2353: {}", "wide words ".repeat(20));
+        let cut = fit(&mut renderer, &long, width);
+        assert!(cut.ends_with('…'), "{cut}");
+        assert!(shaped(&mut renderer, &cut).width() <= width);
+        // The longest start that fits: one more character would not.
+        let kept = cut.chars().count() - 1;
+        let longer: String = long.chars().take(kept + 1).chain(['…']).collect();
+        assert!(shaped(&mut renderer, &longer).width() > width);
     }
 }
