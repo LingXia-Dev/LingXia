@@ -522,7 +522,7 @@ export interface LxAppApi {
 /** `lx.app.update`: this lxapp's downloaded update and the restart onto it. */
 export interface LxAppUpdateApi {
   /** The downloaded update waiting for `apply()`, or `null`: read it and follow it. */
-  readonly ready: Live<UpdateReadyInfo | null>;
+  readonly pending: Live<AppUpdateInfo | null>;
 }
 
 /**
@@ -1086,6 +1086,14 @@ export type AppTarget = {
     channel?: LxAppReleaseType;
     /** Install this version first if it is newer than the installed one; older versions are refused. */
     version?: string;
+};
+
+/** What `lx.app.update.pending` holds, and an `onError` failure's `data`: the bundle. */
+export type AppUpdateInfo = {
+    /** The downloaded bundle's version. */
+    version?: string;
+    /** The channel it came from. */
+    channel?: "release" | "draft" | (string & {});
 };
 
 /**
@@ -3634,20 +3642,6 @@ export type UnhandledFailureSource = {
     api: string;
 };
 
-/** What `lx.app.update.onFailed` receives. */
-export type UpdateFailedInfo = UpdateReadyInfo & {
-    /** What went wrong, for a log line. */
-    error?: string;
-};
-
-/** What `lx.app.update.ready` holds: the downloaded bundle. */
-export type UpdateReadyInfo = {
-    /** The downloaded bundle's version. */
-    version?: string;
-    /** The channel it came from. */
-    channel?: "release" | "draft" | (string & {});
-};
-
 /**
  * Upload options. The file streams from disk, so the size ceiling is
  * the remote's, not memory.
@@ -4466,14 +4460,14 @@ export interface LxAppApi {
 }
 
 export interface LxAppUpdateApi {
-  /** Restarts this lxapp on the update `ready` holds. */
+  /** Restarts this lxapp on the update `pending` holds. */
   apply(): void;
-  readonly ready: Live<UpdateReadyInfo | null>;
+  readonly pending: Live<AppUpdateInfo | null>;
   /**
-   * Calls `callback` each time downloading an update fails from now on. Returns the
-   * unsubscribe fn.
+   * Calls `callback` with an `LxFailure` each time downloading or checking an update fails from
+   * now on; its `data` names the update. Returns the unsubscribe fn.
    */
-  onFailed(callback: (info: UpdateFailedInfo) => unknown, options?: SignalOptions): () => void;
+  onError(callback: (failure: LxFailure<LxErrorCode, AppUpdateInfo>) => unknown, options?: SignalOptions): () => void;
 }
 
 export interface MediaApi {

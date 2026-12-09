@@ -203,7 +203,7 @@ const LX_FILE_API = [
 ] as const;
 const STORAGE_API = ['clear', 'delete', 'get', 'has', 'info', 'list', 'set'] as const;
 const APP_API = ['appearance', 'info', 'language', 'moreActions', 't', 'tabBar', 'update'] as const;
-const APP_UPDATE_API = ['apply', 'onFailed', 'ready'] as const;
+const APP_UPDATE_API = ['apply', 'onError', 'pending'] as const;
 const MORE_ACTIONS_API = ['replace'] as const;
 const AUDIO_API = ['createPlayer', 'loadSound', 'route'] as const;
 const AUDIO_ROUTE_API = LIVE_API;
@@ -665,8 +665,8 @@ export const LX_RUNTIME_SURFACES = [
   { name: 'lx.clipboard', layer: 'logic', expression: 'lx.clipboard', members: CLIPBOARD_API },
   { name: 'lx.storage', layer: 'logic', expression: 'lx.storage', members: STORAGE_API },
   { name: 'lx.app', layer: 'logic', expression: 'lx.app', members: APP_API, properties: ['appearance', 'info', 'language', 'moreActions', 'tabBar', 'update'] },
-  { name: 'lx.app.update', layer: 'logic', expression: 'lx.app.update', members: APP_UPDATE_API, properties: ['ready'] },
-  { name: 'lx.app.update.ready', layer: 'logic', expression: 'lx.app.update.ready', members: LIVE_API },
+  { name: 'lx.app.update', layer: 'logic', expression: 'lx.app.update', members: APP_UPDATE_API, properties: ['pending'] },
+  { name: 'lx.app.update.pending', layer: 'logic', expression: 'lx.app.update.pending', members: LIVE_API },
   { name: 'lx.app.moreActions', layer: 'logic', expression: 'lx.app.moreActions', members: MORE_ACTIONS_API },
   {
     name: 'Automation',
@@ -1105,7 +1105,7 @@ type RuntimeSurfaceTypes = {
   'lx.storage': Storage;
   'lx.app': LxAppApi;
   'lx.app.update': LxAppUpdateApi;
-  'lx.app.update.ready': LxAppUpdateApi['ready'];
+  'lx.app.update.pending': LxAppUpdateApi['pending'];
   'lx.app.moreActions': MoreActionsApi;
   'lx.audio': AudioApi;
   'lx.audio.route': AudioRouteApi;

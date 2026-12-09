@@ -2309,14 +2309,8 @@ true
     separator: true;
 }"###;
 
-        /// What `lx.app.update.onFailed` receives.
-        type UpdateFailedInfo = r###"UpdateReadyInfo & {
-    /** What went wrong, for a log line. */
-    error?: string;
-}"###;
-
-        /// What `lx.app.update.ready` holds: the downloaded bundle.
-        type UpdateReadyInfo = r###"{
+        /// What `lx.app.update.pending` holds, and an `onError` failure's `data`: the bundle.
+        type AppUpdateInfo = r###"{
     /** The downloaded bundle's version. */
     version?: string;
     /** The channel it came from. */

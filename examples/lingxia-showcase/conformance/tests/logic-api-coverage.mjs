@@ -85,7 +85,7 @@ export default {
     { "api": "lx.network.wifi.current", "mode": "automated", "owner": "ANDROID-WIFI-001", "targets": ["android"] },
     { "api": "lx.network.wifi.connect", "mode": "external-fixture", "owner": "PEND-WIFI-001" },
     { "api": "LxFile.stat", "mode": "automated", "owner": "LOGIC-004" },
-    { "api": "lx.app.update.onFailed", "mode": "automated", "owner": "HOSTAPP-UPDATE-001" },
+    { "api": "lx.app.update.onError", "mode": "automated", "owner": "HOSTAPP-UPDATE-001" },
     { "api": "DownloadTask.pause", "mode": "automated", "owner": "TRANSFER-PROGRESS-001" },
     { "api": "DownloadTask.resume", "mode": "automated", "owner": "TRANSFER-PROGRESS-001" },
     { "api": "PreviewMediaHandle.result", "mode": "external-ui", "owner": "PEND-PREVIEW-DISMISS-001" },

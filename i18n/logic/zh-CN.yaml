@@ -1,6 +1,6 @@
 # Logic-only strings: the logic crate shows them; no native SDK reads them.
 
-# 小程序没有订阅 `lx.app.update.ready.watch` 时的更新提示
+# 小程序没有订阅 `lx.app.update.pending.watch` 时的更新提示
 lxapp_update:
   ready_title: "更新已就绪"
   ready_message: "新版本已准备好，现在重启以使用新版本？"

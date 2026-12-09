@@ -52,7 +52,7 @@ pub trait LxAppUpdateHost: Clone + Send + Sync + 'static {
     fn emit_update_failed(
         &self,
         update: &UpdatePackageInfo,
-        error: &str,
+        error: UpdateError,
     ) -> Result<(), UpdateError>;
     fn is_bundled_available(&self) -> bool;
     fn register_builtin_bundle(&self) -> Result<(), UpdateError>;
@@ -199,7 +199,7 @@ pub fn spawn_background_update_check<H: LxAppUpdateHost>(host: H, current_versio
         }
 
         if let Err(error) = ensure_runtime_version_compatible(&runner, &pkg) {
-            let _ = runner.emit_update_failed(&pkg, &error.to_string());
+            let _ = runner.emit_update_failed(&pkg, error);
             return;
         }
 
@@ -215,11 +215,11 @@ pub fn spawn_background_update_check<H: LxAppUpdateHost>(host: H, current_versio
                     let _ = runner.emit_update_ready(&pkg.version);
                 }
                 Err(error) => {
-                    let _ = runner.emit_update_failed(&pkg, &error.to_string());
+                    let _ = runner.emit_update_failed(&pkg, error);
                 }
             },
             Err(error) => {
-                let _ = runner.emit_update_failed(&pkg, &error.to_string());
+                let _ = runner.emit_update_failed(&pkg, error);
             }
         }
     }));

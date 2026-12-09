@@ -103,8 +103,8 @@ export default defineApp({
     // A failure here reaches `onError`, as every framework-called callback's does.
     lx.app.language.watch(() => applyHostChrome(os));
 
-    lx.app.update.onFailed((info) => {
-      console.warn('Update failed', info);
+    lx.app.update.onError((failure) => {
+      console.warn('Update failed', failure);
     });
     // Not awaited: the first page's onLoad waits for onLaunch.
     void lookUpPublicIp();

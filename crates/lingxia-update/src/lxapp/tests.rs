@@ -104,7 +104,7 @@ impl LxAppUpdateHost for TestHost {
     fn emit_update_ready(&self, _: &str) -> Result<(), UpdateError> {
         Ok(())
     }
-    fn emit_update_failed(&self, _: &UpdatePackageInfo, _: &str) -> Result<(), UpdateError> {
+    fn emit_update_failed(&self, _: &UpdatePackageInfo, _: UpdateError) -> Result<(), UpdateError> {
         Ok(())
     }
     fn is_bundled_available(&self) -> bool {

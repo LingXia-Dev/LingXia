@@ -33,6 +33,6 @@ argumentContracts({
   },
   'app.appearance.watch': subscriptionRows(),
   'app.language.watch': subscriptionRows(),
-  'app.update.ready.watch': subscriptionRows(),
-  'app.update.onFailed': subscriptionRows(),
+  'app.update.pending.watch': subscriptionRows(),
+  'app.update.onError': subscriptionRows(),
 });

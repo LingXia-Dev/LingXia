@@ -11,10 +11,10 @@ const unsubscribeKeyUp: () => void = lx.device.onKeyUp(() => {});
 // The update manager is a listener set; each subscribe call returns its own
 // unsubscribe handle, same idiom as the rest of the surface.
 const updates = lx.app.update;
-const unsubscribeUpdateReady: () => void = updates.ready.watch(() => {});
-const unsubscribeUpdateFailed: () => void = updates.onFailed(() => {});
-const secondFailed: () => void = updates.onFailed(() => {});
-void secondFailed;
+const unsubscribeUpdatePending: () => void = updates.pending.watch(() => {});
+const unsubscribeUpdateError: () => void = updates.onError(() => {});
+const secondError: () => void = updates.onError(() => {});
+void secondError;
 
 // No lx member can remove a listener it did not register.
 // @ts-expect-error offNetworkChange no longer exists
@@ -34,8 +34,8 @@ export type SubscriptionGate = [
   typeof unsubscribeOrientation,
   typeof unsubscribeKeyDown,
   typeof unsubscribeKeyUp,
-  typeof unsubscribeUpdateReady,
-  typeof unsubscribeUpdateFailed,
+  typeof unsubscribeUpdatePending,
+  typeof unsubscribeUpdateError,
 ];
 
 // Every subscription takes `{ signal }`.
@@ -75,4 +75,4 @@ export type LiveGate = [typeof appearance, typeof appearancePreference, typeof c
 const languages: string[] = [];
 lx.app.language.watch(language => languages.push(language));
 lx.device.onKeyDown(async () => {});
-updates.ready.watch(info => info?.version);
+updates.pending.watch(info => info?.version);

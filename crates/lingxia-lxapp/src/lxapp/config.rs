@@ -175,7 +175,7 @@ pub(crate) struct LxAppConfig {
 #[serde(deny_unknown_fields)]
 pub(crate) struct LxAppUpdateConfig {
     /// Whether LingXia asks the user to restart into a ready update when the lxapp registers
-    /// no `lx.app.update.ready.watch`. `false` leaves the update for the next start.
+    /// no `lx.app.update.pending.watch`. `false` leaves the update for the next start.
     #[serde(default = "prompt_by_default")]
     pub(crate) prompt: bool,
 }
