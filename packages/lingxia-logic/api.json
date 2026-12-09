@@ -3344,7 +3344,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4925"
+      "source": "src/generated/logic.ts:4927"
     },
     {
       "path": "lx.control.tray.onClick",
@@ -3386,7 +3386,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4912"
+      "source": "src/generated/logic.ts:4914"
     },
     {
       "path": "lx.control.tray.update",
@@ -3431,7 +3431,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4905"
+      "source": "src/generated/logic.ts:4907"
     },
     {
       "path": "lx.control.update",
@@ -6704,7 +6704,7 @@
       "entry": "global",
       "audience": "any",
       "summary": "Asks the system to join a network.",
-      "description": "Asks the system to join a network. Resolves `{ status: 'ok' }` once the request is\nsubmitted, not when the device has joined: `onChange` reports that. Resolves\n`{ status: 'canceled' }` when the person declines or leaves the system prompt unanswered.",
+      "description": "Asks the system to join a network. Resolves `{ status: 'ok' }` once the system takes\nthe request, which can be before the device has joined: `onChange` reports the join.\nResolves `{ status: 'canceled' }` when the person declines or leaves the system prompt\nunanswered.",
       "signatures": [
         {
           "text": "connect(options: ConnectWifiOptions): Promise<ConnectWifiResult>",
@@ -6753,7 +6753,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5004"
+      "source": "src/generated/logic.ts:5007"
     },
     {
       "path": "lx.network.wifi.current",
@@ -6785,7 +6785,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5018"
+      "source": "src/generated/logic.ts:5021"
     },
     {
       "path": "lx.network.wifi.list",
@@ -6832,7 +6832,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:5012"
+      "source": "src/generated/logic.ts:5015"
     },
     {
       "path": "lx.network.wifi.onChange",
@@ -6865,7 +6865,7 @@
       ],
       "tags": {},
       "examples": [],
-      "source": "src/generated/logic.ts:5023"
+      "source": "src/generated/logic.ts:5026"
     },
     {
       "path": "lx.openExternal",
@@ -7738,7 +7738,7 @@
         ]
       },
       "examples": [],
-      "source": "src/generated/logic.ts:4941"
+      "source": "src/generated/logic.ts:4943"
     },
     {
       "path": "lx.ui.alert",
@@ -7876,7 +7876,7 @@
       "examples": [
         "if (await lx.ui.confirm('Delete the note?', { tone: 'danger', confirmText: 'Delete' })) {\nawait remove(note);\n}"
       ],
-      "source": "src/generated/logic.ts:4976"
+      "source": "src/generated/logic.ts:4978"
     },
     {
       "path": "lx.ui.toast",
@@ -13810,7 +13810,7 @@
       "description": "A key `lx.supports` answers.",
       "text": "keyof LxFeatureMap",
       "fields": [],
-      "source": "src/generated/logic.ts:5092"
+      "source": "src/generated/logic.ts:5095"
     },
     {
       "name": "LxFeatureMap",
@@ -14021,7 +14021,7 @@
           "description": "`lx.pick.directory` has a system folder picker: desktop and iOS."
         }
       ],
-      "source": "src/generated/logic.ts:5030"
+      "source": "src/generated/logic.ts:5033"
     },
     {
       "name": "LxFile",
@@ -20368,7 +20368,7 @@
           "type": "(options: ConnectWifiOptions) => Promise<ConnectWifiResult>",
           "required": true,
           "summary": "Asks the system to join a network.",
-          "description": "Asks the system to join a network. Resolves `{ status: 'ok' }` once the request is\nsubmitted, not when the device has joined: `onChange` reports that. Resolves\n`{ status: 'canceled' }` when the person declines or leaves the system prompt unanswered.",
+          "description": "Asks the system to join a network. Resolves `{ status: 'ok' }` once the system takes\nthe request, which can be before the device has joined: `onChange` reports the join.\nResolves `{ status: 'canceled' }` when the person declines or leaves the system prompt\nunanswered.",
           "tags": {
             "throws": [
               {

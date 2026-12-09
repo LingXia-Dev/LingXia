@@ -18,6 +18,14 @@ export interface WifiInfo {
   state?: string;
 }
 
+type JoinOutcome = 'joined' | 'failed' | 'unanswered';
+
+const JOINING_STATES: wifiManager.ConnState[] = [
+  wifiManager.ConnState.CONNECTING,
+  wifiManager.ConnState.AUTHENTICATING,
+  wifiManager.ConnState.OBTAINING_IPADDR,
+];
+
 // Helper interface for accessing optional frequency property
 interface WifiInfoWithFrequency {
   frequency?: number;
@@ -37,8 +45,10 @@ export class LxAppWifi {
   private static lastConnectedSignature: string | null = null;
   private static emitInFlight: boolean = false;
   private static pendingEmit: boolean = false;
-  private static pendingEmitHint: string = '';
   private static readonly SCAN_TIMEOUT_MS = 1000;
+  // How long an accepted join may take to reach the connected state.
+  private static readonly JOIN_WAIT_MS = 15000;
+  private static readonly JOIN_POLL_MS = 500;
 
   // Active candidate network (HarmonyOS)
   private static activeCandidateNetworkId: number | null = null;
@@ -79,7 +89,7 @@ export class LxAppWifi {
           LxAppWifi.wifiConnectionListener = (state: number): void => {
             hilog.info(DOMAIN, TAG, `WiFi connection state changed: ${state}`);
             // Query current WiFi connection info when state changes and broadcast to all
-            LxAppWifi.emitWifiConnectedToAll('');
+            LxAppWifi.emitWifiConnectedToAll();
           };
           try {
             wifiManager.on('wifiConnectionChange', LxAppWifi.wifiConnectionListener);
@@ -92,7 +102,7 @@ export class LxAppWifi {
       }
 
       // Send current state to new subscriber
-      LxAppWifi.emitWifiConnectedToCallback(callbackId, '');
+      LxAppWifi.emitWifiConnectedToCallback(callbackId);
     } else {
       hilog.warn(DOMAIN, TAG, `WiFi state listener already exists: ${callbackId}`);
     }
@@ -169,22 +179,31 @@ export class LxAppWifi {
         const networkId = await wifiManager.addCandidateConfig(wifiDeviceConfig);
         hilog.info(DOMAIN, TAG, `Added candidate config for ${ssid}, networkId: ${networkId}`);
 
-        // Connect with user action - this will show a system dialog for user confirmation
-        await wifiManager.connectToCandidateConfigWithUserAction(networkId);
-
-        // Save the network ID and target SSID to maintain connection
         LxAppWifi.activeCandidateNetworkId = networkId;
-        LxAppWifi.targetSsid = ssid;
 
-        hilog.info(DOMAIN, TAG, `Successfully requested connection to WiFi: ${ssid}`);
-        hilog.info(DOMAIN, TAG, `Actual connection state will be reported via wifiConnectionChange event`);
+        // Shows the system join prompt. The promise also resolves when the system closes an
+        // unanswered prompt, so only the device actually joining counts as accepted.
+        await wifiManager.connectToCandidateConfigWithUserAction(networkId);
+        const outcome = await LxAppWifi.followJoin(ssid);
+        if (outcome !== 'joined') {
+          hilog.info(DOMAIN, TAG, `Did not join ${ssid}: ${outcome}`);
+          LxAppWifi.removeCandidate(networkId);
+          // A join that started but did not finish is most likely a wrong password.
+          liblingxia.onCallback(callbackId, false, outcome === 'unanswered' ? '12007' : '12002');
+          return;
+        }
+        LxAppWifi.targetSsid = ssid;
+        hilog.info(DOMAIN, TAG, `Joined WiFi: ${ssid}`);
 
         const success: boolean = liblingxia.onCallback(callbackId, true, '{}');
         if (!success) {
           LxLog.e(TAG, `Failed to send connectWifi callback for ID: ${callbackId}`);
         }
-        LxAppWifi.emitWifiConnectedToAll(ssid);
+        LxAppWifi.emitWifiConnectedToAll();
       } catch (error) {
+        if (LxAppWifi.activeCandidateNetworkId !== null) {
+          LxAppWifi.removeCandidate(LxAppWifi.activeCandidateNetworkId);
+        }
         const businessError = error as BusinessError;
         const errorMessage = businessError.message || String(error);
         LxLog.e(TAG, `connectWifi error: ${errorMessage}, code: ${businessError.code}`);
@@ -200,6 +219,43 @@ export class LxAppWifi {
         }
       }
     })();
+  }
+
+  /**
+   * Follows the device after the join prompt closed: 'joined' once connected to `ssid` within
+   * JOIN_WAIT_MS, 'failed' when it started joining `ssid` but did not finish, else 'unanswered'.
+   */
+  private static async followJoin(ssid: string): Promise<JoinOutcome> {
+    const deadline = Date.now() + LxAppWifi.JOIN_WAIT_MS;
+    let started = false;
+    while (true) {
+      try {
+        const linkedInfo = await wifiManager.getLinkedInfo();
+        if (linkedInfo.ssid === ssid) {
+          if (linkedInfo.connState === wifiManager.ConnState.CONNECTED) {
+            return 'joined';
+          }
+          started = started || JOINING_STATES.includes(linkedInfo.connState);
+        }
+      } catch (error) {
+        hilog.warn(DOMAIN, TAG, `getLinkedInfo failed while joining: ${JSON.stringify(error)}`);
+      }
+      if (Date.now() >= deadline) {
+        return started ? 'failed' : 'unanswered';
+      }
+      await new Promise<void>((resolve: () => void) => setTimeout(resolve, LxAppWifi.JOIN_POLL_MS));
+    }
+  }
+
+  private static removeCandidate(networkId: number): void {
+    try {
+      wifiManager.removeCandidateConfig(networkId);
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, `Failed to remove candidate network ${networkId}: ${JSON.stringify(error)}`);
+    }
+    if (LxAppWifi.activeCandidateNetworkId === networkId) {
+      LxAppWifi.activeCandidateNetworkId = null;
+    }
   }
 
   /**
@@ -329,12 +385,13 @@ export class LxAppWifi {
   /**
    * Build WiFi info JSON with deduplication
    */
-  private static async buildWifiInfoJson(ssidHint: string): Promise<WifiInfo | null> {
+  private static async buildWifiInfoJson(): Promise<WifiInfo | null> {
     try {
       const linkedInfo: wifiManager.WifiLinkedInfo = await wifiManager.getLinkedInfo();
-      const linkedSsid = linkedInfo && linkedInfo.ssid ? linkedInfo.ssid : '';
-      const ssid = linkedSsid || ssidHint || '';
-      const connected = Boolean(linkedSsid || ssidHint);
+      const connected = Boolean(linkedInfo && linkedInfo.ssid) &&
+        linkedInfo.connState === wifiManager.ConnState.CONNECTED;
+      const linkedSsid = connected ? linkedInfo.ssid : '';
+      const ssid = linkedSsid;
       const bssid = connected ? linkedInfo?.bssid : undefined;
       const frequency = connected ? (linkedInfo as WifiInfoWithFrequency)?.frequency : undefined;
 
@@ -393,8 +450,8 @@ export class LxAppWifi {
   /**
    * Emit WiFi connected event to a specific callback
    */
-  private static emitWifiConnectedToCallback(callbackId: string, ssidHint: string): void {
-    LxAppWifi.buildWifiInfoJson(ssidHint).then((wifiInfo: WifiInfo | null) => {
+  private static emitWifiConnectedToCallback(callbackId: string): void {
+    LxAppWifi.buildWifiInfoJson().then((wifiInfo: WifiInfo | null) => {
       if (!wifiInfo) {
         return;
       }
@@ -412,21 +469,18 @@ export class LxAppWifi {
   /**
    * Broadcast WiFi connected event to all subscribers
    */
-  private static emitWifiConnectedToAll(ssidHint: string): void {
+  private static emitWifiConnectedToAll(): void {
     if (LxAppWifi.stateCallbacks.size === 0) {
       return;
     }
 
     if (LxAppWifi.emitInFlight) {
       LxAppWifi.pendingEmit = true;
-      if (ssidHint) {
-        LxAppWifi.pendingEmitHint = ssidHint;
-      }
       return;
     }
 
     LxAppWifi.emitInFlight = true;
-    LxAppWifi.buildWifiInfoJson(ssidHint).then((wifiInfo: WifiInfo | null) => {
+    LxAppWifi.buildWifiInfoJson().then((wifiInfo: WifiInfo | null) => {
       if (!wifiInfo) {
         return;
       }
@@ -444,10 +498,8 @@ export class LxAppWifi {
     }).finally(() => {
       LxAppWifi.emitInFlight = false;
       if (LxAppWifi.pendingEmit) {
-        const hint = LxAppWifi.pendingEmitHint;
         LxAppWifi.pendingEmit = false;
-        LxAppWifi.pendingEmitHint = '';
-        LxAppWifi.emitWifiConnectedToAll(hint);
+        LxAppWifi.emitWifiConnectedToAll();
       }
     });
   }

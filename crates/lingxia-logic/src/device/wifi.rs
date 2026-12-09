@@ -137,9 +137,10 @@ async fn ensure_wifi_started(ctx: &JSContext) -> JSResult<()> {
     Ok(())
 }
 
-/// Asks the system to join a network. Resolves `{ status: 'ok' }` once the request is
-/// submitted, not when the device has joined: `onChange` reports that. Resolves
-/// `{ status: 'canceled' }` when the person declines or leaves the system prompt unanswered.
+/// Asks the system to join a network. Resolves `{ status: 'ok' }` once the system takes
+/// the request, which can be before the device has joined: `onChange` reports the join.
+/// Resolves `{ status: 'canceled' }` when the person declines or leaves the system prompt
+/// unanswered.
 ///
 /// @throws {E_ABORT} `signal` was aborted.
 /// @throws {E_INVALID_STATE} Wi-Fi is off.
