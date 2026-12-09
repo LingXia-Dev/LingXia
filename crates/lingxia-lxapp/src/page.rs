@@ -715,6 +715,10 @@ impl PageInstance {
         self.page_view().is_some() && !self.is_discarded()
     }
 
+    pub(crate) fn view_create_in_flight(&self) -> bool {
+        self.inner.webview_create_in_flight.load(Ordering::SeqCst)
+    }
+
     /// Destroy the native WebView without unloading the page. Logic, `data`,
     /// query, and the instance stay; the next show recreates the document.
     pub(crate) fn discard_webview(&self) -> Result<(), lingxia_error::Error> {

@@ -2500,7 +2500,7 @@ impl LxApp {
         #[cfg(feature = "webview")]
         let page_webviews = pages
             .iter()
-            .map(|page| (page.webtag(), page.webview()))
+            .map(|page| (page.webtag(), page.webview(), page.view_create_in_flight()))
             .collect::<Vec<_>>();
         let page_instance_ids = pages
             .iter()
@@ -2521,9 +2521,16 @@ impl LxApp {
         }
         crate::host::page_state::clear_page_states(&page_instance_ids);
         #[cfg(feature = "webview")]
-        for (webtag, webview) in &page_webviews {
-            if let Some(webview) = webview {
-                destroy_webview_if_matches(webtag, webview);
+        for (webtag, webview, create_in_flight) in &page_webviews {
+            match webview {
+                Some(webview) => {
+                    destroy_webview_if_matches(webtag, webview);
+                }
+                // Ends the pending create, whose setup task would otherwise hold the page and this app.
+                None if *create_in_flight => {
+                    lingxia_webview::runtime::destroy_current_webview(webtag);
+                }
+                None => {}
             }
         }
         let _ = self.clear_page_stack();
@@ -7184,6 +7191,37 @@ mod manifest_reload_tests {
         assert!(app.tabbar_visible_now(), "shown again on a tab page");
         front("pages/detail/index");
         assert!(!app.tabbar_visible_now(), "shown, but still off its route");
+    }
+
+    #[cfg(feature = "webview")]
+    #[test]
+    fn shutdown_releases_an_app_whose_page_webview_is_still_being_created() {
+        let temp = tempfile::tempdir().unwrap();
+        let appid = format!("app.lingxia.pending-create.{}", Uuid::new_v4());
+        write_manifest(
+            temp.path(),
+            &appid,
+            r#"{
+              "appId": "APPID", "version": "1.0.0", "logic": false,
+              "pages": [{"name": "home", "path": "pages/home/index"}]
+            }"#,
+        );
+        let app = dev_app(temp.path(), &appid);
+        // No host answers the create, so the page's view setup stays pending.
+        let page = app.get_or_create_page("pages/home/index");
+        assert!(page.view_create_in_flight());
+        drop(page);
+        let released = Arc::downgrade(&app.0);
+        drop(app);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while released.strong_count() > 0 && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(
+            released.strong_count(),
+            0,
+            "the pending create keeps the app"
+        );
     }
 
     #[test]
