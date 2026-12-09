@@ -4,6 +4,7 @@
   "type": "module",
   "description": "The showcase's demo Terminal Settings lxapp (GPU View + JS Logic)",
   "scripts": {
+    "prepare": "lingxia-prepare",
     "build": "lingxia build",
     "typecheck": "lingxia check",
     "check:themes": "node --experimental-strip-types scripts/check-themes.mjs",

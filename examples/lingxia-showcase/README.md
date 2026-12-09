@@ -19,11 +19,21 @@ bundles, served by `lingxia-browser-shell`'s routes. A host without it hides the
 
 ## Run
 
+Once per clone, from this directory, with `lingxia` and `lxdev` on `PATH` (at the repo root,
+`cargo build -p lingxia-cli -p lingxia-devtools-cli` after the first step below):
+
 ```bash
-cd lxapp && npm install && cd ..
-cd conformance && npm install && cd ..
-cd browser && npm install && cd ..
-# From this directory; pick a platform
+# The @lingxia packages every lxapp links to, built once
+(cd ../../packages && npm install && npm run build)
+# Each lxapp lingxia.yaml bundles; installing writes its types (`./$types`)
+for dir in lxapp conformance browser terminal-settings ../lingxia-showcase-web ../jinshu-showcase; do
+  (cd "$dir" && npm install)
+done
+```
+
+Then pick a platform:
+
+```bash
 lingxia dev --platform macos
 lingxia dev --platform windows
 lingxia dev --platform android

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prepare": "lingxia-prepare",
     "build": "lingxia build",
     "typecheck": "lingxia check"
   },

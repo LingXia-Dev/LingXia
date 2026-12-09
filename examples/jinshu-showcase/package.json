@@ -4,6 +4,7 @@
   "description": "Jinshu (锦书) showcase lxapp: a document app built on @liulidesign/jinshu — library, reading, editing, changes, and an agent drill over the registered jinshu_* tools.",
   "type": "module",
   "scripts": {
+    "prepare": "lingxia-prepare",
     "build": "lingxia build",
     "test": "node --import ../../packages/liuli/jinshu/scripts/ts-resolve.mjs --test pages.test.mjs tests/format.test.mjs tests/interactions.test.mjs tests/rendering.test.mjs tests/fixtures-size.test.mjs tests/store.test.mjs",
     "typecheck": "lingxia check"
