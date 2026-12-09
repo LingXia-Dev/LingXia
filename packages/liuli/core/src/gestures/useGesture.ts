@@ -1,7 +1,7 @@
 import { useEnv, useLocal, useRef, useTimer, type AdjustEvent, type PointerInputEvent, type WheelInputEvent } from '@lingxia/view';
 import { DOUBLE_TAP_WAIT, PAN_START, SWIPE_AXIS_RATIO, SWIPE_DISTANCE, SWIPE_FAR, SWIPE_VELOCITY } from './constants';
 
-/** Where and what: points in the element's content box, as on `PointerInputEvent`. */
+/** Where and what: px in the element's content box, as on `PointerInputEvent`. */
 export interface GesturePoint {
   readonly x: number; readonly y: number; readonly width: number; readonly height: number;
   readonly pointerType: 'touch' | 'mouse' | 'pen';
@@ -14,7 +14,7 @@ export interface PanEvent extends GesturePoint {
   readonly panX: number; readonly panY: number;
   /** Since the pointer went down. */
   readonly totalX: number; readonly totalY: number;
-  /** On `end`, points per second. */
+  /** On `end`, px per second. */
   readonly velocityX?: number; readonly velocityY?: number;
 }
 
@@ -25,7 +25,7 @@ export interface SwipeEvent extends GesturePoint {
   readonly inline: 'start' | 'end' | null;
   /** Where the pointer went down. */
   readonly fromX: number; readonly fromY: number;
-  /** Speed along `direction`, points per second; 0 for a slow, long swipe. */
+  /** Speed along `direction`, px per second; 0 for a slow, long swipe. */
   readonly velocity: number;
 }
 

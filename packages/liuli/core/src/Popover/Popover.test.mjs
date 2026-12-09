@@ -163,13 +163,13 @@ test('openOn="interest": disabled leaves the words as they are, with no panel; o
   assert.equal(screen.getByTestId('on-panel').props.ariaLabel, 'About Rui');
 });
 
-test('openOn="interest": openDelay and closeDelay reach the hint panel; unset, the View keeps its defaults', async () => {
+test('openOn="interest": openDelayMs and closeDelayMs reach the hint panel; unset, the View keeps its defaults', async () => {
   const screen = await renderPage(`
     import { Popover } from '@liulidesign/core/Popover';
     export function render() {
       return (
         <page>
-          <Popover openOn="interest" label="Ana Lima" content={<text>Designer</text>} openDelay={800} data-testid="slow"><text>Ana</text></Popover>
+          <Popover openOn="interest" label="Ana Lima" content={<text>Designer</text>} openDelayMs={800} data-testid="slow"><text>Ana</text></Popover>
           <Popover openOn="interest" label="Kai Chen" content={<text>Engineer</text>} data-testid="plain"><text>Kai</text></Popover>
         </page>
       );

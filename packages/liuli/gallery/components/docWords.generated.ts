@@ -436,8 +436,8 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
       "b1761293"
     ],
     "Carousel.examples.Rail": [
-      "一排 160 点宽的卡片，滑动时逐张停靠",
-      "572cbff2"
+      "一排 160 px 宽的卡片，滑动时逐张停靠",
+      "bad2c1e7"
     ],
     "Carousel.examples.Welcome": [
       "内容页，按钮也能翻页",
@@ -588,8 +588,8 @@ export const docWords: Readonly<Record<string, Readonly<Record<string, readonly 
       "64e88afc"
     ],
     "Code.examples.Capped": [
-      "长文件，高度限制为 160 点",
-      "b83c3c72"
+      "长文件，高度限制为 160 px",
+      "20d68209"
     ],
     "Code.examples.Diff": [
       "一处改动，带增删符号和底色",

@@ -9,7 +9,7 @@ export const doc: ComponentDoc = {
   description:
     'RadarChart lays one spoke per row clockwise from the top and draws each series as a tinted shape whose corners sit at its values, over rings at round numbers. ' +
     'Up to four series overlap, each with its own outline; the legend shows and hides them. With `onChange` a tap near a spoke chooses it and its values are read out over the web. ' +
-    'Give `domainMax` when scores share a scale, such as out of ten.',
+    'Give `maxDomain` when scores share a scale, such as out of ten.',
   keywords: ['radar chart', 'spider chart', 'web chart', 'star chart', 'skills', 'scores', 'profile', 'compare', 'chart', 'graph'],
   propsType: 'RadarChartProps',
   recipe: { map: 'radarChartRecipe', parts: 'radarChartParts' },
@@ -43,7 +43,7 @@ export const doc: ComponentDoc = {
     do: [
       'Use it for three to twelve measures on one scale: skills, tasting notes, a product\'s ratings.',
       'Keep spoke names to a word or two; they sit round the web.',
-      'Give `domainMax` when the scores have a fixed top, so a shape is read against the full scale.',
+      'Give `maxDomain` when the scores have a fixed top, so a shape is read against the full scale.',
     ],
     dont: [
       'Compare more than four things; use a grouped BarChart.',

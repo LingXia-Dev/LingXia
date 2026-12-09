@@ -22,9 +22,9 @@ export interface SparklineProps {
   /** `series` is the first chart colour; `positive` and `negative` say the trend is good or bad. @default 'series' */
   tone?: SparklineTone;
   /** The lowest value drawn. A line fits its data; an area or bars start from zero. */
-  domainMin?: number;
+  minDomain?: number;
   /** The highest value drawn. */
-  domainMax?: number;
+  maxDomain?: number;
   /** The height: 24, 32 or 48. In a column the width fills the container; in a row give it one with `className` (`w-20`, `grow`). @default 'md' */
   size?: SparklineSize;
   className?: string;
@@ -35,7 +35,7 @@ const toneRole = { series: 'chart-1', neutral: 'text-muted', positive: 'success-
 
 const strokeWidth = 1.5;
 const dotWidth = 5;
-// Half a dot, in points: how far a line's data sits inside its box.
+// Half a dot, in px: how far a line's data sits inside its box.
 const inset = 3;
 // The box's height at each size, until it has been measured.
 const heights = { sm: 24, md: 32, lg: 48 } as const;
@@ -50,17 +50,17 @@ export function Sparkline({
   curve = 'straight',
   hasEndDot = false,
   tone = 'series',
-  domainMin,
-  domainMax,
+  minDomain,
+  maxDomain,
   size = 'md',
   className,
   'data-testid': testId,
 }: SparklineProps) {
   // The paths depend on the values and the encoding, never on the theme: colours are role names.
-  const paths = remember(values, 'sparkline', JSON.stringify([variant, curve, hasEndDot, tone, domainMin, domainMax]), () => {
+  const paths = remember(values, 'sparkline', JSON.stringify([variant, curve, hasEndDot, tone, minDomain, maxDomain]), () => {
     const role = toneRole[tone];
     const drawn = thin(values);
-    const range = domain(drawn, variant !== 'line', domainMin, domainMax);
+    const range = domain(drawn, variant !== 'line', minDomain, maxDomain);
     const paths: VectorPath[] = [];
     if (variant === 'bar') {
       const d = bars(drawn, range, barShare);

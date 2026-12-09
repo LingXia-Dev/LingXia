@@ -117,10 +117,10 @@ export type SearchFieldProps = SearchFieldBinding & {
   loading?: boolean;
   /** Runs on the keyboard's search key, or Enter. */
   onSubmit?: (value: string) => void;
-  /** Runs once typing pauses for `searchDelay`, and at once on submit or clear: the moment to fetch results. Not with `filters`, whose changes come through `onChange`. */
+  /** Runs once typing pauses for `searchDelayMs`, and at once on submit or clear: the moment to fetch results. Not with `filters`, whose changes come through `onChange`. */
   onSearch?: (value: string) => void;
   /** The pause, in ms, before `onSearch` runs. @default 300 */
-  searchDelay?: number;
+  searchDelayMs?: number;
   /** Focus it when it first appears. @default false */
   autoFocus?: boolean;
   /** @default 'md' */
@@ -140,7 +140,7 @@ export type SearchFieldProps = SearchFieldBinding & {
 export function SearchField(props: SearchFieldProps) {
   const {
     label, labelHidden = false, placeholder, description, info, clearLabel = liuliText('@liuli.clearSearch'), filters, resultsLabel, resultsLabelHidden = false, loading = false, onSubmit: ownSubmit,
-    onSearch, searchDelay = 300,
+    onSearch, searchDelayMs = 300,
     autoFocus = false, size: ownSize, disabled = false, className, 'data-testid': testId,
   } = props;
   const size = useControlSize(ownSize);
@@ -148,7 +148,7 @@ export function SearchField(props: SearchFieldProps) {
   const pause = useTimer();
   // Typing waits for a pause; a submit or a clear searches at once.
   const onText = onSearch && ((value: string, cleared: boolean) => {
-    if (cleared) { pause.cancel(); onSearch(value); } else pause.after(searchDelay, () => onSearch(value));
+    if (cleared) { pause.cancel(); onSearch(value); } else pause.after(searchDelayMs, () => onSearch(value));
   });
   const onSubmit = onSearch ? (value: string) => { pause.cancel(); onSearch(value); ownSubmit?.(value); } : ownSubmit;
   const spinner = loading ? <SpinnerMark style={mark} className={r.spinner.base} /> : undefined;

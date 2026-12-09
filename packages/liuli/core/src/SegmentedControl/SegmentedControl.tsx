@@ -61,7 +61,7 @@ export type SegmentedControlProps<V extends string = string> = SegmentedControlB
   'data-testid'?: string;
 };
 
-// A segment's side padding, both sides, in points: what its measured content leaves out (`px-2`, `px-3`).
+// A segment's side padding, both sides, in px: what its measured content leaves out (`px-2`, `px-3`).
 const iconSide: Record<SegmentedControlSize, number> = { sm: 16, md: 20 };
 const segmentPadding: Record<SegmentedControlSize, number> = { sm: 16, md: 24 };
 

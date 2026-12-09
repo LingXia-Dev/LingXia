@@ -40,7 +40,7 @@ export interface AvatarProps {
   'data-testid'?: string;
 }
 
-/** Each size's side and its initials' size at the default text size, in points. */
+/** Each size's side and its initials' size at the default text size, in px. */
 const sides = { xs: 24, sm: 32, md: 40, lg: 56 } satisfies Record<AvatarSize, number>;
 const letterSizes = { xs: 12, sm: 12, md: 13, lg: 17 } satisfies Record<AvatarSize, number>;
 /** An avatar keeps company with larger text up to this, so at large text it never takes a row's width from the name. */

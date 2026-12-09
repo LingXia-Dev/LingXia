@@ -5,7 +5,7 @@ import { chartRecipe as r } from '../Chart/Chart.recipe';
 import { numberOf, referenceEnds, referenceTop, textOf, type ChartAutoMark, type ChartLevel, type ChartReference, type ChartRow } from '../data';
 import { placeReferences, type Extent, type ReferenceLine, type ReferencePlace } from './geometry';
 
-// The space between a label and its line, in points: `pb-0.5` and `pt-0.5`.
+// The space between a label and its line, in px: `pb-0.5` and `pt-0.5`.
 const gap = 2;
 
 /**
@@ -118,7 +118,7 @@ export interface ReferenceTexts { full: string; short: string; spoken: string }
 /**
  * Reference labels' texts and measured sizes, and their places once measured: each clear of the
  * others, of `taken`, and of the plot's edges. Before the first layout every label sits above its line.
- * `slopes[i]`, in points, makes the i-th level a sloped line its label follows (a trend); `spans`, after the
+ * `slopes[i]`, in px, makes the i-th level a sloped line its label follows (a trend); `spans`, after the
  * levels, are lines down the plot at `x` points across, named at their tops.
  */
 export function useReferences(

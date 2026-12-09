@@ -156,6 +156,9 @@ export const clauses = {
   count: 'rule 10: how many is count or <noun>Count; total is a sum of amounts',
   unionName: 'rule 11: each union is exported as <Component><Prop>',
   vocabulary: 'rule 11: size, tone and width take the shared vocabularies',
+  ms: 'rule 10: a duration in milliseconds ends in Ms; media time in seconds keeps the web name, and an instant (epoch ms) is not a duration',
+  bounds: 'rule 10: a limit is min<X> or max<X>, never <x>Min or <x>Max',
+  testId: 'rule 12: the test id is the data-testid prop, never testId',
 };
 
 // Rule 11's shared vocabularies, by the union's name or the prop's.
@@ -177,6 +180,8 @@ const abbreviations = new Map([
   ['init', 'initial'], ['dir', 'direction'], ['ts', 'timestamp'], ['res', 'result'],
   ['req', 'request'], ['cb', 'callback'], ['fn', 'function'],
 ]);
+// A number named for time: a duration, delay or timeout, which ends in Ms when it is in milliseconds.
+const timeName = /^(?:time|delta|duration|delay|timeout|interval)$|(?:Delay|After|Duration|Timeout|Interval)$/;
 // initial<X> names that are one-off targets.
 const initialTargets = new Set(['initialFocus']);
 
@@ -419,6 +424,12 @@ export function checkNames({ dirs = ['core', 'charts', 'jinshu'].map(name => joi
         if (!(returns.flags & (ts.TypeFlags.Void | ts.TypeFlags.Undefined)))
           report('eventReturn', node, owner, name, `${name} returns ${checker.typeToString(returns)}`);
       }
+    if (timeName.test(name) && !/Ms$/.test(name) && strip(type).every(member => member.flags & ts.TypeFlags.NumberLike) && !/\bseconds?\b|\bepoch\b/i.test(jsdoc(declaration).text))
+      report('ms', node, owner, name, `${name} → ${name}Ms`);
+    if (/[a-z](?:Min|Max)$/.test(name))
+      report('bounds', node, owner, name, `${name} → ${name.slice(-3).toLowerCase()}${name[0].toUpperCase()}${name.slice(1, -3)}`);
+    if (name === 'testId')
+      report('testId', node, owner, name, 'testId → data-testid');
     if (/^initial[A-Z]/.test(name) && !initialTargets.has(name))
       report('initial', node, owner, name, `${name} → default${name.slice(7)}`);
     if (/^total[A-Z]\w*s$/.test(name) && strip(type).every(member => member.flags & ts.TypeFlags.NumberLike))

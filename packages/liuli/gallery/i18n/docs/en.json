@@ -432,8 +432,8 @@
     "source": "b1761293"
   },
   "Carousel.examples.Rail": {
-    "text": "A rail of 160-point cards that stops on each",
-    "source": "572cbff2"
+    "text": "A rail of 160 px cards that stops on each",
+    "source": "bad2c1e7"
   },
   "Carousel.examples.Welcome": {
     "text": "Content pages, with the page shared with a button",
@@ -584,8 +584,8 @@
     "source": "64e88afc"
   },
   "Code.examples.Capped": {
-    "text": "A long file, capped at 160 points",
-    "source": "b83c3c72"
+    "text": "A long file, capped at 160 px",
+    "source": "20d68209"
   },
   "Code.examples.Diff": {
     "text": "A change, with signs and tints",

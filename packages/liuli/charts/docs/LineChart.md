@@ -447,8 +447,8 @@ export function LogScale() {
 | `onHiddenSeriesChange` | `((fields: readonly string[]) => void)` |  | Makes each legend entry a button that shows or hides its series. |
 | `defaultHiddenSeries` | `readonly string[]` |  | The series hidden at first when the chart keeps them itself: give this instead of `hiddenSeries`; the legend entries then toggle them, and `onHiddenSeriesChange` still hears each change. |
 | `references` | `readonly ChartReference[]` | `[]` | Marks drawn on the plot, each named: a level across it (a target, or with `auto` a series' highest, lowest or average), with `to` a zone; a place along x (`x`, a row's x value) as a line down it, with `to` a span; or `{ auto: 'trend' }`, the straight line that best fits a series. The range widens to hold them. |
-| `domainMin` | `number` |  | Widens the value range downward. A line fits its data; an area starts from zero. |
-| `domainMax` | `number` |  | Widens the value range upward, so charts that are compared share a scale. |
+| `minDomain` | `number` |  | Widens the value range downward. A line fits its data; an area starts from zero. |
+| `maxDomain` | `number` |  | Widens the value range upward, so charts that are compared share a scale. |
 | `brush` | `LineChartBrush \| null` |  | The span of rows brushed, by key from the first to the last, shaded across the plot. |
 | `onBrushChange` | `((brush: LineChartBrush \| null) => void)` |  | Makes a sideways drag across the plot brush a span of rows in place of reading them; runs on release with its first and last keys, or `null` from a tap. The app narrows the rows to zoom in. |
 | `size` | `ChartSize` | `'md'` |  |
@@ -519,7 +519,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 - Do: Use a line for a level (a weight, a price, a rate) and `hasArea` for an amount that adds up (visits, sales); `layout="stacked"` when the series are parts of one total.
 - Do: Pass `null` or leave the field out for a missing reading.
-- Do: Give charts that are compared the same `domainMin` and `domainMax`.
+- Do: Give charts that are compared the same `minDomain` and `maxDomain`.
 - Do: Pass `summarize`; past 60 rows it is all a screen reader gets.
 - Don't: Draw more than three or four lines on a phone; five is the limit.
 - Don't: Use a line for categories without an order; use BarChart.

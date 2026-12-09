@@ -56,7 +56,7 @@ test('Scrolling: the rows scroll under a heading that stays outside the scroll; 
   assert.equal(header.props.position, undefined, 'nothing sticky is needed');
   assert.ok(rows(screen).length >= 1, 'the rows near the screen are built');
   assert.equal(rows(screen)[0].props.minHeight, 36);
-  assert.match(text(header.props.gridTemplateColumns), /72px$/, 'a width in points is a fixed track');
+  assert.match(text(header.props.gridTemplateColumns), /72px$/, 'a width in px is a fixed track');
 });
 
 test('StateEmpty: the headings stay and the empty line, with its hint under it, stands in for the rows', async () => {

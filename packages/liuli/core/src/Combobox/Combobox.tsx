@@ -194,7 +194,7 @@ function ComboboxPanel({
   );
 }
 
-// The field box's side padding and borders, in points: what its measured content width leaves out.
+// The field box's side padding and borders, in px: what its measured content width leaves out.
 const boxEdges = 26;
 
 interface TypeaheadProps {

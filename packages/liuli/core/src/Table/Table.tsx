@@ -58,7 +58,7 @@ export interface TableColumn<Row = TableRow> {
   header: string;
   /** `end` for numbers, so their digits line up. @default 'start' */
   align?: TableAlign;
-  /** The column's width in points, or its share of what is left: `'2fr'`. @default '1fr' */
+  /** The column's width in px, or its share of what is left: `'2fr'`. @default '1fr' */
   width?: number | `${number}fr`;
   /** With `layout="scroll"`, the narrowest an `fr` column gets before the table scrolls; by default its text's, or its widest figure. Set it for a column drawn by `renderCell`. */
   minWidth?: number;
@@ -77,7 +77,7 @@ export interface TableColumn<Row = TableRow> {
   summary?: (rows: readonly Row[]) => string;
   /** Listed in the Columns menu over the headings, which shows or hides it. @default false */
   hideable?: boolean;
-  /** Its heading's end edge is dragged, or stepped with the arrow keys, to widen or narrow it; a share becomes points. Not stacked. @default false */
+  /** Its heading's end edge is dragged, or stepped with the arrow keys, to widen or narrow it; a share becomes px. Not stacked. @default false */
   resizable?: boolean;
 }
 
@@ -124,12 +124,12 @@ export type TableLoadMore =
       loadMoreAction: (event: LoadMoreEvent) => void | Promise<unknown>;
       /** There are rows still to load, as Pagination's. @default false */
       hasMore: boolean;
-      /** Caps the rows' height in points, so the end can be reached by scrolling: the rows scroll under a heading that stays. */
+      /** Caps the rows' height in px, so the end can be reached by scrolling: the rows scroll under a heading that stays. */
       maxHeight: number;
     }
   | {
       loadMoreAction?: never; hasMore?: never;
-      /** Caps the rows' height in points: the rows scroll under a heading that stays. */
+      /** Caps the rows' height in px: the rows scroll under a heading that stays. */
       maxHeight?: number;
     };
 
@@ -228,7 +228,7 @@ export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & TableExp
   onHiddenColumnsChange?: (fields: readonly NoInfer<TableField<Row>>[]) => void;
   /** With `onCheckedRowsChange`: what to do with the checked rows, in a bar over the headings that says how many there are, while any are. */
   bulkActions?: readonly TableBulkAction[];
-  /** Runs with a resizable column's width in points when a drag or an arrow key on its edge ends: to keep it for the next visit. */
+  /** Runs with a resizable column's width in px when a drag or an arrow key on its edge ends: to keep it for the next visit. */
   onColumnWidthChange?: (change: { field: string; width: number }) => void;
   className?: string;
   /** On the table; a row is `<id>-<key>`. */
@@ -237,7 +237,7 @@ export type TableProps<Row = TableRow> = TableBinding & TableLoadMore & TableExp
 
 // A text column narrower than this many characters breaks words, unless its values are shorter; the table stacks instead.
 const minText = 11;
-// The row's side padding and the gap between columns, in points, as the recipe sets them.
+// The row's side padding and the gap between columns, in px, as the recipe sets them.
 const [inset, gap] = [16, 12];
 // A row's checkbox and its cell take about this much of the row from the columns: 16 inset, a 16-point box, 12 to the first column, less the 16 the row's own inset no longer takes.
 const selectWidth = 28;

@@ -38,7 +38,7 @@ export type TokenProps = TokenRemove & {
   'data-testid'?: string;
 };
 
-/** Glyph sides and the remove target in points at the default text size, as the recipe's `size-*`. */
+/** Glyph sides and the remove target in px at the default text size, as the recipe's `size-*`. */
 const iconSides = { sm: 14, md: 16 } satisfies Record<TokenSize, number>;
 const removeSides = { sm: 12, md: 14 } satisfies Record<TokenSize, number>;
 const removeTargets = { sm: 24, md: 32 } satisfies Record<TokenSize, number>;

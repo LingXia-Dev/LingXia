@@ -270,8 +270,8 @@ export function Term() {
 | `initialFocus` | `false \| ElementHandle \| Editor` |  | Where focus lands on opening, when the control the panel is for is not its first: a `useElement()` handle on a slider under a heading's button. Without it the first control takes focus. `false` leaves focus where it was, for a panel that follows typing or a pointer elsewhere, such as suggestions under a field; Tab then reaches the panel after the page's own controls. A modal panel always takes focus. |
 | `modal` | `boolean` | `false` | Keeps focus and assistive tech inside the panel until it closes, for a short task that must be finished or left: a form to fill in. A tap outside still closes it. |
 | `disabled` | `boolean` | `false` | With `openOn="interest"`, leaves the trigger as it is, with no panel. |
-| `openDelay` | `number` |  | Milliseconds interest must rest before the hint opens; 500 unless set. |
-| `closeDelay` | `number` |  | Milliseconds after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`. |
+| `openDelayMs` | `number` |  | Milliseconds interest must rest before the hint opens; 500 unless set. |
+| `closeDelayMs` | `number` |  | Milliseconds after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelayMs`. |
 | `title` | `string` |  | A heading at the top of the panel, and its accessible name. |
 | `label` | `string` |  | The panel's accessible name, where the heading alone does not say it. Defaults to `title`. |
 | `content` (required) | `Child` |  | The panel's content: a few lines, a short form, a handful of controls. |
@@ -281,7 +281,7 @@ export function Term() {
 | `data-testid` | `string` |  | On the trigger (the wrapper, or a Button or Link child without a test id of its own), and on the panel as `<testid>-panel`. |
 
 - `children` | `anchor`: props from one side only.
-- `hasCloseButton` + `initialFocus` + `modal` | `disabled` + `openDelay` + `closeDelay`: props from one side only.
+- `hasCloseButton` + `initialFocus` + `modal` | `disabled` + `openDelayMs` + `closeDelayMs`: props from one side only.
 
 ## Anatomy
 

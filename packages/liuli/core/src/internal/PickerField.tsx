@@ -52,7 +52,7 @@ export type PickerFieldProps = FieldOwnProps & PickerBinding & {
   'data-testid'?: string;
 };
 
-/** The picker's mark, in points at the standard text size; it grows with the text as the value does. */
+/** The picker's mark, in px at the standard text size; it grows with the text as the value does. */
 export const pickerMark = 16;
 
 /** A Field around the View's date or time input, which opens the View's own picker. */

@@ -27,8 +27,8 @@ export interface BarsAndLinesProps {
   legendPlacement?: ChartLegendPlacement;
   legendLabel?: string;
   references: readonly ChartLevel[];
-  domainMin?: number;
-  domainMax?: number;
+  minDomain?: number;
+  maxDomain?: number;
   selectedKey: string | null | undefined;
   onSelect?: (key: string | null) => void;
   hiddenSeries: readonly string[];
@@ -53,7 +53,7 @@ const round = (value: number) => Math.round(value * 100) / 100;
 /** BarChart with `lines`: amounts as bars, a rate or a second measure as a line, on its own scale or the bars'. */
 export function BarsAndLines({
   rows: data, x, y, lines, barsLabel, linesLabel, linesScale = 'own', keyField, label, title, description, formatValue: givenBars, formatLines: givenLines, summarize,
-  legendPlacement = 'bottom', legendLabel, references, domainMin, domainMax, selectedKey, onSelect, hiddenSeries, onHiddenSeriesChange,
+  legendPlacement = 'bottom', legendLabel, references, minDomain, maxDomain, selectedKey, onSelect, hiddenSeries, onHiddenSeriesChange,
   size, loading, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: BarsAndLinesProps) {
   const r = barChartRecipe.withLines;
@@ -71,7 +71,7 @@ export function BarsAndLines({
   const target = size === 'sm' || size === 'xs' ? 2 : 4;
   // The scales hold every series, hidden or not, so hiding one does not move the others; bars stand on zero.
   // References and the domain widen the bars' scale, which a shared scale gives the lines too.
-  const widened = [...references.flatMap(referenceEnds), ...[domainMin, domainMax].filter((each): each is number => each !== undefined)];
+  const widened = [...references.flatMap(referenceEnds), ...[minDomain, maxDomain].filter((each): each is number => each !== undefined)];
   const barAxis = cartesianAxis([0, ...valuesOf(barSeries), ...(isShared ? valuesOf(lineSeries) : []), ...widened], target, { pad: 0 });
   const lineAxis = isShared ? barAxis : cartesianAxis(valuesOf(lineSeries), target, { pad: 0.06 });
   const start = { axis: barAxis, format: scaleFormat(language, barAxis.ticks, undefined, givenBars), title: barsLabel };

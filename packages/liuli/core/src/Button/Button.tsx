@@ -71,9 +71,9 @@ export interface ButtonActions {
 
 export type ButtonProps = ButtonOwnProps & Press<ButtonActions>;
 
-/** The glyph's side in points at the default text size; it grows with the text, up to half again. */
+/** The glyph's side in px at the default text size; it grows with the text, up to half again. */
 const glyphSides = { sm: 16, md: 18, lg: 20 } satisfies Record<ButtonSize, number>;
-/** An icon-only button's square in points, as `size-control-*`. */
+/** An icon-only button's square in px, as `size-control-*`. */
 const squareSides = { sm: 32, md: 40, lg: 48 } satisfies Record<ButtonSize, number>;
 
 /** Runs an action when pressed. */

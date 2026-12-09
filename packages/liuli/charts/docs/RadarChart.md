@@ -8,7 +8,7 @@ Several measures of one thing, or a few things compared, as shapes on a web. Sta
 import { RadarChart } from '@liulidesign/charts/RadarChart';
 ```
 
-RadarChart lays one spoke per row clockwise from the top and draws each series as a tinted shape whose corners sit at its values, over rings at round numbers. Up to four series overlap, each with its own outline; the legend shows and hides them. With `onChange` a tap near a spoke chooses it and its values are read out over the web. Give `domainMax` when scores share a scale, such as out of ten.
+RadarChart lays one spoke per row clockwise from the top and draws each series as a tinted shape whose corners sit at its values, over rings at round numbers. Up to four series overlap, each with its own outline; the legend shows and hides them. With `onChange` a tap near a spoke chooses it and its values are read out over the web. Give `maxDomain` when scores share a scale, such as out of ten.
 
 ## Examples
 
@@ -36,7 +36,7 @@ export function Players() {
       label="Scores by skill"
       title="Scores"
       description="Out of 10"
-      domainMax={10}
+      maxDomain={10}
       bind={skill}
       defaultHiddenSeries={[]}
       data-testid="players"
@@ -73,7 +73,7 @@ export function Single() {
 | `description` | `string` |  |  |
 | `formatValue` | `((value: number) => string)` |  | Turns a number into the text shown and read. By default the number as the page's language writes it, grouped (`Intl.NumberFormat`). |
 | `summarize` | `ChartSummarize` |  | Writes the summary a screen reader hears from the chart's facts. By default, sentences in the page's language (`@liulidesign/charts/summary`). |
-| `domainMax` | `number` |  | The value at the web's rim, so charts that are compared share a scale: a score out of 10. By default a round number at or above the largest value. |
+| `maxDomain` | `number` |  | The value at the web's rim, so charts that are compared share a scale: a score out of 10. By default a round number at or above the largest value. |
 | `legendPlacement` | `ChartLegendPlacement` | `'bottom'` | With several series, the legend names each and shows or hides it. |
 | `legendLabel` | `string` |  | The legend's accessible name; by default the chart's `label`. |
 | `value` | `string \| null` |  | The chosen spoke's key; its values are read out over the web and its points marked. |
@@ -133,7 +133,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 - Do: Use it for three to twelve measures on one scale: skills, tasting notes, a product's ratings.
 - Do: Keep spoke names to a word or two; they sit round the web.
-- Do: Give `domainMax` when the scores have a fixed top, so a shape is read against the full scale.
+- Do: Give `maxDomain` when the scores have a fixed top, so a shape is read against the full scale.
 - Don't: Compare more than four things; use a grouped BarChart.
 - Don't: Mix measures on different scales; the shape would mean nothing.
 - Don't: Use it for a series over time; use a LineChart.

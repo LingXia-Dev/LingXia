@@ -108,10 +108,10 @@ test('InRows: each row reads its sparkline by its own label', async () => {
   assert.ok(images.every(image => image.props.width === 80 && image.props.height === 24));
 });
 
-test('domainMin and domainMax widen the range and never cut the data', async () => {
-  const wide = drawing((await renderPage(page('domainMin={0} domainMax={40}', '[10, 20, 30]'))).getByTestId('spark')).paths[0];
+test('minDomain and maxDomain widen the range and never cut the data', async () => {
+  const wide = drawing((await renderPage(page('minDomain={0} maxDomain={40}', '[10, 20, 30]'))).getByTestId('spark')).paths[0];
   assert.deepEqual(points(wide.d).map(point => point[1]), [75, 50, 25]);
-  const narrow = drawing((await renderPage(page('domainMin={15} domainMax={25}', '[10, 20, 30]'))).getByTestId('spark')).paths[0];
+  const narrow = drawing((await renderPage(page('minDomain={15} maxDomain={25}', '[10, 20, 30]'))).getByTestId('spark')).paths[0];
   assert.deepEqual(points(narrow.d).map(point => point[1]), [100, 50, 0]);
 });
 

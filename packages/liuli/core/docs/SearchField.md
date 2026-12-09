@@ -169,8 +169,8 @@ export function FiltersEmpty() {
 | `resultsLabelHidden` | `boolean` | `false` | Keeps `resultsLabel` for assistive tech only, when the list under the field already shows it. |
 | `loading` | `boolean` | `false` | Shows a spinner in place of the magnifier while a search runs. |
 | `onSubmit` | `((value: string) => void)` |  | Runs on the keyboard's search key, or Enter. |
-| `onSearch` | `((value: string) => void)` |  | Runs once typing pauses for `searchDelay`, and at once on submit or clear: the moment to fetch results. Not with `filters`, whose changes come through `onChange`. |
-| `searchDelay` | `number` | `300` | The pause, in ms, before `onSearch` runs. |
+| `onSearch` | `((value: string) => void)` |  | Runs once typing pauses for `searchDelayMs`, and at once on submit or clear: the moment to fetch results. Not with `filters`, whose changes come through `onChange`. |
+| `searchDelayMs` | `number` | `300` | The pause, in ms, before `onSearch` runs. |
 | `autoFocus` | `boolean` | `false` | Focus it when it first appears. |
 | `size` | `FieldSize` | `'md'` |  |
 | `disabled` | `boolean` | `false` |  |

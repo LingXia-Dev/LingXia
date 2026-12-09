@@ -95,9 +95,9 @@ export type LineChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNamin
    */
   references?: readonly ChartReference[];
   /** Widens the value range downward. A line fits its data; an area starts from zero. */
-  domainMin?: number;
+  minDomain?: number;
   /** Widens the value range upward, so charts that are compared share a scale. */
-  domainMax?: number;
+  maxDomain?: number;
   /** The span of rows brushed, by key from the first to the last, shaded across the plot. */
   brush?: LineChartBrush | null;
   /**
@@ -138,7 +138,7 @@ const heights = { xs: 64, sm: 112, md: 176, lg: 240 } as const;
 const maxRead = 60;
 // Error bars are drawn up to this many rows; past it they would crowd into a smear.
 const maxErrorBars = 40;
-// Half an error bar's cap, in points.
+// Half an error bar's cap, in px.
 const capHalf = 3;
 
 export type LineChartLayout = 'overlaid' | 'stacked';
@@ -162,7 +162,7 @@ export interface LineChartBand<Row = ChartRow> {
 export function LineChart<Row extends ChartRecord<Row>>({
   rows, x, y, keyField, label: ownLabel, title, description, formatValue: format, formatScale: givenScale, summarize, curve = 'straight', hasArea = false, band, xValueField, layout = 'overlaid',
   hasScale, yScale = 'linear', hasEndLabel = false, hasEndDot = hasEndLabel, xLabels, legendPlacement = 'bottom', legendLabel, value, onChange, defaultValue, bind, hiddenSeries: givenHidden, onHiddenSeriesChange: onHiddenChange, defaultHiddenSeries,
-  references: given = [], color, domainMin, domainMax, brush, onBrushChange, size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
+  references: given = [], color, minDomain, maxDomain, brush, onBrushChange, size = 'md', loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: LineChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
   // Without `value`, a `defaultValue` makes the choice the chart's own.
@@ -219,7 +219,7 @@ export function LineChart<Row extends ChartRecord<Row>>({
   // Error bars are drawn on lines read on their own, never on a stack's running totals.
   const hasErrors = !isStacked && data.length <= maxErrorBars && shown.some(series => series.lowField && series.highField);
   const errors = hasErrors ? shown.flatMap(series => data.flatMap(row => errorOf(row, series) ?? [])) : [];
-  const bounds = [domainMin, domainMax].map(each => (each === undefined ? undefined : place(each)));
+  const bounds = [minDomain, maxDomain].map(each => (each === undefined ? undefined : place(each)));
   const fitted = domain([...drawnColumns.flat(), ...bandColumns.flat(), ...errors.map(place), ...references.flatMap(referenceEnds).map(place), ...trends.flatMap(each => [each.start, each.end])], isArea && !isLog, bounds[0], bounds[1]);
   // With the scale written out, the plot's lines sit on round numbers: fewer of them in a short plot. On a log scale, powers of ten.
   const scaled = !isScaled || !facts.length ? undefined : isLog ? (() => {

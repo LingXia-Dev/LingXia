@@ -47,8 +47,8 @@ export type PopoverOnPress = PopoverAnchoring & {
   /** Keeps focus and assistive tech inside the panel until it closes, for a short task that must be finished or left: a form to fill in. A tap outside still closes it. @default false */
   modal?: boolean;
   disabled?: never;
-  openDelay?: never;
-  closeDelay?: never;
+  openDelayMs?: never;
+  closeDelayMs?: never;
 };
 
 /** Shown on interest: a preview of what the trigger names, with nothing to reach in it. */
@@ -66,9 +66,9 @@ export type PopoverOnInterest = {
   /** With `openOn="interest"`, leaves the trigger as it is, with no panel. @default false */
   disabled?: boolean;
   /** Milliseconds interest must rest before the hint opens; 500 unless set. */
-  openDelay?: number;
-  /** Milliseconds after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`. */
-  closeDelay?: number;
+  openDelayMs?: number;
+  /** Milliseconds after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelayMs`. */
+  closeDelayMs?: number;
 };
 
 /** A panel with a heading is named by it; one without names itself with `label`. */
@@ -124,8 +124,8 @@ export function Popover({
   modal = false,
   initialFocus,
   disabled = false,
-  openDelay,
-  closeDelay,
+  openDelayMs,
+  closeDelayMs,
   panelClassName,
   'data-testid': testId, ...attributes
 }: PopoverProps) {
@@ -140,8 +140,8 @@ export function Popover({
         <popover
           id={id}
           mode={onInterest ? 'hint' : undefined}
-          openDelay={openDelay}
-          closeDelay={closeDelay}
+          openDelay={openDelayMs}
+          closeDelay={closeDelayMs}
           role="dialog"
           aria-label={label ?? title}
           aria-modal={modal || undefined}

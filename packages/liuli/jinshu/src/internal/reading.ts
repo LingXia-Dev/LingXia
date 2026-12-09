@@ -1,6 +1,6 @@
 import type { JinshuBlock, JinshuDocument } from '../schema/types';
 
-/** One top-level block on screen: `ratio` its share shown, `top` its start from the viewport's, in points. */
+/** One top-level block on screen: `ratio` its share shown, `top` its start from the viewport's, in px. */
 export interface SeenBlock {
   readonly id: string;
   readonly ratio: number;
@@ -38,7 +38,7 @@ const DWELL_FLUSH_MS = 1000;
 export const SHOWN_TICK_MS = 1000;
 
 export interface ReadingClock {
-  /** The scroll's height in points: a block taller than the screen counts while it fills half of it. */
+  /** The scroll's height in px: a block taller than the screen counts while it fills half of it. */
   readonly viewportHeight?: number;
   /**
    * Ticks of the page's shown time so far, every `SHOWN_TICK_MS`. Event times are wall time and run on

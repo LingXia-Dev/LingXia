@@ -79,7 +79,7 @@ interface ControlsProps {
   testId?: string;
 }
 
-// As the recipe's `glyph` and `button` sizes, in points.
+// As the recipe's `glyph` and `button` sizes, in px.
 const glyphSides = { inline: 20, full: 22 };
 const buttonSides = { inline: 44, full: 48 };
 

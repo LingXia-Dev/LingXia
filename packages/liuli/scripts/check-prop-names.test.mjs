@@ -57,6 +57,16 @@ export interface WidgetProps {
   loop?: boolean;
   /** Plays muted. */
   muted?: boolean;
+  /** Milliseconds before it opens. */
+  openDelay?: number;
+  closeDelayMs?: number;
+  /** The clip's length, in seconds, as on a video element. */
+  duration?: number;
+  /** When it happened, in epoch ms. */
+  time?: number;
+  valueMin?: number;
+  minValue?: number;
+  testId?: string;
   onClosed?: () => void;
   closeLabel?: number;
   stepLabel?: (step: number) => string;
@@ -166,4 +176,10 @@ test('the CLI exits 1 and prints JSON', () => {
   assert.equal(result?.status, 1);
   const { findings: printed } = JSON.parse(result.stdout);
   assert.ok(printed.some(each => each.rule === 'prefix' && each.name === 'isOpen'));
+});
+
+test('durations end in Ms, limits are min/max prefixes, and the test id is data-testid', () => {
+  assert.deepEqual(names('ms'), ['openDelay']);
+  assert.deepEqual(names('bounds'), ['valueMin']);
+  assert.deepEqual(names('testId'), ['testId']);
 });

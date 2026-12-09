@@ -14,7 +14,7 @@ export function render() {
 `;
 const found = await probe(fileURLToPath(new URL('..', import.meta.url)), { pages: [opened] });
 
-/** Lengths an example passes in points, which no pack reaches by design. */
+/** Lengths an example passes in px, which no pack reaches by design. */
 const appPoints = new Set([
   'Carousel/Rail: width=160',
   'ListDetail/Orders: width=360',

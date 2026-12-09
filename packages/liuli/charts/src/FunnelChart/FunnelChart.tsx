@@ -41,7 +41,7 @@ export type FunnelChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNam
   'data-testid'?: string;
 };
 
-// The neck's height between two stages, in points: the recipe's `h-6`.
+// The neck's height between two stages, in px: the recipe's `h-6`.
 const neckTall = 24;
 
 /** Stages that narrow in order, each bar as wide as its count against the first, the share kept from one to the next between them. */
@@ -74,7 +74,7 @@ export function FunnelChart<Row extends ChartRecord<Row>>({
   }, undefined);
   const [head, tail] = [known[0], known[known.length - 1]];
   const isCompact = size === 'xs';
-  // A drawing keeps its viewBox's shape, so the necks are drawn in points across the measured width.
+  // A drawing keeps its viewBox's shape, so the necks are drawn in px across the measured width.
   const list = useElement();
   const wide = list.box?.width ?? 0;
 

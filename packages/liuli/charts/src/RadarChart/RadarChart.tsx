@@ -22,7 +22,7 @@ export type RadarChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNami
   /** Writes the summary a screen reader hears from the chart's facts. By default, sentences in the page's language (`@liulidesign/charts/summary`). */
   summarize?: ChartSummarize;
   /** The value at the web's rim, so charts that are compared share a scale: a score out of 10. By default a round number at or above the largest value. */
-  domainMax?: number;
+  maxDomain?: number;
   /** With several series, the legend names each and shows or hides it. @default 'bottom' */
   legendPlacement?: ChartLegendPlacement;
   /** The legend's accessible name; by default the chart's `label`. */
@@ -75,7 +75,7 @@ const shape = (points: readonly (readonly [number, number])[]) => `M${points.map
 
 /** Several measures of one thing, or of a few things compared, as shapes on a web of spokes. */
 export function RadarChart<Row extends ChartRecord<Row>>({
-  rows, x: axis, y, keyField, label: ownLabel, title, description, formatValue: format, summarize, domainMax, legendPlacement = 'bottom', legendLabel,
+  rows, x: axis, y, keyField, label: ownLabel, title, description, formatValue: format, summarize, maxDomain, legendPlacement = 'bottom', legendLabel,
   value, onChange, defaultValue, bind, hiddenSeries: givenHidden, onHiddenSeriesChange: onHiddenChange, defaultHiddenSeries, size = 'md',
   loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: RadarChartProps<Row>) {
@@ -97,9 +97,9 @@ export function RadarChart<Row extends ChartRecord<Row>>({
   const count = data.length;
   const largest = Math.max(0, ...shown.flatMap(series => data.map(row => numberOf(row, series.field))).filter(Number.isFinite));
   // Rings at a round step; the rim is the first step that holds the data, or the app's own top, kept exactly.
-  const { ticks } = niceTicks([0, domainMax !== undefined && domainMax > 0 ? domainMax : largest], 4);
+  const { ticks } = niceTicks([0, maxDomain !== undefined && maxDomain > 0 ? maxDomain : largest], 4);
   const step = ticks.length > 1 ? ticks[1] - ticks[0] : 0;
-  const top = domainMax !== undefined && domainMax > 0 ? domainMax : step > 0 ? Math.max(1, Math.ceil(largest / step - 1e-9)) * step : largest || 1;
+  const top = maxDomain !== undefined && maxDomain > 0 ? maxDomain : step > 0 ? Math.max(1, Math.ceil(largest / step - 1e-9)) * step : largest || 1;
   const rings = [...(step > 0 ? Array.from({ length: Math.ceil(top / step - 1e-9) }, (_, index) => (index + 1) * step).filter(ring => ring < top - 1e-9) : []), top];
   const chosen = keys.indexOf(selectedKey ?? '');
 

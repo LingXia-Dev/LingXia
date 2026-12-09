@@ -59,7 +59,7 @@ export type TokenizerProps = FieldOwnProps & TokenizerBinding & {
 // A comma, a semicolon or a line break ends an entry, so a pasted list splits into tokens.
 const separator = /[,;\n]/;
 const maxShown = 50;
-// The field box's side padding and borders, in points: what its measured content width leaves out.
+// The field box's side padding and borders, in px: what its measured content width leaves out.
 const boxEdges = 12;
 
 /** Free text turned into tokens as it is typed or pasted: addresses, tags, keywords. */

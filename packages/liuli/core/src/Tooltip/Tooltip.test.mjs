@@ -113,14 +113,14 @@ test('open shows the hint from code, describing the trigger meanwhile; onOpenCha
   assert.equal(screen.getByTestId('filter').props.ariaDescribedBy, undefined);
 });
 
-test('openDelay and closeDelay reach the hint, which times interest by them; unset, the View keeps its defaults', async () => {
+test('openDelayMs and closeDelayMs reach the hint, which times interest by them; unset, the View keeps its defaults', async () => {
   const screen = await renderPage(`
     import { Tooltip } from '@liulidesign/core/Tooltip';
     import { Button } from '@liulidesign/core/Button';
     export function render() {
       return (
         <page>
-          <Tooltip content="Synced a minute ago" openDelay={0} closeDelay={1200}><Button label="Synced" data-testid="quick" /></Tooltip>
+          <Tooltip content="Synced a minute ago" openDelayMs={0} closeDelayMs={1200}><Button label="Synced" data-testid="quick" /></Tooltip>
           <Tooltip content="Synced a minute ago"><Button label="Synced" data-testid="plain" /></Tooltip>
         </page>
       );

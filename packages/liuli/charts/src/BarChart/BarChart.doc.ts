@@ -74,7 +74,7 @@ export const doc: ComponentDoc = {
       'Format values with `formatValue`, in the person\'s locale and units, and keep them short: a figure over a bar has the bar\'s width.',
       'Pass `summarize` so a screen reader gets the finding first.',
       'Keep to about twelve categories on a phone when each should be pressed.',
-      'Give charts that are compared the same `domainMax`.',
+      'Give charts that are compared the same `maxDomain`.',
       'With `lines`, title both scales with `barsLabel` and `linesLabel`; use `linesScale="shared"` for a line in the bars\' own unit, such as a target.',
       'At large text, figures that would touch give way to the top of the scale, unless `valueLabels="always"`; their line grows with them.',
     ],

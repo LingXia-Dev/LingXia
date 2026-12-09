@@ -49,7 +49,7 @@ function ToneButtons() {
     <view className="flex-row flex-wrap gap-2">
       <Button label="Saved" size="sm" onClick={() => toast.show({ message: 'Changes saved', tone: 'success' })} data-testid="show-success" />
       <Button label="Shared" size="sm" onClick={() => toast.show({ message: 'Link copied', tone: 'info' })} data-testid="show-info" />
-      <Button label="Offline" size="sm" onClick={() => toast.show({ message: 'Offline: changes will sync later', tone: 'warning', duration: 8000 })} data-testid="show-warning" />
+      <Button label="Offline" size="sm" onClick={() => toast.show({ message: 'Offline: changes will sync later', tone: 'warning', durationMs: 8000 })} data-testid="show-warning" />
       <Button label="Failed" size="sm" onClick={() => toast.show({ message: 'Could not save the note', tone: 'danger' })} data-testid="show-danger" />
     </view>
   );

@@ -17,7 +17,7 @@ export function Content() {
         <Stage caption={doc("Carousel.examples.Looping", "Buttons over the edges; past the last photo comes the first")}>
           <Looping />
         </Stage>
-        <Stage caption={doc("Carousel.examples.Rail", "A rail of 160-point cards that stops on each")}>
+        <Stage caption={doc("Carousel.examples.Rail", "A rail of 160 px cards that stops on each")}>
           <Rail />
         </Stage>
       </PageSection>

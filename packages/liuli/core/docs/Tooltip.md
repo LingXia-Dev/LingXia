@@ -109,8 +109,8 @@ export function InSentence() {
 | `open` | `boolean` |  | Shows the hint from code; with `onOpenChange` to follow interest coming and going. Unset, interest shows and hides it. |
 | `onOpenChange` | `((open: boolean) => void)` |  | Runs when interest shows or hides the hint. |
 | `disabled` | `boolean` | `false` | Leaves the trigger as it is, with no hint: a hint that says nothing new in this state. |
-| `openDelay` | `number` |  | Milliseconds interest must rest before the hint opens; 500 unless set. |
-| `closeDelay` | `number` |  | Milliseconds after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`. |
+| `openDelayMs` | `number` |  | Milliseconds interest must rest before the hint opens; 500 unless set. |
+| `closeDelayMs` | `number` |  | Milliseconds after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelayMs`. |
 | `data-testid` | `string` |  | On the trigger: the wrapper, or a Button or Link child without a test id of its own. The hint gets `<testid>-panel`. |
 
 ## Anatomy

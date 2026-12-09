@@ -14,7 +14,7 @@ export function Content() {
         <Stage caption={doc("Code.examples.Plain", "No header; long lines scroll sideways")}>
           <Plain />
         </Stage>
-        <Stage caption={doc("Code.examples.Capped", "A long file, capped at 160 points")}>
+        <Stage caption={doc("Code.examples.Capped", "A long file, capped at 160 px")}>
           <Capped />
         </Stage>
         <Stage caption={doc("Code.examples.Folded", "A long file folded to six lines, the rest a press away")}>

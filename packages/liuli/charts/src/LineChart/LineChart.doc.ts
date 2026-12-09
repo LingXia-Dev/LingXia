@@ -65,7 +65,7 @@ export const doc: ComponentDoc = {
     do: [
       'Use a line for a level (a weight, a price, a rate) and `hasArea` for an amount that adds up (visits, sales); `layout="stacked"` when the series are parts of one total.',
       'Pass `null` or leave the field out for a missing reading.',
-      'Give charts that are compared the same `domainMin` and `domainMax`.',
+      'Give charts that are compared the same `minDomain` and `maxDomain`.',
       'Pass `summarize`; past 60 rows it is all a screen reader gets.',
     ],
     dont: [

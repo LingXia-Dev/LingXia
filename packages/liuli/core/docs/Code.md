@@ -251,7 +251,7 @@ export function InSentence() {
 | `hasCopyButton` | `boolean` | `true` | A copy button at the end of the title's line that puts the code on the clipboard, signs and all in a diff. |
 | `onCopy` | `((code: string) => void)` |  | Runs after a copy, with the code: to count copies, not to copy. |
 | `action` | `Child` |  | At the end of the title's line, before the copy button: a Button or IconButton the app draws. |
-| `maxHeight` | `number` |  | The code area's tallest height, in points; longer code scrolls inside it, under the title's line. |
+| `maxHeight` | `number` |  | The code area's tallest height, in px; longer code scrolls inside it, under the title's line. |
 | `collapsedLines` | `number` |  | Shows only the first lines of longer code, with a button under them that shows the rest and folds it again. Code at most two lines longer is shown whole: a button would hide less than it takes. Copying gets the whole code. |
 | `userSelect` | `CodeBlockUserSelect` | `'text'` | `text` lets people select and copy the code; `none` leaves it to the copy button. |
 | `className` | `string` |  |  |

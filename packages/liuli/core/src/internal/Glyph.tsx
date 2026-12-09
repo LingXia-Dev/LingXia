@@ -12,7 +12,7 @@ export const glyphGrowth = 1.5;
  */
 export function Glyph({ name, weight, className, side, cap = glyphGrowth }: {
   name: IconRef; weight?: number; className?: string;
-  /** The icon's side in points at the default text size, for an icon beside text: it then grows with the text, up to half again. */
+  /** The icon's side in px at the default text size, for an icon beside text: it then grows with the text, up to half again. */
   side?: number;
   /** How far `side` grows; a glyph in a tile grows as the tile does. */
   cap?: number;
@@ -22,7 +22,7 @@ export function Glyph({ name, weight, className, side, cap = glyphGrowth }: {
   return <vector aria-hidden paths={iconPaths(icon, weight)} viewBox={iconGrid} style={grown} className={cx(icon.rtlMirrored && iconRecipe.glyph.mirrored, className)} />;
 }
 
-/** A box of `side` points grown with the text size up to `cap` times, or nothing at the default size. */
+/** A box of `side` px grown with the text size up to `cap` times, or nothing at the default size. */
 export function useTextGrowth(side: number | undefined, cap: number): { width: number; height: number } | undefined {
   const scale = useEnv().textScale ?? 1;
   if (side === undefined || scale <= 1) return undefined;

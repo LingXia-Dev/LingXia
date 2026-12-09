@@ -102,7 +102,7 @@ export const doc: ComponentDoc = {
       hero: 'Command',
       variants: [
         { name: 'Plain', title: 'No header; long lines scroll sideways' },
-        { name: 'Capped', title: 'A long file, capped at 160 points' },
+        { name: 'Capped', title: 'A long file, capped at 160 px' },
         { name: 'Folded', title: 'A long file folded to six lines, the rest a press away' },
         { name: 'Wrapped', title: 'Long lines wrapped at the width' },
         { name: 'Numbered', title: 'Line numbers from 41, two lines marked' },

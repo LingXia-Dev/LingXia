@@ -192,7 +192,7 @@ export function PhotosAndVideo() {
 | `children` (required) | `Child` |  | The pages, one child each; every page is as wide as the carousel, or `itemWidth`. Key the children of a list that changes, so each page keeps its own state. |
 | `itemLabel` | `((index: number, count: number) => string)` |  | Each dot's accessible name, written by the app, from index 0: `(index, count) => \`Photo ${index + 1} of ${count}\``. Defaults to "2 of 5" in the page's language. |
 | `dots` | `CarouselDots` | `'below'` | `over` lays the dots on the bottom edge of the pages, for pictures; `none` leaves paging to the swipe and the buttons. |
-| `itemWidth` | `number` |  | Each item's width in points: a rail of cards, several in view, that stops on each. Without it a page fills the carousel. |
+| `itemWidth` | `number` |  | Each item's width in px: a rail of cards, several in view, that stops on each. Without it a page fills the carousel. |
 | `hasButtons` | `boolean` | `false` | Round buttons over the side edges that move a page; with a pointer, where a swipe is not to hand. |
 | `loop` | `boolean` | `false` | With the buttons: past the last page comes the first, and before the first the last. |
 | `previousLabel` | `string` |  | The previous button's accessible name: "Previous photo". Defaults to "Previous" in the page's language. |

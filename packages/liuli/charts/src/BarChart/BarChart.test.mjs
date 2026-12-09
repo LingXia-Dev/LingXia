@@ -421,7 +421,7 @@ const measured = screen => {
 };
 /** A reference path's gaps, in its own units: [slot, start, end], one per slot. */
 const gapsOf = d => [...d.matchAll(/H([\d.]+)M([\d.]+) /g)].map(([, start, end], slot) => [slot, Number(start), Number(end)]);
-/** The gaps with a width, in points on a 320 pt plot. */
+/** The gaps with a width, in px on a 320 pt plot. */
 const openGaps = d => gapsOf(d).filter(([, start, end]) => end > start).map(([slot, start, end]) => [slot, start * 3.2, end * 3.2]);
 const referenceLabels = screen => screen.queryAll(node => node.tag === 'text' && node.props.insetInlineEnd !== undefined);
 const sideOf = label => (label.props.insetBottom === 0 ? 'above' : 'below');
@@ -578,7 +578,7 @@ test('valueLabels="always" on grouped bars keeps the readout and no lanes for fi
 
 test('a domain that is not a number is ignored; a missing value is never formatted; one row under xLabels="ends" is named once', async () => {
   const marked = 'formatValue={value => (Number.isFinite(value) ? String(value) : "unformattable")}';
-  const screen = await renderPage(page(`domainMax={NaN} domainMin={Infinity} xLabels="ends" valueLabels="always" ${marked}`, '[{ k: "only", v: 4 }]'));
+  const screen = await renderPage(page(`maxDomain={NaN} minDomain={Infinity} xLabels="ends" valueLabels="always" ${marked}`, '[{ k: "only", v: 4 }]'));
   const paths = drawings(screen.getByTestId('chart')).flatMap(drawing => drawing.paths);
   assert.ok(paths.length > 0 && paths.every(path => !path.d.includes('NaN')), JSON.stringify(paths));
   assert.equal(screen.queryAll(node => node.tag === 'text' && textOf(node) === 'only').length, 1);

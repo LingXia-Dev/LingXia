@@ -71,7 +71,7 @@ export function pagesShown(page: number, pageCount: number, siblings: number): (
   return sorted.flatMap((each, index) => (index > 0 && each - sorted[index - 1] > 1 ? [null, each] : [each]));
 }
 
-// Widths in points, as the recipe sets them: the two arrows with their gaps, a page, an ellipsis, the gap between.
+// Widths in px, as the recipe sets them: the two arrows with their gaps, a page, an ellipsis, the gap between.
 const [arrows, pageWidth, gapWidth, between] = [88, 40, 24, 4];
 
 /** Moves through a long set a page at a time. */

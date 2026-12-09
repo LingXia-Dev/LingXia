@@ -32,7 +32,7 @@ export type CarouselProps = CarouselBinding & {
   itemLabel?: (index: number, count: number) => string;
   /** `over` lays the dots on the bottom edge of the pages, for pictures; `none` leaves paging to the swipe and the buttons. @default 'below' */
   dots?: CarouselDots;
-  /** Each item's width in points: a rail of cards, several in view, that stops on each. Without it a page fills the carousel. */
+  /** Each item's width in px: a rail of cards, several in view, that stops on each. Without it a page fills the carousel. */
   itemWidth?: number;
   /** Round buttons over the side edges that move a page; with a pointer, where a swipe is not to hand. @default false */
   hasButtons?: boolean;
@@ -47,7 +47,7 @@ export type CarouselProps = CarouselBinding & {
   'data-testid'?: string;
 };
 
-// The rail's gap in points, as the recipe sets it.
+// The rail's gap in px, as the recipe sets it.
 const railGap = 12;
 
 /** A few pages to swipe through, one at a time, with dots that follow; or a rail of cards. */

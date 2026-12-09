@@ -23,7 +23,7 @@ export function ClearButton({ label, clearLabel, onClear, field, testId, classNa
 }
 
 /**
- * Where a clear button lying over a button box sits once the box's trailing mark of `markSide` points has
+ * Where a clear button lying over a button box sits once the box's trailing mark of `markSide` px has
  * grown with the text: past the box's end padding, the mark and the gap before it. Until then the dock's
  * recipe places it in theme steps.
  */

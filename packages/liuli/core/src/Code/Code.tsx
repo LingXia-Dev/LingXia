@@ -81,7 +81,7 @@ export type CodeBlockProps = CodeBlockLayout & {
   onCopy?: (code: string) => void;
   /** At the end of the title's line, before the copy button: a Button or IconButton the app draws. */
   action?: Child;
-  /** The code area's tallest height, in points; longer code scrolls inside it, under the title's line. */
+  /** The code area's tallest height, in px; longer code scrolls inside it, under the title's line. */
   maxHeight?: number;
   /**
    * Shows only the first lines of longer code, with a button under them that shows the rest and folds it again.

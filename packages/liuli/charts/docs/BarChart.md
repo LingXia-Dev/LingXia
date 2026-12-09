@@ -491,8 +491,8 @@ export function WithLinesShared() {
 | `onHiddenSeriesChange` | `((fields: readonly string[]) => void)` |  | Makes each legend entry a button that shows or hides its series. |
 | `defaultHiddenSeries` | `readonly string[]` |  | The series hidden at first when the chart keeps them itself: give this instead of `hiddenSeries`; the legend entries then toggle them, and `onHiddenSeriesChange` still hears each change. |
 | `references` | `readonly ChartReference[]` | `[]` | Marks drawn on the plot, each named: a level across it (a target, or with `auto` a series' highest, lowest or average), with `to` a zone; a place along x (`x`, a row's x value) as a line down its bar, with `to` a span of bars; standing bars only; or `{ auto: 'trend' }`, the straight line that best fits a series. The range widens to hold them. |
-| `domainMin` | `number` |  | Widens the value range downward; zero is always in range. |
-| `domainMax` | `number` |  | Widens the value range upward, so charts that are compared share a scale. |
+| `minDomain` | `number` |  | Widens the value range downward; zero is always in range. |
+| `maxDomain` | `number` |  | Widens the value range upward, so charts that are compared share a scale. |
 | `size` | `ChartSize` | `'md'` |  |
 | `loading` | `boolean` | `false` |  |
 | `error` | `string` |  |  |
@@ -577,7 +577,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: Format values with `formatValue`, in the person's locale and units, and keep them short: a figure over a bar has the bar's width.
 - Do: Pass `summarize` so a screen reader gets the finding first.
 - Do: Keep to about twelve categories on a phone when each should be pressed.
-- Do: Give charts that are compared the same `domainMax`.
+- Do: Give charts that are compared the same `maxDomain`.
 - Do: With `lines`, title both scales with `barsLabel` and `linesLabel`; use `linesScale="shared"` for a line in the bars' own unit, such as a target.
 - Do: At large text, figures that would touch give way to the top of the scale, unless `valueLabels="always"`; their line grows with them.
 - Don't: Use bars for a trend over many points in time; use LineChart.

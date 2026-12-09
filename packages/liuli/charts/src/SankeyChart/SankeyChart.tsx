@@ -58,7 +58,7 @@ interface Flow {
   toY: number;
 }
 
-// A stage's bar width and the least gap between two stages in a column, in points.
+// A stage's bar width and the least gap between two stages in a column, in px.
 const barWide = { xs: 6, sm: 8, md: 10, lg: 12 } satisfies Record<ChartSize, number>;
 const stageGap = { xs: 4, sm: 8, md: 10, lg: 12 } satisfies Record<ChartSize, number>;
 // A stage's name is written beside its bar when the stage and its gap are at least this tall.

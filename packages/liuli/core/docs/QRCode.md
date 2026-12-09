@@ -70,7 +70,7 @@ export function Sizes() {
 | --- | --- | --- | --- |
 | `value` (required) | `string` |  | What the code holds: a link, a join code, Wi-Fi details. Text of any language. |
 | `label` (required) | `string` |  | What the code is for, read in its place: "Code to join Harbour Café Guest". |
-| `size` | `QRCodeSize` | `'md'` | 96, 160 or 240 points square. |
+| `size` | `QRCodeSize` | `'md'` | 96, 160 or 240 px square. |
 | `level` | `QRLevel` | `'M'` | How much of the code may be lost and still read: L 7 %, M 15 %, Q 25 %, H 30 %. Higher levels make denser codes. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  |  |

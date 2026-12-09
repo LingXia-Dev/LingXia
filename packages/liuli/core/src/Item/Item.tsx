@@ -113,7 +113,7 @@ export type ItemProps = ItemAction & {
 };
 
 const maxSwipeActions = 3;
-// Each action's width in points; the row opens by the sum.
+// Each action's width in px; the row opens by the sum.
 const swipeActionWidth = 72;
 
 /** One row of a list: a label, an optional second line, and content at either end. */

@@ -190,7 +190,7 @@ test('onSearch runs once typing pauses, and at once on a clear', async () => {
       const query = useLocal('');
       const searched = useLocal('');
       return <page>
-        <SearchField label="Search notes" bind={query} searchDelay={300} onSearch={value => searched.set(searched.value + '[' + value + ']')} data-testid="q" />
+        <SearchField label="Search notes" bind={query} searchDelayMs={300} onSearch={value => searched.set(searched.value + '[' + value + ']')} data-testid="q" />
         <text data-testid="searched">{searched.value}</text>
       </page>;
     }

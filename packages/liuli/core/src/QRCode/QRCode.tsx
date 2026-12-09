@@ -12,7 +12,7 @@ export interface QRCodeProps {
   value: string;
   /** What the code is for, read in its place: "Code to join Harbour Café Guest". */
   label: string;
-  /** 96, 160 or 240 points square. @default 'md' */
+  /** 96, 160 or 240 px square. @default 'md' */
   size?: QRCodeSize;
   /** How much of the code may be lost and still read: L 7 %, M 15 %, Q 25 %, H 30 %. Higher levels make denser codes. @default 'M' */
   level?: QRLevel;

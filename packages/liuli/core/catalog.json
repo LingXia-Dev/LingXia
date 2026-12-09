@@ -3779,7 +3779,7 @@
           "name": "itemWidth",
           "type": "number",
           "required": false,
-          "description": "Each item's width in points: a rail of cards, several in view, that stops on each. Without it a page fills the carousel."
+          "description": "Each item's width in px: a rail of cards, several in view, that stops on each. Without it a page fills the carousel."
         },
         {
           "name": "hasButtons",
@@ -3948,7 +3948,7 @@
             },
             {
               "name": "Rail",
-              "title": "A rail of 160-point cards that stops on each"
+              "title": "A rail of 160 px cards that stops on each"
             }
           ]
         }
@@ -5083,7 +5083,7 @@
           "name": "maxHeight",
           "type": "number",
           "required": false,
-          "description": "The code area's tallest height, in points; longer code scrolls inside it, under the title's line."
+          "description": "The code area's tallest height, in px; longer code scrolls inside it, under the title's line."
         },
         {
           "name": "collapsedLines",
@@ -5394,7 +5394,7 @@
             },
             {
               "name": "Capped",
-              "title": "A long file, capped at 160 points"
+              "title": "A long file, capped at 160 px"
             },
             {
               "name": "Folded",
@@ -17746,16 +17746,16 @@
           "default": "false"
         },
         {
-          "name": "openDelay",
+          "name": "openDelayMs",
           "type": "number",
           "required": false,
           "description": "Milliseconds interest must rest before the hint opens; 500 unless set."
         },
         {
-          "name": "closeDelay",
+          "name": "closeDelayMs",
           "type": "number",
           "required": false,
-          "description": "Milliseconds after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`."
+          "description": "Milliseconds after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelayMs`."
         },
         {
           "name": "title",
@@ -17831,8 +17831,8 @@
           ],
           [
             "disabled",
-            "openDelay",
-            "closeDelay"
+            "openDelayMs",
+            "closeDelayMs"
           ]
         ]
       ],
@@ -18586,7 +18586,7 @@
           "name": "size",
           "type": "QRCodeSize",
           "required": false,
-          "description": "96, 160 or 240 points square.",
+          "description": "96, 160 or 240 px square.",
           "values": [
             "sm",
             "md",
@@ -19625,10 +19625,10 @@
           "name": "onSearch",
           "type": "((value: string) => void)",
           "required": false,
-          "description": "Runs once typing pauses for `searchDelay`, and at once on submit or clear: the moment to fetch results. Not with `filters`, whose changes come through `onChange`."
+          "description": "Runs once typing pauses for `searchDelayMs`, and at once on submit or clear: the moment to fetch results. Not with `filters`, whose changes come through `onChange`."
         },
         {
-          "name": "searchDelay",
+          "name": "searchDelayMs",
           "type": "number",
           "required": false,
           "description": "The pause, in ms, before `onSearch` runs.",
@@ -22814,7 +22814,7 @@
           "name": "maxHeight",
           "type": "number",
           "required": false,
-          "description": "Caps the rows' height in points, so the end can be reached by scrolling: the rows scroll under a heading that stays. Caps the rows' height in points: the rows scroll under a heading that stays."
+          "description": "Caps the rows' height in px, so the end can be reached by scrolling: the rows scroll under a heading that stays. Caps the rows' height in px: the rows scroll under a heading that stays."
         },
         {
           "name": "renderRowDetail",
@@ -23022,7 +23022,7 @@
           "name": "onColumnWidthChange",
           "type": "((change: { field: string; width: number; }) => void)",
           "required": false,
-          "description": "Runs with a resizable column's width in points when a drag or an arrow key on its edge ends: to keep it for the next visit."
+          "description": "Runs with a resizable column's width in px when a drag or an arrow key on its edge ends: to keep it for the next visit."
         },
         {
           "name": "className",
@@ -23066,7 +23066,7 @@
             "name": "width",
             "type": "number | `${number}fr`",
             "required": false,
-            "description": "The column's width in points, or its share of what is left: `'2fr'`.",
+            "description": "The column's width in px, or its share of what is left: `'2fr'`.",
             "default": "'1fr'"
           },
           {
@@ -23117,7 +23117,7 @@
             "name": "resizable",
             "type": "boolean",
             "required": false,
-            "description": "Its heading's end edge is dragged, or stepped with the arrow keys, to widen or narrow it; a share becomes points. Not stacked.",
+            "description": "Its heading's end edge is dragged, or stepped with the arrow keys, to widen or narrow it; a share becomes px. Not stacked.",
             "default": "false"
           }
         ],
@@ -23257,7 +23257,7 @@
           },
           {
             "keys": "Arrow Left or Right",
-            "effect": "On a resizable heading's edge: narrows or widens the column by 16 points"
+            "effect": "On a resizable heading's edge: narrows or widens the column by 16 px"
           }
         ],
         "target": {
@@ -23301,7 +23301,7 @@
           "The hairlines between rows are decoration with no contrast minimum.",
           "A disclosure is named for its row, \"Details for Northwind\" or \"Rows under Engineering\", and read expanded or collapsed. A tree row is read at its level; its first field is set in 20 points a level, while its disclosure stays in the lead cell, since a pressable row cannot hold a button.",
           "A group heading is a row header read with its count, \"Due, 2 rows\". The count in the bar over the headings is a status, so checking a row is announced.",
-          "A resizable heading's edge is a keyboard stop read with its width in points; a screen reader adjusts it as it would a slider."
+          "A resizable heading's edge is a keyboard stop read with its width in px; a screen reader adjusts it as it would a slider."
         ]
       },
       "examples": [
@@ -23435,7 +23435,7 @@
         {
           "missing": "Columns as wide as their content.",
           "needs": "text measurement before layout",
-          "today": "A width in points or a share of the table; rows are separate grids, so a track sized by content would not line up."
+          "today": "A width in px or a share of the table; rows are separate grids, so a track sized by content would not line up."
         },
         {
           "missing": "A pressable row's hover tint and focus ring across its held first column.",
@@ -25945,7 +25945,7 @@
       "status": "preview",
       "since": "2026-11-13",
       "summary": "A short message about something that just happened, over the bottom of the screen",
-      "description": "A toast confirms an action that worked away from where it was pressed, or offers to undo it: a note archived, a link copied. A page holds one `ToastRegion`; `useToast()` shows a toast from anywhere inside it, and `useAlertDialog().confirm()` asks a question there. One shows at a time and the rest wait in order; a toast with the same `id` replaces the one queued, so a running count updates in place. One without an action closes by itself after `duration`; one with an action stays until it is closed. A busy one, for work still under way, turns a spinner and stays until its result replaces it.",
+      "description": "A toast confirms an action that worked away from where it was pressed, or offers to undo it: a note archived, a link copied. A page holds one `ToastRegion`; `useToast()` shows a toast from anywhere inside it, and `useAlertDialog().confirm()` asks a question there. One shows at a time and the rest wait in order; a toast with the same `id` replaces the one queued, so a running count updates in place. One without an action closes by itself after `durationMs`; one with an action stays until it is closed. A busy one, for work still under way, turns a spinner and stays until its result replaces it.",
       "keywords": [
         "toast",
         "snackbar",
@@ -25983,7 +25983,7 @@
           "description": "The dismiss button's name on every toast: \"Dismiss\". Defaults to \"Dismiss\" in the page's language."
         },
         {
-          "name": "duration",
+          "name": "durationMs",
           "type": "number",
           "required": false,
           "description": "How long a toast without an action, and not busy, shows, in ms.",
@@ -26038,10 +26038,10 @@
             "description": "Replaces the toast with this id where it stands in the queue, instead of adding another."
           },
           {
-            "name": "duration",
+            "name": "durationMs",
             "type": "number",
             "required": false,
-            "description": "How long it shows, in ms (1 to 60000), over the region's `duration`; a toast with an action, or busy, stays until closed or replaced."
+            "description": "How long it shows, in ms (1 to 60000), over the region's `durationMs`; a toast with an action, or busy, stays until closed or replaced."
           }
         ]
       },
@@ -26112,7 +26112,7 @@
           "The announcement comes from live text that lives as long as the region, as a region inserted with its message is not announced.",
           "The tone is in the glyph and the words, never in colour alone.",
           "A busy toast is reported busy and never closes by itself; the toast that replaces it is announced like any other.",
-          "A toast without an action closes after `duration`; the count pauses while it is pressed, under a resting pointer or holding focus. A toast with an action stays until closed.",
+          "A toast without an action closes after `durationMs`; the count pauses while it is pressed, under a resting pointer or holding focus. A toast with an action stays until closed.",
           "A toast is not modal: Escape and back go to whatever has focus, never to the toast. The dismiss button is its keyboard path."
         ]
       },
@@ -27405,16 +27405,16 @@
           "default": "false"
         },
         {
-          "name": "openDelay",
+          "name": "openDelayMs",
           "type": "number",
           "required": false,
           "description": "Milliseconds interest must rest before the hint opens; 500 unless set."
         },
         {
-          "name": "closeDelay",
+          "name": "closeDelayMs",
           "type": "number",
           "required": false,
-          "description": "Milliseconds after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`."
+          "description": "Milliseconds after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelayMs`."
         },
         {
           "name": "data-testid",

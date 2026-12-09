@@ -1,7 +1,7 @@
 import { cx, useEnv, useLocal, type AdjustEvent, type Child, type PointerInputEvent } from '@lingxia/view';
 import { liuliText } from '../i18n/text';
 
-// The other pane's least width beside a dragged one, and an arrow key's step, in points.
+// The other pane's least width beside a dragged one, and an arrow key's step, in px.
 const leastOther = 320;
 const keyStep = 16;
 

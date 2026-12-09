@@ -75,7 +75,7 @@ export const doc: ComponentDoc = {
       variants: [
         { name: 'Welcome', title: 'Content pages, with the page shared with a button' },
         { name: 'Looping', title: 'Buttons over the edges; past the last photo comes the first' },
-        { name: 'Rail', title: 'A rail of 160-point cards that stops on each' },
+        { name: 'Rail', title: 'A rail of 160 px cards that stops on each' },
       ],
     },
   },

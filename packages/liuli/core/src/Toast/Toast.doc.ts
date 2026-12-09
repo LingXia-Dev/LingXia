@@ -10,7 +10,7 @@ export const doc: ComponentDoc = {
     'A toast confirms an action that worked away from where it was pressed, or offers to undo it: a note archived, a link ' +
     'copied. A page holds one `ToastRegion`; `useToast()` shows a toast from anywhere inside it, and `useAlertDialog().confirm()` asks a question there. One shows at a time and ' +
     'the rest wait in order; a toast with the same `id` replaces the one queued, so a running count updates in place. ' +
-    'One without an action closes by itself after `duration`; one with an action stays until it is closed. A busy one, ' +
+    'One without an action closes by itself after `durationMs`; one with an action stays until it is closed. A busy one, ' +
     'for work still under way, turns a spinner and stays until its result replaces it.',
   keywords: ['toast', 'snackbar', 'notification', 'undo', 'message', 'confirmation', 'feedback', 'status'],
   propsType: 'ToastRegionProps',
@@ -47,7 +47,7 @@ export const doc: ComponentDoc = {
       'The announcement comes from live text that lives as long as the region, as a region inserted with its message is not announced.',
       'The tone is in the glyph and the words, never in colour alone.',
       'A busy toast is reported busy and never closes by itself; the toast that replaces it is announced like any other.',
-      'A toast without an action closes after `duration`; the count pauses while it is pressed, under a resting pointer or holding focus. A toast with an action stays until closed.',
+      'A toast without an action closes after `durationMs`; the count pauses while it is pressed, under a resting pointer or holding focus. A toast with an action stays until closed.',
       'A toast is not modal: Escape and back go to whatever has focus, never to the toast. The dismiss button is its keyboard path.',
     ],
   },

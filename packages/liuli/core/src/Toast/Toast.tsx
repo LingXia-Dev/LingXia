@@ -25,8 +25,8 @@ export interface ToastOptions {
   loading?: boolean;
   /** Replaces the toast with this id where it stands in the queue, instead of adding another. */
   id?: string;
-  /** How long it shows, in ms (1 to 60000), over the region's `duration`; a toast with an action, or busy, stays until closed or replaced. */
-  duration?: number;
+  /** How long it shows, in ms (1 to 60000), over the region's `durationMs`; a toast with an action, or busy, stays until closed or replaced. */
+  durationMs?: number;
 }
 
 /** A failure's toast: the message is its `errorText` words. */
@@ -55,7 +55,7 @@ export interface ToastRegionProps {
   /** The dismiss button's name on every toast: "Dismiss". Defaults to "Dismiss" in the page's language. */
   dismissLabel?: string;
   /** How long a toast without an action, and not busy, shows, in ms. @default 5000 */
-  duration?: number;
+  durationMs?: number;
   /** The page's content, one element or several, a page-bottom `<scroll>` among them; `useToast()` and `useAlertDialog()` anywhere inside it reach this region. */
   children: Child;
 }
@@ -68,7 +68,7 @@ interface Entry {
   tone: ToastTone;
   action: string | null;
   loading: boolean;
-  duration: number | null;
+  durationMs: number | null;
 }
 
 const outside: Toaster = {
@@ -100,7 +100,7 @@ function regionFor(queue: Local<Entry[]>, seq: Local<number>, slot: Local<number
       tone: options.tone ?? 'neutral',
       action: options.action?.label ?? null,
       loading: options.loading ?? false,
-      duration: options.duration ?? null,
+      durationMs: options.durationMs ?? null,
     };
     if (options.action) actions.set(id, options.action.onClick);
     else actions.delete(id);
@@ -187,7 +187,7 @@ const edges = (inset: NonNullable<ToastRegionProps['inset']>) => {
   };
 };
 
-function Shown({ entry, regionId, placement, inset, dismissLabel, duration, toaster, actions }: { entry: Entry; regionId: string; placement: ToastRegionPlacement; inset?: ToastRegionProps['inset']; dismissLabel?: string; duration: number; toaster: Toaster; actions: Map<string, () => void> }) {
+function Shown({ entry, regionId, placement, inset, dismissLabel, durationMs, toaster, actions }: { entry: Entry; regionId: string; placement: ToastRegionPlacement; inset?: ToastRegionProps['inset']; dismissLabel?: string; durationMs: number; toaster: Toaster; actions: Map<string, () => void> }) {
   // Rests on the middle point; a swipe to either side closes it.
   const swipe = useLocal(1);
   const close = () => toaster.dismiss(entry.id);
@@ -195,7 +195,7 @@ function Shown({ entry, regionId, placement, inset, dismissLabel, duration, toas
   // The host counts only while nothing holds the toast (a press, a resting pointer, focus inside)
   // and closes it through onOpenChange; a toast with an action, or busy, waits to be closed or replaced.
   const isTouch = useEnv().pointer !== 'fine';
-  const closeAfter = entry.action !== null || entry.loading ? undefined : Math.min(60000, Math.max(1, Math.round(entry.duration ?? duration)));
+  const closeAfter = entry.action !== null || entry.loading ? undefined : Math.min(60000, Math.max(1, Math.round(entry.durationMs ?? durationMs)));
   return (
     <popover
       id={`${regionId}-${entry.seq}`} mode="manual"
@@ -232,7 +232,7 @@ function Shown({ entry, regionId, placement, inset, dismissLabel, duration, toas
  * page and reach it with `useToast()`. Each new message is announced, politely unless its tone is
  * danger.
  */
-export function ToastRegion({ placement = 'bottom-end', inset, dismissLabel, duration = 5000, children }: ToastRegionProps) {
+export function ToastRegion({ placement = 'bottom-end', inset, dismissLabel, durationMs = 5000, children }: ToastRegionProps) {
   const regionId = useId();
   const queue = useLocal<Entry[]>([]);
   const seq = useLocal(0);
@@ -274,7 +274,7 @@ export function ToastRegion({ placement = 'bottom-end', inset, dismissLabel, dur
           data-testid="alert"
         />
       )}
-      {head && <Shown key={`t${head.seq}`} entry={head} regionId={regionId} placement={placement} inset={inset} dismissLabel={dismissLabel} duration={duration} toaster={toaster} actions={actions} />}
+      {head && <Shown key={`t${head.seq}`} entry={head} regionId={regionId} placement={placement} inset={inset} dismissLabel={dismissLabel} durationMs={durationMs} toaster={toaster} actions={actions} />}
     </>
   );
 }

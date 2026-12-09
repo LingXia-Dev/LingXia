@@ -432,8 +432,8 @@
     "source": "b1761293"
   },
   "Carousel.examples.Rail": {
-    "text": "一排 160 点宽的卡片，滑动时逐张停靠",
-    "source": "572cbff2"
+    "text": "一排 160 px 宽的卡片，滑动时逐张停靠",
+    "source": "bad2c1e7"
   },
   "Carousel.examples.Welcome": {
     "text": "内容页，按钮也能翻页",
@@ -584,8 +584,8 @@
     "source": "64e88afc"
   },
   "Code.examples.Capped": {
-    "text": "长文件，高度限制为 160 点",
-    "source": "b83c3c72"
+    "text": "长文件，高度限制为 160 px",
+    "source": "20d68209"
   },
   "Code.examples.Diff": {
     "text": "一处改动，带增删符号和底色",

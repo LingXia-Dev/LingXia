@@ -3997,12 +3997,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "boolean"
       },
       {
-        "name": "openDelay",
+        "name": "openDelayMs",
         "required": false,
         "kind": "number"
       },
       {
-        "name": "closeDelay",
+        "name": "closeDelayMs",
         "required": false,
         "kind": "number"
       },
@@ -4302,7 +4302,7 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "boolean"
       },
       {
-        "name": "searchDelay",
+        "name": "searchDelayMs",
         "required": false,
         "kind": "number"
       },
@@ -6335,12 +6335,12 @@ export const playgroundEntries: PlaygroundEntry[] = [
         "kind": "boolean"
       },
       {
-        "name": "openDelay",
+        "name": "openDelayMs",
         "required": false,
         "kind": "number"
       },
       {
-        "name": "closeDelay",
+        "name": "closeDelayMs",
         "required": false,
         "kind": "number"
       }

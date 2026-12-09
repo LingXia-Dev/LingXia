@@ -92,9 +92,9 @@ export type BarChartProps<Row extends ChartRecord<Row> = ChartRow> = ChartNaming
    */
   references?: readonly ChartReference[];
   /** Widens the value range downward; zero is always in range. */
-  domainMin?: number;
+  minDomain?: number;
   /** Widens the value range upward, so charts that are compared share a scale. */
-  domainMax?: number;
+  maxDomain?: number;
   /** @default 'md' */
   size?: ChartSize;
   /** @default false */
@@ -156,12 +156,12 @@ const knockOutPad = 2;
 // The part of a category's width its bars' outlines take, and the gap between two bars of a group,
 // as parts of the slot. The stroke that rounds a bar adds its width on each side.
 const share = { solo: 0.5, group: 0.62, gap: 0.1 };
-// The corner radius in points; narrow bars get a smaller one.
+// The corner radius in px; narrow bars get a smaller one.
 const radius = { regular: 3, dense: 1 };
 
 interface BarPaths { full: VectorPath[]; dimmed: VectorPath[] }
 
-// The clear space between two pieces of a stacked bar, in points.
+// The clear space between two pieces of a stacked bar, in px.
 const seamGap = 2;
 /** A category's stacked reach: the sum of its positive values above zero and of its negative ones below. */
 function piled(row: ChartRow, series: readonly { field: string }[]): [number, number] {
@@ -177,12 +177,12 @@ function piled(row: ChartRow, series: readonly { field: string }[]): [number, nu
 
 const at = (value: number) => String(Math.round(value * 100) / 100);
 
-// A horizontal bar's thickness in points, and the gap between the bars of a group.
+// A horizontal bar's thickness in px, and the gap between the bars of a group.
 const thickness = { xs: 6, sm: 8, md: 12, lg: 14 } satisfies Record<ChartSize, number>;
 const groupGap = 2;
 
 /**
- * A bar lying from `from` to `to` in points, rounded at its free end only; the base stays square, on
+ * A bar lying from `from` to `to` in px, rounded at its free end only; the base stays square, on
  * zero or against the piece before it. Every bar has the same commands, so a change of value or of
  * side morphs under `transition-[d]`.
  */
@@ -194,7 +194,7 @@ function lying(from: number, to: number, top: number, bottom: number, corner: nu
 }
 
 /**
- * One category's bars in points along its line, from zero: grouped, each series takes its own band
+ * One category's bars in px along its line, from zero: grouped, each series takes its own band
  * down the line; stacked, the pieces follow one another, a seam clear between them, and only the end
  * of the pile is rounded. Chosen elsewhere, the bars step back to a faint fill.
  */
@@ -339,7 +339,7 @@ function stackedPaths(
 /** Amounts by category, as bars that stand on a zero line. */
 export function BarChart<Row extends ChartRecord<Row>>({
   rows, x, y, lines, linesScale, barsLabel, linesLabel, formatLines, keyField, label: ownLabel, title, description, formatValue: format, formatScale: givenScale, summarize, xLabels, valueLabels = 'auto', legendPlacement = 'bottom', legendLabel,
-  value, onChange, defaultValue, bind, toneOf, layout = 'grouped', orientation = 'vertical', hiddenSeries: givenHidden, onHiddenSeriesChange: onHiddenChange, defaultHiddenSeries, references: given = [], color, domainMin, domainMax, size = 'md',
+  value, onChange, defaultValue, bind, toneOf, layout = 'grouped', orientation = 'vertical', hiddenSeries: givenHidden, onHiddenSeriesChange: onHiddenChange, defaultHiddenSeries, references: given = [], color, minDomain, maxDomain, size = 'md',
   loading = false, error, emptyLabel, emptyHint, onRetry, retryLabel, className, 'data-testid': testId,
 }: BarChartProps<Row>) {
   const label = (ownLabel ?? title) as string;
@@ -366,7 +366,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
       <BarsAndLines
         rows={data} x={x} y={ySeries as string | readonly ChartSeries[]} lines={lines as string | readonly ChartSeries[]} linesScale={linesScale} barsLabel={barsLabel} linesLabel={linesLabel}
         keyField={keyField} label={label} title={title} description={description} formatValue={format} formatLines={formatLines} summarize={summarize}
-        legendPlacement={legendPlacement} legendLabel={legendLabel} references={references} domainMin={domainMin} domainMax={domainMax}
+        legendPlacement={legendPlacement} legendLabel={legendLabel} references={references} minDomain={minDomain} maxDomain={maxDomain}
         selectedKey={selectedKey} onSelect={onSelect} hiddenSeries={hiddenSeries} onHiddenSeriesChange={onHiddenSeriesChange}
         size={size} loading={loading} error={error} emptyLabel={emptyLabel} emptyHint={emptyHint} onRetry={onRetry} retryLabel={retryLabel} className={className} data-testid={testId}
       />
@@ -398,7 +398,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
   const spans = isAcross ? resolveSpans(given, data, x) : [];
   const trends = isAcross && !isStacked ? resolveTrends(given, data, shown, middleAt, formatValue) : [];
   const levels = [...references.flatMap(referenceEnds), ...trends.flatMap(each => [each.start, each.end])];
-  const [upTo, downTo] = [domainMax, domainMin].map(each => (each !== undefined && Number.isFinite(each) ? each : 0));
+  const [upTo, downTo] = [maxDomain, minDomain].map(each => (each !== undefined && Number.isFinite(each) ? each : 0));
   const reach = [Math.max(0, upTo, ...values, ...errors, ...levels), Math.max(0, -downTo, ...[...values, ...errors, ...levels].map(value => -value))];
   // With the ends of the scale written out, the plot's edges are round numbers. All zeros still
   // stand on a scale of one, so zero is at the foot with everything that marks it.
@@ -581,7 +581,7 @@ export function BarChart<Row extends ChartRecord<Row>>({
     const across = (value: number) => `${((rawDepth + value) / (rawHigh + rawDepth)) * 100}%` as const;
     const grid = scaled?.ticks.filter(value => value !== 0 || rawDepth === 0) ?? [];
     const marks = references.flatMap(referenceEnds);
-    // The bars are drawn in points across the measured line; before that they wait at zero width.
+    // The bars are drawn in px across the measured line; before that they wait at zero width.
     const wide = plot.box?.width ?? 0;
     const figureOf = (row: ChartRow) => {
       if (isNone || shown.length === 0) return undefined;

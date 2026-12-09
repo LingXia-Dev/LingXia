@@ -51,7 +51,7 @@ export const doc: ComponentDoc = {
       { keys: 'Enter or Space', effect: 'With `onChange`: opens the row' },
       { keys: 'Arrow Up or Down, Home, End', effect: 'On a row\'s grip, with `onReorder`: moves the row a place, or to the first or last' },
       { keys: 'Enter or Space', effect: 'On a row\'s disclosure: shows or hides its details or its own rows' },
-      { keys: 'Arrow Left or Right', effect: 'On a resizable heading\'s edge: narrows or widens the column by 16 points' },
+      { keys: 'Arrow Left or Right', effect: 'On a resizable heading\'s edge: narrows or widens the column by 16 px' },
     ],
     target: { sm: 36, md: 44 },
     contrast: [
@@ -70,7 +70,7 @@ export const doc: ComponentDoc = {
       'The hairlines between rows are decoration with no contrast minimum.',
       'A disclosure is named for its row, "Details for Northwind" or "Rows under Engineering", and read expanded or collapsed. A tree row is read at its level; its first field is set in 20 points a level, while its disclosure stays in the lead cell, since a pressable row cannot hold a button.',
       'A group heading is a row header read with its count, "Due, 2 rows". The count in the bar over the headings is a status, so checking a row is announced.',
-      'A resizable heading\'s edge is a keyboard stop read with its width in points; a screen reader adjusts it as it would a slider.',
+      'A resizable heading\'s edge is a keyboard stop read with its width in px; a screen reader adjusts it as it would a slider.',
     ],
   },
   guidance: {
@@ -78,7 +78,7 @@ export const doc: ComponentDoc = {
       'For a dense screen set `density`, or wrap the screen in a DensityProvider with `compact`.',
       'Show the few columns a person compares; put the rest on the page a row opens.',
       'Align numbers to the end edge and format them alike, with the same number of decimals.',
-      'Give a narrow, fixed-content column (a date, a count) a width in points and let the text columns share the rest.',
+      'Give a narrow, fixed-content column (a date, a count) a width in px and let the text columns share the rest.',
       'Put the field that names the record first and its most compared number last: stacked, those two share the first line.',
       'Leave `layout` on `auto`: a table whose text columns fit stays in columns on a phone, and one whose do not stacks.',
       'For a table compared across many columns, set `layout` to `scroll`: the first column stays while the others scroll sideways. Give a column drawn by `renderCell` a `minWidth`.',
@@ -122,7 +122,7 @@ export const doc: ComponentDoc = {
     { name: 'Resizable', title: 'Columns widened by dragging their edge' },
   ],
   gaps: [
-    { missing: 'Columns as wide as their content.', needs: 'text measurement before layout', today: 'A width in points or a share of the table; rows are separate grids, so a track sized by content would not line up.' },
+    { missing: 'Columns as wide as their content.', needs: 'text measurement before layout', today: 'A width in px or a share of the table; rows are separate grids, so a track sized by content would not line up.' },
     { missing: 'A pressable row\'s hover tint and focus ring across its held first column.', needs: 'a hover state taken from the row, or an opaque tint role', today: 'With `layout="scroll"` the held cell keeps the row\'s resting background.' },
     { missing: 'Headings of columns that do not sort read as headers by a screen reader.', needs: 'a column header role on a heading that is not a button', today: 'A sortable heading is a column header with `aria-sort`; each cell is named with its heading.' },
   ],

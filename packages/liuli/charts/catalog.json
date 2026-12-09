@@ -229,13 +229,13 @@
           "default": "[]"
         },
         {
-          "name": "domainMin",
+          "name": "minDomain",
           "type": "number",
           "required": false,
           "description": "Widens the value range downward; zero is always in range."
         },
         {
-          "name": "domainMax",
+          "name": "maxDomain",
           "type": "number",
           "required": false,
           "description": "Widens the value range upward, so charts that are compared share a scale."
@@ -3241,13 +3241,13 @@
           "default": "[]"
         },
         {
-          "name": "domainMin",
+          "name": "minDomain",
           "type": "number",
           "required": false,
           "description": "Widens the value range downward. A line fits its data; an area starts from zero."
         },
         {
-          "name": "domainMax",
+          "name": "maxDomain",
           "type": "number",
           "required": false,
           "description": "Widens the value range upward, so charts that are compared share a scale."
@@ -4141,7 +4141,7 @@
       "status": "preview",
       "since": "2026-12-03",
       "summary": "Several measures of one thing, or a few things compared, as shapes on a web",
-      "description": "RadarChart lays one spoke per row clockwise from the top and draws each series as a tinted shape whose corners sit at its values, over rings at round numbers. Up to four series overlap, each with its own outline; the legend shows and hides them. With `onChange` a tap near a spoke chooses it and its values are read out over the web. Give `domainMax` when scores share a scale, such as out of ten.",
+      "description": "RadarChart lays one spoke per row clockwise from the top and draws each series as a tinted shape whose corners sit at its values, over rings at round numbers. Up to four series overlap, each with its own outline; the legend shows and hides them. With `onChange` a tap near a spoke chooses it and its values are read out over the web. Give `maxDomain` when scores share a scale, such as out of ten.",
       "keywords": [
         "radar chart",
         "spider chart",
@@ -4210,7 +4210,7 @@
           "description": "Writes the summary a screen reader hears from the chart's facts. By default, sentences in the page's language (`@liulidesign/charts/summary`)."
         },
         {
-          "name": "domainMax",
+          "name": "maxDomain",
           "type": "number",
           "required": false,
           "description": "The value at the web's rim, so charts that are compared share a scale: a score out of 10. By default a round number at or above the largest value."
@@ -4407,7 +4407,7 @@
         {
           "name": "Players",
           "title": "Two players compared, a spoke chosen by a tap",
-          "source": "import { useLocal } from '@lingxia/view';\nimport type { ChartSeries } from '@liulidesign/charts/Chart';\nimport { RadarChart } from '@liulidesign/charts/RadarChart';\n\nconst skills = [\n  { skill: 'Speed', ana: 8, ben: 6 }, { skill: 'Accuracy', ana: 6, ben: 9 }, { skill: 'Stamina', ana: 7, ben: 5 },\n  { skill: 'Teamwork', ana: 9, ben: 7 }, { skill: 'Strategy', ana: 5, ben: 8 }, { skill: 'Defence', ana: 6, ben: 6 },\n];\nconst players: readonly ChartSeries<(typeof skills)[number]>[] = [{ field: 'ana', label: 'Ana' }, { field: 'ben', label: 'Ben' }];\n\n/** Two players' scores out of ten over each other: tap near a spoke to read both; the legend shows and hides each. */\nexport function Players() {\n  const skill = useLocal<string | null>(null);\n  return (\n    <RadarChart\n      rows={skills}\n      x=\"skill\"\n      y={players}\n      label=\"Scores by skill\"\n      title=\"Scores\"\n      description=\"Out of 10\"\n      domainMax={10}\n      bind={skill}\n      defaultHiddenSeries={[]}\n      data-testid=\"players\"\n    />\n  );\n}"
+          "source": "import { useLocal } from '@lingxia/view';\nimport type { ChartSeries } from '@liulidesign/charts/Chart';\nimport { RadarChart } from '@liulidesign/charts/RadarChart';\n\nconst skills = [\n  { skill: 'Speed', ana: 8, ben: 6 }, { skill: 'Accuracy', ana: 6, ben: 9 }, { skill: 'Stamina', ana: 7, ben: 5 },\n  { skill: 'Teamwork', ana: 9, ben: 7 }, { skill: 'Strategy', ana: 5, ben: 8 }, { skill: 'Defence', ana: 6, ben: 6 },\n];\nconst players: readonly ChartSeries<(typeof skills)[number]>[] = [{ field: 'ana', label: 'Ana' }, { field: 'ben', label: 'Ben' }];\n\n/** Two players' scores out of ten over each other: tap near a spoke to read both; the legend shows and hides each. */\nexport function Players() {\n  const skill = useLocal<string | null>(null);\n  return (\n    <RadarChart\n      rows={skills}\n      x=\"skill\"\n      y={players}\n      label=\"Scores by skill\"\n      title=\"Scores\"\n      description=\"Out of 10\"\n      maxDomain={10}\n      bind={skill}\n      defaultHiddenSeries={[]}\n      data-testid=\"players\"\n    />\n  );\n}"
         },
         {
           "name": "Single",
@@ -5213,13 +5213,13 @@
           "default": "'series'"
         },
         {
-          "name": "domainMin",
+          "name": "minDomain",
           "type": "number",
           "required": false,
           "description": "The lowest value drawn. A line fits its data; an area or bars start from zero."
         },
         {
-          "name": "domainMax",
+          "name": "maxDomain",
           "type": "number",
           "required": false,
           "description": "The highest value drawn."

@@ -18,7 +18,7 @@ const arc: VectorPath[] = [{ d: 'M21 12a9 9 0 0 0-9-9', ...stroke }];
 export function SpinnerMark({ className, style, side, ring = 'text/15' }: {
   className?: string;
   style?: { width?: number; height?: number; marginTop?: number };
-  /** Its side in points at the default text size, beside text: it grows with the text as a glyph does. */
+  /** Its side in px at the default text size, beside text: it grows with the text as a glyph does. */
   side?: number;
   /** The ring's colour role: on a solid fill, that fill's on-colour, faint (`on-accent-solid/30`). @default 'text/15' */
   ring?: Color;

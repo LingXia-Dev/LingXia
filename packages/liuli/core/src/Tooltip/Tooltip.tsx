@@ -19,9 +19,9 @@ export interface TooltipProps {
   /** Leaves the trigger as it is, with no hint: a hint that says nothing new in this state. @default false */
   disabled?: boolean;
   /** Milliseconds interest must rest before the hint opens; 500 unless set. */
-  openDelay?: number;
-  /** Milliseconds after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelay`. */
-  closeDelay?: number;
+  openDelayMs?: number;
+  /** Milliseconds after interest leaves before the hint closes; 250 unless set. The pointer may cross into the hint within `closeDelayMs`. */
+  closeDelayMs?: number;
   /** On the trigger: the wrapper, or a Button or Link child without a test id of its own. The hint gets `<testid>-panel`. */
   'data-testid'?: string;
 }
@@ -32,7 +32,7 @@ const areas = { top: 'top', bottom: 'bottom', end: 'inline-end', start: 'inline-
  * A short hint shown while a pointer rests on its trigger or keyboard focus is on it, and on a
  * long press on a phone; never on a tap. It goes away by itself and describes the trigger while shown.
  */
-export function Tooltip({ children, content, placement = 'top', open, onOpenChange, disabled = false, openDelay, closeDelay, 'data-testid': testId, ...attributes }: TooltipProps) {
+export function Tooltip({ children, content, placement = 'top', open, onOpenChange, disabled = false, openDelayMs, closeDelayMs, 'data-testid': testId, ...attributes }: TooltipProps) {
   const id = useId();
   const textId = `${id}-text`;
   const held = useLocal(false);
@@ -45,7 +45,7 @@ export function Tooltip({ children, content, placement = 'top', open, onOpenChan
     <>
       {wired({ wiring: { interestFor: id, describedBy: shown ? textId : undefined }, passed, 'data-testid': testId, ...dataOf(attributes), children })}
       <popover
-        id={id} mode="hint" openDelay={openDelay} closeDelay={closeDelay}
+        id={id} mode="hint" openDelay={openDelayMs} closeDelay={closeDelayMs}
         role="tooltip"
         open={open}
         onOpenChange={next => { held.set(next); onOpenChange?.(next); }}

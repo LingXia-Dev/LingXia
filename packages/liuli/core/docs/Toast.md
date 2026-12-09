@@ -8,7 +8,7 @@ A short message about something that just happened, over the bottom of the scree
 import { useToast, ToastRegion } from '@liulidesign/core/Toast';
 ```
 
-A toast confirms an action that worked away from where it was pressed, or offers to undo it: a note archived, a link copied. A page holds one `ToastRegion`; `useToast()` shows a toast from anywhere inside it, and `useAlertDialog().confirm()` asks a question there. One shows at a time and the rest wait in order; a toast with the same `id` replaces the one queued, so a running count updates in place. One without an action closes by itself after `duration`; one with an action stays until it is closed. A busy one, for work still under way, turns a spinner and stays until its result replaces it.
+A toast confirms an action that worked away from where it was pressed, or offers to undo it: a note archived, a link copied. A page holds one `ToastRegion`; `useToast()` shows a toast from anywhere inside it, and `useAlertDialog().confirm()` asks a question there. One shows at a time and the rest wait in order; a toast with the same `id` replaces the one queued, so a running count updates in place. One without an action closes by itself after `durationMs`; one with an action stays until it is closed. A busy one, for work still under way, turns a spinner and stays until its result replaces it.
 
 ## Examples
 
@@ -92,7 +92,7 @@ export function Faces() {
 | `placement` | `ToastRegionPlacement` | `'bottom-end'` | The corner toasts show in: move them off controls the page keeps at the bottom end. |
 | `inset` | `{ top?: number \| undefined; bottom?: number \| undefined; start?: number \| undefined; end?: number \| undefined; }` |  | Room the page keeps on an edge for a bar of its own, in pt, added to the 16 pt gap and the system bars. |
 | `dismissLabel` | `string` |  | The dismiss button's name on every toast: "Dismiss". Defaults to "Dismiss" in the page's language. |
-| `duration` | `number` | `5000` | How long a toast without an action, and not busy, shows, in ms. |
+| `durationMs` | `number` | `5000` | How long a toast without an action, and not busy, shows, in ms. |
 | `children` (required) | `Child` |  | The page's content, one element or several, a page-bottom `<scroll>` among them; `useToast()` and `useAlertDialog()` anywhere inside it reach this region. |
 
 ## ToastOptions props
@@ -104,7 +104,7 @@ export function Faces() {
 | `action` | `ToastAction` |  | One follow-up; the toast closes after it runs. |
 | `loading` | `boolean` | `false` | Work still under way: a spinner in the tone's glyph's place, reported busy, and no closing by itself; show the result with the same `id` to replace it. |
 | `id` | `string` |  | Replaces the toast with this id where it stands in the queue, instead of adding another. |
-| `duration` | `number` |  | How long it shows, in ms (1 to 60000), over the region's `duration`; a toast with an action, or busy, stays until closed or replaced. |
+| `durationMs` | `number` |  | How long it shows, in ms (1 to 60000), over the region's `durationMs`; a toast with an action, or busy, stays until closed or replaced. |
 
 ## Anatomy
 
@@ -140,7 +140,7 @@ export function Faces() {
 - The announcement comes from live text that lives as long as the region, as a region inserted with its message is not announced.
 - The tone is in the glyph and the words, never in colour alone.
 - A busy toast is reported busy and never closes by itself; the toast that replaces it is announced like any other.
-- A toast without an action closes after `duration`; the count pauses while it is pressed, under a resting pointer or holding focus. A toast with an action stays until closed.
+- A toast without an action closes after `durationMs`; the count pauses while it is pressed, under a resting pointer or holding focus. A toast with an action stays until closed.
 - A toast is not modal: Escape and back go to whatever has focus, never to the toast. The dismiss button is its keyboard path.
 
 | Contrast | Pair | Minimum | Light | Dark |

@@ -181,7 +181,7 @@ const region = screen => screen.queryAll(node => node.props.elementId !== undefi
 // The top-layer box the popover lands in carries its wire fields.
 const layer = screen => screen.queryAll(node => node.props.topLayer === 2)[0];
 
-test('a toast without an action closes after the region\'s duration; the next one shows', async () => {
+test('a toast without an action closes after the region\'s durationMs; the next one shows', async () => {
   const screen = await renderExample('Toast/Toast', 'Tones');
   screen.press(screen.getByTestId('show-success'));
   screen.press(screen.getByTestId('show-info'));
@@ -200,7 +200,7 @@ test('a toast with an action never closes by itself', async () => {
   assert.equal(layer(screen).props.closeAfter, undefined);
 });
 
-test('a toast\'s own duration overrides the region\'s', async () => {
+test('a toast\'s own durationMs overrides the region\'s', async () => {
   const screen = await renderExample('Toast/Toast', 'Tones');
   screen.press(screen.getByTestId('show-warning'));
   assert.equal(layer(screen).props.closeAfter, 8000);

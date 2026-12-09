@@ -287,7 +287,7 @@ export function niceTicks([low, high]: readonly [number, number], target: number
   return { ticks: marks.map(mark => exact(mark * fine)), range, gaps };
 }
 
-/** A box in points, across from the plot's start edge and down from its top. */
+/** A box in px, across from the plot's start edge and down from its top. */
 export interface Extent { start: number; end: number; top: number; bottom: number }
 
 /**
@@ -314,7 +314,7 @@ export function knockOuts(y: number, labels: ReadonlyArray<Extent | undefined>, 
  */
 export interface ReferencePlace { side: 'above' | 'below' | 'after' | 'before'; inset: number; isShort: boolean; at?: number }
 
-/** A label's line: a level's height, a slope from one point to another, or a line down the plot at `x`; all in points. */
+/** A label's line: a level's height, a slope from one point to another, or a line down the plot at `x`; all in px. */
 export type ReferenceLine = number | { from: readonly [number, number]; to: readonly [number, number] } | { x: number };
 
 const overlaps = (a: Extent, b: Extent) => a.start < b.end && b.start < a.end && a.top < b.bottom && b.top < a.bottom;

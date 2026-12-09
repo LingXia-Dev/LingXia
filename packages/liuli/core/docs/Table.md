@@ -953,7 +953,7 @@ export function Resizable() {
 | `onChange` | `((key: string) => void)` |  | Makes each row one button; runs with its key. |
 | `loadMoreAction` | `((event: LoadMoreEvent) => void \| Promise<unknown>)` |  | Loads the next rows; a row at the end says it is loading, or that it failed with a retry. A rejection, or a resolved `{ ok: false, error }` as `useAction`'s `run` gives, is a failure; `E_ABORT` is not. |
 | `hasMore` | `boolean` | `false` | There are rows still to load, as Pagination's. |
-| `maxHeight` | `number` |  | Caps the rows' height in points, so the end can be reached by scrolling: the rows scroll under a heading that stays. Caps the rows' height in points: the rows scroll under a heading that stays. |
+| `maxHeight` | `number` |  | Caps the rows' height in px, so the end can be reached by scrolling: the rows scroll under a heading that stays. Caps the rows' height in px: the rows scroll under a heading that stays. |
 | `renderRowDetail` | `((row: Row) => Child)` |  | A row's details, drawn under it while it is expanded; a disclosure at the row's start shows and hides them. A row given `null` has none. |
 | `rowChildren` | `((row: Row) => TableRowChildren<Row>)` |  | A row's own rows: a row given any value but `undefined` is a branch with a disclosure at its start, its rows under it while expanded, set in a level; `[]` is a branch with none. `'loading'` stands for rows on their way and an `{ error, onRetry }` for rows that failed: open, a line under the row says so. Sorting orders each level. Not with `onReorder`. |
 | `onLoadRowChildren` | `((row: Row) => void)` |  | Runs once each time an open row's loading line appears, to fetch its rows. |
@@ -985,7 +985,7 @@ export function Resizable() {
 | `hiddenColumns` | `readonly NoInfer<TableField<Row>>[]` |  | The fields of the columns not shown. Leave it out to let the Columns menu own it, starting with every column shown. |
 | `onHiddenColumnsChange` | `((fields: readonly NoInfer<TableField<Row>>[]) => void)` |  | Runs with the hidden fields, in the columns' order, when the Columns menu shows or hides one. |
 | `bulkActions` | `readonly TableBulkAction[]` |  | With `onCheckedRowsChange`: what to do with the checked rows, in a bar over the headings that says how many there are, while any are. |
-| `onColumnWidthChange` | `((change: { field: string; width: number; }) => void)` |  | Runs with a resizable column's width in points when a drag or an arrow key on its edge ends: to keep it for the next visit. |
+| `onColumnWidthChange` | `((change: { field: string; width: number; }) => void)` |  | Runs with a resizable column's width in px when a drag or an arrow key on its edge ends: to keep it for the next visit. |
 | `className` | `string` |  |  |
 | `data-testid` | `string` |  | On the table; a row is `<id>-<key>`. |
 
@@ -999,7 +999,7 @@ export function Resizable() {
 | `field` (required) | `TableField<Row>` |  | The row field this column shows. |
 | `header` (required) | `string` |  | The column's heading, and what each of its cells is read with: "Amount". |
 | `align` | `TableAlign` | `'start'` | `end` for numbers, so their digits line up. |
-| `width` | `number \| `${number}fr`` | `'1fr'` | The column's width in points, or its share of what is left: `'2fr'`. |
+| `width` | `number \| `${number}fr`` | `'1fr'` | The column's width in px, or its share of what is left: `'2fr'`. |
 | `minWidth` | `number` |  | With `layout="scroll"`, the narrowest an `fr` column gets before the table scrolls; by default its text's, or its widest figure. Set it for a column drawn by `renderCell`. |
 | `format` | `((value: TableValue, row: Row) => string)` |  | Turns the field's value into the text shown and read. By default the value as written. |
 | `renderCell` | `((row: Row) => Child)` |  | Draws the cell in place of its text: a Badge, an Avatar. The text is still what is read. |
@@ -1007,7 +1007,7 @@ export function Resizable() {
 | `compare` | `((a: Row, b: Row) => number)` |  | Orders two rows for this column, ascending; by default numbers by value and text as the reader's language sorts it, numbers inside text by value, with empty values last either way. |
 | `summary` | `((rows: readonly Row[]) => string)` |  | A line for the whole column under its heading, staying with it: a total, an average. Runs with every row. |
 | `hideable` | `boolean` | `false` | Listed in the Columns menu over the headings, which shows or hides it. |
-| `resizable` | `boolean` | `false` | Its heading's end edge is dragged, or stepped with the arrow keys, to widen or narrow it; a share becomes points. Not stacked. |
+| `resizable` | `boolean` | `false` | Its heading's end edge is dragged, or stepped with the arrow keys, to widen or narrow it; a share becomes px. Not stacked. |
 
 ## TableBulkAction props
 
@@ -1061,7 +1061,7 @@ export function Resizable() {
 - Enter or Space: With `onChange`: opens the row.
 - Arrow Up or Down, Home, End: On a row's grip, with `onReorder`: moves the row a place, or to the first or last.
 - Enter or Space: On a row's disclosure: shows or hides its details or its own rows.
-- Arrow Left or Right: On a resizable heading's edge: narrows or widens the column by 16 points.
+- Arrow Left or Right: On a resizable heading's edge: narrows or widens the column by 16 px.
 - Press target: sm 36 px, md 44 px.
 - The table is a grid named by `label`. Each cell is read with its column's heading, "Amount: $420.50", so the row of headings is not read on its own.
 - With `onChange` a row is one button read as all its cells in order, and reports selected when its key is `value`.
@@ -1073,7 +1073,7 @@ export function Resizable() {
 - The hairlines between rows are decoration with no contrast minimum.
 - A disclosure is named for its row, "Details for Northwind" or "Rows under Engineering", and read expanded or collapsed. A tree row is read at its level; its first field is set in 20 points a level, while its disclosure stays in the lead cell, since a pressable row cannot hold a button.
 - A group heading is a row header read with its count, "Due, 2 rows". The count in the bar over the headings is a status, so checking a row is announced.
-- A resizable heading's edge is a keyboard stop read with its width in points; a screen reader adjusts it as it would a slider.
+- A resizable heading's edge is a keyboard stop read with its width in px; a screen reader adjusts it as it would a slider.
 
 | Contrast | Pair | Minimum | Light | Dark |
 | --- | --- | --- | --- | --- |
@@ -1088,7 +1088,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 - Do: For a dense screen set `density`, or wrap the screen in a DensityProvider with `compact`.
 - Do: Show the few columns a person compares; put the rest on the page a row opens.
 - Do: Align numbers to the end edge and format them alike, with the same number of decimals.
-- Do: Give a narrow, fixed-content column (a date, a count) a width in points and let the text columns share the rest.
+- Do: Give a narrow, fixed-content column (a date, a count) a width in px and let the text columns share the rest.
 - Do: Put the field that names the record first and its most compared number last: stacked, those two share the first line.
 - Do: Leave `layout` on `auto`: a table whose text columns fit stays in columns on a phone, and one whose do not stacks.
 - Do: For a table compared across many columns, set `layout` to `scroll`: the first column stays while the others scroll sideways. Give a column drawn by `renderCell` a `minWidth`.
@@ -1105,7 +1105,7 @@ Ratios are computed from @lingxia/view/theme and rounded down.
 
 | Missing | Needs | Meanwhile |
 | --- | --- | --- |
-| Columns as wide as their content. | text measurement before layout | A width in points or a share of the table; rows are separate grids, so a track sized by content would not line up. |
+| Columns as wide as their content. | text measurement before layout | A width in px or a share of the table; rows are separate grids, so a track sized by content would not line up. |
 | A pressable row's hover tint and focus ring across its held first column. | a hover state taken from the row, or an opaque tint role | With `layout="scroll"` the held cell keeps the row's resting background. |
 | Headings of columns that do not sort read as headers by a screen reader. | a column header role on a heading that is not a button | A sortable heading is a column header with `aria-sort`; each cell is named with its heading. |
 
