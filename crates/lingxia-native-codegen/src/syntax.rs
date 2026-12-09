@@ -312,6 +312,8 @@ pub enum Param {
     PageState(Type),
     /// `LxAppState<T>`; the whole type.
     LxAppState(Type),
+    /// `Ext<T>`; the whole type.
+    Ext(Type),
     /// `Host<A>`; the addon type `A`.
     Host(Type),
     /// `Progress<Event>`; an absent generic stays `None`.
@@ -385,7 +387,10 @@ pub fn classify(sig: &Signature, shape: Shape) -> syn::Result<Params> {
         };
 
         let name = name(&param);
-        if !matches!(param, Param::PageState(_) | Param::LxAppState(_)) {
+        if !matches!(
+            param,
+            Param::PageState(_) | Param::LxAppState(_) | Param::Ext(_)
+        ) {
             if seen.contains(&name) {
                 return Err(syn::Error::new_spanned(
                     arg,
@@ -425,6 +430,7 @@ fn extractor(ty: &Type) -> syn::Result<Option<Param>> {
         "HostCancel" => Param::Cancel,
         "PageState" => Param::PageState(ty.clone()),
         "LxAppState" => Param::LxAppState(ty.clone()),
+        "Ext" => Param::Ext(ty.clone()),
         "Host" => match generics(ty)?.as_slice() {
             [addon] => Param::Host(addon.clone()),
             _ => return Ok(None),
@@ -463,6 +469,9 @@ fn misplaced(param: &Param, shape: Shape) -> Option<&'static str> {
         (Param::LxAppState(_), Shape::Sync) => Some(
             "#[native(..., sync)] cannot take LxAppState<T>: its first use awaits `open`; drop `sync`",
         ),
+        (Param::Ext(_), Shape::Sync) => Some(
+            "#[native(..., sync)] cannot take Ext<T>: its first use awaits `activate`; drop `sync`",
+        ),
         (Param::Progress(_), shape) if shape != Shape::Stream => {
             Some("`Progress` needs `#[native(..., stream)]`")
         }
@@ -480,6 +489,7 @@ fn name(param: &Param) -> &'static str {
         Param::Cancel => "HostCancel",
         Param::PageState(_) => "PageState",
         Param::LxAppState(_) => "LxAppState",
+        Param::Ext(_) => "Ext",
         Param::Host(_) => "Host",
         Param::Progress(_) => "Progress",
         Param::Channel { .. } => "ChannelContext",
@@ -833,5 +843,17 @@ mod tests {
         assert!(returns("fn f() -> Result<Note, NotesError> {}"));
         assert!(!returns("fn f() -> String {}"));
         assert!(!returns("fn f() {}"));
+    }
+
+    #[test]
+    fn extension_state_is_an_extractor_but_not_on_sync_routes() {
+        let params = classify(
+            &parse("fn f(a: Ext<A>, b: Ext<B>, input: Input) {}"),
+            Shape::Call,
+        )
+        .expect("two extension states and a payload");
+        assert_eq!(kinds(&params), ["Ext", "Ext", "payload"]);
+        let err = classify(&parse("fn f(a: Ext<A>) {}"), Shape::Sync).unwrap_err();
+        assert!(err.to_string().contains("cannot take Ext<T>"), "{err}");
     }
 }

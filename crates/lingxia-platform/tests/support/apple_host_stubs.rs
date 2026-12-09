@@ -61,3 +61,102 @@ host_stub!(present_surface(
     close_button: bool, dismiss_on_outside: bool, modal: bool,
     ephemeral_web_data: bool, url_callback: bool, chrome: i32,
 ) -> bool);
+
+// A headless host has no audio devices.
+#[unsafe(export_name = "__swift_bridge__$audio_capabilities")]
+extern "C" fn audio_capabilities() -> u32 {
+    0
+}
+
+// Listeners a Logic context attaches at boot; a headless host never fires them.
+macro_rules! listener_stub {
+    ($name:ident) => {
+        #[unsafe(export_name = concat!("__swift_bridge__$", stringify!($name)))]
+        extern "C" fn $name(_callback_id: u64) {}
+    };
+}
+listener_stub!(audio_attach);
+listener_stub!(add_network_change_listener);
+listener_stub!(remove_network_change_listener);
+listener_stub!(add_wifi_state_listener);
+listener_stub!(remove_wifi_state_listener);
+
+// A headless host has no network status to report.
+#[unsafe(export_name = "__swift_bridge__$get_network_info")]
+extern "C" fn get_network_info(callback_id: u64) {
+    lingxia_messaging::invoke_callback(callback_id, Err(1000));
+}
+
+// A headless host registers no extension modules.
+#[unsafe(export_name = "__swift_bridge__$native_extension_call")]
+extern "C" fn native_extension_call(
+    extension: RustStr,
+    _method: RustStr,
+    _payload: RustStr,
+    call_id: u64,
+) {
+    crate::extension_channel::reject(
+        call_id,
+        crate::extension_channel::PlatformFailure::new(
+            "E_NOT_SUPPORTED",
+            format!(
+                "no platform module for native extension {}",
+                extension.to_str()
+            ),
+        ),
+    );
+}
+
+// Never reached: the stub above answers every call at once, so none is cancelled.
+#[unsafe(export_name = "__swift_bridge__$native_extension_cancel")]
+extern "C" fn native_extension_cancel(_call_id: u64) {}
+
+// Reached only through the Logic runtime's `lx` surface, which a test of an installed lxapp
+// links. Link-only: a call aborts like the stubs above.
+host_stub!(activate_browser_tab());
+host_stub!(audio_send());
+host_stub!(autostart_is_enabled());
+host_stub!(autostart_is_supported());
+host_stub!(autostart_set_enabled());
+host_stub!(cancel_compress_video());
+host_stub!(cancel_preview_media());
+host_stub!(close_browser_tab());
+host_stub!(compress_video());
+host_stub!(connect_wifi());
+host_stub!(desktop_banner_hide());
+host_stub!(desktop_banner_show());
+host_stub!(destroy_managed_surface());
+host_stub!(device_permission());
+host_stub!(device_request_permission());
+host_stub!(dispatch_video_command());
+host_stub!(exit_app());
+host_stub!(extract_video_thumbnail());
+host_stub!(get_connected_wifi());
+host_stub!(get_video_info());
+host_stub!(get_wifi_list());
+host_stub!(hide_surface());
+host_stub!(is_wifi_enabled());
+host_stub!(notification_cancel());
+host_stub!(notification_cancel_all());
+host_stub!(notification_last_error());
+host_stub!(notification_permission());
+host_stub!(notification_request_permission());
+host_stub!(notification_show());
+host_stub!(notify_app_update_ready());
+host_stub!(open_external());
+host_stub!(open_managed_native_surface());
+host_stub!(pick_media());
+host_stub!(preview_media());
+host_stub!(set_app_badge());
+host_stub!(set_managed_surface_visible());
+host_stub!(set_tray_badge());
+host_stub!(set_tray_click_intercept());
+host_stub!(set_tray_icon());
+host_stub!(set_tray_menu());
+host_stub!(set_tray_title());
+host_stub!(set_tray_visible());
+host_stub!(set_video_player_callback());
+host_stub!(share());
+host_stub!(show_surface());
+host_stub!(start_wifi());
+host_stub!(update_orientation_ui());

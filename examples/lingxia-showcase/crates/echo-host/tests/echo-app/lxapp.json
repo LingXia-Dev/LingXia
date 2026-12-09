@@ -1,0 +1,7 @@
+{
+  "appId": "com.example.echo-app",
+  "version": "1.0.0",
+  "logic": true,
+  "pages": [{ "name": "home", "path": "pages/home/index" }],
+  "nativeExtensions": { "com.example.echo": "1.3" }
+}

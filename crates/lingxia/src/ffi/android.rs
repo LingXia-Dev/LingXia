@@ -108,6 +108,7 @@ fn init_cached_java_classes(env: &mut Env<'_>) {
         CachedClass::LxAppClipboard,
         CachedClass::LxAppNotification,
         CachedClass::LxAppAudio,
+        CachedClass::NativeExtensions,
     ];
 
     for class in classes {
@@ -1403,6 +1404,38 @@ pub extern "system" fn Java_com_lingxia_app_NativeApi_syncLxAppHostUI<'a>(
         };
         lxapp.sync_host_ui();
         Ok(true)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeExtensions_nativeResolve(
+    mut env: EnvUnowned,
+    _class: JClass,
+    call_id: jlong,
+    json: JString,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let json = json.try_to_string(env)?;
+        Ok(lingxia_platform::extension_channel::resolve(call_id as u64, json) as jboolean)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_lingxia_app_NativeExtensions_nativeReject(
+    mut env: EnvUnowned,
+    _class: JClass,
+    call_id: jlong,
+    code: JString,
+    message: JString,
+) -> jboolean {
+    env.with_env(|env| -> Result<jboolean, jni::errors::Error> {
+        let failure = lingxia_platform::extension_channel::PlatformFailure::new(
+            code.try_to_string(env)?,
+            message.try_to_string(env)?,
+        );
+        Ok(lingxia_platform::extension_channel::reject(call_id as u64, failure) as jboolean)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }

@@ -10,6 +10,7 @@ pub(crate) mod banner;
 mod clipboard;
 mod control_session_indicator;
 mod device;
+mod extension;
 pub(crate) mod file;
 mod file_dialog;
 mod gesture;
@@ -40,6 +41,12 @@ pub(crate) use app::request_windows_app_exit;
 pub use app::{
     Platform, WindowsTrayChange, current_languages, current_locale, windows_tray_installed,
 };
+pub use extension::{
+    NativeExtensionModule, NativeExtensionReply, bind_native_extension_thread,
+    register_native_extension,
+};
+#[cfg_attr(test, allow(unused_imports))]
+pub(crate) use extension::{cancel_extension_call, deliver_extension_call};
 pub use notification::{ensure_toast_activator, remove_toast_registration};
 pub use pull_to_refresh::{PagePull, report_windows_page_pull, windows_pull_refresh_indicator};
 pub use session::screen_locked;

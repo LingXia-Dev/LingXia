@@ -21,11 +21,17 @@ use tokio::sync::{mpsc, oneshot};
 mod macros;
 
 mod device;
+mod extension;
 mod lxapp_state;
 pub(crate) use lxapp_state::LxAppStates;
 #[cfg(feature = "testing")]
 #[doc(hidden)]
 pub mod testing;
+pub use extension::{
+    Ext, Extension, ExtensionContext, PlatformChannel, linked_extension_version,
+    register_linked_extensions,
+};
+pub(crate) use extension::{release_extension_states, set_host_data_dir};
 pub use lxapp_state::{FromLxApp, LxAppState};
 pub mod page_state;
 pub use page_state::{PageCallGuard, PageState, clear_page_state, track_page_call};
@@ -647,6 +653,27 @@ impl AuthenticatedCaller {
         }
     }
 
+    /// Whether the caller's live session holds registry privilege class `id` as `access` reads
+    /// it; a closed one holds none.
+    pub fn has_security_privilege(&self, id: &str, access: ExtensionAccess) -> bool {
+        let Ok(app) = self.app_scope().resource_grants().live_owner() else {
+            return false;
+        };
+        crate::LxAppSecurityPrivilege::new(id).is_ok_and(|privilege| match access {
+            ExtensionAccess::Default => app.has_security_privilege(&privilege),
+            ExtensionAccess::Granted => app.is_granted_security_privilege(&privilege),
+        })
+    }
+
+    /// Whether the caller's live session declares extension `id` in its `nativeExtensions`; a
+    /// closed one declares none.
+    pub fn declares_extension(&self, id: &str) -> bool {
+        self.app_scope()
+            .resource_grants()
+            .live_owner()
+            .is_ok_and(|app| app.declares_extension(id))
+    }
+
     /// The native-assigned class of the caller's session. For routes that
     /// admit every session and then scope what each class may touch; it is
     /// not an authorization check.
@@ -712,6 +739,8 @@ pub struct HostInvocationContext {
     /// The page whose View issued the call; `None` for Logic-originated
     /// calls. An id, so a stored context does not keep the page alive.
     page: Option<crate::page::PageInstanceId>,
+    /// The native extension whose route is called, from the route's registration.
+    extension: Option<&'static str>,
 }
 
 impl HostInvocationContext {
@@ -746,6 +775,7 @@ impl HostInvocationContext {
             caller: AuthenticatedCaller::for_lxapp(&lxapp),
             lxapp,
             page,
+            extension: None,
         })
     }
 
@@ -763,6 +793,7 @@ impl HostInvocationContext {
             caller: caller.clone(),
             lxapp,
             page: page.map(|page| page.instance_id()),
+            extension: None,
         })
     }
 
@@ -783,14 +814,92 @@ impl HostInvocationContext {
         self.lxapp.get_page_by_instance_id(self.page.as_ref()?)
     }
 
+    /// The native extension whose route this call reached, if any.
+    pub fn extension(&self) -> Option<&'static str> {
+        self.extension
+    }
+
     /// The page instance id attached to this call, if any (`None` for module-level `native`).
     pub fn page_id(&self) -> Option<&str> {
         self.page.as_ref().map(|id| id.as_str())
     }
 }
 
-/// The sole route-audience decision point.
-pub fn authorize(caller: &AuthenticatedCaller, audience: RouteAudience) -> bool {
+/// The sole route authorization point: the route's audience admits the caller's class, and a
+/// native extension's route also needs the caller to declare the extension in its manifest and
+/// to hold the registry privilege class named by its id.
+pub fn authorize(caller: &AuthenticatedCaller, policy: EffectiveRoutePolicy) -> bool {
+    admits_audience(caller, policy.audience())
+        && policy.extension().is_none_or(|id| {
+            caller.declares_extension(id)
+                && caller.has_security_privilege(id, policy.extension_access)
+        })
+}
+
+/// [`authorize`] for a call: an extension refusal is logged once per app, extension and
+/// reason, since the caller only sees the route as missing.
+fn authorize_call(name: &str, caller: &AuthenticatedCaller, policy: EffectiveRoutePolicy) -> bool {
+    if authorize(caller, policy) {
+        return true;
+    }
+    if let Some((id, refusal)) = extension_refusal(caller, policy) {
+        type Reported = HashSet<(String, &'static str, ExtensionRefusal)>;
+        static REPORTED: Mutex<Option<Reported>> = Mutex::new(None);
+        let app_id = caller.app_scope().identity().app_id().to_string();
+        let mut reported = REPORTED.lock().unwrap_or_else(|poison| poison.into_inner());
+        if reported
+            .get_or_insert_default()
+            .insert((app_id.clone(), id, refusal))
+        {
+            let why = match refusal {
+                ExtensionRefusal::Undeclared => {
+                    format!("without declaring it; add \"{id}\" to lxapp.json nativeExtensions")
+                }
+                ExtensionRefusal::Unprivileged(ExtensionAccess::Default) => {
+                    format!("but its registry grant leaves out privilege class \"{id}\"")
+                }
+                ExtensionRefusal::Unprivileged(ExtensionAccess::Granted) => {
+                    format!("which is granted only: its registry grant must name \"{id}\"")
+                }
+            };
+            crate::warn!("{app_id} called {name} of native extension {id} {why}");
+        }
+    }
+    false
+}
+
+/// Why a caller whose class the audience admits, in an open session with its registry grant
+/// decided, was refused an extension route.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum ExtensionRefusal {
+    Undeclared,
+    Unprivileged(ExtensionAccess),
+}
+
+/// The refusal worth telling the developer about; `None` when [`authorize`] would admit the
+/// call or refused it for the audience, a closed session or a pending grant.
+fn extension_refusal(
+    caller: &AuthenticatedCaller,
+    policy: EffectiveRoutePolicy,
+) -> Option<(&'static str, ExtensionRefusal)> {
+    let id = policy.extension()?;
+    if !admits_audience(caller, policy.audience()) {
+        return None;
+    }
+    let app = caller.app_scope().resource_grants().live_owner().ok()?;
+    if !app.permissions_ready() {
+        return None;
+    }
+    if !caller.declares_extension(id) {
+        Some((id, ExtensionRefusal::Undeclared))
+    } else if !caller.has_security_privilege(id, policy.extension_access) {
+        Some((id, ExtensionRefusal::Unprivileged(policy.extension_access)))
+    } else {
+        None
+    }
+}
+
+fn admits_audience(caller: &AuthenticatedCaller, audience: RouteAudience) -> bool {
     let class = caller.session_class();
     let app_id = caller.app_scope().identity().app_id();
     match audience {
@@ -819,6 +928,21 @@ pub fn authorize(caller: &AuthenticatedCaller, audience: RouteAudience) -> bool 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct EffectiveRoutePolicy {
     audience: RouteAudience,
+    /// The native extension that registered the route.
+    extension: Option<&'static str>,
+    extension_access: ExtensionAccess,
+}
+
+/// Which lxapps hold a native extension's privilege class, from its
+/// `[package.metadata.lingxia.extension] access`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum ExtensionAccess {
+    /// The registry privilege model: allowed unless the app's registry grant leaves it out.
+    #[default]
+    Default,
+    /// Only home, and an app whose registry grant's allowlist names the id (or `*`); no
+    /// registry, no record and an unconstrained grant are all refused.
+    Granted,
 }
 
 /// Read-only metadata for one production route.
@@ -847,11 +971,34 @@ impl EffectiveRouteMetadata {
 
 impl EffectiveRoutePolicy {
     pub const fn new(audience: RouteAudience) -> Self {
-        Self { audience }
+        Self {
+            audience,
+            extension: None,
+            extension_access: ExtensionAccess::Default,
+        }
     }
 
     pub const fn audience(self) -> RouteAudience {
         self.audience
+    }
+
+    /// The id of the native extension that registered the route, which is also the registry
+    /// privilege class a caller needs.
+    pub const fn extension(self) -> Option<&'static str> {
+        self.extension
+    }
+
+    /// Which callers hold the extension's privilege class.
+    pub const fn extension_access(self) -> ExtensionAccess {
+        self.extension_access
+    }
+
+    const fn in_extension(self, id: &'static str, access: ExtensionAccess) -> Self {
+        Self {
+            extension: Some(id),
+            extension_access: access,
+            ..self
+        }
     }
 }
 
@@ -978,6 +1125,60 @@ enum RouteHandler {
     Channel(Arc<dyn ChannelHandler>),
 }
 
+/// An extension route's handler: its invocations name the extension, for `Ext<T>`.
+struct InExtension<H: ?Sized> {
+    id: &'static str,
+    inner: Arc<H>,
+}
+
+impl HostHandler for InExtension<dyn HostHandler> {
+    fn call<'a>(
+        &'a self,
+        mut invocation: HostInvocationContext,
+        input: Option<String>,
+        cancel: HostCancel,
+    ) -> HostFuture<'a> {
+        invocation.extension = Some(self.id);
+        self.inner.call(invocation, input, cancel)
+    }
+}
+
+impl SyncHostHandler for InExtension<dyn SyncHostHandler> {
+    fn call_sync(
+        &self,
+        mut invocation: HostInvocationContext,
+        input: Option<String>,
+    ) -> lingxia_error::Result<HostOutput> {
+        invocation.extension = Some(self.id);
+        self.inner.call_sync(invocation, input)
+    }
+}
+
+impl ChannelHandler for InExtension<dyn ChannelHandler> {
+    fn on_open(
+        &self,
+        mut invocation: HostInvocationContext,
+        ctx: ChannelContext,
+        params: Option<String>,
+    ) {
+        invocation.extension = Some(self.id);
+        self.inner.on_open(invocation, ctx, params)
+    }
+}
+
+impl RouteHandler {
+    fn for_policy(self, policy: EffectiveRoutePolicy) -> Self {
+        let Some(id) = policy.extension() else {
+            return self;
+        };
+        match self {
+            Self::Host(inner) => Self::Host(Arc::new(InExtension { id, inner })),
+            Self::SyncHost(inner) => Self::SyncHost(Arc::new(InExtension { id, inner })),
+            Self::Channel(inner) => Self::Channel(Arc::new(InExtension { id, inner })),
+        }
+    }
+}
+
 /// One fully resolved production route. There is no constructor for a handler
 /// without its immutable effective metadata.
 struct EffectiveRouteRecord {
@@ -1012,7 +1213,7 @@ impl EffectiveRouteRegistry {
     ) -> HashMap<String, EffectiveRouteMetadata> {
         self.routes
             .iter()
-            .filter(|(_, route)| authorize(caller, route.metadata.audience()))
+            .filter(|(_, route)| authorize(caller, route.metadata.policy()))
             .map(|(key, route)| (key.clone(), route.metadata))
             .collect()
     }
@@ -1027,7 +1228,7 @@ impl EffectiveRouteRegistry {
         caller: &AuthenticatedCaller,
     ) -> Option<Arc<dyn HostHandler>> {
         let route = self.routes.get(name)?;
-        if !authorize(caller, route.metadata.audience()) {
+        if !authorize_call(name, caller, route.metadata.policy()) {
             return None;
         }
         match &route.handler {
@@ -1045,7 +1246,7 @@ impl EffectiveRouteRegistry {
         caller: &AuthenticatedCaller,
     ) -> Option<Arc<dyn SyncHostHandler>> {
         let route = self.routes.get(name)?;
-        if !authorize(caller, route.metadata.audience()) {
+        if !authorize_call(name, caller, route.metadata.policy()) {
             return None;
         }
         match &route.handler {
@@ -1060,7 +1261,7 @@ impl EffectiveRouteRegistry {
         caller: &AuthenticatedCaller,
     ) -> Option<Arc<dyn ChannelHandler>> {
         let route = self.routes.get(name)?;
-        if !authorize(caller, route.metadata.audience()) {
+        if !authorize_call(name, caller, route.metadata.policy()) {
             return None;
         }
         match &route.handler {
@@ -1084,7 +1285,8 @@ fn validate_host_namespace(namespace: &str) {
     );
 }
 
-fn register_effective_route(key: String, route: EffectiveRouteRecord) {
+fn register_effective_route(key: String, mut route: EffectiveRouteRecord) {
+    route.handler = route.handler.for_policy(route.metadata.policy);
     let inserted = {
         let mut registry = get_route_registry().lock().unwrap();
         registry.try_register(key.clone(), route)
@@ -1153,6 +1355,19 @@ impl HostRegistrationEntry {
 
     pub const fn audience(&self) -> RouteAudience {
         self.policy().audience()
+    }
+
+    /// Tags the route as native extension `id`'s, so `authorize` requires that privilege class
+    /// as `access` reads it.
+    #[doc(hidden)]
+    pub fn in_extension(mut self, id: &'static str, access: ExtensionAccess) -> Self {
+        let policy = match &mut self {
+            Self::Handler(registration) => &mut registration.policy,
+            Self::SyncHandler(registration) => &mut registration.policy,
+            Self::Channel(registration) => &mut registration.policy,
+        };
+        *policy = policy.in_extension(id, access);
+        self
     }
 }
 
@@ -1903,6 +2118,8 @@ mod tests {
         let workers = LxAppWorkers::init(1).unwrap();
         let app_id = format!("app.lingxia.scope-test.{}", Uuid::new_v4());
         register_synthetic_lxapp(app_id.clone());
+        // A test session has no manifest to declare the extensions it calls.
+        crate::lxapp::declare_every_extension_for_test(&app_id);
         let mut standard = LxApp::new_with_session_class_for_test(
             app_id.clone(),
             Arc::clone(&runtime),
@@ -1945,6 +2162,8 @@ mod tests {
         let workers = LxAppWorkers::init(1).unwrap();
         let app_id = format!("app.lingxia.grant-late.{}", Uuid::new_v4());
         register_synthetic_lxapp(app_id.clone());
+        // A test session has no manifest to declare the extensions it calls.
+        crate::lxapp::declare_every_extension_for_test(&app_id);
         let mut app = LxApp::new_with_session_class_for_test(
             app_id,
             runtime,
@@ -2723,6 +2942,228 @@ mod tests {
         drop(admitted);
     }
 
+    /// A live standard session; `permissions` is its registry grant, `None` unrestricted.
+    fn standard_session(
+        permissions: Option<crate::provider::LxAppPermissions>,
+    ) -> (tempfile::TempDir, Arc<LxApp>) {
+        session_declaring(permissions, true)
+    }
+
+    /// `declares_all` stands in for a manifest naming every extension; without it the session
+    /// declares none, as a manifest-less production lxapp (a synthetic one) does.
+    fn session_declaring(
+        permissions: Option<crate::provider::LxAppPermissions>,
+        declares_all: bool,
+    ) -> (tempfile::TempDir, Arc<LxApp>) {
+        session_with(declares_all, |app| match permissions {
+            Some(permissions) => app.grant_permissions_for_test(permissions),
+            None => app.approve_unrestricted_permissions_for_test(),
+        })
+    }
+
+    /// A live standard session; `grant` sets its registry grant.
+    fn session_with(
+        declares_all: bool,
+        grant: impl FnOnce(&mut LxApp),
+    ) -> (tempfile::TempDir, Arc<LxApp>) {
+        let root = tempfile::tempdir().expect("test app root");
+        let runtime = Platform::new(
+            root.path().join("data").display().to_string(),
+            root.path().join("cache").display().to_string(),
+            "en-US".to_string(),
+        )
+        .expect("test platform");
+        let app_id = format!("app.lingxia.extension-test.{}", Uuid::new_v4());
+        register_synthetic_lxapp(app_id.clone());
+        if declares_all {
+            crate::lxapp::declare_every_extension_for_test(&app_id);
+        }
+        let mut app = LxApp::new_with_session_class_for_test(
+            app_id,
+            Arc::new(runtime),
+            LxAppWorkers::init(1),
+            AppSessionClass::StandardApp,
+        )
+        .expect("standard app");
+        grant(&mut app);
+        let app = Arc::new(app);
+        app.bind_arc();
+        app.set_status(LxAppSessionStatus::Opened);
+        (root, app)
+    }
+
+    #[test]
+    fn an_extension_route_needs_the_callers_privilege_class() {
+        use crate::provider::LxAppPermissions;
+        register_host_entry(
+            HostRegistrationEntry::Handler(HostRegistration::new(
+                "ext_privilege",
+                "scan",
+                RouteAudience::AppSessionOnly,
+                Arc::new(TestHostHandler),
+            ))
+            .in_extension("com.test.scanner", ExtensionAccess::Default),
+        );
+        let reaches = |permissions: Option<LxAppPermissions>| {
+            let (_root, app) = standard_session(permissions);
+            let caller = AuthenticatedCaller::for_lxapp(&app);
+            let dispatched = get_host_for_caller("ext_privilege.scan", &caller).is_some();
+            let listed = effective_route_inventory(&caller).contains_key("ext_privilege.scan");
+            assert_eq!(dispatched, listed, "dispatch and the Ready schema agree");
+            dispatched
+        };
+        assert!(reaches(None), "no registry grant: default allow");
+        assert!(reaches(Some(LxAppPermissions::network([
+            "api.example.com"
+        ]))));
+        assert!(reaches(Some(LxAppPermissions::privileges([
+            "com.test.scanner"
+        ]))));
+        assert!(reaches(Some(LxAppPermissions::privileges(["*"]))));
+        assert!(!reaches(Some(LxAppPermissions::privileges(["downloads"]))));
+        assert!(!reaches(Some(LxAppPermissions::privileges(
+            Vec::<String>::new()
+        ))));
+
+        let (_root, app) = standard_session(None);
+        let caller = AuthenticatedCaller::for_lxapp(&app);
+        app.set_status(LxAppSessionStatus::Closed);
+        assert!(
+            get_host_for_caller("ext_privilege.scan", &caller).is_none(),
+            "a closed session holds no privilege"
+        );
+    }
+
+    #[test]
+    fn a_granted_extension_route_needs_a_grant_naming_it() {
+        use crate::provider::LxAppPermissions;
+        register_host_entry(
+            HostRegistrationEntry::Handler(HostRegistration::new(
+                "ext_granted",
+                "pay",
+                RouteAudience::AppSessionOnly,
+                Arc::new(TestHostHandler),
+            ))
+            .in_extension("com.test.pay", ExtensionAccess::Granted),
+        );
+        let reaches_session = |(_root, app): (tempfile::TempDir, Arc<LxApp>)| {
+            let caller = AuthenticatedCaller::for_lxapp(&app);
+            let dispatched = get_host_for_caller("ext_granted.pay", &caller).is_some();
+            let listed = effective_route_inventory(&caller).contains_key("ext_granted.pay");
+            assert_eq!(dispatched, listed, "dispatch and the Ready schema agree");
+            dispatched
+        };
+        let reaches = |permissions| reaches_session(standard_session(Some(permissions)));
+        let home = || session_with(true, |app| app.approve_unrestricted_permissions_for_test());
+        assert!(reaches_session(home()), "home holds every class");
+        let guest = || session_with(true, |app| app.start_guest_permissions_for_test());
+        assert!(
+            !reaches_session(guest()),
+            "a guest the registry gave no grant does not hold it"
+        );
+        assert!(
+            !reaches(LxAppPermissions::network(["api.example.com"])),
+            "a grant that leaves privileges open does not name it"
+        );
+        assert!(reaches(LxAppPermissions::privileges(["com.test.pay"])));
+        assert!(reaches(LxAppPermissions::privileges(["*"])));
+        assert!(!reaches(LxAppPermissions::privileges(["downloads"])));
+    }
+
+    #[test]
+    fn an_extension_route_needs_the_caller_to_declare_it_even_when_synthetic() {
+        register_host_entry(
+            HostRegistrationEntry::Handler(HostRegistration::new(
+                "ext_declared",
+                "scan",
+                RouteAudience::AppSessionOnly,
+                Arc::new(TestHostHandler),
+            ))
+            .in_extension("com.test.declared", ExtensionAccess::Default),
+        );
+        let reaches = |declares_all: bool| {
+            let (_root, app) = session_declaring(None, declares_all);
+            let caller = AuthenticatedCaller::for_lxapp(&app);
+            let dispatched = get_host_for_caller("ext_declared.scan", &caller).is_some();
+            let listed = effective_route_inventory(&caller).contains_key("ext_declared.scan");
+            assert_eq!(dispatched, listed, "dispatch and the Ready schema agree");
+            dispatched
+        };
+        assert!(reaches(true));
+        // Production registers synthetic lxapps (the built-in browser): its bundle source is no
+        // declaration, and home holds every privilege class, so only the declaration refuses it.
+        assert!(!reaches(false));
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn an_extension_refusal_is_told_only_to_an_admitted_open_decided_caller() {
+        use crate::provider::LxAppPermissions;
+        let route = |access| {
+            EffectiveRoutePolicy::new(RouteAudience::AppSessionOnly)
+                .in_extension("com.test.why", access)
+        };
+        let refusal = |permissions: Option<LxAppPermissions>,
+                       declares_all: bool,
+                       policy: EffectiveRoutePolicy| {
+            let (_root, app) = session_declaring(permissions, declares_all);
+            let caller = AuthenticatedCaller::for_lxapp(&app);
+            let refusal = extension_refusal(&caller, policy);
+            assert!(refusal.is_none() || !authorize(&caller, policy));
+            refusal.map(|(id, why)| {
+                assert_eq!(id, "com.test.why");
+                why
+            })
+        };
+        let default = route(ExtensionAccess::Default);
+        let granted = route(ExtensionAccess::Granted);
+        let downloads = || Some(LxAppPermissions::privileges(["downloads"]));
+
+        assert_eq!(refusal(None, true, default), None, "admitted");
+        assert_eq!(
+            refusal(None, false, default),
+            Some(ExtensionRefusal::Undeclared)
+        );
+        assert_eq!(
+            refusal(downloads(), true, default),
+            Some(ExtensionRefusal::Unprivileged(ExtensionAccess::Default))
+        );
+        assert_eq!(
+            refusal(
+                Some(LxAppPermissions::network(["api.example.com"])),
+                true,
+                granted
+            ),
+            Some(ExtensionRefusal::Unprivileged(ExtensionAccess::Granted))
+        );
+        let control_only = EffectiveRoutePolicy::new(RouteAudience::ControlAppOnly)
+            .in_extension("com.test.why", ExtensionAccess::Default);
+        assert_eq!(refusal(downloads(), true, control_only), None, "audience");
+
+        let (_root, closed) = session_declaring(downloads(), true);
+        closed.set_status(LxAppSessionStatus::Closed);
+        let caller = AuthenticatedCaller::for_lxapp(&closed);
+        assert_eq!(extension_refusal(&caller, default), None, "closed");
+
+        let mut deferred = None;
+        let (_root, pending) = session_with(true, |app| {
+            deferred = Some(app.defer_permissions_for_test());
+        });
+        let caller = AuthenticatedCaller::for_lxapp(&pending);
+        assert!(!authorize(&caller, default));
+        assert_eq!(extension_refusal(&caller, default), None, "pending");
+        deferred
+            .unwrap()
+            .resolve(Some(LxAppPermissions::privileges(["downloads"])));
+        assert_eq!(
+            extension_refusal(&caller, default),
+            Some((
+                "com.test.why",
+                ExtensionRefusal::Unprivileged(ExtensionAccess::Default)
+            ))
+        );
+    }
+
     #[test]
     fn audience_matrix_uses_authenticated_caller_class() {
         let standard = AuthenticatedCaller::standard_for_test(1);
@@ -2736,15 +3177,15 @@ mod tests {
             RouteAudience::ControlAppOrSurface,
         ];
         assert_eq!(
-            audiences.map(|audience| authorize(&standard, audience)),
+            audiences.map(|audience| authorize(&standard, EffectiveRoutePolicy::new(audience))),
             [true, false, false, false]
         );
         assert_eq!(
-            audiences.map(|audience| authorize(&control, audience)),
+            audiences.map(|audience| authorize(&control, EffectiveRoutePolicy::new(audience))),
             [true, true, false, true]
         );
         assert_eq!(
-            audiences.map(|audience| authorize(&surface, audience)),
+            audiences.map(|audience| authorize(&surface, EffectiveRoutePolicy::new(audience))),
             [true, false, true, true]
         );
     }
@@ -2805,7 +3246,7 @@ mod tests {
         for caller in &callers {
             let schema = registry.schema_for_caller(caller);
             for (index, audience) in audiences.iter().copied().enumerate() {
-                let expected = authorize(caller, audience);
+                let expected = authorize(caller, EffectiveRoutePolicy::new(audience));
                 let call = format!("test.call{index}");
                 let stream = format!("test.stream{index}");
                 let channel = format!("test.channel{index}");

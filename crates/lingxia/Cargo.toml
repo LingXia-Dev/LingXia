@@ -7,6 +7,9 @@ license = "MIT"
 repository.workspace = true
 keywords = ["lingxia", "lxapp", "cross-platform", "webview"]
 categories = ["web-programming", "api-bindings"]
+# Cargo allows one package per `links` value: two `lingxia` crates in one graph fail to resolve
+# instead of linking two runtimes with two route registries.
+links = "lingxia"
 
 [features]
 default = ["standard", "webview"]

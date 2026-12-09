@@ -46,6 +46,9 @@ mod banner_background;
 pub mod control_session;
 #[cfg(any(target_os = "android", target_env = "ohos"))]
 mod declared_panel;
+pub mod extension_channel;
+#[cfg(any(target_os = "windows", test))]
+mod extension_modules;
 pub(crate) mod rt;
 #[cfg(feature = "dev")]
 pub mod system_answer;
@@ -149,6 +152,8 @@ pub use apple::apply_staged_macos_update;
 
 #[cfg(target_os = "windows")]
 pub use windows::close_windows_url_surface_for_browser_tab;
+#[cfg(target_os = "windows")]
+pub use windows::{NativeExtensionModule, NativeExtensionReply, register_native_extension};
 #[cfg(target_os = "windows")]
 pub use windows::{
     WindowsTrayChange, WindowsUrlSurfaceWebTag, apply_staged_windows_update,

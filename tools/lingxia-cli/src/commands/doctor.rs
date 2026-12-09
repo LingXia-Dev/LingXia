@@ -58,7 +58,8 @@ pub fn execute(platforms: Vec<String>, json: bool) -> Result<()> {
         if !json {
             println!("{}", format!("[{}]", platform.as_str()).bold().cyan());
         }
-        let checks = platform_checks(&platform);
+        let mut checks = platform_checks(&platform);
+        checks.extend(rust_target_check(&platform));
         for check in checks {
             if !json {
                 print_check(&check);
@@ -327,6 +328,29 @@ fn platform_checks(platform: &PlatformType) -> Vec<CheckResult> {
         PlatformType::Harmony => harmony::doctor_checks(),
         PlatformType::Windows => windows::doctor_checks(),
     }
+}
+
+/// Whether the toolchain this project builds with has the platform's cross target; the
+/// desktop platforms build for the host itself.
+fn rust_target_check(platform: &PlatformType) -> Option<CheckResult> {
+    let target = match platform {
+        PlatformType::Android => "aarch64-linux-android",
+        PlatformType::Ios => crate::platform::apple::IOS_TARGET,
+        PlatformType::Harmony => crate::platform::harmony::OHOS_TARGET,
+        PlatformType::MacOs | PlatformType::Windows => return None,
+    };
+    let dir = crate::commands::project_upgrade::find_project_root()
+        .or_else(|| env::current_dir().ok())?;
+    Some(
+        match crate::commands::rust::missing_rust_target(&dir, target) {
+            Some(toolchain) => CheckResult::fail(
+                "Rust target",
+                format!("{target} is not installed for toolchain {toolchain}"),
+                Some(format!("Run `rustup target add {target}`.")),
+            ),
+            None => CheckResult::pass("Rust target", target.to_string()),
+        },
+    )
 }
 
 fn print_check(check: &CheckResult) {

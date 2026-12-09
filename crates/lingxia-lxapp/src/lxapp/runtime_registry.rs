@@ -8,6 +8,7 @@ static LXAPPS_MANAGER: OnceLock<Arc<LxApps>> = OnceLock::new();
 static RUNTIME: OnceLock<Arc<Platform>> = OnceLock::new();
 
 pub(crate) fn set_runtime(runtime: Arc<Platform>) {
+    crate::host::set_host_data_dir(runtime.app_data_dir());
     let _ = RUNTIME.set(runtime);
 }
 

@@ -3,6 +3,8 @@ mod audio;
 pub mod camera;
 mod clipboard;
 mod device;
+#[cfg(not(test))]
+mod extension;
 mod file;
 mod gesture;
 mod location;
@@ -16,5 +18,7 @@ mod ui_update;
 pub mod video_player;
 mod wifi;
 pub use app::Platform;
+#[cfg(not(test))]
+pub(crate) use extension::{cancel_extension_call, deliver_extension_call};
 pub use gesture::{GestureDriver, set_gesture_driver, set_host_overlays, set_refresh_indicator};
 pub use ui_update::set_harmony_host_appearance_dark;

@@ -167,6 +167,7 @@ lingxia::host!(AppHostAddon, routes = [notes_core]);
 ```
 
 An unlisted route crate is neither installed nor in the client; `lingxia` warns.
+A native extension crate links by being depended on, unlisted: [extensions.md](./extensions.md).
 
 ### Route names and defaults
 

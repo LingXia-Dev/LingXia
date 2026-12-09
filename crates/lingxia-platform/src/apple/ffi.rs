@@ -444,6 +444,14 @@ mod bridge {
         #[swift_bridge(swift_name = "LxAppWifi.removeWifiStateListener")]
         fn remove_wifi_state_listener(callback_id: u64);
 
+        // Answered later through `nativeExtensionResolve` or `nativeExtensionReject`.
+        #[swift_bridge(swift_name = "NativeExtensions.call")]
+        fn native_extension_call(extension_id: &str, method: &str, payload: &str, call_id: u64);
+
+        // The call's Rust side is gone: its reply ignores later answers and runs its cancel handler.
+        #[swift_bridge(swift_name = "NativeExtensions.cancel")]
+        fn native_extension_cancel(call_id: u64);
+
         // Network APIs
         #[swift_bridge(swift_name = "LxAppNetwork.getNetworkInfo")]
         fn get_network_info(callback_id: u64);
@@ -492,6 +500,8 @@ pub use bridge::{
 };
 #[cfg(all(target_os = "macos", not(test)))]
 pub(crate) use bridge::{desktop_banner_hide, desktop_banner_show};
+#[cfg(not(test))]
+pub(crate) use bridge::{native_extension_call, native_extension_cancel};
 #[cfg(target_os = "ios")]
 pub(crate) use bridge::{request_location_access, request_photo_add_access};
 #[cfg(target_os = "macos")]

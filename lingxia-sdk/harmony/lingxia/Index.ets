@@ -24,6 +24,11 @@ export { LxAppNavigation, handleSystemBack } from './src/main/ets/lxapp/LxAppNav
 export { LingxiaBaseAbility } from './src/main/ets/app/LingxiaBaseAbility';
 export { LxLog } from './src/main/ets/app/LxLog';
 export {
+  NativeExtensionModule,
+  NativeExtensionReply,
+  NativeExtensions
+} from './src/main/ets/app/NativeExtensions';
+export {
   PermissionFeature,
   PermissionGate,
   PermissionOutcome,

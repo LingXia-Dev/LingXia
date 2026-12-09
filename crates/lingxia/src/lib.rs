@@ -34,7 +34,29 @@ pub use lxapp::host::NativeDevtoolsAuthority;
 pub use lxapp::host::NativeHostRuntimeAuthority;
 
 pub use lxapp::host;
-pub use lxapp::host::{ChannelContext, ChannelMessage, FromLxApp, LxAppState, PageState, Progress};
+pub use lxapp::host::{
+    ChannelContext, ChannelMessage, Ext, Extension, ExtensionContext, FromLxApp, LxAppState,
+    PageState, PlatformChannel, Progress,
+};
+/// This native extension's id, as its `[package.metadata.lingxia.extension]` declares it; only
+/// inside an extension crate, whose build script sets it. For [`Ext::acquire`] from the
+/// extension's own Rust API:
+///
+/// ```ignore
+/// pub async fn open() -> lingxia::Result<lingxia::Ext<Indexer>> {
+///     lingxia::Ext::acquire(lingxia::extension_id!()).await
+/// }
+/// ```
+#[macro_export]
+macro_rules! extension_id {
+    () => {
+        env!(
+            "LINGXIA_EXTENSION_ID",
+            "lingxia::extension_id!() is only for a native extension crate: one with [package.metadata.lingxia.extension] whose build.rs calls lingxia_native_codegen::build()"
+        )
+    };
+}
+
 /// Mark a development Runner host before SDK initialization.
 pub use lxapp::register_runner_host;
 // Required by expansions of `#[lingxia::native]`; host applications should
@@ -151,6 +173,11 @@ mod terminal_automation;
 /// Route tests on plain `cargo test`: [`test_host!`] gives a [`testing::TestHost`].
 #[cfg(feature = "testing")]
 pub mod testing;
+
+/// The platform side of native extension calls, for a host that answers them in Rust.
+pub mod extension_platform {
+    pub use lingxia_platform::extension_channel::{PlatformFailure, handle};
+}
 pub use app::{home_app_id, lingxia_id, product_version};
 pub use lxapp::lingxia_surface::SizeClass;
 /// Where an lxapp is presented (main or aside) and whether the user can see

@@ -94,6 +94,23 @@ const RONG_MODULES: [&str; 14] = [
 mod page_startup_tests;
 
 #[cfg(test)]
+mod number_json_tests {
+    use super::number_json;
+
+    #[test]
+    fn a_whole_number_is_written_as_an_integer() {
+        let json = |value: f64| number_json(value).unwrap();
+        assert_eq!(json(1.0), "1");
+        assert_eq!(json(-0.0), "0");
+        assert_eq!(json(1.5), "1.5");
+        assert_eq!(json(9_007_199_254_740_992.0), "9007199254740992");
+        assert_eq!(json(-1e20), "-100000000000000000000");
+        assert_eq!(json(1e21), "1e+21");
+        assert!(number_json(f64::NAN).is_err());
+    }
+}
+
+#[cfg(test)]
 mod rong_modules_tests {
     #[test]
     fn requested_rong_modules_resolve() {
@@ -332,9 +349,7 @@ pub(crate) fn js_value_to_json_string(value: JSValue) -> Result<String, lingxia_
     }
     if value.is_number() {
         let value: f64 = value.into_value().try_into().map_err(crate::rong_error)?;
-        let number = serde_json::Number::from_f64(value)
-            .ok_or_else(|| lingxia_error::Error::internal("eval returned invalid number"))?;
-        return Ok(number.to_string());
+        return number_json(value);
     }
     if value.is_string() {
         let value: String = value.into_value().try_into().map_err(crate::rong_error)?;
@@ -344,6 +359,18 @@ pub(crate) fn js_value_to_json_string(value: JSValue) -> Result<String, lingxia_
         return object.to_json_string().map_err(crate::rong_error);
     }
     Ok("null".to_string())
+}
+
+/// A number as `JSON.stringify` writes it: a whole number below 1e21 without a fraction, so it
+/// reads back as an integer.
+fn number_json(value: f64) -> Result<String, lingxia_error::Error> {
+    if value.fract() == 0.0 && value.abs() < 1e21 {
+        // Exact: every whole f64 below 1e21 fits an i128.
+        return Ok((value as i128).to_string());
+    }
+    serde_json::Number::from_f64(value)
+        .map(|number| number.to_string())
+        .ok_or_else(|| lingxia_error::Error::internal("eval returned invalid number"))
 }
 
 /// What a Logic script threw: an `LxError` keeps its code, reason and data; anything else is

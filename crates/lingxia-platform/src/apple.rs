@@ -10,6 +10,8 @@ mod clipboard;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod dev_service_mark;
 mod device;
+#[cfg(not(test))]
+mod extension;
 mod ffi;
 
 /// True when the shell can use SMAppService (macOS 13+). Capability discovery
@@ -41,3 +43,5 @@ mod wifi;
 // Re-export Platform
 pub use app::Platform;
 pub use app::apply_staged_macos_update;
+#[cfg(not(test))]
+pub(crate) use extension::{cancel_extension_call, deliver_extension_call};

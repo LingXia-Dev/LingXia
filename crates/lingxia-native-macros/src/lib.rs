@@ -61,7 +61,11 @@ pub fn routes(input: TokenStream) -> TokenStream {
         #[doc(hidden)]
         pub fn __lingxia_install_routes() {
             static INSTALLED: ::std::sync::Once = ::std::sync::Once::new();
-            INSTALLED.call_once(__lingxia_native::install);
+            INSTALLED.call_once(|| {
+                __lingxia_native::install();
+                __lingxia_extensions::install();
+                ::lingxia::host::register_linked_extensions(__lingxia_extensions::LINKED);
+            });
         }
     }
     .into()
@@ -437,7 +441,7 @@ impl Plan {
                     });
                     call_args.push(quote! { __lingxia_payload });
                 }
-                Param::LxAppState(state_ty) => {
+                Param::LxAppState(state_ty) | Param::Ext(state_ty) => {
                     let ident = format_ident!("__lingxia_lxapp_state_{index}");
                     let open = quote_spanned! {state_ty.span()=>
                         <#state_ty>::__acquire(&__lingxia_invocation).await

@@ -102,7 +102,7 @@ impl Platform for WindowsPlatform {
             command.arg("--features").arg(features.join(","));
         }
 
-        crate::commands::rust::refuse_test_features(&command)?;
+        crate::commands::rust::check_build_graph(&command)?;
         let status = command
             .status()
             .context("Failed to execute cargo build for Windows host app")?;

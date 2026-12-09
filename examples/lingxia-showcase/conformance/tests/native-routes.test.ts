@@ -29,6 +29,10 @@ test('native routes: call, app error, and stream result', {
     await expect(view.testId('native-status')).toHaveText('Export finished');
     await expect(view.testId('native-exported')).toContainText('Buy milk');
   });
+  await t.step('a native extension the host links answers', async () => {
+    await view.testId('native-echo').click();
+    await expect(view.testId('native-echoed')).toContainText('hello from Logic');
+  });
 });
 
 // routes.rs sits in a private module: `lingxia::host!` must still register its routes.

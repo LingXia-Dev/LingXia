@@ -19,12 +19,13 @@ export function render({ data, actions }: View) {
   const progress = useLocal('');
   const add = useAction(actions.add);
   const findMissing = useAction(actions.findMissing);
+  const echo = useAction(actions.echo);
   const exporting = useAction(actions.export, {
     onData: step => progress.set(t('native.exportStep', { done: String(step.done), total: String(step.total) })),
   });
   const streaming = exporting.pending;
-  const busy = add.pending || findMissing.pending || streaming;
-  const error = add.error ?? findMissing.error ?? exporting.error;
+  const busy = add.pending || findMissing.pending || streaming || echo.pending;
+  const error = add.error ?? findMissing.error ?? exporting.error ?? echo.error;
   const submit = async () => {
     if (busy) return;
     if ((await add.run({ title: title.value })).ok) title.set('');
@@ -68,6 +69,10 @@ export function render({ data, actions }: View) {
             {data.exported ? (
               <text data-testid="native-exported" className="px-3 py-2 rounded-lg bg-surface-sunken text-xs">{data.exported}</text>
             ) : null}
+          </Section>
+          <Section title={t('native.extension')} description={t('native.extensionDetail')}>
+            <Button data-testid="native-echo" isDisabled={busy} onClick={() => echo.run()} label={t('native.echo')} />
+            {data.echoed ? <text data-testid="native-echoed" className="text-sm">{data.echoed}</text> : null}
           </Section>
         </view>
       </scroll>

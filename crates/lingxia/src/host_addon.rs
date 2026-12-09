@@ -187,7 +187,8 @@ impl<A> __HostAddonIs<A> for dyn Any {}
 /// or `lingxia::host!(AppHostAddon { .. })`.
 ///
 /// Installs every `#[lingxia::native]` route in the crate (the registry its `build.rs`
-/// writes with `lingxia_native_codegen::build()`), then those of each library crate in
+/// writes with `lingxia_native_codegen::build()`), those of every native extension among its
+/// dependencies (found by that build script, no listing), then those of each library crate in
 /// `routes = [notes_core, ..]` (each declares `lingxia::routes!()`), registers the addon, and
 /// exports the entrypoint each platform SDK calls. Harmony's needs `napi-derive-ohos` in the
 /// crate. With the crate's `devtools` feature it also starts the `lingxia dev` session bridge.
@@ -228,12 +229,15 @@ macro_rules! host {
             });
         }
 
-        /// This crate's routes, then each listed crate's; `lingxia::test_host!` installs them too.
+        /// This crate's routes, each linked native extension's, then each listed crate's;
+        /// `lingxia::test_host!` installs them too.
         #[doc(hidden)]
         pub fn __lingxia_install_routes() {
             static INSTALLED: ::std::sync::Once = ::std::sync::Once::new();
             INSTALLED.call_once(|| {
                 __lingxia_native::install();
+                __lingxia_extensions::install();
+                $crate::host::register_linked_extensions(__lingxia_extensions::LINKED);
                 $(::$krate::__lingxia_install_routes();)*
             });
         }

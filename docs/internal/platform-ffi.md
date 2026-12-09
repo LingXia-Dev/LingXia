@@ -111,6 +111,9 @@ exchange async platform results and pub-sub events without circular crate depend
 | **HarmonyOS** | OHOS N-API (`napi-ohos`) | Strict init order: initialize the Rust → ArkTS `ThreadSafeFunction` callback channel (`lingxia-messaging`) and GPU page bridge, require a non-null resource manager, wire surface frame capture, and only then boot the runtime. |
 | **Windows** | Pure in-process Rust | Host binaries link `lingxia-windows-sdk` (Layer 6) alongside `lingxia` (Layer 5). `lingxia-windows-contract` (Layer 2) holds the shared host backend trait, chrome renderer, aside-panel state, and DirectComposition surface capture hook (for surfaces invisible to GDI). |
 
+Native extensions add one more crossing per platform (a JNI class, a swift-bridge pair, a TSFN
+and two N-API exports, a Win32 message-only window); see `native-extensions.md`, section 6.
+
 ---
 
 ## 5. Threading, Feature Tiers, and Boundary Invariants

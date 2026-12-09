@@ -1,0 +1,40 @@
+[package]
+name = "lingxia-example-echo"
+version = "1.3.0"
+edition.workspace = true
+description = "A minimal native extension: routes, extension-scoped state, its manifest"
+license = "MIT"
+publish = false
+links = "com.example.echo"
+
+[package.metadata.lingxia.extension]
+id = "com.example.echo"
+
+[features]
+# A feature rather than a dev-dependency feature: as a dev-dependency it would build `lingxia`
+# with `testing` for every `--all-targets` build of this repository's workspace. A crate outside
+# this workspace writes `lingxia = { …, features = ["testing"] }` under [dev-dependencies] instead.
+testing = ["lingxia/testing"]
+
+[dependencies]
+lingxia = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[build-dependencies]
+lingxia-native-codegen = { workspace = true }
+
+[[test]]
+name = "platform"
+required-features = ["testing"]
+
+[[test]]
+name = "privilege"
+required-features = ["testing"]
+
+[[test]]
+name = "state"
+required-features = ["testing"]

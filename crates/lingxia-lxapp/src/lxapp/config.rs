@@ -1,3 +1,4 @@
+use crate::lxapp::host_class::HostClass;
 use crate::lxapp::page_chrome::AppearancePreference;
 use crate::lxapp::tabbar::TabBar;
 use crate::lxapp::version::Version;
@@ -16,6 +17,42 @@ pub struct LxAppInfo {
     pub version: String,
     /// LxApp channel (release|draft)
     pub release_type: String,
+}
+
+/// One `nativeExtensions` entry: `"1.2"` for every host, or
+/// `{ "version": "1.2", "on": ["desktop"] }` for an extension only those hosts must link.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    untagged,
+    expecting = r#"a "nativeExtensions" entry: "major.minor", or { "version": "major.minor", "on": ["mobile" | "desktop", ...] }"#
+)]
+pub(crate) enum ExtensionNeed {
+    Line(String),
+    Scoped(ScopedExtensionNeed),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ScopedExtensionNeed {
+    version: String,
+    on: Vec<HostClass>,
+}
+
+impl ExtensionNeed {
+    pub(crate) fn line(&self) -> &str {
+        match self {
+            Self::Line(line) => line,
+            Self::Scoped(scoped) => &scoped.version,
+        }
+    }
+
+    /// Whether a host of `class` must link the extension.
+    pub(crate) fn applies_on(&self, class: HostClass) -> bool {
+        match self {
+            Self::Line(_) => true,
+            Self::Scoped(scoped) => scoped.on.contains(&class),
+        }
+    }
 }
 
 /// Plugin definition embedded in `lxapp.json`.
@@ -75,6 +112,13 @@ pub(crate) struct LxAppConfig {
     /// Lowest host SDK runtime that may open this package.
     #[serde(default)]
     pub minRuntime: Option<String>,
+
+    /// The native extensions this lxapp calls, by id, each with the lowest version it needs as
+    /// `major.minor`: the host must link one of that major at that minor or later. An entry
+    /// with `on` binds only those host classes; elsewhere the lxapp installs and its calls
+    /// fail `E_NOT_FOUND`. A compatibility requirement checked at install, never a grant.
+    #[serde(default)]
+    pub(crate) nativeExtensions: BTreeMap<String, ExtensionNeed>,
 
     /// Logic entry configuration.
     ///
@@ -158,6 +202,64 @@ impl LxAppConfig {
         };
         lingxia_update::ensure_runtime_satisfies(required, runtime_version, appid, &self.version)
             .map_err(|error| crate::error::requires_runtime_upgrade(error.to_string()))
+    }
+
+    /// Whether the package names extension `id` in `nativeExtensions`: the only extensions whose
+    /// routes it may call.
+    pub(crate) fn declares_extension(&self, id: &str) -> bool {
+        self.nativeExtensions.contains_key(id)
+    }
+
+    /// Business code 6002, naming the extension, when this host does not link a native extension
+    /// the package needs at the line it needs.
+    pub(crate) fn ensure_extensions_linked(&self, appid: &str) -> Result<(), lingxia_error::Error> {
+        match self.unmet_extension(
+            crate::lxapp::host_class::host_class(),
+            crate::host::linked_extension_version,
+        ) {
+            Some(unmet) => Err(crate::error::requires_runtime_upgrade(format!(
+                "{appid}@{} {unmet}; update the host app",
+                self.version
+            ))),
+            None => Ok(()),
+        }
+    }
+
+    /// The first requirement binding a `class` host that `linked` (an id's linked version) does
+    /// not meet, described.
+    fn unmet_extension(
+        &self,
+        class: HostClass,
+        linked: impl Fn(&str) -> Option<&'static str>,
+    ) -> Option<String> {
+        self.nativeExtensions.iter().find_map(|(id, need)| {
+            if !need.applies_on(class) {
+                return None;
+            }
+            let (major, minor) = extension_line(need.line())?;
+            let Some(have) = linked(id) else {
+                return Some(format!(
+                    "needs native extension {id} {major}.{minor}, which this host does not link"
+                ));
+            };
+            // Under 0 every minor may break, as Cargo reads it.
+            let meets = Version::parse(have).is_ok_and(|have| {
+                have.major == major
+                    && if major == 0 {
+                        have.minor == minor
+                    } else {
+                        have.minor >= minor
+                    }
+            });
+            (!meets).then(|| {
+                let accepted = if major == 0 {
+                    format!("{major}.{minor}.x")
+                } else {
+                    format!("{major}.{minor} or a later {major}.x")
+                };
+                format!("needs native extension {id} {accepted}, and this host links {have}")
+            })
+        })
     }
 
     /// Create AppConfig from serde_json::Value
@@ -266,6 +368,25 @@ impl LxAppConfig {
                     )
                 })?;
                 *min_runtime = trimmed.to_string();
+            }
+        }
+
+        for (id, need) in &self.nativeExtensions {
+            if !is_extension_id(id) {
+                return Err(serde_json::Error::custom(format!(
+                    r#""nativeExtensions" key {id:?} must be an extension id such as "com.example.scanner""#
+                )));
+            }
+            if matches!(need, ExtensionNeed::Scoped(scoped) if scoped.on.is_empty()) {
+                return Err(serde_json::Error::custom(format!(
+                    r#""nativeExtensions" {id:?} "on" must name at least one of "mobile" and "desktop""#
+                )));
+            }
+            let wanted = need.line();
+            if extension_line(wanted).is_none() {
+                return Err(serde_json::Error::custom(format!(
+                    r#""nativeExtensions" {id:?} needs a version as "major.minor", not {wanted:?}"#
+                )));
             }
         }
 
@@ -456,9 +577,33 @@ pub(crate) fn is_safe_plugin_component(value: &str) -> bool {
             .all(|component| matches!(component, Component::Normal(_)))
 }
 
+/// `major.minor`, or `major.minor.patch` with the patch ignored: patches never gate.
+fn extension_line(version: &str) -> Option<(u32, u32)> {
+    let mut parts = version.trim().split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    match (parts.next(), parts.next()) {
+        (None, _) => Some((major, minor)),
+        (Some(patch), None) if patch.parse::<u32>().is_ok() => Some((major, minor)),
+        _ => None,
+    }
+}
+
+/// Reverse-DNS: two or more dot-separated labels of `[a-z][a-z0-9-]*`.
+fn is_extension_id(id: &str) -> bool {
+    let labels: Vec<&str> = id.split('.').collect();
+    labels.len() >= 2
+        && labels.iter().all(|label| {
+            label.starts_with(|c: char| c.is_ascii_lowercase())
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::LxAppConfig;
+    use super::{HostClass, LxAppConfig};
 
     #[test]
     fn page_entries_carry_no_renderer_metadata() {
@@ -709,6 +854,134 @@ mod tests {
             "pages": [{"name":"home","path":"lxplugin/com.example.pay/index"}]
         }));
         assert!(reserved_page.is_err());
+    }
+
+    fn with_extensions(extensions: serde_json::Value) -> Result<LxAppConfig, serde_json::Error> {
+        LxAppConfig::from_value(serde_json::json!({
+            "appId": "demo",
+            "version": "1.0.0",
+            "pages": [{ "name": "home", "path": "pages/home/index.html" }],
+            "nativeExtensions": extensions,
+        }))
+    }
+
+    #[test]
+    fn a_refused_native_extension_names_what_is_wrong() {
+        for (extensions, named) in [
+            (
+                serde_json::json!({ "com.Foo.scanner": "1.2" }),
+                "com.Foo.scanner",
+            ),
+            (
+                serde_json::json!({ "com.foo.scanner": "1.2.beta" }),
+                "1.2.beta",
+            ),
+        ] {
+            let err = with_extensions(extensions).unwrap_err().to_string();
+            assert!(
+                err.contains("nativeExtensions") && err.contains(named),
+                "{err}"
+            );
+        }
+    }
+
+    /// The rule the build tools share, row by row.
+    #[test]
+    fn the_shared_requirement_table_holds() {
+        let table: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../contracts/native-extensions/requirements.json"
+        ))
+        .unwrap();
+        let rows = |path: &str| table.pointer(path).unwrap().as_array().unwrap().clone();
+        let accepts =
+            |id: &str, line: &str| with_extensions(serde_json::json!({ id: line })).is_ok();
+        for id in rows("/ids/valid") {
+            assert!(accepts(id.as_str().unwrap(), "1.0"), "{id}");
+        }
+        for id in rows("/ids/invalid") {
+            assert!(!accepts(id.as_str().unwrap(), "1.0"), "{id}");
+        }
+        for row in rows("/lines/valid") {
+            let line = row[0].as_str().unwrap();
+            let expected = (
+                row[1].as_u64().unwrap() as u32,
+                row[2].as_u64().unwrap() as u32,
+            );
+            assert!(accepts("com.foo.x", line), "{line:?}");
+            assert_eq!(super::extension_line(line), Some(expected), "{line:?}");
+        }
+        for line in rows("/lines/invalid") {
+            assert!(!accepts("com.foo.x", line.as_str().unwrap()), "{line}");
+        }
+        for row in rows("/meets") {
+            let linked: &'static str = row[0].as_str().unwrap().to_string().leak();
+            let config = with_extensions(serde_json::json!({ "com.foo.x": row[1] })).unwrap();
+            let met = config
+                .unmet_extension(HostClass::Desktop, |_| Some(linked))
+                .is_none();
+            assert_eq!(met, row[2].as_bool().unwrap(), "{linked} for {}", row[1]);
+        }
+    }
+
+    #[test]
+    fn an_unmet_requirement_says_what_this_host_links() {
+        let config = with_extensions(serde_json::json!({ "com.foo.scanner": "1.2.9" })).unwrap();
+        let against =
+            |linked: Option<&'static str>| config.unmet_extension(HostClass::Desktop, |_| linked);
+        let older = against(Some("1.1.9")).expect("an older minor");
+        assert!(
+            older.contains("com.foo.scanner 1.2") && older.contains("links 1.1.9"),
+            "{older}"
+        );
+        let zero = with_extensions(serde_json::json!({ "com.foo.scanner": "0.3" })).unwrap();
+        let broke = zero
+            .unmet_extension(HostClass::Desktop, |_| Some("0.9.0"))
+            .expect("a 0.x minor may break");
+        assert!(broke.contains("0.3.x"), "{broke}");
+        let missing = against(None).expect("not linked");
+        assert!(missing.contains("does not link"), "{missing}");
+    }
+
+    #[test]
+    fn a_requirement_on_some_hosts_binds_only_those() {
+        let config = with_extensions(serde_json::json!({
+            "com.foo.indexer": { "version": "1.2", "on": ["desktop"] },
+            "com.foo.scanner": "0.4",
+        }))
+        .unwrap();
+        let unmet = |class| {
+            config.unmet_extension(class, |id| (id == "com.foo.scanner").then_some("0.4.1"))
+        };
+        assert_eq!(
+            unmet(HostClass::Mobile),
+            None,
+            "a phone need not link the indexer"
+        );
+        let desktop = unmet(HostClass::Desktop).expect("a desktop must link the indexer");
+        assert!(desktop.contains("com.foo.indexer"), "{desktop}");
+        assert!(config.nativeExtensions["com.foo.scanner"].applies_on(HostClass::Mobile));
+
+        for (entry, named) in [
+            (serde_json::json!({ "version": "1.2", "on": [] }), "\"on\""),
+            (
+                serde_json::json!({ "version": "1.x", "on": ["mobile"] }),
+                "1.x",
+            ),
+            (
+                serde_json::json!({ "version": "1.2", "on": ["tv"] }),
+                "nativeExtensions",
+            ),
+            (
+                serde_json::json!({ "version": "1.2", "platforms": ["macos"] }),
+                "nativeExtensions",
+            ),
+            (serde_json::json!(12), "nativeExtensions"),
+        ] {
+            let err = with_extensions(serde_json::json!({ "com.foo.indexer": entry }))
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains(named), "{err}");
+        }
     }
 }
 

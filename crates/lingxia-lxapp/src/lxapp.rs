@@ -304,6 +304,29 @@ pub fn register_synthetic_lxapp(appid: impl Into<String>) {
     register_lxapp_bundle_source(appid, LxAppBundleSource::Synthetic);
 }
 
+#[cfg(any(test, feature = "testing"))]
+static DECLARES_EVERY_EXTENSION: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+/// For a test session, which has no manifest to declare the extensions it calls. Never
+/// derived from a bundle source: production registers synthetic lxapps too.
+#[cfg(any(test, feature = "testing"))]
+pub(crate) fn declare_every_extension_for_test(appid: &str) {
+    DECLARES_EVERY_EXTENSION
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .get_or_insert_default()
+        .insert(appid.to_string());
+}
+
+#[cfg(any(test, feature = "testing"))]
+fn declares_every_extension_for_test(appid: &str) -> bool {
+    DECLARES_EVERY_EXTENSION
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .as_ref()
+        .is_some_and(|apps| apps.contains(appid))
+}
+
 /// SDK-internal, content-less owner for a desktop host surface graph when the
 /// product does not configure a home lxapp.
 pub const HOST_SURFACE_OWNER_APP_ID: &str = "app.lingxia.host-surface-owner";
@@ -525,6 +548,15 @@ fn first_evictable_appid(
 }
 
 impl LxApps {
+    #[cfg(feature = "testing")]
+    pub(crate) fn for_test(
+        runtime: Platform,
+        executor: Arc<LxAppWorkers>,
+        capacity: usize,
+    ) -> Self {
+        Self::new(runtime, executor, capacity)
+    }
+
     fn new(runtime: Platform, executor: Arc<LxAppWorkers>, capacity: usize) -> Self {
         info!("LxApps manager initialized with {} workers", capacity);
         let runtime = Arc::new(runtime);
@@ -873,10 +905,16 @@ impl LxApps {
                     e
                 )
                 .with_appid(appid.clone());
-                // Installation commits metadata last, so the previous bundle is
-                // still available. Rebuild through the normal constructor: restart
-                // has already retired the old session, and first installs with no
-                // usable bundle must still fail setup.
+                // A first install has nothing to fall back to: its apply error, such as a
+                // refusal, is the answer rather than a missing bundle.
+                if metadata::get(&appid, release_type).ok().flatten().is_none()
+                    && lxapp_bundle_source_for(&appid).is_none()
+                {
+                    return Err(e);
+                }
+                // Installation commits metadata last, so the previous bundle is still
+                // available. Rebuild through the normal constructor: restart has already
+                // retired the old session.
             }
         } else if let Some(app_arc) = self.lxapps.get(&appid) {
             return Ok(app_arc.clone());
@@ -2538,6 +2576,7 @@ impl LxApp {
         // Terminate AppService (receiver handles its own state)
         let termination = self.executor.terminate_app_svc(self.clone_arc());
         self.lxapp_states.clear();
+        crate::host::release_extension_states(&self.appid, self.session_id());
         self.app_launch_dispatched.store(false, Ordering::SeqCst);
         self.open_shown.store(false, Ordering::SeqCst);
         self.launch_settled.send_replace(false);
@@ -2719,6 +2758,22 @@ impl LxApp {
     pub(crate) fn approve_unrestricted_permissions_for_test(&mut self) {
         self.host_permissions =
             permissions::HostPermissions::start(&self.appid, self.release_type.into(), true);
+    }
+
+    /// Start as a guest app, not home; with no registry provider it holds no grant.
+    #[cfg(test)]
+    pub(crate) fn start_guest_permissions_for_test(&mut self) {
+        self.host_permissions =
+            permissions::HostPermissions::start(&self.appid, self.release_type.into(), false);
+    }
+
+    /// Apply `permissions` as the registry's grant for this instance.
+    #[cfg(any(test, feature = "testing"))]
+    pub(crate) fn grant_permissions_for_test(
+        &mut self,
+        permissions: crate::provider::LxAppPermissions,
+    ) {
+        self.host_permissions = permissions::HostPermissions::granted(permissions);
     }
 
     /// Leave the grant pending, as a cold registry lookup does, and hand back
@@ -2931,6 +2986,9 @@ impl LxApp {
         if let Err(error) = config.ensure_runtime_satisfies(&self.appid, crate::SDK_RUNTIME_VERSION)
         {
             error!("Loading despite runtime floor: {}", error).with_appid(self.appid.clone());
+        }
+        if let Err(error) = config.ensure_extensions_linked(&self.appid) {
+            error!("Loading despite native extensions: {}", error).with_appid(self.appid.clone());
         }
 
         let mut tabbar = config
@@ -4177,6 +4235,15 @@ impl LxApp {
             .is_domain_allowed(domain, crate::is_dev_session())
     }
 
+    /// Whether this app may call extension `id`'s routes: its manifest declares it.
+    pub(crate) fn declares_extension(&self, id: &str) -> bool {
+        #[cfg(any(test, feature = "testing"))]
+        if declares_every_extension_for_test(&self.appid) {
+            return true;
+        }
+        self.config().declares_extension(id)
+    }
+
     /// Whether this instance may use a high-risk capability class.
     ///
     /// Home, and a guest with no provider, allow every class. A registered
@@ -4184,6 +4251,12 @@ impl LxApp {
     /// such as camera, media and location stay on host/platform flows.
     pub fn has_security_privilege(&self, privilege: &LxAppSecurityPrivilege) -> bool {
         self.host_permissions.allows_privilege(privilege.as_str())
+    }
+
+    /// Whether this instance holds `privilege` without default allow: it is home, or its
+    /// registry grant's allowlist names the class (or `*`). No grant holds it.
+    pub fn is_granted_security_privilege(&self, privilege: &LxAppSecurityPrivilege) -> bool {
+        self.host_permissions.grants_privilege(privilege.as_str())
     }
 
     /// Take the right to resolve this session's grants. Only the first caller

@@ -364,7 +364,7 @@ fn authorize_caller(
     let metadata = logic_route_inventory()
         .get(route.name())
         .expect("every Logic route enum value has immutable policy metadata");
-    host::authorize(caller, metadata.policy().audience())
+    host::authorize(caller, metadata.policy())
         .then_some(())
         .ok_or(LogicAuthorizationDenied { route })
 }

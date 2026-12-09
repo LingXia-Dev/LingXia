@@ -1,0 +1,36 @@
+[package]
+name = "lingxia-example-extension-host"
+version = "0.0.0"
+edition.workspace = true
+description = "A host crate that links a native extension by depending on it"
+license = "MIT"
+publish = false
+
+[features]
+# A feature rather than a dev-dependency feature: as a dev-dependency it would build `lingxia`
+# with `testing` for every `--all-targets` build of this repository's workspace. A crate outside
+# this workspace writes `lingxia = { …, features = ["testing"] }` under [dev-dependencies] instead.
+testing = ["lingxia/testing"]
+# `lingxia::host!` reads this feature; in a real host it starts the `lingxia dev` session.
+devtools = []
+
+[dependencies]
+lingxia = { workspace = true, features = ["standard"] }
+# Renamed on purpose: the generated install chain names the dependency by its key.
+echo = { package = "lingxia-example-echo", path = "../echo" }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+tempfile = "3"
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[build-dependencies]
+lingxia-native-codegen = { workspace = true }
+
+[[test]]
+name = "e2e"
+required-features = ["testing"]
+
+[[test]]
+name = "linked"
+required-features = ["testing"]

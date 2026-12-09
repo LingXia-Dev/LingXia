@@ -369,7 +369,7 @@ impl UpdateManager {
         ))
     }
 
-    /// A downloaded package is also held to its runtime floor. Refusing it
+    /// A downloaded package is also held to its runtime floor and its native extensions. Refusing it
     /// before metadata commits keeps the previous install in place.
     /// The archive's own `lxapp.json` is under the signed sha256, so it must
     /// name the app and version this install was for.
@@ -393,7 +393,8 @@ impl UpdateManager {
                 manifest.version
             )));
         }
-        manifest.ensure_runtime_satisfies(lxappid, crate::SDK_RUNTIME_VERSION)
+        manifest.ensure_runtime_satisfies(lxappid, crate::SDK_RUNTIME_VERSION)?;
+        manifest.ensure_extensions_linked(lxappid)
     }
 
     fn validate_installed_lxapp_manifest(
@@ -724,5 +725,18 @@ mod tests {
                 &lingxia_error::Error::from(super::error_bridge::update_error(error))
             ));
         }
+    }
+
+    #[test]
+    fn a_package_needing_an_extension_this_host_lacks_asks_for_a_host_update() {
+        let manifest = r#"{"appId":"shop","version":"1.2.0","pages":[{"name":"home","path":"pages/home/index"}],"nativeExtensions":{"com.test.absent":"1.0"}}"#;
+        let dir = install_dir(manifest);
+        let error = UpdateManager::validate_downloaded_lxapp_manifest("shop", "1.2.0", dir.path())
+            .unwrap_err();
+        assert!(
+            crate::error::is_requires_runtime_upgrade(&error),
+            "{error:?}"
+        );
+        assert!(error.to_string().contains("com.test.absent"), "{error}");
     }
 }
