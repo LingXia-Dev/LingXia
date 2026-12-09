@@ -264,11 +264,35 @@ async function macChatInputNode(
     });
   })) as ChatPageInput;
   if (!page.visible || !page.input) return undefined;
+  const origin = await macWebViewOrigin(desktop, host, page.viewport);
+  if (!origin) return undefined;
+  return {
+    id: origin.id,
+    role: 'textarea',
+    name: 'Message',
+    enabled: !page.input.disabled,
+    focused: page.input.focused,
+    rect: {
+      x: origin.x + Math.round(page.input.x),
+      y: origin.y + Math.round(page.input.y),
+      w: Math.round(page.input.width),
+      h: Math.round(page.input.height),
+    },
+  };
+}
+
+// The native frame of the web view showing a page with this viewport: the web view is
+// this app's own element, so it is in the tree without the grant, sized to its page.
+async function macWebViewOrigin(
+  desktop: DesktopDriver,
+  host: DesktopWindowInfo,
+  viewport: { width: number; height: number },
+): Promise<{ id: string; x: number; y: number } | undefined> {
   const views: DesktopAxNode[] = [];
   const walk = (node: DesktopAxNode) => {
     if (node.role === 'group'
-      && Math.abs(node.rect.w - page.viewport.width) <= 1
-      && Math.abs(node.rect.h - page.viewport.height) <= 1) views.push(node);
+      && Math.abs(node.rect.w - viewport.width) <= 1
+      && Math.abs(node.rect.h - viewport.height) <= 1) views.push(node);
     node.children?.forEach(walk);
   };
   walk(await desktop.ax.tree({ window: host.id }));
@@ -276,19 +300,56 @@ async function macChatInputNode(
   // AppKit nests the web view in a container of its size: one origin, one view.
   const [view] = views;
   if (views.some((other) => Math.abs(other.rect.x - view.rect.x) > 1 || Math.abs(other.rect.y - view.rect.y) > 1)) {
-    throw new Error(`more than one web view the Chat page's size: ${JSON.stringify(views.map((v) => v.rect))}`);
+    throw new Error(`more than one web view the page's size: ${JSON.stringify(views.map((v) => v.rect))}`);
   }
+  return { id: view.id, x: view.rect.x, y: view.rect.y };
+}
+
+// macOS: a showcase-web page's innermost element with this text, placed on screen
+// through its web view, while WebKit shows the page.
+async function macWebPageText(
+  desktop: DesktopDriver,
+  host: DesktopWindowInfo,
+  automation: Fixture['automation'],
+  pageName: 'chat' | 'feedback',
+  text: string,
+): Promise<{ node: DesktopAxNode; origin: { x: number; y: number } } | undefined> {
+  const page = await automation.lxapp('lingxia-showcase-web').page({ name: pageName }, { timeout: 1_000 })
+    .catch(() => undefined);
+  if (!page) return undefined;
+  const probe = JSON.parse(await page.view.eval(({ document, window }, text) => {
+    const doc = document as unknown as ProbeDocument & { visibilityState: string };
+    const match = Array.from(document.querySelectorAll('body *'))
+      .filter((element) => (element.textContent?.trim() ?? '') === text)
+      .pop();
+    const rect = match?.getBoundingClientRect();
+    return JSON.stringify({
+      visible: doc.visibilityState === 'visible',
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      rect: rect ? { x: rect.left, y: rect.top, width: rect.width, height: rect.height } : null,
+    });
+  }, text)) as {
+    visible: boolean;
+    viewport: { width: number; height: number };
+    rect: { x: number; y: number; width: number; height: number } | null;
+  };
+  if (!probe.visible || !probe.rect || probe.rect.width <= 0 || probe.rect.height <= 0) return undefined;
+  const origin = await macWebViewOrigin(desktop, host, probe.viewport);
+  if (!origin) return undefined;
   return {
-    id: view.id,
-    role: 'textarea',
-    name: 'Message',
-    enabled: !page.input.disabled,
-    focused: page.input.focused,
-    rect: {
-      x: view.rect.x + Math.round(page.input.x),
-      y: view.rect.y + Math.round(page.input.y),
-      w: Math.round(page.input.width),
-      h: Math.round(page.input.height),
+    origin,
+    node: {
+      id: origin.id,
+      role: 'statictext',
+      name: text,
+      enabled: true,
+      focused: false,
+      rect: {
+        x: origin.x + Math.round(probe.rect.x),
+        y: origin.y + Math.round(probe.rect.y),
+        w: Math.round(probe.rect.width),
+        h: Math.round(probe.rect.height),
+      },
     },
   };
 }
@@ -2954,6 +3015,12 @@ async function asidePageTop(
   pageName: 'chat' | 'feedback',
   text: string,
 ): Promise<{ top: number; left: number } | undefined> {
+  if (platform === 'macos') {
+    const found = await macWebPageText(desktop, host, t.automation, pageName, text);
+    return found && inRightAside(host, found.node.rect)
+      ? { top: found.origin.y, left: found.origin.x }
+      : undefined;
+  }
   // The text node itself, never the web area (it carries the page title as
   // its name, and the Chat page's title is its heading). macOS reports text
   // as `statictext` with the text in `value`; Windows UIA as `text` with the
@@ -3070,7 +3137,9 @@ test('keeps an aside lxapp page stack and its floats inside the aside', {
         return current.name === 'feedback' && current.ready ? current : undefined;
       }, `Chat feedback page ready (${phase})`);
       const feedback = await waitForValue(
-        () => visibleHostAxNode(desktop, host!, 'Help us improve'),
+        async () => (platform === 'macos'
+          ? (await macWebPageText(desktop, host!, t.automation, 'feedback', 'Help us improve'))?.node
+          : await visibleHostAxNode(desktop, host!, 'Help us improve')),
         `feedback page rendered (${phase})`,
         60_000,
       );
@@ -3461,11 +3530,10 @@ test('maximizes an aside over a main that keeps its frame and restores it on eve
     await maximize('Escape');
     // Focus the Chat page on its heading, not in a text field: a field may
     // consume Escape itself, and only an unconsumed Escape leaves Maximize.
-    const heading = await waitForValue(async () => {
-      const nodes = await desktop.ax.query({ window: host!.id, match: 'value:AI Chat', all: true })
-        .catch(() => [] as DesktopAxNode[]);
-      return nodes.find((node) => node.role === 'statictext' && node.rect.w > 0);
-    }, 'Chat heading to focus the aside');
+    const heading = await waitForValue(
+      async () => (await macWebPageText(desktop, host!, t.automation, 'chat', 'AI Chat'))?.node,
+      'Chat heading to focus the aside',
+    );
     await desktop.window.focus({ window: host.id });
     await desktop.pointer.click({ at: [
       heading.rect.x + Math.round(heading.rect.w / 2),
@@ -3938,15 +4006,23 @@ async function visibleBrowserAsideFrame(
     if (!main) return undefined;
     return others.map((window) => window.bounds).find((bounds) => rectOnEdge(host, bounds, edge));
   }
-  const nodes = await desktop.ax.query({ window: host.id, match: key, all: true })
-    .catch(() => [] as DesktopAxNode[]);
-  return nodes
-    .filter((node) => (
-      (node.value === key || node.name === key)
-      && rectInside(host, node.rect)
-    ))
-    .map((node) => node.rect)
-    .find((rect) => rectOnEdge(host, rect, edge));
+  // macOS: the tab's page says whether WebKit shows it, and its web view's native
+  // frame says where; the page's own text is web content AX reaches only with the grant.
+  const browser = current?.automation.browser;
+  if (!browser) throw new Error('no running case to read the browser through');
+  const tab = (await browser.tabs().catch(() => [] as Awaited<ReturnType<typeof browser.tabs>>))
+    .find((candidate) => (candidate.currentUrl ?? '').includes(key));
+  if (!tab) return undefined;
+  const page = await browser.eval<string>({
+    tab: tab.tabId,
+    js: 'JSON.stringify({ visible: document.visibilityState === "visible", width: innerWidth, height: innerHeight })',
+  }).then((json) => JSON.parse(json) as { visible: boolean; width: number; height: number })
+    .catch(() => undefined);
+  if (!page?.visible) return undefined;
+  const origin = await macWebViewOrigin(desktop, host, page);
+  if (!origin) return undefined;
+  const rect = { x: origin.x, y: origin.y, w: page.width, h: page.height };
+  return rectInside(host, rect) && rectOnEdge(host, rect, edge) ? rect : undefined;
 }
 
 function windowContainsRect(
@@ -4427,7 +4503,9 @@ test('promotes a dragged lxapp aside to a main without reloading it', {
       .toHaveValue(draft, { timeout: 30_000 });
     // The draft replaces the "Message" placeholder AX matches the input by.
     await waitForValue(async () => {
-      const node = await visibleHostAxNode(desktop, host!, draft);
+      const node = current?.platform === 'macos'
+        ? await visibleChatInputAxNode(desktop, host!)
+        : await visibleHostAxNode(desktop, host!, draft);
       return node && !inRightAside(host!, node.rect) ? node : undefined;
     }, 'Chat input with its draft in the main area');
 
