@@ -1,7 +1,7 @@
 use super::app::Platform;
 use crate::traits::media_interaction::{
     CameraFacing, MediaKind, MediaObjectFit, MediaPicker, MediaSource, PickMediaMode,
-    PickMediaRequest, PreviewMediaRequest, SaveMediaRequest, ScanCodeRequest, ScanType,
+    PickMediaRequest, PreviewMediaRequest, SaveMediaRequest, ScanCodeRequest,
 };
 use crate::traits::media_runtime::{
     CompressImageRequest, CompressVideoRequest, ExtractVideoThumbnailRequest, ImageInfo,

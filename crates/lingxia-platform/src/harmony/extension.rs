@@ -1,7 +1,7 @@
 //! Delivers native extension calls, and their cancels, to the ArkTS `NativeExtensions` registry.
 
 use crate::extension_channel::{PlatformCall, PlatformFailure};
-use lingxia_webview::platform::harmony::tsfn::call_arkts;
+use lingxia_messaging::arkts::call_arkts;
 
 pub(crate) fn deliver_extension_call(call: PlatformCall) -> Result<(), PlatformFailure> {
     let call_id = call.call_id.to_string();
