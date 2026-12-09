@@ -52,7 +52,7 @@ export default function CanvasPage() {
           aria-label="Three dots in orbit"
           data-testid="canvas-orbit"
           className="h-48"
-          paint={(ctx, size) => drawOrbit(ctx, { ...size, time: 0, delta: 0 })}
+          paint={(ctx, size) => drawOrbit(ctx, { ...size, timeMs: 0, deltaMs: 0 })}
           paintFrame={playing && !env.reducedMotion ? drawOrbit : undefined}
           frameRate={60}
         />
