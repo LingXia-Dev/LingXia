@@ -1,5 +1,6 @@
-//! The frame-statistics HUD: drawn by the core over the page, never part of its nodes,
-//! semantics or hit testing.
+//! What the core draws over the page in dev builds: the frame-statistics HUD, never part of its
+//! nodes, semantics or hit testing, and the build-problems banner, which a press copies and
+//! which reads as a button of its own.
 use crate::layout::Renderer;
 use crate::scene::paint::Paint;
 use crate::text::Glyph;
@@ -171,19 +172,23 @@ const PROBLEMS: [u8; 4] = [153, 27, 27, 235];
 const PROBLEM_LINES: usize = 3;
 
 /// The dev session's problems banner across the top of a `width`-wide page, below `top`
-/// (logical px): the report's count and first diagnostics, over the build still running.
-pub(crate) fn problems(renderer: &mut Renderer, report: &str, width: f32, top: f32) -> Vec<Paint> {
-    let lines = banner_lines(report, width);
+/// (logical px): the report's count and first diagnostics, over the build still running. With
+/// its bounds, where a press copies the whole report; `copied` confirms the last one did.
+pub(crate) fn problems(
+    renderer: &mut Renderer,
+    report: &str,
+    width: f32,
+    top: f32,
+    copied: bool,
+) -> (Vec<Paint>, [f32; 4]) {
+    let lines = banner_lines(report, width, copied);
     let x = MARGIN;
     let y = top + MARGIN;
     let height = PAD * 2.0 + LINE * lines.len() as f32;
+    let bounds = [x, y, (width - MARGIN * 2.0).max(0.0), height];
     let mut paints = vec![
         Paint::Transform(Affine::IDENTITY),
-        rect(
-            PROBLEMS,
-            [x, y, (width - MARGIN * 2.0).max(0.0), height],
-            6.0,
-        ),
+        rect(PROBLEMS, bounds, 6.0),
     ];
     for (index, line) in lines.iter().enumerate() {
         text(
@@ -193,12 +198,21 @@ pub(crate) fn problems(renderer: &mut Renderer, report: &str, width: f32, top: f
             &mut paints,
         );
     }
-    paints
+    (paints, bounds)
+}
+
+/// The banner's last line: how to take the whole report, or that the last press took it.
+pub(crate) fn problems_hint(copied: bool) -> &'static str {
+    if copied {
+        "Copied all errors to the clipboard."
+    } else {
+        "Click to copy all errors · the last good build runs on"
+    }
 }
 
 /// The report's first line (its count) and first diagnostics, each cut to what fits `width`;
-/// a diagnostic's indented detail lines stay in the terminal.
-fn banner_lines(report: &str, width: f32) -> Vec<String> {
+/// a diagnostic's indented detail lines stay in the terminal and the copy.
+fn banner_lines(report: &str, width: f32, copied: bool) -> Vec<String> {
     // Monospace glyphs advance about 0.6 em.
     let fits = (((width - MARGIN * 2.0 - PAD * 2.0) / (FONT * 0.6)).floor() as usize).max(8);
     let cut = |line: &str| {
@@ -215,11 +229,9 @@ fn banner_lines(report: &str, width: f32) -> Vec<String> {
         .filter(|line| !line.trim().is_empty() && !line.starts_with(char::is_whitespace));
     let mut shown: Vec<String> = lines.by_ref().take(PROBLEM_LINES + 1).map(cut).collect();
     if lines.next().is_some() {
-        shown.push(cut("… more in the terminal"));
+        shown.push(cut("… more in the terminal and the copy"));
     }
-    shown.push(cut(
-        "The last good build keeps running; save a fix to apply it.",
-    ));
+    shown.push(cut(problems_hint(copied)));
     shown
 }
 
@@ -233,14 +245,27 @@ mod tests {
             pages/a.tsx:1:1: TS2345: one\n  detail of one\n\
             pages/b.tsx:2:1: TS2345: two\npages/c.tsx:3:1: TS2345: three\n\
             pages/d.tsx:4:1: TS2345: four\npages/e.tsx:5:1: TS2345: five";
-        let lines = banner_lines(report, 400.0);
+        let lines = banner_lines(report, 400.0, false);
         assert_eq!(lines[0], "5 type errors");
         assert_eq!(lines[1], "pages/a.tsx:1:1: TS2345: one");
         assert_eq!(lines[3], "pages/c.tsx:3:1: TS2345: three");
-        assert_eq!(lines[4], "… more in the terminal");
-        assert!(lines.last().unwrap().starts_with("The last good build"));
+        assert_eq!(lines[4], "… more in the terminal and the copy");
+        assert_eq!(lines.last().unwrap(), problems_hint(false));
         assert!(!lines.iter().any(|line| line.contains("detail")));
-        let narrow = banner_lines(&format!("1 type error\n{}", "x".repeat(200)), 200.0);
+        let narrow = banner_lines(&format!("1 type error\n{}", "x".repeat(200)), 200.0, false);
         assert!(narrow[1].ends_with('…') && narrow[1].chars().count() < 200);
+    }
+
+    #[test]
+    fn a_copy_turns_the_hint_into_its_confirmation() {
+        let lines = banner_lines("1 type error\npages/a.tsx:1:1: TS2345: one", 400.0, true);
+        assert_eq!(
+            lines,
+            [
+                "1 type error",
+                "pages/a.tsx:1:1: TS2345: one",
+                problems_hint(true)
+            ]
+        );
     }
 }

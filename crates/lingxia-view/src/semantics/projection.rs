@@ -248,6 +248,10 @@ fn masked(input: &crate::scene::node::InputSnapshot) -> String {
     }
 }
 
+/// The dev session's build-problems banner, outside the page's nodes. No page node gets this
+/// id: [`crate::semantics::ids`] stops one short of it.
+pub const PROBLEMS_ID: u32 = i32::MAX as u32;
+
 pub struct Projection<'a> {
     pub frame: &'a PresentedFrame,
     pub ids: &'a SemanticIds,
@@ -267,10 +271,72 @@ pub struct Projection<'a> {
 impl Projection<'_> {
     /// Top-level semantic nodes; the rest are reached through their container.
     pub fn roots(&self) -> Vec<u32> {
-        (0..self.frame.nodes.len())
-            .filter(|index| self.published(*index) && self.container_of(*index).is_none())
-            .filter_map(|index| self.ids.id(index))
+        // The banner is drawn over everything, so it reads first.
+        self.frame
+            .problems
+            .as_ref()
+            .map(|_| PROBLEMS_ID)
+            .into_iter()
+            .chain(
+                (0..self.frame.nodes.len())
+                    .filter(|index| self.published(*index) && self.container_of(*index).is_none())
+                    .filter_map(|index| self.ids.id(index)),
+            )
             .collect()
+    }
+
+    /// The banner as a button: it names the build's problems, carries every diagnostic as its
+    /// text and value (what native accessibility and tree dumps report), and activating or
+    /// copying it copies them.
+    fn problems_node(&self) -> Option<SemanticNode> {
+        let banner = self.frame.problems.as_ref()?;
+        let count = banner
+            .report
+            .lines()
+            .find(|line| !line.trim().is_empty())
+            .unwrap_or("");
+        Some(SemanticNode {
+            id: PROBLEMS_ID,
+            index: usize::MAX,
+            role: Role::Button,
+            name: format!("{count}: copy every error"),
+            text: banner.report.clone(),
+            test_id: "lx-dev-problems".to_owned(),
+            bounds: banner.bounds,
+            visible: true,
+            enabled: true,
+            focusable: true,
+            clickable: true,
+            focused: false,
+            checked: None,
+            mixed: false,
+            scrollable: false,
+            range: None,
+            vertical: false,
+            text_field: None,
+            parent: None,
+            children: Vec::new(),
+            position: None,
+            actions: vec![Action::Click, Action::Copy],
+            heading_level: None,
+            level: None,
+            current: None,
+            live_region: Some("polite".to_owned()),
+            text_selection: None,
+            pressed: None,
+            selected: None,
+            expanded: None,
+            busy: None,
+            value: Some(banner.report.clone()),
+            scroll: None,
+            description: None,
+            controls: Vec::new(),
+            autocomplete: None,
+            invalid: None,
+            required: None,
+            sort: None,
+            read_only: None,
+        })
     }
 
     /// Every node, a container before its children: the order a screen reader's swipe walks,
@@ -378,6 +444,9 @@ impl Projection<'_> {
     }
 
     pub fn node(&self, id: u32) -> Option<SemanticNode> {
+        if id == PROBLEMS_ID {
+            return self.problems_node();
+        }
         let index = self.ids.index(id)?;
         if self.covered(self.frame.node(index)?) {
             return None;

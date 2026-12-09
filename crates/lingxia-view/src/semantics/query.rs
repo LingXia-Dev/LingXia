@@ -758,7 +758,13 @@ pub fn tree(projection: &Projection) -> Value {
             out.insert("testId".into(), json!(node.test_id));
         }
         out.insert("bounds".into(), json!(node.bounds));
-        if let Some(drag) = &projection.frame.nodes[node.index].drag {
+        // The dev problems banner is no page node: it has none of these.
+        if let Some(drag) = projection
+            .frame
+            .nodes
+            .get(node.index)
+            .and_then(|n| n.drag.as_ref())
+        {
             let index = projection
                 .drags
                 .and_then(|drags| drags.target(&projection.frame.nodes[node.index].identity))
@@ -818,7 +824,7 @@ pub fn tree(projection: &Projection) -> Value {
         if let Some(autocomplete) = &node.autocomplete {
             out.insert("autocomplete".into(), json!(autocomplete));
         }
-        if let Some(mode) = input_mode(&projection.frame.nodes[node.index]) {
+        if let Some(mode) = projection.frame.nodes.get(node.index).and_then(input_mode) {
             out.insert("inputmode".into(), json!(mode));
         }
         if let Some(field) = &node.text_field {
@@ -830,6 +836,9 @@ pub fn tree(projection: &Projection) -> Value {
             );
         } else if let Some(range) = &node.range {
             out.insert("value".into(), json!(range.value));
+        } else if id == crate::semantics::projection::PROBLEMS_ID {
+            // The dev problems banner's value is its whole report.
+            out.insert("value".into(), json!(node.value));
         }
         if let Some(scroll) = node.scroll {
             out.insert("scroll".into(), json!([scroll.offset, scroll.max_offset]));

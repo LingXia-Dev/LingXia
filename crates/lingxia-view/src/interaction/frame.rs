@@ -12,11 +12,28 @@ pub struct PresentedFrame {
     /// Frames with an equal key share one laid-out View: the same nodes at the same
     /// indices, differing only in presented (animated, scrolled, decorated) geometry.
     pub layout: Option<(u64, u64)>,
+    /// Dev sessions: the build-problems banner drawn over the page.
+    pub problems: Option<std::sync::Arc<ProblemsBanner>>,
     /// A hash of the serialized nodes: computed lazily on demand so 60-120Hz scroll/animation
     /// frames that never compare content skip serializing the full node tree.
     content: std::sync::OnceLock<u64>,
     hit_order: std::sync::OnceLock<Vec<usize>>,
     index: std::sync::OnceLock<Index>,
+}
+
+/// The dev session's build-problems banner as a frame drew it: the whole report, which a
+/// press copies, and the banner's logical bounds.
+#[derive(Debug, PartialEq)]
+pub struct ProblemsBanner {
+    pub report: String,
+    pub bounds: [f32; 4],
+}
+
+impl ProblemsBanner {
+    pub fn contains(&self, [x, y]: [f32; 2]) -> bool {
+        let [left, top, width, height] = self.bounds;
+        x >= left && y >= top && x < left + width && y < top + height
+    }
 }
 
 /// Lookups built once per frame on first use, so per-node queries need not scan every node.
@@ -41,6 +58,7 @@ impl PresentedFrame {
             scale,
             nodes: nodes.into(),
             layout: None,
+            problems: None,
             content: std::sync::OnceLock::new(),
             hit_order: std::sync::OnceLock::new(),
             index: std::sync::OnceLock::new(),
@@ -122,6 +140,11 @@ impl PresentedFrame {
 
     pub fn with_layout(mut self, layout: (u64, u64)) -> Self {
         self.layout = Some(layout);
+        self
+    }
+
+    pub fn with_problems(mut self, problems: Option<ProblemsBanner>) -> Self {
+        self.problems = problems.map(std::sync::Arc::new);
         self
     }
 

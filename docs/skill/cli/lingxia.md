@@ -106,7 +106,9 @@ device, appearance and language: [`lxdev simulate`](./lxdev.md#lxdev-simulate).
 [native client](../native/development.md#generated-native-client), enforces
 the [View/Logic boundary](../lxapp/guide.md#build), and type-checks an lxapp
 with a root `tsconfig.json`; `lingxia dev` prints type errors as you save
-without holding the reload. Signing: [Distribution](./distribution.md#app-signing).
+without holding the reload, and GPU pages show them in a banner: click it to copy
+every error. Automation and accessibility read it as a button whose value is the report.
+Signing: [Distribution](./distribution.md#app-signing).
 
 ## `lingxia check`
 

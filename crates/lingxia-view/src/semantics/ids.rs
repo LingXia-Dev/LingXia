@@ -30,8 +30,9 @@ impl SemanticIds {
             } else if let Some(id) = self.by_identity.get(identity) {
                 Some(*id)
             } else {
+                // The last id is the dev problems banner's.
                 NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |next| {
-                    (next < i32::MAX as u32).then_some(next + 1)
+                    (next + 1 < crate::semantics::projection::PROBLEMS_ID).then_some(next + 1)
                 })
                 .ok()
                 .map(|previous| previous + 1)

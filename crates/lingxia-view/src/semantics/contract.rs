@@ -91,9 +91,11 @@ pub fn check(projection: &Projection) -> Vec<Violation> {
 pub(crate) fn review(projection: &Projection) -> Vec<Violation> {
     let frame = projection.frame;
     let composites = Composites::new(frame);
+    // The dev problems banner is the session's, not the page's.
     let nodes: Vec<SemanticNode> = projection
         .reading_order()
         .into_iter()
+        .filter(|id| *id != crate::semantics::projection::PROBLEMS_ID)
         .filter_map(|id| projection.node(id))
         .collect();
     let mut found = Vec::new();

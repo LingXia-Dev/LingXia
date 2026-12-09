@@ -36,6 +36,7 @@ mod autoclose;
 mod images;
 mod interest;
 mod panics;
+mod problems;
 mod pump;
 pub use pump::FRAME_GAP;
 mod reveal;
@@ -490,6 +491,10 @@ struct Main<F> {
     hud: bool,
     /// Dev sessions: the project's type errors, drawn as a banner over the page until fixed.
     problems: Option<String>,
+    /// When a press last copied the banner's report, which the banner confirms for a moment.
+    problems_copied_at: Option<Duration>,
+    /// A press that began on the banner: the page sees none of it.
+    banner_press: bool,
     /// Dev sessions: why the last save could not swap in, drawn with `problems` until a module
     /// swaps or loads.
     swap_failure: Option<String>,
@@ -784,6 +789,8 @@ impl<A: PlatformAdapter> ViewHost<A> {
                     shown_at: Duration::ZERO,
                     hud: false,
                     problems: None,
+                    problems_copied_at: None,
+                    banner_press: false,
                     swap_failure: None,
                     chrome_generation: 0,
                     frame_measures: Vec::new(),
@@ -1359,6 +1366,9 @@ impl<A: PlatformAdapter> ViewHost<A> {
             }
             return false;
         }
+        if self.inner.problems_pointer(&event) {
+            return true;
+        }
         if event.phase == crate::interaction::view::PointerPhase::Down {
             self.inner.dismiss_editor_menu();
             self.inner.dismiss_hints_at([event.x, event.y]);
@@ -1732,6 +1742,9 @@ impl<A: PlatformAdapter> ViewHost<A> {
     }
 
     pub fn accessibility(&self, id: u32, action: AccessibilityAction) -> bool {
+        if id == crate::semantics::projection::PROBLEMS_ID {
+            return self.inner.problems_action(&action);
+        }
         if let Some(handled) = self
             .static_text_action(id, &action)
             .or_else(|| self.editor_clipboard_action(id, &action))

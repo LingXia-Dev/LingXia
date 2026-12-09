@@ -160,6 +160,8 @@ struct Request {
     pacing: Pacing,
     hud: Option<crate::scene::hud::Hud>,
     problems: Option<String>,
+    /// The banner confirms a copy instead of offering one.
+    problems_copied: bool,
 }
 
 impl<A: PlatformAdapter> Inner<A> {
@@ -316,6 +318,9 @@ impl<A: PlatformAdapter> Inner<A> {
                     (Some(failure), Some(problems)) => Some(format!("{failure}\n\n{problems}")),
                     (failure, problems) => failure.clone().or_else(|| problems.clone()),
                 },
+                problems_copied: main
+                    .problems_copied_at
+                    .is_some_and(|at| asked.saturating_sub(at) < super::problems::COPIED_FOR),
             };
             main.dirty = false;
             main.pending = false;
@@ -749,11 +754,25 @@ impl<A: PlatformAdapter> Inner<A> {
             crate::scene::hud::paints(&mut session.renderer, hud, logical, top, scale)
         });
         // Under any host chrome at the top, so the banner never hides behind a navigation bar.
-        let problems = request.problems.as_deref().map(|report| {
-            let top = session.environment["insets"]["top"].as_f64().unwrap_or(0.0) as f32;
-            let logical = f32::from(width) / scale.max(f32::MIN_POSITIVE);
-            crate::scene::hud::problems(&mut session.renderer, report, logical, top)
-        });
+        let (problems, banner) = match request.problems.as_deref() {
+            Some(report) => {
+                let top = session.environment["insets"]["top"].as_f64().unwrap_or(0.0) as f32;
+                let logical = f32::from(width) / scale.max(f32::MIN_POSITIVE);
+                let (paints, bounds) = crate::scene::hud::problems(
+                    &mut session.renderer,
+                    report,
+                    logical,
+                    top,
+                    request.problems_copied,
+                );
+                let banner = crate::interaction::frame::ProblemsBanner {
+                    report: report.to_owned(),
+                    bounds,
+                };
+                (Some(paints), Some(banner))
+            }
+            None => (None, None),
+        };
         // A frame the target declines is a failed candidate: the session keeps its previous
         // commit (layout, viewport, generation) and the next attempt starts from it.
         session.set_offsets_revision(request.revision);
@@ -853,7 +872,8 @@ impl<A: PlatformAdapter> Inner<A> {
             loaded_images,
             frame: Arc::new(
                 PresentedFrame::new(generation, scale, nodes)
-                    .with_layout((page.get(), session.layout_revision())),
+                    .with_layout((page.get(), session.layout_revision()))
+                    .with_problems(banner),
             ),
             images,
             image_buckets,
