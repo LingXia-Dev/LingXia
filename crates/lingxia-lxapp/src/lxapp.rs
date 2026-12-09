@@ -7607,8 +7607,8 @@ mod manifest_reload_tests {
               ],
               "tabBar": {
                 "items": [
-                  {"page": "home", "text": "Home"},
-                  {"page": "api", "text": "API"}
+                  {"page": "home", "label": "Home"},
+                  {"page": "api", "label": "API"}
                 ]
               }
             }"#,
@@ -7696,8 +7696,8 @@ mod manifest_reload_tests {
               ],
               "tabBar": {
                 "items": [
-                  {"page": "home", "text": "Home"},
-                  {"page": "api", "text": "API"}
+                  {"page": "home", "label": "Home"},
+                  {"page": "api", "label": "API"}
                 ]
               }
             }"#,
@@ -7773,7 +7773,7 @@ mod manifest_reload_tests {
                 {"name": "api", "path": "pages/api/index.js"},
                 {"name": "detail", "path": "pages/detail/index.js"}
               ],
-              "tabBar": {"items": [{"page": "home", "text": "Home"}, {"page": "api", "text": "API"}]}
+              "tabBar": {"items": [{"page": "home", "label": "Home"}, {"page": "api", "label": "API"}]}
             }"#
             .replace("RENDERER", renderer),
         );
@@ -8016,8 +8016,8 @@ mod manifest_reload_tests {
               ],
               "tabBar": {
                 "items": [
-                  {"page": "home", "text": "Home"},
-                  {"page": "settings", "text": "Settings"}
+                  {"page": "home", "label": "Home"},
+                  {"page": "settings", "label": "Settings"}
                 ]
               }
             }"#,
@@ -8054,8 +8054,8 @@ mod manifest_reload_tests {
               ],
               "tabBar": {
                 "items": [
-                  {"page": "home", "text": "Home"},
-                  {"page": "settings", "text": "Settings2"}
+                  {"page": "home", "label": "Home"},
+                  {"page": "settings", "label": "Settings2"}
                 ]
               }
             }"#,

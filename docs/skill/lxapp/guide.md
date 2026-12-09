@@ -264,8 +264,8 @@ host `surfaces`.
   "tabBar": {
     "presentation": "standard",
     "items": [
-      { "text": "Home",    "page": "home",    "iconPath": "public/home.png" },
-      { "text": "Profile", "page": "profile", "iconPath": "public/profile.png" }
+      { "label": "Home",    "page": "home",    "icon": "public/home.png" },
+      { "label": "Profile", "page": "profile", "icon": "public/profile.png" }
     ]
   }
 }
@@ -284,13 +284,13 @@ host `surfaces`.
   items by use. A tablet shows all; desktop lists all in the sidebar.
 - `"showOn": ["mobile"]` or `["desktop"]` limits an item to mobile or desktop hosts.
   Each host needs at least two items.
-- `text` is a string, or a catalogue key `{ "message": "tab.home" }` ([i18n](./i18n.md)).
+- `label` is a string, or a catalogue key `{ "message": "tab.home" }` ([i18n](./i18n.md)).
 
 ### Icons
 
 One icon per item. SVG is a template glyph tinted by the bar's roles; raster
 PNG/JPEG/WebP keeps its colours and is centre-cropped to a square. In
-`lxapp.json` `iconPath` is project-relative (usually `public/`). At runtime it
+`lxapp.json` `icon` is project-relative (usually `public/`). At runtime it
 may also be an `lx://temp`, `lx://usercache`, or `lx://userdata` path; network
 URLs, `file:` URLs, `..`, and absolute paths are rejected. Download remote art
 first, and re-download `lx://temp` art after each Logic launch:

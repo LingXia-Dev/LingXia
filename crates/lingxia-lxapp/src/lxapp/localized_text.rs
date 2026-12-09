@@ -1,9 +1,9 @@
-//! Manifest text: `tabBar.items[].text` and a page's `navigationBar.title`.
+//! Manifest text: `tabBar.items[].label` and a page's `navigationBar.title`.
 //!
 //! A plain string, or a key in the lxapp's `i18n/` catalogues:
 //!
 //! ```json
-//! { "text": { "message": "tab.profiles" } }
+//! { "label": { "message": "tab.profiles" } }
 //! ```
 //!
 //! The lxapp binds a key to its text in every language it declares when it loads the manifest,

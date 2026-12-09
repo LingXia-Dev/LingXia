@@ -127,7 +127,7 @@ test('tab labels and titles named by catalogue key follow the display language',
   timeout: 60_000,
 }, async (t) => {
   const { app } = bindFixture(t, 'UI-LOCALIZED-CHROME-001');
-  // lxapp.json declares every tab's text and every page's navigationBar.title
+  // lxapp.json declares every tab's label and every page's navigationBar.title
   // as a language map ({ "en-US": …, "zh-CN": … }); no Logic rewrites them,
   // so what the host shows here is the declaration resolved for the language.
   const todoIndex = await tabIndex(app, ['ToDo', '待办']);

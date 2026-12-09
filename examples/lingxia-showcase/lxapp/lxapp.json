@@ -14,46 +14,46 @@
     "presentation": "immersive",
     "items": [
       {
-        "text": {
+        "label": {
           "message": "tab.home"
         },
         "page": "home",
-        "iconPath": "public/tab-home.svg"
+        "icon": "public/tab-home.svg"
       },
       {
-        "text": {
+        "label": {
           "message": "tab.api"
         },
         "page": "api",
-        "iconPath": "public/tab-api.svg"
+        "icon": "public/tab-api.svg"
       },
       {
-        "text": {
+        "label": {
           "message": "tab.view"
         },
         "page": "view",
-        "iconPath": "public/tab-lab.svg"
+        "icon": "public/tab-lab.svg"
       },
       {
-        "text": {
+        "label": {
           "message": "tab.perfLab"
         },
         "page": "perf-lab",
-        "iconPath": "public/tab-perf.svg"
+        "icon": "public/tab-perf.svg"
       },
       {
-        "text": {
+        "label": {
           "message": "tab.todo"
         },
         "page": "todo",
-        "iconPath": "public/tab-todo.svg"
+        "icon": "public/tab-todo.svg"
       },
       {
-        "text": {
+        "label": {
           "message": "tab.desktop"
         },
         "page": "desktop",
-        "iconPath": "public/tab-desktop.svg",
+        "icon": "public/tab-desktop.svg",
         "showOn": [
           "desktop"
         ]

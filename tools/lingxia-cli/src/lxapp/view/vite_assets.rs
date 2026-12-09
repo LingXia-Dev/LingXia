@@ -738,7 +738,7 @@ mod tests {
   "minRuntime": "0.32.0",
   "tabBar": {
     "items": [
-      { "page": "home", "text": "Home" }
+      { "page": "home", "label": "Home" }
     ]
   }
 }"#,

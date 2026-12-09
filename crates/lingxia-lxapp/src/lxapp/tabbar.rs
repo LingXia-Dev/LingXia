@@ -6,30 +6,37 @@ use super::page_chrome::{
 use crate::LxApp;
 use lingxia_theme::{Role, ThemeLooks};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::BTreeMap;
 use std::path::Path;
 
-#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+/// One tab's changes in `lx.app.tabBar.update`, as the author writes them.
+#[derive(Debug, Clone, Deserialize, Default, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
 pub struct TabBarItemPatch {
-    pub index: i32,
     #[serde(default)]
-    pub text: PatchField<String>,
+    pub label: PatchField<String>,
     #[serde(default)]
-    pub icon_path: PatchField<String>,
+    pub icon: PatchField<String>,
     #[serde(default)]
-    pub badge: PatchField<String>,
-    #[serde(default)]
-    pub red_dot: ValuePatchField<bool>,
+    pub badge: PatchField<TabBadge>,
 }
 
+/// A badge's text, or `true` for a dot without text.
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
+#[serde(untagged)]
+pub enum TabBadge {
+    Dot(bool),
+    Text(String),
+}
+
+/// `lx.app.tabBar.update`'s patch; `items` is keyed by the tab's page name.
 #[derive(Debug, Clone, Deserialize, Default, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(deny_unknown_fields)]
 pub struct TabBarPatch {
     #[serde(default)]
     pub visibility: ValuePatchField<TabBarVisibilityPreference>,
     #[serde(default)]
-    pub items: ValuePatchField<Vec<TabBarItemPatch>>,
+    pub items: ValuePatchField<BTreeMap<String, TabBarItemPatch>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,7 +60,7 @@ pub struct TabBarItem {
     pub page_path: String,
     /// The label as declared: a string, or a catalogue key. Readers use
     /// [`Self::text`], which is this resolved for the current language.
-    #[serde(rename = "text", default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "label", default, skip_serializing_if = "Option::is_none")]
     pub declared_text: Option<LocalizedText>,
     /// The label to draw: a runtime override (`lx.app.tabBar.update`) if one is
     /// set, otherwise [`Self::declared_text`] for the effective display
@@ -63,7 +70,7 @@ pub struct TabBarItem {
     /// One icon per item, drawn as a template: the host tints it for both
     /// states and marks the active tab with its own indicator, so an item
     /// never ships a second piece of artwork.
-    #[serde(default)]
+    #[serde(rename = "icon", default)]
     pub icon_path: Option<String>,
     /// Hosts this item appears on. Omitted means every host. A destination
     /// bound to a device — a camera scan, say — declares `["mobile"]` rather
@@ -203,7 +210,7 @@ impl TabBar {
             };
             item.page = name;
             item.page_path = path.trim().trim_start_matches('/').to_string();
-            validate_asset_path(item.icon_path.as_deref(), index, "iconPath")?;
+            validate_asset_path(item.icon_path.as_deref(), index, "icon")?;
         }
         Ok(())
     }
@@ -475,48 +482,42 @@ impl TabBar {
         if let ValuePatchField::Value(visibility) = patch.visibility {
             self.set_visibility(visibility);
         }
-        let mut indexes = HashSet::new();
         let items = match &patch.items {
-            ValuePatchField::Missing => &[][..],
+            ValuePatchField::Missing => return Ok(()),
             ValuePatchField::Value(items) => items,
         };
-        for (patch_index, item) in items.iter().enumerate() {
-            let path = format!("tabBar.items[{patch_index}]");
-            if self.get_item(item.index).is_none() {
-                return Err(format!(
-                    "{path}.index: index {} is out of range",
-                    item.index
-                ));
-            }
-            if !indexes.insert(item.index) {
-                return Err(format!("{path}.index: duplicate index {}", item.index));
-            }
-            let badge = match &item.badge {
-                PatchField::Value(value) if value.is_empty() => PatchField::Null,
-                value => value.clone(),
+        for (name, item) in items {
+            let path = format!("items.{name}");
+            let Some(index) = self.items.iter().position(|tab| tab.page == *name) else {
+                return Err(format!("{path}: not a tab"));
             };
-            if matches!(badge, PatchField::Value(_)) && item.red_dot == ValuePatchField::Value(true)
-            {
-                return Err(format!(
-                    "{path}: badge and redDot true are mutually exclusive"
-                ));
-            }
-            apply_string_patch(&item.text, |value| {
-                self.set_item_text(item.index, value);
+            let index = index as i32;
+            apply_string_patch(&item.label, |value| {
+                self.set_item_text(index, value);
             });
-            let icon = resolve_string_patch(
-                &item.icon_path,
-                &mut resolve_icon,
-                &format!("{path}.iconPath"),
-            )?;
+            let icon =
+                resolve_string_patch(&item.icon, &mut resolve_icon, &format!("{path}.icon"))?;
             apply_string_patch(&icon, |value| {
-                self.set_item_icon(item.index, value);
+                self.set_item_icon(index, value);
             });
-            apply_string_patch(&badge, |value| {
-                self.set_badge(item.index, value);
-            });
-            if let ValuePatchField::Value(red_dot) = item.red_dot {
-                self.set_red_dot(item.index, red_dot);
+            match &item.badge {
+                PatchField::Missing => {}
+                PatchField::Null => {
+                    self.set_badge(index, None);
+                    self.set_red_dot(index, false);
+                }
+                PatchField::Value(TabBadge::Dot(true)) => {
+                    self.set_red_dot(index, true);
+                }
+                PatchField::Value(TabBadge::Dot(false)) => {
+                    return Err(format!("{path}.badge: expected a string, true, or null"));
+                }
+                PatchField::Value(TabBadge::Text(text)) => {
+                    self.set_badge(index, Some(text.clone()));
+                    if text.is_empty() {
+                        self.set_red_dot(index, false);
+                    }
+                }
             }
         }
         Ok(())
@@ -672,8 +673,8 @@ mod patch_tests {
     fn tabbar() -> TabBar {
         serde_json::from_value::<TabBar>(serde_json::json!({
             "items": [
-                {"page": "home", "text": "Home"},
-                {"page": "profile", "text": "Profile"}
+                {"page": "home", "label": "Home"},
+                {"page": "profile", "label": "Profile"}
             ]
         }))
         .unwrap()
@@ -687,76 +688,85 @@ mod patch_tests {
     #[test]
     fn patch_parser_rejects_unknown_fields_and_preserves_null_tristate() {
         let error = serde_json::from_value::<TabBarPatch>(serde_json::json!({
-            "items": [{"index": 0, "unknown": true}]
+            "items": {"home": {"redDot": true}}
         }))
         .unwrap_err();
         assert!(error.to_string().contains("unknown field"));
 
         let style_rejected = serde_json::from_value::<TabBarPatch>(serde_json::json!({
             "style": null,
-            "items": [{"index": 0, "text": null}]
+            "items": {"home": {"label": null}}
         }))
         .unwrap_err();
         assert!(style_rejected.to_string().contains("unknown field"));
 
         let patch: TabBarPatch = serde_json::from_value(serde_json::json!({
-            "items": [{"index": 0, "text": null, "badge": null}]
+            "items": {"home": {"label": null, "badge": null}}
         }))
         .unwrap();
-        assert!(matches!(
-            patch.items,
-            ValuePatchField::Value(ref items)
-                if items[0].text == PatchField::Null && items[0].badge == PatchField::Null
-        ));
+        let ValuePatchField::Value(items) = patch.items else {
+            panic!("items parsed as missing");
+        };
+        assert_eq!(items["home"].label, PatchField::Null);
+        assert_eq!(items["home"].badge, PatchField::Null);
     }
 
     #[test]
-    fn patch_validates_indexes_and_badge_red_dot_exclusion() {
+    fn patch_errors_name_the_tab_and_field_the_author_wrote() {
         let mut state = tabbar();
-        let out_of_range: TabBarPatch = serde_json::from_value(serde_json::json!({
-            "items": [{"index": 2, "text": "Other"}]
+        let unknown: TabBarPatch = serde_json::from_value(serde_json::json!({
+            "items": {"settings": {"label": "Other"}}
         }))
         .unwrap();
-        assert!(
-            apply(&mut state, &out_of_range)
-                .unwrap_err()
-                .contains("index 2 is out of range")
+        assert_eq!(
+            apply(&mut state, &unknown).unwrap_err(),
+            "items.settings: not a tab"
         );
 
-        let duplicate: TabBarPatch = serde_json::from_value(serde_json::json!({
-            "items": [{"index": 0, "text": "A"}, {"index": 0, "text": "B"}]
+        let icon: TabBarPatch = serde_json::from_value(serde_json::json!({
+            "items": {"profile": {"icon": "https://example.com/a.png"}}
         }))
         .unwrap();
-        assert!(
-            apply(&mut state, &duplicate)
-                .unwrap_err()
-                .contains("duplicate index 0")
-        );
+        let error = state
+            .apply_patch(&icon, |_, path| Err(format!("{path}: not a package path")))
+            .unwrap_err();
+        assert_eq!(error, "items.profile.icon: not a package path");
 
-        let conflicting: TabBarPatch = serde_json::from_value(serde_json::json!({
-            "items": [{"index": 0, "badge": "1", "redDot": true}]
+        let dot_false: TabBarPatch = serde_json::from_value(serde_json::json!({
+            "items": {"home": {"badge": false}}
         }))
         .unwrap();
-        assert!(
-            apply(&mut state, &conflicting)
-                .unwrap_err()
-                .contains("mutually exclusive")
+        assert_eq!(
+            apply(&mut state, &dot_false).unwrap_err(),
+            "items.home.badge: expected a string, true, or null"
         );
     }
 
     #[test]
-    fn empty_badge_is_removal_before_red_dot_exclusion() {
+    fn a_badge_is_text_or_a_dot_and_null_or_empty_clears_both() {
         let mut state = tabbar();
-        state.set_badge(0, Some("1".to_string()));
-        let patch: TabBarPatch = serde_json::from_value(serde_json::json!({
-            "items": [{"index": 0, "badge": "", "redDot": true}]
-        }))
-        .unwrap();
-
-        apply(&mut state, &patch).unwrap();
-
-        assert_eq!(state.items[0].badge, None);
-        assert!(state.items[0].has_red_dot);
+        let patch = |badge: serde_json::Value| -> TabBarPatch {
+            serde_json::from_value(serde_json::json!({ "items": {"home": {"badge": badge}} }))
+                .unwrap()
+        };
+        apply(&mut state, &patch(serde_json::json!("3"))).unwrap();
+        assert_eq!(state.items[0].badge.as_deref(), Some("3"));
+        apply(&mut state, &patch(serde_json::json!(true))).unwrap();
+        assert_eq!(
+            (state.items[0].badge.as_deref(), state.items[0].has_red_dot),
+            (None, true)
+        );
+        apply(&mut state, &patch(serde_json::json!(""))).unwrap();
+        assert_eq!(
+            (state.items[0].badge.as_deref(), state.items[0].has_red_dot),
+            (None, false)
+        );
+        apply(&mut state, &patch(serde_json::json!(true))).unwrap();
+        apply(&mut state, &patch(serde_json::Value::Null)).unwrap();
+        assert_eq!(
+            (state.items[0].badge.as_deref(), state.items[0].has_red_dot),
+            (None, false)
+        );
     }
 
     #[test]
@@ -764,7 +774,7 @@ mod patch_tests {
         let mut state = tabbar();
         let patch: TabBarPatch = serde_json::from_value(serde_json::json!({
             "visibility": "hidden",
-            "items": [{"index": 2, "text": "Other"}]
+            "items": {"settings": {"label": "Other"}}
         }))
         .unwrap();
 
@@ -817,7 +827,7 @@ mod patch_tests {
         let original = state.clone();
         let patch: TabBarPatch = serde_json::from_value(serde_json::json!({
             "visibility": "hidden",
-            "items": [{"index": 0, "text": "Changed"}]
+            "items": {"home": {"label": "Changed"}}
         }))
         .unwrap();
 
@@ -890,7 +900,7 @@ mod tests {
     fn a_label_naming_a_key_resolves_and_yields_to_an_override() {
         let mut item: TabBarItem = serde_json::from_value(serde_json::json!({
             "page": "profiles",
-            "text": { "message": "tab.profiles" }
+            "label": { "message": "tab.profiles" }
         }))
         .unwrap();
         let languages = ["en-US".to_string(), "zh-CN".to_string()];
@@ -919,7 +929,7 @@ mod tests {
     fn runtime_null_reveals_manifest_item() {
         let mut item: TabBarItem = serde_json::from_value(serde_json::json!({
             "page": "home",
-            "text": "Home"
+            "label": "Home"
         }))
         .unwrap();
         item.initialize_runtime(Path::new("/app"));

@@ -783,7 +783,7 @@ fn manifest_keys(
     let key = |text: &serde_json::Value| text["message"].as_str().map(str::to_string);
     let mut named = Vec::new();
     for item in manifest["tabBar"]["items"].as_array().into_iter().flatten() {
-        if let Some(found) = key(&item["text"]) {
+        if let Some(found) = key(&item["label"]) {
             named.push(("lxapp.json".to_string(), found));
         }
     }
@@ -1116,7 +1116,7 @@ const t = useText(); t('web.key')"
         std::fs::create_dir(root.join("i18n")).unwrap();
         let manifest = |key: &str| {
             format!(
-                r#"{{ "languages": ["en-US"], "tabBar": {{ "items": [{{ "page": "home", "text": {{ "message": "{key}" }} }}] }} }}"#
+                r#"{{ "languages": ["en-US"], "tabBar": {{ "items": [{{ "page": "home", "label": {{ "message": "{key}" }} }}] }} }}"#
             )
         };
         std::fs::write(

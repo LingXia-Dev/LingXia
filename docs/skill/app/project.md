@@ -362,7 +362,7 @@ surfaces:
 
 The Control app declares desktop sidebar entries with
 `lx.control.sidebarActions.replace([...])` on every Logic launch (`lingxia api lx.control.sidebarActions`);
-icons follow tab-bar [`iconPath`](../lxapp/guide.md#icons) rules, and pins are the user's.
+icons follow tab-bar [`icon`](../lxapp/guide.md#icons) rules, and pins are the user's.
 `lx.control.appDisplay.update({ name, icon })` sets the name and icon the sidebar, switcher and pins
 show; call it on every launch. A live lxapp has one handle, its `AppSurface`:
 `lx.control.workspace.open({ app }, { placement })`, `lx.control.workspace.get({ app })` and

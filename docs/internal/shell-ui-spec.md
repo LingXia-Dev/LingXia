@@ -572,7 +572,7 @@ field is rejected (`E_INVALID_ARG`). An lxapp without a tab bar gets `E_INVALID_
 - The bar shows only while the presented main is on a tab page. A non-tab page
   hides it on touch hosts; on the desktop the rows stay expanded and no item is
   selected (§6.3), because the sidebar is a persistent navigation region.
-- A tab without `text` is never a blank cell or an empty menu row: macOS shows
+- A tab without `label` is never a blank cell or an empty menu row: macOS shows
   the icon alone, named from its page path for tooltip, accessibility and
   pop-up; Windows, whose rows are text only, shows the page's title, else its
   page name.
@@ -620,7 +620,7 @@ line.
 - **Desktop and inside an aside.** The rows are host chrome and take the host
   theme's roles.
 
-An item's single `iconPath` is a template the host tints with these colours.
+An item's single `icon` is a template the host tints with these colours.
 A raster icon keeps its own colours.
 
 ---
