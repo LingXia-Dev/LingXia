@@ -166,10 +166,11 @@ test('drive banner re-read, prompt, and dismiss from the system page', {
     }
     button.click();
   });
+  // dismiss(id) is code closing the banner: its show settles canceled with reason `api`.
   const dismissed = await eventually(
     () => bannerPageState(app),
-    (state) => !state.bannerBusy && state.bannerLast === 'dismissed',
-    { describe: 'Dismiss to resolve the prompt as dismissed' },
+    (state) => !state.bannerBusy && state.bannerLast === 'api',
+    { describe: 'Dismiss to resolve the prompt as canceled by the api' },
   );
-  expect(dismissed.bannerLast).toBe('dismissed');
+  expect(dismissed.bannerLast).toBe('api');
 });
