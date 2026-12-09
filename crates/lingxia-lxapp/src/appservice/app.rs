@@ -102,6 +102,10 @@ impl LxAppSvc {
 pub(crate) fn init(ctx: &JSContext) -> JSResult<()> {
     ctx.register_class::<LxAppSvc>()?;
 
+    let ended = JSFunc::new(ctx, |own: JSContext| {
+        super::runtime_ctx::session_ended(&own)
+    })?;
+    ctx.global().set("__LX_SESSION_ENDED__", ended)?;
     let app_js = Source::from_bytes(include_str!("scripts/App.js"));
     ctx.eval::<()>(app_js)?;
     #[cfg(feature = "rejection-tracking")]
@@ -174,6 +178,7 @@ mod launch_destination_tests {
         let ctx = runtime.context();
         ctx.eval::<()>(Source::from_bytes(
             "globalThis.log = []; globalThis.LxAppSvc = class {}; \
+             globalThis.__LX_SESSION_ENDED__ = () => false; \
              globalThis.lx = { nav: { go: (t) => { log.push(['go', t]); return { opened: Promise.resolve() }; } } };",
         ))
         .unwrap();
@@ -339,5 +344,16 @@ mod launch_destination_tests {
         ] {
             assert!(log.contains(entry), "{entry} in {log}");
         }
+    }
+
+    #[test]
+    fn a_failure_after_the_session_ended_is_not_reported() {
+        let log = run(
+            "__registerApp({ onError: (f) => log.push(['onError', f.error.message]) }); \
+             __LX_REPORT_FAILURE__({ error: new Error('before'), source: { kind: 'hook', hook: 'onLoad' } }, null); \
+             globalThis.__LX_SESSION_ENDED__ = () => true; \
+             __LX_REPORT_FAILURE__({ error: new Error('after'), source: { kind: 'hook', hook: 'onLoad' } }, null);",
+        );
+        assert_eq!(log, r#"[["onError","before"]]"#);
     }
 }

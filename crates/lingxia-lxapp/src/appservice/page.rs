@@ -1913,10 +1913,13 @@ impl PageSvc {
                 if let Err(e) = outcome {
                     let error = super::thrown_error(&ctx, e);
                     let page = page_svc.get_page();
-                    if page.document_is_departing() {
-                        crate::debug!("PageInstance event '{}' cancelled after unload", event)
-                            .with_appid(page.appid())
-                            .with_path(page.path());
+                    if page.document_is_departing() || super::runtime_ctx::session_ended(&ctx) {
+                        crate::debug!(
+                            "PageInstance event '{}' cancelled: its page or app closed",
+                            event
+                        )
+                        .with_appid(page.appid())
+                        .with_path(page.path());
                     } else if error.is(lingxia_error::code::PERMISSION_DENIED) {
                         crate::warn!("PageInstance event '{}' was refused: {}", event, error)
                             .with_appid(page.appid())

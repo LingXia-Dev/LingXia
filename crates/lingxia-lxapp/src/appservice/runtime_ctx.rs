@@ -94,6 +94,18 @@ pub(crate) fn remove_app_ctx(ctx: &JSContext) {
     }
 }
 
+/// Whether this context's lxapp session has ended: work it cuts short fails because of the close.
+/// A context no lxapp registered yet has not ended.
+pub(crate) fn session_ended(ctx: &JSContext) -> bool {
+    ctx.get_service::<LxAppRuntimeCtx>().is_some_and(|app_ctx| {
+        !app_ctx.active.get()
+            || app_ctx
+                .app
+                .upgrade()
+                .is_none_or(|app| app.session.is_cancelled())
+    })
+}
+
 fn with_lxapp_ctx<F, R>(ctx: &JSContext, f: F) -> JSResult<R>
 where
     F: FnOnce(&LxAppRuntimeCtx) -> JSResult<R>,

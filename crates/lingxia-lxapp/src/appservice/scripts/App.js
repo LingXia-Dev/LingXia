@@ -34,6 +34,8 @@ const failures = (() => {
   }
 
   return function report(raw, page) {
+    // Work the app's close cut short failed because of the close, not on its own.
+    if (globalThis.__LX_SESSION_ENDED__()) return;
     const failure = {
       error: asError(raw.error),
       page: page ? { name: page.name, instance: page.instance } : null,
