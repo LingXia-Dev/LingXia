@@ -9,5 +9,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "files": ["api-types.ts"]
+  "files": ["api-types.ts", "catalogue-gate.ts"]
 }

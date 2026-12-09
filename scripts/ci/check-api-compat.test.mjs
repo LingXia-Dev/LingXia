@@ -101,8 +101,8 @@ test('what a callback is handed is read, not passed in', () => {
 
 test('internal entries are not gated', () => {
   const before = api({
-    members: [{ path: 'LX_RUNTIME_SURFACES', kind: 'property', entry: '@lingxia/logic/internal/catalogue', type: 'unknown', signatures: [] }],
-    exports: { '@lingxia/logic/internal/catalogue': ['LxApiManifestGate'] },
+    members: [{ path: 'TerminalPreviewController.close', kind: 'function', entry: '@lingxia/logic/internal/terminal-settings', type: 'unknown', signatures: [] }],
+    exports: { '@lingxia/logic/internal/terminal-settings': ['TerminalSettingsValue'] },
   });
   assert.deepEqual(changes(before, api()), []);
 });
