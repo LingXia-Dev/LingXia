@@ -190,6 +190,12 @@ pub struct TestOptions {
     #[arg(long = "language", value_name = "TAG", default_value = DEFAULT_LOCALE, help_heading = "Execution")]
     locale: String,
 
+    /// Mocks for this run: `all` or `none` over the session's selection.
+    /// Without it the run sees the session's current one, `lxdev mock`
+    /// changes included
+    #[arg(long, value_name = "all|none", value_parser = ["all", "none"], help_heading = "Execution")]
+    mock: Option<String>,
+
     /// Cancel an automation run left by a dead client, then start this one.
     /// `lxdev test cancel` releases the run and does not start another
     #[arg(long, help_heading = "Execution")]
@@ -634,6 +640,7 @@ impl ListOptions {
             forbid_only: self.forbid_only,
             pass_with_no_tests: false,
             locale: DEFAULT_LOCALE.to_string(),
+            mock: None,
             cancel_active: self.cancel_active,
             args: self.args,
             secret_args: self.secret_args,
@@ -768,9 +775,11 @@ fn execute_inner(info: &SessionInfo, options: TestOptions, selection: Selection)
                 "test".cyan()
             );
         }
-        // The selection the specs see: the config and `lingxia dev --mock`
-        // (live `lxdev mock` changes stand aside during the run).
-        if let Some(line) = run_mock_line(&info.ws_url) {
+        let mock = match &options.mock {
+            Some(mode) => Some(format!("mock: {mode} (lxdev test --mock)")),
+            None => run_mock_line(&info.ws_url),
+        };
+        if let Some(line) = mock {
             eprintln!("{} {line}", "test".cyan());
         }
     }
@@ -1619,6 +1628,9 @@ fn run_control(
     control.insert("platform".to_string(), target.to_string());
     control.insert("retries".to_string(), options.retries.to_string());
     control.insert("locale".to_string(), options.locale.clone());
+    if let Some(mock) = &options.mock {
+        control.insert("mock".to_string(), mock.clone());
+    }
     match options.timeout_secs {
         Some(secs) => {
             control.insert("budgetMs".to_string(), (secs * 1000).to_string());
@@ -1824,7 +1836,7 @@ fn start_run(
     }
 }
 
-/// `mock: all (lingxia dev --mock)` for the run header, per app with
+/// The session's selection the specs see, for the run header, per app with
 /// several; `None` when the host has no mocks loaded (or no test runtime).
 fn run_mock_line(ws_url: &str) -> Option<String> {
     let status = crate::network::call(ws_url, methods::session::network::MOCK_STATUS, None).ok()?;
@@ -1836,7 +1848,11 @@ fn run_mock_text(status: &serde_json::Value) -> Option<String> {
     let parts: Vec<String> = apps
         .iter()
         .map(|app| {
-            let selection = app["runSelection"].as_str().unwrap_or("none (default)");
+            let selection = app["selection"].as_str().unwrap_or("none — default");
+            // The way back is `lxdev mock`'s business, not the run's.
+            let selection = selection
+                .strip_suffix("; lxdev mock reset to return")
+                .unwrap_or(selection);
             if apps.len() > 1 {
                 format!("{}: {selection}", app["appid"].as_str().unwrap_or("?"))
             } else {
@@ -5289,6 +5305,18 @@ mod lifecycle_tests {
     }
 
     #[test]
+    fn a_run_selects_its_own_mocks_only_when_asked() {
+        let secrets = RunSecrets::new(&[], &[]);
+        let plain = run_control(&options(&["tests/"]), "macos", &secrets).unwrap();
+        assert!(
+            !plain.contains_key("mock"),
+            "the session's selection applies"
+        );
+        let none = run_control(&options(&["tests/", "--mock", "none"]), "macos", &secrets).unwrap();
+        assert_eq!(none["mock"], "none");
+    }
+
+    #[test]
     fn shuffle_and_repeat_each_travel_as_controls() {
         let secrets = RunSecrets::new(&[], &[]);
         let seeded = options(&["tests/", "--shuffle=42", "--repeat-each", "3"]);
@@ -5672,18 +5700,20 @@ mod legacy_report_tests {
 
     #[test]
     fn the_run_header_names_the_mock_selection_specs_see() {
-        let one = json!({ "apps": [{ "appid": "a", "runSelection": "all (lingxia dev --mock)" }] });
+        let one = json!({ "apps": [{ "appid": "a", "selection": "none — live (lxdev mock none) over lingxia dev --mock all; lxdev mock reset to return" }] });
         assert_eq!(
             super::run_mock_text(&one).as_deref(),
-            Some("mock: all (lingxia dev --mock)")
+            Some("mock: none — live (lxdev mock none) over lingxia dev --mock all")
         );
         let two = json!({ "apps": [
-            { "appid": "a", "runSelection": "none (mocks/config.json)" },
-            { "appid": "b", "runSelection": "none (default)" }
+            { "appid": "a", "selection": "all — from mocks/config.json" },
+            { "appid": "b", "selection": "none — default (no mocks/config.json)" }
         ] });
         assert_eq!(
             super::run_mock_text(&two).as_deref(),
-            Some("mock: a: none (mocks/config.json) · b: none (default)")
+            Some(
+                "mock: a: all — from mocks/config.json · b: none — default (no mocks/config.json)"
+            )
         );
         assert_eq!(super::run_mock_text(&json!({ "apps": [] })), None);
     }

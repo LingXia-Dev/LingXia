@@ -312,7 +312,7 @@ pub(crate) fn status_of(routes: &Registry) -> Value {
         "scenario": scenario,
         "lastCleared": last_cleared,
         "recording": recording,
-        "mock": routes.mocks.status(routes.runs_active()),
+        "mock": routes.mocks.status(),
         "calls": routes.calls.recent(0, STATUS_CALLS, &[]),
         // What reached the network, whoever sent it.
         "observer": observer,
@@ -564,7 +564,7 @@ pub fn mock_reset(drop_dev: bool) -> Value {
 
 /// `session.network.mock.status`.
 pub fn mock_status() -> Value {
-    registry::with_registry(|routes| routes.mocks.status(routes.runs_active()))
+    registry::with_registry(|routes| routes.mocks.status())
 }
 
 // ------------------------------ host runs ------------------------------

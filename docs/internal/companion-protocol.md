@@ -20,8 +20,9 @@ Invariants:
   partially: a request LingXia cannot carry out in full is refused.
 - Rule and selection semantics are exactly those of LingXia's HTTP half, so
   one scenario file or mock command means the same thing for both halves.
-- A test owner always sits above `dev`, so a dev scenario or mock never steers
-  a test.
+- A test owner always sits above `dev`, so a dev scenario never steers a test.
+  A run sees the `dev` mock selection like the session does, unless its owner
+  has entries of its own (`lxdev test --mock`).
 - A failed change leaves the previous rules answering, or keeps Logic network
   admission closed when the outcome is unknown; it never leaves a half-applied
   scenario serving calls.
@@ -218,8 +219,8 @@ The same as LingXia's HTTP half (the mock selection type in
   `test:<run id>`.
 - `mock.set` without `targets` replaces the owner's entries with one whole
   entry; with `targets` it appends a targets entry.
-- For one call: take the highest owner that has entries (`dev` is skipped
-  while a `test:` owner exists); walk its entries newest first; the first
+- For one call: take the highest owner that has entries; walk its entries
+  newest first; the first
   targets entry naming the Function, or the first whole entry, decides. When
   none of that owner's entries decides, fall to the next owner down; below
   every owner, the configured selection decides.
@@ -253,8 +254,8 @@ answers now, and Functions the project defines.
   "reset": "fresh" }
 ```
 
-`owners` lists the owners that have entries (`active` is false for `dev`
-while a test owner exists); `handlers` (optional) says per Function which
+`owners` lists the owners that have entries (`active` is false for an owner a
+higher one's whole entry hides); `handlers` (optional) says per Function which
 handler answers now and how many calls it answered; `reset` says whether
 `mock.reset` can start handler memory over (`fresh`) or not (`shared`).
 `lxdev mock` prints `functions: 7/12 mocked (orders.submit 3×) — live (lxdev mock all)`:
@@ -273,7 +274,7 @@ companion that cannot do it cheaply answers `false` with a reason; LingXia
 prints it once per run and goes on.
 
 A `mock.reset` or `mock.set` for a `test:<run id>` owner creates that
-owner: from then until it is dropped, `dev` stands aside.
+owner; while it has no entries, `dev` and the owners below decide as usual.
 
 ### Mock owners
 
@@ -281,8 +282,9 @@ owner: from then until it is dropped, `dev` stands aside.
   (`mock.set { owner: "dev", mode: "default" }`) on `lxdev mock reset` and
   when the runtime connection drops, like a dev scenario.
 - `test:<run id>`: the host creates it (`mock.reset`) before any test code
-  runs and drops it (`mock.set { owner, mode: "default" }`) at run end; the
-  run's own selection sets it in between. The dev server repeats the drop
+  runs, sets it whole (`mock.set { owner, mode }`) right after when the run was
+  started with `lxdev test --mock`, and drops it (`mock.set { owner, mode:
+  "default" }`) at run end. The dev server repeats the drop
   when it sees the run reach a terminal state.
 - Handler memory is not preserved across a run: after a run the dev
   handlers may start fresh.

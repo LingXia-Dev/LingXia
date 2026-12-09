@@ -26,6 +26,8 @@ struct RunRequest {
     source_name: String,
     args: HashMap<String, String>,
     control: HashMap<String, String>,
+    /// `lxdev test --mock`: the run's own selection over the session's.
+    mock: Option<crate::network::MockMode>,
 }
 
 struct RuntimeState {
@@ -144,6 +146,14 @@ impl AutomationRuntime {
             .get("locale")
             .map(|locale| crate::language::parse(locale))
             .transpose()?;
+        let mock = args
+            .control
+            .get("mock")
+            .map(|mode| {
+                crate::network::MockMode::parse(mode)
+                    .ok_or_else(|| format!("E_INVALID_ARG: mock '{mode}' is not all or none"))
+            })
+            .transpose()?;
         let profile = match args.profile.take() {
             Some(profile) => Some(profile),
             None => prepare()?,
@@ -169,6 +179,7 @@ impl AutomationRuntime {
                 .unwrap_or_else(|| "lingxia-automation".to_string()),
             args: args.args,
             control: args.control,
+            mock,
         };
         if let Some(locale) = locale {
             crate::language::begin_run(&shared.run_id, locale);
@@ -541,7 +552,7 @@ async fn run_on_worker(runtime: Arc<RuntimeInner>, js_runtime: JSRuntime, reques
         }
         result = tokio::time::timeout(
             shared.remaining(),
-            crate::network::prepare_test_owner(&shared.run_id),
+            crate::network::prepare_test_owner(&shared.run_id, request.mock),
         ) => result,
     };
     match prepared {
@@ -1327,6 +1338,22 @@ mod tests {
         let swept = response.result.expect("result").output.expect("output");
         assert_eq!(swept["environments"], 1, "{swept}");
         assert_eq!(sent(&page), vec![Some(DARK), None]);
+    }
+
+    #[test]
+    fn a_mock_control_other_than_all_or_none_is_refused() {
+        let runtime = AutomationRuntime::new().expect("automation runtime");
+        let refused = runtime
+            .start(AutomationStartArgs {
+                source: SLOW_PROGRAM.to_string(),
+                source_name: Some("fixture.ts".to_string()),
+                timeout_ms: Some(30_000),
+                args: HashMap::new(),
+                control: HashMap::from([("mock".to_string(), "some".to_string())]),
+                profile: None,
+            })
+            .expect_err("an unknown mock mode is refused");
+        assert_eq!(refused, "E_INVALID_ARG: mock 'some' is not all or none");
     }
 
     #[test]

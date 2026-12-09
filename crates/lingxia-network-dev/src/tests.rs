@@ -894,7 +894,7 @@ ${{error && error.stack}}` }});
         assert_eq!(out["sse"], serde_json::json!([["ready", "one", "m1"]]));
         assert_eq!(out["sseThrows"], "mock handler 'GET **/throws' threw: boom");
 
-        let status = registry::with_registry(|routes| routes.mocks.status(false));
+        let status = registry::with_registry(|routes| routes.mocks.status());
         let app = status["apps"]
             .as_array()
             .unwrap()

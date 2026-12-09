@@ -18,9 +18,9 @@ never imports them; release builds contain none.
 | `lingxia dev --mock all\|none` | this session, from its first request; also CI |
 | `lxdev mock all\|none [TARGET…]` | live, temporary; `lxdev mock reset` returns to the session's start |
 
-With none of them, everything is real. Tests see the first two (live changes
-stand aside during a run) and add scenario states with
-[`t.scenario.use`](#in-tests).
+With none of them, everything is real. Tests see the session's selection as it
+stands, live changes included; `lxdev test --mock all|none` overrides it for one
+run. Specs add scenario states with [`t.scenario.use`](#in-tests).
 
 ## `mocks/index.ts`: the handlers
 

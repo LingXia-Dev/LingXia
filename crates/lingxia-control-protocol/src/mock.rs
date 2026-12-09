@@ -486,29 +486,18 @@ impl Selection {
     }
 
     /// Decide one call. `matches(target)` says whether a target matches
-    /// it; `dev_aside` skips the `dev` owner (a test run is active). Returns
-    /// the mode and the owner that decided, `None` when nothing did.
-    pub fn resolve(
-        &self,
-        dev_aside: bool,
-        matches: &dyn Fn(&str) -> bool,
-    ) -> (MockMode, Option<MockOwner>) {
-        match self.decide(dev_aside, matches) {
+    /// it. Returns the mode and the owner that decided, `None` when nothing
+    /// did.
+    pub fn resolve(&self, matches: &dyn Fn(&str) -> bool) -> (MockMode, Option<MockOwner>) {
+        match self.decide(matches) {
             Some((owner, entry)) => (entry.mode(), Some(owner.clone())),
             None => (MockMode::None, None),
         }
     }
 
     /// [`Self::resolve`], naming the owner and the entry that decided.
-    pub fn decide(
-        &self,
-        dev_aside: bool,
-        matches: &dyn Fn(&str) -> bool,
-    ) -> Option<(&MockOwner, &MockEntry)> {
+    pub fn decide(&self, matches: &dyn Fn(&str) -> bool) -> Option<(&MockOwner, &MockEntry)> {
         for owner in self.owners() {
-            if dev_aside && *owner == MockOwner::Dev {
-                continue;
-            }
             for entry in self.entries(owner).iter().rev() {
                 let decides = match entry {
                     MockEntry::Whole(_) => true,
@@ -611,20 +600,6 @@ pub fn describe_selection(
         text.push_str("; lxdev mock reset to return");
     }
     text
-}
-
-/// The selection a test run sees (live changes stand aside): the layer
-/// name only, for the run header — `all (lingxia dev --mock)`,
-/// `none (mocks/config.json)`, `none (default)`.
-pub fn describe_baseline(config: Option<&MockConfig>, baseline: Option<MockMode>) -> String {
-    match (baseline, config) {
-        (Some(mode), _) => format!("{mode} (lingxia dev --mock)"),
-        (None, Some(config)) if config.overrides.is_empty() => {
-            format!("{} ({CONFIG_FILE})", config.mock)
-        }
-        (None, Some(config)) => format!("{} ({CONFIG_FILE}, overrides)", config.mock),
-        (None, None) => "none (default)".to_string(),
-    }
 }
 
 impl MockMode {
@@ -892,33 +867,25 @@ mod tests {
     fn selection_resolves_the_highest_owner_newest_first() {
         let matches_qoe = |target: &str| target.contains("qoe");
         let mut selection = Selection::default();
-        assert_eq!(
-            selection.resolve(false, &matches_qoe),
-            (MockMode::None, None)
-        );
+        assert_eq!(selection.resolve(&matches_qoe), (MockMode::None, None));
 
         let config = MockConfig {
             mock: MockMode::All,
             overrides: vec!["GET **/qoe/*".into()],
         };
         selection.replace(MockOwner::Config, Selection::config_entries(&config));
-        assert_eq!(selection.resolve(false, &matches_qoe).0, MockMode::None);
-        assert_eq!(selection.resolve(false, &|_| false).0, MockMode::All);
+        assert_eq!(selection.resolve(&matches_qoe).0, MockMode::None);
+        assert_eq!(selection.resolve(&|_| false).0, MockMode::All);
 
         // Live targets win for what they match; the config decides the rest.
         selection.set(MockOwner::Dev, MockMode::All, vec!["GET **/qoe/*".into()]);
         assert_eq!(
-            selection.resolve(false, &matches_qoe),
+            selection.resolve(&matches_qoe),
             (MockMode::All, Some(MockOwner::Dev))
         );
         assert_eq!(
-            selection.resolve(false, &|_| false),
+            selection.resolve(&|_| false),
             (MockMode::All, Some(MockOwner::Config))
-        );
-        // Dev stands aside during a run.
-        assert_eq!(
-            selection.resolve(true, &matches_qoe),
-            (MockMode::None, Some(MockOwner::Config))
         );
 
         // A whole entry drops the owner's earlier entries and wins.
@@ -927,25 +894,30 @@ mod tests {
             selection.entries(&MockOwner::Dev),
             [MockEntry::Whole(MockMode::None)]
         );
-        assert_eq!(selection.resolve(false, &|_| false).0, MockMode::None);
+        assert_eq!(selection.resolve(&|_| false).0, MockMode::None);
         // Newest first within an owner.
         selection.set(MockOwner::Dev, MockMode::All, vec!["GET **/qoe/*".into()]);
-        assert_eq!(selection.resolve(false, &matches_qoe).0, MockMode::All);
-        assert_eq!(selection.resolve(false, &|_| false).0, MockMode::None);
+        assert_eq!(selection.resolve(&matches_qoe).0, MockMode::All);
+        assert_eq!(selection.resolve(&|_| false).0, MockMode::None);
 
         // A baseline replaces the config as a whole, overrides included.
         selection.drop_owner(&MockOwner::Dev);
         selection.replace(MockOwner::Baseline, vec![MockEntry::Whole(MockMode::All)]);
-        assert_eq!(selection.resolve(false, &matches_qoe).0, MockMode::All);
+        assert_eq!(selection.resolve(&matches_qoe).0, MockMode::All);
 
-        // A run sits above everything and is dropped with its run.
+        // A run (`lxdev test --mock`) sits above everything, live entries included, and is
+        // dropped with its run.
+        selection.set(MockOwner::Dev, MockMode::All, Vec::new());
         selection.set(MockOwner::Run("r1".into()), MockMode::None, Vec::new());
         assert_eq!(
-            selection.resolve(true, &matches_qoe),
+            selection.resolve(&matches_qoe),
             (MockMode::None, Some(MockOwner::Run("r1".into())))
         );
         selection.drop_runs();
-        assert_eq!(selection.resolve(true, &matches_qoe).0, MockMode::All);
+        assert_eq!(
+            selection.resolve(&matches_qoe),
+            (MockMode::All, Some(MockOwner::Dev))
+        );
         assert_eq!(MockOwner::Run("r1".into()).label(), "test:r1");
     }
 
@@ -989,15 +961,6 @@ mod tests {
             describe_selection(None, None, &[]),
             "none — default (no mocks/config.json)"
         );
-        assert_eq!(
-            describe_baseline(Some(&config), Some(MockMode::All)),
-            "all (lingxia dev --mock)"
-        );
-        assert_eq!(
-            describe_baseline(Some(&MockConfig::default()), None),
-            "none (mocks/config.json)"
-        );
-        assert_eq!(describe_baseline(None, None), "none (default)");
     }
 
     #[test]

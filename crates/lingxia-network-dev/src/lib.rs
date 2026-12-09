@@ -29,6 +29,7 @@ mod registry;
 mod scenario;
 mod test_scenario;
 
+pub use lingxia_control_protocol::mock::MockMode;
 pub use native::NativeMocks;
 pub use test_scenario::{JSMockDriver, JSScenario};
 
@@ -94,21 +95,47 @@ pub(crate) fn json_to_js(ctx: &JSContext, value: &Value) -> JSResult<JSValue> {
 }
 
 /// Establish the test owner before its first line of JavaScript runs. An
-/// empty owner keeps dev Function rules from answering during the run.
-pub async fn prepare_test_owner(run_id: &str) -> Result<(), String> {
+/// empty owner keeps dev Function rules from answering during the run;
+/// `mock` (`lxdev test --mock`) selects for the run over the session's
+/// selection, on both halves. Without it the run sees the session's.
+pub async fn prepare_test_owner(run_id: &str, mock: Option<MockMode>) -> Result<(), String> {
+    use lingxia_control_protocol::mock::MockOwner;
     let owner = lingxia_control_protocol::scenario::test_owner(run_id);
     test_scenario::clear_functions_checked(&owner)
         .await
         .map_err(|err| format!("could not prepare the test Function owner: {err}"))?;
+    if let Some(mode) = mock {
+        registry::with_registry(|routes| {
+            routes
+                .mocks
+                .select(MockOwner::Run(run_id.to_string()), mode, Vec::new())
+        })?;
+    }
     use lingxia_control_protocol::methods::session::companion as method;
+    let unsupported = |err: companion::UpstreamError, what: &str| {
+        if err.code == method::UNSUPPORTED {
+            Ok(())
+        } else {
+            Err(format!("could not {what}: {}: {}", err.code, err.message))
+        }
+    };
     // `{ reset: false }` (a `shared` companion) still creates the owner.
-    match companion::request(method::MOCK_RESET, serde_json::json!({ "owner": owner })).await {
+    if let Err(err) =
+        companion::request(method::MOCK_RESET, serde_json::json!({ "owner": owner })).await
+    {
+        return unsupported(err, "prepare the test Function mock owner");
+    }
+    let Some(mode) = mock else {
+        return Ok(());
+    };
+    match companion::request(
+        method::MOCK_SET,
+        serde_json::json!({ "owner": owner, "mode": mode }),
+    )
+    .await
+    {
         Ok(_) => Ok(()),
-        Err(err) if err.code == method::UNSUPPORTED => Ok(()),
-        Err(err) => Err(format!(
-            "could not prepare the test Function mock owner: {}: {}",
-            err.code, err.message
-        )),
+        Err(err) => unsupported(err, "select the test run's Function mocks"),
     }
 }
 

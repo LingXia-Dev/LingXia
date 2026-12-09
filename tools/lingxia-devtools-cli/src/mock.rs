@@ -16,8 +16,9 @@
 //! - `reset` restores the startup selection, no
 //!   scenario, fresh handler state.
 //!
-//! All of it is live and session-scoped, affects later calls only, and
-//! stands aside while a test run is active.
+//! All of it is live and session-scoped and affects later calls only. A
+//! test run sees the selection (unless `lxdev test --mock` picks its own);
+//! the scenario stands aside while one is active.
 
 use crate::client::{self, CommandError};
 use crate::network;
@@ -1076,9 +1077,9 @@ pub(crate) fn status_lines(status: &Value, functions: Option<&str>) -> Vec<Strin
             app["fresh"]["reason"].as_str().unwrap_or("load")
         ));
     }
-    if mock["suspended"] == true || status["suspended"] == true {
+    if status["suspended"] == true {
         lines.push(
-            "(live changes stand aside while a test run is active; they answer again when it ends)"
+            "(the live scenario stands aside while a test run is active; it answers again when the run ends)"
                 .to_string(),
         );
     }

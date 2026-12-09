@@ -189,8 +189,12 @@ Rust decides under the route table lock; JS executes in the Logic `fetch` and `R
 
 - **Fast path & safety**: an atomic active counter lets `fetch` and `Rong.SSE` bypass interception
   with zero overhead when idle. Fulfillments, `patchJson` (RFC 7396 merge patch), `hang` holds, and
-  SSE playback enforce domain policy. Dev scenarios and dev mock selections suspend during active
-  runs and fail closed on bridge disconnect.
+  SSE playback enforce domain policy. Dev scenarios suspend during active runs and fail closed on
+  bridge disconnect.
+- **The run's mock selection**: a run sees the session's selection as it stands, live `lxdev mock`
+  entries included, so what the developer just saw is what the specs see; `lxdev test --mock
+  all|none` (control `mock`) installs a whole `test:<run>` entry above it, on the HTTP half and
+  the companion's, before any test JavaScript runs. The run header names the one in force.
 - **Companion coordination**: `function` rules and the Function half of mocks relay through
   `lingxia dev` to the companion, pausing new Logic fetch/SSE admission during scenario transitions
   until HTTP and Function halves both commit (see [`companion-protocol.md`](companion-protocol.md)).

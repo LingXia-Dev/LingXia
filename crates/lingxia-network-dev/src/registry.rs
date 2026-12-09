@@ -1359,12 +1359,7 @@ impl Registry {
         if let Some(answer) = self.native_rule(appid, route, input) {
             return NativeDecision::Rule(answer);
         }
-        let run_active = self.runs_active();
-        NativeDecision::Select(
-            self.mocks
-                .decide_call(appid, Call::Native { route }, run_active)
-                .0,
-        )
+        NativeDecision::Select(self.mocks.decide_call(appid, Call::Native { route }).0)
     }
 
     /// The first `native` rule that answers this call; a test run's scenario before a dev one,
@@ -1445,8 +1440,7 @@ impl Registry {
         url: &str,
         call: u64,
     ) -> MockDecision {
-        let run_active = self.runs_active();
-        let (decision, layer) = self.mocks.decide(appid, method, url, run_active);
+        let (decision, layer) = self.mocks.decide(appid, method, url);
         if call != 0
             && let Some(observed) = self.calls.find(call)
         {
