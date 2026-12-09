@@ -70,6 +70,14 @@
       ],
       "default": null
     },
+    "nativeExtensions": {
+      "description": "The native extensions this lxapp calls, by id, each with the lowest version it needs as\n`major.minor`: the host must link one of that major at that minor or later. An entry\nwith `on` binds only those host classes; elsewhere the lxapp installs and its calls\nfail `E_NOT_FOUND`. A compatibility requirement checked at install, never a grant.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/ExtensionNeed"
+      },
+      "default": {}
+    },
     "plugins": {
       "description": "Plugin definitions.",
       "type": "object",
@@ -115,6 +123,17 @@
         "auto",
         "light",
         "dark"
+      ]
+    },
+    "ExtensionNeed": {
+      "description": "One `nativeExtensions` entry: `\"1.2\"` for every host, or\n`{ \"version\": \"1.2\", \"on\": [\"desktop\"] }` for an extension only those hosts must link.",
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/ScopedExtensionNeed"
+        }
       ]
     },
     "HostClass": {
@@ -182,6 +201,27 @@
           "default": ""
         }
       }
+    },
+    "ScopedExtensionNeed": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "description": "The host classes that must link the extension.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/HostClass"
+          }
+        },
+        "version": {
+          "description": "The lowest `major.minor` this lxapp needs.",
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "version",
+        "on"
+      ]
     },
     "TabBar": {
       "type": "object",

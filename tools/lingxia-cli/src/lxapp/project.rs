@@ -106,6 +106,7 @@ const LXAPP_KEYS: &[&str] = &[
     "appName",
     "version",
     "minRuntime",
+    "nativeExtensions",
     "logic",
     "entry",
     "framework",

@@ -22,6 +22,7 @@ pub struct LxAppInfo {
 /// One `nativeExtensions` entry: `"1.2"` for every host, or
 /// `{ "version": "1.2", "on": ["desktop"] }` for an extension only those hosts must link.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(
     untagged,
     expecting = r#"a "nativeExtensions" entry: "major.minor", or { "version": "major.minor", "on": ["mobile" | "desktop", ...] }"#
@@ -32,9 +33,12 @@ pub(crate) enum ExtensionNeed {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub(crate) struct ScopedExtensionNeed {
+    /// The lowest `major.minor` this lxapp needs.
     version: String,
+    /// The host classes that must link the extension.
     on: Vec<HostClass>,
 }
 

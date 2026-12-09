@@ -71,7 +71,7 @@ export function render({ data, actions }: View) {
             ) : null}
           </Section>
           <Section title={t('native.extension')} description={t('native.extensionDetail')}>
-            <Button data-testid="native-echo" isDisabled={busy} onClick={() => echo.run()} label={t('native.echo')} />
+            <Button data-testid="native-echo" disabled={busy} onClick={() => echo.run()} label={t('native.echo')} />
             {data.echoed ? <text data-testid="native-echoed" className="text-sm">{data.echoed}</text> : null}
           </Section>
         </view>
