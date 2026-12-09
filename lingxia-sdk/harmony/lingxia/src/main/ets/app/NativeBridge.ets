@@ -633,6 +633,10 @@ class NativeBridge {
       LxAppNetwork.removeNetworkChangeListener(callbackId);
     });
 
+    this.register('haptics', (kind: string): void => {
+      LxAppDevice.haptics(kind);
+    });
+
     this.register('makePhoneCall', (phoneNumber: string): void => {
       LxAppDevice.makePhoneCall(phoneNumber);
     });

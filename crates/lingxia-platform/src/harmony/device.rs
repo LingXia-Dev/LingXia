@@ -12,19 +12,6 @@ use std::sync::Once;
 use super::Platform;
 use lingxia_error::Error;
 
-#[allow(non_camel_case_types)]
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct Vibrator_Attribute {
-    vibrator_id: i32,
-    usage: i32,
-}
-
-#[link(name = "ohvibrator.z")]
-unsafe extern "C" {
-    fn OH_Vibrator_PlayVibration(duration: i32, attribute: Vibrator_Attribute) -> i32;
-}
-
 // Harmony Display Manager C API
 #[link(name = "native_display_manager")]
 unsafe extern "C" {
@@ -62,12 +49,6 @@ unsafe extern "C" {
     fn OH_GetDistributionOSVersion() -> *const c_char;
     fn OH_GetDistributionOSReleaseType() -> *const c_char;
 }
-
-const VIBRATION_DURATION_SELECTION_MS: i32 = 10;
-const VIBRATION_DURATION_SHORT_MS: i32 = 15;
-const VIBRATION_DURATION_LONG_MS: i32 = 400;
-const DEFAULT_VIBRATOR_ID: i32 = 0;
-const VIBRATOR_USAGE_ALARM: i32 = 1;
 
 // Harmony Asset Store (secure persistence)
 #[allow(non_camel_case_types)]
@@ -508,26 +489,14 @@ fn get_total_storage_bytes(path: &str) -> Option<u64> {
 
 impl HandheldDevice for Platform {
     fn haptics(&self, kind: HapticKind) -> Result<(), Error> {
-        let duration = match kind {
-            HapticKind::Selection => VIBRATION_DURATION_SELECTION_MS,
-            HapticKind::Short => VIBRATION_DURATION_SHORT_MS,
-            HapticKind::Long => VIBRATION_DURATION_LONG_MS,
+        // The system's preset effects are reachable from ArkTS only.
+        let kind = match kind {
+            HapticKind::Selection => "selection",
+            HapticKind::Short => "short",
+            HapticKind::Long => "long",
         };
-
-        let attribute = Vibrator_Attribute {
-            vibrator_id: DEFAULT_VIBRATOR_ID,
-            usage: VIBRATOR_USAGE_ALARM,
-        };
-
-        let result = unsafe { OH_Vibrator_PlayVibration(duration, attribute) };
-        if result == 0 {
-            Ok(())
-        } else {
-            Err(Error::internal(format!(
-                "Failed to vibrate via OH_Vibrator_PlayVibration: error code {}",
-                result
-            )))
-        }
+        lingxia_messaging::arkts::call_arkts("haptics", &[kind])
+            .map_err(|e| Error::internal(format!("Failed to play haptics: {}", e)))
     }
 
     fn make_phone_call(&self, phone_number: &str) -> Result<(), Error> {
