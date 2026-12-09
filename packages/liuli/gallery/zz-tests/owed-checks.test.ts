@@ -53,3 +53,17 @@ test('video bar: an unreachable source says so and offers Retry, light and dark'
     await t.attach(`video-retry-${theme}.png`, await view.screenshot());
   }
 });
+
+test('TEXT-SCALE-CAP-001 | a video time code grows with system text only to 1.3x', { start: { page: 'video-player' }, timeout: 90_000 }, async (t) => {
+  const view = t.app.view;
+  const time = view.testId('unreachable-controls-time');
+  await reveal(view, view.testId('unreachable'));
+  await view.environment({ textScale: 1, still: true });
+  await view.settled();
+  const plain = await time.boundingBox();
+  await view.environment({ textScale: 2, still: true });
+  await view.settled();
+  const large = await time.boundingBox();
+  expect(large.height / plain.height).toBeLessThan(1.4);
+  await t.attach('video-time-200.png', await view.screenshot());
+});

@@ -23,7 +23,7 @@ export const videoControlsRecipe = {
   boost: {
     base: 'absolute top-3 inset-x-0 z-[3] items-center',
     pill: 'rounded-full border border-on-media/20 bg-media px-3 py-1',
-    text: 'text-footnote font-semibold text-on-media tabular-nums',
+    text: 'text-footnote text-scale-max-[1.3] font-semibold text-on-media tabular-nums',
   },
   center: {
     base: 'absolute inset-0 items-center justify-center-safe',
@@ -81,11 +81,12 @@ export const videoControlsRecipe = {
     discFull: 'size-9',
   },
   time: {
-    base: 'ps-0.5 tabular-nums text-on-media',
+    // Over the picture the bar keeps its height: the time grows with system text only so far.
+    base: 'ps-0.5 text-scale-max-[1.3] tabular-nums text-on-media',
     inline: 'text-caption',
     full: 'text-footnote',
     total: 'text-on-media/70',
-    bar: 'shrink-0 ps-3.5 pe-3 text-caption tabular-nums text-muted',
+    bar: 'shrink-0 ps-3.5 pe-3 text-caption text-scale-max-[1.3] tabular-nums text-muted',
     /** Beside the controls at large text: it gives way rather than push them off the bar. */
     shrinks: 'shrink min-w-0',
   },
