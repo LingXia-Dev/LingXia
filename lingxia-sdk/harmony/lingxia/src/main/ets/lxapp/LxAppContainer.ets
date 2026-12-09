@@ -1775,7 +1775,8 @@ export struct LxAppContainer {
     let lightGlyphs: boolean;
     if (chrome !== null) {
       lightGlyphs = chrome.dark;
-    } else if (config && config.showNavbar) {
+    } else if (config) {
+      // The bar's text colour follows the page's appearance pin even while the bar is hidden.
       lightGlyphs = !isColorDark(config.navigationBarForegroundColor || 0xFF000000);
     } else {
       lightGlyphs = this.appearanceDark;
@@ -1786,7 +1787,7 @@ export struct LxAppContainer {
   private async setStatusBarContentColor(color: string): Promise<void> {
     try {
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      const mainWindow = await window.getLastWindow(context);
+      const mainWindow = await Lingxia.mainWindow(context);
       await mainWindow.setWindowSystemBarProperties({ statusBarContentColor: color });
     } catch (error) {
       LxLog.e(TAG, `Failed to set status bar content color: ${error}`);

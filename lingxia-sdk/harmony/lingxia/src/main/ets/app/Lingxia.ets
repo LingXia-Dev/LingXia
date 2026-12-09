@@ -82,6 +82,14 @@ export class Lingxia {
   // (file/share/scan/media/push) — lxapp code reads these, never owns them.
   public static context: common.UIAbilityContext | null = null;
   public static windowStage: window.WindowStage | null = null;
+  /**
+   * The ability's main window, for system-bar properties: `getLastWindow` answers the topmost
+   * window, which may be a sub-window (the dev mark, a float surface, an overlay).
+   */
+  public static async mainWindow(context: common.Context): Promise<window.Window> {
+    const main = Lingxia.windowStage?.getMainWindowSync();
+    return main ?? await window.getLastWindow(context);
+  }
   /** True while the application is in the foreground (any ability). */
   public static inForeground: boolean = true;
   private static environmentCallback: EnvironmentCallback | null = null;

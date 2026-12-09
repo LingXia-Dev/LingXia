@@ -665,7 +665,7 @@ export struct LxAppBrowser {
 
   private async setStatusBarColor(color: string): Promise<void> {
     try {
-      const target = await window.getLastWindow(getContext(this));
+      const target = await Lingxia.mainWindow(getContext(this));
       await target.setWindowSystemBarProperties({ statusBarContentColor: color });
     } catch (error) {
       LxLog.e(TAG, `Failed to set browser status bar color: ${error}`);
