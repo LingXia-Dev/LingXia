@@ -83,7 +83,7 @@ Unknown tags fail the build (`VIEW_TAG`). Text must be inside `<text>`; a bare s
 | `setTimeout` in a handler | `const t = useTimer()`, then `t.after(ms, fn)` |
 | `useEffect` subscriptions, WebSockets, streamed responses | `useChannel`; `useAction` or `useRead` on an `async *` action |
 | `useContext` | `createContext` and `useContext`, `useView()` for the page data, or `useEnv()` for the environment |
-| `useRef` | `useRef(initial)`, React's `{ current }`; a dev hot swap keeps a value only when it is plain data, and anything else starts again from `initial` |
+| `useRef` | `useRef(initial)`, React's `{ current }`; a dev hot swap keeps it as Fast Refresh does |
 | `ref` | takes a handle from `useElement()`, on an `<input>` or `<textarea>` also `useEditor()`, and on a `<canvas>` `useCanvas()`; the handle is never null and is not a `{ current }` box |
 | `useRef<HTMLElement>(null)` + `ref.current?.focus()` | `const field = useElement()`, `ref={field}`, then `field.focus()` or `field.reveal()` from a handler |
 | `inputRef.current.setSelectionRange(…)`, `setRangeText(…)`, `showPicker()` | `const editor = useEditor()` on an `<input>` or `<textarea>`, then `editor.setSelection`, `editor.replaceRange`, `editor.showPicker()` |

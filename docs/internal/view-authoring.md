@@ -203,8 +203,7 @@ cannot state.
   applies when that candidate commits; `set` on an unmounted cell does nothing
   (no reader is left), while `focus` and the selection calls throw `VIEW_LOCAL`.
 - `useRef(initial)` is a sealed `{ current }` on a site cell: writes never
-  render, and a recalled subtree keeps it; hot swap carries `current` only when it
-  round-trips as JSON, as a copy.
+  render, and a recalled subtree keeps it; a hot swap keeps it by reference.
 - `ref` attaches a handle (`useElement`, `useCanvas`) to one element of its kind
   (`VIEW_REF`, `VIEW_CANVAS` on a `<canvas>`; a second element is refused too). The
   attachment is recorded in the candidate and in every open component frame, so
@@ -236,7 +235,7 @@ cannot state.
   once at a turn's end. `useEvery` keeps its wait across renders unless `ms`
   changes or `enabled` turns true. A callback is a handler turn: a throw restores
   the writes made before it and goes through `failHandler`. Reset (load, park)
-  drops the list and the shown time; hot swap does not carry timers.
+  drops the list and the shown time; an in-place hot swap keeps it.
 - `useRead(action, { params?, enabled? })` starts after commit and repeats
   on new params (as JSON) or a new action catalog. A reload keeps the previous
   `value` and sets `stale`.

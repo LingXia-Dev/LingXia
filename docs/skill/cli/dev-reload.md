@@ -30,7 +30,7 @@ pair.
 
 An edit that touches only GPU page View code recompiles those pages and swaps
 them into the running app, keeping page and Logic state; a page that fails to
-compile keeps running. Without `--release`, an edit that touches only WebView
+compile, load or render keeps running and shows why. Without `--release`, an edit that touches only WebView
 page View code rebuilds those pages and reloads just their documents: Logic
 and its `data` stay, other pages are untouched, `onReady` runs again and
 `onLoad` does not. Anything else follows the rest of this section.

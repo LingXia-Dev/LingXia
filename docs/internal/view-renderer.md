@@ -129,6 +129,39 @@ interrupts the drain with `VIEW_TIMEOUT`. JS errors keep their message, code
 and JSX trace (`at <tag> (file:line:col)`, `at Component (…)`) through the
 engine boundary.
 
+## Hot swap
+
+Dev sessions only (`hot-swap`). A saved page module runs in the page's own isolate
+when it was built against the dev chunk build (`chunkBuildId`) the isolate already
+runs: `require` then finds the runtime in its cache, so the module replaces only the
+page's code and every hook cell stays by reference. `Modules` keeps the module runner
+the isolate booted with; `__lingxiaRequire` and the hardening are not touched.
+
+- `__lingxiaHotSwap.begin()` records what the module may replace (the global
+  object's own properties, the class table, fonts, source map, component-name
+  numbering, the prepared candidate and pending updates) and each scope's signature
+  from its cells. The module runs, then one trial render; `settle()` keeps it, and
+  on a throw at load or render `rollback()` puts the record back, so the old module
+  runs on as it was. The host draws the error over the page until a module swaps or
+  loads, and reports it to the CLI. A load or render that runs out of time poisons
+  the isolate; only then does the host load the new module afresh.
+- Signatures: in dev builds the compiler stamps each component, custom hook and
+  `render` with `__lxsig` (its keyed hook calls in order: hook, assigned name,
+  `useLocal`'s initial value) and `__lxhooks` (the module-level custom hooks it
+  calls, whose signatures join its own). A new cell records its component's
+  signature. On the first render after a swap, a scope whose signature changed is
+  fresh: neither it nor any scope inside it takes an old cell, so the old cells
+  drop at commit and their resources are disposed once. A component the compiler
+  did not stamp keeps its state.
+- Until that render commits (`page.swap`), nothing the old module built stands in:
+  no memo recall, no stable closures, no reused list rows.
+- Timers, canvases, players, web views, channels and requests are the isolate's
+  and stay with their cells; a `useEvery` kept takes the new callback at commit
+  without a restart. The host keeps its armed wake and the measured boxes.
+- A module with another runtime (another chunk build, or a page bundling its own)
+  takes a new isolate: it starts with no state, timers or measurements, and a
+  failure exchanges the old isolate back. Nothing crosses between isolates.
+
 ## Layout
 
 - Taffy resolves percentages against the parent's content box; geometry
@@ -272,7 +305,7 @@ with no text on it does not count). Transforms (`uppercase` etc.) are paint-only
   the next frame's render, since state set during a frame is swallowed by its commit.
   A request still waiting after 10 s rejects; while any waits, the host keeps one
   poll armed. Hiding the page rejects them and refuses new ones until a frame runs.
-  Requests and answers swap with the isolate on a dev reload. A page without Logic
+  Requests and answers go with their isolate when a dev swap takes a new one. A page without Logic
   asks the next frame itself when a frame leaves local state or a drawing pending.
 - Clips may carry an affine; rotated subtrees clip and hit-test their true shape.
 - `<video>` players live in `renderer/video` for both backends. On the GPU a frame is
@@ -579,8 +612,9 @@ runs only while the page is visible, its window watched, not parked and not
 worker job sets the shown time first and takes the reported due after, so View
 code always reads one consistent time. A due wake runs the turn as an activation,
 in order with input; a wake from before a pause, a swap or a reset carries a stale
-serial and does nothing. A hot swap drops the armed wake with the old isolate, and
-toast deadlines carry their isolate, so tokens a new isolate reuses are never hit.
+serial and does nothing. A hot swap into a new isolate drops the armed wake with the
+old one (one in place keeps it), and toast deadlines carry their isolate, so tokens a
+new isolate reuses are never hit.
 `advanceTime` (still pages only) steps each due time in order, waiting for the
 frame a changed step renders, and answers after the last; over `timerRuns` it fails.
 

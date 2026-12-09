@@ -115,6 +115,11 @@ hook's own calls are keyed under the site that calls it, so two calls of `useDra
 Call order is never read at run time, so a hook may sit under a condition: while the call is skipped
 its state is dropped, and it starts again from `initial` when it runs again. No hook takes a name.
 
+In `lingxia dev`, saving a file swaps the page's code in place, and every component keeps its state:
+`useLocal` values, `useRef` contents (a `Map`, a class instance, a function, as they are), running
+timers. A component whose hooks changed (one added, removed, reordered or renamed, or a `useLocal`
+given another initial value), or a custom hook it calls, starts again, with everything it renders.
+
 A hook in a loop, or in a `.map`/`.forEach` callback, would share one state across its passes and
 fails the build with `VIEW_HOOK`:
 
@@ -169,7 +174,7 @@ A cell of JSON state that belongs to the component instance ([Pages and componen
   `useEditor()` handle; see [after a server error](inputs-and-forms.md#after-a-server-error).
 - Values are JSON: strings, numbers, booleans, `null`, arrays and plain objects. Object fields that
   are `undefined` are dropped. Functions, `Date`, `Map` and class instances are refused.
-- A cell survives hot edits while its call site keeps its key.
+- A cell survives hot edits while its component's hooks stay the same.
 - A `set` made while a render is being prepared applies when that render commits. A frame the screen
   only declined keeps the change for the next one; a frame that fails (the render throws, or its
   description is rejected with a `VIEW_*` error) discards it, and the page keeps its last good state.
@@ -180,7 +185,7 @@ A cell of JSON state that belongs to the component instance ([Pages and componen
 last position, an id handed out by a handler. Setting `current` renders nothing; anything on screen
 belongs in `useLocal`. Unlike React's, it never holds an element: `ref` on an element takes a handle
 from `useElement()`, `useEditor()` or `useCanvas()`, never a `useRef`. A dev hot swap keeps
-`current` when it is plain data; anything else starts again from `initial`.
+`current` as it is.
 
 ## `useElement()`
 
