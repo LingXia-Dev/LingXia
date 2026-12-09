@@ -3550,12 +3550,6 @@ pub(crate) fn parse_surface_interaction(
         }) {
         "tapOutside" => lxapp::lingxia_surface::FloatDismiss::TapOutside,
         "none" => lxapp::lingxia_surface::FloatDismiss::Manual,
-        "tap_outside" => {
-            return Err(surface_error(
-                SurfaceErrorCode::InvalidArg,
-                "interaction.dismiss 'tap_outside' was renamed to 'tapOutside'",
-            ));
-        }
         other => {
             return Err(surface_error(
                 SurfaceErrorCode::InvalidArg,

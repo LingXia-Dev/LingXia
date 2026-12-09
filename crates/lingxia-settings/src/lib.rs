@@ -27,14 +27,9 @@ pub struct Settings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub download_dir: Option<String>,
     /// User override for the product display language; `None` follows the
-    /// system locale. Applies to every host-owned UI surface (webui pages and
-    /// native chrome), not just the webui — the old stored key is kept as an
-    /// alias for files written before the rename.
-    #[serde(
-        default,
-        alias = "webuiLanguage",
-        skip_serializing_if = "Option::is_none"
-    )]
+    /// system locale. Applies to every host-owned UI surface, webui pages and
+    /// native chrome alike.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub display_language: Option<String>,
     /// User override for the whole host's light/dark appearance; `None`
     /// follows the system. An lxapp that pinned its own scheme in its manifest
@@ -279,19 +274,6 @@ mod tests {
         assert_eq!(
             get_host_appearance(dir.path()).unwrap().as_deref(),
             Some("light")
-        );
-    }
-
-    #[test]
-    fn display_language_reads_the_pre_rename_stored_key() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = settings_path(dir.path());
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-        std::fs::write(&path, r#"{ "webuiLanguage": "zh-CN" }"#).unwrap();
-
-        assert_eq!(
-            get_display_language(dir.path()).unwrap().as_deref(),
-            Some("zh-CN")
         );
     }
 
