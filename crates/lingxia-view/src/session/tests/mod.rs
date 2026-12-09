@@ -1838,7 +1838,7 @@ fn action_response_runs_async_continuation_on_view_worker() {
 fn leave_request_updates_view_and_waits_for_explicit_confirmation() {
     use serde_json::{Value, json};
     let source = source(
-        "function render(){const guard=useConfirmLeave({enabled:true});return h('button',{onClick:()=>guard.answer(true)},guard.leaving??'editing')}",
+        "function render(){const guard=useConfirmLeave({enabled:true});return h('button',{onClick:()=>guard.leave()},guard.leaving??'editing')}",
     );
     let mut session = ViewSession::new(&source).unwrap();
     session

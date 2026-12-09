@@ -249,7 +249,8 @@ export async function readonlyResources() {
   // @ts-expect-error a <canvas> takes a useCanvas handle
   <canvas ref={field} aria-label="Pad"/>;
   const guard = useConfirmLeave({enabled: true});
-  guard.answer(true);
+  guard.leave();
+  guard.stay();
   useEnv().pointer satisfies 'fine' | 'coarse';
   // Handlers hear named events with the web's field names.
   <button onClick={event => { event.detail satisfies number; event.shiftKey satisfies boolean; event.source satisfies 'touch' | 'mouse' | 'pen' | 'keyboard' | 'assistive'; }}/>;

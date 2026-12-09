@@ -496,11 +496,9 @@ the channel, with `{ error? }`; it never rejects. `channel.close({ code, message
 ## `useConfirmLeave({ enabled? })`
 
 While `enabled` (the default), a back gesture or a tap on home does not leave the page. Instead
-`leaving` becomes `'back'` or `'home'`; show a confirmation and call `answer(true)` to leave or
-`answer(false)` to stay. `request(reason)` asks the same question from your own button. `requests` goes
-up by one for each question, so a confirmation keyed on it opens afresh even when the last one is still
-showing; `error` is set when the host could not install the guard. Nested guards answer newest first, and every guard must
-accept.
+`leaving` becomes `'back'` or `'home'`; show a confirmation and call `leave()` to go on or `stay()` to
+keep the page. `request(reason)` asks the same question from your own button. `error` is set when the
+host could not install the guard. Nested guards answer newest first, and every guard must accept.
 
 ```tsx
 import { useConfirmLeave, useLocal } from '@lingxia/view';
@@ -513,11 +511,11 @@ export function render() {
     <page className="p-4 gap-3">
       <textarea bind={draft} aria-label="Draft" />
       <button onClick={() => saved.set(draft.value)} className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent-solid">Save</button>
-      <dialog open={guard.leaving !== null} onOpenChange={() => guard.answer(false)} aria-label="Discard changes?" className="gap-2 p-4 rounded-xl bg-surface-overlay">
+      <dialog open={guard.leaving !== null} onOpenChange={() => guard.stay()} aria-label="Discard changes?" className="gap-2 p-4 rounded-xl bg-surface-overlay">
         <text>Discard your changes?</text>
         <view className="flex-row gap-2">
-          <button onClick={() => guard.answer(false)} className="rounded-lg bg-surface-sunken px-4 py-2 text-text">Keep editing</button>
-          <button onClick={() => guard.answer(true)} className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent-solid">Discard</button>
+          <button onClick={() => guard.stay()} className="rounded-lg bg-surface-sunken px-4 py-2 text-text">Keep editing</button>
+          <button onClick={() => guard.leave()} className="rounded-lg bg-accent-solid px-4 py-2 text-on-accent-solid">Discard</button>
         </view>
       </dialog>
     </page>

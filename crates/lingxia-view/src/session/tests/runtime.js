@@ -914,7 +914,6 @@
           state2.set(snapshot);
         };
         const decide = (leave2) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
-          if (typeof leave2 !== "boolean") throw Error("VIEW_LEAVE: expected boolean answer");
           const resolve = answer;
           answer = void 0;
           if (!resolve) return;
@@ -927,7 +926,7 @@
           },
           ask(reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (!enabled2) return Promise.resolve(false);
-            update({ leaving: reason, requests: snapshot.requests + 1 });
+            update({ leaving: reason });
             return new Promise((resolve) => {if(__lx_load(__lx_abort,0))throw __lx_abort;
               answer = resolve;
             });
@@ -940,7 +939,12 @@
           get state() {if(__lx_load(__lx_abort,0))throw __lx_abort;
             return snapshot;
           },
-          answer: decide,
+          leave() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+            decide(true);
+          },
+          stay() {if(__lx_load(__lx_abort,0))throw __lx_abort;
+            decide(false);
+          },
           request(reason) {if(__lx_load(__lx_abort,0))throw __lx_abort;
             if (!mounted || registeredEpoch !== epoch3) {
               if (!warned2 && marksDropped()) {
@@ -5886,19 +5890,17 @@ ${compose(hook, seen)}`;}
   function useConfirmLeave(settings) {if(__lx_load(__lx_abort,0))throw __lx_abort;
     const key = hookKey("useConfirmLeave");
     const { enabled: enabled2 = true } = options2(settings, ["enabled"], "VIEW_LEAVE", "{ enabled? }");
-    const resource = own(key, { leaving: null, requests: 0, error: null }, "leave", leaveGuards.resource, { enabled: enabled2 });
+    const resource = own(key, { leaving: null, error: null }, "leave", leaveGuards.resource, { enabled: enabled2 });
     if (views.has(resource)) return views.get(resource);
     const out = Object.freeze({
       get leaving() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.leaving;
       },
-      get requests() {if(__lx_load(__lx_abort,0))throw __lx_abort;
-        return resource.state.requests;
-      },
       get error() {if(__lx_load(__lx_abort,0))throw __lx_abort;
         return resource.state.error;
       },
-      answer: guard("leave mutation", resource.answer),
+      leave: guard("leave mutation", resource.leave),
+      stay: guard("leave mutation", resource.stay),
       request: guard("leave mutation", resource.request)
     });
     views.set(resource, out);

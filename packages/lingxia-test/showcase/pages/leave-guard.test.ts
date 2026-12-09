@@ -46,7 +46,6 @@ test('a guarded page asks on user back, and leaves only once the user discards',
     const landed = await app.nav.press('back');
     expect(landed.name).toBe('leave-guard');
     await view.testId('leave-confirm').waitFor({ state: 'visible', timeout: 10_000 });
-    await waitForElementText(t, view, '[data-testid="leave-requests"]', (text) => text.endsWith(': 1'));
   });
 
   await t.step('keep editing keeps the page and the draft', async () => {
@@ -59,7 +58,6 @@ test('a guarded page asks on user back, and leaves only once the user discards',
   await t.step('asking again, then discarding, leaves the page', async () => {
     await app.nav.press('back');
     await view.testId('leave-confirm').waitFor({ state: 'visible', timeout: 10_000 });
-    await waitForElementText(t, view, '[data-testid="leave-requests"]', (text) => text.endsWith(': 2'));
     await view.testId('leave-discard').click();
     const back = await waitForCurrentPage(app, 'api', 30_000);
     expect(back.name).toBe('api');
@@ -79,9 +77,10 @@ test('home asks too, and a confirmed home goes home', {
   expect(held.name).toBe('leave-guard');
   await view.testId('leave-confirm').waitFor({ state: 'visible', timeout: 10_000 });
 
-  await t.step('a second press while asking does not ask twice', async () => {
-    await app.nav.press('back');
-    await waitForElementText(t, view, '[data-testid="leave-requests"]', (text) => text.endsWith(': 1'));
+  // The answer below still goes home: the back pressed meanwhile asked nothing of its own.
+  await t.step('a second press while asking keeps the first ask', async () => {
+    expect((await app.nav.press('back')).name).toBe('leave-guard');
+    await view.testId('leave-confirm').waitFor({ state: 'visible', timeout: 10_000 });
   });
 
   await view.testId('leave-discard').click();

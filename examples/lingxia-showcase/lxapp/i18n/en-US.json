@@ -3679,10 +3679,6 @@
     "defaultMessage": "Type something",
     "description": "Placeholder of the draft field."
   },
-  "leave.requests": {
-    "defaultMessage": "leave requests: {count}",
-    "description": "How many times leaving was asked for."
-  },
   "leave.save": {
     "defaultMessage": "Save",
     "description": "Saves the draft."

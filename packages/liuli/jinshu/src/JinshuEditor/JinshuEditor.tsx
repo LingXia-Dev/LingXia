@@ -1000,7 +1000,8 @@ function DocumentEditor(props: JinshuEditorProps) {
           } else if (msg.t === 'save-result' && msg.requestId === leaving.value) {
             // Save and leave: leave only once the save landed; a conflict or failure stays to show it.
             leaving.set(null);
-            guard.answer(msg.ok);
+            if (msg.ok) guard.leave();
+            else guard.stay();
           } else if (msg.t === 'upload-progress') {
             const uploads = { ...(cur.uploads ?? {}) };
             if (msg.ratio >= 1) delete uploads[msg.blockId];
@@ -1018,7 +1019,7 @@ function DocumentEditor(props: JinshuEditorProps) {
           } else if (msg.t === 'reject' && leaving.value !== null && source.value?.pending !== msg.batchId) {
             // A flushed draft was refused: leaving now would lose it.
             leaving.set(null);
-            guard.answer(false);
+            guard.stay();
             if (msg.snapshot) receiveDoc(receivedDocument(null, { t: 'snapshot', doc: msg.snapshot as JinshuDocument }), msg.revision ?? cur.revision);
           } else if (msg.t === 'reject' && source.value?.pending === msg.batchId) {
             // The text stays: the person decides what to do with it.
@@ -3398,13 +3399,13 @@ function DocumentEditor(props: JinshuEditorProps) {
         onOpenChange={open => {
           if (open) return;
           leaving.set(null);
-          guard.answer(false);
+          guard.stay();
         }}
         label={jinshuText('@jinshu.editor.leave.title')}
         description={jinshuText('@jinshu.editor.leave.description')}
         actions={
           <>
-            <Button label={jinshuText('@jinshu.editor.leave.stay')} variant="secondary" onClick={() => guard.answer(false)} />
+            <Button label={jinshuText('@jinshu.editor.leave.stay')} variant="secondary" onClick={() => guard.stay()} />
             {canSave && (
               <Button
                 label={leaving.value !== null ? jinshuText('@jinshu.editor.save.saving') : jinshuText('@jinshu.editor.leave.save')}
@@ -3418,13 +3419,13 @@ function DocumentEditor(props: JinshuEditorProps) {
                     return sendMsg({ t: 'save', action: 'save', requestId });
                   }
                   const saved = saveAction ? runAction(saveAction) : undefined;
-                  if (!saved) return guard.answer(true);
+                  if (!saved) return guard.leave();
                   leaving.set(requestId);
                   saved.then(
                     () => {
                       if (leaving.value !== requestId) return;
                       leaving.set(null);
-                      guard.answer(true);
+                      guard.leave();
                     },
                     () => {
                       if (leaving.value === requestId) leaving.set(null);
@@ -3433,7 +3434,7 @@ function DocumentEditor(props: JinshuEditorProps) {
                 }}
               />
             )}
-            <Button label={jinshuText('@jinshu.editor.leave.discard')} variant="destructive" onClick={() => guard.answer(true)} />
+            <Button label={jinshuText('@jinshu.editor.leave.discard')} variant="destructive" onClick={() => guard.leave()} />
           </>
         }
       />

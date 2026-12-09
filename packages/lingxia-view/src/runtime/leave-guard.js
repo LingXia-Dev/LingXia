@@ -54,7 +54,6 @@ export function createLeaveGuards(callHost, report, fail) {
       let snapshot = state.value, answer, enabled = false, mounted = false, warned = false, registeredEpoch = epoch;
       const update = patch => { snapshot = { ...snapshot, ...patch }; state.set(snapshot); };
       const decide = leave => {
-        if (typeof leave !== 'boolean') throw Error('VIEW_LEAVE: expected boolean answer');
         const resolve = answer; answer = undefined;
         if (!resolve) return;
         update({ leaving: null }); resolve(leave);
@@ -63,14 +62,15 @@ export function createLeaveGuards(callHost, report, fail) {
         cancel() { decide(false); },
         ask(reason) {
           if (!enabled) return Promise.resolve(false);
-          update({ leaving: reason, requests: snapshot.requests + 1 });
+          update({ leaving: reason });
           return new Promise(resolve => { answer = resolve; });
         },
         fail(error) { update({ error: resourceError(error) }); },
       };
       return {
         get state() { return snapshot; },
-        answer: decide,
+        leave() { decide(true); },
+        stay() { decide(false); },
         request(reason) {
           if (!mounted || registeredEpoch !== epoch) {
             // A handler that continues after an await may outlive its guard; dev builds say so once.

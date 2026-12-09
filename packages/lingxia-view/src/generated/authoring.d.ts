@@ -939,12 +939,17 @@ export declare function copy(text: string): Promise<void>;
 export type LeaveReason = "back" | "home";
 /** A `useConfirmLeave` guard: which leave is waiting for an answer, and the calls that answer it. */
 export interface LeaveGuard {
-  readonly leaving: LeaveReason | null; readonly requests: number; readonly error: LxError | null;
-  answer(leave: boolean): void; request(reason: LeaveReason): void;
+  readonly leaving: LeaveReason | null; readonly error: LxError | null;
+  /** Lets the waiting leave go on. */
+  leave(): void;
+  /** Keeps the page: the waiting leave is dropped. */
+  stay(): void;
+  /** Asks as Back or Home would, from the page's own control. */
+  request(reason: LeaveReason): void;
 }
 /**
- * While `enabled` (by default), Back and Home ask before leaving: `leaving` names which, and
- * `answer(true)` leaves. Nested guards answer newest first.
+ * While `enabled` (by default), Back and Home ask before leaving: `leaving` names which, `leave()`
+ * lets it go on and `stay()` keeps the page. Nested guards answer newest first.
  */
 export declare function useConfirmLeave(options?: { enabled?: boolean }): LeaveGuard;
 

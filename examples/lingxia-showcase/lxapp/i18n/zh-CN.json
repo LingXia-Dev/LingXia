@@ -2759,9 +2759,6 @@
   "leave.placeholder": {
     "defaultMessage": "输入一些内容"
   },
-  "leave.requests": {
-    "defaultMessage": "离开请求：{count}"
-  },
   "leave.save": {
     "defaultMessage": "保存"
   },
