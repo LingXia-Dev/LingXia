@@ -356,7 +356,11 @@ fn export_name(name: &ModuleExportName<'_>) -> String {
 }
 
 /// A relative module specifier as a bundler resolves it; packages are not followed.
-pub(crate) fn resolve_relative(from: &Path, specifier: &str, read: &mut BTreeSet<PathBuf>) -> Option<PathBuf> {
+pub(crate) fn resolve_relative(
+    from: &Path,
+    specifier: &str,
+    read: &mut BTreeSet<PathBuf>,
+) -> Option<PathBuf> {
     if !specifier.starts_with("./") && !specifier.starts_with("../") {
         return None;
     }

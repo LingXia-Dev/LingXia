@@ -1662,10 +1662,7 @@ mod scenarios {
         let cases = [
             (json!([]), "JSON object"),
             (json!({ "rules": [] }), "non-empty rules array"),
-            (
-                json!({ "routes": [] }),
-                "unknown scenario field 'routes'",
-            ),
+            (json!({ "routes": [] }), "unknown scenario field 'routes'"),
             (
                 rules(json!([{ "status": 200 }])),
                 "rules[0]: a rule needs a target",

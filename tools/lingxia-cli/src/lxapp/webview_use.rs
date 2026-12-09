@@ -88,9 +88,12 @@ fn scan(path: &Path) -> Scan {
     let mut finder = Finder::default();
     finder.visit_program(&parsed.program);
     Scan {
-        line: finder
-            .offset
-            .map(|offset| source[..(offset as usize).min(source.len())].matches('\n').count() + 1),
+        line: finder.offset.map(|offset| {
+            source[..(offset as usize).min(source.len())]
+                .matches('\n')
+                .count()
+                + 1
+        }),
         imports: finder.imports,
     }
 }
