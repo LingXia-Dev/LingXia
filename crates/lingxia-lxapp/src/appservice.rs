@@ -113,8 +113,8 @@ mod no_js_runtime {
     pub(crate) struct LxAppWorkers;
 
     impl LxAppWorkers {
-        pub fn init(_num_workers: usize) -> Arc<Self> {
-            Arc::new(Self)
+        pub fn init(_num_workers: usize) -> Result<Arc<Self>, lingxia_error::Error> {
+            Ok(Arc::new(Self))
         }
 
         pub fn create_app_svc(
