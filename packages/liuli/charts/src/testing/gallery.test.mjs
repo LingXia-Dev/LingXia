@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { render } from '@lingxia/view/testing/wire';
-import { galleryMessages } from '@liulidesign/core/internal/gallery-messages';
+import { galleryMessages } from '../../../core/src/testing/gallery-messages.mjs';
 
 const gallery = resolve(dirname(fileURLToPath(import.meta.url)), '../../../gallery');
 const catalog = (await import(new URL('../../catalog.json', import.meta.url), { with: { type: 'json' } })).default;

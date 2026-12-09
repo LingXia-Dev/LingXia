@@ -6,7 +6,8 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
-const core = resolve(process.argv[2] ?? resolve(dirname(fileURLToPath(import.meta.url)), '..'));
+const liuliCore = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const core = resolve(process.argv[2] ?? liuliCore);
 const src = join(core, 'src');
 const pkgName = (() => {
   try {
@@ -134,7 +135,10 @@ for (const path of files) {
       const spec = node.moduleSpecifier.text;
       if (spec.startsWith('@lingxia/view/') && !(role === 'test' && spec === '@lingxia/view/testing/wire'))
         report(node, 'import', `${spec} is not public to components; import from @lingxia/view`);
-      if (spec.startsWith('.') && relative(core, resolve(dirname(path), spec)).startsWith('..'))
+      // Unshipped files of another Liuli package may use core's doc, example and test helpers.
+      const target = spec.startsWith('.') ? resolve(dirname(path), spec) : null;
+      const devHelper = target && ['test', 'examples', 'doc'].includes(role) && !relative(liuliCore, target).startsWith('..');
+      if (target && relative(core, target).startsWith('..') && !devHelper)
         report(node, 'import', `${spec} reaches outside the package`);
     }
     if (role !== 'test') {

@@ -1,5 +1,5 @@
 import { useEnv } from '@lingxia/view';
-import { Said } from '@liulidesign/core/internal/example';
+import { Said } from '../example';
 import { Outline } from '@liulidesign/core/Outline';
 import { audio, callout, codeBlock, createDocument, details, fileBlock, heading, image, list, listItem, mathBlock, paragraph, quote, run, table, video } from '../schema/helpers';
 import { JinshuView, extractOutline, useJinshuNav } from './JinshuView';

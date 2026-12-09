@@ -151,8 +151,8 @@ Beside the components:
 | `@liulidesign/core/gestures` | `useGesture` (tap, double tap, hold, pan, swipe, step), `usePanZoom` (pinch, pan and wheel zoom with limits), `zone`, `zoomAbout`: see `docs/gestures.md` |
 | `@liulidesign/core/Icon/set` | The icon set provider, to swap the built-in icons for your own |
 
-`@liulidesign/core/internal/*` builds Liuli's own docs and tests: it is unsupported and absent from the
-published package. To test your own screens, render them with `@lingxia/view/testing` (by role and name);
+`@liulidesign/core/internal/*` is shared with Liuli's other packages and unsupported: never import it.
+To test your own screens, render them with `@lingxia/view/testing` (by role and name);
 Liuli's own tests assert wire props through the unstable `@lingxia/view/testing/wire`.
 
 ## Words

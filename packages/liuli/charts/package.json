@@ -10,6 +10,7 @@
     "!src/**/*.doc.ts",
     "!src/**/*.examples.tsx",
     "!src/testing",
+    "!src/example.tsx",
     "catalog.json",
     "docs"
   ],

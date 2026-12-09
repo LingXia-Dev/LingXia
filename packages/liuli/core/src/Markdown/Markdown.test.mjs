@@ -198,7 +198,7 @@ test('an image alone in its paragraph is drawn at its own size within the text; 
   `);
   const picture = screen.queryAll(node => node.tag === 'image')[0];
   assert.deepEqual([picture.props.imageAlt, picture.props.maxWidthPercent, picture.props.heightAuto], ['The route', 100, 1]);
-  screen.image(picture, 'error', 'IMAGE_NOT_FOUND');
+  screen.image(picture, 'error', 'E_NOT_FOUND');
   assert.equal(screen.queryAll(node => node.tag === 'image').length, 0);
   screen.getByText('The route');
 });
@@ -213,7 +213,7 @@ test('a failed image is tried again once its source changes; one without alterna
     }
   `);
   const picture = () => screen.queryAll(node => node.tag === 'image')[0];
-  screen.image(picture(), 'error', 'IMAGE_NOT_FOUND');
+  screen.image(picture(), 'error', 'E_NOT_FOUND');
   assert.equal(picture(), undefined);
   assert.equal(screen.getByTestId('md').children.length, 0, 'nothing stands in for an image that says nothing');
   await screen.press(screen.getByTestId('next'));

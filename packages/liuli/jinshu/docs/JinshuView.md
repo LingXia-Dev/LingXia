@@ -105,7 +105,7 @@ export function Course() {
 ### Files, inline or attached
 
 ```tsx
-import { Said } from '@liulidesign/core/internal/example';
+import { Said } from '../example';
 import { createDocument, fileBlock, paragraph } from '@liulidesign/jinshu/schema';
 import { JinshuView } from '@liulidesign/jinshu/JinshuView';
 

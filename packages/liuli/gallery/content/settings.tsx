@@ -5,7 +5,7 @@ import { Button } from '@liulidesign/core/Button';
 import { AlertDialog } from '@liulidesign/core/Dialog';
 import { IconButton } from '@liulidesign/core/IconButton';
 import { Menu } from '@liulidesign/core/Menu';
-import { Said } from '@liulidesign/core/internal/example';
+import { Said } from '../../core/src/example';
 import { Item, ItemList } from '@liulidesign/core/Item';
 import { RadioGroup } from '@liulidesign/core/RadioGroup';
 import { Slider } from '@liulidesign/core/Slider';

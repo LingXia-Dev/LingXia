@@ -2,7 +2,7 @@ import { t, useLocal } from '@lingxia/view';
 import { Button } from '@liulidesign/core/Button';
 import { Dialog } from '@liulidesign/core/Dialog';
 import { Menu } from '@liulidesign/core/Menu';
-import { Said } from '@liulidesign/core/internal/example';
+import { Said } from '../../core/src/example';
 import { Progress } from '@liulidesign/core/Progress';
 import { PageSection, Stage } from '../components/Layout';
 

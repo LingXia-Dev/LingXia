@@ -1,4 +1,4 @@
-import type { ComponentDoc } from '@liulidesign/core/internal/doc';
+import type { ComponentDoc } from '../../../core/src/doc';
 
 export const doc: ComponentDoc = {
   name: 'SankeyChart',
